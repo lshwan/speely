@@ -1574,3 +1574,10 @@ Git에서 제외된 reports/의 합성 엑셀에만 의존하던 사용성 절�
 실패 trace와 error-context는 reports/full-regression-1788955276236-failure-evidence에 보존했다. 이 기록 시점에 전체 회귀는 진행 중이며 단일 실패를 전체 결과로 확정하지 않는다. 활성 보고서와 실제 핸들로 완료 여부를 확인한 뒤 최종 보고서를 기록해야 한다.
 
 독립 정적 검사 실행 세션39692 종료0: Semgrep5규칙/60코드 파일/탐지0. 비밀키 검사 세션99734 종료0: 현재 추적·비무시378파일/탐지0, 두 양성 대조 통과. 근거 reports/static-analysis-summary.json, reports/secret-scan-summary.json. 이는 정의한 패턴/현재 파일 검사이며 전체 보안·Git 이력·무시된 개인 자료·네이티브 보안·운영 공격 검증을 대신하지 않는다.
+
+
+## 2026-09-09 API 연결 차단 상태의 Android 즉시 중지
+
+전용 SDK36/16KB 에뮬레이터의 API 연결용 adb reverse 포트를 제거한 뒤 해당 포트가 없고 health 조회가 실패함을 확인했다. 수집이 켜져 있고 실제 합성 SMS가 암호화 대기함에 있는 상태에서 즉시 중지 버튼을 눌렀다. 네이티브 enabled:false 및 대기함 암호화 파일의 바이트 동일을 확인하고 실제 화면을 확인했다. 포트를 복원하고 인증을 거쳐 다시 켠 후 enabled:true와 대기함 동일을 확인했다. 이어 세션 취소·재활성화 거절·재로그인·초안 복원·탈퇴까지 통과했다.
+
+실행 세션93049 종료0, reports/android-deletion-eval.json의4개 흐름과 독립 scripts/verify-android-deletion.ts 검증 통과. 화면 근거 reports/android-capture-offline-stop.png. 실제 모델 추론/실물 휴대폰/비행기 모드/앱 종료 후 중지 시험으로 세지 않는다. API에 도달할 수 없는 전용 에뮬레이터의 네이티브 동작을 검증했다. 타입 검사 통과, 시험 후 전용 에뮬레이터 종료. 제품 소스 변경 없이 네이티브 시험을 확장했으며 당시 실행 중인 전체 웹 회귀의 검사 대상 소스148개는 최종 대조에서 변경0개였다.

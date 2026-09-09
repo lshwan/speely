@@ -65,6 +65,23 @@ try{
   await expect(async()=>{await page.getByRole('button',{name:'새로고침',exact:true}).click();await expect(page.getByRole('button',{name:'읽고 확인',exact:true}).first()).toBeVisible();}).toPass({timeout:30000});
   const encrypted=(await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).stdout;expect(encrypted).toContain('queue');expect(encrypted).not.toContain('SPEELYDELETEINBOX');
   results.push({flow:'native purchase saved; encrypted draft restored after process restart; actual emulator SMS collected into encrypted inbox',passed:true});
+  // Remove this emulator's API tunnel; the host API remains alive for other tests.
+  await runAdb('reverse','--remove',`tcp:${port}`);
+  expect((await runAdb('reverse','--list')).stdout).not.toContain(`tcp:${port}`);
+  const reachable=await page.evaluate(async url=>{try{const r=await fetch(url,{signal:AbortSignal.timeout(3000)});return r.ok;}catch{return false;}},`${origin}/api/health`);
+  expect(reachable).toBe(false);
+  await page.getByRole('button',{name:'새 알림 수집 즉시 중지',exact:true}).click();
+  await expect(page.getByRole('checkbox',{name:'새 결제 알림 모으기',exact:true})).not.toBeChecked();
+  expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_capture_config.xml')).stdout).toContain('name="enabled" value="false"');
+  expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).stdout).toBe(encrypted);
+  await page.screenshot({path:'reports/android-capture-offline-stop.png'});
+  await runAdb('reverse',`tcp:${port}`,`tcp:${port}`);
+  await page.getByRole('checkbox',{name:'새 결제 알림 모으기',exact:true}).check();
+  await page.getByRole('button',{name:'수집 설정 저장',exact:true}).click();
+  await expect(page.getByRole('button',{name:'수집 설정 저장',exact:true})).toBeEnabled();
+  expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_capture_config.xml')).stdout).toContain('name="enabled" value="true"');
+  expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).stdout).toBe(encrypted);
+  results.push({flow:'unreachable API: immediate stop disables active capture and preserves encrypted inbox; reconnect and authenticated enable preserve inbox',passed:true});
   // Revoke only the isolated test session: expiry/revocation must not erase data.
   store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(user);
   await expect(async()=>{
