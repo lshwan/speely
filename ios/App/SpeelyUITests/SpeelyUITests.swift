@@ -561,14 +561,27 @@ final class SpeelyUITests: XCTestCase {
     private func selectCategory(_ app: XCUIApplication, _ web: XCUIElement, _ value: String) {
         selectChoice(app, web, "카테고리", value)
     }
+    private func tapVisibleControl(_ app: XCUIApplication, _ web: XCUIElement, _ control: XCUIElement) {
+        let visible = app.frame.insetBy(dx: 20, dy: 50)
+        for _ in 0..<12 {
+            let frame = control.frame
+            if control.isHittable && visible.contains(frame) { break }
+            // Drag the dialog gutter, outside the separately scrolling table rows.
+            let down = frame.minY < visible.minY
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: down ? 0.3 : 0.75))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: down ? 0.75 : 0.3))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        XCTAssertTrue(control.isHittable)
+        XCTAssertTrue(visible.contains(control.frame), "Control must be fully inside the visible screen")
+        let frame = control.frame
+        let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+        point.tap()
+    }
     private func selectChoice(_ app: XCUIApplication, _ web: XCUIElement, _ label: String, _ value: String) {
         let control = web.otherElements.matching(NSPredicate(format: "label == %@", label)).firstMatch
         XCTAssertTrue(control.waitForExistence(timeout: 15))
-        for _ in 0..<3 {
-            if control.isHittable { break }
-            web.swipeUp()
-        }
-        XCTAssertTrue(control.isHittable); control.tap()
+        tapVisibleControl(app, web, control)
         let tree = XCTAttachment(string: app.debugDescription)
         tree.name = "Native selection accessibility: \(label)"
         tree.lifetime = .keepAlways; add(tree)
@@ -800,21 +813,7 @@ final class SpeelyUITests: XCTestCase {
             func tapTableButton(_ title: String) {
                 let button = web.buttons[title].firstMatch
                 XCTAssertTrue(button.waitForExistence(timeout: 15))
-                let visible = app.frame.insetBy(dx: 20, dy: 50)
-                for _ in 0..<12 {
-                    let frame = button.frame
-                    if button.isHittable && visible.contains(frame) { break }
-                    // Drag the dialog gutter, outside the separately scrolling table rows.
-                    let down = frame.minY < visible.minY
-                    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: down ? 0.3 : 0.75))
-                    let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: down ? 0.75 : 0.3))
-                    start.press(forDuration: 0.05, thenDragTo: end)
-                }
-                XCTAssertTrue(button.isHittable)
-                XCTAssertTrue(visible.contains(button.frame), "Table button must be fully inside the visible screen")
-                let frame = button.frame
-                let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
-                point.tap()
+                tapVisibleControl(app, web, button)
             }
             tapTableButton("표 구조 확인")
             tapTableButton("이 기기에서 열 제안")
