@@ -23,9 +23,11 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 - Android 포그라운드의 세션 무효화 감지 시 새 수집을 중지하고 기존 대기함은 보존한다. 설정 저장 시 인증을 재확인하며 별도 즉시 중지는 인증 없이 가능하다. 실제 에뮬레이터에서 세션 취소 후 재활성화 거절·자료 보존·재로그인·탈퇴까지 통과했다. 기기 확인 키 프로토콜은 웹과 Android/iOS의 원격·직접 탈퇴 실행으로 확인했다. 앱 종료 중 즉시 감지와 실물 기기는 별도 미완료 범위다. iOS 저장소 직접 조회는 아래의 동일 계정 검사로 추가 확인했다.
 - 최신 단위·서버 기준은 181개/36파일, 타입 검사 통과다. 기존 별도 근거는 빌드, 탈퇴 재시작 PC/모바일6개 및 Android 네이티브4개 흐름 통과다. 최근 변경 전체를 포함한 기본 웹 회귀는 별도 실행 결과를 아래에 기록한다. 실제 카드사 지원과 실물 기기 성능을 이 개수로 주장하지 않는다.
 
+시작 시 서버 연결 실패 후 네트워크 online 이벤트가 오면 세션을 다시 확인해 자동 복구한다. 유효 세션/취소 세션·중복 이벤트·보관 요청 계정 격리8개와 기존 수동 재시도·타임아웃4개 PC/모바일 시험,181개 단위·서버·타입·빌드가 통과했다.4182에 새 웹 빌드가 제공된다. 완전 오프라인 첫 로드나 실물 기기 검증은 별도다.
+
 ## 전체 회귀와 현재 추가 검증
 
-최신 전체 회귀는 2026-09-10 04:07 KST에 종료0으로 완료됐다. `reports/full-regression-1788979215982-validation.json`의 기본 Chromium PC/모바일228개 중212개 통과·16개 선택 실행 생략·실패0·불안정0이다. 단위·서버181개/36파일·타입·빌드도 통과했다. 개별 시험 결과와 전역 오류0을 별도로 세고,172개 대상 소스가 실행 전후·현재 작업트리·커밋bfdc56e와 같음을 `-independent.json`에 기록했다. 탈퇴 정리와 초안 복원 읽기의 경합 시험 수정도 이번 전체 통과에 포함된다. 생략된 실제 모델 시험은 이 성공에 포함하지 않는다.
+자동 재연결 변경 전의 최신 전체 회귀는 2026-09-10 04:07 KST에 종료0으로 완료됐다. `reports/full-regression-1788979215982-validation.json`의 기본 Chromium PC/모바일228개 중212개 통과·16개 선택 실행 생략·실패0·불안정0이다. 단위·서버181개/36파일·타입·빌드도 통과했다. 개별 시험 결과와 전역 오류0을 별도로 세고,172개 대상 소스가 실행 전후·현재 작업트리·커밋bfdc56e와 같음을 `-independent.json`에 기록했다. 탈퇴 정리와 초안 복원 읽기의 경합 시험 수정도 이번 전체 통과에 포함된다. 생략된 실제 모델 시험은 이 성공에 포함하지 않는다.
 
 직전 전체 성공 기준선은 `reports/full-regression-1788970172629-validation.json`이다. 기본 Chromium218개 중202통과·16생략·실패0·불안정 통과0, 단위·서버164개/33파일·타입·빌드 통과이며, 후속 계정 복구 코어·기기 삭제 확인·세션 조회 경합 수정을 포함하지 않는다. 대상163개 소스 전후 해시 및 개별 시험 결과는 `-independent.json`으로 대조했다. 이전 실패와 수정 경과는 [구현 기록](implementation-progress.md)에 보존한다.
 
@@ -38,7 +40,7 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 전체 회귀의 선택 실행 대상 생략은 성공으로 합산하지 않는다. 일반 UI 시험에는 모델 대역이 포함된다. 재현은 `npx tsx scripts/full-regression.ts`이며, `reports/full-regression-active.json`의 finishedAt·passed·stats·changed를 함께 확인한다. 실행 중 passed:false는 최종 실패 판정이 아니다. 실행 여부는 보고서만으로 단정하지 않고 프로세스와 로그도 확인한다.
 
-현재 빌드의 실제 모델 흐름은 2026-09-10에 별도4191 시험 서버에서 다시 통과했다. `reports/local-beta-compiled-eval.json`과 `reports/local-beta-compiled-mobile-eval.json`은 실제 WASM 추출·분류 확정·9,000원 저장 및 서버 모델 테마 생성·저장·합계 채팅을 포함한다. 모바일은 Chromium 화면 에뮬레이션으로 실물 iPhone/Safari와 구분한다. `reports/shared-beta-eval.json`에서는 두 계정의 공유 합계14,000원, 개인 테마 분리, 본인 합계9,000원/5,000원 응답을 실제 서버 모델·API·SQLite로 확인했다. 공유 시험의 거래는 수동 입력 합성 자료다. 세 실행 모두172개 소스/12개 dist 파일 불변과 결과 해시를 current-compiled-beta(-mobile)-verification.json 및 current-shared-beta-verification.json으로 대조했다. 시험 서버는 종료했으며 사용자4182는 보존했다. 실제 카드사/실물 기기 지원의 증거를 대신하지 않는다.
+자동 재연결 변경 전 빌드의 실제 모델 흐름은 2026-09-10에 별도4191 시험 서버에서 다시 통과했다. `reports/local-beta-compiled-eval.json`과 `reports/local-beta-compiled-mobile-eval.json`은 실제 WASM 추출·분류 확정·9,000원 저장 및 서버 모델 테마 생성·저장·합계 채팅을 포함한다. 모바일은 Chromium 화면 에뮬레이션으로 실물 iPhone/Safari와 구분한다. `reports/shared-beta-eval.json`에서는 두 계정의 공유 합계14,000원, 개인 테마 분리, 본인 합계9,000원/5,000원 응답을 실제 서버 모델·API·SQLite로 확인했다. 공유 시험의 거래는 수동 입력 합성 자료다. 세 실행 모두172개 소스/12개 dist 파일 불변과 결과 해시를 current-compiled-beta(-mobile)-verification.json 및 current-shared-beta-verification.json으로 대조했다. 시험 서버는 종료했으며 사용자4182는 보존했다. 실제 카드사/실물 기기 지원의 증거를 대신하지 않는다.
 
 정적 분석은 세션 조회 변경을 포함한 현재 코드에서5정책67파일·탐지0 및 대조 검사 통과를 확인했다(세션92107 종료0). 현재 소스 해시도 독립 대조했다. 운영 보안 완료나 침해 불가능을 보장하지 않는다.
 
