@@ -25,4 +25,22 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.
 
 학습19747 종료0, .cache/extraction-lora-smoke.log. 검증손실0.411/학습손실0.397, 보고 최대 메모리2.082GB, 학습 대상 토큰140. 낮은 손실을 정확도나 일반화 성공으로 해석하지 않는다. 저장된28개 텐서가 유한하며14개 LoRA B 텐서가0이 아님을 독립 확인했다. 어댑터·원본 모델·생성기·분할 자료·의존성 목록 SHA를 reports/extraction-training-smoke-verification.json에 기록했다. 타입 검사 통과.
 
-다음 작업은 학습 전후의 같은 평가와 별도 미학습 형식 비교, 합성 예시 과적합/분류 성능 퇴행 검사, 어댑터 병합·Qwen용 GGUF 변환과 앱 런타임 재검증이다. 공식 MLX 문서의 직접 GGUF 내보내기 지원 범위를 Qwen에 자동 적용하지 않는다. 실제 소비 자료를 학습에 사용하려면 별도 목적·동의·보관 결정을 먼저 한다.
+다음 작업은 학습 전후의 같은 평가와 별도 미학습 형식 비교, 합성 예시 과적합/분류 성능 퇴행 검사, 장기 학습 후 어댑터 병합·GGUF 재변환과 모바일 런타임 검증이다. 공식 MLX 문서의 직접 GGUF 내보내기 지원 범위를 Qwen에 자동 적용하지 않는다. 실제 소비 자료를 학습에 사용하려면 별도 목적·동의·보관 결정을 먼저 한다.
+
+## 1회 학습 결과의 병합·변환·실제 추론
+
+학습 어댑터 병합26544 종료0. 번들 llama.cpp의 convert_hf_to_gguf.py로 Q8 변환했다. 첫 변환98040은 sentencepiece 누락으로 종료1이었다. Qwen 변환기가 SentencePiece 경로를 먼저 시도하므로 필요한 의존성이며, 이 오류 자체가 원본 토크나이저 불일치를 의미하지는 않는다. 기존 torch를 사용하는 별도 .cache/gguf-conversion-venv에 sentencepiece를 설치한 뒤33160 종료0, 최종 GGUF639,446,944바이트를 생성했다.
+
+```sh
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.fuse --model .models/training-qwen3-0.6b --adapter-path .cache/extraction-lora-smoke --save-path .models/extraction-lora-smoke-fused
+python3 -m venv --system-site-packages .cache/gguf-conversion-venv
+.cache/gguf-conversion-venv/bin/python -m pip install sentencepiece
+.cache/gguf-conversion-venv/bin/python node_modules/node-llama-cpp/llama/llama.cpp/convert_hf_to_gguf.py .models/extraction-lora-smoke-fused --outfile .models/extraction-lora-smoke-q8.gguf --outtype q8_0
+SPEELY_EVAL_MODEL=.models/extraction-lora-smoke-q8.gguf SPEELY_EVAL_CASE=synthetic-신한 SPEELY_EVAL_REPORT=reports/lora-smoke-gguf-eval.json npx tsx scripts/eval-local.ts
+```
+
+실제 node-llama-cpp 평가54797 종료0: 합성 신한 예시1/1, 원문 근거 검사 통과. 기존 앱의 추출 프롬프트/스키마 평가 경로를 사용한 Mac 추론이며, 앱 화면이나 휴대폰에서 실행한 시험은 아니다. 한 번 학습한 결과의 변환 가능성만 확인했으며 정확도 개선의 증거로 사용하지 않는다. 제품 기본 모델은 그대로다.
+
+독립 대조에서 병합 전후 토크나이저 파일의 바이트 일치 검사는 실패했다. 저장 시 ByteLevel 옵션·설정 항목이 변하고 채팅 템플릿이 별도 jinja 파일로 이동했다. 어휘→ID 전체 일치, 합성 자료 메시지와 공백/특수토큰 사례 총1,347개 인코딩 ID·디코딩 결과 일치, 이동한 채팅 템플릿 원문 일치를 추가 확인했다. 모든 가능한 입력/오프셋 동작까지 같다는 주장은 하지 않는다.
+
+모델·어댑터·변환기 및 평가 소스 해시를 reports/lora-smoke-gguf-verification.json에 기록했다. 모델/소스 전후와 현재 해시 일치. 생성 파일·환경·자료는 Git에서 제외한다.
