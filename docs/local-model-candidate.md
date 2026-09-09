@@ -6,10 +6,21 @@
 
 공식 [Qwen3.5-0.8B 모델 카드](https://huggingface.co/Qwen/Qwen3.5-0.8B)를 확인했다. 언어 모델0.8B와 비전 인코더를 포함하며 Apache2.0 라이선스다. 이 프로젝트에서는 우선 텍스트 추출만 평가한다. 모델 카드의 범용 벤치마크로 한국 카드 추출 정확도를 대신하지 않는다.
 
-공식 Qwen의 같은 이름 GGUF 저장소는 API 조회에서 찾지 못했다. 공개 [Unsloth 양자화 저장소](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF)의 리비전6ab461498e2023f6e3c1baea90a8f0fe38ab64d0, Qwen3.5-0.8B-Q8_0.gguf를 후보로 고정했다. 제3자 양자화이며 공식 원본과 동일한 파일이라고 주장하지 않는다. hf_hub_download로 .models/qwen35-08b-candidate에 내려받는60680이 현재 실행 중이다. 완료 후 경로/리비전은 reports/qwen35-candidate-source.json, 실행 모델 해시는 기존 평가 보고서에 기록한다. 비전 투영 파일은 내려받지 않았다.
+공식 Qwen의 같은 이름 GGUF 저장소는 API 조회에서 찾지 못했다. 공개 [Unsloth 양자화 저장소](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF)의 리비전6ab461498e2023f6e3c1baea90a8f0fe38ab64d0, Qwen3.5-0.8B-Q8_0.gguf를 후보로 고정했다. 제3자 양자화이며 공식 원본과 동일한 파일이라고 주장하지 않는다. hf_hub_download로 .models/qwen35-08b-candidate에 내려받은60680은 종료0이다. 경로/리비전은 reports/qwen35-candidate-source.json, 실행 모델 해시는 기존 평가 보고서에 기록한다. 비전 투영 파일은 내려받지 않았다.
 
 ## 현재 호환성 근거의 한계
 
 설치된 node-llama-cpp의 번들 llama-arch.cpp에는 LLM_ARCH_QWEN35가 있다. 설치된 Android arm64·iOS arm64 라이브러리와 웹 wllama.wasm의 문자열에도 qwen35가 있다. 이는 구조 이름이 포함되어 있다는 예비 관찰이며 실제 모델 적재·문법 추론·기기 메모리·앱 동작을 증명하지 않는다. 런타임이나 의존성을 변경하지 않았다.
 
 다운로드 완료 후 기존 동일 이름6건·날짜6건·합성20건과 분류 평가를 실행한다. 그 결과가 유의미하면 웹 WASM 및 전용 Android/iOS 시험 환경에서 실제 적재와 추론을 확인한다. 파일 크기·메모리·시간·정확도·실패 복구를 함께 기록하고 기존 모델보다 개선됐다는 증거가 있을 때 제품 적용을 검토한다. 실제 사용자 카드/휴대폰/스토어 검증은 별도로 남는다.
+
+
+## 실제 데스크톱 추론과 슬롯 재사용 문제
+
+다운로드 파일811,843,840바이트. 최초 이름48789와 날짜24772는 일부 결과를 생성했으나 No sequences left로 종료1이었다. 미완료 평가이며 전체 정확도를 계산하지 않는다. 설치된 LlamaContext는 슬롯 반환을 비동기 잠금 안에서 수행하는 반면 세션 dispose는 동기 반환한다. 평가 루프의 다음 슬롯 요청과 경합할 수 있음을 코드에서 확인했다.
+
+eval-local.ts에 SPEELY_EVAL_FRESH_CONTEXT=1을 추가했다. 각 사례마다 새 context를 만들고 종료 시 dispose 완료를 기다린다. 모델 가중치는 같은 모델 인스턴스를 사용하고 출력 문법/프롬프트는 유지한다. 제품 런타임을 고친 것이 아니다. 타입 검사 통과.
+
+새 context 이름88446은6건 모두 실행 완료 후 정확도 미달로 종료1:5/6. 주식회사 푸른상점을 푸른상점으로 줄인1건이 실패했다. reports/qwen35-names-fresh-eval.json과 qwen35-names-verification.json에서 개별 수·모델/소스 현재 해시를 대조했다. 기존0.6B의 과거3/6보다 높은 관측값이나 fresh context 조건이 달라 엄밀한 동일 조건 비교를 추가해야 한다.
+
+날짜87008도 fresh context 옵션으로 실행 중이다. 이름 결과만으로 추출 완료·모바일 적합을 판단하지 않는다. 전체 회귀43594는 같은 실행을 유지하며172개 대상 소스는 변경하지 않았다.

@@ -32,6 +32,7 @@ const basePrompt=process.env.SPEELY_EVAL_PROMPT?await readFile(process.env.SPEEL
 const prompt=thoughtTokens>0?basePrompt.replaceAll('/no_think','/think'):basePrompt;
 const maxTokens=extractionMaxTokens+thoughtTokens;
 const unconstrained=process.env.SPEELY_EVAL_UNCONSTRAINED==='1';
+const freshContext=process.env.SPEELY_EVAL_FRESH_CONTEXT==='1';
 const discourageThoughts=process.env.SPEELY_EVAL_DISCOURAGE_THOUGHTS==='1';
 const modelUri = process.env.SPEELY_EVAL_MODEL ?? 'hf:Qwen/Qwen3-0.6B-GGUF:Q8_0';
 console.log('Resolving local model:', modelUri);
@@ -69,7 +70,7 @@ const sourceCopy=process.env.SPEELY_EVAL_SOURCE_COPY==='1';
 const yearGate=process.env.SPEELY_EVAL_YEAR_GATE!=='0';
 const noYearGrammar=yearGate?await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(withoutDateSchema(evaluationSchema))).grammar)}):null;
 const model = await llama.loadModel({ modelPath });cleanup.unshift(()=>model.dispose());
-const context = await model.createContext({ contextSize: 4096, sequences: 1 });cleanup.unshift(()=>context.dispose());
+const context = freshContext?null:await model.createContext({ contextSize: 4096, sequences: 1 });if(context)cleanup.unshift(()=>context.dispose());
 const loadMs = Math.round(performance.now() - started);
 const results = [];
 const suite=process.env.SPEELY_EVAL_SUITE==='names'?'names':process.env.SPEELY_EVAL_SUITE==='dates'?'dates':process.env.SPEELY_EVAL_SUITE==='all'?'all':process.env.SPEELY_EVAL_SUITE==='holdout'?'holdout':'development';
@@ -77,7 +78,8 @@ const cases=(suite==='names'?extractionNameCases:suite==='dates'?extractionDateC
 if(!cases.length)throw new Error('No evaluation cases selected');
 progress={...progress,suite,fieldOrder,sourceCopy,expectedTotal:cases.length};await publish();
 for (const test of cases) {
-  const session = new LlamaChatSession({ contextSequence: context.getSequence(), systemPrompt: prompt, ...(discourageThoughts?{chatWrapper:new QwenChatWrapper({thoughts:'discourage'})}:{}) });
+  const caseContext=context??await model.createContext({contextSize:4096,sequences:1});
+  const session = new LlamaChatSession({ contextSequence: caseContext.getSequence(), systemPrompt: prompt, ...(discourageThoughts?{chatWrapper:new QwenChatWrapper({thoughts:'discourage'})}:{}) });
   const start = performance.now();
   let output = '';
   const segmentTokens:Record<string,number>={};
@@ -109,11 +111,11 @@ for (const test of cases) {
   } catch (error) {
     results.push({ id: test.id, provenance: test.provenance, correct: false,segmentTokens,selectedGrammarSha256, elapsedMs: Math.round(performance.now() - start), error: String(error), output });
     console.log(test.id, 'FAIL', String(error));
-  } finally { session.dispose({ disposeSequence: true }); }
+  } finally { session.dispose({ disposeSequence: true }); if(freshContext)await caseContext.dispose(); }
   progress={...progress,results};await publish();
 }
 const fingerprint=(value:string)=>createHash('sha256').update(value).digest('hex');
-const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,unconstrained,discourageThoughts,dateFormat,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
+const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,unconstrained,discourageThoughts,dateFormat,freshContext,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
   device: `${process.platform}/${process.arch}; desktop smoke evaluation, not mobile qualification`,
   modelBytes: (await stat(modelPath)).size, loadMs, rssBytes: process.memoryUsage().rss,
   passed: results.filter(r => r.correct).length, total: results.length, results };
