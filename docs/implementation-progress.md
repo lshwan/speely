@@ -2084,3 +2084,12 @@ post-deletion Keychain 실행57865도 종료0, XCTest 1개 통과/실패0/생략
 13287은04:07 KST 종료0. reports/full-regression-1788979215982에서 단위·서버181개/36파일·타입·빌드, PC/모바일212개 통과·16개 선택 생략·실패/불안정0. 개별 상태와 전역 오류0을 재계산하고172개 파일을 현재 작업트리 및bfdc56e와 대조했다. 전체 소스 변동0이다.
 
 후속 실제 모델 검증은 별도4191/.cache/current-compiled-beta-1788980800.sqlite에 시작했다. 사용자4182원장은 건드리지 않았다. 현재172개 소스/12개 dist 파일/시험 하네스의 시작 해시를 reports/current-compiled-beta-before.json에 기록했다. eval-local-beta.ts의 실제 WASM 추출·확정·저장·서버 모델 디자인/채팅을 실행 중이며 아직 통과 판정 전이다.
+
+
+### 2026-09-10 현재 빌드의 실제 모델 베타 3개 흐름 완료
+
+별도4191 시험 서버/원장에서 eval-local-beta.ts의 PC70952와 모바일 화면79307이 모두 종료0이었다. 실제 브라우저 WASM으로 합성9,000원 승인 문자를 추출하고 식비 확정·저장, 실제 서버 모델의 복숭아 테마 생성·저장·새로고침 유지, 합계9,000원 채팅 답변을 검증했다. 모델 다운로드200·감시한 요청의 원문 전송 없음·CSP 오류0도 확인했다. PC와 모바일 최종 스크린샷을 직접 열어 답변과 배치를 확인했다. 모바일은 데스크톱 Chromium iPhone13 화면 에뮬레이션이며 Safari/실제 iPhone 검증이 아니다.
+
+공유61737도 종료0. 독립된 두 브라우저 계정이 초대로 같은 원장에 참여해9,000원+5,000원=14,000원을 함께 보고, 각자 peach/sage 테마를 저장·복원했다. 같은 본인 소비 질문에 각각9,000원/5,000원과 본인 ownerId를 반환하는 것을 확인했다. SQLite에서 거래2건·개인 디자인2건·외래키 오류0을 대조했다. 공유 시험은 직접 입력 거래이며 추출 시험과 구분한다.
+
+reports/current-compiled-beta-verification.json, current-compiled-beta-mobile-verification.json, current-shared-beta-verification.json에 각 결과 해시 및172개 현재 소스/12개 dist 파일 불변 대조를 기록했다. 원본 결과는 local-beta-compiled-eval.json, local-beta-compiled-mobile-eval.json, shared-beta-eval.json이다. 시험 종료 후4191의 전용 서버PID46413을 종료했고 사용자4182 health 정상 응답을 확인했다. 사용자 원장은 수정하지 않았다. 실제 카드사 품질, 실물 기기, 운영 환경·서명·복구 정책 등의 남은 필수 범위는 유지한다.

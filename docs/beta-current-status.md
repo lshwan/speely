@@ -38,7 +38,7 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 전체 회귀의 선택 실행 대상 생략은 성공으로 합산하지 않는다. 일반 UI 시험에는 모델 대역이 포함된다. 재현은 `npx tsx scripts/full-regression.ts`이며, `reports/full-regression-active.json`의 finishedAt·passed·stats·changed를 함께 확인한다. 실행 중 passed:false는 최종 실패 판정이 아니다. 실행 여부는 보고서만으로 단정하지 않고 프로세스와 로그도 확인한다.
 
-별도 실제 모델 흐름의 근거는 `reports/local-beta-compiled-eval.json`, `reports/local-beta-compiled-mobile-eval.json`, `reports/shared-beta-eval.json`이다. 실제 브라우저 추출·확정·저장, 서버 모델 테마 생성·저장·분석 채팅, 두 계정 공유와 개인 디자인 분리를 검증했다. 최근 전체 변경을 이 세 실행에 포함한 것으로 주장하지 않는다. 합성 네이티브 표·분류·초안·재시작 결과 역시 실행 당시 소스 기준이며 실물 기기·실제 카드사 지원과 구분한다.
+현재 빌드의 실제 모델 흐름은 2026-09-10에 별도4191 시험 서버에서 다시 통과했다. `reports/local-beta-compiled-eval.json`과 `reports/local-beta-compiled-mobile-eval.json`은 실제 WASM 추출·분류 확정·9,000원 저장 및 서버 모델 테마 생성·저장·합계 채팅을 포함한다. 모바일은 Chromium 화면 에뮬레이션으로 실물 iPhone/Safari와 구분한다. `reports/shared-beta-eval.json`에서는 두 계정의 공유 합계14,000원, 개인 테마 분리, 본인 합계9,000원/5,000원 응답을 실제 서버 모델·API·SQLite로 확인했다. 공유 시험의 거래는 수동 입력 합성 자료다. 세 실행 모두172개 소스/12개 dist 파일 불변과 결과 해시를 current-compiled-beta(-mobile)-verification.json 및 current-shared-beta-verification.json으로 대조했다. 시험 서버는 종료했으며 사용자4182는 보존했다. 실제 카드사/실물 기기 지원의 증거를 대신하지 않는다.
 
 정적 분석은 세션 조회 변경을 포함한 현재 코드에서5정책67파일·탐지0 및 대조 검사 통과를 확인했다(세션92107 종료0). 현재 소스 해시도 독립 대조했다. 운영 보안 완료나 침해 불가능을 보장하지 않는다.
 
