@@ -2068,3 +2068,12 @@ verify-ios-erased-storage.py는 이 실행의 같은 합성 계정으로 Indexed
 post-deletion Keychain 실행57865도 종료0, XCTest 1개 통과/실패0/생략0으로 완료됐다. Security API로 동일 계정의 일반 키 없음과 삭제 표시 존재를 확인했다. 원격 UI 보고서 및 계정 해시 연결, 6개 소스의 실행 전후/현재 해시 일치를 별도 확인했다. 결과는 reports/ios-post-deletion-keychain-validation.json, IndexedDB 결과는 reports/ios-erased-storage-verification.json이다. Swift 구문/TypeScript 검사도 종료0이었다. 시험 식별자 파일은 finally에서 제거하고 전용 시뮬레이터는 종료했다.
 
 이 결과는 한 합성 계정의 시뮬레이터 삭제 검증이다. 실제 기기, 포렌식 복구 불가, 모든 공유 계정 조합의 증거를 대신하지 않는다. 전체 웹 회귀13287은 별도로 실행 중이며 아직 최종 결과를 확정하지 않았다.
+
+
+## 새 context 조건을 맞춘 기본 모델 비교 (2026-09-10)
+
+기본0.6B를 SPEELY_EVAL_SUITE=names SPEELY_EVAL_FRESH_CONTEXT=1로 실행한76103은 종료1,6개 중3개 통과다. 이름 앞 공백·상호 일부 누락·원문에 없는 문자열이 각각 실패였다. 후보0.8B의 같은 조건5/6과 비교하여 context 재사용 차이라는 혼선을 줄였다. 두 실행의6개별 문법 해시와 공유 프롬프트/스키마/입력 fixture/의존성 해시가 같음을 확인했다. 기본 모델은 현재 평가 소스 해시도 전부 일치하며 두 모델 파일 해시도 대조했다. 후보 실행의 평가 하네스 자체는 이전 리비전이라는 한계가 있다.
+
+근거: reports/base-names-fresh-eval.json, reports/names-fresh-comparison-verification.json. 이6개 합성 상호에서의 개선이 거래 여부 판별·실제 카드사·모바일 품질을 입증하지 않는다. 기존 비거래 오인식 결과 때문에 기본 모델 교체는 하지 않았다.
+
+베타 현재 상태 문서에 완료된 동일 계정 iOS 저장소/Keychain 검사를 반영했다. 전체 회귀13287은 실제 핸들로 계속 실행 중임을 확인했으며 대상172개 소스는 변경하지 않았다.

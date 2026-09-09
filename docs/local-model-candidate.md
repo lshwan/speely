@@ -57,3 +57,10 @@ scripts/eval-transaction-detection.ts는 실제 거래/비거래/불확실의3�
 
 
 동일26개를 기존 로컬4B Q4로 비교한84269도 종료1,23/26이다. 청구대금과 JSON 출력 지시를 거래로 판단했고 실제 취소1건을 비거래로 판단했다. 개별 수/소스·모델 해시 확인. reports/transaction-detection-4b-eval.json. 모델 크기만 늘리는 것으로 자동 제외의 안전성이 증명되지 않았으며 판별 단계를 제품에 연결하지 않았다.
+
+
+## 새 context 조건을 맞춘 기본 모델 비교 (2026-09-10)
+
+기본0.6B를 SPEELY_EVAL_SUITE=names SPEELY_EVAL_FRESH_CONTEXT=1로 실행한76103은 종료1,6개 중3개 통과다. 이름 앞 공백·상호 일부 누락·원문에 없는 문자열이 각각 실패였다. 후보0.8B의 같은 조건5/6과 비교하여 context 재사용 차이라는 혼선을 줄였다. 두 실행의6개별 문법 해시와 공유 프롬프트/스키마/입력 fixture/의존성 해시가 같음을 확인했다. 기본 모델은 현재 평가 소스 해시도 전부 일치하며 두 모델 파일 해시도 대조했다. 후보 실행의 평가 하네스 자체는 이전 리비전이라는 한계가 있다.
+
+근거: reports/base-names-fresh-eval.json, reports/names-fresh-comparison-verification.json. 이6개 합성 상호에서의 개선이 거래 여부 판별·실제 카드사·모바일 품질을 입증하지 않는다. 기존 비거래 오인식 결과 때문에 기본 모델 교체는 하지 않았다.
