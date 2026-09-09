@@ -31,6 +31,8 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 `npx tsx scripts/full-regression.ts`로 타입·단위/서버·빌드·기본 PC/모바일 Chromium 시험을 실행하고 실행 전후 소스 해시를 대조한다. 현재 실행의 최종 결과는 생성되는 `reports/full-regression-active.json`에서 `finishedAt`, `passed`, `stats`, `changed`를 함께 확인한다. 실행 중인 파일의 `passed:false`는 최종 실패 판정이 아니다. 모델 선택 시험·네이티브·실물 기기 검증은 별도 범위다.
 
+전체 기준선 이후 iOS 브랜드 기호를 단색 SVG로 통일했다. 이 표시 변경 후 웹 거래/테마/반응형4개, 빌드와 실제 iOS 탈퇴 흐름·독립 DB 검증이 통과했다. 전체186개를 표시 변경 후 다시 실행한 것은 아니다.
+
 ## 남은 필수 작업
 
 - 신한·삼성·현대·KB국민·롯데·우리·하나·NH농협·BC의 실제 SMS/알림/파일/표 자료를 경로별로 검증. 현재 합성 자료를 카드사 지원 완료로 세지 않는다.
