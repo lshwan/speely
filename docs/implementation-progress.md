@@ -1679,3 +1679,12 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY
 신규 API5개 시험은 users/groups/members/sessions 각 저장 실패→계정/가계부/세션 전체 롤백→기존 계정 자료 보존→같은 이메일 재가입과 /me 정상 응답, 동시 동일 이메일 가입의200/409·각 테이블1행·외래키 오류0을 확인했다. npm run check의156개 통과 후 동시 시험을 추가했고, 최종 npm test는29파일157개 통과(.cache/registration-atomic-tests.log, 세션28224 종료0); 최종 타입 검사도 통과했다. 제품 소스 변경 후 빌드 통과. PC/모바일 실제 가입→거래 등록·합계·디자인 저장/새로고침2개 통과(세션2432 종료0, reports/registration-atomic-web-validation.json).
 
 재현: `npm run check`; `npx playwright test tests/e2e/core.spec.ts --grep 'manual purchase persists'`. 이번 수정은 가입 중 DB 저장 실패에서 안전하게 재시도할 수 있게 한 것이며 비밀번호 분실의 본인 확인/재설정 기능은 아니다. 성공 커밋 후 응답 유실, 과거 불완전 계정의 복구, 외부 이메일 전달 및 운영 계정 복구는 별도 남은 작업이다. 전체 웹/네이티브 회귀를 새로 실행한 것으로 합산하지 않는다.
+
+
+## 2026-09-09 가입 성공 응답 유실의 명시적 로그인 경로
+
+가입 요청의 통신/응답 처리 오류·서버 오류·이메일 충돌 시 가입이 이미 완료되었을 가능성을 안내하고, 입력한 이메일·비밀번호를 유지해 로그인 화면으로 전환하는 버튼을 추가했다. 요청 중 가입/로그인 모드 전환을 막는다. 자동 재가입/자동 로그인이나 비밀번호 영속 저장은 추가하지 않았다. 확인 가능한 형식 오류·요청 제한에는 가입 완료 가능성 안내를 표시하지 않는다.
+
+타입 포함 빌드 통과. 실제 가입 API200을 받은 후 쿠키를 지우고 브라우저 응답만 차단한 경우와, 가입 요청을 아예 서버에 보내지 않은 경우를 각각 PC/모바일로 검증했다. 두 경우 모두 입력값 보존→명시적 로그인 전환; 완료된 계정은 실제 로그인200과 기본 가계부1개, 미전송은 로그인401 후 다시 가입해 정상 진입·새로고침 유지. 최초 차단 요청은 한 번이며 자동 재전송이 없다.4개 통과(세션94874 종료0, reports/registration-response-web-validation.json). 화면 캡처 추가 후 완료 응답 유실2개 재실행도 통과(세션7916, reports/registration-response-screen-validation.json); 모바일 캡처를 직접 확인했다.
+
+재현: `npm run build`; `npx playwright test tests/e2e/registration-response.spec.ts`. 합성 계정의 실제 API를 사용한 Chromium PC/모바일 웹 시험이며 네이티브 쿠키 유실/실물 기기 검증은 아니다. 서버 단위157개 기준선은 직전 변경 결과이며 이번에는 UI와 E2E만 수정했다. 비밀번호 분실 복구·가입 성공 후 창 종료 시 설명·과거 불완전 계정 복구와 전체 목표의 남은 검증은 별도다.
