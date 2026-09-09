@@ -356,3 +356,11 @@ SPEELY_BROWSER_MODEL=default SPEELY_BROWSER_CASE=missing-year SPEELY_BROWSER_REP
 ```
 
 평가기 기본값도 앱과 같이 연도 제약 활성으로 변경했다. 이전 비활성 기준선을 재현하려면 위 과거 명령에 `SPEELY_EVAL_YEAR_GATE=0`을 명시한다. 이전15/20·후보17/20은 당시 조건의 결과이며 이번 전체 재평가가 아니다. 네이티브 호출부는 동일 문법을 연결했으나 변경 후 실제 네이티브 추론은 아직 검증하지 않았다. 실제 카드사/다양한 날짜 형식의 남은 오류와 전체 MVP 검증은 미완료다.
+
+### 2026-09-10 iOS 네이티브 연도 미표시 확인
+
+`SPEELY_IOS_SUITE=missing-year npx tsx scripts/eval-ios.ts`로 현재 앱을 재빌드하고 전용 iOS 시뮬레이터의 실제0.6B 모델을 사용했다. 카페테스트/5,000원 원문을 읽은 뒤 날짜 입력 공란·가맹점/금액 유지·날짜 없이 등록 시 검토 화면 유지가 통과했다. 네이티브 모델 원출력을 별도로 캡처한 시험은 아니며, 브라우저 원출력 null 검증과 구분한다.
+
+첫 실행은 같은 ‘날짜’ 레이블의 StaticText를 선택해 value='날짜'를 날짜 입력값으로 오인하는 하네스 실패였다. 접근성 트리로 확인하고 실제 Other 입력 요소를 선택하도록 수정했다. 첫 보고서 reports/ios-missing-year-label-selection-failure.json과 xcresult는 보존했다. 재실행 세션62475 종료0, `.cache/ios-1788967133674.xcresult`의 testNativeMissingYear 통과.
+
+`npx tsx scripts/verify-ios-missing-year.ts`는 현재 Swift/웹 소스 일치, 설치된639,446,688바이트 모델 SHA256, 합성 사용자1명·거래0건·외래키 오류0을 독립 확인했다. 결과 reports/ios-missing-year-eval.json / reports/ios-missing-year-verification.json. 날짜 공란이 보이는 XCTest 첨부 화면을 직접 확인했고 전용 시뮬레이터를 종료했다. 타입/Swift 문법 검사 통과. Android 네이티브 실행과 실물 휴대폰 검증은 남아 있다.

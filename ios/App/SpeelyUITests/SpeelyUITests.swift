@@ -326,6 +326,38 @@ final class SpeelyUITests: XCTestCase {
         web.buttons["편집 닫기"].tap()
         let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "Persisted design after draft restart and server save"; screenshot.lifetime = .keepAlways; add(screenshot)
     }
+    func testNativeMissingYear() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
+        app.launch()
+        let web = app.webViews.firstMatch
+        let create = web.buttons["내 가계부 만들기"]
+        XCTAssertTrue(create.waitForExistence(timeout: 30))
+        web.textFields["가계부에서 사용할 이름"].tap(); web.textFields["가계부에서 사용할 이름"].typeText("iOS Missing Year Tester")
+        web.textFields["hello@example.com"].tap(); web.textFields["hello@example.com"].typeText("ios-missing-year-\(UUID().uuidString)@example.test")
+        web.secureTextFields.firstMatch.tap(); web.secureTextFields.firstMatch.typeText("test-password-123!")
+        create.tap()
+        XCTAssertTrue(web.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
+        web.buttons["소비 가져오기"].firstMatch.tap()
+        let source = web.textViews["카드 사용 원문"]
+        XCTAssertTrue(source.waitForExistence(timeout: 15)); source.tap()
+        source.typeText("신한카드 승인 5,000원 KRW 카페테스트 09/08 12:00 일시불")
+        web.buttons["이 기기에서 내역 읽기"].tap()
+        let submit = web.buttons["확인한 내역 1건 등록"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 240))
+        XCTAssertEqual(web.textFields["가맹점"].value as? String, "카페테스트")
+        XCTAssertEqual(web.textFields["금액"].value as? String, "5000")
+        let tree = XCTAttachment(string: app.debugDescription); tree.name = "Missing year review accessibility"; tree.lifetime = .keepAlways; add(tree)
+        let date = web.otherElements.matching(NSPredicate(format: "label == %@", "날짜")).firstMatch
+        XCTAssertTrue(date.exists)
+        XCTAssertTrue((date.value as? String ?? "").isEmpty)
+        for _ in 0..<8 { if date.isHittable { break }; web.swipeUp() }
+        let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "Missing year requires user confirmation"; screenshot.lifetime = .keepAlways; add(screenshot)
+        for _ in 0..<8 { if submit.isHittable { break }; web.swipeUp() }
+        XCTAssertTrue(submit.isHittable); submit.tap()
+        XCTAssertTrue(web.buttons["확인한 내역 1건 등록"].exists)
+    }
+
     func testAccountManualAndLocalModel() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
