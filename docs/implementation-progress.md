@@ -1670,3 +1670,12 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY
 타입 포함 빌드 통과(세션84867), 신규 시험 파일 추가 후 타입 검사도 통과. PC/모바일 최초4종503→반복 실패→복구 시9,000원/저장 테마 복원·쓰기0, 기존 등록 성공/조회 실패→중복 쓰기 없이 합계 복구·미저장 디자인 보존, 늦은 성공/실패 조회의 최신 결과 보호까지14개 통과(세션57470, reports/ledger-unavailable-web-validation.json,1.2분). 별도 네트워크 단절 시험은 다른 가계부 선택 시 기존6,500원 숨김→원래 가계부 복귀→복구된 빈 가계부0원→기존 거래 보존을 PC/모바일2개로 확인했다(세션75128, reports/ledger-unavailable-switch-validation.json). 스크린샷 reports/ledger-unavailable-desktop.png 및 -mobile.png를 직접 확인했다.
 
 재현: `npm run build`; `npx playwright test tests/e2e/core.spec.ts tests/e2e/refresh-order.spec.ts --grep 'initial ledger|committed import with failed refresh|late .* ledger refresh'`; `npx playwright test tests/e2e/ledger-unavailable.spec.ts`. 합성 거래 저장·복구는 실제 로컬 API를 사용하고 조회 오류/연결 단절만 브라우저에서 주입했다. 실제 모델 추론이나 네이티브 오프라인 검증이 아니며 전체 회귀186개는 이 변경 이전 기준선이다. 완전한 오프라인 시작, 다른 기기 삭제, 백업 재적용 및 실제 카드사·실물 기기·운영 배포 등 남은 목표를 대체하지 않는다.
+
+
+## 2026-09-09 가입 도중 저장 실패의 전체 롤백
+
+계정 복구 경로 점검 중 가입 API가 계정 INSERT 이후 기본 가계부·세션을 따로 생성해, 후속 저장 실패 시 이메일을 차지한 불완전 계정이 남는 문제를 발견했다. 실제 SQLite 그룹/세션 INSERT 실패 트리거를 주입한 첫 시험2개가 잔존 계정 때문에 실패했다(.cache/registration-atomic-before.log). Store.registerAccount가 계정·기본 가계부·멤버십·세션 생성을 동일 BEGIN IMMEDIATE 트랜잭션으로 처리하도록 수정했다. 기존 createGroup의 삽입 부분을 private helper로 공유해 중첩 트랜잭션을 만들지 않는다. 세션 쿠키는 커밋 후에만 응답한다. 이메일 중복은 쓰기 잠금 안에서 확인해409로, 실제 저장 실패는500으로 구분한다.
+
+신규 API5개 시험은 users/groups/members/sessions 각 저장 실패→계정/가계부/세션 전체 롤백→기존 계정 자료 보존→같은 이메일 재가입과 /me 정상 응답, 동시 동일 이메일 가입의200/409·각 테이블1행·외래키 오류0을 확인했다. npm run check의156개 통과 후 동시 시험을 추가했고, 최종 npm test는29파일157개 통과(.cache/registration-atomic-tests.log, 세션28224 종료0); 최종 타입 검사도 통과했다. 제품 소스 변경 후 빌드 통과. PC/모바일 실제 가입→거래 등록·합계·디자인 저장/새로고침2개 통과(세션2432 종료0, reports/registration-atomic-web-validation.json).
+
+재현: `npm run check`; `npx playwright test tests/e2e/core.spec.ts --grep 'manual purchase persists'`. 이번 수정은 가입 중 DB 저장 실패에서 안전하게 재시도할 수 있게 한 것이며 비밀번호 분실의 본인 확인/재설정 기능은 아니다. 성공 커밋 후 응답 유실, 과거 불완전 계정의 복구, 외부 이메일 전달 및 운영 계정 복구는 별도 남은 작업이다. 전체 웹/네이티브 회귀를 새로 실행한 것으로 합산하지 않는다.

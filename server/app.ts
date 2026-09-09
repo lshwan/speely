@@ -85,10 +85,8 @@ export async function createApp(options: { store?: Store; production?: boolean; 
   app.get('/api/health', async () => ({ ok: true }));
   app.post('/api/auth/register', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const data = registration.parse(req.body); const password = await passwordHash(data.password); const userId = randomUUID();
-    try { store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(userId, data.email, data.name, password); }
-    catch { throw new ApiError(409, '이 이메일로 가입할 수 없습니다.'); }
-    store.createGroup(userId, '나의 가계부');
-    const session = issueSession(userId); reply.setCookie('speely_session', session.token, cookieOptions);
+    const session = store.registerAccount({id:userId,email:data.email,name:data.name,password},()=>issueSession(userId));
+    reply.setCookie('speely_session', session.token, cookieOptions);
     return { user: { id: userId, name: data.name }, csrf: session.csrf };
   });
   // Precompute a valid dummy hash to keep absent-user authentication on the same hashing path.

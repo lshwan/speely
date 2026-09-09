@@ -45,12 +45,21 @@ export class Store {
   groups(userId: string) {
     return this.db.prepare('SELECT g.id,g.name,g.owner_id AS ownerId FROM groups g JOIN members m ON g.id=m.group_id WHERE m.user_id=?').all(userId);
   }
+  private insertGroup(userId: string, name: string) {
+    const id = randomUUID();
+    this.db.prepare('INSERT INTO groups VALUES(?,?,?)').run(id, name, userId);
+    this.db.prepare('INSERT INTO members VALUES(?,?)').run(id, userId);
+    return { id, name, ownerId: userId };
+  }
   createGroup(userId: string, name: string) {
-    return this.atomic(() => {
-      const id = randomUUID();
-      this.db.prepare('INSERT INTO groups VALUES(?,?,?)').run(id, name, userId);
-      this.db.prepare('INSERT INTO members VALUES(?,?)').run(id, userId);
-      return { id, name, ownerId: userId };
+    return this.atomic(() => this.insertGroup(userId,name));
+  }
+  registerAccount<T>(user:{id:string;email:string;name:string;password:string},issueSession:()=>T):T {
+    return this.atomic(()=>{
+      if(this.db.prepare('SELECT 1 FROM users WHERE email=?').get(user.email))throw new ApiError(409,'이 이메일로 가입할 수 없습니다.');
+      this.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(user.id,user.email,user.name,user.password);
+      this.insertGroup(user.id,'나의 가계부');
+      return issueSession();
     });
   }
   members(userId: string, groupId: string) {
