@@ -2180,3 +2180,15 @@ iOS 최초 명령26772는 없는 App 스킴으로65, 다음91299는 destination�
 베타 준비표의 오래된 요약과 후속 증거를 구분하고 현재 목표 요구별 완료/미완료 근거를 앞에 추가했다. adb 연결 기기0, devicectl 등록2/연결 터널0, Xcode16.2, 사용자4182 health 정상 응답을 실제 확인했다. 기기 ID/이름을 문서에 공개하지 않았고 device 목록 JSON은 .cache/0600으로 보관한다. 물리 기기·운영/서명·복구/백업 정책·실제 파일 연도/통화의 대기 사항을 성공으로 처리하지 않는다.
 
 재연결과 오프라인 정적 화면 변경을 포함한 전체 회귀63286/PID53309를 시작했다. reports/full-regression-1788982913570,174개 소스가 대상이다. 로그 .cache/full-regression-offline-shell.log. 기존 실행을 재시작한 것이 아니라 앞선 전체 실행이 종료0으로 완료된 후 새 변경을 포함한 실행이다. 완료 시까지174개 대상 소스를 변경하지 않고 같은 핸들로 확인한다. 아직 최종 성공/실패를 판정하지 않는다.
+
+### 2026-09-10 WebKit 정적 화면 캐시와 실제 서버 장애 복구
+
+Playwright WebKit26.6/build2359를 설치하고 기존 compiled 정적 캐시 시험에 엔진 선택과 실패 단계·설치/온라인 가입·캐시 목록 근거를 추가했다. 모의 offline 전환 후 reload는21184/58761 모두 종료1, `WebKit encountered an internal error`였다. 실제 SW 제어·가입·9개 정적 파일 캐시까지 확인했지만 이 시험을 통과로 바꾸지 않았다. reports/offline-shell-webkit-eval.json.
+
+별도 최소 HTML/SW의4가지 조합을 scripts/probe-webkit-offline.mjs로 재현했다. COOP/COEP 헤더 유무와 무관하게 context.setOffline(true)의 reload는 같은 내부 오류이며, 실제 HTTP 서버를 종료한 두 경우는 캐시 HTML reload 성공이다. reports/webkit-offline-minimal-probe.json. 이는 현재 시험 엔진의 모의 오프라인 경로에 문제가 있다는 근거이며 Safari 또는 앱 전체의 무결함을 증명하지 않는다.
+
+scripts/eval-webkit-server-outage.ts는 독립4192/고유 SQLite의 실제 compiled 앱·API를 실행하고 가입/캐시 준비 후 그 서버 프로세스만 종료한다. health 연결 실패를 확인한 상태에서 reload하면 로그인 확인 불가 안내와 원장 미노출을 검증한다. 동일 DB로 서버를 재시작하고 실제 ‘연결 다시 시도’를 클릭하여 서버가 반환한 계정 ID가 같고0원 원장이 복구됐는지 대조한다. 캐시는 정확히9개 정적 파일만 포함한다. 실행66035 종료0, reports/webkit-server-outage-eval.json. 종료 시 시험 서버와 브라우저는 정리됐다. API/모델 대역은 없으며 추론·실물 iPhone·Safari 앱·자동 online 이벤트·완전한 오프라인 원장은 이번 범위가 아니다.
+
+재현: `npx playwright install webkit`, `npx tsx scripts/eval-webkit-server-outage.ts`. 최소 진단은 `node scripts/probe-webkit-offline.mjs`. 모의 오프라인 실패 재현은 독립 compiled 서버에 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4191 SPEELY_SHELL_ENGINE=webkit npx tsx scripts/eval-offline-shell.ts`. 타입 검사 통과. 실제 장애 시험과 모의 오프라인 실패를 구분해 유지한다. 실행 중 전체회귀63286의174개 대상 소스는 수정하지 않았다.
+
+변경 후 Chromium 동일 하네스48759도 종료0으로 캐시 reload/자동 재연결을 유지했다. reports/webkit-shell-verification.json은 현재 worker와 두 엔진 성공 보고서의 해시 일치, 각 하네스/실패·진단 보고서 해시, 실행 중 전체회귀174개 파일 불변을 별도로 확인한다. 보조4191 서버54313/49173도 종료0으로 정리했다. 사용자4182 서버는 유지한다.
