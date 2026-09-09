@@ -2113,3 +2113,12 @@ reports/current-compiled-beta-verification.json, current-compiled-beta-mobile-ve
 최초 온라인 방문과 worker 설치가 필요하다. 오프라인에서 저장 원장을 읽거나 신규 거래를 입력하는 기능은 아직 아니며 로그인 상태는 연결 후 서버로 확인한다. Safari/실물 기기·스토어 빌드 검증을 대신하지 않는다. 새 버전은 기존 탭 종료 뒤 활성화되므로 열린 탭을 강제 새로고침시키지 않는다. 이전 전체212개·실제 모델3개 실행은 이 변경 전 기준이다.
 
 재현: 별도 .cache 원장으로 local-beta.ts를 실행한 후 SPEELY_BETA_EVAL_URL=http://127.0.0.1:<시험포트> npx tsx scripts/eval-offline-shell.ts. 개발 Vite 대신 compiled 서버를 사용해야 한다.
+
+
+### 2026-09-10 오프라인 캐시 설치 무결성
+
+정적 파일9개 각각의 SHA-256을 빌드 worker에 기록하고 Request.integrity로 응답 본문이 같은 경우만 precache 설치를 허용했다. SPA fallback HTML이나 잘못된 정적 파일의200 응답을 정상 캐시로 받아들이지 않도록 한다. 처음에는 generateBundle의 chunk.code를 해시했으나 최종 import 치환으로 일부 JS 실제 출력과 달라 정상 재설치가 실패했다(64725 종료1). writeBundle에서 디스크의 최종 출력 바이트를 읽어 worker를 생성하도록 수정하고9개 해시를 실제 파일과 전부 대조했다. 빌드/타입12654 종료0.
+
+실제 Chromium에서 service worker의 CSS 응답 한 건만200 변조해 설치 거절·controller 없음·부분 speely-shell 캐시 없음·온라인 가입 화면 유지 확인 후, 응답을 정상화하여 재설치·가입·오프라인 새로고침·연결 복구까지 최종5811 종료0. reports/offline-shell-corruption-eval.json. 앱/API/모델 대역은 없으며 CSS 전달 오류만 주입했다. 기존 단위181개 통과는 앞선 정적 화면 변경 기준이며 이번 검사는 빌드와 실제 설치 경로 중심이다.
+
+이 검사는 worker가 가진 예상 파일과 전달된 파일의 불일치를 검출한다. worker 자체가 변조된 상황까지 방어했다는 증거는 아니다. 여러 탭의 버전 교체·기존 버전 설치 실패 보존·Safari/실물 기기 범위는 추가 검증이 남는다. 시험용4191 PID49311을 종료했고 사용자4182 원장은 유지했다.

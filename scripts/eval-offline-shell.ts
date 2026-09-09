@@ -2,6 +2,8 @@ import {chromium,expect} from '@playwright/test';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const target=process.env.SPEELY_BETA_EVAL_URL;
+const corrupt=process.env.SPEELY_SHELL_CORRUPT==='1';
+const reportName=corrupt?'offline-shell-corruption':'offline-shell';
 if(!target||!/^http:\/\/127\.0\.0\.1:\d+$/.test(target))throw Error('Explicit isolated loopback beta URL required');
 await mkdir('reports',{recursive:true});
 const worker=await readFile('dist/speely-sw.js','utf8');
@@ -9,7 +11,22 @@ const allowed=JSON.parse(worker.match(/const URLS=(\[.*\]);/)![1]) as string[];
 const report:Record<string,unknown>={passed:false,target,workerSha256:createHash('sha256').update(worker).digest('hex'),scope:'Compiled Chromium service worker, actual offline reload and authenticated reconnect; synthetic account, not native/physical device or offline ledger access'};
 const browser=await chromium.launch();const context=await browser.newContext();const page=await context.newPage();
 try{
+  let tampered=0;
+  if(corrupt)await context.route('**/assets/*.css',async route=>{
+    if(!route.request().serviceWorker())return route.continue();
+    tampered++;await route.fulfill({status:200,contentType:'text/css',body:'body {color: red}'});
+  });
   await page.goto(target);
+  if(corrupt){
+    await expect.poll(()=>tampered).toBeGreaterThan(0);
+    await expect.poll(()=>page.evaluate(async()=> (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+    expect(await page.evaluate(()=>navigator.serviceWorker.controller)).toBe(null);
+    expect(await page.evaluate(async()=> (await caches.keys()).filter(name=>name.startsWith('speely-shell-')))).toEqual([]);
+    await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
+    await context.unroute('**/assets/*.css');
+    await page.evaluate(()=>navigator.serviceWorker.register('/speely-sw.js',{updateViaCache:'none'}));
+    report.corruptInstallRejected=true;report.tamperedResponses=tampered;
+  }
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
   await page.getByLabel('이름',{exact:true}).fill('오프라인 화면 시험');
   await page.getByLabel('이메일',{exact:true}).fill(`shell-${crypto.randomUUID()}@example.test`);
@@ -31,5 +48,5 @@ try{
   expect(await page.evaluate(()=>crossOriginIsolated)).toBe(true);
   report.cached=cached;report.offlineReload=true;report.authenticatedReconnect=true;report.passed=true;
 }catch(error){report.error=String(error);process.exitCode=1;}
-finally{await context.setOffline(false);await page.screenshot({path:'reports/offline-shell.png',fullPage:true}).catch(()=>{});await browser.close();await writeFile('reports/offline-shell-eval.json',JSON.stringify(report,null,2)+'\n');}
+finally{await context.setOffline(false);await page.screenshot({path:`reports/${reportName}.png`,fullPage:true}).catch(()=>{});await browser.close();await writeFile(`reports/${reportName}-eval.json`,JSON.stringify(report,null,2)+'\n');}
 console.log(report);

@@ -1,23 +1,32 @@
 import {createHash} from 'node:crypto';
 import type {Plugin} from 'vite';
+import {readFile,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
 
 // Only build output is eligible: never runtime URLs, API responses or models.
 export function offlineShellPlugin():Plugin {
   return {name:'speely-offline-shell',apply:'build',enforce:'post',
-    generateBundle(_options,bundle){
+    async writeBundle(options,bundle){
       const files=Object.keys(bundle).filter(name=>name==='index.html'||name.startsWith('assets/')).sort();
       if(!files.includes('index.html'))throw new Error('Offline shell requires index.html');
-      const hash=createHash('sha256');
-      for(const name of files){const item=bundle[name];hash.update(name);hash.update(item.type==='chunk'?item.code:item.source);}
+      const root=resolve(options.dir??'dist');
+      const hash=createHash('sha256'),integrity:Record<string,string>={};
+      for(const name of files){
+        // Vite can finalize import references after generateBundle.
+        const bytes=await readFile(resolve(root,name));
+        hash.update(name);hash.update(bytes);
+        integrity['/'+name]='sha256-'+createHash('sha256').update(bytes).digest('base64');
+      }
       const urls=files.map(name=>'/'+name);
       const cache='speely-shell-'+hash.digest('hex').slice(0,24);
-      this.emitFile({type:'asset',fileName:'speely-sw.js',source:`
+      await writeFile(resolve(root,'speely-sw.js'),`
 const CACHE=${JSON.stringify(cache)};
 const URLS=${JSON.stringify(urls)};
+const INTEGRITY=${JSON.stringify(integrity)};
 const ALLOWED=new Set(URLS);
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const existed=await caches.has(CACHE),cache=await caches.open(CACHE);
-  try{await cache.addAll(URLS);}catch(error){if(!existed)await caches.delete(CACHE);throw error;}
+  try{await cache.addAll(URLS.map(url=>new Request(url,{integrity:INTEGRITY[url],cache:'no-cache'})));}catch(error){if(!existed)await caches.delete(CACHE);throw error;}
 })()));
 // Let existing tabs finish with their current version before activation.
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
@@ -34,6 +43,6 @@ self.addEventListener('fetch',event=>{
     return (await cache.match(path))||fetch(request);
   })());
 });
-`});
+`);
     }};
 }
