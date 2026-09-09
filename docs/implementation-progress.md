@@ -1782,3 +1782,10 @@ npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741).
 - 대기 요청이 있는 상태로 새로고침 → 세션 조회 연결 실패 및 재시도 → 실제 로그아웃 API로 세션 무효화 → 다른 계정 가입 → 원래 계정 재로그인 → 명시적 재전송을 실행했다. 다른 계정 화면에 가맹점과 대기 요청이 나타나지 않았고, 원래 계정에서는 최초/재전송 본문이 동일하며 8,200원 거래가 한 건만 남았다. 마지막 새로고침 뒤 합계와 대기함 제거도 확인했다.
 - PC Chromium 및 모바일 크기 Chromium 합계 4개 통과. `npx playwright test tests/e2e/outbox-session-recovery.spec.ts`; 결과 `reports/outbox-session-recovery-validation.json` (Git 제외). 초기 하네스는 존재하지 않는 /transactions/import 경로에 장애를 주입해 실패했으며 실제 /transactions 경로로 수정했다. 제품 변경은 없다.
 - 이는 HTML/JS를 읽을 수 있고 API 연결이 실패하는 시작 흐름이다. 완전 오프라인에서 웹 파일 자체를 처음 내려받는 기능, 실물 휴대폰 재부팅, 실제 LLM 검증을 의미하지 않는다. 기존 198개 브라우저 전체 회귀 기록과 구분한다.
+
+### 현재 소스 iOS 조회 실패·재시작 복구 재검증 (2026-09-09)
+
+- `SPEELY_IOS_SUITE=refresh npx tsx scripts/eval-ios.ts` 세션57505 종료0. 현재 소스로 iOS 앱을 빌드해 전용 Speely_Test_iOS18에서 `testImportRefreshRecovery`를 실행했다. 결과 `.cache/ios-1788965052019.xcresult`, 로그 `.cache/ios-refresh-current.log`.
+- `npx tsx scripts/verify-ios-refresh.ts` 통과. 현재 웹/Swift 해시와 XCTest Passed, 실제 등록1회·후속 조회 실패1회·재시작 최초 조회 실패1회, 독립 SQLite 거래1건/7,300원·sage/hand 디자인1개·외래키 오류0을 확인했다. 결과 `reports/ios-refresh-eval.json`, `reports/ios-refresh-persistence.json`. 이전 실행은 before-selected-group 이름으로 보존했다.
+- xcresult 첨부를 `.cache/ios-current-refresh-attachments`로 추출하고 최초 조회 실패 화면을 직접 확인했다. 합계가 표시되지 않고 가계부 선택/재시도/로그아웃 버튼이 보인다. 전용 시뮬레이터289C949B-D212-4938-B4D2-2B8B795B413E 종료 완료. 작업 후 추적 소스 변경 없음.
+- 이번 시험은 실제 네이티브 앱·HTTP·SQLite의 합성 수동 거래 복구다. 실물 iPhone, 실제 LLM, 다중 가계부 선택 복원 자체, 제출용 서명 빌드의 검증이 아니다. 전체 목표는 미완료다.

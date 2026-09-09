@@ -33,7 +33,7 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 별도 실제 모델 근거: `reports/local-beta-compiled-eval.json` 및 `reports/local-beta-compiled-mobile-eval.json`은 실제 브라우저 추출→식비 확정→9,000원 저장→실제 서버 모델 테마 생성/저장→분석 채팅을 검증했다. `reports/shared-beta-eval.json`은 두 브라우저 계정의 공유 합계14,000원, 각자 등록액9,000/5,000원 질의와 개인별peach/sage 디자인 분리를 검증했다. 이 세 시험은 탭별 선택 복원 변경 전 실행이며 같은 변경 후 다시 실행한 것은 아니다. 실제 iPhone/Safari·Android 기기 검증과 구분한다.
 
-`reports/ios-refresh-eval.json` 및 `reports/ios-refresh-persistence.json`은 iOS 시뮬레이터에서 최초 조회503→합계 숨김→재시도→7,300원 및 저장 테마/글꼴 복원과 DB를 확인했다. 이것도 탭별 선택 복원 전 결과다. 최신 전체 회귀는 네이티브 재실행이 아니다.
+`reports/ios-refresh-eval.json` 및 `reports/ios-refresh-persistence.json`은 iOS 시뮬레이터에서 최초 조회503→합계 숨김→재시도→7,300원 및 저장 테마/글꼴 복원과 DB를 확인했다. 2026-09-09 23:45 KST에 탭별 선택 복원을 포함한 현재 소스로 재빌드·재실행하여 통과했다. `.cache/ios-1788965052019.xcresult`의 현재 XCTest 성공, 웹/Swift 소스 해시 일치, 독립 SQLite 거래1건/7,300원·sage/hand 저장값·외래키 검사가 근거다. 선택 복원 자체의 다중 가계부 동작을 이 단일 원장 시험으로 검증한 것은 아니다. 최신 전체 웹 회귀와도 별개의 실행이다.
 
 로컬 정적 정책5개/61개 소스와 비밀값 검사387개 파일은 탐지0 및 대조 검사를 통과했다. 각 스캐너의 제한은 해당 reports 요약과 구현 기록을 따른다. 비밀번호 분실 복구 방식은 [계정 복구 검토](account-recovery-review.md)의 사용자 선택을 기다리고 있다.
 
