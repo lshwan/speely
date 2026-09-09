@@ -274,3 +274,18 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY
 검증 스크립트의 기본 모델이 과거1.7B 경로로 남아 있어 현재 베타의4B Q4_K_M 경로로 맞췄다. 모델 파일은 스트림으로 SHA-256을 계산하고 실행 전후 대조한다. 하네스/문법/AI/모델/원장/계약/집계/템플릿/의존성 선언 등 선택한10파일의 실행 전후 해시, 모델 바이트 수, Node/플랫폼/런타임을 결과에 기록한다. 기존 결과 파일은 실행 전에 제거해 모델 파일 준비 실패 시 이전 성공 결과가 남지 않게 했다. 테마 시험은 peach 값뿐 아니라 기존 전체 문서의 요소·쿼리·설정 보존을 비교한다.
 
 `SPEELY_SERVER_REPORT=reports/server-model-fingerprinted-eval.json npx tsx scripts/eval-server.ts`를 모델 경로 지정 없이 실행했다. 세션4635 종료0, 조회/디자인2개 통과, 모델2,497,281,120바이트/실행 전후 동일, 선택 소스10개 변경0 및 종료 후 독립 해시 대조 통과. Metal37레이어, 조회13,518ms/디자인8,679ms. 이는 개발 Mac의 합성 실제 추론이며 UI/VPS/새 평가셋 성능이나 선택하지 않은 모든 소스의 무결성을 검증한 것은 아니다. 전체 웹 회귀 세션31842는 계속 진행 중이고 제품 소스는 이번 작업으로 변경하지 않았다.
+
+## 2026-09-09 기본0.6B 현재 재평가와 결정 규칙 후보
+
+현재 앱의 추출 프롬프트/문법을 실제 데스크톱 node-llama-cpp 기본0.6B Q8_0에서 기존 합성20개에 실행한 결과15/20이었다. 이전에 이미 본 사례이므로 파일명 holdout을 새 미공개 평가로 취급하지 않는다. 실패5개는 없는 연도 생성2개, 청구/이용대금 납부를 구매로 오인2개, 가맹점 앞 공백1개다. 이는 모델 원출력 기준이며 앱의 앞뒤 공백 정리와 원문 근거가 없는 필드 비우기를 정답 생성으로 세지 않았다.
+
+`tests/fixtures/prompts/extraction-decision-candidate.txt`는 납부/구매 구분, 원문에 4자리 연도가 없으면 null, 가맹점 앞뒤 공백 제거 지시를 기존 프롬프트 앞에 추가한 평가 전용 후보다. 동일20개·동일문법에서15/20으로 개선0·새 실패0이었다. 앱에 채택하지 않았다. 명시적 지시 추가만으로 이 모델의 오인 문제를 해결했다고 주장할 수 없다.
+
+재현:
+
+```sh
+SPEELY_EVAL_SUITE=all SPEELY_EVAL_REPORT=reports/local-model-current-20.json npx tsx scripts/eval-local.ts
+SPEELY_EVAL_SUITE=all SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-decision-candidate.txt SPEELY_EVAL_REPORT=reports/local-model-decision-candidate-20.json npx tsx scripts/eval-local.ts
+```
+
+두 실행 모두 정확도 실패를 표시하는 종료1로 완료했다(세션14630/82590). 결과 비교는 reports/local-model-decision-comparison.json에 기록했다. 합성 사례·데스크톱 실행이며 실제 카드사 형식·WASM·네이티브 정확도나 모델 파일의 실행 전후 무결성을 검증한 시험은 아니다. 제품 소스 변경 없음.
