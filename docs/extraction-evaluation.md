@@ -378,3 +378,18 @@ SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_CASE=missing-year 
 ```
 
 기본 옵션은 기존 긴 표 실패 시험을 유지한다. 이번 결과를 기본 긴 표 정확도 통과로 세지 않는다.
+
+### 2026-09-10 한국어 복사 지시 후보와 가맹점 이름 검증
+
+한국어 지시·슬래시 날짜/원문 근거 예시를 추가한 `tests/fixtures/prompts/extraction-korean-copy-candidate.txt`를 실제 기본0.6B에 실행했다. 날짜6개는 기존 연도 제약 기준2/6에서 후보0/6으로 악화됐다. 모든 이름을 small restaurant로 번역했다. 모델·입력·일반/연도미표시 문법·생성 설정이 동일함을 독립 대조했고 기존 성공2개 회귀를 확인했다. 앱에는 적용하지 않는다. 결과 reports/local-date-korean-copy.json 및 -comparison.json, 세션15151 종료1. 실패 때문에 종료1이며 프로세스 중단은 아니다.
+
+추가로 평가 전에 이름6개를 고정한 `tests/fixtures/extraction-names.ts`를 기존 앱 프롬프트로 실행했다. 원출력3/6, 기존 prepareExtractionReview 공백 정리 뒤 가맹점 일치4/6이었다. 느티나무분식의 앞 공백은 정리되지만 CAFE 온도→온도 축약은 원문 부분 문자열이므로 현재 근거 검증을 통과한다. 오늘, 여기→지десь 변형은 unsupported로 검토값 null이 된다. 같은 작은식당도 이번 신한/날짜 문맥에서는 정확하므로 특정 단어만 고정 치환하는 접근으로 해결됐다고 판단하지 않는다.
+
+결과 reports/local-names-baseline.json, 독립 현재 소스 해시/검토값 대조 reports/local-names-review-verification.json. 세션5678 종료1,6개 모두 실행 종료·소스/모델 실행 중 변경0. 원출력 성공 개수와 공백 정리 후 가맹점 단일 필드 개수를 합산하지 않는다. 실제 카드사 형식·실물 기기·통합 저장 검증이 아니다. 타입 검사 통과. 제품 소스/생성 문법 변경 없음.
+
+```sh
+SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_SUITE=dates SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-korean-copy-candidate.txt SPEELY_EVAL_REPORT=reports/local-date-korean-copy.json npx tsx scripts/eval-local.ts
+SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/local-names-baseline.json npx tsx scripts/eval-local.ts
+```
+
+names는 독립6개 선택이며 기존 all의20개에는 자동 합산하지 않는다. 원문 포함 검사는 완전한 가맹점 경계를 증명하지 못한다. 이후 추출 개선은 번역뿐 아니라 부분 이름 손실을 정답과 비교해야 하며, 현재 사용자 확인 단계를 자동 확정으로 대체할 근거가 없다.
