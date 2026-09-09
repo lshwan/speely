@@ -1,6 +1,6 @@
 # 다른 기기 탈퇴 후 현재 기기 정리
 
-2026-09-10. 서버와 웹에 구현했고, 별도 브라우저 컨텍스트의 실제 로그인/탈퇴 API로 검증했다. 아래 추가 검증에서 Android 네이티브 앱의 전용 에뮬레이터 실행을 확인했다. iOS 재실행은 아직 남아 있다.
+2026-09-10. 서버와 웹에 구현했고, 별도 브라우저 컨텍스트의 실제 로그인/탈퇴 API로 검증했다. 아래 추가 검증에서 Android 네이티브 앱의 전용 에뮬레이터 실행을 확인했다. iOS 직접 탈퇴도 아래 추가 검증에서 재실행했다. iOS 원격 탈퇴는 남아 있다.
 
 ## 동작
 
@@ -55,3 +55,19 @@ npx tsx scripts/verify-android-deletion.ts
 ```
 
 이 결과는 실제 Android 네이티브 앱이지만 전용 에뮬레이터의 합성 거래/문자 시험이다. 실제 휴대폰·다른 앱 알림·닫힌 앱의 즉시 감지·LLM 추론 정확도·iOS 원격 탈퇴를 검증한 것은 아니다. iOS의 기존 완료 기록 기대와 새 프로토콜 실행 확인이 남아 있다.
+
+
+## iOS 직접 탈퇴 현재 빌드 재검증
+
+2026-09-10 전용 Speely_Test_iOS18(iPhone 16/iOS18.1/arm64)에서 현재 앱의 testAccountDeletion을 다시 실행했다. 실제 UI의 6,500원 거래 저장 → 암호화 초안 보관 → 프로세스 재시작/초안 복원 → 직접 탈퇴 → 다시 재시작/이전 로그인 거절을 통과했다. 세션3202 종료0, XCTest1개 통과/실패0/생략0. 결과 번들은 .cache/ios-1788974174096.xcresult, 보고서는 reports/ios-deletion-eval.json 및 ios-deletion-verification.json이다.
+
+검증기는 기기 확인 키 등록200 응답을 요구하고, 계정·세션·거래·기기 연결0행, 완료 기록2개(기기 확인과 명시적 탈퇴), 외래키 오류0 및 현재 웹 빌드/Swift 시험 소스 해시를 확인하도록 갱신했다. 이번에는 삭제 전 기기 키 해시를 별도로 저장해 대조하지 않았다. XCTest 첨부의 로그인 거절 화면을 직접 확인했다. 실행 후 홈 화면 캡처는 탈퇴 화면 증거로 사용하지 않는다. 전용 시뮬레이터 종료, 타입 검사 통과.
+
+첫 시도 세션40307은 존재하지 않는 Ruby 경로로 시험 시작 전에 종료1이었다(.cache/ios-current-deletion.log). 설치된 경로를 확인한 뒤 재실행한 성공 로그는 .cache/ios-current-deletion-retry.log이다.
+
+```sh
+SPEELY_IOS_SUITE=deletion SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts
+npx tsx scripts/verify-ios-deletion.ts
+```
+
+이번 검증은 합성 거래를 사용하는 시뮬레이터의 직접 탈퇴 경로다. 다른 기기의 탈퇴를 iOS가 주기 조회로 감지하는 경로, 물리 기기, 이번 UI 시험에서의 Keychain 직접 조회, 모델 추론 정확도는 검증 범위에 포함하지 않는다.

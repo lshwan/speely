@@ -1864,3 +1864,11 @@ npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741).
 - 원격 세션44200 종료0, 기본 직접 탈퇴 세션53127 종료0. 각4개 흐름·4개 프로세스 모두 통과했다. 독립 검증기는 현재 웹 빌드/전용API36/16KB/DB 계정·거래·기기 연결0/외래키 오류0과 삭제 전 키 해시가 익명 완료 기록에 포함됨을 확인한다. 원격1개, 직접2개 완료 기록을 엄격히 구분한다.
 - reports/android-remote-erasure-eval.json / -verification.json 및 android-deletion-eval.json / -verification.json. 로그 .cache/android-remote-erasure.log / .cache/android-local-erasure-current.log. 최종 화면 둘을 직접 확인하고 전용 에뮬레이터 세션20965 종료0을 확인했다. 타입 검사 통과. 제품 코드는 변경하지 않았다.
 - 실제 휴대폰/알림 앱/닫힌 앱 즉시 감지/LLM 정확도/iOS 새 프로토콜은 남아 있다. 원격·직접 실행의 공통 준비 시험을 별개의 기능 완료 개수로 합산하지 않는다. 재현은 device-erasure.md.
+
+
+### 2026-09-10 iOS 직접 탈퇴 현재 프로토콜 재검증
+
+- 직전 Android 체크포인트 b7e073f 커밋으로 진전했다. 현재 작업 트리와 MVP 계획을 확인하고 iOS의 오래된 완료 기록1개 기대를 갱신했다.
+- verify-ios-deletion.ts는 실제 기기 확인 키 등록200, 삭제 후 기기 연결0 및 완료 기록2개를 요구한다. 제품 코드와 Swift UI 시나리오는 변경하지 않았다.
+- 첫 실행40307은 잘못 지정한 Ruby 경로 ENOENT로 종료1. 설치된 rbenv 경로를 확인해 다시 실행3202 종료0. .cache/ios-1788974174096.xcresult XCTest1개 통과/실패0/생략0, reports/ios-deletion-eval.json 및 독립 verification 통과. 타입 검사 통과.
+- XCTest 로그인 거절 첨부를 직접 확인하고 전용 시뮬레이터를 종료했다. 6,500원 합성 거래/초안/재시작/직접 탈퇴 경로이며 원격 iOS 감지·실기기·이번 실행의 Keychain 직접 조회·모델 정확도 검증은 아니다. 재현과 실패 로그는 device-erasure.md에 기록했다. 전체 목표는 계속 미완료다.
