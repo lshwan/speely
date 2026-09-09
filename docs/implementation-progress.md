@@ -1656,3 +1656,8 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY
 타입 포함 빌드 및 PC/모바일 거래 저장·테마 저장·좁은/넓은 화면 전환4개 통과(세션93046 종료0, reports/brand-mark-web-validation.json). 현재 자산을 포함한 실제 iOS 앱의 거래/초안/탈퇴/재시작 로그인 거절도 통과(세션84106 종료0, .cache/ios-1788960200780.xcresult). verify-ios-deletion.ts 독립 검증 통과. 첨부 .cache/ios-brand-mark-attachments/C5128CC7-0DB1-41C9-98E9-8D134F3C18CF.png를 직접 확인해 녹색 이모지 대신 단색 SVG가 표시됨을 확인했다. 전용 시뮬레이터 종료.
 
 전체186개 기준선은 이 시각 수정 전이며 이후 검증은 위4개 웹 시험·빌드·iOS 실제 흐름이다. 이 작은 표시 변경 때문에 전체 회귀를 다시 실행했다고 주장하지 않는다. 실물 휴대폰·카드사별 실제 자료·운영 배포·백업 재적용은 계속 미완료다.
+
+
+## 2026-09-09 탈퇴 거래 삭제 정책 답변 재확인
+
+사용자가 본인 등록 거래 삭제와 공유 합계 반영을 선택했다. 현재 구현이 작성자를 기준으로 삭제하고 다른 작성자의 금액을 보존함을 확인했다. `npx vitest run tests/account-deletion.test.ts tests/account-deletion-api.test.ts tests/account-deletion-impact.test.ts` 재실행: 3파일12개 통과, 세션34202 종료0. 공유 합계14,000→5,000원, 기존 세션 재등록 거절, 타 작성자 보존과 실패 시 롤백을 포함한다. 제품 코드 변경은 없으며 새 전체 웹/네이티브 회귀 실행을 의미하지 않는다. 탈퇴 검토 문서에 최신 답변과 역사 기록 구분을 추가하고 현재 베타 문서의 이미 완료된 전체 재실행을 여전히 필요하다고 표시하던 문장을 바로잡았다. 백업 보관 기간 결정과 복구 후 삭제 재적용 등 남은 목표는 유지한다.
