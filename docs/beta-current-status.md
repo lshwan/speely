@@ -45,6 +45,8 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 같은 실제 모델 연결 흐름을 Chromium 모바일 크기에서도 통과했다(`reports/local-beta-compiled-mobile-eval.json`). 식비 확정 상태의 DB 저장·테마 저장 후 새로고침·9,000원 채팅 응답과 최종 화면을 확인했다. 실제 iPhone/Safari 검증은 아니다.
 
+두 브라우저 계정의 공유 원장도 실제 서버 모델로 검증했다. 공유 합계14,000원, 각자 등록액9,000/5,000원 질의, 사용자별복숭아/초록 디자인 저장 분리를 통과했다(`reports/shared-beta-eval.json`). 새로고침하면 기본 가계부로 돌아가므로 공유 가계부를 다시 선택해야 한다. 이번 시험은 PC 합성 수동 거래이며 네이티브·동시 편집 시험은 아니다.
+
 ## 남은 필수 작업
 
 - 신한·삼성·현대·KB국민·롯데·우리·하나·NH농협·BC의 실제 SMS/알림/파일/표 자료를 경로별로 검증. 현재 합성 자료를 카드사 지원 완료로 세지 않는다.

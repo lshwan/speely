@@ -1724,3 +1724,14 @@ M1/16GiB/논리CPU8개의 두 합성 요청이며 운영VPS·CPU수 제한·장�
 reports/local-beta-compiled-mobile-eval.json: passed/extractionPassed/classificationConfirmed 모두true, 모델 다운로드200, 원문/sourceExcerpt 요청 본문 검출0 및 관측CSP위반0. reports/local-beta-compiled-mobile.png를 직접 확인했고 trace는 보고서에 기록했다. Chromium의 iPhone13 화면 설정이며 실제 iPhone/Safari 또는 네이티브 기기 내 추론으로 표현하지 않는다. 실제 카드사 자료나 동시 가족 사용도 이번 단일 합성 계정 시험 범위가 아니다.
 
 시험 서버89632는 종료했고 기존4182 사용자 원장은 건드리지 않았다. 제품 코드 변경은 없으며 10분 사용성 문서에 분류 선택 후 각 거래 확인 버튼과 완료 안내까지 확인하도록 절차를 보완했다. 전체 목표의 실제 카드사/실물 기기/운영/백업 복구 등 미완료 범위는 유지한다.
+
+
+## 2026-09-09 공유 가계부의 두 계정 실제 모델 검증
+
+scripts/eval-shared-beta.ts를 추가했다. 별도 로컬 서버4183/격리DB에서 브라우저 컨텍스트2개로 실제 가입·초대·공유 선택·수동9,000원/5,000원 등록을 진행하고 공유 합계14,000원을 두 화면에서 확인한다. 실제 서버 모델로 A복숭아/B초록 테마를 각각 생성·저장하고 같은 공유 가계부를 새로 불러와도 개인 디자인이 분리되는지 검사한다. 두 사용자에게 같은 ‘이번 달 내가 등록한 내역의 합계는?’ 질문을 보내 실제 응답의 작성자ID가 각 로그인 계정과 같고 합계가 각각9,000/5,000원인지 확인한다. 모델 출력이나 API 대역을 사용하지 않는다.
+
+첫 실행 세션80144 종료1은 새로고침 뒤 B의 기본 개인 가계부를 공유 가계부로 오인한 시험 오류다. 현재 앱은 마지막 가계부 선택을 영속 보관하지 않으므로 공유 가계부를 다시 명시적으로 선택하도록 시험을 수정했다. reports/shared-beta-scope-selection-failure.json에 실패를 보존했다. 이 수정으로 제품의 마지막 선택 유지 기능이 구현된 것은 아니다.
+
+최종 세션56283 종료0, reports/shared-beta-eval.json passed:true. 격리DB에서 해당 공유 그룹의 거래2개/금액5,000·9,000, 디자인2개/각사용자peach·sage, 외래키 오류0 확인. B의5,000원/초록테마 화면 reports/shared-beta-2.png를 직접 확인했다. 타입 검사 통과. 전용 시험 서버90071 종료, 사용자용4182는 유지했다. 두 합성 계정·PC Chromium·수동 입력 시험으로 기기 내 추출이나 네이티브/실물·동시 편집 검증을 대체하지 않는다.
+
+재현: 별도 포트와 새 .cache DB로 scripts/local-beta.ts를 실행하고 동일 URL/DB를 지정해 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/시험용.sqlite npx tsx scripts/eval-shared-beta.ts` 실행. 실제4B GGUF와 현재 dist 빌드가 필요하다.
