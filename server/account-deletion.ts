@@ -4,8 +4,9 @@ import {accountDeletionImpact} from './account-deletion-impact';
 // Internal operation: callers must authenticate and recheck credentials before
 // invoking this synchronous transaction. Never accept userId from request input.
 // Shared groups require an explicit successor selected by the departing owner.
-export function deleteAccount(store:Store,userId:string,successors:Record<string,string>={}){
+export function deleteAccount(store:Store,userId:string,successors:Record<string,string>={},reauthorize:()=>void=()=>{}){
  return store.atomic(()=>{
+  reauthorize();
   const impact=accountDeletionImpact(store,userId);
   if(impact.otherAuthorsLinkedRefunds)throw new ApiError(409,'다른 작성자의 연결 환불을 먼저 확인해야 합니다.');
   const groups=store.db.prepare('SELECT id FROM groups WHERE owner_id=?').all(userId);

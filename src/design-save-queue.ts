@@ -1,3 +1,4 @@
+import {assertOwnerWritable} from './deleted-account-storage';
 import {usesNativeOutboxKey,sealNativeOutbox,openNativeOutbox} from './native-outbox';
 import {z} from 'zod';
 import {designDraftSchema,type DesignDraft} from './design-drafts';
@@ -17,7 +18,7 @@ async function keyFor(db:IDBDatabase,ownerId:string){
   if(existing)return existing;
   const generated=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   const tx=db.transaction('keys','readwrite');const completed=done(tx);const keys=tx.objectStore('keys');
-  const raced=await result(keys.get(ownerId)) as CryptoKey|undefined;
+  await assertOwnerWritable(tx,ownerId);const raced=await result(keys.get(ownerId)) as CryptoKey|undefined;
   if(!raced)keys.put(generated,ownerId);
   await completed;return raced??generated;
 }
@@ -39,8 +40,8 @@ export async function savePendingDesign(record:PendingDesignSave):Promise<Pendin
     const next={...record,payload,revision:record.revision+1};
     const iv=crypto.getRandomValues(new Uint8Array(12));
     const sealed=usesNativeOutboxKey()?await sealNativeOutbox(record.ownerId,JSON.stringify(payload),aad(next)):{iv,ciphertext:await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(next)},await keyFor(db,record.ownerId),encoder.encode(JSON.stringify(payload)))};
-    const tx=db.transaction('requests','readwrite');const completed=done(tx);const requests=tx.objectStore('requests');
-    const previous=await result(requests.get(record.id)) as Sealed|undefined;
+    const tx=db.transaction(['keys','requests'],'readwrite');const completed=done(tx);const requests=tx.objectStore('requests');
+    await assertOwnerWritable(tx,record.ownerId);const previous=await result(requests.get(record.id)) as Sealed|undefined;
     if((previous?.revision??0)!==record.revision||previous&&(previous.ownerId!==record.ownerId||previous.groupId!==record.groupId)){
       await completed;throw new Error('다른 창에서 대기 내역을 변경했어요. 닫았다가 다시 확인하세요.');
     }
@@ -50,8 +51,8 @@ export async function savePendingDesign(record:PendingDesignSave):Promise<Pendin
 export async function removePendingDesign(record:PendingDesignSave){
   const db=await database();
   try{
-    const tx=db.transaction('requests','readwrite');const completed=done(tx);const requests=tx.objectStore('requests');
-    const previous=await result(requests.get(record.id)) as Sealed|undefined;
+    const tx=db.transaction(['keys','requests'],'readwrite');const completed=done(tx);const requests=tx.objectStore('requests');
+    await assertOwnerWritable(tx,record.ownerId);const previous=await result(requests.get(record.id)) as Sealed|undefined;
     if(previous&&(previous.ownerId!==record.ownerId||previous.groupId!==record.groupId||previous.revision!==record.revision)){
       await completed;throw new Error('다른 창에서 대기 내역을 변경했어요. 다시 확인하세요.');
     }

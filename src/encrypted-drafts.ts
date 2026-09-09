@@ -1,3 +1,4 @@
+import {assertOwnerWritable} from './deleted-account-storage';
 import {z} from 'zod';
 import {usesNativeOutboxKey,sealNativeOutbox,openNativeOutbox} from './native-outbox';
 export const draftLifetime=7*86400_000;
@@ -13,7 +14,7 @@ function done(tx:IDBTransaction){return new Promise<void>((resolve,reject)=>{tx.
 async function keyFor(db:IDBDatabase,ownerId:string){
   const existing=await result(db.transaction('keys').objectStore('keys').get(ownerId)) as CryptoKey|undefined;if(existing)return existing;
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-  const tx=db.transaction('keys','readwrite'),completed=done(tx),keys=tx.objectStore('keys');const raced=await result(keys.get(ownerId)) as CryptoKey|undefined;if(!raced)keys.put(key,ownerId);await completed;return raced??key;
+  const tx=db.transaction('keys','readwrite'),completed=done(tx),keys=tx.objectStore('keys');await assertOwnerWritable(tx,ownerId);const raced=await result(keys.get(ownerId)) as CryptoKey|undefined;if(!raced)keys.put(key,ownerId);await completed;return raced??key;
 }
 function aad(row:Omit<Sealed,'iv'|'ciphertext'|'storage'>){return encode.encode(JSON.stringify([domain,row.id,row.ownerId,row.groupId,row.revision,row.savedAt]));}
 async function saveManualDraft(ownerId:string,groupId:string,revision:number,payload:T|null):Promise<DraftState>{
@@ -21,7 +22,7 @@ async function saveManualDraft(ownerId:string,groupId:string,revision:number,pay
   try{
     const metadata={id,ownerId,groupId,revision:revision+1,savedAt:Date.now()};const iv=crypto.getRandomValues(new Uint8Array(12));
     const sealed=usesNativeOutboxKey()?await sealNativeOutbox(ownerId,JSON.stringify(value),aad(metadata)):{iv,ciphertext:await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(metadata)},await keyFor(db,ownerId),encode.encode(JSON.stringify(value)))};
-    const tx=db.transaction('drafts','readwrite'),completed=done(tx),drafts=tx.objectStore('drafts');const previous=await result(drafts.get(id)) as Sealed|undefined;
+    const tx=db.transaction(['keys','drafts'],'readwrite'),completed=done(tx),drafts=tx.objectStore('drafts');await assertOwnerWritable(tx,ownerId);const previous=await result(drafts.get(id)) as Sealed|undefined;
     if((previous?.revision??0)!==revision||previous&&(previous.ownerId!==ownerId||previous.groupId!==groupId)){await completed;throw new Error('다른 창에서 초안을 바꿨어요. 창을 닫고 새로고침한 뒤 다시 확인하세요.');}
     // Encrypted null is a tombstone: old writers cannot resurrect a deleted draft.
     drafts.put({...metadata,...sealed});await completed;return {revision:metadata.revision,payload:value};

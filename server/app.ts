@@ -11,6 +11,8 @@ import {duplicateResolutionsSchema} from '../shared/duplicates';
 import { categorySchema, dashboardSchema, querySchema, transactionInputSchema } from '../shared/contracts';
 import { selectTransactions, summarize } from '../shared/ledger';
 import { AiService } from './ai';
+import {accountDeletionImpact} from './account-deletion-impact';
+import {deleteAccount} from './account-deletion';
 import type { ServerModel } from './model';
 
 const scrypt = promisify(scryptCallback);
@@ -116,6 +118,26 @@ export async function createApp(options: { store?: Store; production?: boolean; 
       reply.setCookie('speely_session',session.token,cookieOptions);
       return {ok:true,csrf:session.csrf};
     }catch(error){store.db.exec('ROLLBACK');throw error;}
+  });
+  app.get('/api/account/deletion-impact', async req => ({
+    ...accountDeletionImpact(store,req.userId),
+    groups:store.groups(req.userId).filter(group=>group.ownerId===req.userId).map(group=>({
+      id:group.id,name:group.name,successors:store.members(req.userId,String(group.id)).filter(member=>member.id!==req.userId),
+    })),
+  }));
+  app.post('/api/account/delete', {config:{rateLimit:{max:5,timeWindow:'1 minute'}}}, async(req,reply)=>{
+    const body=z.object({currentPassword:credentials.shape.password,confirmation:z.literal('계정과 데이터 삭제'),successors:z.record(id,id).default({})}).strict().parse(req.body);
+    const user=store.db.prepare('SELECT password FROM users WHERE id=?').get(req.userId);
+    if(!user||!await passwordMatches(body.currentPassword,String(user.password)))throw new ApiError(400,'현재 비밀번호를 확인하세요.');
+    const result=deleteAccount(store,req.userId,body.successors,()=>{
+      // Password hashing yields: check the live session and credentials again
+      // under the same write lock used by deletion, including other processes.
+      const session=store.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>? AND csrf=?').get(hash(req.cookies.speely_session!),req.userId,Date.now(),String(req.headers['x-csrf-token']));
+      if(!session)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
+      if(store.db.prepare('SELECT password FROM users WHERE id=?').get(req.userId)?.password!==user.password)throw new ApiError(409,'비밀번호가 변경되었습니다. 다시 로그인하세요.');
+    });
+    reply.clearCookie('speely_session',{path:'/'});
+    return {ok:true,...result};
   });
   app.get('/api/me', async req => {
     const user = store.db.prepare('SELECT id,name FROM users WHERE id=?').get(req.userId);

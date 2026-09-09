@@ -63,3 +63,5 @@ fieldset.drafts{border:0;padding:0;min-width:0;margin-left:0;margin-right:0}
 
 .table-category-progress{position:sticky;top:0;z-index:3;background:var(--paper,#fffdf8);padding:12px;border:1px solid currentColor;border-radius:12px;box-shadow:0 3px 10px #0002}
 .table-category-progress p{margin:0 0 8px}
+
+.account-deletion-panel .deletion-confirmation{flex-direction:row;align-items:flex-start;line-height:1.7}.deletion-confirmation input[type=checkbox]{width:18px;height:18px;flex-shrink:0;margin:2px 0;accent-color:#4c6041}.account-deletion-panel form>button{margin:6px 8px 0 0}
