@@ -1744,3 +1744,10 @@ scripts/eval-shared-beta.ts를 추가했다. 별도 로컬 서버4183/격리DB�
 npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741). PC/모바일 조회 실패·가계부 전환 시험에 새로고침 시선택/0원 유지, 다른 임의ID를 저장했을 때 기본원장6,500원 복귀를 추가했다. 기존 탈퇴/기기정리/응답유실과 함께12개 통과(세션93215 종료0, reports/selected-group-web-validation.json). 모바일 탈퇴 재시도는 실제 요청 제한을 따라53.1초 대기했으며 제한을 완화하지 않았다. 기기 모델/실물 기기·네이티브 프로세스 재시작 시험은 이번 범위가 아니다.
 
 재현: `npm run check`; `npx playwright test tests/e2e/ledger-unavailable.spec.ts tests/e2e/account-deletion.spec.ts`. docs/quick-usability-test.md 및 현재 베타 안내의 이전 선택 유지 제한을 갱신했다. 전체 웹 회귀와 네이티브의 이전 통과 수를 이 변경 후 결과로 합산하지 않는다.
+
+
+## 2026-09-09 선택 복원 변경 후 전체 회귀 시작
+
+현재 HEAD56035d9까지의 제품 변경을 포함해 `npx tsx scripts/full-regression.ts`를 시작했다. 통합 실행 세션96998, 실제 runner PID91180, 시작2026-09-09T14:04:12.258Z, 보고서 접두어 reports/full-regression-1788962652251, 로그 .cache/full-regression-after-selection.log. 대상 소스153개를 기록했고 실행 중에는 대상 파일을 변경하지 않는다. 문서만 갱신한다.
+
+초기 실제 프로세스/로그 확인: npm run check의 단위·서버159개/30파일 및 타입/빌드 통과, 기본 PC·모바일214개 웹 시험을 시작했다. 거래/공유/미저장 디자인/로그아웃 등 초기 시험이 통과했으나 전체 최종 결과는 아직 없다. 기존186통과 기준선을 이번 실행 결과로 재사용하지 않는다. 다음 확인은 같은 세션96998 및 PID91180을 조회하고, 종료 후 최종 validation/browser 결과와 전후 소스 변경 여부를 검토해야 한다. 실행중 active.json의 passed:false는 최종 실패 판정이 아니다.

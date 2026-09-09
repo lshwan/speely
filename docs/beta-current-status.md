@@ -25,6 +25,8 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 ## 전체 회귀
 
+선택 복원까지 반영한 새 전체 실행을 시작했다: reports/full-regression-1788962652251, runner PID91180, 로그 .cache/full-regression-after-selection.log. 초기159개 단위·서버/타입/빌드 통과 후214개 기본 웹 시험을 진행 중이다. 최종 통과/실패는 아직 미확정이며 아래186개는 이전 기준선이다. 최신 종료 여부는 reports/full-regression-active.json의 finishedAt과 validation 보고서로 확인한다.
+
 최신 기준선 reports/full-regression-1788958683554-validation.json:186통과/16생략/실패0/불안정 통과0,23.8분. 타입·단위/서버152개·빌드 통과. 대상148개 소스의 실행 전후 및 종료 후 독립 대조 일치. 독립 보고서는 같은 접두어의 -independent.json이다. 선택 모델/스캐너8개 시나리오를 PC/모바일 각각 생략한16개는 이번 전체 실행의 통과 항목이 아니다. 별도 실제 모델·네이티브 검증과 구분한다.
 
 2026-09-09 실행 reports/full-regression-1788955276236-validation.json은184통과/16생략/2실패/불안정 통과0으로 종료했다. 검사 소스148개는 실행 전후 일치했다. 두 실패는 공유 카테고리 조회와 합성 가입의429이며 하네스 보완 후 탈퇴 복구12개·공유 카테고리6개 반복 검증은 통과했다. 이후 전체 재실행이 위의186통과 기준선이다. 이전 실패 기록은 보존한다.
