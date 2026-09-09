@@ -31,6 +31,7 @@ if(!Number.isInteger(thoughtTokens)||thoughtTokens<0||thoughtTokens>1024)throw E
 const basePrompt=process.env.SPEELY_EVAL_PROMPT?await readFile(process.env.SPEELY_EVAL_PROMPT,'utf8'):extractionPrompt;
 const prompt=thoughtTokens>0?basePrompt.replaceAll('/no_think','/think'):basePrompt;
 const maxTokens=extractionMaxTokens+thoughtTokens;
+const unconstrained=process.env.SPEELY_EVAL_UNCONSTRAINED==='1';
 const modelUri = process.env.SPEELY_EVAL_MODEL ?? 'hf:Qwen/Qwen3-0.6B-GGUF:Q8_0';
 console.log('Resolving local model:', modelUri);
 // Explicit local paths are relative to the project, as documented. The model
@@ -70,13 +71,15 @@ for (const test of cases) {
   const session = new LlamaChatSession({ contextSequence: context.getSequence(), systemPrompt: prompt });
   const start = performance.now();
   let output = '';
+  const segmentTokens:Record<string,number>={};
   let selectedGrammarSha256:string|null=null;
   try {
     const baseGrammar=noYearGrammar&&!hasYearPrefix(test.raw)?noYearGrammar:grammar;
     const selectedGrammar=sourceCopy?await llama.createGrammar({grammar:sourceCopyMerchantGrammar(baseGrammar.grammar,test.raw)}):baseGrammar;
-    selectedGrammarSha256=createHash('sha256').update(selectedGrammar.grammar).digest('hex');
+    selectedGrammarSha256=unconstrained?null:createHash('sha256').update(selectedGrammar.grammar).digest('hex');
     output = await session.prompt(thoughtTokens>0?test.raw+'\n/think':extractionUserMessage(test.raw), {
-      maxTokens, temperature: 0, grammar:selectedGrammar, budgets:{thoughtTokens}, signal: AbortSignal.timeout(120000),
+      maxTokens, temperature: 0, grammar:unconstrained?undefined:selectedGrammar, budgets:{thoughtTokens},
+      onResponseChunk:chunk=>{const key=chunk.type==='segment'?chunk.segmentType:'response';segmentTokens[key]=(segmentTokens[key]??0)+chunk.tokens.length;}, signal: AbortSignal.timeout(120000),
     });
     const parsed = parseExtraction(output);
     const first = parsed.transactions[0];
@@ -89,19 +92,19 @@ for (const test of cases) {
       (!('kind' in expected) || first?.kind === expected.kind) &&
       (!('installments' in expected) || first?.installments === expected.installments) &&
       evidenceIssues.every(issues=>issues.every(issue=>issue==='date:missing'&&'date' in expected&&expected.date===null));
-    results.push({ id: test.id, provenance: test.provenance, correct,selectedGrammarSha256,
+    results.push({ id: test.id, provenance: test.provenance, correct,segmentTokens,selectedGrammarSha256,
       elapsedMs: Math.round(performance.now() - start), output: parsed,
       evidenceIssues });
     console.log(test.id, correct ? 'PASS' : 'FAIL', results.at(-1)?.elapsedMs, 'ms');
     if(!correct)console.log(JSON.stringify({output:parsed,evidenceIssues}));
   } catch (error) {
-    results.push({ id: test.id, provenance: test.provenance, correct: false,selectedGrammarSha256, elapsedMs: Math.round(performance.now() - start), error: String(error), output });
+    results.push({ id: test.id, provenance: test.provenance, correct: false,segmentTokens,selectedGrammarSha256, elapsedMs: Math.round(performance.now() - start), error: String(error), output });
     console.log(test.id, 'FAIL', String(error));
   } finally { session.dispose({ disposeSequence: true }); }
   progress={...progress,results};await publish();
 }
 const fingerprint=(value:string)=>createHash('sha256').update(value).digest('hex');
-const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
+const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,unconstrained,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
   device: `${process.platform}/${process.arch}; desktop smoke evaluation, not mobile qualification`,
   modelBytes: (await stat(modelPath)).size, loadMs, rssBytes: process.memoryUsage().rss,
   passed: results.filter(r => r.correct).length, total: results.length, results };

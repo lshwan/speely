@@ -449,3 +449,19 @@ SPEELY_EVAL_SUITE=dates SPEELY_EVAL_THOUGHT_TOKENS=512 SPEELY_EVAL_REPORT=report
 ```
 
 이 결과는 추론 허용 요청 설정의 효과 비교다. 실제 생성된 생각 토큰 수를 계측하지 않았으므로512토큰을 모두 생각에 사용했다고 주장하지 않는다. 실제 모바일 성능이나 카드사 지원 검증도 아니다. 로그는 .cache/local-names-thinking.log 및 .cache/local-dates-thinking.log. 같은 실패를 단순 설정 변경만으로 해결했다는 근거는 없으며, 제품 기본값 변경 없이 학습 자료/모델 후보 검토로 이어가야 한다.
+
+
+## 2026-09-10 실제 생각 구간 계측과 생성 제약 해제 비교
+
+이전 예산512 비교는 추론 요청 설정만 비교했으며 실제 생각 사용은 미계측이었다. 설치된 node-llama-cpp LlamaChat.js의 prefix 처리에서 grammar가 있으면 생각 구간 트리거 처리 전에 반환하는 경로를 확인했다. eval-local.ts의 onResponseChunk에 구간별 토큰 수 계측을 추가했다. 생각 내용은 기록하지 않는다. SPEELY_EVAL_UNCONSTRAINED=1은 평가에서만 출력 grammar를 전달하지 않으며, 이후의 스키마/원문 근거 검증은 그대로 수행한다. 기본값에서는 기존 생성 제약을 유지한다. 제약 해제 시 연도 제한 문법도 적용되지 않는다.
+
+동일name-3/예산512/제약 유지 실행2332 종료1: 생각 구간0, 응답113토큰, merchant=온도로 실패했다(reports/thought-observation-constrained.json). 이 관측은 이전에 실제 추론을 사용해도 개선이 없었다는 해석을 지지하지 않는다.
+
+제약 해제/예산512의 실제 기본0.6B 모델 이름6개 실행97420 종료1: 생각 구간503~512토큰이 관측됐으나 스키마 기준0/6. 모든 사례에서 kind=승인으로 계약 위반, 일부는 가맹점명 일부 누락·예시의 다정카페를 출력했다. 따라서 형식 변환만 추가하면 정확해진다는 근거도 없다. reports/local-names-thinking-unconstrained.json, .cache/local-names-thinking-unconstrained.log. 모델/선택 소스 전후 일치, 타입 검사 통과. 실행 완료 후 실패이며 앱에는 미채택했다.
+
+```sh
+SPEELY_EVAL_SUITE=names SPEELY_EVAL_CASE=name-3 SPEELY_EVAL_THOUGHT_TOKENS=512 SPEELY_EVAL_REPORT=reports/thought-observation-constrained.json npx tsx scripts/eval-local.ts
+SPEELY_EVAL_SUITE=names SPEELY_EVAL_THOUGHT_TOKENS=512 SPEELY_EVAL_UNCONSTRAINED=1 SPEELY_EVAL_REPORT=reports/local-names-thinking-unconstrained.json npx tsx scripts/eval-local.ts
+```
+
+이 계측은 설치된 데스크톱 런타임의 실제 응답 구간 기준이며 모바일/WASM에 그대로 확장하지 않는다. 전체 가맹점 품질 문제는 미해결이다.
