@@ -2246,3 +2246,9 @@ f3a443c의금액 검증을 native-debug.ts로 Android52915와iOS97266에 순서�
 Android Gradle50307 종료0 BUILD SUCCESSFUL,90개 task 중19개 실행·71개 재사용이며 testDebugUnitTest는UP-TO-DATE다. iOS66816은 기존 전용 시뮬레이터 destination/SpeelyUITests scheme/CODE_SIGNING_ALLOWED=NO build로 종료0 BUILD SUCCEEDED다. APK 파일 해시/크기와iOS App.app42개 파일 및 웹 증거 해시는 reports/amount-evidence-native-build.json에 기록했다. 원본 capacitor 설정은 복원됐으며 생성 파일은 Git에 추가하지 않았다.
 
 이 결과는 양 플랫폼에 최신금액 검증을 포함한 컴파일 근거이며 새 단위 실행·기기 설치·실물 성능/권한·스토어 서명 검증이 아니다. 실제 서버/모델 호출이나 사용자의4182 원장을 수정하지 않았다. 관련 웹/단위 시험193개+4개 근거는 직전 기록을 따른다.
+
+### 2026-09-10 금액 근거 강화 후 기존 실제 모델 출력 재검증
+
+scripts/replay-amount-evidence.ts로 reports/local-model-year-gate-20.json의 실제 데스크톱 기본0.6B 과거 출력을 재검증했다. 원래 합성 development+holdout20건의 fixturesSha256이 현재 fixture와 일치하고 completed 보고서임을 먼저 확인한다. 새 모델 호출 없이 현재 parseExtraction/prepareExtractionReview와 과거 evidenceIssues를 비교한다.
+
+20건 모두 파싱 가능, 거래 금액17개 중 과거 허용17/현재 허용17,새 보류0이었다. 원본 보고서/validator/fixture 해시와 사례별 판정은 reports/amount-evidence-replay.json에 저장했다. 기존 평가의 다른 오류와 모델 정확도 점수는 변경하지 않는다. 금액만 확인한 과거 합성 출력 재검증이며 실제 사용자 파일·카드사·새 추론·실물 기기 검증을 대신하지 않는다. 타입 검사도 통과했다. 재현: `npx tsx scripts/replay-amount-evidence.ts`; 원본 평가 보고서가 로컬에 있어야 하며 없는 환경에서 결과를 새로 생성한 것으로 간주하지 않는다.
