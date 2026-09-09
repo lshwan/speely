@@ -15,6 +15,7 @@
 이 작업 환경에는 두 모델 파일이 준비되어 있습니다. 프로젝트 루트에서:
 
 ```sh
+npx tsx scripts/prepare-usability-fixture.ts
 npm run beta:local
 ```
 
