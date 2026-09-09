@@ -35,6 +35,8 @@ WebKit26.6에서도 실제 시험 서버를 종료한 상태의 캐시 새로고
 
 같은 compiled 핵심 흐름을 WebKit 데스크톱에서도 실제 WASM·서버 모델로 통과했다. `reports/local-beta-compiled-webkit-eval.json`은 합성9,000원 추출·식비 확정·복숭아 테마 생성/저장/재로딩·합계 채팅을 포함한다. 별도 SQLite 대조와174개 소스 불변은 `reports/webkit-model-beta-verification.json`에 기록했다. 한 건의 연동 증거이며 실제 카드사 정확도나 실물 Safari 지원을 의미하지 않는다.
 
+WebKit 모바일 viewport도 새4193 origin에서 같은 실제 모델 흐름을 통과했다. `reports/local-beta-compiled-mobile-webkit-eval.json`과 `webkit-mobile-model-beta-verification.json`에 다운로드200·서버 다운로드 예약1회·거래1건을 대조했다. 기존4191 실행은 다운로드 미관측으로 실패를 유지한다. 성공 실행의 최종 PNG는 배경만 보여 시각적 검수 완료 근거에서 제외하며, 실물 iPhone 검증은 여전히 필요하다.
+
 웹 변경 후 Android debug APK와 iOS 시뮬레이터용 컴파일을 다시 통과했다. 양 플랫폼에 복사된 웹 소스62개가 현재 소스와 일치하며 네이티브 시작 코드에는 서비스 워커 등록이 없다. Android 단위 task는 기존 결과 재사용이다. 임시 loopback API를 사용한 빌드 검사로, 설치·실물 기기·서명된 배포본의 완료 근거는 아니다.
 
 실제 제공 XLSX 두 사본의 compiled PC 브라우저 가져오기도 완료했다. 명시적 열/행 선택·실제 로컬 모델 분류 제안·중복 선택·저장·재로딩 후84/60행을 확인하고, 별도 SQLite 재독출로 부호 포함 가맹점·금액·날짜 다중집합과 합계를 독립 셀 자료와 대조했다. A연도2026·원화·환불·일시불·유사 거래 별개 유지라는 시험 가정과 카테고리 정답 미검증은 유지한다. 실제 연도/해외금액 통화는 사용자 답변 대기다. [실제 자료 검증 범위](real-card-sample-validation.md).

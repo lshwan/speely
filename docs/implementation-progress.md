@@ -2200,3 +2200,11 @@ scripts/eval-local-beta.ts에 SPEELY_BETA_EVAL_ENGINE=webkit 선택과 별도 �
 reports/local-beta-compiled-webkit-eval.json과 화면을 확인했다. 서버 종료 후 별도 read-only SQLite로1건/9,000원/식비/확정 상태와 외래키 오류0을 대조했다. reports/webkit-model-beta-verification.json에 보고서/하네스/worker 해시와 전체회귀174개 대상 소스 불변을 기록했다. 타입 검사65200 종료0. 시험 서버55201/43387도 종료0으로 정리했다. 합성 한 건의 WebKit 데스크톱 연동 증거이며 실제 카드사 정확도·모바일 WebKit·Safari 앱·실물 iPhone의 통과 근거는 아니다.
 
 재현: 독립 compiled 서버를 실행한 뒤 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4191 SPEELY_BETA_EVAL_DB=.cache/webkit-model-beta.sqlite SPEELY_BETA_EVAL_ENGINE=webkit npx tsx scripts/eval-local-beta.ts`. 원본 사용자 엑셀과4182 원장은 시험에 사용하지 않았다. 전체 회귀63286은 같은 프로세스로 계속 실행 중이다.
+
+### 2026-09-10 WebKit 모바일 실제 모델 경로
+
+기존 eval-local-beta.ts를 ENGINE=webkit/VIEW=mobile로 실행했다. 최초33305는 추출·식비 확정·9,000원 저장·서버 모델 테마 저장/재로딩·채팅을 완료했으나 다운로드200 관측 배열이 비어 종료1이었다. 서버 model_download_usage도0행이었다. 같은4191 origin의 기존 모델 캐시 재사용 가능성으로 분류하되 확정 원인으로 단정하지 않는다. 실패 보고서는 reports/local-beta-mobile-webkit-no-download-eval.json에 보존했다. 그 실행의 실패 화면에서는 실제 모바일 채팅/복숭아 테마/9,000원 응답을 확인했다.
+
+다운로드 검증을 완화하지 않고 새4193 origin/별도 SQLite에서 같은 하네스를 실행한41837은 종료0이다. 실제 WASM 다운로드200·추출·분류 확정·서버 모델 디자인 저장/재로딩·합계 채팅이 모두 통과했다. sourceSent=false,CSP 위반0,서비스 워커 제어true. 서버 종료 후 별도 read-only SQLite로1건/9,000원/식비/확정·외래키 오류0 및 모델 다운로드1회/639,446,688byte 예약을 대조했다. reports/local-beta-compiled-mobile-webkit-eval.json, webkit-mobile-model-beta-verification.json. 후자는 하네스/worker/결과 해시와 전체회귀174개 소스 불변을 포함한다.
+
+4191의55970/98666과4193의56220/93072는 모두 종료0으로 정리했다. 최종 성공 실행의 PNG는1170×1992이지만 뷰어에서 배경만 나타나므로 최종 성공 화면의 시각적 검수 근거로 사용하지 않는다. DOM/DB/실제 모델 경로 통과와 이전 실행의 화면 관측을 구분한다. 이 시험은 WebKit 모바일 viewport이며 실제 iPhone/Safari 앱·카드사 정확도·배터리·백그라운드의 검증을 대신하지 않는다. 새 모델 다운로드 검증 재현 시 이전에 쓰지 않은 loopback origin을 사용한다. 사용자4182 원장은 변경하지 않았다.
