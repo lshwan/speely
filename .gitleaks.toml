@@ -1,0 +1,10 @@
+title = "Speely source secrets"
+[extend]
+useDefault = true
+
+# Reviewed false positives: SHA256 source manifests, not API/password values.
+# Keep report files in scope; exclude only these complete fingerprint lines.
+[[allowlists]]
+description = "Exact source-file SHA256 manifest lines"
+regexTarget = "line"
+regexes = ['''^\s*"(?:src/(?:PasswordPanel\.tsx|api\.ts)|tests/(?:api|native-api|password)\.test\.ts|scripts/(?:(?:eval-android-password|verify-ios-password)\.ts|scan-secrets\.py))": "[a-f0-9]{64}",?\s*$''']

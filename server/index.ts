@@ -1,0 +1,24 @@
+import {registerStaticWeb} from './static-web';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {registerModelDownloads,modelMonthlyLimit,modelUserMonthlyLimit} from './model-downloads';
+import { createApp } from './app';
+import { Store } from './store';
+import { LocalServerModel } from './model';
+mkdirSync('.data', { recursive: true, mode: 0o700 });
+const store = new Store(process.env.SPEELY_DB ?? '.data/speely.sqlite');
+const { app } = await createApp({ store, production: process.env.NODE_ENV === 'production',
+  model: process.env.SPEELY_SERVER_MODEL ? new LocalServerModel(resolve(process.env.SPEELY_SERVER_MODEL)) : undefined,
+  origins: process.env.SPEELY_ORIGINS?.split(',') });
+await registerModelDownloads(app,store,{root:'.models',monthlyBytes:modelMonthlyLimit(process.env.SPEELY_MODEL_MONTHLY_BYTES),userMonthlyBytes:modelUserMonthlyLimit(process.env.SPEELY_MODEL_USER_MONTHLY_BYTES)});
+// Explicit local harness diagnostics: route templates and status only, never
+// cookies, headers, query strings, bodies, or financial records.
+if(process.send&&process.env.SPEELY_TRACE_HTTP==='1'&&process.env.NODE_ENV!=='production'){
+  app.addHook('onRequest',async request=>{process.send?.({type:'http-trace',stage:'request',id:request.id,method:request.method,route:request.routeOptions.url??'unmatched'});});
+  app.addHook('onResponse',async(request,reply)=>{process.send?.({type:'http-trace',stage:'response',id:request.id,method:request.method,route:request.routeOptions.url??'unmatched',status:reply.statusCode});});
+}
+if(process.env.SPEELY_WEB_ROOT)await registerStaticWeb(app,process.env.SPEELY_WEB_ROOT);
+const address = await app.listen({ port: Number(process.env.PORT ?? 8787), host: '127.0.0.1' });
+console.log(`Speely API: ${address}`);
+process.send?.({type:'ready',address});
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => { await app.close(); store.close(); process.exit(0); });

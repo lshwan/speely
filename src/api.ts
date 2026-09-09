@@ -1,0 +1,46 @@
+import {Capacitor,CapacitorHttp} from '@capacitor/core';
+let csrf = '';
+export class ApiClientError extends Error {
+  constructor(message: string, public status: number, public details?:unknown) { super(message); }
+}
+export function setCsrf(token: string) { csrf = token; }
+export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  if(Capacitor.isNativePlatform()){
+    const origin=import.meta.env.VITE_API_ORIGIN as string|undefined;
+    if(!origin)throw new ApiClientError('이 빌드의 서버 연결을 준비 중입니다.',503);
+    const parsed=new URL(origin);
+    const localDebug=import.meta.env.MODE==='native-debug'&&parsed.protocol==='http:'&&['127.0.0.1','10.0.2.2'].includes(parsed.hostname);
+    if(parsed.protocol!=='https:'&&!localDebug)throw new ApiClientError('안전한 서버 주소가 필요합니다.',503);
+    // Android HttpURLConnection assigns form content type to an empty POST.
+    // Send an explicit JSON object so Fastify receives the same no-argument action.
+    // Capacitor iOS uses connectTimeout as URLRequest.timeoutInterval, including
+    // time awaiting the response. AI routes need the server inference allowance.
+    const nativeBody=body===undefined&&['POST','PUT','PATCH','DELETE'].includes(method)?{}:body;
+    const response=await CapacitorHttp.request({url:`${origin.replace(/\/$/,'')}/api${path}`,method,
+      headers:{Origin:Capacitor.getPlatform()==='ios'?'capacitor://localhost':'https://localhost',
+        ...(nativeBody!==undefined?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'x-csrf-token':csrf}:{})},
+      ...(nativeBody!==undefined?{data:nativeBody}:{}),responseType:'json',connectTimeout:Capacitor.getPlatform()==='ios'&&/\/(design|chat)$/.test(path)?120000:15000,readTimeout:120000});
+    const json=typeof response.data==='string'?JSON.parse(response.data):response.data;
+    if(response.status<200||response.status>=300)throw new ApiClientError(json?.error??'연결을 확인하고 다시 시도하세요.',response.status,json);
+    return json as T;
+  }
+  const controller=new AbortController();
+  const timeout=/\/(design|chat)$/.test(path)?120000:method==='GET'?15000:30000;
+  let timedOut=false;
+  const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeout);
+  try{
+    const response = await fetch(`/api${path}`, { method, credentials: 'include',signal:controller.signal, headers: {
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(method !== 'GET' ? { 'x-csrf-token': csrf } : {}),
+    }, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const json = await response.json();
+    if (!response.ok) throw new ApiClientError(json.error ?? '연결을 확인하고 다시 시도하세요.',response.status,json);
+    return json as T;
+  }catch(error){
+    // A timeout does not prove that a write failed on the server. Keep it in
+    // the uncertain-error class so exact-request outbox recovery remains intact.
+    if(timedOut)throw new ApiClientError('응답을 기다리는 시간이 길어졌어요. 연결을 확인하고 다시 시도하세요.',504);
+    if(error instanceof TypeError)throw new ApiClientError('서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.'+(method==='GET'?'':' 저장 요청이 처리됐는지는 아직 확인할 수 없어요.'),0);
+    throw error;
+  }finally{clearTimeout(timer);}
+}

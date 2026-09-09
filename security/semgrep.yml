@@ -1,0 +1,36 @@
+rules:
+  - id: speely.no-runtime-code
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Runtime code evaluation is not allowed in the app or API; render validated dashboard data.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: Function(...)
+  - id: speely.no-raw-dom-html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Render source text with React text nodes instead of executable HTML.
+    pattern-either:
+      - pattern: $EL.innerHTML = $HTML
+      - pattern: $EL.outerHTML = $HTML
+      - pattern: $EL.insertAdjacentHTML(...)
+  - id: speely.no-react-raw-html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Dashboard and transaction content must not use raw HTML rendering.
+    pattern: <$TAG ... dangerouslySetInnerHTML={$VALUE} ... />
+  - id: speely.no-concatenated-sql
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Bind values to SQL placeholders; review dynamic SQL construction explicitly.
+    pattern-either:
+      - pattern: $DB.prepare($A + $B)
+      - pattern: $DB.exec($A + $B)
+  - id: speely.no-disabled-tls
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Do not disable TLS certificate verification.
+    pattern-either:
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
+      - pattern: '{..., rejectUnauthorized: false, ...}'

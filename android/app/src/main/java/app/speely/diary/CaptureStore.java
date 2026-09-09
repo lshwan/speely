@@ -1,0 +1,117 @@
+package app.speely.diary;
+
+import android.content.Context;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.util.UUID;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+/** Device-only encrypted inbox. Never logs source text or transmits it to a server. */
+final class CaptureStore {
+    private static final String ALIAS = "speely.capture.v1";
+    private static final long TTL = 7L * 24 * 60 * 60 * 1000;
+    private static SecretKey key() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore"); store.load(null);
+        if (!store.containsAlias(ALIAS)) {
+            KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+            generator.generateKey();
+        }
+        return (SecretKey)store.getKey(ALIAS, null);
+    }
+    static synchronized JSONArray read(Context context) throws Exception {
+        String encoded = context.getSharedPreferences("speely_private_capture", Context.MODE_PRIVATE).getString("queue", null);
+        if (encoded == null) return new JSONArray();
+        String[] parts = encoded.split(":", 2);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)));
+        JSONArray records = new JSONArray(new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8));
+        JSONArray alive = new JSONArray(); long now = System.currentTimeMillis();
+        for (int i=0;i<records.length();i++) { JSONObject r=records.getJSONObject(i); if(now-r.getLong("receivedAt")<TTL)alive.put(r); }
+        if(alive.length()!=records.length())write(context,alive);
+        return alive;
+    }
+    static synchronized JSONArray readForOwner(Context context,String owner) throws Exception {
+        String current=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE).getString("ownerId","");
+        return owner!=null&&!owner.isEmpty()&&owner.equals(current)?read(context):new JSONArray();
+    }
+    private static void write(Context context, JSONArray records) throws Exception {
+        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE,key());
+        String value=Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(records.toString().getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
+        if(!context.getSharedPreferences("speely_private_capture",Context.MODE_PRIVATE).edit().putString("queue",value).commit())throw new Exception("Storage failed");
+    }
+    static synchronized void enqueue(Context context,String owner,String source,String sourceId,String raw) throws Exception {
+        android.content.SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
+        if(owner==null||owner.isEmpty()||!config.getBoolean("enabled",false)||!owner.equals(config.getString("ownerId","")))return;
+        if(raw==null||raw.length()>12000)return;
+        // Only a broad financial-message filter, not a bank-format parser.
+        if(!(raw.contains("승인")||raw.contains("결제")||raw.contains("취소")||raw.contains("환불")))return;
+        JSONArray records=read(context);
+        for(int i=0;i<records.length();i++)if(records.getJSONObject(i).getString("sourceId").equals(sourceId))return;
+        if(records.length()>=500)throw new Exception("Inbox full");
+        records.put(new JSONObject().put("id",UUID.randomUUID().toString()).put("source",source).put("sourceId",sourceId)
+            .put("raw",raw).put("receivedAt",System.currentTimeMillis()));
+        write(context,records);
+    }
+    // Reserve before inference, so process death cannot reset the retry budget.
+    // The clock parameter is internal; the public bridge always supplies wall time.
+    static synchronized JSONObject beginRead(Context context,String owner,String id,long now) throws Exception {
+        requireOwner(context,owner);
+        android.content.SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
+        if(!config.getBoolean("enabled",false)||!config.getBoolean("autoRead",false))return null;
+        JSONArray records=read(context);
+        for(int i=0;i<records.length();i++){
+            JSONObject record=records.getJSONObject(i);
+            if(!record.getString("id").equals(id))continue;
+            int attempts=record.optInt("readAttempts",0);
+            if(record.has("extraction")||attempts>=3||record.optLong("nextReadAt",0)>now)return null;
+            String attemptId=UUID.randomUUID().toString();
+            long nextReadAt=now+(attempts==0?5L:15L)*60*1000;
+            record.put("readAttempts",attempts+1).put("nextReadAt",nextReadAt).put("readAttemptId",attemptId);
+            write(context,records);
+            return new JSONObject().put("attemptId",attemptId).put("readAttempts",attempts+1).put("nextReadAt",nextReadAt);
+        }
+        return null;
+    }
+    static synchronized void saveExtraction(Context context,String owner,String id,String attemptId,String extraction) throws Exception {
+        android.content.SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
+        if(!config.getBoolean("enabled",false)||!config.getBoolean("autoRead",false)||!owner.equals(config.getString("ownerId","")))throw new Exception("Owner changed");
+        if(extraction==null||extraction.length()>50000)throw new Exception("Invalid result");
+        JSONArray result=new JSONArray(extraction), records=read(context);
+        if(result.length()<1||result.length()>100)throw new Exception("Invalid result count");
+        for(int i=0;i<records.length();i++)if(records.getJSONObject(i).getString("id").equals(id)){
+            JSONObject record=records.getJSONObject(i);
+            if(attemptId==null||attemptId.isEmpty()||!attemptId.equals(record.optString("readAttemptId","")))throw new Exception("Read attempt changed");
+            if(record.has("extraction"))return;
+            record.put("extraction",result);write(context,records);return;
+        }
+        throw new Exception("Record no longer exists");
+    }
+    private static void requireOwner(Context context,String owner) throws Exception {
+        String current=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE).getString("ownerId","");
+        if(owner==null||owner.isEmpty()||!owner.equals(current))throw new Exception("Owner changed");
+    }
+    static synchronized void acknowledge(Context context,String owner,String id) throws Exception {
+        requireOwner(context,owner);
+        if(id==null||id.isEmpty())throw new Exception("Missing record");
+        JSONArray previous=read(context), next=new JSONArray();
+        for(int i=0;i<previous.length();i++)if(!previous.getJSONObject(i).getString("id").equals(id))next.put(previous.getJSONObject(i));
+        write(context,next);
+    }
+    static synchronized void clearForOwner(Context context,String owner) throws Exception {
+        requireOwner(context,owner);
+        clear(context);
+    }
+    static synchronized void clear(Context context) {
+        context.getSharedPreferences("speely_private_capture",Context.MODE_PRIVATE).edit().clear().commit();
+    }
+}

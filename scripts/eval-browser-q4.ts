@@ -1,0 +1,131 @@
+import {chromium,expect,type Browser,type BrowserContext,type Page} from '@playwright/test';
+import {createServer as createViteServer,type ViteDevServer} from 'vite';
+import {createReadStream} from 'node:fs';
+import {mkdir,symlink,writeFile,stat,readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+import {createApp} from '../server/app';
+import {Store} from '../server/store';
+import {registerModelDownloads} from '../server/model-downloads';
+import {tableRaw,tableExpected} from '../tests/fixtures/extraction-table';
+
+const modelChoice=process.env.SPEELY_BROWSER_MODEL??'q4';
+if(!['q4','default'].includes(modelChoice))throw new Error('Unknown browser evaluation model');
+const modelPath=resolve(modelChoice==='default'?'.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf':'.models/unsloth_Qwen3-1.7B-Q4_K_M.gguf');
+const expectedSha=modelChoice==='default'?'9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031':'b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897';
+const directory=resolve(`.cache/browser-q4-${Date.now()}`);
+const modelRoot=resolve(directory,'models');
+const contextMode=process.env.SPEELY_BROWSER_CONTEXT==='private'?'private':'persistent';
+const expectQuotaFailure=process.env.SPEELY_BROWSER_EXPECT==='quota';
+const templateMode=process.env.SPEELY_BROWSER_PREFIX==='desktop'?'desktop-prefix-candidate':'app-default';
+if(expectQuotaFailure&&contextMode!=='private')throw new Error('Quota regression requires an isolated private context');
+const reportPath=process.env.SPEELY_BROWSER_REPORT??'reports/browser-q4-eval.json';
+const origin='http://127.0.0.1:4175';
+await mkdir(modelRoot,{recursive:true});
+const hash=createHash('sha256');for await(const bytes of createReadStream(modelPath))hash.update(bytes);
+if(hash.digest('hex')!==expectedSha)throw new Error('Candidate model checksum mismatch');
+const modelBytes=(await stat(modelPath)).size;
+// Only this isolated API sees this alias. The running app/default model is unchanged.
+await symlink(modelPath,resolve(modelRoot,'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'));
+const store=new Store(resolve(directory,'ledger.sqlite'));
+const {app}=await createApp({store,origins:[origin]});
+let vite:ViteDevServer|undefined,browser:Browser|BrowserContext|undefined,page:Page|undefined;
+const downloads:{status:number;bytes:number}[]=[];const bodies:string[]=[];
+const report:Record<string,unknown>={createdAt:new Date().toISOString(),provenance:'Actual browser WASM candidate model, actual Speely UI/API/SQLite, synthetic TSV on isolated server and fresh browser context; unlinked refund, not native/physical/issuer qualification',modelPath,modelSha256:expectedSha,modelBytes,directory,passed:false};
+report.contextMode=contextMode;
+report.modelChoice=modelChoice;
+report.expectedOutcome=expectQuotaFailure?'quota-error-recovery':'three-row-extraction';
+report.templateMode=templateMode;
+try{
+  await registerModelDownloads(app,store,{root:modelRoot});
+  const apiOrigin=await app.listen({host:'127.0.0.1',port:0});
+  // Observe only synthetic inputs in this isolated test. No production logging or model override.
+  const probeModule='virtual:speely-model-probe';
+  vite=await createViteServer({configFile:resolve('vite.config.ts'),cacheDir:resolve(directory,'vite-cache'),plugins:[{
+    name:'synthetic-model-probe',
+    resolveId(id){if(id===probeModule)return '\0'+probeModule;},
+    load(id){if(id==='\0'+probeModule)return `
+      import {Wllama} from '@wllama/wllama';
+      export const calls=[];
+      const original=Wllama.prototype.createChatCompletion;
+      Wllama.prototype.createChatCompletion=async function(options){
+        if(${JSON.stringify(templateMode)}==='desktop-prefix-candidate'){
+          options={...options,chat_template_kwargs:{...options.chat_template_kwargs,enable_thinking:true}};
+        }
+        const {onData,abortSignal,...parameters}=options;
+        const record={parameters,chunks:[],template:this.getChatTemplate()};calls.push(record);
+        return original.call(this,{...options,onData:chunk=>{record.chunks.push(chunk);onData?.(chunk);}});
+      };
+    `;}
+  }],server:{host:'127.0.0.1',port:4175,strictPort:true,proxy:{'/api':apiOrigin,'/models':apiOrigin}}});
+  await vite.listen();
+  let context:BrowserContext;
+  if(contextMode==='private'){const instance=await chromium.launch({headless:true});browser=instance;context=await instance.newContext();}
+  else{context=await chromium.launchPersistentContext(resolve(directory,'browser-profile'),{headless:true});browser=context;}
+  page=await context.newPage();page.setDefaultTimeout(30000);
+  page.on('response',response=>{if(response.url().endsWith('/models/extractor.gguf')&&response.request().method()==='GET')downloads.push({status:response.status(),bytes:Number(response.headers()['content-length'])});});
+  page.on('request',request=>{if(request.postData())bodies.push(request.postData()!);});
+  await page.goto(origin);
+  report.storageBefore=await page.evaluate(()=>navigator.storage.estimate());
+  await page.getByLabel('이름',{exact:true}).fill('브라우저 압축모델 시험');
+  await page.getByLabel('이메일',{exact:true}).fill(`q4-${crypto.randomUUID()}@example.test`);
+  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');
+  await page.getByRole('button',{name:'내 가계부 만들기',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
+  await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
+  await page.locator('input[type=file]').setInputFiles({name:'synthetic-q4-table.tsv',mimeType:'text/tab-separated-values',buffer:Buffer.from(tableRaw)});
+  await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(tableRaw);
+  await page.evaluate(async()=>{await import('/@id/__x00__virtual:speely-model-probe' as string);});
+  console.log('Starting actual browser model download and three-row inference:',modelChoice,templateMode);
+  const started=Date.now();
+  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:600000});
+  report.readMs=Date.now()-started;
+  report.diagnostics=await page.evaluate(async()=>{const module=await import('/src/local-model.ts' as string);return module.localModelDiagnostics;});
+  report.modelCalls=await page.evaluate(async()=>{const module=await import('/@id/__x00__virtual:speely-model-probe' as string);return module.calls;});
+  if(expectQuotaFailure){
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('브라우저에 기기용 모델을 저장할 공간이 부족해요.');
+    await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(tableRaw);
+    await expect(page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true})).toBeEnabled();
+    await expect(page.locator('.draft')).toHaveCount(0);
+    expect(store.db.prepare('SELECT COUNT(*) AS count FROM transactions').get()?.count).toBe(0);
+    expect(bodies.some(body=>body.includes(JSON.stringify(tableRaw).slice(1,-1))||body.includes('sourceExcerpt'))).toBe(false);
+    report.quotaRecovery={koreanMessage:true,sourceRetained:true,retryEnabled:true,ledgerRows:0};
+    report.extractionPassed=false;
+  }else{
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('.draft')).toHaveCount(3);
+  for(const [index,row] of tableExpected.entries()){
+    const draft=page.locator('.draft').nth(index);
+    await expect(draft.getByRole('textbox',{name:'가맹점',exact:true})).toHaveValue(row.merchant);
+    await expect(draft.getByRole('spinbutton',{name:'금액',exact:true})).toHaveValue(String(row.amount));
+    await expect(draft.getByLabel('날짜',{exact:true})).toHaveValue(row.date);
+    await expect(draft.getByRole('combobox',{name:'거래 종류',exact:true})).toHaveValue(row.kind);
+  }
+  console.log('Three model drafts verified; confirming and checking persisted ledger');
+  await page.getByRole('button',{name:'확인한 내역 3건 등록',exact:true}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.big-money')).toHaveText('12,000원');
+  await page.reload();await expect(page.locator('.big-money')).toHaveText('12,000원');
+  await page.getByRole('button',{name:'소비 내역',exact:true}).click();
+  await expect(page.locator('.transaction-detail strong')).toHaveCount(3);
+  const rows=store.db.prepare('SELECT payload FROM transactions').all().map(row=>JSON.parse(String(row.payload)));
+  expect(rows).toHaveLength(3);
+  expect(rows.reduce((sum,row)=>sum+(row.kind==='refund'?-row.amount:row.amount),0)).toBe(12000);
+  expect(rows.every(row=>row.source==='file')).toBe(true);
+  expect(downloads.some(row=>row.status===200&&row.bytes===modelBytes)).toBe(true);
+  expect(bodies.some(body=>body.includes(JSON.stringify(tableRaw).slice(1,-1))||body.includes('sourceExcerpt'))).toBe(false);
+  report.downloads=downloads;report.ledgerRows=rows.length;report.netAmount=12000;
+  report.downloadUsage=store.db.prepare('SELECT * FROM model_download_usage').all();
+  report.extractionPassed=true;
+  }
+  report.downloads=downloads;
+  await page.screenshot({path:'reports/browser-q4-ledger.png'});
+  report.passed=true;
+}catch(error){report.error=String(error);report.downloads=downloads;process.exitCode=1;if(page){try{report.ui=(await page.locator('body').innerText({timeout:2000})).slice(-2000);await page.screenshot({path:'reports/browser-q4-failure.png'});}catch{}}}
+finally{
+  report.appSourceSha256=createHash('sha256').update(await readFile('src/local-model.ts')).digest('hex');
+  await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
+  await browser?.close();await vite?.close();await app.close();store.close();
+}
+console.log(report);

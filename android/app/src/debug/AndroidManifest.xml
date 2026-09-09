@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Only the test/debug build posts synthetic notifications for delivery tests. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <application android:networkSecurityConfig="@xml/debug_network_security" />
+</manifest>

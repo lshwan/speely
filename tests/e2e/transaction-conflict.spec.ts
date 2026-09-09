@@ -1,0 +1,62 @@
+import {test,expect} from '@playwright/test';
+import {submitRegistration} from './helpers/registration';
+// UI suites share one loopback address. Honor the production rate limit instead
+// of disabling it for tests; each scenario starts with a bounded request budget.
+test.beforeEach(async({request},info)=>{
+  const response=await request.get('/api/health');
+  const remaining=Number(response.headers()['x-ratelimit-remaining']);
+  if(Number.isFinite(remaining)&&remaining<60){
+    const seconds=Number(response.headers()['x-ratelimit-reset']);
+    if(!Number.isFinite(seconds)||seconds<0||seconds>60)throw new Error('Unexpected rate-limit reset header');
+    info.setTimeout(info.timeout+(seconds+1)*1000);
+    await new Promise(resolve=>setTimeout(resolve,(seconds+1)*1000));
+  }
+});
+for(const mode of ['confirm','people'] as const)for(const choice of ['server','local'] as const)test(`${mode} conflict keeps unrelated edits and resolves ${choice}`,async({page})=>{
+  await page.goto('/');await page.getByLabel('이름',{exact:true}).fill('내역충돌시험');
+  await page.getByLabel('이메일',{exact:true}).fill(`tx-conflict-${crypto.randomUUID()}@example.test`);
+  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
+  const me=await(await page.request.get('/api/me')).json(),group=me.groups[0].id;
+  const headers={origin:'http://127.0.0.1:4173','x-csrf-token':me.csrf};
+  const base={issuer:'삼성',amount:9000,currency:'KRW',date:'2026-09-09',time:'12:30',kind:'purchase',installments:1,category:'카페',classification:'suggested',source:'paste',sourceKey:null,refundOf:null,payerId:null,consumerId:null,groupCategoryId:null};
+  expect((await page.request.post(`/api/groups/${group}/transactions`,{headers,data:{transactions:[{...base,clientId:crypto.randomUUID(),merchant:'충돌카페'},{...base,clientId:crypto.randomUUID(),merchant:'편집유지카페',amount:3000}]}})).status()).toBe(200);
+  const read=async()=>await(await page.request.get(`/api/groups/${group}/transactions`)).json();
+  const original=(await read()).find((r:any)=>r.merchant==='충돌카페');
+  expect((await page.request.post(`/api/groups/${group}/transactions`,{headers,data:{transactions:[{...base,clientId:crypto.randomUUID(),merchant:'연결환불',amount:1000,kind:'refund',refundOf:original.id}]}})).status()).toBe(200);
+  await page.reload();await page.getByRole('button',{name:/^분류 확인(?: \d+)?$/}).click();
+  await page.getByRole('combobox',{name:'편집유지카페 분류',exact:true}).selectOption('교통');
+  if(mode==='confirm')await page.getByRole('combobox',{name:'충돌카페 분류',exact:true}).selectOption('쇼핑');
+  else{
+    await page.getByRole('button',{name:'소비 내역',exact:true}).click();
+    await page.getByText('사람 정보 수정',{exact:true}).first().click();
+    const details=page.locator('.transaction').filter({has:page.locator('.transaction-detail strong',{hasText:'충돌카페'})});
+    if(!await details.getByRole('combobox',{name:'충돌카페 카드 소유자',exact:true}).isVisible())await details.locator('summary').click();
+    await details.getByRole('combobox',{name:'충돌카페 카드 소유자',exact:true}).selectOption(me.user.id);
+  }
+  const remote=mode==='confirm'?await page.request.patch(`/api/groups/${group}/transactions/${original.id}`,{headers,data:{revision:original.revision,category:'식비',payerId:null,consumerId:me.user.id,groupCategoryId:null}}):await page.request.put(`/api/groups/${group}/transactions/${original.id}/people`,{headers,data:{revision:original.revision,payerId:null,consumerId:me.user.id}});
+  expect(remote.status()).toBe(200);
+  if(mode==='confirm')await page.getByRole('button',{name:'충돌카페 확인',exact:true}).click();
+  else await page.locator('.transaction').filter({has:page.locator('.transaction-detail strong',{hasText:'충돌카페'})}).getByRole('button',{name:'사람 정보 저장',exact:true}).click();
+  const panel=page.getByRole('region',{name:'소비 내역 수정 충돌'});await expect(panel).toBeVisible();await expect(panel).toBeFocused();await expect(panel.getByRole('heading').first()).toBeInViewport();
+  await expect(panel.getByText('서버 최신 내역',{exact:true})).toBeVisible();
+  if(choice==='server')await panel.getByRole('button',{name:'최신 내역 사용',exact:true}).click();
+  else {
+    const newer=await page.request.put(`/api/groups/${group}/transactions/${original.id}/people`,{headers,data:{revision:2,payerId:me.user.id,consumerId:me.user.id}});
+    expect(newer.status()).toBe(200);
+    const conflictResponse=page.waitForResponse(response=>['PUT','PATCH'].includes(response.request().method())&&response.url().includes(`/transactions/${original.id}`));
+    await panel.getByRole('button',{name:'요청 값으로 다시 저장',exact:true}).click();
+    expect((await conflictResponse).status()).toBe(409);
+    await expect(panel.getByRole('button',{name:'요청 값으로 다시 저장',exact:true})).toBeEnabled();
+    await page.screenshot({path:`reports/transaction-conflict-${mode}-${test.info().project.name}.png`,fullPage:true});
+    await panel.getByRole('button',{name:'요청 값으로 다시 저장',exact:true}).click();
+  }
+  await expect(panel).toHaveCount(0);
+  await page.getByRole('button',{name:/^분류 확인(?: \d+)?$/}).click();
+  await expect(page.getByRole('combobox',{name:'편집유지카페 분류',exact:true})).toHaveValue('교통');
+  const rows=await read(),saved=rows.find((r:any)=>r.id===original.id),refund=rows.find((r:any)=>r.refundOf===original.id);
+  expect(rows).toHaveLength(3);expect(saved.revision).toBe(choice==='server'?2:4);
+  const category=mode==='confirm'?(choice==='server'?'식비':'쇼핑'):'카페';
+  expect(saved.category).toBe(category);expect(refund.category).toBe(category);
+  expect(saved.consumerId).toBe(choice==='server'?me.user.id:null);expect(refund.consumerId).toBe(saved.consumerId);
+  await page.getByRole('button',{name:'나의 다이어리',exact:true}).click();await expect(page.locator('.big-money')).toContainText('11,000');
+});

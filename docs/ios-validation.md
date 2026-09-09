@@ -1,0 +1,147 @@
+# iOS 실행 검증
+
+상태: 실제 iOS 18.1 시뮬레이터에서 회원가입·수동 등록·재실행·기기 모델 추출·확인 후 합계 검증 1개 통과(77.4초). 웹의 모바일 화면 시험과 구분한다. 시뮬레이터 통과는 iPhone 실기기 성능·메모리·배터리 검증을 대신하지 않는다.
+
+## 준비
+
+- Xcode 및 iOS 시뮬레이터 런타임, Node 24, CocoaPods가 필요하다.
+- `npm ci`는 고정된 기기 모델 플러그인의 금융 원문 로그 제거 패치를 적용한다.
+- 사용자용 기기와 분리된 `Speely_Test_iOS18` 시뮬레이터를 생성한다. 현재 로컬 테스트 UUID는 `289C949B-D212-4938-B4D2-2B8B795B413E`이며 다른 Mac에서는 `xcrun simctl list devices available`로 찾거나 새로 만든다.
+- `.data/ios-e2e.sqlite`는 합성 테스트용 DB다. 일반 개발 DB와 분리하며 실거래를 넣지 않는다.
+
+## 통합 실행 도구
+
+```sh
+SPEELY_NATIVE_PLATFORM=ios SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts
+```
+
+이 도구는 사용하지 않는 로컬 포트와 실행별 새 DB를 준비하고, 테스트 시뮬레이터를 찾아 네이티브 디버그 빌드·XCTest를 실행한다. 종료 시 테스트 API를 정리하고 `reports/ios-eval.json`에 Xcode 결과를 기록한다. 통과 여부는 결과 파일의 실제 테스트 식별자와 결과로 판단한다. 이전 테스트가 통과했거나 새 테스트가 건너뛰어진 결과는 인정하지 않는다. 네이티브 동기화가 프로젝트 설정을 임시 변경하므로 다른 네이티브 빌드와 동시에 실행하지 않는다.
+
+## 수동 재현 명령
+
+저장소 루트에서 별도 터미널에 테스트 API를 실행한다.
+
+```sh
+PORT=8789 SPEELY_DB=.data/ios-e2e.sqlite SPEELY_ORIGINS=capacitor://localhost npm run dev:server
+```
+
+서버가 실행된 상태에서 다음을 실행한다. `native-debug`는 네이티브 웹 자산을 개발용 API로 빌드한다. 공개 배포용 빌드로 사용하지 않는다.
+
+```sh
+SPEELY_NATIVE_PLATFORM=ios SPEELY_API_ORIGIN=http://127.0.0.1:8789 npx tsx scripts/native-debug.ts
+ruby scripts/setup-ios-tests.rb
+xcodebuild -workspace ios/App/App.xcworkspace \
+  -scheme SpeelyUITests \
+  -destination 'platform=iOS Simulator,id=289C949B-D212-4938-B4D2-2B8B795B413E' \
+  -configuration Debug -derivedDataPath .cache/ios-build \
+  -resultBundlePath .cache/ios-validation.xcresult \
+  -only-testing:SpeelyUITests/SpeelyUITests/testAccountManualAndLocalModel \
+  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual test
+```
+
+`ruby`에는 `xcodeproj` gem이 필요하다. 이 Mac에서는 `/Users/iseunghwan/.rbenv/shims/ruby`를 사용한다. 결과 디렉터리는 실행마다 다른 이름을 사용한다. XCTest의 접근성 트리와 실패 화면은 합성 데이터만 다루며 `.cache`에 저장한다.
+
+현재 송신 대기함 암호화는 iOS Keychain을 사용한다. 무서명 시뮬레이터 앱은 Keychain 권한 오류(-34018)가 발생하므로 위 ad-hoc 서명과 `setup-ios-tests.rb`의 Debug 시뮬레이터 전용 entitlement가 필요하다. 실제 iPhone 배포 서명과는 별개다. 기본 수동 실행은 기기 추출 시험만 선택한다. 응답 유실 시험은 fault proxy가 필요하므로 전체 XCTest를 임의로 한 번에 실행하지 않는다.
+
+## 검증 범위
+
+`ios/App/SpeelyUITests/SpeelyUITests.swift`는 실제 WKWebView에서 회원가입 → 수동 소비 등록 → 합계 표시 → 앱 종료/재실행 → 세션·합계 유지를 검증한다. 이어서 한국어 합성 원문을 붙여넣고 실제 0.6B 모델을 실행하여 가맹점·9,000원을 확인 후 등록하고 총 15,500원을 검증한다. 파일 선택, 공유 및 서버 모델 채팅의 iOS 경로는 별도 추가 검증 대상이다.
+
+스토어 서명·업로드·공개 배포는 실행하지 않는다.
+
+## 실제 서버 모델 디자인·채팅 시험
+
+기기 내 추출 시험과 별도로 선택한다. 실제 서버 GGUF가 있어야 하며 모델 대역을 사용하지 않는다.
+
+```sh
+SPEELY_NATIVE_PLATFORM=ios SPEELY_IOS_SUITE=server SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx tsx scripts/eval-ios.ts
+npx tsx scripts/verify-ios-server.ts
+```
+
+Ruby/CocoaPods 경로가 필요한 환경에서는 기존 절차와 같이 `SPEELY_RUBY` 및 PATH를 지정한다. 하네스는 새 API/DB를 만들고 `testNativeServerModel`만 선택해 실행한다. 시험 결과 노드가 정확히 이 이름으로 통과했는지 확인하며 결과는 `reports/ios-server-eval.json`에 별도로 기록한다. 기본 기기 추출 시험 결과인 `ios-eval.json`을 덮어쓰지 않는다.
+
+2026-09-08 실제 iOS 18.1 시뮬레이터에서 수동 6,500원 입력 → 실제 서버 모델 테마 생성 → 본인 이번 달 소비 질의 → 다이어리 담기/저장 → 앱 종료/재실행 → 로그아웃이 통과했다. 별도 DB 검증은 복숭아 테마, 6개 요소, 본인/이번 달 조회 조건, 거래 금액, 로그아웃 세션 삭제를 확인한다. 결과는 `reports/ios-server-persistence.json`이다.
+
+이 과거 통과의 사람 조건은 기록자 기준이었다. 소비자 구분 도입 뒤에는 `verify-ios-server.ts`가 기록자 전체(`ownerId:null`)·카드 소유자 전체·실제 소비자 본인(`consumerId`)을 요구한다. 과거 보고서는 `reports/ios-server-before-consumer-eval.json`, `reports/ios-server-before-consumer-persistence.json`으로 보존했다.
+
+새 기준 첫 실행은 편집 패널이 상단 저장 버튼을 가려 실패했다(`reports/ios-consumer-save-obscured-failure.json`). 편집 패널 안에 저장 버튼을 추가한 재실행은 XCTest 화면 조작을 통과했지만 DB 검증에서 카드 소유자까지 본인으로 제한한 모델 오류가 발견됐다(`.cache/ios-consumer-payer-overfilter.log`). 따라서 새 소비자 의미의 iOS 연동 전체는 아직 통과가 아니다. 현재 `ios-server-persistence.json`은 이 실패를 기록하며, 검증 도구는 실패 때도 새 보고서를 써서 과거 성공 파일을 최신 성공으로 오인하지 않게 한다. 서버 지시문을 수정하고 별도 실제 모델 평가 후 iOS 재시험이 필요하다.
+
+이 시험에서 두 문제가 발견되어 수정됐다.
+
+- Capacitor iOS의 HTTP 구현은 `connectTimeout`을 URLRequest 응답 대기에도 사용한다. 15초 제한으로 모델 요청이 중단됐다. iOS 디자인/채팅에만 서버 추론 대기 시간인 120초를 적용하며 일반 연결과 Android 연결 제한은 유지한다. 회귀 검사는 `tests/native-api.test.ts`에 있다.
+- 모바일 채팅의 큰 최소 높이 때문에 입력창이 하단 메뉴와 겹쳤다. 채팅을 사용 가능한 화면 높이에 맞추고 메시지 목록만 내부 스크롤하도록 했다. 키보드 높이 감지는 채팅 화면에서만 동작한다. PC/모바일 제어 시험과 최종 iOS 입력·전송·담기 흐름으로 확인했다.
+
+중간 재실행에서 XCTest의 키보드 유휴 대기가 반복되어 해당 실행을 중단하고 전용 시뮬레이터를 재시작했다. 이것만으로 그 지연의 원인을 확정하지 않는다. 이후 새 시험의 정확한 테스트 노드 통과와 DB 검증을 확인했다. 운영 기기 성능·다양한 질문·오프라인 복구는 여전히 별도 검증이다.
+
+
+## 2026-09-08 실제 iOS 역할 조회 재검증
+
+`reports/ios-server-eval.json`의 XCTest와 별도 `reports/ios-server-persistence.json` DB 검증이 모두 통과했다. 실제 4B 모델이 본인 소비를 소비자 필터로 저장하고 기록자·카드 소유자는 제한하지 않는지, 6개 위젯/복숭아 테마/6,500원/로그아웃 세션 삭제를 확인했다. `.cache/ios-consumer-server-eval-v3.log`, `.cache/ios-1788876681878.xcresult`. 전용 시뮬레이터는 종료했다. 이 결과는 공통 카테고리 추가 전 빌드이며 실제 두 휴대폰 또는 공통 카테고리 검증으로 확대하지 않는다.
+
+
+## 공통 카테고리 — 2026-09-09
+
+`SPEELY_IOS_SUITE=categories SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts`로 실행한다. 이 하네스는 iOS 자산만 동기화하며 잘못된 suite 이름은 API/시뮬레이터 시작 전에 거절한다. 화면 시험 후 `npx tsx scripts/verify-ios-categories.ts`로 해당 XCTest·소스 해시 및 실제 SQLite를 별도 검증한다.
+
+세 번째 실행은 생성·이름 변경·거래 선택·보관·보관된 카테고리 조회 저장·앱 재실행을 통과했다. 한 개의 revision 3 카테고리, 확정된 6,500원 거래, 같은 그룹의 저장된 this-month 필터가 같은 ID를 사용하는지 DB 검증도 통과했다. 결과 `reports/ios-categories-eval.json`, `reports/ios-categories-persistence.json`, `.cache/ios-1788880057919.xcresult`, 화면 `reports/ios-categories-diary.png`. 시뮬레이터는 종료했다.
+
+첫 시험은 커서 맨 앞에서 삭제 키를 보내 새 이름이 기존 이름 앞에 붙었다. 전체 선택 후 교체로 수정했다. 두 번째 시험은 고정 하단 탐색 아래에 있는 보관 버튼을 바로 탭하다 실패했다. 사용자가 하듯 스크롤해 보인 뒤 탭하도록 수정했다. 두 실패 결과는 별도 보존하며 제품 저장 오류로 보고하지 않는다. 이 시험은 실제 iOS 시뮬레이터/앱/API/SQLite와 합성 수동 거래이며 실제 카드사, 실기기, 기기 모델 추출 및 서버 LLM 시험은 아니다.
+
+
+2026-09-09 공통 카테고리/쿠키 수정 후 서버 모델 회귀: `reports/ios-server-eval.json`의 정확한 XCTest와 `reports/ios-server-persistence.json` 모두 통과. 실제 4B 생성과 본인 소비 조회·저장·재실행·로그아웃, DB의 역할/분류 조건을 확인했다. xcresult `.cache/ios-1788882099522.xcresult`. 시작 연결 실패 UI 수정 전 네이티브 빌드이며 해당 신규 UI의 네이티브 검증은 아니다.
+
+비밀번호 재현: `SPEELY_IOS_SUITE=password SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts` 뒤 `npx tsx scripts/verify-ios-password.ts`. 쿠키 저장 수정과 실제 통과/실패 증거는 `ios-session-cookies.md`를 참조한다.
+
+
+조회 실패 복구 시험: `SPEELY_IOS_SUITE=refresh SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts` 뒤 `npx tsx scripts/verify-ios-refresh.ts`. 실제 거래 저장 직후 읽기 한 번만 실패시키며, 복구 UI/재실행/DB 한 건 및 쓰기 횟수를 검사한다. 모의 LLM을 쓰지 않는 수동 합성 거래의 실제 네이티브/API 시험이다. 실행 결과는 `reports/ios-refresh-eval.json`과 `reports/ios-refresh-persistence.json`을 함께 확인하며 파일/하네스 존재만으로 통과를 판단하지 않는다.
+
+
+## 실제 파일 선택과 기기 모델 (체크포인트 51)
+
+```sh
+SPEELY_IOS_SUITE=file SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts
+npx tsx scripts/verify-ios-file.ts
+```
+
+전용 시뮬레이터의 Files 로컬 제공자 저장소에 합성 `speely-synthetic-card.txt`를 준비한다. 제품에 문서 공유 권한을 추가하지 않는다. XCTest는 앱의 파일 선택 버튼 → 나의 iPhone → 시험 폴더 → 실제 파일 아이콘을 선택한다. 파일 본문을 앱에 직접 주입하거나 기기 모델을 대역으로 바꾸지 않는다. 파일의 두 문단을 실제 기본 0.6B 모델이 읽고 사용자가 확인하는 화면에서 2건 등록한 뒤 앱을 종료/재실행한다. 시험 종료 시 준비한 파일을 삭제한다.
+
+첫 실행은 simctl의 개별 공유 컨테이너 조회 명령이 코드 117로 실패해 UI 시험 전에 종료됐다(`.cache/checkpoint51-ios-file.log`). 실제로 동작하는 groups 목록에서 정확한 제공자 ID의 경로를 고르도록 수정했다. 다음 실행은 폴더 이름 글자를 탭한 뒤 폴더 안으로 이동하지 못해 실패했다(`reports/ios-file-checkpoint51-selection-failure.json`). 녹화와 접근성 트리의 실제 Folder 셀/아이콘을 확인해 아이콘을 탭하도록 정정했다. 실패 녹화의 40초 프레임은 `reports/ios-file-picker-failure.png`다.
+
+최종 XCTest 1개/76.161초 통과(`reports/ios-file-eval.json`, `.cache/checkpoint51-ios-file-v3.log`, `.cache/ios-1788893615189.xcresult`). 별도 읽기 전용 DB 검증에서는 테스트식당 9,000원/다정카페 5,000원, 날짜/시각/카드사/통화, source=file, 전체 파일 원문과 행 번호에 연결된 해시를 확인했다. 사람 ID를 추정하지 않고 null로 유지했다. 설치된 실제 GGUF 파일의 639,446,688바이트와 SHA256도 확인했다(`reports/ios-file-persistence.json`). 이번 실행은 기존 모델 캐시를 사용했으며 새 다운로드 시험이 아니다. 재실행 화면 `reports/ios-file-restored.png`에는 14,000원/2건과 분류 확인 대기 2건이 보인다. 분류를 별도 확정한 시험으로 보고하지 않는다.
+
+이는 합성 두 문단 txt의 실제 iOS 파일 선택·기기 모델·저장 경로 검증이다. 실제 카드사 파일·표 형식, CSV/TSV·다른 인코딩, iCloud/타사 파일 제공자, 실제 iPhone은 추가 검증이다. 전용 시뮬레이터는 종료했다.
+
+
+## 2026-09-09 체크포인트 59: 최신 조회 수정 후 iOS 복구 회귀
+
+체크포인트 58의 최신 조회 응답 제한이 포함된 코드를 새로 네이티브 빌드하고 전용 iOS 18.1 시뮬레이터의 testImportRefreshRecovery를 실행했다. XCTest 1개 통과, 건너뛴 시험 0개다. 실제 API가 7,300원 한 건을 저장한 다음 원장 조회 한 번만 503으로 실패시키고, 읽기 전용 복구 버튼과 앱 종료/재실행으로 합계 유지를 확인했다. 별도 SQLite 검증과 요청 계수 모두 저장 1회/정확한 거래 한 건을 확인했다.
+
+reports/ios-refresh-eval.json 및 reports/ios-refresh-persistence.json, 실행 로그 .cache/checkpoint59-ios-refresh.log, 종합 증거 reports/checkpoint59-validation.json. 기존 보고서는 before-checkpoint59 이름으로 보존했다. 실제 XCTest 첨부 화면을 추출해 reports/ios-refresh-checkpoint59.png에서 7,300원/1건을 직접 확인했다. 종료 후 simctl로 찍은 홈 화면은 시험 화면 증거로 사용하지 않았다. 제품/하네스 소스 및 네이티브 복사 index 해시도 기록했다. 시험 서버와 전용 시뮬레이터는 종료했다.
+
+이는 최신 조회 실패 복구의 네이티브 회귀이며, 이전 응답 순서 역전 자체의 iOS 시험이나 과거 간헐 오류 원인 확정은 아니다. 합성 수동 입력 시험으로 실제 카드사·LLM 품질·실기기 증거를 대체하지 않는다. 전체 베타는 미완료다.
+
+
+## 2026-09-09 체크포인트 66: 입력 유지의 iOS 실제 앱 회귀
+
+기존 testImportRefreshRecovery를 강화해 직접 기록 입력→붙여넣기 탭 왕복→가맹점 유지→닫기/재열기→가맹점/카드/금액 유지 검사를 추가했다. 최신 코드의 실제 iOS 18.1 네이티브 빌드에서 이 XCTest 1개가 통과했다. 이후 7,300원 실제 저장→강제 조회 503 한 번→읽기 전용 복구→앱 재실행까지 이어 통과했다. 별도 SQLite 검증은 정확한 가맹점/금액 한 건과 실제 쓰기 1회/실패 조회 1회를 확인했다.
+
+reports/ios-refresh-eval.json, ios-refresh-persistence.json 및 checkpoint66-validation.json. 이전 59 통과 보고서는 checkpoint59-passed 이름으로 보존했다. xcresult .cache/ios-1788900975154.xcresult, 로그 .cache/checkpoint66-ios-refresh.log. XCTest 첨부 화면을 추출한 reports/ios-import-session-checkpoint66.png를 직접 확인해 7,300원/1건 표시를 검증했다. 소스 해시가 실행 중 변경되지 않았음을 확인했다. 시험 서버와 전용 시뮬레이터는 종료했다.
+
+미제출 입력은 같은 실행 세션의 창/탭 전환에 보존된다. 저장 전에 앱 프로세스를 종료했을 때 복구하는 기능을 구현·검증한 것이 아니다. 실제 iPhone·Android의 이번 변경 검증, 실제 카드사/모델 품질·오프라인 시작·운영 등 전체 완료 조건은 남아 있다.
+
+
+## 2026-09-09 체크포인트 69: iOS 초안의 앱 종료 후 복구
+
+새 testManualDraftRestart와 SPEELY_IOS_SUITE=draft를 추가했다. 최신 앱의 실제 iOS 18.1 시뮬레이터에서 가맹점만 작성→명시적 초안 보관→앱 프로세스 종료/실행→초안 이어쓰기→카드/금액 보완→9,100원 저장→두 번째 종료/실행→합계 유지·복원할 초안 없음까지 XCTest 1개/45.233초 통과했다. scripts/verify-ios-draft.ts로 별도 SQLite에 IOS DRAFT CAFE/9,100원 한 건임을 확인했다.
+
+reports/ios-draft-eval.json, ios-draft-persistence.json, checkpoint69-validation.json. xcresult .cache/ios-1788901916191.xcresult, 로그 .cache/checkpoint69-ios-draft.log. 실제 XCTest 첨부 화면을 추출한 reports/ios-draft-checkpoint69.png에서 9,100원/1건을 직접 확인했다. 전용 시뮬레이터와 시험 API는 종료했다.
+
+재현: SPEELY_IOS_SUITE=draft SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts 후 npx tsx scripts/verify-ios-draft.ts. 실제 네이티브 UI와 저장 경로를 사용했으며 모델 대역/추론은 없다. 이번 실행에서 기기 저장소 전체의 원문 잔존 스캔을 한 것은 아니다. 실기기·Android 초안·오프라인 콜드 시작·붙여넣기/파일 초안 등은 남아 전체 목표는 미완료다.
+
+최신 초안 회귀(체크포인트77): SPEELY_IOS_SUITE=draft 실행의 testManualDraftRestart 통과(57.871초), verify-ios-draft 독립 SQLite 한 건/9,100원 통과. xcresult .cache/ios-1788915461785.xcresult, screenshot reports/ios-draft-checkpoint77.png, reports/checkpoint77-validation.json. iOS18.1 전용 시뮬레이터이며 실제 모델 추론은 포함하지 않는다.
+
+## CSV 입력 경로 (81)
+
+`SPEELY_IOS_SUITE=csv SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts` 후 `SPEELY_IOS_SUITE=csv npx tsx scripts/verify-ios-file.ts`. 실제 Files의 합성CSV 두 승인 행→기본 네이티브 모델→14,000원 저장/재실행 통과(108.588초). 설치모델 SHA/원문sourceKey와 독립SQLite필드를 확인했다. reports/checkpoint81-validation.json. iOS18.1 시뮬레이터이며 물리기기·실제카드사·환불CSV·여러 줄 셀·iCloud 검증은 아니다.
+
+2026-09-09 소스 증거 강화(102): 이후 eval-ios 결과는 빌드 직후의 웹소스manifest snapshot을 webBuildEvidence로 저장한다. verify-ios-file은 이를 현재 src/shared/빌드설정36개와 대조한다. snapshot 없는 구보고서는 이 강화된 검증에서 거절되며 과거시험이 무효라는 뜻은 아니다. 최신 import-draft 실제시뮬레이터/기기모델/독립DB와 해시대조 통과. 네이티브바이너리/환경/운영보안 전체에 대한 인증은 아니다.

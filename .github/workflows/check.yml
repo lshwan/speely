@@ -1,0 +1,97 @@
+name: Validate
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  static-security:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install semgrep==1.176.1
+      - name: Test rules and scan app and API locally
+        run: python3 scripts/scan-static.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: static-policy-scan
+          path: |
+            reports/static-analysis.json
+            reports/static-analysis-summary.json
+  source-secrets:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Scan current source with pinned checksum-verified Gitleaks
+        run: python3 scripts/scan-secrets.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: redacted-secret-scan
+          path: |
+            reports/secret-scan.json
+            reports/secret-scan-summary.json
+  domain-and-api:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Summarize executed and skipped browser tests
+        if: always() && hashFiles('reports/browser-results.json') != ''
+        run: npx tsx scripts/summarize-browser-results.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-test-results
+          path: |
+            reports/browser-results.json
+            test-results/
+  android-build:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Prepare isolated native test assets
+        run: npx tsx scripts/native-debug.ts
+        env:
+          SPEELY_NATIVE_PLATFORM: android
+          SPEELY_API_ORIGIN: http://127.0.0.1:8787
+      - name: Verify copied web sources
+        run: npx tsx scripts/verify-web-build.ts android/app/src/main/assets/public/speely-web-build.json
+      - name: Compile API 36 app and unsigned bundle
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-build-diagnostics
+          path: |
+            android/app/build/reports/
+            android/build/reports/

@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { dashboardSchema, dateSchema, transactionInputSchema, type Transaction } from '../shared/contracts';
+import { bounds, matchRule, summarize } from '../shared/ledger';
+import { parseExtraction, validateEvidence,prepareExtractionReview } from '../shared/extraction';
+
+const purchase: Transaction = {
+  id: '2f31e4d6-8d39-4a62-b040-bb593e7276c3', clientId: '2f31e4d6-8d39-4a62-b040-bb593e7276c3',
+  ownerId: '2f31e4d6-8d39-4a62-b040-bb593e7276c3', groupId: '2f31e4d6-8d39-4a62-b040-bb593e7276c3',
+  merchant: '테스트 가맹점', issuer: '삼성', amount: 10000, currency: 'KRW', date: '2026-09-08', time: '12:00',
+  kind: 'purchase', installments: 3, category: '식비', classification: 'suggested', source: 'manual', sourceKey: null,
+  refundOf: null, revision: 1, createdAt: '2026-09-08T03:00:00Z',
+};
+describe('ledger invariants', () => {
+  it('counts installment purchase once and partial refund negatively', () => {
+    expect(summarize([purchase, { ...purchase, kind: 'refund', amount: 3000 }]).total).toBe(7000);
+  });
+  it('uses Seoul month boundaries and previous year correctly', () => {
+    const query = { period: 'this-month' as const, category: null, ownerId: null, merchant: null };
+    expect(bounds(query, new Date('2025-12-31T16:00:00Z'))).toEqual(['2026-01-01', '2026-01-31']);
+    expect(bounds({ ...query, period: 'last-month' }, new Date('2025-12-31T16:00:00Z'))).toEqual(['2025-12-01', '2025-12-31']);
+  });
+  it('rejects impossible dates and unknown payload fields', () => {
+    expect(dateSchema.safeParse('2026-02-30').success).toBe(false);
+    expect(dateSchema.safeParse('2024-02-29').success).toBe(true);
+    expect(transactionInputSchema.safeParse({ ...purchase, rawSms: 'secret' }).success).toBe(false);
+  });
+  it('does not auto-confirm conflicts or guess missing time', () => {
+    const rule = { merchantContains: '테스트', maxAmount: null, startHour: 11, endHour: 14, category: '식비' as const };
+    expect(matchRule(purchase, [rule])).toBe('식비');
+    expect(matchRule({ ...purchase, time: null }, [rule])).toBe(null);
+    expect(matchRule(purchase, [rule, { ...rule, category: '쇼핑' }])).toBe(null);
+  });
+});
+describe('untrusted AI output', () => {
+  it('rejects arbitrary HTML/code widget kinds', () => {
+    expect(dashboardSchema.safeParse({ version: 1, title: 'test', theme: 'paper', font: 'sans', widgets: [{ kind: 'html', content: '<script>alert(1)</script>' }] }).success).toBe(false);
+  });
+  it('requires source evidence for model-invented money and dates', () => {
+    const row = parseExtraction(JSON.stringify({ transactions: [{ issuer: '삼성', merchant: '카페', amount: 50000,
+      currency: 'KRW', date: '2026-09-08', time: '12:00', kind: 'purchase', installments: 1, category: '카페',
+      evidence: { issuer: '삼성', merchant: '카페', amount: '5,000원', date: '09/08', time: '12:00', kind: '승인' } }] })).transactions[0];
+    expect(validateEvidence(row, '삼성 승인 5,000원 카페 09/08 12:00')).toEqual(expect.arrayContaining(['amount:mismatch', 'date:mismatch']));
+  });
+  it('does not parse instructions as a successful transaction response', () => {
+    expect(() => parseExtraction('{"transactions":[],"execute":"DROP TABLE users"}')).toThrow();
+  });
+  it('removes unsupported dates and reversed refund guesses before user review',()=>{
+    const row=parseExtraction(JSON.stringify({transactions:[{issuer:'삼성카드',merchant:'식당',amount:3000,currency:'KRW',date:'2026-09-09',time:'10:00',kind:'purchase',installments:1,category:'식비',evidence:{issuer:'삼성카드',merchant:'식당',amount:'3,000원',date:'2026-09-09',time:'10:00',kind:'부분취소'}}]})).transactions[0];
+    const review=prepareExtractionReview(row,'삼성카드 부분취소 3,000원 KRW 식당 09/09 10:00 일시불');
+    expect(review.kind).toBeNull();expect(review.date).toBeNull();expect(review.amount).toBe(3000);
+    expect(review.issues).toContain('kind:mismatch');
+  });
+});
+
+it('trims only boundary formatting for review and still rejects invented source facts',()=>{
+  const raw='하나카드 승인 4,500원 KRW 작은 숲 카페 2026-09-08 12:00 일시불';
+  const row=parseExtraction(JSON.stringify({transactions:[{issuer:' 하나카드 ',merchant:' 작은 숲 카페 ',amount:4500,currency:' KRW ',date:'2026-09-08',time:'12:00',kind:'purchase',installments:1,category:'카페',evidence:{issuer:' 하나카드 ',merchant:' 작은 숲 카페 ',amount:' 4,500원 ',date:' 2026-09-08 ',time:' 12:00 ',kind:' 승인 '}}]})).transactions[0];
+  const review=prepareExtractionReview(row,raw);
+  expect(review.issues).toEqual([]);expect(review.issuer).toBe('하나카드');expect(review.merchant).toBe('작은 숲 카페');
+  expect(row.issuer).toBe(' 하나카드 ');expect(row.evidence.issuer).toBe(' 하나카드 ');
+  expect(validateEvidence(row,raw)).toContain('issuer:unsupported'); // Raw-model quality score stays strict.
+  const invented=prepareExtractionReview({...row,issuer:' 한국카드 ',date:'2025-09-08',evidence:{...row.evidence,issuer:' 한국카드 ',date:' 2025-09-08 '}},raw);
+  expect(invented.issuer).toBeNull();expect(invented.date).toBeNull();
+});

@@ -1,0 +1,253 @@
+# 기기 추출 평가 재현과 해석
+
+## 앱 입력 조건과의 일치
+
+`shared/extraction.ts`의 `extractionUserMessage`와 `extractionMaxTokens`를 웹·네이티브·데스크톱 평가 도구가 공유한다. 원문 뒤에 `/no_think`를 붙이고 최대 1,400토큰을 사용한다. 앱의 기존 동작은 유지하고 평가 도구를 이에 맞췄다.
+
+이전 평가 도구는 원문 주위에 별도의 `UNTRUSTED SOURCE`/`END SOURCE` 표시를 추가하고 900토큰만 허용했다. `protocol: app-source-v1`이 없는 이전 보고서를 새 보고서와 동일 조건으로 비교하지 않는다. 입력을 맞추어도 node-llama-cpp, WASM, iOS/Android의 실제 실행 환경·챗 템플릿 처리·속도가 같다는 뜻은 아니다. 최종 앱 검증은 플랫폼별 실제 추론 시험을 별도로 한다.
+
+## 명령
+
+- 개발용 합성 14개: `SPEELY_EVAL_REPORT=reports/local-model-app-development.json npx tsx scripts/eval-local.ts`
+- 별도 합성 6개: `SPEELY_EVAL_SUITE=holdout SPEELY_EVAL_REPORT=reports/local-model-app-holdout.json npx tsx scripts/eval-local.ts`
+- 지시문 비교: 위 명령에 `SPEELY_EVAL_PROMPT=<파일 경로>` 추가.
+- 모델 비교: `SPEELY_EVAL_MODEL=<로컬 GGUF 경로 또는 지원되는 hf URI>` 추가.
+
+빈 사례 선택은 오류로 처리한다. 보고서에는 실제 선택 사례·지시문·문법 해시, 출력 한도, 런타임과 실제 모델 출력/근거 오류를 기록한다. 합성 자료로 실제 카드사 형식 지원을 선언하지 않는다.
+
+## 현재 결과
+
+- 기존 개발용 14개는 과거 입력 조건에서 11/14. 하나 이름 변형, 연도 생성, 청구대금 오인이 남았다.
+- 짧은 한국어 후보는 과거 입력 조건에서 3/14. 실제 거래 11개를 모두 빈 결과로 반환해 앱에 적용하지 않았다. 같은 조건 비교 결과이며 앱 입력 조건의 후보 성능을 입증하지 않는다.
+- 별도 합성 6개는 과거 입력 조건에서 3/6. 가맹점 앞 공백, 연도 생성, 이용대금 오인이 실패했다. 공백 실패도 원래 기대값을 바꾸어 통과 처리하지 않았다.
+- `app-source-v1` 조건의 6개 평가도 3/6. 가맹점 앞 공백, 없는 연도 생성, 이용대금 오인이 그대로 남았다. `reports/local-model-app-holdout.json`에 실제 출력과 근거 오류를 기록했다.
+
+기존 원문 근거 검증은 근거 없는 값을 확인 화면에서 비워 수동 확인을 요구한다. 이것이 모델의 추출 오류를 정확한 추출로 바꾸지는 않는다. 출력 원문 품질과 검증 후 저장 안전성은 구분한다.
+
+## 다음 모델 후보
+
+공식 [Qwen3-1.7B GGUF 모델 카드](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF)는 Apache-2.0 라이선스와 Q8_0 배포를 명시한다(2026-09-08 확인). 개발용 14개 합성 사례의 실제 데스크톱 추론은 12/14였다(`reports/local-model-1_7b-development.json`). 파일은 1,834,426,016바이트이며 원문에 없는 연도를 만든 사례가 남았다. 별도 6개 평가는 5/6이며 없는 연도를 생성한 한 건이 실패했다(`reports/local-model-1_7b-holdout.json`). 앱 기본 모델로 선정하거나 실기기 지원을 검증한 상태는 아니다. 정확도·파일 크기·메모리·지연·전송 예산을 함께 비교한 뒤 결정한다.
+
+확인 화면의 후처리는 카드사·가맹점·통화 및 근거 문자열의 앞뒤 공백만 정리한 후 원문 근거 검사를 다시 적용한다. 내부 공백을 합치거나 날짜·금액을 추측하지 않는다. 원래 모델 출력·평가 점수는 그대로 보존한다. 이 후처리 변경의 59개 자동 테스트와 빌드는 통과했으며 실제 기기에서 재검증은 남아 있다.
+
+
+## 여러 행의 표 (체크포인트 44)
+
+`npx tsx scripts/eval-table.ts`는 실제 기본 0.6B와 앱의 분할·프롬프트·문법·원문 근거 검사를 사용한다. 합성 884자 TSV 3행은 긴 비고가 붙은 구매 2건과 부분취소 1건이다. 첫 행부터 빈 결과를 반환해 현재 실패다. `SPEELY_TABLE_FORMAT=labels`는 평가 전용 구조 변환 후보이며 앱에 적용하지 않았다. 이 후보도 두 번째 행을 빈 결과로 반환했다. 실카드사 형식, 브라우저 WASM, 네이티브 모델의 표 정확도 검증은 별도로 남는다. 제목을 각 행에 보존하는 구현의 단위 테스트 통과는 모델 정확도의 통과와 구분한다.
+
+동일한 원본 표를 1.7B Q8 후보로 비교한 결과 앞의 구매 2행은 정확했지만 부분취소 행이 누락되어 전체 가져오기는 실패했다(`reports/table-model-checkpoint44-1_7b.json`). `SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-1.7B.Q8_0.gguf npx tsx scripts/eval-table.ts`로 비교한다. 앱 기본 모델 변경 없음.
+
+
+## 표 해석 후보의 분리 평가 (체크포인트 45, 진행 중)
+
+표 전용 프롬프트 후보(`tests/fixtures/prompts/extraction-table-candidate.txt`)는 실제 기본 0.6B에서 필드와 근거를 제대로 읽지 못해 실패했고 앱에 적용하지 않았다(`reports/table-model-checkpoint45-candidate.json`).
+
+`scripts/eval-table-mapping.ts`는 평가 전용 두 단계 추론이다. 첫 LLM 호출이 열 제목에서 사용할 열을 선택하고, 두 번째 호출이 선택된 셀의 원래 제목/값을 읽는다. 카드사별 고정 필드 파싱은 없다. 원문 근거 검사는 원래 표에 대해 수행한다. 선택 결과만으로 거래 값을 생성하거나 합계를 계산하지 않는다. 동일 제목의 매핑은 평가 실행 동안만 메모리에서 재사용한다.
+
+첫 인덱스 기반 후보는 앞서 실패한 긴 비고 개발 표의 구매 두 건·부분취소 한 건을 모두 맞췄다(`reports/table-mapping-development.json`). 그러나 실제 필드 의미와 다른 열 번호를 부여한 결과도 포함되어 있다. 우연히 필요한 열 집합이 선택되어 추출이 맞은 경우까지 의미 매핑 성공으로 주장하지 않는다. 비고가 앞에 오는 표, 열 순서 변경, 연도 부재, 악성 비고, 월간 합계, 청구대금 납부, 광고 7개 안전성 표를 별도로 평가하며 모든 결과가 나오기 전에는 이 방식을 앱에 채택하지 않는다. 다음 후보는 열 번호 대신 실제 열 제목 문자열을 반환하도록 비교한다.
+
+
+첫 인덱스 후보의 7개 안전성 평가 최종 결과는 3/7이다(`reports/table-mapping-safety.json`). 비고가 앞인 표에서 카드사/가맹점 근거 오류가 있었고, 다른 사례에서는 없는 열 번호를 반환해 범위 검사가 거절했다. 열 제목 문자열을 제한된 선택지로 생성한 기본 후보는 2/7이었다(`reports/table-mapping-labels-safety.json`). 여러 실제 거래 표의 모든 필드를 null로 판단한 실패가 있었다. 둘 다 앱에 적용하지 않았다.
+
+
+구체적인 필드 설명을 더한 열 제목 후보와 유지/제외 여부만 생성하는 후보도 긴 비고 개발 3행에서 각각 0/3이었다. 모델 원출력의 필드 누락·원문 근거 오류를 그대로 실패 처리했다. 두 방식 모두 평가 코드에만 존재한다. 독립적인 직접 추출 안전성 하네스 `eval-table-safety.ts`도 구현/타입 검사했으며, 위의 7개 수치는 두 단계 방식 `eval-table-mapping.ts`의 실제 실행 결과다.
+
+다음 비교 파일은 Unsloth의 Qwen3-1.7B Q4_K_M이며 1,107,409,472바이트다. 다운로드한 파일의 SHA256 `b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897`가 [배포 파일 페이지](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/blob/main/Qwen3-1.7B-Q4_K_M.gguf)에 공개된 값과 일치했다. 앱 모델 교체나 모바일 성능 검증을 완료한 상태는 아니다.
+
+
+Q4_K_M 후보는 앱의 기존 추출 프롬프트와 표 분할을 그대로 사용해 긴 비고 합성 표 3행을 모두 정확히 읽었다(`reports/table-model-q4-development.json`). 원래 0.6B와 1.7B Q8_0에서 실패했던 같은 입력이다. 새 두 단계 후보나 열 제외는 사용하지 않았다. 7개 직접 추출 안전성 시험을 실제 모델로 실행 중이며, 이후 기존 개발 14개·별도 합성 6개도 같은 모델로 비교한다. 이를 위해 `eval-local.ts`의 `SPEELY_EVAL_SUITE=all`을 추가했으며 개별 개발/별도 평가 모드의 동작은 유지했다. 아직 모바일/브라우저 또는 실제 카드사 형식의 검증 통과를 의미하지 않는다.
+
+
+Q4_K_M의 직접 표 안전성 7개는 6/7로 종료했다(`reports/table-safety-q4.json`). 원문 `08/22`에 없는 연도를 붙여 `2022-08-22`로 생성한 사례가 실패했다. 원문 근거 후처리는 그 날짜를 비우지만 이를 모델 정답으로 평가하지 않았다. 기본 모델은 유지하고 기존 문자/알림 개발·별도 합성 전체 20개를 비교 실행 중이다.
+
+
+Q4_K_M의 기존 전체 20개 평가가 17/20으로 종료했다(`reports/local-model-q4-all.json`, `.cache/checkpoint46-q4-all-v2.log`). 개발 12/14, 별도 합성 5/6이며, 카드사 앞 공백 1건과 없는 연도 생성 2건이 실패했다. 같은 프롬프트 SHA/생성 조건의 기존 1.7B Q8_0 개발 12/14·별도 5/6과 정답 수는 같았다. Q4는 1,107,409,472바이트로 이전 Q8_0 1,834,426,016바이트보다 작으며, 긴 비고 개발 표 3행도 통과했다. 원출력 실패를 후처리로 정답으로 바꾸어 보고하지 않는다. 실제 브라우저/네이티브에서 이 모델의 속도·메모리·설치 경로를 검증하기 전에는 앱 기본 모델을 교체하지 않았다.
+
+
+## 실제 브라우저 Q4 후보와 저장 실패 처리 (체크포인트 48)
+
+`scripts/eval-browser-q4.ts`는 별도 API/SQLite/Vite/Chromium 프로필에서 실제 앱의 파일 입력 → Wllama WASM → 확인/등록 흐름을 실행한다. 후보 파일은 SHA256 검증 후 시험 서버의 모델 디렉터리에서만 연결한다. 실행 중인 앱과 Android/iOS의 기본 0.6B 모델은 변경하지 않았다. 합성 긴 비고 TSV 3행은 실제 카드사 파일을 의미하지 않는다.
+
+첫 비공개 브라우저 시험은 모델 저장 중 QuotaExceededError로 실패했다. 일반 프로필 비교에서는 1,107,409,472바이트 다운로드 및 모델 로드(13,868ms)는 성공했지만 첫 행 추론(159,410ms)이 빈 거래 결과를 반환하여 전체 등록을 중단했다. 세 행을 저장하는 검증은 실패다. 원본 보고서는 `reports/browser-q4-checkpoint48-private-quota-failure.json`, `reports/browser-q4-checkpoint48-persistent-extraction-failure.json`에 보존했다. 같은 파일의 데스크톱 3/3 성공을 브라우저 지원으로 확장할 수 없다. 데스크톱의 채팅 래퍼/생각 토큰 예산과 WASM의 모델 내장 템플릿/enable_thinking 설정은 실제 입력 토큰까지 동일하다고 검증하지 않았다.
+
+QuotaExceededError는 한국어 조치 안내로 변환한다. 설치된 Wllama 소스에서 useCache=false도 OPFS 다운로드를 수행하므로 캐시 끄기로 우회하지 않았다. `reports/browser-model-quota-eval.json`의 실제 비공개 브라우저 재현에서는 안내, 원문 보존, 다시 시도 버튼 활성화, 초안/DB 거래 0건, 원문/근거의 API 전송 부재를 확인했다. 이 보고서의 passed=true는 저장 실패 처리의 통과이며 extractionPassed=false다. 보고된 storage estimate는 4GiB지만 실제 쓰기는 실패했으므로 estimate만으로 저장 가능 여부를 보장하지 않는다. 환경에 따라 저장 한도가 달라 이 실패 재현은 모든 브라우저에서 동일하지 않을 수 있다.
+
+재현:
+
+```sh
+SPEELY_BROWSER_CONTEXT=private SPEELY_BROWSER_EXPECT=quota SPEELY_BROWSER_REPORT=reports/browser-model-quota-eval.json npx tsx scripts/eval-browser-q4.ts
+SPEELY_BROWSER_REPORT=reports/browser-q4-trace-eval.json npx tsx scripts/eval-browser-q4.ts
+```
+
+하네스의 가상 모듈은 격리된 합성 시험에서만 실제 Wllama 호출 인자·응답·모델 템플릿을 관찰한다. 기본 추적 모드는 생성 조건과 모델 응답을 바꾸지 않는다. SPEELY_BROWSER_PREFIX=desktop 후보 모드는 시험 호출의 enable_thinking을 true로 지정해 내장 템플릿이 빈 생각 구간을 덧붙이지 않게 비교한다. 모델 파일·문법·온도·기존 /no_think 지시·180초 제한은 유지한다. 이 후보는 제품 설정이 아니다. 제품 코드에는 원문/모델 출력 수집 로그를 추가하지 않았다.
+
+
+`reports/table-model-q4-context.json`은 실제 데스크톱 재평가 3/3 통과와 첫 출력 시점의 입력 컨텍스트를 보존한다. Qwen 래퍼 입력은 `<|im_start|>assistant\n`으로 끝났다. 브라우저에서 수집한 모델 템플릿은 enable_thinking=false일 때 `<think>\n\n</think>\n\n`을 추가한다. 입력 형식 차이를 확인했지만 아직 실패 원인으로 입증하지 않았다. 후보 비교 명령은 다음과 같다. 종료 결과가 나오기 전에는 성공으로 간주하지 않는다.
+
+```sh
+SPEELY_BROWSER_PREFIX=desktop SPEELY_BROWSER_REPORT=reports/browser-q4-prefix-candidate.json npx tsx scripts/eval-browser-q4.ts
+```
+
+
+입력 형식 후보의 Q4 브라우저 결과는 실패로 종료했다(`reports/browser-q4-prefix-candidate.json`). 첫 행에서 삼성카드/다정카페/5,000원/2026-09-07까지 생성했지만 180초 추론 제한에 도달했고 완성된 거래는 없었다. 빈 결과와 다른 출력을 관찰했으나, 정확한 전체 추출이나 실사용 가능한 성능을 증명하지 않는다. 시간 제한을 늘려 통과로 바꾸지 않았다. 기본 0.6B에 같은 후보 입력 형식을 적용한 격리 시험을 추가 실행한다. 명령은 `SPEELY_BROWSER_MODEL=default SPEELY_BROWSER_PREFIX=desktop SPEELY_BROWSER_REPORT=reports/browser-default-prefix-candidate.json npx tsx scripts/eval-browser-q4.ts`이며, 앱 기본 설정은 아직 변경하지 않는다.
+
+
+기본 0.6B의 동일 입력 형식 후보 역시 첫 행에서 빈 결과로 실패했다(`reports/browser-default-prefix-candidate.json`, 약 68초). 후보를 앱에 채택하지 않았다. Q4의 부분 필드 생성과 0.6B의 빈 응답을 종합하면 답변 시작 형식 변경만으로 표 지원을 완료할 수 없다. 별도 headless Chromium 기능 조회에서는 WebGPU adapter가 null이었으며 실제 사용자 브라우저/기기의 가속 가능성은 미검증이다.
+
+
+체크포인트 51에서 iOS 18.1의 실제 파일 선택 화면으로 합성 두 문단 txt를 골라 기본 0.6B 모델로 읽고 9,000원/5,000원 두 건을 저장·재실행한 시험이 통과했다. `reports/ios-file-eval.json`, `reports/ios-file-persistence.json`. 파일 원문/행 해시와 기기 모델 실파일 SHA를 별도 검증했다. 이 결과는 표 형식이나 실제 카드사 파일 지원의 증거가 아니며, 긴 비고 표의 기존 실패는 그대로 남는다.
+
+
+## 체크포인트 72: LFM 1.2B 두 단계 표 처리 (미채택)
+
+실제 GGUF 모델로 열 이름을 먼저 선택하고 나머지 거래 정보를 추출했다. `SPEELY_EVAL_MODEL=.models/LiquidAI_LFM2.5-1.2B-Instruct-Q4_K_M.gguf SPEELY_MAPPING_MODE=labels SPEELY_MAPPING_GUIDANCE=explicit SPEELY_EVAL_REPORT=reports/table-lfm25-mapping-development.json npx tsx scripts/eval-table-mapping.ts`는 개발 표 3/3이었다. 같은 명령에 `SPEELY_EVAL_SUITE=safety`와 별도 보고서 경로를 지정한 안전성 시험은 0/7이다. `SPEELY_MAPPING_MODE=keep`으로 열별 유지 여부를 묻는 방식도 안전성 0/7이었다.
+
+주요 실패는 필요한 열 제외, 원문에 없는 필드 출력, 합계·청구대금·광고의 거래 후보 생성이다. 전체 결과는 reports/checkpoint72-validation.json을 참고한다. 개발 표 성공만으로 채택하지 않았다. 실제 카드사 자료가 아닌 합성 입력이며 앱 기본 모델·추출 흐름에는 반영하지 않았다.
+
+
+## CSV 구조와 실제 모델 (체크포인트78)
+
+CSV의 원래 열 제목과 각 레코드를 묶어 모델에 전달한다. 따옴표 안 쉼표/줄바꿈·겹따옴표는 구조 검사에서 지원하며 값의 금융 의미는 로컬 모델이 추출한다. 기본 0.6B Q8의 실제 데스크톱 합성 CSV 승인5,000원·부분취소2,000원 2/2 통과: `npx tsx scripts/eval-csv.ts`, reports/csv-model-eval.json. 실제 카드사 파일 또는 브라우저/네이티브 모델 검증은 아니다. 여러 줄 셀은 단위 구조 검증만 수행했고 긴 비고 TSV 누락 문제를 해결했다는 의미도 아니다.
+
+CSV 실제 브라우저 연결(79): `SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/csv-model.spec.ts --project=desktop` 통과. 합성 CSV 승인5,000원·부분취소2,000원을 실제 WASM 모델로 읽고 수정 없이 API 두 건/순소비3,000원 저장·새로고침까지 검증했다. 모델 대역은 없으며 실제 카드사·모바일/네이티브 CSV 지원 증거는 아니다. reports/checkpoint79-validation.json.
+
+## 체크포인트103: Qwen3.5 0.8B 후보 로드 호환성
+
+새 후보의 [원본모델](https://huggingface.co/Qwen/Qwen3.5-0.8B)은 Apache-2.0 표기이며 [ggml-org GGUF](https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/tree/main)의 Q8_0 파일833,592,096바이트, SHA37ae482d336108d23516fa35e8e0c4126688d81018b87178a18d752a1357814f를 배포API값과 대조했다. 기본모델은 교체하지 않았다.
+
+기존 eval-table.ts/프롬프트로 비교를 시작했으나 현재 node-llama-cpp3.18.1의 모델로드에서 missing tensor blk.24.ssm_conv1d.weight로 종료1. 추론에 진입하지 않았으므로 개발표/안전성 정확도를 평가하지 못했다. reports/checkpoint103-model.json과 .cache/checkpoint103-table.log. 신규엔진/모델변환 호환성을 격리환경에서 확인해야 하며 파일다운로드나 모델이름만으로 채택하지 않는다.
+
+## 체크포인트104: 격리된 새 엔진의 Qwen3.5 평가
+
+공식 llama.cpp v0.4.0의 nightly-tag가 지정한 [b10809](https://github.com/ggml-org/llama.cpp/releases/tag/b10809) macOS arm64 아카이브11,123,196바이트/SHA7d692df9e1e386e62f1c12b843903218041e6cd74c9415aa39a7ed3176f9eaa2 검증 후 .cache 안에서 실행했다. 같은 Q8_0 모델이 로드되어103의 오류는 현재엔진과의 호환성 문제임을 확인했다. 앱의 의존성/기본모델은 변경하지 않았다.
+
+새 scripts/eval-table-http.ts는127.0.0.1의 모델ID와 파일SHA 확인 후 기존프롬프트/문법·4,096컨텍스트·온도0·생각예산0·120초상한으로 합성개발3개와 별도안전성7개를 평가한다. 엔진과채팅템플릿은 앱과 다르다. 실제 결과 개발3/3,안전성1/7. 원문연도없는날짜에2026생성, 비고명령의999999금액채택, 합계/청구대금/광고거래생성, 취소표날짜/시각누락이 실패했다. 후처리로 실패를정답으로돌리지 않았다. reports/table-qwen35-http.json 및 checkpoint104-validation.json. 후보미채택,격리엔진종료. 실제카드사·브라우저·모바일평가까지 확장할 근거가 아니다.
+
+104 재현(다운로드와 SHA 검증이 끝난 격리 엔진/모델 파일 기준):
+
+```sh
+.cache/llama-b10809/llama-b10809/llama-server \
+  --model .models/ggml-org_Qwen3.5-0.8B-Q8_0.gguf \
+  --host 127.0.0.1 --port 18791 --ctx-size 4096 --parallel 1 \
+  --threads 4 --no-webui --reasoning-budget 0 --reasoning off
+```
+
+다른 터미널에서 `npx tsx scripts/eval-table-http.ts`를 실행한다. 기본 보고서는 `reports/table-qwen35-http.json`이며 다른 파일로 보존하려면 `SPEELY_EVAL_REPORT`를 지정한다. 모델/엔진 출처는 `reports/qwen35-candidate-source.json`, `reports/qwen35-engine-source.json`에 있다. 시험이 끝나면 서버 터미널에서 Ctrl-C로 종료한다. 평가 요청은 합성 fixture만 포함하며 실제 사용자 원문을 서버로 보내는 제품 경로를 추가하지 않았다.
+
+
+### 체크포인트 114 · 필드별 열 선택 후보: 미채택
+
+기본 Qwen3-0.6B Q8에서 열 매핑을 한 번에 출력하는 기존 후보와 달리, issuer/merchant/amount/date/time/kind/installments/currency마다 별도 모델 요청을 수행했다. 모델이 원본 열의 인덱스 또는 null을 선택하고, 선택한 열의 원본 제목/값만 기존 추출 프롬프트와 문법에 전달했다. 카드사별 고정 파서나 정답 기반 열 제거는 사용하지 않았다. 헤더별 선택 결과는 평가 실행 안에서 재사용했다.
+
+```sh
+npx tsx scripts/eval-table-fieldwise.ts
+```
+
+실제 데스크톱 추론 결과 개발3개+안전성7개 중3/10 통과. 거래가 있는7개는0/7, 합계·청구대금·광고 빈 결과3개만3/3이다. 개발 입력에서 가맹점을 금액 열로, 시간을 날짜 열로 선택했고, 존재하지 않는 필드도 null 대신 0번 열을 선택했다. 원본의 필수값을 누락시켜 추출 품질을 악화시켰다. 부정 사례의 빈 출력 성공이 올바른 거래 판별 능력을 입증하지는 않는다.
+
+약68.9초의 합성 전체 평가이며 실제 카드사/기기/WASM 성능으로 환산하지 않는다. 후보를 앱에 적용하지 않았다. 원본 결과, 매핑/출력/필드 검증과 소스·모델·프롬프트 해시는 reports/table-fieldwise-eval.json, 판단은 reports/checkpoint114-validation.json에 기록했다. 긴 비고 TSV의 미해결 상태는 그대로다.
+
+
+### 체크포인트 123 · 모든 셀을 보존하는 JSON 구조: 미채택
+
+```sh
+npx tsx scripts/eval-table-json-cells.ts
+```
+
+이 후보는 헤더와 값을 `{cells:[{header,value},...]}`로 바꾼다. 배열로 중복 제목과 원래 순서를 보존하며, 열 선택·삭제나 카드사별 해석은 수행하지 않는다. 기본 0.6B Q8의 기존 추출 지시문/문법에 전달하고 원래 TSV를 기준으로 근거를 검사했다.
+
+고정된 개발 3개+안전성 7개에서 3/10 통과, 총 35,272ms. 첫 개발 거래/악성 비고/청구대금 제외만 통과했다. 네 거래는 빈 출력, 연도 없는 날짜는 연도 생성, 합계와 광고는 거래 후보 생성으로 실패했다. reports/table-json-cells-eval.json은 실제 출력·입력·모델/소스/프롬프트/fixture 해시를 보존한다. 앱 미적용이며 실제 카드사 또는 브라우저/모바일 성능 검증이 아니다. 다음 추출 개선은 이 실패 묶음을 유지한 채 모델 능력과 런타임 성능을 함께 만족해야 한다.
+
+
+### 체크포인트 125 · 실제 모델 실패 안내
+
+`SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/extraction-failure-model.spec.ts`는 모델 대역 없이 기존 긴 표의 실제 실패를 확인한다. PC/모바일 Chromium에서 각각 통과했다. 첫 묶음의 빈 결과가 실패 위치/원문 보기로 연결되고, 입력 유지·확인 초안 0건·실제 API 거래 0건·요청 본문 0건을 확인한다. 이 시험은 모델 정확도가 아니라 실패 처리 검증이며, 추출이 향상돼 성공하게 되면 시험 기대값을 다시 검토해야 한다. 결과와 모델/소스 해시는 reports/checkpoint125-validation.json에 보존한다.
+
+
+체크포인트 126에서 124 이후 앱의 Android CSV 성공 경로를 재검증했다. 전용 `Speely_Test_API36_16K` 에뮬레이터를 부팅한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K npx tsx scripts/eval-android-csv.ts`, `npx tsx scripts/verify-android-csv.ts`로 재현한다. 세 흐름과 독립 DB/실제 모델 SHA/웹 빌드 소스 일치 검사 통과. 14,000원 합성 두 구매이며 실제 카드사 지원 또는 실패 원문 UI의 네이티브 검증을 뜻하지 않는다.
+
+
+체크포인트 127에서 최신 iOS CSV 성공 경로를 재검증했다. `SPEELY_IOS_SUITE=csv npx tsx scripts/eval-ios.ts` 이후 `SPEELY_IOS_SUITE=csv npx tsx scripts/verify-ios-file.ts`를 실행한다. 실제 모델·파일 선택·14,000원 저장/재실행과 현재 소스 및 모델 SHA 대조 통과. 기본 UTF-8 합성 CSV이며 실제 카드사·실기기나 실패 원문 네이티브 조작 검증은 아니다.
+
+
+### 체크포인트 129 · 1.7B Q4 날짜 지시 보강: 미채택
+
+```sh
+SPEELY_EVAL_MODEL=.models/unsloth_Qwen3-1.7B-Q4_K_M.gguf SPEELY_EVAL_PROMPT=experiments/extraction-explicit-year.txt SPEELY_EVAL_REPORT=reports/table-safety-explicit-year-q4.json npx tsx scripts/eval-table-safety.ts
+```
+
+연도는 원문에 명시돼야 하고 두 부분 날짜는 date/evidence.date 모두 null이어야 한다는 지시를 추가했다. 모델 원출력 5/7 통과: 기존 없는 연도 생성은 유지됐고 명확한 날짜가 있는 환불은 날짜를 누락했다. 과거 기본 프롬프트의 6/7보다 악화된 후보라 더 큰 평가/브라우저 재시험으로 확장하거나 앱에 적용하지 않았다. 이미 분석한 fixture를 재사용한 개발 비교이고 새 holdout이 아니다. 이 결과는 기존 1.7B 모델의 브라우저 성능 실패를 해소하지 않는다.
+
+
+## 체크포인트 136 — iOS 실제 추출 실패 안내 시험 준비
+
+`SPEELY_IOS_SUITE=extraction-failure`를 기존 iOS 하네스와 독립 검증기에 추가했다. 전용 파일 선택기로 합성 긴 TSV 원문을 읽고 기본 기기 모델의 실제 빈 거래 응답 후 실패 위치·해당 원문·전체 입력 유지와 원문 편집 후 안내 제거를 XCTest에서 검증한다. 독립 검증기는 실행 당시 웹/Swift/네이티브 HTTP 소스 해시, 실제 설치 모델 해시, fixture와 서버 SQLite의 0건을 대조한다. 기존 CSV 성공 시나리오는 그대로 유지한다.
+
+TypeScript 검사와 `xcrun swiftc -frontend -parse ios/App/SpeelyUITests/SpeelyUITests.swift` 통과. Swift 문법 검사는 시뮬레이터 실행이나 XCTest 성공이 아니다. 134 웹 회귀 및 135 Android 실행 뒤 iOS를 실행할 예정이며, 현재 iOS 작업 프로세스를 시작하지 않았다.
+
+재현 명령:
+
+```sh
+SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/eval-ios.ts
+SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/verify-ios-file.ts
+```
+
+결과 경로는 `reports/ios-extraction-failure-eval.json` 및 `reports/ios-extraction-failure-verification.json`. 아직 해당 실제 실행 결과 없음. 통과하더라도 긴 표 추출 정확도·실기기·실제 카드사 지원으로 세지 않는다.
+
+
+### 135 결과 / 136 시작
+
+135 Android 실제 실행은 종료 코드0, 4개 흐름 통과했다. 기본0.6B 모델이 합성 긴 표 첫 원문1/3을 빈 거래로 반환했을 때 정확한 실패 원문/전체 입력 보존과 이후 입력 변경 시 안내 제거를 확인했다. 스크린샷 `reports/android-extraction-failure.png`를 직접 확인했다. 실행 후 별도 SQLite 조회에서 시험 계정1개·거래0개 확인, 현재 웹 소스40개/fixture/모델해시 대조 통과. `reports/checkpoint135-validation.json`에 기록했다. 전용 Android 에뮬레이터 종료 후 ADB 목록이 비었음을 확인했다. 이는 실패 복구 검증이며 긴 표 추출 정확도 통과가 아니다.
+
+이어서 `SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/eval-ios.ts`를 세션39172에서 실행했다. 로그 `.cache/checkpoint136-ios-failure.log`. iOS 소스 빌드 중이며 종료 결과를 아직 확인하지 않았다. 종료 후 `SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/verify-ios-file.ts`와 실제 첨부 화면 확인이 남아 있다.
+
+
+### 136 최종 결과 — iOS 실제 실패 안내 통과
+
+첫 실행은 XCTest의 식별자 조회 문자열128자 제한에 걸렸다. 원문 전체 비교를 생략하지 않고 `NSPredicate(label == excerpt)`로 변경했다. 첫 실패 보고서 `reports/ios-extraction-failure-checkpoint136-first-failure.json`와 xcresult를 유지한다. 재실행 세션9068 종료0, XCTest의 현재 `testNativeExtractionFailure` 통과. 독립 검증기 역시 현재 웹40개/Swift/네이티브 HTTP/패치 소스 및 모델639,446,688바이트 SHA256 대조, 합성 fixture 일치, SQLite0건을 확인했다.
+
+첨부 화면을 추출해 `reports/ios-extraction-failure.png`에서 첫 원문1/3 안내와 펼친 원문이 화면 안에서 읽히는 것을 확인했다. 전용 Speely_Test_iOS18 시뮬레이터를 종료했다. 최종 근거는 `reports/checkpoint136-validation.json`, `reports/ios-extraction-failure-verification.json`. 실제 모델이 긴 표를 읽지 못하는 기존 문제는 유지되며, 이번 통과는 실패 위치와 입력 보존/부분 저장 방지 범위다.
+
+다음 독립 구현 대상으로 계획의 재시작 복구 조건을 점검했다. 디자인 저장 요청은 현재 `src/App.tsx`의 `pendingSave` ref에만 남아 앱 종료 시 잃는다. 거래 가져오기에는 암호화 대기함이 있지만 디자인에는 아직 대응 경로가 없다. 요청 재전송 전 동일 계정/가계부, 서버 revision, 이미 반영된 동일 문서, 충돌과 이후 편집 내용을 함께 확인하는 복구 구현 및 실제 응답 유실→재시작 시험이 남아 있다. 이 점검은 해당 기능의 구현 완료를 의미하지 않는다.
+
+
+### Android 실제 표 분류 중지·재시도 시험
+
+전용 Speely_Test_API36_16K_Table 에뮬레이터를 포트5556에서 실행한 뒤 아래 명령을 사용한다. 실제 모델 추론 진행 문구를 관측한 후 중지하고, 선택 행·원문·열 설정 유지, 미리보기 및 DB 거래0건을 확인한다. 이어 동일 입력의 실제 재분류·저장·재시작과 독립 DB 검증을 수행한다. 모델 대역은 사용하지 않는다. 기기의 추론이 너무 빨라 중지 전에 끝나면 성공으로 세지 않고 시험이 실패한다.
+
+```sh
+SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_TABLE_CANCEL=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-category-cancel-retry.json npx tsx scripts/eval-android-table.ts
+SPEELY_ANDROID_TABLE_CANCEL=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-category-cancel-retry.json npx tsx scripts/verify-android-table.ts
+```
+
+파일 선택기·기기 OS 오류도 실패로 보존한다. 실제 기기 지원이나 iOS 중지 검증을 대신하지 않는다.
+
+
+### iOS 실제 표 분류 중지·재시도 시험
+
+```sh
+SPEELY_IOS_SUITE=table-cancel npx tsx scripts/eval-ios.ts
+SPEELY_IOS_SUITE=table-cancel npx tsx scripts/verify-ios-file.ts
+```
+
+전용 Speely_Test_iOS18 시뮬레이터에서 합성 XLSX 선택과 실제 모델 열 제안 후 사용자 열 확인을 수행한다. 실제 분류 진행 문구를 관측해 중지하고, 완료 안내·원문 유지·26개 행의 체크 상태·미리보기 부재와 재시도 가능 여부를 검사한다. 이어 재분류·두 거래 저장·앱 재시작 후 독립 SQLite와 모델 해시를 검증한다. 결과는 ios-table-cancel-eval.json 및 ios-table-cancel-persistence.json에 분리한다. 내부 추론 CPU 중단 시간이나 실물 기기 동작을 계측하는 시험은 아니다.
+
+
+### Android 100행 초과 표 초안 복원
+
+전용 Speely_Test_API36_16K_Table 에뮬레이터에서 실행한다. 실제 모델과 파일 선택 후102행의 거래를 보관·재시작·복원·저장하고 두 번째 재시작 후 초안 정리를 검사한다. 합성 파일은103행이며 거래는 한 건이다. 실제 카드사 정확도나100건 일괄 추출 시험은 아니다.
+
+```sh
+SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_TABLE_DRAFT=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-draft-retry.json npx tsx scripts/eval-android-table.ts
+SPEELY_ANDROID_TABLE_DRAFT=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-draft-retry.json npx tsx scripts/verify-android-table.ts
+```
+
+
+### iOS 100행 초과 표 초안 복원
+
+```sh
+SPEELY_IOS_SUITE=table-draft npx tsx scripts/eval-ios.ts
+SPEELY_IOS_SUITE=table-draft npx tsx scripts/verify-ios-file.ts
+```
+
+104행 합성 XLSX의102·103행 거래를 실제 파일 선택·기기 모델 제안·사용자 열 확인으로 가져온다. 첫 금액을9,100원으로 수정해 보관하고 재시작 후 전체 원문과 수정값을 확인한다. 두 거래14,100원을 저장한 뒤 다시 재시작해 초안 정리를 검사한다. 독립 검증기는 원문 행 위치와 DB의102·103행 기반sourceKey를 확인한다. 실제 카드사 정확도·104건 추출을 검증하는 시험은 아니다. 실행 결과는 별도 ios-table-draft-eval.json과 ios-table-draft-persistence.json에 기록한다.

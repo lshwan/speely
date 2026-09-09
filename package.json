@@ -1,0 +1,53 @@
+{
+  "name": "speely",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "dev:server": "tsx watch server/index.ts",
+    "build": "tsx scripts/prepare-assets.ts && tsc --noEmit && vite build",
+    "predev": "tsx scripts/prepare-assets.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "eval:local": "tsx scripts/eval-local.ts",
+    "check": "npm run typecheck && npm test && npm run build",
+    "postinstall": "node scripts/patch-native.mjs",
+    "beta:local": "npm run build && tsx scripts/local-beta.ts"
+  },
+  "dependencies": {
+    "@cantoo/capacitor-llama": "0.1.6",
+    "@capacitor/android": "^7.6.9",
+    "@capacitor/core": "^7.6.9",
+    "@capacitor/ios": "^7.6.9",
+    "@fastify/cookie": "^11.1.2",
+    "@fastify/cors": "^11.3.0",
+    "@fastify/helmet": "^13.1.1",
+    "@fastify/rate-limit": "^11.2.0",
+    "@fastify/static": "^10.1.3",
+    "@wllama/wllama": "^3.6.1",
+    "fastify": "^5.12.3",
+    "lucide-react": "^1.42.0",
+    "node-llama-cpp": "^3.18.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "^4.5.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.9",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^26.5.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "tsx": "^4.23.13",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.2",
+    "vitest": "^5.0.0"
+  }
+}

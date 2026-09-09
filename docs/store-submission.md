@@ -1,0 +1,67 @@
+# 스토어 제출 준비 — 미완료 초안
+
+2026-09-09 공식 정책과 현재 구현을 대조했다. 아래 항목은 심사 통과 증거가 아니며 실제 제출은 사용자 검토 후 진행한다.
+
+## Android 수집 권한
+
+현재 앱 Manifest는 `RECEIVE_SMS`를 요청하고 `READ_SMS`, `SEND_SMS`, 통화 기록 권한을 요청하지 않는다. 새 승인 문자를 받는 기능이며 기존 문자함 전체를 가져오는 기능으로 설명하지 않는다. 앱 알림은 별도 알림 접근 설정과 사용자가 선택한 앱 목록을 사용한다.
+
+Google Play는 SMS 기반 예산 관리 기능을 예외 심사 대상으로 명시하지만, 자동 승인이 아니라 사용 목적 신고와 심사를 요구한다. 비금융/개인 문자 이력 외부 전송, SMS 기반 시장조사와 데이터 판매는 허용되지 않는 용도에 포함된다. 익명화라는 명칭만으로 이 제한을 피할 수 있다고 가정하지 않는다. 가계부 핵심 기능과 향후 별도 데이터 사업은 정책 적합성을 따로 확인해야 한다. [Google Play SMS 권한 정책](https://support.google.com/googleplay/android-developer/answer/10208820?hl=en)
+
+제출 전 준비할 자료:
+
+- 새 결제 문자 수집 → 기기 모델 → 사용자 확인 → 원장 등록까지의 실제 동작 영상과 심사용 계정.
+- 수집 선택·목적 안내 → OS 권한 요청 → 거절/철회 후 동작을 보여 주는 실제 기기 영상. 현재 에뮬레이터 시험의 사전 권한 부여를 이 증거로 사용하지 않는다.
+- 최종 병합 Manifest 및 앱 번들의 실제 권한 목록, 권한 신고서, 실제 지원 카드사/입력 경로별 표.
+- 개인정보 처리방침/데이터 안전성 신고/철회 및 삭제 경로의 실제 구현과 일치 여부.
+
+## 계정 삭제와 개인정보
+
+Apple은 앱에서 계정을 만들 수 있다면 앱 안에서 삭제를 시작할 수 있는 경로를 요구한다. 단순 비활성화로 대체할 수 없으며 법적으로 유지해야 하는 자료를 제외한 관련 데이터 삭제를 다뤄야 한다. [Apple 계정 삭제 안내](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
+
+현재는 비밀번호 변경이 구현돼 있고 계정 탈퇴/분실 복구는 미완료다. 공유 원장 거래를 삭제할지 남길지 사용자의 제품 결정이 대기 중이다. 이 결정을 받더라도 실제 법적 보존 의무, 파생 기여 데이터, 로컬 대기함, 백업 복원 시 삭제 재적용을 함께 구현/검증해야 한다. 개인정보 정책 문서를 게시하는 것만으로 삭제 기능 완료를 주장하지 않는다.
+
+## 제출 자료 상태
+
+| 자료 | 상태 |
+| --- | --- |
+| 핵심 기능 설명·기술 검증 | 프로젝트 문서 존재, 실제 카드사 자료 보강 필요 |
+| 권한 신고/OS 권한 UX | 미제출, 실기기 검증 필요 |
+| 계정 삭제·운영 개인정보 문서 | 미완료 |
+| 서명된 배포 빌드·심사용 서버/계정 | 미준비 |
+| 스크린샷·지원 연락처·정책 URL | 확정/운영 주소 필요 |
+| 개발자 계정·제출 주체·스토어 등록 | 사용자 계정/사업 정보 필요, 임의 생성하지 않음 |
+
+MVP에서 실제 광고 SDK나 유료 기능을 연결할 때는 최종 데이터 수집/결제 구현을 기준으로 신고를 갱신한다. 현재 미구현 기능을 스토어 설명에서 지원한다고 쓰지 않는다.
+
+## SDK 및 빌드 환경 점검 (2026-09-09)
+
+Google Play는 2026년 8월 31일부터 일반 신규 앱/업데이트에 Android 16(API 36) 이상을 요구한다. Speely의 compile/target SDK를 35에서 36으로 올리고 Android Gradle Plugin을 8.7.2에서 8.10.1로 변경했다. AGP 8.10은 API 36과 현재 Gradle 8.11.1 조합을 지원한다. [Google 대상 API 요건](https://developer.android.com/google/play/requirements/target-sdk), [AGP 호환성](https://developer.android.com/build/releases/agp-8-10-0-release-notes)
+
+새 설정에서 `:app:assembleDebug :app:testDebugUnitTest :app:bundleRelease`가 통과했다. SDK 36 revision 2는 빌드 과정에서 설치됐다. Android 35에서 수행했던 기존 UI 시험은 API 36 OS에서의 실행 증거가 아니며 새 OS의 권한·알림·화면/키보드·모델 회귀를 추가해야 한다. CI에도 Android 컴파일/단위 시험 작업을 추가했지만 원격 CI 실행 결과는 아직 없다.
+
+현재 AAB의 64비트 네이티브 라이브러리 3개는 ELF LOAD 정렬이 모두 16KB이고 가상 주소와 파일 오프셋도 정렬 조건을 만족한다. 이는 실제 16KB 기기 실행이나 Play가 생성한 APK의 ZIP 정렬 시험을 대신하지 않는다. 현재 모델 라이브러리 ABI는 arm64-v8a/x86_64이며, Manifest의 minSdk 23만으로 모든 Android 6 이상 기기나 32비트 기기의 추출 지원을 주장하지 않는다. [Android 16KB 안내](https://developer.android.com/guide/practices/page-sizes)
+
+Apple은 2026년 4월 28일부터 App Store Connect 업로드에 Xcode 26 이상 및 해당 26 SDK를 요구한다. 이 Mac은 macOS 15.5/Xcode 16.2이고, Xcode 26은 macOS 15.6 이상을 요구하므로 현재 iOS 시뮬레이터 빌드를 제출용으로 사용할 수 없다. macOS/Xcode 업데이트 또는 별도 적합한 빌드 호스트가 필요하다. OS 업데이트나 개발자 계정 연결은 수행하지 않았다. [Apple 업로드 요건](https://developer.apple.com/news/upcoming-requirements/), [Xcode 시스템 요건](https://developer.apple.com/xcode/system-requirements)
+
+## 배포용 자산 준비와 실제 번들 검사
+
+HTTPS 시험 서버가 준비되면 프로젝트 루트에서 다음을 실행한다. 주소는 실제 운영자가 준비한 origin을 사용하며 스크립트가 서버를 생성하거나 계정을 연결하지 않는다.
+
+```sh
+SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN="$SPEELY_HTTPS_TEST_ORIGIN" npx tsx scripts/native-release.ts
+```
+
+이 명령은 production 모드 웹을 `.cache/release-web`에 빌드하고 선택한 네이티브 플랫폼으로 복사한다. PC의 `dist`를 덮어쓰지 않는다. HTTP 주소·URL 사용자 정보·경로/쿼리를 거절하며, 실제 비 HTTPS 입력 거절 시험은 통과했다. 유효한 운영 주소를 연결한 배포 빌드는 아직 실행하지 않았다. 플랫폼 서명은 별도 설정해야 한다. iOS는 `SPEELY_NATIVE_PLATFORM=ios`로 자산을 준비한 뒤 적합한 Xcode/개발자 서명으로 아카이브해야 한다.
+
+Android 번들 생성 후:
+
+```sh
+python3 scripts/inspect-android-bundle.py
+```
+
+검사기는 AAB의 실제 네이티브 바이너리·내장 Capacitor 설정·서명 파일 존재와 함께 Gradle이 만든 동반 XML Manifest를 읽는다. AAB의 protobuf Manifest를 직접 해독한 검사는 아니다. 결과는 `reports/android-bundle-inspection.json`에 저장한다. 현재 결과는 target 36, 디버그 해제, 백업/평문 통신 금지, 시험용 알림 권한 제외, ELF 정렬은 통과했으나 **HTTPS API 미설정과 서명 없음으로 종료 코드 1**이다. 릴리스 이름의 번들이 생성됐다는 이유로 설치 가능한 제출판이라고 제공하지 않는다.
+
+현재 계정 삭제 정책·실제 삭제 경로, 개인정보/권한 신고, 운영 주소·서명·실기기·API 36 및 16KB 실행, 사용자 최종 검토는 별도 제출 차단 항목이다. 공개 배포/스토어 제출은 수행하지 않았다.
+
+Android 16/16KB의 실제 기기 모델 수집 흐름과 OS 합성 알림/재시도 저장소 계측은 이후 통과했다. 자세한 범위는 [Android 16 검증](android-16-validation.md)에서 확인한다. 전체 권한/화면 회귀, 실기기, 서명/운영 서버 등 제출 차단 항목은 유지한다.

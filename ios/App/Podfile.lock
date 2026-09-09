@@ -1,0 +1,28 @@
+PODS:
+  - CantooCapacitorLlama (0.1.6):
+    - Capacitor
+  - Capacitor (7.6.9):
+    - CapacitorCordova
+  - CapacitorCordova (7.6.9)
+
+DEPENDENCIES:
+  - "CantooCapacitorLlama (from `../../node_modules/@cantoo/capacitor-llama`)"
+  - "Capacitor (from `../../node_modules/@capacitor/ios`)"
+  - "CapacitorCordova (from `../../node_modules/@capacitor/ios`)"
+
+EXTERNAL SOURCES:
+  CantooCapacitorLlama:
+    :path: "../../node_modules/@cantoo/capacitor-llama"
+  Capacitor:
+    :path: "../../node_modules/@capacitor/ios"
+  CapacitorCordova:
+    :path: "../../node_modules/@capacitor/ios"
+
+SPEC CHECKSUMS:
+  CantooCapacitorLlama: 86edcb4a1363c47d1f25348a4a6f64ad561c991d
+  Capacitor: 1194c38ae1cc820671aefd94c59ebcbca2f33b26
+  CapacitorCordova: 2080fc0d6bfbc9dcc0e6d88e77fa624190d343ca
+
+PODFILE CHECKSUM: 32e8d31c69e5b42acfca872faec1d68994fdf0e7
+
+COCOAPODS: 1.16.2

@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.data/
+.models/
+.cache/
+coverage/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+public/wasm/
+
+# Generated validation reports and screenshots remain local; reproduce with scripts.
+/reports/

@@ -1,0 +1,61 @@
+import {applyTableCategories} from '../shared/table-category';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {readImportTable,previewTableRows,confirmedTableExtraction} from '../shared/table-import';
+import type {TableMapping} from '../shared/table-mapping';
+import type {CaptureExtraction} from '../shared/capture-reader';
+export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boolean;onBusy:(value:boolean)=>void;onApply:(rows:CaptureExtraction)=>Promise<void>}){
+ const table=useMemo(()=>{try{return readImportTable(raw);}catch{return null;}},[raw]);
+ const [header,setHeader]=useState(0),[mapping,setMapping]=useState<TableMapping>({merchantColumn:0,amountColumn:0,dateColumn:0});
+ const [year,setYear]=useState(''),[issuer,setIssuer]=useState(''),[kind,setKind]=useState<'purchase'|'refund'|''>(''),[installments,setInstallments]=useState(1);
+ const [selected,setSelected]=useState<number[]>([]),[confirmed,setConfirmed]=useState(false),[notice,setNotice]=useState('');
+ const [suggestCategories,setSuggestCategories]=useState(true),[categorizing,setCategorizing]=useState(false);
+ const categoryAbort=useRef<AbortController|null>(null);
+ useEffect(()=>()=>categoryAbort.current?.abort(),[]);
+ const preview=useMemo(()=>{try{return previewTableRows(raw,header,mapping,year);}catch{return [];}},[raw,header,mapping,year]);
+ function reset(){setSelected([]);setConfirmed(false);}
+ if(!table)return <p role="alert">표 구조를 읽지 못했어요. CSV 또는 탭으로 구분된 표를 사용해 주세요.</p>;
+ const headers=table[header]?.cells??[];
+ async function suggest(){
+  onBusy(true);setNotice('');reset();
+  try{const {suggestTableColumns}=await import('./local-model');const next=await suggestTableColumns(headers,setNotice);if(next){setMapping(next);setNotice('열을 제안했어요. 원문과 비교하고 잘못된 열을 수정해 주세요.');}else setNotice('거래 열을 제안하지 못했어요. 원문을 보고 선택해 주세요.');}
+  catch(error){setNotice(error instanceof Error?error.message:'열을 선택해 주세요.');}finally{onBusy(false);}
+ }
+ async function apply(){
+  if(!confirmed||!kind)return;onBusy(true);
+  try{
+   let rows=confirmedTableExtraction(raw,header,mapping,year,selected,{issuer,kind,installments});
+   if(suggestCategories){
+    const controller=new AbortController();categoryAbort.current=controller;setCategorizing(true);
+    const {suggestMerchantCategories}=await import('./local-model');
+    rows=applyTableCategories(rows,await suggestMerchantCategories(rows.map(row=>row.merchant??''),setNotice,controller.signal));
+   }
+   await onApply(rows);
+  }
+  catch(error){setNotice(error instanceof Error?error.message:'선택한 내용을 확인해 주세요.');}finally{categoryAbort.current=null;setCategorizing(false);onBusy(false);}
+ }
+ return <section className="table-import-review" aria-label="표 구조 확인">
+  <h3>표를 한 번 확인하고 가져오기</h3><p className="muted">모델의 열 제안은 틀릴 수 있어요. 이용금액과 청구금액을 구분하고, 합계·요약 행이 선택되지 않았는지 확인하세요.</p>
+  {categorizing&&<div className="table-category-progress"><p role="status">{notice}</p><button className="secondary" onClick={()=>{categoryAbort.current?.abort();setNotice('분류 제안을 중지하고 있어요. 모델 준비 중에는 잠시 걸릴 수 있어요.');}}>분류 제안 중지</button></div>}
+  <fieldset disabled={busy}>
+   <label>열 제목이 있는 행<select value={header} onChange={e=>{setHeader(Number(e.target.value));setMapping({merchantColumn:0,amountColumn:0,dateColumn:0});reset();}}>{table.map((row,i)=><option key={i} value={i}>{i+1}행 · {row.cells.filter(Boolean).join(' / ').slice(0,100)}</option>)}</select></label>
+   <button className="secondary" onClick={()=>void suggest()}>이 기기에서 열 제안</button>
+   {notice&&!categorizing&&<p role="status">{notice}</p>}
+   <div className="form-grid">{([['merchantColumn','가맹점 열'],['amountColumn','이용금액 열'],['dateColumn','거래 날짜 열']] as const).map(([key,label])=><label key={key}>{label}<select value={mapping[key]} onChange={e=>{setMapping({...mapping,[key]:Number(e.target.value)});reset();}}><option value={0}>확인 필요</option>{headers.map((value,index)=><option key={index} value={index+1} disabled={!value.trim()}>{index+1}열 · {value||'빈 제목'}</option>)}</select></label>)}</div>
+   <div className="form-grid">
+    <label>연도가 없는 날짜에 적용할 연도<input inputMode="numeric" maxLength={4} value={year} placeholder="원문에서 확인한 연도" onChange={e=>{setYear(e.target.value);reset();}}/></label>
+    <label>이 표의 카드사<input maxLength={40} value={issuer} onChange={e=>{setIssuer(e.target.value);setConfirmed(false);}}/></label>
+    <label>선택한 행의 거래 종류<select value={kind} onChange={e=>{setKind(e.target.value as typeof kind);setConfirmed(false);}}><option value="">확인 필요</option><option value="purchase">소비</option><option value="refund">취소·환불</option></select></label>
+    <label>선택한 행의 할부개월<input type="number" min={1} max={60} value={installments} onChange={e=>{setInstallments(Number(e.target.value));setConfirmed(false);}}/></label>
+   </div>
+   <label className="table-choice"><input type="checkbox" checked={suggestCategories} onChange={e=>setSuggestCategories(e.target.checked)}/>가맹점 이름으로 분류 제안 받기</label>
+   <p className="muted">가맹점 이름만 기기 안의 모델로 분류합니다. 제안은 틀릴 수 있으며 다음 미리보기와 분류 확인에서 수정할 수 있어요. 끄면 기타로 시작합니다.</p>
+   <p className="muted">원화 거래를 가져옵니다. 할부개월이 다르거나 소비와 환불이 섞여 있으면 같은 종류의 행끼리 선택하세요. 1개월은 일시불입니다. 카테고리는 이후 확인함에서 수정할 수 있어요.</p>
+   <button className="secondary" disabled={!preview.length} onClick={()=>{setSelected(preview.filter(row=>!row.reason).map(row=>row.rowIndex));setConfirmed(false);}}>날짜·금액을 읽을 수 있는 행 선택</button>
+   <button className="secondary" onClick={reset}>행 선택 해제</button>
+   <p>{selected.length}개 선택 · {preview.length-selected.length}개 제외</p>
+   <div style={{maxHeight:280,overflow:'auto'}}>{preview.map(row=><label key={row.rowIndex} className="table-choice"><input type="checkbox" aria-label={`${row.rowIndex+1}행 포함`} disabled={!!row.reason} checked={selected.includes(row.rowIndex)} onChange={e=>{setSelected(values=>e.target.checked?[...values,row.rowIndex]:values.filter(value=>value!==row.rowIndex));setConfirmed(false);}}/>{row.rowIndex+1}행 · {row.merchant||'빈 행'} · {row.amountText} · {row.date??row.dateText} {row.reason&&`· 제외: ${row.reason}`}</label>)}</div>
+   <label className="table-choice"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.</label>
+   <button className="primary" disabled={!confirmed||!kind||!selected.length||!issuer.trim()} onClick={()=>void apply()}>선택한 행으로 거래 미리보기</button>
+  </fieldset>
+ </section>;
+}

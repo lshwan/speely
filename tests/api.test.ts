@@ -1,0 +1,169 @@
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { createApp } from '../server/app';
+
+let server: Awaited<ReturnType<typeof createApp>>;
+const origin = 'http://127.0.0.1:5173';
+beforeEach(async () => { server = await createApp(); });
+afterEach(async () => { await server.app.close(); server.store.close(); });
+async function register(email: string) {
+  const response = await server.app.inject({ method: 'POST', url: '/api/auth/register', headers: { origin }, payload: { name: '테스트', email, password: 'test-password-123!' } });
+  expect(response.statusCode).toBe(200);
+  const cookie = response.cookies.map(c => `${c.name}=${c.value}`).join('; ');
+  return { headers: { origin, cookie, 'x-csrf-token': response.json().csrf }, userId: response.json().user.id };
+}
+it('requires authentication and rejects cross-origin and missing-CSRF writes', async () => {
+  expect((await server.app.inject('/api/me')).statusCode).toBe(401);
+  const a = await register('a@example.test');
+  const cookie = a.headers.cookie;
+  expect((await server.app.inject({ method: 'PUT', url: '/api/consent', headers: { origin, cookie }, payload: { enabled: true, version: 'patterns-v1' } })).statusCode).toBe(403);
+  expect((await server.app.inject({ method: 'PUT', url: '/api/consent', headers: { ...a.headers, origin: 'https://evil.test' }, payload: { enabled: true, version: 'patterns-v1' } })).statusCode).toBe(403);
+  expect(server.store.consent(a.userId).enabled).toBe(false);
+});
+it('protects every group resource from an unrelated authenticated user', async () => {
+  const a = await register('a@example.test'); const c = await register('c@example.test');
+  const me = await server.app.inject({ url: '/api/me', headers: a.headers });
+  const groupId = me.json().groups[0].id;
+  for (const resource of ['transactions', 'members', 'rules', 'dashboards','categories']) {
+    const response = await server.app.inject({ url: `/api/groups/${groupId}/${resource}`, headers: c.headers });
+    expect(response.statusCode, resource).toBe(404);
+  }
+  expect((await server.app.inject({ method: 'POST', url: `/api/groups/${groupId}/invites`, headers: c.headers })).statusCode).toBe(404);
+});
+it('uses httpOnly cookies and invalidates sessions at logout', async () => {
+  const response = await server.app.inject({ method: 'POST', url: '/api/auth/register', headers: { origin }, payload: { name: '테스트', email: 'a@example.test', password: 'test-password-123!' } });
+  expect(response.headers['set-cookie']).toContain('HttpOnly');
+  expect(response.headers['set-cookie']).toContain('SameSite=Strict');
+  const headers = { origin, cookie: `speely_session=${response.cookies[0].value}`, 'x-csrf-token': response.json().csrf };
+  expect((await server.app.inject({ method: 'POST', url: '/api/auth/logout', headers })).statusCode).toBe(200);
+  expect((await server.app.inject({ url: '/api/me', headers })).statusCode).toBe(401);
+});
+it('rejects SQL-shaped credentials and unknown private payload fields', async () => {
+  const response = await server.app.inject({ method: 'POST', url: '/api/auth/login', headers: { origin }, payload: { email: "' OR 1=1 --", password: 'test-password-123!' } });
+  expect(response.statusCode).toBe(400);
+  const a = await register('a@example.test');
+  expect((await server.app.inject({ method: 'PUT', url: '/api/consent', headers: a.headers, payload: { enabled: true, version: 'patterns-v1', rawSms: 'secret' } })).statusCode).toBe(400);
+});
+it('authorizes AI routes before model invocation and restricts rule deletion to its owner',async()=>{
+  const a=await register('owner@example.test');const b=await register('outsider@example.test');
+  const group=String(server.store.groups(a.userId)[0].id);
+  const rule=server.store.addRule(a.userId,group,{merchantContains:'카페',maxAmount:null,startHour:null,endHour:null,category:'카페'});
+  server.store.join(b.userId,server.store.invite(a.userId,group).token);
+  expect((await server.app.inject({method:'DELETE',url:`/api/groups/${group}/rules/${rule.id}`,headers:b.headers})).statusCode).toBe(404);
+  expect((await server.app.inject({method:'DELETE',url:`/api/groups/${group}/rules/${rule.id}`,headers:a.headers})).statusCode).toBe(200);
+  server.store.leave(b.userId,group);
+  expect((await server.app.inject({method:'POST',url:`/api/groups/${group}/chat`,headers:b.headers,payload:{prompt:'소비 합계'}})).statusCode).toBe(404);
+  expect((await server.app.inject({method:'POST',url:`/api/groups/${group}/chat`,headers:a.headers,payload:{prompt:'소비 합계'}})).statusCode).toBe(503);
+});
+it('limits requests by the real peer and ignores spoofed forwarding headers',async()=>{
+  for(let i=0;i<180;i++)expect((await server.app.inject('/api/health')).statusCode).toBe(200);
+  const blocked=await server.app.inject({url:'/api/health',headers:{'x-forwarded-for':'203.0.113.15'}});
+  expect(blocked.statusCode).toBe(429);
+  expect(Number(blocked.headers['x-ratelimit-remaining'])).toBe(0);
+  expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+});
+it('returns structured duplicate review without inserting and accepts cross-source confirmation',async()=>{
+  const a=await register('duplicate@example.test');
+  const group=String(server.store.groups(a.userId)[0].id);
+  const row={clientId:crypto.randomUUID(),merchant:'테스트카페',issuer:'삼성',amount:5000,currency:'KRW',date:'2026-09-08',time:'12:00',kind:'purchase',installments:1,category:'카페',classification:'suggested',source:'sms',sourceKey:'a'.repeat(64),refundOf:null};
+  const url=`/api/groups/${group}/transactions`;
+  const post=(payload:Record<string,unknown>)=>server.app.inject({method:'POST',url,headers:a.headers,payload});
+  const original=await post({transactions:[row]});
+  expect(original.statusCode).toBe(200);
+  const file={...row,clientId:crypto.randomUUID(),source:'file',sourceKey:'b'.repeat(64),time:null,merchant:'카드표 가맹점'};
+  const review=await post({transactions:[file]});
+  expect(review.statusCode).toBe(409);
+  expect(review.json().duplicateReviews[0].candidates[0].target).toEqual({type:'existing',id:original.json()[0].transaction.id});
+  expect(server.store.transactions(a.userId,group)).toHaveLength(1);
+  const saved=await post({transactions:[file],resolutions:[{clientId:file.clientId,action:'same',target:review.json().duplicateReviews[0].candidates[0].target}]});
+  expect(saved.statusCode).toBe(200);
+  expect(saved.json()[0].duplicate).toBe(true);
+  const replay=await post({transactions:[{...file,clientId:crypto.randomUUID()}]});
+  expect(replay.statusCode).toBe(200);
+  expect(replay.json()[0].transaction.id).toBe(original.json()[0].transaction.id);
+  expect(server.store.transactions(a.userId,group)).toHaveLength(1);
+});
+
+it('guards people updates at HTTP boundaries and preserves the ledger after rejected writes', async () => {
+  const a = await register('recorder@example.test');
+  const b = await register('spender@example.test');
+  const c = await register('external@example.test');
+  const group = String(server.store.groups(a.userId)[0].id);
+  server.store.join(b.userId, server.store.invite(a.userId, group).token);
+  const created = await server.app.inject({
+    method: 'POST', url: `/api/groups/${group}/transactions`, headers: a.headers,
+    payload: { transactions: [{ clientId: crypto.randomUUID(), merchant: '보안시험카페', issuer: '삼성', amount: 7300, currency: 'KRW', date: '2026-09-08', time: '12:00', kind: 'purchase', installments: 1, category: '카페', classification: 'suggested', source: 'manual', sourceKey: null, refundOf: null, payerId: a.userId, consumerId: b.userId }] },
+  });
+  expect(created.statusCode).toBe(200);
+  const original = created.json()[0].transaction;
+  const url = `/api/groups/${group}/transactions/${original.id}/people`;
+  const payload = { revision: original.revision, payerId: a.userId, consumerId: a.userId };
+  const unchanged = () => expect(server.store.transactions(a.userId, group)).toEqual([original]);
+  for (const [headers, status] of [
+    [{ origin }, 401],
+    [{ origin, cookie: a.headers.cookie }, 403],
+    [{ ...a.headers, origin: 'https://evil.test' }, 403],
+    [b.headers, 404],
+    [c.headers, 404],
+  ] as const) {
+    expect((await server.app.inject({ method: 'PUT', url, headers, payload })).statusCode).toBe(status);
+    unchanged();
+  }
+  for (const invalid of [
+    { ...payload, consumerId: c.userId },
+    { ...payload, payerId: c.userId },
+  ]) {
+    expect((await server.app.inject({ method: 'PUT', url, headers: a.headers, payload: invalid })).statusCode).toBe(404);
+    unchanged();
+  }
+  for (const invalid of [
+    { ...payload, ownerId: b.userId },
+    { ...payload, amount: 1 },
+    { ...payload, consumerId: "' OR 1=1 --" },
+    { ...payload, revision: 0 },
+  ]) {
+    expect((await server.app.inject({ method: 'PUT', url, headers: a.headers, payload: invalid })).statusCode).toBe(400);
+    unchanged();
+  }
+  const saved = await server.app.inject({ method: 'PUT', url, headers: a.headers, payload });
+  expect(saved.statusCode).toBe(200);
+  expect(saved.json()).toMatchObject({ ownerId: a.userId, consumerId: a.userId, amount: 7300, classification: 'suggested', revision: original.revision + 1 });
+  expect((await server.app.inject({ method: 'PUT', url, headers: a.headers, payload })).statusCode).toBe(409);
+  expect(server.store.transactions(a.userId, group)).toEqual([saved.json()]);
+});
+
+it('only lets the issuing member revoke an invite and keeps joined members intact', async () => {
+  const a=await register('inviter@example.test');const b=await register('invite-member@example.test');const c=await register('invite-guest@example.test');
+  const group=String(server.store.groups(a.userId)[0].id);
+  server.store.join(b.userId,server.store.invite(a.userId,group).token);
+  const invite=server.store.invite(a.userId,group);
+  const url=`/api/groups/${group}/invites/revoke`;
+  const payload={token:invite.token};
+  for(const headers of [b.headers,c.headers])expect((await server.app.inject({method:'POST',url,headers,payload})).statusCode).toBe(404);
+  expect((await server.app.inject({method:'POST',url,headers:{origin,cookie:a.headers.cookie},payload})).statusCode).toBe(403);
+  // A rejected revocation must leave the invitation usable.
+  expect((await server.app.inject({method:'POST',url:'/api/invites/join',headers:c.headers,payload})).statusCode).toBe(200);
+  expect((await server.app.inject({method:'POST',url,headers:a.headers,payload})).statusCode).toBe(200);
+  expect(server.store.members(a.userId,group)).toHaveLength(3);
+  const next=server.store.invite(a.userId,group);
+  const cancel=()=>server.app.inject({method:'POST',url,headers:a.headers,payload:{token:next.token}});
+  expect((await cancel()).statusCode).toBe(200);expect((await cancel()).statusCode).toBe(200);
+  expect((await server.app.inject({method:'POST',url:'/api/invites/join',headers:c.headers,payload:{token:next.token}})).statusCode).toBe(400);
+  const another=String(server.store.groups(b.userId).find(g=>g.id!==group)!.id);
+  expect((await server.app.inject({method:'POST',url:`/api/groups/${another}/invites/revoke`,headers:b.headers,payload:{token:next.token}})).statusCode).toBe(404);
+});
+
+it('enforces category write CSRF, group scope and revision conflicts at the HTTP boundary',async()=>{
+  const a=await register('category-owner@example.test'),b=await register('category-member@example.test'),c=await register('category-outsider@example.test');
+  const group=String(server.store.groups(a.userId)[0].id),foreign=String(server.store.groups(c.userId)[0].id);
+  server.store.join(b.userId,server.store.invite(a.userId,group).token);
+  const url=`/api/groups/${group}/categories`,payload={name:'아이 간식',baseCategory:'식비'};
+  expect((await server.app.inject({method:'POST',url,headers:{origin,cookie:a.headers.cookie},payload})).statusCode).toBe(403);
+  expect((await server.app.inject({method:'POST',url,headers:c.headers,payload})).statusCode).toBe(404);
+  const created=await server.app.inject({method:'POST',url,headers:a.headers,payload});expect(created.statusCode).toBe(200);
+  const category=created.json(),edit={name:'학교 간식',archived:false,revision:1};
+  expect((await server.app.inject({method:'PUT',url:`/api/groups/${foreign}/categories/${category.id}`,headers:c.headers,payload:edit})).statusCode).toBe(404);
+  expect((await server.app.inject({method:'PUT',url:`${url}/${category.id}`,headers:a.headers,payload:{...edit,baseCategory:'쇼핑'}})).statusCode).toBe(400);
+  const changed=await server.app.inject({method:'PUT',url:`${url}/${category.id}`,headers:b.headers,payload:edit});expect(changed.statusCode).toBe(200);expect(changed.json()).toMatchObject({id:category.id,name:'학교 간식',revision:2});
+  expect((await server.app.inject({method:'PUT',url:`${url}/${category.id}`,headers:a.headers,payload:{...edit,name:'늦은 수정'}})).statusCode).toBe(409);
+  const rows=await server.app.inject({url,headers:a.headers});expect(rows.json()).toEqual([changed.json()]);
+});
