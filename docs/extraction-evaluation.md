@@ -299,3 +299,9 @@ SPEELY_EVAL_SUITE=all SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-decis
 ```sh
 SPEELY_EVAL_SUITE=all SPEELY_EVAL_FIELD_ORDER=evidence-first SPEELY_EVAL_REPORT=reports/local-model-evidence-first-20.json npx tsx scripts/eval-local.ts
 ```
+
+### 평가 결과의 실행 상태·무결성 기록 보강
+
+`eval-local.ts`의 app-source-v2 보고서는 실행 시작 전에 status=running/successful=false로 이전 결과를 교체하고, 각 사례 후 부분 결과를 원자적 파일 교체로 기록한다. 시작/실행 오류는 failed, 정확도 평가가 끝난 경우는 completed로 구분한다. completed 자체는 정확도 통과를 뜻하지 않는다. successful=true는 선택한 모든 사례의 정답, 모델 SHA256과 선택 소스8개(후보 프롬프트 지정 시 추가)의 실행 전후 일치, 모델 정리 완료를 모두 요구한다. 기존 passed/total은 숫자다. 프로세스 강제 종료로 running 상태가 남으면 현재 프로세스 상태를 별도로 확인해야 한다.
+
+타입 검사 통과. 이전20/20 성공 보고서를 넣은 뒤 없는 프롬프트 파일을 지정한 실제 실행에서 종료1·failed·successful=false로 교체됨을 확인했다. 실제 기본0.6B의 synthetic-삼성 단일 실행은1/1/종료0, synthetic-no-year는0/1/종료1·completed·successful=false였다. 각 결과의 현재 소스8개 및 모델639,446,688바이트 SHA256을 독립 재계산해 일치를 확인했다. 근거는 reports/local-eval-startup-failure-check.json, reports/local-model-fingerprinted-smoke.json, reports/local-model-fingerprinted-failure.json, reports/local-eval-lifecycle-validation.json이다. 전체20개 정확도나 앱 동작을 다시 검증한 실행으로 세지 않는다.
