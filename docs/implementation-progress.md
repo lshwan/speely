@@ -2238,3 +2238,11 @@ npm run check89462 종료0으로185개/36파일 단위·서버·타입·빌드 �
 첫 원문 대조 구현은12:00의12가 다른 위치의 근거를 정당화해 단위1개/관련UI2개가 실패했다. 애매한 일부 일치가 하나라도 있으면 보류하도록 수정했다. 최초 회귀자료 중0원 사례는 스키마에서 먼저 거절되어500원 양수 사례로 바로잡은 뒤 기존 코드에서4개 실패를 재현했다. 전체 단위·서버193개/36파일·타입·빌드와 PC/모바일4개 E2E를 실행한18923은 종료0이다. E2E는 완전한 소수 근거와잘린 근거 각각에 대해 금액 공란→미수정 POST0/원장0→사용자 수정 후POST1/원장1을 검증한다. reports/amount-source-boundary-browser.json.
 
 실제 모델 대역을 사용한 방어 검증이며 모델 추출 정확도 개선 수치가 아니다. 전체216개 브라우저 기준선/기존 native 패키지는 이 두 금액 검사 변경 전이다. 새 dist를 빌드했으며 현재 변경에는 전체193개 단위/서버와 관련4개 E2E를 적용했다. 네이티브 재패키징·실물 기기 검증과 다른 필수 항목은 남아 있다.
+
+### 2026-09-10 금액 근거 수정의 네이티브 빌드 반영
+
+f3a443c의금액 검증을 native-debug.ts로 Android52915와iOS97266에 순서대로 복사했다(각 종료0). Android API는10.0.2.2:8787,iOS는127.0.0.1:8787의 임시 시험 주소다. 양쪽 speely-web-build.json의62개 소스가 현재 작업트리와 일치함을 verify-web-build.ts로 확인했다.
+
+Android Gradle50307 종료0 BUILD SUCCESSFUL,90개 task 중19개 실행·71개 재사용이며 testDebugUnitTest는UP-TO-DATE다. iOS66816은 기존 전용 시뮬레이터 destination/SpeelyUITests scheme/CODE_SIGNING_ALLOWED=NO build로 종료0 BUILD SUCCEEDED다. APK 파일 해시/크기와iOS App.app42개 파일 및 웹 증거 해시는 reports/amount-evidence-native-build.json에 기록했다. 원본 capacitor 설정은 복원됐으며 생성 파일은 Git에 추가하지 않았다.
+
+이 결과는 양 플랫폼에 최신금액 검증을 포함한 컴파일 근거이며 새 단위 실행·기기 설치·실물 성능/권한·스토어 서명 검증이 아니다. 실제 서버/모델 호출이나 사용자의4182 원장을 수정하지 않았다. 관련 웹/단위 시험193개+4개 근거는 직전 기록을 따른다.
