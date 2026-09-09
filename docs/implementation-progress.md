@@ -1688,3 +1688,12 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY
 타입 포함 빌드 통과. 실제 가입 API200을 받은 후 쿠키를 지우고 브라우저 응답만 차단한 경우와, 가입 요청을 아예 서버에 보내지 않은 경우를 각각 PC/모바일로 검증했다. 두 경우 모두 입력값 보존→명시적 로그인 전환; 완료된 계정은 실제 로그인200과 기본 가계부1개, 미전송은 로그인401 후 다시 가입해 정상 진입·새로고침 유지. 최초 차단 요청은 한 번이며 자동 재전송이 없다.4개 통과(세션94874 종료0, reports/registration-response-web-validation.json). 화면 캡처 추가 후 완료 응답 유실2개 재실행도 통과(세션7916, reports/registration-response-screen-validation.json); 모바일 캡처를 직접 확인했다.
 
 재현: `npm run build`; `npx playwright test tests/e2e/registration-response.spec.ts`. 합성 계정의 실제 API를 사용한 Chromium PC/모바일 웹 시험이며 네이티브 쿠키 유실/실물 기기 검증은 아니다. 서버 단위157개 기준선은 직전 변경 결과이며 이번에는 UI와 E2E만 수정했다. 비밀번호 분실 복구·가입 성공 후 창 종료 시 설명·과거 불완전 계정 복구와 전체 목표의 남은 검증은 별도다.
+
+
+## 2026-09-09 iOS 최초 원장 조회 실패와 디자인 복원
+
+기존 iOS refresh 시험을 확장했다. 실제7,300원 저장 후 거래 조회1회503→읽기 전용 재시도, 초록 테마/손글씨 저장→앱 종료/재실행→최초 디자인 조회1회503→합계와 편집 버튼 숨김→재시도→금액 및 테마/글꼴 복원까지 실제 앱 화면으로 검증했다. 시험용 프록시의 추가 시작 실패는 iOS refresh에만 명시적으로 켜고 기존 Android/응답 유실 모드는 그대로 둔다.
+
+SPEELY_IOS_SUITE=refresh npx tsx scripts/eval-ios.ts: 세션75019 종료0, .cache/ios-1788961313006.xcresult, 정확한 XCTest testImportRefreshRecovery 통과. reports/ios-refresh-eval.json에 저장1회·갱신 실패1회·시작 실패1회가 기록됐다. npx tsx scripts/verify-ios-refresh.ts도 통과: 현재 웹 소스/시험 Swift 해시 일치, 실제 DB 거래1개7,300원·디자인1개 sage/hand·외래키 오류0. 시작 실패 화면 첨부 .cache/ios-initial-refresh-attachments/0B13F52F-9842-47FF-8DC4-7FD7C6FA1152.png를 직접 확인했다. 전용 Speely_Test_iOS18 시뮬레이터 종료.
+
+추가 카운터 때문에 기존 프록시 단위 시험의 정확한 객체 비교가 처음 실패했고, 기존 모드에서 새 카운터0을 기대하도록 수정했다. 최종 전체 단위·서버157개/29파일 통과(.cache/ios-initial-refresh-unit.log), 타입 검사 통과. 앱 빌드에 현재 자산을 포함했다. 이는 iOS18.1 시뮬레이터의 합성 계정/거래·HTTP503 복구 시험이며 실제 단절/실물 기기·모델 추론·다른 기기 삭제·완전한 오프라인 시작의 증거는 아니다. 시험 앱의 API는 실행 종료와 함께 중지되어 장기 사용용 설치본이 아니다.

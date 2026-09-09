@@ -13,9 +13,9 @@ test('native recovery harness drops committed responses until a restart session 
     const send=()=>fetch(`${proxy.origin}/api/groups/group/transactions`,{method:'POST',body:'[]'});
     await expect(send()).rejects.toThrow();expect(commits).toBe(1);
     await expect(send()).rejects.toThrow();expect(commits).toBe(2);
-    expect(proxy.evidence()).toEqual({droppedResponses:2,resumed:false,failedReads:0,importWrites:2});
+    expect(proxy.evidence()).toEqual({droppedResponses:2,resumed:false,failedReads:0,failedStartupReads:0,importWrites:2});
     expect((await fetch(`${proxy.origin}/api/me`)).status).toBe(200);
     expect((await send()).status).toBe(200);
-    expect(proxy.evidence()).toEqual({droppedResponses:2,resumed:true,failedReads:0,importWrites:3});
+    expect(proxy.evidence()).toEqual({droppedResponses:2,resumed:true,failedReads:0,failedStartupReads:0,importWrites:3});
   }finally{proxy.close();upstream.closeAllConnections();await new Promise<void>(resolve=>upstream.close(()=>resolve()));}
 });

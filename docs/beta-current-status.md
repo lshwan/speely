@@ -39,6 +39,8 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 가입 응답 유실 시에는 입력한 자격 정보를 유지해 명시적으로 로그인할 수 있다. 실제 가입 완료 후 응답 차단과 미전송을 나눈 PC/모바일4개 시험 및 빌드가 통과했다(`reports/registration-response-web-validation.json`). 비밀번호를 새로 설정하거나 계정 소유권을 복구하는 기능과는 별개다.
 
+현재 iOS 앱에서도 최초 조회 실패→재시도→7,300원 및 저장 테마/글꼴 복원 시험이 통과했다. `reports/ios-refresh-eval.json`과 `reports/ios-refresh-persistence.json`에 실제 XCTest·DB·현재 웹 소스 대조 근거를 기록했다. 전용 시뮬레이터의 HTTP503 시험이며 실물 기기/완전한 오프라인 시작 검증은 아니다.
+
 ## 남은 필수 작업
 
 - 신한·삼성·현대·KB국민·롯데·우리·하나·NH농협·BC의 실제 SMS/알림/파일/표 자료를 경로별로 검증. 현재 합성 자료를 카드사 지원 완료로 세지 않는다.
