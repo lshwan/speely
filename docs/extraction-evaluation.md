@@ -364,3 +364,17 @@ SPEELY_BROWSER_MODEL=default SPEELY_BROWSER_CASE=missing-year SPEELY_BROWSER_REP
 첫 실행은 같은 ‘날짜’ 레이블의 StaticText를 선택해 value='날짜'를 날짜 입력값으로 오인하는 하네스 실패였다. 접근성 트리로 확인하고 실제 Other 입력 요소를 선택하도록 수정했다. 첫 보고서 reports/ios-missing-year-label-selection-failure.json과 xcresult는 보존했다. 재실행 세션62475 종료0, `.cache/ios-1788967133674.xcresult`의 testNativeMissingYear 통과.
 
 `npx tsx scripts/verify-ios-missing-year.ts`는 현재 Swift/웹 소스 일치, 설치된639,446,688바이트 모델 SHA256, 합성 사용자1명·거래0건·외래키 오류0을 독립 확인했다. 결과 reports/ios-missing-year-eval.json / reports/ios-missing-year-verification.json. 날짜 공란이 보이는 XCTest 첨부 화면을 직접 확인했고 전용 시뮬레이터를 종료했다. 타입/Swift 문법 검사 통과. Android 네이티브 실행과 실물 휴대폰 검증은 남아 있다.
+
+### 2026-09-10 Android 네이티브 연도 미표시 확인
+
+기존 Android 실패 하네스에 `SPEELY_ANDROID_CASE=missing-year` 분기를 추가했다. 전용 Speely_Test_API36_16K_Table(API36/16KB)에서 현재 APK를 다시 빌드·설치하고 실제 기본0.6B 모델로 합성 원문을 읽었다. 날짜 공란·카페테스트/5,000원 유지, 날짜 없이 등록 버튼 클릭 후 검토 화면 유지가 통과했다. 설치 모델 SHA256 일치와 독립 SQLite0건·외래키 오류0도 확인했다. 네이티브 원출력은 별도 캡처하지 않았으므로 브라우저 원출력 null 검증과 구분한다.
+
+실행 세션61767 종료0, 세 흐름 모두 통과. 결과 reports/android-missing-year-eval.json. 종료 후 현재 웹 소스 해시·합성 사용자1명/거래0건·외래키를 별도 대조해 reports/android-missing-year-verification.json에 기록했다. reports/android-missing-year.png의 날짜 공란을 직접 확인했다. 전용 에뮬레이터에만 설치했으며 완료 후 종료했다. 실물 기기·SMS 자동 수집 입력 경로·전체 정확도 시험은 아니다. 타입 검사 통과.
+
+전용 AVD를 포트5556에 실행한 뒤 재현:
+
+```sh
+SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_CASE=missing-year npx tsx scripts/eval-android-extraction-failure.ts
+```
+
+기본 옵션은 기존 긴 표 실패 시험을 유지한다. 이번 결과를 기본 긴 표 정확도 통과로 세지 않는다.

@@ -13,7 +13,8 @@ const adb='/Users/iseunghwan/Library/Android/sdk/platform-tools/adb';
 const serial='emulator-5556';
 const adbTimeout=Number(process.env.SPEELY_ADB_TIMEOUT_MS??60000);
 if(!Number.isInteger(adbTimeout)||adbTimeout<1000||adbTimeout>60000)throw new Error('ADB timeout must be 1000..60000 ms');
-const reportPath=process.env.SPEELY_ANDROID_FAILURE_REPORT??'reports/android-extraction-failure-eval.json';
+const missingYear=process.env.SPEELY_ANDROID_CASE==='missing-year';
+const reportPath=process.env.SPEELY_ANDROID_FAILURE_REPORT??(missingYear?'reports/android-missing-year-eval.json':'reports/android-extraction-failure-eval.json');
 const runAdb=(...args:string[])=>exec(adb,['-s',serial,...args],{timeout:adbTimeout});
 await mkdir('.cache',{recursive:true});await mkdir('reports',{recursive:true});
 const dbPath=`.cache/android-extraction-failure-${Date.now()}.sqlite`;
@@ -24,8 +25,8 @@ const results:{flow:string;passed:boolean;error?:string;commandTimedOut?:boolean
 let webBuildEvidence:unknown;
 let port:string|undefined;
 let connectionTimedOut=false;
-const fixtureName='synthetic-long-table';
-const raw=tableRaw;
+const fixtureName=missingYear?'synthetic-missing-year':'synthetic-long-table';
+const raw=missingYear?'신한카드 승인 5,000원 KRW 카페테스트 09/08 12:00 일시불':tableRaw;
 let modelHash:string|undefined;
 let failurePosition:{index:number;count:number}|undefined;
 async function connectionDeadline<T>(label:string,work:Promise<T>,milliseconds=60000):Promise<T>{
@@ -79,6 +80,24 @@ try{
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await page.getByLabel('카드 사용 원문',{exact:true}).fill(raw);
   await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  if(missingYear){
+    await expect(page.locator('.draft')).toHaveCount(1,{timeout:360000});
+    const draft=page.locator('.draft');
+    await expect(draft.getByLabel('날짜',{exact:true})).toHaveValue('');
+    await expect(draft.getByLabel('가맹점',{exact:true})).toHaveValue('카페테스트');
+    await expect(draft.getByLabel('금액',{exact:true})).toHaveValue('5000');
+    await draft.scrollIntoViewIfNeeded();await page.screenshot({path:'reports/android-missing-year.png'});
+    await page.getByRole('button',{name:'확인한 내역 1건 등록',exact:true}).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(draft.getByLabel('날짜',{exact:true})).toHaveValue('');
+    results.push({flow:'actual native model review preserves empty date, merchant and amount; missing-date submit stays in review',passed:true});
+    modelHash=(await runAdb('shell','run-as','app.speely.diary','sha256sum','files/speely-models/extractor-v1.gguf')).stdout.trim().split(/\s+/)[0];
+    expect(modelHash).toBe('9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031');
+    results.push({flow:'installed native 0.6B file hash verified',passed:true});
+    const db=new DatabaseSync(dbPath,{readOnly:true});
+    try{expect(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.n).toBe(0);expect(db.prepare('PRAGMA foreign_key_check').all()).toHaveLength(0);}finally{db.close();}
+    results.push({flow:'independent SQLite has zero transactions and no foreign-key errors',passed:true});
+  }else{
   const context=page.getByRole('region',{name:'읽지 못한 원문 확인'});
   await expect(context).toBeVisible({timeout:360000});
   // This message is emitted only after native completion returns and parsing succeeds with no transactions.
@@ -110,9 +129,10 @@ try{
   await page.getByLabel('카드 사용 원문',{exact:true}).fill('새 합성 원문');
   await expect(context).toHaveCount(0);
   results.push({flow:'editing source clears the stale failure excerpt',passed:true});
+  }
 }catch(error){results.push({flow:'Android extraction failure test',passed:false,error:String(error),commandTimedOut:!!(error&&typeof error==='object'&&'killed' in error&&error.killed)});process.exitCode=1;}
 finally{
-  await writeFile(reportPath,JSON.stringify({webBuildEvidence,serverPid:server.pid,createdAt:new Date().toISOString(),dbPath,deviceConnected:!!device,provenance:'synthetic long copied table; actual Android native default model/API/SQLite for passed stages; expected model failure UI, not extraction accuracy, physical device or issuer qualification',failurePosition,fixture:{name:fixtureName,sha256:createHash('sha256').update(raw).digest('hex')},modelHash,testedDevice,testedViewport,connectedPids,results},null,2)+'\n');
+  await writeFile(reportPath,JSON.stringify({webBuildEvidence,serverPid:server.pid,createdAt:new Date().toISOString(),dbPath,deviceConnected:!!device,provenance:missingYear?'Synthetic missing-year input; actual Android native model UI and SQLite; native raw output not independently captured; not physical or issuer qualification':'synthetic long copied table; actual Android native default model/API/SQLite for passed stages; expected model failure UI, not extraction accuracy, physical device or issuer qualification',failurePosition,fixture:{name:fixtureName,sha256:createHash('sha256').update(raw).digest('hex')},modelHash,testedDevice,testedViewport,connectedPids,results},null,2)+'\n');
   // Close local services even if the device connection cleanup fails.
   try{await connectionDeadline('Closing Android automation',device?.close()??Promise.resolve(),15000).catch(()=>{});if(port)await runAdb('reverse','--remove',`tcp:${port}`).catch(()=>{});}finally{server.kill('SIGTERM');}
 }
