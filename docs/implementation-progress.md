@@ -2192,3 +2192,11 @@ scripts/eval-webkit-server-outage.ts는 독립4192/고유 SQLite의 실제 compi
 재현: `npx playwright install webkit`, `npx tsx scripts/eval-webkit-server-outage.ts`. 최소 진단은 `node scripts/probe-webkit-offline.mjs`. 모의 오프라인 실패 재현은 독립 compiled 서버에 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4191 SPEELY_SHELL_ENGINE=webkit npx tsx scripts/eval-offline-shell.ts`. 타입 검사 통과. 실제 장애 시험과 모의 오프라인 실패를 구분해 유지한다. 실행 중 전체회귀63286의174개 대상 소스는 수정하지 않았다.
 
 변경 후 Chromium 동일 하네스48759도 종료0으로 캐시 reload/자동 재연결을 유지했다. reports/webkit-shell-verification.json은 현재 worker와 두 엔진 성공 보고서의 해시 일치, 각 하네스/실패·진단 보고서 해시, 실행 중 전체회귀174개 파일 불변을 별도로 확인한다. 보조4191 서버54313/49173도 종료0으로 정리했다. 사용자4182 서버는 유지한다.
+
+### 2026-09-10 WebKit 실제 모델과 compiled 핵심 흐름
+
+scripts/eval-local-beta.ts에 SPEELY_BETA_EVAL_ENGINE=webkit 선택과 별도 보고서 이름을 추가했다. Chromium 기본 선택은 유지한다. 독립4191/.cache/webkit-model-beta.sqlite의 실제 compiled 앱에서 WebKit26.6이 정적 서비스 워커 제어 상태로 기본 WASM 모델을 다운로드200하고 합성9,000원 거래를 추출했다. 분류를 식비로 확정하고 저장한 뒤 서버 모델의 복숭아 테마 생성·저장·reload와 소비 합계9,000원 채팅까지11529 종료0으로 통과했다. 원문 요청 전송 감지false, CSP 위반0. 실제 모델/API 대역을 사용하지 않았다.
+
+reports/local-beta-compiled-webkit-eval.json과 화면을 확인했다. 서버 종료 후 별도 read-only SQLite로1건/9,000원/식비/확정 상태와 외래키 오류0을 대조했다. reports/webkit-model-beta-verification.json에 보고서/하네스/worker 해시와 전체회귀174개 대상 소스 불변을 기록했다. 타입 검사65200 종료0. 시험 서버55201/43387도 종료0으로 정리했다. 합성 한 건의 WebKit 데스크톱 연동 증거이며 실제 카드사 정확도·모바일 WebKit·Safari 앱·실물 iPhone의 통과 근거는 아니다.
+
+재현: 독립 compiled 서버를 실행한 뒤 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4191 SPEELY_BETA_EVAL_DB=.cache/webkit-model-beta.sqlite SPEELY_BETA_EVAL_ENGINE=webkit npx tsx scripts/eval-local-beta.ts`. 원본 사용자 엑셀과4182 원장은 시험에 사용하지 않았다. 전체 회귀63286은 같은 프로세스로 계속 실행 중이다.
