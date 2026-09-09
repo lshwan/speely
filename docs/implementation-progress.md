@@ -1789,3 +1789,9 @@ npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741).
 - `npx tsx scripts/verify-ios-refresh.ts` 통과. 현재 웹/Swift 해시와 XCTest Passed, 실제 등록1회·후속 조회 실패1회·재시작 최초 조회 실패1회, 독립 SQLite 거래1건/7,300원·sage/hand 디자인1개·외래키 오류0을 확인했다. 결과 `reports/ios-refresh-eval.json`, `reports/ios-refresh-persistence.json`. 이전 실행은 before-selected-group 이름으로 보존했다.
 - xcresult 첨부를 `.cache/ios-current-refresh-attachments`로 추출하고 최초 조회 실패 화면을 직접 확인했다. 합계가 표시되지 않고 가계부 선택/재시도/로그아웃 버튼이 보인다. 전용 시뮬레이터289C949B-D212-4938-B4D2-2B8B795B413E 종료 완료. 작업 후 추적 소스 변경 없음.
 - 이번 시험은 실제 네이티브 앱·HTTP·SQLite의 합성 수동 거래 복구다. 실물 iPhone, 실제 LLM, 다중 가계부 선택 복원 자체, 제출용 서명 빌드의 검증이 아니다. 전체 목표는 미완료다.
+
+### 2026-09-10 연도 생성 제약 이후 전체 회귀 시작·보안 스캔
+
+- 현재 추적 작업 트리가 깨끗한 d3e17fb에서 `npx tsx scripts/full-regression.ts`를 시작했다. 세션7379, runner PID6094, 시작2026-09-09T15:24:41.054Z, prefix reports/full-regression-1788967481047. 소스160개를 기준으로 npm run check와 기본 PC/모바일 전체 브라우저 시험을 수행한다. 로그 .cache/full-regression-after-year-gate.log. 단위·서버162개/32파일과 타입·빌드 통과 후 브라우저 시험 실행 중이며 아직 최종 결과는 없다. 기존198개 기준선은 이전 제품 코드의 결과다.
+- 같은 코드에서 로컬 Semgrep5정책/63개 파일 탐지0, Gitleaks 현재 추적/비무시395개 파일 탐지0 및 양성 대조 검사 통과. 세션33019/54842 종료0. reports/static-analysis-summary.json / reports/secret-scan-summary.json, 로그 .cache/static-after-year-gate.log / .cache/secrets-after-year-gate.log. 정책 범위의 검사이며 네이티브 전체·Git 이력·실제 운영 공격 검증을 대신하지 않는다.
+- 전체 회귀 프로세스가 끝나기 전 성공으로 보고하지 않는다. 후속 확인은 동일 세션/runner와 active 보고서의 finishedAt·최종 stats·changed를 대조한다. 이번 기록은 대상160개 소스 밖 문서만 변경한다.
