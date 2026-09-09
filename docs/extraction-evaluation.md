@@ -465,3 +465,15 @@ SPEELY_EVAL_SUITE=names SPEELY_EVAL_THOUGHT_TOKENS=512 SPEELY_EVAL_UNCONSTRAINED
 ```
 
 이 계측은 설치된 데스크톱 런타임의 실제 응답 구간 기준이며 모바일/WASM에 그대로 확장하지 않는다. 전체 가맹점 품질 문제는 미해결이다.
+
+
+## 2026-09-10 기존4B 파일의 추출 능력 비교
+
+기기 모델의 크기/능력 차이를 확인하기 위해 이미 로컬에 있는 Qwen3-4B-Instruct-2507 Q4_K_M(2,497,281,120바이트)을 평가 도구에서 실행했다. 서버 업로드 없이 로컬 추론이며 기본 프롬프트·생각0·원문 연도 제약을 사용했다. 이름5/6(18757 종료1), 날짜5/6(70411 종료1). 이름은 오늘, 여기→여기로 일부를 누락했고, 슬래시 날짜는 값이 맞아도 근거를2026-09-02로 재작성해 원문 근거 검사에 실패했다. 원출력 실패를 성공으로 바꾸지 않았다.
+
+reports/local-names-4b-capability.json 및 local-dates-4b-capability.json, current-capability-and-static-verification.json. 모델·선택 소스 전후 일치와 현재 해시·6개 결과를 독립 확인했다. 전체 웹 회귀와 병행했으므로15~21초 수준의 이 실행 시간을 휴대폰 성능이나 전용 벤치마크로 해석하지 않는다. 기본0.6B 이름3/6·날짜2/6 대비 일부 개선은 있지만 모바일 설치/메모리/배터리·전체 평가를 입증하지 않아 기기 기본값으로 채택하지 않았다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/local-names-4b-capability.json npx tsx scripts/eval-local.ts
+SPEELY_EVAL_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_EVAL_SUITE=dates SPEELY_EVAL_REPORT=reports/local-dates-4b-capability.json npx tsx scripts/eval-local.ts
+```
