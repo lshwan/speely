@@ -305,3 +305,15 @@ SPEELY_EVAL_SUITE=all SPEELY_EVAL_FIELD_ORDER=evidence-first SPEELY_EVAL_REPORT=
 `eval-local.ts`의 app-source-v2 보고서는 실행 시작 전에 status=running/successful=false로 이전 결과를 교체하고, 각 사례 후 부분 결과를 원자적 파일 교체로 기록한다. 시작/실행 오류는 failed, 정확도 평가가 끝난 경우는 completed로 구분한다. completed 자체는 정확도 통과를 뜻하지 않는다. successful=true는 선택한 모든 사례의 정답, 모델 SHA256과 선택 소스8개(후보 프롬프트 지정 시 추가)의 실행 전후 일치, 모델 정리 완료를 모두 요구한다. 기존 passed/total은 숫자다. 프로세스 강제 종료로 running 상태가 남으면 현재 프로세스 상태를 별도로 확인해야 한다.
 
 타입 검사 통과. 이전20/20 성공 보고서를 넣은 뒤 없는 프롬프트 파일을 지정한 실제 실행에서 종료1·failed·successful=false로 교체됨을 확인했다. 실제 기본0.6B의 synthetic-삼성 단일 실행은1/1/종료0, synthetic-no-year는0/1/종료1·completed·successful=false였다. 각 결과의 현재 소스8개 및 모델639,446,688바이트 SHA256을 독립 재계산해 일치를 확인했다. 근거는 reports/local-eval-startup-failure-check.json, reports/local-model-fingerprinted-smoke.json, reports/local-model-fingerprinted-failure.json, reports/local-eval-lifecycle-validation.json이다. 전체20개 정확도나 앱 동작을 다시 검증한 실행으로 세지 않는다.
+
+## 2026-09-10 연도 미표시 문법 제약 후보
+
+평가 전용 `SPEELY_EVAL_YEAR_GATE=1`은 원문에 4자리 숫자 뒤 날짜 구분자(-, /, ., 년)가 없을 때 date와 evidence.date를 모두 null로 제한한다. 거래 여부/금액/가맹점은 기존 모델이 추출하며 카드사별 파서를 추가하지 않는다. 양성 패턴은 연도임을 확정하거나 날짜를 직접 파싱하는 근거가 아니라 기존 날짜 선택을 허용하는 보수적인 조건이다. 이 패턴 밖 날짜 표기에서의 동작은 별도 검증해야 한다.
+
+실제 기본0.6B/기존 합성20개에서17/20으로 기준15/20보다 두 건 개선됐다. synthetic-no-year와 holdout-short-date가 올바르게 null이 됐고 기존 통과의 회귀는 없었다. 남은 실패는 청구/이용대금 납부 오인2개와 가맹점 앞 공백1개다. 세션63273은 종료1(정확도 전체 통과 아님), completed/successful=false로 기록됐다. 선택 소스8개/모델 SHA256과 동일 fixture 해시를 독립 재계산·대조했다.
+
+```sh
+SPEELY_EVAL_SUITE=all SPEELY_EVAL_YEAR_GATE=1 SPEELY_EVAL_REPORT=reports/local-model-year-gate-20.json npx tsx scripts/eval-local.ts
+```
+
+근거 reports/local-model-year-gate-20.json 및 reports/local-model-year-gate-comparison.json. 기존에 본 사례이며 새 미공개 평가가 아니다. 한국어/다른 구분자/숫자 비고 등 형식 검증과 WASM·네이티브 확인 전이므로 앱 기본에는 아직 적용하지 않았다. 기존 검토 화면의 근거 없는 날짜 비우기와 모델 생성 자체의 null 제약을 구분한다.

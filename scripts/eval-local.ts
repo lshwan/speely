@@ -44,6 +44,16 @@ if(fieldOrder==='evidence-first'){
 }
 const schemaGrammar = await llama.createGrammarForJsonSchema(evaluationSchema);
 const grammar = await llama.createGrammar({grammar:compactGbnf(schemaGrammar.grammar)});
+const yearGate=process.env.SPEELY_EVAL_YEAR_GATE==='1';
+const noYearSchema=structuredClone(evaluationSchema);
+const noYearItems=noYearSchema.properties!.transactions as unknown as {items:{properties:Record<string,unknown>}};
+noYearItems.items.properties.date={type:'null'};
+const evidence=noYearItems.items.properties.evidence as {properties:Record<string,unknown>};
+evidence.properties.date={type:'null'};
+const noYearGrammar=yearGate?await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(noYearSchema)).grammar)}):null;
+// Evaluation-only conservative detection of supported year-first date notation.
+// A positive match merely permits the model to choose a date; it does not parse it.
+const hasYearPrefix=(raw:string)=>/(?:^|[^0-9])[0-9]{4}\s*(?:[-/.]|년)/.test(raw);
 const model = await llama.loadModel({ modelPath });cleanup.unshift(()=>model.dispose());
 const context = await model.createContext({ contextSize: 4096, sequences: 1 });cleanup.unshift(()=>context.dispose());
 const loadMs = Math.round(performance.now() - started);
@@ -58,7 +68,7 @@ for (const test of cases) {
   let output = '';
   try {
     output = await session.prompt(extractionUserMessage(test.raw), {
-      maxTokens: extractionMaxTokens, temperature: 0, grammar, budgets:{thoughtTokens:0}, signal: AbortSignal.timeout(120000),
+      maxTokens: extractionMaxTokens, temperature: 0, grammar:noYearGrammar&&!hasYearPrefix(test.raw)?noYearGrammar:grammar, budgets:{thoughtTokens:0}, signal: AbortSignal.timeout(120000),
     });
     const parsed = parseExtraction(output);
     const first = parsed.transactions[0];
@@ -83,7 +93,7 @@ for (const test of cases) {
   progress={...progress,results};await publish();
 }
 const fingerprint=(value:string)=>createHash('sha256').update(value).digest('hex');
-const report = { protocol:'app-source-v2', suite,fieldOrder, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
+const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
   device: `${process.platform}/${process.arch}; desktop smoke evaluation, not mobile qualification`,
   modelBytes: (await stat(modelPath)).size, loadMs, rssBytes: process.memoryUsage().rss,
   passed: results.filter(r => r.correct).length, total: results.length, results };
