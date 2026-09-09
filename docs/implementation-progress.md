@@ -2208,3 +2208,9 @@ reports/local-beta-compiled-webkit-eval.json과 화면을 확인했다. 서버 �
 다운로드 검증을 완화하지 않고 새4193 origin/별도 SQLite에서 같은 하네스를 실행한41837은 종료0이다. 실제 WASM 다운로드200·추출·분류 확정·서버 모델 디자인 저장/재로딩·합계 채팅이 모두 통과했다. sourceSent=false,CSP 위반0,서비스 워커 제어true. 서버 종료 후 별도 read-only SQLite로1건/9,000원/식비/확정·외래키 오류0 및 모델 다운로드1회/639,446,688byte 예약을 대조했다. reports/local-beta-compiled-mobile-webkit-eval.json, webkit-mobile-model-beta-verification.json. 후자는 하네스/worker/결과 해시와 전체회귀174개 소스 불변을 포함한다.
 
 4191의55970/98666과4193의56220/93072는 모두 종료0으로 정리했다. 최종 성공 실행의 PNG는1170×1992이지만 뷰어에서 배경만 나타나므로 최종 성공 화면의 시각적 검수 근거로 사용하지 않는다. DOM/DB/실제 모델 경로 통과와 이전 실행의 화면 관측을 구분한다. 이 시험은 WebKit 모바일 viewport이며 실제 iPhone/Safari 앱·카드사 정확도·배터리·백그라운드의 검증을 대신하지 않는다. 새 모델 다운로드 검증 재현 시 이전에 쓰지 않은 loopback origin을 사용한다. 사용자4182 원장은 변경하지 않았다.
+
+### 2026-09-10 WebKit 모바일 저장 화면 재확인
+
+앞선 성공 실행의 빈 PNG를 통과 근거로 삼지 않고, 동일 합성 SQLite를4193에서 다시 열어 새 WebKit 모바일 context에서 실제 로그인했다. 모델 호출/거래 입력은 반복하지 않았다. .cache/webkit-mobile-visual.ts의60782 종료0으로9,000원 합계·저장된 복숭아 테마·거래 내역의 테스트식당 표시를 확인했다. reports/webkit-mobile-visual.json 및 webkit-mobile-restored-dashboard.png/ledger.png를 실제 뷰어에서 열어 대시보드/거래 화면을 확인했다. 대시보드 full-page 캡처의 고정 하단 메뉴는 원래 viewport 위치에 표시되므로 전체 이미지 중간에 나타난다.
+
+이 근거는 재로그인 후 저장 화면의 시각적 확인이며, 이전 빈 PNG의 원인 규명이나 성공 실행 마지막 채팅 화면 검증을 대신하지 않는다. 시험 서버56618/39642를 종료했고 사용자4182는 유지했다. 앱 소스 변경은 없다. 실제 iPhone 검증과 현행 전체회귀 완료는 남아 있다.
