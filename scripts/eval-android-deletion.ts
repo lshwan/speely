@@ -65,6 +65,22 @@ try{
   await expect(async()=>{await page.getByRole('button',{name:'새로고침',exact:true}).click();await expect(page.getByRole('button',{name:'읽고 확인',exact:true}).first()).toBeVisible();}).toPass({timeout:30000});
   const encrypted=(await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).stdout;expect(encrypted).toContain('queue');expect(encrypted).not.toContain('SPEELYDELETEINBOX');
   results.push({flow:'native purchase saved; encrypted draft restored after process restart; actual emulator SMS collected into encrypted inbox',passed:true});
+  // Revoke only the isolated test session: expiry/revocation must not erase data.
+  store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(user);
+  await expect(async()=>{
+    const paused=(await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_capture_config.xml')).stdout;
+    expect(paused).toContain('name="enabled" value="false"');
+    expect(paused).toContain('name="autoRead" value="false"');
+  }).toPass({timeout:30000});
+  expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).stdout).toBe(encrypted);
+  expect(store.transactions(user,group)).toHaveLength(1);
+  await expect(page.getByText('로그인 상태가 바뀌어 새 알림 수집을 멈췄어요.',{exact:false})).toBeVisible();
+  await runAdb('shell','am','force-stop','app.speely.diary');await runAdb('shell','am','start','-n','app.speely.diary/.MainActivity');page=await connect();
+  await page.getByRole('button',{name:'이미 계정이 있나요? 로그인',exact:true}).click();await page.getByLabel('이메일',{exact:true}).fill(email);await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await page.getByRole('button',{name:'로그인',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
+  await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();await page.getByRole('button',{name:'직접 기록',exact:true}).click();await page.getByRole('button',{name:'보관한 초안 이어 쓰기',exact:true}).click();await expect(page.getByLabel('어디에서',{exact:true})).toHaveValue('ANDROID DELETE DRAFT');await page.getByRole('button',{name:'가져오기 닫기',exact:true}).click();
+  await page.getByRole('button',{name:/^(설정|설정 열기)$/}).filter({visible:true}).click();
+  results.push({flow:'actual session revocation suspends capture without erasing inbox, purchase or recoverable draft; login succeeds after restart',passed:true});
   const panel=page.getByRole('region',{name:'계정 탈퇴'});await panel.getByRole('button',{name:'탈퇴 전 삭제 내용 확인',exact:true}).click();await panel.getByLabel('탈퇴 확인 비밀번호').fill('test-password-123!');await panel.getByRole('checkbox').check();await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
   await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
   for(const table of ['users','sessions','transactions','members','groups'])expect(store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n).toBe(0);
@@ -75,7 +91,7 @@ try{
   await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
   await runAdb('emu','sms','send','15881234','삼성카드 승인 9000원 AFTERDELETE 2026-09-09 12:31');
   await page.getByRole('button',{name:'이미 계정이 있나요? 로그인',exact:true}).click();await page.getByLabel('이메일',{exact:true}).fill(email);await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await page.getByRole('button',{name:'로그인',exact:true}).click();await expect(page.getByText('이메일 또는 비밀번호를 확인하세요.',{exact:true})).toBeVisible();
-  expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).stdout).not.toContain('name="queue"');expect(new Set(pids).size).toBe(3);
+  expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).stdout).not.toContain('name="queue"');expect(new Set(pids).size).toBe(4);
   await page.screenshot({path:'reports/android-deletion.png'});
   results.push({flow:'account and purchase deleted; capture disabled and inbox erased; restart rejects old login and later SMS is not retained',passed:true});
 }catch(error){if(device)try{const failed=await androidCurrentPage(device,()=>runAdb('shell','pidof','app.speely.diary'));await failed.screenshot({path:'reports/android-deletion-failure.png'});}catch{/* Preserve the original failure. */}results.push({flow:'Android deletion',passed:false,error:String(error)});process.exitCode=1;}

@@ -5,6 +5,7 @@ export const capture=registerPlugin<{
   status():Promise<{enabled:boolean;autoRead:boolean;captureError:boolean;sms:string;notificationAccess:boolean;notificationConnected:boolean}>;
   sources():Promise<{ownerId:string;packages:string[];senders:string[];apps:{package:string;label:string}[]}>;
   configure(options:{ownerId:string;enabled:boolean;autoRead?:boolean;packages:string[];senders:string[]}):Promise<void>;
+  suspend(options:{ownerId:string}):Promise<void>;
   requestSmsPermission():Promise<{sms:string}>;
   openNotificationSettings():Promise<void>;
   pending(options:{ownerId:string}):Promise<{records:CapturedRecord[]}>;
