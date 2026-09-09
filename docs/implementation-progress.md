@@ -2122,3 +2122,14 @@ reports/current-compiled-beta-verification.json, current-compiled-beta-mobile-ve
 실제 Chromium에서 service worker의 CSS 응답 한 건만200 변조해 설치 거절·controller 없음·부분 speely-shell 캐시 없음·온라인 가입 화면 유지 확인 후, 응답을 정상화하여 재설치·가입·오프라인 새로고침·연결 복구까지 최종5811 종료0. reports/offline-shell-corruption-eval.json. 앱/API/모델 대역은 없으며 CSS 전달 오류만 주입했다. 기존 단위181개 통과는 앞선 정적 화면 변경 기준이며 이번 검사는 빌드와 실제 설치 경로 중심이다.
 
 이 검사는 worker가 가진 예상 파일과 전달된 파일의 불일치를 검출한다. worker 자체가 변조된 상황까지 방어했다는 증거는 아니다. 여러 탭의 버전 교체·기존 버전 설치 실패 보존·Safari/실물 기기 범위는 추가 검증이 남는다. 시험용4191 PID49311을 종료했고 사용자4182 원장은 유지했다.
+
+
+### 2026-09-10 여러 탭의 오프라인 캐시 업데이트 검증
+
+scripts/eval-shell-update.ts는 별도 .cache에 서로 다른 meta 표식을 넣은 compiled A/B 두 빌드를 만들고, 임시 loopback 정적 서버와 실제 Chromium 탭2개로 service worker 수명 주기를 시험한다. /api 응답은401 fixture이므로 계정/API/모델 검증으로 세지 않는다. 사용자 dist/4182/원장은 수정하지 않는다.
+
+B의 CSS 한 응답을 변조해 업데이트 설치 실패와 A 캐시 보존·오프라인 재로딩 A를 확인했다. 정상화 후 B는 waiting으로 남고 A의 미제출 이메일과 두 탭의 A 표식이 유지된다. 한 탭만 닫아도 B가 대기하며, 마지막 탭을 닫은 뒤 새 탭은 B로 열린다. 이전 A 캐시는 제거되고 unrelated-test-cache의 sentinel은 보존됐다. 최종26515 종료0, 타입 검사 통과, reports/shell-update-eval.json의4개 소스 전후/현재 해시와 개별 결과를 대조했다. 시험은 임시 서버와 브라우저를 finally에서 종료한다.
+
+첫44138 및 진단8853은 아직 설치 중인데 waiting을 기대해 종료1이었다. 설치된 Playwright의 waitForFunction은 비동기 predicate의 Promise를 truthy로 취급하므로 상태를 기다리지 않았다. 두 지점을 expect.poll+page.evaluate로 바꿔 실제 반환값을 기다리도록 했다. rg 검사에서 다른 scripts/tests의 같은 async waitForFunction 사용은 없었다. 제품 업데이트 코드를 고친 결과가 아니라 시험의 대기 오류 수정 후 확인된 증거다.
+
+여러 탭의 이 시나리오를 통과했으며 Safari/실물 기기·브라우저 프로세스 강제 종료·운영 CDN 배포 경계까지 완료한 것은 아니다.
