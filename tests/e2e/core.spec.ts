@@ -4,7 +4,9 @@ import { test, expect, type Page } from '@playwright/test';
 test.beforeEach(async({request},info)=>{
   const response=await request.get('/api/health');
   const remaining=Number(response.headers()['x-ratelimit-remaining']);
-  if(Number.isFinite(remaining)&&remaining<60){
+  // This two-account scenario made 68 requests in the captured failure trace.
+  const required=info.title.startsWith('shared categories rename')?90:60;
+  if(Number.isFinite(remaining)&&remaining<required){
     const seconds=Number(response.headers()['x-ratelimit-reset']);
     if(!Number.isFinite(seconds)||seconds<0||seconds>60)throw new Error('Unexpected rate-limit reset header');
     info.setTimeout(info.timeout+(seconds+1)*1000);

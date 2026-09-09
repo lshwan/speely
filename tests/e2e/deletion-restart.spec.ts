@@ -1,7 +1,16 @@
 import {test,expect,type Page} from '@playwright/test';
 const origin='http://127.0.0.1:4173',password='test-password-123!';
 async function register(page:Page,name:string){
- const response=await page.request.post('/api/auth/register',{headers:{origin},data:{name,email:`restart-${crypto.randomUUID()}@example.test`,password}});
+ const data={name,email:`restart-${crypto.randomUUID()}@example.test`,password};
+ let response=await page.request.post('/api/auth/register',{headers:{origin},data});
+ for(let attempt=0;response.status()===429&&attempt<2;attempt++){
+  const header=response.headers()['retry-after'];const seconds=Number(header);
+  if(!header||!Number.isFinite(seconds)||seconds<0||seconds>60)throw new Error('Unexpected registration retry header');
+  test.info().setTimeout(test.info().timeout+(seconds+1)*1000);
+  console.log(`Registration throttled; honoring Retry-After ${seconds}s`);
+  await new Promise(resolve=>setTimeout(resolve,(seconds+1)*1000));
+  response=await page.request.post('/api/auth/register',{headers:{origin},data});
+ }
  expect(response.status()).toBe(200);const owner=(await response.json()).user.id;
  const group=(await (await page.request.get('/api/me')).json()).groups[0].id;
  return {owner,group};
@@ -10,13 +19,31 @@ async function seed(page:Page,scope:{owner:string;group:string},raw:string){
  await page.evaluate(async({scope,raw})=>{const m=await import('/src/import-drafts.ts' as string);await m.saveImportDraft(scope.owner,scope.group,0,{raw,source:'paste',drafts:[]});},{scope,raw});
 }
 async function lostDelete(page:Page){
- await page.route('**/api/account/delete',async route=>{const response=await route.fetch();expect(response.status()).toBe(200);await route.abort('failed');});
+ let received:(value:{status:number;retryAfter:string|undefined})=>void=()=>{};
+ await page.route('**/api/account/delete',async route=>{
+  const response=await route.fetch();const status=response.status();
+  if(status===429)await route.fulfill({response});
+  else {expect(status).toBe(200);await route.abort('failed');}
+  received({status,retryAfter:response.headers()['retry-after']});
+ });
  await page.route('**/api/account/deletion-result',route=>route.abort('failed'));
  await page.getByRole('button',{name:/^설정( 열기)?$/}).filter({visible:true}).click();
  const panel=page.getByRole('region',{name:'계정 탈퇴'});
  await panel.getByRole('button',{name:'탈퇴 전 삭제 내용 확인'}).click();
- await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);await panel.getByRole('checkbox').check();
- await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
+ let deleted=false;
+ for(let attempt=0;attempt<3;attempt++){
+  await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);await panel.getByRole('checkbox').check();
+  const result=new Promise<{status:number;retryAfter:string|undefined}>(resolve=>{received=resolve;});
+  await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
+  const response=await result;
+  if(response.status===200){deleted=true;break;}
+  const seconds=Number(response.retryAfter);
+  if(!response.retryAfter||!Number.isFinite(seconds)||seconds<0||seconds>60)throw new Error('Unexpected deletion retry header');
+  test.info().setTimeout(test.info().timeout+(seconds+1)*1000);
+  console.log(`Deletion throttled; honoring Retry-After ${seconds}s`);
+  await new Promise(resolve=>setTimeout(resolve,(seconds+1)*1000));
+ }
+ expect(deleted).toBe(true);
  await expect(panel.getByRole('alert')).toContainText('삭제 여부가 아직 확실하지 않습니다');
 }
 test('recovers a committed deletion after reload and closing the original tab before its result could be checked',async({page})=>{
