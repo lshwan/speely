@@ -1,3 +1,4 @@
+import {selectedGroup,rememberSelectedGroup,forgetSelectedGroup} from './selected-group';
 import {useCaptureSession} from './useCaptureSession';
 import {AccountDeletionPanel} from './AccountDeletionPanel';
 import {AccountErasureGate,erasureMarker} from './AccountErasureGate';
@@ -80,17 +81,19 @@ function App() {
   const captureSession=useCaptureSession(me?.user.id,!!erasingOwner);
   const captureMessage=useCaptureReader(erasingOwner||!captureSession.verified?undefined:me?.user.id,importOpen);
   const scope=useRef('');scope.current=`${me?.user.id??''}:${group}`;
-  async function loadMe() { setSessionUnavailable(false);try{const data=await api<Me>('/me');setCsrf(data.csrf);setMe(data);setGroup(g=>data.groups.some(x=>x.id===g)?g:data.groups[0]?.id??'');}catch(e){if(e instanceof ApiClientError&&e.status===401){setMe(null);setCsrf('');}else {setSessionUnavailable(true);setError((e as Error).message);}}finally{setLoading(false);} }
+  async function loadMe() { setSessionUnavailable(false);try{const data=await api<Me>('/me');setCsrf(data.csrf);setMe(data);setGroup(g=>selectedGroup(data.user.id,data.groups,g));}catch(e){if(e instanceof ApiClientError&&e.status===401){setMe(null);setCsrf('');}else {setSessionUnavailable(true);setError((e as Error).message);}}finally{setLoading(false);} }
   useEffect(()=>{if(!erasingOwner)void loadMe();const recover=(event:Event)=>setErasingOwner((event as CustomEvent<string>).detail);window.addEventListener('speely-account-erasure',recover);return()=>window.removeEventListener('speely-account-erasure',recover);},[]);
   useEffect(()=>{unsavedDesignId.current=crypto.randomUUID();setDesignConflict(null);setTransactionConflict(null);},[group,me?.user.id]);
   useEffect(()=>{if(page!=='chat')return;const viewport=window.visualViewport;const resize=()=>{const height=`${Math.round(viewport?.height??window.innerHeight)}px`;if(document.documentElement.style.getPropertyValue('--visible-height')!==height)document.documentElement.style.setProperty('--visible-height',height);};resize();viewport?.addEventListener('resize',resize);window.addEventListener('resize',resize);return()=>{viewport?.removeEventListener('resize',resize);window.removeEventListener('resize',resize);};},[page]);
   async function refresh(g=group,loadDashboard=false) { if(!g||scope.current!==`${me?.user.id??''}:${g}`)return; const startedScope=scope.current;const version=++refreshVersion.current;const isCurrent=()=>scope.current===startedScope&&refreshVersion.current===version;try{const [transactions,dashboards,groupMembers,categories]=await Promise.all([api<Transaction[]>(`/groups/${g}/transactions`),loadDashboard?api<Saved[]>(`/groups/${g}/dashboards`):Promise.resolve(null),api<Member[]>(`/groups/${g}/members`),api<GroupCategory[]>(`/groups/${g}/categories`)]);if(!isCurrent())return;setRefreshFailed(false);setLoadedLedgerScope(startedScope);setRows(transactions);setMembers(groupMembers);setGroupCategories(categories);if(dashboards){setSaved(dashboards[0]??null);setDoc(dashboards[0]?.document??template('paper'));setDirty(false);}}catch(error){if(!isCurrent())return;setRefreshFailed(true);throw error;} }
   useEffect(()=>{window.scrollTo(0,0);setLoadedLedgerScope(null);setRefreshFailed(false);pendingSave.current=null;rejectedSave.current=null;setPendingDesign(null);setLedgerLoading(true);setRows([]);setMembers([]);setGroupCategories([]);setSaved(null);setDoc(template('paper'));setDirty(false);setSelected(null);setEditing(false);setImportRetained(false);setImportOpen(false);setImportCapture(undefined);const startedScope=scope.current;if(group)void refresh(group,true).catch(e=>{if(scope.current===startedScope)setError(e.message);}).finally(()=>{if(scope.current===startedScope)setLedgerLoading(false);});else setLedgerLoading(false);},[group,me?.user.id]);
+  useEffect(()=>{if(me?.groups.some(g=>g.id===group))rememberSelectedGroup(me.user.id,group);},[group,me]);
   async function run(fn:()=>Promise<void>) {setError('');setNotice('');setBusy(true);try{await fn();}catch(e){setError((e as Error).message);}finally{setBusy(false);} }
   async function logout(){
     if(!me)return;
     if(isAndroid)await capture.configure({ownerId:me.user.id,enabled:false,packages:[],senders:[]});
     await api('/auth/logout','POST');
+    forgetSelectedGroup(me.user.id);
     scope.current='';setCsrf('');setSessionUnavailable(false);setMe(null);setRows([]);setMembers([]);setGroup('');setPage('dashboard');setNotice('');setImportRetained(false);setImportOpen(false);setImportCapture(undefined);
     const {releaseLocalModels}=await import('./local-model');await releaseLocalModels();
   }

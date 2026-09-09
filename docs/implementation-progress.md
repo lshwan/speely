@@ -1735,3 +1735,12 @@ scripts/eval-shared-beta.ts를 추가했다. 별도 로컬 서버4183/격리DB�
 최종 세션56283 종료0, reports/shared-beta-eval.json passed:true. 격리DB에서 해당 공유 그룹의 거래2개/금액5,000·9,000, 디자인2개/각사용자peach·sage, 외래키 오류0 확인. B의5,000원/초록테마 화면 reports/shared-beta-2.png를 직접 확인했다. 타입 검사 통과. 전용 시험 서버90071 종료, 사용자용4182는 유지했다. 두 합성 계정·PC Chromium·수동 입력 시험으로 기기 내 추출이나 네이티브/실물·동시 편집 검증을 대체하지 않는다.
 
 재현: 별도 포트와 새 .cache DB로 scripts/local-beta.ts를 실행하고 동일 URL/DB를 지정해 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/시험용.sqlite npx tsx scripts/eval-shared-beta.ts` 실행. 실제4B GGUF와 현재 dist 빌드가 필요하다.
+
+
+## 2026-09-09 같은 탭에서 선택한 공유 가계부 복원
+
+공유 실제 모델 시험에서 관측한 새로고침 후 기본 원장 이동을 보완했다. sessionStorage에 계정별 마지막 선택ID만 저장하고 /me가 반환한 현재 참여 목록에 있는 경우만 복원한다. 현재 선택이 유효하면 이를 우선하며 저장값이 잘못됐거나 권한이 사라지면 기본 가계부로 돌아간다. 저장소 사용 거절은 원장 사용을 막지 않는다. 로그아웃과 확인된 계정 삭제의 현재 탭 정리 경로에 제거를 연결했다. 거래/이름/금액이나 자격 정보는 이 설정에 저장하지 않는다. 탭 간·기기 간 동기화나 브라우저 완전 종료 뒤 유지 기능은 아니다.
+
+npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741). PC/모바일 조회 실패·가계부 전환 시험에 새로고침 시선택/0원 유지, 다른 임의ID를 저장했을 때 기본원장6,500원 복귀를 추가했다. 기존 탈퇴/기기정리/응답유실과 함께12개 통과(세션93215 종료0, reports/selected-group-web-validation.json). 모바일 탈퇴 재시도는 실제 요청 제한을 따라53.1초 대기했으며 제한을 완화하지 않았다. 기기 모델/실물 기기·네이티브 프로세스 재시작 시험은 이번 범위가 아니다.
+
+재현: `npm run check`; `npx playwright test tests/e2e/ledger-unavailable.spec.ts tests/e2e/account-deletion.spec.ts`. docs/quick-usability-test.md 및 현재 베타 안내의 이전 선택 유지 제한을 갱신했다. 전체 웹 회귀와 네이티브의 이전 통과 수를 이 변경 후 결과로 합산하지 않는다.

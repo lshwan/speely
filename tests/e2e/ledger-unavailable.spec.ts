@@ -32,6 +32,13 @@ test('failed new ledger hides prior totals and allows switching back without mut
   await page.unroute(`**/api/groups/${other}/transactions`);
   await page.getByRole('combobox',{name:info.project.name==='mobile'?'모바일 가계부 선택':'가계부 선택',exact:true}).selectOption(other);
   await expect(page.locator('.big-money')).toHaveText('0원');
+  await page.reload();
+  await expect(page.getByRole('combobox',{name:info.project.name==='mobile'?'모바일 가계부 선택':'가계부 선택',exact:true})).toHaveValue(other);
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await page.evaluate(owner=>sessionStorage.setItem(`speely-selected-group:${owner}`,crypto.randomUUID()),me.user.id);
+  await page.reload();
+  await expect(page.getByRole('combobox',{name:info.project.name==='mobile'?'모바일 가계부 선택':'가계부 선택',exact:true})).toHaveValue(original);
+  await expect(page.locator('.big-money')).toHaveText('6,500원');
   const rows=await(await page.request.get(`/api/groups/${original}/transactions`)).json();
   expect(rows).toHaveLength(1);expect(rows[0].amount).toBe(6500);
 });

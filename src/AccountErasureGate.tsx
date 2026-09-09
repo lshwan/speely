@@ -1,3 +1,4 @@
+import {forgetSelectedGroup} from './selected-group';
 import {forgetDeletionAttempts} from './deletion-attempts';
 import {eraseNativeOutboxKey} from './native-outbox';
 import {useEffect,useState} from 'react';
@@ -12,6 +13,7 @@ export function AccountErasureGate({ownerId,onDone}:{ownerId:string;onDone:()=>v
    try{
     localStorage.setItem(erasureMarker,ownerId);
     if(isAndroid){const sources=await capture.sources();if(sources.ownerId===ownerId)await capture.configure({ownerId,enabled:false,packages:[],senders:[]});}
+    forgetSelectedGroup(ownerId);
     await deleteLocalAccountStorage(ownerId);
     await eraseNativeOutboxKey(ownerId);
     const {releaseLocalModels}=await import('./local-model');await releaseLocalModels();
