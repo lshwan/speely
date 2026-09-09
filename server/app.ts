@@ -141,11 +141,14 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     reply.clearCookie('speely_session',{path:'/'});
     return {ok:true,...result};
   });
-  app.get('/api/me', async req => {
+  app.get('/api/me', async req => store.atomic(() => {
+    // Middleware may have authenticated before a concurrent logout or deletion.
+    // Read the live session and account summary under one database transaction.
+    const session = store.db.prepare('SELECT csrf FROM sessions WHERE token_hash=? AND user_id=? AND expires>?').get(hash(req.cookies.speely_session!),req.userId,Date.now());
     const user = store.db.prepare('SELECT id,name FROM users WHERE id=?').get(req.userId);
-    const session = store.db.prepare('SELECT csrf FROM sessions WHERE token_hash=?').get(hash(req.cookies.speely_session!));
-    return { user, csrf: session?.csrf, groups: store.groups(req.userId), consent: store.consent(req.userId) };
-  });
+    if(!session||!user)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
+    return { user, csrf: session.csrf, groups: store.groups(req.userId), consent: store.consent(req.userId) };
+  }));
   app.post('/api/auth/logout', async (req, reply) => {
     store.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.cookies.speely_session!));
     reply.clearCookie('speely_session', { path: '/' }); return { ok: true };
