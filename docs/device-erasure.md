@@ -1,6 +1,6 @@
 # 다른 기기 탈퇴 후 현재 기기 정리
 
-2026-09-10. 서버와 웹에 구현했고, 별도 브라우저 컨텍스트의 실제 로그인/탈퇴 API로 검증했다. 아래 추가 검증에서 Android 네이티브 앱의 전용 에뮬레이터 실행을 확인했다. iOS 직접 탈퇴도 아래 추가 검증에서 재실행했다. iOS 원격 탈퇴는 남아 있다.
+2026-09-10. 서버와 웹에 구현했고, 별도 브라우저 컨텍스트의 실제 로그인/탈퇴 API로 검증했다. 아래 추가 검증에서 Android 네이티브 앱의 전용 에뮬레이터 실행을 확인했다. iOS 직접 탈퇴도 아래 추가 검증에서 재실행했다. iOS 원격 탈퇴도 아래 추가 검증에서 확인했다.
 
 ## 동작
 
@@ -71,3 +71,21 @@ npx tsx scripts/verify-ios-deletion.ts
 ```
 
 이번 검증은 합성 거래를 사용하는 시뮬레이터의 직접 탈퇴 경로다. 다른 기기의 탈퇴를 iOS가 주기 조회로 감지하는 경로, 물리 기기, 이번 UI 시험에서의 Keychain 직접 조회, 모델 추론 정확도는 검증 범위에 포함하지 않는다.
+
+
+## iOS 원격 탈퇴 네이티브 검증
+
+2026-09-10 현재 제품81cac1d 기준. eval-ios.ts에 remote-deletion을 추가하고 testRemoteAccountDeletion을 전용 iPhone16/iOS18.1 시뮬레이터에서 실행했다. 6,500원 거래 저장과 암호화 초안의 재시작 복원은 앱 UI에서 수행한다. 삭제 영향 미리보기의 실제 GET200을 준비 완료 신호로 삼아 테스트 전용 프록시가 별도 세션으로 로그인하고 실제 탈퇴 API를 호출한다. 앱에서는 탈퇴 확인/삭제 버튼을 누르지 않고 주기 조회에 따른 가입 화면 전환을 기다린다. 완료 이벤트나 성공 응답을 만들어 주입하지 않는다.
+
+원격 세션92011 종료0, .cache/ios-1788974560520.xcresult XCTest1개 통과/실패0/생략0. reports/ios-remote-deletion-eval.json 및 ios-remote-deletion-verification.json. 테스트 전용 호스트가 삭제 전에 조회한 기기 키 해시1개와 서버 익명 완료 기록1개가 일치하며, 계정·세션·거래·기기 연결0과 외래키 오류0을 독립 확인했다. 재시작 후 이전 로그인 거절 화면의 XCTest 첨부를 직접 확인했다.
+
+공통 Swift 시나리오 분리 후 직접 탈퇴도 같은 제품으로 재실행했다. 세션99198 종료0, .cache/ios-1788974679633.xcresult, reports/ios-deletion-eval.json 및 verification 통과. 직접 탈퇴는 완료 기록2개를 요구한다. 두 검증 모두 현재 Swift/웹 빌드 해시를 대조했다. 타입 검사 통과, 전용 시뮬레이터 종료. 제품 코드는 이번 체크포인트에서 변경하지 않았다.
+
+```sh
+SPEELY_IOS_SUITE=remote-deletion SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts
+SPEELY_IOS_SUITE=remote-deletion npx tsx scripts/verify-ios-deletion.ts
+SPEELY_IOS_SUITE=deletion SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts
+npx tsx scripts/verify-ios-deletion.ts
+```
+
+제한: 활성 화면에서의 감지·가입 화면 복귀·재시작 로그인 거절 및 서버 자료 삭제를 입증한다. 이번 UI 시험에서 삭제 후 IndexedDB/Keychain을 직접 조회하지는 않았다. 물리 기기, 닫힌 앱의 즉시 감지, 완료 기록 만료/기기 키 유실, 실제 카드사 입력과 모델 추론 정확도는 별도 미완료 항목이다.

@@ -470,7 +470,10 @@ final class SpeelyUITests: XCTestCase {
         XCTAssertTrue(restored.buttons["내 가계부 만들기"].waitForExistence(timeout: 30))
     }
 
-    func testAccountDeletion() throws {
+    func testAccountDeletion() throws { try accountDeletion(remote: false) }
+    func testRemoteAccountDeletion() throws { try accountDeletion(remote: true) }
+
+    private func accountDeletion(remote: Bool) throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
         app.launch()
@@ -504,13 +507,15 @@ final class SpeelyUITests: XCTestCase {
         XCTAssertTrue(web.buttons["설정 열기"].waitForExistence(timeout: 15)); web.buttons["설정 열기"].tap()
         let preview = web.buttons["탈퇴 전 삭제 내용 확인"]
         XCTAssertTrue(preview.waitForExistence(timeout: 15)); tapVisibleControl(app, web, preview)
+        if !remote {
         let password = web.secureTextFields["탈퇴 확인 비밀번호"]
         XCTAssertTrue(password.waitForExistence(timeout: 15)); tapVisibleControl(app, web, password); password.typeText("test-password-123!")
         let consent = web.switches["내 거래 삭제와 공유 합계 변경을 확인했습니다."]
         XCTAssertTrue(consent.waitForExistence(timeout: 15)); tapVisibleControl(app, web, consent)
         let delete = web.buttons["계정과 데이터 삭제"]
         tapVisibleControl(app, web, delete)
-        XCTAssertTrue(web.buttons["내 가계부 만들기"].waitForExistence(timeout: 30))
+        }
+        XCTAssertTrue(web.buttons["내 가계부 만들기"].waitForExistence(timeout: remote ? 75 : 30))
         app.terminate(); app.launch(); web = app.webViews.firstMatch
         XCTAssertTrue(web.buttons["이미 계정이 있나요? 로그인"].waitForExistence(timeout: 30)); web.buttons["이미 계정이 있나요? 로그인"].tap()
         web.textFields["hello@example.com"].tap(); web.textFields["hello@example.com"].typeText(email)
