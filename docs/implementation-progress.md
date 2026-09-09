@@ -1608,3 +1608,19 @@ Git에서 제외된 reports/의 합성 엑셀에만 의존하던 사용성 절�
 전체 웹 회귀 세션31842는 여전히 실행 중이다. 독립 작업으로 scripts/eval-backup-deletion.ts를 추가했고 실제 파일 SQLite·AES-GCM 백업·내부 탈퇴·복원을 실행했다. 현재 원장에서는 본인3,000원 삭제와 가족5,000원 보존/참조 정리를 확인했고, 과거 복원본에서는 계정·8,000원·동의/기여·관리자·가족 거래 참조가 되살아남을 확인했다. 기존 격리가 운영 앱 생성을 차단하고 격리 행만 지워도 해제되지 않음을 검증했다. 세션98300 종료0 및 타입 검사 통과, reports/backup-deletion-quarantine-eval.json. 임시 DB와 키 정리, 실사용 자료/운영 변경 없음.
 
 재적용이 필요한 필드와 장애 경계를 backup-deletion-reconciliation-review.md에 정리했다. 새 이력 보관은 개인정보 처리 결정이므로 백업7일/30일 및 관련 백업 폐기까지 암호화된 최소 ID 이력을 보관하는 선택을 사용자에게 요청했다. 답변 대기 중이며 임의 보관 정책·서버 이력 저장·격리 해제를 구현하지 않았다. 위험 재현의 통과를 재적용 기능 완료로 설명하지 않는다.
+
+
+## 2026-09-09 현재4B 서버 모델의 조회·디자인 재검증
+
+전체 기본 웹 회귀와 별도로 현재 베타의 Qwen3-4B-Instruct-2507 Q4_K_M을 실제 실행했다. 소비 조회/복숭아 테마 변경2개 통과(세션53972 종료0), 기록자·카드 소유자·실제 소비자 구분 질의6개 통과(세션29785 종료0). 합성 네 거래의 기대값은 내 소비7,500원, 배우자 소비9,000원, 내 카드14,000원, 내가 등록한 내역17,500원, 전체19,500원이다. 소비 카테고리 유무에 따른 내 소비 두 질의를 포함한다.
+
+근거 reports/current-server-model-eval.json, reports/current-server-people-eval.json 및 독립 결과/현재AI소스 해시 대조 reports/current-server-integration-verification.json. 일반 조회14,914ms, 테마 변경8,422ms, 사람 구분 질의12,120~16,543ms였다. 로컬 Mac/Metal37레이어 실행이며 현재 기기에서 모델 초기화가 포함된 표본도 있다. VPS 처리량·월비용·실사용 부하 수치로 사용하지 않는다. 개발 합성 사례이며 미공개 평가셋, 브라우저/휴대폰 화면, 모델 파일 해시 또는 전체 코드의 실행 전후 대조를 이 시험으로 주장하지 않는다.
+
+재현 명령:
+
+```sh
+SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx tsx scripts/eval-server.ts
+SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_PEOPLE_REPORT=reports/current-server-people-eval.json npx tsx scripts/eval-server-people.ts
+```
+
+첫 명령의 기본 출력은 reports/server-model-eval.json이며 이번 결과를 current-server-model-eval.json에 보존했다. 실제 개인 자료를 입력하거나 운영 원장·외부 모델 서비스를 사용하지 않았다. 전체 웹 회귀 세션31842는 별도로 진행 중이고, 백업 보관 기간 질문도 답변 대기 상태다.
