@@ -3,8 +3,8 @@ import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import cors from '@fastify/cors';
-import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { randomBytes, randomUUID } from 'node:crypto';
+import {passwordHash,passwordMatches,passwordInput} from './passwords';
 import { z } from 'zod';
 import { ApiError, DuplicateReviewError, hash, Store } from './store';
 import {duplicateResolutionsSchema} from '../shared/duplicates';
@@ -16,20 +16,9 @@ import {deleteAccount} from './account-deletion';
 import {initializeDeletionReceipts,recordDeletionReceipt,deletionReceiptCompleted} from './deletion-receipts';
 import type { ServerModel } from './model';
 
-const scrypt = promisify(scryptCallback);
-const credentials = z.object({ email: z.email().max(254).transform(s => s.toLowerCase()), password: z.string().min(12).max(128) }).strict();
+const credentials = z.object({ email: z.email().max(254).transform(s => s.toLowerCase()), password: passwordInput }).strict();
 const registration = credentials.extend({ name: z.string().trim().min(1).max(40) });
 const id = z.uuid();
-async function passwordHash(password: string) {
-  const salt = randomBytes(16).toString('hex');
-  const key = await scrypt(password, salt, 64) as Buffer;
-  return `${salt}:${key.toString('hex')}`;
-}
-async function passwordMatches(password: string, stored: string) {
-  const [salt, expected] = stored.split(':');
-  const actual = await scrypt(password, salt, 64) as Buffer;
-  return timingSafeEqual(actual, Buffer.from(expected, 'hex'));
-}
 export async function createApp(options: { store?: Store; production?: boolean; origins?: string[]; model?: ServerModel } = {}) {
   const store = options.store ?? new Store();
   // An old snapshot may restore withdrawn consent or removed memberships.
