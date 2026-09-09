@@ -1,8 +1,15 @@
-import {useState,type FormEvent} from 'react';
+import {useRef,useState,type FormEvent} from 'react';
 import {api,ApiClientError} from './api';
 type Impact={ownedTransactions:number;ownedSharedTransactions:number;personalDashboards:number;groups:{id:string;name:string;successors:{id:string;name:string}[]}[]};
 export function AccountDeletionPanel({onDeleted,onBusyChange}:{onDeleted:()=>void;onBusyChange:(busy:boolean)=>void}){
  const [impact,setImpact]=useState<Impact|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const receipt=useRef('');const [uncertain,setUncertain]=useState(false);
+ async function completed(){return !!receipt.current&&(await api<{completed:boolean}>('/account/deletion-result','POST',{receiptToken:receipt.current})).completed;}
+ async function checkResult(){
+  setBusy(true);onBusyChange(true);setError('');
+  try{if(await completed())onDeleted();else setError('삭제 완료 기록을 아직 확인하지 못했어요. 계정이 삭제되지 않았다는 뜻은 아닙니다. 잠시 후 다시 확인하세요.');}
+  catch(e){setError((e as Error).message);}finally{setBusy(false);onBusyChange(false);}
+ }
  async function preview(){
   setBusy(true);onBusyChange(true);setError('');
   try{setImpact(await api<Impact>('/account/deletion-impact'));}catch(e){setError((e as Error).message);}finally{setBusy(false);onBusyChange(false);}
@@ -12,13 +19,19 @@ export function AccountDeletionPanel({onDeleted,onBusyChange}:{onDeleted:()=>voi
   const form=event.currentTarget,data=new FormData(form);
   const successors=Object.fromEntries(impact.groups.filter(g=>g.successors.length).map(g=>[g.id,String(data.get(g.id))]));
   setBusy(true);onBusyChange(true);setError('');
-  try{await api('/account/delete','POST',{currentPassword:data.get('currentPassword'),confirmation:'계정과 데이터 삭제',successors});form.reset();onDeleted();}
-  catch(e){form.reset();const uncertain=!(e instanceof ApiClientError)||e.status===0||e.status>=500;setError((e as Error).message+(uncertain?' 삭제 여부가 아직 확실하지 않습니다. 연결을 확인하고 다시 시도하세요.':''));}
+  if(!receipt.current)receipt.current=Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');
+  try{await api('/account/delete','POST',{currentPassword:data.get('currentPassword'),confirmation:'계정과 데이터 삭제',successors,receiptToken:receipt.current});form.reset();onDeleted();}
+  catch(e){
+   form.reset();const unknown=!(e instanceof ApiClientError)||e.status===0||e.status>=500||e.status===401;
+   if(unknown){setUncertain(true);try{if(await completed()){onDeleted();return;}}catch{/* Keep the capability for an explicit completion check. */}}
+   setError((e as Error).message+(unknown?' 삭제 여부가 아직 확실하지 않습니다. 연결을 확인하고 삭제 결과를 다시 확인하세요.':''));
+  }
   finally{setBusy(false);onBusyChange(false);}
  }
  return <section className="panel settings-panel account-deletion-panel" aria-label="계정 탈퇴"><h2>계정 탈퇴</h2>
   <p>내가 작성한 거래가 공유 가계부에서도 삭제되어 다른 참여자의 과거 합계가 바뀝니다. 다른 사람이 작성한 거래는 삭제하지 않습니다.</p>
   {error&&<p role="alert" className="error">{error}</p>}
+  {uncertain&&<button type="button" className="secondary" disabled={busy} onClick={()=>void checkResult()}>삭제 결과 다시 확인</button>}
   {!impact?<button className="secondary" disabled={busy} onClick={()=>void preview()}>탈퇴 전 삭제 내용 확인</button>:<form onSubmit={submit}>
    <p>내 거래 {impact.ownedTransactions}건(공유 {impact.ownedSharedTransactions}건), 개인 대시보드 {impact.personalDashboards}개를 삭제합니다. 최종 삭제 시 최신 내역을 기준으로 처리합니다.</p>
    <p>계정과 기록은 복구할 수 없습니다. 모든 기기의 로그인이 종료되며, 이 기기의 보관한 초안과 등록 대기함도 삭제합니다.</p>

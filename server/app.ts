@@ -13,6 +13,7 @@ import { selectTransactions, summarize } from '../shared/ledger';
 import { AiService } from './ai';
 import {accountDeletionImpact} from './account-deletion-impact';
 import {deleteAccount} from './account-deletion';
+import {initializeDeletionReceipts,recordDeletionReceipt,deletionReceiptCompleted} from './deletion-receipts';
 import type { ServerModel } from './model';
 
 const scrypt = promisify(scryptCallback);
@@ -38,6 +39,7 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     throw new Error('Restored database is quarantined: reconcile post-backup privacy and access changes before production startup.');
   }
   const ai = new AiService(store,options.model);
+  initializeDeletionReceipts(store);
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: false });
   const origins = options.origins ?? ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8787', 'capacitor://localhost', 'https://localhost'];
   await app.register(cookie);
@@ -57,7 +59,7 @@ export async function createApp(options: { store?: Store; production?: boolean; 
       if (!origin || !origins.includes(origin)) throw new ApiError(403, '허용되지 않은 요청 출처입니다.');
     }
     const path = req.url.split('?')[0];
-    if (path === '/api/health' || path === '/api/auth/register' || path === '/api/auth/login' || req.method === 'OPTIONS') return;
+    if (path === '/api/health' || path === '/api/auth/register' || path === '/api/auth/login' || path === '/api/account/deletion-result' || req.method === 'OPTIONS') return;
     if (!path.startsWith('/api/')) return;
     const token = req.cookies.speely_session;
     if (!token) throw new ApiError(401, '로그인이 필요합니다.');
@@ -125,8 +127,13 @@ export async function createApp(options: { store?: Store; production?: boolean; 
       id:group.id,name:group.name,successors:store.members(req.userId,String(group.id)).filter(member=>member.id!==req.userId),
     })),
   }));
+  const deletionToken=z.string().regex(/^[a-f0-9]{64}$/);
+  app.post('/api/account/deletion-result',{config:{rateLimit:{max:20,timeWindow:'1 minute'}}},async req=>{
+    const {receiptToken}=z.object({receiptToken:deletionToken}).strict().parse(req.body);
+    return {completed:deletionReceiptCompleted(store,receiptToken)};
+  });
   app.post('/api/account/delete', {config:{rateLimit:{max:5,timeWindow:'1 minute'}}}, async(req,reply)=>{
-    const body=z.object({currentPassword:credentials.shape.password,confirmation:z.literal('계정과 데이터 삭제'),successors:z.record(id,id).default({})}).strict().parse(req.body);
+    const body=z.object({currentPassword:credentials.shape.password,confirmation:z.literal('계정과 데이터 삭제'),successors:z.record(id,id).default({}),receiptToken:deletionToken.optional()}).strict().parse(req.body);
     const user=store.db.prepare('SELECT password FROM users WHERE id=?').get(req.userId);
     if(!user||!await passwordMatches(body.currentPassword,String(user.password)))throw new ApiError(400,'현재 비밀번호를 확인하세요.');
     const result=deleteAccount(store,req.userId,body.successors,()=>{
@@ -135,7 +142,7 @@ export async function createApp(options: { store?: Store; production?: boolean; 
       const session=store.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>? AND csrf=?').get(hash(req.cookies.speely_session!),req.userId,Date.now(),String(req.headers['x-csrf-token']));
       if(!session)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
       if(store.db.prepare('SELECT password FROM users WHERE id=?').get(req.userId)?.password!==user.password)throw new ApiError(409,'비밀번호가 변경되었습니다. 다시 로그인하세요.');
-    });
+    },()=>{if(body.receiptToken)recordDeletionReceipt(store,body.receiptToken);});
     reply.clearCookie('speely_session',{path:'/'});
     return {ok:true,...result};
   });

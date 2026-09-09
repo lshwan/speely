@@ -73,3 +73,66 @@ test('resumes pending device erasure after reload before allowing another login'
   return (await m.loadImportDraft(owner,group)).payload===null&&localStorage.getItem('speely-account-erasure-owner')===null;
  },scope)).toBe(true);
 });
+
+test('recovers actual committed deletion when its HTTP response is lost and result lookup initially fails',async({page})=>{
+ const email=`lost-deletion-${crypto.randomUUID()}@example.test`;
+ const registered=await page.request.post('/api/auth/register',{headers:{origin},data:{name:'응답 유실 시험',email,password}});
+ expect(registered.status()).toBe(200);const owner=(await registered.json()).user.id;
+ const group=(await (await page.request.get('/api/me')).json()).groups[0].id;
+ await page.goto('/');await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
+ await page.evaluate(async({owner,group})=>{const m=await import('/src/import-drafts.ts' as string);await m.saveImportDraft(owner,group,0,{raw:'응답 유실 합성 초안',source:'paste',drafts:[]});},{owner,group});
+ let committed=false,lookups=0;
+ await page.route('**/api/account/delete',async route=>{
+  const response=await route.fetch();expect(response.status()).toBe(200);committed=true;await route.abort('failed');
+ });
+ await page.route('**/api/account/deletion-result',async route=>{
+  if(++lookups===1)await route.abort('failed');else await route.continue();
+ });
+ await page.getByRole('button',{name:/^설정( 열기)?$/}).filter({visible:true}).click();
+ const panel=page.getByRole('region',{name:'계정 탈퇴'});
+ await panel.getByRole('button',{name:'탈퇴 전 삭제 내용 확인'}).click();
+ await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);await panel.getByRole('checkbox').check();
+ await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
+ await expect(panel.getByRole('alert')).toContainText('삭제 여부가 아직 확실하지 않습니다');
+ expect(committed).toBe(true);
+ expect(await page.evaluate(async({owner,group})=>{const m=await import('/src/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload.raw;},{owner,group})).toBe('응답 유실 합성 초안');
+ await panel.getByRole('button',{name:'삭제 결과 다시 확인'}).click();
+ await expect(page.getByRole('heading',{name:'우리의 첫 페이지'})).toBeVisible();
+ expect((await page.request.get('/api/me')).status()).toBe(401);
+ expect(await page.evaluate(async({owner,group})=>{const m=await import('/src/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload;},{owner,group})).toBeNull();
+ expect(lookups).toBe(2);
+});
+
+test('keeps local drafts when the deletion never reached the server and allows a verified retry',async({page})=>{
+ const registered=await page.request.post('/api/auth/register',{headers:{origin},data:{name:'미전송 시험',email:`unsent-${crypto.randomUUID()}@example.test`,password}});
+ expect(registered.status()).toBe(200);const owner=(await registered.json()).user.id;
+ const group=(await (await page.request.get('/api/me')).json()).groups[0].id;
+ await page.goto('/');await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
+ await page.evaluate(async({owner,group})=>{const m=await import('/src/import-drafts.ts' as string);await m.saveImportDraft(owner,group,0,{raw:'미전송 합성 초안',source:'paste',drafts:[]});},{owner,group});
+ let sends=0;
+ await page.route('**/api/account/delete',async route=>{if(++sends===1)await route.abort('failed');else await route.continue();});
+ await page.getByRole('button',{name:/^설정( 열기)?$/}).filter({visible:true}).click();
+ const panel=page.getByRole('region',{name:'계정 탈퇴'});
+ await panel.getByRole('button',{name:'탈퇴 전 삭제 내용 확인'}).click();
+ await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);await panel.getByRole('checkbox').check();
+ await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
+ await expect(panel.getByRole('alert')).toContainText('삭제 여부가 아직 확실하지 않습니다');
+ await panel.getByRole('button',{name:'삭제 결과 다시 확인'}).click();
+ await expect(panel.getByRole('alert')).toContainText('삭제 완료 기록을 아직 확인하지 못했어요');
+ expect((await page.request.get('/api/me')).status()).toBe(200);
+ expect(await page.evaluate(async({owner,group})=>{const m=await import('/src/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload.raw;},{owner,group})).toBe('미전송 합성 초안');
+ let throttled=0;
+ for(let attempt=0;attempt<3;attempt++){
+  await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);await panel.getByRole('checkbox').check();
+  const received=page.waitForResponse(r=>r.url().endsWith('/api/account/delete'));
+  await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
+  const response=await received;
+  if(response.status()!==429){expect(response.status()).toBe(200);break;}
+  throttled++;const seconds=Number(response.headers()['retry-after']);
+  expect(Number.isFinite(seconds)&&seconds>=0&&seconds<=60).toBe(true);
+  test.info().setTimeout(test.info().timeout+(seconds+1)*1000);
+  await new Promise(resolve=>setTimeout(resolve,(seconds+1)*1000));
+ }
+ await expect(page.getByRole('heading',{name:'우리의 첫 페이지'})).toBeVisible();
+ expect(sends).toBe(2+throttled);expect((await page.request.get('/api/me')).status()).toBe(401);
+});

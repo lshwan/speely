@@ -4,7 +4,7 @@ import {accountDeletionImpact} from './account-deletion-impact';
 // Internal operation: callers must authenticate and recheck credentials before
 // invoking this synchronous transaction. Never accept userId from request input.
 // Shared groups require an explicit successor selected by the departing owner.
-export function deleteAccount(store:Store,userId:string,successors:Record<string,string>={},reauthorize:()=>void=()=>{}){
+export function deleteAccount(store:Store,userId:string,successors:Record<string,string>={},reauthorize:()=>void=()=>{},recordCompletion:()=>void=()=>{}){
  return store.atomic(()=>{
   reauthorize();
   const impact=accountDeletionImpact(store,userId);
@@ -46,6 +46,7 @@ export function deleteAccount(store:Store,userId:string,successors:Record<string
    store.db.prepare('DELETE FROM ai_usage WHERE user_id=?').run(userId);
   }
   store.db.prepare('DELETE FROM users WHERE id=?').run(userId);
+  recordCompletion();
   return {deletedTransactions:impact.ownedTransactions};
  });
 }
