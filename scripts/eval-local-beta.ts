@@ -46,6 +46,12 @@ try{
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.big-money')).toHaveText('9,000원');
   report.extractionPassed=true;
+  await page.getByRole('button',{name:/^분류 확인(?: \d+)?$/}).click();
+  await page.getByRole('combobox',{name:'테스트식당 분류',exact:true}).selectOption('식비');
+  await page.getByRole('button',{name:'테스트식당 확인',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'모두 확인했어요'})).toBeVisible();
+  report.classificationConfirmed=true;
+  await page.getByRole('button',{name:'나의 다이어리',exact:true}).click();
   // Release the browser model's worker before loading the separate server model.
   await page.reload();
   console.log('Compiled app: starting actual server-model diary generation');
@@ -65,7 +71,7 @@ try{
   try{
     const user=db.prepare('SELECT id FROM users WHERE email=?').get(email)!;
     const rows=db.prepare('SELECT payload FROM transactions WHERE owner_id=?').all(user.id);
-    expect(rows).toHaveLength(1);expect(JSON.parse(String(rows[0].payload))).toMatchObject({amount:9000,merchant:'테스트식당',kind:'purchase'});
+    expect(rows).toHaveLength(1);expect(JSON.parse(String(rows[0].payload))).toMatchObject({amount:9000,merchant:'테스트식당',kind:'purchase',category:'식비',classification:'confirmed'});
     report.persisted={rows:1,amount:9000};
   }finally{db.close();}
   expect(sourceSent).toBe(false);expect(downloadStatuses).toContain(200);expect(violations).toEqual([]);

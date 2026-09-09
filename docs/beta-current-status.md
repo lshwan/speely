@@ -41,6 +41,8 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 현재 iOS 앱에서도 최초 조회 실패→재시도→7,300원 및 저장 테마/글꼴 복원 시험이 통과했다. `reports/ios-refresh-eval.json`과 `reports/ios-refresh-persistence.json`에 실제 XCTest·DB·현재 웹 소스 대조 근거를 기록했다. 전용 시뮬레이터의 HTTP503 시험이며 실물 기기/완전한 오프라인 시작 검증은 아니다.
 
+2026-09-09 최신 서버·빌드로4182를 재실행하고 기존 계정/거래/디자인 건수 보존과 제공 index 일치를 확인했다. 별도4183에서 실제 브라우저 추출 모델→식비 분류 확정→9,000원 저장→실제 서버 모델 테마 변경·저장·분석 채팅을 PC에서 통과했다(`reports/local-beta-compiled-eval.json`). 시험용4183은 종료했으며 사용자용4182는 유지한다.
+
 ## 남은 필수 작업
 
 - 신한·삼성·현대·KB국민·롯데·우리·하나·NH농협·BC의 실제 SMS/알림/파일/표 자료를 경로별로 검증. 현재 합성 자료를 카드사 지원 완료로 세지 않는다.

@@ -1704,3 +1704,14 @@ SPEELY_IOS_SUITE=refresh npx tsx scripts/eval-ios.ts: 세션75019 종료0, .cach
 제품 코드를 바꾸지 않고 설치된 런타임의 CPU 설정을 사용해 실제4B 모델을 평가했다. 첫 실행 세션10347 종료0은 CPU용 바이너리 빌드 포함, 재실행 세션81757 종료0은 준비된 바이너리 사용이다. 재실행 질의22.751초·디자인20.561초, 둘 다 정확성 통과; gpu:false/gpuLayers:0, 모델 및 선택 소스10개 전후 해시 일치. 별도 현재 소스 해시/결과/CPU모드를 검사해 reports/server-model-cpu-verification.json에 기록했다. 전체 실행 범위·OS 메모리 지표와 해석 제한·재현 명령은 docs/operating-budget.md에 추가했다.
 
 M1/16GiB/논리CPU8개의 두 합성 요청이며 운영VPS·CPU수 제한·장시간/동시 부하 검증이 아니다. 월10만 원 예산과 운영 서버 메모리 적합성을 이 결과로 확정하지 않는다. 로컬CPU용 라이브러리 빌드는 node_modules 하위에만 발생했고 Git 제품 파일 변경은 없다. 실제 모델 가중치/원문/생성 보고서는 커밋하지 않는다.
+
+
+## 2026-09-09 최신 로컬 베타 갱신과 실제 모델 전체 연결
+
+4182의 기존 프로세스55737이 실제 .cache/checkpoint89-beta.sqlite를 사용함을 확인한 뒤 정상 종료하고 최신 빌드/서버로 재실행했다(세션52059, PID89098). 전후 계정4·가계부4·참여4·거래3·디자인4건 일치, 외래키 오류0, 제공 index와 현재 dist 바이트 일치 및 health200을 reports/beta-current-refresh-verification.json에 기록했다. 원장 초기화나 계정 삭제는 하지 않았다.
+
+별도4183/격리 DB .cache/current-beta-integration-1788961900.sqlite에서 컴파일된 실제 화면과 브라우저WASM 모델/서버4B 모델을 연결해 시험했다. 첫 통과 후 eval-local-beta.ts에 사용자 분류 확인 단계를 추가했다. 최종 세션93678 종료0: 가입→실제 기기 모델이 합성 카드 문자에서 테스트식당9,000원 추출→실제 API 등록→분류 확인에서 식비 선택/확정→서버 모델의 복숭아 테마 변경→저장/새로고침 유지→이번 달 전체 소비 질문9,000원 응답까지 통과. 해당 계정 DB의 거래1개·금액/가맹점/식비/confirmed를 확인했다. 실제 모델 다운로드200, 원문 문자열/sourceExcerpt의 요청 본문 검출0, 관측 CSP위반0. 이 범위의 원문 검사이며 모든 개인정보 전송 부재를 증명하는 검사는 아니다.
+
+근거 reports/local-beta-compiled-eval.json, reports/local-beta-compiled.png 및 보고서의 trace.zip. 앞선 분류 확인 전 결과는 reports/current-beta-before-category-confirmation.json에 보존했다. 타입 검사 통과. 4183 시험 서버89155는 종료했고 사용자용4182는 유지했다. 이번에는 PC Chromium의 단일 합성 내역이며 모바일/네이티브·실제 카드사 지원·성능/운영 검증을 대체하지 않는다.
+
+재현은 별도 포트/새 .cache DB로 scripts/local-beta.ts를 실행한 뒤 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/시험용.sqlite npx tsx scripts/eval-local-beta.ts`를 실행한다. URL과 DB는 실행한 서버와 일치해야 하며 실제 모델 파일이 필요하다. 기존 사용자용 주소에서 시험용 신규 계정을 누적시키지 않도록 분리했다.
