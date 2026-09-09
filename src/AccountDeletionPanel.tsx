@@ -1,7 +1,8 @@
+import {prepareDeletionAttempt} from './deletion-attempts';
 import {useRef,useState,type FormEvent} from 'react';
 import {api,ApiClientError} from './api';
 type Impact={ownedTransactions:number;ownedSharedTransactions:number;personalDashboards:number;groups:{id:string;name:string;successors:{id:string;name:string}[]}[]};
-export function AccountDeletionPanel({onDeleted,onBusyChange}:{onDeleted:()=>void;onBusyChange:(busy:boolean)=>void}){
+export function AccountDeletionPanel({ownerId,onDeleted,onBusyChange}:{ownerId:string;onDeleted:()=>void;onBusyChange:(busy:boolean)=>void}){
  const [impact,setImpact]=useState<Impact|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const receipt=useRef('');const [uncertain,setUncertain]=useState(false);
  async function completed(){return !!receipt.current&&(await api<{completed:boolean}>('/account/deletion-result','POST',{receiptToken:receipt.current})).completed;}
@@ -18,8 +19,8 @@ export function AccountDeletionPanel({onDeleted,onBusyChange}:{onDeleted:()=>voi
   event.preventDefault();if(busy||!impact)return;
   const form=event.currentTarget,data=new FormData(form);
   const successors=Object.fromEntries(impact.groups.filter(g=>g.successors.length).map(g=>[g.id,String(data.get(g.id))]));
+  try{receipt.current=prepareDeletionAttempt(ownerId).receiptToken;}catch{form.reset();setError('삭제 확인 정보를 기기에 보관하지 못해 삭제 요청을 보내지 않았어요. 저장 공간을 확인하고 다시 시도하세요.');return;}
   setBusy(true);onBusyChange(true);setError('');
-  if(!receipt.current)receipt.current=Array.from(crypto.getRandomValues(new Uint8Array(32)),byte=>byte.toString(16).padStart(2,'0')).join('');
   try{await api('/account/delete','POST',{currentPassword:data.get('currentPassword'),confirmation:'계정과 데이터 삭제',successors,receiptToken:receipt.current});form.reset();onDeleted();}
   catch(e){
    form.reset();const unknown=!(e instanceof ApiClientError)||e.status===0||e.status>=500||e.status===401;

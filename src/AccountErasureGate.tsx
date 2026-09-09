@@ -1,3 +1,4 @@
+import {forgetDeletionAttempts} from './deletion-attempts';
 import {useEffect,useState} from 'react';
 import {deleteLocalAccountStorage} from './deleted-account-storage';
 import {capture,isAndroid} from './capture';
@@ -12,7 +13,7 @@ export function AccountErasureGate({ownerId,onDone}:{ownerId:string;onDone:()=>v
     if(isAndroid){const sources=await capture.sources();if(sources.ownerId===ownerId)await capture.configure({ownerId,enabled:false,packages:[],senders:[]});}
     await deleteLocalAccountStorage(ownerId);
     const {releaseLocalModels}=await import('./local-model');await releaseLocalModels();
-    if(active){localStorage.removeItem(erasureMarker);onDone();}
+    if(active){forgetDeletionAttempts(ownerId);localStorage.removeItem(erasureMarker);window.dispatchEvent(new Event('speely-erasure-finished'));onDone();}
    }catch(e){if(active)setError((e as Error).message);}
   })();
   return()=>{active=false;};
