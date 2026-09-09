@@ -1,6 +1,6 @@
 # 다른 기기 탈퇴 후 현재 기기 정리
 
-2026-09-10. 서버와 웹에 구현했고, 별도 브라우저 컨텍스트의 실제 로그인/탈퇴 API로 검증했다. 실제 Android/iOS 앱에서 이번 변경을 재실행한 결과는 아직 없다.
+2026-09-10. 서버와 웹에 구현했고, 별도 브라우저 컨텍스트의 실제 로그인/탈퇴 API로 검증했다. 아래 추가 검증에서 Android 네이티브 앱의 전용 에뮬레이터 실행을 확인했다. iOS 재실행은 아직 남아 있다.
 
 ## 동작
 
@@ -38,3 +38,20 @@ SPEELY_SEMGREP_BIN=.cache/semgrep-venv/bin/semgrep python3 scripts/scan-static.p
 ## 로컬 베타
 
 http://127.0.0.1:4182/ 를 최종 코드로 다시 실행했다(세션93540/PID21815). 기존 .cache/checkpoint89-beta.sqlite를 유지했고 계정·거래 등9개 테이블의 내용 해시가 재시작 전후 일치했다. health 정상 응답과 제공 index.html/현재 빌드 바이트 일치를 확인했다. 공개 배포나 스토어 제출은 하지 않았다.
+
+## Android 네이티브 검증 추가
+
+전용 Speely_Test_API36_16K_Table(API36/16KB)에 현재 앱을 빌드·설치하고 두 경로를 각각 실행했다. 원격 경로는 네이티브 앱에서 기기 키 연결·6,500원 거래 저장·초안 보관/재시작 복원·실제 에뮬레이터 SMS 수집을 진행한 뒤, 호스트의 별도 로그인 쿠키로 실제 탈퇴 API를 호출했다. 앱에는 확인 이벤트를 주입하지 않고 기존 주기 조회로 탈퇴를 감지하게 했다. 수집이 다시 켜진 상태에서 시작해 수집 비활성화·암호화 대기함 제거·수동 초안 레코드0·서버 거래 제거를 확인했다. 이후 앱 재시작과 추가SMS에서도 대기함이 생기지 않았고 이전 로그인은 거절됐다.
+
+원격 실행 세션44200 종료0: reports/android-remote-erasure-eval.json / -verification.json. 기본 직접 탈퇴도 세션53127 종료0으로 같은 현재 빌드에서 다시 통과했다: reports/android-deletion-eval.json / -verification.json. 각 실행은 네 번의 앱 프로세스와 네 흐름을 사용하며 공통 준비/복구 흐름을 별개의 새 기능으로 합산하지 않는다. 오프라인 즉시 중지와 단순 세션 취소 시 자료 보존도 포함했다.
+
+독립 검증은 현재 웹 빌드 해시, API36/16KB 전용 기기, 계정·세션·거래·기기 키 연결0행과 외래키 오류0을 대조했다. 원격 경로의 완료 기록1개는 삭제 전 네이티브 기기 키 해시와 일치한다. 직접 탈퇴 경로는 해당 키와 별도 명시적 탈퇴 키를 포함한2개를 요구하도록 검증기를 갱신했다. 두 최종 로그인 거절 화면을 직접 확인하고 전용 에뮬레이터를 종료했다. 타입 검사 통과.
+
+```sh
+SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_DELETION_CASE=remote npx tsx scripts/eval-android-deletion.ts
+SPEELY_ANDROID_DELETION_REPORT=reports/android-remote-erasure-eval.json npx tsx scripts/verify-android-deletion.ts
+SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table npx tsx scripts/eval-android-deletion.ts
+npx tsx scripts/verify-android-deletion.ts
+```
+
+이 결과는 실제 Android 네이티브 앱이지만 전용 에뮬레이터의 합성 거래/문자 시험이다. 실제 휴대폰·다른 앱 알림·닫힌 앱의 즉시 감지·LLM 추론 정확도·iOS 원격 탈퇴를 검증한 것은 아니다. iOS의 기존 완료 기록 기대와 새 프로토콜 실행 확인이 남아 있다.

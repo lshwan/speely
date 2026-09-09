@@ -11,7 +11,9 @@ const adb='/Users/iseunghwan/Library/Android/sdk/platform-tools/adb';
 const serial='emulator-5556';
 const adbTimeout=Number(process.env.SPEELY_ADB_TIMEOUT_MS??60000);
 if(!Number.isInteger(adbTimeout)||adbTimeout<1000||adbTimeout>60000)throw new Error('ADB timeout must be 1000..60000 ms');
-const reportPath=process.env.SPEELY_ANDROID_DELETION_REPORT??'reports/android-deletion-eval.json';
+const remoteErasure=process.env.SPEELY_ANDROID_DELETION_CASE==='remote';
+const reportPath=process.env.SPEELY_ANDROID_DELETION_REPORT??(remoteErasure?'reports/android-remote-erasure-eval.json':'reports/android-deletion-eval.json');
+let deviceErasureHashes:string[]=[];let remoteDeletion:{loginStatus:number;deleteStatus:number}|undefined;
 const runAdb=(...args:string[])=>exec(adb,['-s',serial,...args],{timeout:adbTimeout});
 await mkdir('.cache',{recursive:true});await mkdir('reports',{recursive:true});
 const dbPath=`.cache/android-deletion-${Date.now()}.sqlite`;
@@ -106,8 +108,27 @@ try{
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();await page.getByRole('button',{name:'직접 기록',exact:true}).click();await page.getByRole('button',{name:'보관한 초안 이어 쓰기',exact:true}).click();await expect(page.getByLabel('어디에서',{exact:true})).toHaveValue('ANDROID DELETE DRAFT');await page.getByRole('button',{name:'가져오기 닫기',exact:true}).click();
   await page.getByRole('button',{name:/^(설정|설정 열기)$/}).filter({visible:true}).click();
   results.push({flow:'actual session revocation suspends capture; settings cannot reactivate it; immediate stop preserves inbox; purchase and draft recover after login',passed:true});
-  const panel=page.getByRole('region',{name:'계정 탈퇴'});await panel.getByRole('button',{name:'탈퇴 전 삭제 내용 확인',exact:true}).click();await panel.getByLabel('탈퇴 확인 비밀번호').fill('test-password-123!');await panel.getByRole('checkbox').check();await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
-  await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
+  await expect.poll(()=>store!.db.prepare('SELECT token_hash FROM device_erasure_keys WHERE user_id=?').all(user)).toHaveLength(1);
+  deviceErasureHashes=store.db.prepare('SELECT token_hash FROM device_erasure_keys WHERE user_id=?').all(user).map(row=>String(row.token_hash));
+  if(remoteErasure){
+    // Reactivate collection so remote deletion must stop a live collector.
+    await page.getByRole('checkbox',{name:'새 결제 알림 모으기',exact:true}).check();
+    await page.getByRole('button',{name:'수집 설정 저장',exact:true}).click();
+    await expect(page.getByRole('button',{name:'수집 설정 저장',exact:true})).toBeEnabled();
+    expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_capture_config.xml')).stdout).toContain('name="enabled" value="true"');
+    const login=await fetch(`${origin}/api/auth/login`,{method:'POST',headers:{Origin:'https://localhost','Content-Type':'application/json'},body:JSON.stringify({email,password:'test-password-123!'})});
+    expect(login.status).toBe(200);const auth=await login.json();
+    const remoteCookie=login.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
+    const removed=await fetch(`${origin}/api/account/delete`,{method:'POST',headers:{Origin:'https://localhost','Content-Type':'application/json',Cookie:remoteCookie,'x-csrf-token':auth.csrf},body:JSON.stringify({currentPassword:'test-password-123!',confirmation:'계정과 데이터 삭제'})});
+    remoteDeletion={loginStatus:login.status,deleteStatus:removed.status};expect(removed.status).toBe(200);
+    // No injected foreground/check event: observe the app's real periodic lookup.
+    await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible({timeout:75000});
+    const remaining=await page.evaluate(async owner=>{const db=await new Promise<IDBDatabase>((resolve,reject)=>{const request=indexedDB.open('speely-manual-drafts',1);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});try{return await new Promise<number>((resolve,reject)=>{const request=db.transaction('drafts').objectStore('drafts').getAll();request.onsuccess=()=>resolve(request.result.filter((row:{ownerId:string})=>row.ownerId===owner).length);request.onerror=()=>reject(request.error);});}finally{db.close();}},user);
+    expect(remaining).toBe(0);
+  }else{
+    const panel=page.getByRole('region',{name:'계정 탈퇴'});await panel.getByRole('button',{name:'탈퇴 전 삭제 내용 확인',exact:true}).click();await panel.getByLabel('탈퇴 확인 비밀번호').fill('test-password-123!');await panel.getByRole('checkbox').check();await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
+    await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
+  }
   for(const table of ['users','sessions','transactions','members','groups'])expect(store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n).toBe(0);
   const config=(await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_capture_config.xml')).stdout;
   expect(config).toContain('name="enabled" value="false"');expect(config).toContain('name="autoRead" value="false"');expect(config).not.toContain('15881234');
@@ -117,11 +138,11 @@ try{
   await runAdb('emu','sms','send','15881234','삼성카드 승인 9000원 AFTERDELETE 2026-09-09 12:31');
   await page.getByRole('button',{name:'이미 계정이 있나요? 로그인',exact:true}).click();await page.getByLabel('이메일',{exact:true}).fill(email);await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await page.getByRole('button',{name:'로그인',exact:true}).click();await expect(page.getByText('이메일 또는 비밀번호를 확인하세요.',{exact:true})).toBeVisible();
   expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).stdout).not.toContain('name="queue"');expect(new Set(pids).size).toBe(4);
-  await page.screenshot({path:'reports/android-deletion.png'});
-  results.push({flow:'account and purchase deleted; capture disabled and inbox erased; restart rejects old login and later SMS is not retained',passed:true});
+  await page.screenshot({path:remoteErasure?'reports/android-remote-erasure.png':'reports/android-deletion.png'});
+  results.push({flow:(remoteErasure?'Remote session deletion confirmed by native periodic lookup; ':'')+'account and purchase deleted; capture disabled and inbox erased; restart rejects old login and later SMS is not retained',passed:true});
 }catch(error){if(device)try{const failed=await androidCurrentPage(device,()=>runAdb('shell','pidof','app.speely.diary'));await failed.screenshot({path:'reports/android-deletion-failure.png'});}catch{/* Preserve the original failure. */}results.push({flow:'Android deletion',passed:false,error:String(error)});process.exitCode=1;}
 finally{
- await writeFile(reportPath,JSON.stringify({createdAt:new Date().toISOString(),dbPath,testedDevice,webBuildEvidence,pids,results,provenance:'Dedicated Android emulator; actual native app, SMS broadcast, encrypted preferences and isolated API/SQLite. No LLM inference or physical device.'},null,2)+'\n');
+ await writeFile(reportPath,JSON.stringify({createdAt:new Date().toISOString(),case:remoteErasure?'remote':'local',deviceErasureHashes,remoteDeletion,dbPath,testedDevice,webBuildEvidence,pids,results,provenance:'Dedicated Android emulator; actual native app, SMS broadcast, encrypted preferences and isolated API/SQLite. No LLM inference or physical device.'},null,2)+'\n');
  try{store?.close();await device?.close();if(port)await runAdb('reverse','--remove',`tcp:${port}`).catch(()=>{});}finally{server.kill('SIGTERM');}
 }
 console.log(results);
