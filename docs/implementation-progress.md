@@ -1513,3 +1513,12 @@ Git에서 제외된 reports/의 합성 엑셀에만 의존하던 사용성 절�
 신규 PC/모바일6개 통과(reports/deletion-restart-final-validation.json). 실제 삭제 후 응답/첫 조회를 차단하고 새로고침·원래 탭 닫기·새 탭에서 복구를 확인했다. 다른 계정 로그인 유지와 그 계정의 초안 보존, localStorage 실패 시 삭제 요청0건을 검증했다. 새로고침만 시험한 중간 결과는 reports/deletion-restart-reload-validation.json에 별도 보존한다. 원래 탈퇴10개 회귀도 재실행해 통과(reports/deletion-restart-existing-regression.json); 실제 분당 제한의 Retry-After를 따른 마지막 모바일 시험55초를 포함한 결과다.
 
 전체 단위·서버136개/27파일·타입·빌드 통과. 로컬4182 HTML과 최신 dist/index.html의 바이트 일치 및 API health200을 확인했다. 새 네이티브 빌드는 생성하지 않았으며 네이티브/실물 기기, 다른 기기 삭제 감지·수집 중지, iOS Keychain 키 제거, 완료 기록 만료 이후 처리, 백업 재적용은 남아 있다. 전체 웹 회귀 기준선을 신규 실행으로 대체했다고 주장하지 않는다.
+
+
+## 2026-09-09 iOS 키 삭제와 실제 Keychain 시험
+
+이전 턴은 복구 정보 영속화와 PC/모바일 시험·커밋으로 진행됐다. 이번에는 iOS 암호화 키를 계정 탈퇴 시 제거하고 다시 생성하지 못하게 하는 네이티브 저장소를 구현했다. 다른 계정 키는 보존하며 JS 기기 정리 완료는 iOS erase 호출 성공 뒤에만 진행한다. App 타깃에 새 Swift 소스를 추가하고 별도 SpeelyCryptoTests 타깃/공유 scheme과 재현 명령을 구성했다.
+
+전용 시뮬레이터의 실제 Keychain으로 App 호스팅 XCTest1개 통과. 첫 직접 xcodebuild 실행 세션74517 종료0(.cache/ios-key-erasure-1.xcresult), 재현 하네스 세션55808 종료0(.cache/ios-crypto-1788953785478.xcresult). 후자는 시험 전후 네이티브 소스5개 해시 일치와 정확한 시험 노드 성공을 확인했다(reports/ios-key-erasure-validation.json). 전체 단위·서버136개/27파일, 타입/빌드, 웹 탈퇴 재시작6개 통과(reports/ios-key-erasure-web-regression.json). 전용 시뮬레이터 종료.
+
+이번 검증은 제품 키 저장소와 같은 Swift 소스를 테스트 모듈에 컴파일하고 실제 Keychain에서 실행했다. Capacitor bridge를 경유한 JS 호출과 전체 iOS 탈퇴 화면을 시험한 것은 아니다. 새 웹 파일을 네이티브 앱에 동기화한 전체 설치 빌드 검증은 남아 있다. 실물 기기 잠금/백그라운드, Android 탈퇴 흐름, 다른 기기 자료 처리, 완료 기록 만료/백업 재적용 등의 미완료 상태를 유지한다.

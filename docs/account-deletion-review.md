@@ -91,3 +91,14 @@ GET /api/account/deletion-impact는 인증된 계정의 집계와 본인 소유 
 PC/모바일 신규6개 시험 통과: 실제 삭제200응답/결과 조회를 차단한 뒤 새로고침 및 기존 탭 종료·새 탭 열기로 복구, 다른 계정 로그인과 초안 보존, 복구 정보 저장 실패 시 요청0건과 계정/초안 보존. 이는 같은 브라우저 컨텍스트의 탭 재생성 시험이며 네이티브 앱 프로세스 종료나 실물 기기 검증은 아니다. metadata 필드가 ownerId/receiptToken 두 개뿐임을 확인했다. 전체 단위·서버136개/27파일과 타입/빌드 통과.
 
 재현: npx playwright test tests/e2e/deletion-restart.spec.ts. 로컬 근거는 reports/deletion-restart-final-validation.json이다. 남은 범위는 네이티브 실행·다른 기기에서의 삭제 감지/수집 중지·iOS Keychain 키 제거·완료 기록 유효기간 이후 처리·백업 삭제 재적용이다. 브라우저 저장소를 사용자가 지워 확인 키 자체가 사라진 경우까지 복구했다고 주장하지 않는다.
+
+
+## iOS Keychain 키 제거 구현·검증
+
+NativeOutboxKeyStore.swift로 기존 Keychain 키 접근을 분리했다. NativeOutboxCrypto.erase는 정확한 계정ID의 키만 삭제하고 별도 Keychain 서비스에 삭제 표시를 먼저 기록한다. 이후 동일 계정의 키 조회/재생성을 거절하며 다른 계정 키는 유지한다. 키 접근과 삭제는 같은 프로세스의 잠금으로 직렬화한다. 삭제 표시 저장 실패 시 성공으로 처리하지 않고, 표시 후 실제 키 삭제가 실패해도 새 키를 만들지 않으며 재시도할 수 있다. 삭제 표시는 키와 동일한 WhenUnlockedThisDeviceOnly 접근성을 사용한다.
+
+AccountErasureGate는 IndexedDB 정리 뒤 iOS erase 호출이 성공해야 완료 확인 키/기기 정리 표시를 제거한다. Android·웹에서는 iOS 키 삭제를 호출하지 않는다. 이 연결은 구현했고, 아래 검증은 네이티브 키 저장소 자체와 웹 분기를 각각 검증한 것이며 전체 iOS 탈퇴 화면→Capacitor 호출 E2E 완료는 아니다.
+
+전용 Speely_Test_iOS18(iPhone16/iOS18.1/arm64)에서 실제 Keychain을 사용하는 App 호스팅 XCTest1개 통과. 임의 합성 계정2개로 기존 암호문 복호화→대상 키 삭제→Keychain 실제 조회 errSecItemNotFound→새 저장소 객체에서도 읽기/재생성 거절→다른 계정 복호화 유지→잘못된 계정 삭제 거절을 확인했다. 같은 계정 반복 삭제도 통과했다. 시험용 임의 계정의 항목과 삭제 표시는 시험 종료 시 정리한다. Mac 사용자 Keychain이나 실물 휴대폰 자료에는 접근하지 않는다.
+
+재현: npx tsx scripts/eval-ios-crypto.ts. 전용 시뮬레이터와 기존 Xcode/Ruby xcodeproj 환경이 필요하다. 스크립트는 별도 결과 번들과 로그를 만들고 실제 시험 노드 성공/생략0/실패0 및 네이티브 소스5개 전후 해시 일치를 확인한다. reports/ios-key-erasure-validation.json이 근거다. 실행 종료 후 전용 시뮬레이터를 종료했다. 전체 단위·서버136개, 타입·빌드 및 웹 재시작 복구6개도 통과했다. 실물 잠금/백그라운드 동작, 네이티브 전체 탈퇴 흐름, 다른 기기 삭제 감지, 백업 재적용은 남아 있다.

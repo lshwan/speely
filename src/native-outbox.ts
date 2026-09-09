@@ -1,9 +1,11 @@
 import {Capacitor,registerPlugin} from '@capacitor/core';
 const native=registerPlugin<{
+  erase(options:{ownerId:string}):Promise<void>;
   seal(options:{ownerId:string;plaintext:string;aad:string}):Promise<{iv:string;ciphertext:string}>;
   open(options:{ownerId:string;iv:string;ciphertext:string;aad:string}):Promise<{plaintext:string}>;
 }>('NativeOutboxCrypto');
 export const usesNativeOutboxKey=()=>Capacitor.getPlatform()==='ios';
+export async function eraseNativeOutboxKey(ownerId:string){if(usesNativeOutboxKey())await native.erase({ownerId});}
 const encode=(bytes:Uint8Array)=>btoa(Array.from(bytes,byte=>String.fromCharCode(byte)).join(''));
 const decode=(value:string)=>Uint8Array.from(atob(value),char=>char.charCodeAt(0));
 export async function sealNativeOutbox(ownerId:string,plaintext:string,aad:Uint8Array){

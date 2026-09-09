@@ -106,29 +106,20 @@ class SpeelyBridgeViewController: CAPBridgeViewController {
 public class NativeOutboxCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NativeOutboxCryptoPlugin"
     public let jsName = "NativeOutboxCrypto"
-    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "seal", returnType: CAPPluginReturnPromise), CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)]
-    private func key(_ owner: String, create: Bool) throws -> SymmetricKey {
-        guard UUID(uuidString: owner) != nil else { throw NSError(domain: "Outbox", code: 1) }
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "app.speely.diary.outbox.v1", kSecAttrAccount as String: owner]
-        var read = query; read[kSecReturnData as String] = true
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(read as CFDictionary, &item)
-        if status == errSecSuccess, let data = item as? Data, data.count == 32 { return SymmetricKey(data: data) }
-        guard status == errSecItemNotFound && create else { throw NSError(domain: "Outbox", code: Int(status)) }
-        let generated = SymmetricKey(size: .bits256)
-        var insert = query
-        insert[kSecValueData as String] = generated.withUnsafeBytes { Data($0) }
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        let inserted = SecItemAdd(insert as CFDictionary, nil)
-        if inserted == errSecDuplicateItem { return try key(owner, create: false) }
-        guard inserted == errSecSuccess else { throw NSError(domain: "Outbox", code: Int(inserted)) }
-        return generated
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "seal", returnType: CAPPluginReturnPromise), CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise), CAPPluginMethod(name: "erase", returnType: CAPPluginReturnPromise)]
+    private let keys = NativeOutboxKeyStore()
+    @objc func erase(_ call: CAPPluginCall) {
+        do {
+            guard let owner = call.getString("ownerId") else { throw NSError(domain: "Outbox", code: 1) }
+            try keys.erase(owner)
+            call.resolve()
+        } catch { call.reject("기기 암호화 키를 삭제하지 못했어요. 잠금을 해제하고 다시 시도하세요.") }
     }
     @objc func seal(_ call: CAPPluginCall) {
         do {
             guard let owner = call.getString("ownerId"), let text = call.getString("plaintext"), text.utf8.count <= 1_000_000,
                   let aadText = call.getString("aad"), aadText.count <= 4096, let aad = Data(base64Encoded: aadText) else { throw NSError(domain: "Outbox", code: 2) }
-            let box = try AES.GCM.seal(Data(text.utf8), using: key(owner, create: true), authenticating: aad)
+            let box = try AES.GCM.seal(Data(text.utf8), using: keys.key(owner, create: true), authenticating: aad)
             call.resolve(["iv": box.nonce.withUnsafeBytes { Data($0).base64EncodedString() }, "ciphertext": (box.ciphertext + box.tag).base64EncodedString()])
         } catch { call.reject("기기의 등록 요청을 암호화하지 못했어요. 잠금과 저장 공간을 확인하세요.") }
     }
@@ -138,7 +129,7 @@ public class NativeOutboxCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
                   let cipherText = call.getString("ciphertext"), cipherText.count <= 1_400_000, let cipher = Data(base64Encoded: cipherText), cipher.count >= 16,
                   let aadText = call.getString("aad"), aadText.count <= 4096, let aad = Data(base64Encoded: aadText) else { throw NSError(domain: "Outbox", code: 3) }
             let box = try AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: iv), ciphertext: cipher.dropLast(16), tag: cipher.suffix(16))
-            let data = try AES.GCM.open(box, using: key(owner, create: false), authenticating: aad)
+            let data = try AES.GCM.open(box, using: keys.key(owner, create: false), authenticating: aad)
             guard let text = String(data: data, encoding: .utf8) else { throw NSError(domain: "Outbox", code: 4) }
             call.resolve(["plaintext": text])
         } catch { call.reject("보관한 요청을 복구하지 못했어요. 원래 기기와 계정에서 다시 확인하세요.") }
