@@ -2142,3 +2142,14 @@ B의 CSS 한 응답을 변조해 업데이트 설치 실패와 A 캐시 보존·
 실제 모델 베타 평가에 service worker controller 확인을 필수로 추가했다. 전용4191/.cache/worker-model-beta.sqlite에서68274 종료0: 현재 shell cache가 제어하는 compiled PC 페이지로 실제 WASM 추출·합성9,000원 저장/식비 확정·서버 모델 peach 디자인 생성/저장/새로고침 유지·9,000원 채팅 답변을 검증했다. 관측 요청의 원문 전송 없음·CSP 오류0·모델 다운로드200. reports/service-worker-model-beta-eval.json 및 service-worker-model-beta-verification.json에 새 보고서 사본, worker/cache 이름 대조와 현재 artifact 해시를 기록했다. 기존 모바일/공유 보고서는 앞선 변경 전 범위다. 타입 검사 통과.
 
 시험용4191 PID50214를 종료했다. 사용자4182 원장은 보존했다. 실제 카드사 품질, 실물 기기, 계정 복구/운영 백업의 대기 중 결정, 서명·운영 배포 준비 등 전체 목표의 필수 항목은 남아 있다.
+
+
+### 2026-09-10 오프라인 웹 변경 후 네이티브 패키징 확인
+
+native-debug.ts로 Android22694와 iOS88253 빌드/자산 복사를 종료0으로 완료했다. 각 플랫폼의 speely-web-build.json이 현재 웹 소스62개와 일치하며, 최종 native entry JS에 serviceWorker 참조가 없는 것을 확인했다. Android API는 에뮬레이터10.0.2.2, iOS는127.0.0.1의 임시 시험 주소다. 생성 파일은 Git 제외 경로이며 capacitor.config.json은 하네스 finally에서 복원됐다.
+
+Android18958의 :app:testDebugUnitTest :app:assembleDebug 종료0,90개 task 중19개 실행/71개 재사용이다. 단위 task 자체는 UP-TO-DATE여서 이번에 새로 실행한 테스트로 세지 않는다. 새 웹 파일을 담은 debug APK는29,716,594바이트이며 해시를 reports/native-shell-build-verification.json에 기록했다.
+
+iOS 최초 명령26772는 없는 App 스킴으로65, 다음91299는 destination과 -arch 중복으로70이었다. xcodebuild -list로 SpeelyUITests를 확인하고 기존 전용 시뮬레이터 ID를 build 대상으로 지정한7780은 종료0 BUILD SUCCEEDED다. CODE_SIGNING_ALLOWED=NO의 시뮬레이터용 컴파일이며 앱 설치/실행·XCTest·실물 기기·배포 서명을 검증한 것이 아니다. 기존 의존성의 중복 헤더 경고가 남는다. iOS App.app의 개별 파일 해시와 양 플랫폼 웹 증거 해시도 위 보고서에 남겼다.
+
+사용자4182 health 정상 응답, 작업트리에 생성된 네이티브 변경 없음 확인. 네이티브 서비스 워커 미등록의 빌드 근거를 확보했지만 실제 네트워크 online 이벤트나 기기 내 추론을 이번 컴파일만으로 통과 처리하지 않는다.
