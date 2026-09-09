@@ -477,3 +477,12 @@ reports/local-names-4b-capability.json 및 local-dates-4b-capability.json, curre
 SPEELY_EVAL_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/local-names-4b-capability.json npx tsx scripts/eval-local.ts
 SPEELY_EVAL_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_EVAL_SUITE=dates SPEELY_EVAL_REPORT=reports/local-dates-4b-capability.json npx tsx scripts/eval-local.ts
 ```
+
+
+## 2026-09-10 4B 기존20개 확대 비교: 20/20
+
+이름·날짜 전용 평가의 각5/6에 이어 기존 개발14개+별도 합성6개를 같은4B Q4/기본 프롬프트/생각0/연도 제한 조건으로 실행했다. 세션1369 종료0, reports/local-all-4b-capability.json 및 local-all-4b-verification.json. 20개 모두 원출력/근거 검사 통과, 실행 중 모델·선택 소스 변경0과 현재 해시·각 결과를 독립 확인했다. 로그 .cache/local-all-4b-capability.log.
+
+승인·취소·할부·연도 없는 날짜와 청구대금/인증번호/명령 주입 음성 대조군을 포함한다. 이20개에는 별도 이름6개·날짜6개가 포함되지 않는다. 따라서 이미 확인한 이름 일부 누락1건/날짜 근거 불일치1건은 여전히 실패이며 전체 추출 정확도 해결로 표시하지 않는다. 합성 카드사명 사례는 실제 카드사 현재 형식의 지원 증거가 아니다.
+
+재현: SPEELY_EVAL_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_EVAL_SUITE=all SPEELY_EVAL_REPORT=reports/local-all-4b-capability.json npx tsx scripts/eval-local.ts. 전체 화면 회귀와 병행한 데스크톱 실행이므로 전용 성능 수치가 아니다. 기기 모델 교체 없이 능력 비교 근거로 보존한다. 실제 모바일4B 설치/메모리/배터리와 실제 입력 정답 검증은 남아 있다.
