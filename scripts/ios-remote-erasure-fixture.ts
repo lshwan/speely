@@ -3,13 +3,13 @@
 import {createServer,request} from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 export async function startIOSRemoteErasureFixture(upstream:string,dbPath:string){
- let started=false,completed=false,error:string|undefined;let keys:string[]=[];
+ let started=false,completed=false,error:string|undefined;let keys:string[]=[];let ownerId:string|undefined;
  async function remove(){
   const db=new DatabaseSync(dbPath,{readOnly:true});let email:string;
   try{
    const users=db.prepare('SELECT id,email FROM users').all();
    if(users.length!==1)throw Error('Expected one synthetic native account');
-   email=String(users[0].email);
+   email=String(users[0].email);ownerId=String(users[0].id);
    if(!email.startsWith('ios-delete-')||!email.endsWith('@example.test'))throw Error('Unexpected account');
    keys=db.prepare('SELECT token_hash FROM device_erasure_keys WHERE user_id=?').all(users[0].id).map(row=>String(row.token_hash));
    if(keys.length!==1)throw Error('Native key registration missing');
@@ -32,5 +32,5 @@ export async function startIOSRemoteErasureFixture(upstream:string,dbPath:string
   forward.on('error',()=>{if(!outgoing.headersSent)outgoing.writeHead(502);outgoing.end();});incoming.pipe(forward);
  });
  await new Promise<void>(resolve=>proxy.listen(0,'127.0.0.1',resolve));const address=proxy.address();if(!address||typeof address==='string')throw Error('Missing fixture address');
- return {origin:`http://127.0.0.1:${address.port}`,evidence:()=>({started,completed,error,keys}),close:()=>{proxy.closeAllConnections();proxy.close();}};
+ return {origin:`http://127.0.0.1:${address.port}`,evidence:()=>({started,completed,error,keys,ownerId}),close:()=>{proxy.closeAllConnections();proxy.close();}};
 }
