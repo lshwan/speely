@@ -39,7 +39,7 @@ jobs:
             reports/secret-scan.json
             reports/secret-scan-summary.json
   domain-and-api:
-    timeout-minutes: 30
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +64,25 @@ jobs:
           path: |
             reports/browser-results.json
             test-results/
+  offline-shell:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/prepare-assets.ts
+      - run: npx playwright install --with-deps chromium
+      - name: Verify compiled offline cache update and active-tab preservation
+        run: npx tsx scripts/eval-shell-update.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-shell-update
+          path: reports/shell-update-eval.json
   android-build:
     timeout-minutes: 30
     runs-on: ubuntu-latest

@@ -27,6 +27,10 @@ page.on('response',response=>{if(response.url().endsWith('/models/extractor.gguf
 await browser.tracing.start({screenshots:true,snapshots:true});
 try{
   await page.goto(target);
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
+  report.serviceWorkerControlled=true;
+  report.shellCaches=await page.evaluate(async()=> (await caches.keys()).filter(key=>key.startsWith('speely-shell-')));
+
   expect(await page.evaluate(()=>crossOriginIsolated)).toBe(true);
   expect(await page.locator('script[type=module]').getAttribute('src')).toMatch(/^\/assets\//);
   await page.getByLabel('이름',{exact:true}).fill('Local Beta Tester');

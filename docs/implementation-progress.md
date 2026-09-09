@@ -2133,3 +2133,12 @@ B의 CSS 한 응답을 변조해 업데이트 설치 실패와 A 캐시 보존·
 첫44138 및 진단8853은 아직 설치 중인데 waiting을 기대해 종료1이었다. 설치된 Playwright의 waitForFunction은 비동기 predicate의 Promise를 truthy로 취급하므로 상태를 기다리지 않았다. 두 지점을 expect.poll+page.evaluate로 바꿔 실제 반환값을 기다리도록 했다. rg 검사에서 다른 scripts/tests의 같은 async waitForFunction 사용은 없었다. 제품 업데이트 코드를 고친 결과가 아니라 시험의 대기 오류 수정 후 확인된 증거다.
 
 여러 탭의 이 시나리오를 통과했으며 Safari/실물 기기·브라우저 프로세스 강제 종료·운영 CDN 배포 경계까지 완료한 것은 아니다.
+
+
+### 2026-09-10 오프라인 CI와 캐시 제어 하 실제 모델 검증
+
+.github/workflows/check.yml에 모델 다운로드 없이 실행하는 offline-shell 작업을 추가했다. npm ci·prepare-assets·Chromium 설치 후 eval-shell-update.ts를 실행하고 보고서를 보존한다. 로컬에서 통과한 실제 탭/캐시 수명 주기 시험을 CI에 연결한 것이며 GitHub에서 새 작업이 실행됐다고 주장하지 않는다. YAML 파싱과 작업 구성을 확인했다. 기존 domain-and-api는 최근 웹 회귀 약27분에 의존성/브라우저 설치 시간이 더 필요하므로 제한을30→45분으로 늘렸다. 요청 제한을 우회하지 않는다.
+
+실제 모델 베타 평가에 service worker controller 확인을 필수로 추가했다. 전용4191/.cache/worker-model-beta.sqlite에서68274 종료0: 현재 shell cache가 제어하는 compiled PC 페이지로 실제 WASM 추출·합성9,000원 저장/식비 확정·서버 모델 peach 디자인 생성/저장/새로고침 유지·9,000원 채팅 답변을 검증했다. 관측 요청의 원문 전송 없음·CSP 오류0·모델 다운로드200. reports/service-worker-model-beta-eval.json 및 service-worker-model-beta-verification.json에 새 보고서 사본, worker/cache 이름 대조와 현재 artifact 해시를 기록했다. 기존 모바일/공유 보고서는 앞선 변경 전 범위다. 타입 검사 통과.
+
+시험용4191 PID50214를 종료했다. 사용자4182 원장은 보존했다. 실제 카드사 품질, 실물 기기, 계정 복구/운영 백업의 대기 중 결정, 서명·운영 배포 준비 등 전체 목표의 필수 항목은 남아 있다.
