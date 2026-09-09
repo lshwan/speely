@@ -289,3 +289,13 @@ SPEELY_EVAL_SUITE=all SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-decis
 ```
 
 두 실행 모두 정확도 실패를 표시하는 종료1로 완료했다(세션14630/82590). 결과 비교는 reports/local-model-decision-comparison.json에 기록했다. 합성 사례·데스크톱 실행이며 실제 카드사 형식·WASM·네이티브 정확도나 모델 파일의 실행 전후 무결성을 검증한 시험은 아니다. 제품 소스 변경 없음.
+
+### 원문 근거 우선 생성 후보
+
+`SPEELY_EVAL_FIELD_ORDER=evidence-first` 평가 옵션은 거래 스키마의 evidence를 정규화된 필드보다 앞에 배치한다. 스키마의 필드 제약과 앱 기본 문법은 유지하며, 평가 문법만 달라진다. 현재 nullable 변환은 null과 빈 거래 배열을 허용하므로 선택 불가능한 문법으로 단정하지 않았다.
+
+실제0.6B/기존20개 실행(세션53083, 종료1)은15/20으로 개선이 없었다. 결과 `reports/local-model-evidence-first-20.json`; 기본 문법 SHA256은4e437937c0c5bd2cfdab2c972ce79e7fbb34e3f500917f568dfda16eeba268df, 후보는45301f76752b65fbefc0f1da121e7b663622b87350e1a5785ef97d8636e54e05로 실제 문법 변경을 확인했다. 제품에는 채택하지 않았다. 타입 검사 통과, 실제 카드사/브라우저/네이티브 정확도 검증 아님.
+
+```sh
+SPEELY_EVAL_SUITE=all SPEELY_EVAL_FIELD_ORDER=evidence-first SPEELY_EVAL_REPORT=reports/local-model-evidence-first-20.json npx tsx scripts/eval-local.ts
+```

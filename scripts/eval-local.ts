@@ -16,7 +16,19 @@ console.log('Resolving local model:', modelUri);
 const modelPath = await resolveModelFile(modelUri, resolve('.models'));
 const started = performance.now();
 const llama = await getLlama();
-const schemaGrammar = await llama.createGrammarForJsonSchema(extractionGrammarSchema);
+// Evaluation-only ordering candidate: preserve every field constraint, but ask
+// for source evidence before normalized values. The app grammar is unchanged.
+const fieldOrder=process.env.SPEELY_EVAL_FIELD_ORDER??'default';
+if(!['default','evidence-first'].includes(fieldOrder))throw new Error('Unknown extraction field order');
+const evaluationSchema=structuredClone(extractionGrammarSchema);
+if(fieldOrder==='evidence-first'){
+  const items=evaluationSchema.properties?.transactions as unknown as {items:{properties:Record<string,unknown>;required:string[]}};
+  if(!items?.items?.properties?.evidence||!Array.isArray(items.items.required))throw new Error('Extraction schema shape changed');
+  const {evidence,...rest}=items.items.properties;
+  items.items.properties={evidence,...rest};
+  items.items.required=['evidence',...items.items.required.filter(key=>key!=='evidence')];
+}
+const schemaGrammar = await llama.createGrammarForJsonSchema(evaluationSchema);
 const grammar = await llama.createGrammar({grammar:compactGbnf(schemaGrammar.grammar)});
 const model = await llama.loadModel({ modelPath });
 const context = await model.createContext({ contextSize: 4096, sequences: 1 });
@@ -55,7 +67,7 @@ for (const test of cases) {
   } finally { session.dispose({ disposeSequence: true }); }
 }
 const fingerprint=(value:string)=>createHash('sha256').update(value).digest('hex');
-const report = { protocol:'app-source-v1', suite, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
+const report = { protocol:'app-source-v1', suite,fieldOrder, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
   device: `${process.platform}/${process.arch}; desktop smoke evaluation, not mobile qualification`,
   modelBytes: (await stat(modelPath)).size, loadMs, rssBytes: process.memoryUsage().rss,
   passed: results.filter(r => r.correct).length, total: results.length, results };
