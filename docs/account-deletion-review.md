@@ -113,3 +113,12 @@ SPEELY_IOS_SUITE=deletion npx tsx scripts/eval-ios.ts 및 npx tsx scripts/verify
 최종 실행 세션21023 종료0(.cache/ios-1788954116677.xcresult), 독립 검증 통과. reports/ios-deletion-eval.json과 reports/ios-deletion-verification.json에 현재 XCTest 소스 해시·웹 빌드 근거·정확한 시험 노드·실제 거래 POST200/탈퇴200/이전 로그인401·서버 계정/세션/거래 등0행·완료 확인 기록1행·외래키 검사 결과를 남겼다. 최신 로그인 거절 스크린샷을 직접 확인했다. 초안만 사용한 첫 성공은 ios-deletion-draft-only-eval.json 및 ios-deletion-draft-only-verification.json에 보존한다.
 
 검증 범위는 iOS18.1 전용 시뮬레이터의 단일 합성 계정·한 거래·초안이다. 공유 거래/타 계정 네이티브 전환, 네이티브 응답 유실 복구, 실물 기기의 잠금/백그라운드, Android 탈퇴, 다른 기기 자료 삭제 감지와 백업 재적용은 남아 있다. 테스트 앱은 실행별 임시 API를 사용하므로 그 설치 파일을 장기 사용 가능한 배포본으로 설명하지 않는다.
+
+
+## 2026-09-09 Android 실제 문자 수집과 탈퇴 정리 검증
+
+전용 Speely_Test_API36_16K_Table 에뮬레이터(SDK36, 16KB 페이지)에 현재 웹 자산을 포함한 앱을 빌드·설치했다. 합성 계정으로6,500원 거래를 저장하고 별도 암호화 초안을 보관·프로세스 재시작·복원했다. 테스트 기기에 RECEIVE_SMS 권한을 부여하고 실제 에뮬레이터 SMS를 보내 암호화 대기함 수집을 확인했다. 탈퇴 후 계정·거래 삭제, 수집/자동 읽기 비활성화, 발신 번호와 대기함 제거, 재시작 후 이전 로그인 거절 및 이후 문자 미보관을 확인했다. 세 번의 서로 다른 앱 프로세스를 사용했다.
+
+첫 시험은 수동 입력 칸의 라벨을 잘못 지정해 실패했으며 reports/android-deletion-label-failure.json으로 보존했다. 실제 ‘어디에서’ 라벨로 수정한 재실행에서 두 흐름이 모두 통과했다. 독립 검증도 현재 웹 소스와 설치 근거 일치, 격리 DB의 계정·세션·거래 등0행/완료 기록1행/외래키 오류0을 확인했다. 근거는 reports/android-deletion-eval.json과 reports/android-deletion-verification.json이다. 타입 검사 통과.
+
+재현: 전용 AVD를 emulator-5556으로 실행한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table npx tsx scripts/eval-android-deletion.ts`, 이어서 `npx tsx scripts/verify-android-deletion.ts`. 실행별 임시 API를 사용하므로 이 테스트 APK는 장기 사용 배포본이 아니다. 실제 권한 요청 화면, 다른 앱의 알림 이벤트, 로컬 모델 추론, 실물 휴대폰, 네이티브 공유 거래·다른 계정 전환은 이번 시험 범위에 포함하지 않는다. 다른 기기 정리와 백업 재적용 등 전체 목표는 미완료다.
