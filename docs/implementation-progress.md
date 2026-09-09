@@ -2214,3 +2214,11 @@ reports/local-beta-compiled-webkit-eval.json과 화면을 확인했다. 서버 �
 앞선 성공 실행의 빈 PNG를 통과 근거로 삼지 않고, 동일 합성 SQLite를4193에서 다시 열어 새 WebKit 모바일 context에서 실제 로그인했다. 모델 호출/거래 입력은 반복하지 않았다. .cache/webkit-mobile-visual.ts의60782 종료0으로9,000원 합계·저장된 복숭아 테마·거래 내역의 테스트식당 표시를 확인했다. reports/webkit-mobile-visual.json 및 webkit-mobile-restored-dashboard.png/ledger.png를 실제 뷰어에서 열어 대시보드/거래 화면을 확인했다. 대시보드 full-page 캡처의 고정 하단 메뉴는 원래 viewport 위치에 표시되므로 전체 이미지 중간에 나타난다.
 
 이 근거는 재로그인 후 저장 화면의 시각적 확인이며, 이전 빈 PNG의 원인 규명이나 성공 실행 마지막 채팅 화면 검증을 대신하지 않는다. 시험 서버56618/39642를 종료했고 사용자4182는 유지했다. 앱 소스 변경은 없다. 실제 iPhone 검증과 현행 전체회귀 완료는 남아 있다.
+
+### 2026-09-10 현행 전체 회귀216개 통과
+
+실행63286/PID53309가05:09 KST에 종료0으로 완료됐다. reports/full-regression-1788982913570-validation.json의 npm run check와 npx playwright test 모두0이다. 단위·서버181개/36파일·타입·빌드, Chromium PC/모바일232개 중216개 통과·16개 선택 실행 생략·실패0·불안정0을 확인했다. 자동 재연결과 정적 화면 캐시 변경을 포함한 현재 기준이다.
+
+동일 prefix의 -browser.json을 개별 tests/results 단위로 다시 세어 expected/passed216,skipped16,전역 오류0을 대조했다. 실행 전174개 소스 해시가 실행 후·현재 작업트리·커밋836a0da와 모두 일치하고 변경0이다. 독립 결과는 -independent.json에 보고서 해시와 함께 저장했다. 기존 실행을 재시작하거나 요청 제한을 우회하지 않았다. 사용자4182 health 정상 응답도 확인했다.
+
+이 전체 회귀에는 모델 대역을 사용하는 UI 시험이 포함되며16개 실제 모델 선택 시험은 성공에 더하지 않는다. 별도 Chromium/WebKit 실제 모델 흐름과 사용자 제공144행 가져오기 근거는 각 보고서의 범위를 따른다. 실물 기기·9개 카드사 실제 자료·기본 모델 정확도·운영/서명/백업/복구 의존성이 남아 전체 MVP 목표는 미완료다.
