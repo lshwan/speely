@@ -393,3 +393,18 @@ SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_SUITE=names S
 ```
 
 names는 독립6개 선택이며 기존 all의20개에는 자동 합산하지 않는다. 원문 포함 검사는 완전한 가맹점 경계를 증명하지 못한다. 이후 추출 개선은 번역뿐 아니라 부분 이름 손실을 정답과 비교해야 하며, 현재 사용자 확인 단계를 자동 확정으로 대체할 근거가 없다.
+
+### 2026-09-10 원문 부분 문자열 생성 제약 후보: 미채택
+
+`scripts/source-copy-grammar.ts`는 가맹점/가맹점 근거의 생성 문자열을 원문의 연속 부분 문자열로 한정하는 평가 전용 후보다. 카드사 형식이나 가맹점 경계를 파싱하지 않고 시작/끝 선택은 모델이 한다. 기존120자 가맹점 길이 제한을 넓히지 않도록 원문1–120 UTF-16 코드 단위만 허용하며, 긴 입력과 예상하지 않은 문법 구조는 명시적으로 실패한다. 앱 생성 경로에는 연결하지 않았다.
+
+실제 llama.cpp 문법 시험2개에서 따옴표·줄바꿈·한글·이모지 복사를 허용하고 번역·비연속 연결·근거 변조를 거절하는지 확인했다. 이후 동일 기본0.6B/프롬프트/합성 이름6개/생성 설정으로 평가했다. 세션66885 종료1, 원출력3/6으로 기존과 같았다. 새 문법 해시가 모든 사례에서 기본 문법과 다름을 확인했다. 사례당 약6.2–6.9초로 이번 짧은 입력에서는 큰 차이가 없었지만 모바일 성능 근거는 아니다.
+
+CAFE 온도→온도 축약은 그대로였다. 오늘, 여기의 기존 잘못된 번역은 원문 검증에서 거절됐으나 후보가 낸 오늘은 부분 문자열이어서 거절되지 않았다. 즉 번역 방지만으로 완전한 가맹점 이름 정확도와 오류 감지가 개선되지 않는다. 이 후보는 제품에 적용하지 않는다. 검토 UI에는 이미 각 행의 원문 펼치기와 수정/제외·명시적 등록 절차가 있으며, 이를 정확도 해결로 대신 주장하지 않는다.
+
+결과 reports/local-names-source-copy.json / -comparison.json. 실행 중 소스/모델 변경0, 종료 후 현재 평가 대상 소스 해시도 독립 대조했다. 타입 검사와 문법 시험2개 통과. `SPEELY_EVAL_SOURCE_COPY=1`은 평가 전용이고 미지정 시 기존 경로다. 기존 all20개·실제 카드사·네이티브·전체 웹 회귀를 이번6개로 대체하지 않는다.
+
+```sh
+npx vitest run tests/source-copy-grammar.test.ts
+SPEELY_EVAL_SOURCE_COPY=1 SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/local-names-source-copy.json npx tsx scripts/eval-local.ts
+```
