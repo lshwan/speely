@@ -2077,3 +2077,10 @@ post-deletion Keychain 실행57865도 종료0, XCTest 1개 통과/실패0/생략
 근거: reports/base-names-fresh-eval.json, reports/names-fresh-comparison-verification.json. 이6개 합성 상호에서의 개선이 거래 여부 판별·실제 카드사·모바일 품질을 입증하지 않는다. 기존 비거래 오인식 결과 때문에 기본 모델 교체는 하지 않았다.
 
 베타 현재 상태 문서에 완료된 동일 계정 iOS 저장소/Keychain 검사를 반영했다. 전체 회귀13287은 실제 핸들로 계속 실행 중임을 확인했으며 대상172개 소스는 변경하지 않았다.
+
+
+### 2026-09-10 현재 전체 회귀 통과 및 실제 모델 베타 재검증 시작
+
+13287은04:07 KST 종료0. reports/full-regression-1788979215982에서 단위·서버181개/36파일·타입·빌드, PC/모바일212개 통과·16개 선택 생략·실패/불안정0. 개별 상태와 전역 오류0을 재계산하고172개 파일을 현재 작업트리 및bfdc56e와 대조했다. 전체 소스 변동0이다.
+
+후속 실제 모델 검증은 별도4191/.cache/current-compiled-beta-1788980800.sqlite에 시작했다. 사용자4182원장은 건드리지 않았다. 현재172개 소스/12개 dist 파일/시험 하네스의 시작 해시를 reports/current-compiled-beta-before.json에 기록했다. eval-local-beta.ts의 실제 WASM 추출·확정·저장·서버 모델 디자인/채팅을 실행 중이며 아직 통과 판정 전이다.
