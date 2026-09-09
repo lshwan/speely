@@ -61,3 +61,18 @@ Lightsail은 서울(ap-northeast-2)을 지원한다. [공식 리전 목록](http
 환율을 실제 시세가 아닌1달러=1,600원으로 가정하고, 앞의 비교와 동일하게 부대비2만원과25% 여유를 적용하면8GB는113,000원,16GB는193,000원/월이다. 무료 크레딧은 지속 운영비 절감으로 계산하지 않았다. 이 가정에서는 두 후보 모두10만원을 초과한다. 기본 서버 가격만 비교해 예산 달성으로 표시하지 않는다. 계산 데이터는 reports/checkpoint96-budget.json.
 
 이 상품은 CPU 버스트 용량을 소모하면 지속 가능한 기본 성능으로 돌아가는 구조다. 따라서 서버LLM의 연속 처리 성능은 실제 상품에서 별도로 측정해야 하며 개발Mac 결과로 대체할 수 없다. [공식 CPU 버스트 설명](https://docs.aws.amazon.com/lightsail/latest/userguide/identifying-instance-burst.html). 구매·계정연결·운영 지역 확정은 하지 않았다. 다음 비교에서는 부대비 실제 견적과 국내 다른 후보를 확인해야 하며, 단순히 부대비 가정을 줄여 목표를 달성했다고 주장하지 않는다.
+
+
+## 2026-09-09 실제 4B 모델의 로컬 CPU 기준 측정
+
+설치된 node-llama-cpp의 `NODE_LLAMA_CPP_GPU=false` 설정을 사용해 GPU를 끄고 기존 실제 모델 평가를 실행했다. 모델은 Qwen3-4B-Instruct-2507 Q4_K_M,2,497,281,120바이트이며 SHA-256 `3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597`이다. Mac M1/논리CPU8개/메모리16GiB 환경이며 CPU 수 제한이나 운영 VPS 격리는 적용하지 않았다. 런타임 보고는 gpu:false/gpuLayers:0이다.
+
+첫 실행은 CPU용 네이티브 라이브러리의 자동 로컬 빌드를 포함했다. 질의91.634초, 이어진 디자인21.956초, 총117.87초였으며 둘 다 통과했다. 첫 질의 수치를 순수 추론 속도로 해석하면 안 된다. 준비된 바이너리로 새 프로세스에서 재실행한 결과는 질의22.751초(모델 초기 로드 포함), 디자인20.561초, 총47.50초다. 질의는 이번 달 본인 소비자·카페 필터와5,500원, 디자인은 기존 모든 요소를 유지한 peach 테마 변경을 검증했다. 각 실행에서 선택 소스10개 및 모델의 전후 해시가 같았고 독립 현재 소스 대조도 통과했다.
+
+```sh
+NODE_LLAMA_CPP_GPU=false SPEELY_SERVER_REPORT=reports/server-model-cpu-ready-eval.json /usr/bin/time -l node --import tsx scripts/eval-server.ts
+```
+
+근거: reports/server-model-cpu-eval.json(최초 빌드 포함), reports/server-model-cpu-ready-eval.json(준비된 바이너리), reports/server-model-cpu-verification.json(독립 현재 소스/CPU모드 대조). 최종 실행의 macOS time은 maximum resident set size6,130,057,216바이트, peak memory footprint3,344,575,872바이트를 보고했다. 두 OS 지표는 의미가 다르며, 메모리 매핑·API/DB/운영체제·동시 작업이 포함된 운영 서버의 최소 RAM을 이 값으로 정하지 않는다.
+
+두 합성 요청의 M1 CPU 결과는 저가 공유vCPU의 지속 처리 성능이나 한국 리전 응답시간을 증명하지 않는다. 현재 단일 추론 중 다른 요청은429로 거절하므로 실제 서버에서 연속/동시 요청과 비용을 함께 측정해야 한다. 월10만 원 이내나8GB 서버 적합성을 아직 확정하지 않는다. 이 측정에서 외부 인프라 구매·계정 연결·원문 전송은 수행하지 않았다.

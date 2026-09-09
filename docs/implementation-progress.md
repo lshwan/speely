@@ -1697,3 +1697,10 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY
 SPEELY_IOS_SUITE=refresh npx tsx scripts/eval-ios.ts: 세션75019 종료0, .cache/ios-1788961313006.xcresult, 정확한 XCTest testImportRefreshRecovery 통과. reports/ios-refresh-eval.json에 저장1회·갱신 실패1회·시작 실패1회가 기록됐다. npx tsx scripts/verify-ios-refresh.ts도 통과: 현재 웹 소스/시험 Swift 해시 일치, 실제 DB 거래1개7,300원·디자인1개 sage/hand·외래키 오류0. 시작 실패 화면 첨부 .cache/ios-initial-refresh-attachments/0B13F52F-9842-47FF-8DC4-7FD7C6FA1152.png를 직접 확인했다. 전용 Speely_Test_iOS18 시뮬레이터 종료.
 
 추가 카운터 때문에 기존 프록시 단위 시험의 정확한 객체 비교가 처음 실패했고, 기존 모드에서 새 카운터0을 기대하도록 수정했다. 최종 전체 단위·서버157개/29파일 통과(.cache/ios-initial-refresh-unit.log), 타입 검사 통과. 앱 빌드에 현재 자산을 포함했다. 이는 iOS18.1 시뮬레이터의 합성 계정/거래·HTTP503 복구 시험이며 실제 단절/실물 기기·모델 추론·다른 기기 삭제·완전한 오프라인 시작의 증거는 아니다. 시험 앱의 API는 실행 종료와 함께 중지되어 장기 사용용 설치본이 아니다.
+
+
+## 2026-09-09 GPU 없는 실제 서버 모델 실행
+
+제품 코드를 바꾸지 않고 설치된 런타임의 CPU 설정을 사용해 실제4B 모델을 평가했다. 첫 실행 세션10347 종료0은 CPU용 바이너리 빌드 포함, 재실행 세션81757 종료0은 준비된 바이너리 사용이다. 재실행 질의22.751초·디자인20.561초, 둘 다 정확성 통과; gpu:false/gpuLayers:0, 모델 및 선택 소스10개 전후 해시 일치. 별도 현재 소스 해시/결과/CPU모드를 검사해 reports/server-model-cpu-verification.json에 기록했다. 전체 실행 범위·OS 메모리 지표와 해석 제한·재현 명령은 docs/operating-budget.md에 추가했다.
+
+M1/16GiB/논리CPU8개의 두 합성 요청이며 운영VPS·CPU수 제한·장시간/동시 부하 검증이 아니다. 월10만 원 예산과 운영 서버 메모리 적합성을 이 결과로 확정하지 않는다. 로컬CPU용 라이브러리 빌드는 node_modules 하위에만 발생했고 Git 제품 파일 변경은 없다. 실제 모델 가중치/원문/생성 보고서는 커밋하지 않는다.
