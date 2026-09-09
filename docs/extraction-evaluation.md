@@ -435,3 +435,17 @@ SPEELY_EVAL_MODEL=.models/unsloth_Qwen3-1.7B-Q4_K_M.gguf SPEELY_EVAL_SUITE=names
 npx tsx scripts/eval-merchant-spans.ts, 세션48802 종료1(실행 완료 후 정확도 실패), reports/merchant-span-eval.json / merchant-span-verification.json, .cache/merchant-span-eval.log. 결과0/9. 이름6개는 시작 번호4는 맞혔지만 날짜/시간/일시불까지 포함했다. 선두 가맹점과 여러 줄 입력도 틀렸고 광고에서 실제 가맹점이 있는 것처럼 번호를 선택했다. 모델/선택 소스 해시 전후 일치와 완료된 실패 결과를 별도 확인했다. 타입 검사 통과.
 
 이는 가맹점 정확도를 개선하지 못한 실험이다. 앱에는 적용하지 않았다. 원문에 존재하는 문자열만 허용해도 그 문자열의 의미나 범위가 맞는 것은 아니다. 기존 자유 생성·원문 부분문자열 제약·이름만 추출·단어 번호 선택 후보를 안전한 자동 추출로 주장하지 않는다. 다음 단계는 더 큰 모델을 무조건 채택하거나 후처리로 점수를 보정하는 대신, 실제 입력을 구분한 학습/평가 자료와 기기 성능 조건을 함께 갖춘 후보 검토가 필요하다. 이번 합성9개는 실제 카드사 지원 근거가 아니다.
+
+
+## 2026-09-10 추론 예산 허용 후보: 이름3/6·날짜2/6, 미채택
+
+평가 도구에 SPEELY_EVAL_THOUGHT_TOKENS(0~1024, 기본0)를 추가했다. 양수일 때 평가용 프롬프트/입력의 /no_think를 /think로 바꾸고 해당 생각 예산과 기존 출력1400+생각 예산의 총 토큰 한도를 전달한다. 기본0의 기존 앱 조건은 유지하며 제품 코드는 변경하지 않는다. 설치된 node-llama-cpp 타입에서 thoughtTokens 지원을 확인했다.
+
+실제 기본0.6B Q8 모델, 예산512에서 이름3/6(세션20013 종료1), 날짜2/6(63753 종료1). 두 실행은 완료된 정확도 실패다. 원문에 없는 이름, 영어 접두어 누락, 날짜 변환 근거 불일치가 남았다. 기존 동일 합성 모음의 기본 설정 원출력 이름3/6·날짜2/6 대비 정답 수 개선이 없어 미채택했다. 실행 중 모델/선택 소스 해시 일치,6개 결과와 생성 설정을 별도 확인했다(reports/thinking-comparison-verification.json). 타입 검사 통과.
+
+```sh
+SPEELY_EVAL_SUITE=names SPEELY_EVAL_THOUGHT_TOKENS=512 SPEELY_EVAL_REPORT=reports/local-names-thinking.json npx tsx scripts/eval-local.ts
+SPEELY_EVAL_SUITE=dates SPEELY_EVAL_THOUGHT_TOKENS=512 SPEELY_EVAL_REPORT=reports/local-dates-thinking.json npx tsx scripts/eval-local.ts
+```
+
+이 결과는 추론 허용 요청 설정의 효과 비교다. 실제 생성된 생각 토큰 수를 계측하지 않았으므로512토큰을 모두 생각에 사용했다고 주장하지 않는다. 실제 모바일 성능이나 카드사 지원 검증도 아니다. 로그는 .cache/local-names-thinking.log 및 .cache/local-dates-thinking.log. 같은 실패를 단순 설정 변경만으로 해결했다는 근거는 없으며, 제품 기본값 변경 없이 학습 자료/모델 후보 검토로 이어가야 한다.

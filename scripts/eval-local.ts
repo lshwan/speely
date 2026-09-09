@@ -26,7 +26,11 @@ async function sources(){return Object.fromEntries(await Promise.all(selectedSou
 await publish();
 try{
 const sourceBefore=await sources();
-const prompt=process.env.SPEELY_EVAL_PROMPT?await readFile(process.env.SPEELY_EVAL_PROMPT,'utf8'):extractionPrompt;
+const thoughtTokens=Number(process.env.SPEELY_EVAL_THOUGHT_TOKENS??0);
+if(!Number.isInteger(thoughtTokens)||thoughtTokens<0||thoughtTokens>1024)throw Error('Thought budget must be an integer between 0 and 1024');
+const basePrompt=process.env.SPEELY_EVAL_PROMPT?await readFile(process.env.SPEELY_EVAL_PROMPT,'utf8'):extractionPrompt;
+const prompt=thoughtTokens>0?basePrompt.replaceAll('/no_think','/think'):basePrompt;
+const maxTokens=extractionMaxTokens+thoughtTokens;
 const modelUri = process.env.SPEELY_EVAL_MODEL ?? 'hf:Qwen/Qwen3-0.6B-GGUF:Q8_0';
 console.log('Resolving local model:', modelUri);
 // Explicit local paths are relative to the project, as documented. The model
@@ -71,8 +75,8 @@ for (const test of cases) {
     const baseGrammar=noYearGrammar&&!hasYearPrefix(test.raw)?noYearGrammar:grammar;
     const selectedGrammar=sourceCopy?await llama.createGrammar({grammar:sourceCopyMerchantGrammar(baseGrammar.grammar,test.raw)}):baseGrammar;
     selectedGrammarSha256=createHash('sha256').update(selectedGrammar.grammar).digest('hex');
-    output = await session.prompt(extractionUserMessage(test.raw), {
-      maxTokens: extractionMaxTokens, temperature: 0, grammar:selectedGrammar, budgets:{thoughtTokens:0}, signal: AbortSignal.timeout(120000),
+    output = await session.prompt(thoughtTokens>0?test.raw+'\n/think':extractionUserMessage(test.raw), {
+      maxTokens, temperature: 0, grammar:selectedGrammar, budgets:{thoughtTokens}, signal: AbortSignal.timeout(120000),
     });
     const parsed = parseExtraction(output);
     const first = parsed.transactions[0];
@@ -97,7 +101,7 @@ for (const test of cases) {
   progress={...progress,results};await publish();
 }
 const fingerprint=(value:string)=>createHash('sha256').update(value).digest('hex');
-const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
+const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
   device: `${process.platform}/${process.arch}; desktop smoke evaluation, not mobile qualification`,
   modelBytes: (await stat(modelPath)).size, loadMs, rssBytes: process.memoryUsage().rss,
   passed: results.filter(r => r.correct).length, total: results.length, results };
