@@ -408,3 +408,13 @@ CAFE 온도→온도 축약은 그대로였다. 오늘, 여기의 기존 잘못�
 npx vitest run tests/source-copy-grammar.test.ts
 SPEELY_EVAL_SOURCE_COPY=1 SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/local-names-source-copy.json npx tsx scripts/eval-local.ts
 ```
+
+### 2026-09-10 1.7B Q4의 가맹점 이름 비교
+
+기존에 받은1.7B Q4_K_M 파일을 같은 이름6개/기본 프롬프트/문법/생성 조건으로 실행했다. 원출력4/6, 사례당 약7.6–10.3초였다. 0.6B의 원출력3/6보다 한 개 많지만, 이는 앞 공백 하나의 차이다. 기존0.6B의 앱 공백 정리 후 이름 일치도4/6이므로 이번 비교에서 실질적인 이름 복원 개선은 없었다. CAFE 온도→CAFE, 오늘, 여기→여기 축약이 남고 둘 다 원문 근거 검사를 통과했다.
+
+세션48084 종료1(6개 실행 완료, 정확도 실패), reports/local-names-1_7b.json 및 -verification.json. 모델1,107,409,472바이트/SHA b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897, 실행 중 모델/소스 변경0 및 종료 후 소스 해시 일치를 독립 확인했다. 기본0.6B와 입력·프롬프트·문법·생성 설정을 대조했다. 제품 모델 변경 없음. 과거1.7B 브라우저 속도/추출 실패를 해소한 결과가 아니며 네이티브·실제 카드사 지원을 의미하지 않는다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/unsloth_Qwen3-1.7B-Q4_K_M.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/local-names-1_7b.json npx tsx scripts/eval-local.ts
+```
