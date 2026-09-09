@@ -1,6 +1,6 @@
 import {sourceCopyMerchantGrammar} from './source-copy-grammar';
 import {hasYearPrefix} from '../shared/extraction-year';
-import { getLlama, LlamaChatSession, resolveModelFile } from 'node-llama-cpp';
+import { getLlama, LlamaChatSession, QwenChatWrapper, resolveModelFile } from 'node-llama-cpp';
 import { mkdir, writeFile, stat, readFile, rename } from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import { resolve } from 'node:path';
@@ -32,6 +32,7 @@ const basePrompt=process.env.SPEELY_EVAL_PROMPT?await readFile(process.env.SPEEL
 const prompt=thoughtTokens>0?basePrompt.replaceAll('/no_think','/think'):basePrompt;
 const maxTokens=extractionMaxTokens+thoughtTokens;
 const unconstrained=process.env.SPEELY_EVAL_UNCONSTRAINED==='1';
+const discourageThoughts=process.env.SPEELY_EVAL_DISCOURAGE_THOUGHTS==='1';
 const modelUri = process.env.SPEELY_EVAL_MODEL ?? 'hf:Qwen/Qwen3-0.6B-GGUF:Q8_0';
 console.log('Resolving local model:', modelUri);
 // Explicit local paths are relative to the project, as documented. The model
@@ -68,7 +69,7 @@ const cases=(suite==='names'?extractionNameCases:suite==='dates'?extractionDateC
 if(!cases.length)throw new Error('No evaluation cases selected');
 progress={...progress,suite,fieldOrder,sourceCopy,expectedTotal:cases.length};await publish();
 for (const test of cases) {
-  const session = new LlamaChatSession({ contextSequence: context.getSequence(), systemPrompt: prompt });
+  const session = new LlamaChatSession({ contextSequence: context.getSequence(), systemPrompt: prompt, ...(discourageThoughts?{chatWrapper:new QwenChatWrapper({thoughts:'discourage'})}:{}) });
   const start = performance.now();
   let output = '';
   const segmentTokens:Record<string,number>={};
@@ -104,7 +105,7 @@ for (const test of cases) {
   progress={...progress,results};await publish();
 }
 const fingerprint=(value:string)=>createHash('sha256').update(value).digest('hex');
-const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,unconstrained,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
+const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,unconstrained,discourageThoughts,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
   device: `${process.platform}/${process.arch}; desktop smoke evaluation, not mobile qualification`,
   modelBytes: (await stat(modelPath)).size, loadMs, rssBytes: process.memoryUsage().rss,
   passed: results.filter(r => r.correct).length, total: results.length, results };
