@@ -43,6 +43,8 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 2026-09-09 최신 서버·빌드로4182를 재실행하고 기존 계정/거래/디자인 건수 보존과 제공 index 일치를 확인했다. 별도4183에서 실제 브라우저 추출 모델→식비 분류 확정→9,000원 저장→실제 서버 모델 테마 변경·저장·분석 채팅을 PC에서 통과했다(`reports/local-beta-compiled-eval.json`). 시험용4183은 종료했으며 사용자용4182는 유지한다.
 
+같은 실제 모델 연결 흐름을 Chromium 모바일 크기에서도 통과했다(`reports/local-beta-compiled-mobile-eval.json`). 식비 확정 상태의 DB 저장·테마 저장 후 새로고침·9,000원 채팅 응답과 최종 화면을 확인했다. 실제 iPhone/Safari 검증은 아니다.
+
 ## 남은 필수 작업
 
 - 신한·삼성·현대·KB국민·롯데·우리·하나·NH농협·BC의 실제 SMS/알림/파일/표 자료를 경로별로 검증. 현재 합성 자료를 카드사 지원 완료로 세지 않는다.

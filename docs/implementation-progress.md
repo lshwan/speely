@@ -1715,3 +1715,12 @@ M1/16GiB/논리CPU8개의 두 합성 요청이며 운영VPS·CPU수 제한·장�
 근거 reports/local-beta-compiled-eval.json, reports/local-beta-compiled.png 및 보고서의 trace.zip. 앞선 분류 확인 전 결과는 reports/current-beta-before-category-confirmation.json에 보존했다. 타입 검사 통과. 4183 시험 서버89155는 종료했고 사용자용4182는 유지했다. 이번에는 PC Chromium의 단일 합성 내역이며 모바일/네이티브·실제 카드사 지원·성능/운영 검증을 대체하지 않는다.
 
 재현은 별도 포트/새 .cache DB로 scripts/local-beta.ts를 실행한 뒤 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/시험용.sqlite npx tsx scripts/eval-local-beta.ts`를 실행한다. URL과 DB는 실행한 서버와 일치해야 하며 실제 모델 파일이 필요하다. 기존 사용자용 주소에서 시험용 신규 계정을 누적시키지 않도록 분리했다.
+
+
+## 2026-09-09 모바일 크기의 컴파일 베타 실제 모델 연결
+
+별도4183과 새 .cache/mobile-beta-integration-1788962400.sqlite에서 `SPEELY_BETA_EVAL_VIEW=mobile SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/mobile-beta-integration-1788962400.sqlite npx tsx scripts/eval-local-beta.ts`를 실행했다. 세션47402 종료0. 실제 브라우저WASM 모델이 합성 문자에서 테스트식당9,000원을 추출하고 실제 API 등록→식비 선택/확정→서버 모델 복숭아 테마 생성→저장/새로고침→분석 채팅9,000원까지 통과했다. DB의 해당 계정 거래1개·식비·confirmed도 확인했다.
+
+reports/local-beta-compiled-mobile-eval.json: passed/extractionPassed/classificationConfirmed 모두true, 모델 다운로드200, 원문/sourceExcerpt 요청 본문 검출0 및 관측CSP위반0. reports/local-beta-compiled-mobile.png를 직접 확인했고 trace는 보고서에 기록했다. Chromium의 iPhone13 화면 설정이며 실제 iPhone/Safari 또는 네이티브 기기 내 추론으로 표현하지 않는다. 실제 카드사 자료나 동시 가족 사용도 이번 단일 합성 계정 시험 범위가 아니다.
+
+시험 서버89632는 종료했고 기존4182 사용자 원장은 건드리지 않았다. 제품 코드 변경은 없으며 10분 사용성 문서에 분류 선택 후 각 거래 확인 버튼과 완료 안내까지 확인하도록 절차를 보완했다. 전체 목표의 실제 카드사/실물 기기/운영/백업 복구 등 미완료 범위는 유지한다.
