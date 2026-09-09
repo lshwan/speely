@@ -62,3 +62,10 @@ it('trims only boundary formatting for review and still rejects invented source 
   const invented=prepareExtractionReview({...row,issuer:' 한국카드 ',date:'2025-09-08',evidence:{...row.evidence,issuer:' 한국카드 ',date:' 2025-09-08 '}},raw);
   expect(invented.issuer).toBeNull();expect(invented.date).toBeNull();
 });
+
+it.each([['12.50원',12],['12.50원',50],['1,234.50원',1234],['5,,000원',5000]])('does not accept a fragment or malformed amount as evidence: %s', (amountEvidence,guess)=>{
+ const raw=`삼성카드 승인 ${amountEvidence} 카페 2026-09-08 12:00`;
+ const row=parseExtraction(JSON.stringify({transactions:[{issuer:'삼성카드',merchant:'카페',amount:guess,currency:'KRW',date:'2026-09-08',time:'12:00',kind:'purchase',installments:1,category:'카페',evidence:{issuer:'삼성카드',merchant:'카페',amount:amountEvidence,date:'2026-09-08',time:'12:00',kind:'승인'}}]})).transactions[0];
+ const review=prepareExtractionReview(row,raw);
+ expect(review.amount).toBeNull();expect(review.issues).toContain('amount:mismatch');
+});

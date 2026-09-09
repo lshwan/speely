@@ -31,8 +31,10 @@ export function validateEvidence(row: ExtractedTransaction, raw: string): string
     if (!evidence || !raw.includes(evidence)) { issues.push(`${field}:unsupported`); continue; }
     if ((field === 'issuer' || field === 'merchant') && !evidence.includes(String(row[field]))) issues.push(`${field}:mismatch`);
     if (field === 'amount') {
-      const numbers = evidence.match(/\d[\d,]*/g) ?? [];
-      if (!numbers.some(n => Number(n.replaceAll(',', '')) === row.amount)) issues.push('amount:mismatch');
+      // Compare complete numeric tokens: a decimal must not support either
+      // its integer or fractional fragment, nor malformed thousands grouping.
+      const numbers = evidence.match(/\d[\d,.]*/g) ?? [];
+      if (!numbers.some(n => /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(n) && Number(n.replaceAll(',', '')) === row.amount)) issues.push('amount:mismatch');
     }
     if (field === 'date') {
       const parts = evidence.match(/\d+/g)?.map(Number);
