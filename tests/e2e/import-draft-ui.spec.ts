@@ -1,11 +1,12 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,type Request} from '@playwright/test';
+import {expectOnlyErasureMetadata} from './helpers/local-only-requests';
 import {submitRegistration} from './helpers/registration';
 for(const source of ['file','paste'] as const)test(`${source} raw draft restores without extraction and can be deleted`,async({page})=>{
  await page.goto('/');await page.getByLabel('이름',{exact:true}).fill('가져오기초안시험');
  await page.getByLabel('이메일',{exact:true}).fill(`import-draft-${crypto.randomUUID()}@example.test`);
  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
  const raw='비공개 시험 원문\n카드사 표를 읽기 전의 내용';
- const writes:string[]=[];page.on('request',request=>{if(request.postData())writes.push(request.postData()!);});
+ const writes:Request[]=[];page.on('request',request=>{if(request.postData())writes.push(request);});
  await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
  if(source==='file')await page.locator('input[type=file]').setInputFiles({name:'draft.txt',mimeType:'text/plain',buffer:Buffer.from(raw)});
  else await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill(raw);
@@ -24,5 +25,5 @@ for(const source of ['file','paste'] as const)test(`${source} raw draft restores
  await expect(page.getByRole('status')).toContainText('초안을 삭제했어요');
  await page.reload();await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
  await expect(page.getByRole('button',{name:'가져오기 초안 이어 쓰기',exact:true})).toHaveCount(0);
- expect(writes).toEqual([]);
+ expectOnlyErasureMetadata(writes);
 });

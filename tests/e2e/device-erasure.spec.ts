@@ -47,6 +47,9 @@ test('ordinary logout and a negative proof preserve local drafts',async({page})=
  expect(await page.evaluate(()=>localStorage.getItem('speely-account-erasure-owner'))).toBeNull();
 });
 test('defers a previous account erasure while another account edits, then preserves its draft after logout cleanup',async({page,browser})=>{
+ test.setTimeout(120000);
+ let retryAt=0;
+ page.on('response',response=>{if(response.url().endsWith('/api/account/deletion-result')&&response.status()===429){const seconds=Number(response.headers()['retry-after']);if(Number.isFinite(seconds))retryAt=Date.now()+seconds*1000+250;}});
  const a=await register(page);await openAndLink(page);await seed(page,a,'이전 계정 초안');
  const b=await register(page);await openAndLink(page);await seed(page,b,'새 계정 보존 초안');
  await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();await page.getByRole('button',{name:'직접 기록',exact:true}).click();
@@ -61,7 +64,10 @@ test('defers a previous account erasure while another account edits, then preser
   expect((await page.request.post('/api/auth/logout',{headers:{origin,'x-csrf-token':me.csrf}})).status()).toBe(200);
   await page.reload();
   // Multiple saved accounts are checked one per foreground event/timer.
-  await expect.poll(async()=>{await page.evaluate(()=>window.dispatchEvent(new Event('online')));return draft(page,a);}).toBeNull();
+  await expect.poll(async()=>{
+   const delay=retryAt-Date.now();if(delay>0)await page.waitForTimeout(delay);
+   await page.evaluate(()=>window.dispatchEvent(new Event('online')));return draft(page,a);
+  },{timeout:90000,intervals:[1000]}).toBeNull();
   expect((await draft(page,b))?.raw).toBe('새 계정 보존 초안');
  }finally{await remote.close();}
 });
