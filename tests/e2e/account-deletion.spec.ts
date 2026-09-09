@@ -1,13 +1,14 @@
+import {registerWithRetry} from './helpers/registration';
 import {test,expect} from '@playwright/test';
 const origin='http://127.0.0.1:4173',password='test-password-123!';
 
 test('deletes from settings, removes local drafts and leaves the family ledger accessible',async({page,browser})=>{
  const email=`delete-${crypto.randomUUID()}@example.test`;
- const registered=await page.request.post('/api/auth/register',{headers:{origin},data:{name:'탈퇴 시험',email,password}});
+ const registered=await registerWithRetry(()=>page.request.post('/api/auth/register',{headers:{origin},data:{name:'탈퇴 시험',email,password}}));
  expect(registered.status()).toBe(200);const a=await registered.json();
  const me=await (await page.request.get('/api/me')).json(),group=me.groups[0].id;
  const family=await browser.newContext();try{
-  const b=await (await family.request.post(`${origin}/api/auth/register`,{headers:{origin},data:{name:'남은 가족',email:`family-${crypto.randomUUID()}@example.test`,password}})).json();
+  const b=await (await registerWithRetry(()=>family.request.post(`${origin}/api/auth/register`,{headers:{origin},data:{name:'남은 가족',email:`family-${crypto.randomUUID()}@example.test`,password}}))).json();
   const invite=await (await page.request.post(`/api/groups/${group}/invites`,{headers:{origin,'x-csrf-token':a.csrf}})).json();
   expect((await family.request.post(`${origin}/api/invites/join`,{headers:{origin,'x-csrf-token':b.csrf},data:{token:invite.token}})).status()).toBe(200);
   await page.goto('/');
@@ -76,7 +77,7 @@ test('resumes pending device erasure after reload before allowing another login'
 
 test('recovers actual committed deletion when its HTTP response is lost and result lookup initially fails',async({page})=>{
  const email=`lost-deletion-${crypto.randomUUID()}@example.test`;
- const registered=await page.request.post('/api/auth/register',{headers:{origin},data:{name:'응답 유실 시험',email,password}});
+ const registered=await registerWithRetry(()=>page.request.post('/api/auth/register',{headers:{origin},data:{name:'응답 유실 시험',email,password}}));
  expect(registered.status()).toBe(200);const owner=(await registered.json()).user.id;
  const group=(await (await page.request.get('/api/me')).json()).groups[0].id;
  await page.goto('/');await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
@@ -104,7 +105,7 @@ test('recovers actual committed deletion when its HTTP response is lost and resu
 });
 
 test('keeps local drafts when the deletion never reached the server and allows a verified retry',async({page})=>{
- const registered=await page.request.post('/api/auth/register',{headers:{origin},data:{name:'미전송 시험',email:`unsent-${crypto.randomUUID()}@example.test`,password}});
+ const registered=await registerWithRetry(()=>page.request.post('/api/auth/register',{headers:{origin},data:{name:'미전송 시험',email:`unsent-${crypto.randomUUID()}@example.test`,password}}));
  expect(registered.status()).toBe(200);const owner=(await registered.json()).user.id;
  const group=(await (await page.request.get('/api/me')).json()).groups[0].id;
  await page.goto('/');await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();

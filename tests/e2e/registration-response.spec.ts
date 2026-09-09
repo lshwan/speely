@@ -1,3 +1,4 @@
+import {waitForRegistrationRetry,submitRegistration} from './helpers/registration';
 import {test,expect} from '@playwright/test';
 
 for(const committed of [true,false])test(`uncertain registration ${committed?'committed':'never sent'} preserves credentials for explicit login recovery`,async({page,context})=>{
@@ -6,13 +7,28 @@ for(const committed of [true,false])test(`uncertain registration ${committed?'co
  await page.getByLabel('이름',{exact:true}).fill('가입 응답 시험');
  await page.getByLabel('이메일',{exact:true}).fill(email);
  await page.getByLabel('비밀번호',{exact:true}).fill(password);
- let writes=0;
+ let writes=0;let initialThrottle=committed;
  await page.route('**/api/auth/register',async route=>{
-  writes++;
-  if(committed){const response=await route.fetch();expect(response.status()).toBe(200);await context.clearCookies();}
-  await route.abort('failed');
+  // Exercise the promptly returned 429 before the real commit/response-loss fault.
+  if(initialThrottle){initialThrottle=false;await route.fulfill({status:429,headers:{'retry-after':'0'},contentType:'application/json',body:JSON.stringify({error:'Synthetic registration throttle'})});return;}
+  if(committed){
+   const response=await route.fetch();
+   if(response.status()===429){await route.fulfill({response});return;}
+   expect(response.status()).toBe(200);await context.clearCookies();
+  }
+  writes++;await route.abort('failed');
  });
- await page.getByRole('button',{name:'내 가계부 만들기',exact:true}).click();
+ // Return a real 429 promptly, then retry from the UI. Holding route.fetch for
+ // Retry-After would outlast the app's write timeout and change the tested fault.
+ let faultObserved=false;
+ for(let attempt=0;attempt<3;attempt++){
+  const requested=page.waitForRequest(r=>r.url().endsWith('/api/auth/register')&&r.method()==='POST');
+  await page.getByRole('button',{name:'내 가계부 만들기',exact:true}).click();
+  const response=await(await requested).response();
+  if(!response){faultObserved=true;break;}
+  await waitForRegistrationRetry(response);
+ }
+ expect(faultObserved).toBe(true);
  await expect(page.getByRole('status')).toContainText('가입이 완료되었을 수 있어요');
  if(committed)await page.screenshot({path:`reports/registration-response-${test.info().project.name}.png`,fullPage:true});
  expect((await page.request.get('/api/me')).status()).toBe(401);
@@ -30,7 +46,7 @@ for(const committed of [true,false])test(`uncertain registration ${committed?'co
   await page.getByRole('button',{name:'처음인가요? 계정 만들기'}).click();
   await page.getByLabel('이름',{exact:true}).fill('가입 응답 시험');
   await page.unroute('**/api/auth/register');
-  await page.getByRole('button',{name:'내 가계부 만들기',exact:true}).click();
+  await submitRegistration(page);
   await expect(page.locator('.big-money')).toHaveText('0원');
  }
  expect(writes).toBe(1);

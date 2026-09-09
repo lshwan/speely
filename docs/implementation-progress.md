@@ -1795,3 +1795,12 @@ npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741).
 - 현재 추적 작업 트리가 깨끗한 d3e17fb에서 `npx tsx scripts/full-regression.ts`를 시작했다. 세션7379, runner PID6094, 시작2026-09-09T15:24:41.054Z, prefix reports/full-regression-1788967481047. 소스160개를 기준으로 npm run check와 기본 PC/모바일 전체 브라우저 시험을 수행한다. 로그 .cache/full-regression-after-year-gate.log. 단위·서버162개/32파일과 타입·빌드 통과 후 브라우저 시험 실행 중이며 아직 최종 결과는 없다. 기존198개 기준선은 이전 제품 코드의 결과다.
 - 같은 코드에서 로컬 Semgrep5정책/63개 파일 탐지0, Gitleaks 현재 추적/비무시395개 파일 탐지0 및 양성 대조 검사 통과. 세션33019/54842 종료0. reports/static-analysis-summary.json / reports/secret-scan-summary.json, 로그 .cache/static-after-year-gate.log / .cache/secrets-after-year-gate.log. 정책 범위의 검사이며 네이티브 전체·Git 이력·실제 운영 공격 검증을 대신하지 않는다.
 - 전체 회귀 프로세스가 끝나기 전 성공으로 보고하지 않는다. 후속 확인은 동일 세션/runner와 active 보고서의 finishedAt·최종 stats·changed를 대조한다. 이번 기록은 대상160개 소스 밖 문서만 변경한다.
+
+### 2026-09-10 연도 제약 후 전체 회귀 종료 및 가입 준비 하네스 수정
+
+- 세션7379/PID6094의 동일 전체 실행은 종료1. prefix reports/full-regression-1788967481047, 종료2026-09-09T15:49:44.136Z. 218개 중200통과/16생략/2실패/0flaky, 검사 대상160개 실행 중 변경0. 독립 JSON 노드218개 및 결과를 대조했다(`-independent.json`). 이 결과를 전체 통과로 바꾸지 않는다.
+- 실패2개는 모바일 account-deletion의 미전송 탈퇴 재시도와 registration-response의 미전송 가입 복구다. 전자는 첫 가입 API200 기대에 실제429, 후자는 원래 요청 차단(-1)→로그인401까지 예상대로 수행된 뒤 마지막 재가입429로 화면 진입 실패였다. trace와 error-context로 확인했으며 탈퇴 동작/거래 저장 실패로 추정하지 않았다.
+- 전체 프로세스 종료 후에만 시험 파일을 수정했다. 공통 registerWithRetry/waitForRegistrationRetry 도우미가 실제 Retry-After를 따라 제한된 횟수만 재시도한다. 서버 제한을 끄거나 원장 데이터를 초기화하지 않는다. 계정 탈퇴 시험의 API 가입 준비와 가입 복구의 마지막 UI 가입을 연결했다.
+- 응답 유실 시험에서 가입429는 브라우저에 즉시 반환하고 화면에서 대기 후 재시도한다. route.fetch를 Retry-After 동안 붙잡으면 앱의30초 제한과 다른 오류를 만들 수 있으므로 그렇게 구현하지 않았다. committed 시나리오는 첫429(주입)→실제 가입200→응답 유실 순서를 반드시 지나도록 했다. 최종 네트워크 유실만 writes1에 포함하며, 전체 재전송은 계정 중복 생성으로 해석하지 않는다.
+- 최종 관련 PC/모바일14개 통과(세션76490 종료0), 타입 검사 통과. 실제 가입 제한 대기와 주입한0초429 경로를 포함한다. `npx playwright test tests/e2e/account-deletion.spec.ts tests/e2e/registration-response.spec.ts`. 결과 reports/registration-limit-recovery-validation.json, 로그 .cache/registration-limit-recovery-final.log.
+- 전체 기준선 이후 바뀐160개 대상 중 파일은 시험3개뿐임을 독립 대조했다. 제품 코드는 동일하다. 이번14개 결과를 새 전체 회귀 통과로 합산하지 않는다. 모든 관련 프로세스가 종료됐으며 다음 전체 재실행은 아직 시작하지 않았다.
