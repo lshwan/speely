@@ -69,3 +69,13 @@ it.each([['12.50원',12],['12.50원',50],['1,234.50원',1234],['5,,000원',5000]
  const review=prepareExtractionReview(row,raw);
  expect(review.amount).toBeNull();expect(review.issues).toContain('amount:mismatch');
 });
+
+it.each([
+ ['12.50円','12',12,null],['12.50円','50',50,null],['12500원','500원',500,null],
+ ['5,,500원','500원',500,null],['500원 / 1,500원','500원',500,null],
+ ['1,500원 / 500원','500원',500,null],['500원 / 500원','500원',500,500],['1,250.00원','1,250.00원',1250,1250],
+])('checks amount evidence against complete source tokens: %s / %s',(source,evidence,guess,expected)=>{
+ const raw=`삼성카드 승인 ${source} 카페 2026-09-08 12:00`;
+ const row=parseExtraction(JSON.stringify({transactions:[{issuer:'삼성카드',merchant:'카페',amount:guess,currency:'KRW',date:'2026-09-08',time:'12:00',kind:'purchase',installments:1,category:'카페',evidence:{issuer:'삼성카드',merchant:'카페',amount:evidence,date:'2026-09-08',time:'12:00',kind:'승인'}}]})).transactions[0];
+ expect(prepareExtractionReview(row,raw).amount).toBe(expected);
+});

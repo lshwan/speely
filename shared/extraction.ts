@@ -33,8 +33,18 @@ export function validateEvidence(row: ExtractedTransaction, raw: string): string
     if (field === 'amount') {
       // Compare complete numeric tokens: a decimal must not support either
       // its integer or fractional fragment, nor malformed thousands grouping.
-      const numbers = evidence.match(/\d[\d,.]*/g) ?? [];
-      if (!numbers.some(n => /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(n) && Number(n.replaceAll(',', '')) === row.amount)) issues.push('amount:mismatch');
+      const numbers = [...evidence.matchAll(/[\d,.]+/g)].filter(m =>
+        /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(m[0]) && Number(m[0].replaceAll(',', '')) === row.amount);
+      const sourceNumbers = new Map([...raw.matchAll(/[\d,.]+/g)].map(m => [m.index,m[0]]));
+      let supported=numbers.length>0;
+      // A copied excerpt can itself truncate a number. Match its occurrence
+      // against the complete token at that exact position in the source.
+      // Reject ambiguous copies: a matching time or another amount elsewhere
+      // must not legitimize a truncated occurrence.
+      for(let start=raw.indexOf(evidence);start>=0;start=raw.indexOf(evidence,start+1)){
+        if(!numbers.some(m=>sourceNumbers.get(start+m.index)===m[0])){supported=false;break;}
+      }
+      if (!supported) issues.push('amount:mismatch');
     }
     if (field === 'date') {
       const parts = evidence.match(/\d+/g)?.map(Number);
