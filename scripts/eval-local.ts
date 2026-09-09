@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { extractionPrompt, extractionMaxTokens, extractionUserMessage, parseExtraction, validateEvidence } from '../shared/extraction';
 import { extractionCases } from '../tests/fixtures/extraction';
+import {extractionDateCases} from '../tests/fixtures/extraction-dates';
 import {extractionHoldoutCases} from '../tests/fixtures/extraction-holdout';
 import { extractionGrammarSchema,compactGbnf } from './extraction-grammar';
 
@@ -16,7 +17,7 @@ const cleanup:Array<()=>Promise<void>>=[];
 let progress:Record<string,unknown>={protocol:'app-source-v2',startedAt,status:'running',successful:false,results:[]};
 async function publish(){const temp=reportPath+`.${process.pid}.tmp`;await writeFile(temp,JSON.stringify(progress,null,2)+'\n');await rename(temp,reportPath);}
 async function digest(path:string){const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk);return hash.digest('hex');}
-const selectedSources=['scripts/eval-local.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/contracts.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','package.json','package-lock.json',...(process.env.SPEELY_EVAL_PROMPT?[process.env.SPEELY_EVAL_PROMPT]:[])];
+const selectedSources=['scripts/eval-local.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/contracts.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','tests/fixtures/extraction-dates.ts','package.json','package-lock.json',...(process.env.SPEELY_EVAL_PROMPT?[process.env.SPEELY_EVAL_PROMPT]:[])];
 async function sources(){return Object.fromEntries(await Promise.all(selectedSources.map(async path=>[path,await digest(path)])));}
 // Publish before reading model/prompt inputs so startup failures replace old success.
 await publish();
@@ -58,8 +59,8 @@ const model = await llama.loadModel({ modelPath });cleanup.unshift(()=>model.dis
 const context = await model.createContext({ contextSize: 4096, sequences: 1 });cleanup.unshift(()=>context.dispose());
 const loadMs = Math.round(performance.now() - started);
 const results = [];
-const suite=process.env.SPEELY_EVAL_SUITE==='all'?'all':process.env.SPEELY_EVAL_SUITE==='holdout'?'holdout':'development';
-const cases=(suite==='all'?[...extractionCases,...extractionHoldoutCases]:suite==='holdout'?extractionHoldoutCases:extractionCases).filter(t=>!process.env.SPEELY_EVAL_CASE||t.id===process.env.SPEELY_EVAL_CASE);
+const suite=process.env.SPEELY_EVAL_SUITE==='dates'?'dates':process.env.SPEELY_EVAL_SUITE==='all'?'all':process.env.SPEELY_EVAL_SUITE==='holdout'?'holdout':'development';
+const cases=(suite==='dates'?extractionDateCases:suite==='all'?[...extractionCases,...extractionHoldoutCases]:suite==='holdout'?extractionHoldoutCases:extractionCases).filter(t=>!process.env.SPEELY_EVAL_CASE||t.id===process.env.SPEELY_EVAL_CASE);
 if(!cases.length)throw new Error('No evaluation cases selected');
 progress={...progress,suite,fieldOrder,expectedTotal:cases.length};await publish();
 for (const test of cases) {

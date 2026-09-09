@@ -317,3 +317,16 @@ SPEELY_EVAL_SUITE=all SPEELY_EVAL_YEAR_GATE=1 SPEELY_EVAL_REPORT=reports/local-m
 ```
 
 근거 reports/local-model-year-gate-20.json 및 reports/local-model-year-gate-comparison.json. 기존에 본 사례이며 새 미공개 평가가 아니다. 한국어/다른 구분자/숫자 비고 등 형식 검증과 WASM·네이티브 확인 전이므로 앱 기본에는 아직 적용하지 않았다. 기존 검토 화면의 근거 없는 날짜 비우기와 모델 생성 자체의 null 제약을 구분한다.
+
+### 2026-09-10 추가 날짜 형식6개 비교
+
+`tests/fixtures/extraction-dates.ts`에 결과를 보기 전 ISO·슬래시·점·한국어 날짜 및 연도 없는 두 사례를 정의했다. 하나는 금액2,026원으로 숫자를 연도로 착각하는지 확인한다. 가맹점은 작은식당으로 고정하고 정답을 실행 후 바꾸지 않았다.
+
+기본0.6B 원출력은0/6, 연도 제약 후보는2/6이었다. 연도 없는 두 사례만 올바른 null·가맹점/금액으로 개선됐다. 연도 표시가 있는 네 사례의 출력은 기본/후보에서 같았다. 원문에 없는 小小식당으로 가맹점을 바꾸거나 날짜 근거의 구분자를 바꾸고, 일부는 날짜 스키마 검증부터 실패했다. 따라서 이 결과는 일반 날짜 형식 지원 통과가 아니다. 새 사례에서 드러난 오류를 제외하거나 기대값을 수정해 성공률을 높이지 않았다.
+
+실제 실행 세션40330/88563 모두 종료1. 근거 reports/local-date-baseline.json, reports/local-date-year-gate.json, reports/local-date-comparison.json. 양쪽 동일 fixture 해시, 선택 소스 변경0, 모델 실행 전후 일치를 확인했다. 앱 기본은 미변경이며 날짜가 없는 경우의 개선을 전체 거래 정확도로 확대하지 않는다.
+
+```sh
+SPEELY_EVAL_SUITE=dates SPEELY_EVAL_REPORT=reports/local-date-baseline.json npx tsx scripts/eval-local.ts
+SPEELY_EVAL_SUITE=dates SPEELY_EVAL_YEAR_GATE=1 SPEELY_EVAL_REPORT=reports/local-date-year-gate.json npx tsx scripts/eval-local.ts
+```
