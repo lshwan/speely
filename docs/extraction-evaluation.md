@@ -418,3 +418,11 @@ SPEELY_EVAL_SOURCE_COPY=1 SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf
 ```sh
 SPEELY_EVAL_MODEL=.models/unsloth_Qwen3-1.7B-Q4_K_M.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/local-names-1_7b.json npx tsx scripts/eval-local.ts
 ```
+
+### 2026-09-10 가맹점 단일 필드 분리 후보: 미채택
+
+`scripts/eval-merchant-names.ts`는 실제 기본0.6B에 전체 거래 JSON 대신 merchant 한 필드만 요청하는 평가 전용 경로다. 복합 이름·문장부호를 보존하는 별도 예시와 작은 JSON 문법을 사용했다. 기존 이름6개를 평가해1/6이었다. 네 사례는 신한카드를 가맹점으로, 한 사례는 신한카드 달빛서점 2호점으로 출력했다. 기존 전체 추출 경로보다 나쁘므로 앱 결과에 덮어쓰거나 보정 단계로 연결하지 않는다.
+
+최종 스크립트는 실행 시작/중간/완료 보고서를 원자적으로 교체하고, 모델/선택 소스/프롬프트/문법/입력 해시와 생성 조건·각 원출력을 보관한다. 정리 실패도 실패로 기록한다. 타입 검사 통과 후 최종 실행 세션94322 종료1(정확도 실패), reports/merchant-only-eval.json. 처음 실행은 merchant-only-initial-eval.json에 보존했다. 최종 결과6개와 현재 소스 해시·실행 중 모델/소스 변경0을 독립 확인했다. 전체 회귀와 병행했으므로 실행 지연을 전용 성능 수치로 해석하지 않는다. 실제 카드사·기기 지원 검증이 아니며 제품 코드 변경 없음.
+
+재현: `npx tsx scripts/eval-merchant-names.ts`. 이 평가의1/6을 기존 전체 거래 평가 개수와 합산하지 않는다. 단순 프롬프트 변경·생성 제약·필드 분리만으로 이름 누락을 해결했다는 근거는 확보하지 못했다.
