@@ -28,4 +28,20 @@ final class SpeelyCryptoTests: XCTestCase {
         XCTAssertThrowsError(try store.erase("invalid-account"))
         XCTAssertEqual(try AES.GCM.open(otherBox, using: store.key(other, create: false)), text)
     }
+    // App-hosted, read-only proof for the exact synthetic account deleted by
+    // the preceding remote UI scenario. This never creates or deletes a key.
+    func testPreviouslyDeletedAccountKeyIsAbsent() throws {
+        let fixture = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("speely-test-deleted-owner.txt")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: fixture.path), "Requires preceding remote deletion fixture")
+        let owner = try String(contentsOf: fixture, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertNotNil(UUID(uuidString: owner))
+        let key: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: NativeOutboxKeyStore.service, kSecAttrAccount as String: owner]
+        let deleted: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: NativeOutboxKeyStore.deletedService, kSecAttrAccount as String: owner]
+        XCTAssertEqual(SecItemCopyMatching(key as CFDictionary, nil), errSecItemNotFound)
+        XCTAssertEqual(SecItemCopyMatching(deleted as CFDictionary, nil), errSecSuccess)
+    }
+
 }

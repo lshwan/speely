@@ -89,3 +89,25 @@ npx tsx scripts/verify-ios-deletion.ts
 ```
 
 제한: 활성 화면에서의 감지·가입 화면 복귀·재시작 로그인 거절 및 서버 자료 삭제를 입증한다. 이번 UI 시험에서 삭제 후 IndexedDB/Keychain을 직접 조회하지는 않았다. 물리 기기, 닫힌 앱의 즉시 감지, 완료 기록 만료/기기 키 유실, 실제 카드사 입력과 모델 추론 정확도는 별도 미완료 항목이다.
+
+
+### 같은 계정의 실제 삭제 후 저장소 검증 완료 (2026-09-10)
+
+원격 UI 실행27133은 종료0, XCTest 1개 통과/실패0으로 완료됐다. 실제 거래 저장·초안 복원 뒤 원격 탈퇴를 감지하고 재시작 후 이전 계정 로그인이 거절됐다. verify-ios-deletion.ts는 웹 빌드 증거와 서버 원장/계정 삭제를 재확인했다.
+
+verify-ios-erased-storage.py는 이 실행의 같은 합성 계정으로 IndexedDB 5개를 읽기 전용 조회했다. 각각 해당 계정 행0·일반 키 없음·삭제 표시 있음을 확인했다. 다른 시험 계정의 자료는 남아 있으며 전체 저장소를 비운 결과가 아니다.
+
+post-deletion Keychain 실행57865도 종료0, XCTest 1개 통과/실패0/생략0으로 완료됐다. Security API로 동일 계정의 일반 키 없음과 삭제 표시 존재를 확인했다. 원격 UI 보고서 및 계정 해시 연결, 6개 소스의 실행 전후/현재 해시 일치를 별도 확인했다. 결과는 reports/ios-post-deletion-keychain-validation.json, IndexedDB 결과는 reports/ios-erased-storage-verification.json이다. Swift 구문/TypeScript 검사도 종료0이었다. 시험 식별자 파일은 finally에서 제거하고 전용 시뮬레이터는 종료했다.
+
+이 결과는 한 합성 계정의 시뮬레이터 삭제 검증이다. 실제 기기, 포렌식 복구 불가, 모든 공유 계정 조합의 증거를 대신하지 않는다. 전체 웹 회귀13287은 별도로 실행 중이며 아직 최종 결과를 확정하지 않았다.
+
+재현 명령:
+
+```sh
+SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby SPEELY_IOS_SUITE=remote-deletion npx tsx scripts/eval-ios.ts
+SPEELY_IOS_SUITE=remote-deletion npx tsx scripts/verify-ios-deletion.ts
+python3 scripts/verify-ios-erased-storage.py
+SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby SPEELY_IOS_CRYPTO_CASE=post-deletion npx tsx scripts/eval-ios-crypto.ts
+```
+
+저장소 조회 시 전용 시뮬레이터가 부팅되어 있어야 한다. Keychain 시험은 직전 성공 보고서의 합성 계정 UUID만 Documents의 임시 파일로 전달하고 finally에서 제거한다. 제품 조회 API는 추가하지 않았다. 일반 erasure 모드는 기존 독립 키 삭제 시험만 실행한다.
