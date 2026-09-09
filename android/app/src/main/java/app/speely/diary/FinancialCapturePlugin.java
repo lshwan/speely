@@ -44,15 +44,8 @@ public class FinancialCapturePlugin extends Plugin {
     @PluginMethod public void suspend(PluginCall call) {
         String owner=call.getString("ownerId","");
         if(!owner.matches("[a-fA-F0-9-]{36}")){call.reject("Invalid capture owner");return;}
-        synchronized(CaptureStore.class){
-            SharedPreferences config=getContext().getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
-            // A delayed check for a previous account cannot suspend a new owner.
-            if(owner.equals(config.getString("ownerId",""))){
-                if(!config.edit().putBoolean("enabled",false).putBoolean("autoRead",false).commit()){
-                    call.reject("Unable to suspend capture");return;
-                }
-            }
-        }
+        try {CaptureStore.suspendForOwner(getContext(),owner);}
+        catch(Exception e){call.reject("Unable to suspend capture");return;}
         call.resolve();
     }
     private boolean notificationAccessGranted() {

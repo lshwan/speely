@@ -38,3 +38,14 @@ npx tsx scripts/eval-android-auto-isolated.ts
 전용 SDK36/16KB 에뮬레이터의 API 연결용 adb reverse 포트를 제거한 뒤 해당 포트가 없고 health 조회가 실패함을 확인했다. 수집이 켜져 있고 실제 합성 SMS가 암호화 대기함에 있는 상태에서 즉시 중지 버튼을 눌렀다. 네이티브 enabled:false 및 대기함 암호화 파일의 바이트 동일을 확인하고 실제 화면을 확인했다. 포트를 복원하고 인증을 거쳐 다시 켠 후 enabled:true와 대기함 동일을 확인했다. 이어 세션 취소·재활성화 거절·재로그인·초안 복원·탈퇴까지 통과했다.
 
 실행 세션93049 종료0, reports/android-deletion-eval.json의4개 흐름과 독립 scripts/verify-android-deletion.ts 검증 통과. 화면 근거 reports/android-capture-offline-stop.png. 실제 모델 추론/실물 휴대폰/비행기 모드/앱 종료 후 중지 시험으로 세지 않는다. API에 도달할 수 없는 전용 에뮬레이터의 네이티브 동작을 검증했다. 타입 검사 통과, 시험 후 전용 에뮬레이터 종료. 제품 소스 변경 없이 네이티브 시험을 확장했으며 당시 실행 중인 전체 웹 회귀의 검사 대상 소스148개는 최종 대조에서 변경0개였다.
+
+
+## 2026-09-09 Android 늦은 수집 중지의 계정 격리
+
+진행 중인 전체 웹 회귀 세션31842의 대상 소스를 유지하면서 Android 저장소 계정 경계를 보강했다. 플러그인의 수집 중지 연산을 CaptureStore.suspendForOwner로 옮겨 실제 저장소 코드와 같은 잠금을 계측 시험에서 사용한다. 누락·빈 값·다른 소유자의 중지는 현재 설정을 변경하지 않고, 올바른 소유자의 중지만 enabled/autoRead를 끈다. 기존 암호화 큐는 보존하며 커밋 실패는 플러그인 오류로 전달한다.
+
+실제 Android Keystore/SharedPreferences 계측 시험에 중지 검증을 추가했다. 저장소 잠금을 잡은 상태에서 이전 계정 중지 요청을 대기시킨 뒤 새 계정으로 전환하고 잠금을 풀었다. 새 계정의 수집/자동 읽기가 켜진 상태로 유지됨을 확인했다. 올바른 계정의 반복 중지와 새 enqueue 차단, 암호화 큐의 바이트 보존도 확인했다. 전용 SDK36/16KB 기기, 세션6803 종료0, CaptureOwnerTest1개 통과, reports/android-capture-owner-eval.json의 소스9개 해시가 현재 파일과 일치함을 독립 확인했다. 해시는 실행 후 수집한 값이며 실행 전후 해시 증거로 표현하지 않는다.
+
+같은 네이티브 변경으로 실제 UI/서버 시험도 재실행했다. 연결 차단 상태의 중지, 재연결·인증 활성화, 세션 취소 후 재활성화 거절, 초안 복원·탈퇴 등4개 흐름 통과(세션89140 종료0, reports/android-deletion-eval.json), verify-android-deletion.ts 독립 DB 검증 통과. 전용 에뮬레이터 종료. 실물 계정 전환 UI/OS 잠금·앱 종료 중 원격 감지 검증은 아니다.
+
+전체 웹 재실행은 reports/full-regression-1788958683554 접두어로 여전히 진행 중이다. 데스크톱 공유 카테고리는 요청 여유 대기53초를 포함해 통과했지만 전체 완료 결과로 세지 않는다. 최종 상태는 세션31842와 reports/full-regression-active.json으로 확인해야 한다.

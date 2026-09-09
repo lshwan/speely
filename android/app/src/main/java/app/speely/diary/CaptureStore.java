@@ -1,6 +1,7 @@
 package app.speely.diary;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -106,6 +107,12 @@ final class CaptureStore {
         JSONArray previous=read(context), next=new JSONArray();
         for(int i=0;i<previous.length();i++)if(!previous.getJSONObject(i).getString("id").equals(id))next.put(previous.getJSONObject(i));
         write(context,next);
+    }
+    static synchronized void suspendForOwner(Context context,String owner) throws Exception {
+        SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
+        if(owner==null||owner.isEmpty()||!owner.equals(config.getString("ownerId","")))return;
+        if(!config.edit().putBoolean("enabled",false).putBoolean("autoRead",false).commit())
+            throw new Exception("Unable to suspend capture");
     }
     static synchronized void clearForOwner(Context context,String owner) throws Exception {
         requireOwner(context,owner);
