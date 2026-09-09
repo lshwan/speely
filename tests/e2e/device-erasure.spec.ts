@@ -15,6 +15,18 @@ async function seed(page:Page,scope:{owner:string;group:string},raw:string){
  await page.evaluate(async({scope,raw})=>{const m=await import('/src/import-drafts.ts' as string);await m.saveImportDraft(scope.owner,scope.group,0,{raw,source:'paste',drafts:[]});},{scope,raw});
 }
 const draft=(page:Page,scope:{owner:string;group:string})=>page.evaluate(async scope=>{const m=await import('/src/import-drafts.ts' as string);return (await m.loadImportDraft(scope.owner,scope.group)).payload;},scope);
+// Inspect committed storage directly: loading a draft can try to recreate its
+// encryption key while erasure is committing, and is correctly refused.
+const erasedDraftState=(page:Page,owner:string)=>page.evaluate(async owner=>{
+ const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('speely-import-drafts',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+ try{return await new Promise<{rows:number;hasKey:boolean;deleted:boolean}>((resolve,reject)=>{
+  const tx=db.transaction(['drafts','keys'],'readonly');
+  const rows=tx.objectStore('drafts').getAll(),key=tx.objectStore('keys').get(owner),deleted=tx.objectStore('keys').get(`deleted:${owner}`);
+  tx.oncomplete=()=>resolve({rows:rows.result.filter(row=>row.ownerId===owner).length,hasKey:!!key.result,deleted:deleted.result===true});
+  tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);
+ });}finally{db.close();}
+},owner);
+const erased={rows:0,hasKey:false,deleted:true};
 async function removeRemotely(page:Page,email:string){
  const login=await page.request.post('/api/auth/login',{headers:{origin},data:{email,password}});expect(login.status()).toBe(200);
  const csrf=(await login.json()).csrf;
@@ -31,7 +43,7 @@ test('another device deletion clears linked local drafts after unavailable proof
   expect((await draft(page,a))?.raw).toBe('원격 삭제할 합성 초안');
   expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('speely-deletion-attempt:')))).toEqual([]);
   await page.unroute('**/api/account/deletion-result');await page.reload();
-  await expect.poll(()=>draft(page,a)).toBeNull();
+  await expect.poll(()=>erasedDraftState(page,a.owner)).toEqual(erased);
   await expect(page.getByRole('heading',{name:'우리의 첫 페이지'})).toBeVisible();
   expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('speely-device-erasure:')))).toEqual([]);
  }finally{await remote.close();}
@@ -66,8 +78,8 @@ test('defers a previous account erasure while another account edits, then preser
   // Multiple saved accounts are checked one per foreground event/timer.
   await expect.poll(async()=>{
    const delay=retryAt-Date.now();if(delay>0)await page.waitForTimeout(delay);
-   await page.evaluate(()=>window.dispatchEvent(new Event('online')));return draft(page,a);
-  },{timeout:90000,intervals:[1000]}).toBeNull();
+   await page.evaluate(()=>window.dispatchEvent(new Event('online')));return erasedDraftState(page,a.owner);
+  },{timeout:90000,intervals:[1000]}).toEqual(erased);
   expect((await draft(page,b))?.raw).toBe('새 계정 보존 초안');
  }finally{await remote.close();}
 });

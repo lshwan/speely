@@ -42,3 +42,6 @@ eval-local.ts에 SPEELY_EVAL_FRESH_CONTEXT=1을 추가했다. 각 사례마다 �
 eval-local.ts에 SPEELY_EVAL_EVIDENCE_COPY=1을 추가하고 선택 문법/후속 스키마·근거 검증은 그대로 유지했다. 후보 helper도 소스 해시에 포함한다. 타입 검사 통과. 날짜23544 종료1,5/6으로 기존3/6에서 개선됐다. 한국어 날짜는 근거에 시간까지 포함해 date:mismatch로 거절됐다. 모델이 원문에 있는 잘못된 범위를 선택할 수 있다는 한계가 실제로 확인됐다. reports/qwen35-dates-copy-eval.json 및 qwen35-dates-copy-verification.json.
 
 원문 복사 옵션의20건 평가는70983에서 실행 중이다. 제품 모델/문법에는 적용하지 않았다. 전체 회귀43594의172개 대상 소스도 변경하지 않았다.
+
+
+원문 복사 옵션20건70983 종료1:16/20으로 옵션 전15/20에서 취소 근거1건이 개선됐다. 환불 연도 누락·악성 지시문·청구대금2건은 여전히 실패했다. reports/qwen35-all-copy-verification.json에서 개별 수/실패ID/현재 소스 해시 확인. 실제 카드 소비 여부 판단을 복사 문법만으로 해결할 수 없으며 후보를 제품에 채택하지 않았다.
