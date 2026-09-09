@@ -33,3 +33,12 @@ eval-local.ts에 SPEELY_EVAL_FRESH_CONTEXT=1을 추가했다. 각 사례마다 �
 평가 후보 scripts/source-evidence-grammar.ts는 짧은 원문512코드단위 이내의 연속 문자열만 금액·날짜·종류 근거로 생성하도록 문법을 만든다. 카드사/날짜 파서나 결과 보정이 아니며 어떤 구간을 선택할지는 모델에 남긴다. string-0-60-rule에 해당하는 필드는 실제 contracts와 대조했다. 날짜 값을 제한하는 옵션과도 별개다.
 
 실제 문법으로 원문 일치/없는 ISO/다른 날짜/잘못됐지만 원문에 있는 구간4개를 확인했고, 따옴표·역슬래시·유니코드2개와 입력 길이 경계2개도 통과했다(3981 종료0, reports/source-evidence-grammar-verification.json). 첫 이스케이프 검사는 다른 근거 금액을 원문에서 빼놓아 실패했고 원문을 고친 뒤 재검증했다. 이 후보 문법은 원래60자 근거 한도를 직접 강제하지 않으므로 parseExtraction의 길이 검증과 validateEvidence의 의미 검증을 계속 통과해야 한다. 타입 검사 통과. 실제 모델 적용은 아직이며 제품은 변경하지 않았다.
+
+
+## 원문 복사 제약의 실제 모델 적용
+
+기존20건78159 종료1,15/20이다. 환불의 연도 누락·악성 지시문 거래 생성·청구대금/납부를 거래로 해석·취소 근거 변형이 실패 원인이다. reports/qwen35-all-fresh-eval.json과 qwen35-all-verification.json에서 결과/당시 소스 해시를 확인했다. 이름 평가의 개선만으로 채택할 수 없다.
+
+eval-local.ts에 SPEELY_EVAL_EVIDENCE_COPY=1을 추가하고 선택 문법/후속 스키마·근거 검증은 그대로 유지했다. 후보 helper도 소스 해시에 포함한다. 타입 검사 통과. 날짜23544 종료1,5/6으로 기존3/6에서 개선됐다. 한국어 날짜는 근거에 시간까지 포함해 date:mismatch로 거절됐다. 모델이 원문에 있는 잘못된 범위를 선택할 수 있다는 한계가 실제로 확인됐다. reports/qwen35-dates-copy-eval.json 및 qwen35-dates-copy-verification.json.
+
+원문 복사 옵션의20건 평가는70983에서 실행 중이다. 제품 모델/문법에는 적용하지 않았다. 전체 회귀43594의172개 대상 소스도 변경하지 않았다.

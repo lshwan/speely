@@ -1,3 +1,4 @@
+import {sourceEvidenceGrammar} from './source-evidence-grammar';
 import {sourceCopyMerchantGrammar} from './source-copy-grammar';
 import {hasYearPrefix} from '../shared/extraction-year';
 import { getLlama, LlamaChatSession, QwenChatWrapper, resolveModelFile } from 'node-llama-cpp';
@@ -20,7 +21,7 @@ const cleanup:Array<()=>Promise<void>>=[];
 let progress:Record<string,unknown>={protocol:'app-source-v2',startedAt,status:'running',successful:false,results:[]};
 async function publish(){const temp=reportPath+`.${process.pid}.tmp`;await writeFile(temp,JSON.stringify(progress,null,2)+'\n');await rename(temp,reportPath);}
 async function digest(path:string){const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk);return hash.digest('hex');}
-const selectedSources=['scripts/eval-local.ts','scripts/extraction-grammar.ts','scripts/source-copy-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','tests/fixtures/extraction-dates.ts','tests/fixtures/extraction-names.ts','package.json','package-lock.json',...(process.env.SPEELY_EVAL_PROMPT?[process.env.SPEELY_EVAL_PROMPT]:[])];
+const selectedSources=['scripts/eval-local.ts','scripts/extraction-grammar.ts','scripts/source-copy-grammar.ts','scripts/source-evidence-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','tests/fixtures/extraction-dates.ts','tests/fixtures/extraction-names.ts','package.json','package-lock.json',...(process.env.SPEELY_EVAL_PROMPT?[process.env.SPEELY_EVAL_PROMPT]:[])];
 async function sources(){return Object.fromEntries(await Promise.all(selectedSources.map(async path=>[path,await digest(path)])));}
 // Publish before reading model/prompt inputs so startup failures replace old success.
 await publish();
@@ -66,6 +67,7 @@ if(fieldOrder==='evidence-first'){
 }
 const schemaGrammar = await llama.createGrammarForJsonSchema(evaluationSchema);
 const grammar = await llama.createGrammar({grammar:compactGbnf(schemaGrammar.grammar)});
+const evidenceCopy=process.env.SPEELY_EVAL_EVIDENCE_COPY==='1';
 const sourceCopy=process.env.SPEELY_EVAL_SOURCE_COPY==='1';
 const yearGate=process.env.SPEELY_EVAL_YEAR_GATE!=='0';
 const noYearGrammar=yearGate?await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(withoutDateSchema(evaluationSchema))).grammar)}):null;
@@ -86,7 +88,8 @@ for (const test of cases) {
   let selectedGrammarSha256:string|null=null;
   try {
     const baseGrammar=noYearGrammar&&!hasYearPrefix(test.raw)?noYearGrammar:grammar;
-    const selectedGrammar=sourceCopy?await llama.createGrammar({grammar:sourceCopyMerchantGrammar(baseGrammar.grammar,test.raw)}):baseGrammar;
+    let selectedGrammar=sourceCopy?await llama.createGrammar({grammar:sourceCopyMerchantGrammar(baseGrammar.grammar,test.raw)}):baseGrammar;
+    if(evidenceCopy)selectedGrammar=await llama.createGrammar({grammar:sourceEvidenceGrammar(selectedGrammar.grammar,test.raw)});
     selectedGrammarSha256=unconstrained?null:createHash('sha256').update(selectedGrammar.grammar).digest('hex');
     output = await session.prompt(thoughtTokens>0?test.raw+'\n/think':extractionUserMessage(test.raw), {
       maxTokens, temperature: 0, grammar:unconstrained?undefined:selectedGrammar, budgets:{thoughtTokens},
@@ -115,7 +118,7 @@ for (const test of cases) {
   progress={...progress,results};await publish();
 }
 const fingerprint=(value:string)=>createHash('sha256').update(value).digest('hex');
-const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,unconstrained,discourageThoughts,dateFormat,freshContext,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
+const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,unconstrained,discourageThoughts,dateFormat,freshContext,evidenceCopy,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
   device: `${process.platform}/${process.arch}; desktop smoke evaluation, not mobile qualification`,
   modelBytes: (await stat(modelPath)).size, loadMs, rssBytes: process.memoryUsage().rss,
   passed: results.filter(r => r.correct).length, total: results.length, results };
