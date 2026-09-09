@@ -1,3 +1,4 @@
+import {forgetDeviceErasureKeys} from './device-erasure-keys';
 import {forgetSelectedGroup} from './selected-group';
 import {forgetDeletionAttempts} from './deletion-attempts';
 import {eraseNativeOutboxKey} from './native-outbox';
@@ -17,7 +18,7 @@ export function AccountErasureGate({ownerId,onDone}:{ownerId:string;onDone:()=>v
     await deleteLocalAccountStorage(ownerId);
     await eraseNativeOutboxKey(ownerId);
     const {releaseLocalModels}=await import('./local-model');await releaseLocalModels();
-    if(active){forgetDeletionAttempts(ownerId);localStorage.removeItem(erasureMarker);window.dispatchEvent(new Event('speely-erasure-finished'));onDone();}
+    if(active){forgetDeviceErasureKeys(ownerId);forgetDeletionAttempts(ownerId);localStorage.removeItem(erasureMarker);window.dispatchEvent(new Event('speely-erasure-finished'));onDone();}
    }catch(e){if(active)setError((e as Error).message);}
   })();
   return()=>{active=false;};

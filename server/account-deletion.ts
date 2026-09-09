@@ -1,4 +1,5 @@
 import {ApiError,type Store} from './store';
+import {recordDeviceErasureCompletion} from './deletion-receipts';
 import {accountDeletionImpact} from './account-deletion-impact';
 
 // Internal operation: callers must authenticate and recheck credentials before
@@ -45,6 +46,7 @@ export function deleteAccount(store:Store,userId:string,successors:Record<string
     ON CONFLICT(user_id,day) DO UPDATE SET requests=ai_usage.requests+excluded.requests`).run(userId);
    store.db.prepare('DELETE FROM ai_usage WHERE user_id=?').run(userId);
   }
+  recordDeviceErasureCompletion(store,userId);
   store.db.prepare('DELETE FROM users WHERE id=?').run(userId);
   recordCompletion();
   return {deletedTransactions:impact.ownedTransactions};

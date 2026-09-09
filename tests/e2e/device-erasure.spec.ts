@@ -1,0 +1,91 @@
+import {test,expect,type Page} from '@playwright/test';
+import {registerWithRetry} from './helpers/registration';
+const origin='http://127.0.0.1:4173',password='test-password-123!';
+async function register(page:Page){
+ const email=`device-${crypto.randomUUID()}@example.test`;
+ const r=await registerWithRetry(()=>page.request.post('/api/auth/register',{headers:{origin},data:{name:'기기 삭제 시험',email,password}}));
+ const owner=(await r.json()).user.id,me=await(await page.request.get('/api/me')).json();
+ return {owner,group:me.groups[0].id,email};
+}
+async function openAndLink(page:Page){
+ const linked=page.waitForResponse(r=>r.url().endsWith('/api/account/device-erasure-key')&&r.status()===200);
+ await page.goto('/');await linked;await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
+}
+async function seed(page:Page,scope:{owner:string;group:string},raw:string){
+ await page.evaluate(async({scope,raw})=>{const m=await import('/src/import-drafts.ts' as string);await m.saveImportDraft(scope.owner,scope.group,0,{raw,source:'paste',drafts:[]});},{scope,raw});
+}
+const draft=(page:Page,scope:{owner:string;group:string})=>page.evaluate(async scope=>{const m=await import('/src/import-drafts.ts' as string);return (await m.loadImportDraft(scope.owner,scope.group)).payload;},scope);
+async function removeRemotely(page:Page,email:string){
+ const login=await page.request.post('/api/auth/login',{headers:{origin},data:{email,password}});expect(login.status()).toBe(200);
+ const csrf=(await login.json()).csrf;
+ const removed=await page.request.post('/api/account/delete',{headers:{origin,'x-csrf-token':csrf},data:{currentPassword:password,confirmation:'계정과 데이터 삭제'}});
+ expect(removed.status()).toBe(200);
+}
+test('another device deletion clears linked local drafts after unavailable proof recovers, without treating failure as deletion',async({page,browser})=>{
+ const a=await register(page);await openAndLink(page);await seed(page,a,'원격 삭제할 합성 초안');
+ const remote=await browser.newContext();try{
+  const remotePage=await remote.newPage();
+  await page.route('**/api/account/deletion-result',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'synthetic unavailable proof'})}));
+  await removeRemotely(remotePage,a.email);await page.reload();
+  await expect(page.getByRole('heading',{name:'우리의 첫 페이지'})).toBeVisible();
+  expect((await draft(page,a))?.raw).toBe('원격 삭제할 합성 초안');
+  expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('speely-deletion-attempt:')))).toEqual([]);
+  await page.unroute('**/api/account/deletion-result');await page.reload();
+  await expect.poll(()=>draft(page,a)).toBeNull();
+  await expect(page.getByRole('heading',{name:'우리의 첫 페이지'})).toBeVisible();
+  expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('speely-device-erasure:')))).toEqual([]);
+ }finally{await remote.close();}
+});
+test('ordinary logout and a negative proof preserve local drafts',async({page})=>{
+ const a=await register(page);await openAndLink(page);await seed(page,a,'세션 만료에도 보존');
+ const me=await(await page.request.get('/api/me')).json();
+ expect((await page.request.post('/api/auth/logout',{headers:{origin,'x-csrf-token':me.csrf}})).status()).toBe(200);
+ const checked=page.waitForResponse(r=>r.url().endsWith('/api/account/deletion-result')&&r.status()===200);
+ await page.reload();expect(await(await checked).json()).toEqual({completed:false});
+ await expect(page.getByRole('heading',{name:'우리의 첫 페이지'})).toBeVisible();
+ expect((await draft(page,a))?.raw).toBe('세션 만료에도 보존');
+ expect(await page.evaluate(()=>localStorage.getItem('speely-account-erasure-owner'))).toBeNull();
+});
+test('defers a previous account erasure while another account edits, then preserves its draft after logout cleanup',async({page,browser})=>{
+ const a=await register(page);await openAndLink(page);await seed(page,a,'이전 계정 초안');
+ const b=await register(page);await openAndLink(page);await seed(page,b,'새 계정 보존 초안');
+ await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();await page.getByRole('button',{name:'직접 기록',exact:true}).click();
+ await page.getByLabel('어디에서',{exact:true}).fill('새 계정 미저장 편집');
+ const remote=await browser.newContext();try{
+  await removeRemotely(await remote.newPage(),a.email);
+  const checked=page.waitForResponse(r=>r.url().endsWith('/api/account/deletion-result')&&r.status()===200);
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));await checked;
+  await expect(page.getByLabel('어디에서',{exact:true})).toHaveValue('새 계정 미저장 편집');
+  expect((await draft(page,a))?.raw).toBe('이전 계정 초안');
+  const me=await(await page.request.get('/api/me')).json();
+  expect((await page.request.post('/api/auth/logout',{headers:{origin,'x-csrf-token':me.csrf}})).status()).toBe(200);
+  await page.reload();
+  // Multiple saved accounts are checked one per foreground event/timer.
+  await expect.poll(async()=>{await page.evaluate(()=>window.dispatchEvent(new Event('online')));return draft(page,a);}).toBeNull();
+  expect((await draft(page,b))?.raw).toBe('새 계정 보존 초안');
+ }finally{await remote.close();}
+});
+test('lost registration response retries the same durable device capability after reload',async({page})=>{
+ const a=await register(page),bodies:unknown[]=[];let first=true;
+ await page.route('**/api/account/device-erasure-key',async route=>{
+  bodies.push(route.request().postDataJSON());const response=await route.fetch();expect(response.status()).toBe(200);
+  if(first){first=false;await route.abort('failed');}else await route.fulfill({response});
+ });
+ await page.goto('/');await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
+ await expect.poll(()=>bodies.length).toBe(1);
+ const restored=page.waitForResponse(r=>r.url().endsWith('/api/account/device-erasure-key')&&r.status()===200);
+ await page.reload();await restored;
+ expect(bodies).toHaveLength(2);expect(bodies[1]).toEqual(bodies[0]);expect(bodies[0]).toMatchObject({ownerId:a.owner});
+ expect(Object.keys(bodies[0] as object).sort()).toEqual(['ownerId','receiptToken']);
+ expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('speely-device-erasure:')).length)).toBe(1);
+});
+test('device capability storage failure sends no registration and preserves local draft storage',async({page})=>{
+ const a=await register(page);let requests=0;
+ await page.addInitScript(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key.startsWith('speely-device-erasure:'))throw new DOMException('synthetic quota','QuotaExceededError');return original.call(this,key,value);};});
+ await page.route('**/api/account/device-erasure-key',async route=>{requests++;await route.continue();});
+ await page.goto('/');await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
+ await seed(page,a,'연결 실패에도 보존');
+ await page.getByRole('button',{name:/^설정( 열기)?$/}).filter({visible:true}).click();
+ await expect(page.getByText('다른 기기의 탈퇴 확인 연결을 마치지 못했어요. 연결 후 다시 확인합니다.',{exact:true})).toBeVisible();
+ expect(requests).toBe(0);expect((await draft(page,a))?.raw).toBe('연결 실패에도 보존');
+});

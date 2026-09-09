@@ -13,7 +13,7 @@ import { selectTransactions, summarize } from '../shared/ledger';
 import { AiService } from './ai';
 import {accountDeletionImpact} from './account-deletion-impact';
 import {deleteAccount} from './account-deletion';
-import {initializeDeletionReceipts,recordDeletionReceipt,deletionReceiptCompleted} from './deletion-receipts';
+import {initializeDeletionReceipts,recordDeletionReceipt,deletionReceiptCompleted,registerDeviceErasureKey} from './deletion-receipts';
 import type { ServerModel } from './model';
 
 const credentials = z.object({ email: z.email().max(254).transform(s => s.toLowerCase()), password: passwordInput }).strict();
@@ -115,6 +115,14 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     })),
   }));
   const deletionToken=z.string().regex(/^[a-f0-9]{64}$/);
+  app.post('/api/account/device-erasure-key',{config:{rateLimit:{max:20,timeWindow:'1 minute'}}},async req=>{
+    const {ownerId,receiptToken}=z.object({ownerId:id,receiptToken:deletionToken}).strict().parse(req.body);
+    if(ownerId!==req.userId)throw new ApiError(409,'로그인 계정이 바뀌었습니다. 다시 확인하세요.');
+    return registerDeviceErasureKey(store,req.userId,receiptToken,()=>{
+      const session=store.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>? AND csrf=?').get(hash(req.cookies.speely_session!),req.userId,Date.now(),String(req.headers['x-csrf-token']));
+      if(!session)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
+    });
+  });
   app.post('/api/account/deletion-result',{config:{rateLimit:{max:20,timeWindow:'1 minute'}}},async req=>{
     const {receiptToken}=z.object({receiptToken:deletionToken}).strict().parse(req.body);
     return {completed:deletionReceiptCompleted(store,receiptToken)};
