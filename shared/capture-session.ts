@@ -18,3 +18,11 @@ export async function checkCaptureSession(options:{
   await options.suspend(options.ownerId);
   return options.active()?'suspended':'stale';
 }
+
+// Require a fresh authenticated owner before changing collection settings.
+export async function authorizeCaptureChange(options:{ownerId:string;currentUser:()=>Promise<string>;active:()=>boolean;apply:()=>Promise<void>}){
+  const user=await options.currentUser();
+  if(!options.active())throw new Error('화면이 바뀌어 수집 설정을 저장하지 않았어요.');
+  if(user!==options.ownerId)throw new Error('로그인 계정이 바뀌었어요. 다시 로그인한 뒤 수집 설정을 저장해 주세요.');
+  await options.apply();
+}

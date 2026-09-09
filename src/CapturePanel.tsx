@@ -1,7 +1,11 @@
 import {captureReadState} from '../shared/capture-reader';
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useRef} from 'react';
+import {api} from './api';
+import {authorizeCaptureChange} from '../shared/capture-session';
 import {capture,isAndroid,type CapturedRecord} from './capture';
 export function CapturePanel({userId,onReview}:{userId:string;onReview:(record:CapturedRecord)=>void}){
+  const lifetime=useRef(0);
+  useEffect(()=>{lifetime.current++;return()=>{lifetime.current++;};},[userId]);
   const [smsPermission,setSmsPermission]=useState('prompt');const [notificationAccess,setNotificationAccess]=useState(false);const [notificationConnected,setNotificationConnected]=useState(false);
   const [autoRead,setAutoRead]=useState(false);const [enabled,setEnabled]=useState(false);const [apps,setApps]=useState<{package:string;label:string}[]>([]);const [selected,setSelected]=useState<string[]>([]);
   const [senders,setSenders]=useState('');const [records,setRecords]=useState<CapturedRecord[]>([]);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
@@ -24,7 +28,8 @@ export function CapturePanel({userId,onReview}:{userId:string;onReview:(record:C
     {enabled&&selected.length>0&&!notificationAccess&&<p className="muted">알림 접근 권한이 없어 선택한 앱의 결제 알림을 가져올 수 없어요. 수집 설정을 저장해 휴대폰의 알림 접근 설정에서 Speely를 허용해 주세요.</p>}
     <button className="secondary" disabled={busy} onClick={()=>void refreshPermission()}>알림 접근 상태 확인</button>
     <div className="capture-apps">{apps.map(app=><label className="toggle-row" key={app.package}><span>{app.label}</span><input type="checkbox" checked={selected.includes(app.package)} onChange={e=>setSelected(e.target.checked?[...selected,app.package]:selected.filter(x=>x!==app.package))}/></label>)}</div>
-    <button className="primary" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await capture.configure({ownerId:userId,enabled,autoRead,packages:selected,senders:senders.split(',').map(x=>x.trim()).filter(Boolean)});if(enabled&&senders.trim())await capture.requestSmsPermission();if(enabled&&selected.length){const status=await capture.status();setNotificationAccess(status.notificationAccess===true);setNotificationConnected(status.notificationConnected===true);if(!status.notificationAccess)await capture.openNotificationSettings();}await reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>수집 설정 저장</button>
+    <button className="secondary" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await capture.suspend({ownerId:userId});setEnabled(false);setAutoRead(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>새 알림 수집 즉시 중지</button><p className="muted">즉시 중지는 인터넷 연결 없이 사용할 수 있고 보관한 내역은 유지합니다. 수집 설정을 저장하려면 로그인 상태를 확인할 수 있어야 해요.</p>
+    <button className="primary" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{const started=lifetime.current;await authorizeCaptureChange({ownerId:userId,currentUser:async()=>(await api<{user:{id:string}}>('/me')).user.id,active:()=>lifetime.current===started,apply:async()=>{await capture.configure({ownerId:userId,enabled,autoRead,packages:selected,senders:senders.split(',').map(x=>x.trim()).filter(Boolean)});}});if(lifetime.current!==started)return;if(enabled&&senders.trim())await capture.requestSmsPermission();if(enabled&&selected.length){const status=await capture.status();setNotificationAccess(status.notificationAccess===true);setNotificationConnected(status.notificationConnected===true);if(!status.notificationAccess)await capture.openNotificationSettings();}await reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>수집 설정 저장</button>
     <div className="panel-heading"><h3>기기의 확인 대기함</h3><button onClick={()=>void reloadInbox().catch(e=>setError(e.message))}>새로고침</button></div>
     {records.length===0?<p className="muted">새 결제 알림이 도착하면 여기에 모여요.</p>:records.map(record=><div className="rule-row" key={record.id}><span>{new Date(record.receivedAt).toLocaleString('ko-KR')}<small>{record.raw.slice(0,100)}</small>{!record.extraction&&!!record.readAttempts&&<small>{captureReadState(record)==='exhausted'?'자동 읽기 3회 시도 · 직접 다시 읽어 주세요':`자동 읽기 ${record.readAttempts}/3회 · 다음 시도 ${new Date(record.nextReadAt??0).toLocaleTimeString('ko-KR')}`}</small>}</span><button onClick={()=>onReview(record)}>{record.extraction?'읽은 결과 확인':'읽고 확인'}</button></div>)}
   </section>;

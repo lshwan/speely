@@ -75,12 +75,20 @@ try{
   expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).stdout).toBe(encrypted);
   expect(store.transactions(user,group)).toHaveLength(1);
   await expect(page.getByText('로그인 상태가 바뀌어 새 알림 수집을 멈췄어요.',{exact:false})).toBeVisible();
+  await page.getByRole('checkbox',{name:'새 결제 알림 모으기',exact:true}).check();
+  await page.getByRole('button',{name:'수집 설정 저장',exact:true}).click();
+  await expect(page.getByRole('alert').filter({hasText:/로그인이 (만료되었습니다|필요합니다)/})).toBeVisible();
+  expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_capture_config.xml')).stdout).toContain('name="enabled" value="false"');
+  expect((await runAdb('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).stdout).toBe(encrypted);
+  await page.getByRole('button',{name:'새 알림 수집 즉시 중지',exact:true}).click();
+  await expect(page.getByRole('checkbox',{name:'새 결제 알림 모으기',exact:true})).not.toBeChecked();
+
   await runAdb('shell','am','force-stop','app.speely.diary');await runAdb('shell','am','start','-n','app.speely.diary/.MainActivity');page=await connect();
   await page.getByRole('button',{name:'이미 계정이 있나요? 로그인',exact:true}).click();await page.getByLabel('이메일',{exact:true}).fill(email);await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await page.getByRole('button',{name:'로그인',exact:true}).click();
   await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();await page.getByRole('button',{name:'직접 기록',exact:true}).click();await page.getByRole('button',{name:'보관한 초안 이어 쓰기',exact:true}).click();await expect(page.getByLabel('어디에서',{exact:true})).toHaveValue('ANDROID DELETE DRAFT');await page.getByRole('button',{name:'가져오기 닫기',exact:true}).click();
   await page.getByRole('button',{name:/^(설정|설정 열기)$/}).filter({visible:true}).click();
-  results.push({flow:'actual session revocation suspends capture without erasing inbox, purchase or recoverable draft; login succeeds after restart',passed:true});
+  results.push({flow:'actual session revocation suspends capture; settings cannot reactivate it; immediate stop preserves inbox; purchase and draft recover after login',passed:true});
   const panel=page.getByRole('region',{name:'계정 탈퇴'});await panel.getByRole('button',{name:'탈퇴 전 삭제 내용 확인',exact:true}).click();await panel.getByLabel('탈퇴 확인 비밀번호').fill('test-password-123!');await panel.getByRole('checkbox').check();await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
   await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
   for(const table of ['users','sessions','transactions','members','groups'])expect(store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n).toBe(0);
