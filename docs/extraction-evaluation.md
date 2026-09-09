@@ -330,3 +330,15 @@ SPEELY_EVAL_SUITE=all SPEELY_EVAL_YEAR_GATE=1 SPEELY_EVAL_REPORT=reports/local-m
 SPEELY_EVAL_SUITE=dates SPEELY_EVAL_REPORT=reports/local-date-baseline.json npx tsx scripts/eval-local.ts
 SPEELY_EVAL_SUITE=dates SPEELY_EVAL_YEAR_GATE=1 SPEELY_EVAL_REPORT=reports/local-date-year-gate.json npx tsx scripts/eval-local.ts
 ```
+
+### 2026-09-10 같은 날짜6개에서1.7B Q4 비교 및 로컬 모델 경로 수정
+
+기존에 내려받은1.7B Q4_K_M을 동일 dates/연도 제약 설정으로 실행한 결과3/6이었다. ISO 날짜와 연도 없는 두 사례는 통과했고, 슬래시·점·한국어 날짜는 정규화된 값을 evidence.date에도 써서 원문 일치 검사를 통과하지 못했다. 해당6개에서 가맹점 변형은 없었지만 일반 정확도·실기기 속도까지 증명하지 않는다. 기본 모델 교체 없음.
+
+첫 실행은 모델 초기화 전 경로 오류로 종료했다. eval-local.ts가 문서의 `.models/파일.gguf`를 resolveModelFile의 모델 디렉터리 기준으로 해석해 `.models/.models/파일.gguf`를 찾았다. 명시된 로컬 경로를 프로젝트 기준 절대 경로로 만든 뒤 전달하도록 수정했다. hf:/HTTP(S) 모델 참조는 기존 경로를 따른다. 타입 검사 통과, 수정 후 실제 모델 로드·6개 추론·보고서 완료(세션14937 종료1)를 확인했다. 첫 실패는 reports/local-date-1_7b-path-failure.json에 남겼다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/unsloth_Qwen3-1.7B-Q4_K_M.gguf SPEELY_EVAL_SUITE=dates SPEELY_EVAL_YEAR_GATE=1 SPEELY_EVAL_REPORT=reports/local-date-1_7b-year-gate.json npx tsx scripts/eval-local.ts
+```
+
+보고서의 completed/successful=false는 정확도 실패를 그대로 표시한다. 제품 소스 변경은 없으며, 이 비교를 근거로0.6B의 원문 근거 검사를 느슨하게 만들지 않는다.

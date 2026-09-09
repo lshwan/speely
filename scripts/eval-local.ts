@@ -26,7 +26,10 @@ const sourceBefore=await sources();
 const prompt=process.env.SPEELY_EVAL_PROMPT?await readFile(process.env.SPEELY_EVAL_PROMPT,'utf8'):extractionPrompt;
 const modelUri = process.env.SPEELY_EVAL_MODEL ?? 'hf:Qwen/Qwen3-0.6B-GGUF:Q8_0';
 console.log('Resolving local model:', modelUri);
-const modelPath = await resolveModelFile(modelUri, resolve('.models'));
+// Explicit local paths are relative to the project, as documented. The model
+// resolver otherwise prefixes .models again and looks in .models/.models.
+const modelReference=/^(?:hf|https?):/.test(modelUri)?modelUri:resolve(modelUri);
+const modelPath = await resolveModelFile(modelReference, resolve('.models'));
 const modelBefore=await digest(modelPath);
 progress={...progress,model:{path:modelPath,sha256:modelBefore,bytes:(await stat(modelPath)).size},selectedSourceHashes:sourceBefore};await publish();
 const started = performance.now();
