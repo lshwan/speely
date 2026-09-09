@@ -1,0 +1,37 @@
+import {test,expect} from '@playwright/test';
+import {submitRegistration} from './helpers/registration';
+
+test('failed new ledger hides prior totals and allows switching back without mutation',async({page},info)=>{
+  await page.goto('/');
+  await page.getByLabel('이름',{exact:true}).fill('가계부 연결 시험');
+  await page.getByLabel('이메일',{exact:true}).fill(`unavailable-${crypto.randomUUID()}@example.test`);
+  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');
+  await submitRegistration(page);
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
+  await page.getByRole('button',{name:'직접 기록',exact:true}).click();
+  await page.getByLabel('어디에서',{exact:true}).fill('기존 가계부 거래');
+  await page.getByLabel('카드·결제 수단',{exact:true}).fill('시험카드');
+  await page.getByLabel('금액',{exact:true}).fill('6500');
+  await page.getByRole('button',{name:'기록 저장',exact:true}).click();
+  await expect(page.locator('.big-money')).toHaveText('6,500원');
+  const me=await(await page.request.get('/api/me')).json();
+  const original=me.groups[0].id;
+  const created=await page.request.post('/api/groups',{headers:{origin:'http://127.0.0.1:4173','x-csrf-token':me.csrf},data:{name:'연결 시험용 별도 가계부'}});
+  expect(created.status()).toBe(200);
+  const other=(await created.json()).id;
+  await page.reload();
+  await expect(page.locator('.big-money')).toHaveText('6,500원');
+  await page.route(`**/api/groups/${other}/transactions`,route=>route.abort('internetdisconnected'));
+  await page.getByRole('combobox',{name:info.project.name==='mobile'?'모바일 가계부 선택':'가계부 선택',exact:true}).selectOption(other);
+  await expect(page.getByRole('alert')).toContainText('아직 소비 내역과 합계를 확인할 수 없습니다');
+  await expect(page.locator('.big-money')).toHaveCount(0);
+  await expect(page.getByRole('combobox',{name:'가계부 선택',exact:true})).toHaveValue(other);
+  await page.getByRole('combobox',{name:'가계부 선택',exact:true}).selectOption(original);
+  await expect(page.locator('.big-money')).toHaveText('6,500원');
+  await page.unroute(`**/api/groups/${other}/transactions`);
+  await page.getByRole('combobox',{name:info.project.name==='mobile'?'모바일 가계부 선택':'가계부 선택',exact:true}).selectOption(other);
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  const rows=await(await page.request.get(`/api/groups/${original}/transactions`)).json();
+  expect(rows).toHaveLength(1);expect(rows[0].amount).toBe(6500);
+});

@@ -1661,3 +1661,12 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY
 ## 2026-09-09 탈퇴 거래 삭제 정책 답변 재확인
 
 사용자가 본인 등록 거래 삭제와 공유 합계 반영을 선택했다. 현재 구현이 작성자를 기준으로 삭제하고 다른 작성자의 금액을 보존함을 확인했다. `npx vitest run tests/account-deletion.test.ts tests/account-deletion-api.test.ts tests/account-deletion-impact.test.ts` 재실행: 3파일12개 통과, 세션34202 종료0. 공유 합계14,000→5,000원, 기존 세션 재등록 거절, 타 작성자 보존과 실패 시 롤백을 포함한다. 제품 코드 변경은 없으며 새 전체 웹/네이티브 회귀 실행을 의미하지 않는다. 탈퇴 검토 문서에 최신 답변과 역사 기록 구분을 추가하고 현재 베타 문서의 이미 완료된 전체 재실행을 여전히 필요하다고 표시하던 문장을 바로잡았다. 백업 보관 기간 결정과 복구 후 삭제 재적용 등 남은 목표는 유지한다.
+
+
+## 2026-09-09 최초 조회 실패 시 알 수 없는 합계 숨김
+
+최초 원장 조회가 실패해도 빈 배열을 바탕으로0원이 표시되는 문제를 수정했다. App은 계정·가계부별 최초 성공 조회를 구분하며 거래/참여자/카테고리/저장 디자인 조회가 모두 성공하기 전에는 다이어리와 합계를 표시하지 않는다. 실패 화면에서 읽기 전용 재시도·다른 가계부 선택·로그아웃을 제공한다. 이미 조회한 가계부의 후속 갱신 실패는 기존 값과 경고 및 미저장 편집을 유지한다. 범위 전환 시 성공 표시를 초기화하고 기존 요청 순서 보호를 유지한다.
+
+타입 포함 빌드 통과(세션84867), 신규 시험 파일 추가 후 타입 검사도 통과. PC/모바일 최초4종503→반복 실패→복구 시9,000원/저장 테마 복원·쓰기0, 기존 등록 성공/조회 실패→중복 쓰기 없이 합계 복구·미저장 디자인 보존, 늦은 성공/실패 조회의 최신 결과 보호까지14개 통과(세션57470, reports/ledger-unavailable-web-validation.json,1.2분). 별도 네트워크 단절 시험은 다른 가계부 선택 시 기존6,500원 숨김→원래 가계부 복귀→복구된 빈 가계부0원→기존 거래 보존을 PC/모바일2개로 확인했다(세션75128, reports/ledger-unavailable-switch-validation.json). 스크린샷 reports/ledger-unavailable-desktop.png 및 -mobile.png를 직접 확인했다.
+
+재현: `npm run build`; `npx playwright test tests/e2e/core.spec.ts tests/e2e/refresh-order.spec.ts --grep 'initial ledger|committed import with failed refresh|late .* ledger refresh'`; `npx playwright test tests/e2e/ledger-unavailable.spec.ts`. 합성 거래 저장·복구는 실제 로컬 API를 사용하고 조회 오류/연결 단절만 브라우저에서 주입했다. 실제 모델 추론이나 네이티브 오프라인 검증이 아니며 전체 회귀186개는 이 변경 이전 기준선이다. 완전한 오프라인 시작, 다른 기기 삭제, 백업 재적용 및 실제 카드사·실물 기기·운영 배포 등 남은 목표를 대체하지 않는다.

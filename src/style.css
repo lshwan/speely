@@ -69,3 +69,5 @@ fieldset.drafts{border:0;padding:0;min-width:0;margin-left:0;margin-right:0}
 .deletion-recovery-notice{margin:16px auto;max-width:680px}
 
 @media(min-width:701px){.deletion-recovery-notice:has(+ .app){margin-left:max(252px,calc((100vw - 444px)/2));max-width:min(680px,calc(100vw - 268px))}}
+
+.ledger-unavailable label{font-size:14px;font-weight:400;text-align:left;max-width:360px;margin:8px 0 0}.ledger-unavailable select{max-width:100%;min-height:44px}

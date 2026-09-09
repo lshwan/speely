@@ -33,6 +33,8 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 전체 기준선 이후 iOS 브랜드 기호를 단색 SVG로 통일했다. 이 표시 변경 후 웹 거래/테마/반응형4개, 빌드와 실제 iOS 탈퇴 흐름·독립 DB 검증이 통과했다. 전체186개를 표시 변경 후 다시 실행한 것은 아니다.
 
+최초 가계부 조회 실패 시 합계를 숨기는 후속 변경은 타입·빌드 및 PC/모바일 관련16개 시험을 통과했다. 거래/참여자/카테고리/디자인 조회 오류 복구, 반복 실패, 가계부 전환, 기존 미저장 디자인·최신 조회 보존을 포함한다. `reports/ledger-unavailable-web-validation.json`과 `reports/ledger-unavailable-switch-validation.json`이 근거이며 이 변경 후 전체 웹 회귀나 네이티브 시험을 다시 실행한 것은 아니다.
+
 ## 남은 필수 작업
 
 - 신한·삼성·현대·KB국민·롯데·우리·하나·NH농협·BC의 실제 SMS/알림/파일/표 자료를 경로별로 검증. 현재 합성 자료를 카드사 지원 완료로 세지 않는다.
