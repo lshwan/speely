@@ -1,3 +1,4 @@
+import {hasYearPrefix} from '../shared/extraction-year';
 import { getLlama, LlamaChatSession, resolveModelFile } from 'node-llama-cpp';
 import { mkdir, writeFile, stat, readFile, rename } from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
@@ -7,7 +8,7 @@ import { extractionPrompt, extractionMaxTokens, extractionUserMessage, parseExtr
 import { extractionCases } from '../tests/fixtures/extraction';
 import {extractionDateCases} from '../tests/fixtures/extraction-dates';
 import {extractionHoldoutCases} from '../tests/fixtures/extraction-holdout';
-import { extractionGrammarSchema,compactGbnf } from './extraction-grammar';
+import { extractionGrammarSchema,compactGbnf,withoutDateSchema } from './extraction-grammar';
 
 await mkdir('.models', { recursive: true });
 await mkdir('reports', { recursive: true });
@@ -17,7 +18,7 @@ const cleanup:Array<()=>Promise<void>>=[];
 let progress:Record<string,unknown>={protocol:'app-source-v2',startedAt,status:'running',successful:false,results:[]};
 async function publish(){const temp=reportPath+`.${process.pid}.tmp`;await writeFile(temp,JSON.stringify(progress,null,2)+'\n');await rename(temp,reportPath);}
 async function digest(path:string){const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk);return hash.digest('hex');}
-const selectedSources=['scripts/eval-local.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/contracts.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','tests/fixtures/extraction-dates.ts','package.json','package-lock.json',...(process.env.SPEELY_EVAL_PROMPT?[process.env.SPEELY_EVAL_PROMPT]:[])];
+const selectedSources=['scripts/eval-local.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','tests/fixtures/extraction-dates.ts','package.json','package-lock.json',...(process.env.SPEELY_EVAL_PROMPT?[process.env.SPEELY_EVAL_PROMPT]:[])];
 async function sources(){return Object.fromEntries(await Promise.all(selectedSources.map(async path=>[path,await digest(path)])));}
 // Publish before reading model/prompt inputs so startup failures replace old success.
 await publish();
@@ -48,16 +49,8 @@ if(fieldOrder==='evidence-first'){
 }
 const schemaGrammar = await llama.createGrammarForJsonSchema(evaluationSchema);
 const grammar = await llama.createGrammar({grammar:compactGbnf(schemaGrammar.grammar)});
-const yearGate=process.env.SPEELY_EVAL_YEAR_GATE==='1';
-const noYearSchema=structuredClone(evaluationSchema);
-const noYearItems=noYearSchema.properties!.transactions as unknown as {items:{properties:Record<string,unknown>}};
-noYearItems.items.properties.date={type:'null'};
-const evidence=noYearItems.items.properties.evidence as {properties:Record<string,unknown>};
-evidence.properties.date={type:'null'};
-const noYearGrammar=yearGate?await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(noYearSchema)).grammar)}):null;
-// Evaluation-only conservative detection of supported year-first date notation.
-// A positive match merely permits the model to choose a date; it does not parse it.
-const hasYearPrefix=(raw:string)=>/(?:^|[^0-9])[0-9]{4}\s*(?:[-/.]|년)/.test(raw);
+const yearGate=process.env.SPEELY_EVAL_YEAR_GATE!=='0';
+const noYearGrammar=yearGate?await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(withoutDateSchema(evaluationSchema))).grammar)}):null;
 const model = await llama.loadModel({ modelPath });cleanup.unshift(()=>model.dispose());
 const context = await model.createContext({ contextSize: 4096, sequences: 1 });cleanup.unshift(()=>context.dispose());
 const loadMs = Math.round(performance.now() - started);

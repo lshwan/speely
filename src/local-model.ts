@@ -3,7 +3,7 @@ import {extractSections,extractionInputs} from '../shared/extraction-batch';
 import { Capacitor } from '@capacitor/core';
 import { extractionPrompt, extractionMaxTokens, extractionUserMessage, parseExtraction, prepareExtractionReview } from '../shared/extraction';
 import type { Wllama } from '@wllama/wllama';
-import { grammar } from '../shared/generated/extraction-grammar.json';
+import {extractionOutputGrammar} from './extraction-output-grammar';
 import {presentModelError} from '../shared/model-errors';
 import {tableMappingPrompt,tableMappingGrammar,validateTableMapping} from '../shared/table-mapping';
 
@@ -78,7 +78,7 @@ export async function extractLocally(raw: string,onProgress?:(message:string)=>v
     const messages=[{role:'system' as const,content:extractionPrompt},{role:'user' as const,content:extractionUserMessage(part)}];
     const started=Date.now();let output='';let truncated=false;
     onProgress?.(`${sectionLabel} · 이 기기에서 결제 내역을 읽고 있어요.`);
-    await activeEngine.createChatCompletion({messages,max_tokens:extractionMaxTokens,temperature:0,grammar,chat_template_kwargs:{enable_thinking:false},abortSignal:AbortSignal.timeout(180000),stream:true,onData:chunk=>{
+    await activeEngine.createChatCompletion({messages,max_tokens:extractionMaxTokens,temperature:0,grammar:extractionOutputGrammar(part),chat_template_kwargs:{enable_thinking:false},abortSignal:AbortSignal.timeout(180000),stream:true,onData:chunk=>{
       output+=chunk.choices[0]?.delta.content??'';localModelDiagnostics.chunks++;
       localModelDiagnostics.inferenceMs=Date.now()-started;
       if(chunk.choices[0]?.finish_reason==='length')truncated=true;

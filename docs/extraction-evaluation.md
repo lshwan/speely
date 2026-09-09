@@ -342,3 +342,17 @@ SPEELY_EVAL_MODEL=.models/unsloth_Qwen3-1.7B-Q4_K_M.gguf SPEELY_EVAL_SUITE=dates
 ```
 
 보고서의 completed/successful=false는 정확도 실패를 그대로 표시한다. 제품 소스 변경은 없으며, 이 비교를 근거로0.6B의 원문 근거 검사를 느슨하게 만들지 않는다.
+
+## 2026-09-10 연도 없는 입력의 생성 제약 앱 연결
+
+기기별 추출에서 원문 묶음마다 동일한 `extractionOutputGrammar`를 선택한다. 가능한 명시적 연도 접두사가 없으면 date/evidence.date가 null인 문법을 사용한다. 하이픈·슬래시·점·쉼표·한국어 년 및 공백으로 구분한 연월일은 기존 문법을 유지한다. 이 선택기는 날짜를 추출하거나 거래를 판정하지 않으며, 연도처럼 보이는 숫자가 있다고 날짜를 신뢰하지 않는다. 최종 원문 근거 검사는 유지한다. 원문에서 지원 형식의 연도를 확인할 수 없으면 사용자가 날짜를 보충해야 한다.
+
+기존 전체 날짜 문법은 Git 기준과 바이트 단위로 같고, null 전용 문법을 추가했다. 실제 문법 엔진이 없는 날짜/근거를 거절하고 빈 배열·null을 허용하는 시험 포함162개/32파일 및 타입·빌드 통과. 실패 원문 안내·보존 PC/모바일4개도 통과했다(모델 대역 시험).
+
+실제 브라우저0.6B의 연도 없는 합성 입력에서 생성 원출력 date/evidence.date=null, 화면 날짜 공란, 카페테스트/5,000원 유지, 원장0건을 확인했다. 639,446,688바이트 실제 모델 다운로드와 추론을 수행했으며 정확한 합성 원문/sourceExcerpt의 API 전송이 없었다. 세션65468/70463 종료0, 최종 reports/browser-missing-year-eval.json. 보고서가 기록한 단일 원문 검사로 모든 개인정보 유출 부재를 주장하지 않는다. 검토 행까지 스크롤한 reports/browser-q4-ledger.png를 직접 확인했다.
+
+```sh
+SPEELY_BROWSER_MODEL=default SPEELY_BROWSER_CASE=missing-year SPEELY_BROWSER_REPORT=reports/browser-missing-year-eval.json npx tsx scripts/eval-browser-q4.ts
+```
+
+평가기 기본값도 앱과 같이 연도 제약 활성으로 변경했다. 이전 비활성 기준선을 재현하려면 위 과거 명령에 `SPEELY_EVAL_YEAR_GATE=0`을 명시한다. 이전15/20·후보17/20은 당시 조건의 결과이며 이번 전체 재평가가 아니다. 네이티브 호출부는 동일 문법을 연결했으나 변경 후 실제 네이티브 추론은 아직 검증하지 않았다. 실제 카드사/다양한 날짜 형식의 남은 오류와 전체 MVP 검증은 미완료다.

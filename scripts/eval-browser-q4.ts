@@ -7,8 +7,10 @@ import {createHash} from 'node:crypto';
 import {createApp} from '../server/app';
 import {Store} from '../server/store';
 import {registerModelDownloads} from '../server/model-downloads';
-import {tableRaw,tableExpected} from '../tests/fixtures/extraction-table';
+import {tableRaw as sourceTableRaw,tableExpected} from '../tests/fixtures/extraction-table';
 
+const yearless=process.env.SPEELY_BROWSER_CASE==='missing-year';
+const tableRaw=yearless?'신한카드 승인 5,000원 KRW 카페테스트 09/08 12:00 일시불':sourceTableRaw;
 const modelChoice=process.env.SPEELY_BROWSER_MODEL??'q4';
 if(!['q4','default'].includes(modelChoice))throw new Error('Unknown browser evaluation model');
 const modelPath=resolve(modelChoice==='default'?'.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf':'.models/unsloth_Qwen3-1.7B-Q4_K_M.gguf');
@@ -32,6 +34,7 @@ const {app}=await createApp({store,origins:[origin]});
 let vite:ViteDevServer|undefined,browser:Browser|BrowserContext|undefined,page:Page|undefined;
 const downloads:{status:number;bytes:number}[]=[];const bodies:string[]=[];
 const report:Record<string,unknown>={createdAt:new Date().toISOString(),provenance:'Actual browser WASM candidate model, actual Speely UI/API/SQLite, synthetic TSV on isolated server and fresh browser context; unlinked refund, not native/physical/issuer qualification',modelPath,modelSha256:expectedSha,modelBytes,directory,passed:false};
+report.case=yearless?'missing-year':'table';
 report.contextMode=contextMode;
 report.modelChoice=modelChoice;
 report.expectedOutcome=expectQuotaFailure?'quota-error-recovery':'three-row-extraction';
@@ -73,7 +76,8 @@ try{
   await page.getByRole('button',{name:'내 가계부 만들기',exact:true}).click();
   await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
-  await page.locator('input[type=file]').setInputFiles({name:'synthetic-q4-table.tsv',mimeType:'text/tab-separated-values',buffer:Buffer.from(tableRaw)});
+  if(yearless)await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill(tableRaw);
+  else await page.locator('input[type=file]').setInputFiles({name:'synthetic-q4-table.tsv',mimeType:'text/tab-separated-values',buffer:Buffer.from(tableRaw)});
   await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(tableRaw);
   await page.evaluate(async()=>{await import('/@id/__x00__virtual:speely-model-probe' as string);});
   console.log('Starting actual browser model download and three-row inference:',modelChoice,templateMode);
@@ -92,6 +96,22 @@ try{
     expect(bodies.some(body=>body.includes(JSON.stringify(tableRaw).slice(1,-1))||body.includes('sourceExcerpt'))).toBe(false);
     report.quotaRecovery={koreanMessage:true,sourceRetained:true,retryEnabled:true,ledgerRows:0};
     report.extractionPassed=false;
+  }else if(yearless){
+    await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
+    await expect(page.locator('.draft')).toHaveCount(1);
+    const draft=page.locator('.draft');
+    await expect(draft.getByLabel('날짜',{exact:true})).toHaveValue('');
+    await expect(draft.getByRole('textbox',{name:'가맹점',exact:true})).toHaveValue('카페테스트');
+    await expect(draft.getByRole('spinbutton',{name:'금액',exact:true})).toHaveValue('5000');
+    const calls=report.modelCalls as {chunks:{choices?:{delta?:{content?:string}}[]}[]}[];
+    const output=JSON.parse(calls.at(-1)!.chunks.map(chunk=>chunk.choices?.[0]?.delta?.content??'').join(''));
+    expect(output.transactions).toHaveLength(1);
+    expect(output.transactions[0].date).toBeNull();expect(output.transactions[0].evidence.date).toBeNull();
+    expect(store.db.prepare('SELECT COUNT(*) AS count FROM transactions').get()?.count).toBe(0);
+    expect(downloads.some(row=>row.status===200&&row.bytes===modelBytes)).toBe(true);
+    expect(bodies.some(body=>body.includes(JSON.stringify(tableRaw).slice(1,-1))||body.includes('sourceExcerpt'))).toBe(false);
+    report.extractionPassed=true;report.missingYear={generatedDate:null,generatedDateEvidence:null,reviewDateEmpty:true,ledgerRows:0};
+    await draft.scrollIntoViewIfNeeded();
   }else{
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.draft')).toHaveCount(3);

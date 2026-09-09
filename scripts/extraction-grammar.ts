@@ -41,3 +41,11 @@ export function compactGbnf(grammar:string):string{
     return line.replaceAll('[ ]?','');
   }).join('\n');
 }
+
+export function withoutDateSchema(input=extractionGrammarSchema){
+  const schema=structuredClone(input);
+  const transaction=schema.properties!.transactions as unknown as {items:{properties:Record<string,unknown>}};
+  transaction.items.properties.date={type:'null'};
+  (transaction.items.properties.evidence as {properties:Record<string,unknown>}).properties.date={type:'null'};
+  return schema;
+}

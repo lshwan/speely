@@ -1,7 +1,7 @@
 import {api} from './api';
 import {registerPlugin} from '@capacitor/core';
 import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../shared/extraction';
-import {grammar} from '../shared/generated/extraction-grammar.json';
+import {extractionOutputGrammar} from './extraction-output-grammar';
 import type {LlamaContext} from '@cantoo/capacitor-llama';
 
 const files=registerPlugin<{
@@ -11,7 +11,7 @@ const files=registerPlugin<{
 let context:LlamaContext|undefined;
 export async function releaseNativeModel(){const previous=context;context=undefined;if(previous)await previous.release();}
 export async function extractNative(raw:string,onProgress?:(message:string)=>void){
-  const output=await completeNative(raw,extractionPrompt,grammar,extractionMaxTokens,onProgress);
+  const output=await completeNative(raw,extractionPrompt,extractionOutputGrammar(raw),extractionMaxTokens,onProgress);
   const parsed=parseExtraction(output);
   if(!parsed.transactions.length)throw new Error('결제 내역을 찾지 못했어요. 원문을 확인해 주세요.');
   return parsed.transactions.map(row=>prepareExtractionReview(row,raw));
