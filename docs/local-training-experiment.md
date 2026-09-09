@@ -86,3 +86,12 @@ v2는 가맹점 어휘와 배치 계열이 단순하며 금액 범위도 학습/
 로컬 MLX 학습 데이터 템플릿과 QwenChatWrapper 코드를 확인했다. 학습 정답 JSON 앞에 빈 think 구간이 붙으며, 명시적 thoughts:discourage는 해당 구간을 추론 프롬프트에 넣는다. 템플릿의 실제 렌더링으로 이 차이를 확인했다. scripts/eval-local.ts에 평가 전용 SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 옵션을 추가하고 보고서에 기록한다. 제품 설정은 변경하지 않는다.
 
 학습 모델 date-slash1건을 해당 옵션으로 재평가56442 종료1,0/1이다. 날짜가 여전히2026/09/02로 출력돼 정규화 스키마에 실패하고 가맹점도 변형됐다. 템플릿 변경만으로 해결되지 않았다. reports/training-v2-discourage-probe.json. 타입 검사 통과. 기존 평가 소스 해시와 이번 옵션 추가 이후 해시는 구분한다.
+
+
+## 날짜 문법 제약의 실제 적용 확인
+
+설치된 node-llama-cpp의 GbnfFormatString과 스키마 어댑터를 확인했다. Zod 날짜 정규식 pattern은 생성 문법에서 적용되지 않지만 format:date는 YYYY-MM-DD·월01~12·일01~31을 제한한다. eval-local.ts에 평가 전용 SPEELY_EVAL_DATE_FORMAT=1을 추가해 거래 date에만 적용했다. evidence.date는 원문 문자열로 유지하고 연도 없는 입력은 기존 null 문법을 사용한다. 제품 문법은 아직 바꾸지 않았다.
+
+실제 문법의 내부 _testText와 앱 parseExtraction을 사용한15개 검증67733 종료0: 기존/format/연도없음 각각 정상·슬래시·13월·2월30일·null을 확인했다. format만으로2월30일은 막지 못하며 앱의 실제 날짜 검증이 거절한다. reports/date-format-grammar-verification.json.
+
+학습 모델 날짜6개25326 종료1: format 적용 후 슬래시/점 정규화 스키마 오류가2개에서0개로 줄었고 날짜 값은 정상 ISO로 출력됐다. 가맹점 변형·날짜 원문 근거 오류가 남아 전체 정확도는2/6으로 같다. reports/training-v2-date-format-eval.json. 타입 검사 통과. 적용 전후 전체 추출 성공이 개선됐다고 주장하지 않는다. 전체 회귀43594의172개 소스는 변경하지 않았다.

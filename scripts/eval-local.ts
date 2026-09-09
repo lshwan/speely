@@ -48,6 +48,14 @@ const llama = await getLlama();cleanup.unshift(()=>llama.dispose());
 const fieldOrder=process.env.SPEELY_EVAL_FIELD_ORDER??'default';
 if(!['default','evidence-first'].includes(fieldOrder))throw new Error('Unknown extraction field order');
 const evaluationSchema=structuredClone(extractionGrammarSchema);
+const dateFormat=process.env.SPEELY_EVAL_DATE_FORMAT==='1';
+if(dateFormat){
+  const transaction=evaluationSchema.properties!.transactions as unknown as {items:{properties:Record<string,unknown>}};
+  // The runtime adapter supports format:date, but ignores Zod's pattern.
+  // Evidence remains source text; calendar validity still uses the app schema.
+  transaction.items.properties.date={oneOf:[{type:'string',format:'date'},{type:'null'}]};
+}
+
 if(fieldOrder==='evidence-first'){
   const items=evaluationSchema.properties?.transactions as unknown as {items:{properties:Record<string,unknown>;required:string[]}};
   if(!items?.items?.properties?.evidence||!Array.isArray(items.items.required))throw new Error('Extraction schema shape changed');
@@ -105,7 +113,7 @@ for (const test of cases) {
   progress={...progress,results};await publish();
 }
 const fingerprint=(value:string)=>createHash('sha256').update(value).digest('hex');
-const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,unconstrained,discourageThoughts,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
+const report = { protocol:'app-source-v2', suite,fieldOrder,yearGate,sourceCopy,unconstrained,discourageThoughts,dateFormat,noYearGrammarSha256:noYearGrammar?fingerprint(noYearGrammar.grammar):null, promptSha256:fingerprint(prompt),grammarSha256:fingerprint(grammar.grammar),fixturesSha256:fingerprint(JSON.stringify(cases)),generation:{temperature:0,maxTokens,contextSize:4096,thoughtTokens},createdAt: new Date().toISOString(), modelUri, runtime: 'node-llama-cpp 3.18.1',
   device: `${process.platform}/${process.arch}; desktop smoke evaluation, not mobile qualification`,
   modelBytes: (await stat(modelPath)).size, loadMs, rssBytes: process.memoryUsage().rss,
   passed: results.filter(r => r.correct).length, total: results.length, results };
