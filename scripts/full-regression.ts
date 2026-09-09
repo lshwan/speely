@@ -6,7 +6,7 @@ const prefix=`reports/full-regression-${runId}`;
 await mkdir('reports',{recursive:true});
 async function fingerprint(){
  const walk=async(dir:string):Promise<string[]>=>{const entries=await readdir(dir,{withFileTypes:true});return (await Promise.all(entries.map(async entry=>{const path=`${dir}/${entry.name}`;if(entry.isSymbolicLink())throw new Error(`Unexpected symlink: ${path}`);return entry.isDirectory()?walk(path):[path];}))).flat();};
- const files=[...(await Promise.all(['src','shared','server','tests','security'].map(walk))).flat(),'package.json','package-lock.json','vite.config.ts','vitest.config.ts','playwright.config.ts','tsconfig.json','index.html','scripts/full-regression.ts'];
+ const files=[...(await Promise.all(['src','shared','server','tests','security'].map(walk))).flat(),'package.json','package-lock.json','vite.config.ts','scripts/offline-shell-plugin.ts','vitest.config.ts','playwright.config.ts','tsconfig.json','index.html','scripts/full-regression.ts'];
  return Object.fromEntries(await Promise.all(files.sort().map(async file=>[file,createHash('sha256').update(await readFile(file)).digest('hex')])));
 }
 const before=await fingerprint();

@@ -6,8 +6,8 @@ import {webSourceHashes,writeWebBuildEvidence,verifyWebBuildEvidence,verifyRecor
 it('artifact source evidence detects edits, added files and changes during build',async()=>{
  const root=await mkdtemp(join(tmpdir(),'speely-build-'));
  try{
-  for(const dir of ['src','shared','out'])await mkdir(join(root,dir));
-  for(const file of ['src/app.ts','shared/types.ts','package.json','package-lock.json','index.html','vite.config.ts','tsconfig.json'])await writeFile(join(root,file),'original');
+  for(const dir of ['src','shared','scripts','out'])await mkdir(join(root,dir));
+  for(const file of ['src/app.ts','shared/types.ts','package.json','package-lock.json','index.html','vite.config.ts','scripts/offline-shell-plugin.ts','tsconfig.json'])await writeFile(join(root,file),'original');
   const before=await webSourceHashes(root);await writeWebBuildEvidence('out',before,root);
   expect((await verifyWebBuildEvidence('out/speely-web-build.json',root)).matched).toBe(true);
   const recorded=JSON.parse(await readFile(join(root,'out/speely-web-build.json'),'utf8'));

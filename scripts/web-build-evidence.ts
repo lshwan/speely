@@ -12,7 +12,7 @@ export async function webSourceHashes(root=process.cwd()){
     }
     return files;
   };
-  const files=[...await walk('src'),...await walk('shared'),'package.json','package-lock.json','index.html','vite.config.ts','tsconfig.json'];
+  const files=[...await walk('src'),...await walk('shared'),'package.json','package-lock.json','index.html','vite.config.ts','scripts/offline-shell-plugin.ts','tsconfig.json'];
   return Object.fromEntries(await Promise.all(files.sort().map(async file=>[file,createHash('sha256').update(await readFile(resolve(root,file))).digest('hex')])));
 }
 export async function writeWebBuildEvidence(outDir:string,before:Record<string,string>,root=process.cwd()){

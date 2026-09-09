@@ -2102,3 +2102,14 @@ reports/current-compiled-beta-verification.json, current-compiled-beta-mobile-ve
 실제 세션 유지/로그아웃 후 연결 복구와 이벤트5회 중복의 요청1회, 기존 송신 대기 거래의 시작 오류·세션 폐기·다른 계정 격리·재로그인 복구까지 PC/모바일8개 통과(51071 종료0). 기존 시작 오류의 수동 재시도·15초 타임아웃 시험4개도 통과(46765 종료0). reports/startup-reconnect-browser.json 및 startup-reconnect-existing-browser.json에서 실패·생략·불안정·전역 오류0 확인. npm run check는181개/36파일·타입·빌드 통과(46910 종료0).
 
 4182가 새 dist/index.html과 일치하는 응답을 제공하는 것을 확인했다. 서버 코드/원장/실행 프로세스는 바꾸지 않았다. 앞선212개 전체 회귀와 실제 모델3개 흐름은 이 변경 전 기준이므로 최신 상태 문서에서 범위를 명시했다. 이번 변경은 앱 화면 로드 후 네트워크 연결 복구이며, 완전 오프라인 웹 첫 로드·로컬 인증·실물 기기 online 이벤트 검증을 완료한 것은 아니다. online 이벤트가 오지 않으면 기존 재시도 버튼을 사용한다.
+
+
+### 2026-09-10 웹 정적 화면의 오프라인 시작
+
+빌드 시 해시가 포함된 앱 정적 파일 목록으로 speely-sw.js를 생성하고 HTTPS/loopback의 웹 프로덕션 빌드에서만 등록한다. 네이티브 모드·개발 서버는 등록하지 않는다. GET·같은 origin·쿼리 없는 명시적 정적 경로만 캐시 조회하며 API·모델·거래 응답은 대상이 아니다. 기존 탭을 강제 교체하지 않고 새 worker 활성화 후 이전 speely-shell 캐시만 정리한다. 설치 실패 시 기존 캐시가 있으면 보존한다. 빌드 증거와 전체 회귀의 소스 지문에도 새 빌드 플러그인을 포함했다.
+
+별도4191 시험 원장에서 실제 compiled Chromium의 worker 설치→가입→오프라인 전환→새로고침→서버 확인 대기 화면→온라인 전환→같은 세션 가계부 복구를 검증했다. 최종86864 종료0. CacheStorage의9개 경로가 빌드 목록과 정확히 같고 API/모델 경로가 없으며 복구 후 crossOriginIsolated=true다. reports/offline-shell-eval.json에 worker 해시와 결과를 남겼다. 첫 npm run check는 소스 지문 fixture에 새 플러그인이 없어180통과/1실패였고 fixture 반영 후53586에서181개/36파일·타입·빌드 통과했다.
+
+최초 온라인 방문과 worker 설치가 필요하다. 오프라인에서 저장 원장을 읽거나 신규 거래를 입력하는 기능은 아직 아니며 로그인 상태는 연결 후 서버로 확인한다. Safari/실물 기기·스토어 빌드 검증을 대신하지 않는다. 새 버전은 기존 탭 종료 뒤 활성화되므로 열린 탭을 강제 새로고침시키지 않는다. 이전 전체212개·실제 모델3개 실행은 이 변경 전 기준이다.
+
+재현: 별도 .cache 원장으로 local-beta.ts를 실행한 후 SPEELY_BETA_EVAL_URL=http://127.0.0.1:<시험포트> npx tsx scripts/eval-offline-shell.ts. 개발 Vite 대신 compiled 서버를 사용해야 한다.
