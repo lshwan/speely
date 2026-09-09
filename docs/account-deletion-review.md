@@ -102,3 +102,14 @@ AccountErasureGate는 IndexedDB 정리 뒤 iOS erase 호출이 성공해야 완�
 전용 Speely_Test_iOS18(iPhone16/iOS18.1/arm64)에서 실제 Keychain을 사용하는 App 호스팅 XCTest1개 통과. 임의 합성 계정2개로 기존 암호문 복호화→대상 키 삭제→Keychain 실제 조회 errSecItemNotFound→새 저장소 객체에서도 읽기/재생성 거절→다른 계정 복호화 유지→잘못된 계정 삭제 거절을 확인했다. 같은 계정 반복 삭제도 통과했다. 시험용 임의 계정의 항목과 삭제 표시는 시험 종료 시 정리한다. Mac 사용자 Keychain이나 실물 휴대폰 자료에는 접근하지 않는다.
 
 재현: npx tsx scripts/eval-ios-crypto.ts. 전용 시뮬레이터와 기존 Xcode/Ruby xcodeproj 환경이 필요하다. 스크립트는 별도 결과 번들과 로그를 만들고 실제 시험 노드 성공/생략0/실패0 및 네이티브 소스5개 전후 해시 일치를 확인한다. reports/ios-key-erasure-validation.json이 근거다. 실행 종료 후 전용 시뮬레이터를 종료했다. 전체 단위·서버136개, 타입·빌드 및 웹 재시작 복구6개도 통과했다. 실물 잠금/백그라운드 동작, 네이티브 전체 탈퇴 흐름, 다른 기기 삭제 감지, 백업 재적용은 남아 있다.
+
+
+## iOS 실제 앱 화면의 거래·초안·탈퇴 흐름
+
+SPEELY_IOS_SUITE=deletion npx tsx scripts/eval-ios.ts 및 npx tsx scripts/verify-ios-deletion.ts를 추가했다. 실제 최신 웹 자산을 iOS에 동기화하고 앱을 빌드·설치한 뒤 전용 시뮬레이터에서 XCTest 화면 조작을 실행한다.
+
+최종 시험은 합성 계정 가입→직접 기록으로6,500원 거래 저장·화면 합계 확인→별도 초안 암호화 보관→프로세스 종료/재시작→초안 복원→설정에서 비밀번호/확인 체크→탈퇴→기기 정리 후 가입 화면→프로세스 종료/재시작→이전 이메일·비밀번호 로그인 거절을 확인했다. 기기 정리는 실제 iOS 분기의 NativeOutboxCrypto.erase 완료를 기다리는 코드와 연결된 흐름이다. 시험에서 Keychain을 직접 재조회한 것은 아니며 키 삭제 자체의 실제 조회 결과는 앞선 SpeelyCryptoTests로 구분한다.
+
+최종 실행 세션21023 종료0(.cache/ios-1788954116677.xcresult), 독립 검증 통과. reports/ios-deletion-eval.json과 reports/ios-deletion-verification.json에 현재 XCTest 소스 해시·웹 빌드 근거·정확한 시험 노드·실제 거래 POST200/탈퇴200/이전 로그인401·서버 계정/세션/거래 등0행·완료 확인 기록1행·외래키 검사 결과를 남겼다. 최신 로그인 거절 스크린샷을 직접 확인했다. 초안만 사용한 첫 성공은 ios-deletion-draft-only-eval.json 및 ios-deletion-draft-only-verification.json에 보존한다.
+
+검증 범위는 iOS18.1 전용 시뮬레이터의 단일 합성 계정·한 거래·초안이다. 공유 거래/타 계정 네이티브 전환, 네이티브 응답 유실 복구, 실물 기기의 잠금/백그라운드, Android 탈퇴, 다른 기기 자료 삭제 감지와 백업 재적용은 남아 있다. 테스트 앱은 실행별 임시 API를 사용하므로 그 설치 파일을 장기 사용 가능한 배포본으로 설명하지 않는다.

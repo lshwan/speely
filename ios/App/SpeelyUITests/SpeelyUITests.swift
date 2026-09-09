@@ -438,6 +438,55 @@ final class SpeelyUITests: XCTestCase {
         XCTAssertTrue(restored.buttons["내 가계부 만들기"].waitForExistence(timeout: 30))
     }
 
+    func testAccountDeletion() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
+        app.launch()
+        var web = app.webViews.firstMatch
+        let email = "ios-delete-\(UUID().uuidString.lowercased())@example.test"
+        XCTAssertTrue(web.buttons["내 가계부 만들기"].waitForExistence(timeout: 30))
+        web.textFields.element(boundBy: 0).tap(); web.textFields.element(boundBy: 0).typeText("iOS Deletion Tester")
+        web.textFields.element(boundBy: 1).tap(); web.textFields.element(boundBy: 1).typeText(email)
+        web.secureTextFields.firstMatch.tap(); web.secureTextFields.firstMatch.typeText("test-password-123!")
+        web.buttons["내 가계부 만들기"].tap()
+        XCTAssertTrue(web.buttons["소비 가져오기"].firstMatch.waitForExistence(timeout: 30))
+        web.buttons["소비 가져오기"].firstMatch.tap()
+        XCTAssertTrue(web.buttons["직접 기록"].waitForExistence(timeout: 15)); web.buttons["직접 기록"].tap()
+        web.textFields["가맹점 이름"].tap(); web.textFields["가맹점 이름"].typeText("IOS DELETE PURCHASE")
+        web.textFields["삼성 / 현금"].tap(); web.textFields["삼성 / 현금"].typeText("Samsung")
+        web.textFields["0"].tap(); web.textFields["0"].typeText("6500")
+        web.buttons["기록 저장"].tap()
+        XCTAssertTrue(web.staticTexts["6,500"].firstMatch.waitForExistence(timeout: 30))
+        web.buttons["소비 가져오기"].firstMatch.tap()
+        XCTAssertTrue(web.buttons["직접 기록"].waitForExistence(timeout: 15)); web.buttons["직접 기록"].tap()
+        web.textFields["가맹점 이름"].tap(); web.textFields["가맹점 이름"].typeText("IOS DELETE DRAFT")
+        tapVisibleControl(app, web, web.buttons["작성 중인 기록 보관"])
+        XCTAssertTrue(web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "이 기기에 초안을 보관했어요")).firstMatch.waitForExistence(timeout: 15))
+        app.terminate(); app.launch(); web = app.webViews.firstMatch
+        XCTAssertTrue(web.buttons["소비 가져오기"].firstMatch.waitForExistence(timeout: 30)); web.buttons["소비 가져오기"].firstMatch.tap()
+        XCTAssertTrue(web.buttons["직접 기록"].waitForExistence(timeout: 15)); web.buttons["직접 기록"].tap()
+        let restore = web.buttons["보관한 초안 이어 쓰기"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 15)); restore.tap()
+        XCTAssertEqual(web.textFields["가맹점 이름"].value as? String, "IOS DELETE DRAFT")
+        web.buttons["가져오기 닫기"].tap()
+        XCTAssertTrue(web.buttons["설정 열기"].waitForExistence(timeout: 15)); web.buttons["설정 열기"].tap()
+        let preview = web.buttons["탈퇴 전 삭제 내용 확인"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 15)); tapVisibleControl(app, web, preview)
+        let password = web.secureTextFields["탈퇴 확인 비밀번호"]
+        XCTAssertTrue(password.waitForExistence(timeout: 15)); tapVisibleControl(app, web, password); password.typeText("test-password-123!")
+        let consent = web.switches["내 거래 삭제와 공유 합계 변경을 확인했습니다."]
+        XCTAssertTrue(consent.waitForExistence(timeout: 15)); tapVisibleControl(app, web, consent)
+        let delete = web.buttons["계정과 데이터 삭제"]
+        tapVisibleControl(app, web, delete)
+        XCTAssertTrue(web.buttons["내 가계부 만들기"].waitForExistence(timeout: 30))
+        app.terminate(); app.launch(); web = app.webViews.firstMatch
+        XCTAssertTrue(web.buttons["이미 계정이 있나요? 로그인"].waitForExistence(timeout: 30)); web.buttons["이미 계정이 있나요? 로그인"].tap()
+        web.textFields["hello@example.com"].tap(); web.textFields["hello@example.com"].typeText(email)
+        web.secureTextFields.firstMatch.tap(); web.secureTextFields.firstMatch.typeText("test-password-123!"); web.buttons["로그인"].tap()
+        XCTAssertTrue(web.staticTexts["이메일 또는 비밀번호를 확인하세요."].waitForExistence(timeout: 20))
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "Deleted native account rejected after restart"; shot.lifetime = .keepAlways; add(shot)
+    }
+
     func testManualDraftRestart() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
