@@ -54,6 +54,8 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Verify compiled account verification and recovery with an in-memory mail adapter
+        run: npx tsx scripts/eval-account-recovery.ts
       - name: Summarize executed and skipped browser tests
         if: always() && hashFiles('reports/browser-results.json') != ''
         run: npx tsx scripts/summarize-browser-results.ts
@@ -63,6 +65,7 @@ jobs:
           name: browser-test-results
           path: |
             reports/browser-results.json
+            reports/account-recovery-browser.json
             test-results/
   offline-shell:
     timeout-minutes: 15
