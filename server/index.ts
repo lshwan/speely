@@ -1,3 +1,4 @@
+import {transactionalMail} from './transactional-mail';
 import {registerStaticWeb} from './static-web';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -5,9 +6,10 @@ import {registerModelDownloads,modelMonthlyLimit,modelUserMonthlyLimit} from './
 import { createApp } from './app';
 import { Store } from './store';
 import { LocalServerModel } from './model';
+const mail=transactionalMail(process.env);
 mkdirSync('.data', { recursive: true, mode: 0o700 });
 const store = new Store(process.env.SPEELY_DB ?? '.data/speely.sqlite');
-const { app } = await createApp({ store, production: process.env.NODE_ENV === 'production',
+const { app } = await createApp({ store, verificationMail:mail,recoveryMail:mail,production: process.env.NODE_ENV === 'production',
   model: process.env.SPEELY_SERVER_MODEL ? new LocalServerModel(resolve(process.env.SPEELY_SERVER_MODEL)) : undefined,
   origins: process.env.SPEELY_ORIGINS?.split(',') });
 await registerModelDownloads(app,store,{root:'.models',monthlyBytes:modelMonthlyLimit(process.env.SPEELY_MODEL_MONTHLY_BYTES),userMonthlyBytes:modelUserMonthlyLimit(process.env.SPEELY_MODEL_USER_MONTHLY_BYTES)});

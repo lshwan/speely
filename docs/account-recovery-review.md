@@ -96,3 +96,13 @@ SQLite의 계정별60초 재요청 제한은 권한 발급과 같은 트랜잭�
 인증 메일 어댑터에 AbortSignal을 전달하고10초 제한을 적용했다. 복구 메일과 달리 현재 비밀번호를 확인하는 인증 요청은 제한 안에서 발송 결과를 기다려 성공/실패를 안내한다. 시간 초과는 기존 실패 경로에서 해당 토큰만 폐기하고503을 반환한다. 나중에 발송이 완료돼도 폐기된 링크로 인증할 수 없다. 실제 네트워크 어댑터는 signal을 전달해야 하며 시간 제한만으로 외부 발송 취소가 보장되지는 않는다.
 
 가상 시간의 제한/성공/동기 실패3개와 실제10초 무응답 API1개를 추가했다. 전체217개/41파일·타입·빌드 통과(1639 종료0),컴파일 앱의 PC/모바일 인증→복구→새 로그인 흐름도65991 종료0이다. 외부 발송은 여전히 시험 대역이며 실제 서비스 연결/수신 검증은 남아 있다. 재현 `npm run check`, `npx tsx scripts/eval-account-recovery.ts`. 실제 메일 발송이나 사용자 베타 서버 재시작은 하지 않았다.
+
+## 2026-09-12 운영 발송 어댑터와 설정
+
+Resend의 공식 Send Email API(https://resend.com/docs/api-reference/emails/send-email)에 맞춰 HTTPS POST 어댑터를 구현했다. SDK 추가 없이 서버 fetch를 사용한다. API 키/발신 주소/공개 웹 origin을 명시적으로 설정해야 하고,부분 설정은 비밀값 없는 오류로 서버 시작을 거절한다. 전부 미설정이면 기존 unavailable 동작을 유지한다.
+
+설정은 서버 실행 환경의 `SPEELY_MAIL_PROVIDER=resend`, `SPEELY_MAIL_API_KEY`, `SPEELY_MAIL_FROM`(검증된 발신 이메일), `SPEELY_PUBLIC_WEB_ORIGIN`(웹 앱의 HTTPS origin)이다. 키를 클라이언트 빌드 환경이나 Git에 넣지 않는다. origin에 계정 정보/쿼리/fragment/하위 경로를 허용하지 않는다. 링크는 웹 앱의 `#verify=`/`#recover=` 형식이다. 메일에는 수신 이메일·해당 일회용 링크·안내문만 포함하고 거래 자료는 전달하지 않는다. HTTP redirect를 거부하고 기존 시간 제한의 AbortSignal을 실제 fetch에 전달한다. 제공자 응답의 id는 요청 수락 근거이며 수신함 도착 근거가 아니다.
+
+실제 서비스 연결 전 발신 도메인/키/HTTPS 주소와 이메일 처리 업체 사용에 대한 운영 결정을 확인해야 한다. 비용 제한/수신 실패 모니터링과 실제 수신 시험도 남아 있다. 이번에는 환경 값을 설정하거나 외부 이메일을 전송하지 않았다. 로컬4182는 재시작하지 않았고 여전히 발송 비활성이다.
+
+설정·링크/요청 필드·취소/에러 비밀값 노출 방지3개와 타입 검사 통과(68509). 첫 시험은 fetch 대역의 같은 Response를 두 번 읽어 실패했으며 호출별 새 응답으로 수정했다. 검증은 HTTP 대역이며 실제 Resend 연결 성공 보고가 아니다. 재현 `npx vitest run tests/transactional-mail.test.ts` 및 `npm run typecheck`.
