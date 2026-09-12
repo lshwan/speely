@@ -58,7 +58,7 @@ test('statement workbook draft restores table review and never restores unchecke
  expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toEqual([]);
 });
 
-test('large workbook limits the selection before inference and lets the user exchange rows',async({page})=>{
+for(const selection of ['manual','last-batch'] as const)test(`large workbook selection ${selection} preserves exact preview rows`,async({page})=>{
  await page.goto('/');await page.getByLabel('이름',{exact:true}).fill('대량 표 확인');
  await page.getByLabel('이메일',{exact:true}).fill(`statement-limit-${crypto.randomUUID()}@example.test`);
  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
@@ -84,10 +84,19 @@ test('large workbook limits the selection before inference and lets the user exc
  await page.getByRole('combobox',{name:'선택한 행의 거래 종류',exact:true}).selectOption('purchase');
  await page.getByLabel('가맹점 이름으로 분류 제안 받기',{exact:true}).uncheck();
  await page.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}).check();
+ if(selection==='last-batch'){
+  await page.getByRole('combobox',{name:'다른 행 묶음 선택',exact:true}).selectOption('100');
+  await expect(review.getByText('2개 선택 · 100개 제외',{exact:true})).toBeVisible();
+  await expect(page.getByLabel('3행 포함',{exact:true})).not.toBeChecked();
+  await expect(page.getByLabel('102행 포함',{exact:true})).toBeChecked();
+  await expect(page.getByLabel('103행 포함',{exact:true})).toBeChecked();
+  await expect(page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true})).toBeDisabled();
+  await page.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}).check();
+ }
  await page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true}).click();
- await expect(page.locator('.draft')).toHaveCount(100);
- await expect(page.locator('.draft').first().getByLabel('가맹점',{exact:true})).toHaveValue('합성가게2');
- await expect(page.locator('.draft').last().getByLabel('가맹점',{exact:true})).toHaveValue('합성가게101');
+ await expect(page.locator('.draft')).toHaveCount(selection==='manual'?100:2);
+ await expect(page.locator('.draft').first().getByLabel('가맹점',{exact:true})).toHaveValue(selection==='manual'?'합성가게2':'합성가게101');
+ await expect(page.locator('.draft').last().getByLabel('가맹점',{exact:true})).toHaveValue(selection==='manual'?'합성가게101':'합성가게102');
  const me=await(await page.request.get('/api/me')).json();
  expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toEqual([]);
 });

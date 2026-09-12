@@ -54,6 +54,10 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boo
    <p className="muted">가맹점 이름만 기기 안의 모델로 분류합니다. 제안은 틀릴 수 있으며 다음 미리보기와 분류 확인에서 수정할 수 있어요. 끄면 기타로 시작합니다.</p>
    <p className="muted">원화 거래를 가져옵니다. 할부개월이 다르거나 소비와 환불이 섞여 있으면 같은 종류의 행끼리 선택하세요. 1개월은 일시불입니다. 카테고리는 이후 확인함에서 수정할 수 있어요.</p>
    <button className="secondary" disabled={!eligible.length} onClick={()=>{setSelected(eligible.slice(0,selectionLimit).map(row=>row.rowIndex));setConfirmed(false);}}>{eligible.length>selectionLimit?'날짜·금액을 읽을 수 있는 앞의 100개 행 선택':'날짜·금액을 읽을 수 있는 행 선택'}</button>
+   {eligible.length>selectionLimit&&<label>다른 행 묶음 선택<select value="" onChange={e=>{if(!e.target.value)return;const start=Number(e.target.value);setSelected(eligible.slice(start,start+selectionLimit).map(row=>row.rowIndex));setConfirmed(false);}}>
+    <option value="">선택하면 현재 선택한 행을 바꿉니다</option>
+    {Array.from({length:Math.ceil(eligible.length/selectionLimit)},(_,index)=>{const start=index*selectionLimit;return <option key={start} value={String(start)}>{start+1}~{Math.min(start+selectionLimit,eligible.length)}번째 읽을 수 있는 행</option>;})}
+   </select></label>}
    <button className="secondary" onClick={reset}>행 선택 해제</button>
    <p>{selected.length}개 선택 · {preview.length-selected.length}개 제외</p>
    {eligible.length>selectionLimit&&<p role="status">한 번에 100건까지 가져올 수 있어요. 나머지 행은 이번 미리보기에 포함되지 않습니다. 선택을 해제하면 다른 행을 선택할 수 있어요.</p>}
