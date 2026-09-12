@@ -3,8 +3,9 @@ import {api} from './api';
 export function EmailVerificationPanel({token,onClose}:{token?:string;onClose?:()=>void}){
  const [status,setStatus]=useState<{available:boolean;verified:boolean}|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [confirmed,setConfirmed]=useState(false);
+ const [lookup,setLookup]=useState(0),[loading,setLoading]=useState(true);
  const invalid=token!==undefined&&!/^[a-f0-9]{64}$/.test(token);
- useEffect(()=>{let live=true;void api<{available:boolean;verified:boolean}>('/account/email-verification').then(s=>{if(live)setStatus(s);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[]);
+ useEffect(()=>{let live=true;setLoading(true);setError('');void api<{available:boolean;verified:boolean}>('/account/email-verification').then(s=>{if(live)setStatus(s);}).catch(e=>{if(live)setError(e.message);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[lookup]);
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(busy||invalid||!status?.available)return;
   const form=event.currentTarget,fields=new FormData(form);setBusy(true);setError('');setNotice('');
@@ -15,7 +16,7 @@ export function EmailVerificationPanel({token,onClose}:{token?:string;onClose?:(
  }
  return <section className="panel settings-panel"><h2>이메일 인증</h2><p>비밀번호를 잊었을 때 계정을 복구할 수 있도록 가입 이메일을 확인하세요.</p>
   {error&&<p role="alert" className="error">{error}</p>}{notice&&<p role="status">{notice}</p>}
-  {invalid?<p role="alert" className="error">인증 링크 형식이 올바르지 않아요. 메일의 링크를 다시 열어 주세요.</p>:status?.verified&&(token===undefined||confirmed)?<p role="status">이메일 인증 완료</p>:!status?<p>인증 상태를 확인하고 있어요.</p>:!status.available?<p role="status">이메일 인증 발송을 준비 중이에요. 준비되면 여기서 인증할 수 있어요.</p>:<form onSubmit={submit}>
+  {invalid?<p role="alert" className="error">인증 링크 형식이 올바르지 않아요. 메일의 링크를 다시 열어 주세요.</p>:status?.verified&&(token===undefined||confirmed)?<p role="status">이메일 인증 완료</p>:!status?loading?<p>인증 상태를 확인하고 있어요.</p>:<button className="secondary" onClick={()=>setLookup(value=>value+1)}>인증 상태 다시 확인</button>:!status.available?<p role="status">이메일 인증 발송을 준비 중이에요. 준비되면 여기서 인증할 수 있어요.</p>:<form onSubmit={submit}>
    {token===undefined?<label>인증 요청용 현재 비밀번호<input type="password" name="currentPassword" autoComplete="current-password" minLength={12} maxLength={128} required disabled={busy}/></label>:<p>이 메일의 인증 대상 계정으로 로그인했는지 확인한 뒤 아래 버튼을 눌러 주세요.</p>}
    <button className="primary" disabled={busy}>{busy?'처리 중…':token===undefined?'인증 메일 요청':'이 이메일 인증하기'}</button>
   </form>}
