@@ -110,3 +110,22 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.
 ```
 
 실행34243이 실제 진행 중임을 확인했다. 로그 `.cache/extraction-lora-v3-200.log`, 소스/자료 해시 `reports/training-v3-run.json`. 첫20회 이후 학습손실0.380/최대 메모리2.699GB이다. 기존 학습과 비교해 자료와 반복 횟수가 함께 달라져 단일 요인의 인과 효과로 해석하지 않는다. 실행을 다시 시작하지 말고 동일 핸들의 종료를 확인해야 한다. 완료 후 어댑터·자료 무결성 확인, 같은 변환기의 병합/Q8변환, 기존 이름6개/날짜6개/일반·음성20개/분류10개를 비교한다. 앱 모델은 아직 교체하지 않았다.
+
+## 2026-09-12 v3 학습·변환·실제 추출 평가 완료: 미채택
+
+학습34243 종료0,200회/학습대상21018토큰/최대메모리2.765GB,검증손실0.045/마지막 학습손실0.031이다. 저장된56개 텐서가 모두 유한하고28개 LoRA B텐서가 모두 비영0이며 자료/선택 소스 해시 변경0을 확인했다. `reports/training-v3-run.json`을 training-completed로 갱신했다. 병합97654 및 같은 변환기 Q8변환39139 모두 종료0이다.
+
+GGUF는 `.models/extraction-lora-v3-200-q8.gguf`,639447008바이트,SHA256 `c93b483e9095411c45d69d1746a6f5cc9567d470fa8916149b9770548561a7e0`이다. 실제 데스크톱 llama.cpp 추론 결과:
+
+| 평가 | v3 결과 | 비교/남은 실패 |
+| --- | --- | --- |
+| 기존 가맹점 이름6건 | 4/6 | 같은 변환기 기준선3/6에서 CAFE 접두어 보존1건 개선; 선행 공백/이름 일부 누락은 실패 유지 |
+| 기존 날짜6건 | 2/6 | 기준선/v2와 같음; 가맹점 변형 및 점 날짜의 ISO 계약 위반 |
+| 기존 일반·음성20건 | 17/20 | 청구대금/납부를 거래로 생성한2건, 가맹점 선행 공백1건 실패 |
+| 기존 v2 시험 분류10건 | 분류6/10, 전체2/10 | v2 학습 후보와 같은 수; 의미가 다른 분류 제안/거래 필드 오류 남음 |
+
+세션 이름30823/날짜8908/일반25871/분류36918은 모두 평가를 끝까지 수행한 뒤 정확도 미달로 종료1이다. 보고서 `reports/training-v3-{names,dates,all,categories}-eval.json`,로그 `.cache/training-v3-*-eval.log`를 보존했다. 분류10건은 비교를 위해 기존 v2 시험 분할을 유지했고 v3 새 시험240건 전체 결과로 확대하지 않는다. 이름/날짜/일반 평가 점수에 category 정확도는 포함되지 않는다.
+
+`reports/training-v3-comparison-verification.json`에서 모든 개별 결과 개수/정답 수,현재 모델과 선택 소스16파일 해시,실행 중 소스/모델 불변을 독립 확인했다. 이름 기준선과 프롬프트·문법·사례·생성 설정·런타임도 일치한다. 이름 일부 개선 외에 안전한 추출 완료 근거는 없으므로 앱 기본 모델에 반영하지 않는다. 합성 상호에서 CAFE 같은 접두어와 다른 업종 명칭을 조합한 자료도 있어 분류 의미의 혼동 가능성을 다음 자료 설계에서 점검해야 한다. 실제 카드사·WASM·휴대폰 검증을 수행한 결과가 아니다.
+
+재현: `SPEELY_EVAL_MODEL=.models/extraction-lora-v3-200-q8.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/training-v3-names-eval.json npx tsx scripts/eval-local.ts`. dates/all은 suite와 보고서명을 바꾼다. 분류는 같은 모델 및 별도 report 환경으로 `npx tsx scripts/eval-training-categories.ts`를 실행한다. 이전 실행 결과는 재실행 전 보존한다.
