@@ -15,6 +15,8 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boo
  function reset(){setSelected([]);setConfirmed(false);}
  if(!table)return <p role="alert">표 구조를 읽지 못했어요. CSV 또는 탭으로 구분된 표를 사용해 주세요.</p>;
  const headers=table[header]?.cells??[];
+ const eligible=preview.filter(row=>!row.reason);
+ const selectionLimit=100;
  async function suggest(){
   onBusy(true);setNotice('');reset();
   try{const {suggestTableColumns}=await import('./local-model');const next=await suggestTableColumns(headers,setNotice);if(next){setMapping(next);setNotice('열을 제안했어요. 원문과 비교하고 잘못된 열을 수정해 주세요.');}else setNotice('거래 열을 제안하지 못했어요. 원문을 보고 선택해 주세요.');}
@@ -51,10 +53,11 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boo
    <label className="table-choice"><input type="checkbox" checked={suggestCategories} onChange={e=>setSuggestCategories(e.target.checked)}/>가맹점 이름으로 분류 제안 받기</label>
    <p className="muted">가맹점 이름만 기기 안의 모델로 분류합니다. 제안은 틀릴 수 있으며 다음 미리보기와 분류 확인에서 수정할 수 있어요. 끄면 기타로 시작합니다.</p>
    <p className="muted">원화 거래를 가져옵니다. 할부개월이 다르거나 소비와 환불이 섞여 있으면 같은 종류의 행끼리 선택하세요. 1개월은 일시불입니다. 카테고리는 이후 확인함에서 수정할 수 있어요.</p>
-   <button className="secondary" disabled={!preview.length} onClick={()=>{setSelected(preview.filter(row=>!row.reason).map(row=>row.rowIndex));setConfirmed(false);}}>날짜·금액을 읽을 수 있는 행 선택</button>
+   <button className="secondary" disabled={!eligible.length} onClick={()=>{setSelected(eligible.slice(0,selectionLimit).map(row=>row.rowIndex));setConfirmed(false);}}>{eligible.length>selectionLimit?'날짜·금액을 읽을 수 있는 앞의 100개 행 선택':'날짜·금액을 읽을 수 있는 행 선택'}</button>
    <button className="secondary" onClick={reset}>행 선택 해제</button>
    <p>{selected.length}개 선택 · {preview.length-selected.length}개 제외</p>
-   <div style={{maxHeight:280,overflow:'auto'}}>{preview.map(row=><label key={row.rowIndex} className="table-choice"><input type="checkbox" aria-label={`${row.rowIndex+1}행 포함`} disabled={!!row.reason} checked={selected.includes(row.rowIndex)} onChange={e=>{setSelected(values=>e.target.checked?[...values,row.rowIndex]:values.filter(value=>value!==row.rowIndex));setConfirmed(false);}}/>{row.rowIndex+1}행 · {row.merchant||'빈 행'} · {row.amountText} · {row.date??row.dateText} {row.reason&&`· 제외: ${row.reason}`}</label>)}</div>
+   {eligible.length>selectionLimit&&<p role="status">한 번에 100건까지 가져올 수 있어요. 나머지 행은 이번 미리보기에 포함되지 않습니다. 선택을 해제하면 다른 행을 선택할 수 있어요.</p>}
+   <div style={{maxHeight:280,overflow:'auto'}}>{preview.map(row=><label key={row.rowIndex} className="table-choice"><input type="checkbox" aria-label={`${row.rowIndex+1}행 포함`} disabled={!!row.reason||(selected.length>=selectionLimit&&!selected.includes(row.rowIndex))} checked={selected.includes(row.rowIndex)} onChange={e=>{setSelected(values=>e.target.checked?[...values,row.rowIndex]:values.filter(value=>value!==row.rowIndex));setConfirmed(false);}}/>{row.rowIndex+1}행 · {row.merchant||'빈 행'} · {row.amountText} · {row.date??row.dateText} {row.reason&&`· 제외: ${row.reason}`}</label>)}</div>
    <label className="table-choice"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.</label>
    <button className="primary" disabled={!confirmed||!kind||!selected.length||!issuer.trim()} onClick={()=>void apply()}>선택한 행으로 거래 미리보기</button>
   </fieldset>

@@ -57,3 +57,37 @@ test('statement workbook draft restores table review and never restores unchecke
  const me=await(await page.request.get('/api/me')).json();
  expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toEqual([]);
 });
+
+test('large workbook limits the selection before inference and lets the user exchange rows',async({page})=>{
+ await page.goto('/');await page.getByLabel('이름',{exact:true}).fill('대량 표 확인');
+ await page.getByLabel('이메일',{exact:true}).fill(`statement-limit-${crypto.randomUUID()}@example.test`);
+ await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
+ await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
+ const book=utils.book_new();utils.book_append_sheet(book,utils.aoa_to_sheet([
+  ['거래일자','가맹점','이용금액'],
+  ...Array.from({length:102},(_,i)=>['2026-08-01',`합성가게${i+1}`,1000+i]),
+ ]),'명세서');
+ await page.locator('input[type=file]').setInputFiles({name:'large-statement.xls',mimeType:'application/vnd.ms-excel',buffer:write(book,{type:'buffer',bookType:'xls'})});
+ const review=page.getByRole('region',{name:'표 구조 확인'});
+ await page.getByRole('combobox',{name:'가맹점 열',exact:true}).selectOption('2');
+ await page.getByRole('combobox',{name:'이용금액 열',exact:true}).selectOption('3');
+ await page.getByRole('combobox',{name:'거래 날짜 열',exact:true}).selectOption('1');
+ await review.getByRole('button',{name:'날짜·금액을 읽을 수 있는 앞의 100개 행 선택',exact:true}).click();
+ await expect(review.getByText('100개 선택 · 2개 제외',{exact:true})).toBeVisible();
+ await expect(review.getByRole('status')).toContainText('나머지 행은 이번 미리보기에 포함되지 않습니다');
+ await expect(page.getByLabel('102행 포함',{exact:true})).toBeDisabled();
+ await page.getByLabel('2행 포함',{exact:true}).uncheck();
+ await expect(page.getByLabel('102행 포함',{exact:true})).toBeEnabled();
+ await page.getByLabel('102행 포함',{exact:true}).check();
+ await expect(page.getByLabel('103행 포함',{exact:true})).toBeDisabled();
+ await page.getByLabel('이 표의 카드사',{exact:true}).fill('합성카드');
+ await page.getByRole('combobox',{name:'선택한 행의 거래 종류',exact:true}).selectOption('purchase');
+ await page.getByLabel('가맹점 이름으로 분류 제안 받기',{exact:true}).uncheck();
+ await page.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}).check();
+ await page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true}).click();
+ await expect(page.locator('.draft')).toHaveCount(100);
+ await expect(page.locator('.draft').first().getByLabel('가맹점',{exact:true})).toHaveValue('합성가게2');
+ await expect(page.locator('.draft').last().getByLabel('가맹점',{exact:true})).toHaveValue('합성가게101');
+ const me=await(await page.request.get('/api/me')).json();
+ expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toEqual([]);
+});
