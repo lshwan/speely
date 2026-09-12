@@ -486,3 +486,18 @@ SPEELY_EVAL_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_E
 승인·취소·할부·연도 없는 날짜와 청구대금/인증번호/명령 주입 음성 대조군을 포함한다. 이20개에는 별도 이름6개·날짜6개가 포함되지 않는다. 따라서 이미 확인한 이름 일부 누락1건/날짜 근거 불일치1건은 여전히 실패이며 전체 추출 정확도 해결로 표시하지 않는다. 합성 카드사명 사례는 실제 카드사 현재 형식의 지원 증거가 아니다.
 
 재현: SPEELY_EVAL_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_EVAL_SUITE=all SPEELY_EVAL_REPORT=reports/local-all-4b-capability.json npx tsx scripts/eval-local.ts. 전체 화면 회귀와 병행한 데스크톱 실행이므로 전용 성능 수치가 아니다. 기기 모델 교체 없이 능력 비교 근거로 보존한다. 실제 모바일4B 설치/메모리/배터리와 실제 입력 정답 검증은 남아 있다.
+
+### 2026-09-12 날짜 원문·정규화 예시 비교 (두 후보 미채택)
+
+기본0.6B Q8에서 두 평가 전용 프롬프트를 실행했다. `extraction-source-format.txt`는 한국어 지시와 슬래시/한국어 날짜·이름 복사 예시를 함께 바꾼 복합 후보다. 기존 dates6개를 모두 빈 transactions로 출력해0/6, 세션34347 종료1이었다. 여러 변수를 바꿨으므로 한국어 지시 자체가 실패 원인이라고 단정하지 않는다.
+
+`extraction-date-example.txt`는 기존 제품 프롬프트의 첫 예시 입력 날짜와 evidence.date만2026/08/01로 바꾸고 정규화 date=2026-08-01은 유지했다. 같은6개에서2/6, 세션16423 종료1이다. 슬래시 사례는 값과 원문 날짜 근거를 구분했지만 가맹점 작은식당을小小식당으로 바꿔 실패했다. 점 날짜는 정규화 형식 위반, 한국어 날짜는 슬래시로 근거를 다시 써서 실패했다. 연도 없는2개만 통과해 이전 기본 설정2/6 대비 거래 전체 정확도 개선은 없었다. 이름·일반20개·기기 재시험으로 확장하거나 제품에 적용하지 않았다.
+
+두 실행은 같은 합성6개/기본 문법/연도 제약/생각0/온도0/4096컨텍스트를 썼다. 이는 이미 관측한 개발 사례이며 새 독립 평가나 실제 카드사 지원 증거가 아니다. 개인 원문은 사용하지 않았다. 모델639446688바이트의 SHA와 선택 소스14개의 실행 전후 일치 및 종료 후 재계산, 결과6개/정답 수를 독립 확인했다. reports/local-format-candidates-verification.json에 비교를 남겼다. 제품 코드와 설치된 S24 앱은 변경하지 않았다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_SUITE=dates SPEELY_EVAL_PROMPT=experiments/extraction-source-format.txt SPEELY_EVAL_REPORT=reports/local-source-format-dates.json npx tsx scripts/eval-local.ts
+SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_SUITE=dates SPEELY_EVAL_PROMPT=experiments/extraction-date-example.txt SPEELY_EVAL_REPORT=reports/local-date-example-dates.json npx tsx scripts/eval-local.ts
+```
+
+로그는 .cache/local-source-format-dates.log, .cache/local-date-example-dates.log. 두 명령의 종료1은 실행 중단이 아니라 정확도 실패다. 다음 모델 개선은 단순히 이 날짜 예시를 더 반복하기보다 기존 학습 자료의 가맹점 의미·카테고리 불일치와 청구/납부 음성 사례의 품질을 먼저 점검해야 한다. 이후 새 평가를 정하고 모바일 자원 조건까지 검증해야 하며 작은 모델 정확도 조건은 계속 미완료다.
