@@ -16,12 +16,31 @@ public class SmsCaptureReceiver extends BroadcastReceiver {
         if(parts==null||parts.length==0)return;
         String sender=parts[0].getOriginatingAddress();
         if(sender==null||!config.getStringSet("senders",Collections.emptySet()).contains(sender))return;
-        StringBuilder raw=new StringBuilder();for(SmsMessage part:parts)raw.append(part.getMessageBody());
-        final String text=raw.toString(); final long timestamp=parts[0].getTimestampMillis();
         final String owner=config.getString("ownerId","");
+        StringBuilder raw=new StringBuilder();
+        for(SmsMessage part:parts){
+            String body=part==null?null:part.getMessageBody();
+            if(body==null||(long)raw.length()+body.length()>12000){markFailure(config,owner);return;}
+            raw.append(body);
+        }
+        final String text=raw.toString(); final long timestamp=parts[0].getTimestampMillis();
         PendingResult result=goAsync();
-        new Thread(()->{try{CaptureStore.enqueue(context,owner,"sms",sender+":"+timestamp,text);}catch(Exception e){
-            context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE).edit().putBoolean("captureError",true).apply();
+        new Thread(()->{try{enqueueSelectedSender(context,owner,sender,timestamp,text);}catch(Exception e){
+            markFailure(config,owner);
         }finally{result.finish();}},"speely-sms").start();
+    }
+
+    static void enqueueSelectedSender(Context context,String owner,String sender,long timestamp,String text) throws Exception {
+        synchronized(CaptureStore.class){
+            SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
+            if(!config.getStringSet("senders",Collections.emptySet()).contains(sender))return;
+            CaptureStore.enqueue(context,owner,"sms",sender+":"+timestamp,text);
+        }
+    }
+
+    static void markFailure(SharedPreferences config,String owner){
+        synchronized(CaptureStore.class){
+            if(owner!=null&&!owner.isEmpty()&&owner.equals(config.getString("ownerId","")))config.edit().putBoolean("captureError",true).apply();
+        }
     }
 }

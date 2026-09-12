@@ -85,7 +85,15 @@ try{
   await expect(page.locator('.rule-row').filter({hasText:'PERMISSIONCAFE'})).toHaveCount(1);
   results.push({flow:'OS permission revocation and process restart show permission-required state while preserving prior encrypted inbox',passed:true});
   await page.screenshot({path:'reports/android-permission.png'});
-}catch(error){results.push({flow:'Android permission test',passed:false,error:String(error),commandTimedOut:!!(error&&typeof error==='object'&&'killed' in error&&error.killed)});process.exitCode=1;}
+}catch(error){
+  results.push({flow:'Android permission test',passed:false,error:String(error),commandTimedOut:!!(error&&typeof error==='object'&&'killed' in error&&error.killed)});process.exitCode=1;
+  // Preserve OS evidence even if the old WebView connection died during restart.
+  try{
+    await runAdb('shell','uiautomator','dump','/data/local/tmp/speely-permission-failure.xml');
+    const xml=(await runAdb('shell','cat','/data/local/tmp/speely-permission-failure.xml')).stdout;
+    await writeFile(reportPath.replace(/\.json$/,'.failure.xml'),xml);
+  }catch{}
+}
 finally{
   await writeFile(reportPath,JSON.stringify({serverPid:server.pid,createdAt:new Date().toISOString(),dbPath,deviceConnected:!!device,provenance:'Android 35 emulator, actual native app/API/SQLite; synthetic account, actual OS deny/allow dialog and synthetic SMS capture; no LLM inference or physical device',results},null,2)+'\n');
   try{store?.close();await device?.close();if(port)await runAdb('reverse','--remove',`tcp:${port}`).catch(()=>{});}finally{server.kill('SIGTERM');}
