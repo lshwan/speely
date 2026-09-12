@@ -154,3 +154,10 @@ reports/ios-draft-eval.json, ios-draft-persistence.json, checkpoint69-validation
 마지막 실제 화면 첨부를 내보내 직접 확인했다(.cache/ios-current-deletion-attachments/D6E51406-5CAB-49EC-BA2B-1DE010C1F4F5.png). 로그인 거절 문구와 입력/버튼은 표시되며, 브랜드의 문자✳가 iOS에서 녹색 이모지로 렌더링되는 플랫폼 차이를 발견했다. src/App.tsx의 브랜드 기호를 명시적인 도형으로 통일하는 시각 수정은 후속 작업으로 남긴다. 현재 전체 회귀의 대상 소스를 유지하기 위해 이 실행에서는 수정하지 않았다.
 
 전용 시뮬레이터289C949B-D212-4938-B4D2-2B8B795B413E 종료. 실제 iPhone·공유 거래 삭제·다른 기기 정리·직접 Keychain 사후 조회를 이번 UI 시험으로 주장하지 않는다. 전체 웹 회귀 세션31842는 진행 중이고 중간 점검에서148개 대상 소스 변경0을 확인했다. 제품 코드 변경 없이 현재 iOS 흐름의 재검증 증거를 추가했다.
+## 2026-09-12 최신 엑셀 자동 표 확인·원문 초안 복원
+
+`SPEELY_IOS_SUITE=table-draft SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts`와 `SPEELY_IOS_SUITE=table-draft npx tsx scripts/verify-ios-file.ts`가 통과했다. iOS18.1 전용 시뮬레이터의 testNativeTableDraftRestart는148.414초, XCTest1개/실패0이다. 결과는 reports/ios-table-draft-eval.json 및 .cache/ios-1789203542870.xcresult, 실행 로그는 .cache/ios-table-draft-current.log와 ios-table-draft-current-verify.log에 있다.
+
+실제 Files에서 합성 XLSX 선택→worker로 원문 읽기→자동 표 확인→원문 초안 보관→앱 종료/재실행→표 확인·원문 복원과 미리보기 비활성 확인→실제 기기 모델 열 제안→명시적 열 확인→실제 모델 식비/카페 제안→9000원을9100원으로 사용자가 수정→거래 초안 보관/재실행/복원→2건 등록→재실행 합계14100원 유지와 처리한 초안 제거를 검증했다.100개 빈 행 뒤 원본 행 번호도 독립 검증했다. 이 시험은 새 자동 표 확인 UX에 맞춰 수동 ‘표 구조 확인’ 열기 단계를 제거하고 원문 초안 재실행 단계를 추가했다.
+
+독립SQLite .cache/ios-1789203542870.sqlite의2건·원문 해시와 sourceKey·소유자·분류 suggested·합계14100원이 통과했다. 설치된 실제0.6B 모델639446688바이트와 SHA256도 확인했다. 열 제안 후 명시적 열 선택이 있으므로 무수정 열 추론 정확도 통과로 주장하지 않는다. 모델은 기존 설치 파일을 사용했으며 최초 다운로드 UI, 실제 아이폰·카드사별 XLS 명세서 전체는 이번 범위가 아니다. 종료 후 전용 시뮬레이터를 종료했고 사용자 S24·PC 베타·개인 원장은 변경하지 않았다.

@@ -918,7 +918,18 @@ final class SpeelyUITests: XCTestCase {
                 XCTAssertTrue(button.waitForExistence(timeout: 15))
                 tapVisibleControl(app, web, button)
             }
-            tapTableButton("표 구조 확인")
+            XCTAssertTrue(web.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
+            if resumeDraft {
+                tapTableButton("원문과 확인 내역 보관")
+                XCTAssertTrue(web.staticTexts["원문과 확인 내역을 이 기기에 암호화해 보관했어요."].waitForExistence(timeout: 15))
+                app.terminate(); app.launch(); web = app.webViews.firstMatch
+                XCTAssertTrue(web.buttons["소비 가져오기"].firstMatch.waitForExistence(timeout: 30))
+                web.buttons["소비 가져오기"].firstMatch.tap()
+                tapTableButton("가져오기 초안 이어 쓰기")
+                XCTAssertTrue(web.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
+                XCTAssertEqual(web.textViews["카드 사용 원문"].value as? String, originalSource)
+                XCTAssertFalse(web.buttons["선택한 행으로 거래 미리보기"].isEnabled)
+            }
             tapTableButton("이 기기에서 열 제안")
             let completed = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "열을 제안했어요", "거래 열을 제안하지 못했어요", "열 제안을 확인하지 못했어요")).firstMatch
             XCTAssertTrue(completed.waitForExistence(timeout: 360))
