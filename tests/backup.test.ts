@@ -1,3 +1,5 @@
+import {EmailVerification} from '../server/email-verification';
+import {PasswordResetGrants} from '../server/password-reset-grants';
 import {afterEach,beforeEach,expect,it} from 'vitest';
 import {mkdtemp,readFile,readdir,rm,stat,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -131,4 +133,20 @@ it('keeps stale consent and membership quarantined across re-backup',async()=>{
   const secondArchive=join(directory,'second.speely'),secondRestore=join(directory,'second.sqlite');
   await createEncryptedBackup(restored,secondArchive,key);await restoreEncryptedBackup(secondArchive,secondRestore,key);
   await expect(createApp({store:store(secondRestore),production:true})).rejects.toThrow('quarantined');
+});
+
+it('purges backed-up email verification and password reset capabilities while retaining quarantine',async()=>{
+ const path=join(directory,'auth-live.sqlite'),source=store(path),owner=randomUUID();source.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(owner,'restore@example.test','복원 시험','passwordhash');
+ const proof=new EmailVerification(source),first=proof.issue(owner,()=>true);proof.confirm(owner,first.token);
+ const pending=proof.issue(owner,()=>true),reset=new PasswordResetGrants(source).issue(owner,Date.now()+60000,()=>proof.isVerified(owner));
+ const archive=join(directory,'auth.speely'),destination=join(directory,'auth-restored.sqlite'),key=randomBytes(32);
+ await createEncryptedBackup(path,archive,key);await restoreEncryptedBackup(archive,destination,key);
+ const recovered=store(destination);
+ for(const table of ['email_verification_grants','password_reset_grants']){
+  expect(recovered.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n).toBe(0);
+  expect(source.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n).toBe(1);
+ }
+ await expect(createApp({store:recovered,production:true})).rejects.toThrow('quarantined');
+ expect(()=>new EmailVerification(recovered).confirm(owner,pending.token)).toThrow();
+ await expect(new PasswordResetGrants(recovered).resetPassword(reset.token,'replacement-password-123!')).rejects.toThrow();
 });

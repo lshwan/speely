@@ -62,8 +62,11 @@ export async function restoreEncryptedBackup(source:string,destination:string,ke
     for(const name of ['users','groups','members','transactions','transaction_aliases','dashboards','consents','pattern_contributions','sessions','invites']){
       if(!database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name))throw new Error('Backup is not a compatible Speely database.');
     }
-    // Recovery must not resurrect old authentication or invitation tokens.
+    // Recovery must not resurrect old authentication, email proof or reset tokens.
+    const optionalGrants=['email_verification_grants','password_reset_grants'].filter(name=>
+      database!.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name));
     database.exec(`BEGIN IMMEDIATE;
+      ${optionalGrants.map(name=>`DELETE FROM ${name};`).join('\n')}
       DELETE FROM sessions; DELETE FROM invites;
       CREATE TABLE IF NOT EXISTS recovery_quarantine (id INTEGER PRIMARY KEY CHECK(id=1), restored_at TEXT NOT NULL);
       INSERT OR REPLACE INTO recovery_quarantine VALUES(1, strftime('%Y-%m-%dT%H:%M:%fZ','now'));
