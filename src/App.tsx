@@ -27,6 +27,7 @@ import './style.css';
 import {ImportDialog} from './ImportDialog';
 import {RulesPanel} from './RulesPanel';
 import {CapturePanel} from './CapturePanel';
+import {DeviceModelSetup} from './DeviceModelSetup';
 import {capture,isAndroid,type CapturedRecord} from './capture';
 
 type Me = { user: { id: string; name: string }; groups: { id: string; name: string; ownerId: string }[]; csrf: string; consent: { enabled: boolean } };
@@ -258,6 +259,7 @@ function App() {
     {page==='share'&&<Sharing key={group} group={group} me={me} onChange={loadMe} run={run} setNotice={setNotice}/>}
     {page==='settings'&&<section className="panel settings-panel"><h2>내 계정</h2><p>{me.user.name}님으로 로그인했어요.</p><button className="secondary" disabled={busy} onClick={()=>void run(logout)}><LogOut size={17}/>이 계정에서 로그아웃</button></section>}
     {page==='settings'&&deviceErasureMessage&&<p role="status">{deviceErasureMessage}</p>}
+    {page==='settings'&&Capacitor.getPlatform()==='ios'&&<section className="panel settings-panel"><DeviceModelSetup/></section>}
     {page==='settings'&&<AccountDeletionPanel ownerId={me.user.id} onBusyChange={setBusy} onDeleted={()=>{const owner=me.user.id;scope.current='';setCsrf('');setMe(null);setRows([]);setMembers([]);setGroup('');setPage('dashboard');setErasingOwner(owner);}}/>}
     {page==='settings'&&<EmailVerificationPanel key={'email-'+me.user.id}/>}
     {page==='settings'&&<PasswordPanel onBusyChange={setBusy} onSessionRefresh={loadMe}/>}

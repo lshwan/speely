@@ -2467,3 +2467,12 @@ XLS/XLSX 읽기가 성공하면 표 확인 화면을 자동으로 연다. 모든
 독립적으로 기존 백업 보관 점검의 누락을 수정했다. 백업 파일을 게시한 뒤 sidecar를 쓰기 전에 중단되면 해당 파일이 점검 목록에도 나타나지 않았다. 관리형 이름의 파일에 인증 기록이 없으면 skipped에 포함하고 자동 삭제하지 않는다. CLI inspect/rotate는 skipped가 있으면 JSON을 남기고 종료 코드2로 운영 확인을 요구한다. 원래 실행 오류는1이며 rotate가 새 백업을 만든 후에도 확인 필요 상태가 될 수 있음을 문서화했다.
 
 합성 임시DB로 암호화 백업 생성 후 sidecar 유실을 재현하고, dry-run/적용 양쪽에서 파일 바이트 보존·삭제0·skipped 표시 및 실제CLI 종료2를 검증했다. 기존 변조/잘못된 키/심볼릭 링크/원본 불변/복원 격리 포함11개/2파일과 타입 검사가 통과했다. 재현 npx vitest run tests/backup.test.ts tests/backup-retention.test.ts 및 npm run typecheck, 로그는 .cache/backup-orphan-tests.log와 backup-orphan-typecheck.log다. 실제 사용자 백업·원장은 변경하지 않았다. 별도 최신 이력·복원 재적용·운영 자동 실행과 전체 목표의 다른 미완료 조건은 유지한다.
+### 2026-09-12 iOS 설정 모델 준비·진행률 구현 (전체 XCTest 진행 중)
+
+직전cf36118 다음으로 iOS 설정에서도 기존 DeviceModelSetup을 노출했다. 약640MB 안내/명시적 다운로드/준비 완료와 실패 재시도를 공통 UI로 제공한다. iOS URLSession delegate의 실제 수신 바이트를 NSLock으로 보호해 status에 내려주며 기기 원문이나 인증 토큰을 진행률에 포함하지 않는다. Android 설명도 카드 내역으로 일반화했다. 전체254개/48파일 검사·타입·웹 빌드 및 iOS 네이티브 빌드 통과. .cache/ios-model-setup-check.log와 ios-model-setup-final-typecheck.log가 증거다.
+
+새 model-setup XCTest는 설정에서 모델 부재→다운로드 진행률 변화→완료→앱 재실행→실제 Files CSV→모델 추출/저장/재실행을 검사한다. SPEELY_IOS_FRESH_MODEL=1을 필수로 하고 별도 ios-model-setup 보고서를 사용한다. 시험 전용 스트리밍 프록시는 실제 API의 모델 응답 바이트만 약32MiB/s로 늦추며 대상은 고정된 loopback API다. 독립 검증은 프록시1응답/639446688바이트·다운로드1회·최종모델SHA·원장을 모두 요구한다.
+
+첫89552 실행은 XCTest가 진행률을 ProgressIndicator로 찾지 못해 종료1했다. 실제 완료 화면과 다운로드1회는 확인됐으나 전체 성공으로 보고하지 않는다. 속도 제한을 추가한18466 실행도 같은 유형 탐색으로 실패했고, 첨부 접근성 트리에 실제59% 문구와 Other 유형의 progress 값59.00이 나타났다. 이에 화면 진행률 문구의 변화로 검증을 수정했다. 실패 보고서는 .cache/ios-model-setup-fast-failure.json 및 ios-model-setup-role-failure.json, 첨부는 ios-model-setup-throttle-failure에 보존했다.
+
+현재12943 실행은 살아 있으며 .cache/ios-model-setup-final.log, .cache/ios-1789204511855.xcresult를 사용한다. 이름/이메일 입력 중 XCTest가 ‘App animations complete notification not received’로 각 동작을60초씩 대기한 뒤 진행하는 것이 확인됐다. 앱 화면은 입력 폼이고 다운로드까지 아직 도달하지 않았다. 단순 관측 시간 초과로 실행을 재시작하지 않았다. 최종 XCTest/독립 검증·시뮬레이터 종료는 다음 추적에서 마쳐야 하며 현재 기능 전체 통과로 표시하지 않는다. S24 사용 앱은 업데이트하지 않았다. 별도 복구 이력8일 보관 질문도 계속 미답변이다.

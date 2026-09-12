@@ -877,6 +877,7 @@ final class SpeelyUITests: XCTestCase {
 
     func testNativeFileImport() throws { try runNativeFileImport() }
     func testNativeCSVImport() throws { try runNativeFileImport() }
+    func testNativeModelSetupCSV() throws { try runNativeFileImport(prepareModel: true) }
     func testNativeTableCategoryCancel() throws { try runNativeFileImport(tableReview: true, cancelCategory: true) }
     func testNativeTableDraftRestart() throws { try runNativeFileImport(resumeDraft: true, tableReview: true) }
     func testNativeTableImport() throws { try runNativeFileImport(tableReview: true) }
@@ -884,7 +885,7 @@ final class SpeelyUITests: XCTestCase {
 
     func testImportDraftRestart() throws { try runNativeFileImport(resumeDraft: true) }
 
-    private func runNativeFileImport(resumeDraft: Bool = false, expectFailure: Bool = false, tableReview: Bool = false, cancelCategory: Bool = false) throws {
+    private func runNativeFileImport(resumeDraft: Bool = false, expectFailure: Bool = false, tableReview: Bool = false, cancelCategory: Bool = false, prepareModel: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
         app.launch()
@@ -894,6 +895,21 @@ final class SpeelyUITests: XCTestCase {
         web.textFields.element(boundBy: 1).tap(); web.textFields.element(boundBy: 1).typeText("ios-file-\(UUID().uuidString.lowercased())@example.test")
         web.secureTextFields.firstMatch.tap(); web.secureTextFields.firstMatch.typeText("test-password-123!")
         web.buttons["내 가계부 만들기"].tap()
+        if prepareModel {
+            XCTAssertTrue(web.buttons["설정 열기"].waitForExistence(timeout: 30)); web.buttons["설정 열기"].tap()
+            XCTAssertTrue(web.staticTexts["기기 모델을 준비해 주세요."].waitForExistence(timeout: 20))
+            let download = web.buttons["기기 모델 다운로드"]
+            XCTAssertTrue(download.waitForExistence(timeout: 15)); tapVisibleControl(app, web, download)
+            let progress = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "기기 모델 다운로드 중 · ")).firstMatch
+            XCTAssertTrue(progress.waitForExistence(timeout: 15))
+            let changing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", progress.label), object: progress)
+            XCTAssertEqual(XCTWaiter.wait(for: [changing], timeout: 10), .completed)
+            let started = XCTAttachment(string: app.debugDescription)
+            started.name = "Actual iOS model download progress"; started.lifetime = .keepAlways; add(started)
+            XCTAssertTrue(web.staticTexts["기기 모델 준비 완료"].waitForExistence(timeout: 180))
+            XCTAssertFalse(web.buttons["기기 모델 다운로드"].exists)
+            app.terminate(); app.launch(); web = app.webViews.firstMatch
+        }
         XCTAssertTrue(web.buttons["소비 가져오기"].firstMatch.waitForExistence(timeout: 30)); web.buttons["소비 가져오기"].firstMatch.tap()
         XCTAssertTrue(web.staticTexts["내역 파일"].waitForExistence(timeout: 15)); web.staticTexts["내역 파일"].tap()
         let initial = XCTAttachment(string: app.debugDescription); initial.name = "Native document picker initial tree"; initial.lifetime = .keepAlways; add(initial)

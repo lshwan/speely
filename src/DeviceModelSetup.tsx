@@ -20,7 +20,7 @@ export function DeviceModelSetup(){
  return <section aria-label="기기 모델 준비">
   <h3>기기에서 읽을 준비</h3>
   <p role="status">{status?.installed?'기기 모델 준비 완료':downloading?(percent===100?'다운로드한 모델을 확인하고 있어요.':`기기 모델 다운로드 중 · ${percent}%`):status?'기기 모델을 준비해 주세요.':'기기 모델 확인 중…'}</p>
-  {!status?.installed&&<><p className="muted">약 640MB를 한 번 내려받습니다. Wi-Fi 연결을 권장해요. 다운로드 중에는 앱을 열어 두세요. 준비한 뒤에는 인터넷 없이 결제 알림을 읽을 수 있고, 결과 등록과 공유에는 연결이 필요합니다.</p>
+  {!status?.installed&&<><p className="muted">약 640MB를 한 번 내려받습니다. Wi-Fi 연결을 권장해요. 다운로드 중에는 앱을 열어 두세요. 준비한 뒤에는 인터넷 없이 카드 내역을 읽을 수 있고, 결과 등록과 공유에는 연결이 필요합니다.</p>
    {downloading&&<progress aria-label="기기 모델 다운로드" max={100} value={percent}/>}
    <button className="secondary" disabled={downloading||!status} onClick={()=>void prepare()}>{downloading?'모델 준비 중…':'기기 모델 다운로드'}</button>
   </>}

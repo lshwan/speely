@@ -24,7 +24,8 @@ public class NativeModelFilesPlugin: CAPPlugin, CAPBridgedPlugin {
         do {
             let url = try target()
             let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
-            var result: [String: Any] = ["installed": bytes == size, "bytes": size]
+            var result: [String: Any] = ["installed": bytes == size, "bytes": size,
+                "downloading": downloader != nil, "downloadedBytes": downloader?.downloadedBytes() ?? 0]
             if bytes == size { result["path"] = url.path }
             call.resolve(result)
         } catch { call.reject("모델 저장 공간을 확인해 주세요.") }
@@ -60,6 +61,12 @@ private final class ModelDownloader: NSObject, URLSessionDownloadDelegate {
     let completion: (Bool) -> Void
     var session: URLSession?
     var succeeded = false
+    private let progressLock = NSLock()
+    private var receivedBytes: Int64 = 0
+    func downloadedBytes() -> Int64 {
+        progressLock.lock(); defer { progressLock.unlock() }
+        return receivedBytes
+    }
     init(destination: URL, limit: Int64, completion: @escaping (Bool) -> Void) {
         self.destination = destination; self.limit = limit; self.completion = completion
     }
@@ -74,6 +81,7 @@ private final class ModelDownloader: NSObject, URLSessionDownloadDelegate {
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        progressLock.lock(); receivedBytes = max(0, min(totalBytesWritten, limit)); progressLock.unlock()
         if totalBytesWritten > limit || (totalBytesExpectedToWrite > 0 && totalBytesExpectedToWrite != limit) { downloadTask.cancel() }
     }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {

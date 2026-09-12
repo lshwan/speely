@@ -14,9 +14,10 @@ const tableDraftSuite=process.env.SPEELY_IOS_SUITE==='table-draft';
 const tableCancelSuite=process.env.SPEELY_IOS_SUITE==='table-cancel';
 const tableSuite=process.env.SPEELY_IOS_SUITE==='table'||tableCancelSuite||tableDraftSuite;
 const importDraftSuite=process.env.SPEELY_IOS_SUITE==='import-draft';
-const csvSuite=process.env.SPEELY_IOS_SUITE==='csv'||importDraftSuite;
-const method=tableDraftSuite?'testNativeTableDraftRestart':tableCancelSuite?'testNativeTableCategoryCancel':tableSuite?'testNativeTableImport':extractionFailureSuite?'testNativeExtractionFailure':importDraftSuite?'testImportDraftRestart':csvSuite?'testNativeCSVImport':'testNativeFileImport';
-const exec=promisify(execFile),sourceReport=tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':'reports/ios-file-eval.json',output=tableDraftSuite?'reports/ios-table-draft-persistence.json':tableCancelSuite?'reports/ios-table-cancel-persistence.json':tableSuite?'reports/ios-table-persistence.json':extractionFailureSuite?'reports/ios-extraction-failure-verification.json':importDraftSuite?'reports/ios-import-draft-persistence.json':csvSuite?'reports/ios-csv-persistence.json':'reports/ios-file-persistence.json';
+const modelSetupSuite=process.env.SPEELY_IOS_SUITE==='model-setup';
+const csvSuite=process.env.SPEELY_IOS_SUITE==='csv'||importDraftSuite||modelSetupSuite;
+const method=modelSetupSuite?'testNativeModelSetupCSV':tableDraftSuite?'testNativeTableDraftRestart':tableCancelSuite?'testNativeTableCategoryCancel':tableSuite?'testNativeTableImport':extractionFailureSuite?'testNativeExtractionFailure':importDraftSuite?'testImportDraftRestart':csvSuite?'testNativeCSVImport':'testNativeFileImport';
+const exec=promisify(execFile),sourceReport=modelSetupSuite?'reports/ios-model-setup-eval.json':tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':'reports/ios-file-eval.json',output=modelSetupSuite?'reports/ios-model-setup-persistence.json':tableDraftSuite?'reports/ios-table-draft-persistence.json':tableCancelSuite?'reports/ios-table-cancel-persistence.json':tableSuite?'reports/ios-table-persistence.json':extractionFailureSuite?'reports/ios-extraction-failure-verification.json':importDraftSuite?'reports/ios-import-draft-persistence.json':csvSuite?'reports/ios-csv-persistence.json':'reports/ios-file-persistence.json';
 const hash=(text:string)=>createHash('sha256').update(text).digest('hex');
 const evidence:Record<string,unknown>={createdAt:new Date().toISOString(),sourceReport,provenance:extractionFailureSuite?'Actual iOS document picker/native model empty-result failure UI plus independent zero-transaction SQLite/model-file checks; synthetic table, not extraction accuracy or physical/issuer qualification':'Actual iOS document picker and native model XCTest plus independent SQLite/model-file checks; synthetic file, not issuer format or physical device qualification'};
 try{
@@ -25,6 +26,11 @@ try{
   type TestNode={nodeIdentifier?:string;result?:string;children?:TestNode[]};
   const flatten=(nodes:TestNode[]):TestNode[]=>nodes.flatMap(node=>[node,...flatten(node.children??[])]);
   assert.equal(report.requiredMethod,method);
+  if(modelSetupSuite){
+    assert.equal(report.freshModel,true);
+    assert.equal(report.modelThrottle?.responses,1);
+    assert.equal(report.modelThrottle?.bytes,639446688);
+  }
   assert.equal(report.nativeHttpSha256,hash(await readFile('node_modules/@capacitor/ios/Capacitor/Capacitor/Plugins/HttpRequestHandler.swift','utf8')));
   assert.equal(report.patchScriptSha256,hash(await readFile('scripts/patch-native.mjs','utf8')));
   evidence.webSource=await verifyRecordedWebBuildEvidence(report.webBuildEvidence);
