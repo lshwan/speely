@@ -1,3 +1,4 @@
+import {registerEmailVerificationApi,type VerificationMailDelivery} from './email-verification-api';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
@@ -19,7 +20,7 @@ import type { ServerModel } from './model';
 const credentials = z.object({ email: z.email().max(254).transform(s => s.toLowerCase()), password: passwordInput }).strict();
 const registration = credentials.extend({ name: z.string().trim().min(1).max(40) });
 const id = z.uuid();
-export async function createApp(options: { store?: Store; production?: boolean; origins?: string[]; model?: ServerModel } = {}) {
+export async function createApp(options: { store?: Store; production?: boolean; origins?: string[]; model?: ServerModel; verificationMail?: VerificationMailDelivery } = {}) {
   const store = options.store ?? new Store();
   // An old snapshot may restore withdrawn consent or removed memberships.
   // Keep recovery inspection possible locally, but never serve it in production.
@@ -209,6 +210,7 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     const body=z.object({prompt:z.string().trim().min(1).max(1200)}).strict().parse(req.body);
     return ai.chat(req.userId,id.parse(req.params.groupId),body.prompt);
   });
+  registerEmailVerificationApi(app,store,options.verificationMail);
   app.addHook('onClose',async()=>{await options.model?.close?.();});
   return { app, store };
 }
