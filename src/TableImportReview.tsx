@@ -1,11 +1,11 @@
 import {applyTableCategories} from '../shared/table-category';
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {readImportTable,previewTableRows,confirmedTableExtraction} from '../shared/table-import';
+import {readImportTable,previewTableRows,confirmedTableExtraction,suggestTableHeader} from '../shared/table-import';
 import type {TableMapping} from '../shared/table-mapping';
 import type {CaptureExtraction} from '../shared/capture-reader';
 export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boolean;onBusy:(value:boolean)=>void;onApply:(rows:CaptureExtraction)=>Promise<void>}){
  const table=useMemo(()=>{try{return readImportTable(raw);}catch{return null;}},[raw]);
- const [header,setHeader]=useState(0),[mapping,setMapping]=useState<TableMapping>({merchantColumn:0,amountColumn:0,dateColumn:0});
+ const [header,setHeader]=useState(()=>table?suggestTableHeader(table):0),[mapping,setMapping]=useState<TableMapping>({merchantColumn:0,amountColumn:0,dateColumn:0});
  const [year,setYear]=useState(''),[issuer,setIssuer]=useState(''),[kind,setKind]=useState<'purchase'|'refund'|''>(''),[installments,setInstallments]=useState(1);
  const [selected,setSelected]=useState<number[]>([]),[confirmed,setConfirmed]=useState(false),[notice,setNotice]=useState('');
  const [suggestCategories,setSuggestCategories]=useState(true),[categorizing,setCategorizing]=useState(false);
@@ -35,6 +35,7 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boo
  }
  return <section className="table-import-review" aria-label="표 구조 확인">
   <h3>표를 한 번 확인하고 가져오기</h3><p className="muted">모델의 열 제안은 틀릴 수 있어요. 이용금액과 청구금액을 구분하고, 합계·요약 행이 선택되지 않았는지 확인하세요.</p>
+  <p className="muted">명세서 앞의 결제 요약은 거래 내역과 다를 수 있어요. 제목행 후보를 확인한 다음 ‘이 기기에서 열 제안’을 눌러 주세요.</p>
   {categorizing&&<div className="table-category-progress"><p role="status">{notice}</p><button className="secondary" onClick={()=>{categoryAbort.current?.abort();setNotice('분류 제안을 중지하고 있어요. 모델 준비 중에는 잠시 걸릴 수 있어요.');}}>분류 제안 중지</button></div>}
   <fieldset disabled={busy}>
    <label>열 제목이 있는 행<select value={header} onChange={e=>{setHeader(Number(e.target.value));setMapping({merchantColumn:0,amountColumn:0,dateColumn:0});reset();}}>{table.map((row,i)=><option key={i} value={i}>{i+1}행 · {row.cells.filter(Boolean).join(' / ').slice(0,100)}</option>)}</select></label>

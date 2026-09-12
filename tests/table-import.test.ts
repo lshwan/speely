@@ -1,5 +1,13 @@
 import {expect,it} from 'vitest';
-import {previewTableRows,confirmedTableExtraction} from '../shared/table-import';
+import {previewTableRows,confirmedTableExtraction,readImportTable,suggestTableHeader} from '../shared/table-import';
+it('suggests the detailed header after blank and billing summary rows without removing any source',()=>{
+ const source='"","","",""\n명세서,,,\n결제정보,출금일,결제금액,\n계좌,2026-09-01,1000,\n거래일자,가맹점명,이용금액,결제원금\n2026-08-01,시험가게,3000,1000';
+ const table=readImportTable(source);
+ expect(suggestTableHeader(table)).toBe(4);
+ expect(table).toHaveLength(6);
+ expect(previewTableRows(source,4,{dateColumn:1,merchantColumn:2,amountColumn:3},'')[0]).toMatchObject({amount:3000,date:'2026-08-01'});
+ expect(suggestTableHeader(readImportTable('a,b\nc,d'))).toBe(0);
+});
 const raw='가맹점,결제원금,이용일,이용금액\n가게,1000,08.01,"3,000"\n합계,1000,,3000';
 const mapping={merchantColumn:1,amountColumn:4,dateColumn:3};
 it('requires an explicit year and keeps summary rows visible but ineligible',()=>{

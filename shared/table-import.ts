@@ -8,6 +8,17 @@ export function readImportTable(raw:string){
  if(parsed.length<2||parsed.length>5000||Math.max(...parsed.map(r=>r.cells.length))>64)throw new Error('표의 행과 열을 확인해 주세요.');
  return parsed;
 }
+// Suggest only a structural starting row, never transaction fields. Keep all
+// source rows intact and require the user to check this editable candidate.
+export function suggestTableHeader(table:ReturnType<typeof readImportTable>):number{
+ let candidate=0,score=0;
+ for(const [index,row] of table.entries()){
+  const labels=row.cells.map(cell=>cell.trim()).filter(Boolean);
+  if(labels.length<3||labels.some(cell=>/\p{N}/u.test(cell)))continue;
+  if(labels.length>score){candidate=index;score=labels.length;}
+ }
+ return candidate;
+}
 function cellDate(value:string,year:string){
  const full=value.trim().match(/^(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})\.?$/);
  const partial=value.trim().match(/^(\d{1,2})[.\/-](\d{1,2})\.?$/);

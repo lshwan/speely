@@ -225,6 +225,7 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
             const text=await readStatementFile(file);if(version!==fileReadVersion.current)return;
             if(text.length>12000)throw new Error('12,000자 이하로 나눠서 가져오세요.');
             changeRaw(text,'file');
+            setShowTable(/\.(xlsx|xls)$/i.test(file.name));
           }catch(error){if(version===fileReadVersion.current)setError((error as Error).message);}
           finally{if(version===fileReadVersion.current)setFileReading(false);}
         }}/></label>}
