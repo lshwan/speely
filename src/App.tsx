@@ -1,3 +1,4 @@
+import {RecoveryPanel} from './RecoveryPanel';
 import {useDeviceErasure} from './useDeviceErasure';
 import {selectedGroup,rememberSelectedGroup,forgetSelectedGroup} from './selected-group';
 import {useCaptureSession} from './useCaptureSession';
@@ -37,14 +38,16 @@ function BrandMark(){
   return <span aria-hidden="true"><svg viewBox="0 0 24 24" width="1em" height="1em" style={{display:'block'}} fill="none" stroke="currentColor" strokeWidth="1.8" focusable="false"><path d="M12 1v22M1 12h22M4.22 4.22l15.56 15.56M4.22 19.78L19.78 4.22"/></svg></span>;
 }
 function Auth({ onLogin }: { onLogin: () => void }) {
-  const [signup, setSignup] = useState(true); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const [signup, setSignup] = useState(()=>new URLSearchParams(location.search).get('login')!=='1'); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [registrationUncertain,setRegistrationUncertain]=useState(false);
+  const [recover,setRecover]=useState(false);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true); setError(''); setRegistrationUncertain(false); const data = Object.fromEntries(new FormData(e.currentTarget));
     try { const result = await api<{ csrf: string }>(`/auth/${signup ? 'register' : 'login'}`, 'POST', data); setCsrf(result.csrf); onLogin(); }
     catch (err) { setError(String((err as Error).message)); setRegistrationUncertain(signup&&(!(err instanceof ApiClientError)||err.status===0||err.status===409||err.status>=500)); } finally { setBusy(false); }
   }
-  return <main className="auth-layout"><section className="auth-story"><div className="brand">speely<BrandMark/></div><span className="eyebrow">SPEND WELL. REMEMBER MORE.</span><h1>숫자 너머,<br/>우리의 일상을<br/><em>기록하는 곳.</em></h1><p>같이 모으는 소비 기록, 나답게 꾸미는 가계부.<br/>오늘부터 가벼운 마음으로 시작해요.</p><div className="paper-sample"><span>DEAR DIARY</span><h3>작은 소비에도<br/>우리의 이야기가 있어요.</h3><span className="sample-sticker">✿</span><div className="tape"/></div></section><section className="auth-form"><span className="pill">PRIVATE BETA</span><h2>{signup ? '우리의 첫 페이지' : '다시 만나 반가워요'}</h2><p>{signup ? '나만의 계정으로 만들고, 함께 쓸 사람을 초대하세요.' : '기록하던 일상으로 돌아가 볼까요?'}</p><form onSubmit={submit}>{signup && <label>이름<input name="name" autoComplete="nickname" required maxLength={40} placeholder="가계부에서 사용할 이름"/></label>}<label>이메일<input type="email" name="email" autoComplete="email" required placeholder="hello@example.com"/></label><label>비밀번호<input type="password" name="password" autoComplete={signup ? 'new-password' : 'current-password'} minLength={12} maxLength={128} required placeholder="12자 이상 입력하세요"/></label>{error && <p role="alert" className="error">{error}</p>}<button className="primary" disabled={busy}>{busy ? '잠시만 기다려주세요…' : signup ? '내 가계부 만들기' : '로그인'}<ArrowRight size={17}/></button></form>{registrationUncertain&&<div role="status"><p>가입이 완료되었을 수 있어요. 입력한 이메일과 비밀번호로 로그인을 시도해 주세요.</p><button className="secondary" disabled={busy} onClick={()=>{setSignup(false);setError('');setRegistrationUncertain(false);}}>입력한 계정으로 로그인하기</button></div>}<button className="text-button" disabled={busy} onClick={() => {setSignup(!signup);setError('');setRegistrationUncertain(false);}}>{signup ? '이미 계정이 있나요? 로그인' : '처음인가요? 계정 만들기'}</button><div className="privacy-note"><ShieldCheck size={17}/>소비 패턴 개선 참여는 가입 후 직접 선택할 수 있어요.</div></section></main>;
+  if(recover)return <RecoveryPanel onClose={()=>{setRecover(false);setSignup(false);}}/>;
+  return <main className="auth-layout"><section className="auth-story"><div className="brand">speely<BrandMark/></div><span className="eyebrow">SPEND WELL. REMEMBER MORE.</span><h1>숫자 너머,<br/>우리의 일상을<br/><em>기록하는 곳.</em></h1><p>같이 모으는 소비 기록, 나답게 꾸미는 가계부.<br/>오늘부터 가벼운 마음으로 시작해요.</p><div className="paper-sample"><span>DEAR DIARY</span><h3>작은 소비에도<br/>우리의 이야기가 있어요.</h3><span className="sample-sticker">✿</span><div className="tape"/></div></section><section className="auth-form"><span className="pill">PRIVATE BETA</span><h2>{signup ? '우리의 첫 페이지' : '다시 만나 반가워요'}</h2><p>{signup ? '나만의 계정으로 만들고, 함께 쓸 사람을 초대하세요.' : '기록하던 일상으로 돌아가 볼까요?'}</p><form onSubmit={submit}>{signup && <label>이름<input name="name" autoComplete="nickname" required maxLength={40} placeholder="가계부에서 사용할 이름"/></label>}<label>이메일<input type="email" name="email" autoComplete="email" required placeholder="hello@example.com"/></label><label>비밀번호<input type="password" name="password" autoComplete={signup ? 'new-password' : 'current-password'} minLength={12} maxLength={128} required placeholder="12자 이상 입력하세요"/></label>{error && <p role="alert" className="error">{error}</p>}<button className="primary" disabled={busy}>{busy ? '잠시만 기다려주세요…' : signup ? '내 가계부 만들기' : '로그인'}<ArrowRight size={17}/></button></form>{registrationUncertain&&<div role="status"><p>가입이 완료되었을 수 있어요. 입력한 이메일과 비밀번호로 로그인을 시도해 주세요.</p><button className="secondary" disabled={busy} onClick={()=>{setSignup(false);setError('');setRegistrationUncertain(false);}}>입력한 계정으로 로그인하기</button></div>}<button className="text-button" disabled={busy} onClick={() => {setSignup(!signup);setError('');setRegistrationUncertain(false);}}>{signup ? '이미 계정이 있나요? 로그인' : '처음인가요? 계정 만들기'}</button><button className="text-button" disabled={busy} onClick={()=>setRecover(true)}>비밀번호를 잊으셨나요?</button><div className="privacy-note"><ShieldCheck size={17}/>소비 패턴 개선 참여는 가입 후 직접 선택할 수 있어요.</div></section></main>;
 }
 
 function WidgetBody({ widget, rows, groupCategories }: { widget: Widget; rows: Transaction[];groupCategories:GroupCategory[] }) {
@@ -61,6 +64,8 @@ function WidgetBody({ widget, rows, groupCategories }: { widget: Widget; rows: T
 }
 
 function App() {
+  const [recoveryToken]=useState<string|undefined>(()=>location.hash.startsWith('#recover=')?location.hash.slice(9):undefined);
+  useEffect(()=>{if(recoveryToken!==undefined)history.replaceState(null,'',location.pathname+location.search);},[recoveryToken]);
   const [erasingOwner,setErasingOwner]=useState<string|null>(()=>localStorage.getItem(erasureMarker));
   const [me,setMe]=useState<Me|null>(null); const [loading,setLoading]=useState(true); const [sessionUnavailable,setSessionUnavailable]=useState(false); const [page,setPage]=useState<Page>('dashboard');
   const [members,setMembers]=useState<Member[]>([]);const [groupCategories,setGroupCategories]=useState<GroupCategory[]>([]);const [ledgerLoading,setLedgerLoading]=useState(true);
@@ -186,6 +191,7 @@ function App() {
   }
 
   if(erasingOwner)return <AccountErasureGate ownerId={erasingOwner} onDone={()=>{setErasingOwner(null);setLoading(true);void loadMe();}}/>;
+  if(recoveryToken!==undefined)return <RecoveryPanel token={recoveryToken} onClose={()=>location.replace(location.pathname+'?login=1')}/>;
   if(loading)return <main className="loading">speely<span>우리의 기록을 펼치는 중…</span></main>;
   if(!me&&sessionUnavailable)return <main className="loading"><strong>speely</strong><span role="alert">서버에 연결하지 못해 로그인 상태를 확인할 수 없어요.</span><span>연결을 확인한 뒤 다시 시도해 주세요.</span><button className="secondary" onClick={()=>{setError('');setLoading(true);void loadMe();}}>연결 다시 시도</button></main>;
   if(!me)return <Auth onLogin={()=>void loadMe()}/>;
