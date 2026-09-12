@@ -11,12 +11,14 @@ const runAdb=(...args:string[])=>exec(adb,['-s',serial,...args],{timeout:60000})
 async function pcEntryHash(){try{return createHash('sha256').update(await readFile('dist/index.html')).digest('hex');}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return null;throw error;}}
 const background=process.env.SPEELY_ANDROID_CAPTURE_MODE==='background';
 const notification=process.env.SPEELY_ANDROID_CAPTURE_SOURCE==='notification';
+const expectHidden=process.env.SPEELY_ANDROID_NOTIFICATION_EXPECT_HIDDEN==='1';
+if(expectHidden&&!notification)throw new Error('Hidden-content test requires notification mode');
 if(notification&&(!background||process.env.SPEELY_ANDROID_SMS_PERMISSION==='ui'))throw new Error('Notification UI requires background mode without SMS permission UI');
 const uiScript=background?'scripts/eval-android-background.ts':'scripts/eval-android-auto.ts';
 const dbPath=`.cache/android-auto-${Date.now()}.sqlite`;
 const uiReport=`.cache/android-auto-ui-${Date.now()}.json`;
 let port:string|undefined;
-const report:Record<string,unknown>={createdAt:new Date().toISOString(),dbPath,uiReport,passed:false,provenance:`Dedicated Android emulator, actual synthetic OS SMS and ${background?'background Worker after process kill':'foreground'} device LLM, confirmation UI and isolated API/SQLite checks; no real issuer or physical device qualification`};
+const report:Record<string,unknown>={createdAt:new Date().toISOString(),dbPath,uiReport,passed:false,provenance:expectHidden?'Dedicated Android emulator, actual OS-redacted Messages notification and guidance UI; no model inference or transaction registration verified':`Dedicated Android emulator, actual synthetic OS SMS and ${background?'background Worker after process kill':'foreground'} device LLM, confirmation UI and isolated API/SQLite checks; no real issuer or physical device qualification`};
 const server=spawn(process.execPath,['--import','tsx','server/index.ts'],{env:{...process.env,PORT:'0',SPEELY_DB:dbPath,SPEELY_ORIGINS:'https://localhost',SPEELY_SERVER_MODEL:''},stdio:['ignore','inherit','inherit','ipc']});
 try{
   const origin=await new Promise<string>((resolve,reject)=>{
@@ -75,11 +77,16 @@ try{
   try{
     const users=db.prepare('SELECT id FROM users').all();
     const rows=db.prepare('SELECT owner_id,payload FROM transactions').all();
+    if(expectHidden){
+      if(users.length!==1||rows.length!==0)throw new Error('Hidden notification must not create any transaction');
+      report.persisted={rows:0,reason:'OS redacted notification; explicit limited test'};
+    }else{
     if(users.length!==1||rows.length!==1)throw new Error('Expected exactly one test account and transaction');
     const transaction=JSON.parse(String(rows[0].payload));
     const source=notification?'notification':'sms';
     if(rows[0].owner_id!==users[0].id||transaction.merchant!=='AUTOCAPTURECAFE'||transaction.amount!==9000||transaction.source!==source||transaction.kind!=='purchase')throw new Error('Persisted transaction mismatch');
     report.persisted={rows:1,amount:9000,source,ownerMatches:true};
+    }
   }finally{db.close();}
   const modelPath='files/speely-models/extractor-v1.gguf';
   const modelSha=(await runAdb('shell','run-as','app.speely.diary','sha256sum',modelPath)).stdout.trim().split(/\s+/)[0];
@@ -94,6 +101,6 @@ finally{
   server.kill('SIGTERM');
   await new Promise<void>(resolve=>{if(server.exitCode!==null){resolve();return;}const timer=setTimeout(()=>{server.kill('SIGKILL');resolve();},5000);server.once('exit',()=>{clearTimeout(timer);resolve();});});
   if(port)await runAdb('reverse','--remove',`tcp:${port}`).catch(()=>{});
-  await writeFile(notification?'reports/android-notification-ui-isolated-eval.json':background?'reports/android-background-isolated-eval.json':'reports/android-auto-isolated-eval.json',JSON.stringify(report,null,2)+'\n');
+  await writeFile(expectHidden?'reports/android-notification-hidden-eval.json':notification?'reports/android-notification-ui-isolated-eval.json':background?'reports/android-background-isolated-eval.json':'reports/android-auto-isolated-eval.json',JSON.stringify(report,null,2)+'\n');
 }
 console.log(report);

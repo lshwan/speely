@@ -15,6 +15,10 @@ public class FinancialNotificationListener extends NotificationListenerService {
     @Override public void onListenerConnected() {
         super.onListenerConnected();
         connectedListener=this;
+        SharedPreferences config=getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
+        String owner=config.getString("ownerId","");
+        if(!config.getBoolean("enabled",false))return;
+        try{recoverActiveNotifications(getActiveNotifications(),owner);}catch(Exception e){markFailure(config,owner);}
     }
     @Override public void onListenerDisconnected() {
         if(connectedListener==this)connectedListener=null;
@@ -23,6 +27,24 @@ public class FinancialNotificationListener extends NotificationListenerService {
     @Override public void onDestroy() {
         if(connectedListener==this)connectedListener=null;
         super.onDestroy();
+    }
+
+    void recoverActiveNotifications(StatusBarNotification[] notifications,String owner) throws Exception {
+        if(notifications==null)return;
+        SharedPreferences config=getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
+        synchronized(CaptureStore.class){
+            if(!config.getBoolean("enabled",false)||!owner.equals(config.getString("ownerId","")))return;
+            org.json.JSONObject since=new org.json.JSONObject(config.getString("notificationSince","{}"));
+            long now=System.currentTimeMillis();
+            for(StatusBarNotification notification:notifications){
+                if(notification==null)continue;
+                long posted=notification.getPostTime(),start=since.optLong(notification.getPackageName(),Long.MAX_VALUE);
+                // A new selection never imports old active notifications. Match
+                // receipt retention so expired receipts cannot revive old posts.
+                if(posted<start||posted>now||now-posted>=7L*24*60*60*1000)continue;
+                onNotificationPosted(notification);
+            }
+        }
     }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
@@ -39,6 +61,13 @@ public class FinancialNotificationListener extends NotificationListenerService {
         CharSequence body=extras.getCharSequence(Notification.EXTRA_BIG_TEXT,extras.getCharSequence(Notification.EXTRA_TEXT,""));
         if(title==null)title="";
         if(body==null)body="";
+        int redacted=getResources().getIdentifier("redacted_notification_message","string","android");
+        if(redacted!=0&&getResources().getString(redacted).contentEquals(body)){
+            synchronized(CaptureStore.class){
+                if(owner.equals(config.getString("ownerId",""))&&config.getBoolean("enabled",false))config.edit().putBoolean("notificationContentHidden",true).apply();
+            }
+            return;
+        }
         // Bound retained plaintext before allocating or scheduling storage work.
         if((long)title.length()+body.length()+1>12000){markFailure(config,owner);return;}
         final String raw=title+"\n"+body;
@@ -47,12 +76,15 @@ public class FinancialNotificationListener extends NotificationListenerService {
         final String key=sbn.getKey();
         if(key==null||key.length()>1024){markFailure(config,owner);return;}
         final String sourceId=key+":"+sbn.getPostTime();
+        final long posted=sbn.getPostTime();
         final String packageName=sbn.getPackageName();
         final Context app=getApplicationContext();
         if(!work.submit(()->{try{
             // A queued job must honor a source deselection while it was waiting.
             synchronized(CaptureStore.class){
             if(!config.getStringSet("packages",Collections.emptySet()).contains(packageName))return;
+            org.json.JSONObject since=new org.json.JSONObject(config.getString("notificationSince","{}"));
+            if(since.has(packageName)&&posted<since.getLong(packageName))return;
             CaptureStore.enqueue(app,owner,"notification",sourceId,raw);
             }
         }catch(Exception e){markFailure(config,owner);}}))markFailure(config,owner);

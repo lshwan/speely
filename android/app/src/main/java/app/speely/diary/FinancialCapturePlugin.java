@@ -33,8 +33,14 @@ public class FinancialCapturePlugin extends Plugin {
             for(int i=0;i<packages.length();i++){String value=packages.getString(i);if(!value.matches("[A-Za-z0-9_.]{3,180}"))throw new Exception();packageSet.add(value);}
             for(int i=0;i<senders.length();i++){String value=senders.getString(i);if(!value.matches("[+0-9-]{3,30}"))throw new Exception();senderSet.add(value);}
             synchronized(CaptureStore.class){
+            org.json.JSONObject since=new org.json.JSONObject();
+            boolean continuing=enabled&&config.getBoolean("enabled",false)&&owner.equals(config.getString("ownerId",""));
+            org.json.JSONObject previousSince=new org.json.JSONObject(config.getString("notificationSince","{}"));
+            for(String pkg:packageSet)since.put(pkg,continuing?previousSince.optLong(pkg,System.currentTimeMillis()):System.currentTimeMillis());
             if(!owner.equals(config.getString("ownerId","")))CaptureStore.clear(getContext());
             if(!config.edit().putBoolean("enabled",enabled)
+                .putString("notificationSince",since.toString())
+                .putBoolean("notificationContentHidden",continuing&&config.getStringSet("packages",java.util.Collections.emptySet()).equals(packageSet)&&config.getBoolean("notificationContentHidden",false))
                 .putBoolean("backgroundRead",enabled&&Boolean.TRUE.equals(call.getBoolean("autoRead",false))&&Boolean.TRUE.equals(call.getBoolean("backgroundRead",false)))
                 .putString("backgroundEpoch",java.util.UUID.randomUUID().toString())
                 .putBoolean("autoRead",enabled&&Boolean.TRUE.equals(call.getBoolean("autoRead",false))).putStringSet("packages",packageSet).putStringSet("senders",senderSet).putString("ownerId",owner).commit())throw new Exception("Unable to store capture configuration");
@@ -65,7 +71,7 @@ public class FinancialCapturePlugin extends Plugin {
     @PluginMethod public void status(PluginCall call) {
         SharedPreferences config=getContext().getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
         JSObject result=new JSObject();result.put("enabled",config.getBoolean("enabled",false));result.put("captureError",config.getBoolean("captureError",false));
-        result.put("backgroundRead",config.getBoolean("backgroundRead",false));result.put("notificationAccess",notificationAccessGranted());result.put("notificationConnected",FinancialNotificationListener.isConnected());result.put("autoRead",config.getBoolean("autoRead",false));result.put("sms",getPermissionState("sms").toString());call.resolve(result);
+        result.put("notificationContentHidden",config.getBoolean("notificationContentHidden",false));result.put("backgroundRead",config.getBoolean("backgroundRead",false));result.put("notificationAccess",notificationAccessGranted());result.put("notificationConnected",FinancialNotificationListener.isConnected());result.put("autoRead",config.getBoolean("autoRead",false));result.put("sms",getPermissionState("sms").toString());call.resolve(result);
     }
     @PluginMethod public void sources(PluginCall call){
         SharedPreferences config=getContext().getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);

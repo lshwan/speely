@@ -78,6 +78,33 @@ public class NotificationCaptureTest {
             listener.onNotificationPosted(event(pkg,6,1006,new String(new char[12001]).replace('\0','가'),false));
             assertTrue(config.getBoolean("captureError",false));
             assertEquals(0,CaptureStore.read(context).length());
+            // Reconnect recovery is bounded by the explicit source selection,
+            // owner, retention and persisted acknowledgements.
+            long now=System.currentTimeMillis();CaptureStore.clear(context);
+            assertTrue(config.edit().putBoolean("enabled",true).putBoolean("captureError",false).putString("ownerId",owner)
+                .putStringSet("packages",Collections.singleton(pkg)).putString("notificationSince",new org.json.JSONObject().put(pkg,now-2000).toString()).commit());
+            StatusBarNotification recovered=event(pkg,10,now-1000,raw,false);
+            StatusBarNotification[] active={recovered,event(pkg,11,now-3000,raw,false),event("unselected.synthetic.app",12,now-500,raw,false),event(pkg,13,now+10000,raw,false)};
+            listener.recoverActiveNotifications(active,owner);listener.recoverActiveNotifications(active,owner);drain();
+            assertEquals(1,CaptureStore.readForOwner(context,owner).length());
+            String recoveredId=CaptureStore.read(context).getJSONObject(0).getString("id");
+            CaptureStore.acknowledge(context,owner,recoveredId);
+            listener.recoverActiveNotifications(active,owner);listener.onNotificationPosted(recovered);drain();
+            assertEquals("acknowledged notification cannot return",0,CaptureStore.read(context).length());
+            String receipt=context.getSharedPreferences("speely_private_capture",Context.MODE_PRIVATE).getString("notificationReceipts","");
+            assertFalse(receipt.isEmpty());assertFalse(receipt.contains(pkg));assertFalse(receipt.contains(raw));
+            StatusBarNotification fresh=event(pkg,10,now,raw,false);
+            listener.recoverActiveNotifications(new StatusBarNotification[]{fresh},UUID.randomUUID().toString());drain();assertEquals(0,CaptureStore.read(context).length());
+            listener.recoverActiveNotifications(new StatusBarNotification[]{fresh},owner);drain();assertEquals("reused notification ID with a new post time remains distinct",1,CaptureStore.read(context).length());
+            CaptureStore.clear(context);
+            assertTrue(config.edit().putString("notificationSince",new org.json.JSONObject().put(pkg,now-9L*24*60*60*1000).toString()).commit());
+            listener.recoverActiveNotifications(new StatusBarNotification[]{event(pkg,14,now-8L*24*60*60*1000,raw,false)},owner);drain();assertEquals(0,CaptureStore.read(context).length());
+            int hidden=context.getResources().getIdentifier("redacted_notification_message","string","android");assertNotEquals(0,hidden);
+            listener.onNotificationPosted(event(pkg,15,now,context.getString(hidden),false));drain();
+            assertTrue(config.getBoolean("notificationContentHidden",false));assertEquals(0,CaptureStore.read(context).length());
+            listener.recoverActiveNotifications(new StatusBarNotification[]{fresh},owner);drain();assertEquals(1,CaptureStore.read(context).length());
+            CaptureStore.clearForOwner(context,owner);
+            listener.recoverActiveNotifications(new StatusBarNotification[]{fresh},owner);drain();assertEquals("explicit clear must not revive active old notifications",0,CaptureStore.read(context).length());
             assertTrue(config.edit().putBoolean("captureError",false).commit());
             StatusBarNotification largeKey=new StatusBarNotification(pkg,pkg,7,new String(new char[1500]).replace('\0','x'),Process.myUid(),0,0,event(pkg,7,1007,raw,false).getNotification(),Process.myUserHandle(),1007);
             listener.onNotificationPosted(largeKey);

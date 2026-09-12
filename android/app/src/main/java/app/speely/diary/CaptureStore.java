@@ -30,7 +30,10 @@ final class CaptureStore {
         return (SecretKey)store.getKey(ALIAS, null);
     }
     static synchronized JSONArray read(Context context) throws Exception {
-        String encoded = context.getSharedPreferences("speely_private_capture", Context.MODE_PRIVATE).getString("queue", null);
+        return readArray(context,"queue");
+    }
+    private static JSONArray readArray(Context context,String field) throws Exception {
+        String encoded = context.getSharedPreferences("speely_private_capture", Context.MODE_PRIVATE).getString(field, null);
         if (encoded == null) return new JSONArray();
         String[] parts = encoded.split(":", 2);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -38,17 +41,22 @@ final class CaptureStore {
         JSONArray records = new JSONArray(new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), StandardCharsets.UTF_8));
         JSONArray alive = new JSONArray(); long now = System.currentTimeMillis();
         for (int i=0;i<records.length();i++) { JSONObject r=records.getJSONObject(i); if(now-r.getLong("receivedAt")<TTL)alive.put(r); }
-        if(alive.length()!=records.length())write(context,alive);
+        if(alive.length()!=records.length()&&!context.getSharedPreferences("speely_private_capture",Context.MODE_PRIVATE).edit().putString(field,seal(alive)).commit())throw new Exception("Storage failed");
         return alive;
     }
     static synchronized JSONArray readForOwner(Context context,String owner) throws Exception {
         String current=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE).getString("ownerId","");
         return owner!=null&&!owner.isEmpty()&&owner.equals(current)?read(context):new JSONArray();
     }
-    private static void write(Context context, JSONArray records) throws Exception {
+    private static String seal(JSONArray records) throws Exception {
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE,key());
-        String value=Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(records.toString().getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
-        if(!context.getSharedPreferences("speely_private_capture",Context.MODE_PRIVATE).edit().putString("queue",value).commit())throw new Exception("Storage failed");
+        return Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(records.toString().getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
+    }
+    private static void write(Context context, JSONArray records) throws Exception {
+        if(!context.getSharedPreferences("speely_private_capture",Context.MODE_PRIVATE).edit().putString("queue",seal(records)).commit())throw new Exception("Storage failed");
+    }
+    private static String notificationDigest(String sourceId) throws Exception {
+        return Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(sourceId.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
     }
     static synchronized void enqueue(Context context,String owner,String source,String sourceId,String raw) throws Exception {
         android.content.SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
@@ -58,6 +66,10 @@ final class CaptureStore {
         if(!(raw.contains("승인")||raw.contains("결제")||raw.contains("취소")||raw.contains("환불")))return;
         JSONArray records=read(context);
         for(int i=0;i<records.length();i++)if(records.getJSONObject(i).getString("sourceId").equals(sourceId))return;
+        if("notification".equals(source)){
+            JSONArray receipts=readArray(context,"notificationReceipts");String digest=notificationDigest(sourceId);
+            for(int i=0;i<receipts.length();i++)if(digest.equals(receipts.getJSONObject(i).getString("digest")))return;
+        }
         if(records.length()>=500)throw new Exception("Inbox full");
         records.put(new JSONObject().put("id",UUID.randomUUID().toString()).put("source",source).put("sourceId",sourceId)
             .put("raw",raw).put("receivedAt",System.currentTimeMillis()));
@@ -154,9 +166,20 @@ final class CaptureStore {
     static synchronized void acknowledge(Context context,String owner,String id) throws Exception {
         requireOwner(context,owner);
         if(id==null||id.isEmpty())throw new Exception("Missing record");
-        JSONArray previous=read(context), next=new JSONArray();
-        for(int i=0;i<previous.length();i++)if(!previous.getJSONObject(i).getString("id").equals(id))next.put(previous.getJSONObject(i));
-        write(context,next);
+        JSONArray previous=read(context), next=new JSONArray();JSONObject removed=null;
+        for(int i=0;i<previous.length();i++){JSONObject record=previous.getJSONObject(i);if(!record.getString("id").equals(id))next.put(record);else removed=record;}
+        if(removed==null)return;
+        SharedPreferences.Editor edit=context.getSharedPreferences("speely_private_capture",Context.MODE_PRIVATE).edit();
+        if("notification".equals(removed.getString("source"))){
+            JSONArray receipts=readArray(context,"notificationReceipts");
+            // Keep the pending record if the bounded receipt store cannot accept
+            // another acknowledgement; never silently evict replay protection.
+            if(receipts.length()>=10000)throw new Exception("Notification receipts full");
+            receipts.put(new JSONObject().put("digest",notificationDigest(removed.getString("sourceId"))).put("receivedAt",System.currentTimeMillis()));
+            edit.putString("notificationReceipts",seal(receipts));
+        }
+        // Receipt and removal commit atomically, including across process death.
+        if(!edit.putString("queue",seal(next)).commit())throw new Exception("Storage failed");
     }
     static synchronized void suspendForOwner(Context context,String owner) throws Exception {
         SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
@@ -166,9 +189,13 @@ final class CaptureStore {
     }
     static synchronized void clearForOwner(Context context,String owner) throws Exception {
         requireOwner(context,owner);
+        SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
+        JSONObject since=new JSONObject();
+        for(String pkg:config.getStringSet("packages",java.util.Collections.emptySet()))since.put(pkg,System.currentTimeMillis());
+        if(!config.edit().putString("notificationSince",since.toString()).commit())throw new Exception("Unable to advance notification capture boundary");
         clear(context);
     }
     static synchronized void clear(Context context) {
-        context.getSharedPreferences("speely_private_capture",Context.MODE_PRIVATE).edit().clear().commit();
+        if(!context.getSharedPreferences("speely_private_capture",Context.MODE_PRIVATE).edit().clear().commit())throw new IllegalStateException("Unable to clear encrypted capture");
     }
 }
