@@ -257,3 +257,18 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_SUITE=all S
 감독75024가 status=failed/종료1/changedSources=[]로 실제 종료했다. 로그는660회까지 진행한 뒤 mx.eval에서 `[METAL] Command buffer execution failed: Internal Error (0000000e:Internal Error).`를 기록한다. 완료된1200회 모델은 없고 마지막 명시적 저장점은600회다. reports/training-v4-1200-run.json과 .cache/extraction-lora-v4-1200 및 로그를 보존한다. 원인은 이 오류만으로 메모리 부족이나 특정 병렬 작업이라고 단정하지 않는다.
 
 학습 전 기준선240개 평가91932는 계속 살아 있고 유지한다. iOS 화면 시험을 완료해 전용 시뮬레이터를 종료했다. 다음 학습은 기준선 종료 후 병렬 GPU 작업을 줄인 조건에서 계획해야 한다. 어댑터만 불러오면 optimizer/자료 순회 위치까지 복원됐다고 할 수 없으므로600회 저장점부터 재개한 결과를 동일1200회 실행으로 부르지 않는다. 저장점 유한성 확인과 새 실행 방식 결정·완료·평가는 남아 있다. 제품 모델은 변경하지 않았다.
+
+
+## 2026-09-12 600회 저장점 확인과 순차 재학습 준비
+
+95855 종료0으로600회 저장점56텐서의 유한성과28개LoRA B의 비영 값을 NumPy에서 확인했다. 원본13파일 SHA도 실패 실행과 일치한다. reports/training-v4-600-checkpoint-verification.json, 저장점SHA35a07666ea95d80d0ae76a588c8fe699349d4ceb80b6591c68f2795f7c8e8485. 이 검사는 모델 정확도나1200회 완료를 의미하지 않는다. 설치된 mlx_lm의 resume_adapter_file은 가중치만 읽고 optimizer는 새로 생성하며 저장도 trainable_parameters뿐임을 소스에서 확인했다.
+
+같은 비교 조건의 fresh1200회 재시도를 별도 경로로 준비했다. scripts/retry-training-after-baseline.py는 명시한 현재 기준선 PID/시작시각/명령이 사라질 때까지 기다리고, 해당 기준선 completed/입력불변과 독립240개 점수 검증이 끝난 뒤 학습한다. 품질 실패와 보고서 무결성 실패를 구분하며 품질 실패만으로 재학습을 막지는 않는다. 학습 전후13파일 SHA를 대조하고 이전 실패 명령과 출력 경로 외 인자가 같아야 한다. 기존 재시도 보고서/어댑터 경로가 있으면 덮어쓰기를 거절한다.
+
+현재 감독84764는 실제 waiting-for-baseline 상태다. 기준선91932/PID90364가 살아 있고 새 학습은 아직 시작하지 않았다. reports/training-v4-1200-retry-run.json과 .cache/training-v4-1200-retry-supervisor.log를 추적한다. 재학습 로그는 .cache/extraction-lora-v4-1200-retry.log, 어댑터는 .cache/extraction-lora-v4-1200-retry다. 이 감독 실행을 중복 시작하지 않는다. 기준선 종료 후 검증 로그는 .cache/training-v4-base-corpus-verify.log에 남긴다.
+
+```sh
+python3 scripts/retry-training-after-baseline.py --baseline-pid <현재_기준선_평가_PID>
+```
+
+구문 검사, 존재하지 않는PID 거절(종료1), 실제 대기 상태/핸들 확인, 중복 실행 거절(종료1)을 검증했다. 잘못된PID와 중복 로그는 .cache/training-retry-invalid-pid.log 및 training-retry-duplicate-guard.log다. 기준선 종료 후 전환과 재학습 완료는 아직 실제 검증되지 않았으며 결과가 나오기 전 성공으로 간주하지 않는다.
