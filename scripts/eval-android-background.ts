@@ -1,4 +1,5 @@
 import {dismissAndroidKeyboard} from './android-keyboard';
+import {androidCurrentPage} from './android-current-page';
 import {tapAndroidSettingsNode} from './android-settings-ui';
 import {androidTestDevice} from './android-test-device';
 import {_android,expect} from '@playwright/test';
@@ -10,11 +11,13 @@ const run=(...args:string[])=>execFileSync(adb,['-s','emulator-5556',...args],{e
 const environment=await androidTestDevice(async(...args)=>({stdout:run(...args)}));
 const device=(await _android.devices()).find(d=>d.serial()==='emulator-5556');
 if(!device)throw new Error('Isolated emulator unavailable');
-let page=await(await device.webView({pkg:'app.speely.diary'})).page();page.setDefaultTimeout(20000);
+const currentPage=()=>androidCurrentPage(device,async()=>({stdout:run('shell','pidof','app.speely.diary')}));
+let page=await currentPage();page.setDefaultTimeout(20000);
 const results:{flow:string;passed:boolean;error?:string;elapsedMs?:number}[]=[];
 const marker='AUTOCAPTURECAFE';
 const permissionUi=process.env.SPEELY_ANDROID_SMS_PERMISSION==='ui';
 const notification=process.env.SPEELY_ANDROID_CAPTURE_SOURCE==='notification';
+const fixture=process.env.SPEELY_ANDROID_NOTIFICATION_PROVIDER==='fixture';
 try{
   await expect(page.getByLabel('이름',{exact:true}).or(page.getByRole('button',{name:/^(설정|설정 열기)$/}))).toBeVisible({timeout:30000});
   if(await page.getByRole('button',{name:/^(설정|설정 열기)$/}).isVisible()){
@@ -43,13 +46,13 @@ try{
   await page.getByRole('checkbox',{name:'앱을 닫아도 자동으로 읽기',exact:true}).check();
   await expect(page.getByRole('checkbox',{name:'앱을 보고 있을 때 자동으로 읽기',exact:true})).toBeChecked();
   await page.getByRole('textbox',{name:'카드 문자 발신 번호 (쉼표로 구분)',exact:true}).fill(notification?'':'15881234');
-  if(notification)await page.getByRole('checkbox',{name:'Messages',exact:true}).check();
+  if(notification)await page.getByRole('checkbox',{name:fixture?'Speely 알림 시험':'Messages',exact:true}).check();
   await dismissAndroidKeyboard(run);
   await page.getByRole('button',{name:'수집 설정 저장',exact:true}).click();
   if(notification){
     await tapAndroidSettingsNode(run,{resourceId:'android:id/title',text:'Speely'});
     results.push({flow:'actual OS notification settings opens Speely access page',passed:true});
-    await tapAndroidSettingsNode(run,{resourceId:'com.android.settings:id/switchWidget'});
+    await tapAndroidSettingsNode(run,{resourceId:environment.sdk===34?'android:id/switch_widget':'com.android.settings:id/switchWidget'});
     await tapAndroidSettingsNode(run,{resourceId:'com.android.settings:id/allow_button',text:'Allow'});
     let backs=0;
     await expect.poll(()=>{
@@ -90,11 +93,12 @@ try{
   await expect.poll(()=>{try{return run('shell','pidof','app.speely.diary').trim();}catch{return '';}}).not.toBe(previousPid);
   run('logcat','-c');
   await dismissAndroidKeyboard(run);
-  run('emu','sms','send','15881234',`삼성카드 승인 9,000원 KRW ${marker} ${seoulDate(new Date())} 12:30 일시불`);
+  if(fixture)run('shell','am','broadcast','--include-stopped-packages','-n','app.speely.diary.test/app.speely.diary.NotificationFixtureReceiver','--es','fixture','synthetic');
+  else run('emu','sms','send','15881234',`삼성카드 승인 9,000원 KRW ${marker} ${seoulDate(new Date())} 12:30 일시불`);
   if(process.env.SPEELY_ANDROID_NOTIFICATION_EXPECT_HIDDEN==='1'){
     await expect.poll(()=>{try{return run('shell','pidof','app.speely.diary').trim();}catch{return ''; }},{timeout:30000}).toMatch(/^\d+$/);
     run('shell','am','start','-W','-n','app.speely.diary/.MainActivity');
-    page=await(await device.webView({pkg:'app.speely.diary'})).page();page.setDefaultTimeout(20000);
+    page=await currentPage();page.setDefaultTimeout(20000);
     await page.getByRole('button',{name:/^(설정|설정 열기)$/}).click();
     await expect.poll(async()=>{await page.getByRole('button',{name:'알림 접근 상태 확인',exact:true}).click();return page.getByText('Android가 선택한 앱의 일부 알림 내용을 숨겨 내역을 읽지 못했어요.',{exact:false}).count();},{timeout:30000}).toBe(1);
     await page.getByRole('button',{name:'새로고침',exact:true}).click();
@@ -107,13 +111,13 @@ try{
   const sealedBeforeOpening=run('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml');
   expect(sealedBeforeOpening).not.toContain(marker);
   run('shell','am','start','-n','app.speely.diary/.MainActivity');
-  page=await(await device.webView({pkg:'app.speely.diary'})).page();page.setDefaultTimeout(20000);
+  page=await currentPage();page.setDefaultTimeout(20000);
   await page.getByRole('button',{name:/^(설정|설정 열기)$/}).click();
   await expect(page.getByRole('button',{name:'읽은 결과 확인',exact:true})).toBeVisible({timeout:30000});
   // No write between the pre-open snapshot and the ready UI: completion predates
   // Activity creation, even if unrelated WorkManager jobs also logged SUCCESS.
   expect(run('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml')).toBe(sealedBeforeOpening);
-  results.push({flow:notification?'killed background process captures Messages notification from synthetic OS SMS, Worker result exists before Activity reopens':'killed background process receives OS SMS, actual Worker result exists before Activity reopens',passed:true});
+  results.push({flow:fixture?'killed background process captures actual public test-APK notification, Worker result exists before Activity reopens':notification?'killed background process captures Messages notification from synthetic OS SMS, Worker result exists before Activity reopens':'killed background process receives OS SMS, actual Worker result exists before Activity reopens',passed:true});
   await page.reload();
   await page.getByRole('button',{name:/^(설정|설정 열기)$/}).click();
   const reviewStarted=Date.now();
@@ -138,7 +142,7 @@ try{
     run('shell','run-as','app.speely.diary','kill','-9',acknowledgedPid);
     await expect.poll(()=>{try{return run('shell','pidof','app.speely.diary').trim();}catch{return '';}}).not.toBe(acknowledgedPid);
     run('shell','am','start','-W','-n','app.speely.diary/.MainActivity');
-    page=await(await device.webView({pkg:'app.speely.diary'})).page();page.setDefaultTimeout(20000);
+    page=await currentPage();page.setDefaultTimeout(20000);
     await page.getByRole('button',{name:/^(설정|설정 열기)$/}).click();
     await expect.poll(async()=>{await page.getByRole('button',{name:'알림 접근 상태 확인',exact:true}).click();return page.getByText('알림 전달 연결: 연결됨',{exact:true}).count();},{timeout:30000}).toBe(1);
     for(let i=0;i<5;i++){
@@ -158,7 +162,7 @@ try{
   }
 }catch(error){results.push({flow:'background capture',passed:false,error:String(error)});await page.screenshot({path:(process.env.SPEELY_ANDROID_AUTO_REPORT??'reports/android-background-eval.json').replace(/\.json$/,'.png')}).catch(()=>{});process.exitCode=1;}
 finally{
-  await writeFile(process.env.SPEELY_ANDROID_AUTO_REPORT??'reports/android-background-eval.json',JSON.stringify({createdAt:new Date().toISOString(),provenance:process.env.SPEELY_ANDROID_NOTIFICATION_EXPECT_HIDDEN==='1'?'Actual OS-redacted Messages notification, actual access settings and guidance UI; no model inference or transaction registration verified':`synthetic OS SMS after Home and deliberate process kill on verified dedicated emulator, actual installed model and background Worker; ${notification?'Messages app notification capture, actual Settings access grant UI and SMS permission denied':permissionUi?'actual OS permission deny then allow':'permission pregranted'}, no reboot/force-stop qualification`,device:environment,results},null,2)+'\n');
+  await writeFile(process.env.SPEELY_ANDROID_AUTO_REPORT??'reports/android-background-eval.json',JSON.stringify({createdAt:new Date().toISOString(),provenance:fixture?'Separate test APK posts actual public OS notification after process death; actual model and confirmation/API flow; no real bank sample':process.env.SPEELY_ANDROID_NOTIFICATION_EXPECT_HIDDEN==='1'?'Actual OS-redacted Messages notification, actual access settings and guidance UI; no model inference or transaction registration verified':`synthetic OS SMS after Home and deliberate process kill on verified dedicated emulator, actual installed model and background Worker; ${notification?'Messages app notification capture, actual Settings access grant UI and SMS permission denied':permissionUi?'actual OS permission deny then allow':'permission pregranted'}, no reboot/force-stop qualification`,device:environment,results},null,2)+'\n');
   // Native taps start an instrumentation process; stop this test-only driver
   // before closing its adb transport so the instrumentation shell can finish.
   try{if(permissionUi||notification)run('shell','am','force-stop','com.microsoft.playwright.androiddriver');}

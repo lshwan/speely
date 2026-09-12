@@ -12,13 +12,15 @@ async function pcEntryHash(){try{return createHash('sha256').update(await readFi
 const background=process.env.SPEELY_ANDROID_CAPTURE_MODE==='background';
 const notification=process.env.SPEELY_ANDROID_CAPTURE_SOURCE==='notification';
 const expectHidden=process.env.SPEELY_ANDROID_NOTIFICATION_EXPECT_HIDDEN==='1';
+const fixture=process.env.SPEELY_ANDROID_NOTIFICATION_PROVIDER==='fixture';
+if(fixture&&(!notification||expectHidden))throw new Error('Public notification fixture requires normal notification mode');
 if(expectHidden&&!notification)throw new Error('Hidden-content test requires notification mode');
 if(notification&&(!background||process.env.SPEELY_ANDROID_SMS_PERMISSION==='ui'))throw new Error('Notification UI requires background mode without SMS permission UI');
 const uiScript=background?'scripts/eval-android-background.ts':'scripts/eval-android-auto.ts';
 const dbPath=`.cache/android-auto-${Date.now()}.sqlite`;
 const uiReport=`.cache/android-auto-ui-${Date.now()}.json`;
 let port:string|undefined;
-const report:Record<string,unknown>={createdAt:new Date().toISOString(),dbPath,uiReport,passed:false,provenance:expectHidden?'Dedicated Android emulator, actual OS-redacted Messages notification and guidance UI; no model inference or transaction registration verified':`Dedicated Android emulator, actual synthetic OS SMS and ${background?'background Worker after process kill':'foreground'} device LLM, confirmation UI and isolated API/SQLite checks; no real issuer or physical device qualification`};
+const report:Record<string,unknown>={createdAt:new Date().toISOString(),dbPath,uiReport,passed:false,provenance:fixture?'Dedicated Android emulator, separate test APK posts public synthetic OS notification; actual background model, confirmation UI and API/SQLite; no real issuer qualification':expectHidden?'Dedicated Android emulator, actual OS-redacted Messages notification and guidance UI; no model inference or transaction registration verified':`Dedicated Android emulator, actual synthetic OS SMS and ${background?'background Worker after process kill':'foreground'} device LLM, confirmation UI and isolated API/SQLite checks; no real issuer or physical device qualification`};
 const server=spawn(process.execPath,['--import','tsx','server/index.ts'],{env:{...process.env,PORT:'0',SPEELY_DB:dbPath,SPEELY_ORIGINS:'https://localhost',SPEELY_SERVER_MODEL:''},stdio:['ignore','inherit','inherit','ipc']});
 try{
   const origin=await new Promise<string>((resolve,reject)=>{
@@ -39,6 +41,13 @@ try{
   if(webIndexBefore!==webIndexAfter)throw new Error('Native build changed the PC preview entry');
   report.pcBuildUnchanged=true;report.pcBuildPresent=webIndexBefore!==null;
   await exec('./gradlew',['assembleDebug'],{cwd:'android',env:{...process.env,JAVA_HOME:'/Applications/Android Studio.app/Contents/jbr/Contents/Home'},timeout:600000,maxBuffer:5_000_000});
+  if(fixture){
+    await exec('./gradlew',[':app:assembleDebugAndroidTest'],{cwd:'android',env:{...process.env,JAVA_HOME:'/Applications/Android Studio.app/Contents/jbr/Contents/Home'},timeout:600000,maxBuffer:5_000_000});
+    await runAdb('install','-r','android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk');
+    await runAdb('shell','pm','grant','app.speely.diary.test','android.permission.POST_NOTIFICATIONS');
+    await runAdb('shell','am','broadcast','--include-stopped-packages','-n','app.speely.diary.test/app.speely.diary.NotificationFixtureReceiver','--es','fixture','synthetic','--es','action','clear');
+    report.notificationProvider='separate synthetic test APK';
+  }
   await runAdb('install','-r','android/app/build/outputs/apk/debug/app-debug.apk');
   const packageInfo=(await runAdb('shell','dumpsys','package','app.speely.diary')).stdout;
   const targetSdk=Number(packageInfo.match(/targetSdk=(\d+)/)?.[1]);
@@ -101,6 +110,7 @@ finally{
   server.kill('SIGTERM');
   await new Promise<void>(resolve=>{if(server.exitCode!==null){resolve();return;}const timer=setTimeout(()=>{server.kill('SIGKILL');resolve();},5000);server.once('exit',()=>{clearTimeout(timer);resolve();});});
   if(port)await runAdb('reverse','--remove',`tcp:${port}`).catch(()=>{});
-  await writeFile(expectHidden?'reports/android-notification-hidden-eval.json':notification?'reports/android-notification-ui-isolated-eval.json':background?'reports/android-background-isolated-eval.json':'reports/android-auto-isolated-eval.json',JSON.stringify(report,null,2)+'\n');
+  if(fixture)await runAdb('shell','am','broadcast','--include-stopped-packages','-n','app.speely.diary.test/app.speely.diary.NotificationFixtureReceiver','--es','fixture','synthetic','--es','action','clear').catch(()=>{});
+  await writeFile(fixture?'reports/android-notification-public-eval.json':expectHidden?'reports/android-notification-hidden-eval.json':notification?'reports/android-notification-ui-isolated-eval.json':background?'reports/android-background-isolated-eval.json':'reports/android-auto-isolated-eval.json',JSON.stringify(report,null,2)+'\n');
 }
 console.log(report);

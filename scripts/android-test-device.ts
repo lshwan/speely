@@ -1,6 +1,7 @@
 /** Only explicitly named project-owned AVDs may receive synthetic fixtures. */
 export async function androidTestDevice(runAdb:(...args:string[])=>Promise<{stdout:string}>){
   const profiles:Record<string,{sdk:string;pageSize:number}>={
+    Speely_Test_API34:{sdk:'34',pageSize:4096},
     Speely_Test_API35:{sdk:'35',pageSize:4096},
     Speely_Test_API36_16K:{sdk:'36',pageSize:16384},
     Speely_Test_API36_16K_Table:{sdk:'36',pageSize:16384},

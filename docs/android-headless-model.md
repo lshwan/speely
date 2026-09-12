@@ -152,3 +152,25 @@ OS가 내용을 가린 경우 Android의 현재 언어 redacted_notification_mes
 실제 숨김 UI 시험94702는4흐름·독립 DB0건·타입·debug 빌드와 정상 종료를 통과했다(reports/android-notification-hidden-eval.json,.cache/notification-hidden-ui.log). 재현은 `SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_CAPTURE_SOURCE=notification SPEELY_ANDROID_NOTIFICATION_EXPECT_HIDDEN=1 npx tsx scripts/eval-android-auto-isolated.ts`. 실제 Settings 접근 허용/SMS권한 없음/프로세스 종료/OS Messages 알림/숨김 안내/대기함 비어 있음/로그아웃을 확인한다. 이 별도 모드는 원장0건을 명시적으로 기대하며 추론·등록 성공의 증거로 사용하지 않는다. 기존 정상 notification 추론·등록 하네스는 그대로 남고, 숨김 모드 없이 실행한14525는 여전히 Worker 대기180초에서 실패했다(.cache/notification-recovery-ui.log). 정상 알림의 실제 복구→모델→등록→두 번째 프로세스 종료 후 재등장 방지 E2E는 아직 통과하지 않았다. 다음에는 본문이 공개된 OS 합성 알림 경로를 별도로 검증해야 하며 원래 Messages 제약을 숨기면 안 된다.
 
 시험 AVD의 부팅 후 System UI 응답 없음 창은 실행 전 실제 화면 구조로 확인·닫았다(.cache/notification-recovery-initial-screen.xml). 사용자4182 원장과 PC 빌드 해시는 변경하지 않았고 임시 API/adb reverse는 하네스가 정리했다. 실제 카드사/기기/OS별 알림이 숨김 처리되는 범위, 물리 기기, 재부팅·절전 및 기존 MVP 미완료는 남아 있다.
+
+## 2026-09-12 Android14 공개 알림의 실제 모델·원장·재연결 검증
+
+별도 androidTest APK에만 NotificationFixtureReceiver/Activity와 POST_NOTIFICATIONS를 추가했다. 실제 앱 목록에서 `Speely 알림 시험`을 선택하고 OS 접근 허용 UI를 거친다. fixture receiver는 전용 에뮬레이터·정확한 테스트 패키지·synthetic 인자를 검사하고 고정 합성 결제 알림을 NotificationManager로 게시한다. 제품 bridge/저장소/추론 결과를 직접 호출하거나 변경하지 않는다. 시험 송신 앱의 POST_NOTIFICATIONS만 초기화 명령으로 부여하며 Speely의 listener 접근은 실제 Settings UI로 허용한다. 테스트 종료 시 시험 알림과 채널을 정리한다. APK dex 검사에서 receiver 이름은 제품 APK에 없고 테스트 APK에만 있었다(.cache/notification-fixture-apk-isolation.json). 은행 앱이나 실제 카드사 내역을 검증한 것은 아니다.
+
+API35 공개 fixture 시험64666도 notificationContentHidden=true/Worker180초 대기 실패였다(.cache/notification-public-clean-screen.log,.cache/android-notification-public-api35.json,.cache/notification-public-delivery.txt). Notification.VISIBILITY_PUBLIC은 listener에 대한 민감 내용 제한 해제 기능이 아니다. OS 보안 제한을 해제하거나 숨김 경로를 성공으로 바꾸지 않았다.
+
+추가로 공식 `system-images;android-34;google_apis;arm64-v8a`를 설치하고 프로젝트 전용 `Speely_Test_API34`를 만들었다. android-test-device.ts는 이름/API34/4096페이지 크기를 확인한다. 최종97953은 **타입 검사·debug/test APK 빌드·11개 실제 흐름·독립 SQLite9000원1건/source=notification/소유자 일치·모델 SHA/크기·정상 종료**를 통과했다(reports/android-notification-public-eval.json,.cache/notification-public-final.log,.cache/notification-public-final-typecheck.log). 최초 모델도 UI를 통해 다운로드했고 DB 집계는639446688바이트/1요청이었다. 완료된 암호화 모델 결과가 Activity 재개 전 존재하는지 전후 파일 일치로 확인했으며, 등록 후 다시 프로세스를 종료·listener 재연결·5회 대기함 조회에서도 같은 알림은 재등장하지 않았다. API34에서의 합성 공개 알림→실제0.6B 모델→실제 확인 UI/API 원장 통과이며 API35나 실제 카드사에 확대 적용하지 않는다.
+
+재현 준비(현재 Mac SDK 경로, 이미 존재하는 전용 AVD는 다시 생성하지 않는다):
+
+```sh
+JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' /Users/iseunghwan/Library/Android/sdk/cmdline-tools/15859902/bin/sdkmanager 'system-images;android-34;google_apis;arm64-v8a'
+ANDROID_AVD_HOME="$PWD/.cache/android-avd" JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' /Users/iseunghwan/Library/Android/sdk/cmdline-tools/15859902/bin/avdmanager create avd --name Speely_Test_API34 --package 'system-images;android-34;google_apis;arm64-v8a' --device pixel_fold
+ANDROID_AVD_HOME="$PWD/.cache/android-avd" /Users/iseunghwan/Library/Android/sdk/emulator/emulator -avd Speely_Test_API34 -port 5556 -no-window -no-audio -no-snapshot -memory 4096 -cores 4
+```
+
+별도 터미널에서 `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_CAPTURE_SOURCE=notification SPEELY_ANDROID_NOTIFICATION_PROVIDER=fixture SPEELY_ANDROID_PREPARE_MODEL=1 npx tsx scripts/eval-android-auto-isolated.ts`. 첫 옵션은 실제 전용 AVD 이름과 일치해야 하며, PREPARE_MODEL=1은 앱의 기존 모델을 제거해 최초 다운로드를 다시 검증한다. API35의 숨김 안내 시험은 이전 별도 명령을 유지한다.
+
+중간 실패:59590은 Gradle의 비한정 assembleDebugAndroidTest가 외부 라이브러리 테스트까지 빌드하며 Kotlin 중복 의존성으로 실패했다. 필요한 :app:assembleDebugAndroidTest만 대상으로 수정했다.98541은 API35 System UI 응답 없음 창 때문에 실패해 화면 XML을 남기고 전용 시스템 창을 정리했다.33170은 API34 초기 화면 대기 실패였다. 조사 결과 동일 PID에 종료된 이전 WebView와 정상 가입 화면을 가진 현재 WebView가 함께 존재했다. 이전 대상은 native App.getState가 응답하지 않고 dead Handler 로그를 남겼다. androidCurrentPage는 현재 PID 안에서도 동작하는 native bridge를 확인해 페이지를 선택하도록 수정했다.42933은 모델 다운로드까지 통과한 뒤 SDK별 Settings 스위치 ID 차이로 실패했고 실제 XML에서 API34의 android:id/switch_widget을 확인해 반영했다(.cache/api34-notification-switch.xml,.cache/api34-notification-allow.xml). 최종97953은 이러한 준비 수정까지 포함한다.
+
+이번 제품 코드는 변경하지 않았다. 실제 Android14 단말/카드 앱별 비공개 본문 처리, Android15 이상에서 가려지지 않는 알림의 범위, 재부팅·제조사 절전·전 카드사 정확도는 남아 있다. 전용 시험 API/adb reverse는 종료됐으며 이 테스트 APK의 임시 서버 주소를 사용자 베타 주소로 제공하면 안 된다.
