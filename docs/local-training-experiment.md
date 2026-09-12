@@ -95,3 +95,18 @@ v2는 가맹점 어휘와 배치 계열이 단순하며 금액 범위도 학습/
 실제 문법의 내부 _testText와 앱 parseExtraction을 사용한15개 검증67733 종료0: 기존/format/연도없음 각각 정상·슬래시·13월·2월30일·null을 확인했다. format만으로2월30일은 막지 못하며 앱의 실제 날짜 검증이 거절한다. reports/date-format-grammar-verification.json.
 
 학습 모델 날짜6개25326 종료1: format 적용 후 슬래시/점 정규화 스키마 오류가2개에서0개로 줄었고 날짜 값은 정상 ISO로 출력됐다. 가맹점 변형·날짜 원문 근거 오류가 남아 전체 정확도는2/6으로 같다. reports/training-v2-date-format-eval.json. 타입 검사 통과. 적용 전후 전체 추출 성공이 개선됐다고 주장하지 않는다. 전체 회귀43594의172개 소스는 변경하지 않았다.
+
+## 2026-09-12 v3 합성 자료와 200회 학습 시작
+
+v2의 제한된 연도/분할별 금액 범위를 개선하는 후보를 준비했다. `scripts/prepare-extraction-training-v3.ts`는 train1200/valid240/test240을 생성한다. 각 분할에2023–2027년,3–7자리 금액(쉼표 유무),6개 배치×5개 날짜 형식,10개 분류를 포함한다. 가맹점 선두/후미·영문·법인 접두어·지점 번호·문장부호를 변화시키며 분할마다 이름 접두어를 분리한다. 실제 사용자 자료는 읽지 않는다. 광고/청구대금 음성 사례를 포함한다.
+
+1680개 원문 중복/기존32개 평가 원문과 정확한 중복0, 전체 정답 스키마/원문 근거와 모든 분할의 조합 검사를 통과했다. 같은 형식 계열을 공유하므로 완전히 독립적인 일반화/실제 카드사 검증이 아니다. 생성된 자료와 보고서는 Git 제외다. 타입 검사 통과(40469).
+
+실제 학습 토크나이저의 apply_chat_template로 전1680건을 조사했다(51292 종료0). 최대 토큰 train831/valid820/test817, 정답 구간 최소10/최대153이며2048 한도 잘림0이다. `reports/training-v3-token-lengths.json`에 집계를 기록했다. 이 결과는 잘림 원인 배제이며 정확도 개선 근거가 아니다.
+
+```sh
+npx tsx scripts/prepare-extraction-training-v3.ts
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --model .models/training-qwen3-0.6b --train --data .cache/extraction-training-v3 --iters 200 --num-layers 4 --batch-size 1 --learning-rate 0.00001 --val-batches 4 --steps-per-report 20 --steps-per-eval 100 --save-every 100 --max-seq-length 2048 --mask-prompt --seed 0 --adapter-path .cache/extraction-lora-v3-200
+```
+
+실행34243이 실제 진행 중임을 확인했다. 로그 `.cache/extraction-lora-v3-200.log`, 소스/자료 해시 `reports/training-v3-run.json`. 첫20회 이후 학습손실0.380/최대 메모리2.699GB이다. 기존 학습과 비교해 자료와 반복 횟수가 함께 달라져 단일 요인의 인과 효과로 해석하지 않는다. 실행을 다시 시작하지 말고 동일 핸들의 종료를 확인해야 한다. 완료 후 어댑터·자료 무결성 확인, 같은 변환기의 병합/Q8변환, 기존 이름6개/날짜6개/일반·음성20개/분류10개를 비교한다. 앱 모델은 아직 교체하지 않았다.
