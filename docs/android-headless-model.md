@@ -90,3 +90,17 @@ WorkManager 공식 시작 문서(https://developer.android.com/develop/backgroun
 재현: `npx tsx scripts/prepare-capture-section-fixtures.ts`로 생성한 .cache/capture-section-fixtures.json을 전용 앱 files/capture-section-fixtures.json에 복사한다. 최신 앱/시험 APK와 기기 모델을 준비하고 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.CaptureSectionsTest,app.speely.diary.CaptureBackgroundTest,app.speely.diary.CaptureRetryTest,app.speely.diary.CaptureOwnerTest,app.speely.diary.CaptureModelOutputTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 테스트는 합성 대기함/설정을 정리한다. 원본 및 최종 로그는 .cache/sections-instrumentation.log와 .cache/sections-final-instrumentation.log에 구분한다.
 
 최종34612 실행은10개 모두 통과했고 전체42.616초였다. 최종 실제 모델 출력을 다시 공유 검증기에 전달한 reports/capture-multi-review-final.json에서도4건/각 구간 대응/원문782자/readAttempts1/근거 오류0건을 확인했다. 모델 해제 경합 수정 전후 모두 결과는 맞았으며, 테스트 전체 소요시간은 실제 휴대폰의 추론 성능 보장 수치가 아니다.
+
+## 2026-09-12 실제 설정 UI·프로세스 종료 후 SMS
+
+scripts/eval-android-background.ts와 기존 isolated 하네스의 background 모드를 추가했다. 실제 설정 화면에서 기본-off 옵션을 켜고 저장·재로딩을 확인한 뒤 Home으로 이동하고 앱 자체의 getState().isActive=false를 확인한다. 전용 앱 프로세스를 kill -9로 종료하고 OS SMS를 보낸다. Speely Worker의 완료 로그를 기다려 암호화 대기함을 캡처하고 앱을 다시 연 뒤 대기함 내용이 정확히 같은지 비교한다. 이렇게 화면을 연 뒤 전경 추론이 끝난 경우를 구분한다. 실제 확인 화면으로9000원1건을 등록하고 독립 SQLite에서 해당 계정 소유·sms·purchase·금액/가맹점을 확인한다. 모델은 기기에 이미 설치된 실제0.6B이며639446688바이트/SHA2569465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031을 검사한다.
+
+첫53042 시험은 Home 뒤 document.visibilityState가 visible로 남아 실패했다. native-activity의 App 이벤트/getState를 전경 읽기에 연결하고, 상태를 알기 전과 조회 실패 시 비활성으로 유지한다. 늦은 초기 상태가 새 pause 이벤트를 덮어쓰지 않게 하고, cleanup 후 이벤트/늦은 listener 등록을 정리한다. pause/cleanup은 그 읽기의 AbortController만 취소한다. extractLocally→extractNative→기존 request ID 취소로 신호를 전달한다. 이미 진행 중인 모델 다운로드/네이티브 로딩이 즉시 종료된다는 보장은 추가하지 않는다.
+
+두 번째98869 시험은 문자 앱의 WorkManager 성공 로그까지 잡아 너무 일찍 앱을 열었다. Speely CaptureReadWorker만 필터링하도록 시험을 수정하고, 전경 tick에서 완료된 백그라운드 결과도 대기함에 갱신되도록 연결했다.40899의 최종 실제 배경 흐름7개와 독립 원장 검증은 통과했다(.cache/background-ui-final.log, 당시 reports/android-background-isolated-eval.json). 전체 체크는246개/47파일·타입·빌드 통과(.cache/native-activity-complete-check.log). 신규 상태/취소 단위검사는 bridge 대역이며 실제 UI 시험과 구분한다.
+
+전경 회귀76640은 가입 버튼 클릭에서 멈췄다. CDP 캡처는 반복 타일처럼 보였으나 실제 OS 화면은 IME가 하단 버튼을 가리는 상태였고 DOM root는1개/버튼 hit-test는정상이었다(.cache/native-activity-display.png, .cache/android-auto-ui-1789192787719.png). 하네스가 IME가 열린 경우 실제 Back 동작으로 닫고 상태를 확인하게 했다. 이후70597은 input_method 전체 dump가 exec buffer를 초과한 ENOBUFS로 실패해 기기에서 mInputShown 한 줄만 가져오도록 수정했다.54135 재검증은 전경7흐름과 독립 원장9000원1건 모두 통과했다(.cache/native-activity-foreground-filtered.log, reports/android-auto-isolated-eval.json). 실패 로그와 개별 UI JSON은 .cache에 보존한다.
+
+재현: 전용 Speely_Test_API35를 시작하고 기기 모델을 준비한 뒤 `SPEELY_ANDROID_CAPTURE_MODE=background npx tsx scripts/eval-android-auto-isolated.ts`. 전경은 foreground 값 또는 환경변수 생략. 하네스가 별도 임시 API/DB, debug native build, adb reverse와 합성 계정을 만들고 서버/포트 연결을 정리한다. PC dist/index 해시가 바뀌지 않는지도 검사한다. 이 디버그 APK는 종료된 시험 서버를 가리키므로 사용자 배포용 설치본이 아니다. 실제 SMS 권한 팝업은 fixture 부여로 대체하며, 제조사 기기/절전/재부팅/사용자 강제 종료 뒤 수신 지원을 주장하지 않는다. 프로세스 kill 시험은 Android 설정의 force-stop과 다르다. 초기 모델 준비 UX와 실제 기기·권한/재부팅 검증은 계속 남아 있다.
+
+최종61985의 키보드 처리 포함 배경 재검증도7개 흐름·독립 SQLite9000원1건·모델 해시 모두 통과했다(.cache/background-ui-keyboard-final.log, reports/android-background-isolated-eval.json). 최종 하네스 타입 검사도 종료0이다. 전경/배경 각각의 임시 서버와 adb reverse는 하네스가 정리했으며 사용자4182 원장은 건드리지 않았다.

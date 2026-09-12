@@ -9,10 +9,12 @@ const serial='emulator-5556';
 const adb='/Users/iseunghwan/Library/Android/sdk/platform-tools/adb';
 const runAdb=(...args:string[])=>exec(adb,['-s',serial,...args],{timeout:60000});
 async function pcEntryHash(){try{return createHash('sha256').update(await readFile('dist/index.html')).digest('hex');}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return null;throw error;}}
+const background=process.env.SPEELY_ANDROID_CAPTURE_MODE==='background';
+const uiScript=background?'scripts/eval-android-background.ts':'scripts/eval-android-auto.ts';
 const dbPath=`.cache/android-auto-${Date.now()}.sqlite`;
 const uiReport=`.cache/android-auto-ui-${Date.now()}.json`;
 let port:string|undefined;
-const report:Record<string,unknown>={createdAt:new Date().toISOString(),dbPath,uiReport,passed:false,provenance:'Dedicated Android emulator (OS/page size verified in device field), actual synthetic OS SMS and foreground device LLM, user-confirmation UI, isolated API and independent SQLite checks; no real issuer or physical device qualification'};
+const report:Record<string,unknown>={createdAt:new Date().toISOString(),dbPath,uiReport,passed:false,provenance:`Dedicated Android emulator, actual synthetic OS SMS and ${background?'background Worker after process kill':'foreground'} device LLM, confirmation UI and isolated API/SQLite checks; no real issuer or physical device qualification`};
 const server=spawn(process.execPath,['--import','tsx','server/index.ts'],{env:{...process.env,PORT:'0',SPEELY_DB:dbPath,SPEELY_ORIGINS:'https://localhost',SPEELY_SERVER_MODEL:''},stdio:['ignore','inherit','inherit','ipc']});
 try{
   const origin=await new Promise<string>((resolve,reject)=>{
@@ -42,7 +44,7 @@ try{
   await runAdb('shell','am','force-stop','app.speely.diary');
   await runAdb('shell','am','start','-n','app.speely.diary/.MainActivity');
   console.log('Running actual SMS/model/UI flow');
-  const outcome=await exec('npx',['tsx','scripts/eval-android-auto.ts'],{env:{...process.env,SPEELY_ANDROID_AUTO_REPORT:uiReport},timeout:600000,maxBuffer:3_000_000});
+  const outcome=await exec('npx',['tsx',uiScript],{env:{...process.env,SPEELY_ANDROID_AUTO_REPORT:uiReport},timeout:600000,maxBuffer:3_000_000});
   console.log(outcome.stdout);
   report.ui=JSON.parse(await readFile(uiReport,'utf8'));
   const db=new DatabaseSync(dbPath,{readOnly:true});
@@ -60,13 +62,13 @@ try{
   if(modelSha!=='9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031'||modelBytes!==639446688)throw new Error('Installed model checksum/size mismatch');
   report.deviceModel={sha256:modelSha,bytes:modelBytes};
   const hashes:Record<string,string>={};
-  for(const path of ['src/App.tsx','src/capture.ts','scripts/eval-android-auto.ts','android/app/src/main/java/app/speely/diary/CaptureStore.java','android/app/src/main/java/app/speely/diary/FinancialCapturePlugin.java'])hashes[path]=createHash('sha256').update(await readFile(path)).digest('hex');
+  for(const path of ['src/App.tsx','src/capture.ts',uiScript,'android/app/src/main/java/app/speely/diary/CaptureReadWorker.java','android/app/src/main/java/app/speely/diary/CaptureReadScheduler.java','android/app/src/main/java/app/speely/diary/CaptureStore.java','android/app/src/main/java/app/speely/diary/FinancialCapturePlugin.java'])hashes[path]=createHash('sha256').update(await readFile(path)).digest('hex');
   report.sourceHashes=hashes;report.passed=true;
 }catch(error){report.error=String(error);try{report.ui=JSON.parse(await readFile(uiReport,'utf8'));}catch{}process.exitCode=1;}
 finally{
   server.kill('SIGTERM');
   await new Promise<void>(resolve=>{if(server.exitCode!==null){resolve();return;}const timer=setTimeout(()=>{server.kill('SIGKILL');resolve();},5000);server.once('exit',()=>{clearTimeout(timer);resolve();});});
   if(port)await runAdb('reverse','--remove',`tcp:${port}`).catch(()=>{});
-  await writeFile('reports/android-auto-isolated-eval.json',JSON.stringify(report,null,2)+'\n');
+  await writeFile(background?'reports/android-background-isolated-eval.json':'reports/android-auto-isolated-eval.json',JSON.stringify(report,null,2)+'\n');
 }
 console.log(report);

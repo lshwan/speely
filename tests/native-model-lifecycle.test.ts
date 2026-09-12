@@ -17,3 +17,10 @@ it('release during native inference cancels only its request and discards its la
 it('completed requests are removed before later release',async()=>{
  const model=await import('../src/native-model');await expect(model.completeNative('raw','prompt','grammar',40)).resolves.toBe('result');await model.releaseNativeModel();expect(mocks.cancel).not.toHaveBeenCalled();
 });
+it('passes an Activity pause cancellation through transaction extraction to its exact native request',async()=>{
+ let finish!:(value:unknown)=>void;mocks.complete.mockReturnValue(new Promise(r=>{finish=r;}));
+ const model=await import('../src/native-model'),controller=new AbortController();
+ const operation=model.extractNative('삼성 승인 5,000원 카페',undefined,controller.signal);const rejected=expect(operation).rejects.toMatchObject({name:'AbortError'});
+ await vi.waitFor(()=>expect(mocks.complete).toHaveBeenCalledOnce());const id=mocks.complete.mock.calls[0][0].id;
+ controller.abort();expect(mocks.cancel).toHaveBeenCalledWith({id});finish({text:'late output'});await rejected;
+});

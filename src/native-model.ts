@@ -13,8 +13,8 @@ const androidInference=registerPlugin<{complete(options:{id:string;system:string
 const androidRequests=new Set<string>();
 let androidGeneration=0;
 export async function releaseNativeModel(){androidGeneration++;await Promise.all([...androidRequests].map(id=>androidInference.cancel({id})));const previous=context;context=undefined;if(previous)await previous.release();}
-export async function extractNative(raw:string,onProgress?:(message:string)=>void){
-  const output=await completeNative(raw,extractionPrompt,extractionOutputGrammar(raw),extractionMaxTokens,onProgress);
+export async function extractNative(raw:string,onProgress?:(message:string)=>void,signal?:AbortSignal){
+  const output=await completeNative(raw,extractionPrompt,extractionOutputGrammar(raw),extractionMaxTokens,onProgress,signal);
   const parsed=parseExtraction(output);
   if(!parsed.transactions.length)throw new Error('결제 내역을 찾지 못했어요. 원문을 확인해 주세요.');
   return parsed.transactions.map(row=>prepareExtractionReview(row,raw));

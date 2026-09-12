@@ -61,7 +61,8 @@ export async function releaseLocalModels(){
   if(Capacitor.isNativePlatform()){const {releaseNativeModel}=await import('./native-model');await releaseNativeModel();}
   const previous=engine;engine=null;if(previous)await previous.exit();
 }
-export async function extractLocally(raw: string,onProgress?:(message:string)=>void) {
+export async function extractLocally(raw: string,onProgress?:(message:string)=>void,signal?:AbortSignal) {
+  signal?.throwIfAborted();
   if (!raw.trim() || raw.length > 12000) throw new Error('원문은 1~12,000자로 입력하세요.');
   if (running) throw new Error('다른 내역을 읽고 있어요. 잠시 후 다시 시도하세요.');
   extractionInputs(raw);
@@ -70,19 +71,22 @@ export async function extractLocally(raw: string,onProgress?:(message:string)=>v
   let sectionLabel='';
   const sectionProgress=(index:number,total:number)=>{sectionLabel=`원문 ${index}/${total}묶음`;onProgress?.(`${sectionLabel}을 읽고 있어요.`);};
   try {
-    if (Capacitor.isNativePlatform()) {const {extractNative}=await import('./native-model');return await extractSections(raw,part=>extractNative(part,message=>onProgress?.(`${sectionLabel} · ${message}`)),sectionProgress);}
+    if (Capacitor.isNativePlatform()) {const {extractNative}=await import('./native-model');return await extractSections(raw,part=>extractNative(part,message=>onProgress?.(`${sectionLabel} · ${message}`),signal),sectionProgress);}
     await ensureEngine(onProgress);
+    signal?.throwIfAborted();
     // Inference stays inside this browser. No source text is sent to an API.
     const activeEngine=engine!;
     return await extractSections(raw,async part=>{
+    signal?.throwIfAborted();
     const messages=[{role:'system' as const,content:extractionPrompt},{role:'user' as const,content:extractionUserMessage(part)}];
     const started=Date.now();let output='';let truncated=false;
     onProgress?.(`${sectionLabel} · 이 기기에서 결제 내역을 읽고 있어요.`);
-    await activeEngine.createChatCompletion({messages,max_tokens:extractionMaxTokens,temperature:0,grammar:extractionOutputGrammar(part),chat_template_kwargs:{enable_thinking:false},abortSignal:AbortSignal.timeout(180000),stream:true,onData:chunk=>{
+    await activeEngine.createChatCompletion({messages,max_tokens:extractionMaxTokens,temperature:0,grammar:extractionOutputGrammar(part),chat_template_kwargs:{enable_thinking:false},abortSignal:signal?AbortSignal.any([signal,AbortSignal.timeout(180000)]):AbortSignal.timeout(180000),stream:true,onData:chunk=>{
       output+=chunk.choices[0]?.delta.content??'';localModelDiagnostics.chunks++;
       localModelDiagnostics.inferenceMs=Date.now()-started;
       if(chunk.choices[0]?.finish_reason==='length')truncated=true;
     }});
+    signal?.throwIfAborted();
     if(truncated)throw new Error('한 번에 읽기에는 내역이 많아요. 더 짧게 나누어 가져와 주세요.');
     const result = parseExtraction(output);
     if (!result.transactions.length) throw new Error('결제 내역을 찾지 못했어요. 원문을 확인하거나 직접 기록하세요.');
