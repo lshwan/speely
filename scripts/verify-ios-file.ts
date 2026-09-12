@@ -10,14 +10,15 @@ import {resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
 const extractionFailureSuite=process.env.SPEELY_IOS_SUITE==='extraction-failure';
+const tableBatchSuite=process.env.SPEELY_IOS_SUITE==='table-batch';
 const tableDraftSuite=process.env.SPEELY_IOS_SUITE==='table-draft';
 const tableCancelSuite=process.env.SPEELY_IOS_SUITE==='table-cancel';
-const tableSuite=process.env.SPEELY_IOS_SUITE==='table'||tableCancelSuite||tableDraftSuite;
+const tableSuite=process.env.SPEELY_IOS_SUITE==='table'||tableCancelSuite||tableDraftSuite||tableBatchSuite;
 const importDraftSuite=process.env.SPEELY_IOS_SUITE==='import-draft';
 const modelSetupSuite=process.env.SPEELY_IOS_SUITE==='model-setup';
 const csvSuite=process.env.SPEELY_IOS_SUITE==='csv'||importDraftSuite||modelSetupSuite;
-const method=modelSetupSuite?'testNativeModelSetupCSV':tableDraftSuite?'testNativeTableDraftRestart':tableCancelSuite?'testNativeTableCategoryCancel':tableSuite?'testNativeTableImport':extractionFailureSuite?'testNativeExtractionFailure':importDraftSuite?'testImportDraftRestart':csvSuite?'testNativeCSVImport':'testNativeFileImport';
-const exec=promisify(execFile),sourceReport=modelSetupSuite?'reports/ios-model-setup-eval.json':tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':'reports/ios-file-eval.json',output=modelSetupSuite?'reports/ios-model-setup-persistence.json':tableDraftSuite?'reports/ios-table-draft-persistence.json':tableCancelSuite?'reports/ios-table-cancel-persistence.json':tableSuite?'reports/ios-table-persistence.json':extractionFailureSuite?'reports/ios-extraction-failure-verification.json':importDraftSuite?'reports/ios-import-draft-persistence.json':csvSuite?'reports/ios-csv-persistence.json':'reports/ios-file-persistence.json';
+const method=modelSetupSuite?'testNativeModelSetupCSV':tableBatchSuite?'testNativeTableBatch':tableDraftSuite?'testNativeTableDraftRestart':tableCancelSuite?'testNativeTableCategoryCancel':tableSuite?'testNativeTableImport':extractionFailureSuite?'testNativeExtractionFailure':importDraftSuite?'testImportDraftRestart':csvSuite?'testNativeCSVImport':'testNativeFileImport';
+const exec=promisify(execFile),sourceReport=modelSetupSuite?'reports/ios-model-setup-eval.json':tableBatchSuite?'reports/ios-table-batch-eval.json':tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':'reports/ios-file-eval.json',output=modelSetupSuite?'reports/ios-model-setup-persistence.json':tableBatchSuite?'reports/ios-table-batch-persistence.json':tableDraftSuite?'reports/ios-table-draft-persistence.json':tableCancelSuite?'reports/ios-table-cancel-persistence.json':tableSuite?'reports/ios-table-persistence.json':extractionFailureSuite?'reports/ios-extraction-failure-verification.json':importDraftSuite?'reports/ios-import-draft-persistence.json':csvSuite?'reports/ios-csv-persistence.json':'reports/ios-file-persistence.json';
 const hash=(text:string)=>createHash('sha256').update(text).digest('hex');
 const evidence:Record<string,unknown>={createdAt:new Date().toISOString(),sourceReport,provenance:extractionFailureSuite?'Actual iOS document picker/native model empty-result failure UI plus independent zero-transaction SQLite/model-file checks; synthetic table, not extraction accuracy or physical/issuer qualification':'Actual iOS document picker and native model XCTest plus independent SQLite/model-file checks; synthetic file, not issuer format or physical device qualification'};
 try{
@@ -49,7 +50,7 @@ try{
     evidence.fileEncoding=report.fileFixture.encoding;evidence.fileBytesSha256=report.fileFixture.bytesSha256;
   }
   const date=raw.match(/\d{4}-\d{2}-\d{2}/)?.[0];assert.ok(date);
-  if(tableDraftSuite){const table=readImportTable(raw);assert.equal(table.length,104);assert.equal(table[101].cells[0],'테스트식당');assert.equal(table[102].cells[0],'다정카페');evidence.sourceRows={total:104,transactions:[102,103]};}
+  if(tableDraftSuite||tableBatchSuite){const table=readImportTable(raw);assert.equal(table.length,104);assert.equal(table[101].cells[0],'테스트식당');assert.equal(table[102].cells[0],'다정카페');evidence.sourceRows={total:104,transactions:[102,103]};}
   const sourceDigest=hash(`file:${raw.replaceAll('\r\n','\n').trim()}`);
   const db=new DatabaseSync(report.dbPath,{readOnly:true});
   try{
@@ -71,7 +72,7 @@ try{
       assert.equal(row.date,date);assert.equal(row.source,'file');assert.equal(row.kind,'purchase');assert.equal(row.currency,'KRW');assert.equal(row.issuer,tableSuite?'시험카드':'삼성카드');
       assert.equal(row.payerId,null);assert.equal(row.consumerId,null);
       if(tableSuite){assert.equal(row.category,index===0?'식비':'카페');assert.equal(row.classification,'suggested');}
-      assert.equal(row.sourceKey,hash(`speely-import-v1:${sourceDigest}:${tableSuite?`table-row-${index+(tableDraftSuite?102:2)}`:index}`));
+      assert.equal(row.sourceKey,hash(`speely-import-v1:${sourceDigest}:${tableSuite?`table-row-${index+((tableDraftSuite||tableBatchSuite)?102:2)}`:index}`));
       assert.equal(row.sourceExcerpt,undefined);assert.equal(row.raw,undefined);
     }
     if(tableSuite)evidence.categorySuggestions={food:1,cafe:1,classification:'suggested',scope:'Two synthetic merchants only; not real issuer accuracy'};

@@ -173,3 +173,17 @@ reports/ios-draft-eval.json, ios-draft-persistence.json, checkpoint69-validation
 iOS18.1 전용 시뮬레이터에서 새 합성 계정→설정→모델 부재 안내→명시적 다운로드→실제 수신 바이트에 따른 진행률 문구 변화→준비 완료와 다운로드 버튼 제거→앱 종료/재실행→Files CSV 두 행→실제 기기 모델 추출→등록→재실행 합계 유지까지 통과했다. 독립 검증은 시험 전용 프록시가 실제639446688바이트를1회 전달했고 다운로드 사용량1회, 설치된 모델의 크기/SHA, 별도SQLite2건/14000원·원문sourceKey·소유자·날짜/금액이 맞는지 확인했다. 프록시는 실제 원본 모델을 약32MiB/s로 늦춰 진행률을 관찰한 것이며 모델 대역이 아니다. 성공 뒤 전용 시뮬레이터를 종료했다.
 
 앞선 두 실패는 ProgressIndicator 유형을 찾던 시험 오류다. 실제 iOS 웹 progress는 접근성Other 유형/숫자값으로 노출됐고 화면 문구59%도 있었다.12943 실행은 이름/이메일 입력부터 XCTest의 애니메이션 완료 알림 대기가 매 동작60초씩 반복됐다. 앱·runner의1초 프로세스 샘플과 화면/진행 로그를 확인한 뒤 해당 xcodebuild만SIGINT로 중단했고 종료75/하네스1로 기록했다. 전용 시뮬레이터 재부팅 후 같은 제품/시험 소스로 최종 통과했다. 실패·중단 기록을 성공으로 덮지 않았다. 실제 iPhone, 느린 실제 통신망, 다운로드 중 사용자 취소/프로세스 사망 복구, 모든 카드사 정확도를 이번 결과로 주장하지 않는다.
+
+
+## 2026-09-12 뒤쪽 거래 묶음 선택 시험 추가 (진행 중)
+
+SPEELY_IOS_SUITE=table-batch와 testNativeTableBatch를 추가했다. 실제 XLSX에 앞쪽100개 거래와 마지막 식당/카페2개, 합계 행을 넣는다. 실제 Files 선택→기기 모델 열 제안/명시적 수정→100건 선택/확인→마지막2건 선택 시 확인 해제→재확인→기기 모델 분류→2건 저장/재실행14,000원을 검사하도록 했다. 독립 검증은 원본102/103행 sourceKey·실제SQLite2건·식비/카페 제안·기본 모델 SHA를 요구한다. 아직 이 새 흐름이 실제 통과한 것은 아니다.
+
+타입54217 종료0, Swift frontend 구문 검사56106 종료0. 첫 실행30656은 선택 도우미가 묶음 선택 후에도 선택값이 남는다고 기대하는 차이를 코드 검토에서 발견해 xcodebuild91994에SIGINT를 보내 중단했다. xcodebuild75/하네스1, .cache/ios-table-batch-eval.log를 보존했다. 시간 초과로 재시작한 것이 아니다. 도우미의 expectedValue 인자를 추가해 이 메뉴만 실제 안내 문구 복귀를 확인하게 했으며 기존 일반 메뉴 검사는 유지한다.
+
+수정 후50791 실행 중이며 .cache/ios-table-batch-recheck.log를 추적한다. 종료 후 아래 독립 검증과 전용 시뮬레이터 종료가 필요하다. 현재 결과를 통과로 보고하지 않으며 시험 API를 사용하는 iOS 산출물은 사용자 배포판이 아니다. S24 설치판/원장은 변경하지 않았다.
+
+```sh
+SPEELY_IOS_SUITE=table-batch SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts
+SPEELY_IOS_SUITE=table-batch npx tsx scripts/verify-ios-file.ts
+```

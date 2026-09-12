@@ -681,7 +681,7 @@ final class SpeelyUITests: XCTestCase {
         let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
         point.tap()
     }
-    private func selectChoice(_ app: XCUIApplication, _ web: XCUIElement, _ label: String, _ value: String) {
+    private func selectChoice(_ app: XCUIApplication, _ web: XCUIElement, _ label: String, _ value: String, expectedValue: String? = nil) {
         let control = web.otherElements.matching(NSPredicate(format: "label == %@", label)).firstMatch
         XCTAssertTrue(control.waitForExistence(timeout: 15))
         tapVisibleControl(app, web, control)
@@ -700,7 +700,7 @@ final class SpeelyUITests: XCTestCase {
                 XCTAssertTrue(text.waitForExistence(timeout: 10)); text.tap()
             }
         }
-        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: control)
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expectedValue ?? value), object: control)
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 15), .completed)
     }
     func testSharedCategories() throws {
@@ -880,12 +880,13 @@ final class SpeelyUITests: XCTestCase {
     func testNativeModelSetupCSV() throws { try runNativeFileImport(prepareModel: true) }
     func testNativeTableCategoryCancel() throws { try runNativeFileImport(tableReview: true, cancelCategory: true) }
     func testNativeTableDraftRestart() throws { try runNativeFileImport(resumeDraft: true, tableReview: true) }
+    func testNativeTableBatch() throws { try runNativeFileImport(tableReview: true, tableBatch: true) }
     func testNativeTableImport() throws { try runNativeFileImport(tableReview: true) }
     func testNativeExtractionFailure() throws { try runNativeFileImport(expectFailure: true) }
 
     func testImportDraftRestart() throws { try runNativeFileImport(resumeDraft: true) }
 
-    private func runNativeFileImport(resumeDraft: Bool = false, expectFailure: Bool = false, tableReview: Bool = false, cancelCategory: Bool = false, prepareModel: Bool = false) throws {
+    private func runNativeFileImport(resumeDraft: Bool = false, expectFailure: Bool = false, tableReview: Bool = false, cancelCategory: Bool = false, prepareModel: Bool = false, tableBatch: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
         app.launch()
@@ -957,12 +958,24 @@ final class SpeelyUITests: XCTestCase {
             for _ in 0..<8 { if issuer.isHittable { break }; web.swipeUp() }
             XCTAssertTrue(issuer.isHittable); issuer.tap(); issuer.typeText("시험카드")
             selectChoice(app, web, "선택한 행의 거래 종류", "소비")
-            tapTableButton("날짜·금액을 읽을 수 있는 행 선택")
+            tapTableButton(tableBatch ? "날짜·금액을 읽을 수 있는 앞의 100개 행 선택" : "날짜·금액을 읽을 수 있는 행 선택")
             let approvalLabel = "선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다."
             let approval = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", approvalLabel)).firstMatch
             XCTAssertTrue(approval.waitForExistence(timeout: 15))
             for _ in 0..<8 { if approval.isHittable { break }; web.swipeUp() }
             XCTAssertTrue(approval.isHittable); approval.tap()
+            if tableBatch {
+                XCTAssertTrue(web.staticTexts["100개 선택 · 3개 제외"].exists)
+                XCTAssertEqual(web.switches["2행 포함"].value as? String, "1")
+                selectChoice(app, web, "다른 행 묶음 선택", "101~102번째 읽을 수 있는 행", expectedValue: "선택하면 현재 선택한 행을 바꿉니다")
+                XCTAssertTrue(web.staticTexts["2개 선택 · 101개 제외"].exists)
+                XCTAssertEqual(web.switches["2행 포함"].value as? String, "0")
+                XCTAssertEqual(web.switches["102행 포함"].value as? String, "1")
+                XCTAssertEqual(web.switches["103행 포함"].value as? String, "1")
+                XCTAssertFalse(web.buttons["선택한 행으로 거래 미리보기"].isEnabled)
+                for _ in 0..<8 { if approval.isHittable { break }; web.swipeUp() }
+                XCTAssertTrue(approval.isHittable); approval.tap()
+            }
             if cancelCategory {
                 tapTableButton("선택한 행으로 거래 미리보기")
                 let reading = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "이 기기에서 결제 내역을 읽고 있어요.")).firstMatch
