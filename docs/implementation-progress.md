@@ -2616,3 +2616,8 @@ quick-usability-test.md의 엑셀 자동 표 확인 흐름을 현재 UI에 맞�
 첫6697 실행은 제품 정책과 다른403 기대값 때문에 두 화면에서 실패했다. server/store.ts의 member 검사가 존재를 숨기는404 정책임을 확인해 테스트만 수정했다. 실패 로그 .cache/outbox-membership-recovery.log, 보고서·트레이스·이미지 .cache/outbox-membership-first-failure에 보존했다. 이후95773은 desktop/mobile Chromium 두 시험 모두 통과(18.7초). reports/outbox-membership-recovery.json SHA b505d3b0085809d62babfc1f62d70726080314dcf917ecc0ef7665b3386e1ca4, 로그 .cache/outbox-membership-recheck.log. 타입60165 종료0, diff 공백 검사 통과.
 
 재현: `npx playwright test tests/e2e/outbox-membership-recovery.spec.ts`. 일반 E2E의 별도 서버/DB와 합성 계정을 사용하며 실제 개인 원장이나 S24 설치판은 변경하지 않았다. 모바일 크기 Chromium 검증이며 네이티브 기기·완전 오프라인 시작·실제 모델 추출 시험으로 확대하지 않는다. 학습84764는 별도 동일 실행을 유지한다.
+
+
+### 2026-09-12 fresh1200회 학습 정상 종료와 실제240개 평가 시작
+
+직전 목표 턴들은 실제84764 핸들과 진행 로그를 확인한 대기였다. 이번에는 같은 감독의 종료0을 확인하고13개 입력 불변·56개 가중치 유한성·최종 저장점 일치를 검증했다. fuse1392/변환55405 종료0으로 새 Q8 모델을 별도 경로에 만들고 전체240개 평가12694를 시작했다. 모델 SHA·바이트·재현 명령·검증 범위는 local-training-experiment.md에 기록했다. 학습 완료와 품질 통과는 별개이며240개 완료/독립 검증·42개 회귀·모바일 및 전체 목표의 미완료 항목은 계속 남아 있다. 앱 기본 모델·개인 원장·S24 설치판은 변경하지 않았다.

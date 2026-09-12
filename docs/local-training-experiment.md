@@ -288,3 +288,18 @@ python3 scripts/retry-training-after-baseline.py --baseline-pid <현재_기준�
 reports/training-v4-base-comparison.json에서 두 독립 검증 보고서의 원본 SHA, 공통7파일의 현재 SHA, 생성 설정과240개 사례 ID를 대조했다. 개선60건/퇴보4건이다. 기준선 보고서 SHA307756074f4ce3b9e417ab796dc2fcf1b5323ecea909e0002e618a4ee1dfa39e. 두 모델 모두 품질 불합격이며 앱 모델은 교체하지 않았다. 기본 설치 모델과 이번 학습 원본 변환 기준선의 파일 차이는 앞의 GGUF 중복 출력 텐서 조사 범위를 따른다. 공유된 합성 서식 계열의 데스크톱 비교이므로 실제 카드사·모바일 정확도로 확대하지 않는다. 오류 사례는 실제 추가 거래나 누락으로 단정하지 않는다.
 
 재학습은 reports/training-v4-1200-retry-run.json의 training 상태와 실제84764 핸들로 추적하며, 기존 실패 실행이나600회 저장점을 덮어쓰지 않았다. 다음은 동일 실행의 종료·13개 입력 불변·텐서 유한성 확인, 변환 후 기존 회귀와240건 재평가다.
+
+
+## 2026-09-12 순차1200회 학습 완료·Q8 변환·전체 평가 시작
+
+동일 감독84764가 종료0/status=training-completed로 완료했다. 마지막1200회 Train loss0.015, Val loss0.004, Trained Tokens129163, Peak mem2.765GB다. 앞선 Metal 실패 실행과 구분한 fresh 재학습이며, 손실은 실제 추출 정확도 통과를 뜻하지 않는다.
+
+reports/training-v4-1200-retry-verification.json에서 완료 상태/종료0, 입력13파일 현재SHA, 가중치56텐서 유한성,28개LoRA B의 비영 값, final과0001200 저장점의 바이트 일치를 확인했다(실행835e0a 종료0). 어댑터 SHA b1f1b8248e432e97cd3626dfb2da3639cd62055e57c9d1df79f00e0c78ab71e0이다. 실패한 기존1200회 경로·이전 모델은 보존했다.
+
+mlx_lm.fuse1392 종료0, convert_hf_to_gguf.py55405 종료0으로 .models/extraction-lora-v4-1200-retry-q8.gguf를 만들었다.639447008바이트, SHA46af2129f2419b0e4d2cf29af9e7fd5135beff71a4ec0a390a9daebbb37176e7,310텐서. 로그 .cache/training-v4-1200-retry-fuse.log 및 -convert.log. 변환 결과의 실제 실행/정확도는 다음 평가 대상이다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_REPORT=reports/training-v4-1200-retry-corpus-eval.json npx tsx scripts/eval-training-corpus.ts
+```
+
+전체240개 합성 평가12694를 시작했다. 로그 .cache/training-v4-1200-retry-corpus-eval.log와 위 보고서를 추적한다. 동일7개 평가 입력과 새 모델 해시를 고정하며 평가 중 수정하지 않는다. 완료 후 verify-training-corpus.ts로 점수/입력 불변을 독립 확인하고 기준선25/240·v4-200의81/240과 비교한다. 기존42개 회귀 및 모바일 검증도 남아 있다. 새 모델은 앱에 적용하지 않았으며 실제 카드사 지원이나MVP 완료로 표시하지 않는다.
