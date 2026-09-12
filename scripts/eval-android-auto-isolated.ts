@@ -10,6 +10,8 @@ const adb='/Users/iseunghwan/Library/Android/sdk/platform-tools/adb';
 const runAdb=(...args:string[])=>exec(adb,['-s',serial,...args],{timeout:60000});
 async function pcEntryHash(){try{return createHash('sha256').update(await readFile('dist/index.html')).digest('hex');}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return null;throw error;}}
 const background=process.env.SPEELY_ANDROID_CAPTURE_MODE==='background';
+const notification=process.env.SPEELY_ANDROID_CAPTURE_SOURCE==='notification';
+if(notification&&(!background||process.env.SPEELY_ANDROID_SMS_PERMISSION==='ui'))throw new Error('Notification UI requires background mode without SMS permission UI');
 const uiScript=background?'scripts/eval-android-background.ts':'scripts/eval-android-auto.ts';
 const dbPath=`.cache/android-auto-${Date.now()}.sqlite`;
 const uiReport=`.cache/android-auto-ui-${Date.now()}.json`;
@@ -42,6 +44,11 @@ try{
   report.appTargetSdk=targetSdk;
   await runAdb('reverse',`tcp:${port}`,`tcp:${port}`);
   await runAdb('shell','am','force-stop','app.speely.diary');
+  if(notification){
+    await runAdb('shell','pm','revoke','app.speely.diary','android.permission.RECEIVE_SMS');
+    await runAdb('shell','cmd','notification','disallow_listener','app.speely.diary/.FinancialNotificationListener');
+    report.captureSource='notification';
+  }
   if(background&&process.env.SPEELY_ANDROID_SMS_PERMISSION==='ui'){
     await runAdb('shell','pm','revoke','app.speely.diary','android.permission.RECEIVE_SMS');
     await runAdb('shell','pm','clear-permission-flags','app.speely.diary','android.permission.RECEIVE_SMS','user-set','user-fixed');
@@ -49,6 +56,17 @@ try{
   }
   if(background&&process.env.SPEELY_ANDROID_PREPARE_MODEL==='1'){await runAdb('shell','run-as','app.speely.diary','rm','-f','files/speely-models/extractor-v1.gguf','files/speely-models/extractor-v1.gguf.part');report.freshModelPreparation=true;}
   await runAdb('shell','am','start','-n','app.speely.diary/.MainActivity');
+  // Revoking permissions can asynchronously kill the first Activity process.
+  // Retry only when pidof proves it has exited, and wait for this PID's WebView.
+  const readyDeadline=Date.now()+30000;let restarts=0;
+  while(true){
+    const pid=await runAdb('shell','pidof','app.speely.diary').then(r=>r.stdout.trim()).catch(()=> '');
+    if(pid&&/^\d+$/.test(pid)&&(await runAdb('shell','cat','/proc/net/unix')).stdout.includes(`@webview_devtools_remote_${pid}`))break;
+    if(Date.now()>readyDeadline)throw new Error('Installed Activity WebView did not become ready');
+    if(!pid){if(restarts++>=3)throw new Error('Installed Activity repeatedly exited');await runAdb('shell','am','start','-W','-n','app.speely.diary/.MainActivity');}
+    await new Promise(resolve=>setTimeout(resolve,500));
+  }
+  report.activityRestarts=restarts;
   console.log('Running actual SMS/model/UI flow');
   const outcome=await exec('npx',['tsx',uiScript],{env:{...process.env,SPEELY_ANDROID_AUTO_REPORT:uiReport},timeout:600000,maxBuffer:3_000_000});
   console.log(outcome.stdout);
@@ -59,8 +77,9 @@ try{
     const rows=db.prepare('SELECT owner_id,payload FROM transactions').all();
     if(users.length!==1||rows.length!==1)throw new Error('Expected exactly one test account and transaction');
     const transaction=JSON.parse(String(rows[0].payload));
-    if(rows[0].owner_id!==users[0].id||transaction.merchant!=='AUTOCAPTURECAFE'||transaction.amount!==9000||transaction.source!=='sms'||transaction.kind!=='purchase')throw new Error('Persisted transaction mismatch');
-    report.persisted={rows:1,amount:9000,source:'sms',ownerMatches:true};
+    const source=notification?'notification':'sms';
+    if(rows[0].owner_id!==users[0].id||transaction.merchant!=='AUTOCAPTURECAFE'||transaction.amount!==9000||transaction.source!==source||transaction.kind!=='purchase')throw new Error('Persisted transaction mismatch');
+    report.persisted={rows:1,amount:9000,source,ownerMatches:true};
   }finally{db.close();}
   const modelPath='files/speely-models/extractor-v1.gguf';
   const modelSha=(await runAdb('shell','run-as','app.speely.diary','sha256sum',modelPath)).stdout.trim().split(/\s+/)[0];
@@ -75,6 +94,6 @@ finally{
   server.kill('SIGTERM');
   await new Promise<void>(resolve=>{if(server.exitCode!==null){resolve();return;}const timer=setTimeout(()=>{server.kill('SIGKILL');resolve();},5000);server.once('exit',()=>{clearTimeout(timer);resolve();});});
   if(port)await runAdb('reverse','--remove',`tcp:${port}`).catch(()=>{});
-  await writeFile(background?'reports/android-background-isolated-eval.json':'reports/android-auto-isolated-eval.json',JSON.stringify(report,null,2)+'\n');
+  await writeFile(notification?'reports/android-notification-ui-isolated-eval.json':background?'reports/android-background-isolated-eval.json':'reports/android-auto-isolated-eval.json',JSON.stringify(report,null,2)+'\n');
 }
 console.log(report);
