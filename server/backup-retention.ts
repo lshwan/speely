@@ -1,0 +1,47 @@
+import {createHmac,createHash,randomUUID,timingSafeEqual} from 'node:crypto';
+import {mkdir,readdir,lstat,readFile,writeFile,unlink} from 'node:fs/promises';
+import {join,resolve} from 'node:path';
+import {createEncryptedBackup} from './backup';
+export const backupRetentionMs=7*24*60*60_000;
+const namePattern=/^speely-\d{1,16}-[a-f0-9-]{36}\.backup$/;
+function signature(body:string,key:Buffer){return createHmac('sha256',key).update('speely-backup-retention-v1\n'+body).digest('hex');}
+async function privateDirectory(directory:string){
+ await mkdir(directory,{recursive:true,mode:0o700});
+ const info=await lstat(directory);
+ if(!info.isDirectory()||info.isSymbolicLink()||(info.mode&0o077)!==0)throw Error('Managed backup directory must be a private directory (0700).');
+}
+export async function createManagedBackup(source:string,directory:string,key:Buffer,now=Date.now()){
+ if(!Number.isSafeInteger(now)||now<0)throw Error('Invalid backup time');
+ directory=resolve(directory);await privateDirectory(directory);
+ const name=`speely-${now}-${randomUUID()}.backup`,file=join(directory,name);
+ const result=await createEncryptedBackup(source,file,key);
+ const sha256=createHash('sha256').update(await readFile(file)).digest('hex');
+ const body=JSON.stringify({version:1,name,createdAt:now,sha256});
+ await writeFile(file+'.json',JSON.stringify({body,signature:signature(body,key)})+'\n',{mode:0o600,flag:'wx'});
+ return {...result,name,createdAt:now};
+}
+export async function pruneManagedBackups(directory:string,key:Buffer,{now=Date.now(),apply=false}:{now?:number;apply?:boolean}={}){
+ if(key.length!==32||!Number.isSafeInteger(now)||now<0)throw Error('Invalid retention input');
+ directory=resolve(directory);await privateDirectory(directory);
+ const expired:string[]=[],removed:string[]=[],skipped:string[]=[];
+ for(const receipt of (await readdir(directory)).sort()){
+  if(!receipt.endsWith('.backup.json'))continue;
+  const path=join(directory,receipt),name=receipt.slice(0,-5);
+  try{
+   if(!namePattern.test(name))throw Error('Name');
+   const info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>4096)throw Error('Receipt');
+   const envelope=JSON.parse(await readFile(path,'utf8'));
+   if(typeof envelope.body!=='string'||typeof envelope.signature!=='string'||!/^[a-f0-9]{64}$/.test(envelope.signature))throw Error('Envelope');
+   if(!timingSafeEqual(Buffer.from(envelope.signature,'hex'),Buffer.from(signature(envelope.body,key),'hex')))throw Error('Authentication');
+   const data=JSON.parse(envelope.body);
+   if(data.version!==1||data.name!==name||!Number.isSafeInteger(data.createdAt)||data.createdAt<0||!name.startsWith(`speely-${data.createdAt}-`))throw Error('Metadata');
+   if(data.createdAt>now||now-data.createdAt<backupRetentionMs)continue;
+   const archive=join(directory,name),archiveInfo=await lstat(archive);
+   if(!archiveInfo.isFile()||archiveInfo.isSymbolicLink()||archiveInfo.size>256*1024*1024+36)throw Error('Archive');
+   if(createHash('sha256').update(await readFile(archive)).digest('hex')!==data.sha256)throw Error('Digest');
+   expired.push(name);
+   if(apply){await unlink(archive);await unlink(path);removed.push(name);}
+  }catch{skipped.push(name);}
+ }
+ return {retentionDays:7,dryRun:!apply,expired,removed,skipped};
+}

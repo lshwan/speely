@@ -65,3 +65,18 @@ npx vitest run tests/backup.test.ts
 ## 2026-09-12 사용자 결정
 
 사용자가 추천안을 선택하여 백업 보관 기간을7일로 확정했다. 보관 기간 결정 대기는 해소됐다. 백업 이후 삭제·동의 철회의 복원 재적용과 분리된 최소 이력 관리, 실제7일 만료 폐기, 별도 저장소/키 관리/주기/운영 훈련은 구현·검증 대상으로 남는다. 이 결정을 기존 백업 파일이 이미 폐기됐거나 운영 자동화가 설정됐다는 의미로 해석하지 않는다.
+
+## 2026-09-12 관리형 백업의 7일 보관
+
+사용자가 선택한7일 정책을 `scripts/backup-retention.ts`에 구현했다. `SPEELY_BACKUP_KEY`를 안전한 실행 환경에 설정한 후 아래 명령을 사용한다. 키를 명령 인자나 Git에 넣지 않는다.
+
+```sh
+npx tsx scripts/backup-retention.ts inspect /private/backup-directory
+npx tsx scripts/backup-retention.ts rotate /private/live.sqlite /private/backup-directory
+```
+
+inspect는 삭제 후보를 보여주며 삭제하지 않는다. rotate는 새 AES-GCM 백업 생성이 성공한 뒤7일 이상 지난 관리형 백업을 삭제한다. 디렉터리는0700이어야 한다. 각 백업의 생성 시각/이름/SHA256을 HMAC으로 인증한0600 sidecar를 생성한다. 삭제 시 인증과 해시를 모두 확인하며 알 수 없는 파일·변조·심볼릭 링크는 삭제하지 않는다. skipped가 있으면 보관 정책 적용이 일부 미완료이므로 원인을 확인해야 한다. 생성 시각은 파일 mtime을 사용하지 않으며 기준은 UTC epoch 경과168시간이다.
+
+기존 `backup.ts create`로 만든 파일은 관리 기록이 없으므로 자동 삭제하지 않는다. 키 교체 후 이전 키의 기록도 자동 삭제하지 않는다. sidecar 생성 전에 프로세스가 중단되면 백업이 남지만 삭제 대상에 포함하지 않는다. 이 도구는 신뢰하는 운영자의 전용 디렉터리에서 실행해야 하며 동일 디렉터리를 동시에 수정하는 공격자에 대한 보안 경계가 아니다. 삭제는 파일 unlink이며 저장장치의 물리적 소거를 뜻하지 않는다. 정기 실행 스케줄/실제 저장 위치/키 보관과 최신 탈퇴·동의 철회 기록의 복원 재적용은 별도 미완료다. 이 명령만으로 복원 격리가 해제되지 않는다.
+
+합성 임시 DB로7일 경계,미리보기,일반 파일 보존,잘못된 키/변조/심볼릭 링크 거부,실제CLI rotate/inspect 및 원본DB 불변을 검증했다. 기존 백업·복원 시험 포함9개/2파일과 타입 검사 통과(84851 종료0). 재현 `npx vitest run tests/backup-retention.test.ts tests/backup.test.ts` 및 `npm run typecheck`. 실제 사용자 백업은 생성하거나 삭제하지 않았다.
