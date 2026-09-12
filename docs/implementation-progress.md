@@ -2362,3 +2362,9 @@ Gitleaks8.30.1은체크섬 검증된 기존 캐시로 실행93184 종료0,양성
 전체 실행72506은 종료1로 완료했다. `reports/full-regression-1789185030969-validation.json` 및 browser 보고서를 보존했다. 단위·서버228개/44파일·타입·빌드는 통과했고, PC/모바일 브라우저248항목은230통과·16 opt-in 제외·2실패·flaky0이다. 검사 중195개 소스 변경은 없었고 전역 실행 오류도 없다. 실패2개는 앞서 진단한 동일 비밀번호 status 선택자의 PC/모바일 충돌뿐이다. 실패 trace는 다음 실행 전 `.cache/full-regression-failure-traces`에 보존했다.
 
 종료 후 원래 `tests/e2e/core.spec.ts`의 status 선택을 비밀번호 변경 section으로 한정하는 한 줄을 반영했다. 원래 Playwright 설정과 실제 API에서 비밀번호 변경 및 응답 유실 복구 시험을 PC/모바일로 재실행해4개 모두 통과했다(44922 종료0, `.cache/password-final-verification.log`, `reports/password-final-verification.json`). 기존 세션 폐기/현재 CSRF 유지/이전 비밀번호 거절/새 로그인 단계도 그대로 실행했다. 수정 후 전체248개를 다시 실행한 것은 아니므로 전체 실행 자체를 통과로 바꾸지 않는다. 실제 모델·실물기기·외부 메일·카드사별 자격 검증은 여전히 별도다. 사용자4182 서버/원장은 변경하지 않았다.
+
+### 2026-09-12 설치 앱의 인증·복구 링크 수신 준비
+
+직전 목표 턴은 전체 회귀 종료/실패 수정/4개 재검증 및8392dd3 커밋으로 진행했다. 이번에는 실제 코드에서 빠진 네이티브 링크 수신 연결을 추가했다. 지정 HTTPS origin만 허용하고 앱 시작/재개 링크를 기존 인증·복구 화면으로 전달하며, 지연 초기 링크가 새 링크를 덮어쓰는 경우를 차단한다. 공식 App7.1.2 의존성을 양 플랫폼에 연결했다.
+
+전체234개/45파일·타입·빌드와 기존 인증/복구12개 E2E 통과(40083), Android107작업 빌드 통과(38288), iOS Simulator unsigned build 통과(52254). 네이티브 브리지 동작6개는 대역 단위 시험이며 실제 OS 링크 전달은 미검증이다. 기록: `.cache/native-account-links-{check,web,gradle,xcode}.log`, `reports/native-account-links-web.json`. 사용자 운영 도메인/서명 정보가 아직 없으므로 실제 App Links/Associated Domains를 활성화하지 않았다. 설정과 남은 실제 기기 시험은 account-recovery-review.md 최신 항목을 따른다. 공개 배포나 외부 발송 없이 기존4182 원장/서버를 유지했다.

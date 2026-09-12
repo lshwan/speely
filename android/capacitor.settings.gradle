@@ -4,3 +4,6 @@ project(':capacitor-android').projectDir = new File('../node_modules/@capacitor/
 
 include ':cantoo-capacitor-llama'
 project(':cantoo-capacitor-llama').projectDir = new File('../node_modules/@cantoo/capacitor-llama/android')
+
+include ':capacitor-app'
+project(':capacitor-app').projectDir = new File('../node_modules/@capacitor/app/android')

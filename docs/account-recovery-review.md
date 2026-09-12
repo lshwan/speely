@@ -126,3 +126,17 @@ Resend의 공식 Send Email API(https://resend.com/docs/api-reference/emails/sen
 인증 상태 조회 실패 시 status가null인 채 로딩 문구를 계속 표시하던 문제를 수정했다. 로딩 종료와 재시도 버튼을 별도로 제공하며 재시도 성공 시 이전 오류를 제거한다. 조회 중 컴포넌트가 사라지면 늦은 응답을 적용하지 않는 기존 보호는 유지한다.
 
 브라우저에서 상태GET을 실패시켜 오류/로딩 종료를 확인한 후 차단을 해제하고 실제API로 재시도했다. PC·모바일 관련6개 E2E와 타입/빌드 통과(77867 종료0). 실제메일은 보내지 않았다. 이 웹 수정은 기존 네이티브 패키지 빌드 이후 변경이므로 이전 APK/iOS앱의 포함 근거로 확대하지 않는다.
+
+### 2026-09-12 네이티브 인증 링크 수신 연결 (도메인 연결 전)
+
+Capacitor 7 공식 App API의 `getLaunchUrl` 및 `appUrlOpen`을 앱의 기존 인증/복구 화면 상태에 연결했다. `@capacitor/app`7.1.2를 고정했고 Android Gradle/iOS Pods에도 동기화했다. 기존 Android 뒤로가기 동작에 영향을 추가하지 않도록 플러그인의 기본 back button handler를 비활성화했다.
+
+빌드 환경 `VITE_PUBLIC_WEB_ORIGIN`은 메일 서버의 `SPEELY_PUBLIC_WEB_ORIGIN`과 같은 HTTPS 웹 origin이어야 한다. 설정이 없으면 수신 연결은 비활성이다. 설정된 origin의 루트 경로와 단일 `#verify=<64자리 hex>` 또는 `#recover=<64자리 hex>`만 수락하며 다른 origin, 자격증명, 하위 경로, query, 추가 fragment 값은 거부한다. 전달된 URL로 탐색하거나 자동 인증/재설정 POST를 하지 않는다. 기존 로그인/명시적 확인/새 비밀번호 입력 화면을 사용한다. 토큰을 앱 저장소나 로그에 추가 기록하지 않는다.
+
+수신 listener를 먼저 등록한 후 초기 실행 URL을 읽는다. 이때 새 링크가 먼저 수신되면 늦게 반환된 초기 URL은 무시하며, 화면 해제 후 지연 등록된 listener도 제거한다. 브리지 실패 안내에는 URL/토큰/원본 예외를 포함하지 않는다.
+
+검증: 브리지 대역 단위6개 포함 전체234개/45파일, 타입, 웹 빌드 통과. 기존 PC/모바일 인증·복구 화면12개 통과(40083). Android 디버그 단위 작업 및 APK 조립107작업 빌드 통과(38288), iOS Simulator unsigned build 통과(52254). 양 플랫폼 빌드는 실제 운영 origin 미설정 상태다. **운영체제의 메일 링크 전달이나 실제 휴대폰 인증 완료를 검증한 결과가 아니다.**
+
+남은 연결: 사용자의 운영 도메인 확정 후 Android verified App Links의 intent filter/assetlinks.json(실제 서명 인증서), iOS Associated Domains entitlement/apple-app-site-association(실제 Team ID), HTTPS 호스팅을 일치시켜야 한다. 현재 이 파일들을 가짜 도메인으로 채우거나 custom scheme으로 토큰을 전달하지 않는다. 실제 메일 발송, cold start/재개 링크 전달, 타 계정/만료/사용된 링크의 실제 기기 시험은 남아 있다.
+
+근거 문서: https://capacitorjs.com/docs/v7/apis/app 및 https://capacitorjs.com/docs/v7/guides/deep-links (2026-09-12 확인).

@@ -1,5 +1,7 @@
 import {EmailVerificationPanel} from './EmailVerificationPanel';
 import {RecoveryPanel} from './RecoveryPanel';
+import {Capacitor} from '@capacitor/core';
+import {watchNativeAccountLinks} from './native-account-links';
 import {useDeviceErasure} from './useDeviceErasure';
 import {selectedGroup,rememberSelectedGroup,forgetSelectedGroup} from './selected-group';
 import {useCaptureSession} from './useCaptureSession';
@@ -65,6 +67,18 @@ function WidgetBody({ widget, rows, groupCategories }: { widget: Widget; rows: T
 }
 
 function App() {
+  useEffect(()=>{
+    if(!Capacitor.isNativePlatform()||!import.meta.env.VITE_PUBLIC_WEB_ORIGIN)return;
+    let active=true,stop:(()=>void)|undefined;
+    void import('@capacitor/app').then(({App:NativeApp})=>{
+      if(!active)return;
+      stop=watchNativeAccountLinks(NativeApp,import.meta.env.VITE_PUBLIC_WEB_ORIGIN,link=>{
+        setVerificationToken(link.kind==='verify'?link.token:undefined);
+        setRecoveryToken(link.kind==='recover'?link.token:undefined);
+      },()=>setError('메일 링크를 열지 못했어요. 메일에서 링크를 다시 눌러 주세요.'));
+    }).catch(()=>{if(active)setError('메일 링크를 열지 못했어요. 메일에서 링크를 다시 눌러 주세요.');});
+    return()=>{active=false;stop?.();};
+  },[]);
   const [verificationToken,setVerificationToken]=useState<string|undefined>(()=>location.hash.startsWith('#verify=')?location.hash.slice(8):undefined);
   useEffect(()=>{if(verificationToken!==undefined)history.replaceState(null,'',location.pathname+location.search);},[verificationToken]);
   const [recoveryToken,setRecoveryToken]=useState<string|undefined>(()=>location.hash.startsWith('#recover=')?location.hash.slice(9):undefined);

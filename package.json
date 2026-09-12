@@ -22,6 +22,7 @@
   "dependencies": {
     "@cantoo/capacitor-llama": "0.1.6",
     "@capacitor/android": "^7.6.9",
+    "@capacitor/app": "7.1.2",
     "@capacitor/core": "^7.6.9",
     "@capacitor/ios": "^7.6.9",
     "@fastify/cookie": "^11.1.2",
