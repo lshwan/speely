@@ -303,3 +303,12 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_REPO
 ```
 
 전체240개 합성 평가12694를 시작했다. 로그 .cache/training-v4-1200-retry-corpus-eval.log와 위 보고서를 추적한다. 동일7개 평가 입력과 새 모델 해시를 고정하며 평가 중 수정하지 않는다. 완료 후 verify-training-corpus.ts로 점수/입력 불변을 독립 확인하고 기준선25/240·v4-200의81/240과 비교한다. 기존42개 회귀 및 모바일 검증도 남아 있다. 새 모델은 앱에 적용하지 않았으며 실제 카드사 지원이나MVP 완료로 표시하지 않는다.
+### fresh1200회 완료 후 사례별 비교
+
+`reports/training-v4-1200-retry-comparison.json`은 세 완료 보고서의 동일240개 ID, 공통7개 입력 파일의 현재 SHA, 생성 설정을 대조한 결과다. 정답 수는 기준선25 → 200회81 → fresh1200회131이다. fresh1200회는 기준선 대비107건 개선/1건 퇴보, 200회 대비51건 개선/1건 퇴보다. 전체 정확도 향상을 실제 카드사 지원 완료로 해석하지 않는다.
+
+비거래 유형별 정답 수(각6건, 기준선/200회/1200회)는 광고0/0/0, 청구 예정6/6/6, 납부 완료0/0/0, 자동이체0/0/0, 계좌 이체0/0/0, 인증번호0/0/1, 삽입 지시0/0/0, 결제 실패5/3/5다. 청구 예정에서 빈 배열을 실제 출력하므로 빈 배열 자체가 문법으로 차단됐다는 설명은 이 증거와 맞지 않는다. 총 정답 증가에도 여러 비거래 유형의 실패가 유지돼 같은 조건의 학습 횟수 증가만으로 해결됐다고 볼 수 없다.
+
+실제 실패 출력에서 가맹점 일부만 복사하거나 원문에 없는 영문 명칭으로 바꾸는 사례를 확인했다. 가맹점 필드 불일치70건은 출력에 대한 별도 근거 검증과 함께 검토해야 한다. 원문에 있는 짧은 단어만 복사한 경우에도 근거 포함 검사를 통과할 수 있어 해당 검사는 정확한 상호 복사의 충분조건이 아니다. 제품 기본 모델은 교체하지 않는다.
+
+추가 기존 회귀42건(names6/dates6/all20/categories10)을 실행87020에서 순차 시작했다. 로그는 `.cache/training-v4-1200-retry-regression.log`, 각 실행 로그는 같은 접두어의 names/dates/all/categories.log, 집계는 `reports/training-v4-1200-retry-regression-summary.json`이다. 실행 명령은 `SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_SUITE=<suite> SPEELY_EVAL_REPORT=reports/training-v4-1200-retry-<suite>.json npx tsx scripts/eval-local.ts`이며 categories만 `scripts/eval-training-categories.ts`를 사용한다. 이 문단 작성 시 실행 중이며 최종 결과·독립 검증은 아직 남아 있다.
