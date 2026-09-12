@@ -201,3 +201,10 @@ reports/ios-table-batch-count-label-failure.json과 .cache/ios-table-batch-reche
 9231은222.396초에959행 typeText에서 keyboard focus 없음으로 종료1했다. 실패 당시 입력란 frame은 y798~844이고 대화상자 하단은814여서 일부가 가려졌지만 isHittable이었다. xcresult .cache/ios-1789210370550.xcresult와 .cache/ios-table-batch-focus-failure 첨부, reports/ios-table-batch-focus-failure.json에 보존했다. 이전 개수 검사에 도달하기 전의 별도 실패다.
 
 해당 입력을 기존 tapVisibleControl 도우미로 바꿔 화면 안에 전체 영역이 들어오도록 이동하고 중앙을 탭한다. 입력 후 시험카드 값 일치도 요구한다. Swift 구문 검사 종료0,7255/.cache/ios-table-batch-focus-recheck.log 재실행 중이다. 제품 변경 없이 시험 조작을 수정했으며 최종 통과·독립 검증은 아직 미완료다.
+
+
+### 2026-09-12 iOS 뒤쪽 묶음 실제 최종 통과
+
+7255는 testNativeTableBatch를316.589초/실패0으로 완료해 종료0했다. Files XLSX→실제 기기 모델 열 제안과 명시적 열 확인→앞100건 선택/확인→뒤2건으로 교체/확인 해제→재확인→실제 모델 식비·카페 제안→등록→재실행까지 통과했다. 독립 검증36316도 종료0이며 원본104행 중102/103행 출처, 실제SQLite2건/14,000원, 소유자/미확정 소비자, suggested 분류와 기본 모델 SHA를 대조했다.
+
+보고서 reports/ios-table-batch-eval.json과 ios-table-batch-persistence.json, 로그 .cache/ios-table-batch-focus-recheck.log와 ios-table-batch-verify.log, .cache/ios-1789210693359.xcresult와 .cache/ios-1789210693359.sqlite가 근거다. 웹 소스68개도 현행 파일과 일치한다. 최종 검증 후 전용 Speely_Test_iOS18을 shutdown했고 시험API/합성파일은 하네스 finally가 정리했다. 앞선 실패 보고서/첨부는 보존했다. 실제 iPhone·다른 카드사·전체102건 분류 정확도를 이 성공으로 확대하지 않는다. iOS 시험 산출물은 종료된 격리 API를 사용하며 사용자 배포판이 아니다.

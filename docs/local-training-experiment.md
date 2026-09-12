@@ -250,3 +250,10 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_SUITE=all S
 첫81101은 suite 미지정으로 대상0/No evaluation cases selected 종료1했다. 해당 보고서를 training-v4-discourage-settlement-selection-failure.json에 보존했고, suite=all을 명시한15876은 실제1건/31,412ms/0점/종료1로 완료했다. 카드 이용대금 납부를 가맹점 ‘이용대금’의 환불로 해석하며 원문에 없는00:00 시간을 생성했다. 기존 자동 래퍼에서도 실패했던 사례이고 접두어 설정만으로 해결되지 않아 미채택이다. 로그는 .cache/training-v4-discourage-settlement.log 및 -recheck.log다.
 
 모델·선택 소스의 현재 SHA/불변·프롬프트·선택 문법·생성 설정을 이전20개 회귀와 대조했다. 처음 독립 비교는 전체 fixturesSha256까지 같다고 요구해 실패했다. 이번1개와 이전20개는 선택 집합이 달라 그 해시가 다른 것이 맞으므로 같은 fixture 소스 SHA와 해당 사례 ID/선택 문법으로 비교 범위를 고쳤다. 결과 reports/training-v4-discourage-settlement-verification.json, 보고서SHA a03e6940472d9c22dc0cc0516dd63f3517c4fc18faaac46016a78bce22c61cf6이다. 제품 소스·학습 자료·평가 소스를 수정하지 않았다. 기본 모델 전체 평가91932와1200회 학습75024는 계속 실행 중이며 다른 오류 원인이나 전체 정확도 개선은 검증되지 않았다.
+
+
+## 2026-09-12 추가1200회 학습의 Metal 실행 실패
+
+감독75024가 status=failed/종료1/changedSources=[]로 실제 종료했다. 로그는660회까지 진행한 뒤 mx.eval에서 `[METAL] Command buffer execution failed: Internal Error (0000000e:Internal Error).`를 기록한다. 완료된1200회 모델은 없고 마지막 명시적 저장점은600회다. reports/training-v4-1200-run.json과 .cache/extraction-lora-v4-1200 및 로그를 보존한다. 원인은 이 오류만으로 메모리 부족이나 특정 병렬 작업이라고 단정하지 않는다.
+
+학습 전 기준선240개 평가91932는 계속 살아 있고 유지한다. iOS 화면 시험을 완료해 전용 시뮬레이터를 종료했다. 다음 학습은 기준선 종료 후 병렬 GPU 작업을 줄인 조건에서 계획해야 한다. 어댑터만 불러오면 optimizer/자료 순회 위치까지 복원됐다고 할 수 없으므로600회 저장점부터 재개한 결과를 동일1200회 실행으로 부르지 않는다. 저장점 유한성 확인과 새 실행 방식 결정·완료·평가는 남아 있다. 제품 모델은 변경하지 않았다.
