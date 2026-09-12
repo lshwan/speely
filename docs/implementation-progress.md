@@ -2324,3 +2324,7 @@ Node YAML 패키지가 설치되지 않아 첫 구조 검사 실행은 실패했
 ### 2026-09-12 Android 최신 계정 화면 빌드
 
 인증/복구 화면이 포함된 현재 웹64개 소스를 Android에 동기화하고 manifest 일치를 확인했다(86868). JBR21 Gradle48313 종료0,19개 작업 실행/71개 재사용이며 단위 task는UP-TO-DATE다. APK웹16개 파일의 실제 패키지 바이트 일치를 확인했다. 파일해시·크기·시험범위는 beta-current-status.md와 생성 보고서 account-android-build.json에 기록했다. 새 APK는 에뮬레이터용이며 설치/실행/실물기기 검증은 아니다. iOS 최신 빌드와 운영 주소/서명은 남아 있다.
+
+### 2026-09-12 iOS 최신 계정 화면 빌드
+
+최신 웹64개 소스를iOS에 동기화하고 일치 확인(38780),Xcode 시뮬레이터용unsigned build 성공(43077). App.app의public16개 실제파일 대조/전체42개 bundle digest를 확인했다. 생성 보고서와 beta-current-status.md에 범위를 기록했다. 실행/XCTest/실물기기/앱스토어 서명 검증은 아니며 사용자원장과 서버는 변경하지 않았다.

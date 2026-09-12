@@ -101,3 +101,9 @@ WebKit 모바일 viewport도 새4193 origin에서 같은 실제 모델 흐름을
 43c1ef8의 현재 웹 소스를 Android에 동기화했다. 86868 종료0,웹 소스64개 manifest 일치. Android Studio JBR21로 `:app:testDebugUnitTest :app:assembleDebug` 실행48313 종료0,90개 작업 중19개 실행/71개 재사용이다. testDebugUnitTest는UP-TO-DATE로 새 단위 실행이 아니다. APK 안의 웹 파일16개를 동기화 폴더와 바이트 단위로 대조했다.
 
 산출물은 `android/app/build/outputs/apk/debug/app-debug.apk`,29,718,470바이트,SHA256 `2229e217681b64453fa4da570fdb71d127e9a3798d84cc1e6ccf08192373132d`다. 전용 보고서 `reports/account-android-build.json`. 생성 산출물은 Git에서 제외했다. 이 빌드는 에뮬레이터 API `http://10.0.2.2:8787`을 사용하므로 일반 휴대폰용 배포 빌드가 아니다. 설치·실행·실물 링크 수신은 이번에 검증하지 않았다. iOS의 새 화면 반영/빌드도 별도 남아 있다. 사용자4182 원장은 변경하지 않았다.
+
+## 2026-09-12 인증·복구 화면 포함 iOS 시뮬레이터 빌드
+
+native-debug.ts를iOS/API127.0.0.1:8787로 실행하고 웹64개 소스 일치를 확인했다(38780 종료0). 전용 Speely_Test_iOS18 시뮬레이터 destination에서 SpeelyUITests scheme/Debug/CODE_SIGNING_ALLOWED=NO의 build를 실행했다(43077 종료0,BUILD SUCCEEDED). XCTest를 실행한 것은 아니다.
+
+산출물 `.cache/ios-build/Build/Products/Debug-iphonesimulator/App.app`의 public16개 파일이 동기화 폴더와 바이트 단위로 일치하며,전체42개 파일의 경로/내용을 정렬해 계산한 digest는 `f9204d31ab1b5da8e7bdfe3d378eda9cc95f6b8af6bccc0b628cde4c7e3e630a`다. 생성 보고서 `reports/account-ios-build.json`. 새 앱 설치/실행·인증 링크 수신·실물iPhone·배포 서명은 검증하지 않았다. 기존 시뮬레이터는 부팅하지 않았으며 사용자4182 서버/원장은 보존했다. API가PCloopback인 시뮬레이터 시험 빌드로 실제휴대폰 베타나 스토어 제출 산출물이 아니다.
