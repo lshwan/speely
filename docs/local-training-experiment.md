@@ -149,3 +149,21 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.
 실제 학습 세션30644가 진행 중이며 첫20회에서 학습손실0.348/최대 메모리2.762GB를 확인했다. 로그 .cache/extraction-lora-v4-200.log, 상태/선택 소스·자료 해시 reports/training-v4-run.json. 감독 프로세스가 학습 종료 후 종료코드·소스/자료 변경을 기록한다. 동일 핸들의 종료를 추적하며 단순 관측 시간 초과로 재시작하지 않는다. 자료 의미와 음성 계열·표본이 함께 달라져 단일 변경의 인과 효과로 해석하지 않는다.
 
 학습 완료는 정확도 통과가 아니다. 어댑터 유한성·병합/Q8변환·기존 이름6/날짜6/일반·음성20/분류10 비교와 새 시험 분할 평가가 남았다. 결과가 확인되기 전 앱 기본 모델·실물 설치판을 바꾸지 않는다. 실제 카드사·WASM·휴대폰 검증과 전체 MVP 완료 조건은 계속 미완료다.
+
+## 2026-09-12 v4 학습·변환 완료, 회귀와 전체 시험 평가 진행 중
+
+학습30644가200회/종료0으로 완료됐다. 마지막 검증손실0.021, 학습손실0.028, 학습 대상21561토큰, 최대 메모리2.765GB다. 선택 소스·자료7파일의 실행 전후/종료 후 SHA가 같고 저장된56개 텐서가 유한하며28개 LoRA B텐서가 모두 비영0임을 확인했다. reports/training-v4-run.json과 training-v4-adapter-verification.json에 남겼다.
+
+병합97468 및 Q8변환69047 종료0. 모델 .models/extraction-lora-v4-200-q8.gguf는639447008바이트/SHA256149a547611aa4daa459d171821172f08e2599aaa2d4d1ed505ab91849b1a188f다. 앱 기본 모델은 바꾸지 않았다.
+
+회귀 감독 세션66792가 기존 이름6·날짜6·일반/음성20·v2분류10을 차례로 실행한다. 먼저 완료된 이름은3/6/종료1이며 오늘, 여기→오늘 축약이 남았다. 날짜도2/6/종료1로 완료했다. 일반/음성20·분류10이 끝나기 전 전체 회귀 결과로 보고하지 않는다. 출력은 reports/training-v4-{names,dates,all,categories}-eval.json과 .cache/training-v4-*-eval.log, 최종 감독 요약은 reports/training-v4-regression-summary.json이다.
+
+새 scripts/eval-training-corpus.ts는 v4 시험 분할240건 전체(실제 거래192/음성48)를 평가한다. 기존 기본 프롬프트/문법/연도 제약/4096컨텍스트/온도0/생각0으로 매 사례 새 세션을 만든다.9개 거래 필드 전체와 원문 근거, 거래 개수를 대조한다. 음성 입력에 거래를 만들거나 실제 거래를 누락하면 실패한다. 전체/음성 정답 수를 나누고 사례별 중간 결과와 시작/종료 모델·자료·소스 해시를 기록한다. 학습과 레이아웃 계열을 공유하는 합성 시험으로 실제 카드사 검증이 아니다.
+
+타입 검사15850 종료0. 없는 모델로 실행한92154는 종료1/status=failed/successful=false를 기록했다(reports/training-corpus-startup-failure.json). 실제 v4 모델 전체 시험은 세션63805로 진행 중이다. 회귀와 동시에 실행하므로 지연 시간을 모바일 성능 근거로 사용하지 않는다. 시작 후 일부 실제 추론 성공과 실패 및 사례별 보고서 갱신을 확인했으나240개 전체 종료·독립 검증은 아직 남았다. 모델/평가 소스를 실행 중 변경하거나 같은 보고서 경로로 재시작하지 않는다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_REPORT=reports/training-v4-corpus-eval.json npx tsx scripts/eval-training-corpus.ts
+```
+
+로그 .cache/training-v4-corpus-eval.log. 완료 후 모델·선택 소스 SHA와240개 결과/48개 음성/정답 수를 독립 대조해야 한다. 새 학습 모델을 채택할 근거는 아직 없으며 기존 기본 모델의 같은 시험 분할 비교도 남아 있다.
