@@ -129,3 +129,23 @@ GGUF는 `.models/extraction-lora-v3-200-q8.gguf`,639447008바이트,SHA256 `c93b
 `reports/training-v3-comparison-verification.json`에서 모든 개별 결과 개수/정답 수,현재 모델과 선택 소스16파일 해시,실행 중 소스/모델 불변을 독립 확인했다. 이름 기준선과 프롬프트·문법·사례·생성 설정·런타임도 일치한다. 이름 일부 개선 외에 안전한 추출 완료 근거는 없으므로 앱 기본 모델에 반영하지 않는다. 합성 상호에서 CAFE 같은 접두어와 다른 업종 명칭을 조합한 자료도 있어 분류 의미의 혼동 가능성을 다음 자료 설계에서 점검해야 한다. 실제 카드사·WASM·휴대폰 검증을 수행한 결과가 아니다.
 
 재현: `SPEELY_EVAL_MODEL=.models/extraction-lora-v3-200-q8.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/training-v3-names-eval.json npx tsx scripts/eval-local.ts`. dates/all은 suite와 보고서명을 바꾼다. 분류는 같은 모델 및 별도 report 환경으로 `npx tsx scripts/eval-training-categories.ts`를 실행한다. 이전 실행 결과는 재실행 전 보존한다.
+
+## 2026-09-12 v4 합성 자료 의미 검사와 실제 학습 시작
+
+v3 train1200건의 실제 파일을 점검하니 가맹점에 CAFE 접두어가 있으면서 정답 분류가 카페가 아닌 사례가152건 있었다. v4 생성기는 업종별 영문 접두어(RESTAURANT/CAFE/MARKET 등)를 대응시켜 불필요한 의미 충돌을 제거한다. 이는 통제된 합성 상호에 대한 규칙이며 실제 상호를 영문 접두어로 분류하는 제품 파서가 아니다.
+
+거래가 아닌 사례를 광고·청구 예정·대금 납부·자동이체·계좌이체·인증번호·거래 생성 명령·결제 실패의8계열로 명시했다. train1200/valid240/test240 중 음성 사례는 각각240/48/48건, 각 계열30/6/6건이다. 긍정 사례에는 기존6배치×5날짜형식/10분류/2023–2027년/3–7자리 금액 범위를 유지했다. 전체1680건의 스키마/원문 근거, 원문 중복0·기존32개 평가 원문과 정확한 중복0을 생성 시 검사했다. 같은 배치 계열을 공유하므로 독립 일반화 평가라고 부르지 않는다. 사용자 자료를 읽지 않는다.
+
+새 scripts/audit-extraction-training.py는 실제 로컬 토크나이저로 전체 입력과 정답 길이를 검사하고, 분할 간 중복/원문 근거/합성 영문 업종과 분류의 충돌을 점검한다. v4 전체 통과: 영문 업종223건, 최대 토큰 train820/valid811/test816, 정답 최소10/최대153,2048 한도 잘림0. 이 검사를 기존 v3에 적용한36315는 의도대로 종료1/Conflicting synthetic English merchant category로 실패했다. 보고서는 reports/training-v4-data-audit.json 및 training-v3-semantic-audit-failure.json이다.
+
+첫 임시 토큰 조사26986은 transformers의 반환 객체 키 수를 길이로 세어 최대2라는 잘못된 결과를 냈다. 이 결과를 .cache/training-v4-invalid-token-count.json에 보존하고 학습 근거에서 제외했다. 새 감사 스크립트는 return_dict=False와 평탄한 정수 목록/최소 길이 검사를 명시한다. 수정 후9654 종료0으로 위 실제 토큰 수를 확인했다. 타입 검사54065도 종료0이다.
+
+```sh
+npx tsx scripts/prepare-extraction-training-v4.ts
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/python scripts/audit-extraction-training.py
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --model .models/training-qwen3-0.6b --train --data .cache/extraction-training-v4 --iters 200 --num-layers 4 --batch-size 1 --learning-rate 0.00001 --val-batches 4 --steps-per-report 20 --steps-per-eval 100 --save-every 100 --max-seq-length 2048 --mask-prompt --seed 0 --adapter-path .cache/extraction-lora-v4-200
+```
+
+실제 학습 세션30644가 진행 중이며 첫20회에서 학습손실0.348/최대 메모리2.762GB를 확인했다. 로그 .cache/extraction-lora-v4-200.log, 상태/선택 소스·자료 해시 reports/training-v4-run.json. 감독 프로세스가 학습 종료 후 종료코드·소스/자료 변경을 기록한다. 동일 핸들의 종료를 추적하며 단순 관측 시간 초과로 재시작하지 않는다. 자료 의미와 음성 계열·표본이 함께 달라져 단일 변경의 인과 효과로 해석하지 않는다.
+
+학습 완료는 정확도 통과가 아니다. 어댑터 유한성·병합/Q8변환·기존 이름6/날짜6/일반·음성20/분류10 비교와 새 시험 분할 평가가 남았다. 결과가 확인되기 전 앱 기본 모델·실물 설치판을 바꾸지 않는다. 실제 카드사·WASM·휴대폰 검증과 전체 MVP 완료 조건은 계속 미완료다.
