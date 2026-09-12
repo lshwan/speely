@@ -34,17 +34,20 @@ public class FinancialCapturePlugin extends Plugin {
             for(int i=0;i<senders.length();i++){String value=senders.getString(i);if(!value.matches("[+0-9-]{3,30}"))throw new Exception();senderSet.add(value);}
             synchronized(CaptureStore.class){
             if(!owner.equals(config.getString("ownerId","")))CaptureStore.clear(getContext());
-            getContext().getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE).edit().putBoolean("enabled",enabled)
-                .putBoolean("autoRead",enabled&&Boolean.TRUE.equals(call.getBoolean("autoRead",false))).putStringSet("packages",packageSet).putStringSet("senders",senderSet).putString("ownerId",owner).commit();
+            if(!config.edit().putBoolean("enabled",enabled)
+                .putBoolean("backgroundRead",enabled&&Boolean.TRUE.equals(call.getBoolean("autoRead",false))&&Boolean.TRUE.equals(call.getBoolean("backgroundRead",false)))
+                .putString("backgroundEpoch",java.util.UUID.randomUUID().toString())
+                .putBoolean("autoRead",enabled&&Boolean.TRUE.equals(call.getBoolean("autoRead",false))).putStringSet("packages",packageSet).putStringSet("senders",senderSet).putString("ownerId",owner).commit())throw new Exception("Unable to store capture configuration");
             if(!enabled)CaptureStore.clear(getContext());
             }
+            CaptureReadScheduler.configure(getContext());
             call.resolve();
         }catch(Exception e){call.reject("Invalid capture configuration");}
     }
     @PluginMethod public void suspend(PluginCall call) {
         String owner=call.getString("ownerId","");
         if(!owner.matches("[a-fA-F0-9-]{36}")){call.reject("Invalid capture owner");return;}
-        try {CaptureStore.suspendForOwner(getContext(),owner);}
+        try {CaptureStore.suspendForOwner(getContext(),owner);if(!CaptureReadScheduler.enabled(getContext()))CaptureReadScheduler.configure(getContext());}
         catch(Exception e){call.reject("Unable to suspend capture");return;}
         call.resolve();
     }
@@ -62,7 +65,7 @@ public class FinancialCapturePlugin extends Plugin {
     @PluginMethod public void status(PluginCall call) {
         SharedPreferences config=getContext().getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
         JSObject result=new JSObject();result.put("enabled",config.getBoolean("enabled",false));result.put("captureError",config.getBoolean("captureError",false));
-        result.put("notificationAccess",notificationAccessGranted());result.put("notificationConnected",FinancialNotificationListener.isConnected());result.put("autoRead",config.getBoolean("autoRead",false));result.put("sms",getPermissionState("sms").toString());call.resolve(result);
+        result.put("backgroundRead",config.getBoolean("backgroundRead",false));result.put("notificationAccess",notificationAccessGranted());result.put("notificationConnected",FinancialNotificationListener.isConnected());result.put("autoRead",config.getBoolean("autoRead",false));result.put("sms",getPermissionState("sms").toString());call.resolve(result);
     }
     @PluginMethod public void sources(PluginCall call){
         SharedPreferences config=getContext().getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);

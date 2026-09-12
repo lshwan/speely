@@ -62,6 +62,7 @@ final class CaptureStore {
         records.put(new JSONObject().put("id",UUID.randomUUID().toString()).put("source",source).put("sourceId",sourceId)
             .put("raw",raw).put("receivedAt",System.currentTimeMillis()));
         write(context,records);
+        CaptureReadScheduler.kick(context);
     }
     // Reserve before inference, so process death cannot reset the retry budget.
     // The clock parameter is internal; the public bridge always supplies wall time.
@@ -122,7 +123,7 @@ final class CaptureStore {
     static synchronized void suspendForOwner(Context context,String owner) throws Exception {
         SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
         if(owner==null||owner.isEmpty()||!owner.equals(config.getString("ownerId","")))return;
-        if(!config.edit().putBoolean("enabled",false).putBoolean("autoRead",false).commit())
+        if(!config.edit().putBoolean("enabled",false).putBoolean("autoRead",false).putBoolean("backgroundRead",false).putString("backgroundEpoch",UUID.randomUUID().toString()).commit())
             throw new Exception("Unable to suspend capture");
     }
     static synchronized void clearForOwner(Context context,String owner) throws Exception {

@@ -2,9 +2,9 @@ import {Capacitor,registerPlugin} from '@capacitor/core';
 export type CapturedRecord={id:string;source:'sms'|'notification';sourceId:string;raw:string;receivedAt:number;extraction?:unknown;modelOutput?:unknown;readAttempts?:number;nextReadAt?:number};
 export const isAndroid=Capacitor.getPlatform()==='android';
 export const capture=registerPlugin<{
-  status():Promise<{enabled:boolean;autoRead:boolean;captureError:boolean;sms:string;notificationAccess:boolean;notificationConnected:boolean}>;
+  status():Promise<{enabled:boolean;autoRead:boolean;backgroundRead?:boolean;captureError:boolean;sms:string;notificationAccess:boolean;notificationConnected:boolean}>;
   sources():Promise<{ownerId:string;packages:string[];senders:string[];apps:{package:string;label:string}[]}>;
-  configure(options:{ownerId:string;enabled:boolean;autoRead?:boolean;packages:string[];senders:string[]}):Promise<void>;
+  configure(options:{ownerId:string;enabled:boolean;autoRead?:boolean;backgroundRead?:boolean;packages:string[];senders:string[]}):Promise<void>;
   suspend(options:{ownerId:string}):Promise<void>;
   requestSmsPermission():Promise<{sms:string}>;
   openNotificationSettings():Promise<void>;

@@ -58,3 +58,19 @@ PC/모바일 브라우저4개도 통과했다(`reports/stored-model-output-brows
 재현: `npx playwright test tests/e2e/stored-model-output.spec.ts`, `npx vitest run tests/capture-reader.test.ts`, 전용 Android에 현재 앱/계기 테스트 APK 설치 후 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.CaptureModelOutputTest,app.speely.diary.CaptureRetryTest,app.speely.diary.CaptureOwnerTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 작업 예약/백그라운드 동의 설정/실제 모델 출력 저장까지의 전체 연결은 남아 있다.
 
 WorkManager 공식 시작 문서(https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started,2026-09-12 확인)는 Java Worker와 work-runtime2.11.2 구성을 제공한다. 정확한 실행 시점은 OS 조건에 따라 달라진다. 이번 체크포인트에서는 아직 의존성이나 Worker를 추가하지 않았다.
+
+## 2026-09-12 WorkManager 연결: 첫 백그라운드 실행
+
+`CaptureReadScheduler`/`CaptureReadWorker`를 추가했다. 새 알림을 암호화 저장하면 고유 일회 작업을 요청하고, 설정 저장 시 15분 주기 복구 작업도 등록한다. KEEP 정책으로 종료 순간 새 알림의 kick이 합쳐져도 주기 작업이 대기함을 다시 확인한다. 정확한 실행 시각은 보장하지 않는다. 배터리·저장 공간 부족 시 기다리며 네트워크 제약/원격 모델 호출은 없다. WorkManager 입력은 비어 있고 계정·원문·출력을 예약 DB에 넣지 않는다.
+
+`backgroundRead`는 기본 false이며 기존 autoRead 사용자를 자동 전환하지 않는다. UI의 “앱을 닫아도 자동으로 읽기”를 켜고 수집 설정을 저장해야 한다. 설정 변경마다 epoch를 교체하고 실행 중 100ms마다 활성/소유자/epoch/작업 중지를 확인한다. 결과 저장은 같은 CaptureStore 잠금 안에서 재검사한다. 중지 시 backgroundRead와 epoch를 무효화하고 공개 suspend 경로에서 예약도 취소한다. 모델 설치는 선행 조건이며 백그라운드에서 다운로드하지 않는다. 전경과 동일한 NativeInference 예약을 먼저 잡아 모델이 바쁜 경우 읽기 횟수를 소비하지 않는다. 거래당 기존 3회/5·15분 대기 예산을 공유하고 WorkManager 재시도 대기도 추가된다.
+
+빌드 시 shared/extraction의 프롬프트·토큰 한도·사용자 메시지 suffix와 생성된 grammar/noYearGrammar를 public/native/extraction.json으로 내보낸다. 생성물은 Git에서 제외하며 cap sync를 통해 앱에 포함한다. 카드사별 파서는 추가하지 않았다.
+
+검증: 전체239개/46파일·타입·웹 빌드 통과(`.cache/background-check.log`,30539 종료0), PC·모바일 확인/등록4개 통과(`.cache/background-review-browser.log`,96793 종료0). Android 빌드45226/91607, 시험 추가 후73490/83873 종료0. 전용 Speely_Test_API35에서 WorkManager가 실제 Worker를 실행해 기기 0.6B 모델로 다정카페5000원 결과를 저장했다. 최초83185 시험은 모델 파일 부재로 실패했으며 `.cache/background-instrumentation.log`를 보존했다. 모델을 adb로 준비하고 SHA2569465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031을 확인한 뒤28565의2개 시험,38140의3개 시험이 통과했다(`.cache/background-revocation-instrumentation.log`). 세 검사는 옵션 비활성 시 시도0회, 실제 추론 결과 저장, 읽기 시도 시작 후 수집 중지 시 결과 저장0건이다. 앱 Activity는 열지 않았지만 instrumentation 프로세스에서 제약 없는 WorkRequest를 제출했으므로, OS 재시작/프로세스 사망/배터리 제약/실제 권한 UI까지 검증한 것은 아니다. 모델 다운로드 경로도 이 시험에서는 adb 준비로 대체했다.
+
+현재 제한: 백그라운드 Worker는600자 이하 원문만 처리하며 긴 원문은 횟수 차감이나 잘라내기 없이 기존 전경 읽기에 남긴다. 긴 알림의 구간별 원문·출력 저장 프로토콜과 부분 실패 재개가 다음 필수 작업이다. 120초 취소는 JNI 로딩을 즉시 강제 중단한다는 뜻이 아니다. 모델 품질/다중 카드사 지원, 실제 폰·재부팅·강제 종료/절전 검증은 기존 미완료 상태를 유지한다. 새 설정 UI의 실제 기기 조작 검증도 별도로 필요하다.
+
+재현: npm run build → npx cap sync android → JAVA_HOME을 Android Studio JBR로 지정해 android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest. 전용 AVD에 APK와 기기 모델을 준비한 뒤 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.CaptureBackgroundTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 테스트는 전용 앱의 WorkManager 작업/수집 설정/합성 대기함을 정리하므로 실제 사용자 기기에서 실행하지 않는다.
+
+최종 UI에서 전경 자동 읽기를 끄면 백그라운드 옵션도 해제하도록 정리했다.31174의 최종 타입/웹 빌드와7926의 cap sync/Android 앱·시험 APK 빌드가 종료0으로 통과했다. 마지막 변경은 설정 저장 실패 검사와 공개 suspend의 예약 취소를 포함한다.3개 Worker 실행 검사는 그 직전 APK에서 실행했으며 Worker/저장 코드는 동일하다. 공개 플러그인 설정 경로는 최종 빌드 확인이며 실제 설정 UI 검증을 대체하지 않는다.

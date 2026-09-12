@@ -15,3 +15,5 @@ public/wasm/
 
 # Generated validation reports and screenshots remain local; reproduce with scripts.
 /reports/
+
+public/native/
