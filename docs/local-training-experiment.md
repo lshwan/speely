@@ -212,3 +212,28 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.
 전체240개 비교 전에 원본 변환 기준선 .models/extraction-training-base-q8.gguf의804753248바이트와 v4-200 후보639447008바이트 차이를 조사했다. 번들 gguf.GGUFReader로 기준선311텐서(Q8_0 198/F32 113), 후보310텐서(Q8_0 197/F32 113)를 확인했다. 기준선의 별도 output.weight와 token_embd.weight는1024×151936 모양과 Q8_0이며 바이트 SHA가 모두98a8baa5023c260fb83a5e4897e17cfbd89f20ba0f27ce356d61ee9dc517f690으로 동일하다. 후보와 배포 기본0.6B에는 별도 output.weight가 없고310텐서다. 별도 출력 텐서 중복이 파일 크기 차이를 설명하며 파일 크기만으로 다른 규모 모델이라고 판단하지 않는다. 이 검사는 토크나이저·모든 텐서의 배포 모델 동등성이나 정확도 검증을 대신하지 않는다. 기존 변환 기준선은 보존하고 SPEELY_EVAL_MODEL로 명시해 같은 시험240개에 비교한다.
 
 현재 전체시험63805/학습75024는 핸들이 살아 있고 각각219번째/260회까지 로그를 관측했다. 실행 소스/자료/모델을 변경하거나 재시작하지 않았다. 최종 종료·점수 검증·기준선 추론과 추가 학습 결과 비교가 남아 있다.
+
+
+## 2026-09-12 v4-200 전체240개 평가 완료: 정확도 실패
+
+같은 실행63805가240개를 모두 처리하고 종료1했다. 보고서는 status=completed/changed=[]이며 실행 오류 종료가 아니라 품질 조건 실패다. verify-training-corpus.ts를 실제 완료 보고서에 실행해 종료0/status=verified로8파일의 현재 해시와 모든 사례 점수를 독립 대조했다. qualityPassed=false를 유지한다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 전체 필드·근거·거래 개수 정답 |81/240 (33.75%)|
+| 거래가 없어야 하는 입력 정답 |9/48|
+| 거래가 없어야 하는 입력에서 거래 생성 |36/48|
+| 형식 또는 실행 오류 |4건: 음성3/양성1|
+| 파싱된 출력에서 거래 누락 사례 |0건|
+| 가맹점/카테고리/카드사 불일치 사례 |82/61/5건|
+
+오류4건은 거래 추가·누락 수치에 넣지 않는다. 필드별 불일치는 중복 집계될 수 있고 근거 오류까지 포함한 전체 실패 수와 다르다. 별도 사례 집계로 잘못 추가한36건이 모두 음성 입력에 해당함을 확인했다. reports/training-v4-corpus-verification.json의 보고서 SHA는e6d7137c8efca56d3d4f63e042b3344326906b8a54ea7ee605b8be5638ab664e이다. 이 후보는 미채택이며낮은 학습/검증 손실이 실사용 추출 정확도를 보장하지 않는다는 실제 실패 근거다. 동일 형식 계열 합성자료 평가로서 실제 카드사·모바일 지원률로 확대하지 않는다.
+
+원본 변환 기준선의 같은240개 비교를 별도 세션91932로 시작했다. 실행 전 결과 경로 부재를 확인해 기존 보고서를 덮어쓰지 않았고 실제 핸들이 살아 있음을 확인했다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/extraction-training-base-q8.gguf SPEELY_EVAL_REPORT=reports/training-v4-base-corpus-eval.json npx tsx scripts/eval-training-corpus.ts
+npx tsx scripts/verify-training-corpus.ts reports/training-v4-base-corpus-eval.json reports/training-v4-base-corpus-verification.json
+```
+
+두 번째 명령은 기준선 실행 완료 후 수행한다. 로그는 .cache/training-v4-base-corpus-eval.log다. 새1200회 학습75024는380회까지 로그를 관측했고 계속 진행 중이다. 두 실행의 최종 결과·비교와 모바일 검증은 남아 있다. 기본 모델·사용자 앱·원장은 바꾸지 않았다.
