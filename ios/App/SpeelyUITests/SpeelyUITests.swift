@@ -955,8 +955,9 @@ final class SpeelyUITests: XCTestCase {
             selectChoice(app, web, "이용금액 열", "4열 · 이용금액")
             selectChoice(app, web, "거래 날짜 열", "3열 · 거래일자")
             let issuer = web.textFields["이 표의 카드사"]
-            for _ in 0..<8 { if issuer.isHittable { break }; web.swipeUp() }
-            XCTAssertTrue(issuer.isHittable); issuer.tap(); issuer.typeText("시험카드")
+            tapVisibleControl(app, web, issuer)
+            issuer.typeText("시험카드")
+            XCTAssertEqual(issuer.value as? String, "시험카드")
             selectChoice(app, web, "선택한 행의 거래 종류", "소비")
             tapTableButton(tableBatch ? "날짜·금액을 읽을 수 있는 앞의 100개 행 선택" : "날짜·금액을 읽을 수 있는 행 선택")
             let approvalLabel = "선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다."

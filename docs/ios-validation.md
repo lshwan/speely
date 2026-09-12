@@ -194,3 +194,10 @@ SPEELY_IOS_SUITE=table-batch npx tsx scripts/verify-ios-file.ts
 50791은 실제 Files 입력·기기 모델 제안·열 확인·앞100건 선택/확인 뒤 XCTest968행에서 종료1했다(240.430초). ‘100개 선택 · 3개 제외’ 전체 StaticText를 찾지 못했다. xcresult(.cache/ios-1789209953872.xcresult)의 첨부를 .cache/ios-table-batch-failure-attachments로 내보내 실제 접근성 트리에서 숫자와 ‘개 선택 ·’ 문구가 별도 StaticText로 노출되는 것을 확인했다. 시험 종료 뒤 별도 스크린샷은 홈 화면이므로 실패 순간 앱 화면 증거로 쓰지 않는다.
 
 reports/ios-table-batch-count-label-failure.json과 .cache/ios-table-batch-recheck.log에 실패를 보존했다. 문구 전체 찾기를 실제 ‘행 포함’ Switch 중 value=1인 항목 수100→2로 바꿨다. 기존2행 해제/102·103행 선택 및 재확인 없이는 미리보기 비활성 조건은 유지한다. Swift 구문 검사 종료0. 수정 후9231/.cache/ios-table-batch-count-recheck.log가 실행 중이다. 최종 실제 통과·독립SQLite/출처 검증·전용 시뮬레이터 정리는 아직 남았다. 제품 소스는 바꾸지 않았다.
+
+
+### iOS 카드사 입력란 포커스 재현과 시험 수정
+
+9231은222.396초에959행 typeText에서 keyboard focus 없음으로 종료1했다. 실패 당시 입력란 frame은 y798~844이고 대화상자 하단은814여서 일부가 가려졌지만 isHittable이었다. xcresult .cache/ios-1789210370550.xcresult와 .cache/ios-table-batch-focus-failure 첨부, reports/ios-table-batch-focus-failure.json에 보존했다. 이전 개수 검사에 도달하기 전의 별도 실패다.
+
+해당 입력을 기존 tapVisibleControl 도우미로 바꿔 화면 안에 전체 영역이 들어오도록 이동하고 중앙을 탭한다. 입력 후 시험카드 값 일치도 요구한다. Swift 구문 검사 종료0,7255/.cache/ios-table-batch-focus-recheck.log 재실행 중이다. 제품 변경 없이 시험 조작을 수정했으며 최종 통과·독립 검증은 아직 미완료다.
