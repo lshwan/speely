@@ -1,5 +1,5 @@
 import {api} from './api';
-import {registerPlugin} from '@capacitor/core';
+import {Capacitor,registerPlugin} from '@capacitor/core';
 import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../shared/extraction';
 import {extractionOutputGrammar} from './extraction-output-grammar';
 import type {LlamaContext} from '@cantoo/capacitor-llama';
@@ -9,7 +9,10 @@ const files=registerPlugin<{
   install(options:{token:string}):Promise<{installed:boolean;path:string}>;
 }>('NativeModelFiles');
 let context:LlamaContext|undefined;
-export async function releaseNativeModel(){const previous=context;context=undefined;if(previous)await previous.release();}
+const androidInference=registerPlugin<{complete(options:{id:string;system:string;user:string;grammar:string;maxTokens:number}):Promise<{text:string}>;cancel(options:{id:string}):Promise<void>}>('NativeInference');
+const androidRequests=new Set<string>();
+let androidGeneration=0;
+export async function releaseNativeModel(){androidGeneration++;await Promise.all([...androidRequests].map(id=>androidInference.cancel({id})));const previous=context;context=undefined;if(previous)await previous.release();}
 export async function extractNative(raw:string,onProgress?:(message:string)=>void){
   const output=await completeNative(raw,extractionPrompt,extractionOutputGrammar(raw),extractionMaxTokens,onProgress);
   const parsed=parseExtraction(output);
@@ -18,6 +21,21 @@ export async function extractNative(raw:string,onProgress?:(message:string)=>voi
 }
 export async function completeNative(raw:string,prompt:string,outputGrammar:string,maxTokens:number,onProgress?:(message:string)=>void,signal?:AbortSignal){
   signal?.throwIfAborted();
+  if(Capacitor.getPlatform()==='android'){
+    const id=crypto.randomUUID(),generation=androidGeneration;androidRequests.add(id);
+    const cancel=()=>{void androidInference.cancel({id}).catch(()=>{});};
+    try{
+      const installed=await files.status();
+      onProgress?.(installed.installed?'기기용 모델을 여는 중…':'기기용 모델 639MB를 내려받는 중…');
+      if(!installed.installed)await files.install({token:(await api<{token:string}>('/model-download-ticket','POST')).token});
+      signal?.throwIfAborted();
+      if(generation!==androidGeneration)throw new Error('읽기가 취소됐어요.');
+      signal?.addEventListener('abort',cancel,{once:true});
+      onProgress?.('이 기기에서 결제 내역을 읽고 있어요.');
+      const result=await androidInference.complete({id,system:prompt,user:extractionUserMessage(raw),grammar:outputGrammar,maxTokens});
+      signal?.throwIfAborted();if(generation!==androidGeneration)throw new Error('읽기가 취소됐어요.');return result.text;
+    }finally{signal?.removeEventListener('abort',cancel);androidRequests.delete(id);}
+  }
   if(!context){
     const installed=await files.status();
     onProgress?.(installed.installed?'기기용 모델을 여는 중…':'기기용 모델 639MB를 내려받는 중…');

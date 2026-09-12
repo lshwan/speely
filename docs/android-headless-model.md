@@ -27,3 +27,20 @@
 ## 다음 구현 경계
 
 화면 없이 엔진을 호출할 수 있다는 근거를 확보했다. 실제 자동 처리에는 내구성 있는 작업 예약, 앱의 전경 추론과 동일 모델을 동시에 열지 않는 조정, 사용자 수집/자동읽기 철회·계정 변경·삭제 재검사, 중단/재시도 예산, 기기 결과의 원문 검증과 명시적 확인 저장을 연결해야 한다. raw 모델 출력을 검증된 거래로 바로 저장해서는 안 된다. 이후 앱이 닫힌 상태의 OS 문자 수신→작업 실행→재실행 후 확인 대기함까지 실제 기기로 검증한다.
+
+## 2026-09-12 Android 전경 추론을 공통 실행 경로로 연결
+
+`NativeInference`에 프로세스 전체에서 하나의 작업만 예약하는 실행 경로를 추가했다. `NativeInferencePlugin`을 등록하고 Android의 native-model.ts에서 이 경로로 호출한다. iOS는 기존 플러그인 경로를 유지한다. 이후 백그라운드 작업도 같은 예약을 사용해야 하며 현재 Worker는 아직 연결하지 않았다.
+
+각 작업은 기본 모델 경로/크기와 입력 길이·토큰 한도를 검사하고 로드→추론→해제한다. 모델 해제와 예약 반환 뒤 성공 응답을 전달하므로 다음 작업이 이전 모델과 겹쳐 열리지 않는다. 기존 Android 방식처럼 화면에 모델을 계속 보관하지 않아 연속 추론의 재로드 비용은 생기며 기기 성능 검증은 별도다. 부분 출력은 끄고 원문/프롬프트/출력을 로그에 넣지 않는다.
+
+취소는 작업 ID로 한정한다. 완료된 작업의 늦은 취소는 무시하고, 취소된 결과는 반환하지 않는다.120초 타이머가 취소를 요청하고100ms 간격의 감시가 JNI 시작 직전 취소와 실제 추론 시작 사이의 경합을 처리한다. 네이티브 모델 로드가 반환하기 전에는 직접 중단할 포인터가 없어 로드 자체의 엄격한120초 종료를 보장하지 않는다. JS는 모델 준비/추론 도중 로그아웃·해제된 세대의 늦은 결과를 버린다. release의 취소 응답은 JNI 해제 완료를 기다리는 보장이 아니며 그동안 새 예약은 거절된다.
+
+검증:
+
+- JS 네이티브 브리지 대역 수명주기3개 포함 전체237개/46파일·타입·웹 빌드 통과(28300). 준비 중 로그아웃의 뒤늦은 추론 시작 차단, 추론 중 해제의 정확한 취소 ID/늦은 결과 폐기, 완료된 요청의 취소 목록 제거를 확인했다.
+- 초기 Android 기기 시험2개 통과 뒤 자동읽기 하네스가 AVD 이름을 거부했다(25814). 당시 Pixel_Fold_API_35였으며 이를 전용 프로필로 간주한 것은 부정확했다. 보호 조건은 바꾸지 않고 해당 에뮬레이터를 종료하고 `.cache/android-avd`의 Speely_Test_API35로 전환했다.
+- 전용 기기 모델SHA가 기본 파일과 일치했다. 최종 취소 경합 보완 후 빌드82480 종료0,최종 instrumentation71439 종료0/`OK (2 tests)`이다. 실제 공통 경로 추론과 동시 예약 거절·이전 ID 취소 격리를 확인했다. 로그 `.cache/native-inference-final-instrumentation.log`; 전체 시험64.507초로 단일 추론 성능 수치가 아니다.
+- 최종 앱의 실제 문자→자동 기기 추론→암호화 결과→재로딩→확인→실제API등록→대기함 정리/로그아웃7개 흐름이 모두 통과했다(82277). `reports/android-auto-native-inference-final.json`, `.cache/android-auto-native-inference-final.log`. 전용API/합성 계정이며 실제 SMS OS 경로를 사용한다. 권한은 fixture가 부여하므로 권한 UX 검증과 구분한다. 원문 표식이 앱 로그에 없는 것도 확인했다.
+
+재현: 프로젝트 전용 AVD는 `ANDROID_AVD_HOME="$PWD/.cache/android-avd" "$HOME/Library/Android/sdk/emulator/emulator" -avd Speely_Test_API35 -port 5556 -no-window -no-audio -no-snapshot -memory 4096 -cores 4`로 연다. 위 계기 테스트와 `SPEELY_ANDROID_AUTO_REPORT=reports/android-auto-native-inference-final.json npx tsx scripts/eval-android-auto.ts`를 실행한다. 후자는 시험용 API8787/https://localhost 허용과 그 API를 가리키는 Android 디버그 빌드가 필요하다. 기존 보고서는 먼저 보존한다. 실제 휴대폰·앱 종료 중 Worker 자동 실행·다른 OS/기기 전체 지원을 주장하지 않는다.

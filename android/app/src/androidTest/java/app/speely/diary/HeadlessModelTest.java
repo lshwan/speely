@@ -32,21 +32,30 @@ public class HeadlessModelTest {
         File model=new File(app.getFilesDir(),"speely-models/extractor-v1.gguf");
         assertTrue("Provision the verified default model first",model.isFile());
         assertEquals(639446688L,model.length());
-        JSObject init=new JSObject();init.put("model",model.getAbsolutePath());init.put("n_ctx",4096);init.put("n_batch",128);init.put("n_threads",4);init.put("n_gpu_layers",0);
         long start=System.nanoTime();
-        LlamaContext context=new LlamaContext(87001,init);
+        NativeInference.Job job=NativeInference.reserve("headless-test");
         ScheduledExecutorService deadline=Executors.newSingleThreadScheduledExecutor();
         AtomicBoolean expired=new AtomicBoolean(false);
         try{
-            JSObject params=new JSObject();params.put("prompt",context.getFormattedChat(fixture.getJSONArray("messages").toString(),""));
-            params.put("grammar",fixture.getString("grammar"));params.put("n_predict",fixture.getInt("maxTokens"));params.put("temperature",0);params.put("emit_partial_completion",false);
-            deadline.schedule(()->{expired.set(true);context.stopCompletion();},120,TimeUnit.SECONDS);
-            JSObject result=context.completion(params,token->{});
-            JSONObject report=new JSONObject().put("expired",expired.get()).put("elapsedMs",(System.nanoTime()-start)/1000000).put("output",result.getString("text"));
+            deadline.schedule(()->{expired.set(true);job.cancel();},120,TimeUnit.SECONDS);
+            String output=NativeInference.complete(app,job,fixture.getJSONArray("messages").getJSONObject(0).getString("content"),fixture.getJSONArray("messages").getJSONObject(1).getString("content"),fixture.getString("grammar"),fixture.getInt("maxTokens"));
+            JSONObject report=new JSONObject().put("expired",expired.get()).put("elapsedMs",(System.nanoTime()-start)/1000000).put("output",output);
             Files.write(new File(app.getCacheDir(),"headless-result.json").toPath(),report.toString().getBytes(StandardCharsets.UTF_8));
             assertFalse("Native inference deadline exceeded",expired.get());
-            JSONObject row=new JSONObject(result.getString("text")).getJSONArray("transactions").getJSONObject(0);
+            JSONObject row=new JSONObject(output).getJSONArray("transactions").getJSONObject(0);
             assertEquals(5000,row.getInt("amount"));assertEquals("다정카페",row.getString("merchant"));assertEquals("2026-08-01",row.getString("date"));
-        }finally{deadline.shutdownNow();assertTrue(deadline.awaitTermination(10,TimeUnit.SECONDS));context.release();}
+        }finally{deadline.shutdownNow();assertTrue(deadline.awaitTermination(10,TimeUnit.SECONDS));NativeInference.finish(job);}
+
+    }
+    @Test public void reservationsRejectOverlapAndOldCancellationDoesNotCancelNextJob(){
+        NativeInference.Job first=NativeInference.reserve("first");
+        try{
+            try{NativeInference.reserve("second");fail("Overlap accepted");}catch(IllegalStateException expected){}
+            NativeInference.cancel("unrelated");first.check();
+            NativeInference.cancel("first");
+            try{first.check();fail("Cancellation ignored");}catch(java.util.concurrent.CancellationException expected){}
+        }finally{NativeInference.finish(first);}
+        NativeInference.Job next=NativeInference.reserve("next");
+        try{NativeInference.cancel("first");NativeInference.finish(first);next.check();}finally{NativeInference.finish(next);}
     }
 }
