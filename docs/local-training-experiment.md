@@ -167,3 +167,17 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_REPORT=repo
 ```
 
 로그 .cache/training-v4-corpus-eval.log. 완료 후 모델·선택 소스 SHA와240개 결과/48개 음성/정답 수를 독립 대조해야 한다. 새 학습 모델을 채택할 근거는 아직 없으며 기존 기본 모델의 같은 시험 분할 비교도 남아 있다.
+
+## 2026-09-12 전체 시험 점수·거래 추가/누락 검증기
+
+평가63805와 회귀66792의 실행 핸들이 살아 있음을 확인하고 동일 실행을 추적했다. 전체 시험은 아직 진행 중이며 중간 성공 개수를240개 전체 성공으로 집계하지 않는다. 일반 회귀의 청구대금 입력에서 merchant=청구대금인 거래를 만드는 오류도 다시 관측됐다. 이는 완료된 전체 평가나 새로운 모델 채택 근거가 아니다.
+
+새 scripts/verify-training-corpus.ts는 completed 상태/240개 결과/순차 ID/48개 음성/필수8파일 해시를 요구하고 실제 현재 파일 SHA를 대조한다. 저장된 correct/합계를 그대로 신뢰하지 않고9필드·원문 근거·거래 개수에서 다시 계산한다. 잘못 추가한 거래가 있는 사례, 거래를 누락한 사례, 형식/실행 오류 사례, 필드별 불일치를 구분한다. 형식 오류는 출력 구조를 확정할 수 없어 거래 추가나 누락으로 단정하지 않는다. 검증 종료0은 보고서 일관성 확인이며 qualityPassed=false이면 모델 정확도 실패다.
+
+타입94204 종료0. 아직 실행 중인 실제 보고서를 검증한 명령은 종료1/Require a completed 240-case evaluation로 거절했다(reports/training-v4-corpus-premature-verification.json). 생성한 정답 보고서와 의도적으로 훼손한 점수/중복 ID/추가 거래/진행 중 상태5개를 실제 CLI로 시험한95156은 기대한0/1/1/1/1 종료코드를 확인했다. reports/training-corpus-verifier-selftest.json은 검증기 시험 증거이며 모델 추론 점수가 아니다. 생성 보고서는 .cache/corpus-verifier-selftest-*에만 보관한다.
+
+```sh
+npx tsx scripts/verify-training-corpus.ts reports/training-v4-corpus-eval.json reports/training-v4-corpus-verification.json
+```
+
+실제240개 평가 종료 후 이 명령을 실행해야 하며 현재 최종 검증은 미완료다. 비교 기본 모델의 같은240개 실행도 남아 있다. 원래 추론 소스/자료/모델을 수정하지 않았고 진행 중인 두 평가를 재시작하지 않았다.
