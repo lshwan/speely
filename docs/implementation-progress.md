@@ -2344,3 +2344,9 @@ Node YAML 패키지가 설치되지 않아 첫 구조 검사 실행은 실패했
 72506/PID11062가 실제 실행 중인 상태에서 desktop26번 비밀번호 변경 시험이 실패했다. trace/error-context를 확인한 원인은 `tests/e2e/core.spec.ts:589`의 전역 `getByRole('status')`가 신규 이메일 준비 안내와 비밀번호 변경 안내2개를 선택하는 strict mode 오류다. 화면에 변경 완료 문구는 나타났으나 이 실패 이후의 세션 폐기/새 로그인 검증까지 완료됐다고 판단하지 않는다.
 
 검사 중인195개 소스를 바꾸지 않고 전체 실행을 유지한다. 종료 결과를 수집한 뒤 해당 시험을 비밀번호 변경 패널 범위로 한정하고 원래 전체 단계를 다시 검증할 예정이다. 아직 수정/재검증 완료가 아니다. 전용 trace는 `test-results/core-password-settings-ret-cfaff-ccept-only-the-new-password-desktop/trace.zip`,로그는 기존 `.cache/full-regression-account-update.log`다.
+
+### 2026-09-12 비밀번호 시험 수정안의 별도 검증
+
+전체72506 실행을 유지하면서 실패한 원래 비밀번호 시나리오를 `.cache/focused-tests/password.spec.ts`로 복사했다. 검증 변경은 status 선택을 '비밀번호 변경' heading이 있는 section으로 한정한 한 줄뿐이며,별도4196/8796 포트와 `.cache/focused-password.sqlite`를 사용했다. 변경/현재세션CSRF저장/타세션폐기/이전비밀번호거절/새로그인의 원래 단계를 모두 유지했다. PC·모바일2개 통과(72552 종료0),로그 `.cache/focused-password.log`.
+
+본 테스트는 아직 변경하지 않았다. `.cache/password-selector-fix.patch`에 적용할 한 줄 패치를 준비했고,전체 회귀 기준195개 파일이 그대로임을 해시로 확인했다. 따라서 이2개 통과는 수정 후보의 격리 검증이며 현재 전체 회귀의 실패를 지우거나 전체 통과로 바꾸지 않는다. 전체 실행 종료 뒤 패치를 반영하고 필요한 최종 검증을 마무리한다.
