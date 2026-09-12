@@ -42,6 +42,11 @@ try{
   report.appTargetSdk=targetSdk;
   await runAdb('reverse',`tcp:${port}`,`tcp:${port}`);
   await runAdb('shell','am','force-stop','app.speely.diary');
+  if(background&&process.env.SPEELY_ANDROID_SMS_PERMISSION==='ui'){
+    await runAdb('shell','pm','revoke','app.speely.diary','android.permission.RECEIVE_SMS');
+    await runAdb('shell','pm','clear-permission-flags','app.speely.diary','android.permission.RECEIVE_SMS','user-set','user-fixed');
+    report.smsPermissionReset=true;
+  }
   if(background&&process.env.SPEELY_ANDROID_PREPARE_MODEL==='1'){await runAdb('shell','run-as','app.speely.diary','rm','-f','files/speely-models/extractor-v1.gguf','files/speely-models/extractor-v1.gguf.part');report.freshModelPreparation=true;}
   await runAdb('shell','am','start','-n','app.speely.diary/.MainActivity');
   console.log('Running actual SMS/model/UI flow');

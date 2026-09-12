@@ -116,3 +116,13 @@ Android status에 downloading/downloadedBytes를 추가했고 실제 파일 쓰�
 첫67713은 준비 UI에 도달하기 전 초기 화면5초 대기에서 실패했고 실패 로그/개별 UI JSON을 남겼다(.cache/model-setup-ui.log,.cache/android-auto-ui-1789193486716.json). 초기 화면 대기를30초로 늘린 최종 시험이 통과했으나 최초 지연의 세부 원인을 확정한 것은 아니다. PC·모바일 확인/등록 회귀8개도57584 종료0으로 통과했다(.cache/model-setup-browser.log). 설치 재사용/실패 확인/동시 준비 단위검사는 bridge 대역으로 구분한다. 공유 준비 함수를 iOS 추론 분기도 사용하지만 이번 실제 설치 재검증은 Android에 한정한다.
 
 재현: 전용 AVD를 시작하고 `SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_PREPARE_MODEL=1 npx tsx scripts/eval-android-auto-isolated.ts`. 모델 파일 제거는 검증된 전용 AVD에서만 이루어진다. 임시 API/DB와 준비 UI를 거친 다운로드 비용 카운터를 남기며 서버/adb reverse를 정리한다. 물리 기기,실제 권한 팝업,재부팅/제조사 절전 및 iOS 최초 설치 재검증은 남아 있다.
+
+## 2026-09-12 실제 문자 권한 거절·재허용
+
+`SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_SMS_PERMISSION=ui npx tsx scripts/eval-android-auto-isolated.ts`는 전용 AVD 확인 후 앱을 force-stop하고 RECEIVE_SMS를 취소하며 user-set/user-fixed를 초기화한다. 권한을 미리 부여하지 않는다. 실제 수집 설정 저장에서 Android 권한 팝업의 거절 버튼을 누르고, 앱의 권한 부족 안내·저장 버튼 복구와 OS granted=false를 확인한다. 다시 저장한 뒤 실제 허용 버튼을 누르고 앱 상태·OS granted=true를 확인한다. 이후 기존 Home/프로세스 kill→새 OS SMS→실제 모델→명시적 확인·등록 흐름을 실행한다.
+
+최종78156은 타입 검사·Android debug 빌드·9개 실제 흐름·독립 SQLite 소유자/9000원1건·설치 모델 SHA/크기 검사를 모두 통과하고 종료0이었다. reports/android-background-isolated-eval.json, .cache/android-permission-cleanup.log, .cache/android-permission-cleanup-typecheck.log에 근거가 있다. 별도 API/DB와 adb reverse는 종료 시 정리했고 PC 빌드 해시는 유지됐다. 이번에는 이미 설치된 모델을 사용했으며 최초 다운로드는 이전 체크포인트의 별도 근거다.
+
+첫22659는 native tap selector timeout을 기록했고 후속 종료가 지연되어 UI 자식 프로세스를 명시적으로 종료했다(.cache/android-permission-ui.log, .cache/android-auto-ui-1789194188657.json). 진단 중 별도 uiautomator는 실행 중인 Playwright의 UiAutomation과 충돌해 실패했다. 시험 드라이버 종료 후에는 System UI 응답 없음 창이 확인되어 해당 시험용 시스템 창을 닫았고 실제 권한 UI의 동일 resource-id를 확인했다(.cache/android-permission-dialog.xml). 최초 실패의 정확한 원인을 앱 결함이나 잘못된 식별자로 확정하지 않는다. native tap에 명시적30초 대기를 추가한64461은9흐름이 통과했지만 device.close에서 시험 드라이버가 남았고, 그 프로세스를 종료하자 정상 종료했다. 최종 하네스는 permission UI 모드에서 시험용 com.microsoft.playwright.androiddriver만 종료한 다음 device.close하여78156에서 외부 개입 없이 종료했다.
+
+이는 API35 전용 에뮬레이터의 최초 거절1회/재허용 경로 증거다. 영구 거절, 외부 설정에서 권한 철회·복구, 실제 휴대폰, 알림 접근 설정 UI, 재부팅/제조사 절전까지 검증한 것은 아니다. 모델 정확도와 실제 카드사별 입력 경로 검증도 별도 미완료다.
