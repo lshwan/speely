@@ -74,7 +74,7 @@ final class CaptureStore {
             JSONObject record=records.getJSONObject(i);
             if(!record.getString("id").equals(id))continue;
             int attempts=record.optInt("readAttempts",0);
-            if(record.has("extraction")||attempts>=3||record.optLong("nextReadAt",0)>now)return null;
+            if(record.has("extraction")||record.has("modelOutput")||attempts>=3||record.optLong("nextReadAt",0)>now)return null;
             String attemptId=UUID.randomUUID().toString();
             long nextReadAt=now+(attempts==0?5L:15L)*60*1000;
             record.put("readAttempts",attempts+1).put("nextReadAt",nextReadAt).put("readAttemptId",attemptId);
@@ -84,16 +84,27 @@ final class CaptureStore {
         return null;
     }
     static synchronized void saveExtraction(Context context,String owner,String id,String attemptId,String extraction) throws Exception {
+        if(extraction==null||extraction.length()>50000)throw new Exception("Invalid result");
+        JSONArray result=new JSONArray(extraction);
+        if(result.length()<1||result.length()>100)throw new Exception("Invalid result count");
+        saveReadResult(context,owner,id,attemptId,"extraction",result);
+    }
+    // Kept separate from validated review rows; JS must validate before showing a draft.
+    static synchronized void saveModelOutput(Context context,String owner,String id,String attemptId,String output) throws Exception {
+        if(output==null||output.length()>50000)throw new Exception("Invalid result");
+        JSONArray rows=new JSONObject(output).getJSONArray("transactions");
+        if(rows.length()<1||rows.length()>100)throw new Exception("Invalid result count");
+        saveReadResult(context,owner,id,attemptId,"modelOutput",output);
+    }
+    private static void saveReadResult(Context context,String owner,String id,String attemptId,String field,Object result) throws Exception {
         android.content.SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
         if(!config.getBoolean("enabled",false)||!config.getBoolean("autoRead",false)||!owner.equals(config.getString("ownerId","")))throw new Exception("Owner changed");
-        if(extraction==null||extraction.length()>50000)throw new Exception("Invalid result");
-        JSONArray result=new JSONArray(extraction), records=read(context);
-        if(result.length()<1||result.length()>100)throw new Exception("Invalid result count");
+        JSONArray records=read(context);
         for(int i=0;i<records.length();i++)if(records.getJSONObject(i).getString("id").equals(id)){
             JSONObject record=records.getJSONObject(i);
             if(attemptId==null||attemptId.isEmpty()||!attemptId.equals(record.optString("readAttemptId","")))throw new Exception("Read attempt changed");
-            if(record.has("extraction"))return;
-            record.put("extraction",result);write(context,records);return;
+            if(record.has("extraction")||record.has("modelOutput"))return;
+            record.put(field,result);write(context,records);return;
         }
         throw new Exception("Record no longer exists");
     }

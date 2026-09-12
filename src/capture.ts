@@ -1,5 +1,5 @@
 import {Capacitor,registerPlugin} from '@capacitor/core';
-export type CapturedRecord={id:string;source:'sms'|'notification';sourceId:string;raw:string;receivedAt:number;extraction?:unknown;readAttempts?:number;nextReadAt?:number};
+export type CapturedRecord={id:string;source:'sms'|'notification';sourceId:string;raw:string;receivedAt:number;extraction?:unknown;modelOutput?:unknown;readAttempts?:number;nextReadAt?:number};
 export const isAndroid=Capacitor.getPlatform()==='android';
 export const capture=registerPlugin<{
   status():Promise<{enabled:boolean;autoRead:boolean;captureError:boolean;sms:string;notificationAccess:boolean;notificationConnected:boolean}>;

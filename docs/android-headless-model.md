@@ -44,3 +44,17 @@
 - 최종 앱의 실제 문자→자동 기기 추론→암호화 결과→재로딩→확인→실제API등록→대기함 정리/로그아웃7개 흐름이 모두 통과했다(82277). `reports/android-auto-native-inference-final.json`, `.cache/android-auto-native-inference-final.log`. 전용API/합성 계정이며 실제 SMS OS 경로를 사용한다. 권한은 fixture가 부여하므로 권한 UX 검증과 구분한다. 원문 표식이 앱 로그에 없는 것도 확인했다.
 
 재현: 프로젝트 전용 AVD는 `ANDROID_AVD_HOME="$PWD/.cache/android-avd" "$HOME/Library/Android/sdk/emulator/emulator" -avd Speely_Test_API35 -port 5556 -no-window -no-audio -no-snapshot -memory 4096 -cores 4`로 연다. 위 계기 테스트와 `SPEELY_ANDROID_AUTO_REPORT=reports/android-auto-native-inference-final.json npx tsx scripts/eval-android-auto.ts`를 실행한다. 후자는 시험용 API8787/https://localhost 허용과 그 API를 가리키는 Android 디버그 빌드가 필요하다. 기존 보고서는 먼저 보존한다. 실제 휴대폰·앱 종료 중 Worker 자동 실행·다른 OS/기기 전체 지원을 주장하지 않는다.
+
+## 2026-09-12 백그라운드 출력의 저장·확인 경계
+
+Worker 연결에 앞서 원시 모델 출력을 `modelOutput` 문자열로 암호화 대기함에 보관하는 경로를 만들었다. 기존에 검증한 `extraction` 배열과 구분한다. 저장 시 계정/수집·자동읽기 활성/현재 시도ID/레코드 존재를 재검사하고,50000자·JSON 거래배열1–100건만 허용한다. 이 네이티브 구조 검사는 거래 사실 검증이 아니다. 완료한 레코드의 중복 결과는 덮어쓰지 않고 추가 자동읽기를 시작하지 않는다.
+
+화면에서 결과를 열 때 `storedCaptureExtraction`이 앱의 parseExtraction/prepareExtractionReview를 다시 적용한다. 원문 없는 금액·가맹점은 null과 확인 사유로 바꾸고, 깨진 출력/빈 배열/초과 크기는 거부한다. 검증 전 출력을 원장에 자동 등록하지 않는다. 기존 전경 읽기의 저장 형식도 계속 지원한다. 결과가 잘못된 경우 화면에서 다시 읽을 수 있다.
+
+검증: 전체239개/46파일·타입·빌드 통과(79682). 실제 Android 암호화 저장소의 CaptureModelOutputTest/CaptureRetryTest/CaptureOwnerTest4개 통과(`.cache/capture-output-instrumentation.log`). 시도ID 불일치/수집 중지 거절,중복 결과 보존,원문/출력 표식의 암호문 부재,저장 후 추가 읽기 차단을 확인했다. 빌드43246 종료0.
+
+PC/모바일 브라우저4개도 통과했다(`reports/stored-model-output-browser.json`, `.cache/stored-model-output-browser-final.log`). 실제 ImportDialog에 합성 저장 결과를 주입하고 정상값 표시→명시적 등록→실제 API에서 정확히5000원1건을 조회했다. 근거 없는 금액/가맹점은 빈칸이며 자동 POST0건이다. 이 시험의 native 저장 결과 전달은 fixture이며 실제 Worker/OS 예약 결과라고 주장하지 않는다. 초기 React 모듈 default export 오류4건과 요청 관찰 경로 오기2건을 테스트에서 수정했으며 로그를 보존했다. 앱 검증을 느슨하게 바꾸지 않았다.
+
+재현: `npx playwright test tests/e2e/stored-model-output.spec.ts`, `npx vitest run tests/capture-reader.test.ts`, 전용 Android에 현재 앱/계기 테스트 APK 설치 후 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.CaptureModelOutputTest,app.speely.diary.CaptureRetryTest,app.speely.diary.CaptureOwnerTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 작업 예약/백그라운드 동의 설정/실제 모델 출력 저장까지의 전체 연결은 남아 있다.
+
+WorkManager 공식 시작 문서(https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started,2026-09-12 확인)는 Java Worker와 work-runtime2.11.2 구성을 제공한다. 정확한 실행 시점은 OS 조건에 따라 달라진다. 이번 체크포인트에서는 아직 의존성이나 Worker를 추가하지 않았다.

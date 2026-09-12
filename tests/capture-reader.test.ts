@@ -1,5 +1,5 @@
 import {expect,it,vi} from 'vitest';
-import {readCapturedRecord,captureReadState} from '../shared/capture-reader';
+import {readCapturedRecord,captureReadState,storedCaptureExtraction} from '../shared/capture-reader';
 const raw='삼성 승인 5,000원 카페 2026-09-08 12:00';
 const result=[{issuer:'삼성',merchant:'카페',amount:5000,currency:'KRW',date:'2026-09-08',time:'12:00',kind:'purchase',installments:1,category:'카페',evidence:{issuer:'삼성',merchant:'카페',amount:'5,000원',date:'2026-09-08',time:'12:00',kind:'승인'},issues:[],sourceExcerpt:raw,sectionIndex:1,sectionCount:1}];
 it('stores a validated device result without registering or acknowledging the source',async()=>{
@@ -27,4 +27,19 @@ it('selects retryable unfinished records while respecting persisted budget and d
   expect(captureReadState(rows[1],5000)).toBe('ready');
   expect(captureReadState(rows[0],999999)).toBe('exhausted');
   expect(captureReadState(rows[2],999999)).toBe('done');
+});
+
+
+it('validates stored native output against the original source before prefilling review',()=>{
+  const {issues,sourceExcerpt,sectionIndex,sectionCount,...row}=result[0];
+  const modelOutput=JSON.stringify({transactions:[row]});
+  const reviewed=storedCaptureExtraction({raw,modelOutput});
+  expect(reviewed[0]).toEqual(result[0]);
+  expect(captureReadState({modelOutput})).toBe('done');
+  const unsupported=storedCaptureExtraction({raw,modelOutput:JSON.stringify({transactions:[{...row,merchant:'INVENTED',amount:9000,evidence:{...row.evidence,merchant:'INVENTED',amount:'9,000원'}}]})});
+  expect(unsupported[0].merchant).toBeNull();expect(unsupported[0].amount).toBeNull();expect(unsupported[0].issues.length).toBeGreaterThan(0);
+});
+it('rejects malformed, oversized and empty stored model output without falling back to another result',()=>{
+  for(const modelOutput of ['not json','x'.repeat(50001),JSON.stringify({transactions:[]}),{transactions:[]}])expect(()=>storedCaptureExtraction({raw,modelOutput,extraction:result})).toThrow();
+  expect(storedCaptureExtraction({raw,extraction:result})).toEqual(result);
 });

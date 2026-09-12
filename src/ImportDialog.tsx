@@ -7,7 +7,7 @@ import {loadManualDraft,saveManualDraft,discardUnreadableManualDraft,type Manual
 import {CategorySelect} from './CategorySelect';
 import {PeopleFields,type People} from './PeopleFields';
 import {listPendingImports,savePendingImport,removePendingImport,type PendingImport} from './import-outbox';
-import {captureExtractionSchema} from '../shared/capture-reader';
+import {captureExtractionSchema,storedCaptureExtraction} from '../shared/capture-reader';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {X} from 'lucide-react';
 import {api,ApiClientError} from './api';
@@ -75,7 +75,7 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
       const sourceDigest=await digest(initialCapture?`${initialCapture.source}:${initialCapture.sourceId}`:`${source}:${raw.replaceAll('\r\n','\n').trim()}`);
       setDrafts(await Promise.all(result.map(async(row,index)=>({...row,payerId:null,consumerId:null,refundOf:null,clientId:crypto.randomUUID(),sourceKey:await digest(`speely-import-v1:${sourceDigest}:${tableSource?`table-row-${row.sectionIndex}`:index}`)}))));
   }
-  useEffect(()=>{if(initialCapture?.extraction)void Promise.resolve().then(()=>applyExtraction(captureExtractionSchema.parse(initialCapture.extraction))).catch(()=>setError('저장된 읽기 결과를 열지 못했어요. 다시 읽어 주세요.'));},[]);
+  useEffect(()=>{if(initialCapture&&(initialCapture.extraction||initialCapture.modelOutput!==undefined))void Promise.resolve().then(()=>applyExtraction(storedCaptureExtraction(initialCapture))).catch(()=>setError('저장된 읽기 결과를 열지 못했어요. 다시 읽어 주세요.'));},[]);
   async function extract(){
     if(busy||fileReading)return;
     setBusy(true);setError('');setDrafts([]);setFailedSection(null);
