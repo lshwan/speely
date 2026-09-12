@@ -1,4 +1,5 @@
 import {registerEmailVerificationApi,type VerificationMailDelivery} from './email-verification-api';
+import {registerPasswordRecoveryApi,recoveryRequestPath,recoveryConfirmPath,type RecoveryMailDelivery} from './password-recovery-api';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
@@ -20,7 +21,7 @@ import type { ServerModel } from './model';
 const credentials = z.object({ email: z.email().max(254).transform(s => s.toLowerCase()), password: passwordInput }).strict();
 const registration = credentials.extend({ name: z.string().trim().min(1).max(40) });
 const id = z.uuid();
-export async function createApp(options: { store?: Store; production?: boolean; origins?: string[]; model?: ServerModel; verificationMail?: VerificationMailDelivery } = {}) {
+export async function createApp(options: { store?: Store; production?: boolean; origins?: string[]; model?: ServerModel; verificationMail?: VerificationMailDelivery; recoveryMail?: RecoveryMailDelivery } = {}) {
   const store = options.store ?? new Store();
   // An old snapshot may restore withdrawn consent or removed memberships.
   // Keep recovery inspection possible locally, but never serve it in production.
@@ -49,7 +50,7 @@ export async function createApp(options: { store?: Store; production?: boolean; 
       if (!origin || !origins.includes(origin)) throw new ApiError(403, '허용되지 않은 요청 출처입니다.');
     }
     const path = req.url.split('?')[0];
-    if (path === '/api/health' || path === '/api/auth/register' || path === '/api/auth/login' || path === '/api/account/deletion-result' || req.method === 'OPTIONS') return;
+    if (path === '/api/health' || path === '/api/auth/register' || path === '/api/auth/login' || path === '/api/account/deletion-result' || path === recoveryRequestPath || path === recoveryConfirmPath || req.method === 'OPTIONS') return;
     if (!path.startsWith('/api/')) return;
     const token = req.cookies.speely_session;
     if (!token) throw new ApiError(401, '로그인이 필요합니다.');
@@ -211,6 +212,7 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     return ai.chat(req.userId,id.parse(req.params.groupId),body.prompt);
   });
   registerEmailVerificationApi(app,store,options.verificationMail);
+  registerPasswordRecoveryApi(app,store,options.recoveryMail);
   app.addHook('onClose',async()=>{await options.model?.close?.();});
   return { app, store };
 }

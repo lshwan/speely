@@ -3,9 +3,9 @@ import {ApiError,hash,type Store} from './store';
 import {passwordHash,passwordInput} from './passwords';
 
 const invalid=()=>new ApiError(400,'복구 권한이 유효하지 않습니다. 다시 복구를 시작하세요.');
-// Internal primitive only. No HTTP route or issuance from an unverified email.
-// A future verified-email/recovery-code adapter must authorize issuance under
-// the write lock and supply the expiry; this module chooses neither product flow.
+// Delivery adapters authorize issuance under the write lock. Bind grants to
+// both credentials and email, so an email change invalidates an old link.
+const binding=(user:{password:unknown;email:unknown})=>hash(JSON.stringify([user.password,user.email]));
 export class PasswordResetGrants{
  constructor(private store:Store,private now=()=>Date.now()){
   this.store.db.exec(`CREATE TABLE IF NOT EXISTS password_reset_grants(
@@ -22,21 +22,21 @@ export class PasswordResetGrants{
    // Authorization must recheck the selected proof here; accepting a user ID or
    // the fact that a reset was requested is not proof of account ownership.
    if(authorize()!==true)throw invalid();
-   const user=this.store.db.prepare('SELECT password FROM users WHERE id=?').get(userId);
+   const user=this.store.db.prepare('SELECT password,email FROM users WHERE id=?').get(userId);
    if(!user)throw invalid();
    const token=randomBytes(32).toString('hex');
    this.store.db.prepare('DELETE FROM password_reset_grants WHERE user_id=? OR expires<=?').run(userId,this.now());
-   this.store.db.prepare('INSERT INTO password_reset_grants VALUES(?,?,?,?)').run(hash(token),userId,hash(String(user.password)),expiresAt);
+   this.store.db.prepare('INSERT INTO password_reset_grants VALUES(?,?,?,?)').run(hash(token),userId,binding(user as {password:unknown;email:unknown}),expiresAt);
    return {token,expiresAt};
   });
  }
  private find(token:string){
   this.requireLiveStore();
   if(!/^[a-f0-9]{64}$/.test(token))throw invalid();
-  const grant=this.store.db.prepare(`SELECT g.user_id,g.credential_binding,u.password
+  const grant=this.store.db.prepare(`SELECT g.user_id,g.credential_binding,u.password,u.email
    FROM password_reset_grants g JOIN users u ON u.id=g.user_id
    WHERE g.token_hash=? AND g.expires>?`).get(hash(token),this.now());
-  if(!grant||grant.credential_binding!==hash(String(grant.password)))throw invalid();
+  if(!grant||grant.credential_binding!==binding(grant as {password:unknown;email:unknown}))throw invalid();
   return grant;
  }
  async resetPassword(token:string,newPassword:unknown){
