@@ -46,17 +46,15 @@ public final class CaptureReadWorker extends Worker {
                 JSONArray records=CaptureStore.readForOwner(app,owner);boolean waiting=false;
                 for(int i=0;i<records.length();i++){
                     JSONObject candidate=records.getJSONObject(i);
-                    if(candidate.has("extraction")||candidate.has("modelOutput")||candidate.optInt("readAttempts",0)>=3)continue;
-                    // Long/multipart input needs a section-aware stored-output protocol first.
-                    // Keep it untouched for the existing full foreground reader; never truncate it.
-                    if(candidate.getString("raw").length()>600)continue;
+                    if(candidate.has("extraction")||candidate.has("modelOutput")||(candidate.optInt("readAttempts",0)>=3&&!candidate.optBoolean("backgroundResume",false)))continue;
+                    try{CaptureSections.split(candidate.getString("raw"));}catch(IllegalArgumentException invalid){continue;}
                     if(candidate.optLong("nextReadAt",0)>System.currentTimeMillis()){waiting=true;continue;}
                     record=candidate;break;
                 }
                 if(record==null)return waiting?Result.retry():Result.success();
                 try{job=NativeInference.reserve(UUID.randomUUID().toString());}catch(IllegalStateException busy){return Result.retry();}
                 running=job;
-                JSONObject attempt=CaptureStore.beginRead(app,owner,record.getString("id"),System.currentTimeMillis());
+                JSONObject attempt=CaptureStore.beginBackgroundRead(app,owner,record.getString("id"),System.currentTimeMillis());
                 if(attempt==null)return Result.retry();
                 record.put("readAttemptId",attempt.getString("attemptId"));
             }
@@ -64,15 +62,19 @@ public final class CaptureReadWorker extends Worker {
             timer=Executors.newSingleThreadScheduledExecutor();
             timer.schedule(current::cancel,120,TimeUnit.SECONDS);
             timer.scheduleAtFixedRate(()->{if(!active(owner,epoch))current.cancel();current.stopIfCancelled();},100,100,TimeUnit.MILLISECONDS);
-            String raw=record.getString("raw");
+            int index=record.has("modelProgress")?record.getJSONArray("modelProgress").length():0;
+            String raw=CaptureSections.split(record.getString("raw")).get(index);
             String output=NativeInference.complete(app,current,spec.getString("system"),raw+spec.getString("userSuffix"),spec.getString(YEAR.matcher(raw).find()?"grammar":"noYearGrammar"),spec.getInt("maxTokens"));
             synchronized(CaptureStore.class){
                 current.check();
-                if(active(owner,epoch))CaptureStore.saveModelOutput(app,owner,record.getString("id"),record.getString("readAttemptId"),output);
+                if(active(owner,epoch))CaptureStore.saveModelSection(app,owner,epoch,record.getString("id"),record.getString("readAttemptId"),index,output);
             }
-            // Drain another record or retry a failed lease later. WorkManager backoff is
-            // additional to each record's persisted 3-attempt/5-15 minute budget.
-            return Result.retry();
+            // Release this model before enqueueing an independent continuation.
+            // Otherwise a periodic/manual parent can make its own child hit the busy lock.
+            timer.shutdownNow();timer=null;
+            NativeInference.Job completed=job;job=null;running=null;NativeInference.finish(completed);
+            CaptureReadScheduler.continueSoon(app);
+            return Result.success();
         }catch(Exception failure){return isStopped()||!CaptureReadScheduler.enabled(app)?Result.success():Result.retry();}
         finally{if(timer!=null)timer.shutdownNow();if(job!=null){try{NativeInference.finish(job);}finally{running=null;}}}
     }

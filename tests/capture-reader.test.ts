@@ -43,3 +43,27 @@ it('rejects malformed, oversized and empty stored model output without falling b
   for(const modelOutput of ['not json','x'.repeat(50001),JSON.stringify({transactions:[]}),{transactions:[]}])expect(()=>storedCaptureExtraction({raw,modelOutput,extraction:result})).toThrow();
   expect(storedCaptureExtraction({raw,extraction:result})).toEqual(result);
 });
+
+it('requires every source section and checks each output only against its own section',()=>{
+  const {issues,sourceExcerpt,sectionIndex,sectionCount,...row}=result[0];
+  const secondRaw='삼성 승인 9,000원 식당 2026-09-08 12:00';
+  const second={...row,merchant:'식당',amount:9000,evidence:{...row.evidence,merchant:'식당',amount:'9,000원'}};
+  const source=raw+'\n\n'+secondRaw;
+  const output=(rows:unknown[])=>JSON.stringify({transactions:rows});
+  const envelope=(outputs:string[])=>JSON.stringify({format:'sections-v1',outputs});
+  const complete=storedCaptureExtraction({raw:source,modelOutput:envelope([output([row]),output([second])])});
+  expect(complete.map(r=>[r.amount,r.merchant,r.sectionIndex,r.sectionCount,r.sourceExcerpt])).toEqual([[5000,'카페',1,2,raw+'\n\n'],[9000,'식당',2,2,secondRaw]]);
+  const swapped=storedCaptureExtraction({raw:source,modelOutput:envelope([output([second]),output([row])])});
+  expect(swapped.every(r=>r.merchant===null&&r.amount===null)).toBe(true);
+  for(const outputs of [[output([row])],[output([row]),output([second]),output([row])]])expect(()=>storedCaptureExtraction({raw:source,modelOutput:envelope(outputs)})).toThrow();
+});
+it('allows an empty nonpayment section while refusing malformed section envelopes',()=>{
+  const {issues,sourceExcerpt,sectionIndex,sectionCount,...row}=result[0];
+  const modelOutput=JSON.stringify({format:'sections-v1',outputs:[JSON.stringify({transactions:[]}),JSON.stringify({transactions:[row]})]});
+  expect(storedCaptureExtraction({raw:'안내 문구\n\n'+raw,modelOutput})[0]).toMatchObject({merchant:'카페',sectionIndex:2,sectionCount:2});
+  for(const value of [{format:'sections-v2',outputs:[]},{format:'sections-v1',outputs:[],extra:true},{format:'sections-v1',outputs:['not json']},{format:'sections-v1',outputs:[JSON.stringify({transactions:[]})]}])expect(()=>storedCaptureExtraction({raw,modelOutput:JSON.stringify(value)})).toThrow();
+});
+it('does not reset the foreground retry budget for a background continuation',()=>{
+  expect(captureReadState({readAttempts:3,backgroundResume:true})).toBe('exhausted');
+  expect(captureReadState({readAttempts:3,backgroundResume:false})).toBe('exhausted');
+});

@@ -19,6 +19,10 @@ final class CaptureReadScheduler {
         manager.enqueueUniquePeriodicWork(PERIODIC,ExistingPeriodicWorkPolicy.KEEP,new PeriodicWorkRequest.Builder(CaptureReadWorker.class,15,TimeUnit.MINUTES).setConstraints(constraints()).build());
         kick(app);
     }
+    static void continueSoon(Context app){
+        if(!enabled(app))return;
+        WorkManager.getInstance(app).enqueueUniqueWork(ONCE,ExistingWorkPolicy.APPEND_OR_REPLACE,new OneTimeWorkRequest.Builder(CaptureReadWorker.class).setConstraints(constraints()).setBackoffCriteria(BackoffPolicy.LINEAR,1,TimeUnit.MINUTES).build());
+    }
     static void kick(Context app){
         if(!enabled(app))return;
         WorkManager.getInstance(app).enqueueUniqueWork(ONCE,ExistingWorkPolicy.KEEP,new OneTimeWorkRequest.Builder(CaptureReadWorker.class).setConstraints(constraints()).setBackoffCriteria(BackoffPolicy.LINEAR,1,TimeUnit.MINUTES).build());

@@ -74,3 +74,19 @@ WorkManager 공식 시작 문서(https://developer.android.com/develop/backgroun
 재현: npm run build → npx cap sync android → JAVA_HOME을 Android Studio JBR로 지정해 android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest. 전용 AVD에 APK와 기기 모델을 준비한 뒤 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.CaptureBackgroundTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 테스트는 전용 앱의 WorkManager 작업/수집 설정/합성 대기함을 정리하므로 실제 사용자 기기에서 실행하지 않는다.
 
 최종 UI에서 전경 자동 읽기를 끄면 백그라운드 옵션도 해제하도록 정리했다.31174의 최종 타입/웹 빌드와7926의 cap sync/Android 앱·시험 APK 빌드가 종료0으로 통과했다. 마지막 변경은 설정 저장 실패 검사와 공개 suspend의 예약 취소를 포함한다.3개 Worker 실행 검사는 그 직전 APK에서 실행했으며 Worker/저장 코드는 동일하다. 공개 플러그인 설정 경로는 최종 빌드 확인이며 실제 설정 UI 검증을 대체하지 않는다.
+
+## 2026-09-12 긴 알림 구간 저장·재개
+
+600자 이하 알림만 고르던 Worker를 구간 단위로 확장했다. CaptureSections는 공유 extractionSections와 동일한 일반 문단/줄 경계를 사용하며 카드사 파서는 없다. 원문 전체12000자·최대40구간을 유지하고,600자를 넘는 한 줄은 잘라 처리하지 않고 수동 확인 대상으로 남긴다. 공백/CRLF/경계 길이/초과 입력 등38개 합성 사례를 공유 TypeScript로 생성해 Android의 결과·원문 복원과 비교했다.
+
+각 Worker는 한 구간을 추론하고 AES 대기함의 modelProgress에 저장한다. 성공한 구간의 연속 작업은 같은 읽기 회차로 이어지며 새 시도ID를 발급한다. 실패/프로세스 중단 뒤 새 시도는 기존3회·5/15분 예산을 소비한다.3회차 중 성공한 구간을 이어 읽는 것은 허용하지만 다시 실패하면 추가 자동 시도는 거부한다. 구간 건너뛰기/과거 시도ID/과거 설정 epoch는 저장을 거부한다. 전경 자동 읽기가 진행 중인 백그라운드 구간을 새 읽기 회차로 가로채지 않도록 연결했다. 전경에서 전체 읽기를 완료하면 부분 결과를 제거한다.
+
+마지막 구간을 저장할 때만 modelOutput을 sections-v1 봉투로 확정한다. 전체50000자·100거래 한도를 유지하며 부분 결과로 거래를 등록하지 않는다. UI는 원문을 같은 규칙으로 나누고 출력 개수 일치와 각 구간의 정확한 원문 근거를 검사한다. 다른 구간의 가맹점/금액은 근거로 사용할 수 없다. 거래가 없는 안내 구간은 빈 배열로 보존할 수 있지만 전체 결과가 빈 거래이면 확인 결과로 채택하지 않는다. 기존 단일 modelOutput/검증된 extraction도 계속 읽는다. sections-v1은 이 문단 framing 계약을 뜻하므로 향후 경계 규칙 변경 시 버전/이전 저장 결과 호환을 함께 검토해야 한다.
+
+첫 실제 Android 시험36173은10개 통과(106.392초):38개 공유 경계 사례,암호화 구간/시도 예산,기존 소유자/재시도/저장 경계,실제 단일·네 구간 모델 및 중지 경로.782자의 합성 알림을 네 실제 Worker가5000/6000/7000/8000원으로 읽었고 readAttempts는1을 유지했다. 결과를 adb로 가져와 실제 shared/storedCaptureExtraction에 통과시켜4건·각1/4~4/4구간·근거 오류0건을 확인했다(reports/capture-multi-review.json). 이 결과는 모델 대역이 아니다. WorkManager 최초 요청은 instrumentation이 제약 없이 제출하며 이후 구간은 실제 생산 scheduler의 제약/작업 체인을 사용한다. 전용 에뮬레이터 배터리는100%/충전 상태로 설정했다. OS 재부팅이나 실제 휴대폰 시험과 구분한다.
+
+로그에서 독립 후속 작업이 직전 모델 해제보다 먼저 시작해 busy 재시도를 기다리는 경합을 확인했다. 추론 해제 완료 후 후속 작업을 요청하도록 수정했다. 자동 체크29421은242개/46파일·타입·빌드,브라우저9093은PC/모바일8개 통과(.cache/sections-check.log,.cache/sections-browser.log). 브라우저는 저장 결과 전달 fixture를 사용하지만 실제 ImportDialog/API/원장4건 등록을 검증하고 불완전3/4결과는 등록 버튼0개로 거부한다. 초기 빌드50599 및 최종 cap sync/Android 앱·시험 빌드75143은 종료0이다. 실제 설정 UI·재부팅/강제 종료/절전/물리 기기와 모델의 다양한 카드사 정확도는 여전히 남아 있다.
+
+재현: `npx tsx scripts/prepare-capture-section-fixtures.ts`로 생성한 .cache/capture-section-fixtures.json을 전용 앱 files/capture-section-fixtures.json에 복사한다. 최신 앱/시험 APK와 기기 모델을 준비하고 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.CaptureSectionsTest,app.speely.diary.CaptureBackgroundTest,app.speely.diary.CaptureRetryTest,app.speely.diary.CaptureOwnerTest,app.speely.diary.CaptureModelOutputTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 테스트는 합성 대기함/설정을 정리한다. 원본 및 최종 로그는 .cache/sections-instrumentation.log와 .cache/sections-final-instrumentation.log에 구분한다.
+
+최종34612 실행은10개 모두 통과했고 전체42.616초였다. 최종 실제 모델 출력을 다시 공유 검증기에 전달한 reports/capture-multi-review-final.json에서도4건/각 구간 대응/원문782자/readAttempts1/근거 오류0건을 확인했다. 모델 해제 경합 수정 전후 모두 결과는 맞았으며, 테스트 전체 소요시간은 실제 휴대폰의 추론 성능 보장 수치가 아니다.

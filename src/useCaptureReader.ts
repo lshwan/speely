@@ -16,7 +16,7 @@ export function useCaptureReader(ownerId:string|undefined,paused:boolean){
         const status=await capture.status();
         if(!active()||!status.enabled||!status.autoRead)return;
         const inbox=await capture.pending({ownerId:ownerId!});
-        const record=inbox.records.find(row=>captureReadState(row)==='ready');
+        const record=inbox.records.find(row=>captureReadState(row)==='ready'&&!(status.backgroundRead&&row.backgroundResume));
         if(!record)return;
         if(!active())return;
         const {attempt}=await capture.beginRead({ownerId:ownerId!,id:record.id});

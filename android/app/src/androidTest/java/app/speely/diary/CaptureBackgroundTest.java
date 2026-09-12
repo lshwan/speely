@@ -61,7 +61,9 @@ public class CaptureBackgroundTest {
             record=CaptureStore.readForOwner(app,owner).getJSONObject(0);assertFalse(record.has("modelOutput"));assertEquals(1,record.getInt("readAttempts"));
         }finally{manager.cancelWorkById(request.getId()).getResult().get(10,TimeUnit.SECONDS);synchronized(CaptureStore.class){config.edit().clear().commit();CaptureStore.clear(app);}}
     }
-    @Test public void scheduledWorkerReadsRealModelWithoutActivity() throws Exception {
+    @Test public void scheduledWorkerReadsRealModelWithoutActivity() throws Exception {readWithRealModel(false);}
+    @Test public void longSourceContinuesAcrossFourRealWorkers() throws Exception {readWithRealModel(true);}
+    private void readWithRealModel(boolean multiple) throws Exception {
         assertEquals("synthetic",InstrumentationRegistry.getArguments().getString("speelyCaptureTest"));
         assertTrue(Build.HARDWARE.contains("ranchu")||Build.HARDWARE.contains("goldfish"));
         Context app=InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -74,7 +76,10 @@ public class CaptureBackgroundTest {
             synchronized(CaptureStore.class){
                 CaptureStore.clear(app);assertTrue(config.edit().clear().putString("ownerId",owner).putBoolean("enabled",true).putBoolean("autoRead",true).commit());
                 assertFalse(CaptureReadScheduler.enabled(app));
-                CaptureStore.enqueue(app,owner,"sms","background-synthetic","삼성카드 승인 5,000원 KRW 다정카페 2026-08-01 10:20 일시불");
+                StringBuilder raw=new StringBuilder();
+                for(int i=0;i<(multiple?4:1);i++){if(i>0)raw.append("\n\n");raw.append("삼성카드 승인 ").append(i+5).append(",000원 KRW 다정카페 2026-08-01 10:20 일시불");if(multiple)for(int j=0;j<150;j++)raw.append(" ");}
+                if(multiple)assertTrue(raw.length()>600);
+                CaptureStore.enqueue(app,owner,"sms","background-synthetic",raw.toString());
                 assertTrue(config.edit().putBoolean("backgroundRead",true).putString("backgroundEpoch",UUID.randomUUID().toString()).commit());
             }
             OneTimeWorkRequest request=new OneTimeWorkRequest.Builder(CaptureReadWorker.class).build();requestId=request.getId();
@@ -87,8 +92,9 @@ public class CaptureBackgroundTest {
                 Thread.sleep(500);
             }
             assertNotNull(record);assertTrue("Worker produced no result",record.has("modelOutput"));assertFalse(record.has("extraction"));
-            JSONObject row=new JSONObject(record.getString("modelOutput")).getJSONArray("transactions").getJSONObject(0);
-            assertEquals(5000,row.getInt("amount"));assertEquals("다정카페",row.getString("merchant"));
+            org.json.JSONArray outputs=new JSONObject(record.getString("modelOutput")).getJSONArray("outputs");assertEquals(multiple?4:1,outputs.length());
+            for(int i=0;i<outputs.length();i++){JSONObject row=new JSONObject(outputs.getString(i)).getJSONArray("transactions").getJSONObject(0);assertEquals((i+5)*1000,row.getInt("amount"));assertEquals("다정카페",row.getString("merchant"));}
+            if(multiple)java.nio.file.Files.write(new File(app.getFilesDir(),"capture-multi-result.json").toPath(),record.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             assertEquals(1,record.getInt("readAttempts"));
             CaptureStore.suspendForOwner(app,owner);assertFalse(CaptureReadScheduler.enabled(app));assertFalse(config.getBoolean("backgroundRead",true));
         }finally{
