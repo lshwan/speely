@@ -24,7 +24,11 @@ export async function pruneManagedBackups(directory:string,key:Buffer,{now=Date.
  if(key.length!==32||!Number.isSafeInteger(now)||now<0)throw Error('Invalid retention input');
  directory=resolve(directory);await privateDirectory(directory);
  const expired:string[]=[],removed:string[]=[],skipped:string[]=[];
- for(const receipt of (await readdir(directory)).sort()){
+ const entries=(await readdir(directory)).sort(),present=new Set(entries);
+ // A crash after publishing an archive but before writing its receipt leaves
+ // no authenticated creation time. Surface it; never guess expiry from its name.
+ for(const name of entries)if(namePattern.test(name)&&!present.has(name+'.json'))skipped.push(name);
+ for(const receipt of entries){
   if(!receipt.endsWith('.backup.json'))continue;
   const path=join(directory,receipt),name=receipt.slice(0,-5);
   try{

@@ -26,6 +26,20 @@ it('does not follow a symbolic link in place of a managed archive',async()=>{
  expect((await pruneManagedBackups(f.directory,f.key,{now:f.now,apply:true})).removed).toEqual([]);expect((await readFile(f.source)).subarray(0,6).toString()).toBe('SQLite');
 });
 
+it('reports an archive with a lost receipt without deleting it and makes CLI inspection require attention',async()=>{
+ const f=await fixture(),old=await createManagedBackup(f.source,f.directory,f.key,f.now-backupRetentionMs);
+ const archive=join(f.directory,old.name),before=await readFile(archive);
+ await rm(archive+'.json');
+ for(const apply of [false,true]){
+  const result=await pruneManagedBackups(f.directory,f.key,{now:f.now,apply});
+  expect(result.skipped).toEqual([old.name]);expect(result.expired).toEqual([]);expect(result.removed).toEqual([]);
+  expect(await readFile(archive)).toEqual(before);
+ }
+ const result=await promisify(execFile)(process.execPath,['--import','tsx','scripts/backup-retention.ts','inspect',f.directory],{env:{...process.env,SPEELY_BACKUP_KEY:f.key.toString('hex')}}).then(()=>{throw Error('Expected attention exit');},error=>error);
+ expect(result.code).toBe(2);expect(JSON.parse(result.stdout).skipped).toEqual([old.name]);
+ expect(result.stdout).not.toContain(f.key.toString('hex'));expect(await readFile(archive)).toEqual(before);
+});
+
 it('runs the managed CLI without exposing keys and leaves the source unchanged',async()=>{
  const f=await fixture(),before=await readFile(f.source),run=promisify(execFile),env={...process.env,SPEELY_BACKUP_KEY:f.key.toString('hex')};
  const rotated=await run(process.execPath,['--import','tsx','scripts/backup-retention.ts','rotate',f.source,f.directory],{env});

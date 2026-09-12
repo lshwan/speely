@@ -8,7 +8,11 @@ try{
    const created=await createManagedBackup(source,directory,key);
    const retention=await pruneManagedBackups(directory,key,{apply:true});
    console.log(JSON.stringify({created,retention}));
-  }else if(operation==='inspect'&&source&&!directory){console.log(JSON.stringify(await pruneManagedBackups(source,key)));}
+   if(retention.skipped.length)process.exitCode=2;
+  }else if(operation==='inspect'&&source&&!directory){
+   const retention=await pruneManagedBackups(source,key);console.log(JSON.stringify(retention));
+   if(retention.skipped.length)process.exitCode=2;
+  }
   else throw Error('Usage: backup-retention.ts rotate SOURCE DIRECTORY | inspect DIRECTORY');
  }finally{key.fill(0);}
 }catch(error){console.error(error instanceof Error?error.message:'Backup retention failed');process.exitCode=1;}
