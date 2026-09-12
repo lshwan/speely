@@ -47,6 +47,11 @@ try{
   const sourceDigest=hash(`file:${raw.replaceAll('\r\n','\n').trim()}`);
   const db=new DatabaseSync(report.dbPath,{readOnly:true});
   try{
+    if(report.freshModel){
+      const usage=db.prepare('SELECT SUM(reserved_bytes) AS bytes,SUM(requests) AS requests FROM model_download_usage').get();
+      assert.equal(usage?.bytes,639446688);assert.equal(usage?.requests,1);
+      evidence.freshModelDownload={bytes:639446688,requests:1};
+    }
     const users=db.prepare('SELECT id FROM users WHERE name=?').all('iOS File Tester');assert.equal(users.length,1);
     const records=db.prepare('SELECT owner_id,payload FROM transactions').all();assert.equal(records.length,extractionFailureSuite?0:2);
     if(extractionFailureSuite){assert.equal(raw,tableRaw);evidence.ledgerRows=0;}

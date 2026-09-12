@@ -161,3 +161,8 @@ reports/ios-draft-eval.json, ios-draft-persistence.json, checkpoint69-validation
 실제 Files에서 합성 XLSX 선택→worker로 원문 읽기→자동 표 확인→원문 초안 보관→앱 종료/재실행→표 확인·원문 복원과 미리보기 비활성 확인→실제 기기 모델 열 제안→명시적 열 확인→실제 모델 식비/카페 제안→9000원을9100원으로 사용자가 수정→거래 초안 보관/재실행/복원→2건 등록→재실행 합계14100원 유지와 처리한 초안 제거를 검증했다.100개 빈 행 뒤 원본 행 번호도 독립 검증했다. 이 시험은 새 자동 표 확인 UX에 맞춰 수동 ‘표 구조 확인’ 열기 단계를 제거하고 원문 초안 재실행 단계를 추가했다.
 
 독립SQLite .cache/ios-1789203542870.sqlite의2건·원문 해시와 sourceKey·소유자·분류 suggested·합계14100원이 통과했다. 설치된 실제0.6B 모델639446688바이트와 SHA256도 확인했다. 열 제안 후 명시적 열 선택이 있으므로 무수정 열 추론 정확도 통과로 주장하지 않는다. 모델은 기존 설치 파일을 사용했으며 최초 다운로드 UI, 실제 아이폰·카드사별 XLS 명세서 전체는 이번 범위가 아니다. 종료 후 전용 시뮬레이터를 종료했고 사용자 S24·PC 베타·개인 원장은 변경하지 않았다.
+## 2026-09-12 모델 없는 상태의 다운로드·CSV 실제 추출
+
+`SPEELY_IOS_SUITE=csv SPEELY_IOS_FRESH_MODEL=1 SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts` 후 `SPEELY_IOS_SUITE=csv npx tsx scripts/verify-ios-file.ts`가 통과했다. testNativeCSVImport는43.376초/실패0이며 .cache/ios-1789203880082.xcresult, reports/ios-csv-eval.json에 기록됐다. 독립 검증은 실제 모델639446688바이트·지정SHA256, 다운로드 사용량1회/639446688바이트, 실제SQLite2건/14000원 및 각 거래의 원문해시sourceKey·소유자·날짜·금액을 확인했다. .cache/ios-fresh-csv.log와 ios-fresh-csv-verify.log가 실행 로그다.
+
+새 SPEELY_IOS_FRESH_MODEL=1 옵션은 csv/table/table-draft에만 허용하고, Speely_Test_iOS18의 앱 프로세스를 종료한 뒤 확인된 시뮬레이터 컨테이너의 지정 모델 파일만 삭제한다. 기존 테스트 앱이 설치된 전용 시뮬레이터가 필요하다. 계정·초안·설정 전체를 초기화하는 새 설치 시험이 아니라 모델 부재→실제 인증 다운로드→실제 native 추출 시험이다. 최초 다운로드는 기존 내역 읽기 버튼에서 시작하며 Android의 별도 다운로드 진행률 화면까지 iOS에서 검증했다고 주장하지 않는다. 종료 후 시험 API와 시뮬레이터는 종료했고 실제 사용자 기기는 변경하지 않았다.
