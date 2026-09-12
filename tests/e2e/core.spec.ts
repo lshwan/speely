@@ -586,7 +586,7 @@ test('password settings retain current access, revoke a second session and accep
     expect((await context.request.get('/api/me')).status()).toBe(200);
     await page.getByLabel('새 비밀번호 확인',{exact:true}).fill('new-ui-password-456!');
     await page.getByRole('button',{name:'비밀번호 변경하기',exact:true}).click();
-    await expect(page.getByRole('status')).toContainText('비밀번호를 변경했어요');
+    await expect(page.locator('section').filter({has:page.getByRole('heading',{name:'비밀번호 변경',exact:true})}).getByRole('status')).toContainText('비밀번호를 변경했어요');
     await expect(page.getByLabel('현재 비밀번호',{exact:true})).toHaveValue('');
     expect((await context.request.get('/api/me')).status()).toBe(401);
     // Exercise a CSRF-protected write using the freshly rotated token.
