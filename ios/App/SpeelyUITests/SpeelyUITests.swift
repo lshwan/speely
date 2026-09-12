@@ -965,10 +965,10 @@ final class SpeelyUITests: XCTestCase {
             for _ in 0..<8 { if approval.isHittable { break }; web.swipeUp() }
             XCTAssertTrue(approval.isHittable); approval.tap()
             if tableBatch {
-                XCTAssertTrue(web.staticTexts["100개 선택 · 3개 제외"].exists)
+                XCTAssertEqual(web.switches.matching(NSPredicate(format: "label ENDSWITH %@ AND value == %@", "행 포함", "1")).count, 100)
                 XCTAssertEqual(web.switches["2행 포함"].value as? String, "1")
                 selectChoice(app, web, "다른 행 묶음 선택", "101~102번째 읽을 수 있는 행", expectedValue: "선택하면 현재 선택한 행을 바꿉니다")
-                XCTAssertTrue(web.staticTexts["2개 선택 · 101개 제외"].exists)
+                XCTAssertEqual(web.switches.matching(NSPredicate(format: "label ENDSWITH %@ AND value == %@", "행 포함", "1")).count, 2)
                 XCTAssertEqual(web.switches["2행 포함"].value as? String, "0")
                 XCTAssertEqual(web.switches["102행 포함"].value as? String, "1")
                 XCTAssertEqual(web.switches["103행 포함"].value as? String, "1")
