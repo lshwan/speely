@@ -2252,3 +2252,9 @@ Android Gradle50307 종료0 BUILD SUCCESSFUL,90개 task 중19개 실행·71개 �
 scripts/replay-amount-evidence.ts로 reports/local-model-year-gate-20.json의 실제 데스크톱 기본0.6B 과거 출력을 재검증했다. 원래 합성 development+holdout20건의 fixturesSha256이 현재 fixture와 일치하고 completed 보고서임을 먼저 확인한다. 새 모델 호출 없이 현재 parseExtraction/prepareExtractionReview와 과거 evidenceIssues를 비교한다.
 
 20건 모두 파싱 가능, 거래 금액17개 중 과거 허용17/현재 허용17,새 보류0이었다. 원본 보고서/validator/fixture 해시와 사례별 판정은 reports/amount-evidence-replay.json에 저장했다. 기존 평가의 다른 오류와 모델 정확도 점수는 변경하지 않는다. 금액만 확인한 과거 합성 출력 재검증이며 실제 사용자 파일·카드사·새 추론·실물 기기 검증을 대신하지 않는다. 타입 검사도 통과했다. 재현: `npx tsx scripts/replay-amount-evidence.ts`; 원본 평가 보고서가 로컬에 있어야 하며 없는 환경에서 결과를 새로 생성한 것으로 간주하지 않는다.
+
+### 2026-09-12 대기 중 제품 결정과 실제 자료 확인 반영
+
+사용자가 백업7일 보관,이메일 인증 후 일회용 재설정 링크를 선택했다. 두 파일은2026년 지난달 자료이며 모두KRW라고 확인했다. 복구/백업의 해당 선택과 연도·통화 확인 대기를 해소하고 관련 문서를 갱신했다. 코드 구현/실제 발송/보관 폐기는 아직 완료됐다고 주장하지 않는다.
+
+비공개 원본을 수정하지 않고 기존 셀 스냅샷을 집계했다. A84행은7월1/8월83,B60행은7월1/8월59이며 B명시 연도는전부2026이다. 월·일은 원본 그대로 유지하고 A의누락 연도만2026으로 확정한다. 두 스냅샷 해시는 기존 검증과 일치했다. 근거 reports/private-card-confirmed-period.json. 실제 금액/가맹점/원문은 Git에 추가하지 않았다. 다음 구현 대상은7일 백업 수명 관리/복원 재적용과 이메일 인증·복구 API/화면/전달 어댑터이며 실제 서비스 연결은 별도 단계다.
