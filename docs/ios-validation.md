@@ -166,3 +166,10 @@ reports/ios-draft-eval.json, ios-draft-persistence.json, checkpoint69-validation
 `SPEELY_IOS_SUITE=csv SPEELY_IOS_FRESH_MODEL=1 SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts` 후 `SPEELY_IOS_SUITE=csv npx tsx scripts/verify-ios-file.ts`가 통과했다. testNativeCSVImport는43.376초/실패0이며 .cache/ios-1789203880082.xcresult, reports/ios-csv-eval.json에 기록됐다. 독립 검증은 실제 모델639446688바이트·지정SHA256, 다운로드 사용량1회/639446688바이트, 실제SQLite2건/14000원 및 각 거래의 원문해시sourceKey·소유자·날짜·금액을 확인했다. .cache/ios-fresh-csv.log와 ios-fresh-csv-verify.log가 실행 로그다.
 
 새 SPEELY_IOS_FRESH_MODEL=1 옵션은 csv/table/table-draft에만 허용하고, Speely_Test_iOS18의 앱 프로세스를 종료한 뒤 확인된 시뮬레이터 컨테이너의 지정 모델 파일만 삭제한다. 기존 테스트 앱이 설치된 전용 시뮬레이터가 필요하다. 계정·초안·설정 전체를 초기화하는 새 설치 시험이 아니라 모델 부재→실제 인증 다운로드→실제 native 추출 시험이다. 최초 다운로드는 기존 내역 읽기 버튼에서 시작하며 Android의 별도 다운로드 진행률 화면까지 iOS에서 검증했다고 주장하지 않는다. 종료 후 시험 API와 시뮬레이터는 종료했고 실제 사용자 기기는 변경하지 않았다.
+## 2026-09-12 설정의 모델 준비·진행률·재실행 사용 통과
+
+`SPEELY_IOS_SUITE=model-setup SPEELY_IOS_FRESH_MODEL=1 SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts` 후 `SPEELY_IOS_SUITE=model-setup npx tsx scripts/verify-ios-file.ts`가 통과했다. 최종17131 종료0의 testNativeModelSetupCSV는74.677초, XCTest1개/실패0이다. reports/ios-model-setup-eval.json과 ios-model-setup-persistence.json, .cache/ios-1789204913686.xcresult, .cache/ios-model-setup-reboot.log 및 ios-model-setup-reboot-verify.log가 증거다.
+
+iOS18.1 전용 시뮬레이터에서 새 합성 계정→설정→모델 부재 안내→명시적 다운로드→실제 수신 바이트에 따른 진행률 문구 변화→준비 완료와 다운로드 버튼 제거→앱 종료/재실행→Files CSV 두 행→실제 기기 모델 추출→등록→재실행 합계 유지까지 통과했다. 독립 검증은 시험 전용 프록시가 실제639446688바이트를1회 전달했고 다운로드 사용량1회, 설치된 모델의 크기/SHA, 별도SQLite2건/14000원·원문sourceKey·소유자·날짜/금액이 맞는지 확인했다. 프록시는 실제 원본 모델을 약32MiB/s로 늦춰 진행률을 관찰한 것이며 모델 대역이 아니다. 성공 뒤 전용 시뮬레이터를 종료했다.
+
+앞선 두 실패는 ProgressIndicator 유형을 찾던 시험 오류다. 실제 iOS 웹 progress는 접근성Other 유형/숫자값으로 노출됐고 화면 문구59%도 있었다.12943 실행은 이름/이메일 입력부터 XCTest의 애니메이션 완료 알림 대기가 매 동작60초씩 반복됐다. 앱·runner의1초 프로세스 샘플과 화면/진행 로그를 확인한 뒤 해당 xcodebuild만SIGINT로 중단했고 종료75/하네스1로 기록했다. 전용 시뮬레이터 재부팅 후 같은 제품/시험 소스로 최종 통과했다. 실패·중단 기록을 성공으로 덮지 않았다. 실제 iPhone, 느린 실제 통신망, 다운로드 중 사용자 취소/프로세스 사망 복구, 모든 카드사 정확도를 이번 결과로 주장하지 않는다.
