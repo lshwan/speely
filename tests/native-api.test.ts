@@ -1,8 +1,14 @@
 import {afterEach,expect,it,vi} from 'vitest';
-const native=vi.hoisted(()=>({platform:'ios',request:vi.fn(async(_options:unknown)=>({status:200,data:{ok:true}}))}));
+const native=vi.hoisted(()=>({platform:'ios',request:vi.fn(async(_options:unknown):Promise<{status:number;data:unknown;headers?:Record<string,string>} >=>({status:200,data:{ok:true}}))}));
 vi.mock('@capacitor/core',()=>({Capacitor:{isNativePlatform:()=>true,getPlatform:()=>native.platform},CapacitorHttp:{request:native.request}}));
 import {api,setCsrf} from '../src/api';
 afterEach(()=>{vi.unstubAllEnvs();native.request.mockClear();native.platform='ios';});
+it.each(['ios','android'])('preserves 429 status and explains native %s Retry-After without replaying a write',async platform=>{
+ vi.stubEnv('VITE_API_ORIGIN','https://api.example.test');native.platform=platform;
+ native.request.mockResolvedValueOnce({status:429,data:{error:'잠시 후 다시 시도하세요.'},headers:{'Retry-After':'43'}});
+ await expect(api('/groups/example/transactions','POST',{transactions:[]})).rejects.toMatchObject({status:429,message:expect.stringContaining('43초')});
+ expect(native.request).toHaveBeenCalledTimes(1);
+});
 it('allows iOS AI responses to wait for inference while keeping ordinary connections bounded',async()=>{
   vi.stubEnv('VITE_API_ORIGIN','https://api.example.test');
   await api('/groups/example/design','POST',{prompt:'test'});

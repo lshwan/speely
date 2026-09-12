@@ -1,4 +1,5 @@
 import {Capacitor,CapacitorHttp} from '@capacitor/core';
+import {rateLimitMessage} from '../shared/retry-after';
 let csrf = '';
 export class ApiClientError extends Error {
   constructor(message: string, public status: number, public details?:unknown) { super(message); }
@@ -21,7 +22,11 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
         ...(nativeBody!==undefined?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'x-csrf-token':csrf}:{})},
       ...(nativeBody!==undefined?{data:nativeBody}:{}),responseType:'json',connectTimeout:Capacitor.getPlatform()==='ios'&&/\/(design|chat)$/.test(path)?120000:15000,readTimeout:120000});
     const json=typeof response.data==='string'?JSON.parse(response.data):response.data;
-    if(response.status<200||response.status>=300)throw new ApiClientError(json?.error??'연결을 확인하고 다시 시도하세요.',response.status,json);
+    if(response.status<200||response.status>=300){
+      const fallback=json?.error??'연결을 확인하고 다시 시도하세요.';
+      const retry=Object.entries(response.headers??{}).find(([key])=>key.toLowerCase()==='retry-after')?.[1];
+      throw new ApiClientError(response.status===429?rateLimitMessage(retry,fallback):fallback,response.status,json);
+    }
     return json as T;
   }
   const controller=new AbortController();
@@ -34,7 +39,10 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
       ...(method !== 'GET' ? { 'x-csrf-token': csrf } : {}),
     }, body: body !== undefined ? JSON.stringify(body) : undefined });
     const json = await response.json();
-    if (!response.ok) throw new ApiClientError(json.error ?? '연결을 확인하고 다시 시도하세요.',response.status,json);
+    if (!response.ok) {
+      const fallback=json.error??'연결을 확인하고 다시 시도하세요.';
+      throw new ApiClientError(response.status===429?rateLimitMessage(response.headers.get('retry-after'),fallback):fallback,response.status,json);
+    }
     return json as T;
   }catch(error){
     // A timeout does not prove that a write failed on the server. Keep it in
