@@ -237,3 +237,16 @@ npx tsx scripts/verify-training-corpus.ts reports/training-v4-base-corpus-eval.j
 ```
 
 두 번째 명령은 기준선 실행 완료 후 수행한다. 로그는 .cache/training-v4-base-corpus-eval.log다. 새1200회 학습75024는380회까지 로그를 관측했고 계속 진행 중이다. 두 실행의 최종 결과·비교와 모바일 검증은 남아 있다. 기본 모델·사용자 앱·원장은 바꾸지 않았다.
+
+
+## 2026-09-12 v4 빈 생각 접두어와 납부 거래 오인 진단
+
+학습 ChatDataset/원본 chat_template를 읽어 정답 JSON 앞 빈 think 구간과 평가의 QwenChatWrapper 기본/명시적 discourage 설정 차이를 재확인했다. 기존v2 날짜1건에서 실패한 설정이므로 해결책이라고 가정하지 않았다. 이번에는v4-200의 기존 실패 사례 holdout-settlement 하나에서만 기존 평가 옵션으로 실제 진단했다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_SUITE=all SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_CASE=holdout-settlement SPEELY_EVAL_REPORT=reports/training-v4-discourage-settlement.json npx tsx scripts/eval-local.ts
+```
+
+첫81101은 suite 미지정으로 대상0/No evaluation cases selected 종료1했다. 해당 보고서를 training-v4-discourage-settlement-selection-failure.json에 보존했고, suite=all을 명시한15876은 실제1건/31,412ms/0점/종료1로 완료했다. 카드 이용대금 납부를 가맹점 ‘이용대금’의 환불로 해석하며 원문에 없는00:00 시간을 생성했다. 기존 자동 래퍼에서도 실패했던 사례이고 접두어 설정만으로 해결되지 않아 미채택이다. 로그는 .cache/training-v4-discourage-settlement.log 및 -recheck.log다.
+
+모델·선택 소스의 현재 SHA/불변·프롬프트·선택 문법·생성 설정을 이전20개 회귀와 대조했다. 처음 독립 비교는 전체 fixturesSha256까지 같다고 요구해 실패했다. 이번1개와 이전20개는 선택 집합이 달라 그 해시가 다른 것이 맞으므로 같은 fixture 소스 SHA와 해당 사례 ID/선택 문법으로 비교 범위를 고쳤다. 결과 reports/training-v4-discourage-settlement-verification.json, 보고서SHA a03e6940472d9c22dc0cc0516dd63f3517c4fc18faaac46016a78bce22c61cf6이다. 제품 소스·학습 자료·평가 소스를 수정하지 않았다. 기본 모델 전체 평가91932와1200회 학습75024는 계속 실행 중이며 다른 오류 원인이나 전체 정확도 개선은 검증되지 않았다.
