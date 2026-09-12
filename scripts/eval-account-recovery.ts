@@ -1,3 +1,5 @@
+import {transactionalMail} from '../server/transactional-mail';
+import {budgetedMail} from '../server/mail-budget';
 import {chromium,devices,expect} from '@playwright/test';
 import {writeFile,mkdir} from 'node:fs/promises';
 import {createApp} from '../server/app';
@@ -8,7 +10,14 @@ const results:Array<Record<string,unknown>>=[];
 try{
  for(const mobile of [false,true]){
   const store=new Store(),mail:Array<{kind:string;to:string;token:string}>=[];
-  const {app}=await createApp({store,origins:['http://127.0.0.1:4194'],verificationMail:{sendVerification:async m=>{mail.push({...m,kind:'verify'});}},recoveryMail:{sendPasswordReset:async m=>{mail.push({...m,kind:'recover'});}}});
+  const provider=transactionalMail({SPEELY_MAIL_PROVIDER:'resend',SPEELY_MAIL_API_KEY:'synthetic-test-key',SPEELY_MAIL_FROM:'sender@example.test',SPEELY_PUBLIC_WEB_ORIGIN:'https://speely.example.test'},async(url,options)=>{
+   expect(url).toBe('https://api.resend.com/emails');expect(options?.redirect).toBe('error');expect(options?.signal).toBeDefined();
+   const body=JSON.parse(String(options?.body));expect(body.from).toBe('sender@example.test');expect(body.to).toHaveLength(1);
+   const link=String(body.text).match(/https:\/\/speely\.example\.test\/#(verify|recover)=([a-f0-9]{64})/);expect(link).not.toBeNull();
+   mail.push({kind:link![1],token:link![2],to:body.to[0]});return new Response(JSON.stringify({id:'synthetic-message'}),{status:200});
+  })!;
+  const delivery=budgetedMail(store,provider,10);
+  const {app}=await createApp({store,origins:['http://127.0.0.1:4194'],verificationMail:delivery,recoveryMail:delivery});
   await registerStaticWeb(app,'dist');
   const context=await browser.newContext(mobile?devices['iPhone 13']:{}),page=await context.newPage();
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
@@ -31,10 +40,11 @@ try{
    expect(store.db.prepare('SELECT count(*) AS n FROM sessions WHERE user_id=?').get(owner)?.n).toBe(0);expect(store.db.prepare('SELECT count(*) AS n FROM password_reset_grants').get()?.n).toBe(0);
    await page.getByRole('button',{name:'로그인 화면으로 돌아가기'}).click();await page.getByLabel('이메일',{exact:true}).fill(email);await page.getByLabel('비밀번호',{exact:true}).fill(password);await page.getByRole('button',{name:'로그인',exact:true}).click();await expect(page.getByRole('alert')).toContainText('이메일 또는 비밀번호');
    await page.getByLabel('비밀번호',{exact:true}).fill(next);await page.getByRole('button',{name:'로그인',exact:true}).click();await expect(page.locator('.big-money')).toHaveText('0원');expect(errors).toEqual([]);
-   results.push({viewport:mobile?'mobile Chromium emulation':'desktop Chromium',passed:true,verificationMessages:1,recoveryMessages:1,verifiedEmailMatches:true,resetGrantConsumed:true,sessionsAfterReset:0,oldPasswordRejected:true,newPasswordLogin:true,pageErrors:0});
+   expect(store.db.prepare('SELECT attempts FROM mail_budget WHERE id=1').get()?.attempts).toBe(2);
+   results.push({mailBudgetAttempts:2,realMailAdapter:true,viewport:mobile?'mobile Chromium emulation':'desktop Chromium',passed:true,verificationMessages:1,recoveryMessages:1,verifiedEmailMatches:true,resetGrantConsumed:true,sessionsAfterReset:0,oldPasswordRejected:true,newPasswordLogin:true,pageErrors:0});
   }finally{await context.close();await app.close();store.close();}
  }
 }finally{
- await browser.close();await mkdir('reports',{recursive:true});await writeFile('reports/account-recovery-browser.json',JSON.stringify({completed:results.length===2,scope:'Compiled app + actual API, SQLite and scrypt; in-memory mail adapter. No external mail provider, physical device or native deep link verification.',results},null,2)+'\n');
+ await browser.close();await mkdir('reports',{recursive:true});await writeFile('reports/account-recovery-browser.json',JSON.stringify({completed:results.length===2,scope:'Compiled app + actual API, SQLite and scrypt; actual mail adapter and budget with HTTP transport stub. No external mail provider, physical device or native deep link verification.',results},null,2)+'\n');
 }
-console.log('Account recovery browser flow passed for desktop and mobile; mail delivery used an in-memory adapter.');
+console.log('Account recovery browser flow passed for desktop and mobile; mail adapter and budget were real; HTTP transport was stubbed.');
