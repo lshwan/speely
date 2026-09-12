@@ -67,8 +67,17 @@ function WidgetBody({ widget, rows, groupCategories }: { widget: Widget; rows: T
 function App() {
   const [verificationToken,setVerificationToken]=useState<string|undefined>(()=>location.hash.startsWith('#verify=')?location.hash.slice(8):undefined);
   useEffect(()=>{if(verificationToken!==undefined)history.replaceState(null,'',location.pathname+location.search);},[verificationToken]);
-  const [recoveryToken]=useState<string|undefined>(()=>location.hash.startsWith('#recover=')?location.hash.slice(9):undefined);
+  const [recoveryToken,setRecoveryToken]=useState<string|undefined>(()=>location.hash.startsWith('#recover=')?location.hash.slice(9):undefined);
   useEffect(()=>{if(recoveryToken!==undefined)history.replaceState(null,'',location.pathname+location.search);},[recoveryToken]);
+  useEffect(()=>{
+    const receiveLink=()=>{
+      if(location.hash.startsWith('#verify=')){setVerificationToken(location.hash.slice(8));setRecoveryToken(undefined);}
+      else if(location.hash.startsWith('#recover=')){setRecoveryToken(location.hash.slice(9));setVerificationToken(undefined);}
+      else return;
+      history.replaceState(null,'',location.pathname+location.search);
+    };
+    addEventListener('hashchange',receiveLink);return()=>removeEventListener('hashchange',receiveLink);
+  },[]);
   const [erasingOwner,setErasingOwner]=useState<string|null>(()=>localStorage.getItem(erasureMarker));
   const [me,setMe]=useState<Me|null>(null); const [loading,setLoading]=useState(true); const [sessionUnavailable,setSessionUnavailable]=useState(false); const [page,setPage]=useState<Page>('dashboard');
   const [members,setMembers]=useState<Member[]>([]);const [groupCategories,setGroupCategories]=useState<GroupCategory[]>([]);const [ledgerLoading,setLedgerLoading]=useState(true);
@@ -194,11 +203,11 @@ function App() {
   }
 
   if(erasingOwner)return <AccountErasureGate ownerId={erasingOwner} onDone={()=>{setErasingOwner(null);setLoading(true);void loadMe();}}/>;
-  if(recoveryToken!==undefined)return <RecoveryPanel token={recoveryToken} onClose={()=>location.replace(location.pathname+'?login=1')}/>;
+  if(recoveryToken!==undefined)return <RecoveryPanel key={recoveryToken} token={recoveryToken} onClose={()=>location.replace(location.pathname+'?login=1')}/>;
   if(loading)return <main className="loading">speely<span>우리의 기록을 펼치는 중…</span></main>;
   if(!me&&sessionUnavailable)return <main className="loading"><strong>speely</strong><span role="alert">서버에 연결하지 못해 로그인 상태를 확인할 수 없어요.</span><span>연결을 확인한 뒤 다시 시도해 주세요.</span><button className="secondary" onClick={()=>{setError('');setLoading(true);void loadMe();}}>연결 다시 시도</button></main>;
-  if(!me)return <Auth verifyEmail={verificationToken!==undefined} onLogin={()=>void loadMe()}/>;
-  if(verificationToken!==undefined)return <main className="loading"><EmailVerificationPanel token={verificationToken} onClose={()=>setVerificationToken(undefined)}/></main>;
+  if(!me)return <Auth key={verificationToken!==undefined?'verify-login':'auth'} verifyEmail={verificationToken!==undefined} onLogin={()=>void loadMe()}/>;
+  if(verificationToken!==undefined)return <main className="loading"><EmailVerificationPanel key={verificationToken} token={verificationToken} onClose={()=>setVerificationToken(undefined)}/></main>;
   if(ledgerLoading)return <main className="loading">speely<span>가계부를 불러오고 있어요…</span></main>;
   if(loadedLedgerScope!==scope.current)return <main className="loading ledger-unavailable"><strong>speely</strong><span role="alert">가계부를 불러오지 못했어요. 아직 소비 내역과 합계를 확인할 수 없습니다.</span><span>연결을 확인한 뒤 다시 시도하거나 다른 가계부를 선택하세요.</span><label>가계부 선택<select aria-label="가계부 선택" disabled={busy} value={group} onChange={e=>setGroup(e.target.value)}>{me.groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>{error&&<span>{error}</span>}<button className="secondary" disabled={busy} onClick={()=>void run(()=>refresh(group,true))}>{busy?'다시 불러오는 중…':'소비 내역 다시 불러오기'}</button><button disabled={busy} onClick={()=>void run(logout)}>로그아웃</button></main>;
   const nav: [Page, React.ReactNode, string][]=[['dashboard',<LayoutDashboard size={19}/>,'나의 다이어리'],['transactions',<CreditCard size={19}/>,'소비 내역'],['review',<CheckCheck size={19}/>,'분류 확인'],['share',<Users size={19}/>,'함께 쓰기'],['chat',<MessageCircle size={19}/>,'소비 이야기']];

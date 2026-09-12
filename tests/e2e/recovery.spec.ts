@@ -13,6 +13,7 @@ test('recovery fragment is removed, mismatched passwords do not submit and unava
  await page.getByLabel('새 비밀번호',{exact:true}).fill('replacement-password-123!');await page.getByLabel('새 비밀번호 확인',{exact:true}).fill('different-password-123!');
  await page.getByRole('button',{name:'새 비밀번호 저장'}).click();await expect(page.getByRole('alert')).toContainText('서로 달라요');expect(posts).toBe(0);
  await page.getByLabel('새 비밀번호 확인',{exact:true}).fill('replacement-password-123!');await page.getByRole('button',{name:'새 비밀번호 저장'}).click();await expect(page.getByRole('alert')).toContainText('아직 준비되지 않았어요');expect(posts).toBe(1);
+ await page.goto('/#recover='+token);await expect(page).toHaveURL(/\/$/);
  expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain(token);
 });
 test('malformed recovery links cannot submit',async({page})=>{
