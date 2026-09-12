@@ -34,3 +34,8 @@ it('a failed older delivery does not erase the newer verification link',async()=
  expect(f.store.db.prepare('SELECT token_hash FROM email_verification_grants').get()?.token_hash).toBe(hash(newToken));
  expect((await f.app.inject({method:'POST',url:'/api/account/email-verification/confirm',headers:owner.headers,payload:{token:newToken}})).statusCode).toBe(200);
 });
+it('times out a hanging provider, aborts it and retires its link',async()=>{
+ let token='',signal:AbortSignal|undefined;const f=await fixture({sendVerification:async(m,options)=>{token=m.token;signal=options.signal;await new Promise(()=>{});}}),owner=await f.signup('owner');
+ const response=await f.app.inject({method:'POST',url:'/api/account/email-verification/request',headers:owner.headers,payload:{currentPassword:password}});
+ expect(response.statusCode).toBe(503);expect(signal?.aborted).toBe(true);expect(token).toHaveLength(64);expect(response.body).not.toContain(token);expect(f.store.db.prepare('SELECT * FROM email_verification_grants').all()).toEqual([]);
+},15000);

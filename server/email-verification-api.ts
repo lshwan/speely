@@ -1,3 +1,4 @@
+import {withMailDeadline} from './mail-deadline';
 import type {FastifyInstance} from 'fastify';
 import {z} from 'zod';
 import {ApiError,hash,type Store} from './store';
@@ -5,7 +6,7 @@ import {passwordInput,passwordMatches} from './passwords';
 import {EmailVerification} from './email-verification';
 
 export interface VerificationMailDelivery {
- sendVerification(message:{to:string;token:string;expiresAt:number}):Promise<void>;
+ sendVerification(message:{to:string;token:string;expiresAt:number},options:{signal:AbortSignal}):Promise<void>;
 }
 export function registerEmailVerificationApi(app:FastifyInstance,store:Store,delivery?:VerificationMailDelivery){
  const proof=delivery?new EmailVerification(store):null;
@@ -22,7 +23,7 @@ export function registerEmailVerificationApi(app:FastifyInstance,store:Store,del
    const live=store.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>?').get(hash(req.cookies.speely_session!),req.userId,Date.now());
    return !!live&&store.db.prepare('SELECT password FROM users WHERE id=?').get(req.userId)?.password===user.password;
   });
-  try{await delivery.sendVerification({to:grant.email,token:grant.token,expiresAt:grant.expiresAt});}
+  try{await withMailDeadline(signal=>delivery.sendVerification({to:grant.email,token:grant.token,expiresAt:grant.expiresAt},{signal}));}
   catch{
    // Delivery may have happened despite an error. Retire exactly this link,
    // preserving a newer request that was issued while delivery was pending.
