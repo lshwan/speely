@@ -13,7 +13,7 @@ let page=await(await device.webView({pkg:'app.speely.diary'})).page();page.setDe
 const results:{flow:string;passed:boolean;error?:string;elapsedMs?:number}[]=[];
 const marker='AUTOCAPTURECAFE';
 try{
-  await expect(page.getByLabel('이름',{exact:true}).or(page.getByRole('button',{name:/^(설정|설정 열기)$/}))).toBeVisible();
+  await expect(page.getByLabel('이름',{exact:true}).or(page.getByRole('button',{name:/^(설정|설정 열기)$/}))).toBeVisible({timeout:30000});
   if(await page.getByRole('button',{name:/^(설정|설정 열기)$/}).isVisible()){
     await page.getByRole('button',{name:/^(설정|설정 열기)$/}).click();
     await page.getByRole('button',{name:'이 계정에서 로그아웃',exact:true}).last().click();
@@ -27,6 +27,14 @@ try{
   run('shell','pm','grant','app.speely.diary','android.permission.RECEIVE_SMS');
   run('logcat','-c');
   await page.getByRole('button',{name:/^(설정|설정 열기)$/}).click();
+  if(process.env.SPEELY_ANDROID_PREPARE_MODEL==='1'){
+    const setup=page.getByRole('region',{name:'기기 모델 준비',exact:true});
+    await expect(setup.getByText('기기 모델을 준비해 주세요.',{exact:true})).toBeVisible();
+    await setup.getByRole('button',{name:'기기 모델 다운로드',exact:true}).click();
+    await expect(setup.getByRole('progressbar',{name:'기기 모델 다운로드',exact:true})).toBeVisible();
+    await expect(setup.getByRole('status')).toHaveText('기기 모델 준비 완료',{timeout:240000});
+    results.push({flow:'fresh model downloads through authenticated UI, progress and verified ready state before capture',passed:true});
+  }
   await page.getByRole('checkbox',{name:'새 결제 알림 모으기',exact:true}).check();
   await expect(page.getByRole('checkbox',{name:'앱을 닫아도 자동으로 읽기',exact:true})).not.toBeChecked();
   await page.getByRole('checkbox',{name:'앱을 닫아도 자동으로 읽기',exact:true}).check();

@@ -24,3 +24,18 @@ it('passes an Activity pause cancellation through transaction extraction to its 
  await vi.waitFor(()=>expect(mocks.complete).toHaveBeenCalledOnce());const id=mocks.complete.mock.calls[0][0].id;
  controller.abort();expect(mocks.cancel).toHaveBeenCalledWith({id});finish({text:'late output'});await rejected;
 });
+it('prepares a missing model through a download ticket without starting inference',async()=>{
+ mocks.status.mockResolvedValueOnce({installed:false,bytes:639446688}).mockResolvedValueOnce({installed:true,bytes:639446688});mocks.api.mockResolvedValue({token:'synthetic-ticket'});mocks.install.mockResolvedValue({installed:true});
+ const model=await import('../src/native-model');await expect(model.prepareNativeModel()).resolves.toMatchObject({installed:true});
+ expect(mocks.api).toHaveBeenCalledWith('/model-download-ticket','POST');expect(mocks.install).toHaveBeenCalledWith({token:'synthetic-ticket'});expect(mocks.complete).not.toHaveBeenCalled();
+});
+it('does not download an installed model or accept an unconfirmed installation',async()=>{
+ const model=await import('../src/native-model');await model.prepareNativeModel();expect(mocks.api).not.toHaveBeenCalled();expect(mocks.install).not.toHaveBeenCalled();
+ mocks.status.mockResolvedValue({installed:false});mocks.api.mockResolvedValue({token:'synthetic-ticket'});mocks.install.mockResolvedValue({installed:true});
+ await expect(model.prepareNativeModel()).rejects.toThrow('확인하지 못했어요');
+});
+it('shares an in-flight setup download between simultaneous preparation callers',async()=>{
+ let finish!:(value:unknown)=>void;mocks.status.mockResolvedValueOnce({installed:false}).mockResolvedValue({installed:true});mocks.api.mockResolvedValue({token:'synthetic-ticket'});mocks.install.mockReturnValue(new Promise(r=>{finish=r;}));
+ const model=await import('../src/native-model'),first=model.prepareNativeModel(),second=model.prepareNativeModel();
+ await vi.waitFor(()=>expect(mocks.install).toHaveBeenCalledOnce());finish({installed:true});await Promise.all([first,second]);expect(mocks.api).toHaveBeenCalledOnce();expect(mocks.complete).not.toHaveBeenCalled();
+});

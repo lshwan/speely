@@ -1,3 +1,4 @@
+import {DeviceModelSetup} from './DeviceModelSetup';
 import {captureReadState} from '../shared/capture-reader';
 import {useEffect,useState,useRef} from 'react';
 import {api} from './api';
@@ -15,6 +16,7 @@ export function CapturePanel({userId,onReview}:{userId:string;onReview:(record:C
   async function refreshPermission(){try{const status=await capture.status();setSmsPermission(status.sms);setNotificationAccess(status.notificationAccess===true);setNotificationConnected(status.notificationConnected===true);}catch(e){setError((e as Error).message);}}
   if(!isAndroid)return null;
   return <section className="panel settings-panel"><h2>문자·앱 알림 가져오기</h2><p>선택한 발신자와 앱의 새 알림에서 결제 내역을 찾습니다. 원문은 이 기기에 암호화해 7일 동안 최대 500건 보관하며 서버로 보내지 않아요. 직접 확인해 등록한 결제 정보는 서버에 저장되고, 공유 가계부에 등록하면 참여한 사람에게 보입니다.</p>
+    <DeviceModelSetup/>
     {error&&<p role="alert" className="error">{error}</p>}
     <label className="toggle-row"><span>새 결제 알림 모으기</span><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/></label>
     <label className="toggle-row"><span>앱을 보고 있을 때 자동으로 읽기</span><input type="checkbox" checked={autoRead} onChange={e=>{setAutoRead(e.target.checked);if(!e.target.checked)setBackgroundRead(false);}}/></label><p className="muted">기기 모델을 준비한 뒤 순서대로 읽습니다. 최초 모델 다운로드와 배터리를 사용하며, 읽은 결과는 등록 전에 직접 확인합니다. 자동 읽기는 알림당 최대 3회 시도하며, 첫 시도 시작 5분 뒤·두 번째 시도 시작 15분 뒤부터 앱을 보고 있을 때 재시도합니다. 앱을 껐다 켜도 횟수는 유지돼요.</p>

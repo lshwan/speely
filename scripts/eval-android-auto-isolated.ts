@@ -42,6 +42,7 @@ try{
   report.appTargetSdk=targetSdk;
   await runAdb('reverse',`tcp:${port}`,`tcp:${port}`);
   await runAdb('shell','am','force-stop','app.speely.diary');
+  if(background&&process.env.SPEELY_ANDROID_PREPARE_MODEL==='1'){await runAdb('shell','run-as','app.speely.diary','rm','-f','files/speely-models/extractor-v1.gguf','files/speely-models/extractor-v1.gguf.part');report.freshModelPreparation=true;}
   await runAdb('shell','am','start','-n','app.speely.diary/.MainActivity');
   console.log('Running actual SMS/model/UI flow');
   const outcome=await exec('npx',['tsx',uiScript],{env:{...process.env,SPEELY_ANDROID_AUTO_REPORT:uiReport},timeout:600000,maxBuffer:3_000_000});

@@ -104,3 +104,15 @@ scripts/eval-android-background.ts와 기존 isolated 하네스의 background �
 재현: 전용 Speely_Test_API35를 시작하고 기기 모델을 준비한 뒤 `SPEELY_ANDROID_CAPTURE_MODE=background npx tsx scripts/eval-android-auto-isolated.ts`. 전경은 foreground 값 또는 환경변수 생략. 하네스가 별도 임시 API/DB, debug native build, adb reverse와 합성 계정을 만들고 서버/포트 연결을 정리한다. PC dist/index 해시가 바뀌지 않는지도 검사한다. 이 디버그 APK는 종료된 시험 서버를 가리키므로 사용자 배포용 설치본이 아니다. 실제 SMS 권한 팝업은 fixture 부여로 대체하며, 제조사 기기/절전/재부팅/사용자 강제 종료 뒤 수신 지원을 주장하지 않는다. 프로세스 kill 시험은 Android 설정의 force-stop과 다르다. 초기 모델 준비 UX와 실제 기기·권한/재부팅 검증은 계속 남아 있다.
 
 최종61985의 키보드 처리 포함 배경 재검증도7개 흐름·독립 SQLite9000원1건·모델 해시 모두 통과했다(.cache/background-ui-keyboard-final.log, reports/android-background-isolated-eval.json). 최종 하네스 타입 검사도 종료0이다. 전경/배경 각각의 임시 서버와 adb reverse는 하네스가 정리했으며 사용자4182 원장은 건드리지 않았다.
+
+## 2026-09-12 최초 기기 모델 준비 UI
+
+CapturePanel에 DeviceModelSetup을 연결했다. 모델 유무, 실제 다운로드 바이트 진행률, 확인 중/준비 완료와 실패 시 재시도를 보여준다.640MB/Wi-Fi 권장/앱을 열어 둘 안내와 오프라인 읽기·온라인 등록의 차이를 설명한다. 준비 버튼은 거래나 추론 없이 기존 인증 다운로드 ticket→NativeModelFiles.install→상태 재확인 경로를 사용한다. 모델이 이미 있으면 다운로드 요청을 하지 않는다. 수동 준비와 추론 중 준비는 같은 진행 중 Promise를 공유한다. 준비 화면 unmount 후 결과를 UI에 반영하지 않는다.
+
+Android status에 downloading/downloadedBytes를 추가했고 실제 파일 쓰기 바이트를 보고한다. 기존 SIZE/SHA 검증과 atomic rename이 성공한 뒤에만 installed가 된다. 설치 완료 시 활성화된 백그라운드 수집의 작업을 다시 요청한다. 이 예약 요청 실패가 이미 검증 완료한 모델 다운로드를 실패로 바꾸지는 않는다. 준비 완료는 파일 설치 상태이며 모든 제조사 기기의 추론 성능 인증을 뜻하지 않는다.
+
+검증: 최종13231은249개/47파일·타입·빌드 및 실제 Android UI8흐름이 통과했다(.cache/model-setup-final-check.log,.cache/model-setup-ui-final.log). SPEELY_ANDROID_PREPARE_MODEL=1 시험은 전용 앱을 force-stop한 후 모델/part 파일만 제거하고 시작한다. 실제 화면에서 준비 요청·진행률·완료를 확인한 다음 옵션 저장→Home/프로세스 kill→OS SMS→실제 기기 추론→확인·등록까지 연결했다. independent SQLite의 실제 거래는 해당 사용자 소유9000원1건이다. 다운로드는 전역/사용자 사용량 모두639446688바이트/1요청으로 집계됐고 파일 SHA2569465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031을 독립 검사했다(reports/model-setup-download-evidence.json,reports/android-background-isolated-eval.json). adb 모델 복사나 모델 대역으로 이 설치를 대체하지 않았다.
+
+첫67713은 준비 UI에 도달하기 전 초기 화면5초 대기에서 실패했고 실패 로그/개별 UI JSON을 남겼다(.cache/model-setup-ui.log,.cache/android-auto-ui-1789193486716.json). 초기 화면 대기를30초로 늘린 최종 시험이 통과했으나 최초 지연의 세부 원인을 확정한 것은 아니다. PC·모바일 확인/등록 회귀8개도57584 종료0으로 통과했다(.cache/model-setup-browser.log). 설치 재사용/실패 확인/동시 준비 단위검사는 bridge 대역으로 구분한다. 공유 준비 함수를 iOS 추론 분기도 사용하지만 이번 실제 설치 재검증은 Android에 한정한다.
+
+재현: 전용 AVD를 시작하고 `SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_PREPARE_MODEL=1 npx tsx scripts/eval-android-auto-isolated.ts`. 모델 파일 제거는 검증된 전용 AVD에서만 이루어진다. 임시 API/DB와 준비 UI를 거친 다운로드 비용 카운터를 남기며 서버/adb reverse를 정리한다. 물리 기기,실제 권한 팝업,재부팅/제조사 절전 및 iOS 최초 설치 재검증은 남아 있다.

@@ -5,9 +5,22 @@ import {extractionOutputGrammar} from './extraction-output-grammar';
 import type {LlamaContext} from '@cantoo/capacitor-llama';
 
 const files=registerPlugin<{
-  status():Promise<{installed:boolean;path?:string;bytes:number}>;
+  status():Promise<{installed:boolean;path?:string;bytes:number;downloading?:boolean;downloadedBytes?:number}>;
   install(options:{token:string}):Promise<{installed:boolean;path:string}>;
 }>('NativeModelFiles');
+export async function nativeModelStatus(){return files.status();}
+let preparation:Promise<Awaited<ReturnType<typeof nativeModelStatus>>>|undefined;
+export async function prepareNativeModel(){
+  if(preparation)return preparation;
+  preparation=(async()=>{
+    const current=await files.status();if(current.installed)return current;
+    await files.install({token:(await api<{token:string}>('/model-download-ticket','POST')).token});
+    const installed=await files.status();
+    if(!installed.installed)throw new Error('기기 모델 준비를 확인하지 못했어요. 다시 시도해 주세요.');
+    return installed;
+  })();
+  try{return await preparation;}finally{preparation=undefined;}
+}
 let context:LlamaContext|undefined;
 const androidInference=registerPlugin<{complete(options:{id:string;system:string;user:string;grammar:string;maxTokens:number}):Promise<{text:string}>;cancel(options:{id:string}):Promise<void>}>('NativeInference');
 const androidRequests=new Set<string>();
@@ -27,7 +40,7 @@ export async function completeNative(raw:string,prompt:string,outputGrammar:stri
     try{
       const installed=await files.status();
       onProgress?.(installed.installed?'기기용 모델을 여는 중…':'기기용 모델 639MB를 내려받는 중…');
-      if(!installed.installed)await files.install({token:(await api<{token:string}>('/model-download-ticket','POST')).token});
+      if(!installed.installed)await prepareNativeModel();
       signal?.throwIfAborted();
       if(generation!==androidGeneration)throw new Error('읽기가 취소됐어요.');
       signal?.addEventListener('abort',cancel,{once:true});
@@ -39,7 +52,7 @@ export async function completeNative(raw:string,prompt:string,outputGrammar:stri
   if(!context){
     const installed=await files.status();
     onProgress?.(installed.installed?'기기용 모델을 여는 중…':'기기용 모델 639MB를 내려받는 중…');
-    const path=installed.installed?installed.path!:(await files.install({token:(await api<{token:string}>('/model-download-ticket','POST')).token})).path;
+    const path=installed.installed?installed.path!:(await prepareNativeModel()).path!;
     const {LlamaContext}=await import('@cantoo/capacitor-llama');
     context=await LlamaContext.from({model:path,n_ctx:4096,n_batch:128,n_threads:4,n_gpu_layers:0});
   }
