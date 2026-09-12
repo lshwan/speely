@@ -35,7 +35,7 @@ it('retires links after delivery failure without revealing provider secrets',asy
 it('invalidates a delivered reset link when the email changes, including while hashing',async()=>{
  let token='';const f=await fixture({sendPasswordReset:async m=>{token=m.token;}}),owner=await f.register('owner');f.verify(owner.id);await f.request('owner@example.test');
  f.store.db.prepare('UPDATE users SET email=? WHERE id=?').run('new@example.test',owner.id);expect((await f.confirm(token)).statusCode).toBe(400);
- f.verify(owner.id);await f.request('new@example.test');
+ f.verify(owner.id);f.store.db.prepare('DELETE FROM recovery_mail_cooldowns WHERE user_id=?').run(owner.id);await f.request('new@example.test');
  // Start the real asynchronous hash directly, then change the email before commit.
  const {PasswordResetGrants}=await import('../server/password-reset-grants');const pending=new PasswordResetGrants(f.store).resetPassword(token,next);
  f.store.db.prepare('UPDATE users SET email=? WHERE id=?').run('newer@example.test',owner.id);await expect(pending).rejects.toThrow();
@@ -44,5 +44,13 @@ it('invalidates a delivered reset link when the email changes, including while h
 it('limits public requests before sending additional messages',async()=>{
  let sent=0;const f=await fixture({sendPasswordReset:async()=>{sent++;}}),owner=await f.register('owner');f.verify(owner.id);
  for(let i=0;i<3;i++)expect((await f.request('owner@example.test')).statusCode).toBe(200);
- expect((await f.request('owner@example.test')).statusCode).toBe(429);expect(sent).toBe(3);
+ expect((await f.request('owner@example.test')).statusCode).toBe(429);expect(sent).toBe(1);
+});
+it('returns while delivery is pending, preserves the link on rapid retries and retires it on shutdown',async()=>{
+ let token='',signal:AbortSignal|undefined,sent=0;
+ const f=await fixture({sendPasswordReset:async(m,options)=>{token=m.token;signal=options.signal;sent++;await new Promise(()=>{});}}),owner=await f.register('owner');f.verify(owner.id);
+ expect((await f.request('owner@example.test')).statusCode).toBe(200);expect(token).toHaveLength(64);
+ expect((await f.request('owner@example.test')).statusCode).toBe(200);expect(sent).toBe(1);
+ expect(f.store.db.prepare('SELECT 1 FROM password_reset_grants WHERE user_id=?').get(owner.id)).toBeDefined();
+ await f.app.close();expect(signal?.aborted).toBe(true);expect(f.store.db.prepare('SELECT 1 FROM password_reset_grants WHERE user_id=?').get(owner.id)).toBeUndefined();
 });
