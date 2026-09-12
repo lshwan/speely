@@ -26,3 +26,34 @@ test('Excel worker preserves all amount columns locally and a rejected file keep
  expect(bodies.some(body=>body.includes('PRIVATE_SYNTHETIC_MERCHANT'))).toBe(false);
  if(testInfo.config.metadata.compiled)await page.screenshot({path:`reports/compiled-file-${testInfo.project.name}.png`,fullPage:true});
 });
+
+test('statement workbook draft restores table review and never restores unchecked row selections',async({page})=>{
+ await page.goto('/');await page.getByLabel('이름',{exact:true}).fill('명세서 초안');
+ await page.getByLabel('이메일',{exact:true}).fill(`statement-draft-${crypto.randomUUID()}@example.test`);
+ await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
+ const open=()=>page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();await open();
+ const book=utils.book_new();utils.book_append_sheet(book,utils.aoa_to_sheet([
+  ['','','',''],['명세서'],['결제정보','출금일','결제금액'],['시험계좌','2026-09-01',1000],
+  ['거래일자','가맹점명','이용금액','결제원금'],['2026-08-01','비공개 합성 가게',3000,1000],
+ ]),'명세서');
+ await page.locator('input[type=file]').setInputFiles({name:'statement.xls',mimeType:'application/vnd.ms-excel',buffer:write(book,{type:'buffer',bookType:'xls'})});
+ await expect(page.getByRole('combobox',{name:'열 제목이 있는 행',exact:true})).toHaveValue('4');
+ await page.getByRole('combobox',{name:'가맹점 열',exact:true}).selectOption('2');
+ await page.getByRole('combobox',{name:'이용금액 열',exact:true}).selectOption('3');
+ await page.getByRole('combobox',{name:'거래 날짜 열',exact:true}).selectOption('1');
+ await page.getByRole('button',{name:'날짜·금액을 읽을 수 있는 행 선택',exact:true}).click();
+ await expect(page.getByLabel('6행 포함',{exact:true})).toBeChecked();
+ const source=await page.getByLabel('카드 사용 원문',{exact:true}).inputValue();
+ await page.getByRole('button',{name:'원문과 확인 내역 보관',exact:true}).click();
+ await expect(page.getByRole('status')).toContainText('암호화해 보관했어요');
+ await page.reload();await open();await page.getByRole('button',{name:'가져오기 초안 이어 쓰기',exact:true}).click();
+ await expect(page.getByLabel('카드 사용 원문',{exact:true})).toHaveValue(source);
+ await expect(page.getByRole('combobox',{name:'열 제목이 있는 행',exact:true})).toHaveValue('4');
+ await expect(page.getByRole('combobox',{name:'이용금액 열',exact:true})).toHaveValue('0');
+ await expect(page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true})).toBeDisabled();
+ await expect(page.locator('.draft')).toHaveCount(0);
+ await page.getByLabel('카드 사용 원문',{exact:true}).fill('새로운 문자 원문');
+ await expect(page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true})).toBeVisible();
+ const me=await(await page.request.get('/api/me')).json();
+ expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toEqual([]);
+});

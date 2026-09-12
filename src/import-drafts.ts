@@ -8,7 +8,7 @@ export const importReviewRowSchema=extractedTransactionSchema.extend({
  clientId:z.uuid(),sourceKey:z.string().regex(/^[a-f0-9]{64}$/),issues:z.array(z.string().max(1000)).max(50),
 }).strict();
 export const importDraftSchema=z.object({
- raw:z.string().max(12000),source:z.enum(['paste','file']),drafts:z.array(importReviewRowSchema).max(100),
+ raw:z.string().max(12000),source:z.enum(['paste','file']),drafts:z.array(importReviewRowSchema).max(100),tableReview:z.boolean().optional(),
 }).strict();
 export type ImportDraft=z.infer<typeof importDraftSchema>;
 export type ImportDraftState=EncryptedDraftState<ImportDraft>;

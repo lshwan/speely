@@ -69,7 +69,7 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
     document.addEventListener('focusin',containFocus);
     return ()=>{document.removeEventListener('focusin',containFocus);fileReadVersion.current++;previous?.focus();};
   },[open]);
-  function changeRaw(value:string,nextSource:'paste'|'file'){fileReadVersion.current++;setFileReading(false);setRaw(value);setSource(nextSource);setDrafts([]);setError('');setFailedSection(null);}
+  function changeRaw(value:string,nextSource:'paste'|'file'){fileReadVersion.current++;setFileReading(false);setRaw(value);setSource(nextSource);setDrafts([]);setShowTable(false);setError('');setFailedSection(null);}
   function patch(index:number,value:Partial<Draft>){setDrafts(current=>current.map((row,i)=>i===index?{...row,...value}:row));}
   async function applyExtraction(result:ReturnType<typeof captureExtractionSchema.parse>,tableSource=false){
       const sourceDigest=await digest(initialCapture?`${initialCapture.source}:${initialCapture.sourceId}`:`${source}:${raw.replaceAll('\r\n','\n').trim()}`);
@@ -152,12 +152,12 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
   async function keepImportDraft(remove=false){
     if(busy||fileReading||!importDraftReady||initialCapture||(source!=='paste'&&source!=='file'))return;
     setBusy(true);setError('');
-    try{importDraftState.current=await saveImportDraft(userId,group,importDraftState.current.revision,remove?null:{raw,source,drafts});setSavedImportDraft(null);setImportDraftNotice(remove?'기기의 가져오기 초안을 삭제했어요.':'원문과 확인 내역을 이 기기에 암호화해 보관했어요.');}
+    try{importDraftState.current=await saveImportDraft(userId,group,importDraftState.current.revision,remove?null:{raw,source,drafts,tableReview:showTable});setSavedImportDraft(null);setImportDraftNotice(remove?'기기의 가져오기 초안을 삭제했어요.':'원문과 확인 내역을 이 기기에 암호화해 보관했어요.');}
     catch(error){setError((error as Error).message);}finally{setBusy(false);}
   }
   function restoreImportDraft(){
     if(busy||!savedImportDraft)return;
-    changeRaw(savedImportDraft.raw,savedImportDraft.source);setDrafts(savedImportDraft.drafts);setSavedImportDraft(null);setImportDraftNotice('보관한 원문과 확인 내역을 불러왔어요. 등록 전에 확인하세요.');
+    changeRaw(savedImportDraft.raw,savedImportDraft.source);setShowTable(savedImportDraft.tableReview??false);setDrafts(savedImportDraft.drafts);setSavedImportDraft(null);setImportDraftNotice('보관한 원문과 확인 내역을 불러왔어요. 등록 전에 확인하세요.');
   }
   async function submitManual(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(busy)return;setBusy(true);setError('');const f=Object.fromEntries(new FormData(e.currentTarget));manualValues.current=f;
