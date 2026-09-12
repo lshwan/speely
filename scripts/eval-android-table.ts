@@ -13,9 +13,12 @@ const adb='/Users/iseunghwan/Library/Android/sdk/platform-tools/adb';
 const serial='emulator-5556';
 const adbTimeout=Number(process.env.SPEELY_ADB_TIMEOUT_MS??60000);
 if(!Number.isInteger(adbTimeout)||adbTimeout<1000||adbTimeout>60000)throw new Error('ADB timeout must be 1000..60000 ms');
+const tableBatch=process.env.SPEELY_ANDROID_TABLE_BATCH==='1';
 const tableDraft=process.env.SPEELY_ANDROID_TABLE_DRAFT==='1';
+if(tableBatch&&(tableDraft||process.env.SPEELY_ANDROID_TABLE_CANCEL==='1'))throw new Error('Run batch suite separately');
 if(tableDraft&&process.env.SPEELY_ANDROID_TABLE_CANCEL==='1')throw new Error('Run draft and cancellation suites separately');
-const transactionRow=tableDraft?102:2;
+const transactionRow=tableDraft||tableBatch?102:2;
+const expectedCount=tableBatch?2:1,expectedTotal=tableBatch?6201:3000;
 const reportPath=process.env.SPEELY_ANDROID_TABLE_REPORT??'reports/android-table-eval.json';
 const runAdb=(...args:string[])=>exec(adb,['-s',serial,...args],{timeout:adbTimeout});
 await mkdir('.cache',{recursive:true});await mkdir('reports',{recursive:true});
@@ -50,7 +53,7 @@ try{
   await runAdb('wait-for-device');
   for(let i=0;i<120;i++){if((await runAdb('shell','getprop','sys.boot_completed').catch(()=>({stdout:''}))).stdout.trim()==='1')break;if(i===119)throw new Error('Emulator boot timeout');await new Promise(r=>setTimeout(r,1000));}
   testedDevice=await androidTestDevice(runAdb);
-  const workbook=utils.book_new();utils.book_append_sheet(workbook,utils.aoa_to_sheet([['가맹점','결제원금','이용일','이용금액'],...(tableDraft?Array.from({length:100},()=>[null,null,null,null]):[]),['다정 커피전문점',1000,date,3000],['합계',1000,null,3000]]),'내역');
+  const workbook=utils.book_new();utils.book_append_sheet(workbook,utils.aoa_to_sheet([['가맹점','결제원금','이용일','이용금액'],...(tableDraft?Array.from({length:100},()=>[null,null,null,null]):[]),...(tableBatch?Array.from({length:102},(_,index)=>['다정 커피전문점',1000,date,3000+index]):[['다정 커피전문점',1000,date,3000]]),['합계',1000,null,3000]]),'내역');
   const bytes=write(workbook,{type:'buffer',bookType:'xlsx'});await writeFile(fixturePath,bytes);
   fixtureSha=createHash('sha256').update(bytes).digest('hex');
   expectedSource=decodeWorkbookText(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
@@ -108,12 +111,12 @@ try{
   await tap({text:'Downloads',res:'android:id/title'});
   await device!.wait({text:'Files in Downloads'});
   await tap({text:fixtureName});
-  await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(expectedSource);
+  await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(expectedSource,{timeout:30000});
   results.push({flow:'actual Android document picker returns synthetic XLSX with expected decoded cell text',passed:true});
-  await page.getByRole('button',{name:'표 구조 확인',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'표를 한 번 확인하고 가져오기',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'이 기기에서 열 제안',exact:true}).click();
   await expect(page.getByRole('button',{name:'이 기기에서 열 제안',exact:true})).toBeEnabled({timeout:300000});
-  proposalNotice=await page.getByRole('region',{name:'표 구조 확인',exact:true}).getByRole('status').innerText();
+  proposalNotice=await page.getByRole('region',{name:'표 구조 확인',exact:true}).getByRole('status').filter({hasText:/열을 제안했어요|거래 열을 제안하지 못했어요|열 제안을 확인하지 못했어요/}).innerText();
   // These messages are emitted only after completion has returned to the app.
   // Download/loading/runtime failures must not count as an inference pass.
   expect(proposalNotice).toMatch(/열을 제안했어요|거래 열을 제안하지 못했어요|열 제안을 확인하지 못했어요/);
@@ -122,9 +125,17 @@ try{
   await page.getByRole('combobox',{name:'거래 날짜 열',exact:true}).selectOption('3');
   await page.getByRole('textbox',{name:'이 표의 카드사',exact:true}).fill('시험카드');
   await page.getByRole('combobox',{name:'선택한 행의 거래 종류',exact:true}).selectOption('purchase');
-  await page.getByRole('button',{name:'날짜·금액을 읽을 수 있는 행 선택',exact:true}).click();
+  if(tableBatch){
+    await page.getByRole('button',{name:'날짜·금액을 읽을 수 있는 앞의 100개 행 선택',exact:true}).click();
+    await expect(page.getByLabel('102행 포함',{exact:true})).toBeDisabled();
+    await page.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}).check();
+    await page.getByRole('combobox',{name:'다른 행 묶음 선택',exact:true}).selectOption('100');
+    await expect(page.getByLabel('2행 포함',{exact:true})).not.toBeChecked();
+    await expect(page.getByLabel('103행 포함',{exact:true})).toBeChecked();
+    await expect(page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true})).toBeDisabled();
+  }else await page.getByRole('button',{name:'날짜·금액을 읽을 수 있는 행 선택',exact:true}).click();
   await expect(page.getByLabel(`${transactionRow}행 포함`,{exact:true})).toBeChecked();
-  await expect(page.getByLabel(`${transactionRow+1}행 포함`,{exact:true})).toBeDisabled();
+  await expect(page.getByLabel(`${transactionRow+expectedCount}행 포함`,{exact:true})).toBeDisabled();
   await page.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}).check();
   await page.screenshot({path:'reports/android-table-confirmed.png'});
   if(process.env.SPEELY_ANDROID_TABLE_CANCEL==='1'){
@@ -144,9 +155,9 @@ try{
     results.push({flow:'actual native category cancellation retains selected row, mapping and raw input without preview or database writes; retry follows',passed:true});
   }
   await page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true}).click();
-  await expect(page.locator('.draft')).toHaveCount(1,{timeout:150000});
-  await expect(page.getByRole('spinbutton',{name:'금액',exact:true})).toHaveValue('3000');
-  await expect(page.getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('카페');
+  await expect(page.locator('.draft')).toHaveCount(expectedCount,{timeout:150000});
+  await expect(page.getByRole('spinbutton',{name:'금액',exact:true}).first()).toHaveValue(tableBatch?'3100':'3000');
+  for(const draft of await page.locator('.draft').all())await expect(draft.getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('카페');
   modelHash=(await runAdb('shell','run-as','app.speely.diary','sha256sum','files/speely-models/extractor-v1.gguf')).stdout.trim().split(/\s+/)[0];
   expect(modelHash).toBe('9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031');
   results.push({flow:'actual native default model completes a header proposal before explicit user correction',passed:true});
@@ -160,16 +171,16 @@ try{
     await page.getByRole('button',{name:'가져오기 초안 이어 쓰기',exact:true}).click();
     await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(expectedSource);
     await expect(page.locator('.draft')).toHaveCount(1);
-    await expect(page.getByRole('spinbutton',{name:'금액',exact:true})).toHaveValue('3000');
-    await expect(page.getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('카페');
+    await expect(page.getByRole('spinbutton',{name:'금액',exact:true}).first()).toHaveValue(tableBatch?'3100':'3000');
+    for(const draft of await page.locator('.draft').all())await expect(draft.getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('카페');
     results.push({flow:'native encrypted draft beyond source row 100 restores raw text and one 3000 cafe transaction after process restart',passed:true});
   }
-  await page.getByRole('button',{name:'확인한 내역 1건 등록',exact:true}).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.locator('.big-money')).toContainText('3,000');
+  await page.getByRole('button',{name:`확인한 내역 ${expectedCount}건 등록`,exact:true}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.locator('.big-money')).toContainText(expectedTotal.toLocaleString('en-US'));
   await runAdb('shell','am','force-stop','app.speely.diary');
   await runAdb('shell','am','start','-n','app.speely.diary/.MainActivity');
   page=await connectPage();page.setDefaultTimeout(30000);
-  await expect(page.locator('.big-money')).toContainText('3,000');
+  await expect(page.locator('.big-money')).toContainText(expectedTotal.toLocaleString('en-US'));
   if(tableDraft){
     await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
     await expect(page.getByRole('button',{name:'가져오기 초안 이어 쓰기',exact:true})).toHaveCount(0);
@@ -179,15 +190,15 @@ try{
   const db=new DatabaseSync(dbPath,{readOnly:true});
   try{
     const rows=db.prepare('SELECT payload FROM transactions').all().map(row=>JSON.parse(String(row.payload)));
-    expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({merchant:'다정 커피전문점',category:'카페',classification:'suggested',amount:3000,date,kind:'purchase',currency:'KRW',source:'file',issuer:'시험카드'});
-    expect(rows[0].raw).toBeUndefined();expect(rows[0].sourceExcerpt).toBeUndefined();
+    expect(rows).toHaveLength(expectedCount);rows.sort((a,b)=>a.amount-b.amount);expect(rows.reduce((sum,row)=>sum+row.amount,0)).toBe(expectedTotal);expect(rows[0]).toMatchObject({merchant:'다정 커피전문점',category:'카페',classification:'suggested',amount:tableBatch?3100:3000,date,kind:'purchase',currency:'KRW',source:'file',issuer:'시험카드'});
+    for(const row of rows){expect(row.raw).toBeUndefined();expect(row.sourceExcerpt).toBeUndefined();expect(row.merchant).toBe('다정 커피전문점');expect(row.category).toBe('카페');expect(row.date).toBe(date);}
   }finally{db.close();}
   await verifyRecordedWebBuildEvidence(webBuildEvidence);
   expect(new Set(connectedPids).size).toBe(tableDraft?3:2);
-  results.push({flow:'actual API SQLite and app restart retain one original-amount file transaction totaling 3000',passed:true});
+  results.push({flow:`actual API SQLite and app restart retain ${expectedCount} original-amount file transactions totaling ${expectedTotal}`,passed:true});
 }catch(error){results.push({flow:'Android table test',passed:false,error:String(error),commandTimedOut:!!(error&&typeof error==='object'&&'killed' in error&&error.killed)});process.exitCode=1;}
 finally{
-  await writeFile(reportPath,JSON.stringify({tableDraft,transactionRow,proposalNotice,webBuildEvidence,serverPid:server.pid,createdAt:new Date().toISOString(),dbPath,deviceConnected:!!device,provenance:'synthetic XLSX; actual Android system picker/native default model plus explicit user correction/API/SQLite for passed stages; not autonomous extraction, physical device or issuer qualification',fixture:{name:fixtureName,date,sha256:fixtureSha,sourceTextSha256:createHash('sha256').update(expectedSource).digest('hex')},modelHash,testedDevice,testedViewport,connectedPids,results},null,2)+'\n');
+  await writeFile(reportPath,JSON.stringify({tableBatch,expectedCount,expectedTotal,tableDraft,transactionRow,proposalNotice,webBuildEvidence,serverPid:server.pid,createdAt:new Date().toISOString(),dbPath,deviceConnected:!!device,provenance:'synthetic XLSX; actual Android system picker/native default model plus explicit user correction/API/SQLite for passed stages; not autonomous extraction, physical device or issuer qualification',fixture:{name:fixtureName,date,sha256:fixtureSha,sourceTextSha256:createHash('sha256').update(expectedSource).digest('hex')},modelHash,testedDevice,testedViewport,connectedPids,results},null,2)+'\n');
   // Close local services even if the device connection cleanup fails.
   try{if(fixturePushed)await runAdb('shell','rm','-f',remoteFixture).catch(()=>{});await connectionDeadline('Closing Android automation',device?.close()??Promise.resolve(),15000).catch(()=>{});if(port)await runAdb('reverse','--remove',`tcp:${port}`).catch(()=>{});}finally{server.kill('SIGTERM');}
 }

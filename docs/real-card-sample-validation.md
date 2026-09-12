@@ -166,3 +166,20 @@ A84행/B60행이 각각 저장됐다. 동일 요청 재전송, 원문 행 source
 사용자는 두 파일이 올해 지난달 자료이고 해외 결제를 포함해 모두 원화라고 확인했다. 답변 당시2026-09-12 기준으로2026년·8월 자료이며 통화는KRW다. 연도 없는A84행에 사용했던2026년 가정은 사용자 확인으로 해소됐다. B60행의 명시적 연도도 모두2026이다.
 
 원본을 변경하지 않고 기존 독립 셀 스냅샷을 대조했다. A는7월1행/8월83행,B는7월1행/8월59행이다. 지난달 자료라는 설명을 모든 거래의 월을8월로 바꾸라는 지시로 해석하지 않고 원문의 월·일을 유지한다. reports/private-card-confirmed-period.json에 사용자 확인과 집계/스냅샷 해시를 기록했다. 두 스냅샷 해시는 앞선144행 검증과 같다. 원화·연도 확인만으로 환불의 의미·할부·중복별개 선택·카테고리 정답·카드사 지원이 추가 검증된 것은 아니다.
+
+## 2026-09-12 Android 대량 표의 마지막 묶음 실제 모델·등록 검증
+
+전용 Speely_Test_API34(4KiB 페이지)에서102개 합성 거래와 합계 행이 있는 XLSX를 시스템 DocumentsUI로 선택했다. 최신 앱의 자동 표 확인→실제 기본0.6B 기기 모델 열 제안→사용자의 열 확인/수정→앞100건 선택→101~102번째 묶음으로 교체→재확인→실제 기기 모델 분류→2건 등록→프로세스 재실행 합계까지 통과했다. 두 선택 거래는 같은 합성 커피전문점이며3,100원/3,101원, 총6,201원이다. 이는 두 종류의 모델 호출이 연결된 네이티브 시험이며 자율적인 열 확정이나102건 전체의 분류 정확도/실제 카드사 지원을 의미하지 않는다.
+
+실행18086 종료0, 독립 verify-android-table.ts 종료0. 원본 XLSX SHA·로컬 디코더 결과·현재 웹 소스·DB의 소유자/날짜/통화/분류 suggested·각 금액/합계·원문102/103행 sourceKey·raw/sourceExcerpt 미저장을 확인했다. 기기 모델 SHA9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031, 재시작 PID6961→7964. DB .cache/android-table-1789207628378.sqlite, reports/android-table-batch-eval.json 및 android-table-batch-persistence.json, 로그 .cache/android-table-batch-final.log와 android-table-batch-verify.log가 증거다.
+
+하네스는 batch 옵션을 초안/취소와 분리하고 기존 닫혀 있던 표 확인 버튼 클릭 대신 자동으로 열린 표 화면을 검사한다. 검증기는 지정된 전용 AVD 이름·SDK·페이지 크기를 함께 검사하며 기존1건과 batch2건을 구분한다. 타입 검사 통과.
+
+첫63988은 System UI ANR 대화상자가 파일 선택기를 가려 종료1했다. 보고서 android-table-batch-picker-failure.json과 XML .cache/android-batch-picker.xml을 보존했다. 전용 기기의 System UI 닫기 후 원래 Show roots 버튼이 복구된 것을 확인했다. 두 번째14813은 파일 선택 후 원문 비교의 기본5초 대기를 넘겨 종료1했다(android-table-batch-read-failure.json). 종료 후 실제 UI XML의3,923자가 전체 원문 SHA와 일치했다(android-table-batch-late-read.json). 진단 중 활성 자동화와 별도 uiautomator dump의 병행 호출은137로 종료되어 그 결과를 화면 증거로 사용하지 않았다. 원문 완전 일치 조건은 유지하고 해당 읽기 기대 시간만30초로 명시한 최종 실행이 통과했다. 실패 결과를 성공 결과로 덮어 보고하지 않는다.
+
+```sh
+SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-batch-eval.json npx tsx scripts/eval-android-table.ts
+SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-batch-eval.json npx tsx scripts/verify-android-table.ts
+```
+
+실행 전 전용 AVD를 emulator-5556으로 부팅해야 한다. 물리 S24·개인 원장에는 시험 파일을 넣지 않았다. 종료 후 전용 에뮬레이터·시험 API·ADB reverse를 정리했고, 별도4183 베타 API용 Android 패키징을 다시 준비했다. 실제 iPhone/다른 카드사와 일반 추출 정확도 등은 계속 별도 검증 대상이다.
