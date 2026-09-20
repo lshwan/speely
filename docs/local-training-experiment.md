@@ -489,3 +489,7 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCO
 SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_REPORT=reports/auxiliary-default.json npx tsx scripts/eval-local-auxiliary.ts
 SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_REPORT=reports/auxiliary-all28-200.json npx tsx scripts/eval-local-auxiliary.ts
 ```
+
+독립 재채점은 `npx tsx scripts/verify-local-auxiliary.ts <평가.json> <새 검증.json>`으로 수행한다.22개 fixture의 순서·정답·출력 스키마·정확도·생성 설정과 모델/소스 해시를 확인한다. 검증 성공과 품질 전체 통과를 구분하며 실패21/22 같은 완료 결과도 정확히 기록됐으면 무결성 검증은 통과할 수 있다. 이 검증기만으로 실제 추론 수행을 증명하지는 않는다.
+
+검증기 자체의 재현 명령은 `npx tsx scripts/check-local-auxiliary-verifier.ts`다. 모델을 로드하지 않는 임시 가짜 기록으로 정상 기록, 실행 중, 누락 행, 잘못된 통과, 추가 권한 필드, 해시 변조, 오류의 통과 처리, 정직한 품질 실패8개와 기존 결과 덮어쓰기 거절을 확인했다(58572 종료0). 이는 모델 정확도 점수가 아닌 검증기 대조 검사다. 실제22건 결과의 재채점은 실행 완료 후 남아 있다.
