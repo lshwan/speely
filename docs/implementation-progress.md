@@ -2808,3 +2808,9 @@ verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경�
 신규 `tests/local-model-lifecycle.test.ts`6건은 수정 전 소스에서5건 실패/1건 통과, 수정 후 Android/iOS/model category 관련 회귀를 포함한30건 통과(48745 종료0). 타입 검사 및 `npm run build`(46384) 통과. 초기화·응답 타이밍을 Promise와 Wllama 대역으로 제어한 검증으로 실제 브라우저의 로그아웃 도중 메모리 해제 측정까지 증명하지는 않는다.
 
 정상 흐름은 실제 모델로 `SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/table-category.spec.ts --project=desktop --grep 'suggestion success'`를 실행해8971 종료0,1건 통과/건너뜀0을 확인했다. 실제 Chromium/WASM 모델에서 두 합성 가맹점에16개 출력 청크가 있었고, 세 거래의 미리보기 분류·원문 비전송·저장3건/17,000원·미확정 분류 상태를 확인했다. 결과를 `reports/web-lifecycle-category-ui.json`으로 보관했다. 실제 카드사 정확도나 로그아웃 경쟁 상황의 실제 브라우저 재현 성공으로 확대하지 않는다. 전체240건 후보 평가는 계속 실행 중이며 기본 모델·추출 프롬프트는 바꾸지 않았다.
+
+### 2026-09-20 실제 브라우저 WASM 초기화 취소·재시도
+
+앞선 턴은 웹 모델의 취소 경계 수정과30개 회귀/실제 모델 정상 흐름 검증 및fa28f8b 커밋으로 진행했다. 신규 `tests/e2e/local-model-lifecycle.spec.ts`는 실제 GGUF 다운로드 진행 콜백에서 앱의 releaseLocalModels를 직접 호출하고 오래된 초기화 결과 거절, 진행률 억제, Worker 종료, 새로운 초기화·분류 재시도를 검사한다. Wllama/모델 출력 대역이나 GGUF 응답 대체를 사용하지 않았다.
+
+`SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/local-model-lifecycle.spec.ts --project=desktop`(20270)은 종료0,1건 통과/건너뜀0이었다. 첫 작업은 '읽기가 취소됐어요.'로 종료되고 성공 표시/추론 청크/늦은 진행률이 모두 없었다. 관찰된 Worker7개가 모두 close된 뒤 재시도 분류가 카페/8청크로 완료됐고, 최종 관찰 Worker12개도 모두 close됐다. 결과/첨부는 `reports/web-real-lifecycle.json`, 로그는 `.cache/web-real-lifecycle.log`에 보관한다. `npm run typecheck`(86366) 통과. 이는 실제 Chromium/WASM 런타임의 초기화·해제·재시도 통합 검증이며, 로그아웃 버튼 전체 사용자 흐름이나 잔존 메모리/다른 브라우저의 해제 측정으로 확대하지 않는다. 전체240건 추출 평가64910은 별도로 계속 실행 중이다.
