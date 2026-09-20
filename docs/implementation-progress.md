@@ -3035,3 +3035,13 @@ npx tsx scripts/verify-training-corpus.ts reports/app-default-discourage-corpus.
 ```
 
 재실행은 기존 증거를 보존하도록 새 결과 경로를 사용한다. 앱·기기 설치본·사용자 거래는 변경하지 않았다. 전체 MVP의 실제 카드사 표본·물리 기기·운영 검증은 여전히 남아 있다.
+
+## 2026-09-21 실제 S24 가져오기 버튼 터치 영역 개선
+
+실물 S24의 기존60건 미리보기를 읽기 전용 측정했다. 화면360×780 CSS px에서 입력 가로 넘침은 없었으나 닫기·보관·삭제 등 일부 버튼 높이가18~23px였다. reports/s24-preview-layout-20260921.json에 값이 아닌 영역/건수만 기록했으며 원문/입력 지문이 기존60건과 같음을 확인했다.
+
+src/style.css에서 coarse pointer 또는700px 이하 화면의 가져오기 모달 버튼에 최소44×44px을 적용했다. 기존 일괄 카드사 수정 E2E에 모바일 버튼 크기 검사를 추가했다. 해당 흐름의 실제 API 저장2건/14,000원·암호화 초안 복원과 키보드 포커스 흐름 PC/모바일 총4개, 타입 검사가 통과했다. reports/import-touch-browser-results.json 및 .cache/import-touch-targets.log를 보존했고 모바일 합성 화면 PNG도 직접 확인했다. 전체 모델/기기 회귀를 재실행한 결과는 아니다.
+
+Android USB 베타 빌드81550 및 APK 소스/자산/비공개JNI/API4183 검사 종료0. S24의60건 초안을 UI에서 암호화 보관한 뒤43513의 업데이트 설치/실행 종료0, 새 프로세스에서 UI로 초안을 다시 열었다. reports/s24-touch-layout-after-20260921.json은60건·원문/입력 지문 불변·모든 보이는 버튼 최소44px·가로 넘침0을 확인한다. 이 검사는 실제 설치된 WebView의 영역 측정이며 OS 큰 글자·화면 회전·키보드 표시 전체 사용성 검증은 아니다. 사용자 거래 등록은 하지 않았다.
+
+PC 웹 빌드65816도 종료0이며 기존 로컬 베타 서버가 새 dist를 제공한다. APK 근거 reports/s24-touch-apk-20260921.json, 암호화 보관 근거 .cache/s24-touch-preview-checkpoint.json이다. 현재 앱 기본 모델의240건 진단12793은 같은 실행을 유지하며 이번 CSS/브라우저 테스트 수정은 그 실행의 지문 대상 소스를 바꾸지 않았다.

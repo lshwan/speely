@@ -23,6 +23,13 @@ test('bulk issuer edits preserve individual corrections, local draft and origina
  await page.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}).check();
  await page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true}).click();
  const rows=page.locator('.draft');await expect(rows).toHaveCount(2);
+ if(testInfo.project.name==='mobile'){
+  const undersized=await page.getByRole('dialog').locator('button:visible').evaluateAll(buttons=>buttons.filter(button=>{
+   const rect=button.getBoundingClientRect();return rect.width<44||rect.height<44;
+  }).map(button=>button.getAttribute('aria-label')??button.textContent));
+  expect(undersized,'Import actions must remain easy to tap on a phone').toEqual([]);
+ }
+
  const bulk=page.getByLabel('적용할 카드사',{exact:true});
  const apply=page.getByRole('button',{name:'미리보기 2건의 카드사 변경',exact:true});
  await expect(apply).toBeDisabled();await bulk.fill('   ');await expect(apply).toBeDisabled();
