@@ -3006,3 +3006,9 @@ server/app.ts의 공통 인증 훅은 매칭된 API routeOptions.url을 기준�
 수정 전 .cache/api-encoded-paths-before.log, 수정 후 -after.log에 기록했다. 전체 단위·서버 회귀48420도56파일304개 통과/종료0(19.28초, -full.log)이다. 실행 중인 베타 서버의 재시작/실제 경로 재검증은 아직 남아 있다. 전체240건 모델 평가는49030의 같은 실행을 유지한다.
 
 인코딩 경로 수정 베타 반영도 완료했다. 기존 DB/모델/허용 출처를 유지해 PC4182 실행78567, USB4183 실행67929로 순차 재시작했다. reports/encoded-api-beta-ledgers-verified.json에서 두 DB의 전체 테이블 행 지문 불변을 확인했다. 실제 서버에 raw HTTP path를 전달하는 읽기 전용24개 점검에서 인코딩 API 세 가지가401, 개발 파일/점파일/경로 이탈·알 수 없는 자산은4xx였고 응답 no-store/nosniff 및 두 홈의 COOP/COEP도 확인했다. reports/live-beta-file-boundaries-20260921.json이 근거다. 실제 사용자 계정/거래/초안을 변경하지 않았다. 전체 보안 검증이나 모델 평가 완료는 아니다.
+
+## 2026-09-21 npm 의존성 보안 경고 재조회
+
+직전 턴은 실행34324/49030이 살아 있음을 확인하며 브라우저와 모델 평가를 기다린 검증된 대기였다. 이번에는 패키지/코드 변경 없이 npm audit --omit=dev와 npm audit --json을 실행했고 각각 종료0, info/low/moderate/high/critical 모두0이었다. 전체 조회 메타데이터의 dependency total은402이며 prod/dev/optional 값은 중복 가능하므로 합산하지 않는다.
+
+현재 package-lock SHA256 06b5100b586535bbd47eefb5615a06ada2304d7588d36d4d351b677ff0d1329a가 실행 중인 브라우저 검사의 시작 지문과 같음을 확인했다. .cache/{runtime,all}-dependency-audit-20260921.json 및 reports/dependency-audit-20260921.json에 결과를 보존했다. npm 레지스트리의 알려진 권고 조회이며 외부 tarball의 전체 공급망, 네이티브 라이브러리, 모델 가중치나 취약점 부재를 보장하지 않는다. 설치/업데이트를 실행하지 않았고 두 진행 중 평가의 소스도 유지했다.
