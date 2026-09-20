@@ -325,3 +325,8 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_REPO
 
 학습과 추론 접두어 차이를 좁히기 위해 같은 모델·사례에 기존 `SPEELY_EVAL_DISCOURAGE_THOUGHTS=1`만 적용했다. 날짜 ISO 사례78366은 종료1/0/1로, 여전히 상호를 `小小식당`으로 출력했다. `reports/training-v4-1200-retry-discourage-date-iso.json`과 동명 .cache 로그에 보존했다. 납부 안내 사례는 같은 옵션과 `SPEELY_EVAL_SUITE=all SPEELY_EVAL_CASE=holdout-settlement`로 실행48338을 시작했다. 출력은 `reports/training-v4-1200-retry-discourage-settlement.json`이다. 이 문단 작성 시 납부 사례는 실행 중이며, 단일 사례 진단을 전체 품질 개선으로 확대하지 않는다.
 납부 사례48338은 이후 종료0/1/1,886ms로 완료됐고 빈 transactions 배열을 반환했다. 같은 모델/현재 소스 SHA·프롬프트·문법·생성 설정과 사례 ID를 대조했다. 기존 일반 시험에서 시간 초과한 사례가 통과했으므로 접두어 옵션의 영향을20개 전체 일반 시험으로 확대 확인한다. `SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_SUITE=all`로 새 `reports/training-v4-1200-retry-discourage-all.json` 평가를 시작했다. 제품 설정에는 아직 적용하지 않았다.
+### 2026-09-20 접두어 옵션 일반20건 검증과 전체240건 비교
+
+25531은 종료1로20건 중19건 통과했다. 이전 기본 설정17/20에서 실패한 청구·납부 사례가 통과했고 holdout-cafe의 상호 앞 공백은 남았다. 독립 검증70545는 종료0으로 원본 사례 기준 점수·근거 오류를 재계산하고 현재 모델/소스 SHA 및 이전 평가와 공통 생성 조건을 대조했다. 보고서 `reports/training-v4-1200-retry-discourage-all.json` SHA는38c57047de920f2e893ac85faefd0c91aa68de0bbf9ae7e55c6596a197874d87이며 검증 보고서는동명 -verification.json이다.
+
+eval-training-corpus.ts에 기존 eval-local과 같은 `SPEELY_EVAL_DISCOURAGE_THOUGHTS=1` 선택 옵션과 보고 필드를 추가했다. 옵션이 없으면 기존 동작을 유지한다. 타입 검사는 종료0(.cache/corpus-thought-prefix-typecheck.log)이다. 같은 모델·동결240개 입력에 옵션을 켠 `reports/training-v4-1200-retry-discourage-corpus.json` 평가를 시작했다. 로그는 .cache/training-v4-1200-retry-discourage-corpus.log. 비교 시 평가 스크립트 해시는 이 명시적 변경으로 다르며 기존 보고서의 해시를 수정하지 않는다. 완료 후 현재 입력 불변·독립 점수 검증을 수행해야 한다. 앱 기본 모델과 실제 기기 추론 설정은 변경하지 않았다.

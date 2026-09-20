@@ -1,5 +1,5 @@
 // Full synthetic test-split evaluation, including negative controls. Not issuer qualification.
-import {getLlama,LlamaChatSession} from 'node-llama-cpp';
+import {getLlama,LlamaChatSession,QwenChatWrapper} from 'node-llama-cpp';
 import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -10,6 +10,8 @@ import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from './extractio
 const reportPath=process.env.SPEELY_EVAL_REPORT??'reports/training-corpus.json';
 const modelPath=resolve(process.env.SPEELY_EVAL_MODEL??'.models/extraction-training-base-q8.gguf');
 const corpus='.cache/extraction-training-v4/test.jsonl';
+// Match the existing eval-local diagnostic without changing the app default.
+const discourageThoughts=process.env.SPEELY_EVAL_DISCOURAGE_THOUGHTS==='1';
 const files=[modelPath,corpus,'scripts/eval-training-corpus.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
 async function digest(path:string){const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');}
 const fingerprints=()=>Promise.all(files.map(async f=>[f,await digest(f)] as const)).then(Object.fromEntries);
@@ -24,7 +26,7 @@ try{
   return {id:index+1,input:String(row.messages[1].content),expected:parseExtraction(row.messages[2].content).transactions};
  });
  if(cases.length!==240||cases.filter(row=>row.expected.length===0).length!==48)throw Error('Expected frozen v4 test split with 240 cases and 48 negative controls');
- report={...report,expectedTotal:cases.length,generation:{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0}};await publish();
+ report={...report,expectedTotal:cases.length,discourageThoughts,generation:{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0}};await publish();
  const llama=await getLlama();cleanup.unshift(()=>llama.dispose());
  const grammar=await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(extractionGrammarSchema)).grammar)});
  const noYear=await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(withoutDateSchema(extractionGrammarSchema))).grammar)});
@@ -32,7 +34,7 @@ try{
  const context=await model.createContext({contextSize:4096,sequences:1});cleanup.unshift(()=>context.dispose());
  const results=[];
  for(const {id,input,expected} of cases){
-  const session=new LlamaChatSession({contextSequence:context.getSequence(),systemPrompt:extractionPrompt});
+  const session=new LlamaChatSession({contextSequence:context.getSequence(),systemPrompt:extractionPrompt,...(discourageThoughts?{chatWrapper:new QwenChatWrapper({thoughts:'discourage'})}:{})});
   try{
    const output=await session.prompt(input,{temperature:0,maxTokens:extractionMaxTokens,grammar:hasYearPrefix(input)?grammar:noYear,budgets:{thoughtTokens:0},signal:AbortSignal.timeout(120000)});
    const parsed=parseExtraction(output);
