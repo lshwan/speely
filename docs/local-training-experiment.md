@@ -427,7 +427,7 @@ npx tsx scripts/verify-training-mlx-layout.ts
 
 정답 앞부분을 계속 제공하는 teacher forcing에서는20개 중11개가 다음 토큰 오류0, 나머지9개에서 총12개 토큰 오류가 발생했다. 사례별 평균 손실은0.01313이다. 첫 오류에는 가맹점 이름 시작, JSON 값 형태, 거래 배열 시작이 포함된다. 이 검사는 접두부 불일치나 정답 전체가 마스킹되는 문제를 보여주지 않았다. 소수 토큰의 오류도 자유 생성에서 잘못된 이름·빈 배열로 이어질 수 있으므로 낮은 손실만으로 추출 품질을 판단하지 않는다. 실제 자유 생성 정확도11/20과 구분하며 새 학습이나 제품 모델 교체는 수행하지 않았다.
 
-### 전체28층 LoRA 파일럿 — 첫 실행 실패, 단독 재실행 중
+### 전체28층 LoRA 파일럿 — 단독 재실행 완료, 진단20개 통과
 
 직전 점검에서 정답 구간 누락을 찾지 못했고 자유 생성 오류가 MLX에도 남았다. 다음 실험은 같은 v4 합성 자료·원본0.6B·학습률1e-5·seed0·batch1을 사용하되 학습 대상층을4개에서28개로 확대한다.200단계로 제한하고 메모리 절약을 위한 gradient checkpointing을 켰다. 전체 가중치 학습이 아니라28층에 LoRA를 적용하는 것이며 학습 대상은 약504.6만 파라미터(0.847%)다. 제품 모델 변경은 아니다.
 
@@ -457,3 +457,9 @@ SPEELY_MLX_REPORT=reports/training-four4-200-layout.json SPEELY_MLX_VERIFICATION
 ```sh
 HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --config scripts/extraction-all-layers-pilot.json --adapter-path .cache/extraction-lora-v4-all28-200-retry
 ```
+
+단독 재실행19525는200단계까지 종료0, 최종 가중치와200단계 체크포인트 SHA가 일치했다. 시작 시 모델·자료·설정 해시는 모두 그대로다. 최고 메모리2.835GB, 최종 검증 손실0.003(4개 batch)이다. 완료 증거는 reports/extraction-all-layers-pilot-retry-completion.json이다. 손실은 추출 정확도와 구분한다.
+
+실제 MLX 어댑터 생성48800 종료0과 별도 검증87632 종료0에서 진단20/20(거래12/12, 비거래8/8, 파싱 오류0)을 확인했다. 동일200단계 기존4층 어댑터9/20 대비11개 개선·퇴행0이다. 두 실행의 입력 prompt SHA·user SHA·선택 순서·생성 설정이 동일함을 대조했다. 기존4층1200단계 MLX 결과11/20보다도 높다. 학습 층 수와 gradient checkpointing 설정이 다르며 단일 원인의 엄밀한 실험으로 해석하지 않는다.
+
+reports/training-all28-200-layout.json, training-all28-200-verification.json, training-all28-200-comparison.json이 결과다. 이미 분석한 합성 valid20개라 독립 최종 품질이나 실제 카드사 지원 완료를 뜻하지 않는다. 다음 단계는 더 넓은 분리 평가, GGUF 변환 후 회귀와 실제 기기 성능/정확도 검증이며 앱 모델은 아직 바꾸지 않았다. iOS 대기 검증을 마친 뒤 모델 작업을 순차 실행한다.
