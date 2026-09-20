@@ -71,9 +71,10 @@ tree. Packaging and the limited CPU runtime comparison are described below;
 device/universal builds and app integration remain pending.
 
 After that build, `python3 scripts/package-private-native-ios.py` copies the
-upstream public headers and simulator Metal library into an isolated framework
-and creates a simulator-only XCFramework. Binary/source fingerprints and the
-Mach-O architecture/platform are checked first. App dependencies are unchanged.
+upstream public headers and compiles the matching Metal source with the simulator
+SDK (Metal 2.3, iOS 14 minimum) as `default.metallib`, then creates a simulator-only
+XCFramework. Binary/source fingerprints and the Mach-O architecture/platform
+are checked first. App dependencies are unchanged.
 
 For the actual CPU runtime/log comparison, prepare the synthetic fixture with
 `npx tsx scripts/prepare-native-batch-probe.ts`, then run:
@@ -92,7 +93,10 @@ inference plus stdout/stderr boundaries and input-leak markers. It restores a
 simulator it booted to shutdown. Reports and raw logs remain ignored.
 
 This does not exercise the app UI, Swift bridge, physical iPhone or GPU path.
-The candidate CPU probe currently emits Metal startup resource-loading errors
-before falling back to CPU; kernel packaging/loading needs investigation before
-device integration. Wrapper template/path/embedding logs and native log toggle
-also need hardening; the normal synthetic inference test does not cover them.
+The independent verifier requires successful loading of the compiled Metal
+library and exact equality with the packaged resource. The original packaging
+used an old resource filename; the source build fixed that simulator loading
+error. This is not GPU inference validation: the probe still sets zero GPU layers.
+Device kernels (including newer BF16/tensor capabilities) remain unverified.
+Wrapper template/path/embedding logs and native log toggle also need hardening;
+the normal synthetic inference test does not cover them.

@@ -2730,3 +2730,11 @@ ios-log-probe.mm와 eval-ios-native-log.py는 실제 LlamaContext.mm 연결 코�
 reports/ios-native-log-baseline.json 및 ios-native-log-candidate.json에 프레임워크/실행 파일/모델/소스/로그 지문을 기록했다. verify-ios-native-log.py가 실제 파일 지문, 로그 표식 순서, 분류 결과, 대조군 누출, 후보 비노출 및 빌드 바이너리 일치를 독립 확인해 종료0이었다. 명령과 범위는 scripts/native-patches/README.md에 기록했다. 전용 시뮬레이터는 시험 후 종료됐다.
 
 중요 제한: 독립 진단 실행 파일을 통한 실제 simulator CPU 추론이며 앱 UI/Swift bridge/실물 iPhone/GPU 검증이 아니다. 후보에서 초기 Metal backend가 default.metallib/ggml-metal.metal을 찾지 못하는 경고 후 CPU 추론은 성공했다. 복사된 upstream metallib의 로딩 규약과 kernel 패키징을 해결해야 한다. Objective-C 연결부의 template/path/embedding 로그와 로그 토글 경로도 아직 보완 전이다. 일반 iOS 앱 빌드 적용 및 실제 UI 회귀를 완료하기 전 iOS 개인정보 로그 수정 완료로 선언하지 않는다. 사용자 휴대폰/60건 미리보기와 원래 MVP 미완료 조건은 유지한다.
+
+### 2026-09-20 iOS simulator Metal 리소스 빌드·로딩 수정
+
+직전 턴은 실제 iOS CPU 추론 로그 대조 및 a4ecd87 커밋으로 진행했다. 이번에는 pinned backend의 ggml-metal-device.m이 default.metallib를 찾지만 upstream build-ios.sh는 ggml-llama-sim.metallib를 복사하는 불일치를 확인했다. 오래된 불투명 바이너리를 단순히 이름만 바꾸지 않고 동일 소스의 ggml-metal.metal을 Xcode simulator SDK/Metal2.3/iOS14 대상으로 컴파일·링크해 default.metallib로 패키징하도록 변경했다. 독립 컴파일46382와 패키징70667은 종료0이며 upstream 미사용 항목 경고7개가 있었다. manifest에 Metal 소스/컴파일러와 전체 XCFramework 파일 지문을 기록하고 패키징 시작 시 이전 성공 manifest를 제거한다.
+
+후보 실제 추론35623 종료0: 카페 분류/로그 시작·종료 및 입력 원문·토큰 비노출을 다시 통과했다. 런타임 로그는 후보 framework/default.metallib의 로드 경로와 loaded in 0.007 sec를 기록했고 기존 리소스 없음/라이브러리 생성 실패가 사라졌다. verify-ios-native-log.py는 기존 대조군 누출 재현 근거와 함께 패키지 전체 파일, Metal 소스, 실제 로드된 파일과 XCFramework 내부 파일의 SHA 일치 및 성공 로드 로그를 검증해 종료0이었다. 로드 대상 라이브러리의 마지막 바이트를 임시 변조했을 때 실제 verifier가 거절했고 finally로 원본 복구 후 다시 통과했다(reports/ios-metal-integrity-check.json). 변경 전 후보의 로그/결과는 .cache/private-native-ios/probe-candidate-before-metal 및 candidate-before-metal.json에 보존했다.
+
+SPEELY_IOS_NATIVE_SLICE=device-arm64 빌드59383을 시작했고 핸들 재확인 시 계속 실행 중이다(.cache/private-native-ios-device-build.log). 아직 성공으로 기록하지 않는다. 모델 추론은 GPU layers=0이므로 이번 시험은 GPU kernel 실행을 입증하지 않는다. 실기기 Metal/BF16/tensor 지원, 앱 빌드 통합·UI 회귀, wrapper 로그 강화, 실제 카드사/모델 정확도 및 나머지 MVP 조건은 미완료다. 전용 simulator는 종료됐고 사용자 휴대폰은 변경하지 않았다.

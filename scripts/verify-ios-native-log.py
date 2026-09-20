@@ -35,4 +35,16 @@ assert 'prompt_tokens =' in before['leakMarkers'], 'Baseline must demonstrate th
 assert not after['leakMarkers'], 'Candidate still logs synthetic input'
 build = json.loads((root / '.cache/private-native-ios/simulator-arm64-build.json').read_text())
 assert after['sha256']['framework'] == build['binarySha256'], 'Not the compiled candidate'
-print('Verified same-input baseline failure and candidate success; simulator CPU wrapper path only')
+package_dir = root / '.cache/private-native-ios/packaged-simulator'
+package = json.loads((package_dir / 'package-evidence.json').read_text())
+xcframework = package_dir / 'capllama.xcframework'
+actual_files = {str(p.relative_to(xcframework)): sha(p) for p in sorted(xcframework.rglob('*')) if p.is_file()}
+assert package['files'] == actual_files, 'Packaged framework changed'
+assert package['metalSourceSha256'] == sha(root / '.cache/private-native-ios/source/cpp/ggml-metal/ggml-metal.metal')
+library = package_dir / 'capllama.framework/default.metallib'
+packaged_library = [value for name, value in actual_files.items() if name.endswith('/default.metallib')]
+assert packaged_library == [sha(library)], 'Loaded and packaged Metal libraries differ'
+candidate_log = (root / '.cache/private-native-ios/probe-candidate/runtime.log').read_text()
+assert f"loading '{library}'" in candidate_log and 'lm_ggml_metal_library_init: loaded in ' in candidate_log
+assert 'failed to create library' not in candidate_log and 'default.metallib not found' not in candidate_log
+print('Verified baseline leak, candidate input-log suppression and compiled Metal library loading; CPU inference only')
