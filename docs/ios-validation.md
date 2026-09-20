@@ -208,3 +208,11 @@ reports/ios-table-batch-count-label-failure.json과 .cache/ios-table-batch-reche
 7255는 testNativeTableBatch를316.589초/실패0으로 완료해 종료0했다. Files XLSX→실제 기기 모델 열 제안과 명시적 열 확인→앞100건 선택/확인→뒤2건으로 교체/확인 해제→재확인→실제 모델 식비·카페 제안→등록→재실행까지 통과했다. 독립 검증36316도 종료0이며 원본104행 중102/103행 출처, 실제SQLite2건/14,000원, 소유자/미확정 소비자, suggested 분류와 기본 모델 SHA를 대조했다.
 
 보고서 reports/ios-table-batch-eval.json과 ios-table-batch-persistence.json, 로그 .cache/ios-table-batch-focus-recheck.log와 ios-table-batch-verify.log, .cache/ios-1789210693359.xcresult와 .cache/ios-1789210693359.sqlite가 근거다. 웹 소스68개도 현행 파일과 일치한다. 최종 검증 후 전용 Speely_Test_iOS18을 shutdown했고 시험API/합성파일은 하네스 finally가 정리했다. 앞선 실패 보고서/첨부는 보존했다. 실제 iPhone·다른 카드사·전체102건 분류 정확도를 이 성공으로 확대하지 않는다. iOS 시험 산출물은 종료된 격리 API를 사용하며 사용자 배포판이 아니다.
+
+### 2026-09-20 네이티브 가져오기 취소 경계 수정 후 CSV 회귀
+
+`SPEELY_IOS_SUITE=csv npx tsx scripts/eval-ios.ts` 69564 종료0, testNativeCSVImport45.565초/1통과/실패0. 최신local-model.ts로 Files의 합성CSV를 선택하고 실제 기본GGUF 모델 추출→2건등록→14,000원 확인→앱재실행까지 통과했다. `.cache/ios-1789912812681.xcresult`, `reports/ios-csv-eval.json`이 근거다.
+
+`SPEELY_IOS_SUITE=csv npx tsx scripts/verify-ios-file.ts` 독립 대조에서 SQLite2건/14,000원, 원문전체hash·행번호, 사람미확정, 모델SHA9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031 및웹68개소스 일치가 확인됐다. `verify-ios-installed-native.py`도 설치framework UUID/Metal바이트가 privatebuild와 일치하고 원upstream과다름을 확인했다. 로그 `.cache/ios-native-boundary-csv-verify.log`, `ios-native-boundary-framework-verify.log`.
+
+XCTest 캡처 `.cache/ios-native-boundary-attachments/ADE6E326-E675-498E-B4B4-A2D3A65C670A.png`를 직접 열어14,000원/2건/분류확인2건 화면을 확인했다. 전용시뮬레이터는 종료했다. 이 정상흐름은실제모델 검증이며, 새 취소경합의 단위대역검증과 구분한다. 실물iPhone·새카드사 지원·사용자배포판을 입증하지 않는다.

@@ -2866,3 +2866,9 @@ PC 안내 주소4182는 health 요청에서 연결되지 않았고4183은200이�
 local-model-native-lifecycle.test.ts의 회귀6개를 추가했다. 테스트 하네스의 Capacitor registerPlugin mock 누락을 보완한 뒤 원래 소스로 다시 확인해5실패/1통과를 재현했다. 추출·분류·열 제안의 import 직후 세대 검사, 추출의 묶음 전후/최종 검사와 오래된 진행 표시 차단을 추가했다. 이후 관련6파일36개 모두 통과, 전체 npm run check 종료0/283개53파일·타입·빌드 통과. 로그 .cache/native-lifecycle-boundary-before.log, native-lifecycle-boundary-after.log, native-lifecycle-boundary-check.log. 취소 경합은 모델 대역으로 재현한 단위검증이며 실제 휴대폰 로그아웃 경합 검증으로 주장하지 않는다.
 
 실제 모델 정상 경로 회귀를 위해 SPEELY_IOS_SUITE=csv npx tsx scripts/eval-ios.ts를 시작했다(69564, .cache/ios-native-boundary-csv.log). 이 기록 시점에는 진행 중이며 성공 집계하지 않는다. S24와 미보관60건은 변경하지 않았다. 전체 목표는 계속 미완료다.
+
+## 2026-09-20 취소 경계 수정의 iOS 실제 CSV 회귀 완료
+
+이전 단계는eeec6a9 수정과283개 검사 통과의 진전이었다. 진행 중이던69564를 같은 handle로 확인해 종료0, testNativeCSVImport45.565초/1통과를 확인했다. Files 선택→실제0.6B 추출→2건/14,000원등록→재실행 흐름이다. 독립 verify-ios-file의 SQLite/원문hash·행번호/기본모델SHA/웹68소스 일치와 verify-ios-installed-native의 설치framework UUID·Metal일치까지 확인했다. XCTest 재실행후 캡처를 직접 열어2건·14,000원·분류확인2건을 대조했다. ios-validation.md와 beta-current-status.md에 반영했다. 취소경합 그 자체의 실물 검증은 아니다.
+
+공통 추출 경로의 브라우저 회귀로 실제 모델 local-model.spec.ts의3개 시험(중복재등록·부분환불·여러원문)을 시작했다.39472/.cache/native-boundary-browser-model.log는 이 기록 시점에 실행 중이며 완료 수치에 넣지 않는다. S24 잠금은여전히 showing=true/mInputRestricted=true이고 미보관60건은변경하지 않았다. 실제카드사·실물iPhone·운영/스토어 등 전체목표의 남은 범위는 그대로다.
