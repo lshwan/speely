@@ -70,6 +70,10 @@ export async function registerModelDownloads(app:FastifyInstance,store:Store,opt
     let bytes:number;
     try{const file=await stat(resolve(root,filename));if(!file.isFile())throw new Error();bytes=file.size;}
     catch{return reply.code(503).send({error:'로컬 모델 파일을 준비 중입니다.'});}
+    // File I/O yields to logout, expiry and account deletion. Authorize again
+    // before charging a budget or starting the response, including HEAD.
+    const current=session?store.db.prepare('SELECT user_id FROM sessions WHERE token_hash=? AND expires>?').get(session,Date.now()):undefined;
+    if(!current||current.user_id!==authenticated.user_id)throw new ApiError(401,'모델을 받으려면 다시 로그인하세요.');
     // Reserve the entire artifact before sending. Range, interrupted and conditional
     // GETs are charged conservatively too: parallel clients cannot overspend.
     if(req.method!=='HEAD'){
