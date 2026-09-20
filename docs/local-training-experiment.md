@@ -527,3 +527,15 @@ npx tsx scripts/check-local-extraction-verifier.ts reports/training-all28-200-ge
 ```
 
 재실행 시 기존 평가 증거를 보존하도록 새 출력 경로를 지정한다. dates/names각6건 후속 평가는59344로 순차 실행 중이다. reports/all28-200-additional-sequence.json과 .cache/training-all28-200-{dates,names}-regression.log가 진행 증거다. 아직 완료로 집계하지 않으며 앱 기본 모델은 유지한다.
+
+## 날짜·가맹점 전용 회귀12건 완료
+
+59344 순차 실행은 종료0으로 완료됐다. 날짜 dates6/6, 이름 names6/6이며 각각 실제 모델 평가와 verify-local-extraction.ts 재채점 모두 종료0이다. dates 보고서SHA는0b6f03a6b37b08404ec0698d837d966c70d9c94c59c837aeb46a8a92cd46a495, names는667715cd827d8b6197ce957ac03505ff6dd78c6781de3fbde5242ba824696638이다. 기존 합성 진단 형식12건으로 실제 카드사/기기 전체 정확도를 보장하지 않는다. 일반20건19/20, corpus240건222/240, 보조22건17/22와 함께 판단하며 기본 앱 모델은 유지한다.
+
+원문 복사 프롬프트는 이전4층 후보에서 이름 누락을 줄인 사례가 있어 새28층 후보의 names6건 회귀를47726으로 시작했다. 기준선은 위6/6이며 개선 가능 점수는 없고 퇴행 여부를 먼저 확인하는 검사다. reports/training-all28-200-verbatim-names.json 및 .cache/training-all28-200-verbatim-names.log에 기록 중이며 미완료다. 이후 같은 프롬프트를 더 넓은 실패 형식에서 검증해야 한다.
+
+verify-verbatim-prompt-pair.ts에 control/candidate/새 검증 경로3개 인자를 추가해 모델별 기록을 분리했다. 이전 기본 경로 호출도 유지하지만 결과가 있으면 덮어쓰기를 거절한다. 타입 검사와 기존 증거 보존/진행 중 보고서 거절 대조를 통과했다. 모델 실행 종료 후 다음 명령으로 비교한다.
+
+```sh
+npx tsx scripts/verify-verbatim-prompt-pair.ts reports/training-all28-200-names-regression.json reports/training-all28-200-verbatim-names.json reports/training-all28-200-verbatim-pair-verification.json
+```

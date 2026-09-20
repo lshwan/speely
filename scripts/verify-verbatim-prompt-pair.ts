@@ -6,11 +6,14 @@ import {createHash} from 'node:crypto';
 import {extractionPrompt,parseExtraction,validateEvidence,prepareExtractionReview} from '../shared/extraction';
 import {extractionNameCases} from '../tests/fixtures/extraction-names';
 const promptPath='tests/fixtures/prompts/extraction-verbatim-candidate.txt';
-const paths=['reports/training-v4-verbatim-control-names.json','reports/training-v4-verbatim-candidate-names.json'];
-const destination='reports/training-v4-verbatim-pair-verification.json';
+const args=process.argv.slice(2);
+assert.ok(args.length===0||args.length===3,'Pass control report, candidate report and new verification path');
+const paths=args.length?args.slice(0,2):['reports/training-v4-verbatim-control-names.json','reports/training-v4-verbatim-candidate-names.json'];
+const destination=args[2]??'reports/training-v4-verbatim-pair-verification.json';
 const hash=(text:string)=>createHash('sha256').update(text).digest('hex');
 async function digest(path:string){const h=createHash('sha256');for await(const bytes of createReadStream(path))h.update(bytes);return h.digest('hex');}
-await writeFile(destination,JSON.stringify({status:'running'})+'\n');
+// Reserve a new output before validation; never overwrite earlier evidence.
+await writeFile(destination,JSON.stringify({status:'running'})+'\n',{flag:'wx'});
 try{
  const reports=await Promise.all(paths.map(async p=>JSON.parse(await readFile(p,'utf8'))));
  const prompts=[extractionPrompt,await readFile(promptPath,'utf8')];
