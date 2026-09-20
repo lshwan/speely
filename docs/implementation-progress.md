@@ -3115,3 +3115,7 @@ eval-multitask-training.ts는 새 test468건을 거래240/표48/열120/분류60�
 재현: SPEELY_EVAL_MODEL=<변환된 GGUF 경로> SPEELY_EVAL_REPORT=reports/<새 결과 이름>.json npx tsx scripts/eval-multitask-training.ts. 기존 후보도 같은468건에서 비교해야 하며 이전240건 점수를468건 점수와 직접 비교하지 않는다. 전체가 맞지 않으면 완료된 평가라도 종료1이다.
 
 준비 중 이전 corpus 입력 설명의 오류를 발견했다. 앱 기본58/240·학습 후보222/240 보고서의 SHA와 원본240개를 대조하니 모두 /no_think가 이미 들어 있었다. runner에서 다시 추가하지 않는 것과 입력에 없는 것을 혼동했던 문장을 위에서 바로잡았다. 기존 점수 자체는 바꾸지 않았고 데스크톱 결과가 기기 검증을 대신하지 않는다는 제한도 유지한다.
+
+## 2026-09-21 현재 S24 설치본과 베타 파일 안내 대조
+
+학습48620을 관찰하는 동안 모델 실행과 독립된 베타 산출물 정리를 수행했다. adb로 연결된 S24의 설치 패키지 경로를 읽고 기기에서 SHA256을 계산해 현재 build APK의 ac3af165…bbf5와 일치함을 확인했다. .cache/speely-s24-beta-touch-8b3d808.apk에 같은 바이트를 보존하고 verify-android-beta-artifact.py로68소스/17웹자산/3JNI/API4183을 재검증했다. 현재 베타 안내에 보존 파일을 표시하고 이전f684 기록을 구분했다. 재설치·사용자 데이터 변경·새 기기 추론은 수행하지 않았다. reports/s24-current-installed-apk-identity.json 및 s24-current-apk-recheck.json이 근거다.
