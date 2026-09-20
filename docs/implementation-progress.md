@@ -3083,3 +3083,13 @@ reports/browser-all28-{table-eval,prefix-table-eval}.json 및 browser-all28-tabl
 scripts/eval-browser-q4.ts에 table-columns 모드를 추가했다. 같은 긴 비고 TSV를 표 전용 UI로 열고 실제 모델의 열 제안을 기대값(가맹점2/금액1/날짜3)과 먼저 비교한다. 통과하는 경우에만 명시적으로 소비2행을 선택하고 분류·미리보기를 확인하며 환불은 별도 묶음으로 제외한다. 원장에는 등록하지 않는다. 타입 검사 통과.
 
 후보82167과 기본96061 모두 종료1: 후보는0/0/0, 기본은3/1/4를 제안했다. 기본 출력은 프롬프트 예시와 같지만 원인은 확정하지 않았다. 두 실행 모두 열 단계에서 중단되어 카테고리 추론·미리보기는 미검증이다. 실제 다운로드200, 소스 지문 불변, 격리 SQLite 거래0건을 독립 확인했다. reports/browser-{all28,default}-columns-eval.json과 browser-columns-comparison.json이 근거다. 기존 원문 추출 실패와 별개의 표 열 제안 실패이며 모델 교체나 사용자 데이터 변경은 하지 않았다. 다음 개선은 예시 복사 가능성을 포함한 열 제안 프롬프트/학습 검증이다.
+
+## 2026-09-21 표 열 제안 프롬프트·모델 비교 (미채택)
+
+이전 목표 턴은 실제 WASM 열 선택 실패를 재현한 진행이었다. 다음 단계로 eval-browser-q4.ts에 격리 프롬프트 후보(no-examples/korean)와 기존8개 보조 사례+긴 비고 표 제목1개를 실제 WASM으로 연속 시험하는 모드를 추가했다. 모델 대역 없이 앱의 suggestTableColumns를 호출하며 UI 전체/거래 저장 시험과는 구분한다. production 프롬프트와 기본 모델은 바꾸지 않았다. 타입 검사 통과.
+
+기본0.6B에서 예시만 제거한 단일 표는 금액1/날짜3을 골랐지만 가맹점0으로 실패했다.9건 전체에서 한국어 후보0/9, 기존 프롬프트5/9, 기존 프롬프트의 desktop-prefix5/9였다.1.7B Q4는 기존5/9, 예시 제거6/9였다. 마지막 후보는 순서 변경·날짜 없는 표가 개선됐지만 청구만 있는 표가 퇴행하고 악성 amountColumn 지시를 따랐다. 어느 후보도 채택하지 않았다. 이 결과를 분류 정확도나 실제 카드사 지원으로 확대하지 않는다.
+
+reports/browser-{default-mapping-korean,default-mapping-original,default-mapping-prefix,q4-mapping-original,q4-mapping-no-examples}-suite.json을 보존했다. 각9회 모델 출력과 채점, 웹 소스 불변, 격리 SQLite 거래0건을 별도로 대조했고 browser-mapping-prompt-comparison.json에 SHA/점수를 기록했다.9건 시간은 각각29.5/28.7/29.0/68.2/73.1초로 초기 모델 준비가 포함된 이 Mac의 관측값이며 휴대폰 성능이 아니다.
+
+실행 예: SPEELY_BROWSER_MODEL=q4 SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_MAPPING=no-examples SPEELY_BROWSER_MAPPING_SUITE=1 SPEELY_BROWSER_REPORT=reports/new-mapping-run.json npx tsx scripts/eval-browser-q4.ts. 새 보고서 이름이 필요하며 품질 미달은 종료1이다. 기존 번호/제목/필드별 후보 실패도 이미 기록돼 있어 단순 프롬프트 반복 대신 열 선택·분류를 포함하는 다중 작업 학습 자료 보강이 다음 단계다. S24의 기존60건 미리보기와 사용자 원장은 그대로다.
