@@ -49,7 +49,11 @@ export async function createApp(options: { store?: Store; production?: boolean; 
       const origin = req.headers.origin;
       if (!origin || !origins.includes(origin)) throw new ApiError(403, '허용되지 않은 요청 출처입니다.');
     }
-    const path = req.url.split('?')[0];
+    // The router accepts percent-encoded static path characters. Use its
+    // matched API route so aliases receive identical authentication and CSRF.
+    // Preserve raw unknown-API handling for the static-file fallback.
+    const matchedPath=req.routeOptions.url;
+    const path=matchedPath?.startsWith('/api/')?matchedPath:req.url.split('?')[0];
     if (path === '/api/health' || path === '/api/auth/register' || path === '/api/auth/login' || path === '/api/account/deletion-result' || path === recoveryRequestPath || path === recoveryConfirmPath || req.method === 'OPTIONS') return;
     if (!path.startsWith('/api/')) return;
     const token = req.cookies.speely_session;
