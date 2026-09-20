@@ -2702,3 +2702,15 @@ package-private-native-android.py는 검증 후 바이너리 복사본의 불필
 이어서16953 종료0/NativeBatchReuseTest7.604초/OK (1 test), 카페→교통→식비의 실제 출력과 같은 모델 객체·취소 후 추가 처리 거절·해제·다음 작업 보호를 재검증했다. reports/native-private-batch-reuse.json 및 .cache/native-private-batch-reuse.log에 보존했다. 실제 로더 로그에서 i8mm=false 및 capllama_jni_v8 선택을 확인했으므로 고급 ARM 변형까지 실행됐다고 보고하지 않는다. 전용 에뮬레이터를 종료했고 사용자 휴대폰은 변경하지 않았다.
 
 남은 작업: 일반 앱 빌드/CI에서 안전한 네이티브 라이브러리 사용을 강제하는 재현 가능한 연결, x86_64/iOS 및 고급 ARM 실행, 오류·크래시/출력 로그 검증, 변경된 JNI를 포함한 전체 앱 UI 회귀. 현재 수정은 명시적 시험 APK에서 입증한 단계이며 일반 빌드의 기존 .so가 자동으로 고쳐진 것은 아니다. 모델 정확도/실제 카드사 및 전체 MVP의 다른 미완료 조건도 유지한다.
+
+### 2026-09-20 일반 Android 빌드에 로그 억제 JNI 적용·실제 UI 재검증
+
+직전 턴은 수정 ARMv8 시험 APK에서 실제 로그/연속 분류 검증을 완료한 진행이었다. 이번에는 x86_64 지원을 보존하면서 일반 빌드 경로를 연결했다. ABI 선택 가능한 빌더40384 종료0으로 x86_64를 컴파일했다. 원본 소스를 같은 내용/시각으로 복사하고 변경된 패치만 기록해 준비71591에서는 ARM64/x86 모두 ninja no work로 재사용했다. 두 ABI의3라이브러리를 컴파일 소스/원본 export/ELF16KiB 정렬/해시로 확인하고 strip된 사본과 입력 지문 manifest를 .cache/native-android-ready에 기록한다. 이 준비 작업은 전용 lock과 빌드 중 입력 불변 검사를 적용하며 유효한 manifest면 재컴파일하지 않는다.
+
+native-debug.ts 및 Android native-release.ts에서 준비를 자동 실행한다. android/native-privacy.gradle은 일반 빌드의 JNI 경로를 준비된 라이브러리로 고정하고 app/library preBuild 전에 실제 guard를 실행한다. 준비 파일이 없는25631은 종료1/:verifySpeelyNativePrivacy FAILED로 정상 차단됐다. 실제 준비 후87234 종료0으로 app 단위검사/디버그 APK/시험 APK 빌드가 완료됐다. XML의 CaptureWorkQueueTest1개와 기본 ExampleUnitTest1개는 실패0이었다. 광범위한 네이티브 기능 검증으로 확대하지 않는다. Gradle이 이미 strip된 x86 라이브러리를 그대로 포함한다는 경고가 있었고, 최종 ZIP SHA가 준비된3개와 정확히 일치함을 별도로 확인했다.
+
+실제 guard CLI를 격리된 사본에서 실행한 test-native-android-gate.py가 정상1/부정5개를 통과했다. 라이브러리 삭제·변조·추가, x86 ABI manifest 누락, 빌드 입력 변경을 모두 거절한다. reports/native-android-gate-tests.json에 기록했다. CI에 pinned NDK26.1.10909125/CMake3.22.1 설치, 생성 라이브러리 캐시(lock 제외), 같은 guard 부정 검사를 추가했고 Android 작업 제한은60분으로 설정했다. YAML 파싱과 타입41982는 통과했다. 원격 CI는 실행하지 않았다.
+
+일반 빌드로96831 실제 API34 UI 시험이 종료0이었다. XLSX 파일 선택→102개 원본 중 마지막2건 선택→기기 모델 분류→저장→재실행을 확인했고 verify-android-table.ts도 종료0으로 원본바이트/소스키/소유권/2건6,201원/현재 웹소스 일치를 검증했다. reports/android-table-private-default.json, android-table-batch-persistence.json, native-privacy-default-ui-artifacts.json에 증거를 남겼다. 이어서36361의 NativeLogPrivacyTest10.482초/OK (1 test), 설치 APK를 다시 가져온 SHA와 일반 빌드 APK/준비된3개JNI 일치까지 확인했다. reports/native-log-privacy-default.json과 .cache/native-log-privacy-default.log에 보존했다. 실제 실행은 ARMv8 API34 에뮬레이터이며 x86/i8mm 바이너리는 포함·정렬·export까지만 확인했다.
+
+전용 에뮬레이터를 종료했고 사용자 S24 설치판/60건 미리보기는 변경하지 않았다. iOS, 고급 ARM/x86 실제 실행, 오류·크래시·출력 전체 로그, 사용자 실기기 새 설치판과 카드사별 정확도, 운영 준비 및 원래 MVP 미완료 조건은 계속 남는다.

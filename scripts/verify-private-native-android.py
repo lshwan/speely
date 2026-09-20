@@ -14,12 +14,12 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def inspect_elf(data):
+def inspect_elf(data, machine=183):
     if len(data) < 64 or data[:7] != b'\x7fELF\x02\x01\x01':
         raise ValueError('Require little-endian ELF64')
     header = struct.unpack_from('<16sHHIQQQIHHHHHH', data)
-    if header[1:3] != (3, 183) or header[3] != 1 or header[8] != 64:
-        raise ValueError('Require AArch64 shared object')
+    if header[1:3] != (3, machine) or header[3] != 1 or header[8] != 64:
+        raise ValueError('Require the expected shared-object architecture')
     offset, stride, count = header[5], header[9], header[10]
     if stride != 56 or not count or offset < 64 or offset + stride * count > len(data):
         raise ValueError('Invalid program headers')

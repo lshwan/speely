@@ -87,7 +87,7 @@ jobs:
           name: offline-shell-update
           path: reports/shell-update-eval.json
   android-build:
-    timeout-minutes: 30
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -100,6 +100,17 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
+      - name: Install pinned native compiler tools
+        run: sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
+      - name: Cache compiled privacy-patched native libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/native-android-ready
+            !.cache/native-android-ready/prepare.lock
+            .cache/private-native-android
+            .cache/capacitor-llama-source
+          key: native-privacy-${{ runner.os }}-${{ hashFiles('scripts/*native*', 'scripts/native-patches/**', 'package-lock.json') }}
       - name: Prepare isolated native test assets
         run: npx tsx scripts/native-debug.ts
         env:
@@ -107,6 +118,8 @@ jobs:
           SPEELY_API_ORIGIN: http://127.0.0.1:8787
       - name: Verify copied web sources
         run: npx tsx scripts/verify-web-build.ts android/app/src/main/assets/public/speely-web-build.json
+      - name: Reject missing, altered and incomplete native artifacts
+        run: python3 scripts/test-native-android-gate.py
       - name: Compile API 36 app and unsigned bundle
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease

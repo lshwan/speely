@@ -8,6 +8,7 @@ const config=JSON.parse(original);
 const origin=process.env.SPEELY_API_ORIGIN??'http://127.0.0.1:8787';
 if(!/^https:\/\//.test(origin)&&!/^http:\/\/(127\.0\.0\.1|10\.0\.2\.2):\d+$/.test(origin))throw new Error('Debug API must be HTTPS or emulator loopback');
 function run(command:string,args:string[]){const result=spawnSync(command,args,{stdio:'inherit',env:{...process.env,VITE_API_ORIGIN:origin}});if(result.status!==0)throw new Error(`${command} failed`);}
+if(!platform||platform==='android')run('python3',['scripts/prepare-native-android.py']);
 try{
   config.webDir='.cache/native-web';
   config.plugins={...config.plugins,NativeModelFiles:{apiOrigin:origin}};

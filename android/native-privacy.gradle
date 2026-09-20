@@ -1,0 +1,17 @@
+// Do not package the upstream prebuilt binaries: their native logger emits prompt tokens.
+def safeJniDirectory = rootProject.file('../.cache/native-android-ready/jni')
+def verifySafeJni = tasks.register('verifySpeelyNativePrivacy', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'python3', 'scripts/verify-native-android-ready.py'
+}
+subprojects { child ->
+    child.plugins.withId('com.android.library') {
+        if (child.path == ':cantoo-capacitor-llama') {
+            child.android.sourceSets.main.jniLibs.setSrcDirs([safeJniDirectory])
+            child.tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn verifySafeJni }
+        }
+    }
+    child.plugins.withId('com.android.application') {
+        child.tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn verifySafeJni }
+    }
+}
