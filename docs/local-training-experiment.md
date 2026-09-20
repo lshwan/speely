@@ -319,3 +319,8 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_REPO
 완료된32건은26740 종료0으로 원본 fixture와 parseExtraction/validateEvidence를 사용해 건별 판정·근거 오류·집계를 재계산했다. 모델/선택 소스의 현재 SHA, 실행 중 불변, 이전200회 모델과 프롬프트·문법·사례·생성 설정 일치도 확인했다. 결과는 `reports/training-v4-1200-retry-completed32-verification.json`이다. 이름4/6(이전3/6), 날짜0/6(이전2/6), 일반17/20(이전17/20)이다. 날짜 시험은 상호를 `小小식당`으로 바꾸는 오류와 날짜 형식 오류가 있어 날짜 값만의 정확도와 동일하지 않다. 일반 시험의 holdout-settlement는120초 제한 시간 초과로 실패했다. 추출32건은 카테고리 정답을 요구하지 않으므로 분류 정확도로 보고하지 않는다.
 
 재현용 임시 검증 명령은 `npx tsx .cache/verify-retry-completed32.ts`이며 해당 스크립트와 생성 보고서는 로컬 검증 자료다. 실제 카드사·네이티브 정확도와 제품 완료는 여전히 미검증이다. 현재 ADB에 연결된 기기가 없어 S24 XLS 추가 재현은 수행하지 않았다.
+### 2026-09-20 회귀42건 검증 완료
+
+분류 재실행94023은10건 완료/종료1이다. 카테고리만10/10, 전체 필드·근거까지5/10(이전200회 모델은 각각8/10,2/10)이다. 완료된 세 추출 보고서와 새 분류 보고서를 함께 독립 재계산한86560은 종료0이며 `reports/training-v4-1200-retry-regression-verification.json`에 결과를 남겼다. 분류 보고서 SHA는 `d644dafe713cba88d65be9daf92b54d1401e31685279adbbe6b4c6eb9ba3aaf9`이다. 네 시험 모두 품질 기준을 충족하지 못했고 기본 모델은 유지한다. 이전 감독의 running 기록과 미완료 분류2건은 중단 증거로 보존한다.
+
+학습과 추론 접두어 차이를 좁히기 위해 같은 모델·사례에 기존 `SPEELY_EVAL_DISCOURAGE_THOUGHTS=1`만 적용했다. 날짜 ISO 사례78366은 종료1/0/1로, 여전히 상호를 `小小식당`으로 출력했다. `reports/training-v4-1200-retry-discourage-date-iso.json`과 동명 .cache 로그에 보존했다. 납부 안내 사례는 같은 옵션과 `SPEELY_EVAL_SUITE=all SPEELY_EVAL_CASE=holdout-settlement`로 실행48338을 시작했다. 출력은 `reports/training-v4-1200-retry-discourage-settlement.json`이다. 이 문단 작성 시 납부 사례는 실행 중이며, 단일 사례 진단을 전체 품질 개선으로 확대하지 않는다.
