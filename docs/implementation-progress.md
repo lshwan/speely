@@ -3012,3 +3012,11 @@ server/app.ts의 공통 인증 훅은 매칭된 API routeOptions.url을 기준�
 직전 턴은 실행34324/49030이 살아 있음을 확인하며 브라우저와 모델 평가를 기다린 검증된 대기였다. 이번에는 패키지/코드 변경 없이 npm audit --omit=dev와 npm audit --json을 실행했고 각각 종료0, info/low/moderate/high/critical 모두0이었다. 전체 조회 메타데이터의 dependency total은402이며 prod/dev/optional 값은 중복 가능하므로 합산하지 않는다.
 
 현재 package-lock SHA256 06b5100b586535bbd47eefb5615a06ada2304d7588d36d4d351b677ff0d1329a가 실행 중인 브라우저 검사의 시작 지문과 같음을 확인했다. .cache/{runtime,all}-dependency-audit-20260921.json 및 reports/dependency-audit-20260921.json에 결과를 보존했다. npm 레지스트리의 알려진 권고 조회이며 외부 tarball의 전체 공급망, 네이티브 라이브러리, 모델 가중치나 취약점 부재를 보장하지 않는다. 설치/업데이트를 실행하지 않았고 두 진행 중 평가의 소스도 유지했다.
+
+## 2026-09-21 인코딩 API 인증 수정 후 전체 브라우저 회귀 완료
+
+기존 실행34324를 재시작하지 않고 종료까지 확인했다. npx playwright test는 02:35 KST에 종료0으로 완료됐으며 Chromium PC126개·모바일 viewport126개 통과, 프로젝트별9개씩 총18개 선택 실행 생략, 실패0·flaky0·전역 오류0이다. 실행 시간은 약30분47초이며 가입 제한의 Retry-After를 준수했다. 실제 격리 API/SQLite를 사용하되 일부 모델 대역을 포함하므로 실제 모델 또는 물리 휴대폰 검증으로 확대하지 않는다.
+
+reports/encoded-api-browser-regression.json과 보존한 encoded-api-browser-results.json을 독립적으로 다시 읽어 각 테스트 최종 상태와 프로젝트별 개수를 대조했다. 지문 대상211개 파일은 실행 전후 및 재검증 시 일치했다. 독립 결과는 reports/encoded-api-browser-independent.json이며 원본 결과 SHA256은 a54ddc3f83780d84fdbeddc3a711af73c39a1d18f01ec3ca1c5b3fc0136b2cdb다. 생략18개는 선택 실행인 실제 모델16개와 개발 화면 비밀정보 스캔2개다.
+
+앱 기본 모델과 프롬프트는 유지한다. 별도 실행49030의240건 후보 프롬프트 비교는 아직 진행 중이며 최종 정확도는 이 체크포인트에 포함하지 않는다. 실제 카드사 표본·물리 기기·운영 준비 등 전체 MVP 필수 검증은 남아 있다.
