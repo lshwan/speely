@@ -117,3 +117,19 @@ WebKit 모바일 viewport도 새4193 origin에서 같은 실제 모델 흐름을
 native-debug.ts를iOS/API127.0.0.1:8787로 실행하고 웹64개 소스 일치를 확인했다(38780 종료0). 전용 Speely_Test_iOS18 시뮬레이터 destination에서 SpeelyUITests scheme/Debug/CODE_SIGNING_ALLOWED=NO의 build를 실행했다(43077 종료0,BUILD SUCCEEDED). XCTest를 실행한 것은 아니다.
 
 산출물 `.cache/ios-build/Build/Products/Debug-iphonesimulator/App.app`의 public16개 파일이 동기화 폴더와 바이트 단위로 일치하며,전체42개 파일의 경로/내용을 정렬해 계산한 digest는 `f9204d31ab1b5da8e7bdfe3d378eda9cc95f6b8af6bccc0b628cde4c7e3e630a`다. 생성 보고서 `reports/account-ios-build.json`. 새 앱 설치/실행·인증 링크 수신·실물iPhone·배포 서명은 검증하지 않았다. 기존 시뮬레이터는 부팅하지 않았으며 사용자4182 서버/원장은 보존했다. API가PCloopback인 시뮬레이터 시험 빌드로 실제휴대폰 베타나 스토어 제출 산출물이 아니다.
+
+## 2026-09-20 최신 취소 처리와 Android USB 베타 빌드
+
+추가 취소 경계 수정8030668 후 전체293개/54파일·타입·빌드가 통과했다. iOS 최초 모델 설치→실제 CSV 추출→2건/14,000원 저장·재실행도 재검증했다. 앞의283개 검사와250개 전체 브라우저 회귀는 각각의 이전 체크포인트로 구분한다.
+
+최신 Android 사본은 `.cache/speely-s24-beta-8030668.apk`이며, SHA256은 `59e91dfb66a6d8fd3e0ef560bb387fa0b2180c8661881becc9b6840ea79dd437`다. API주소4183, 웹 소스68개·패키징 자산17개·비공개 로그 패치 JNI3개가 검증됐다. 이전 `.cache/speely-s24-private-beta.apk`는 취소 수정 전 파일이므로 최신판으로 취급하지 않는다. 휴대폰에는 아직 설치하지 않았으며 미보관60건을 먼저 암호화 보관해야 한다. USB 연결용 개발 서명 파일로, 외부 접속이나 스토어 배포본이 아니다.
+
+재현 명령:
+
+```sh
+SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/native-debug.ts
+JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' android/gradlew -p android :app:assembleDebug
+python3 scripts/verify-android-beta-artifact.py android/app/build/outputs/apk/debug/app-debug.apk http://127.0.0.1:4183 reports/android-beta-artifact.json
+```
+
+검증 도구는 설치·서명·런타임 시험을 수행하지 않는다. 모델 라이브러리와 웹 자산·현재 소스·API주소를 검사하며, 별도 설치 검증을 대체하지 않는다.

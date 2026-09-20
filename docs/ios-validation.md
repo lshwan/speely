@@ -216,3 +216,11 @@ reports/ios-table-batch-count-label-failure.json과 .cache/ios-table-batch-reche
 `SPEELY_IOS_SUITE=csv npx tsx scripts/verify-ios-file.ts` 독립 대조에서 SQLite2건/14,000원, 원문전체hash·행번호, 사람미확정, 모델SHA9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031 및웹68개소스 일치가 확인됐다. `verify-ios-installed-native.py`도 설치framework UUID/Metal바이트가 privatebuild와 일치하고 원upstream과다름을 확인했다. 로그 `.cache/ios-native-boundary-csv-verify.log`, `ios-native-boundary-framework-verify.log`.
 
 XCTest 캡처 `.cache/ios-native-boundary-attachments/ADE6E326-E675-498E-B4B4-A2D3A65C670A.png`를 직접 열어14,000원/2건/분류확인2건 화면을 확인했다. 전용시뮬레이터는 종료했다. 이 정상흐름은실제모델 검증이며, 새 취소경합의 단위대역검증과 구분한다. 실물iPhone·새카드사 지원·사용자배포판을 입증하지 않는다.
+
+### 2026-09-20 최초 모델 설치부터 CSV 저장까지 재검증
+
+취소 후 다운로드/추론 시작을 막는 8030668 수정 후, 최초 설치 시험을 다시 수행했다. 첫 실행은 XCTest의 탭 후 60초 idle 대기 때문에 다운로드가 끝난 다음 중간 진행률을 찾다가 실패했다. 실제 75% 화면 및 1회/639446688바이트 수신은 관측했으나 전체 성공으로 세지 않았다. 실패 보고서는 reports/ios-model-setup-idle-failure.json이다.
+
+시험 전용 전송을 4MiB/s로 조정한 재실행34564는 종료0이었다. 모델 부재→진행률 변화→설치 완료→앱 재실행→Files CSV→실제 모델 추출→2건/14,000원 등록→재실행까지 통과했다. .cache/ios-1789913662612.xcresult, reports/ios-model-setup-eval.json 및 ios-model-setup-persistence.json이 근거다. 독립 검증은 웹 소스68개, 다운로드1회/639446688바이트, 모델SHA, 원문 전체 해시·행번호, SQLite2건/14,000원과 사람 미확정을 확인했다. 설치 framework UUID와 Metal 바이트도 비공개 로그 패치 빌드와 일치한다.
+
+XCTest 첨부 .cache/ios-model-setup-final-attachments/B89B7AF2-86F2-4339-B5DA-879319B9D750.png를 직접 열어 재실행 후14,000원/2건/분류 확인2건 화면을 확인했다. 전용 시뮬레이터는 종료했다. 이 결과는 합성 CSV와 iOS18.1 시뮬레이터 범위다. 실물 iPhone, 카드사별 품질, 로그아웃 경합 자체의 실기기 검증을 대신하지 않는다.

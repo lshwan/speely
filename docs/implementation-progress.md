@@ -2892,3 +2892,13 @@ SPEELY_IOS_SUITE=model-setup SPEELY_IOS_FRESH_MODEL=1 npx tsx scripts/eval-ios.t
 직전 단계는61244의실제실행을확인한대기였다. 같은실행은이후설정·모델부재·다운로드버튼까지진행했고, simctl캡처 .cache/ios-setup-download-current.png를직접열어75%표시를확인했다. 하지만XCTest는탭후60초animation-idle을기다려다운로드가끝난뒤진행률문구를찾았다. Swift905의중간문구존재검사가331.921초에실패했고61244는종료1했다. reports/ios-model-setup-idle-failure.json에원보고서를복사했다. 프록시기록은실제1응답/639446688바이트다. 다운로드관찰근거를전체설치·추출성공으로세지않는다.
 
 시험전용model-download-throttle.ts의로컬전송을약32MiB/s에서4MiB/s로낮췄다.60초XCTest대기뒤에도중간진행률을관찰하고,남은다운로드는기존180초완료대기안에들도록한다. 응답바이트·상태는실제API그대로이며모델대역/완료검사생략/운영다운로드제한은없다. 보고서에설정bytesPerSecond도남긴다. 타입검사통과후34564/.cache/native-start-cancel-ios-setup-recheck.log로새실행을시작했다. 선행실행이종료1임을확인한뒤에만재시작했다. 현재재실행은미완료다.
+
+## 2026-09-20 모델 최초 설치 재검증 및 최신 Android APK 준비
+
+34564가 종료0으로 완료됐다. iOS 실제 모델 최초 다운로드·진행률·설치·재실행·CSV 추출·저장·재실행과 독립 모델SHA/1회639446688바이트/원장2건14,000원/웹68소스/설치framework 대조가 통과했다. XCTest 최종 화면도 직접 확인했다. 첫 idle 관찰 실패는 보존하며 상세 범위는 ios-validation.md에 기록했다.
+
+verify-android-beta-artifact.py를 추가했다. APK의 웹 자산 전체와 동기화 폴더, 포함된 소스manifest와 현행68개 파일, API4183 설정/프런트 포함, private JNI3개 해시를 대조한다. 오래된 보관 APK는 local-model.ts/native-model.ts 불일치로 거절됐다. 잘못된 API주소도 거절하도록 검사했다. Python 컴파일 검사를 통과했다.
+
+iOS 검증 완료 후 Android만 동기화·debug 빌드(81661 종료0)하고 .cache/speely-s24-beta-8030668.apk에0600으로 보관했다. 검증 결과는 reports/s24-beta-8030668-build.json이며 웹17자산/68소스/JNI3개/API4183이 일치한다. 이 파일을 사용자 S24에 설치하지 않았다. 미보관60건 보존, 실기기·카드사·운영/스토어 등의 남은 목표는 유지한다.
+
+현재 S24 설치 APK를 읽기 전용으로 가져와 새 APK와 apksigner로 각각 검증했고 서명 인증서가 일치했다(33163 종료0). reports/s24-beta-8030668-signing.json에 설치 미수행과 함께 기록했다. 실제 업데이트·초안 복원 성공을 의미하지 않는다.
