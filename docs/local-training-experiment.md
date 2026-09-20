@@ -337,3 +337,13 @@ NativeChatFormatTest를 추가해 실제 JNI getFormattedChat에 합성 system/u
 실제 포맷은 `<|im_start|>assistant\n`에서 끝나며 뒤에 빈 생각 구간이 없다. 결과와 앱/테스트 APK·소스 SHA는 reports/android-native-chat-format.json, 원본 instrumentation 출력은 .cache/native-chat-format-instrumentation.log에 있다. 이로써 Android의 기존 getFormattedChat 경로가 명시적 `<think>\n\n</think>\n\n` 접두어를 붙이지 않는 것을 확인했다. 학습 후보의 데스크톱 비교가 끝난 후 네이티브 추론 자체를 비교해야 하며, 포맷 차이만으로 정확도 개선을 주장하지 않는다. iOS 실제 포맷은 이 시험 범위가 아니다. 시험 후 전용 에뮬레이터를 종료했고 S24 미리보기는 변경하지 않았다.
 
 재현은 전용 에뮬레이터에 앱/테스트 APK와 해시 확인된 기본 모델을 준비한 뒤 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeChatFormatTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`로 실행한다. 결과 파일은 앱 cache/native-chat-format.json이다.
+
+### 2026-09-20 빈 생각 구간 接두어 전체240건 평가 완료
+
+79752는240건을 끝내고 품질 실패로 종료1했다. `npx tsx scripts/verify-training-corpus.ts reports/training-v4-1200-retry-discourage-corpus.json reports/training-v4-1200-retry-discourage-corpus-verification.json`의90785는 종료0으로 원본 입력/모델/평가 코드8개 지문과 개별 점수/집계를 독립 검증했다. 보고서SHA1394a3ef463c6be79316178ec3a373d88277eaadb9f75f95008f420f9ea0375a이다.
+
+전체 정답148/240, 비거래48/48, 실제 거래100/192이다. 잘못 생성한 거래 사례0, 누락38, 파싱/실행 오류0이다. 필드 불일치는 merchant90/issuer39이며 이 수치에는 거래 자체가 누락된38건도 포함된다. 따라서 모두 상호 오인식90건으로 해석하지 않는다. 금액/통화/날짜/시간/종류/할부/분류 불일치38건도 같은 누락에 따른 것이다.
+
+`npx tsx scripts/compare-training-thought-prefix.ts`28255 종료0으로 기존 기본 wrapper 평가와 비교했다. 두 독립 검증 보고서SHA, 전체240개ID, 생성 설정, 모델을 포함한 공통7입력 해시를 확인했고 의도적으로 다른 eval-training-corpus.ts 해시를 별도로 표시했다. 전체131→148, 비거래12→48로 좋아졌지만 실제 거래119→100으로 나빠졌다. 개선42건/퇴보25건이며 실제 거래만 보면 개선6건/퇴보25건이다. 비교 원본은 reports/training-v4-thought-prefix-comparison.json이다.
+
+앞선20건 개발 예제19/20만으로 교체하지 않은 판단을 유지한다. 현재 접두어는 거짓 거래 생성을 억제했지만 실제 거래 누락을 늘렸으므로 기본 모델이나 앱 네이티브 접두어를 바꾸지 않았다. 이것은 공유 학습 형식의 합성 자료이며 실제 카드사·기기 지원 증거가 아니다. 다음 정확도 개선에서는 실제 거래 누락과 원문 상호 보존을 함께 다뤄야 하고, 별도 카드사/기기 샘플의 최종 검증은 여전히 필요하다.
