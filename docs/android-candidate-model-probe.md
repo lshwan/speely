@@ -33,3 +33,9 @@ Gradle 루트의 `assembleDebugAndroidTest`는 부속 Cordova 모듈 테스트�
 출력1건의5,000원/다정카페/2026-08-01이 기대값과 일치했고 앱의 schema/evidence 검사도 통과했다. `npx tsx scripts/verify-android-candidate-probe.ts`는 입력·출력·현재 소스·빌드·로그 SHA를 기록하고 실제 설치 APK를 다시 가져와 빌드와 일치함을 확인한다. 결과는 `reports/android-4b-native-probe.json`, 검증은 `reports/android-4b-native-probe-verification.json`이다. 재실행 전 이전 결과를 삭제해 오류 시 오래된 파일을 혼동하지 않아야 한다.
 
 이 결과는 해당 JNI에서4B 파일을 실행할 수 있다는 증거다. 예제1건으로 추출 품질 통과를 주장하지 않는다. 54초와3.1GiB 수준의 프로세스 메모리는 기본 모델 채택에 부담이므로 앱 모델·다운로드 경로·최소 지원 사양은 변경하지 않았다. 실제 휴대폰의 지연/메모리/배터리, 다양한 실제 카드 자료, 다른 앱과 동시 실행 중 생존성, iOS·브라우저4B 검증은 남는다. S24 및 미보관60건은 변경하지 않았다.
+
+## 2026-09-21 작은 학습 후보의 같은 JNI 시험
+
+28층200회 LoRA 병합 Q8 후보도 같은 NativeCandidateModelTest1개를 통과했다. 모델은 .models/extraction-lora-v4-all28-200-q8.gguf, SHA256은175c797f800eba7b78b3b9ad9a707291361cc7c9177d75d0a3504f265ff07e24, 크기는639,447,008바이트다. 위 재현 절차의 push 모델과 candidateSha256 인자를 이 값으로 교체하고 결과는 기존4B 파일을 덮어쓰지 않도록 새 경로에 보관한다. 전용 에뮬레이터는4GB/4코어로 실행했다.
+
+41170 종료0, 원본 reports/android-all28-native-probe.json 및 .cache/all28-native-probe-instrumentation.log, 독립 schema/evidence/현재 앱 프롬프트·문법 대조 reports/android-all28-native-probe-verification.json. 로딩1,577ms·추론14,804ms·총16,490ms다. 합성 예제1건·에뮬레이터 JNI 호환성 증거이며 기본 모델 채택·실물 기기 성능·실제 카드사 정확도 증거가 아니다. .cache/verify-all28-native-probe.ts는 이번 로컬 독립 검증 기록이고 기존4B 전용 검증기의 고정 기대값을 수정하지 않았다. 시험 후 에뮬레이터를 종료했고 S24에는 설치하거나 모델을 교체하지 않았다.
