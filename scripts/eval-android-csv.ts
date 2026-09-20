@@ -79,14 +79,26 @@ try{
   await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   const tap=async(selector:AndroidSelector)=>{
+    console.log('Selecting system picker item',JSON.stringify(selector));
+    await device!.wait(selector);
+    let previous='',stable=0;
+    for(let attempt=0;attempt<20;attempt++){
+      const bounds=JSON.stringify((await device!.info(selector)).bounds);
+      stable=bounds===previous?stable+1:0;previous=bounds;
+      if(stable>=2)break;
+      if(attempt===19)throw new Error('System picker item did not stabilize');
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
     for(let attempt=0;attempt<3;attempt++){
-      try{await device!.tap(selector);return;}catch(error){if(attempt===2||!String(error).includes('StaleObjectException'))throw error;await new Promise(resolve=>setTimeout(resolve,300));}
+      try{const target=await device!.info(selector);console.log('Stable picker bounds',target.bounds);await device!.input.tap({x:Math.round(target.bounds.x+target.bounds.width/2),y:Math.round(target.bounds.y+target.bounds.height/2)});return;}catch(error){if(attempt===2||!String(error).includes('StaleObjectException'))throw error;await new Promise(resolve=>setTimeout(resolve,300));}
     }
   };
   await page.getByLabel('내역 파일',{exact:true}).click();
   console.log('Android system file picker opened');
   await tap({desc:'Show roots'});
-  await tap({text:'Downloads'});
+  await device!.wait({text:'Open from'});
+  await tap({text:'Downloads',res:'android:id/title'});
+  await device!.wait({text:'Files in Downloads'});
   await tap({text:fixtureName});
   await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(raw);
   results.push({flow:'actual Android document picker returns synthetic CSV without text changes',passed:true});

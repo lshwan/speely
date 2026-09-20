@@ -2902,3 +2902,13 @@ verify-android-beta-artifact.py를 추가했다. APK의 웹 자산 전체와 동
 iOS 검증 완료 후 Android만 동기화·debug 빌드(81661 종료0)하고 .cache/speely-s24-beta-8030668.apk에0600으로 보관했다. 검증 결과는 reports/s24-beta-8030668-build.json이며 웹17자산/68소스/JNI3개/API4183이 일치한다. 이 파일을 사용자 S24에 설치하지 않았다. 미보관60건 보존, 실기기·카드사·운영/스토어 등의 남은 목표는 유지한다.
 
 현재 S24 설치 APK를 읽기 전용으로 가져와 새 APK와 apksigner로 각각 검증했고 서명 인증서가 일치했다(33163 종료0). reports/s24-beta-8030668-signing.json에 설치 미수행과 함께 기록했다. 실제 업데이트·초안 복원 성공을 의미하지 않는다.
+
+## 2026-09-20 최신 Android 코드의 실제 기기 내 추론 CSV 회귀
+
+직전 단계는 iOS 최초 모델 설치와 최신 APK 검증을 마친 진전이었다. 이번 대상은 전용 API34 에뮬레이터이며 물리 S24가 아니다. 첫68791은 AVD 지정 누락으로 안전장치가 종료1, 다음54048은 시스템 파일 선택의 tap 대기에서 종료1했다. 실패 보고서는 android-csv-profile-mismatch.json / android-csv-picker-selector-failure.json에 보존했다.
+
+파일 선택 화면 XML에서 Show roots 버튼이 존재하고 잠금이 없음을 확인했다. CSV 하네스도 기존 XLSX 하네스처럼 위치 안정화 후 관측한 좌표를 탭하고 폴더 전환을 확인하도록 보완했다. verify-android-csv.ts는 평가와 동일한 SPEELY_ANDROID_CSV_REPORT를 읽고 결과에 원본 경로를 기록한다. 타입 검사를 통과했고 실패한 보고서를 지정하면 검증이 거절됨도 확인했다.
+
+37830 재실행은 종료0으로 실제 파일 선택→기본 GGUF 추출2건→실제 API 저장→앱 프로세스 재시작의3단계를 모두 통과했다. 독립 검증도 SQLite 소유자/출처키/각 필드/원문 미저장/14,000원 합계와 웹 소스68개를 확인했다. reports/android-csv-current-cancellation.json, android-csv-persistence.json 및 .cache/android-current-csv-picker-recheck.log가 근거다. reports/android-csv-restored.png를 직접 열어14,000원/2건/분류 확인2건 화면을 확인하고 전용 에뮬레이터를 종료했다.
+
+합성 CSV·Android14/API34/4KB 범위이며 실물 기기, 실제 카드사 또는16KB 최신 변경 검증으로 확대하지 않는다. 사용자 S24와 미보관60건은 변경하지 않았다. 시험 후 빌드 경로를 USB 베타4183으로 다시 동기화·빌드하고 웹 자산·소스68개·JNI3개 검증까지 통과했다(34030 종료0, reports/android-after-csv-beta-build.json). 보관된 .cache/speely-s24-beta-8030668.apk는 그대로다.

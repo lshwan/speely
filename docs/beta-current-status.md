@@ -133,3 +133,5 @@ python3 scripts/verify-android-beta-artifact.py android/app/build/outputs/apk/de
 ```
 
 검증 도구는 설치·서명·런타임 시험을 수행하지 않는다. 모델 라이브러리와 웹 자산·현재 소스·API주소를 검사하며, 별도 설치 검증을 대체하지 않는다.
+
+최신 취소 수정의 Android 정상 흐름도 전용 API34/4KB 에뮬레이터에서 실제 CSV 선택·기기 모델 추출·2건/14,000원 저장·프로세스 재시작까지 통과했다. 독립 SQLite 소유자·출처키·원문 미저장 검사와 최종 화면 확인을 마쳤다. 재현은 `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CSV_REPORT=reports/android-csv-current-cancellation.json npx tsx scripts/eval-android-csv.ts`, 이어 같은 보고서 환경 변수로 `npx tsx scripts/verify-android-csv.ts`를 실행한다. 물리 S24와 카드사별 실제 자료 검증은 별도다.

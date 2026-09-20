@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-const report=JSON.parse(await readFile('reports/android-csv-eval.json','utf8'));
+const sourceReport=process.env.SPEELY_ANDROID_CSV_REPORT??'reports/android-csv-eval.json';
+const report=JSON.parse(await readFile(sourceReport,'utf8'));
 const webSource=await verifyRecordedWebBuildEvidence(report.webBuildEvidence);
 assert.equal(report.results.length,3);assert.ok(report.results.every((row:{passed:boolean})=>row.passed));
 assert.match(report.fixture.name,/^speely-synthetic-\d+\.csv$/);
@@ -22,5 +23,5 @@ try{
   assert.equal(row.raw,undefined);assert.equal(row.sourceExcerpt,undefined);
  }
 }finally{db.close();}
-await writeFile('reports/android-csv-persistence.json',JSON.stringify({webSource,verifiedAt:new Date().toISOString(),dbPath:report.dbPath,fixtureSha256:report.fixture.sha256,rows:2,netAmount:14000,ownerChecked:true,sourceKeysChecked:true,rawFieldsAbsent:true,scope:'independent SQLite check for synthetic Android CSV report; not real issuer or physical device qualification'},null,2)+'\n');
+await writeFile('reports/android-csv-persistence.json',JSON.stringify({sourceReport,webSource,verifiedAt:new Date().toISOString(),dbPath:report.dbPath,fixtureSha256:report.fixture.sha256,rows:2,netAmount:14000,ownerChecked:true,sourceKeysChecked:true,rawFieldsAbsent:true,scope:'independent SQLite check for synthetic Android CSV report; not real issuer or physical device qualification'},null,2)+'\n');
 console.log('Android CSV SQLite ownership, source keys, fields and 14000 total verified.');
