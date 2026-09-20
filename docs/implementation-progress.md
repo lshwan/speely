@@ -2666,3 +2666,11 @@ NativeModelLoadTimingTest는 synthetic 인수와 에뮬레이터 하드웨어를
 ### 2026-09-20 Android 묶음 분류 UI 취소·재시도 검증 완료
 
 80852가 종료0으로 실제 Android 파일 선택→표 확인→분류 중지→재시도→저장→앱 재실행을 통과했다. 같은 환경 변수로 verify-android-table.ts를 실행해 원본 XLSX 바이트/소스 키/SQLite 소유권/1건3,000원/현재 웹 소스 해시를 독립 검증했다(085ff4 출력). 보고서 reports/android-table-native-batch-cancel.json 및 android-table-category-cancel-persistence.json, 로그 .cache/android-table-native-batch-cancel.log를 남겼다. 앞선 문구 실패는 first-failure 보고서에 보존돼 있다. 실제 기본 모델/전용 API34 에뮬레이터/합성 자료 검증이며 S24 실명세서 저장 또는 카드사 정확도 검증으로 확대하지 않는다. 전용 에뮬레이터를 종료했다. 이전 턴은5999e61 구현과 실제 JNI 검증을 완료한 진행이며, 이번 턴은 연결된 UI 회귀를 마친 진행이다. JNI 토큰 로그 제거와 전체 MVP 미완료 항목은 계속 남는다.
+
+### 2026-09-20 JNI 로그 노출 원인과 소스 빌드 시작
+
+실제 합성 추론의 RNLlama 로그에서 prompt_tokens 숫자열이 출력되는 증거를 .cache/android-native-synthetic-log-evidence.txt에 보존했다. upstream v0.1.6의 실제 commit7e356802875add2a88a86c620293ccfe2d2e537d를 확인하고 읽기용 .cache/capacitor-llama-source에 받았다(9346 종료0). cpp/rn-completion.cpp가 입력 전체 토큰 ID를 문자열로 만들어 LOG_INFO로 보내고 rn-llama.cpp의 log 함수가 Android logcat에 기록한다. npm 패키지는 미리 빌드된 .so를 쓰므로 Java 원문 로그 제거 패치만으로 해결되지 않는다.
+
+고정 소스/정확한 교체 지점 검사와 별도 출력 경로를 사용하는 build-private-native-android.ts를 추가했다. rnllama 진단 출력과 JNI 진단 출력, 기본 llama/ggml 로그 콜백을 억제하는 소스로 ARM64 두 CPU 변형의 독립 빌드를49514에서 시작했다. NDK26.1.10909125/CMake3.22.1/Release/16KiB linker alignment/컴파일2작업이다. 로그 .cache/private-native-android-build.log, 결과 경로 .cache/private-native-android/arm64 및 성공 시 build-evidence.json이다. 타입32625 종료0. 재현과 원본 C++ 라이선스는 scripts/native-patches에 기록했다.
+
+현재 빌드는 실제 진행 중이고 완료·추론·로그 비노출은 아직 미검증이다. 설치 라이브러리/APK/사용자 기기는 변경하지 않았다. 다음에는 빌드 결과의 ABI·정렬을 확인하고 전용 에뮬레이터에만 적용해 합성 입력/출력/토큰이 로그에 남지 않는지 실제 추론과 함께 검증해야 한다. 앱 빌드에 재현 가능하게 연결하는 작업, x86_64/iOS와 예외 경로도 남았다. 이 문제를 해결한 것으로 표시하지 않으며 전체 MVP 보안 완료도 선언하지 않는다.
