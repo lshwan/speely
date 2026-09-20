@@ -2962,3 +2962,11 @@ iOS 일괄 카드사 수정 실제 실행 완료:90007의 전체 선택 메뉴 �
 재현은 기존 Android table 명령에 SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_BULK_ISSUER=1 SPEELY_ANDROID_TABLE_REPORT=<새 보고서 경로>를 지정해 eval-android-table.ts를 실행하고, 같은 환경으로 verify-android-table.ts를 실행한다. 에뮬레이터와 다른 모델 작업은 순차 실행한다.
 
 시험 후 소유한 에뮬레이터를 종료하고 Android 빌드를 USB 베타 API4183으로 동기화·빌드·검증했다. reports/android-bulk-issuer-sequence.json은 completed, 모든 단계 종료0, betaRestored=true, physicalPhoneChanged=false다. 복원 빌드 증거는 reports/android-bulk-issuer-recheck-restored-beta.json이다. 사용자 S24의 미보관60건은 유지했고 설치/등록하지 않았다. 전체 MVP의 실제 카드사 표본·물리 기기 검증·운영 준비는 여전히 남아 있다.
+
+## 2026-09-21 S24 업데이트 및60건 암호화 초안 복원 통과
+
+직전 턴은 프롬프트 비교 완료/240건 후속 실행으로 진전했다. 이번에는 두 로컬 서버 health와 실제 S24 연결/USB reverse를 재확인했고 잠금 해제 상태에서 기존 앱의 보관 버튼이 성공했다. 저장 안내, 새 암호화 레코드(revision1/69,097바이트)와60개 미리보기를 확인했다. 원문·각 미리보기 컨트롤 값의 지문만 로컬0600 파일로 보관했다.
+
+설치 전 최신 APK의68개 웹 소스·17개 자산·비공개 JNI3개·API4183 검증83309 종료0. adb install -r 및 실제 앱 실행52550 종료0. 새 프로세스에서 소비 가져오기→가져오기 초안 이어 쓰기62534 종료0으로60건을 복원했고 원문/모든 입력값 지문이 업데이트 전과 같았다. 새 일괄 카드사 입력도 비어 있는 상태로 표시됐다. 실제 설치본을 다시 읽어 APK SHA256 f684860a50841c349c1054a56f63bacffc2c0b302dd7877589972db66071b27b가 사전 검증본과 일치함을 확인했다.
+
+근거: reports/s24-preupdate-20260921.json, reports/s24-update-20260921.json, .cache/s24-private-preview-checkpoint.json, .cache/s24-{before-update-fingerprint,after-update-restoration}.json. APK 사본 .cache/s24-installed-20260921.apk는0600이며 Git에서 제외된다. 개인 원문/거래 필드는 로그·문서에 기록하지 않았다. 등록 버튼은 누르지 않았으며 원장의 거래는 변경하지 않았다. 이는 물리 S24 업데이트/복원 성공이며 실제60건의 새 추론·저장·카테고리 정확도 검증은 아니다. iPhone 및 나머지 MVP 필수 검증은 남는다.
