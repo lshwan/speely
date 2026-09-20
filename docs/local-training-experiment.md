@@ -475,3 +475,17 @@ reports/training-all28-200-layout.json, training-all28-200-verification.json, tr
 ```sh
 SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/training-all28-200-discourage-corpus.json npx tsx scripts/eval-training-corpus.ts
 ```
+
+## 앱의 표 열 선택·분류 회귀 하네스 준비
+
+추출용 LoRA가 같은 모델의 다른 작업을 손상시키는지 검사하기 위해 `scripts/eval-local-auxiliary.ts`를 추가했다. 기존 실험용 두 단계 열 선택 프롬프트 대신 `shared/table-mapping.ts`와 `shared/table-category.ts`의 실제 앱 프롬프트·문법·출력 토큰 제한(150/40)을 그대로 사용한다. 입력 포맷도 현재 웹 구현과 맞췄다. 실행 엔진은 desktop node-llama-cpp/Qwen thoughts discouraged이므로 네이티브·WASM 검증을 대신하지 않는다.
+
+`tests/fixtures/local-auxiliary.ts`의 새 합성22건은 열8건(원금/청구액 구분, 열 순서, 날짜 없음, 비거래 표, 악성 열 제목 등)과 분류14건(기본10분류, 백화점/결제대행/일반회사 불확실성, 명령 삽입 등)이다. 정확한 출력값과 앱 검증기를 함께 대조하고 모델·소스·fixture 전후 해시를 기록한다. 학습에 넣지 않았지만 소규모 진단이며 실제 카드사 지원 근거는 아니다.
+
+타입 검사와 `npx tsx scripts/eval-local-auxiliary.ts --validate-fixtures`가 통과했다. 기존 열/분류 계약6개도 통과했다. 이미 존재하는 보고서는 모델 로드 전 EEXIST로 거절하고 원본 바이트를 보존하는 것을 확인했다. 실제 모델 추론은240건 평가30609 종료 후 기본 모델과 후보 모델을 각각 단독 실행해야 한다. 현재 앱 모델은 교체하지 않았다.
+
+재현(출력 경로는 새 경로 사용):
+```sh
+SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_REPORT=reports/auxiliary-default.json npx tsx scripts/eval-local-auxiliary.ts
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_REPORT=reports/auxiliary-all28-200.json npx tsx scripts/eval-local-auxiliary.ts
+```
