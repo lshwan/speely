@@ -552,3 +552,18 @@ npx tsx scripts/verify-verbatim-prompt-pair.ts reports/training-all28-200-names-
 SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-verbatim-candidate.txt SPEELY_EVAL_REPORT=reports/training-all28-200-verbatim-corpus.json npx tsx scripts/eval-training-corpus.ts
 npx tsx scripts/verify-training-corpus.ts reports/training-all28-200-verbatim-corpus.json reports/training-all28-200-verbatim-corpus-verification.json
 ```
+
+## 2026-09-21 원문 복사 프롬프트 전체240건 비교 완료·미채택
+
+실행49030은 평가240건과 독립 검증을 모두 마쳐 종료0이다. 내부 품질 평가 명령은 오류20건 때문에 종료1이며, 검증기의 종료0은 정확도 통과를 뜻하지 않는다. 원문 복사 지시 후보는220/240(91.67%), 기본 지시는 같은 학습 모델에서222/240(92.50%)다. 음성48/48, 거래 추가0·누락0·파싱 실패0이며 후보 불일치는 가맹점18건·날짜1건·분류2건이다(필드 수 중복 가능). 후보 보고서SHA256은3566dc892eaa9cab7e8c08150cf10b760cefb231bb44d57f1245eb0f7e0d287c다.
+
+reports/all28-corpus-prompt-comparison.json에서 모델·생성 설정·공통 소스 지문 및 두 독립 채점 보고서의 원본SHA를 대조했다. 개선은150·202, 퇴행은8·12·97·183이다. 따라서 원문 복사 지시를 앱에 채택하지 않는다. 검증은 합성 v4 test240건이며 학습과 같은 형식 계열을 사용하므로 실제 카드사 일반화 증거가 아니다. 앱 기본 모델과 비교한 점수도 아니다.
+
+현재 앱 기본 GGUF의 동일 진단 조건 기준선을12793으로 시작했다. 과거 training-base 파일의25/240은 다른 모델 파일·생성 조건이라 현재 앱 비교로 대신할 수 없다. 새 결과는 reports/app-default-discourage-corpus.json, 순차 상태는 reports/app-default-corpus-sequence.json, 로그는 .cache/app-default-discourage-corpus.log다. 완료 후 기존 verify-training-corpus.ts로 재채점한다. 이 corpus 진단은 입력에 앱의 extractionUserMessage 접미사를 붙이지 않는 기존 프로토콜을 동일하게 유지한다. 따라서 모델 간 조건 통제 비교이지 네이티브/WASM 앱 실행 그대로의 재현이 아니며, 채택 판단에는 별도 앱 프로토콜과 표/분류 회귀가 필요하다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/app-default-discourage-corpus.json npx tsx scripts/eval-training-corpus.ts
+npx tsx scripts/verify-training-corpus.ts reports/app-default-discourage-corpus.json reports/app-default-discourage-corpus-verification.json
+```
+
+재실행은 기존 증거를 보존하도록 새 결과 경로를 사용한다. 앱·기기 설치본·사용자 거래는 변경하지 않았다. 전체 MVP의 실제 카드사 표본·물리 기기·운영 검증은 여전히 남아 있다.
