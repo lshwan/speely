@@ -3004,3 +3004,5 @@ server/model-downloads.ts가 파일 조회 후 예산 예약/응답 시작 전�
 server/app.ts의 공통 인증 훅은 매칭된 API routeOptions.url을 기준으로 공개 예외/인증/CSRF를 적용한다. 매칭되지 않은 일반 /api/ 경로는 기존 raw 경로 처리로 비로그인401/로그인404를 유지한다. tests/api-encoded-paths.test.ts는 익명 거절, 정상 로그인 조회, CSRF 거절 후 세션 보존, CSRF 포함 정상 로그아웃 및 공개 로그인/알 수 없는 API 경계를 확인한다. 타입 검사와 새7개+기존API/정적/다운로드까지27개가60135 종료0으로 통과했다.
 
 수정 전 .cache/api-encoded-paths-before.log, 수정 후 -after.log에 기록했다. 전체 단위·서버 회귀48420도56파일304개 통과/종료0(19.28초, -full.log)이다. 실행 중인 베타 서버의 재시작/실제 경로 재검증은 아직 남아 있다. 전체240건 모델 평가는49030의 같은 실행을 유지한다.
+
+인코딩 경로 수정 베타 반영도 완료했다. 기존 DB/모델/허용 출처를 유지해 PC4182 실행78567, USB4183 실행67929로 순차 재시작했다. reports/encoded-api-beta-ledgers-verified.json에서 두 DB의 전체 테이블 행 지문 불변을 확인했다. 실제 서버에 raw HTTP path를 전달하는 읽기 전용24개 점검에서 인코딩 API 세 가지가401, 개발 파일/점파일/경로 이탈·알 수 없는 자산은4xx였고 응답 no-store/nosniff 및 두 홈의 COOP/COEP도 확인했다. reports/live-beta-file-boundaries-20260921.json이 근거다. 실제 사용자 계정/거래/초안을 변경하지 않았다. 전체 보안 검증이나 모델 평가 완료는 아니다.
