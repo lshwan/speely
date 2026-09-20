@@ -405,3 +405,18 @@ npx tsx scripts/compare-training-verbatim-prompt.ts
 `npx tsx scripts/eval-extraction-boundaries.ts`(99415) 종료0:8개×2 변형 추론 완료. `npx tsx scripts/verify-extraction-boundaries.ts`(12389) 종료0:10개 입력 지문,16개 결과, 묶음별 입력 해시·원문 근거·사실 필드 채점 확인. 원문5/8, 한 줄4/8, 향상0/퇴행1(adjacent-purchases). 해당 사례에서 원문은2건을 읽었으나 한 줄 변환은 첫 거래만 반환했다. 오류 없이 반환됐지만 개수가 잘못된 사례는 원문1개/변환2개다. TSV는 양쪽 모두 빈 섹션으로 전체 가져오기 거절에 해당했고, 이1개씩은 개수 오류와 구분했다. 여러 줄 가맹점은 양쪽 모두 잘못 복사했고 원문 근거 검사도 실패했다.
 
 원보고서SHA `68463472a65a38640367ed12449eccdd5183fe5f24a20cf8fcd415c21973646d`, 보고서는 `reports/extraction-boundary-diagnostic.json`/`extraction-boundary-verification.json`, 로그는 `.cache/extraction-boundary-diagnostic.log`다. 타입 검사 통과. 따라서 개행 제거를 제품 전처리로 채택하지 않으며, 안전성 회귀가 확인된 후보의 전체240건 평가도 시작하지 않는다. 학습 후보의 원래 입력 자체에도 라벨/표/이름 복사 실패가 남아 있다. 실제 카드 원문이나 앱 기본 모델을 사용한 시험으로 확대하지 않는다.
+
+## 2026-09-20 학습 모델의 MLX 직접 생성 진단
+
+v4-1200의 낮은 검증 손실과 실제 생성 실패의 차이를 조사하기 위해, 기존 layout 진단과 같은 합성 valid20개를 병합된 MLX 모델에서 직접 생성했다. 추가 학습과 제품 모델 변경 없이 온도0·최대1400토큰·enable_thinking=false로 실행했다. 입력은 기존 system/user 메시지 그대로이고 모델 토크나이저로 렌더링했다. 기존 비교 대상은 문법 제약이 있는 Q8 GGUF이므로 런타임·양자화·문법 차이가 함께 있으며 변환만의 인과 비교는 아니다.
+
+24957 종료0, 전후 입력 지문 변경0. MLX11/20(거래3/12·비거래8/8), 기존 GGUF13/20(거래5/12·비거래8/8), 양쪽 파싱 오류0이다. 정답 여부가 달라진 것은 valid3/14의 날짜뿐이며, MLX가 원문에 없는 날짜를 만든 반면 GGUF는 연도 제약을 적용했다. 원래 가맹점 복사/거래 누락 실패가 MLX에도 남으므로 이번20개에서는 GGUF 변환만을 원인으로 볼 근거가 없다. 학습 손실을 실제 추출 성공률로 해석하지 않는다.
+
+검증 도구는 현재 모델·토크나이저·자료·기준 보고서·소스 해시, 같은20개 사례 순서와 입력 SHA를 확인하고 양쪽9개 필드·원문 근거·개수를 다시 채점했다. 미완료 보고서는 running 상태에서 거절했고 완료 후39459는 종료0이다. 보고서는 reports/training-mlx-layout-diagnostic.json 및 training-mlx-layout-verification.json, 로그 .cache/training-mlx-layout-diagnostic.log다. 기존 valid 선택을 재사용한 사후 진단이며 새로운 독립 평가·실제 카드사·휴대폰 정확도 근거가 아니다.
+
+```sh
+.cache/mlx-training-venv/bin/python scripts/eval-training-mlx-layout.py
+npx tsx scripts/verify-training-mlx-layout.ts
+```
+
+평가 스크립트는 기존 결과 덮어쓰기를 거절한다. 원본 결과를 보존한 별도 실행 경로를 준비해야 재실행할 수 있다. 개인 카드 자료와 외부 API를 사용하지 않는다.

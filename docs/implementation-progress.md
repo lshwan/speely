@@ -2912,3 +2912,9 @@ iOS 검증 완료 후 Android만 동기화·debug 빌드(81661 종료0)하고 .c
 37830 재실행은 종료0으로 실제 파일 선택→기본 GGUF 추출2건→실제 API 저장→앱 프로세스 재시작의3단계를 모두 통과했다. 독립 검증도 SQLite 소유자/출처키/각 필드/원문 미저장/14,000원 합계와 웹 소스68개를 확인했다. reports/android-csv-current-cancellation.json, android-csv-persistence.json 및 .cache/android-current-csv-picker-recheck.log가 근거다. reports/android-csv-restored.png를 직접 열어14,000원/2건/분류 확인2건 화면을 확인하고 전용 에뮬레이터를 종료했다.
 
 합성 CSV·Android14/API34/4KB 범위이며 실물 기기, 실제 카드사 또는16KB 최신 변경 검증으로 확대하지 않는다. 사용자 S24와 미보관60건은 변경하지 않았다. 시험 후 빌드 경로를 USB 베타4183으로 다시 동기화·빌드하고 웹 자산·소스68개·JNI3개 검증까지 통과했다(34030 종료0, reports/android-after-csv-beta-build.json). 보관된 .cache/speely-s24-beta-8030668.apk는 그대로다.
+
+## 2026-09-20 MLX 직접 생성으로 추출 실패 재현
+
+직전 단계의 Android 실제 CSV 회귀와 하네스 수정은 진전이었다. 이후 추출 정확도 미해결로 돌아와 기존 실험을 검토했다. v2의MLX 점검은 있었지만 최신 v4-1200 모델의20개 layout 직접 생성 비교는 없었다. 작은 모델의 학습 손실만으로 변환 실패를 추정하지 않도록 동일 합성 valid20개·MLX 병합 모델을 평가했다.
+
+24957 종료0, MLX11/20 대 기존 문법 제약 GGUF13/20. 차이는 연도 없는 입력의 날짜2건이며 복사/누락 오류는MLX에도 남았다. 코드·모델·입력 전후해시 변경0, 독립20개 재채점39459 종료0. 미완료 결과 거절과 타입/Python컴파일 검사도 확인했다. 원래 MLX는 문법 제약이 없으므로 런타임만의 인과 비교로 주장하지 않는다. 학습/모델교체 대신 실패 위치를 좁힌 진단이며 자세한 근거는 local-training-experiment.md에 기록했다. 앱·S24·사용자 원장은 변경하지 않았다.
