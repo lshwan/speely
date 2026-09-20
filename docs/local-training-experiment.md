@@ -463,3 +463,15 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.
 실제 MLX 어댑터 생성48800 종료0과 별도 검증87632 종료0에서 진단20/20(거래12/12, 비거래8/8, 파싱 오류0)을 확인했다. 동일200단계 기존4층 어댑터9/20 대비11개 개선·퇴행0이다. 두 실행의 입력 prompt SHA·user SHA·선택 순서·생성 설정이 동일함을 대조했다. 기존4층1200단계 MLX 결과11/20보다도 높다. 학습 층 수와 gradient checkpointing 설정이 다르며 단일 원인의 엄밀한 실험으로 해석하지 않는다.
 
 reports/training-all28-200-layout.json, training-all28-200-verification.json, training-all28-200-comparison.json이 결과다. 이미 분석한 합성 valid20개라 독립 최종 품질이나 실제 카드사 지원 완료를 뜻하지 않는다. 다음 단계는 더 넓은 분리 평가, GGUF 변환 후 회귀와 실제 기기 성능/정확도 검증이며 앱 모델은 아직 바꾸지 않았다. iOS 대기 검증을 마친 뒤 모델 작업을 순차 실행한다.
+
+### 전체28층 후보 GGUF 변환 및240개 평가 시작
+
+19055 종료0으로 `.cache/extraction-lora-v4-all28-200-retry`를 원본0.6B에 병합하고 Q8 GGUF로 변환했다. `.models/extraction-lora-v4-all28-200-q8.gguf`는639447008바이트, SHA256 `175c797f800eba7b78b3b9ad9a707291361cc7c9177d75d0a3504f265ff07e24`,310텐서다. 변환 전에 완료된 학습의 모델·자료·설정·어댑터 SHA를 재확인했다. reports/training-all28-200-conversion.json과 .cache/training-all28-200-{fuse,convert}.log를 보관했다. 기존 앱 모델과 다운로드 설정은 그대로다.
+
+30609로 v4 test240개(비거래48개) 전체 평가를 시작했다. 학습 자료와 정확한 입력은 분리됐지만 같은 생성 형식 계열이라 독립적인 실제 카드사 일반화로 해석하지 않는다. 보고서 reports/training-all28-200-discourage-corpus.json, 로그 .cache/training-all28-200-discourage-corpus.log. 실행 중 상태나 일부 PASS를 전체 성공으로 세지 않는다. 종료 후 `npx tsx scripts/verify-training-corpus.ts reports/training-all28-200-discourage-corpus.json reports/training-all28-200-discourage-corpus-verification.json`으로 별도 재채점한다.
+
+이전4층1200단계 후보의148/240 결과와 corpus/grammar/추출 프롬프트/스키마/생성 설정은 같다. 공통7개 입력 해시 중 runner만 달랐다. 이전 runner SHA가 Git dc70d7d 내용과 일치함을 확인했고, 이후 차이는 선택적 프롬프트 파일과 기록 메타데이터 추가다. 이번 override는 null이라 원래 extractionPrompt를 사용한다. 역사적 비교로 표시하며 모델 학습량/층수 차이를 함께 기록한다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/training-all28-200-discourage-corpus.json npx tsx scripts/eval-training-corpus.ts
+```
