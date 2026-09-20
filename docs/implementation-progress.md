@@ -2662,3 +2662,7 @@ NativeModelLoadTimingTest는 synthetic 인수와 에뮬레이터 하드웨어를
 실제 화면의 중지·재시도 회귀52150은 XLSX 선택까지 성공했으나 진행 문구가 '기기용 모델을 여는 중…'에 머물러30초 후 실패했다. reports/android-table-native-batch-cancel-first-failure.json 및 같은 이름의 .cache 로그에 보존했다. 묶음 호출 직전에 기존 읽기 진행 문구를 보내도록 수정하고 단위 회귀를 추가했다. 새 전체 빌드/UI 시험80852를 실행 중이며 아직 성공으로 보고하지 않는다. 재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_CANCEL=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-native-batch-cancel.json npx tsx scripts/eval-android-table.ts`. 완료 후 같은 환경 변수로 verify-android-table.ts를 실행해야 한다.
 
 추가 조사에서 네이티브 라이브러리 RNLlama loadPrompt 로그에 합성 입력의 토큰 ID가 출력되는 것을 확인했다. 기존 Java/Swift 원문 출력 제거 패치와 별개인 JNI 로그이므로 억제 및 재검증이 남아 있다. 제품 출시 보안 완료로 보고하지 않는다. 사용자 S24 설치판/미리보기와 원장은 바꾸지 않았다. 전체 모델 정확도 평가79752는 동일 실행을 유지하며 기존 MVP 필수 미완료 조건도 유지한다.
+
+### 2026-09-20 Android 묶음 분류 UI 취소·재시도 검증 완료
+
+80852가 종료0으로 실제 Android 파일 선택→표 확인→분류 중지→재시도→저장→앱 재실행을 통과했다. 같은 환경 변수로 verify-android-table.ts를 실행해 원본 XLSX 바이트/소스 키/SQLite 소유권/1건3,000원/현재 웹 소스 해시를 독립 검증했다(085ff4 출력). 보고서 reports/android-table-native-batch-cancel.json 및 android-table-category-cancel-persistence.json, 로그 .cache/android-table-native-batch-cancel.log를 남겼다. 앞선 문구 실패는 first-failure 보고서에 보존돼 있다. 실제 기본 모델/전용 API34 에뮬레이터/합성 자료 검증이며 S24 실명세서 저장 또는 카드사 정확도 검증으로 확대하지 않는다. 전용 에뮬레이터를 종료했다. 이전 턴은5999e61 구현과 실제 JNI 검증을 완료한 진행이며, 이번 턴은 연결된 UI 회귀를 마친 진행이다. JNI 토큰 로그 제거와 전체 MVP 미완료 항목은 계속 남는다.
