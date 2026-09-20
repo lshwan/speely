@@ -2872,3 +2872,7 @@ local-model-native-lifecycle.test.ts의 회귀6개를 추가했다. 테스트 �
 이전 단계는eeec6a9 수정과283개 검사 통과의 진전이었다. 진행 중이던69564를 같은 handle로 확인해 종료0, testNativeCSVImport45.565초/1통과를 확인했다. Files 선택→실제0.6B 추출→2건/14,000원등록→재실행 흐름이다. 독립 verify-ios-file의 SQLite/원문hash·행번호/기본모델SHA/웹68소스 일치와 verify-ios-installed-native의 설치framework UUID·Metal일치까지 확인했다. XCTest 재실행후 캡처를 직접 열어2건·14,000원·분류확인2건을 대조했다. ios-validation.md와 beta-current-status.md에 반영했다. 취소경합 그 자체의 실물 검증은 아니다.
 
 공통 추출 경로의 브라우저 회귀로 실제 모델 local-model.spec.ts의3개 시험(중복재등록·부분환불·여러원문)을 시작했다.39472/.cache/native-boundary-browser-model.log는 이 기록 시점에 실행 중이며 완료 수치에 넣지 않는다. S24 잠금은여전히 showing=true/mInputRestricted=true이고 미보관60건은변경하지 않았다. 실제카드사·실물iPhone·운영/스토어 등 전체목표의 남은 범위는 그대로다.
+
+### PC 실제 모델 추출 회귀3개 완료
+
+39472 종료0. SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/local-model.spec.ts --project=desktop 실행의3개가 통과했다(2.3분,실패/skip/flaky0). 실제Chromium/WASM/GGUF로9,000원추출·재가져오기후1건유지,3,000원부분환불을10,000원원거래에연결해7,000원,파일두묶음2건/14,000원·새로고침유지와원문POST미전송을확인했다. reports/native-boundary-browser-model.json에 JSON보고서를보존했고집계를독립확인했다. 로그 .cache/native-boundary-browser-model.log. 합성예제3개이며새카드사품질·모바일웹실기기·취소경합실물검증으로확대하지않는다.
