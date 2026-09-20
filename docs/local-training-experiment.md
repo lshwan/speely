@@ -597,3 +597,15 @@ reports/browser-all28-{table-eval,prefix-table-eval}.json 및 browser-all28-tabl
 reports/browser-{default-mapping-korean,default-mapping-original,default-mapping-prefix,q4-mapping-original,q4-mapping-no-examples}-suite.json을 보존했다. 각9회 모델 출력과 채점, 웹 소스 불변, 격리 SQLite 거래0건을 별도로 대조했고 browser-mapping-prompt-comparison.json에 SHA/점수를 기록했다.9건 시간은 각각29.5/28.7/29.0/68.2/73.1초로 초기 모델 준비가 포함된 이 Mac의 관측값이며 휴대폰 성능이 아니다.
 
 실행 예: SPEELY_BROWSER_MODEL=q4 SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_MAPPING=no-examples SPEELY_BROWSER_MAPPING_SUITE=1 SPEELY_BROWSER_REPORT=reports/new-mapping-run.json npx tsx scripts/eval-browser-q4.ts. 새 보고서 이름이 필요하며 품질 미달은 종료1이다. 기존 번호/제목/필드별 후보 실패도 이미 기록돼 있어 단순 프롬프트 반복 대신 열 선택·분류를 포함하는 다중 작업 학습 자료 보강이 다음 단계다. S24의 기존60건 미리보기와 사용자 원장은 그대로다.
+
+## 2026-09-21 다중 작업 학습 자료와600단계 파일럿 시작
+
+직전 목표 턴은5개 실제 WASM 비교로 단순 프롬프트/모델 교체의 한계를 확인한 진행이었다. prepare-multitask-training.ts로 v4 추출 자료를 원래 split에 유지하면서 표 열 선택·가맹점 분류·긴 비고 표를 추가했다. train은 추출1200+열600+분류300+표240=2340건, valid/test는 각240+120+60+48=468건이다. 열 순서·청구 항목·누락·중복 제목·악성 지시를 포함한다. 실제 카드 샘플을 읽지 않으며 앱의 카드사 파서로 사용하지 않는다.
+
+원문3276개가 split 간 정확히 겹치지 않으며 기존 보조 평가 입력과 긴 비고 표 제목을 생성 자료에서 제외했다. 다만 어휘/형식 계열이 공유되므로 독립 일반화 증거는 아니다. 실제 MLX ChatDataset과 로컬 토크나이저로 전체 자료의 마스킹·추론 접두부·정답 구간·2048토큰 제한을 검사했다. 최대길이는 train1003/valid996/test994, 잘림0이다. reports/multitask-training-v1-audit.json이 근거다. 새 경로 재생성 결과3개 split과 manifest의 바이트가 같았으며 기존 디렉터리 덮어쓰기도 거절했다. 타입/Python 구문 검사 통과.
+
+multitask-all-layers-pilot.json은 기존28층200단계 어댑터에서600단계를 추가한다. optimizer는 새로 시작하고 원래0.6B/LoRA rank8/학습률1e-5/batch1/gradient checkpointing을 유지한다. train-multitask-pilot.py는 이전 audit와 입력 SHA를 확인하고 새 어댑터 경로만 사용하며 완료 후 입력 변화도 확인한다. 기존 어댑터/기본 앱 모델은 바꾸지 않는다.
+
+실행48620은 시작했고 실제 로그에서 이전 어댑터 로딩·학습 시작·초기 검증12batch를 확인했다. 아직600단계 완료나 성능 개선은 미검증이다. reports/multitask-training-v1-run.json과 .cache/multitask-training-v1-run.log를 관찰하며, 살아 있는 실행을 중복 시작하지 않는다. 학습 중 다른 모델/에뮬레이터 작업을 겹치지 않는다.
+
+재현 순서: npx tsx scripts/prepare-multitask-training.ts → .cache/mlx-training-venv/bin/python scripts/audit-multitask-training.py → .cache/mlx-training-venv/bin/python scripts/train-multitask-pilot.py. 모든 자료/어댑터/보고서는 Git에서 제외한다. 완료 뒤 기존 추출240건·보조22건·새 분리 평가·WASM 및 Android 회귀가 필요하다. 낮은 학습 손실을 추출 정확도로 보고하지 않는다.
