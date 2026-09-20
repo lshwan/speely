@@ -2948,3 +2948,7 @@ iOS 일괄 카드사 수정 실제 실행 완료:90007의 전체 선택 메뉴 �
 재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_BULK_ISSUER=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-bulk-issuer-eval.json npx tsx scripts/eval-android-table.ts`. 종료 후 동일 환경 변수로 `npx tsx scripts/verify-android-table.ts` 실행이 남아 있다.
 
 실패 후 기본 APK를 USB 베타 API4183으로 복원했고 reports/android-bulk-issuer-restored-beta.json에서 웹 자산17개·소스68개·JNI3개 검증을 확인했다. 실제 기기에 설치하지 않았다.
+
+## S24 초안 보관 재시도 — 잠금 복귀로 미완료
+
+2026-09-21 연결된 S24의 window policy에서 showing=false/inputRestricted=false와 기존 Speely PID20780을 확인했다. 기존 WebView에 연결해 가져오기 확인 제목·60개 미리보기를 확인한 뒤 실제 보관 버튼을 눌렀지만 가시성/안정성 대기10초에서 종료1했다(43342). 직후 ADB에서는 NotificationShade 포커스·Dozing·showing=true/inputRestricted=true였다. 잠금이 다시 걸린 상태로 확인됐으며 저장 토스트와 새 암호화 기록은 검증하지 못했다. 업데이트·재시작·거래 등록을 하지 않았다. 잠금 해제 상태가 유지될 때 보관 성공을 먼저 확인해야 한다. 개인 원문은 문서에 기록하지 않았다.
