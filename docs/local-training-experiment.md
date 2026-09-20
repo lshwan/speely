@@ -427,7 +427,7 @@ npx tsx scripts/verify-training-mlx-layout.ts
 
 정답 앞부분을 계속 제공하는 teacher forcing에서는20개 중11개가 다음 토큰 오류0, 나머지9개에서 총12개 토큰 오류가 발생했다. 사례별 평균 손실은0.01313이다. 첫 오류에는 가맹점 이름 시작, JSON 값 형태, 거래 배열 시작이 포함된다. 이 검사는 접두부 불일치나 정답 전체가 마스킹되는 문제를 보여주지 않았다. 소수 토큰의 오류도 자유 생성에서 잘못된 이름·빈 배열로 이어질 수 있으므로 낮은 손실만으로 추출 품질을 판단하지 않는다. 실제 자유 생성 정확도11/20과 구분하며 새 학습이나 제품 모델 교체는 수행하지 않았다.
 
-### 전체28층 LoRA 파일럿 — 실행 중
+### 전체28층 LoRA 파일럿 — 첫 실행 실패, 단독 재실행 중
 
 직전 점검에서 정답 구간 누락을 찾지 못했고 자유 생성 오류가 MLX에도 남았다. 다음 실험은 같은 v4 합성 자료·원본0.6B·학습률1e-5·seed0·batch1을 사용하되 학습 대상층을4개에서28개로 확대한다.200단계로 제한하고 메모리 절약을 위한 gradient checkpointing을 켰다. 전체 가중치 학습이 아니라28층에 LoRA를 적용하는 것이며 학습 대상은 약504.6만 파라미터(0.847%)다. 제품 모델 변경은 아니다.
 
@@ -447,3 +447,13 @@ SPEELY_MLX_REPORT=reports/training-four4-200-layout.json SPEELY_MLX_VERIFICATION
 ```
 
 도구 준비 검증: Python 구문 검사·TypeScript 타입 검사 통과. 검증기의 새 출력 경로 옵션으로 기존 MLX 보고서를 다시 채점해11/20 및 GGUF13/20을 재현했다. 새 어댑터 추론 실행은 학습 종료 후 남아 있다. 개인 카드 자료·학습 가중치·시험 보고서는 Git에 포함하지 않는다.
+
+첫 실행10908은80단계 보고 이후 Metal command buffer internal error로 종료1이었다.100단계 체크포인트 이전이라 저장된 가중치는 없다. 기존4층 비교 평가94151과 동시 실행 중이었으며 동시 실행의 인과관계는 미확정이다. 시작 시 모든 입력 SHA가 그대로임을 확인했고 실패 보고서는 `reports/extraction-all-layers-pilot-failure.json`에 보존했다. 완료나 품질 결과로 계산하지 않는다.
+
+94151은 종료0,46030의 별도 해시/필드 검증도 종료0이다. 같은200단계 기존4층 어댑터는20개 중9개 정확(거래2/12, 비거래7/8, 파싱 오류1)이었다. 보고서는 `reports/training-four4-200-layout.json` 및 `training-four4-200-verification.json`이다. 학습과 일부 겹쳐 실행됐으므로 지연/메모리 비교에 사용하지 않는다.
+
+학습과 평가 프로세스 종료를 확인한 뒤19525로 단독 재시작했다. 원래 설정은 유지하고 어댑터 출력만 `.cache/extraction-lora-v4-all28-200-retry`로 분리했다. 로그는 `.cache/extraction-all-layers-pilot-retry.log`이다. 앞으로 이 작업이 끝날 때까지 다른 MLX/Metal 모델 작업을 동시에 시작하지 않는다. 완료 후 위 평가 명령의 어댑터를 retry 경로로 바꿔 실행해야 한다.
+
+```sh
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --config scripts/extraction-all-layers-pilot.json --adapter-path .cache/extraction-lora-v4-all28-200-retry
+```
