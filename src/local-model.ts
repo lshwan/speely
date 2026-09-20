@@ -21,7 +21,7 @@ export async function suggestMerchantCategories(merchants:string[],onProgress?:(
   signal?.throwIfAborted();
   let nativeOutputs:string[]|undefined;
   if(Capacitor.isNativePlatform()){
-   const {completeNativeBatch}=await import('./native-model');
+   const {completeNativeBatch}=await import('./native-model');checkGeneration(generation);signal?.throwIfAborted();
    nativeOutputs=await completeNativeBatch(unique.map(merchant=>JSON.stringify({merchant})),tableCategoryPrompt,tableCategoryGrammar,40,onProgress,signal);
   }else await ensureEngine(generation,onProgress);
   for(const [index,merchant] of unique.entries()){
@@ -51,7 +51,7 @@ export async function suggestTableColumns(headers:string[],onProgress?:(message:
  try{
   let output='';
   if(Capacitor.isNativePlatform()){
-   const {completeNative}=await import('./native-model');output=await completeNative(raw,tableMappingPrompt,tableMappingGrammar,150,onProgress);
+   const {completeNative}=await import('./native-model');checkGeneration(generation);output=await completeNative(raw,tableMappingPrompt,tableMappingGrammar,150,onProgress);
   }else{
    await ensureEngine(generation,onProgress);onProgress?.('이 기기에서 표의 열을 확인하고 있어요.');checkGeneration(generation);
    let truncated=false;
@@ -76,9 +76,17 @@ export async function extractLocally(raw: string,onProgress?:(message:string)=>v
   running = true;const generation=modelGeneration;
   Object.assign(localModelDiagnostics,{inferenceMs:0,chunks:0,error:''});
   let sectionLabel='';
-  const sectionProgress=(index:number,total:number)=>{sectionLabel=`원문 ${index}/${total}묶음`;onProgress?.(`${sectionLabel}을 읽고 있어요.`);};
+  const sectionProgress=(index:number,total:number)=>{checkGeneration(generation);signal?.throwIfAborted();sectionLabel=`원문 ${index}/${total}묶음`;onProgress?.(`${sectionLabel}을 읽고 있어요.`);};
   try {
-    if (Capacitor.isNativePlatform()) {const {extractNative}=await import('./native-model');return await extractSections(raw,part=>extractNative(part,message=>onProgress?.(`${sectionLabel} · ${message}`),signal),sectionProgress);}
+    if (Capacitor.isNativePlatform()) {
+      const {extractNative}=await import('./native-model');checkGeneration(generation);signal?.throwIfAborted();
+      const result=await extractSections(raw,async part=>{
+        checkGeneration(generation);signal?.throwIfAborted();
+        const rows=await extractNative(part,message=>{if(generation===modelGeneration&&!signal?.aborted)onProgress?.(`${sectionLabel} · ${message}`);},signal);
+        checkGeneration(generation);signal?.throwIfAborted();return rows;
+      },sectionProgress);
+      checkGeneration(generation);signal?.throwIfAborted();return result;
+    }
     await ensureEngine(generation,onProgress);
     checkGeneration(generation);signal?.throwIfAborted();
     // Inference stays inside this browser. No source text is sent to an API.

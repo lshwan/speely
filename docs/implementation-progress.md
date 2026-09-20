@@ -2858,3 +2858,11 @@ PC 안내 주소4182는 health 요청에서 연결되지 않았고4183은200이�
 앱 범위 debug/test 빌드 통과. API34 ARM64/6GB emulator 실제 JNI 합성1건은61.045초/OK (1 test). 로딩4,083ms, 추론54,409ms, 프로세스 HWM3,225,676KiB. 원문 근거·스키마·기대3필드·1건 및 설치APK동일성 검증 통과. 모델/원문/실행산출물은Git제외. 루트 Gradle 부속모듈 테스트의 Kotlin 중복 오류, cold boot 전 설치 실패, stdin 바이너리 전송 불완전은 숨기지 않고 재현 문서에 기록했다. npx tsc --noEmit도 실행했다. 전체 앱 UI를 변경하지 않아 전체250개 브라우저 회귀를 반복하지 않았다.
 
 4B는 네이티브 실행 가능성이 확인됐지만 예제1건과 에뮬레이터 성능을 실제 카드사/휴대폰 품질로 확대하지 않는다. 기본 모델 채택 없이 지연·메모리 부담 근거로 남긴다. 자세한 명령/범위는 android-candidate-model-probe.md. 추출 품질·실기기·운영/스토어 준비 등 전체 MVP 미완료 조건은 유지한다.
+
+## 2026-09-20 네이티브 가져오기 전체 작업의 취소 경계 수정
+
+이전 체크포인트는4B 실제 JNI 실행 근거를 추가한 진전이었다. 이번에는 local-model.ts의 네이티브 위임 경로를 검토했다. 개별 native job 세대 검사는 있어도 동적 import 대기 중 release, 여러 원문 사이 release, 최종 결과 반환 직전 release를 상위 가져오기 작업이 검사하지 않았다. 취소 후 새 native job을 시작하거나 이전 결과를 반환할 수 있었다.
+
+local-model-native-lifecycle.test.ts의 회귀6개를 추가했다. 테스트 하네스의 Capacitor registerPlugin mock 누락을 보완한 뒤 원래 소스로 다시 확인해5실패/1통과를 재현했다. 추출·분류·열 제안의 import 직후 세대 검사, 추출의 묶음 전후/최종 검사와 오래된 진행 표시 차단을 추가했다. 이후 관련6파일36개 모두 통과, 전체 npm run check 종료0/283개53파일·타입·빌드 통과. 로그 .cache/native-lifecycle-boundary-before.log, native-lifecycle-boundary-after.log, native-lifecycle-boundary-check.log. 취소 경합은 모델 대역으로 재현한 단위검증이며 실제 휴대폰 로그아웃 경합 검증으로 주장하지 않는다.
+
+실제 모델 정상 경로 회귀를 위해 SPEELY_IOS_SUITE=csv npx tsx scripts/eval-ios.ts를 시작했다(69564, .cache/ios-native-boundary-csv.log). 이 기록 시점에는 진행 중이며 성공 집계하지 않는다. S24와 미보관60건은 변경하지 않았다. 전체 목표는 계속 미완료다.
