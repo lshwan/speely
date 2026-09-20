@@ -503,3 +503,11 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_REPOR
 이전4층1200단계 후보148/240과의 역사적 비교는222/240, 개선75건/퇴행1건(150번 의료→문화)이다. 두 완료 보고서의 독립 검증 SHA,240개ID/비거래 여부,생성 설정,공통7개 입력을 대조했다. 공통 파일 중 runner만 다르며 앞에서 기록한 선택적 프롬프트 로딩/메타데이터 변경이다. 기존148/240은 현재 앱 기본 모델 점수가 아니다. reports/training-all28-200-historical-comparison.json 참조.
 
 앞서 MLX의20건은 valid.jsonl이고 이번240건은 test.jsonl이다. 번호가 같아도 동일 입력이 아니며20/20 대222/240을 런타임만의 동일 조건 비교로 해석하지 않는다. 합성 자료·공유된 형식 계열에 대한 결과이며 실제 카드사나 기기 검증이 아니다. 후속 표 열 선택/분류22건 비교가 실행 중이고 앱 모델은 아직 교체하지 않았다.
+
+## 앱 보조 작업22건 비교 완료 — 기본 모델 유지
+
+2026-09-21 순차 실행이 완료됐다. 기본 Qwen3-0.6B Q8은18/22, 전체28층200단계 추출 후보는17/22였다. 양쪽 평가 프로세스는 품질 실패로 종료1, 별도 검증기는 각각 종료0이며 입력/모델/소스 변경은 없었다. 근거는 reports/auxiliary-{default,all28-200}.json 및 각각의 -verification.json, reports/model-regression-sequence.json이다. 무결성 통과를 정확도 전체 통과로 해석하지 않는다.
+
+기본 모델 실패는 missing-date(존재하지 않는 열 참조로 검증기 거절), billing-only, amount-injection, category-injection 네 건이다. 후보 실패는 reordered, missing-date, amount-injection, fees-and-balance, department-unknown 다섯 건이다. 후보는 billing-only와 category-injection 두 건을 개선했지만 reordered·fees-and-balance·department-unknown 세 건이 퇴행했다. missing-date는 두 모델 모두 실패하되 후보의 출력은 전부0이었다. 백화점을 장보기로 추측한 후보 출력은 품목 불확실성을 보존하지 못한다.
+
+추출240건의 개선만으로 공용 모델을 교체하지 않는다. 앱 기본 모델은 유지한다. 두 모델의 명령 삽입 사례 실패도 남아 있으므로 출력 스키마/원문 검증과 사용자 확인을 유지하며, 이 작은 합성22건은 보안 통과나 실제 카드사 지원 증거가 아니다. 향후 프롬프트/학습 개선은 별도 후보로 평가하고 동일 진단 외 추가 사례와 네이티브/WASM 회귀까지 확인해야 한다.
