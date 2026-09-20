@@ -2640,3 +2640,13 @@ quick-usability-test.md의 엑셀 자동 표 확인 흐름을 현재 UI에 맞�
 사용자는 우리은행으로 추정했지만, 같은 원본 XLS의 BIFF MSODRAWINGGROUP/CONTINUE에서 재조합한 PNG 두 개를 직접 확인하니 상단은 '하나카드 / WWW.HANACARD.CO.KR', 하단은 하나카드 저작권 표기였다. 카드사 정보가 셀 텍스트가 아닌 이미지에 있어 기존 텍스트 추출에서 찾지 못한 것이다. 원본은 수정하지 않았다. 최초 바이너리 연속 PNG 추출은 OLE/BIFF 분할 때문에 실패했고, 스트림·계속 레코드를 재조합해 확인했다. 추출 이미지는 private-card-samples의0600 로컬 파일로만 보관한다.
 
 실제 S24에 남아 있던 미리보기60건의 카드사 값이 모두 기존 점검 표시임을 확인한 뒤 UI 입력으로 하나카드로 바꿨다(48759 종료0). 후속85149는 화면이 Dozing인 상태에서 CDP 연결10초 시간 초과가 났고, 뒤의 forward 제거 명령 때문에 셸 종료값은0이었다. 이를 검증 성공으로 해석하지 않는다. 화면을 깨운 재시도6e7912 종료0에서60개 필드를 다시 읽어 전부 하나카드임을 검증하고 reports/s24-xls-20260920.json에 이미지 SHA/확인 근거를 보완했다. 거래 등록은 실행하지 않았다. 이 수동 진단 결과를 앱이 이미지 로고에서 자동 식별한 것으로 보고하지 않는다.
+
+### 2026-09-20 Android 반복 모델 초기화 비용 측정
+
+직전 사용자 답변 턴은 기존 XLS 증거 재확인이었으며 새 구현·검증 완료는 없었다. 이번에는 실제 평가 핸들79752가 살아 있음을 확인하고, 별도로 Android 가맹점 분류 경로를 조사했다. suggestMerchantCategories는 고유 가맹점마다 completeNative를 호출하고 NativeInference.complete는 매번 LlamaContext를 생성하며 finish에서 해제한다. 이 사실만으로 S24 지연의 주원인을 단정하지 않고 JNI 초기화 측정을 추가했다.
+
+NativeModelLoadTimingTest는 synthetic 인수와 에뮬레이터 하드웨어를 요구하고 기본 모델을 다섯 번 실제로 열어 합성 메시지 포맷을 확인한 뒤 finally에서 해제한다. 추론·개인 내역·원장 저장은 수행하지 않는다. 테스트 APK 빌드17084 종료0(8초), 전용 Speely_Test_API34의 모델 SHA 확인 및 설치67405 종료0, 실제 instrumentation68630 종료0/46.371초/OK (1 test)를 확인했다. 부팅 중 run-as 조회는 데이터 디렉터리가 아직 준비되지 않아 실패했고, 부팅 완료 후 같은 에뮬레이터에서 SHA 확인에 성공했다. 기본 모델 SHA는9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031이다.
+
+열기 시간은 순서대로16,766/6,141/14,358/4,025/3,004ms, 중앙값6,141ms였다. 포맷·해제는228~551ms다. reports/android-native-model-load-timing.json에 원시5표본·테스트 소스/APK/로그 SHA·측정 조건을 보관했고 표본 수/양수 시간을 독립 확인했다. 로그는 .cache/native-model-load-timing-instrumentation.log이다. 호스트의 데스크톱 모델 평가79752가 동시에 실행 중이었고 에뮬레이터 결과이므로 S24 지연 비중·제품 속도 개선·분류 정확도 증거로 확대하지 않는다. 측정 후 전용 에뮬레이터를 종료했다.
+
+재현: 기본 모델을 준비한 전용 에뮬레이터에 테스트 APK를 설치하고 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeModelLoadTimingTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`를 실행한다. 결과는 앱 cache/native-model-load-timing.json이다. 다음 단계는 단일 가져오기 작업 범위에서 모델 재사용을 구현하고, 요청 격리·취소·시간 제한·해제 및 실제 연속 분류를 검증하는 것이다. 제품 코드와 사용자 휴대폰 미리보기는 변경하지 않았다. 전체 정확도·실기기/카드사·운영 준비 등 기존 미완료 조건은 유지한다.
