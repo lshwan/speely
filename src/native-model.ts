@@ -1,5 +1,5 @@
 import {api} from './api';
-import {Capacitor,registerPlugin} from '@capacitor/core';
+import {Capacitor,registerPlugin,type PluginListenerHandle} from '@capacitor/core';
 import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../shared/extraction';
 import {extractionOutputGrammar} from './extraction-output-grammar';
 import type {LlamaContext} from '@cantoo/capacitor-llama';
@@ -22,7 +22,12 @@ export async function prepareNativeModel(){
   try{return await preparation;}finally{preparation=undefined;}
 }
 let context:LlamaContext|undefined;
-const androidInference=registerPlugin<{complete(options:{id:string;system:string;user:string;grammar:string;maxTokens:number}):Promise<{text:string}>;cancel(options:{id:string}):Promise<void>}>('NativeInference');
+const androidInference=registerPlugin<{
+  complete(options:{id:string;system:string;user:string;grammar:string;maxTokens:number}):Promise<{text:string}>;
+  completeBatch(options:{id:string;system:string;users:string[];grammar:string;maxTokens:number}):Promise<{texts:string[]}>;
+  addListener(event:'batchProgress',listener:(event:{id:string;completed:number;total:number})=>void):Promise<PluginListenerHandle>;
+  cancel(options:{id:string}):Promise<void>;
+}>('NativeInference');
 const androidRequests=new Set<string>();
 let androidGeneration=0;
 export async function releaseNativeModel(){androidGeneration++;await Promise.all([...androidRequests].map(id=>androidInference.cancel({id})));const previous=context;context=undefined;if(previous)await previous.release();}
@@ -31,6 +36,39 @@ export async function extractNative(raw:string,onProgress?:(message:string)=>voi
   const parsed=parseExtraction(output);
   if(!parsed.transactions.length)throw new Error('결제 내역을 찾지 못했어요. 원문을 확인해 주세요.');
   return parsed.transactions.map(row=>prepareExtractionReview(row,raw));
+}
+/** One Android reservation/context per bounded import, released by the plugin on every exit. */
+export async function completeNativeBatch(raws:string[],prompt:string,outputGrammar:string,maxTokens:number,onProgress?:(message:string)=>void,signal?:AbortSignal){
+  if(!raws.length||raws.length>100||raws.some(raw=>!raw.length||raw.length>12000))throw new Error('읽을 묶음을 확인해 주세요.');
+  signal?.throwIfAborted();
+  if(Capacitor.getPlatform()!=='android'){
+    const texts:string[]=[];
+    for(const [index,raw] of raws.entries()){
+      texts.push(await completeNative(raw,prompt,outputGrammar,maxTokens,message=>onProgress?.(`${index+1}/${raws.length} · ${message}`),signal));
+    }
+    return texts;
+  }
+  const id=crypto.randomUUID(),generation=androidGeneration;androidRequests.add(id);
+  let listener:PluginListenerHandle|undefined;
+  const cancel=()=>{void androidInference.cancel({id}).catch(()=>{});};
+  try{
+    const installed=await files.status();
+    onProgress?.(installed.installed?'기기용 모델을 여는 중…':'기기용 모델 639MB를 내려받는 중…');
+    if(!installed.installed)await prepareNativeModel();
+    listener=await androidInference.addListener('batchProgress',event=>{
+      if(event.id===id&&!signal?.aborted&&generation===androidGeneration)onProgress?.(`이 기기에서 분류 제안 중 · ${event.completed}/${raws.length}`);
+    });
+    signal?.throwIfAborted();if(generation!==androidGeneration)throw new Error('읽기가 취소됐어요.');
+    signal?.addEventListener('abort',cancel,{once:true});
+    onProgress?.('이 기기에서 결제 내역을 읽고 있어요.');
+    const result=await androidInference.completeBatch({id,system:prompt,users:raws.map(extractionUserMessage),grammar:outputGrammar,maxTokens});
+    signal?.throwIfAborted();if(generation!==androidGeneration)throw new Error('읽기가 취소됐어요.');
+    if(!Array.isArray(result.texts)||result.texts.length!==raws.length||result.texts.some(text=>typeof text!=='string'))throw new Error('읽기 결과 개수가 맞지 않아요.');
+    return result.texts;
+  }finally{
+    signal?.removeEventListener('abort',cancel);androidRequests.delete(id);
+    await listener?.remove();
+  }
 }
 export async function completeNative(raw:string,prompt:string,outputGrammar:string,maxTokens:number,onProgress?:(message:string)=>void,signal?:AbortSignal){
   signal?.throwIfAborted();

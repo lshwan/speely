@@ -34,7 +34,9 @@ final class NativeInference {
         File file=new File(app.getFilesDir(),"speely-models/extractor-v1.gguf");
         if(!file.isFile()||file.length()!=639446688L)throw new IllegalStateException("Model missing");
         JSObject init=new JSObject();init.put("model",file.getAbsolutePath());init.put("n_ctx",4096);init.put("n_batch",128);init.put("n_threads",4);init.put("n_gpu_layers",0);
-        LlamaContext model=new LlamaContext(87002,init);job.attach(model);job.check();
+        LlamaContext existing=job.model;
+        if(existing==null){existing=new LlamaContext(87002,init);job.attach(existing);}
+        final LlamaContext model=existing;job.check();
         JSONArray messages=new JSONArray().put(new JSONObject().put("role","system").put("content",system)).put(new JSONObject().put("role","user").put("content",user));
         JSObject params=new JSObject();params.put("prompt",model.getFormattedChat(messages.toString(),""));params.put("grammar",grammar);params.put("n_predict",maxTokens);params.put("temperature",0);params.put("emit_partial_completion",false);
         job.check();

@@ -17,12 +17,16 @@ export async function suggestMerchantCategories(merchants:string[],onProgress?:(
  const unique=[...new Set(merchants)],results=new Map<string,ReturnType<typeof tableCategorySchema.parse>>();
  try{
   signal?.throwIfAborted();
-  if(!Capacitor.isNativePlatform())await ensureEngine(onProgress);
+  let nativeOutputs:string[]|undefined;
+  if(Capacitor.isNativePlatform()){
+   const {completeNativeBatch}=await import('./native-model');
+   nativeOutputs=await completeNativeBatch(unique.map(merchant=>JSON.stringify({merchant})),tableCategoryPrompt,tableCategoryGrammar,40,onProgress,signal);
+  }else await ensureEngine(onProgress);
   for(const [index,merchant] of unique.entries()){
-   signal?.throwIfAborted();const progress=`이 기기에서 분류 제안 중 · ${index+1}/${unique.length}`;onProgress?.(progress);
+   signal?.throwIfAborted();const progress=`이 기기에서 분류 제안 중 · ${index+1}/${unique.length}`;if(!nativeOutputs)onProgress?.(progress);
    const raw=JSON.stringify({merchant});let output='';
-   if(Capacitor.isNativePlatform()){
-    const {completeNative}=await import('./native-model');output=await completeNative(raw,tableCategoryPrompt,tableCategoryGrammar,40,message=>onProgress?.(`${progress} · ${message}`),signal);
+   if(nativeOutputs){
+    output=nativeOutputs[index];
    }else{
     let truncated=false;
     await engine!.createChatCompletion({messages:[{role:'system',content:tableCategoryPrompt},{role:'user',content:extractionUserMessage(raw)}],max_tokens:40,temperature:0,grammar:tableCategoryGrammar,chat_template_kwargs:{enable_thinking:false},abortSignal:signal?AbortSignal.any([signal,AbortSignal.timeout(180000)]):AbortSignal.timeout(180000),stream:true,onData:chunk=>{output+=chunk.choices[0]?.delta.content??'';tableCategoryDiagnostics.chunks++;if(chunk.choices[0]?.finish_reason==='length')truncated=true;}});

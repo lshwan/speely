@@ -2650,3 +2650,15 @@ NativeModelLoadTimingTest는 synthetic 인수와 에뮬레이터 하드웨어를
 열기 시간은 순서대로16,766/6,141/14,358/4,025/3,004ms, 중앙값6,141ms였다. 포맷·해제는228~551ms다. reports/android-native-model-load-timing.json에 원시5표본·테스트 소스/APK/로그 SHA·측정 조건을 보관했고 표본 수/양수 시간을 독립 확인했다. 로그는 .cache/native-model-load-timing-instrumentation.log이다. 호스트의 데스크톱 모델 평가79752가 동시에 실행 중이었고 에뮬레이터 결과이므로 S24 지연 비중·제품 속도 개선·분류 정확도 증거로 확대하지 않는다. 측정 후 전용 에뮬레이터를 종료했다.
 
 재현: 기본 모델을 준비한 전용 에뮬레이터에 테스트 APK를 설치하고 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeModelLoadTimingTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`를 실행한다. 결과는 앱 cache/native-model-load-timing.json이다. 다음 단계는 단일 가져오기 작업 범위에서 모델 재사용을 구현하고, 요청 격리·취소·시간 제한·해제 및 실제 연속 분류를 검증하는 것이다. 제품 코드와 사용자 휴대폰 미리보기는 변경하지 않았다. 전체 정확도·실기기/카드사·운영 준비 등 기존 미완료 조건은 유지한다.
+
+### 2026-09-20 Android 가져오기 작업 내 모델 재사용 구현
+
+직전 목표 턴은 실제 반복 초기화 비용 시험을 완료하고 d2b9c44로 기록한 진행이었다. 이번에는 고유 가맹점들을 하나의 NativeInference 예약에서 순서대로 처리하는 completeBatch를 구현했다. 같은 작업만 LlamaContext를 재사용하고 finally에서 해제한다. 프로세스 전체 예약, 요청 ID에 따른 취소, 입력별120초/묶음 전체600초, 최대100입력/총120,000자 제한을 적용했다. 진행 이벤트에는 요청 ID와 개수만 포함한다. JS는 취소·계정/모델 해제 이후 늦게 온 결과를 버리고 결과 개수가 틀리면 거절한다. 모든 분류를 검증한 뒤 원래 거래 순서로 복원하며 일부 성공만 적용하지 않는다. iOS는 기존 순차 completeNative 경로, 웹은 기존 엔진을 유지한다.
+
+타입 검사23562 종료0, 관련3파일11개 Vitest 통과. Android 앱/테스트 APK 빌드78751 종료0(16초). 전용 API34 에뮬레이터 기본 모델 SHA9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031을 확인하고 실제 NativeBatchReuseTest75284 종료0/105.864초/OK (1 test)를 확인했다. 합성 프롬프트 예제3개의 카페→교통→식비 출력, 동일 모델 객체, 중복 예약 거절, 취소 뒤 연속 호출 거절, 모델 해제, 다음 예약에 이전 취소가 영향 없는 것을 검사했다. reports/android-native-batch-reuse.json에 원시 출력과 관련 소스/입력/로그 SHA를 기록하고 독립 JSON 대조를 했다. 첫 추론100,939ms/다음1,993ms/2,532ms지만 호스트 평가가 동시 실행 중이므로 S24 속도 개선 수치로 해석하지 않는다. 이 시험은 분류 정확도 평가가 아니라 예제로 구성한 실제 JNI 재사용 검증이다.
+
+재현: `npx tsx scripts/prepare-native-batch-probe.ts`로 합성 입력을 만들고 전용 에뮬레이터 앱 cache/native-batch-fixture.json에 복사한 뒤 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeBatchReuseTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`를 실행한다. 실제 기본 모델은 별도 준비해야 한다. 단위 검증 명령은 `npx vitest run tests/native-model-batch.test.ts tests/local-model-native-categories.test.ts tests/table-category.test.ts`이다.
+
+실제 화면의 중지·재시도 회귀52150은 XLSX 선택까지 성공했으나 진행 문구가 '기기용 모델을 여는 중…'에 머물러30초 후 실패했다. reports/android-table-native-batch-cancel-first-failure.json 및 같은 이름의 .cache 로그에 보존했다. 묶음 호출 직전에 기존 읽기 진행 문구를 보내도록 수정하고 단위 회귀를 추가했다. 새 전체 빌드/UI 시험80852를 실행 중이며 아직 성공으로 보고하지 않는다. 재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_CANCEL=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-native-batch-cancel.json npx tsx scripts/eval-android-table.ts`. 완료 후 같은 환경 변수로 verify-android-table.ts를 실행해야 한다.
+
+추가 조사에서 네이티브 라이브러리 RNLlama loadPrompt 로그에 합성 입력의 토큰 ID가 출력되는 것을 확인했다. 기존 Java/Swift 원문 출력 제거 패치와 별개인 JNI 로그이므로 억제 및 재검증이 남아 있다. 제품 출시 보안 완료로 보고하지 않는다. 사용자 S24 설치판/미리보기와 원장은 바꾸지 않았다. 전체 모델 정확도 평가79752는 동일 실행을 유지하며 기존 MVP 필수 미완료 조건도 유지한다.
