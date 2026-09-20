@@ -64,8 +64,35 @@ CMake. The builder checks the same pinned upstream source and exact logger
 anchor, silences native logging at model initialization, and records binary
 and patched-source hashes under `.cache/private-native-ios`.
 
-Only the default simulator ARM64 compilation has been verified with Xcode
-16.2 and CMake 3.31.1. This is not a packaged XCFramework: full headers and
-Metal resources, wrapper logging review, app integration, runtime inference
-and log regression tests remain pending. It does not replace the installed
-iOS framework. Do not run multiple instances against the shared source tree.
+Only the default simulator ARM64 slice has been compiled with Xcode 16.2 and
+CMake 3.31.1. The builder alone does not package an XCFramework or replace the
+installed iOS framework. Do not run multiple instances against the shared source
+tree. Packaging and the limited CPU runtime comparison are described below;
+device/universal builds and app integration remain pending.
+
+After that build, `python3 scripts/package-private-native-ios.py` copies the
+upstream public headers and simulator Metal library into an isolated framework
+and creates a simulator-only XCFramework. Binary/source fingerprints and the
+Mach-O architecture/platform are checked first. App dependencies are unchanged.
+
+For the actual CPU runtime/log comparison, prepare the synthetic fixture with
+`npx tsx scripts/prepare-native-batch-probe.ts`, then run:
+
+```
+python3 scripts/eval-ios-native-log.py baseline
+python3 scripts/eval-ios-native-log.py candidate
+python3 scripts/verify-ios-native-log.py
+```
+
+The baseline intentionally exits 1 when it finds the existing token leak; the
+candidate and independent verifier must exit 0. The harness requires the
+verified default model and an existing `Speely_Test_iOS18` simulator, compiles
+the real Objective-C++ wrapper with each framework, and checks successful
+inference plus stdout/stderr boundaries and input-leak markers. It restores a
+simulator it booted to shutdown. Reports and raw logs remain ignored.
+
+This does not exercise the app UI, Swift bridge, physical iPhone or GPU path.
+The candidate CPU probe currently emits Metal startup resource-loading errors
+before falling back to CPU; kernel packaging/loading needs investigation before
+device integration. Wrapper template/path/embedding logs and native log toggle
+also need hardening; the normal synthetic inference test does not cover them.

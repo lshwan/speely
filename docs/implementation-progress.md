@@ -2720,3 +2720,13 @@ native-debug.ts 및 Android native-release.ts에서 준비를 자동 실행한�
 build-private-native-ios.ts를 추가했다. Android와 동일한 고정 upstream revision과 logger anchor를 확인하고 별도 소스 사본에서 RN 로그와 모델 초기화 시 llama/ggml/common 로그를 억제한다. 기본 simulator-arm64 빌드3076은 종료0 및 BUILD SUCCEEDED, Xcode16.2/CMake3.31.1로 완료했다. 바이너리 SHA256은 8b65bcc6023bcde9f11e99eb1e23cda9d5dab043071454f4ba32ef34c4ce4fe3이며 .cache/private-native-ios/simulator-arm64-build.json에 근거를 기록했다. 타입 검사2203도 종료0이었다.
 
 이 검증은 격리 프레임워크 컴파일에 한한다. 앱의 기존 XCFramework 교체, 전체 헤더/Metal 리소스 패키징, Objective-C/Swift wrapper 로그 검토, iOS 실제 추론·로그 회귀 검증은 아직 수행하지 않았다. 기존 라이브러리에서 prompt_tokens 문자열을 확인한 것은 정적 단서이며 iOS 런타임 누출 재현으로 보고하지 않는다. 사용자 S24와 60건 미리보기는 변경하지 않았다.
+
+### 2026-09-20 iOS 실제 CPU 추론 로그 누출 대조·수정본 검증
+
+직전 턴은 격리 빌드와 타입 검사 완료 및 c2439cb 커밋으로 진행을 만들었다. 이번에는 package-private-native-ios.py로 빌드/패치 소스 SHA와 Mach-O ARM64/IOSSIMULATOR를 확인하고 upstream 헤더 및 simulator metallib 사본을 포함한 별도 XCFramework를 생성했다. 앱의 기존 의존성은 교체하지 않았다.
+
+ios-log-probe.mm와 eval-ios-native-log.py는 실제 LlamaContext.mm 연결 코드를 컴파일해 전용 Speely_Test_iOS18에서 기본 Qwen 모델로 합성 가맹점을 분류한다. 시작·종료 출력 표식, 프로세스 성공, 결과 JSON의 카페 분류를 요구한 뒤 원문 canary/입력 토큰 덤프/loadPrompt 진단을 검사한다. 초기46675는 upstream의 ARC 비호환 코드로 컴파일 실패했다. 실제 podspec과 동일한 -fno-objc-arc로 수정한49511은 추론에 성공했지만 prompt_tokens 및 loadPrompt가 발견돼 의도한 보안 실패(종료1)를 재현했다. 후보56927은 같은 시험 소스/Objective-C++ 연결 코드/fixture/모델 SHA로 추론과 로그 검사에 성공해 종료0이었다. 컴파일에는 upstream 경고8개가 남았다.
+
+reports/ios-native-log-baseline.json 및 ios-native-log-candidate.json에 프레임워크/실행 파일/모델/소스/로그 지문을 기록했다. verify-ios-native-log.py가 실제 파일 지문, 로그 표식 순서, 분류 결과, 대조군 누출, 후보 비노출 및 빌드 바이너리 일치를 독립 확인해 종료0이었다. 명령과 범위는 scripts/native-patches/README.md에 기록했다. 전용 시뮬레이터는 시험 후 종료됐다.
+
+중요 제한: 독립 진단 실행 파일을 통한 실제 simulator CPU 추론이며 앱 UI/Swift bridge/실물 iPhone/GPU 검증이 아니다. 후보에서 초기 Metal backend가 default.metallib/ggml-metal.metal을 찾지 못하는 경고 후 CPU 추론은 성공했다. 복사된 upstream metallib의 로딩 규약과 kernel 패키징을 해결해야 한다. Objective-C 연결부의 template/path/embedding 로그와 로그 토글 경로도 아직 보완 전이다. 일반 iOS 앱 빌드 적용 및 실제 UI 회귀를 완료하기 전 iOS 개인정보 로그 수정 완료로 선언하지 않는다. 사용자 휴대폰/60건 미리보기와 원래 MVP 미완료 조건은 유지한다.
