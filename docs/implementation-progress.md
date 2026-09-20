@@ -2680,3 +2680,13 @@ NativeModelLoadTimingTest는 synthetic 인수와 에뮬레이터 하드웨어를
 직전 턴은 실제 Android UI/원장 검증 완료와 JNI 로그 수정 빌드 시작이라는 진행이었다. 이번에는79752의 실제 종료1 및240개 완료를 확인하고90785 독립 검증을 통과했다. 결과는148/240, 비거래48/48, 거짓 거래0이지만 실제 거래38개 누락이다. 같은 모델/공통 입력/생성 조건의 기존 평가와 비교하면 전체131→148/실제 거래119→100이며 개선42/퇴보25건이다. 모델 교체는 하지 않았고 세부 증거·재현 명령은 local-training-experiment.md에 기록했다.
 
 네이티브 로그 억제 빌드49514는 실제 핸들이 계속 살아 있고 동일 실행을 유지한다. 빌드 완료·기기 추론·로그 검증은 아직 남아 있다. 전체 MVP의 카드사/실기기 정확도, 개인정보·운영 준비 등 기존 미완료 조건을 그대로 유지한다.
+
+### 2026-09-20 실제 JNI 로그 회귀의 실패 대조군 확보
+
+직전 턴은 전체240개 모델 평가·독립 비교를 완료한 진행이었다. 이번에는 실제49514 빌드 핸들을 확인하며, 검증할 산출물과 로그 시험을 준비했다. verify-private-native-android.py는 완료 빌드 지문/패치 소스/두 ARM64 ELF의16KiB 정렬·세그먼트 경계·기존 JNI export 동일성을 검사하고 실패 시 과거 성공 보고서를 남기지 않는다. 기존 실제 배포 라이브러리는 검사에 통과했고, 잘린 헤더/잘못된 magic·아키텍처·프로그램 헤더 위치·정렬·세그먼트 크기8변형은 거절했다. 후보 바이너리 검증은 아직 실행하지 않았다. 초기 .so 조회 시 아직 링크 결과가 없어 파일을 찾지 못했으며 이를 빌드 실패로 해석하지 않았다.
+
+NativeLogPrivacyTest를 추가해 실제 기기 내 추론 뒤 같은 프로세스의 로그 구간을 검사한다. 고유 BEGIN/END 표식이 모두 있어야 하고, 원문 canary/토큰 덤프/loadPrompt 진단이 있으면 실패한다. 표식이 없거나 추론이 실패하면 비노출 성공으로 처리하지 않는다. 합성 자료와 전용 에뮬레이터만 허용하며 파일·원장을 저장하지 않는다. 정상 추론 입력 로그 시험으로, 오류/크래시·출력 전체·iOS·물리 기기 범위를 대신하지 않는다.
+
+테스트 APK68065 빌드 종료0(5초). 전용 Speely_Test_API34의 실제 설치 APK를 가져와 내부 모든 JNI 라이브러리 SHA가 기존 node_modules 배포 바이너리와 같음을 확인했다. 테스트48265의 adb 셸은 종료0이지만 실제 JUnit은31.621초/1실패이며 'Native prompt token IDs appeared in logs'에서 실패했다. 그 앞의 추론 JSON 및 BEGIN/END 확인은 통과했다. 이 예상 실패는 검사기가 기존 누출을 탐지함을 보여주며 보안 통과가 아니다. reports/native-log-privacy-baseline-artifacts.json에 설치 APK/각JNI/시험소스/시험APK/로그SHA를 남겼다. 원본 로그는 .cache/native-log-privacy-baseline.log다.
+
+재현: 기존 기본 모델과 native-batch-fixture.json이 준비된 전용 에뮬레이터에서 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeLogPrivacyTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 후보 빌드49514는 같은 실행을 유지한다. 완료 후 `python3 scripts/verify-private-native-android.py` 및 동일 실제 로그 시험을 진행해야 한다. 사용자 휴대폰은 변경하지 않았다. 전체 목표는 아직 미완료다.
