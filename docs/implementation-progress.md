@@ -2886,3 +2886,9 @@ native-model-start-cancellation.test.ts의10개로 Android단건/묶음·iOS단�
 관련5파일37개와전체npm run check293개/54파일·타입·빌드통과(29944종료0). .cache/native-start-cancel-before.log, native-start-cancel-after.log, native-start-cancel-check.log에기록했다. 경합검사는플러그인대역이며실물기기재현이아니다.
 
 SPEELY_IOS_SUITE=model-setup SPEELY_IOS_FRESH_MODEL=1 npx tsx scripts/eval-ios.ts로전용시뮬레이터의빈모델상태부터실제다운로드·설치·CSV흐름을시작했다.61244/.cache/native-start-cancel-ios-setup.log는현재진행중으로성공집계하지않는다. 사용자S24/원장은변경하지않았고전체MVP는여전히미완료다.
+
+## 2026-09-20 모델 최초 설치 UI 시험의 진행률 관찰 실패
+
+직전 단계는61244의실제실행을확인한대기였다. 같은실행은이후설정·모델부재·다운로드버튼까지진행했고, simctl캡처 .cache/ios-setup-download-current.png를직접열어75%표시를확인했다. 하지만XCTest는탭후60초animation-idle을기다려다운로드가끝난뒤진행률문구를찾았다. Swift905의중간문구존재검사가331.921초에실패했고61244는종료1했다. reports/ios-model-setup-idle-failure.json에원보고서를복사했다. 프록시기록은실제1응답/639446688바이트다. 다운로드관찰근거를전체설치·추출성공으로세지않는다.
+
+시험전용model-download-throttle.ts의로컬전송을약32MiB/s에서4MiB/s로낮췄다.60초XCTest대기뒤에도중간진행률을관찰하고,남은다운로드는기존180초완료대기안에들도록한다. 응답바이트·상태는실제API그대로이며모델대역/완료검사생략/운영다운로드제한은없다. 보고서에설정bytesPerSecond도남긴다. 타입검사통과후34564/.cache/native-start-cancel-ios-setup-recheck.log로새실행을시작했다. 선행실행이종료1임을확인한뒤에만재시작했다. 현재재실행은미완료다.
