@@ -426,3 +426,24 @@ npx tsx scripts/verify-training-mlx-layout.ts
 `audit-training-supervision.py`로 동일 합성 valid20개에 대해 설치된 MLX ChatDataset의 토큰과 학습 마스크를 재현했다. 전 사례에서 실제 생성 접두부가 학습 토큰과 일치했고 정답 토큰이 학습 구간에 포함됐다. 입력 해시 전후 변경0, 완료 보고서의 모든 해시와 토큰 개수 공식을 별도 확인했으며 Python 구문 검사도 통과했다. 결과는 무시되는 `reports/training-supervision-audit.json`에 보관한다.
 
 정답 앞부분을 계속 제공하는 teacher forcing에서는20개 중11개가 다음 토큰 오류0, 나머지9개에서 총12개 토큰 오류가 발생했다. 사례별 평균 손실은0.01313이다. 첫 오류에는 가맹점 이름 시작, JSON 값 형태, 거래 배열 시작이 포함된다. 이 검사는 접두부 불일치나 정답 전체가 마스킹되는 문제를 보여주지 않았다. 소수 토큰의 오류도 자유 생성에서 잘못된 이름·빈 배열로 이어질 수 있으므로 낮은 손실만으로 추출 품질을 판단하지 않는다. 실제 자유 생성 정확도11/20과 구분하며 새 학습이나 제품 모델 교체는 수행하지 않았다.
+
+### 전체28층 LoRA 파일럿 — 실행 중
+
+직전 점검에서 정답 구간 누락을 찾지 못했고 자유 생성 오류가 MLX에도 남았다. 다음 실험은 같은 v4 합성 자료·원본0.6B·학습률1e-5·seed0·batch1을 사용하되 학습 대상층을4개에서28개로 확대한다.200단계로 제한하고 메모리 절약을 위한 gradient checkpointing을 켰다. 전체 가중치 학습이 아니라28층에 LoRA를 적용하는 것이며 학습 대상은 약504.6만 파라미터(0.847%)다. 제품 모델 변경은 아니다.
+
+실행10908이 시작됐으며20단계 로그의 최대 메모리는2.816GB였다. 학습 완료·품질 개선은 아직 확인하지 않았다. 로그는 `.cache/extraction-all-layers-pilot.log`, 시작 시 모델/자료/설정 지문은 `reports/extraction-all-layers-pilot-inputs.json`에 있다. 재개 시 먼저 실행 핸들과 프로세스를 확인하고 동일 작업을 중복 실행하지 않는다. 설정과 어댑터를 실행 중 변경하지 않는다.
+
+```sh
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --config scripts/extraction-all-layers-pilot.json
+```
+
+학습 종료0 및 입력 지문 불변을 확인한 뒤 아래20개 자유 생성 진단을 수행한다. 같은200단계의 기존4층 어댑터도 동일 도구로 별도 보고서에 평가해야 학습량 차이를 줄여 비교할 수 있다. 기존에 분석한 valid20개이므로 독립 최종 평가로 세지 않는다. 문법 제약 없는 MLX 결과와 기존 GGUF 결과는 런타임 차이가 있어 별도로 해석한다.
+
+```sh
+.cache/mlx-training-venv/bin/python scripts/eval-training-adapter.py --adapter .cache/extraction-lora-v4-all28-200 --output reports/training-all28-200-layout.json
+SPEELY_MLX_REPORT=reports/training-all28-200-layout.json SPEELY_MLX_VERIFICATION=reports/training-all28-200-verification.json npx tsx scripts/verify-training-mlx-layout.ts
+.cache/mlx-training-venv/bin/python scripts/eval-training-adapter.py --adapter .cache/extraction-lora-v4-200 --output reports/training-four4-200-layout.json
+SPEELY_MLX_REPORT=reports/training-four4-200-layout.json SPEELY_MLX_VERIFICATION=reports/training-four4-200-verification.json npx tsx scripts/verify-training-mlx-layout.ts
+```
+
+도구 준비 검증: Python 구문 검사·TypeScript 타입 검사 통과. 검증기의 새 출력 경로 옵션으로 기존 MLX 보고서를 다시 채점해11/20 및 GGUF13/20을 재현했다. 새 어댑터 추론 실행은 학습 종료 후 남아 있다. 개인 카드 자료·학습 가중치·시험 보고서는 Git에 포함하지 않는다.

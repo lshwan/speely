@@ -3,7 +3,9 @@ import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {parseExtraction,validateEvidence} from '../shared/extraction';
-const input='reports/training-mlx-layout-diagnostic.json';
+const input=process.env.SPEELY_MLX_REPORT??'reports/training-mlx-layout-diagnostic.json';
+const output=process.env.SPEELY_MLX_VERIFICATION??'reports/training-mlx-layout-verification.json';
+assert.notEqual(input,output,'Verification must not overwrite source report');
 const report=JSON.parse(await readFile(input,'utf8'));
 assert.equal(report.status,'completed');assert.deepEqual(report.changed,[]);
 assert.equal(report.results.length,20);
@@ -41,5 +43,5 @@ const count=(key:'mlx'|'gguf')=>({correct:results.filter((r:any)=>r[key].correct
  negativeCorrect:results.filter((r:any)=>r[key].expected===0&&r[key].correct).length,
  errors:results.filter((r:any)=>r[key].error).length});
 const summary={mlx:count('mlx'),gguf:count('gguf')};
-await writeFile('reports/training-mlx-layout-verification.json',JSON.stringify({verified:true,reportSha256:createHash('sha256').update(await readFile(input)).digest('hex'),scope:report.scope,summary,results},null,2)+'\n');
+await writeFile(output,JSON.stringify({verified:true,reportSha256:createHash('sha256').update(await readFile(input)).digest('hex'),scope:report.scope,summary,results},null,2)+'\n');
 console.log(summary);
