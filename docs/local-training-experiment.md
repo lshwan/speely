@@ -330,3 +330,10 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_REPO
 25531은 종료1로20건 중19건 통과했다. 이전 기본 설정17/20에서 실패한 청구·납부 사례가 통과했고 holdout-cafe의 상호 앞 공백은 남았다. 독립 검증70545는 종료0으로 원본 사례 기준 점수·근거 오류를 재계산하고 현재 모델/소스 SHA 및 이전 평가와 공통 생성 조건을 대조했다. 보고서 `reports/training-v4-1200-retry-discourage-all.json` SHA는38c57047de920f2e893ac85faefd0c91aa68de0bbf9ae7e55c6596a197874d87이며 검증 보고서는동명 -verification.json이다.
 
 eval-training-corpus.ts에 기존 eval-local과 같은 `SPEELY_EVAL_DISCOURAGE_THOUGHTS=1` 선택 옵션과 보고 필드를 추가했다. 옵션이 없으면 기존 동작을 유지한다. 타입 검사는 종료0(.cache/corpus-thought-prefix-typecheck.log)이다. 같은 모델·동결240개 입력에 옵션을 켠 `reports/training-v4-1200-retry-discourage-corpus.json` 평가를 시작했다. 로그는 .cache/training-v4-1200-retry-discourage-corpus.log. 비교 시 평가 스크립트 해시는 이 명시적 변경으로 다르며 기존 보고서의 해시를 수정하지 않는다. 완료 후 현재 입력 불변·독립 점수 검증을 수행해야 한다. 앱 기본 모델과 실제 기기 추론 설정은 변경하지 않았다.
+### 2026-09-20 Android 실제 채팅 포맷 대조
+
+NativeChatFormatTest를 추가해 실제 JNI getFormattedChat에 합성 system/user 메시지를 넣고 생성 직전 접두어를 확인했다. 사용자 기기는 건드리지 않고 새로 준비한 전용 Speely_Test_API34에서 수행했다. 테스트 APK 빌드86738 종료0(.cache/native-chat-format-build.log), 설치·기기 모델 SHA 검사16874 종료0, instrumentation44235 종료0/33.185초/OK (1 test)이다. 모델은 기본639446688바이트/SHA9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031이며 모델 복사 경로를 사용한 시험이므로 다운로드 검증은 아니다.
+
+실제 포맷은 `<|im_start|>assistant\n`에서 끝나며 뒤에 빈 생각 구간이 없다. 결과와 앱/테스트 APK·소스 SHA는 reports/android-native-chat-format.json, 원본 instrumentation 출력은 .cache/native-chat-format-instrumentation.log에 있다. 이로써 Android의 기존 getFormattedChat 경로가 명시적 `<think>\n\n</think>\n\n` 접두어를 붙이지 않는 것을 확인했다. 학습 후보의 데스크톱 비교가 끝난 후 네이티브 추론 자체를 비교해야 하며, 포맷 차이만으로 정확도 개선을 주장하지 않는다. iOS 실제 포맷은 이 시험 범위가 아니다. 시험 후 전용 에뮬레이터를 종료했고 S24 미리보기는 변경하지 않았다.
+
+재현은 전용 에뮬레이터에 앱/테스트 APK와 해시 확인된 기본 모델을 준비한 뒤 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeChatFormatTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`로 실행한다. 결과 파일은 앱 cache/native-chat-format.json이다.
