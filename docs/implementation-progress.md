@@ -2690,3 +2690,15 @@ NativeLogPrivacyTest를 추가해 실제 기기 내 추론 뒤 같은 프로세�
 테스트 APK68065 빌드 종료0(5초). 전용 Speely_Test_API34의 실제 설치 APK를 가져와 내부 모든 JNI 라이브러리 SHA가 기존 node_modules 배포 바이너리와 같음을 확인했다. 테스트48265의 adb 셸은 종료0이지만 실제 JUnit은31.621초/1실패이며 'Native prompt token IDs appeared in logs'에서 실패했다. 그 앞의 추론 JSON 및 BEGIN/END 확인은 통과했다. 이 예상 실패는 검사기가 기존 누출을 탐지함을 보여주며 보안 통과가 아니다. reports/native-log-privacy-baseline-artifacts.json에 설치 APK/각JNI/시험소스/시험APK/로그SHA를 남겼다. 원본 로그는 .cache/native-log-privacy-baseline.log다.
 
 재현: 기존 기본 모델과 native-batch-fixture.json이 준비된 전용 에뮬레이터에서 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeLogPrivacyTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 후보 빌드49514는 같은 실행을 유지한다. 완료 후 `python3 scripts/verify-private-native-android.py` 및 동일 실제 로그 시험을 진행해야 한다. 사용자 휴대폰은 변경하지 않았다. 전체 목표는 아직 미완료다.
+
+### 2026-09-20 소스 빌드 JNI의 실제 로그 비노출·연속 분류 확인
+
+직전 턴은 로그 회귀 실패 대조군과 바이너리 검사기를 구현·검증한 진행이었다. 이번에는49514의 정상 종료0을 확인했다. ARM64 두 라이브러리가 생성됐고 ELF16KiB 정렬/세그먼트 경계/패치 소스 지문/각43개 JNI export 동일성을 검증했다. upstream C-linkage 및 enum switch 경고2개가 있었지만 컴파일·링크는 성공했다. .cache/private-native-android/build-evidence.json과 reports/private-native-android-binary-verification.json에 지문이 있다.
+
+package-private-native-android.py는 검증 후 바이너리 복사본의 불필요한 심볼을 제거하고 명시적 Gradle init script에서만 해당 경로를 사용한다. node_modules 원본 라이브러리를 교체하지 않는다.85712 종료0/Gradle2초로 별도 ARM64 시험 APK를 만들고 ZIP 내 모든 .so가 검증·strip된 후보와 일치함을 확인했다. 이후 보고서 초기화 경로 보완 후50031 종료0으로 재검사했고 APK SHA가 실제 시험한 설치본과 동일했다. 이 APK는 기존 웹 자산/종료된 테스트 API 설정을 재사용한 네이티브 진단용으로, 사용자 베타 주소나 일반 배포 빌드가 아니다.
+
+전용 Speely_Test_API34에만 설치하고 다시 가져온 설치 APK SHA까지 확인했다.16405 셸 종료0, 실제 NativeLogPrivacyTest10.584초/OK (1 test). 기존 배포 바이너리에서 토큰 덤프로 실패했던 것과 시험 APK·소스가 동일하고, 기본 모델 SHA9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031도 일치한다. 시작·종료 로그 표식과 실제 추론 JSON은 확인되면서 원문 canary·입력 토큰 덤프·loadPrompt 진단이 없었다. reports/native-log-privacy-candidate.json에 APK/라이브러리/시험 결과 및 독립 대조를 기록했다. 이 결과는 정상 합성 입력 경로에 한하며 오류·크래시·출력 전체·다른 프로세스 로그까지 보장하지 않는다.
+
+이어서16953 종료0/NativeBatchReuseTest7.604초/OK (1 test), 카페→교통→식비의 실제 출력과 같은 모델 객체·취소 후 추가 처리 거절·해제·다음 작업 보호를 재검증했다. reports/native-private-batch-reuse.json 및 .cache/native-private-batch-reuse.log에 보존했다. 실제 로더 로그에서 i8mm=false 및 capllama_jni_v8 선택을 확인했으므로 고급 ARM 변형까지 실행됐다고 보고하지 않는다. 전용 에뮬레이터를 종료했고 사용자 휴대폰은 변경하지 않았다.
+
+남은 작업: 일반 앱 빌드/CI에서 안전한 네이티브 라이브러리 사용을 강제하는 재현 가능한 연결, x86_64/iOS 및 고급 ARM 실행, 오류·크래시/출력 로그 검증, 변경된 JNI를 포함한 전체 앱 UI 회귀. 현재 수정은 명시적 시험 APK에서 입증한 단계이며 일반 빌드의 기존 .so가 자동으로 고쳐진 것은 아니다. 모델 정확도/실제 카드사 및 전체 MVP의 다른 미완료 조건도 유지한다.
