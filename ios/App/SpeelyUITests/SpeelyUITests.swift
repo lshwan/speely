@@ -1048,9 +1048,12 @@ final class SpeelyUITests: XCTestCase {
             tapVisibleControl(app, web, apply)
             for index in 0..<2 { XCTAssertEqual(issuers.element(boundBy: index).value as? String, "하나카드") }
             let second = issuers.element(boundBy: 1)
-            tapVisibleControl(app, web, second); second.press(forDuration: 1.2)
-            let selectAll = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Select All", "전체 선택"])).firstMatch
-            XCTAssertTrue(selectAll.waitForExistence(timeout: 10)); selectAll.tap()
+            tapVisibleControl(app, web, second)
+            // Put the caret beyond the short existing value, then use actual
+            // keyboard deletion rather than a transient selection menu.
+            second.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            second.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "하나카드".count))
+            XCTAssertEqual(second.value as? String, "")
             second.typeText("우리카드")
             XCTAssertEqual(second.value as? String, "우리카드")
             XCTAssertEqual(issuers.element(boundBy: 0).value as? String, "하나카드")

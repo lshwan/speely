@@ -140,3 +140,5 @@ python3 scripts/verify-android-beta-artifact.py android/app/build/outputs/apk/de
 소스의 가져오기 미리보기에 카드사 일괄 수정이 추가됐다. PC·모바일 웹의 실제 초안 복원/저장 및 기존 표 회귀4개가 통과했다. 위8030668 APK에는 이 후속 UI가 포함되지 않는다. Android 후속 빌드는 아래와 같이 준비했으며, 실제 네이티브 UI 검증·설치는 남아 있다. S24 미보관60건을 먼저 보존해야 한다.
 
 카드사 일괄 수정 포함 최신 USB 베타 APK는 `.cache/speely-s24-beta-e7e3499.apk`다. SHA256 `2a93ddfd096b6f945175220ab0d317005239a6b7855ceea33b4189ea661c867a`. Android 동기화·debug 빌드·패키지 검증18642 종료0이며, 현재 웹 소스68개·자산17개·비공개 JNI3개·API4183을 확인했다. 보존된 S24 설치본과 서명 인증서 일치도 확인했다. 실제 설치/네이티브 UI 실행은 하지 않았다. 증거는 reports/android-bulk-issuer-beta-build.json 및 s24-beta-e7e3499-signing.json이다. 기존 APK는 이전 체크포인트 재현용으로 유지한다.
+
+iOS 카드사 일괄 수정은 후속 실제 시뮬레이터 검증을 통과했다. XLSX/기본 기기 모델/표 확인→일괄 하나카드→둘째 우리카드 수정→2건14,000원 저장→재실행과 독립 DB/모델/프레임워크 검증을 마쳤다. 새 학습 모델의 기기 검증이나 물리 iPhone 결과는 아니다. Android 새 일괄 수정 UI의 실제 설치/조작 검증은 남아 있다.

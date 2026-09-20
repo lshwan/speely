@@ -232,3 +232,9 @@ XCTest 첨부 .cache/ios-model-setup-final-attachments/B89B7AF2-86F2-4339-B5DA-8
 현재는 준비/컴파일 단계다. iOS 웹 자산 동기화 후 일반 simulator 대상으로 build-for-testing한72239는 x86_64 링크 오류65였다. 비공개 모델 프레임워크는 arm64라 Intel 시뮬레이터를 지원하지 않는다. `ARCHS=arm64 ONLY_ACTIVE_ARCH=YES`를 지정한87927은 TEST BUILD SUCCEEDED, 종료0이다. 타입 검사2824도 종료0. 로그는 .cache/ios-bulk-issuer-build.log 및 ios-bulk-issuer-arm64-build.log다. 기존 중복 헤더와 Pod script 출력 경고는 남아 있다.
 
 실제 XCTest는 아직 실행하지 않았다. 진행 중인 MLX 학습19525가 종료한 뒤 `SPEELY_IOS_SUITE=table npx tsx scripts/eval-ios.ts`와 `SPEELY_IOS_SUITE=table npx tsx scripts/verify-ios-file.ts`를 순서대로 실행해야 한다. 기존 보고서를 새 테스트의 통과 증거로 사용하지 않는다. 학습 중 다른 Metal 모델 작업을 시작하지 않는다. 물리 iPhone 검증도 별도다.
+
+실행 결과: 최초90007은136.628초 후 전체 선택 메뉴를 찾는 XCTest1053행에서 실패했다. 실패 계층에서 두 거래의 하나카드 적용과 둘째 입력란 포커스를 확인했지만 메뉴가 없었다. reports/ios-bulk-issuer-selection-failure.json 및 .cache/ios-1789917506348.xcresult로 보존했다. 임시 선택 메뉴 대신 입력 끝을 터치하고 실제 삭제 키로 기존 문자를 지운 뒤 우리카드를 입력하도록 하네스를 수정했다.
+
+재실행47582 종료0, .cache/ios-1789917822828.xcresult에서 실제 XLSX 선택→기기 모델 열 제안/분류→명시적 표 확인→카드사2건 일괄 수정→둘째 개별 수정→저장→프로세스 재실행을 통과했다.49496의 독립 검증도 종료0으로 SQLite에 테스트식당9,000원/하나카드, 다정카페5,000원/우리카드, 합계14,000원·출처키/행번호·사람 미확정·원문 미저장·현재 웹68개 소스를 확인했다. 기본 GGUF SHA와 설치 framework UUID/Metal 바이트도 비공개 패치 빌드와 일치했다.
+
+reports/ios-bulk-issuer-eval.json 및 ios-bulk-issuer-persistence.json에 결과 사본을 보존했다. .cache/ios-bulk-issuer-pass-attachments/2B65C95E-711F-480B-B445-E595F794C703.png를 직접 열어 재시작 후14,000원/2건 화면을 확인했고 전용 시뮬레이터를 종료했다. 새로 학습한 어댑터가 아니라 기존 앱 기본 모델을 사용한 iOS18.1 시뮬레이터 시험이다. 물리 iPhone 및 실제 카드사 지원으로 확대하지 않는다.
