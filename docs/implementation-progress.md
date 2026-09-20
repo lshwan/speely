@@ -2800,3 +2800,11 @@ verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경�
 `python3 scripts/verify-ios-installed-native.py`(11514)도 종료0으로 설치 framework UUID가 private build와 같고 기존 upstream과 다르며 Metal 리소스 해시가 일치함을 확인했다. XCTest의 취소 직후26행 선택 화면과 재시작 후14,000원 대시보드 첨부 PNG를 직접 확인했다(`.cache/ios-lifecycle-attachments/`). 검증 후 프로젝트 전용 시뮬레이터를 종료했다. 이 결과는 합성 표/시뮬레이터에서 실제 모델을 사용한 취소·재시도 흐름의 증거이며, 초기화 중 로그아웃 경쟁 상황의 실제 iPhone 검증이나 실제 카드사 정확도 검증은 아니다.
 
 전체 추출 평가64910은118/240 처리 시점에도 실행 중이다. 완료 후 사용할 `scripts/compare-training-verbatim-prompt.ts`를 추가했다. 두 완료 보고서와 각 독립 검증의 SHA, 같은 모델/코퍼스/문법/생성 설정, 의도된 프롬프트 및 로딩 스크립트 차이를 검사한 뒤 향상·퇴행 사례와 누락·허구 거래를 비교한다. `npm run typecheck` 통과. 실행 중 보고서 비교는 의도대로 종료1로 거절했다(84733). 완료된 후보에 대한 성공 경로는 아직 실행 전이며 결과 향상을 주장하지 않는다.
+
+### 2026-09-20 PC 웹 모델의 로그아웃 경계 수정
+
+앞선 턴은 iOS 실제 취소·재시도/저장 검증과e6381e5 커밋으로 진행했다. 이번에는 PC 웹의 `ensureEngine`에서 로그아웃 중 로드된 엔진이 다시 캐시에 등록되고, 해제 뒤 도착한 추출·열 매핑·분류 응답이 성공 처리될 수 있는 동일 계열 문제를 확인했다. `src/local-model.ts`에 작업 세대 검사를 추가해 오래된 엔진과 결과를 거절하고, 진행률/스트리밍 콜백도 무시한다. 초기화 실패·로그아웃 후 로드 완료 시 부분 엔진의 exit를 시도하며 순차 정상 요청은 기존 엔진을 재사용한다. 실패한 exit를 성공적인 메모리 정리로 간주하지 않는다.
+
+신규 `tests/local-model-lifecycle.test.ts`6건은 수정 전 소스에서5건 실패/1건 통과, 수정 후 Android/iOS/model category 관련 회귀를 포함한30건 통과(48745 종료0). 타입 검사 및 `npm run build`(46384) 통과. 초기화·응답 타이밍을 Promise와 Wllama 대역으로 제어한 검증으로 실제 브라우저의 로그아웃 도중 메모리 해제 측정까지 증명하지는 않는다.
+
+정상 흐름은 실제 모델로 `SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/table-category.spec.ts --project=desktop --grep 'suggestion success'`를 실행해8971 종료0,1건 통과/건너뜀0을 확인했다. 실제 Chromium/WASM 모델에서 두 합성 가맹점에16개 출력 청크가 있었고, 세 거래의 미리보기 분류·원문 비전송·저장3건/17,000원·미확정 분류 상태를 확인했다. 결과를 `reports/web-lifecycle-category-ui.json`으로 보관했다. 실제 카드사 정확도나 로그아웃 경쟁 상황의 실제 브라우저 재현 성공으로 확대하지 않는다. 전체240건 후보 평가는 계속 실행 중이며 기본 모델·추출 프롬프트는 바꾸지 않았다.
