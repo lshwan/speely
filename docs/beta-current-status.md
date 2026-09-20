@@ -122,7 +122,7 @@ native-debug.ts를iOS/API127.0.0.1:8787로 실행하고 웹64개 소스 일치�
 
 추가 취소 경계 수정8030668 후 전체293개/54파일·타입·빌드가 통과했다. iOS 최초 모델 설치→실제 CSV 추출→2건/14,000원 저장·재실행도 재검증했다. 앞의283개 검사와250개 전체 브라우저 회귀는 각각의 이전 체크포인트로 구분한다.
 
-최신 Android 사본은 `.cache/speely-s24-beta-8030668.apk`이며, SHA256은 `59e91dfb66a6d8fd3e0ef560bb387fa0b2180c8661881becc9b6840ea79dd437`다. API주소4183, 웹 소스68개·패키징 자산17개·비공개 로그 패치 JNI3개가 검증됐다. 이전 `.cache/speely-s24-private-beta.apk`는 취소 수정 전 파일이므로 최신판으로 취급하지 않는다. 휴대폰에는 아직 설치하지 않았으며 미보관60건을 먼저 암호화 보관해야 한다. USB 연결용 개발 서명 파일로, 외부 접속이나 스토어 배포본이 아니다.
+취소 처리 검증 당시 Android 사본은 `.cache/speely-s24-beta-8030668.apk`이며, SHA256은 `59e91dfb66a6d8fd3e0ef560bb387fa0b2180c8661881becc9b6840ea79dd437`다. API주소4183, 웹 소스68개·패키징 자산17개·비공개 로그 패치 JNI3개가 검증됐다. 이전 `.cache/speely-s24-private-beta.apk`는 취소 수정 전 파일이므로 최신판으로 취급하지 않는다. 휴대폰에는 아직 설치하지 않았으며 미보관60건을 먼저 암호화 보관해야 한다. USB 연결용 개발 서명 파일로, 외부 접속이나 스토어 배포본이 아니다.
 
 재현 명령:
 
@@ -136,4 +136,6 @@ python3 scripts/verify-android-beta-artifact.py android/app/build/outputs/apk/de
 
 최신 취소 수정의 Android 정상 흐름도 전용 API34/4KB 에뮬레이터에서 실제 CSV 선택·기기 모델 추출·2건/14,000원 저장·프로세스 재시작까지 통과했다. 독립 SQLite 소유자·출처키·원문 미저장 검사와 최종 화면 확인을 마쳤다. 재현은 `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CSV_REPORT=reports/android-csv-current-cancellation.json npx tsx scripts/eval-android-csv.ts`, 이어 같은 보고서 환경 변수로 `npx tsx scripts/verify-android-csv.ts`를 실행한다. 물리 S24와 카드사별 실제 자료 검증은 별도다.
 
-소스의 가져오기 미리보기에 카드사 일괄 수정이 추가됐다. PC·모바일 웹의 실제 초안 복원/저장 및 기존 표 회귀4개가 통과했다. 위8030668 APK에는 이 후속 UI가 포함되지 않는다. 네이티브 재빌드·검증·설치는 남아 있으며 S24 미보관60건을 먼저 보존해야 한다.
+소스의 가져오기 미리보기에 카드사 일괄 수정이 추가됐다. PC·모바일 웹의 실제 초안 복원/저장 및 기존 표 회귀4개가 통과했다. 위8030668 APK에는 이 후속 UI가 포함되지 않는다. Android 후속 빌드는 아래와 같이 준비했으며, 실제 네이티브 UI 검증·설치는 남아 있다. S24 미보관60건을 먼저 보존해야 한다.
+
+카드사 일괄 수정 포함 최신 USB 베타 APK는 `.cache/speely-s24-beta-e7e3499.apk`다. SHA256 `2a93ddfd096b6f945175220ab0d317005239a6b7855ceea33b4189ea661c867a`. Android 동기화·debug 빌드·패키지 검증18642 종료0이며, 현재 웹 소스68개·자산17개·비공개 JNI3개·API4183을 확인했다. 보존된 S24 설치본과 서명 인증서 일치도 확인했다. 실제 설치/네이티브 UI 실행은 하지 않았다. 증거는 reports/android-bulk-issuer-beta-build.json 및 s24-beta-e7e3499-signing.json이다. 기존 APK는 이전 체크포인트 재현용으로 유지한다.
