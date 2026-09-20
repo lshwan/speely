@@ -623,3 +623,9 @@ eval-multitask-training.ts는 새 test468건을 거래240/표48/열120/분류60�
 ### 다중 작업100단계 저장점 확인
 
 동일 실행48620의 생존을 재확인하며 관찰했다.100단계 저장점이 생성됐고 safetensors를 NumPy로 읽어392텐서/5,046,272파라미터가 모두 유한함을 확인했다. 읽기 전후 SHA는1b89108ff930f9238a6534eb69ad5ad679eeedc67267ab66a68c36ed7aaa99ee로 같다. reports/multitask-v1-checkpoint100.json은 파일 무결성 증거이며 정확도 평가가 아니다.100단계 로그는 검증 손실0.006/학습 손실0.070/최대 메모리3.100GB이다.600단계 학습은 계속되므로 최종 완료로 표시하거나 중간 파일을 앱에 적용하지 않는다.
+
+### 다중 작업 학습 후속 실행 연결
+
+finish-multitask-pilot.py를10581로 시작했다. 기존48620의 보고서뿐 아니라 실제 학습 PID 생존을 확인하고 대기한다. 새 학습이나 재시작을 수행하지 않는다. 학습 성공/입력SHA/어댑터SHA를 확인한 뒤 별도 .models/multitask-lora-v1-600-fused 및 -q8.gguf로 병합·변환하고 기존 eval-local-auxiliary.ts22건 및 verify-local-auxiliary.ts를 순차 실행한다. 출력 경로가 이미 있으면 거절한다. 품질 미달 종료1과 실행 실패를 구분하며 앱 다운로드 파일은 교체하지 않는다.
+
+Python 구문 검사 통과,10581은 현재 학습 대기 단계다. reports/multitask-v1-followup.json의phase와 .cache/multitask-v1-{fuse,convert,auxiliary,verify-auxiliary}.log가 후속 증거가 된다. 실행 중에는 별도 MLX/변환/모델 평가를 중복 시작하지 않는다. 변환·평가 완료는 아직 미검증이며 이후468건 비교와WASM/네이티브 회귀가 필요하다.
