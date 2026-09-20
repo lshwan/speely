@@ -3061,3 +3061,9 @@ reports/import-large-text-browser-results.json과 .cache/import-large-text-submi
 후속으로 기존 NativeCandidateModelTest를 전용 API34 에뮬레이터에 실행했다. 기본 파일 대신 cache/candidate-probe.gguf에 후보를 넣고 SHA175c797f…f07e24를 검사했다. 앱 범위 assembleDebug/assembleDebugAndroidTest 통과,41170 순차 실행 종료0, instrumentation1개 통과. 현재 앱 프롬프트/사용자 메시지/문법/토큰 상한과 fixture를 대조하고 출력 스키마/원문 근거를 독립 확인했다. reports/android-all28-native-probe.json 및 -verification.json이 근거다. 로딩1,577ms·추론14,804ms·전체16,490ms이며 프롬프트에 포함된 합성 예제 한 건이다. 실제 휴대폰 성능·배터리·WASM/iOS·전체 앱 저장 흐름을 입증하지 않는다.
 
 소유한 에뮬레이터는 시험 후 종료했고 S24 설치본/기본 모델/미리보기는 변경하지 않았다. 후보의 다음 검증은 앱 프로토콜의 더 넓은 네이티브·WASM 추출 및 표/분류 회귀다. 추출 개선 폭은 확인했지만 전체 공용 모델 교체는 아직 실행하지 않았다. 전체 MVP의 실제 카드사/기기/운영 검증도 남아 있다.
+
+## 2026-09-21 Android 후보 모델20건 하네스와 실행 시작
+
+직전 단계는 기본 모델과 후보의240건 비교 및 후보 단일 JNI 실행 완료로 진전했다. 네이티브 단일 예제의 한계를 줄이기 위해 NativeCandidateSuiteTest와 fixture 생성/독립 채점 스크립트를 추가했다. 기존 합성20건을 현재 앱 메시지/문법으로 처리하며 별도 캐시 모델·SHA 확인·에뮬레이터 제한·사례별 중단·진행 결과 보존을 적용한다. 실행 완료와 품질 점수를 분리하고 결과를 덮어쓰지 않는다. 자세한 재현은 android-candidate-model-probe.md를 따른다.
+
+최종 타입 검사와 앱 범위 테스트 APK 빌드6991 종료0, fixture 생성20건 성공. fixture 덮어쓰기·다른 프로토콜의 단일 결과·기존 검증 출력 덮어쓰기 세 거절 대조도 통과했다. 실제 후보20건 실행19135는 진행 중이고 아직 점수를 확정하지 않는다. 테스트는 합성/에뮬레이터 JNI 범위로 UI 저장·물리 기기·WASM/iOS·실제 카드사 검증은 아니다. S24 설치본/60건 초안과 사용자 원장을 변경하지 않았다.

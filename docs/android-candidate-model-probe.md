@@ -39,3 +39,21 @@ Gradle 루트의 `assembleDebugAndroidTest`는 부속 Cordova 모듈 테스트�
 28층200회 LoRA 병합 Q8 후보도 같은 NativeCandidateModelTest1개를 통과했다. 모델은 .models/extraction-lora-v4-all28-200-q8.gguf, SHA256은175c797f800eba7b78b3b9ad9a707291361cc7c9177d75d0a3504f265ff07e24, 크기는639,447,008바이트다. 위 재현 절차의 push 모델과 candidateSha256 인자를 이 값으로 교체하고 결과는 기존4B 파일을 덮어쓰지 않도록 새 경로에 보관한다. 전용 에뮬레이터는4GB/4코어로 실행했다.
 
 41170 종료0, 원본 reports/android-all28-native-probe.json 및 .cache/all28-native-probe-instrumentation.log, 독립 schema/evidence/현재 앱 프롬프트·문법 대조 reports/android-all28-native-probe-verification.json. 로딩1,577ms·추론14,804ms·총16,490ms다. 합성 예제1건·에뮬레이터 JNI 호환성 증거이며 기본 모델 채택·실물 기기 성능·실제 카드사 정확도 증거가 아니다. .cache/verify-all28-native-probe.ts는 이번 로컬 독립 검증 기록이고 기존4B 전용 검증기의 고정 기대값을 수정하지 않았다. 시험 후 에뮬레이터를 종료했고 S24에는 설치하거나 모델을 교체하지 않았다.
+
+## 합성20건 네이티브 진단 하네스 (2026-09-21)
+
+NativeCandidateSuiteTest는 동일한 별도 캐시 모델/SHA/에뮬레이터 제한으로 기존 extraction/holdout20건을 순차 실행한다. 현재 앱의 사용자 메시지 접미사와 사례별 연도 제한 문법을 사용한다. 사례별180초 중단, 누적 결과 기록, 이전 결과 파일 존재 시 거절을 적용한다. 마지막 사례까지 실행한 completed는 정확도 통과가 아니다. verify-native-candidate-suite.ts가 모델/fixture/현재 소스 지문, 사례 순서, 출력 스키마·기대 필드·근거를 확인해 별도로 채점한다. 일부 fixture의 기대 필드에 없는 카테고리 등은 전체 정확도를 입증하지 않는다.
+
+```sh
+npx tsx scripts/prepare-native-candidate-suite.ts .cache/all28-android-suite-fixture.json
+JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' android/gradlew -p android :app:assembleDebugAndroidTest
+# 위 설치·모델 push 절차를 동일하게 사용한다. fixture는 다음 경로로 보낸다.
+adb -s emulator-5556 push .cache/all28-android-suite-fixture.json /data/local/tmp/speely-headless-fixture.json
+adb -s emulator-5556 shell run-as app.speely.diary cp /data/local/tmp/speely-headless-fixture.json cache/candidate-suite-fixture.json
+# 기존 결과가 있다면 먼저 별도 보존한 후 emulator cache의 해당 결과만 제거한다.
+adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e candidateSha256 175c797f800eba7b78b3b9ad9a707291361cc7c9177d75d0a3504f265ff07e24 -e class app.speely.diary.NativeCandidateSuiteTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner
+adb -s emulator-5556 exec-out run-as app.speely.diary cat cache/candidate-suite-result.json > reports/android-all28-native-suite.json
+npx tsx scripts/verify-native-candidate-suite.ts reports/android-all28-native-suite.json .cache/all28-android-suite-fixture.json .models/extraction-lora-v4-all28-200-q8.gguf reports/android-all28-native-suite-verification.json
+```
+
+재실행 시 로컬 fixture/보고서 경로를 새 이름으로 지정해 이전 증거를 보존한다. 타입 검사·Android 테스트 APK 빌드가 통과했고 fixture 덮어쓰기, 단일 사례 보고서 오용, 검증 결과 덮어쓰기 거절도 확인했다. 실제20건 실행19135는 시작했으나 이 체크포인트에서는 아직 미완료다. .cache/all28-native-suite-sequence.log에 상태가 기록되며 현재 S24/기본 모델은 변경하지 않았다.
