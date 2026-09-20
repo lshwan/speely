@@ -2814,3 +2814,9 @@ verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경�
 앞선 턴은 웹 모델의 취소 경계 수정과30개 회귀/실제 모델 정상 흐름 검증 및fa28f8b 커밋으로 진행했다. 신규 `tests/e2e/local-model-lifecycle.spec.ts`는 실제 GGUF 다운로드 진행 콜백에서 앱의 releaseLocalModels를 직접 호출하고 오래된 초기화 결과 거절, 진행률 억제, Worker 종료, 새로운 초기화·분류 재시도를 검사한다. Wllama/모델 출력 대역이나 GGUF 응답 대체를 사용하지 않았다.
 
 `SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/local-model-lifecycle.spec.ts --project=desktop`(20270)은 종료0,1건 통과/건너뜀0이었다. 첫 작업은 '읽기가 취소됐어요.'로 종료되고 성공 표시/추론 청크/늦은 진행률이 모두 없었다. 관찰된 Worker7개가 모두 close된 뒤 재시도 분류가 카페/8청크로 완료됐고, 최종 관찰 Worker12개도 모두 close됐다. 결과/첨부는 `reports/web-real-lifecycle.json`, 로그는 `.cache/web-real-lifecycle.log`에 보관한다. `npm run typecheck`(86366) 통과. 이는 실제 Chromium/WASM 런타임의 초기화·해제·재시도 통합 검증이며, 로그아웃 버튼 전체 사용자 흐름이나 잔존 메모리/다른 브라우저의 해제 측정으로 확대하지 않는다. 전체240건 추출 평가64910은 별도로 계속 실행 중이다.
+
+### 2026-09-20 전체 자동 검사와 PC 베타 복구
+
+앞선 턴은 실제 WASM 초기화 해제·재시도 통과 및1361e0b 커밋으로 진행했다. 공통 모델 처리 변경을 포함해 `npm test` 전체를 실행한11336이 종료0:52파일/277건 통과했다(`.cache/model-lifecycle-full-tests.log`). 이는 단위·서버 자동 검사이며 전체 브라우저/네이티브/실물 카드사 검증의 대체가 아니다.
+
+PC 안내 주소4182는 health 요청에서 연결되지 않았고4183은200이었다. 기존 `.cache/checkpoint89-beta.sqlite`를 그대로 지정한 `SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npx tsx scripts/local-beta.ts`로 PC 서버36160을 시작했다.4182 health200, 제공 HTML 및 진입JS/CSS2개가 현재 dist와 바이트 일치함을 확인했다. 원장 초기화·사용자 계정 생성·휴대폰 설치는 하지 않았다. beta-current-status.md의 갱신일·전체 테스트 수치·서버 가용성 확인을 갱신했다.4183과의 별도 원장 구성은 유지하며 실제 가계부 내용은 출력하지 않았다. 전체 추출 평가64910은 동일 실행을 유지 중이다.
