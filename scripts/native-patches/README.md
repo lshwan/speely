@@ -54,3 +54,18 @@ artifacts without active lock files, and runs the same guard checks. Remote CI
 has not been executed locally. Prepare all normal artifacts before running the
 optional ARM64-only experimental packager above, because the normal Gradle guard
 still applies. No preparation script installs an APK on a device.
+
+## Isolated iOS compilation
+
+On macOS with Xcode, run `npx tsx scripts/build-private-native-ios.ts`.
+The default is a simulator ARM64 framework; `SPEELY_IOS_NATIVE_SLICE` also
+accepts `simulator-universal` and `device-arm64`. `SPEELY_IOS_CMAKE` can select
+CMake. The builder checks the same pinned upstream source and exact logger
+anchor, silences native logging at model initialization, and records binary
+and patched-source hashes under `.cache/private-native-ios`.
+
+Only the default simulator ARM64 compilation has been verified with Xcode
+16.2 and CMake 3.31.1. This is not a packaged XCFramework: full headers and
+Metal resources, wrapper logging review, app integration, runtime inference
+and log regression tests remain pending. It does not replace the installed
+iOS framework. Do not run multiple instances against the shared source tree.

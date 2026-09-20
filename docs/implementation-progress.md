@@ -2714,3 +2714,9 @@ native-debug.ts 및 Android native-release.ts에서 준비를 자동 실행한�
 일반 빌드로96831 실제 API34 UI 시험이 종료0이었다. XLSX 파일 선택→102개 원본 중 마지막2건 선택→기기 모델 분류→저장→재실행을 확인했고 verify-android-table.ts도 종료0으로 원본바이트/소스키/소유권/2건6,201원/현재 웹소스 일치를 검증했다. reports/android-table-private-default.json, android-table-batch-persistence.json, native-privacy-default-ui-artifacts.json에 증거를 남겼다. 이어서36361의 NativeLogPrivacyTest10.482초/OK (1 test), 설치 APK를 다시 가져온 SHA와 일반 빌드 APK/준비된3개JNI 일치까지 확인했다. reports/native-log-privacy-default.json과 .cache/native-log-privacy-default.log에 보존했다. 실제 실행은 ARMv8 API34 에뮬레이터이며 x86/i8mm 바이너리는 포함·정렬·export까지만 확인했다.
 
 전용 에뮬레이터를 종료했고 사용자 S24 설치판/60건 미리보기는 변경하지 않았다. iOS, 고급 ARM/x86 실제 실행, 오류·크래시·출력 전체 로그, 사용자 실기기 새 설치판과 카드사별 정확도, 운영 준비 및 원래 MVP 미완료 조건은 계속 남는다.
+
+### 2026-09-20 iOS 로그 억제 프레임워크 격리 컴파일
+
+build-private-native-ios.ts를 추가했다. Android와 동일한 고정 upstream revision과 logger anchor를 확인하고 별도 소스 사본에서 RN 로그와 모델 초기화 시 llama/ggml/common 로그를 억제한다. 기본 simulator-arm64 빌드3076은 종료0 및 BUILD SUCCEEDED, Xcode16.2/CMake3.31.1로 완료했다. 바이너리 SHA256은 8b65bcc6023bcde9f11e99eb1e23cda9d5dab043071454f4ba32ef34c4ce4fe3이며 .cache/private-native-ios/simulator-arm64-build.json에 근거를 기록했다. 타입 검사2203도 종료0이었다.
+
+이 검증은 격리 프레임워크 컴파일에 한한다. 앱의 기존 XCFramework 교체, 전체 헤더/Metal 리소스 패키징, Objective-C/Swift wrapper 로그 검토, iOS 실제 추론·로그 회귀 검증은 아직 수행하지 않았다. 기존 라이브러리에서 prompt_tokens 문자열을 확인한 것은 정적 단서이며 iOS 런타임 누출 재현으로 보고하지 않는다. 사용자 S24와 60건 미리보기는 변경하지 않았다.
