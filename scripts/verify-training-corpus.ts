@@ -3,7 +3,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
-import {parseExtraction,validateEvidence} from '../shared/extraction';
+import {extractionPrompt,parseExtraction,validateEvidence} from '../shared/extraction';
 const reportPath=process.argv[2]??'reports/training-v4-corpus-eval.json';
 const destination=process.argv[3]??'reports/training-v4-corpus-verification.json';
 if(resolve(reportPath)===resolve(destination))throw Error('Verification must not overwrite evaluation evidence');
@@ -15,7 +15,15 @@ try{
  if(!Array.isArray(report.changed)||report.changed.length)throw Error('Evaluation inputs changed');
  const corpus='.cache/extraction-training-v4/test.jsonl';
  const required=[corpus,'scripts/eval-training-corpus.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
- if(!report.hashes||required.some(f=>typeof report.hashes[f]!=='string')||Object.keys(report.hashes).length!==8)throw Error('Missing evidence fingerprints');
+ if(report.promptPath!==undefined&&report.promptPath!==null){
+  if(typeof report.promptPath!=='string'||!report.promptPath||required.includes(report.promptPath))throw Error('Invalid candidate prompt path');
+  required.push(report.promptPath);
+ }
+ if(!report.hashes||required.some(f=>typeof report.hashes[f]!=='string')||Object.keys(report.hashes).length!==required.length+1)throw Error('Missing evidence fingerprints');
+ if(report.promptPath||report.promptSha256!==undefined){
+  const prompt=report.promptPath?await readFile(report.promptPath,'utf8'):extractionPrompt;
+  if(createHash('sha256').update(prompt).digest('hex')!==report.promptSha256)throw Error('Prompt fingerprint mismatch');
+ }
  const modelFiles=Object.keys(report.hashes).filter(f=>!required.includes(f));
  if(modelFiles.length!==1||!modelFiles[0].endsWith('.gguf'))throw Error('Missing model fingerprint');
  for(const [file,expected] of Object.entries(report.hashes))if(await digest(file)!==expected)throw Error(`Fingerprint mismatch: ${file}`);

@@ -347,3 +347,13 @@ NativeChatFormatTest를 추가해 실제 JNI getFormattedChat에 합성 system/u
 `npx tsx scripts/compare-training-thought-prefix.ts`28255 종료0으로 기존 기본 wrapper 평가와 비교했다. 두 독립 검증 보고서SHA, 전체240개ID, 생성 설정, 모델을 포함한 공통7입력 해시를 확인했고 의도적으로 다른 eval-training-corpus.ts 해시를 별도로 표시했다. 전체131→148, 비거래12→48로 좋아졌지만 실제 거래119→100으로 나빠졌다. 개선42건/퇴보25건이며 실제 거래만 보면 개선6건/퇴보25건이다. 비교 원본은 reports/training-v4-thought-prefix-comparison.json이다.
 
 앞선20건 개발 예제19/20만으로 교체하지 않은 판단을 유지한다. 현재 접두어는 거짓 거래 생성을 억제했지만 실제 거래 누락을 늘렸으므로 기본 모델이나 앱 네이티브 접두어를 바꾸지 않았다. 이것은 공유 학습 형식의 합성 자료이며 실제 카드사·기기 지원 증거가 아니다. 다음 정확도 개선에서는 실제 거래 누락과 원문 상호 보존을 함께 다뤄야 하고, 별도 카드사/기기 샘플의 최종 검증은 여전히 필요하다.
+
+### 2026-09-20 원어 상호 복사 지시의 대조 실험
+
+이전 빈 생각 접두어240건 결과의 누락38건은 purchase30/refund8이며 합성9개 카드사 모두에 분포했다. 특정 카드사 하나의 형식으로만 설명할 수 없어 고정 카드사 파서로 대응하지 않는다. 기본 프롬프트의 'Copy merchant and issuer names in Korean.'이 혼합 언어 상호에 모호할 가능성을 시험했다. extraction-verbatim-candidate.txt는 해당 문장을 원문 언어·내부 공백·문장부호·지점 번호를 그대로 복사하고 번역/축약하지 말라는 지시로 교체한 평가 전용 후보다. 제품 프롬프트/기본 모델은 변경하지 않았다.
+
+동일 v4-1200-retry Q8 모델/빈 생각 접두어/온도0/문법/합성 names6개로 대조했다.96019(control) 종료1/4/6,12239(candidate) 종료1/5/6이다.59032의 verify-verbatim-prompt-pair.ts는 소스/모델/프롬프트 지문, 공통 생성 설정, 각 결과와 근거를 재계산해 종료0이었다. 기존 prepareExtractionReview의 공백 정리를 적용한 이름·금액·날짜·종류/근거 기준으로는5/6→6/6이며 분류 정확도 점수가 아니다. 출력 변화는 name-1과 name-4에서 관측했다. reports/training-v4-verbatim-pair-verification.json에 원본 보고서 SHA와 범위를 기록했다.
+
+재현: SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/training-v4-verbatim-control-names.json npx tsx scripts/eval-local.ts. 후보에는 SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-verbatim-candidate.txt를 추가하고 보고서를 training-v4-verbatim-candidate-names.json으로 바꾼다. 대조 검증은 npx tsx scripts/verify-verbatim-prompt-pair.ts.
+
+이6개는 이미 개발에 사용한 합성 진단 사례이므로 최종 holdout/실제 지원 증거로 보지 않는다. eval-training-corpus.ts에 기존 eval-local과 같은 선택적 prompt 경로와 파일/내용 지문 기록을 추가하고 verify-training-corpus.ts도 이를 검증하도록 확장했다. 타입 검사는 통과했다. 전체240건64910을 다음 명령으로 시작했고 핸들 확인 시 실행 중이다: SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-verbatim-candidate.txt SPEELY_EVAL_REPORT=reports/training-v4-verbatim-corpus.json npx tsx scripts/eval-training-corpus.ts. 로그는 .cache/training-v4-verbatim-corpus.log다. 완료 후 전체 점수·비거래 오생성·실거래 누락을 독립 재계산해야 한다. 과거 보고서의 evaluator SHA는 이번 변경과 다르므로 이를 수정하거나 동일 코드에서 실행됐다고 주장하지 않는다.
