@@ -511,3 +511,19 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_REPOR
 기본 모델 실패는 missing-date(존재하지 않는 열 참조로 검증기 거절), billing-only, amount-injection, category-injection 네 건이다. 후보 실패는 reordered, missing-date, amount-injection, fees-and-balance, department-unknown 다섯 건이다. 후보는 billing-only와 category-injection 두 건을 개선했지만 reordered·fees-and-balance·department-unknown 세 건이 퇴행했다. missing-date는 두 모델 모두 실패하되 후보의 출력은 전부0이었다. 백화점을 장보기로 추측한 후보 출력은 품목 불확실성을 보존하지 못한다.
 
 추출240건의 개선만으로 공용 모델을 교체하지 않는다. 앱 기본 모델은 유지한다. 두 모델의 명령 삽입 사례 실패도 남아 있으므로 출력 스키마/원문 검증과 사용자 확인을 유지하며, 이 작은 합성22건은 보안 통과나 실제 카드사 지원 증거가 아니다. 향후 프롬프트/학습 개선은 별도 후보로 평가하고 동일 진단 외 추가 사례와 네이티브/WASM 회귀까지 확인해야 한다.
+
+## 표준 추출 형식20건 추가 회귀 및 독립 검증기
+
+2026-09-21 실행25570은 all suite20건에서19/20으로 종료1했다. 기본 합성 승인9건·부분취소·연도 누락·비거래/악성 입력과 기존 holdout 형식이 대상이며 새 독립 카드사 표본은 아니다. 유일한 실패 holdout-cafe는 가맹점 앞 공백(느린숲카페 → 공백+느린숲카페)으로, 금액·날짜·거래 종류는 맞고 원문 근거 문제도 없었다. 점수를 올리려고 채점 기준이나 앱 정규화를 바꾸지 않았다.
+
+새 scripts/verify-local-extraction.ts는 표준 app-source-v2 완료 보고서의 전체 suite 순서·기대 필드·건수·원문 근거를 다시 채점하고 현재 모델/소스 지문·프롬프트·생성 설정을 대조한다. 실험적 프롬프트/생성 옵션과 일부 사례만의 보고서는 거절한다. 결과 경로를 덮어쓰지 않으며 품질 실패와 무결성 실패를 구분한다. 이는 독립 추론 실행 증명이나 네이티브 정확도 검증은 아니다.
+
+타입 검사 통과. 실제20건 보고서의 독립 재채점15020은 종료0으로19/20을 확인했다. 보고서 SHA는935bef1d061b7ce106a952bbc9e6f3dd37014101cd379a3302ec472812b5526e다. 이어 check-local-extraction-verifier.ts로 정상 기록, 실행 중, 행 누락, 프롬프트/모델/소스 변조, 잘못된 점수, 오류를 통과 처리한 기록8개와 기존 검증 결과 덮어쓰기 거절을 확인했다. 이8개는 모델 추가 평가 건수가 아니다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_SUITE=all SPEELY_EVAL_REPORT=reports/training-all28-200-general-regression.json npx tsx scripts/eval-local.ts
+npx tsx scripts/verify-local-extraction.ts reports/training-all28-200-general-regression.json reports/training-all28-200-general-verification.json
+npx tsx scripts/check-local-extraction-verifier.ts reports/training-all28-200-general-regression.json
+```
+
+재실행 시 기존 평가 증거를 보존하도록 새 출력 경로를 지정한다. dates/names각6건 후속 평가는59344로 순차 실행 중이다. reports/all28-200-additional-sequence.json과 .cache/training-all28-200-{dates,names}-regression.log가 진행 증거다. 아직 완료로 집계하지 않으며 앱 기본 모델은 유지한다.
