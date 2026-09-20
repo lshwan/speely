@@ -629,3 +629,17 @@ eval-multitask-training.ts는 새 test468건을 거래240/표48/열120/분류60�
 finish-multitask-pilot.py를10581로 시작했다. 기존48620의 보고서뿐 아니라 실제 학습 PID 생존을 확인하고 대기한다. 새 학습이나 재시작을 수행하지 않는다. 학습 성공/입력SHA/어댑터SHA를 확인한 뒤 별도 .models/multitask-lora-v1-600-fused 및 -q8.gguf로 병합·변환하고 기존 eval-local-auxiliary.ts22건 및 verify-local-auxiliary.ts를 순차 실행한다. 출력 경로가 이미 있으면 거절한다. 품질 미달 종료1과 실행 실패를 구분하며 앱 다운로드 파일은 교체하지 않는다.
 
 Python 구문 검사 통과,10581은 현재 학습 대기 단계다. reports/multitask-v1-followup.json의phase와 .cache/multitask-v1-{fuse,convert,auxiliary,verify-auxiliary}.log가 후속 증거가 된다. 실행 중에는 별도 MLX/변환/모델 평가를 중복 시작하지 않는다. 변환·평가 완료는 아직 미검증이며 이후468건 비교와WASM/네이티브 회귀가 필요하다.
+
+### 다중 작업600단계 완료와 보조22건 평가
+
+2026-09-21 학습48620이 종료0으로 완료됐다. 입력 변경은 없으며 최종 어댑터 SHA는1730d9c479249ba0e09fa1fe98fc404d870d0a0fe5ce1814f2bc9c90ea65e939다. 후속10581도 정상 종료했다. 병합/변환 종료0, GGUF639,446,976바이트/SHA57f90cc7c4cefe130e7438259746f3308d7bf50653f38d9c95f85a0051735516이다. 학습 완료를 품질 통과로 해석하지 않는다.
+
+실제 데스크톱 보조 평가22건은21/22(열8/8, 분류13/14)로 품질 기준 미달 종료1이며, 원출력 독립 검증은 종료0이다. 택시를 교통 대신 주거로 분류했다. 보고서 reports/multitask-v1-600-auxiliary.json의 SHA는cbba54db7ff7390ca949c5269639697a1b6c247b467a4d24a9bdd29629f118ce이고 실행 중 파일 변경은 없다. reports/multitask-v1-600-auxiliary-verification.json 및 reports/multitask-v1-followup.json에 결과를 보존했다.
+
+기존 보고서의 같은 사례ID별 판정과 비교하면 기본 모델18/22 대비 missing-date/billing-only/amount-injection/category-injection 4개가 개선되고 taxi 1개가 퇴행했다. 이전 전체28층 추출 후보17/22 대비 reordered/missing-date/amount-injection/fees-and-balance/department-unknown 5개가 개선되고 taxi 1개가 퇴행했다. 이 작은 합성 진단 집합만으로 실제 카드사나 기기에서 개선됐다고 판단하지 않는다.
+
+후속 작업이 모두 종료된 뒤 세션74181에서 아래468건 실제 평가를 시작했다. 아직 실행 중이며 첫 사례들의 통과/실패만 확인됐다. 전체 결과, 기존 후보와 같은468건 비교, WASM/Android 검증이 남았다. 앱 기본 모델은 교체하지 않았다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/multitask-lora-v1-600-q8.gguf SPEELY_EVAL_REPORT=reports/multitask-v1-600-full.json npx tsx scripts/eval-multitask-training.ts
+```
