@@ -11,6 +11,7 @@ import {registerModelDownloads} from '../server/model-downloads';
 import {tableRaw as sourceTableRaw,tableExpected} from '../tests/fixtures/extraction-table';
 
 const yearless=process.env.SPEELY_BROWSER_CASE==='missing-year';
+const tableColumns=process.env.SPEELY_BROWSER_CASE==='table-columns';
 const tableRaw=yearless?'신한카드 승인 5,000원 KRW 카페테스트 09/08 12:00 일시불':sourceTableRaw;
 const modelChoice=process.env.SPEELY_BROWSER_MODEL??'q4';
 if(!['q4','default','all28'].includes(modelChoice))throw new Error('Unknown browser evaluation model');
@@ -38,7 +39,7 @@ const {app}=await createApp({store,origins:[origin]});
 let vite:ViteDevServer|undefined,browser:Browser|BrowserContext|undefined,page:Page|undefined;
 const downloads:{status:number;bytes:number}[]=[];const bodies:string[]=[];
 const report:Record<string,unknown>={createdAt:new Date().toISOString(),provenance:'Actual browser WASM candidate model, actual Speely UI/API/SQLite, synthetic TSV on isolated server and fresh browser context; unlinked refund, not native/physical/issuer qualification',modelPath,modelSha256:expectedSha,modelBytes,directory,passed:false};
-report.case=yearless?'missing-year':'table';
+report.case=tableColumns?'table-columns':yearless?'missing-year':'table';
 report.contextMode=contextMode;
 report.modelChoice=modelChoice;
 report.expectedOutcome=expectQuotaFailure?'quota-error-recovery':'three-row-extraction';
@@ -86,6 +87,38 @@ try{
   await page.evaluate(async()=>{await import('/@id/__x00__virtual:speely-model-probe' as string);});
   console.log('Starting actual browser model download and three-row inference:',modelChoice,templateMode);
   const started=Date.now();
+  if(tableColumns){
+    await page.getByRole('button',{name:'표 구조 확인',exact:true}).click();
+    await page.getByRole('button',{name:'이 기기에서 열 제안',exact:true}).click();
+    await expect(page.getByRole('button',{name:'이 기기에서 열 제안',exact:true})).toBeEnabled({timeout:360000});
+    report.suggestedColumns={
+      merchant:await page.getByRole('combobox',{name:'가맹점 열',exact:true}).inputValue(),
+      amount:await page.getByRole('combobox',{name:'이용금액 열',exact:true}).inputValue(),
+      date:await page.getByRole('combobox',{name:'거래 날짜 열',exact:true}).inputValue(),
+    };
+    expect(report.suggestedColumns).toEqual({merchant:'2',amount:'1',date:'3'});
+    await page.getByLabel('이 표의 카드사',{exact:true}).fill('삼성카드');
+    await page.getByRole('combobox',{name:'선택한 행의 거래 종류',exact:true}).selectOption('purchase');
+    // Explicit user selection: refunds are a separate batch in this existing UI.
+    await page.getByLabel('2행 포함',{exact:true}).check();
+    await page.getByLabel('3행 포함',{exact:true}).check();
+    await expect(page.getByLabel('4행 포함',{exact:true})).not.toBeChecked();
+    await page.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}).check();
+    await page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true}).click();
+    await expect(page.locator('.draft')).toHaveCount(2,{timeout:360000});
+    for(const [index,row] of tableExpected.slice(0,2).entries()){
+      const draft=page.locator('.draft').nth(index);
+      await expect(draft.getByRole('textbox',{name:'가맹점',exact:true})).toHaveValue(row.merchant);
+      await expect(draft.getByRole('spinbutton',{name:'금액',exact:true})).toHaveValue(String(row.amount));
+      await expect(draft.getByLabel('날짜',{exact:true})).toHaveValue(row.date);
+    }
+    report.scope='Actual column suggestion and category inference, two explicitly selected purchases previewed; refund excluded by user, no ledger registration';
+    report.tableDiagnostics=await page.evaluate(async()=>{const m=await import('/src/local-model.ts' as string);return {mapping:m.tableMappingDiagnostics,category:m.tableCategoryDiagnostics};});
+    expect(store.db.prepare('SELECT COUNT(*) AS count FROM transactions').get()?.count).toBe(0);
+    expect(downloads.some(row=>row.status===200&&row.bytes===modelBytes)).toBe(true);
+    expect(bodies.some(body=>body.includes(JSON.stringify(tableRaw).slice(1,-1))||body.includes('sourceExcerpt'))).toBe(false);
+    report.readMs=Date.now()-started;report.ledgerRows=0;
+  }else{
   await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:600000});
   report.readMs=Date.now()-started;
@@ -143,11 +176,13 @@ try{
   report.downloadUsage=store.db.prepare('SELECT * FROM model_download_usage').all();
   report.extractionPassed=true;
   }
+  }
   report.downloads=downloads;
   await page.screenshot({path:reportPath.replace(/\.json$/,'')+'-ledger.png'});
   report.passed=true;
 }catch(error){report.error=String(error);report.downloads=downloads;process.exitCode=1;if(page){try{report.ui=(await page.locator('body').innerText({timeout:2000})).slice(-2000);await page.screenshot({path:reportPath.replace(/\.json$/,'')+'-failure.png'});}catch{}}}
 finally{
+  if(page){try{report.modelCalls=await page.evaluate(async()=>(await import('/@id/__x00__virtual:speely-model-probe' as string)).calls);}catch{}}
   const sourceAfter=await webSourceHashes();
   const runnerAfter=createHash('sha256').update(await readFile('scripts/eval-browser-q4.ts')).digest('hex');
   report.sourceBefore=sourceBefore;report.sourceAfter=sourceAfter;report.runnerSha256=runnerBefore;
