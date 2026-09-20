@@ -39,6 +39,7 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
     return()=>{active=false;};
   },[userId,group]);
   const [bulkPeople,setBulkPeople]=useState<People>({payerId:null,consumerId:null});
+  const [bulkIssuer,setBulkIssuer]=useState('');
   const [manualPeople,setManualPeople]=useState<People>({payerId:userId,consumerId:userId});
   const manualValues=useRef<Record<string,FormDataEntryValue>>({});
   const [manualGroupCategoryId,setManualGroupCategoryId]=useState<string|null>(null);
@@ -69,7 +70,7 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
     document.addEventListener('focusin',containFocus);
     return ()=>{document.removeEventListener('focusin',containFocus);fileReadVersion.current++;previous?.focus();};
   },[open]);
-  function changeRaw(value:string,nextSource:'paste'|'file'){fileReadVersion.current++;setFileReading(false);setRaw(value);setSource(nextSource);setDrafts([]);setShowTable(false);setError('');setFailedSection(null);}
+  function changeRaw(value:string,nextSource:'paste'|'file'){fileReadVersion.current++;setFileReading(false);setRaw(value);setSource(nextSource);setDrafts([]);setBulkIssuer('');setShowTable(false);setError('');setFailedSection(null);}
   function patch(index:number,value:Partial<Draft>){setDrafts(current=>current.map((row,i)=>i===index?{...row,...value}:row));}
   async function applyExtraction(result:ReturnType<typeof captureExtractionSchema.parse>,tableSource=false){
       const sourceDigest=await digest(initialCapture?`${initialCapture.source}:${initialCapture.sourceId}`:`${source}:${raw.replaceAll('\r\n','\n').trim()}`);
@@ -234,6 +235,7 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
         {!showTable&&<button className="primary" disabled={busy||fileReading||!raw.trim()} onClick={()=>void extract()}>{busy?'기기에서 읽는 중…':'이 기기에서 내역 읽기'}</button>}
         {drafts.length>0&&<fieldset className="drafts" disabled={busy||fileReading} aria-label="가져온 내역 확인"><h3>가져오기 전에 확인하세요</h3><p className="muted">읽은 건수가 원문과 같은지 확인하고, 원문과 다른 값은 수정하세요. 줄바꿈 경계에서 정보가 빠졌을 수 있어요. 애매한 카테고리는 등록 후 분류 확인함에서 확정할 수 있어요.</p>
           <fieldset><legend>사람 정보를 한 번에 지정</legend><div className="form-grid"><PeopleFields members={members} prefix="일괄 " value={bulkPeople} onChange={people=>setBulkPeople(current=>({...current,...people}))}/></div><button disabled={busy} onClick={()=>setDrafts(current=>current.map(row=>({...row,...bulkPeople})))}>전체 내역에 적용</button></fieldset>
+          <fieldset><legend>카드사 한 번에 수정</legend><label>적용할 카드사<input maxLength={40} value={bulkIssuer} onChange={e=>setBulkIssuer(e.target.value)}/></label><p className="muted">아래 모든 내역의 카드사를 바꿉니다. 여러 카드사 내역이 섞여 있다면 각 내역에서 따로 수정하세요.</p><button disabled={busy||!bulkIssuer.trim()} onClick={()=>setDrafts(current=>current.map(row=>({...row,issuer:bulkIssuer.trim()})))}>미리보기 {drafts.length}건의 카드사 변경</button></fieldset>
           {drafts.map((d,i)=><div className="draft" key={d.clientId}><details><summary>원문 {d.sectionIndex}/{d.sectionCount}묶음과 비교</summary><pre className="source-excerpt">{d.sourceExcerpt}</pre></details><div className="form-grid">
             <label>가맹점<input value={d.merchant??''} maxLength={120} onChange={e=>patch(i,{merchant:e.target.value})}/></label>
             <label>금액<input type="number" min={1} max={1000000000} value={d.amount??''} onChange={e=>patch(i,{amount:e.target.value?Number(e.target.value):null})}/></label>
