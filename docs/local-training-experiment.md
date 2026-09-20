@@ -539,3 +539,16 @@ verify-verbatim-prompt-pair.ts에 control/candidate/새 검증 경로3개 인자
 ```sh
 npx tsx scripts/verify-verbatim-prompt-pair.ts reports/training-all28-200-names-regression.json reports/training-all28-200-verbatim-names.json reports/training-all28-200-verbatim-pair-verification.json
 ```
+
+## 28층 후보 원문 복사 프롬프트 이름 비교 완료
+
+47726 실제 생성은6/6으로 종료0,89648의 쌍 비교 검증도 종료0이었다. 기준/후보 모두 사실 필드·원문 근거 기준6/6, 기존 확인 화면 공백 정리 후에도6/6이다. 같은 모델·생성 설정·문법·사례·공통 소스 지문을 확인했다. 비교 보고서는 reports/training-all28-200-verbatim-pair-verification.json이며 후보 원보고서SHA는3864cfc2d178bde9d3d8960899629ef92421f275e25a5c73aa200b295ad58221이다.
+
+전체 출력은 name-3/name-5 두 건에서 달랐다. 차이는 이름 복사가 아니라 분류다. CAFE 온도는 식비→카페, 달빛서점2호점은 쇼핑→장보기로 바뀌었다. names fixture는 분류를 채점하지 않으므로6/6을 분류 정확도나 모든 출력의 퇴행 없음으로 해석하면 안 된다. 서점의 장보기 제안은 품질 우려로 남긴다.
+
+이름·날짜 실패가 남은 전체 v4 test240건을 동일 모델/생성/문법에서 원문 복사 프롬프트로49030 실행 중이다. 결과는 reports/training-all28-200-verbatim-corpus.json, 로그 .cache/training-all28-200-verbatim-corpus.log, 순차 실행 상태는 reports/all28-verbatim-corpus-sequence.json이다. 실행 완료 후 verify-training-corpus.ts가 독립 재채점하도록 연결했다. 앞선 기본 프롬프트222/240과 비교할 대상이며 아직 품질 개선/모델 채택을 주장하지 않는다. 이 검사는 분류 필드도 채점한다. 실기기 및 앱 프롬프트는 변경하지 않았다.
+
+```sh
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-verbatim-candidate.txt SPEELY_EVAL_REPORT=reports/training-all28-200-verbatim-corpus.json npx tsx scripts/eval-training-corpus.ts
+npx tsx scripts/verify-training-corpus.ts reports/training-all28-200-verbatim-corpus.json reports/training-all28-200-verbatim-corpus-verification.json
+```
