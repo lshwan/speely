@@ -2784,3 +2784,11 @@ verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경�
 직전 턴은 최적화 모드 빌드 검사 우회 수정/14개 검증과1b5d445 커밋으로 진행했다. 이번에는 추출 정확도 과제로 돌아와 이전240건의 누락 분포를 확인하고, '이름을 한국어로 복사' 지시를 원어 그대로 복사하도록 바꾼 평가 전용 후보를 추가했다. 실제 같은 학습 후보 모델/프롬프트 이외 설정/합성 이름6개를 대조한96019 및12239는 각각4/6과5/6, 둘 다 기준 미달로 종료1이었다. 기존 공백 정리를 포함한 리뷰 기준은5/6→6/6이며 카테고리/실제 카드사 정확도를 의미하지 않는다. 독립 검증59032는 종료0이었다.
 
 전체240건 평가64910을 시작하고 실행 중 핸들을 확인했다. 아직 전체 품질 향상을 주장하지 않으며 앱 기본 모델/프롬프트/네이티브 설정은 유지한다. 실행 명령,9개 입력 지문, 대조 결과와 남은 검증은 docs/local-training-experiment.md 마지막 절에 기록했다. 휴대폰 미리보기 보관/업데이트를 진행하지 않았고 전체 MVP 목표는 미완료다.
+
+### 2026-09-20 iOS 모델 작업의 로그아웃·취소 경계
+
+`src/native-model.ts`의 iOS 경로에는 Android와 달리 작업 세대 검사가 없었다. 모델 생성 대기 중 release가 호출되면 뒤늦게 생성된 context가 캐시에 남고, 추론 중 release 후 반환된 결과도 성공으로 전달될 수 있었다. 공통 세대 검사로 초기화 전후·추론 결과·묶음 경계를 검사하고, 취소 후 만들어진 context는 즉시 release한다. iOS 동시 작업을 거절하되 순차 작업의 기존 context 재사용은 유지한다. 타임아웃은 전역 캐시가 아닌 해당 작업 context를 중지한다.
+
+검증: 새 `tests/native-model-ios-lifecycle.test.ts` 8건을 수정 전 HEAD 소스에 실행했을 때 6건 실패/2건 통과(exit 1), 수정 후 기존 Android lifecycle/batch 및 native category 테스트와 함께 24건 통과(exit 0). 초기화 중 로그아웃/abort, 늦은 결과 폐기, context 재사용/중복 방지, 묶음 중단, 타임아웃을 제어된 Promise 및 플러그인 대역으로 재현했다. `npm run typecheck`, `npm run build` 통과. 빌드에는 기존 Vite configLoader/동적 import 경고가 남아 있다. 이는 JavaScript 경계의 검증이며 실제 iPhone의 메모리 해제·경쟁 상황 검증으로 확대하지 않는다.
+
+실제 모델을 사용하는 iOS 시뮬레이터 `SPEELY_IOS_SUITE=table-cancel npx tsx scripts/eval-ios.ts`를 시작했다(session 53393, `.cache/ios-lifecycle-cancel-ui.log`). 이 체크포인트에서는 아직 실행 중이며 성공으로 집계하지 않는다. 추출 프롬프트 전체 240건 평가(session 64910)도 계속 실행 중이다. 실제 S24의 60건 미리보기는 보존을 위해 업데이트하지 않았다.

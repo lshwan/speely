@@ -29,8 +29,12 @@ const androidInference=registerPlugin<{
   cancel(options:{id:string}):Promise<void>;
 }>('NativeInference');
 const androidRequests=new Set<string>();
-let androidGeneration=0;
-export async function releaseNativeModel(){androidGeneration++;await Promise.all([...androidRequests].map(id=>androidInference.cancel({id})));const previous=context;context=undefined;if(previous)await previous.release();}
+let nativeGeneration=0;
+let iosRunning=false;
+export async function releaseNativeModel(){
+  nativeGeneration++;const previous=context;context=undefined;
+  await Promise.all([...androidRequests].map(id=>androidInference.cancel({id})).concat(previous?[previous.release()]:[]));
+}
 export async function extractNative(raw:string,onProgress?:(message:string)=>void,signal?:AbortSignal){
   const output=await completeNative(raw,extractionPrompt,extractionOutputGrammar(raw),extractionMaxTokens,onProgress,signal);
   const parsed=parseExtraction(output);
@@ -42,13 +46,15 @@ export async function completeNativeBatch(raws:string[],prompt:string,outputGram
   if(!raws.length||raws.length>100||raws.some(raw=>!raw.length||raw.length>12000))throw new Error('읽을 묶음을 확인해 주세요.');
   signal?.throwIfAborted();
   if(Capacitor.getPlatform()!=='android'){
-    const texts:string[]=[];
+    const texts:string[]=[],generation=nativeGeneration;
     for(const [index,raw] of raws.entries()){
+      if(generation!==nativeGeneration)throw new Error('읽기가 취소됐어요.');
       texts.push(await completeNative(raw,prompt,outputGrammar,maxTokens,message=>onProgress?.(`${index+1}/${raws.length} · ${message}`),signal));
     }
+    if(generation!==nativeGeneration)throw new Error('읽기가 취소됐어요.');
     return texts;
   }
-  const id=crypto.randomUUID(),generation=androidGeneration;androidRequests.add(id);
+  const id=crypto.randomUUID(),generation=nativeGeneration;androidRequests.add(id);
   let listener:PluginListenerHandle|undefined;
   const cancel=()=>{void androidInference.cancel({id}).catch(()=>{});};
   try{
@@ -56,13 +62,13 @@ export async function completeNativeBatch(raws:string[],prompt:string,outputGram
     onProgress?.(installed.installed?'기기용 모델을 여는 중…':'기기용 모델 639MB를 내려받는 중…');
     if(!installed.installed)await prepareNativeModel();
     listener=await androidInference.addListener('batchProgress',event=>{
-      if(event.id===id&&!signal?.aborted&&generation===androidGeneration)onProgress?.(`이 기기에서 분류 제안 중 · ${event.completed}/${raws.length}`);
+      if(event.id===id&&!signal?.aborted&&generation===nativeGeneration)onProgress?.(`이 기기에서 분류 제안 중 · ${event.completed}/${raws.length}`);
     });
-    signal?.throwIfAborted();if(generation!==androidGeneration)throw new Error('읽기가 취소됐어요.');
+    signal?.throwIfAborted();if(generation!==nativeGeneration)throw new Error('읽기가 취소됐어요.');
     signal?.addEventListener('abort',cancel,{once:true});
     onProgress?.('이 기기에서 결제 내역을 읽고 있어요.');
     const result=await androidInference.completeBatch({id,system:prompt,users:raws.map(extractionUserMessage),grammar:outputGrammar,maxTokens});
-    signal?.throwIfAborted();if(generation!==androidGeneration)throw new Error('읽기가 취소됐어요.');
+    signal?.throwIfAborted();if(generation!==nativeGeneration)throw new Error('읽기가 취소됐어요.');
     if(!Array.isArray(result.texts)||result.texts.length!==raws.length||result.texts.some(text=>typeof text!=='string'))throw new Error('읽기 결과 개수가 맞지 않아요.');
     return result.texts;
   }finally{
@@ -73,38 +79,48 @@ export async function completeNativeBatch(raws:string[],prompt:string,outputGram
 export async function completeNative(raw:string,prompt:string,outputGrammar:string,maxTokens:number,onProgress?:(message:string)=>void,signal?:AbortSignal){
   signal?.throwIfAborted();
   if(Capacitor.getPlatform()==='android'){
-    const id=crypto.randomUUID(),generation=androidGeneration;androidRequests.add(id);
+    const id=crypto.randomUUID(),generation=nativeGeneration;androidRequests.add(id);
     const cancel=()=>{void androidInference.cancel({id}).catch(()=>{});};
     try{
       const installed=await files.status();
       onProgress?.(installed.installed?'기기용 모델을 여는 중…':'기기용 모델 639MB를 내려받는 중…');
       if(!installed.installed)await prepareNativeModel();
       signal?.throwIfAborted();
-      if(generation!==androidGeneration)throw new Error('읽기가 취소됐어요.');
+      if(generation!==nativeGeneration)throw new Error('읽기가 취소됐어요.');
       signal?.addEventListener('abort',cancel,{once:true});
       onProgress?.('이 기기에서 결제 내역을 읽고 있어요.');
       const result=await androidInference.complete({id,system:prompt,user:extractionUserMessage(raw),grammar:outputGrammar,maxTokens});
-      signal?.throwIfAborted();if(generation!==androidGeneration)throw new Error('읽기가 취소됐어요.');return result.text;
+      signal?.throwIfAborted();if(generation!==nativeGeneration)throw new Error('읽기가 취소됐어요.');return result.text;
     }finally{signal?.removeEventListener('abort',cancel);androidRequests.delete(id);}
   }
-  if(!context){
-    const installed=await files.status();
-    onProgress?.(installed.installed?'기기용 모델을 여는 중…':'기기용 모델 639MB를 내려받는 중…');
-    const path=installed.installed?installed.path!:(await prepareNativeModel()).path!;
-    const {LlamaContext}=await import('@cantoo/capacitor-llama');
-    context=await LlamaContext.from({model:path,n_ctx:4096,n_batch:128,n_threads:4,n_gpu_layers:0});
-  }
-  signal?.throwIfAborted();
-  const activeContext=context;
-  const cancel=()=>{void activeContext.stopCompletion();};
-  signal?.addEventListener('abort',cancel,{once:true});
-  onProgress?.('이 기기에서 결제 내역을 읽고 있어요.');
-  let expired=false;
-  const timer=setTimeout(()=>{expired=true;void context?.stopCompletion();},120000);
+  if(iosRunning)throw new Error('다른 내역을 읽고 있어요. 잠시 후 다시 시도하세요.');
+  iosRunning=true;
+  const generation=nativeGeneration;
+  const checkActive=()=>{signal?.throwIfAborted();if(generation!==nativeGeneration)throw new Error('읽기가 취소됐어요.');};
   try{
-    const result=await context.completion({messages:[{role:'system',content:prompt},{role:'user',content:extractionUserMessage(raw)}],grammar:outputGrammar,n_predict:maxTokens,temperature:0});
-    signal?.throwIfAborted();
-    if(expired)throw new Error('읽는 데 시간이 오래 걸려요. 내역을 줄여 다시 시도하세요.');
-    return result.text;
-  }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
+    if(!context){
+      const installed=await files.status();checkActive();
+      onProgress?.(installed.installed?'기기용 모델을 여는 중…':'기기용 모델 639MB를 내려받는 중…');
+      const path=installed.installed?installed.path!:(await prepareNativeModel()).path!;
+      checkActive();
+      const {LlamaContext}=await import('@cantoo/capacitor-llama');checkActive();
+      const created=await LlamaContext.from({model:path,n_ctx:4096,n_batch:128,n_threads:4,n_gpu_layers:0});
+      // A context created after logout must never become the next user's cached model.
+      try{checkActive();}catch(error){await created.release();throw error;}
+      context=created;
+    }
+    checkActive();
+    const activeContext=context;
+    const cancel=()=>{void activeContext.stopCompletion().catch(()=>{});};
+    signal?.addEventListener('abort',cancel,{once:true});
+    let expired=false;
+    const timer=setTimeout(()=>{expired=true;cancel();},120000);
+    try{
+      onProgress?.('이 기기에서 결제 내역을 읽고 있어요.');checkActive();
+      const result=await activeContext.completion({messages:[{role:'system',content:prompt},{role:'user',content:extractionUserMessage(raw)}],grammar:outputGrammar,n_predict:maxTokens,temperature:0});
+      checkActive();
+      if(expired)throw new Error('읽는 데 시간이 오래 걸려요. 내역을 줄여 다시 시도하세요.');
+      return result.text;
+    }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
+  }finally{iosRunning=false;}
 }
