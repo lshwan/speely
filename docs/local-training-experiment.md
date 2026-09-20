@@ -643,3 +643,13 @@ Python 구문 검사 통과,10581은 현재 학습 대기 단계다. reports/mul
 ```sh
 SPEELY_EVAL_MODEL=.models/multitask-lora-v1-600-q8.gguf SPEELY_EVAL_REPORT=reports/multitask-v1-600-full.json npx tsx scripts/eval-multitask-training.ts
 ```
+
+### 새 후보의 실제 브라우저 검증 경로 준비
+
+`eval-browser-q4.ts`에 `SPEELY_BROWSER_MODEL=multitask` 선택지를 추가했다. 위에서 변환한 GGUF의 경로와 SHA를 고정하고 기존 격리 서버·프로필에서만 다운로드 별칭을 사용한다. 파일 SHA 재확인과 `npm run typecheck`가 통과했다. 실제 WASM 실행은 아직 하지 않았다. 현재74181의468건 추론이 실행 중이므로 동시에 모델을 적재하지 않는다.
+
+현재 평가 종료 후 아래 명령으로 실제 표 UI의 열 제안→사용자 행 선택→분류 미리보기를 검사한다. 기본 모델·실사용 원장은 이 도구의 변경 대상이 아니다.
+
+```sh
+SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_REPORT=reports/browser-multitask-table-columns.json npx tsx scripts/eval-browser-q4.ts
+```
