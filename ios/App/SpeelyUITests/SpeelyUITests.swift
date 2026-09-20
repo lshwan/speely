@@ -881,12 +881,12 @@ final class SpeelyUITests: XCTestCase {
     func testNativeTableCategoryCancel() throws { try runNativeFileImport(tableReview: true, cancelCategory: true) }
     func testNativeTableDraftRestart() throws { try runNativeFileImport(resumeDraft: true, tableReview: true) }
     func testNativeTableBatch() throws { try runNativeFileImport(tableReview: true, tableBatch: true) }
-    func testNativeTableImport() throws { try runNativeFileImport(tableReview: true) }
+    func testNativeTableImport() throws { try runNativeFileImport(tableReview: true, bulkIssuer: true) }
     func testNativeExtractionFailure() throws { try runNativeFileImport(expectFailure: true) }
 
     func testImportDraftRestart() throws { try runNativeFileImport(resumeDraft: true) }
 
-    private func runNativeFileImport(resumeDraft: Bool = false, expectFailure: Bool = false, tableReview: Bool = false, cancelCategory: Bool = false, prepareModel: Bool = false, tableBatch: Bool = false) throws {
+    private func runNativeFileImport(resumeDraft: Bool = false, expectFailure: Bool = false, tableReview: Bool = false, cancelCategory: Bool = false, prepareModel: Bool = false, tableBatch: Bool = false, bulkIssuer: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
         app.launch()
@@ -1036,6 +1036,28 @@ final class SpeelyUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 300))
         XCTAssertEqual(web.textFields.matching(identifier: "가맹점").element(boundBy: 0).value as? String, "테스트식당")
         XCTAssertEqual(web.textFields.matching(identifier: "가맹점").element(boundBy: 1).value as? String, "다정카페")
+        if bulkIssuer {
+            let input = web.textFields["적용할 카드사"]
+            let apply = web.buttons["미리보기 2건의 카드사 변경"]
+            XCTAssertTrue(input.waitForExistence(timeout: 15))
+            XCTAssertFalse(apply.isEnabled)
+            tapVisibleControl(app, web, input); input.typeText("하나카드")
+            let issuers = web.textFields.matching(identifier: "카드사")
+            XCTAssertEqual(issuers.count, 2)
+            XCTAssertEqual(issuers.element(boundBy: 0).value as? String, "시험카드")
+            tapVisibleControl(app, web, apply)
+            for index in 0..<2 { XCTAssertEqual(issuers.element(boundBy: index).value as? String, "하나카드") }
+            let second = issuers.element(boundBy: 1)
+            tapVisibleControl(app, web, second); second.press(forDuration: 1.2)
+            let selectAll = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Select All", "전체 선택"])).firstMatch
+            XCTAssertTrue(selectAll.waitForExistence(timeout: 10)); selectAll.tap()
+            second.typeText("우리카드")
+            XCTAssertEqual(second.value as? String, "우리카드")
+            XCTAssertEqual(issuers.element(boundBy: 0).value as? String, "하나카드")
+            XCTAssertEqual(web.textViews["카드 사용 원문"].value as? String, originalSource)
+            let edited = XCTAttachment(string: app.debugDescription)
+            edited.name = "Native bulk issuer edit and individual override"; edited.lifetime = .keepAlways; add(edited)
+        }
         if resumeDraft {
             let amount = web.textFields.matching(identifier: "금액").element(boundBy: 0)
             XCTAssertEqual(amount.value as? String, "9000")

@@ -69,7 +69,7 @@ try{
       assert.equal(record.owner_id,users[0].id);
       const row=JSON.parse(String(record.payload));
       for(const [key,value] of Object.entries(expectedRow))assert.equal(row[key],value);
-      assert.equal(row.date,date);assert.equal(row.source,'file');assert.equal(row.kind,'purchase');assert.equal(row.currency,'KRW');assert.equal(row.issuer,tableSuite?'시험카드':'삼성카드');
+      assert.equal(row.date,date);assert.equal(row.source,'file');assert.equal(row.kind,'purchase');assert.equal(row.currency,'KRW');assert.equal(row.issuer,process.env.SPEELY_IOS_SUITE==='table'?(index===0?'하나카드':'우리카드'):tableSuite?'시험카드':'삼성카드');
       assert.equal(row.payerId,null);assert.equal(row.consumerId,null);
       if(tableSuite){assert.equal(row.category,index===0?'식비':'카페');assert.equal(row.classification,'suggested');}
       assert.equal(row.sourceKey,hash(`speely-import-v1:${sourceDigest}:${tableSuite?`table-row-${index+((tableDraftSuite||tableBatchSuite)?102:2)}`:index}`));

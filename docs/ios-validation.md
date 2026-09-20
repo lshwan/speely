@@ -224,3 +224,11 @@ XCTest 캡처 `.cache/ios-native-boundary-attachments/ADE6E326-E675-498E-B4B4-A2
 시험 전용 전송을 4MiB/s로 조정한 재실행34564는 종료0이었다. 모델 부재→진행률 변화→설치 완료→앱 재실행→Files CSV→실제 모델 추출→2건/14,000원 등록→재실행까지 통과했다. .cache/ios-1789913662612.xcresult, reports/ios-model-setup-eval.json 및 ios-model-setup-persistence.json이 근거다. 독립 검증은 웹 소스68개, 다운로드1회/639446688바이트, 모델SHA, 원문 전체 해시·행번호, SQLite2건/14,000원과 사람 미확정을 확인했다. 설치 framework UUID와 Metal 바이트도 비공개 로그 패치 빌드와 일치한다.
 
 XCTest 첨부 .cache/ios-model-setup-final-attachments/B89B7AF2-86F2-4339-B5DA-879319B9D750.png를 직접 열어 재실행 후14,000원/2건/분류 확인2건 화면을 확인했다. 전용 시뮬레이터는 종료했다. 이 결과는 합성 CSV와 iOS18.1 시뮬레이터 범위다. 실물 iPhone, 카드사별 품질, 로그아웃 경합 자체의 실기기 검증을 대신하지 않는다.
+
+## 카드사 일괄 수정 네이티브 검증 준비 (2026-09-21)
+
+`testNativeTableImport`에 실제 XLSX 미리보기의 카드사 일괄 수정→첫 거래 하나카드 유지→둘째 거래 우리카드 개별 수정→원문 보존 확인을 추가했다. `verify-ios-file.ts`의 table 경로도 두 거래의 수정된 카드사를 SQLite에서 확인하도록 바꿨다. 다른 CSV/표 초안/취소/batch 경로의 카드사 기대값은 기존대로다.
+
+현재는 준비/컴파일 단계다. iOS 웹 자산 동기화 후 일반 simulator 대상으로 build-for-testing한72239는 x86_64 링크 오류65였다. 비공개 모델 프레임워크는 arm64라 Intel 시뮬레이터를 지원하지 않는다. `ARCHS=arm64 ONLY_ACTIVE_ARCH=YES`를 지정한87927은 TEST BUILD SUCCEEDED, 종료0이다. 타입 검사2824도 종료0. 로그는 .cache/ios-bulk-issuer-build.log 및 ios-bulk-issuer-arm64-build.log다. 기존 중복 헤더와 Pod script 출력 경고는 남아 있다.
+
+실제 XCTest는 아직 실행하지 않았다. 진행 중인 MLX 학습19525가 종료한 뒤 `SPEELY_IOS_SUITE=table npx tsx scripts/eval-ios.ts`와 `SPEELY_IOS_SUITE=table npx tsx scripts/verify-ios-file.ts`를 순서대로 실행해야 한다. 기존 보고서를 새 테스트의 통과 증거로 사용하지 않는다. 학습 중 다른 Metal 모델 작업을 시작하지 않는다. 물리 iPhone 검증도 별도다.
