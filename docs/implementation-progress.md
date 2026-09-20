@@ -2876,3 +2876,13 @@ local-model-native-lifecycle.test.ts의 회귀6개를 추가했다. 테스트 �
 ### PC 실제 모델 추출 회귀3개 완료
 
 39472 종료0. SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/local-model.spec.ts --project=desktop 실행의3개가 통과했다(2.3분,실패/skip/flaky0). 실제Chromium/WASM/GGUF로9,000원추출·재가져오기후1건유지,3,000원부분환불을10,000원원거래에연결해7,000원,파일두묶음2건/14,000원·새로고침유지와원문POST미전송을확인했다. reports/native-boundary-browser-model.json에 JSON보고서를보존했고집계를독립확인했다. 로그 .cache/native-boundary-browser-model.log. 합성예제3개이며새카드사품질·모바일웹실기기·취소경합실물검증으로확대하지않는다.
+
+## 2026-09-20 취소 후 네이티브 다운로드·추론 시작 차단
+
+이전 단계는 실제iOS/PC추출 회귀완료와근거기록의 진전이었다. 이번에는 하위native-model.ts를 검토해 Android 상태응답대기 및 진행콜백 뒤 취소검사가 늦어 이미취소된작업이 다운로드나추론을 시작할 수 있음을 재현했다. iOS 준비안내콜백뒤와공통 다운로드티켓응답뒤에도 시작전검사가 없었다.
+
+native-model-start-cancellation.test.ts의10개로 Android단건/묶음·iOS단건의상태대기/준비콜백/추론콜백 취소 및티켓대기중로그아웃을검사했다. 수정전8실패/2통과,수정후10통과. await상태/티켓/설치/설치확인 경계와작업시작직전세대검사를추가했다. 기존진행중다운로드자체의강제중단을구현했다고주장하지않는다. 기존동시다운로드공유검사도통과했다.
+
+관련5파일37개와전체npm run check293개/54파일·타입·빌드통과(29944종료0). .cache/native-start-cancel-before.log, native-start-cancel-after.log, native-start-cancel-check.log에기록했다. 경합검사는플러그인대역이며실물기기재현이아니다.
+
+SPEELY_IOS_SUITE=model-setup SPEELY_IOS_FRESH_MODEL=1 npx tsx scripts/eval-ios.ts로전용시뮬레이터의빈모델상태부터실제다운로드·설치·CSV흐름을시작했다.61244/.cache/native-start-cancel-ios-setup.log는현재진행중으로성공집계하지않는다. 사용자S24/원장은변경하지않았고전체MVP는여전히미완료다.
