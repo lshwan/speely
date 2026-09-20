@@ -3027,7 +3027,7 @@ reports/encoded-api-browser-regression.json과 보존한 encoded-api-browser-res
 
 reports/all28-corpus-prompt-comparison.json에서 모델·생성 설정·공통 소스 지문 및 두 독립 채점 보고서의 원본SHA를 대조했다. 개선은150·202, 퇴행은8·12·97·183이다. 따라서 원문 복사 지시를 앱에 채택하지 않는다. 검증은 합성 v4 test240건이며 학습과 같은 형식 계열을 사용하므로 실제 카드사 일반화 증거가 아니다. 앱 기본 모델과 비교한 점수도 아니다.
 
-현재 앱 기본 GGUF의 동일 진단 조건 기준선을12793으로 시작했다. 과거 training-base 파일의25/240은 다른 모델 파일·생성 조건이라 현재 앱 비교로 대신할 수 없다. 새 결과는 reports/app-default-discourage-corpus.json, 순차 상태는 reports/app-default-corpus-sequence.json, 로그는 .cache/app-default-discourage-corpus.log다. 완료 후 기존 verify-training-corpus.ts로 재채점한다. 이 corpus 진단은 입력에 앱의 extractionUserMessage 접미사를 붙이지 않는 기존 프로토콜을 동일하게 유지한다. 따라서 모델 간 조건 통제 비교이지 네이티브/WASM 앱 실행 그대로의 재현이 아니며, 채택 판단에는 별도 앱 프로토콜과 표/분류 회귀가 필요하다.
+현재 앱 기본 GGUF의 동일 진단 조건 기준선을12793으로 시작했다. 과거 training-base 파일의25/240은 다른 모델 파일·생성 조건이라 현재 앱 비교로 대신할 수 없다. 새 결과는 reports/app-default-discourage-corpus.json, 순차 상태는 reports/app-default-corpus-sequence.json, 로그는 .cache/app-default-discourage-corpus.log다. 완료 후 기존 verify-training-corpus.ts로 재채점한다. 2026-09-21 정정: runner가 접미사를 추가하지는 않지만 저장된240개 사용자 메시지 자체에 /no_think가 이미 포함돼 있다. 두 기존 보고서의 corpus SHA와 실제 내용을 대조했다. 따라서 입력 접미사가 다른 비교라고 설명했던 것은 잘못이었다. 모델 간 조건 통제 비교이며, 데스크톱 런타임이므로 채택 판단에는 별도 네이티브/WASM 실행과 표/분류 회귀가 필요하다.
 
 ```sh
 SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/app-default-discourage-corpus.json npx tsx scripts/eval-training-corpus.ts
@@ -3056,7 +3056,7 @@ reports/import-large-text-browser-results.json과 .cache/import-large-text-submi
 
 현재 앱의 기본 GGUF(9465e63a…bb031)를 사용하는12793은 전체240건 평가와 독립 재채점을 완료해 종료0이다. 품질 명령은 종료1, 결과는58/240(24.17%)이며 음성48/48·양성10/192다. 거래 추가0, 누락30, 파싱 실패4다. 필드별 amount/date 등30건 불일치에는 누락 행이 포함되므로 실제 생성한 금액 오류30건으로 해석하지 않는다. 보고서SHA는5ea6a9c5c477ac8a1af92554d6b6d66b80e46779924f391688d578535d46cd6d이며 reports/app-default-discourage-corpus-verification.json이 재채점 근거다.
 
-같은 기본 프롬프트·생성 설정·공통 소스7개 지문을 대조했다.28층200회 학습 후보는222/240(92.50%),음성48/48·양성174/192,추가/누락/파싱 실패0이다. 기본 모델 대비164개 개선·완전 정답에서 오답으로 바뀐 사례0개다. reports/app-default-vs-all28-corpus.json에 비교 사례ID를 보존했다. 합성자료가 학습과 같은 형식 계열이고 corpus 프로토콜이 앱 입력 접미사와 다르므로 실제 카드사/네이티브 정확도로 보지 않는다. 별도 보조22건은 기본18/22·후보17/22이며 후보의 표/분류 퇴행3건은 여전히 남는다.
+같은 기본 프롬프트·생성 설정·공통 소스7개 지문을 대조했다.28층200회 학습 후보는222/240(92.50%),음성48/48·양성174/192,추가/누락/파싱 실패0이다. 기본 모델 대비164개 개선·완전 정답에서 오답으로 바뀐 사례0개다. reports/app-default-vs-all28-corpus.json에 비교 사례ID를 보존했다. 합성자료가 학습과 같은 형식 계열이고 데스크톱 런타임이므로 실제 카드사/네이티브 정확도로 보지 않는다. 입력에는 앱과 같은 /no_think 접미사가 이미 저장되어 있었다(후속 원본 대조로 정정). 별도 보조22건은 기본18/22·후보17/22이며 후보의 표/분류 퇴행3건은 여전히 남는다.
 
 후속으로 기존 NativeCandidateModelTest를 전용 API34 에뮬레이터에 실행했다. 기본 파일 대신 cache/candidate-probe.gguf에 후보를 넣고 SHA175c797f…f07e24를 검사했다. 앱 범위 assembleDebug/assembleDebugAndroidTest 통과,41170 순차 실행 종료0, instrumentation1개 통과. 현재 앱 프롬프트/사용자 메시지/문법/토큰 상한과 fixture를 대조하고 출력 스키마/원문 근거를 독립 확인했다. reports/android-all28-native-probe.json 및 -verification.json이 근거다. 로딩1,577ms·추론14,804ms·전체16,490ms이며 프롬프트에 포함된 합성 예제 한 건이다. 실제 휴대폰 성능·배터리·WASM/iOS·전체 앱 저장 흐름을 입증하지 않는다.
 
@@ -3105,3 +3105,13 @@ multitask-all-layers-pilot.json은 기존28층200단계 어댑터에서600단계
 실행48620은 시작했고 실제 로그에서 이전 어댑터 로딩·학습 시작·초기 검증12batch를 확인했다. 아직600단계 완료나 성능 개선은 미검증이다. reports/multitask-training-v1-run.json과 .cache/multitask-training-v1-run.log를 관찰하며, 살아 있는 실행을 중복 시작하지 않는다. 학습 중 다른 모델/에뮬레이터 작업을 겹치지 않는다.
 
 재현 순서: npx tsx scripts/prepare-multitask-training.ts → .cache/mlx-training-venv/bin/python scripts/audit-multitask-training.py → .cache/mlx-training-venv/bin/python scripts/train-multitask-pilot.py. 모든 자료/어댑터/보고서는 Git에서 제외한다. 완료 뒤 기존 추출240건·보조22건·새 분리 평가·WASM 및 Android 회귀가 필요하다. 낮은 학습 손실을 추출 정확도로 보고하지 않는다.
+
+## 2026-09-21 다중 작업 평가 준비 및 입력 설명 정정
+
+직전 목표 턴은 자료 생성·전수 토큰 검사·실제 학습 시작으로 진전했다.48620 핸들을 다시 관찰해 살아 있는 동일 작업을 확인했다.40단계 학습 로그에서 오류 없음/최대 메모리3.038GB를 확인했으며 종료 여부나 품질 점수를 확정하지 않는다.
+
+eval-multitask-training.ts는 새 test468건을 거래240/표48/열120/분류60으로 나눠 실제 GGUF 자유 생성 평가하도록 준비했다. 현재 프롬프트 SHA·자료 SHA·개수·중복·출력 스키마를 실행 전 검증하고 사례별 원출력·필드/근거 오류·실행 중 결과를 보존한다. 보고서 덮어쓰기를 거절하고 모델/소스 지문을 전후 비교한다. 타입 검사와 --validate-fixtures로468건 확인은 통과했지만 실제 모델 평가 분기는 학습이 끝나기 전 실행하지 않았다.
+
+재현: SPEELY_EVAL_MODEL=<변환된 GGUF 경로> SPEELY_EVAL_REPORT=reports/<새 결과 이름>.json npx tsx scripts/eval-multitask-training.ts. 기존 후보도 같은468건에서 비교해야 하며 이전240건 점수를468건 점수와 직접 비교하지 않는다. 전체가 맞지 않으면 완료된 평가라도 종료1이다.
+
+준비 중 이전 corpus 입력 설명의 오류를 발견했다. 앱 기본58/240·학습 후보222/240 보고서의 SHA와 원본240개를 대조하니 모두 /no_think가 이미 들어 있었다. runner에서 다시 추가하지 않는 것과 입력에 없는 것을 혼동했던 문장을 위에서 바로잡았다. 기존 점수 자체는 바꾸지 않았고 데스크톱 결과가 기기 검증을 대신하지 않는다는 제한도 유지한다.
