@@ -2936,3 +2936,15 @@ iOS 카드사 일괄 수정 XCTest와 독립 SQLite 기대값을 추가했다. �
 전체28층 LoRA 단독 재학습19525가200단계 종료0으로 완료됐다. 원래 입력 해시 불변·최종200단계 가중치 일치 확인. 동일20개 MLX 생성48800과 독립 필드/원문 검증87632 모두 종료0이며20/20으로, 동일200단계4층9/20보다11개 개선·퇴행0이었다. 기존 합성 진단 자료이므로 독립 품질 보장이나 앱 모델 채택은 아니다. 자세한 비교와 남은 GGUF/확장/기기 검증은 local-training-experiment.md에 기록했다. 모델 평가를 종료한 뒤 iOS table 실제 UI 검증을 시작했다.
 
 iOS 일괄 카드사 수정 실제 실행 완료:90007의 전체 선택 메뉴 자동화 실패를 보존하고 실제 키보드 삭제/재입력으로 고친47582가 종료0이었다.49496 독립 SQLite·웹소스·GGUF/네이티브 프레임워크 검증도 종료0. XLSX 선택·기기 모델 처리·카드사 일괄/개별 수정·2건14,000원 저장·프로세스 재실행을 확인했다. 최종 화면도 직접 확인 후 전용 시뮬레이터를 종료했다. docs/ios-validation.md와 reports/ios-bulk-issuer-{eval,persistence}.json 참조. 실제 iPhone/Android 후속 UI 검증은 별도다.
+
+## Android 일괄 카드사 검증 준비와 시스템 종료 실패
+
+기존 XLSX table-batch 경로의2개 선택 행(3,100원·3,101원)에 `SPEELY_ANDROID_BULK_ISSUER=1` 검증을 추가했다. 명시적 적용 전 값 불변, 일괄 하나카드, 둘째 우리카드 개별 수정, 원문 보존, 저장/프로세스 재실행 후 독립 SQLite의 카드사/합계/출처키를 확인한다. 기본 batch/취소/초안 모드는 새 옵션 없이 기존 기대값을 유지한다. 타입 검사51338 종료0.
+
+97866은실제 기기 모델 단계 전에 로그인 이메일 입력에서 WebView 종료로 실패했다. reports/android-bulk-issuer-provider-death-failure.json에 보존했다. ADB ApplicationExitInfo에서 Speely PID3185의 reason12 DEPENDENCY DIED와 Google FontsProvider 의존성이 확인됐고 Google persistent 프로세스는 SIM_STATE_CHANGED 방송의 ANR로 반복 종료됐다. 별도 crash 버퍼는 비어 있었다. .cache/android-bulk-issuer-{exit-info,gms-exit-info}.txt와 system.log가 근거다. 이 실패를 카드사 수정 성공/실패나 모델 추론 결과로 세지 않는다.
+
+이번엔4GB/2core/SwiftShader의API34 전용 에뮬레이터를 사용했고 Mac GGUF 평가가 동시에 진행 중이었다. 동시 실행과 원인의 인과관계는 미확정이며 성능 측정 근거로 쓰지 않는다. 실패 후 시험 서비스를 정리하고 에뮬레이터11968을 종료0으로 종료했다. 재시험은30609의 모델 평가가 끝난 뒤 기존4GB/4core 기본 그래픽 설정에서 단독으로 수행한다. 사용자 S24는 변경하지 않았다.
+
+재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_BULK_ISSUER=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-bulk-issuer-eval.json npx tsx scripts/eval-android-table.ts`. 종료 후 동일 환경 변수로 `npx tsx scripts/verify-android-table.ts` 실행이 남아 있다.
+
+실패 후 기본 APK를 USB 베타 API4183으로 복원했고 reports/android-bulk-issuer-restored-beta.json에서 웹 자산17개·소스68개·JNI3개 검증을 확인했다. 실제 기기에 설치하지 않았다.

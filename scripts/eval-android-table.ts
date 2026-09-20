@@ -14,6 +14,8 @@ const serial='emulator-5556';
 const adbTimeout=Number(process.env.SPEELY_ADB_TIMEOUT_MS??60000);
 if(!Number.isInteger(adbTimeout)||adbTimeout<1000||adbTimeout>60000)throw new Error('ADB timeout must be 1000..60000 ms');
 const tableBatch=process.env.SPEELY_ANDROID_TABLE_BATCH==='1';
+const bulkIssuerEdits=process.env.SPEELY_ANDROID_BULK_ISSUER==='1';
+if(bulkIssuerEdits&&!tableBatch)throw new Error('Bulk issuer verification requires the two-row batch suite');
 const tableDraft=process.env.SPEELY_ANDROID_TABLE_DRAFT==='1';
 if(tableBatch&&(tableDraft||process.env.SPEELY_ANDROID_TABLE_CANCEL==='1'))throw new Error('Run batch suite separately');
 if(tableDraft&&process.env.SPEELY_ANDROID_TABLE_CANCEL==='1')throw new Error('Run draft and cancellation suites separately');
@@ -161,6 +163,21 @@ try{
   modelHash=(await runAdb('shell','run-as','app.speely.diary','sha256sum','files/speely-models/extractor-v1.gguf')).stdout.trim().split(/\s+/)[0];
   expect(modelHash).toBe('9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031');
   results.push({flow:'actual native default model completes a header proposal before explicit user correction',passed:true});
+  if(bulkIssuerEdits){
+    const input=page.getByLabel('적용할 카드사',{exact:true});
+    const apply=page.getByRole('button',{name:'미리보기 2건의 카드사 변경',exact:true});
+    await expect(apply).toBeDisabled();await input.fill('하나카드');
+    const cards=page.locator('.draft').getByLabel('카드사',{exact:true});
+    await expect(cards).toHaveCount(2);
+    for(const card of await cards.all())await expect(card).toHaveValue('시험카드');
+    await apply.click();
+    for(const card of await cards.all())await expect(card).toHaveValue('하나카드');
+    await cards.nth(1).fill('우리카드');
+    await expect(cards.nth(0)).toHaveValue('하나카드');await expect(cards.nth(1)).toHaveValue('우리카드');
+    await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(expectedSource);
+    await input.scrollIntoViewIfNeeded();await page.screenshot({path:'reports/android-bulk-issuer-preview.png'});
+    results.push({flow:'explicit bulk issuer edit and individual override preserve raw input before registration',passed:true});
+  }
   if(tableDraft){
     await page.getByRole('button',{name:'원문과 확인 내역 보관',exact:true}).click();
     await expect(page.getByRole('status')).toContainText('암호화해 보관했어요');
@@ -190,7 +207,8 @@ try{
   const db=new DatabaseSync(dbPath,{readOnly:true});
   try{
     const rows=db.prepare('SELECT payload FROM transactions').all().map(row=>JSON.parse(String(row.payload)));
-    expect(rows).toHaveLength(expectedCount);rows.sort((a,b)=>a.amount-b.amount);expect(rows.reduce((sum,row)=>sum+row.amount,0)).toBe(expectedTotal);expect(rows[0]).toMatchObject({merchant:'다정 커피전문점',category:'카페',classification:'suggested',amount:tableBatch?3100:3000,date,kind:'purchase',currency:'KRW',source:'file',issuer:'시험카드'});
+    expect(rows).toHaveLength(expectedCount);rows.sort((a,b)=>a.amount-b.amount);expect(rows.reduce((sum,row)=>sum+row.amount,0)).toBe(expectedTotal);expect(rows[0]).toMatchObject({merchant:'다정 커피전문점',category:'카페',classification:'suggested',amount:tableBatch?3100:3000,date,kind:'purchase',currency:'KRW',source:'file',issuer:bulkIssuerEdits?'하나카드':'시험카드'});
+    if(bulkIssuerEdits)expect(rows[1].issuer).toBe('우리카드');
     for(const row of rows){expect(row.raw).toBeUndefined();expect(row.sourceExcerpt).toBeUndefined();expect(row.merchant).toBe('다정 커피전문점');expect(row.category).toBe('카페');expect(row.date).toBe(date);}
   }finally{db.close();}
   await verifyRecordedWebBuildEvidence(webBuildEvidence);
@@ -198,7 +216,7 @@ try{
   results.push({flow:`actual API SQLite and app restart retain ${expectedCount} original-amount file transactions totaling ${expectedTotal}`,passed:true});
 }catch(error){results.push({flow:'Android table test',passed:false,error:String(error),commandTimedOut:!!(error&&typeof error==='object'&&'killed' in error&&error.killed)});process.exitCode=1;}
 finally{
-  await writeFile(reportPath,JSON.stringify({tableBatch,expectedCount,expectedTotal,tableDraft,transactionRow,proposalNotice,webBuildEvidence,serverPid:server.pid,createdAt:new Date().toISOString(),dbPath,deviceConnected:!!device,provenance:'synthetic XLSX; actual Android system picker/native default model plus explicit user correction/API/SQLite for passed stages; not autonomous extraction, physical device or issuer qualification',fixture:{name:fixtureName,date,sha256:fixtureSha,sourceTextSha256:createHash('sha256').update(expectedSource).digest('hex')},modelHash,testedDevice,testedViewport,connectedPids,results},null,2)+'\n');
+  await writeFile(reportPath,JSON.stringify({bulkIssuerEdits,tableBatch,expectedCount,expectedTotal,tableDraft,transactionRow,proposalNotice,webBuildEvidence,serverPid:server.pid,createdAt:new Date().toISOString(),dbPath,deviceConnected:!!device,provenance:'synthetic XLSX; actual Android system picker/native default model plus explicit user correction/API/SQLite for passed stages; not autonomous extraction, physical device or issuer qualification',fixture:{name:fixtureName,date,sha256:fixtureSha,sourceTextSha256:createHash('sha256').update(expectedSource).digest('hex')},modelHash,testedDevice,testedViewport,connectedPids,results},null,2)+'\n');
   // Close local services even if the device connection cleanup fails.
   try{if(fixturePushed)await runAdb('shell','rm','-f',remoteFixture).catch(()=>{});await connectionDeadline('Closing Android automation',device?.close()??Promise.resolve(),15000).catch(()=>{});if(port)await runAdb('reverse','--remove',`tcp:${port}`).catch(()=>{});}finally{server.kill('SIGTERM');}
 }
