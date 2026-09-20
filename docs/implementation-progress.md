@@ -2760,3 +2760,11 @@ native-debug/release의 iOS 경로가 준비를 자동 호출한다. Podfile의 
 verify-ios-installed-native.py는 설치된 앱 내부 프레임워크 UUID가 준비된 수정본과 같고 upstream과 다르며 Metal 파일 SHA가 같음을 확인했다. 코드 서명 때문에 전체 바이너리 SHA가 달라질 수 있으므로 UUID 확인을 바이트 전체 동일성으로 보고하지 않는다(reports/native-ios-installed-framework.json). 가져오기 화면을 실제 screenshot으로 확인했으며 종료 후 screenshot은 홈 화면이어서 결과 화면의 시각 증거로 사용하지 않는다. 시험 뒤 전용 simulator를 종료했다.
 
 현재 준비 범위는 실기기 ARM64 및 Apple Silicon simulator이다. Intel simulator 패키징, 실물 iPhone 설치/실행, 전체 오류·크래시 로그, 기기별 성능/배터리와 실제 카드사 경로·모델 정확도, 운영 배포 등 원래 MVP 조건은 미완료다. 실기기 라이브러리/Metal 컴파일을 실기기 추론으로 간주하지 않는다. 앱은 기존과 동일하게 GPU layers=0을 요청하며 GPU/BF16/tensor 추론 검증은 하지 않았다. S24와60건 미리보기는 변경하지 않았다. 재현 명령은 scripts/native-patches/README.md에 추가했다.
+
+### 2026-09-20 S24 업데이트용 베타 준비·잠금 상태 확인
+
+직전 턴은 일반 iOS 연결/실제 UI 및 독립 저장 검증과 dd8a725 커밋으로 진행했다. 이번에는 adb에서 연결된 SM-S921N과 앱 PID20780을 확인했다. 실제 WebView에는 .draft60개와 '확인한 내역 60건 등록'이 남아 있었다. 원문/필드 값은 출력하지 않고 로컬 암호화 보관 후 비교할 지문을 준비하려 했으나,82507의 실제 보관 버튼 클릭이 visible/enabled/stable 대기에서15초 timeout으로 실패했다. 보관 성공 메시지 확인이나 체크포인트 파일 기록까지 도달하지 않았다. dumpsys window policy에서 showing=true/mInputRestricted=true를 확인해 사용자에게 잠금 해제를 요청했다. 재확인 시에도 잠겨 있었으며 잠금 우회·앱 업데이트·거래 등록은 하지 않았다.
+
+독립적으로93938이 종료0으로 포트4183에 연결하는 Android 베타를 빌드했다. 명령: SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/native-debug.ts, 이후 Android Studio JBR을 JAVA_HOME으로 지정해 android/gradlew -p android assembleDebug. 실제 API health는200이었다. APK 안의3개JNI SHA가 .cache/native-android-ready/jni와 모두 일치하며 verify-native-android-ready.py도 통과했다. 설치된 기존 APK를 읽어 apksigner로 새 APK와 서명 인증서가 같음을 확인했다.
+
+다른 시험 빌드에 덮이지 않도록 .cache/speely-s24-private-beta.apk에 사본을 보관했다(0600). SHA256은60b2d720fd2db0858aa1afdf8325ce894024514acdfeab12f7df80cd496f4caf이며 reports/s24-private-beta-build.json에 라이브러리/주소/서명 일치와 installedOnPhone=false를 기록했다. 이는 로컬 USB 연결용 디버그 베타이며 운영 배포/스토어 제출물이 아니다. 휴대폰 잠금 해제 후 현재60건을 UI에서 암호화 보관하고, 지문 확인을 거쳐 업데이트 및 복원 검증을 이어가야 한다. 아직 보관에 성공하지 않았으므로 업데이트부터 진행하면 안 된다. 전체 MVP 목표는 계속 미완료다.
