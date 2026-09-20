@@ -64,11 +64,11 @@ CMake. The builder checks the same pinned upstream source and exact logger
 anchor, silences native logging at model initialization, and records binary
 and patched-source hashes under `.cache/private-native-ios`.
 
-Only the default simulator ARM64 slice has been compiled with Xcode 16.2 and
+The simulator and device ARM64 slices have been compiled with Xcode 16.2 and
 CMake 3.31.1. The builder alone does not package an XCFramework or replace the
 installed iOS framework. Do not run multiple instances against the shared source
-tree. Packaging and the limited CPU runtime comparison are described below;
-device/universal builds and app integration remain pending.
+tree. Packaging and the CPU runtime comparison are described below;
+universal simulator builds and physical iPhone execution remain pending.
 
 After that build, `python3 scripts/package-private-native-ios.py` copies the
 upstream public headers and compiles the matching Metal source with the simulator
@@ -109,5 +109,43 @@ The runtime probe also exercises both toggle directions, actual native log
 functions, the callback route and a missing modelInfo path. Baseline uses the
 clean pinned upstream wrapper; candidate uses the patched installed wrapper.
 Template/embedding payload removal is source-patch verified, not runtime
-coverage of those APIs. Full Swift bridge, app UI and other error/crash paths
-remain pending.
+coverage of those APIs. Full error/crash-path coverage remains pending. A limited
+real app UI integration flow is described below.
+
+## Normal iOS builds
+
+`python3 scripts/prepare-native-ios.py` builds and packages ARM64 simulator and
+device slices, applies wrapper patches, combines the XCFramework and installs
+it into the local dependency. It preserves the original upstream framework under
+`.cache/native-ios-upstream` for regression controls. The low-level packager also
+accepts `SPEELY_IOS_NATIVE_SLICE=device-arm64` for an isolated device package.
+
+Native debug/release preparation calls this automatically for iOS. An unchanged
+valid manifest returns immediately. A preparation lock prevents concurrent
+writers; do not remove a lock without checking its owning process has ended.
+Both CocoaPods installation and the generated library build phase execute
+`python3 scripts/verify-native-ios-ready.py`. Missing/modified framework files,
+resources, wrapper patches or build inputs fail closed. Reinstalling npm packages
+therefore requires preparation before Xcode builds. There is no prebuilt fallback.
+`python3 scripts/test-native-ios-gate.py` exercises a valid installation and five
+missing/tampered cases through the real guard CLI in isolated copies.
+
+Current prepared slices support physical iOS ARM64 and Apple Silicon simulators.
+Intel simulator packaging remains pending. The app currently requests zero GPU
+layers; source-built device Metal resources do not establish GPU/BF16/tensor
+inference compatibility. No preparation script installs the app on a phone.
+
+The simulator app integration check uses the actual Swift bridge and local GGUF:
+
+```
+SPEELY_IOS_SUITE=table-batch npx tsx scripts/eval-ios.ts
+SPEELY_IOS_SUITE=table-batch npx tsx scripts/verify-ios-file.ts
+python3 scripts/verify-ios-installed-native.py
+```
+
+The UI selects the last two of 102 synthetic transactions, confirms columns,
+requests native categories, saves and restarts. Independent verification checks
+two persisted rows, 14,000 KRW, source identities and the installed model checksum.
+The installed framework UUID must match the private build and differ from the
+upstream control; Metal resource bytes must match exactly. This is not physical
+iPhone, actual issuer-format or autonomous extraction accuracy qualification.

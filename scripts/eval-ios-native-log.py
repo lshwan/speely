@@ -17,6 +17,9 @@ wrapper = (root / '.cache/capacitor-llama-source/ios/Sources/CapacitorLlamaPlugi
            if variant == 'baseline' else plugin / 'LlamaContext.mm')
 framework = (plugin / 'capllama.xcframework/ios-arm64_x86_64-simulator/capllama.framework'
              if variant == 'baseline' else root / '.cache/private-native-ios/packaged-simulator/capllama.framework')
+backup = root / '.cache/native-ios-upstream/capllama.xcframework/ios-arm64_x86_64-simulator/capllama.framework'
+if variant == 'baseline' and backup.exists():
+    framework = backup
 model = root / '.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf'
 sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 assert sha(model) == '9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031'

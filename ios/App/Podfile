@@ -22,4 +22,14 @@ end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+  guard = File.expand_path('../../scripts/verify-native-ios-ready.py', __dir__)
+  raise 'Prepare iOS native privacy frameworks before pod install' unless system('python3', guard)
+  installer.pods_project.targets.each do |target|
+    next unless target.name == 'CantooCapacitorLlama'
+    phase = target.shell_script_build_phases.find { |item| item.name == 'Speely native privacy guard' }
+    phase ||= target.new_shell_script_build_phase('Speely native privacy guard')
+    phase.shell_script = 'python3 "${PODS_TARGET_SRCROOT}/../../../scripts/verify-native-ios-ready.py"'
+    phase.always_out_of_date = '1'
+    target.build_phases.move(phase, 0)
+  end
 end

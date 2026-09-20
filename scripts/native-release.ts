@@ -11,6 +11,7 @@ const original=await readFile('capacitor.config.json','utf8');
 const config=JSON.parse(original);
 function run(command:string,args:string[]){const result=spawnSync(command,args,{stdio:'inherit',env:{...process.env,VITE_API_ORIGIN:parsed.origin}});if(result.status!==0)throw new Error(`${command} failed`);}
 if(!platform||platform==='android')run('python3',['scripts/prepare-native-android.py']);
+if(platform==='ios')run('python3',['scripts/prepare-native-ios.py']);
 try{
   config.webDir='.cache/release-web';
   config.loggingBehavior='none';

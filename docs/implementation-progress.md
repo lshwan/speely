@@ -2748,3 +2748,15 @@ postinstall patch-native.mjs에서 LlamaContext의 template/path/embedding NSLog
 확장된 실제 시뮬레이터 probe는 정상 분류 뒤 로그 켜기/끄기, llama/ggml 로그 함수, 콜백 전달과 존재하지 않는 modelInfo 경로를 실행한다. baseline19885는 정상 카페 분류 후 토큰 덤프와 네 종류의 시험용 private marker를 모두 노출해 종료1이었다. candidate35550은 동일 probe/fixture/기본 모델로 분류·시작/종료 표식·원문/토큰 비노출을 통과해 종료0이었다. wrapper는 의도적으로 원본 대 수정본이므로 verifier에서 같다고 요구하지 않고 각각의 실제 파일 SHA를 검증한다. 독립 verifier는 네 baseline 경로의 실제 노출, 후보 비노출, 패키징된 Metal 리소스의 로드까지 통과했다. 이전 wrapper 결과는 .cache/private-native-ios/*-before-wrapper에 보존했다.
 
 이번 런타임 검증에 template/embedding API 전체와 냉간 modelInfo·모든 오류/크래시 경로는 포함하지 않았다. 기존 reports의 범위 문구는 정상 추론만으로 보수적으로 기록돼 있으며 확장 범위의 구체적 근거는 현재 probe 소스/로그와 verifier다. 일반 앱에 수정 XCFramework를 연결하는 작업, UI 회귀, 실물 아이폰 실행 및 원래 MVP 조건은 남는다. 전용 simulator를 종료했고 S24/60건 미리보기는 변경하지 않았다.
+
+### 2026-09-20 일반 iOS 빌드 연결 및 실제 파일 가져오기 회귀 통과
+
+직전 턴은 wrapper 로그 경로 수정/실제 대조 검증 및899d232 커밋으로 진행했다. 이번에는 device Metal 패키징2772 종료0, prepare-native-ios.py25082 종료0으로 simulator/device ARM64 프레임워크와 같은 소스의 Metal 리소스를 결합해 로컬 의존성에 설치했다. 기존 upstream 프레임워크는 .cache/native-ios-upstream에 보존하며 대조 harness는 해당 사본을 사용한다. 준비 lock, 입력 불변 검사, manifest와 전체 파일/패치 지문을 적용했다. 정상 manifest 재실행은 즉시 완료됐다.
+
+native-debug/release의 iOS 경로가 준비를 자동 호출한다. Podfile의 post_install과 생성된 CantooCapacitorLlama 빌드 단계는 실제 verify-native-ios-ready.py를 실행한다. 실제 Xcode 로그에서도 guard 성공을 확인했다. test-native-ios-gate.py는 정상1개 및 device binary 누락/Metal 변조/wrapper 변조/입력 anchor 변조/추가 파일5개 거절을 통과했다. reports/native-ios-gate-tests.json에 기록했다. 타입 검사와 Ruby Podfile 문법 검사도 통과했다. 원격 iOS CI 실행은 하지 않았다.
+
+81456 실제 앱 XCTest는 종료0/TEST SUCCEEDED였다. 전용 Speely_Test_iOS18에서 XLSX 파일 선택→102개 중 마지막2거래 선택→열/카드사 등 명시적 확인→실제 로컬 모델 분류→등록→재실행 후14,000원 표시를 통과했다. 이후13181의 verify-ios-file.ts도 종료0으로 현재 웹소스68개, source-key/행 위치/2개 원장행/합계14,000원/사람 정보 미확인 유지/설치 GGUF SHA9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031을 확인했다. 두 합성 가맹점의 제안은 식비/카페였으며 실제 카드사 정확도로 확대하지 않는다. reports/ios-table-batch-eval.json 및 ios-table-batch-persistence.json, .cache/ios-1789906983287.xcresult에 근거가 있다.
+
+verify-ios-installed-native.py는 설치된 앱 내부 프레임워크 UUID가 준비된 수정본과 같고 upstream과 다르며 Metal 파일 SHA가 같음을 확인했다. 코드 서명 때문에 전체 바이너리 SHA가 달라질 수 있으므로 UUID 확인을 바이트 전체 동일성으로 보고하지 않는다(reports/native-ios-installed-framework.json). 가져오기 화면을 실제 screenshot으로 확인했으며 종료 후 screenshot은 홈 화면이어서 결과 화면의 시각 증거로 사용하지 않는다. 시험 뒤 전용 simulator를 종료했다.
+
+현재 준비 범위는 실기기 ARM64 및 Apple Silicon simulator이다. Intel simulator 패키징, 실물 iPhone 설치/실행, 전체 오류·크래시 로그, 기기별 성능/배터리와 실제 카드사 경로·모델 정확도, 운영 배포 등 원래 MVP 조건은 미완료다. 실기기 라이브러리/Metal 컴파일을 실기기 추론으로 간주하지 않는다. 앱은 기존과 동일하게 GPU layers=0을 요청하며 GPU/BF16/tensor 추론 검증은 하지 않았다. S24와60건 미리보기는 변경하지 않았다. 재현 명령은 scripts/native-patches/README.md에 추가했다.

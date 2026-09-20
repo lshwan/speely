@@ -12,6 +12,9 @@ for variant in ['baseline', 'candidate']:
     out = root / '.cache/private-native-ios' / ('probe-' + variant)
     framework = (plugin / 'capllama.xcframework/ios-arm64_x86_64-simulator/capllama.framework/capllama'
                  if variant == 'baseline' else root / '.cache/private-native-ios/packaged-simulator/capllama.framework/capllama')
+    backup = root / '.cache/native-ios-upstream/capllama.xcframework/ios-arm64_x86_64-simulator/capllama.framework/capllama'
+    if variant == 'baseline' and backup.exists():
+        framework = backup
     paths = {
         'probeSource': root / 'scripts/native-patches/ios-log-probe.mm',
         'wrapper': (root / '.cache/capacitor-llama-source/ios/Sources/CapacitorLlamaPlugin/LlamaContext.mm'

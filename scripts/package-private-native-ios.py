@@ -1,22 +1,26 @@
-"""Package an isolated, simulator-only candidate. Never replaces app dependencies."""
+"""Package one isolated iOS slice. Never replaces app dependencies."""
 import hashlib
 import json
 import pathlib
 import shutil
 import subprocess
+import os
 
 root = pathlib.Path('.cache/private-native-ios').resolve()
-evidence = json.loads((root / 'simulator-arm64-build.json').read_text())
+slice_name = os.environ.get('SPEELY_IOS_NATIVE_SLICE', 'simulator-arm64')
+assert slice_name in ['simulator-arm64', 'device-arm64']
+sdk = 'iphonesimulator' if slice_name == 'simulator-arm64' else 'iphoneos'
+evidence = json.loads((root / (slice_name + '-build.json')).read_text())
 assert evidence['revision'] == '7e356802875add2a88a86c620293ccfe2d2e537d'
-assert evidence['slice'] == 'simulator-arm64'
+assert evidence['slice'] == slice_name and evidence['sdk'] == sdk
 sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
-binary = root / 'simulator-arm64/Release-iphonesimulator/capllama.framework/capllama'
+binary = root / slice_name / ('Release-' + sdk) / 'capllama.framework/capllama'
 assert sha(binary) == evidence['binarySha256'], 'Compiled binary changed'
 assert sha(root / 'source/cpp/rn-llama.cpp') == evidence['patchedSourceSha256'], 'Patched source changed'
 assert subprocess.check_output(['xcrun', 'lipo', '-archs', str(binary)], text=True).strip() == 'arm64'
 platform = subprocess.check_output(['xcrun', 'vtool', '-show-build', str(binary)], text=True)
-assert 'IOSSIMULATOR' in platform, 'Not a simulator framework'
-destination = root / 'packaged-simulator'
+assert ('platform IOSSIMULATOR' if sdk == 'iphonesimulator' else 'platform IOS\n') in platform, 'Wrong framework platform'
+destination = root / ('packaged-simulator' if sdk == 'iphonesimulator' else 'packaged-device')
 destination.mkdir(exist_ok=True)
 (destination / 'package-evidence.json').unlink(missing_ok=True)
 framework = destination / 'capllama.framework'
@@ -37,11 +41,12 @@ for name in ['chat.h', 'common.h', 'sampling.h', 'json-schema-to-grammar.h', 'pe
 # ggml-llama-sim.metallib name. Compile matching kernels instead of renaming
 # an opaque prebuilt library which may belong to a different source revision.
 metal_source = source / 'ggml-metal/ggml-metal.metal'
-metal_object = destination / 'simulator-kernels.air'
-subprocess.run(['xcrun', '--sdk', 'iphonesimulator', 'metal', '-c',
-                '-std=ios-metal2.3', '-mios-simulator-version-min=14.0',
+metal_object = destination / 'kernels.air'
+minimum = '-mios-simulator-version-min=14.0' if sdk == 'iphonesimulator' else '-mios-version-min=14.0'
+subprocess.run(['xcrun', '--sdk', sdk, 'metal', '-c',
+                '-std=ios-metal2.3', minimum,
                 str(metal_source), '-o', str(metal_object)], check=True)
-subprocess.run(['xcrun', '--sdk', 'iphonesimulator', 'metallib', str(metal_object),
+subprocess.run(['xcrun', '--sdk', sdk, 'metallib', str(metal_object),
                 '-o', str(framework / 'default.metallib')], check=True)
 xcframework = destination / 'capllama.xcframework'
 if xcframework.exists():
@@ -50,7 +55,7 @@ subprocess.run(['xcodebuild', '-create-xcframework', '-framework', str(framework
 files = {str(path.relative_to(xcframework)): sha(path) for path in sorted(xcframework.rglob('*')) if path.is_file()}
 (destination / 'package-evidence.json').write_text(json.dumps({
     'build': evidence, 'files': files, 'metalSourceSha256': sha(metal_source),
-    'metalCompiler': subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', 'metal', '--version'], text=True).strip(),
-    'scope': 'Simulator ARM64 only; no app integration or runtime qualification',
+    'metalCompiler': subprocess.check_output(['xcrun', '--sdk', sdk, 'metal', '--version'], text=True).strip(),
+    'scope': slice_name + ' packaging only; no app integration or runtime qualification',
 }, indent=2) + '\n')
-print('Packaged isolated simulator ARM64 XCFramework; app dependency unchanged')
+print('Packaged isolated ' + slice_name + ' XCFramework; app dependency unchanged')
