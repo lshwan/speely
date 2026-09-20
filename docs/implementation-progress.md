@@ -2792,3 +2792,11 @@ verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경�
 검증: 새 `tests/native-model-ios-lifecycle.test.ts` 8건을 수정 전 HEAD 소스에 실행했을 때 6건 실패/2건 통과(exit 1), 수정 후 기존 Android lifecycle/batch 및 native category 테스트와 함께 24건 통과(exit 0). 초기화 중 로그아웃/abort, 늦은 결과 폐기, context 재사용/중복 방지, 묶음 중단, 타임아웃을 제어된 Promise 및 플러그인 대역으로 재현했다. `npm run typecheck`, `npm run build` 통과. 빌드에는 기존 Vite configLoader/동적 import 경고가 남아 있다. 이는 JavaScript 경계의 검증이며 실제 iPhone의 메모리 해제·경쟁 상황 검증으로 확대하지 않는다.
 
 실제 모델을 사용하는 iOS 시뮬레이터 `SPEELY_IOS_SUITE=table-cancel npx tsx scripts/eval-ios.ts`를 시작했다(session 53393, `.cache/ios-lifecycle-cancel-ui.log`). 이 체크포인트에서는 아직 실행 중이며 성공으로 집계하지 않는다. 추출 프롬프트 전체 240건 평가(session 64910)도 계속 실행 중이다. 실제 S24의 60건 미리보기는 보존을 위해 업데이트하지 않았다.
+
+### 2026-09-20 iOS 실제 모델 취소·재시도 검증 완료
+
+앞선 턴은 실행 중인53393/64910을 확인한 verified wait였으며, 이번 턴에는53393이 종료0으로 끝났다. `testNativeTableCategoryCancel`은 실제 XLSX 파일 선택, 기기 모델 열 제안과 명시적 열 수정,26행 분류 중지, 원문·26개 선택 유지,2행 재선택·재시도, 저장·앱 재시작을 통과했다. 결과 번들은 `.cache/ios-1789908715006.xcresult`다. 독립 `SPEELY_IOS_SUITE=table-cancel npx tsx scripts/verify-ios-file.ts`(66266)도 종료0: 거래2건/14,000원, 원문 해시와 행 번호 기반 sourceKey, 원문 미저장, 미확정 사용자 필드, 현재 웹 소스68개, 실제 설치 기본 GGUF SHA를 확인했다. `reports/ios-table-cancel-persistence.json`에 기록됐다.
+
+`python3 scripts/verify-ios-installed-native.py`(11514)도 종료0으로 설치 framework UUID가 private build와 같고 기존 upstream과 다르며 Metal 리소스 해시가 일치함을 확인했다. XCTest의 취소 직후26행 선택 화면과 재시작 후14,000원 대시보드 첨부 PNG를 직접 확인했다(`.cache/ios-lifecycle-attachments/`). 검증 후 프로젝트 전용 시뮬레이터를 종료했다. 이 결과는 합성 표/시뮬레이터에서 실제 모델을 사용한 취소·재시도 흐름의 증거이며, 초기화 중 로그아웃 경쟁 상황의 실제 iPhone 검증이나 실제 카드사 정확도 검증은 아니다.
+
+전체 추출 평가64910은118/240 처리 시점에도 실행 중이다. 완료 후 사용할 `scripts/compare-training-verbatim-prompt.ts`를 추가했다. 두 완료 보고서와 각 독립 검증의 SHA, 같은 모델/코퍼스/문법/생성 설정, 의도된 프롬프트 및 로딩 스크립트 차이를 검사한 뒤 향상·퇴행 사례와 누락·허구 거래를 비교한다. `npm run typecheck` 통과. 실행 중 보고서 비교는 의도대로 종료1로 거절했다(84733). 완료된 후보에 대한 성공 경로는 아직 실행 전이며 결과 향상을 주장하지 않는다.

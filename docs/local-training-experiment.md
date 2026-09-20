@@ -357,3 +357,12 @@ NativeChatFormatTest를 추가해 실제 JNI getFormattedChat에 합성 system/u
 재현: SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/training-v4-verbatim-control-names.json npx tsx scripts/eval-local.ts. 후보에는 SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-verbatim-candidate.txt를 추가하고 보고서를 training-v4-verbatim-candidate-names.json으로 바꾼다. 대조 검증은 npx tsx scripts/verify-verbatim-prompt-pair.ts.
 
 이6개는 이미 개발에 사용한 합성 진단 사례이므로 최종 holdout/실제 지원 증거로 보지 않는다. eval-training-corpus.ts에 기존 eval-local과 같은 선택적 prompt 경로와 파일/내용 지문 기록을 추가하고 verify-training-corpus.ts도 이를 검증하도록 확장했다. 타입 검사는 통과했다. 전체240건64910을 다음 명령으로 시작했고 핸들 확인 시 실행 중이다: SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-verbatim-candidate.txt SPEELY_EVAL_REPORT=reports/training-v4-verbatim-corpus.json npx tsx scripts/eval-training-corpus.ts. 로그는 .cache/training-v4-verbatim-corpus.log다. 완료 후 전체 점수·비거래 오생성·실거래 누락을 독립 재계산해야 한다. 과거 보고서의 evaluator SHA는 이번 변경과 다르므로 이를 수정하거나 동일 코드에서 실행됐다고 주장하지 않는다.
+
+전체 verbatim 후보 평가 종료 후 비교 절차:
+
+```sh
+npx tsx scripts/verify-training-corpus.ts reports/training-v4-verbatim-corpus.json reports/training-v4-verbatim-corpus-verification.json
+npx tsx scripts/compare-training-verbatim-prompt.ts
+```
+
+비교 도구는 기존148/240 보고서의 당시 독립 검증 SHA와 새 보고서 검증 SHA를 확인한다. 평가 스크립트의 후보 프롬프트 로딩 변경을 명시하며 새로운 대조군 재실행으로 간주하지 않는다. 두 평가가 완료되기 전에는 비교를 거절한다.2026-09-20 실행 중 보고서 거절 및 타입 검사만 확인했으며, 전체 후보 성공 경로는 완료 후 검증해야 한다.
