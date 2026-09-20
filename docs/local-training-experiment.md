@@ -312,3 +312,10 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_REPO
 실제 실패 출력에서 가맹점 일부만 복사하거나 원문에 없는 영문 명칭으로 바꾸는 사례를 확인했다. 가맹점 필드 불일치70건은 출력에 대한 별도 근거 검증과 함께 검토해야 한다. 원문에 있는 짧은 단어만 복사한 경우에도 근거 포함 검사를 통과할 수 있어 해당 검사는 정확한 상호 복사의 충분조건이 아니다. 제품 기본 모델은 교체하지 않는다.
 
 추가 기존 회귀42건(names6/dates6/all20/categories10)을 실행87020에서 순차 시작했다. 로그는 `.cache/training-v4-1200-retry-regression.log`, 각 실행 로그는 같은 접두어의 names/dates/all/categories.log, 집계는 `reports/training-v4-1200-retry-regression-summary.json`이다. 실행 명령은 `SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_SUITE=<suite> SPEELY_EVAL_REPORT=reports/training-v4-1200-retry-<suite>.json npx tsx scripts/eval-local.ts`이며 categories만 `scripts/eval-training-categories.ts`를 사용한다. 이 문단 작성 시 실행 중이며 최종 결과·독립 검증은 아직 남아 있다.
+### 2026-09-20 중단된 회귀 실행 복구와 완료32건 독립 검증
+
+87020 핸들이 사라졌고 OS 프로세스에도 평가 실행이 없음을 확인했다. 원래 감독 보고서는 running 상태로 남았지만 names/dates/all은 완료됐고 categories는2개 결과만 남았다. 이를42건 완료로 취급하거나 기존 증거를 덮어쓰지 않았다. 미완료 categories만 새 `reports/training-v4-1200-retry-categories-resumed.json`/`.cache/training-v4-1200-retry-categories-resumed.log`로 재실행94023을 시작했다. 명령은 기존 categories 평가와 같고 보고서 경로만 다르다.
+
+완료된32건은26740 종료0으로 원본 fixture와 parseExtraction/validateEvidence를 사용해 건별 판정·근거 오류·집계를 재계산했다. 모델/선택 소스의 현재 SHA, 실행 중 불변, 이전200회 모델과 프롬프트·문법·사례·생성 설정 일치도 확인했다. 결과는 `reports/training-v4-1200-retry-completed32-verification.json`이다. 이름4/6(이전3/6), 날짜0/6(이전2/6), 일반17/20(이전17/20)이다. 날짜 시험은 상호를 `小小식당`으로 바꾸는 오류와 날짜 형식 오류가 있어 날짜 값만의 정확도와 동일하지 않다. 일반 시험의 holdout-settlement는120초 제한 시간 초과로 실패했다. 추출32건은 카테고리 정답을 요구하지 않으므로 분류 정확도로 보고하지 않는다.
+
+재현용 임시 검증 명령은 `npx tsx .cache/verify-retry-completed32.ts`이며 해당 스크립트와 생성 보고서는 로컬 검증 자료다. 실제 카드사·네이티브 정확도와 제품 완료는 여전히 미검증이다. 현재 ADB에 연결된 기기가 없어 S24 XLS 추가 재현은 수행하지 않았다.
