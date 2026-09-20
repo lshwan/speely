@@ -13,6 +13,8 @@ out.mkdir(parents=True, exist_ok=True)
 report = root / 'reports' / ('ios-native-log-' + variant + '.json')
 report.unlink(missing_ok=True)
 plugin = root / 'node_modules/@cantoo/capacitor-llama/ios/Sources/CapacitorLlamaPlugin'
+wrapper = (root / '.cache/capacitor-llama-source/ios/Sources/CapacitorLlamaPlugin/LlamaContext.mm'
+           if variant == 'baseline' else plugin / 'LlamaContext.mm')
 framework = (plugin / 'capllama.xcframework/ios-arm64_x86_64-simulator/capllama.framework'
              if variant == 'baseline' else root / '.cache/private-native-ios/packaged-simulator/capllama.framework')
 model = root / '.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf'
@@ -31,7 +33,7 @@ command = ['xcrun', '--sdk', 'iphonesimulator', 'clang++', '-std=c++20', '-fno-o
            '-target', 'arm64-apple-ios14.0-simulator', '-isysroot', sdk,
            '-include', 'Foundation/Foundation.h', '-I', str(plugin), '-I', str(framework / 'Headers'),
            '-F', str(framework.parent), '-framework', 'capllama', '-framework', 'Foundation', '-framework', 'Metal',
-           '-Wl,-rpath,' + str(framework.parent), str(probe), str(plugin / 'LlamaContext.mm'), '-o', str(executable)]
+           '-Wl,-rpath,' + str(framework.parent), str(probe), str(wrapper), '-o', str(executable)]
 with (out / 'compile.log').open('w') as log:
     subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
 started = device['state'] != 'Booted'
@@ -50,16 +52,16 @@ try:
     completion = json.loads(output.read_text())
     category = json.loads(completion['text'])['category']
     assert category == '카페', 'Synthetic inference did not produce expected category'
-    leaked = [marker for marker in ['SPEELY_PRIVATE_INPUT_7B39', 'prompt_tokens =', 'loadPrompt:'] if marker in logs]
+    leaked = [marker for marker in ['SPEELY_PRIVATE_', 'prompt_tokens =', 'loadPrompt:'] if marker in logs]
     report.parent.mkdir(exist_ok=True)
     report.write_text(json.dumps({
         'variant': variant, 'device': device['name'], 'exitCode': run.returncode,
         'category': category, 'leakMarkers': leaked, 'privacyPassed': not leaked,
         'sha256': {name: sha(path) for name, path in {
-            'probeSource': probe, 'wrapper': plugin / 'LlamaContext.mm', 'framework': framework / 'capllama',
+            'probeSource': probe, 'wrapper': wrapper, 'framework': framework / 'capllama',
             'executable': executable, 'fixture': fixture, 'model': model, 'runtimeLog': out / 'runtime.log',
         }.items()},
-        'scope': 'Real simulator CPU inference via Objective-C++ wrapper; synthetic normal input only. Not app UI, physical iPhone, Metal, error/crash or all output logging qualification.',
+        'scope': 'Real simulator CPU inference, both native log toggles/callback and missing modelInfo path; synthetic only. Not app UI, physical iPhone, GPU inference, all error/crash or all output logging qualification.',
     }, indent=2, ensure_ascii=False) + '\n')
     print(json.dumps({'variant': variant, 'category': category, 'leakMarkers': leaked, 'privacyPassed': not leaked}, ensure_ascii=False))
     if leaked:

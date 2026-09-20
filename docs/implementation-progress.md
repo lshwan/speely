@@ -2738,3 +2738,13 @@ reports/ios-native-log-baseline.json 및 ios-native-log-candidate.json에 프레
 후보 실제 추론35623 종료0: 카페 분류/로그 시작·종료 및 입력 원문·토큰 비노출을 다시 통과했다. 런타임 로그는 후보 framework/default.metallib의 로드 경로와 loaded in 0.007 sec를 기록했고 기존 리소스 없음/라이브러리 생성 실패가 사라졌다. verify-ios-native-log.py는 기존 대조군 누출 재현 근거와 함께 패키지 전체 파일, Metal 소스, 실제 로드된 파일과 XCFramework 내부 파일의 SHA 일치 및 성공 로드 로그를 검증해 종료0이었다. 로드 대상 라이브러리의 마지막 바이트를 임시 변조했을 때 실제 verifier가 거절했고 finally로 원본 복구 후 다시 통과했다(reports/ios-metal-integrity-check.json). 변경 전 후보의 로그/결과는 .cache/private-native-ios/probe-candidate-before-metal 및 candidate-before-metal.json에 보존했다.
 
 SPEELY_IOS_NATIVE_SLICE=device-arm64 빌드59383을 시작했고 핸들 재확인 시 계속 실행 중이다(.cache/private-native-ios-device-build.log). 아직 성공으로 기록하지 않는다. 모델 추론은 GPU layers=0이므로 이번 시험은 GPU kernel 실행을 입증하지 않는다. 실기기 Metal/BF16/tensor 지원, 앱 빌드 통합·UI 회귀, wrapper 로그 강화, 실제 카드사/모델 정확도 및 나머지 MVP 조건은 미완료다. 전용 simulator는 종료됐고 사용자 휴대폰은 변경하지 않았다.
+
+### 2026-09-20 iOS wrapper 로그 억제 및 실기기 라이브러리 컴파일
+
+직전 턴은 Metal 로딩 수정/실제 추론·변조 검사 및59232dc 커밋으로 진행했다. 이번에는59383 핸들을 재확인해 정상 종료0/BUILD SUCCEEDED를 확인했다. device-arm64 바이너리는 lipo/vtool에서 ARM64/IOS이며 SHA256 ffc1e37ba66c640e08030b3e13b460cf214d89f05c210e7ab96f2b994bef6ff1이다. 실기기 설치나 실행, device Metal 리소스 패키징 완료를 의미하지 않는다.
+
+postinstall patch-native.mjs에서 LlamaContext의 template/path/embedding NSLog와 CAPLlama의 원문 콜백 로그를 제거했다. toggleNativeLog의 양방향 모두 silent llama/ggml 콜백을 설치하며 modelInfo는 경로를 열기 전에 로그를 억제한다. 정확한 upstream 함수 본문을 ios-log-toggle-before.json에 보존하고 변경 시 설치를 거절한다. test-ios-wrapper-patches.py는 실제 postinstall 스크립트를 격리된 의존성 사본에서 실행해 원본 적용/반복 적용 불변/toggle 코드 변경 거절/개별 sink anchor 유실 거절4가지를 통과했다. 실제 의존성에도 패치를 적용했다.
+
+확장된 실제 시뮬레이터 probe는 정상 분류 뒤 로그 켜기/끄기, llama/ggml 로그 함수, 콜백 전달과 존재하지 않는 modelInfo 경로를 실행한다. baseline19885는 정상 카페 분류 후 토큰 덤프와 네 종류의 시험용 private marker를 모두 노출해 종료1이었다. candidate35550은 동일 probe/fixture/기본 모델로 분류·시작/종료 표식·원문/토큰 비노출을 통과해 종료0이었다. wrapper는 의도적으로 원본 대 수정본이므로 verifier에서 같다고 요구하지 않고 각각의 실제 파일 SHA를 검증한다. 독립 verifier는 네 baseline 경로의 실제 노출, 후보 비노출, 패키징된 Metal 리소스의 로드까지 통과했다. 이전 wrapper 결과는 .cache/private-native-ios/*-before-wrapper에 보존했다.
+
+이번 런타임 검증에 template/embedding API 전체와 냉간 modelInfo·모든 오류/크래시 경로는 포함하지 않았다. 기존 reports의 범위 문구는 정상 추론만으로 보수적으로 기록돼 있으며 확장 범위의 구체적 근거는 현재 probe 소스/로그와 verifier다. 일반 앱에 수정 XCFramework를 연결하는 작업, UI 회귀, 실물 아이폰 실행 및 원래 MVP 조건은 남는다. 전용 simulator를 종료했고 S24/60건 미리보기는 변경하지 않았다.

@@ -3,7 +3,21 @@ import {readFile,writeFile} from 'node:fs/promises';
 // Fail installation on upstream drift so the fix cannot silently disappear.
 const root='node_modules/@cantoo/capacitor-llama/';
 const marker='// Speely privacy patch: source text must never enter device logs.';
+const iosToggleBefore=JSON.parse(await readFile('scripts/native-patches/ios-log-toggle-before.json','utf8'));
+const iosToggleAfter=`+ (void)toggleNativeLog:(BOOL)enabled onEmitLog:(void (^)(NSString *level, NSString *text))onEmitLog {
+    // Speely privacy: enabling or disabling diagnostics must never restore payload logging.
+    (void)enabled; (void)onEmitLog;
+    llama_log_set([](lm_ggml_log_level, const char *, void *) {}, nullptr);
+    lm_ggml_log_set([](lm_ggml_log_level, const char *, void *) {}, nullptr);
+}
+`;
 const patches=[
+  ['ios/Sources/CapacitorLlamaPlugin/LlamaContext.mm',iosToggleBefore,iosToggleAfter],
+  ['ios/Sources/CapacitorLlamaPlugin/LlamaContext.mm','+ (NSDictionary *)modelInfo:(NSString *)path skip:(NSArray *)skip {\n    struct lm_gguf_init_params params = {','+ (NSDictionary *)modelInfo:(NSString *)path skip:(NSArray *)skip {\n    // Speely privacy: suppress native parser errors before opening user paths.\n    [self toggleNativeLog:NO onEmitLog:nil];\n    struct lm_gguf_init_params params = {'],
+  ['ios/Sources/CapacitorLlamaPlugin/LlamaContext.mm','NSLog(@"%s: failed to load \'%s\'\\n", __func__, [path UTF8String]);','// Speely privacy: omit model path diagnostics.'],
+  ['ios/Sources/CapacitorLlamaPlugin/LlamaContext.mm','NSLog(@"chatTemplate: %@", chatTemplate);','// Speely privacy: omit user-controlled chat templates.'],
+  ['ios/Sources/CapacitorLlamaPlugin/LlamaContext.mm','NSLog(@"embedding: 0: %f, 1: %f, 2: %f", embedding[0], embedding[1], embedding[2]);','// Speely privacy: omit content-derived embeddings.'],
+  ['ios/Sources/CapacitorLlamaPlugin/CAPLlama.mm','NSLog(@"Native Log - Level: %@, Text: %@", level, text);','// Speely privacy: never forward native diagnostic payloads.'],
   ['android/src/main/java/com/capllama/CapacitorLlama.java','Log.d("debug", "completion prompt: " + prompt);'],
   ['ios/Sources/CapacitorLlamaPlugin/CapacitorLlamaPlugin.swift','print("Messages JSON String: \\(jsonString ?? "nil")")'],
   ['android/src/main/java/com/capllama/LlamaContext.java','if (hasFp16 && isAtLeastArmV84) {','// Speely compatibility patch: require the actual SIMD instructions.\n            if (hasFp16 && isAtLeastArmV84 && hasDotProd && hasI8mm) {'],

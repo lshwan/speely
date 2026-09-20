@@ -2,6 +2,7 @@
 // Exercises the actual upstream Objective-C++ wrapper and native framework.
 #import <Foundation/Foundation.h>
 #import "LlamaContext.h"
+#include <capllama/ggml-impl.h>
 #include <cstdio>
 
 int main(int argc, char **argv) {
@@ -29,6 +30,16 @@ int main(int argc, char **argv) {
             } onToken:^(NSMutableDictionary *token) {}];
             NSData *output = [NSJSONSerialization dataWithJSONObject:result options:0 error:nil];
             BOOL written = [output writeToFile:@(argv[3]) atomically:YES];
+            // Neither toggle direction may restore a payload sink. Exercise
+            // the real native log functions and the wrapper callback route.
+            for (NSNumber *enabled in @[@YES, @NO]) {
+                [LlamaContext toggleNativeLog:[enabled boolValue] onEmitLog:^(NSString *level, NSString *text) {
+                    puts("SPEELY_PRIVATE_CALLBACK");
+                }];
+                llama_log_internal(LM_GGML_LOG_LEVEL_ERROR, "SPEELY_PRIVATE_LLAMA_LOG\n");
+                lm_ggml_log_internal(LM_GGML_LOG_LEVEL_ERROR, "SPEELY_PRIVATE_GGML_LOG\n");
+            }
+            [LlamaContext modelInfo:@"/SPEELY_PRIVATE_MISSING_MODEL.gguf" skip:@[]];
             [context invalidate];
             if (!written) return 5;
             puts("SPEELY_IOS_PRIVACY_END"); fflush(stdout);

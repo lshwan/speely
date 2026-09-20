@@ -98,5 +98,16 @@ library and exact equality with the packaged resource. The original packaging
 used an old resource filename; the source build fixed that simulator loading
 error. This is not GPU inference validation: the probe still sets zero GPU layers.
 Device kernels (including newer BF16/tensor capabilities) remain unverified.
-Wrapper template/path/embedding logs and native log toggle also need hardening;
-the normal synthetic inference test does not cover them.
+The postinstall patcher now removes wrapper template/path/embedding payload
+logs and callback forwarding, and makes both native log toggle directions
+install silent llama/ggml callbacks. modelInfo suppresses parser logs before
+opening a user-controlled path. Exact source anchors reject upstream drift.
+`python3 scripts/test-ios-wrapper-patches.py` checks application, idempotence,
+changed toggle code and a missing sink anchor in an isolated dependency fixture.
+
+The runtime probe also exercises both toggle directions, actual native log
+functions, the callback route and a missing modelInfo path. Baseline uses the
+clean pinned upstream wrapper; candidate uses the patched installed wrapper.
+Template/embedding payload removal is source-patch verified, not runtime
+coverage of those APIs. Full Swift bridge, app UI and other error/crash paths
+remain pending.
