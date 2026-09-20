@@ -127,8 +127,12 @@ Both CocoaPods installation and the generated library build phase execute
 `python3 scripts/verify-native-ios-ready.py`. Missing/modified framework files,
 resources, wrapper patches or build inputs fail closed. Reinstalling npm packages
 therefore requires preparation before Xcode builds. There is no prebuilt fallback.
-`python3 scripts/test-native-ios-gate.py` exercises a valid installation and five
-missing/tampered cases through the real guard CLI in isolated copies.
+`python3 scripts/test-native-ios-gate.py` exercises a valid installation, five
+missing/tampered cases and unreviewed-source packaging through real CLIs in
+normal and optimized Python (14 checks). Production preparation/packaging/guard
+checks use explicit exceptions, so `-O` and `PYTHONOPTIMIZE` cannot remove them.
+Run the test harness itself without optimization; it rejects that mode rather
+than allowing its test assertions to disappear.
 
 Current prepared slices support physical iOS ARM64 and Apple Silicon simulators.
 Intel simulator packaging remains pending. The app currently requests zero GPU

@@ -2768,3 +2768,13 @@ verify-ios-installed-native.py는 설치된 앱 내부 프레임워크 UUID가 �
 독립적으로93938이 종료0으로 포트4183에 연결하는 Android 베타를 빌드했다. 명령: SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/native-debug.ts, 이후 Android Studio JBR을 JAVA_HOME으로 지정해 android/gradlew -p android assembleDebug. 실제 API health는200이었다. APK 안의3개JNI SHA가 .cache/native-android-ready/jni와 모두 일치하며 verify-native-android-ready.py도 통과했다. 설치된 기존 APK를 읽어 apksigner로 새 APK와 서명 인증서가 같음을 확인했다.
 
 다른 시험 빌드에 덮이지 않도록 .cache/speely-s24-private-beta.apk에 사본을 보관했다(0600). SHA256은60b2d720fd2db0858aa1afdf8325ce894024514acdfeab12f7df80cd496f4caf이며 reports/s24-private-beta-build.json에 라이브러리/주소/서명 일치와 installedOnPhone=false를 기록했다. 이는 로컬 USB 연결용 디버그 베타이며 운영 배포/스토어 제출물이 아니다. 휴대폰 잠금 해제 후 현재60건을 UI에서 암호화 보관하고, 지문 확인을 거쳐 업데이트 및 복원 검증을 이어가야 한다. 아직 보관에 성공하지 않았으므로 업데이트부터 진행하면 안 된다. 전체 MVP 목표는 계속 미완료다.
+
+### 2026-09-20 Python 최적화 모드의 iOS 빌드 검사 우회 수정
+
+직전 턴은 S24용 실물 APK 생성/서명·JNI 검증과6dd93db 기록으로 진행했다. 휴대폰은 이번 재확인에서도 showing=true/mInputRestricted=true여서 업데이트하지 않았다. 이미 요청한 잠금 해제를 기다리면서 독립적인 보안 검증을 진행했다.
+
+iOS guard의 assert 문은 Python -O에서 제거된다. 기존 실제 guard를 격리된 설치 사본에서 -O로 실행한 부정 시험은 device binary를 삭제해도 성공 반환해 실패했다(.cache/ios-gate-optimized-before.log). 정상 모드에서는 기존대로 거절했다. 실제 앱의 해킹 재현이 아니라 빌드 검증 누락이며, 이를 사용자 데이터 유출 사건으로 확대하지 않는다.
+
+verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경로 검사를 명시적인 ValueError 검사로 바꿨다.11463의 재준비는 종료0이었다. test-native-ios-gate.py가 실제 guard/packager CLI를 일반·-O 두 모드에서 실행해 정상 설치,5종 변조/누락, 검토되지 않은 source revision 거절을 모두 확인했다(14개). PYTHONOPTIMIZE=1 환경에서도 정상 guard가 통과하며 python3 -O scripts/prepare-native-ios.py는 현재 manifest를 정상 재사용했다. 테스트 harness 자체의 최적화 실행은 명시적으로 실패시켜 시험 assertion 제거에 따른 허위 통과를 막았다. reports/native-ios-gate-tests.json에 결과를 기록했다.
+
+변경은 빌드 도구의 검증 실행 방식이며 앱/모델 추론 코드는 바꾸지 않았다. 이번에는 전체 UI 시험을 중복 실행하지 않았다. S24의 미보관60건은 유지했으며 앱 업데이트/거래 등록, 실물 iPhone 검증 및 원래 MVP 미완료 조건은 남는다.

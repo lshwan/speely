@@ -6,20 +6,24 @@ import shutil
 import subprocess
 import os
 
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
 root = pathlib.Path('.cache/private-native-ios').resolve()
 slice_name = os.environ.get('SPEELY_IOS_NATIVE_SLICE', 'simulator-arm64')
-assert slice_name in ['simulator-arm64', 'device-arm64']
+require(slice_name in ['simulator-arm64', 'device-arm64'], "Native artifact validation failed: slice_name in ['simulator-arm64', 'device-arm64']")
 sdk = 'iphonesimulator' if slice_name == 'simulator-arm64' else 'iphoneos'
 evidence = json.loads((root / (slice_name + '-build.json')).read_text())
-assert evidence['revision'] == '7e356802875add2a88a86c620293ccfe2d2e537d'
-assert evidence['slice'] == slice_name and evidence['sdk'] == sdk
+require(evidence['revision'] == '7e356802875add2a88a86c620293ccfe2d2e537d', "Native artifact validation failed: evidence['revision'] == '7e356802875add2a88a86c620293ccfe2d2e537d'")
+require(evidence['slice'] == slice_name and evidence['sdk'] == sdk, "Native artifact validation failed: evidence['slice'] == slice_name and evidence['sdk'] == sdk")
 sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 binary = root / slice_name / ('Release-' + sdk) / 'capllama.framework/capllama'
-assert sha(binary) == evidence['binarySha256'], 'Compiled binary changed'
-assert sha(root / 'source/cpp/rn-llama.cpp') == evidence['patchedSourceSha256'], 'Patched source changed'
-assert subprocess.check_output(['xcrun', 'lipo', '-archs', str(binary)], text=True).strip() == 'arm64'
+require(sha(binary) == evidence['binarySha256'], 'Compiled binary changed')
+require(sha(root / 'source/cpp/rn-llama.cpp') == evidence['patchedSourceSha256'], 'Patched source changed')
+require(subprocess.check_output(['xcrun', 'lipo', '-archs', str(binary)], text=True).strip() == 'arm64', "Native artifact validation failed: subprocess.check_output(['xcrun', 'lipo', '-archs', str(binary)], text=True).strip() == 'arm64'")
 platform = subprocess.check_output(['xcrun', 'vtool', '-show-build', str(binary)], text=True)
-assert ('platform IOSSIMULATOR' if sdk == 'iphonesimulator' else 'platform IOS\n') in platform, 'Wrong framework platform'
+require(('platform IOSSIMULATOR' if sdk == 'iphonesimulator' else 'platform IOS\n') in platform, 'Wrong framework platform')
 destination = root / ('packaged-simulator' if sdk == 'iphonesimulator' else 'packaged-device')
 destination.mkdir(exist_ok=True)
 (destination / 'package-evidence.json').unlink(missing_ok=True)

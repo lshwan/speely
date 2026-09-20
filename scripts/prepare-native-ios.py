@@ -18,7 +18,7 @@ try:
     sys.exit(0)
 except Exception:
     pass
-assert sys.platform == 'darwin', 'iOS preparation requires macOS and Xcode'
+guard.require(sys.platform == 'darwin', 'iOS preparation requires macOS and Xcode')
 ready = root / '.cache/native-ios-ready'
 ready.mkdir(parents=True, exist_ok=True)
 lock = ready / 'prepare.lock'
@@ -35,8 +35,8 @@ try:
         subprocess.run(['python3', 'scripts/package-private-native-ios.py'], env=env, check=True)
         package = root / '.cache/private-native-ios' / folder
         proof = json.loads((package / 'package-evidence.json').read_text())
-        assert proof['files'] == guard.tree(package / 'capllama.xcframework')
-        assert proof['build']['binarySha256'] == guard.sha(package / 'capllama.framework/capllama')
+        guard.require(proof['files'] == guard.tree(package / 'capllama.xcframework'), "Native artifact validation failed: proof['files'] == guard.tree(package / 'capllama.xcframework')")
+        guard.require(proof['build']['binarySha256'] == guard.sha(package / 'capllama.framework/capllama'), "Native artifact validation failed: proof['build']['binarySha256'] == guard.sha(package / 'capllama.framework/capllama')")
         frameworks.extend(['-framework', str(package / 'capllama.framework')])
         builds.append(proof['build'])
     candidate = ready / 'capllama.xcframework'
@@ -44,19 +44,19 @@ try:
         shutil.rmtree(candidate)
     subprocess.run(['xcodebuild', '-create-xcframework', *frameworks, '-output', str(candidate)], check=True)
     files = guard.tree(candidate)
-    assert inputs == {name: guard.sha(root / name) for name in guard.INPUTS}, 'Build inputs changed during preparation'
+    guard.require(inputs == {name: guard.sha(root / name) for name in guard.INPUTS}, 'Build inputs changed during preparation')
     installed = root / guard.INSTALLED
     backup = root / '.cache/native-ios-upstream/capllama.xcframework'
     if not backup.exists():
         # Preserve the original prebuilt control before replacing dependencies.
-        assert (installed / 'ios-arm64_x86_64-simulator/capllama.framework/capllama').is_file(), 'Original upstream control unavailable'
+        guard.require((installed / 'ios-arm64_x86_64-simulator/capllama.framework/capllama').is_file(), 'Original upstream control unavailable')
         backup.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(installed, backup)
     staged = installed.with_name('capllama-speely-staged.xcframework')
     if staged.exists():
         shutil.rmtree(staged)
     shutil.copytree(candidate, staged)
-    assert guard.tree(staged) == files
+    guard.require(guard.tree(staged) == files, 'Native artifact validation failed: guard.tree(staged) == files')
     shutil.rmtree(installed)
     staged.rename(installed)
     manifest = {'revision': builds[0]['revision'], 'inputs': inputs, 'files': files, 'builds': builds,
