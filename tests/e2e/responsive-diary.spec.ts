@@ -21,6 +21,18 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
     expect(bounds.scroll).toBeLessThanOrEqual(bounds.width+1);
   }
   await page.screenshot({path:`reports/responsive-form-${test.info().project.name}.png`});
+  // Resize rendered text without changing OS settings or user data.
+  await page.getByRole('dialog').evaluate(dialog=>{
+    const elements=[dialog,...dialog.querySelectorAll<HTMLElement>('*')].filter((e):e is HTMLElement=>e instanceof HTMLElement);
+    const sizes=elements.map(e=>parseFloat(getComputedStyle(e).fontSize));
+    elements.forEach((e,i)=>{e.style.fontSize=`${sizes[i]*2}px`;});
+  });
+  const enlargedForm=await page.getByRole('dialog').evaluate(dialog=>({width:dialog.clientWidth,scroll:dialog.scrollWidth}));
+  expect(enlargedForm.scroll,'Large text must not push import controls outside the dialog').toBeLessThanOrEqual(enlargedForm.width+1);
+  await expect(page.getByLabel('어디에서',{exact:true})).toHaveValue('화면전환 테스트');
+  await expect(page.getByLabel('금액',{exact:true})).toHaveValue('1234567');
+  await page.screenshot({path:`reports/responsive-import-large-text-${test.info().project.name}.png`});
+  // Submit while enlarged, including scrolling the action into view.
   await page.getByRole('button',{name:'기록 저장',exact:true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.big-money')).toContainText('1,234,567');
