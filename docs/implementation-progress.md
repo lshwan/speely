@@ -3067,3 +3067,13 @@ reports/import-large-text-browser-results.json과 .cache/import-large-text-submi
 직전 단계는 기본 모델과 후보의240건 비교 및 후보 단일 JNI 실행 완료로 진전했다. 네이티브 단일 예제의 한계를 줄이기 위해 NativeCandidateSuiteTest와 fixture 생성/독립 채점 스크립트를 추가했다. 기존 합성20건을 현재 앱 메시지/문법으로 처리하며 별도 캐시 모델·SHA 확인·에뮬레이터 제한·사례별 중단·진행 결과 보존을 적용한다. 실행 완료와 품질 점수를 분리하고 결과를 덮어쓰지 않는다. 자세한 재현은 android-candidate-model-probe.md를 따른다.
 
 최종 타입 검사와 앱 범위 테스트 APK 빌드6991 종료0, fixture 생성20건 성공. fixture 덮어쓰기·다른 프로토콜의 단일 결과·기존 검증 출력 덮어쓰기 세 거절 대조도 통과했다. 실제 후보20건 실행19135는 진행 중이고 아직 점수를 확정하지 않는다. 테스트는 합성/에뮬레이터 JNI 범위로 UI 저장·물리 기기·WASM/iOS·실제 카드사 검증은 아니다. S24 설치본/60건 초안과 사용자 원장을 변경하지 않았다.
+
+## 2026-09-21 후보 Android20건 완료 및 실제 WASM 표 실패
+
+19135 실제 Android JNI 실행은 completed20건/instrumentation1개 통과로 종료0이며 소유한 에뮬레이터24401도 종료했다. 독립 verifier는19/20으로 확인했다. 유일한 holdout-cafe 실패는 가맹점 앞 공백이고 원문 근거 오류는 없다. 기존 prepareExtractionReview의 trim 대상이지만 엄격 점수는 유지한다. 보고서SHA85c7d32cbc8a599e44c18c899b23b1e09928b6401473d878f3cea2ffe410b204, 로딩1,681ms·전체85,469ms다. reports/android-all28-native-suite-verification.json 및 native-candidate-suite-controls.json에 실제 재채점과 별도의 실행 중/행 누락/중복ID/만료/모델SHA 변조5개 거절을 기록했다. 후자는 추가 모델 시험이 아니다.
+
+scripts/eval-browser-q4.ts에 SHA가 고정된 all28 후보 선택을 추가했다. 후보는 격리 서버의 모델 별칭에만 연결한다. 보고서 경로의 기존 파일을 거절하고 화면 PNG도 결과별로 분리하며 웹 소스/실행 스크립트 지문을 전후 대조한다. 타입 검사 및 기존 결과 덮어쓰기 거절 대조 통과.
+
+실제 Chromium/WASM/UI/API의 합성 TSV3행 시험27279는 종료1이다.639,447,008바이트 모델 다운로드200 이후32,318ms에 첫 묶음에서 {"transactions":[]}를 출력했다. 긴 비고가 붙은 첫 거래를 놓쳐 ExtractionSectionError로 중단했고 저장하지 않았다. 실패 화면을 직접 확인했다. 같은 입력/모델에 기존 desktop-prefix-candidate 옵션을 적용한54694도 종료1,33,251ms에 같은 빈 결과였다. 템플릿 변경으로 해결되지 않았으며 이 지시를 앱에 채택하지 않는다.
+
+reports/browser-all28-{table-eval,prefix-table-eval}.json 및 browser-all28-table-comparison.json에 증거를 보존했다. 두 보고서의 모델 다운로드와 실제 출력·현재 소스 지문을 다시 대조하고 각 격리 SQLite를 읽기 전용으로 확인해 거래0건임을 검증했다. 기본 모델/사용자 S24/원장은 변경하지 않았다. 다음은 동일 입력의 기존 표 전용 열 인식·분류 경로 검증이다. 원문 자동 추출 실패를 표 경로 성공으로 지워 보고하지 않는다.

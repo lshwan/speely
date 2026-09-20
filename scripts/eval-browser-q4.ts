@@ -1,3 +1,4 @@
+import {webSourceHashes} from './web-build-evidence';
 import {chromium,expect,type Browser,type BrowserContext,type Page} from '@playwright/test';
 import {createServer as createViteServer,type ViteDevServer} from 'vite';
 import {createReadStream} from 'node:fs';
@@ -12,9 +13,9 @@ import {tableRaw as sourceTableRaw,tableExpected} from '../tests/fixtures/extrac
 const yearless=process.env.SPEELY_BROWSER_CASE==='missing-year';
 const tableRaw=yearless?'신한카드 승인 5,000원 KRW 카페테스트 09/08 12:00 일시불':sourceTableRaw;
 const modelChoice=process.env.SPEELY_BROWSER_MODEL??'q4';
-if(!['q4','default'].includes(modelChoice))throw new Error('Unknown browser evaluation model');
-const modelPath=resolve(modelChoice==='default'?'.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf':'.models/unsloth_Qwen3-1.7B-Q4_K_M.gguf');
-const expectedSha=modelChoice==='default'?'9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031':'b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897';
+if(!['q4','default','all28'].includes(modelChoice))throw new Error('Unknown browser evaluation model');
+const modelPath=resolve(modelChoice==='all28'?'.models/extraction-lora-v4-all28-200-q8.gguf':modelChoice==='default'?'.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf':'.models/unsloth_Qwen3-1.7B-Q4_K_M.gguf');
+const expectedSha=modelChoice==='all28'?'175c797f800eba7b78b3b9ad9a707291361cc7c9177d75d0a3504f265ff07e24':modelChoice==='default'?'9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031':'b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897';
 const directory=resolve(`.cache/browser-q4-${Date.now()}`);
 const modelRoot=resolve(directory,'models');
 const contextMode=process.env.SPEELY_BROWSER_CONTEXT==='private'?'private':'persistent';
@@ -22,6 +23,9 @@ const expectQuotaFailure=process.env.SPEELY_BROWSER_EXPECT==='quota';
 const templateMode=process.env.SPEELY_BROWSER_PREFIX==='desktop'?'desktop-prefix-candidate':'app-default';
 if(expectQuotaFailure&&contextMode!=='private')throw new Error('Quota regression requires an isolated private context');
 const reportPath=process.env.SPEELY_BROWSER_REPORT??'reports/browser-q4-eval.json';
+await writeFile(reportPath,JSON.stringify({status:'starting'})+'\n',{flag:'wx'});
+const sourceBefore=await webSourceHashes();
+const runnerBefore=createHash('sha256').update(await readFile('scripts/eval-browser-q4.ts')).digest('hex');
 const origin='http://127.0.0.1:4175';
 await mkdir(modelRoot,{recursive:true});
 const hash=createHash('sha256');for await(const bytes of createReadStream(modelPath))hash.update(bytes);
@@ -140,10 +144,15 @@ try{
   report.extractionPassed=true;
   }
   report.downloads=downloads;
-  await page.screenshot({path:'reports/browser-q4-ledger.png'});
+  await page.screenshot({path:reportPath.replace(/\.json$/,'')+'-ledger.png'});
   report.passed=true;
-}catch(error){report.error=String(error);report.downloads=downloads;process.exitCode=1;if(page){try{report.ui=(await page.locator('body').innerText({timeout:2000})).slice(-2000);await page.screenshot({path:'reports/browser-q4-failure.png'});}catch{}}}
+}catch(error){report.error=String(error);report.downloads=downloads;process.exitCode=1;if(page){try{report.ui=(await page.locator('body').innerText({timeout:2000})).slice(-2000);await page.screenshot({path:reportPath.replace(/\.json$/,'')+'-failure.png'});}catch{}}}
 finally{
+  const sourceAfter=await webSourceHashes();
+  const runnerAfter=createHash('sha256').update(await readFile('scripts/eval-browser-q4.ts')).digest('hex');
+  report.sourceBefore=sourceBefore;report.sourceAfter=sourceAfter;report.runnerSha256=runnerBefore;
+  report.changedSources=Object.keys(sourceBefore).filter(path=>sourceBefore[path]!==sourceAfter[path]);
+  if((report.changedSources as string[]).length||runnerBefore!==runnerAfter){report.passed=false;report.integrityError='Evaluation sources changed';process.exitCode=1;}
   report.appSourceSha256=createHash('sha256').update(await readFile('src/local-model.ts')).digest('hex');
   await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
   await browser?.close();await vite?.close();await app.close();store.close();

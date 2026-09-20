@@ -57,3 +57,5 @@ npx tsx scripts/verify-native-candidate-suite.ts reports/android-all28-native-su
 ```
 
 재실행 시 로컬 fixture/보고서 경로를 새 이름으로 지정해 이전 증거를 보존한다. 타입 검사·Android 테스트 APK 빌드가 통과했고 fixture 덮어쓰기, 단일 사례 보고서 오용, 검증 결과 덮어쓰기 거절도 확인했다. 실제20건 실행19135는 시작했으나 이 체크포인트에서는 아직 미완료다. .cache/all28-native-suite-sequence.log에 상태가 기록되며 현재 S24/기본 모델은 변경하지 않았다.
+
+20건 후속 결과:19135 실행 종료0, 독립 채점19/20. holdout-cafe의 가맹점 앞 공백 한 건만 엄격 비교에 실패했고 근거 오류는 없었다. 기본 앱의 trim으로 처리되는 형태이나 점수를 바꾸지 않았다. reports/android-all28-native-suite-verification.json이 근거이며 전체85,469ms/초기화1,681ms다. 원본이 실행 중이거나 누락·중복ID·만료·모델SHA 변조가 있는5개 파생 보고서 거절도 별도로 확인했다. 시험 후 에뮬레이터를 종료했다. 카테고리 전체 정확도·실물 기기·UI 저장 완료로 확대하지 않는다.
