@@ -2952,3 +2952,13 @@ iOS 일괄 카드사 수정 실제 실행 완료:90007의 전체 선택 메뉴 �
 ## S24 초안 보관 재시도 — 잠금 복귀로 미완료
 
 2026-09-21 연결된 S24의 window policy에서 showing=false/inputRestricted=false와 기존 Speely PID20780을 확인했다. 기존 WebView에 연결해 가져오기 확인 제목·60개 미리보기를 확인한 뒤 실제 보관 버튼을 눌렀지만 가시성/안정성 대기10초에서 종료1했다(43342). 직후 ADB에서는 NotificationShade 포커스·Dozing·showing=true/inputRestricted=true였다. 잠금이 다시 걸린 상태로 확인됐으며 저장 토스트와 새 암호화 기록은 검증하지 못했다. 업데이트·재시작·거래 등록을 하지 않았다. 잠금 해제 상태가 유지될 때 보관 성공을 먼저 확인해야 한다. 개인 원문은 문서에 기록하지 않았다.
+
+## 2026-09-21 Android 일괄 카드사 수정 재검증 통과
+
+직전 턴은 보조 모델22건을 비교하고 기본 모델 유지 결정을 bc6d172에 기록한 진전이었다. 이번에는 실행20438 및 실제 Python/Android 시험 프로세스가 살아 있음을 확인한 뒤 같은 작업의 완료를 기다렸다. 모델 평가 종료 후 API34 전용 에뮬레이터(4GB/4core/default GPU)에서 실제 XLSX 시스템 파일 선택, 기본 기기 모델의 열 제안 완료, 명시적 열 수정·행 확인, 두 거래의 카페 분류, 카드사 일괄 하나카드/둘째 우리카드 수정, 등록과 프로세스 재실행을 통과했다. 하네스와 독립 검증 모두 종료0이며 두 거래 합계6,201원, 소유자·출처키·원문 미저장 및 현재 웹 소스68개 일치를 확인했다. 미리보기 스크린샷도 직접 확인했다.
+
+근거는 reports/android-bulk-issuer-recheck.json, android-bulk-issuer-persistence.json 및 .cache/android-bulk-issuer-sequence-ui.log다. 실제 모델/실제 API/SQLite를 사용했지만 합성 XLSX와 사용자 열 수정이 있는 시험이다. 자동 추출 정확도, 실제 카드사, 물리 휴대폰 지원 완료로 확대하지 않는다. 이전 시스템 의존성 종료 실패는 그대로 보존했다.
+
+재현은 기존 Android table 명령에 SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_BULK_ISSUER=1 SPEELY_ANDROID_TABLE_REPORT=<새 보고서 경로>를 지정해 eval-android-table.ts를 실행하고, 같은 환경으로 verify-android-table.ts를 실행한다. 에뮬레이터와 다른 모델 작업은 순차 실행한다.
+
+시험 후 소유한 에뮬레이터를 종료하고 Android 빌드를 USB 베타 API4183으로 동기화·빌드·검증했다. reports/android-bulk-issuer-sequence.json은 completed, 모든 단계 종료0, betaRestored=true, physicalPhoneChanged=false다. 복원 빌드 증거는 reports/android-bulk-issuer-recheck-restored-beta.json이다. 사용자 S24의 미보관60건은 유지했고 설치/등록하지 않았다. 전체 MVP의 실제 카드사 표본·물리 기기 검증·운영 준비는 여전히 남아 있다.
