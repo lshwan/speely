@@ -3230,3 +3230,12 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 초기 구현에서 JSON 문법 타입이 너무 넓어 타입 검사가 실패했다. 객체 스키마 타입으로 수정한 뒤 타입 검사를 통과하고 같은 실험을 재실행했다. 최종 CSV 세션96707/종료0은 기본·후보 모델 모두 두 행의 가맹점 일치0/2, 금액 일치1/2였다. key-value 세션59041/종료0은 기본 모델 두 행 모두 가맹점과 금액 일치2/2(3.564초,3.598초), 후보 모델은 가맹점0/2·금액1/2였다. 입력 표현과 출력 필드 수를 함께 단순화하면 기본 모델이 선택된 실제 행을 읽을 수 있다는 진전이다. 실험용 두 행에 한정되며 별도 평가자료나 실물 기기 검증으로 확대 해석하지 않는다.
 
 재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=merchant-amount SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-extraction.ts. 비교는 FRAMING=csv다. reports/private-minimal-extraction-typed-20260923.json과 private-minimal-key-value-20260923.json은 completed/changed=[]이며 선택 소스·모델·비공개 입력 지문을 종료 후 다시 검사해 모두 일치했다. 원문과 모델 출력은 기존 비공개600권한 파일에만 보관했다. 외부 API를 호출하지 않았다. 다음 단계는 전체 거래 필드를 단계별로 추출해 근거 검증과 연결할 수 있는지 평가하는 것이며, 이번 실험을 앱 추출기로 채택하지 않았다.
+
+
+## 2026-09-23 최소 필드의 원문 근거 검증
+
+직전 턴은59d00e9 실험으로 기본 모델의key-value 두 행 가맹점·금액 추출 가능성을 확인했다. 이번에는 같은 입력에서 merchant-amount-evidence 모드를 추가해 두 필드의 근거 문자열도 모델에 요청했다. 앱의 기존 validateEvidence를 재사용해 가맹점·금액 근거를 검사하며, 나머지 필드는 평가하지 않는다. 평가용 빈 필드 보완은 실제 거래 저장에 사용하지 않는다.
+
+타입 검사 후 세션37727 종료0. 기본 모델은 두 행 모두 가맹점/금액 값이 일치했지만 두 행 모두 amount:unsupported로 거절됐다(8.165초,7.147초). 원문에 없는 근거가 포함되었고 한 건은 숫자 없는 근거였다. 후보 모델은 두 행 모두0건이다. 값 일치만으로 근거 검증을 통과시켜서는 안 된다는 결과로, 앱에는 채택하지 않았다. 보고서 reports/private-minimal-evidence-20260923.json는 completed/changed=[]이며 선택 입력·모델·소스 지문을 종료 후 다시 확인해 일치했다. 종료0은 실험 완료이며 품질 통과가 아니다.
+
+재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=merchant-amount-evidence SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-extraction.ts. 비공개 원문/모델 응답은 로컬에만 보관한다. 전체 브라우저 회귀94782는 계속 실행 중이며 앱·shared·server·tests 소스는 이번 실험에서 변경하지 않았다. 다음 실험은 원문 근거 자체를 먼저 추출하고 검증한 뒤 값으로 변환하는 순서를 평가할 필요가 있다.
