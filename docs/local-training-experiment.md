@@ -667,3 +667,19 @@ SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_
 | 전체 | 450/468 |
 
 추출288건에서 카테고리 필드 비교만 제외한 진단 점수는271/288이다. 남은17건은 모두 가맹점 필드 불일치를 포함한다. 따라서 Jev 분류 전환으로 거래 추출 정확도가 해결됐다고 볼 수 없다. 이 진단은 실제 Jev와 조합한 평가가 아니며 과거 출력에서 필드별 오차를 분리한 것이다. 모델은 여전히 미채택이다. 다음 검증으로 현재 앱 기본 프롬프트·템플릿 그대로 후보 모델의 실제 브라우저 WASM 열 선택9건을 시작했다(`reports/browser-multitask-mapping-20260923.json`); 시작 사실은 성공 근거가 아니다.
+
+### 2026-09-23 후보 모델의 실제 브라우저 열 선택·Jev 결합
+
+`multitask-lora-v1-600-q8.gguf` 후보를 격리된 서버의 모델 경로에만 연결했다. 현재 앱의 프롬프트·템플릿 그대로 WASM 열 선택9/9가 통과했다. 원금/청구액 구분, 열 순서 변경, 없는 날짜, 청구 전용·식별자 전용·빈 열, 명령 주입, 수수료/잔액, 긴 비고 표 제목을 포함한다. 실제639446976바이트 다운로드와9번의 추론 스트림을 확인했고 각 스트림 JSON을 정답과 다시 비교했다. 소스70개 및 실행 시점 runner 지문이 일치했다. 보고서: `reports/browser-multitask-mapping-20260923.json`, 독립 재확인: `reports/browser-multitask-mapping-20260923-verified.json`. 이전 runner의 expectedOutcome 문자열은 three-row-extraction이지만 **이 실행은 열 선택9건만 검증**했다. 하네스의 범위 표기를 수정했다.
+
+이어 실제 파일 업로드 → WASM 열 제안 → 사용자의 소비2행 선택 → 실제 서버 Jev 분류 → 거래 미리보기가 통과했다. 거래 열은 가맹점2/금액1/날짜3, 미리보기의 가맹점·금액·날짜는 원문과 일치했다. Jev에는 합성 가맹점2개만 한 묶음으로 전송됐고 카페/식비로 표시됐다. 명시적으로 제외한 환불 행은 미리보기에 없으며 시험 원장 거래0건을 유지했다. 보고서 `reports/browser-multitask-columns-jev-20260923.json`, 실제 화면 `reports/browser-multitask-columns-jev-20260923-ledger.png`. 소스/runner 지문 및1번의 WASM 호출·Jev 완료 진단을 재확인했고 미리보기 화면도 검수했다. 걸린 시간12993ms는 전체 회귀와 병행한 로컬 실행이며 전용 성능 보장은 아니다.
+
+재현:
+```sh
+JEV_KEY='' SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_MAPPING_SUITE=1 SPEELY_BROWSER_REPORT=reports/new-mapping.json npx tsx scripts/eval-browser-q4.ts
+SPEELY_REAL_JEV=1 SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_REPORT=reports/new-columns-jev.json npx tsx scripts/eval-browser-q4.ts
+```
+
+현재 후보를 앱 기본 모델로 교체하지 않았다. 전체 표를 직접 추출하는 실제 WASM 검증을 별도로 시작했으며 결과는 `reports/browser-multitask-full-table-jev-20260923.json`의 최종 상태로 판정해야 한다. 실제 명세서/기기 및 누락 없이 모든 행을 추출하는 조건은 이2행 선택 시험으로 충족됐다고 보지 않는다.
+
+전체 표 직접 읽기 첫 실행도 화면/저장 기준으로 통과했다. 실제 다운로드와 추론 진행 진단 후 소비5000/9000원·환불2000원3건이 시험 SQLite에 저장됐고 새로고침 후12000원 합계가 유지됐다. 카테고리는 카페/식비/식비이며 실제 소비 내역 화면을 확인했다. 다만 runner가 새로고침한 페이지의 빈 추론 로그로 앞선 로그를 덮어쓴 결함을 재검산 중 발견했다. 따라서 이 실행의 원출력 독립 재채점은 불가능하다. `finally`에서 빈 새 페이지 로그로 기존 원출력을 덮어쓰지 않도록 고쳤고, `reports/browser-multitask-full-table-jev-capturefix-20260923.json`으로 다시 실행 중이다. 최초 통과를 원출력 보존까지 완료한 근거로 확대하지 않는다.

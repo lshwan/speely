@@ -12,6 +12,9 @@ import {tableRaw as sourceTableRaw,tableExpected} from '../tests/fixtures/extrac
 import {tableMappingPrompt} from '../shared/table-mapping';
 import {auxiliaryMappings} from '../tests/fixtures/local-auxiliary';
 
+const realJev=process.env.SPEELY_REAL_JEV==='1';
+if(realJev&&!process.env.JEV_KEY)throw new Error('Explicit Jev evaluation requires JEV_KEY');
+if(!realJev)process.env.JEV_KEY='';
 const yearless=process.env.SPEELY_BROWSER_CASE==='missing-year';
 const tableColumns=process.env.SPEELY_BROWSER_CASE==='table-columns';
 const mappingMode=process.env.SPEELY_BROWSER_MAPPING??'app-default';
@@ -55,7 +58,8 @@ const report:Record<string,unknown>={createdAt:new Date().toISOString(),provenan
 report.case=tableColumns?'table-columns':yearless?'missing-year':'table';
 report.contextMode=contextMode;
 report.modelChoice=modelChoice;
-report.expectedOutcome=expectQuotaFailure?'quota-error-recovery':'three-row-extraction';
+report.expectedOutcome=mappingSuite?'nine-column-mappings':tableColumns?'two-selected-purchase-previews':expectQuotaFailure?'quota-error-recovery':'three-row-extraction';
+report.categoryProvider=realJev?'real-jev-1.13.0':'disabled';
 report.templateMode=templateMode;
 report.mappingPrompt=mappingExperiment?experimentalMappingPrompt:tableMappingPrompt;
 report.mappingExperiment=mappingMode;
@@ -104,6 +108,7 @@ try{
   await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(tableRaw);
   await page.evaluate(async()=>{await import('/@id/__x00__virtual:speely-model-probe' as string);});
   console.log('Starting actual browser model download and three-row inference:',modelChoice,templateMode);
+  if(!tableColumns&&!realJev)await page.getByLabel('읽은 뒤 Jev로 분류 제안 받기',{exact:true}).uncheck();
   const started=Date.now();
   if(mappingSuite){
     const cases=[...auxiliaryMappings,{id:'long-notes-columns',headers:sourceTableRaw.split('\n')[0].split('\t'),expected:{merchantColumn:2,amountColumn:1,dateColumn:3}}];
@@ -124,9 +129,11 @@ try{
       return results;
     },cases);
     report.readMs=Date.now()-started;
+    report.scope='Nine actual WASM column-mapping calls through app module, synthetic headers; not transaction extraction or category evaluation';
     expect((report.mappingResults as {correct:boolean}[]).every(row=>row.correct)).toBe(true);
   }else if(tableColumns){
     await page.getByRole('button',{name:'표 구조 확인',exact:true}).click();
+    if(!realJev)await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true}).uncheck();
     await page.getByRole('button',{name:'이 기기에서 열 제안',exact:true}).click();
     await expect(page.getByRole('button',{name:'이 기기에서 열 제안',exact:true})).toBeEnabled({timeout:360000});
     report.suggestedColumns={
@@ -150,7 +157,14 @@ try{
       await expect(draft.getByRole('spinbutton',{name:'금액',exact:true})).toHaveValue(String(row.amount));
       await expect(draft.getByLabel('날짜',{exact:true})).toHaveValue(row.date);
     }
-    report.scope='Actual column suggestion and category inference, two explicitly selected purchases previewed; refund excluded by user, no ledger registration';
+    report.scope=`Actual WASM column suggestion and ${realJev?'real server Jev categories':'category disabled'}, two explicitly selected purchases previewed; refund excluded by user, no ledger registration`;
+    if(realJev){
+      const names=tableExpected.slice(0,2).map(row=>row.merchant);
+      const requests=bodies.map(body=>JSON.parse(body)).filter(body=>'merchants' in body);
+      expect(requests).toEqual([{merchants:[...new Set(names)]}]);
+      for(const [index,category] of ['카페','식비'].entries())await expect(page.locator('.draft').nth(index).getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue(category);
+      report.jevSyntheticRequests=requests.length;
+    }
     report.tableDiagnostics=await page.evaluate(async()=>{const m=await import('/src/local-model.ts' as string);return {mapping:m.tableMappingDiagnostics,category:m.tableCategoryDiagnostics};});
     expect(store.db.prepare('SELECT COUNT(*) AS count FROM transactions').get()?.count).toBe(0);
     expect(downloads.some(row=>row.status===200&&row.bytes===modelBytes)).toBe(true);
@@ -220,7 +234,7 @@ try{
   report.passed=true;
 }catch(error){report.error=String(error);report.downloads=downloads;process.exitCode=1;if(page){try{report.ui=(await page.locator('body').innerText({timeout:2000})).slice(-2000);await page.screenshot({path:reportPath.replace(/\.json$/,'')+'-failure.png'});}catch{}}}
 finally{
-  if(page){try{report.modelCalls=await page.evaluate(async()=>(await import('/@id/__x00__virtual:speely-model-probe' as string)).calls);}catch{}}
+  if(page){try{const calls=await page.evaluate(async()=>(await import('/@id/__x00__virtual:speely-model-probe' as string)).calls);if(calls.length||!report.modelCalls)report.modelCalls=calls;}catch{}}
   const sourceAfter=await webSourceHashes();
   const runnerAfter=createHash('sha256').update(await readFile('scripts/eval-browser-q4.ts')).digest('hex');
   report.sourceBefore=sourceBefore;report.sourceAfter=sourceAfter;report.runnerSha256=runnerBefore;
@@ -230,4 +244,4 @@ finally{
   await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
   await browser?.close();await vite?.close();await app.close();store.close();
 }
-console.log(report);
+console.log({passed:report.passed,case:report.case,modelChoice:report.modelChoice,readMs:report.readMs,mappingCorrect:(report.mappingResults as {correct:boolean}[]|undefined)?.filter(row=>row.correct).length,error:report.error,reportPath});
