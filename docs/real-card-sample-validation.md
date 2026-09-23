@@ -214,3 +214,13 @@ WebView 파일 입력에 기존 비공개 XLS 사본을 넣어 worker→자동 �
 `SPEELY_STRICT_EXTRACTION=1 SPEELY_PRIVATE_EVAL_REPORT=reports/private-extraction-strict-20260923.json npx tsx scripts/eval-private-card-extraction.ts` 실행20628 완료. 기본 모델은 여전히 두 입력 모두0건. 후보는 두 입력에 각각1건을 만들고 스키마는 통과했지만 가맹점은 모두 불일치했다. A는 금액도 불일치하고 금액·시간의 원문 근거가 없으며 날짜가 누락됐다. B는 금액만 일치하고 시간 근거가 없다. 올바른 단일 행 추출은0/2로 개선되지 않았다. 형식 준수와 사실 정확도를 구분하며 이 결과를 제품 품질 개선으로 주장하지 않는다.
 
 보고서 `reports/private-extraction-strict-20260923.json`, 일관성/현재11개 입력 지문 재확인 `reports/private-extraction-strict-20260923-verified.json`, SHA `e52841948d596cdc3c0ec7d97f46356fd5cd39ddd29913f0340308522469698d`. 실제 자료는 로컬에만 유지했다. 다음 개선은 문법만이 아니라 표 입력을 모델이 이해하는 방식과 가맹점/금액의 원문 참조 정확도를 대상으로 해야 한다.
+
+## 2026-09-23 現 앱 열 선택 경로와 직접 추출 비교
+
+`scripts/eval-private-card-mapping.ts`는 현재 shared/table-mapping의 프롬프트/문법/검증기를 사용해 기존 실제 명세서A/B 제목과 합성 청구전용·중복금액 제목을 로컬에서 비교한다. 기본/다중 작업 후보 모델 모두 실제A/B의 가맹점·이용금액·날짜 열을 정확히 선택했다(각2/2). 기본 모델의 전체 정답은2/4, 후보는3/4다. 기본 모델은 청구 전용 제목의 일부 열을 잘못 지정했으나 가맹점이0이어서 가져오기 불가였다. 두 모델 모두 중복 이용금액 열 중 하나를 임의 선택했고 기존 중복 제목 검증기가 거절했다. 잘못된 선택이 검증기에 걸린 것을 모델 정답으로 세지 않았다.
+
+이는 원문 값을 재생성하는 직접 추출의 실패와 구분되는 결과다. 현재 기본 모델도 이 두 표에서 원문 셀을 참조하는 열 선택은 가능하므로 후보로 교체할 근거는 아니다. 제목 행은 시험자가 미리 선택했고 모바일/전체 거래/자동 제목 탐색/취소·할부/실제 가계부 저장의 증거가 아니다. 애매한 열은 계속 사용자 확인이 필요하다.
+
+첫 실행6585는 줄바꿈만 정리했다. 제품은 모든 연속 공백을 한 칸으로 정리하므로 입력 구성 차이를 없앤 후24972로 재실행해 같은 결과를 얻었다. 마지막 타입 검사 통과. 결과8개 및 입력/모델/소스8개 지문을 독립 재확인했다. 최종 보고서 `reports/private-mapping-current-framing-20260923.json`, 재확인 `reports/private-mapping-current-framing-20260923-verified.json`, SHA `e8e15713402598b44ca4418dfb26ce5c733f03fdad0700eb49b4cb858f1868a4`. 원문/금융 값/키를 보고서나 Git에 기록하지 않았으며 외부 API 요청은 없다.
+
+재현: `SPEELY_PRIVATE_MAPPING_REPORT=reports/private-mapping-new.json npx tsx scripts/eval-private-card-mapping.ts`. 비공개 셀 사본과 두 GGUF가 필요하다. 기존 보고서 경로는 덮어쓰지 않는다. 출력은 열 번호/검증 상태만 포함한다.
