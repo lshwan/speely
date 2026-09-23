@@ -3155,3 +3155,11 @@ S24에서 다른 합성 명세서를 확인한 뒤 보관한 원래 초안의 �
 현재4B 모델을 실제 서버·브라우저로 실행한60030은 PC/모바일 모두 첫 생성에서 실패했다. 요청 제목 ‘작은 약속’ 대신 ‘이번 주는 집밥 두 번’을 제목으로 썼고 본문에는 ‘이에요.’를 추가했다. 영어 원문 보존 지침을 더한97742도2개 모두 같은 실패였다. 한국어 구분 예시를 추가한1227(PC만)에서는 본문은 정확해졌으나 제목 오류는 남았다. 실패한 기대값을 완화하지 않았다. 따라서 후속 색/기울기 수정·저장/재로드 단계는 도달하지 못했으며 완료로 세지 않는다. 지침 실험은 생산 코드에 채택하지 않고 server/ai.ts를 기존 HEAD 내용으로 복원했다. 실패 재현 테스트만 유지한다.
 
 근거: reports/server-diary-decoration-{initial,first-revision,korean}.json 및 reports/server-diary-prompt-experiment.patch, .cache/server-diary-decoration{,-revised,-korean}.log. 실제 실행 명령은 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx playwright test tests/e2e/server-diary-decoration.spec.ts 이며 현재 실패하는 회귀다. 최종 타입 검사 통과, 모델 미설정 실행은2개를 명시적으로 생략했다(통과가 아님). 첫 지침 실험 중 check의309개/빌드는 통과했지만 의미 정확도는 위 실제 시험에서 실패했다. 현재 베타 서버/기기에는 지침 실험을 배포하지 않았다. 모델 문맥·요청 처리 개선 후 이 회귀와 기존 실제 조회/디자인 시험을 함께 재검증해야 한다.
+
+## 2026-09-23 디자인 문구 추출 방식 비교
+
+직전 턴은1d1838d 실제 모델 실패 재현으로 진전했다. 이번에는 긴 기존 화면 JSON과 사용자 변경 요청을 분리하는 가설을 실제 PC 브라우저에서 검증했다.40483은 본문을 정확히 보존했으나 제목에 ‘이번 주의’를 추가해 실패했고, 복사 지침을 더 강하게 한66280은 제목 오류와 본문 ‘이번 주는’ 누락으로 실패했다. 생산 server/ai.ts는 기존 내용으로 복원했으며 베타에 배포하지 않았다. 근거는 reports/server-diary-{separated,verbatim}.json와 server-diary-separated-experiment.patch, .cache/server-diary-{separated,verbatim}.log이다.
+
+원인을 좁히기 위해 scripts/eval-design-copy.ts를 추가했다. 기존 화면 없이 짧은 합성 요청4개에서 명시된 제목/본문만 추출하고, 요청 내 정확한 문자열인지 및 사람이 정한 기대값과 같은지 별도로 검사한다. 실제 같은4B 서버 모델을 사용한다. nullable 응답 형식90310은 모든 값을null로 반환해1/4, 빈 문자열 형식76746과 최종24505는2/4였다. 빈 문자열 방식은 최초 문제 문장과 따옴표 제목을 정확히 추출했지만 다른 요청 및 미지정 요청에서 ', '를 제목으로 반환했다. 단순 부분문자열 검사만으로 정확성을 보장할 수 없다는 증거이며, 이 전처리를 제품에 연결하지 않는다.
+
+두 형식을 SPEELY_DESIGN_COPY_MODE=nullable 또는 string으로 재현할 수 있고, 명령은 npx tsx scripts/eval-design-copy.ts이다. SPEELY_DESIGN_COPY_REPORT로 새 보고서 경로를 지정할 수 있다. 기존 보고서는 덮어쓰지 않으며 선택 소스 지문의 실행 전후 일치를 기록한다. 모델 파일 경로는 기록하지만 해당 도구는 모델 파일 지문을 고정하지 않아 장기 모델 비교 근거로는 추가 보완이 필요하다. 최초 보고서 reports/design-copy-1790165180963.json(nullable), 다음1790165206794.json(string), 최종 보고서는 .cache/design-copy-final.log 실행에서 생성됐다. 타입 검사 통과. 제품 코드 변경 없이 실패와 진단 하네스만 커밋하며 문구 보존 문제는 계속 미해결이다.
