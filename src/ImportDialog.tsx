@@ -166,12 +166,13 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
   async function keepImportDraft(remove=false){
     if(busy||fileReading||!importDraftReady||initialCapture||(source!=='paste'&&source!=='file'))return;
     setBusy(true);setError('');
-    try{importDraftState.current=await saveImportDraft(userId,group,importDraftState.current.revision,remove?null:{raw,source,drafts,tableReview:showTable});setSavedImportDraft(null);setImportDraftNotice(remove?'기기의 가져오기 초안을 삭제했어요.':'원문과 확인 내역을 이 기기에 암호화해 보관했어요.');}
+    try{importDraftState.current=await saveImportDraft(userId,group,importDraftState.current.revision,remove?null:{raw,source,drafts,tableReview:showTable});setSavedImportDraft(importDraftState.current.payload);setImportDraftNotice(remove?'기기의 가져오기 초안을 삭제했어요.':'원문과 확인 내역을 이 기기에 암호화해 보관했어요.');}
     catch(error){setError((error as Error).message);}finally{setBusy(false);}
   }
   function restoreImportDraft(){
-    if(busy||!savedImportDraft)return;
-    changeRaw(savedImportDraft.raw,savedImportDraft.source);setShowTable(savedImportDraft.tableReview??false);setDrafts(savedImportDraft.drafts);setSavedImportDraft(null);setImportDraftNotice('보관한 원문과 확인 내역을 불러왔어요. 등록 전에 확인하세요.');
+    if(busy||fileReading||initialCapture||!savedImportDraft)return;
+    if(raw.trim()&&!confirm('현재 입력과 미리보기를 보관한 초안으로 바꿀까요? 아직 보관하지 않은 수정 내용과 표의 행 선택은 사라집니다.'))return;
+    changeRaw(savedImportDraft.raw,savedImportDraft.source);setShowTable(savedImportDraft.tableReview??false);setDrafts(savedImportDraft.drafts);setImportDraftNotice('보관한 원문과 확인 내역을 불러왔어요. 등록 전에 확인하세요.');
   }
   async function submitManual(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(busy)return;setBusy(true);setError('');const f=Object.fromEntries(new FormData(e.currentTarget));manualValues.current=f;
