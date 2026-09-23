@@ -19,3 +19,11 @@ SMS 비동기 저장이 기다리는 동안 사용자가 발신자를 해제하�
 Android 단위/앱/계기 테스트 빌드132작업 통과(51815), 타입 검사 통과(85682). 재현 명령은 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.SmsSelectionTest,app.speely.diary.CaptureOwnerTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner` 및 `SPEELY_ANDROID_PERMISSION_REPORT=reports/android-permission-sms-selection-diagnostic.json npx tsx scripts/eval-android-permission.ts`. 설치된 앱/테스트 APK와 테스트 전용 에뮬레이터가 필요하며 실제 사용자 기기에서 실행하지 않는다.
 
 앱 종료 중 LLM 추론, 실물 휴대폰/재부팅/제조사별 제약, 실제 카드사 문자 형식 검증은 여전히 남는다. 이번 변경은 저장 선택/계정 격리 수정이며 백그라운드 추론 완성이 아니다.
+
+## 2026-09-23 S24 실제 SMS 권한 거절
+
+연결된 S24(Android16)의 설치 베타에서 native FinancialCapture.status/sources를 읽었다. 수집/전경 자동 읽기/백그라운드 읽기가 모두 꺼져 있었고 선택 발신자0·앱0·설정 소유자 없음, 문자 권한prompt·알림 접근false였다. 미리보기는 기존60건을 유지했다. 단말 식별자와 사용자 금융 값은 보고서에 기록하지 않았다.
+
+기존 페이지에서 native requestSmsPermission을 호출하고 실제 OS 접근성 계층의 `com.android.permissioncontroller:id/permission_deny_button`(허용 안함)을 확인한 뒤 터치했다. native callback과 후속status는 prompt-with-rationale, RECEIVE_SMS appops는ignore였다. 수집 설정은 계속 꺼져 있고 미리보기 원문/각 입력값을 요청 전후 비교해 완전히 같음을 확인했다. 첫 거절 이력은 OS에 남으므로 최초prompt 상태로 되돌렸다고 주장하지 않는다. 다음 사용 시 사용자가 권한을 허용할 수 있다.
+
+실제 S24 OS 권한 거절→native callback 복귀 시험이며, CapturePanel의 설정 저장 버튼 전체 흐름·권한 허용·실제 SMS 수신/모델/원장 등록·재부팅 시험은 아니다. 원장은 수정하지 않았다. 임시 OS 화면 XML은 기기에서 제거하고 로컬 사본은600 권한으로 보관했다. 근거: `reports/s24-capture-readiness-20260923.json`, `reports/s24-sms-denial-20260923.json`. 최초 로컬 조사 스크립트는 TSX가 주입한 __name 때문에 권한 호출 전에 실패했으며 JS 식 평가로 수정한53976 실행은 종료0이다. 제품 코드 수정은 없었다.

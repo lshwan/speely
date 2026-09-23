@@ -173,3 +173,5 @@ python3 scripts/verify-android-beta-artifact.py android/app/build/outputs/apk/de
 카드사 일괄 수정 포함 최신 USB 베타 APK는 `.cache/speely-s24-beta-e7e3499.apk`다. SHA256 `2a93ddfd096b6f945175220ab0d317005239a6b7855ceea33b4189ea661c867a`. Android 동기화·debug 빌드·패키지 검증18642 종료0이며, 현재 웹 소스68개·자산17개·비공개 JNI3개·API4183을 확인했다. 보존된 S24 설치본과 서명 인증서 일치도 확인했다. 실제 설치/네이티브 UI 실행은 하지 않았다. 증거는 reports/android-bulk-issuer-beta-build.json 및 s24-beta-e7e3499-signing.json이다. 기존 APK는 이전 체크포인트 재현용으로 유지한다.
 
 iOS 카드사 일괄 수정은 후속 실제 시뮬레이터 검증을 통과했다. XLSX/기본 기기 모델/표 확인→일괄 하나카드→둘째 우리카드 수정→2건14,000원 저장→재실행과 독립 DB/모델/프레임워크 검증을 마쳤다. 새 학습 모델의 기기 검증이나 물리 iPhone 결과는 아니다. Android 새 일괄 수정 UI의 실제 설치/조작 검증은 남아 있다.
+
+2026-09-23 S24 수집 준비 점검: 수집 설정이 꺼져 있고 발신자·앱 선택0개임을 native bridge로 확인했다. 실제 Android 문자 권한 창에서 최초 거절을 시험해 prompt-with-rationale 반환, 수집 비활성 유지, 기존60건 미리보기의 원문/입력값 불변을 확인했다. 권한은 허용되지 않았으며 실제 새 메시지 수신·추출 시험은 남아 있다. [실물 권한 시험 범위](android-permissions.md)를 따른다.
