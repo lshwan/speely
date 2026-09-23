@@ -3422,3 +3422,12 @@ npm run check43360 종료0: 타입·328개/59파일 단위/통합·빌드 통과
 베타 반영 전 사용자60건과19개테이블 지문을 reports/beta-multiple-notes-before.json에 보관했다. 기존4183 PID16532가 physical-beta.sqlite를 사용하는 것을 확인하고 정상 종료한 뒤 같은DB/모델/dist/허용Origin/Jev환경으로 재시작했다. 새 실행24717, API http://127.0.0.1:4183/api/health 정상, reports/beta-multiple-notes-after.json에서19개테이블/원문/60건입력값이전부동일하다. S24 APK는5d8adab 그대로이며 모델 호출이나 사용자 디자인 저장을 재시작 확인에 사용하지 않았다.
 
 재현은 eval-design-multiple-notes.ts 및 실제 server-diary-decoration.spec.ts의 기존 명령을 따른다. 장시간 응답,12개까지의메모/혼합요소/복잡한제외지시/모든표현의정확도는추가검증대상이다. 실물S24에서이서버수정의생성버튼/저장경로는이번검증에포함하지않았으며,공개배포/스토어제출도하지않았다.
+
+
+## 2026-09-23 최신 전체 회귀 시작 및 소스 보안 재검사
+
+기준 커밋 `3dadd1f`. `npm run check` 종료0: 타입 검사, 59개 파일의335개 단위/통합 테스트, 빌드 통과. 빌드에는 기존 동적/정적 import 혼용 경고가 있으며 실패는 아니다. 결과 `.cache/checkpoint-current-check.log`.
+
+`python3 scripts/scan-secrets.py` 종료0: 현재 Git 대상 소스588개, 양성 대조 통과, 발견0건. Git 이력/무시된 로컬 데이터는 범위 밖이다. 정적 검사는 기본 PATH의 semgrep 부재로 첫 시도가 실패했고, 문서화된 `SPEELY_SEMGREP_BIN=.cache/semgrep-venv/bin/semgrep python3 scripts/scan-static.py`로 다시 실행해 종료0: 고정1.176.1, 대조 시험 통과,85개TS/JS파일/5개로컬규칙, 발견0건. 네이티브·전체 데이터 흐름·침투 시험을 대신하지 않는다. 결과는 reports/secret-scan-summary.json, reports/static-analysis-summary.json 및 `.cache/checkpoint-current-{secrets,static}.log`.
+
+`npm run test:e2e` 전체 기본 회귀는 별도 테스트 서버/원장에서 실행 중이며 아직 전체 통과로 보고하지 않는다. 실행 핸들54846, 로그 `.cache/checkpoint-current-browser.log`. 종료 후 reports/browser-results.json을 새 결과로 확인하고 건너뛴 실제 모델/기기 시험을 분리해서 보고해야 한다. 사용자 S24 설치본·초안·4183 원장에 대한 변경은 이번 검증에 없다. iPhone은 사용자 요청으로 후순위, 실제 SMS는 사용자가 준비 중이다.
