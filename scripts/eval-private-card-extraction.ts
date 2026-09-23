@@ -10,6 +10,9 @@ import {compactGbnf,extractionGrammarSchema,withoutDateSchema} from './extractio
 const framing=process.env.SPEELY_PRIVATE_FRAMING??'csv';
 if(!['csv','key-value'].includes(framing))throw new Error('Unknown framing');
 const strict=process.env.SPEELY_STRICT_EXTRACTION==='1';
+const spacing=process.env.SPEELY_PRIVATE_GRAMMAR_SPACING??'compact';
+if(!['compact','standard'].includes(spacing))throw new Error('Unknown grammar spacing');
+if(strict&&spacing==='standard')throw new Error('Strict grammar currently requires compact spacing');
 const models=[{id:'default',path:'.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf'},{id:'multitask',path:'.models/multitask-lora-v1-600-q8.gguf'}];
 const definitions=[{id:'sample-a',header:2,row:5,merchant:8,amount:10},{id:'sample-b',header:28,row:30,merchant:1,amount:2}];
 const run=Date.now(),reportPath=process.env.SPEELY_PRIVATE_EVAL_REPORT??`reports/private-extraction-${run}.json`;
@@ -27,15 +30,17 @@ const cases=await Promise.all(definitions.map(async d=>{
  return {id:d.id,row:d.row+1,raw,merchant,amount};
 }));
 await mkdir('reports',{recursive:true});
-const report={status:'running',strictGrammar:strict,framing,createdAt:new Date().toISOString(),scope:'Two previously selected private rows, current extraction prompt/message; grammar variant is recorded by strictGrammar. Local desktop inference only; no Jev/network upload, no whole-file/mobile or issuer qualification. Category is not scored because Jev owns classification.',sourceSha256:before,changed:[] as string[],results:[] as Record<string,unknown>[]};
+const report={status:'running',strictGrammar:strict,grammarSpacing:spacing,framing,createdAt:new Date().toISOString(),scope:'Two previously selected private rows, current extraction prompt/message; grammar variants are recorded by strictGrammar and grammarSpacing. Local desktop inference only; no Jev/network upload, no whole-file/mobile or issuer qualification. Category is not scored because Jev owns classification.',sourceSha256:before,changed:[] as string[],results:[] as Record<string,unknown>[]};
 await writeFile(reportPath,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
 const rawResults:unknown[]=[];
 const publish=async()=>{await writeFile(privatePath,JSON.stringify(rawResults,null,2)+'\n',{mode:0o600});await writeFile(reportPath+'.tmp',JSON.stringify(report,null,2)+'\n');await rename(reportPath+'.tmp',reportPath);};
 const llama=await getLlama();
 try{
  const format=(grammar:string)=>strict?strictExtractionGrammar(compactGbnf(grammar)):compactGbnf(grammar);
- const full=await llama.createGrammar({grammar:format((await llama.createGrammarForJsonSchema(extractionGrammarSchema)).grammar)});
- const noYear=await llama.createGrammar({grammar:format((await llama.createGrammarForJsonSchema(withoutDateSchema(extractionGrammarSchema))).grammar)});
+ const fullSchema=await llama.createGrammarForJsonSchema(extractionGrammarSchema);
+ const noYearSchema=await llama.createGrammarForJsonSchema(withoutDateSchema(extractionGrammarSchema));
+ const full=spacing==='standard'?fullSchema:await llama.createGrammar({grammar:format(fullSchema.grammar)});
+ const noYear=spacing==='standard'?noYearSchema:await llama.createGrammar({grammar:format(noYearSchema.grammar)});
  for(const candidate of models){
   const model=await llama.loadModel({modelPath:candidate.path});
   try{for(const test of cases){

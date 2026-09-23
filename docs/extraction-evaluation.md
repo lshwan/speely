@@ -501,3 +501,7 @@ SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_SUITE=dates S
 ```
 
 로그는 .cache/local-source-format-dates.log, .cache/local-date-example-dates.log. 두 명령의 종료1은 실행 중단이 아니라 정확도 실패다. 다음 모델 개선은 단순히 이 날짜 예시를 더 반복하기보다 기존 학습 자료의 가맹점 의미·카테고리 불일치와 청구/납부 음성 사례의 품질을 먼저 점검해야 한다. 이후 새 평가를 정하고 모바일 자원 조건까지 검증해야 하며 작은 모델 정확도 조건은 계속 미완료다.
+
+## 2026-09-23 공백 문법 변경의 실제 명세서 행 비교
+
+서버 메모 텍스트에서 관측한 표준 JSON 문법의 개선은 두 실제 카드 행의 직접 추출에서는 재현되지 않았다. 같은 입력/모델/선택 소스 지문으로 compact와standard를 비교했으나 기본0.6B는 각2행 모두0건, 학습 후보는 각2행 모두 결과 스키마 오류였다. 모드 비교는 `SPEELY_PRIVATE_GRAMMAR_SPACING=compact|standard`와 `scripts/eval-private-card-extraction.ts`로 재현한다. strict+standard는 미지원으로 실행 전에 거절한다. `reports/private-extraction-{standard,compact}-spacing-20260923.json`을 참고한다. 운영 기본 문법과 모델은 바꾸지 않았다. 기존 표 열 매핑 성공과 이 원문 직접 추출 실패는 다른 경로의 결과다.

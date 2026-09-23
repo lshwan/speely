@@ -3189,3 +3189,11 @@ npm run check의 타입 검사·309개 단위/통합·빌드가 통과했다(.ca
 추가로 S24의 실제 CapacitorHttp로 현재 인증 세션을 사용해 합성 문서를 전달했다. 실제 모델이 지정 제목/본문/손글씨 메모를 생성하고 색·기울기만 바꾼 결과가 기대 문서와 완전히 일치했다(23941 종료0). 자동 저장은 호출하지 않았다. 요청 후 ai_usage를 제외한18테이블과60건 미리보기가 불변이다. 원장/다이어리/초안 사용자 데이터 변경은 없고 의도한 모델 사용량 예약만 발생했다. 이 시험은 네이티브 전송 경로 검증이며 디자인 생성 UI 버튼/저장 시험은 앞선 브라우저 결과와 구분한다.
 
 근거 reports/beta-copy-{before,after}.json, beta-native-diary-copy.json, .cache/beta-native-diary-copy.log. 현재 API 세션19627을 유지했고 S24는 원래60건 미리보기를 계속 표시한다. 설치 APK를 교체하거나 공개 배포하지 않았다. beta-current-status.md와 quick-usability-test.md에 사용할 주소/메모 요청/남은 범위를 갱신했다. 전체 MVP 완료는 아니며 실제 SMS와 전체 카드사, 다중 메모 등 미검증 항목을 유지한다.
+
+## 2026-09-23 실제 명세서 행의 공백 문법 비교
+
+직전 목표 턴은c1437c7 베타 서버 반영/실제 S24 통신 확인으로 진전했다. 서버 메모의 짧은 문구 추출에 효과가 있었던 표준 JSON 공백 허용이 기기 거래 추출에도 유효한지 비교했다. scripts/eval-private-card-extraction.ts에 SPEELY_PRIVATE_GRAMMAR_SPACING=compact|standard를 추가했다. 기본값은 기존compact이며 strict 후처리와standard 조합은 추론 전에 거절한다. 카드사 파서나 운영 모델 설정을 바꾸지 않는다.
+
+같은 실제 비공개 명세서A/B에서 미리 선정한 각1행, 같은 추출 프롬프트와 CSV 입력으로 기본0.6B/Q8와 학습 후보를 로컬 데스크톱에서 실행했다. standard54824: 기본은 두 행 모두0건, 학습 후보는 모두ZodError. compact51136도 같은 결과였다. 가맹점/금액 기준이 맞는 결과는 각 모델0/2다. 프로세스0/보고서completed는 평가 작업이 끝났다는 뜻이며 정확도 통과가 아니다. 원문과 모델 원출력은0600 비공개 캐시에만 기록했으며 Jev/외부 API로 보내지 않았다.
+
+reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 선택 소스·모델·샘플 지문이 두 실행에서 동일하고 종료 후에도 일치함을 별도 확인했다. 최근 원출력2파일의0600 권한도 확인했다. 타입 검사 통과, 지원하지 않는strict+standard 조합은63239에서 의도대로 종료1이었다. 로그는 .cache/private-{standard,compact}-spacing.log 및 private-spacing-invalid.log. 재현은 SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새로운파일명>.json npx tsx scripts/eval-private-card-extraction.ts 이다. 실제 파일2개의 선택 행 비교일 뿐 전체 파일·전체 카드사·SMS·기기 지연/전력 검증이 아니다. 운영 추출 설정은 유지하며 현재 표 열 확인 경로의 기존 성공과 원문 직접 추출 실패를 구분한다.
