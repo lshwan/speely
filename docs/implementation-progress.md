@@ -3181,3 +3181,11 @@ npm run check의 타입 검사·309개 단위/통합·빌드가 통과했다(.ca
 관련 단위시험은 문구 복사, 기존 요소 보존, 원문 밖 문구 거절, 두 번째 추론 중 멤버십 철회, 한도 초과 방지, 스타일 수정 시 사람·기간·카테고리·가맹점 필터 보존, 잘못된 스타일 입력을 확인한다. 타입 검사·314개 단위/통합·빌드가 통과했다(.cache/server-copy-style-check.log). 실제 모델 PC 단독7366은46.6초에 메모 추가→정확한 제목/본문→색/기울기만 수정→저장→재로드→서버 문서 완전 일치까지 통과했고 최종 화면도 확인했다. 초기 실패 reports/server-diary-copy-stage.json와 첫 성공 reports/server-diary-style-ops-desktop.json을 보존했다.
 
 최종44301은 실제4B 모델로 PC/모바일의 새 메모 흐름과 기존 테마 편집·저장·본인/배우자/카드 소유자 조회·채팅 결과 위젯 저장4개를 모두 통과했다(5.2분). reports/server-copy-real-regression.json, .cache/server-copy-real-regression.log가 근거이며 PC/모바일 최종 메모 화면 reports/server-diary-decoration-{desktop,mobile}.png를 확인했다. 실행 중간에 선택 소스와 모델의 지문을 남긴 reports/server-copy-runtime-inputs.json과 종료 후 재대조가 일치했다(시험 시작 전 지문이라고 주장하지 않는다). 재현: SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx playwright test tests/e2e/server-diary-decoration.spec.ts tests/e2e/server-model.spec.ts. 합성 계정/소비로 실제 추론을 사용했으며 물리 기기 시험·전체 카드사·전체 브라우저 회귀를 대체하지 않는다.4183의 기존 베타 서버 재시작 반영은 다음 체크포인트로 남겨 현재 사용자60건 미리보기를 건드리지 않았다.
+
+## 2026-09-23 자연어 메모 개선 로컬 베타 반영
+
+직전 목표 턴은5cc3a7e 구현 및 실제 모델4개 E2E 통과로 진전했다. 이번에는4183 리스너PID90245의 명령·작업경로·열린 DB(.cache/physical-beta.sqlite), 실제 연결 S24 및 CDP21371을 재확인했다. DB19개 테이블의 행 수/지문과 화면60건 원문·수정값 지문을 기록한 뒤 해당 서버만 SIGTERM으로 종료했다. 포트 해제를 확인하고 같은 DB/모델/웹dist/Origins/JEV_KEY로 새 서버19627을 실행했다. 키 값은 출력하지 않았다. health200 및 재시작 직후19테이블·60건 모두 일치했다.
+
+추가로 S24의 실제 CapacitorHttp로 현재 인증 세션을 사용해 합성 문서를 전달했다. 실제 모델이 지정 제목/본문/손글씨 메모를 생성하고 색·기울기만 바꾼 결과가 기대 문서와 완전히 일치했다(23941 종료0). 자동 저장은 호출하지 않았다. 요청 후 ai_usage를 제외한18테이블과60건 미리보기가 불변이다. 원장/다이어리/초안 사용자 데이터 변경은 없고 의도한 모델 사용량 예약만 발생했다. 이 시험은 네이티브 전송 경로 검증이며 디자인 생성 UI 버튼/저장 시험은 앞선 브라우저 결과와 구분한다.
+
+근거 reports/beta-copy-{before,after}.json, beta-native-diary-copy.json, .cache/beta-native-diary-copy.log. 현재 API 세션19627을 유지했고 S24는 원래60건 미리보기를 계속 표시한다. 설치 APK를 교체하거나 공개 배포하지 않았다. beta-current-status.md와 quick-usability-test.md에 사용할 주소/메모 요청/남은 범위를 갱신했다. 전체 MVP 완료는 아니며 실제 SMS와 전체 카드사, 다중 메모 등 미검증 항목을 유지한다.
