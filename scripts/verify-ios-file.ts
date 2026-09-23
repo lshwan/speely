@@ -13,12 +13,14 @@ const extractionFailureSuite=process.env.SPEELY_IOS_SUITE==='extraction-failure'
 const tableBatchSuite=process.env.SPEELY_IOS_SUITE==='table-batch';
 const tableDraftSuite=process.env.SPEELY_IOS_SUITE==='table-draft';
 const tableCancelSuite=process.env.SPEELY_IOS_SUITE==='table-cancel';
-const tableSuite=process.env.SPEELY_IOS_SUITE==='table'||tableCancelSuite||tableDraftSuite||tableBatchSuite;
+const jevSuite=process.env.SPEELY_IOS_SUITE==='jev';
+const jevOnly=jevSuite||tableCancelSuite;
+const tableSuite=jevSuite||process.env.SPEELY_IOS_SUITE==='table'||tableCancelSuite||tableDraftSuite||tableBatchSuite;
 const importDraftSuite=process.env.SPEELY_IOS_SUITE==='import-draft';
 const modelSetupSuite=process.env.SPEELY_IOS_SUITE==='model-setup';
 const csvSuite=process.env.SPEELY_IOS_SUITE==='csv'||importDraftSuite||modelSetupSuite;
-const method=modelSetupSuite?'testNativeModelSetupCSV':tableBatchSuite?'testNativeTableBatch':tableDraftSuite?'testNativeTableDraftRestart':tableCancelSuite?'testNativeTableCategoryCancel':tableSuite?'testNativeTableImport':extractionFailureSuite?'testNativeExtractionFailure':importDraftSuite?'testImportDraftRestart':csvSuite?'testNativeCSVImport':'testNativeFileImport';
-const exec=promisify(execFile),sourceReport=modelSetupSuite?'reports/ios-model-setup-eval.json':tableBatchSuite?'reports/ios-table-batch-eval.json':tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':'reports/ios-file-eval.json',output=modelSetupSuite?'reports/ios-model-setup-persistence.json':tableBatchSuite?'reports/ios-table-batch-persistence.json':tableDraftSuite?'reports/ios-table-draft-persistence.json':tableCancelSuite?'reports/ios-table-cancel-persistence.json':tableSuite?'reports/ios-table-persistence.json':extractionFailureSuite?'reports/ios-extraction-failure-verification.json':importDraftSuite?'reports/ios-import-draft-persistence.json':csvSuite?'reports/ios-csv-persistence.json':'reports/ios-file-persistence.json';
+const method=jevSuite?'testNativeJevTableImport':modelSetupSuite?'testNativeModelSetupCSV':tableBatchSuite?'testNativeTableBatch':tableDraftSuite?'testNativeTableDraftRestart':tableCancelSuite?'testNativeTableCategoryCancel':tableSuite?'testNativeTableImport':extractionFailureSuite?'testNativeExtractionFailure':importDraftSuite?'testImportDraftRestart':csvSuite?'testNativeCSVImport':'testNativeFileImport';
+const exec=promisify(execFile),sourceReport=jevSuite?'reports/ios-jev-eval.json':modelSetupSuite?'reports/ios-model-setup-eval.json':tableBatchSuite?'reports/ios-table-batch-eval.json':tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':'reports/ios-file-eval.json',output=jevSuite?'reports/ios-jev-persistence.json':modelSetupSuite?'reports/ios-model-setup-persistence.json':tableBatchSuite?'reports/ios-table-batch-persistence.json':tableDraftSuite?'reports/ios-table-draft-persistence.json':tableCancelSuite?'reports/ios-table-cancel-persistence.json':tableSuite?'reports/ios-table-persistence.json':extractionFailureSuite?'reports/ios-extraction-failure-verification.json':importDraftSuite?'reports/ios-import-draft-persistence.json':csvSuite?'reports/ios-csv-persistence.json':'reports/ios-file-persistence.json';
 const hash=(text:string)=>createHash('sha256').update(text).digest('hex');
 const evidence:Record<string,unknown>={createdAt:new Date().toISOString(),sourceReport,provenance:extractionFailureSuite?'Actual iOS document picker/native model empty-result failure UI plus independent zero-transaction SQLite/model-file checks; synthetic table, not extraction accuracy or physical/issuer qualification':'Actual iOS document picker and native model XCTest plus independent SQLite/model-file checks; synthetic file, not issuer format or physical device qualification'};
 try{
@@ -49,11 +51,18 @@ try{
     assert.equal(createHash('sha256').update(bytes).digest('hex'),report.fileFixture.bytesSha256);
     evidence.fileEncoding=report.fileFixture.encoding;evidence.fileBytesSha256=report.fileFixture.bytesSha256;
   }
+  if(jevOnly){
+    assert.equal(report.categoryProvider,'real-jev-1.13.0');
+    assert.ok(report.httpTrace.some((event:any)=>event.stage==='response'&&event.route==='/api/categories/suggest'&&event.status===200));
+    evidence.provenance='Actual iOS XLSX picker, explicit column selection, real Jev category API, save/restart and independent SQLite checks. No local inference or physical iPhone qualification.';
+    if(tableCancelSuite){assert.equal(report.categoryDelay.requests,2);assert.equal(report.categoryDelay.successfulResponses,2);assert.equal(report.categoryDelay.delayedResponses,1);evidence.categoryDelay=report.categoryDelay;}
+  }
   const date=raw.match(/\d{4}-\d{2}-\d{2}/)?.[0];assert.ok(date);
   if(tableDraftSuite||tableBatchSuite){const table=readImportTable(raw);assert.equal(table.length,104);assert.equal(table[101].cells[0],'테스트식당');assert.equal(table[102].cells[0],'다정카페');evidence.sourceRows={total:104,transactions:[102,103]};}
   const sourceDigest=hash(`file:${raw.replaceAll('\r\n','\n').trim()}`);
   const db=new DatabaseSync(report.dbPath,{readOnly:true});
   try{
+    if(jevOnly){const usage=db.prepare('SELECT SUM(requests) AS requests FROM category_usage').get();assert.equal(usage?.requests,tableCancelSuite?12:2);evidence.providerReservations=usage?.requests;}
     if(report.freshModel){
       const usage=db.prepare('SELECT SUM(reserved_bytes) AS bytes,SUM(requests) AS requests FROM model_download_usage').get();
       assert.equal(usage?.bytes,639446688);assert.equal(usage?.requests,1);
@@ -83,11 +92,13 @@ try{
   const inventory=JSON.parse((await exec('xcrun',['simctl','list','devices','available','--json'])).stdout);
   const devices=Object.values(inventory.devices).flat() as {udid:string;name:string}[];
   assert.equal(devices.find(row=>row.udid===device)?.name,'Speely_Test_iOS18');
+  if(!jevOnly){
   const container=(await exec('xcrun',['simctl','get_app_container',device,'app.speely.diary','data'])).stdout.trim();
   const modelPath=resolve(container,'Library/Application Support/SpeelyModels/extractor-v1.gguf');
   assert.equal((await stat(modelPath)).size,639446688);
   const modelHash=createHash('sha256');for await(const chunk of createReadStream(modelPath))modelHash.update(chunk);
   const sha=modelHash.digest('hex');assert.equal(sha,'9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031');
   Object.assign(evidence,{passed:true,deviceModelSha256:sha,deviceModelBytes:639446688,verified:extractionFailureSuite?['current native failure XCTest passed','synthetic long table matches current fixture','independent SQLite has zero partial transactions','actual installed default GGUF checksum']:['current native file-picker XCTest passed','two file-source transactions match complete original source hash and row index',`correct ${(importDraftSuite||tableDraftSuite)?14100:14000} persisted total after restart`,'people remain unconfirmed','actual installed default GGUF checksum']});
+  }else Object.assign(evidence,{passed:true,verified:['current native Jev file-picker XCTest passed','saved categories and exact source keys verified','two rows and 14000 KRW after restart','actual category response observed',...(tableCancelSuite?['late cancelled batch discarded; only explicit retry persisted']:[])]});
 }catch(error){evidence.passed=false;evidence.error=String(error);process.exitCode=1;}
 await writeFile(output,JSON.stringify(evidence,null,2)+'\n');console.log(evidence);

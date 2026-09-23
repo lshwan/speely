@@ -246,3 +246,13 @@ reports/ios-bulk-issuer-eval.json 및 ios-bulk-issuer-persistence.json에 결과
 독립 SQLite 확인: 테스트식당9,000원/식비, 다정카페5,000원/카페, 합계14,000원이며 합계 행은 제외됐다. `/api/categories/suggest` HTTP200과 실제 provider 예약2건을 확인했다. 저장 상태는 `suggested`로 보존된다. 웹 소스70개 및 XCTest 소스 해시가 현재 파일과 일치한다. 타입 검사도 통과했다. 개인 카드 자료와 실제 사용자 원장은 사용하지 않았다.
 
 비공개 근거: `reports/ios-jev-eval.json`, `reports/ios-jev-eval-verified.json`, `.cache/ios-1790161276880.xcresult`. 보고서 SHA256 `a13d2c613e1935fd531bb0b9983064c2afdad58c189505a3abc63f12a090935e`. 시험 후 전용 시뮬레이터를 종료했고 native-debug의 임시 Capacitor 설정은 복원됐다. 이전 native 분류 취소/모델 결합 시험은 새 Jev 시험으로 대체 검증됐다고 간주하지 않는다.
+
+## 2026-09-23 Jev 분류 취소와 늦은 응답
+
+이전 `table-cancel` 하네스는 로컬 분류의 진행/취소 문구를 기다렸으므로 Jev 흐름에 맞게 수정했다. 현재는 기기 모델 추론 없이 열을 명시적으로 선택하고 실제 Jev API를 사용한다. 시험 전용 `category-delay-proxy.ts`가 첫 실제 응답을 요청 시작 후20초까지 보류한다. 공급자 응답이나 분류값을 대역으로 만들지 않으며, 키·본문을 기록하지 않는다.
+
+`SPEELY_IOS_SUITE=table-cancel SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts` 실행60178 종료0. iOS18.1 시뮬레이터 XCTest121.689초 통과:26개 합성 행 선택→Jev 분류 시작→중지→늦은 응답 무시→원문과26개 선택 유지→2개 행만 다시 선택→실제 분류→저장→앱 재실행. 자동으로 다음 묶음이 전송되지 않았으며 첫 묶음10개와 명시적 재시도2개만 서버 예약에 기록됐다. 취소는 이미 서버가 수신한 요청의 비용 취소를 의미하지 않는다.
+
+`SPEELY_IOS_SUITE=table-cancel npx tsx scripts/verify-ios-file.ts` 독립 확인도 종료0: 실제 category HTTP200 응답2회/지연1회, 예약12건, SQLite 정확히2행/14,000원/식비·카페/원문 해시 기반 출처키, 웹70개 및 XCTest 현재 소스 일치. 타입 검사 통과. 원장에 취소한26건이나 부분 결과가 추가되지 않았다. 로컬 추출 정확도·물리 iPhone·실제 카드사 검증으로 확대하지 않는다.
+
+근거: `reports/ios-table-cancel-eval.json`, `reports/ios-table-cancel-persistence.json`, `.cache/ios-1790161850625.xcresult`. 기존 `jev` 정상 경로는 이전 체크포인트에서 통과했으며 이번 변경 후 재실행하지 않았다. 검증 스크립트의 새 `jev`/`table-cancel` 경로는 로컬 GGUF 실행을 검증했다고 표현하지 않는다.

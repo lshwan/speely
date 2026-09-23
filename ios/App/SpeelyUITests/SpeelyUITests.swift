@@ -878,7 +878,7 @@ final class SpeelyUITests: XCTestCase {
     func testNativeFileImport() throws { try runNativeFileImport() }
     func testNativeCSVImport() throws { try runNativeFileImport() }
     func testNativeModelSetupCSV() throws { try runNativeFileImport(prepareModel: true) }
-    func testNativeTableCategoryCancel() throws { try runNativeFileImport(tableReview: true, cancelCategory: true) }
+    func testNativeTableCategoryCancel() throws { try runNativeFileImport(tableReview: true, cancelCategory: true, jevOnly: true) }
     func testNativeTableDraftRestart() throws { try runNativeFileImport(resumeDraft: true, tableReview: true) }
     func testNativeTableBatch() throws { try runNativeFileImport(tableReview: true, tableBatch: true) }
     func testNativeJevTableImport() throws { try runNativeFileImport(tableReview: true, jevOnly: true) }
@@ -982,10 +982,10 @@ final class SpeelyUITests: XCTestCase {
             }
             if cancelCategory {
                 tapTableButton("선택한 행으로 거래 미리보기")
-                let reading = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "이 기기에서 결제 내역을 읽고 있어요.")).firstMatch
+                let reading = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Jev 분류 제안 중")).firstMatch
                 XCTAssertTrue(reading.waitForExistence(timeout: 30))
                 tapTableButton("분류 제안 중지")
-                let stopped = web.staticTexts["분류 제안을 중지했어요. 선택한 행은 유지됩니다."]
+                let stopped = web.staticTexts["분류 제안을 중지했어요. 선택한 내역은 유지됩니다."]
                 XCTAssertTrue(stopped.waitForExistence(timeout: 30))
                 XCTAssertEqual(source.value as? String, originalSource)
                 XCTAssertFalse(web.textFields.matching(identifier: "가맹점").firstMatch.exists)
