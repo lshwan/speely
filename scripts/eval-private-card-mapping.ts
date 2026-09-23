@@ -2,10 +2,12 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {getLlama,LlamaChatSession,QwenChatWrapper} from 'node-llama-cpp';
+import {getLlama,LlamaChatSession,QwenChatWrapper,ChatMLChatWrapper} from 'node-llama-cpp';
 import {tableMappingPrompt,tableMappingGrammar,tableMappingSchema,validateTableMapping} from '../shared/table-mapping';
 import {extractionUserMessage} from '../shared/extraction';
 import {readImportTable,suggestTableHeader,previewTableRows,confirmedTableExtraction} from '../shared/table-import';
+const wrapper=process.env.SPEELY_PRIVATE_MAPPING_WRAPPER??'qwen-discourage';
+if(!['qwen-discourage','chatml'].includes(wrapper))throw new Error('Unknown mapping wrapper');
 const definitions=[{id:'sample-a',header:2,expected:{merchantColumn:9,amountColumn:11,dateColumn:1}},{id:'sample-b',header:28,expected:{merchantColumn:2,amountColumn:3,dateColumn:1}}];
 const privateTables=new Map<string,string[][]>();
 const cases=await Promise.all(definitions.map(async d=>{const cells=JSON.parse(await readFile(`.cache/private-card-samples/${d.id}-cells.json`,'utf8')) as string[][];privateTables.set(d.id,cells);return {...d,headers:cells[d.header]};}));
@@ -15,7 +17,7 @@ const sources=['scripts/eval-private-card-mapping.ts','shared/table-mapping.ts',
 const fingerprints=async()=>Object.fromEntries(await Promise.all(sources.map(async path=>{const h=createHash('sha256');for await(const chunk of createReadStream(path))h.update(chunk);return [path,h.digest('hex')];})));
 const before=await fingerprints(),results:Record<string,unknown>[]=[];
 const path=process.env.SPEELY_PRIVATE_MAPPING_REPORT??`reports/private-mapping-${Date.now()}.json`;
-const report={status:'running',scope:'Two previously selected real statement headers plus two synthetic negative controls; actual local desktop models. Real cases additionally compare all eligible source rows against independently specified reference columns through the production preview/confirmation functions. Header selection, year 2026, issuer and transaction kind remain user-confirmed; no account writes, external API, mobile or issuer qualification.',sourceSha256:before,changed:[] as string[],results};
+const report={status:'running',wrapper,scope:'Two previously selected real statement headers plus two synthetic negative controls; actual local desktop models. Real cases additionally compare all eligible source rows against independently specified reference columns through the production preview/confirmation functions. Header selection, year 2026, issuer and transaction kind remain user-confirmed; no account writes, external API, mobile or issuer qualification.',sourceSha256:before,changed:[] as string[],results};
 await writeFile(path,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
 const llama=await getLlama();
 try{
@@ -23,7 +25,7 @@ try{
  for(const candidate of models){const model=await llama.loadModel({modelPath:candidate.path});
  try{for(const test of cases){
   const context=await model.createContext({contextSize:4096,sequences:1});
-  const session=new LlamaChatSession({contextSequence:context.getSequence(),systemPrompt:tableMappingPrompt,chatWrapper:new QwenChatWrapper({thoughts:'discourage'})});
+  const session=new LlamaChatSession({contextSequence:context.getSequence(),systemPrompt:tableMappingPrompt,chatWrapper:wrapper==='chatml'?new ChatMLChatWrapper():new QwenChatWrapper({thoughts:'discourage'})});
   const raw=test.headers.map((label,index)=>label?`${index+1}: ${String(label).replace(/\s+/g,' ')}`:'').filter(Boolean).join('\n');
   const started=Date.now();
   try{
