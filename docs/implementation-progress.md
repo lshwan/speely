@@ -3431,3 +3431,8 @@ npm run check43360 종료0: 타입·328개/59파일 단위/통합·빌드 통과
 `python3 scripts/scan-secrets.py` 종료0: 현재 Git 대상 소스588개, 양성 대조 통과, 발견0건. Git 이력/무시된 로컬 데이터는 범위 밖이다. 정적 검사는 기본 PATH의 semgrep 부재로 첫 시도가 실패했고, 문서화된 `SPEELY_SEMGREP_BIN=.cache/semgrep-venv/bin/semgrep python3 scripts/scan-static.py`로 다시 실행해 종료0: 고정1.176.1, 대조 시험 통과,85개TS/JS파일/5개로컬규칙, 발견0건. 네이티브·전체 데이터 흐름·침투 시험을 대신하지 않는다. 결과는 reports/secret-scan-summary.json, reports/static-analysis-summary.json 및 `.cache/checkpoint-current-{secrets,static}.log`.
 
 `npm run test:e2e` 전체 기본 회귀는 별도 테스트 서버/원장에서 실행 중이며 아직 전체 통과로 보고하지 않는다. 실행 핸들54846, 로그 `.cache/checkpoint-current-browser.log`. 종료 후 reports/browser-results.json을 새 결과로 확인하고 건너뛴 실제 모델/기기 시험을 분리해서 보고해야 한다. 사용자 S24 설치본·초안·4183 원장에 대한 변경은 이번 검증에 없다. iPhone은 사용자 요청으로 후순위, 실제 SMS는 사용자가 준비 중이다.
+
+
+### 최신 의존성 검사와 완료 조건 갱신
+
+`npm audit --audit-level=high --json` 종료0, 보고된 취약점 전체0건(의존성 집계402). 근거 `.cache/checkpoint-current-audit.json`. 알려진 npm 권고 기준이며 네이티브 의존성·미공개 취약점·운영 보안을 증명하지 않는다. 사용자 iPhone 후순위/SMS 준비 결정을 완료 조건 표에 반영하고,335개 단위/통합 및 S24 표 미리보기/복수 메모의 검증 범위를 갱신했다. 여러 메모만 수정하는 요청도 두 번째 문구 검증 호출을 사용하므로 예산 설명을 맞췄다. 전체 브라우저 실행54846은 계속 진행 중이며 새 실행을 시작하지 않았다.
