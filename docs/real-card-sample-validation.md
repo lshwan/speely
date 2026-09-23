@@ -194,3 +194,13 @@ WebView 파일 입력에 기존 비공개 XLS 사본을 넣어 worker→자동 �
 이어서 ‘내역 파일’을 눌러 실제 com.google.android.documentsui의 최근 파일 화면을 열었다. 관측한 원본 XLS 이름 노드의 경계를 눌러 선택했다. input.files의 이름이 주입 사본 이름에서 원본 이름으로 바뀌었고92160바이트가 일치했다. 반환 후 카드 사용 원문7499자 전체가 기존 디코딩 결과와 정확히 같고 자동 표 확인/29번째 제목행/60개 선택·4개 제외가 유지됐다. 동일 원문 재선택이므로 열 제안·선택 상태는 재생성한 것이 아니라 유지된 상태다. 이번 기록은 실제 OS 파일 선택이 앱으로 반환되는 경로도 포함한다.
 
 증거 reports/s24-xls-recheck.json은 원문 없이 확인 시간·열 번호·개수·출처 해시·파일 크기를 기록한다. 파일 선택 화면 XML은 비공개 .cache/private-card-samples 안에0600으로 두고 기기에 만든 임시 XML은 제거했다. 원본 XLS는 그대로 보존했다. 거래 등록 버튼은 누르지 않았으며60건 전체 분류 정확도·등록 합계·다른 카드사 파일 지원을 입증하지 않는다. 앱은 검토 화면에 두었다.
+
+## 2026-09-23 기본/다중 작업 후보의 실제 행 재비교
+
+재현 가능한 `scripts/eval-private-card-extraction.ts`를 추가했다. 사용자 제공 비공개 셀 사본A6행/B31행을 이전과 같은 제목 행과 함께 입력하며 현재 extractionPrompt/extractionUserMessage, 연도 유무별 JSON 문법,4096 context, temperature0, Qwen thoughts discourage를 두 모델에 동일 적용한다. 각 사례는 새 context를 사용한다. 열 선택이나 행 원문을 변경하지 않으며 Jev/외부 API는 호출하지 않는다. 카테고리는 Jev의 책임이므로 이 비교 점수에 포함하지 않는다.
+
+실행33982 종료0은 평가 과정 완료를 뜻하며 추출 성공이 아니다. 기본0.6B Q8은2개 입력 모두 거래0건. 다중 작업600step Q8 후보는2개 모두 앱 스키마에서 거절됐다. 저장된 원출력을 독립 재파싱한 결과A는 amount 최소값과 time 형식 오류, B는 time 형식 오류다. 스키마를 완화하거나 값을 임의 보정해 성공 처리하지 않았다. 합성468개 및 브라우저/JNI 진단의 개선을 실제 명세서 지원 완료로 해석할 수 없으며 후보는 기본 모델로 채택하지 않는다.
+
+타입 검사 통과, 모델/입력/소스10개 해시의 실행 전후 및 독립 대조 일치. 보고서 `reports/private-extraction-20260923.json`, 재검증 `reports/private-extraction-20260923-verified.json`, 보고서SHA `747b7bb3c3a807d9084ce52eceedac24fcbede0805c592de2b2c7f236cccc60e`. 원문·원출력은 권한600의 `.cache/private-card-samples/extraction-1790162137887.json`에만 보관하고 Git 제외. 공개용 보고서는 값 없이 일치 여부/오류 필드만 담는다.
+
+재현: `SPEELY_PRIVATE_EVAL_REPORT=reports/private-extraction-new.json npx tsx scripts/eval-private-card-extraction.ts`. 기존 경로를 덮어쓰지 않으며 비공개 입력2개와 로컬 모델2개가 필요하다. 이 두 행은 이미 개발 중 관측한 사례로 독립 보류 평가가 아니다. 전체 파일·실제 모바일 추출과 카드사별 지원은 여전히 미완료다. 현재 사용자 열 확인을 거치는 표 가져오기 흐름의 검증과 직접 모델 추출의 실패를 구분한다.

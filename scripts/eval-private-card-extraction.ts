@@ -1,0 +1,49 @@
+// Local-only comparison against two user-provided, privately stored statement rows.
+import {readFile,writeFile,mkdir,rename} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {getLlama,LlamaChatSession,QwenChatWrapper} from 'node-llama-cpp';
+import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,validateEvidence} from '../shared/extraction';
+import {hasYearPrefix} from '../shared/extraction-year';
+import {compactGbnf,extractionGrammarSchema,withoutDateSchema} from './extraction-grammar';
+const models=[{id:'default',path:'.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf'},{id:'multitask',path:'.models/multitask-lora-v1-600-q8.gguf'}];
+const definitions=[{id:'sample-a',header:2,row:5,merchant:8,amount:10},{id:'sample-b',header:28,row:30,merchant:1,amount:2}];
+const run=Date.now(),reportPath=process.env.SPEELY_PRIVATE_EVAL_REPORT??`reports/private-extraction-${run}.json`;
+const privatePath=`.cache/private-card-samples/extraction-${run}.json`;
+const hash=async(path:string)=>{const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');};
+const sources=['scripts/eval-private-card-extraction.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json',...definitions.map(d=>`.cache/private-card-samples/${d.id}-cells.json`),...models.map(m=>m.path)];
+const fingerprint=async()=>Object.fromEntries(await Promise.all(sources.map(async p=>[p,await hash(p)])));
+const before=await fingerprint();
+const cases=await Promise.all(definitions.map(async d=>{
+ const cells=JSON.parse(await readFile(`.cache/private-card-samples/${d.id}-cells.json`,'utf8'));
+ const raw=[cells[d.header],cells[d.row]].map((row:unknown[])=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n');
+ const merchant=String(cells[d.row][d.merchant]),amount=Number(String(cells[d.row][d.amount]).replaceAll(',',''));
+ if(!merchant||!Number.isFinite(amount))throw new Error('Invalid private reference row');
+ return {id:d.id,row:d.row+1,raw,merchant,amount};
+}));
+await mkdir('reports',{recursive:true});
+const report={status:'running',createdAt:new Date().toISOString(),scope:'Two previously selected private rows, exact current extraction prompt/message and JSON grammar. Local desktop inference only; no Jev/network upload, no whole-file/mobile or issuer qualification. Category is not scored because Jev owns classification.',sourceSha256:before,changed:[] as string[],results:[] as Record<string,unknown>[]};
+await writeFile(reportPath,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+const rawResults:unknown[]=[];
+const publish=async()=>{await writeFile(privatePath,JSON.stringify(rawResults,null,2)+'\n',{mode:0o600});await writeFile(reportPath+'.tmp',JSON.stringify(report,null,2)+'\n');await rename(reportPath+'.tmp',reportPath);};
+const llama=await getLlama();
+try{
+ const full=await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(extractionGrammarSchema)).grammar)});
+ const noYear=await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(withoutDateSchema(extractionGrammarSchema))).grammar)});
+ for(const candidate of models){
+  const model=await llama.loadModel({modelPath:candidate.path});
+  try{for(const test of cases){
+   const context=await model.createContext({contextSize:4096,sequences:1});
+   const session=new LlamaChatSession({contextSequence:context.getSequence(),systemPrompt:extractionPrompt,chatWrapper:new QwenChatWrapper({thoughts:'discourage'})});
+   const started=Date.now();let output='';
+   try{
+    output=await session.prompt(extractionUserMessage(test.raw),{grammar:hasYearPrefix(test.raw)?full:noYear,temperature:0,maxTokens:extractionMaxTokens,budgets:{thoughtTokens:0},signal:AbortSignal.timeout(120000)});
+    const rows=parseExtraction(output).transactions;
+    const result={model:candidate.id,sample:test.id,sourceRow:test.row,count:rows.length,merchantMatches:rows.length===1&&rows[0].merchant===test.merchant,amountMatches:rows.length===1&&rows[0].amount===test.amount,evidenceIssues:rows.map(row=>validateEvidence(row,test.raw)),elapsedMs:Date.now()-started};
+    report.results.push(result);console.log(JSON.stringify(result));
+   }catch(error){const result={model:candidate.id,sample:test.id,errorType:error instanceof Error?error.name:'unknown',elapsedMs:Date.now()-started};report.results.push(result);console.log(JSON.stringify(result));}
+   finally{rawResults.push({model:candidate.id,sample:test.id,raw:test.raw,output});session.dispose({disposeSequence:true});await context.dispose();await publish();}
+  }}finally{await model.dispose();}
+ }
+ const after=await fingerprint();report.changed=sources.filter(p=>before[p]!==after[p]);if(report.changed.length)throw new Error('Evaluation inputs changed');report.status='completed';
+}catch(error){report.status='failed';process.exitCode=1;console.error(error instanceof Error?error.name:'unknown');}finally{await llama.dispose();await publish();}
