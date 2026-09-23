@@ -1,3 +1,4 @@
+import {strictExtractionGrammar} from './strict-extraction-grammar';
 // Local-only comparison against two user-provided, privately stored statement rows.
 import {readFile,writeFile,mkdir,rename} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
@@ -6,12 +7,13 @@ import {getLlama,LlamaChatSession,QwenChatWrapper} from 'node-llama-cpp';
 import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,validateEvidence} from '../shared/extraction';
 import {hasYearPrefix} from '../shared/extraction-year';
 import {compactGbnf,extractionGrammarSchema,withoutDateSchema} from './extraction-grammar';
+const strict=process.env.SPEELY_STRICT_EXTRACTION==='1';
 const models=[{id:'default',path:'.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf'},{id:'multitask',path:'.models/multitask-lora-v1-600-q8.gguf'}];
 const definitions=[{id:'sample-a',header:2,row:5,merchant:8,amount:10},{id:'sample-b',header:28,row:30,merchant:1,amount:2}];
 const run=Date.now(),reportPath=process.env.SPEELY_PRIVATE_EVAL_REPORT??`reports/private-extraction-${run}.json`;
 const privatePath=`.cache/private-card-samples/extraction-${run}.json`;
 const hash=async(path:string)=>{const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');};
-const sources=['scripts/eval-private-card-extraction.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json',...definitions.map(d=>`.cache/private-card-samples/${d.id}-cells.json`),...models.map(m=>m.path)];
+const sources=['scripts/eval-private-card-extraction.ts','scripts/extraction-grammar.ts','scripts/strict-extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json',...definitions.map(d=>`.cache/private-card-samples/${d.id}-cells.json`),...models.map(m=>m.path)];
 const fingerprint=async()=>Object.fromEntries(await Promise.all(sources.map(async p=>[p,await hash(p)])));
 const before=await fingerprint();
 const cases=await Promise.all(definitions.map(async d=>{
@@ -22,14 +24,15 @@ const cases=await Promise.all(definitions.map(async d=>{
  return {id:d.id,row:d.row+1,raw,merchant,amount};
 }));
 await mkdir('reports',{recursive:true});
-const report={status:'running',createdAt:new Date().toISOString(),scope:'Two previously selected private rows, exact current extraction prompt/message and JSON grammar. Local desktop inference only; no Jev/network upload, no whole-file/mobile or issuer qualification. Category is not scored because Jev owns classification.',sourceSha256:before,changed:[] as string[],results:[] as Record<string,unknown>[]};
+const report={status:'running',strictGrammar:strict,createdAt:new Date().toISOString(),scope:'Two previously selected private rows, current extraction prompt/message; grammar variant is recorded by strictGrammar. Local desktop inference only; no Jev/network upload, no whole-file/mobile or issuer qualification. Category is not scored because Jev owns classification.',sourceSha256:before,changed:[] as string[],results:[] as Record<string,unknown>[]};
 await writeFile(reportPath,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
 const rawResults:unknown[]=[];
 const publish=async()=>{await writeFile(privatePath,JSON.stringify(rawResults,null,2)+'\n',{mode:0o600});await writeFile(reportPath+'.tmp',JSON.stringify(report,null,2)+'\n');await rename(reportPath+'.tmp',reportPath);};
 const llama=await getLlama();
 try{
- const full=await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(extractionGrammarSchema)).grammar)});
- const noYear=await llama.createGrammar({grammar:compactGbnf((await llama.createGrammarForJsonSchema(withoutDateSchema(extractionGrammarSchema))).grammar)});
+ const format=(grammar:string)=>strict?strictExtractionGrammar(compactGbnf(grammar)):compactGbnf(grammar);
+ const full=await llama.createGrammar({grammar:format((await llama.createGrammarForJsonSchema(extractionGrammarSchema)).grammar)});
+ const noYear=await llama.createGrammar({grammar:format((await llama.createGrammarForJsonSchema(withoutDateSchema(extractionGrammarSchema))).grammar)});
  for(const candidate of models){
   const model=await llama.loadModel({modelPath:candidate.path});
   try{for(const test of cases){
