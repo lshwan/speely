@@ -96,3 +96,20 @@ it('uses scoped category aliases in model plans without leaking IDs or accepting
   expect((await ai.design(a,group,'복숭아',doc)).document.widgets[0].query.groupCategoryId).toBe(cat.id);
   expect(JSON.stringify(generate.mock.calls)).not.toContain(cat.id);
 });
+
+it('keeps the original category identity and uses its latest name after changes during inference',async()=>{
+  const cat=store.addGroupCategory(a,group,{name:'간식',baseCategory:'식비'});
+  store.addGroupCategory(a,group,{name:'외식',baseCategory:'식비'});
+  store.import(a,group,[input({groupCategoryId:cat.id}),input({amount:9000,category:'식비'})]);
+  const generate=vi.fn(async()=>{
+    // Archiving reorders the category list while the model still holds group0.
+    store.updateGroupCategory(b,group,cat.id,{name:'옛 간식',archived:true,revision:1});
+    expect(store.groupCategories(a,group)[0].id).not.toBe(cat.id);
+    return {answerable:true,clarification:'',title:'간식',query:{period:'all',from:null,to:null,recorder:'all',category:null,merchant:null,groupCategory:'group0'},kind:'total'};
+  });
+  const result=await new AiService(store,{generate}).chat(a,group,'간식 합계');
+  expect(result.query?.groupCategoryId).toBe(cat.id);
+  expect(result.summary?.total).toBe(5000);
+  expect(result.text).toContain(' · 옛 간식\n');
+  expect(result.transactions).toHaveLength(1);
+});

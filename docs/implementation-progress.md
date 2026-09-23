@@ -3209,3 +3209,8 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 최종4452에서 실제 모델 PC/모바일 메모 생성→속성 수정→저장/재접속2개가41.5초/43.9초로 통과했다. reports/server-query-style-browser.json과 .cache/server-query-style-browser.log가 근거다. 재현은 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_CATEGORIES_REPORT=reports/<새보고서>.json npx tsx scripts/eval-server-categories.ts 및 같은 모델 환경의 npx playwright test tests/e2e/server-diary-decoration.spec.ts. 합성 원장/실제 모델 서비스6개와 브라우저2개 검증이며 실제 전체 카드사/물리기기/운영 VPS 성능을 입증한 것은 아니다.
 
 구현 체크포인트ac2278d 후 현재4183 리스너PID13305의 명령을 확인하고 같은 DB/모델/Origins/웹dist 환경으로 재시작했다. 새 API 세션34275의health200, 재시작 전후19테이블과 실제 S24의 기존60건 미리보기 지문 일치가 확인됐다. reports/beta-query-{before,after}.json에 이번 스냅샷을 별도 보존했다(재사용 점검 스크립트의 beta-copy-{before,after}.json은 이번 실행 시각의 값으로 갱신됨). 신규 모델 요청이나 사용자 디자인 저장은 베타 재시작 점검에서 실행하지 않았다. 베타에ac2278d가 반영된 상태로 남겼으며 기존APK를 교체하지 않았다.
+## 2026-09-23 AI 조회 중 카테고리 이름 변경
+
+가족이 AI 응답 대기 중 카테고리 이름을 변경·보관하면 합계는 원래 카테고리 ID로 올바르게 조회하지만 답변 범위에는 예전 이름이 남는 문제를 수정했다. 응답의 카테고리 표시는 원래 ID로 최신 이름을 읽는다. 보관된 카테고리의 과거 내역 조회는 유지한다. 별칭 목록을 새로 만들어 해석하지 않으므로 보관에 따라 목록 순서가 달라져도 다른 카테고리로 바뀌지 않는다.
+
+모델 응답 사이에 가족 계정으로 이름 변경과 보관을 실행하는 회귀를 추가했다. AI·공유 카테고리 관련 21개 시험과 타입 검사가 통과했다. 모의 모델을 사용한 동시 변경 회귀이며 실제 모델이나 휴대폰 재시험은 수행하지 않았다. 이번 변경은 소스 체크포인트이며 실행 중인 4183 베타 서버에는 아직 반영하지 않았다.

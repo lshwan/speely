@@ -158,7 +158,8 @@ title은 짧은 한국어 조회 제목. kind는 합계 total,분류 bars,내역
     const missingPayer=query.payerId?selectTransactions(allRows,{...query,payerId:undefined}).filter(t=>!t.payerId).length:0;
     const summary = summarize(rows);
     const [from,to] = bounds(query,new Date());
-    const categoryLabel=plan.query.groupCategory?context.categoryAliases.get(plan.query.groupCategory)?.name:query.category;
+    // Resolve by the original ID: renaming/archiving can reorder aliases during inference.
+    const categoryLabel=query.groupCategoryId?this.store.groupCategory(userId,groupId,query.groupCategoryId).name:query.category;
     const scope = `기록: ${context.labels[plan.query.recorder]}${plan.query.cardHolder&&plan.query.cardHolder!=='all'?' · 카드: '+context.labels[plan.query.cardHolder]:''}${plan.query.spender&&plan.query.spender!=='all'?' · 소비: '+context.labels[plan.query.spender]:''} · ${query.period==='all'?'전체 기간':from+' ~ '+to}${categoryLabel?' · '+categoryLabel:''}${query.merchant?' · '+query.merchant:''}`;
     const text = `${scope}\n${rows.length}건, 취소를 반영한 소비 합계는 ${summary.total.toLocaleString('ko-KR')}원이에요.${missingConsumer?'\n소비자 미확인 '+missingConsumer+'건은 이 조회에서 제외했어요.':''}${missingPayer?'\n카드 소유자 미확인 '+missingPayer+'건은 이 조회에서 제외했어요.':''}`;
     return {text,widget:{...newWidget(plan.kind,plan.title),query},query,summary,transactions:rows.slice(0,50),truncated:rows.length>50};
