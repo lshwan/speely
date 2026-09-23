@@ -3221,3 +3221,12 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 직전 목표 턴은0238fd8 카테고리 표시 수정과21개 관련 시험으로 진전했다. 이번에는 실제4183 리스너PID15281의 server/index.ts 명령을 확인하고 같은 DB·웹dist·모델·Origins 설정으로 재시작했다. API 세션80914의health200, 전후19개 데이터 테이블 및 S24 기존60건 미리보기 지문 일치를 확인했다. reports/beta-category-label-{before,after}.json에 증거를 보존했다. 기존APK와 사용자 원장은 변경하지 않았다. 앞 절의 미반영 상태는 이 시점에 해소됐다.
 
 현재 소스 전체 회귀를 npx tsx scripts/full-regression.ts로 시작했다. 선택227개 파일을 지문화했고 타입 검사·317개/57파일 단위 및 통합 시험·빌드는 통과했다. PC·모바일 Chromium E2E는 아직 실행 중이므로 전체 통과로 기록하지 않는다. 실행 세션94782, 로그.cache/full-regression-current.log, 보고서 접두사reports/full-regression-1790167274247이다. 실제 모델·Jev 외부 호출은 기본 E2E 범위에 포함되지 않는다.
+
+
+## 2026-09-23 명세서 최소 필드 추출 실험
+
+전체 브라우저 회귀 세션94782가 실행 중인 동안, 그227개 지문 대상에 포함되지 않는 eval-private-card-extraction.ts만 확장했다. 앱·공유 추출 코드와 모델은 변경하지 않았다. SPEELY_PRIVATE_EXTRACTION_FIELDS=merchant-amount는 평가 전용으로 가맹점/원거래 금액 두 필드만 추출하며 빈 결과도 허용한다. 기본값full은 기존 경로를 유지하고, 지원하지 않는 strict 조합은 실행 전 거절한다. 이 실험은 날짜·종류·카드사·근거 문자열을 검증하지 않으며 전체 거래 추출 성공이 아니다.
+
+초기 구현에서 JSON 문법 타입이 너무 넓어 타입 검사가 실패했다. 객체 스키마 타입으로 수정한 뒤 타입 검사를 통과하고 같은 실험을 재실행했다. 최종 CSV 세션96707/종료0은 기본·후보 모델 모두 두 행의 가맹점 일치0/2, 금액 일치1/2였다. key-value 세션59041/종료0은 기본 모델 두 행 모두 가맹점과 금액 일치2/2(3.564초,3.598초), 후보 모델은 가맹점0/2·금액1/2였다. 입력 표현과 출력 필드 수를 함께 단순화하면 기본 모델이 선택된 실제 행을 읽을 수 있다는 진전이다. 실험용 두 행에 한정되며 별도 평가자료나 실물 기기 검증으로 확대 해석하지 않는다.
+
+재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=merchant-amount SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-extraction.ts. 비교는 FRAMING=csv다. reports/private-minimal-extraction-typed-20260923.json과 private-minimal-key-value-20260923.json은 completed/changed=[]이며 선택 소스·모델·비공개 입력 지문을 종료 후 다시 검사해 모두 일치했다. 원문과 모델 출력은 기존 비공개600권한 파일에만 보관했다. 외부 API를 호출하지 않았다. 다음 단계는 전체 거래 필드를 단계별로 추출해 근거 검증과 연결할 수 있는지 평가하는 것이며, 이번 실험을 앱 추출기로 채택하지 않았다.
