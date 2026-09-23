@@ -3163,3 +3163,11 @@ S24에서 다른 합성 명세서를 확인한 뒤 보관한 원래 초안의 �
 원인을 좁히기 위해 scripts/eval-design-copy.ts를 추가했다. 기존 화면 없이 짧은 합성 요청4개에서 명시된 제목/본문만 추출하고, 요청 내 정확한 문자열인지 및 사람이 정한 기대값과 같은지 별도로 검사한다. 실제 같은4B 서버 모델을 사용한다. nullable 응답 형식90310은 모든 값을null로 반환해1/4, 빈 문자열 형식76746과 최종24505는2/4였다. 빈 문자열 방식은 최초 문제 문장과 따옴표 제목을 정확히 추출했지만 다른 요청 및 미지정 요청에서 ', '를 제목으로 반환했다. 단순 부분문자열 검사만으로 정확성을 보장할 수 없다는 증거이며, 이 전처리를 제품에 연결하지 않는다.
 
 두 형식을 SPEELY_DESIGN_COPY_MODE=nullable 또는 string으로 재현할 수 있고, 명령은 npx tsx scripts/eval-design-copy.ts이다. SPEELY_DESIGN_COPY_REPORT로 새 보고서 경로를 지정할 수 있다. 기존 보고서는 덮어쓰지 않으며 선택 소스 지문의 실행 전후 일치를 기록한다. 모델 파일 경로는 기록하지만 해당 도구는 모델 파일 지문을 고정하지 않아 장기 모델 비교 근거로는 추가 보완이 필요하다. 최초 보고서 reports/design-copy-1790165180963.json(nullable), 다음1790165206794.json(string), 최종 보고서는 .cache/design-copy-final.log 실행에서 생성됐다. 타입 검사 통과. 제품 코드 변경 없이 실패와 진단 하네스만 커밋하며 문구 보존 문제는 계속 미해결이다.
+
+## 2026-09-23 문구 추출의 JSON 공백 제약 비교
+
+직전 목표 턴은 f48cb2b의 실제 추론 비교 하네스와 실패 증거로 진전했다. 쉼표만 제목으로 반환한 결과의 원인을 구분하기 위해 같은4B 모델·짧은4개 합성 요청에서 compactGbnf를 적용한 문법과 node-llama-cpp 표준 JSON 문법을 비교했다. 표준 문법은 JSON 스키마 제약을 유지하고 공백을 허용한다(무제약 생성이 아니다). 임시 비교37411은4/4 통과했으나 전체 다이어리 생성46838은 원래 제목/본문 오류로 실패했다. 표준 문법과 요청 분리를 함께 쓴76731도 제목 ‘이번 주의 작은 약속’으로 실패했다. 따라서 공백 제약은 짧은 문구 추출 정확도에 영향을 주지만 전체 생성 실패의 충분한 해결책은 아니다.
+
+server/ai.ts의 요청 분리 실험은 복원했다. LocalServerModel 생성자에는 기본 compact를 그대로 둔 명시적 standard 평가 옵션만 추가했다. 기존 서비스 호출은 옵션을 넘기지 않으므로 운영 의미는 바뀌지 않는다. eval-design-copy.ts에서 SPEELY_DESIGN_COPY_GRAMMAR=standard 또는 compact를 지정하면 코드 수정 없이 비교할 수 있다. 최종 같은 소스에서 standard15073은4/4, compact76573은2/4로 재현됐고 두 보고서의 소스 지문이 실행 중 변하지 않았다. 보고서는 reports/design-copy-1790165454030.json(standard),1790165473145.json(compact). 전체 화면 실패 보고서는 reports/server-diary-{standard-grammar,standard-separated}.json이다.
+
+npm run check의 타입 검사·309개 단위/통합·빌드가 통과했다(.cache/design-copy-grammar-check.log). 실제 추론 비교 로그는 .cache/design-copy-{standard,compact}-final.log. 다음 개선 후보는 표준 문법의 짧은 요청 추출을 전체 디자인 계획과 결합하되 여러 요소 수정/미지정 문구/잘못된 대상에 대한 실패를 검증하는 것이다. 아직 제품에 문구 추출 전처리를 연결하지 않았고, 실제 꾸미기 E2E는 미해결이다. 베타 서버/기기 교체나 공개 배포를 하지 않았다.

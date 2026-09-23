@@ -14,7 +14,7 @@ export class LocalServerModel implements ServerModel {
   private llama?: Llama;
   private model?: LlamaModel;
   private busy = false;
-  constructor(private readonly modelPath: string, private readonly diagnosticChunk?: (chunk:string)=>void) {}
+  constructor(private readonly modelPath: string, private readonly diagnosticChunk?: (chunk:string)=>void, private readonly grammarMode:'compact'|'standard'='compact') {}
   get runtimeInfo(){return {gpu:this.llama?.gpu,gpuLayers:this.model?.gpuLayers};}
   async generate(schema: object, system: string, input: string) {
     if (this.busy) throw new ApiError(429, '다른 요청을 처리하고 있어요. 잠시 후 다시 시도하세요.');
@@ -24,7 +24,8 @@ export class LocalServerModel implements ServerModel {
       this.llama ??= await getLlama();
       this.model ??= await this.llama.loadModel({ modelPath: this.modelPath });
       const schemaGrammar = await this.llama.createGrammarForJsonSchema(adaptNullableSchema(schema) as Extract<GbnfJsonSchema, {type:'object'}>);
-      const grammar = await this.llama.createGrammar({grammar:compactGbnf(schemaGrammar.grammar)});
+      // Standard mode is an explicit evaluation option; production retains its current default.
+      const grammar = this.grammarMode==='standard'?schemaGrammar:await this.llama.createGrammar({grammar:compactGbnf(schemaGrammar.grammar)});
       const context = await this.model.createContext({ contextSize: 4096, sequences: 1 });
       try {
         const session = new LlamaChatSession({ contextSequence: context.getSequence(), systemPrompt: system,chatWrapper:new ChatMLChatWrapper() });

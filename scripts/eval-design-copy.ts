@@ -16,7 +16,9 @@ const schema=z.object({title:mode==='nullable'?z.string().max(60).nullable():z.s
 const paths=['scripts/eval-design-copy.ts','server/model.ts','scripts/extraction-grammar.ts'];
 const hash=async(path:string)=>createHash('sha256').update(await readFile(path)).digest('hex');
 const before=Object.fromEntries(await Promise.all(paths.map(async path=>[path,await hash(path)])));
-const model=new LocalServerModel(modelPath),results=[];
+const grammarMode=process.env.SPEELY_DESIGN_COPY_GRAMMAR??'compact';
+if(grammarMode!=='compact'&&grammarMode!=='standard')throw new Error('Expected compact or standard grammar');
+const model=new LocalServerModel(modelPath,undefined,grammarMode),results=[];
 try{
  for(const sample of samples){
   const started=Date.now();
@@ -30,5 +32,5 @@ try{
  }
 }finally{await model.close();}
 const unchanged=(await Promise.all(paths.map(async path=>before[path]===await hash(path)))).every(Boolean);
-await mkdir('reports',{recursive:true});await writeFile(report,JSON.stringify({at:new Date().toISOString(),scope:'Evaluation-only explicit text extraction on synthetic requests, real server model. Not wired into production design generation.',modelPath,mode,sourceHashes:before,unchanged,results},null,2)+'\n',{flag:'wx'});
+await mkdir('reports',{recursive:true});await writeFile(report,JSON.stringify({at:new Date().toISOString(),scope:'Evaluation-only explicit text extraction on synthetic requests, real server model. Not wired into production design generation.',modelPath,mode,grammarMode,sourceHashes:before,unchanged,results},null,2)+'\n',{flag:'wx'});
 if(!unchanged||results.some(result=>!result.correct))process.exitCode=1;
