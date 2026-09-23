@@ -3392,3 +3392,16 @@ S24 기존60건과 빈 원장이 이전 기준과 일치한 뒤 UI로 암호화 
 새 verify-android-chat.ts로독립SQLite를읽어단일사용자/문서소유자/같은가계부거래,7개요소,메모의정확한필드,개인카페조회조건,단일5500원거래를대조했다. reports/android-diary-chat-persistence.json. 타입검사통과. 이는실제모델/네이티브HTTP/화면/저장검증이며,물리Android나폴더블/모든프롬프트/여러메모동시생성정확도를의미하지않는다. 임시API는종료됐으며해당에뮬레이터APK는사용자배포본이아니다.
 
 재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_ANDROID_CHAT_REPORT=reports/android-diary-chat-retry.json npx tsx scripts/eval-android-chat.ts`. 이후같은보고서환경변수로 `npx tsx scripts/verify-android-chat.ts`. 전용AVD를5556포트에서먼저실행한다. 사용자S24/4183은그대로보존했다.
+
+
+## 2026-09-23 복수 메모 문구 오류 재현과 검증 단계 추가 — 실제 모델 지연 미해결
+
+직전e7f2873은 Android 실제 생성/분석/저장 검증을 완료한 진행 체크포인트다. 이번에는 scripts/eval-design-multiple-notes.ts로 실제 AiService 및4B 모델에 합성 두 메모 요청2개를 평가했다. 소스 지문과 모델SHA256을 보고서에 기록하며 UI/저장 시험과 구분한다. 최초59604 종료1, reports/design-multiple-notes-baseline.json: 따옴표로 구분한 요청은32.1초에 정확했고, 이어 쓴 자연어 요청은35.1초에 첫 제목을 본문으로 바꾸고 본문 끝에 ‘입니다.’를 붙였다. 기존 단일 메모용 보정은 이 경로에 적용되지 않았다.
+
+여러 변경 대상이 모두 메모이고 다이어리 제목 변경이 섞이지 않은 경우, 별칭note0/note1 등으로 각 메모를 식별하는 추가 문구 추출 단계를 구현했다. 요청 순서와 모델 계획 순서가 같다고 가정하지 않는다. 대상 누락/중복/범위 밖 값과 요청 원문에 없는 문구를 거절한다. 추가 호출도 사용량에 예약하며 호출 후 그룹 권한을 다시 확인한다. 원본 문서는 수정하지 않고 자동 저장하지 않는다. 대역 테스트에서 역순 대응, 유효하지 않은 결과4종, 권한 철회와 사용량 한도를 확인했다. 혼합 위젯/다이어리 제목 동시 변경에 대한 문구 보정은 여전히 별도 미완료 범위다.
+
+수정 후 실제 평가36812 종료1, reports/design-multiple-notes-corrected.json: 첫 요청은77.3초에 정확했지만 둘째 요청은91.8초 뒤 응답 실패했다. 단계별 시간을 추가한47694도 종료1이었다(reports/design-multiple-notes-instrumented.json). 첫 요청은 계획 생성83.9초 후 문구 보정15.4초에 실패했고, 둘째는 첫 계획 생성90.2초에 실패했다. 이 실행들로 두 메모 기능 완료나 성능 통과를 주장하지 않는다. 계측 추가 전 보고서는 그때의 평가 도구 지문에 해당한다.
+
+npm run check43360 종료0: 타입·328개/59파일 단위/통합·빌드 통과. 실제 모델을 연결한 새 PC/모바일 복수 메모 E2E1374는 둘 다503으로 실패했다. .cache/multiple-notes-browser.log와 test-results/server-diary-decoration-re-10d83-ugh-preview-save-and-reload-{desktop,mobile}/의trace/화면이 근거다. 모바일 오류 화면을 직접 확인했다. 미리보기/저장/재접속 검사는 응답 실패 뒤 도달하지 못했으며 성공으로 세지 않는다. 기존 단일 메모 성공 근거와 구분한다.
+
+재현: `SPEELY_MULTINOTE_REPORT=reports/design-multiple-notes-new.json npx tsx scripts/eval-design-multiple-notes.ts` (보고서 덮어쓰기 금지). 화면은 `SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx playwright test tests/e2e/server-diary-decoration.spec.ts --grep 'both literal notes'`. 다음 작업은 모델의 화면 계획 출력 크기/지연을 줄이고 위 동일 기대값을 재검증하는 것이다. 현재4183 베타 프로세스는 이전 서버 구현을 유지하며, 이번 서버 변경을 사용자 베타에 반영하지 않았다. S24 초안과 원장은 이번 시험 대상이 아니다.

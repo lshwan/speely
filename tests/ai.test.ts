@@ -142,3 +142,27 @@ it('rejects invented people or categories in dedicated query edits',async()=>{
  }
  expect(store.dashboards(a,group)).toHaveLength(0);
 });
+function multiNotePlan(){return {actions:[...notePlan().actions,...notePlan().actions]};}
+it('maps multiple literal notes by target aliases and reserves only one copy call',async()=>{
+ const generate=vi.fn().mockResolvedValueOnce(multiNotePlan()).mockResolvedValueOnce({notes:[{target:'note1',title:'휴식',content:'수고했어'},{target:'note0',title:'장보기',content:'우유'}]});
+ const doc=template('paper');const original=structuredClone(doc);
+ const result=await new AiService(store,{generate}).design(a,group,'제목 장보기 내용 우유, 제목 휴식 내용 수고했어',doc);
+ expect(result.document.widgets.slice(0,5)).toEqual(original.widgets);expect(doc).toEqual(original);
+ expect(result.document.widgets.slice(5).map(w=>({title:w.title,content:w.content}))).toEqual([{title:'장보기',content:'우유'},{title:'휴식',content:'수고했어'}]);
+ expect(generate).toHaveBeenCalledTimes(2);expect(generate.mock.calls[1][3]).toEqual({grammarMode:'standard',timeoutMs:15000});
+ expect(store.db.prepare('SELECT requests FROM ai_usage WHERE user_id=?').get(a)?.requests).toBe(2);expect(store.dashboards(a,group)).toHaveLength(0);
+});
+it.each(['duplicate','invented','missing','unknown'])('rejects %s multi-note copies without mutating or saving the input',async kind=>{
+ const notes=[{target:'note0',title:'장보기',content:'우유'},{target:'note1',title:'휴식',content:'수고했어'}];
+ if(kind==='duplicate')notes[1].target='note0';if(kind==='invented')notes[1].content='원문에 없는 내용';if(kind==='missing')notes.pop();if(kind==='unknown')notes[1].target='note99';
+ const doc=template('paper'),original=structuredClone(doc);
+ const generate=vi.fn().mockResolvedValueOnce(multiNotePlan()).mockResolvedValueOnce({notes});
+ await expect(new AiService(store,{generate}).design(a,group,'장보기 우유 휴식 수고했어',doc)).rejects.toThrow();
+ expect(doc).toEqual(original);expect(store.dashboards(a,group)).toHaveLength(0);
+});
+it('rechecks authorization after multi-note copying and enforces its usage reservation',async()=>{
+ const generate=vi.fn().mockResolvedValueOnce(multiNotePlan()).mockImplementationOnce(async()=>{store.leave(b,group);return {notes:[{target:'note0',title:'휴식',content:''},{target:'note1',title:'산책',content:''}]};});
+ await expect(new AiService(store,{generate}).design(b,group,'휴식 산책',template('paper'))).rejects.toThrow('가계부를 찾을');
+ generate.mockReset().mockResolvedValue(multiNotePlan());store.db.prepare('INSERT INTO ai_usage VALUES(?,?,?)').run(a,seoulDate(new Date()),19);
+ await expect(new AiService(store,{generate}).design(a,group,'휴식 산책',template('paper'))).rejects.toThrow('한도');expect(generate).toHaveBeenCalledTimes(1);expect(store.dashboards(a,group)).toHaveLength(0);
+});
