@@ -125,3 +125,20 @@ it('rejects out-of-range style targets and invalid style values without saving',
  }
  expect(store.dashboards(a,group)).toHaveLength(0);
 });
+it('changes query filters without recreating the widget appearance or contents',async()=>{
+ const category=store.addGroupCategory(a,group,{name:'간식',baseCategory:'식비'});
+ const doc=template('paper');doc.widgets[0].color='#E8DFF5';doc.widgets[0].rotation=-3;
+ const query={period:'this-month',from:null,to:null,recorder:'all',cardHolder:'me',spender:'all',category:'식비',groupCategory:'group0',merchant:null};
+ const generate=vi.fn().mockResolvedValue({actions:[{op:'setWidgetQuery',index:0,value:null,widget:null,query}]});
+ const result=await new AiService(store,{generate}).design(a,group,'내 카드 간식 조회',doc);
+ const expected=structuredClone(doc);expected.widgets[0].query={period:'this-month',ownerId:null,payerId:a,consumerId:null,category:'식비',groupCategoryId:category.id,merchant:null};
+ expect(result.document).toEqual(expected);expect(generate).toHaveBeenCalledTimes(1);
+ expect(store.dashboards(a,group)).toHaveLength(0);
+});
+it('rejects invented people or categories in dedicated query edits',async()=>{
+ for(const query of [{period:'all',from:null,to:null,recorder:'outsider',category:null,merchant:null},{period:'all',from:null,to:null,recorder:'all',category:'식비',groupCategory:'missing',merchant:null}]){
+  const ai=new AiService(store,{generate:async()=>({actions:[{op:'setWidgetQuery',index:0,value:null,widget:null,query}]})});
+  await expect(ai.design(a,group,'조회 변경',template('paper'))).rejects.toThrow();
+ }
+ expect(store.dashboards(a,group)).toHaveLength(0);
+});

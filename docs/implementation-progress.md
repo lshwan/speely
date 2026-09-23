@@ -3197,3 +3197,13 @@ npm run check의 타입 검사·309개 단위/통합·빌드가 통과했다(.ca
 같은 실제 비공개 명세서A/B에서 미리 선정한 각1행, 같은 추출 프롬프트와 CSV 입력으로 기본0.6B/Q8와 학습 후보를 로컬 데스크톱에서 실행했다. standard54824: 기본은 두 행 모두0건, 학습 후보는 모두ZodError. compact51136도 같은 결과였다. 가맹점/금액 기준이 맞는 결과는 각 모델0/2다. 프로세스0/보고서completed는 평가 작업이 끝났다는 뜻이며 정확도 통과가 아니다. 원문과 모델 원출력은0600 비공개 캐시에만 기록했으며 Jev/외부 API로 보내지 않았다.
 
 reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 선택 소스·모델·샘플 지문이 두 실행에서 동일하고 종료 후에도 일치함을 별도 확인했다. 최근 원출력2파일의0600 권한도 확인했다. 타입 검사 통과, 지원하지 않는strict+standard 조합은63239에서 의도대로 종료1이었다. 로그는 .cache/private-{standard,compact}-spacing.log 및 private-spacing-invalid.log. 재현은 SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새로운파일명>.json npx tsx scripts/eval-private-card-extraction.ts 이다. 실제 파일2개의 선택 행 비교일 뿐 전체 파일·전체 카드사·SMS·기기 지연/전력 검증이 아니다. 운영 추출 설정은 유지하며 현재 표 열 확인 경로의 기존 성공과 원문 직접 추출 실패를 구분한다.
+
+## 2026-09-23 공유 카테고리 조회 변경 회귀 수정
+
+직전 목표 턴은5cc861c 실제 명세서 비교로 진전했다. 이번에는 자연어 스타일 작업 추가가 기존 공유 카테고리 변경을 깨뜨리지 않았는지 실제 모델로 검증했다. eval-server-categories.ts에 세부 카테고리/카드 소유자/실제 소비자를 가진 합계 카드의 스타일 변경과 전체 문서·5000원 합계 보존을 추가했다. 모델 래퍼는 호출별 옵션을 전달하고 선택 소스 지문을 실행 후 다시 확인한다.
+
+초기91778은6개 중5개 통과, 조회 조건 변경+복숭아 테마 요청에서 실패했다. 모델은 조회를 바꾸지 않고 스타일 작업을 반복했으며 기울기에 ':-1'을 출력했다. 잘못된 값은 서버 검증에서 거절됐다. 기대값을 완화하지 않고 setWidgetQuery 작업을 추가해 조회만 변경하도록 했으며, setWidgetRotation 생성 스키마를 숫자형으로 제한했다. 기울기 속성 적용은 기존 숫자 문자열도 검증해 처리하지만 모델이 새로 생성하는 값은 숫자다. 다른 스타일 값은 기존 형식을 유지한다.
+
+단위시험은 조회 변경 시 기존 외관·내용·ID 보존과 외부 사람/미등록 카테고리 거절을 추가했다. 타입 검사·316개 단위/통합·빌드 통과(.cache/server-query-ops-check.log). 실제 모델90874는6/6 통과했고 선택5소스 지문이 실행 전후 및 별도 재확인에서 일치했다. 간식 전체13000원/본인소비5000원/본인카드8000원/전체식비37000원, 간식 조회+복숭아 테마, 세부 카테고리와 사람 필터 유지 스타일 변경5000원을 확인했다. 모델 원출력도 각각 setWidgetQuery+setTheme, setWidgetColor+setWidgetRotation임을 확인했다. 보고서는 reports/server-categories-style-20260923.json(초기실패), server-categories-style-query-20260923.json(수정후)이다.
+
+최종4452에서 실제 모델 PC/모바일 메모 생성→속성 수정→저장/재접속2개가41.5초/43.9초로 통과했다. reports/server-query-style-browser.json과 .cache/server-query-style-browser.log가 근거다. 재현은 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_CATEGORIES_REPORT=reports/<새보고서>.json npx tsx scripts/eval-server-categories.ts 및 같은 모델 환경의 npx playwright test tests/e2e/server-diary-decoration.spec.ts. 합성 원장/실제 모델 서비스6개와 브라우저2개 검증이며 실제 전체 카드사/물리기기/운영 VPS 성능을 입증한 것은 아니다.

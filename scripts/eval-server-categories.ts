@@ -1,15 +1,16 @@
+import {isDeepStrictEqual} from 'node:util';
 import {randomUUID,createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {AiService} from '../server/ai';
 import {Store} from '../server/store';
 import {LocalServerModel} from '../server/model';
-import {seoulDate} from '../shared/ledger';
+import {seoulDate,selectTransactions,summarize} from '../shared/ledger';
 import {template} from '../shared/templates';
 
 const modelPath=process.env.SPEELY_SERVER_MODEL;
 if(!modelPath)throw new Error('SPEELY_SERVER_MODEL must point to an actual GGUF');
 const reportPath=process.env.SPEELY_CATEGORIES_REPORT??'reports/server-categories-eval.json';
-const hashes=Object.fromEntries(await Promise.all(['server/ai.ts','shared/ledger.ts','scripts/eval-server-categories.ts'].map(async file=>[file,createHash('sha256').update(await readFile(file)).digest('hex')])));
+const hashes=Object.fromEntries(await Promise.all(['server/ai.ts','server/model.ts','shared/ledger.ts','shared/contracts.ts','scripts/eval-server-categories.ts'].map(async file=>[file,createHash('sha256').update(await readFile(file)).digest('hex')])));
 const model=new LocalServerModel(modelPath),store=new Store();
 const me=randomUUID(),spouse=randomUUID();
 for(const [id,name] of [[me,'테스터'],[spouse,'배우자']])store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(id,`${id}@example.test`,name,'unused');
@@ -24,8 +25,8 @@ const cases=[
  {prompt:'이번 달 내 카드로 아이 간식 카테고리에 쓴 돈은?',category:'식비',groupCategoryId:snack.id,payerId:me,consumerId:null,total:8000},
  {prompt:'이번 달 전체 식비는 얼마야?',category:'식비',groupCategoryId:null,payerId:null,consumerId:null,total:37000},
 ];
-const results:unknown[]=[];let failed=0;let lastRaw:unknown;const ai=new AiService(store,{generate:async(schema,system,input)=>{lastRaw=undefined;lastRaw=await model.generate(schema,system,input);return lastRaw;}});
-async function record(result:Record<string,unknown>){results.push({...result,rawModelOutput:lastRaw});await writeFile(reportPath,JSON.stringify({createdAt:new Date().toISOString(),provenance:'Synthetic development fixtures with actual server GGUF/AiService/SQLite; not held-out accuracy or browser/native evidence',modelPath,hashes,completed:results.length===cases.length+1,results},null,2)+'\n');}
+const results:unknown[]=[];let failed=0;let lastRaw:unknown;const ai=new AiService(store,{generate:async(schema,system,input,options)=>{lastRaw=undefined;lastRaw=await model.generate(schema,system,input,options);return lastRaw;}});
+async function record(result:Record<string,unknown>){results.push({...result,rawModelOutput:lastRaw});await writeFile(reportPath,JSON.stringify({createdAt:new Date().toISOString(),provenance:'Synthetic development fixtures with actual server GGUF/AiService/SQLite; not held-out accuracy or browser/native evidence',modelPath,hashes,completed:results.length===cases.length+2,results},null,2)+'\n');}
 try{
  for(const expected of cases){const started=Date.now();try{
   const actual=await ai.chat(me,group,expected.prompt),q=actual.query;
@@ -37,5 +38,19 @@ try{
  const passed=document.theme==='peach'&&q.period==='this-month'&&q.ownerId===null&&(q.payerId??null)===null&&(q.consumerId??null)===null&&q.category==='식비'&&q.groupCategoryId===snack.id&&q.merchant===null;
  if(!passed)failed++;await record({prompt,passed,elapsedMs:Date.now()-started,document});console.log(passed?'PASS':'FAIL','design',JSON.stringify(q));
  }catch(error){failed++;await record({prompt,passed:false,elapsedMs:Date.now()-started,error:String(error)});console.log('ERROR',String(error));}
+ const styledBase=template('paper');
+ styledBase.widgets[0].query={period:'this-month',ownerId:null,payerId:spouse,consumerId:me,category:'식비',groupCategoryId:snack.id,merchant:null};
+ const stylePrompt='첫 번째 합계 위젯의 색상만 #E8DFF5로, 기울기만 -3도로 바꿔 줘. 다른 요소와 내용, 모든 조회 조건은 그대로 유지해.';
+ const styleStarted=Date.now();
+ try{
+  const document=(await ai.design(me,group,stylePrompt,styledBase)).document;
+  const expected=structuredClone(styledBase);expected.widgets[0].color='#E8DFF5';expected.widgets[0].rotation=-3;
+  const total=summarize(selectTransactions(store.transactions(me,group),document.widgets[0].query)).total;
+  const passed=isDeepStrictEqual(document,expected)&&total===5000;
+  if(!passed)failed++;await record({prompt:stylePrompt,passed,elapsedMs:Date.now()-styleStarted,document,total});console.log(passed?'PASS':'FAIL','style retains shared category and people filters',total);
+ }catch(error){failed++;await record({prompt:stylePrompt,passed:false,elapsedMs:Date.now()-styleStarted,error:String(error)});console.log('ERROR',String(error));}
+ const changed=[];
+ for(const [path,sha] of Object.entries(hashes))if(createHash('sha256').update(await readFile(path)).digest('hex')!==sha)changed.push(path);
+ if(changed.length)throw new Error('Evaluation sources changed: '+changed.join(', '));
 }finally{await model.close();store.close();}
 if(failed)process.exitCode=1;
