@@ -3346,3 +3346,14 @@ src/abort-scope.ts로 부모 취소와 시간 제한을 연결하고 완료 시 
 재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CSV_REPORT=reports/android-csv-qwen-prefix-compatible.json npx tsx scripts/eval-android-csv.ts`, 이어 같은 환경 변수로 `npx tsx scripts/verify-android-csv.ts`. emulator-5556의 전용 API34 AVD와 기기 기본 모델이 필요하다. 시험 서버는 종료됐다. 실제 SMS/추가 카드사/물리 다른 기기 지원은 여전히 미검증이다.
 
 관련 PC/모바일 표 분류 UI 회귀6개 통과(72172 종료0). 실제 웹 모델 생명주기2개는 기본 설정에서 생략됐으므로 이번 성공에 포함하지 않는다. 로그 .cache/abort-compat-browser.log. 웹/API 전체 브라우저 회귀 재실행과 사용자 S24 수정본 설치는 이번 범위에 포함하지 않았다.
+
+
+## 2026-09-23 호환성 수정 실제 WASM 검증 및 S24 베타 반영
+
+직전30847d4는 구형 Android WebView의 AbortSignal.any 오류를 수정하고 전용 에뮬레이터 파일 저장·재실행까지 확인한 진행 체크포인트다. 이번에는 `SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/local-model-lifecycle.spec.ts`로 실제 GGUF/WASM의 로딩 중 해제→워커 종료→재초기화→열 제안 흐름을 PC/모바일 Chromium에서 확인했다. 29663 종료0,2개 통과39.1초. 모의 모델이 아니며 로그 .cache/abort-compat-real-wasm.log. 모바일은 브라우저 화면 에뮬레이션이고 실제 iPhone을 뜻하지 않는다.
+
+Android USB4183 빌드를 새로 동기화·컴파일·패키지 검사했다(29466 종료0). reports/android-abort-compatible-beta.json에 웹71개소스/19개자산/JNI3개를 대조했다. `.cache/speely-s24-beta-abort-30847d4.apk`, SHA256466e290e60d05e1a66676ac2907b55b8b20a04d0f14510f30427e1a6aa90504d. 별도로 실제 JEV_KEY가 APK 모든 항목에 없음을 검사했다(reports/s24-abort-compatible-key-check.json). 정확한 현재 키의 바이트 검사이며 일반적인 모든 비밀정보 감사로 확대하지 않는다.
+
+S24 기존60건과 빈 원장이 이전 기준과 일치한 뒤 UI로 암호화 보관했다. 첫 확인 도구81134는 상태 문구2개를 하나로 선택해 실패했다. 보관 성공 문구로 범위를 좁힌 후 성공을 확인하고 설치45113 종료0. 현재 앱PID5872/CDP9227을 연결하고 실제 base.apk 해시가 빌드와 일치함을 확인했다(reports/s24-abort-compatible-installed.json). 복원75134 종료0, 원문/필드 SHA ed6fa48cb6e0efb8e00eb9df21384da7b08791eee4968442620952fc1937bd6e와 빈 원장 SHA4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945가 일치한다. reports/s24-abort-compat-{before,after}.json 및 beta-abort-compat-{before,after}.json에서19개서버테이블불변도검사했다.
+
+새 설치본에서 합성 스타벅스5500원 결제를 실제 기기 모델로 읽고 Jev가 카페로 분류하는 화면을 다시 검증했다(14111 종료0). 기존 scripts/eval-android-jev-preview-ui.ts와 동일한 검증을 보고서 경로만 변경해 실행했다. reports/s24-abort-compatible-jev-ui.json에 성공·예약호출1·60건 복원을 기록했다. 이후 beta-abort-compat-jev-after.json은 사용량외18개테이블과 원문/미리보기 지문이 같은지 독립 비교했다. 원장 등록은 하지 않았다. 현재 S24는 원래60건 미리보기를 유지하며4183 서버/USB reverse로 사용할 수 있다. 공개 배포/스토어 제출은 하지 않았다. 실제 SMS와 추가 실기기·카드사 검증은 계속 남아 있다.
