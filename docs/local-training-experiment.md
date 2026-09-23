@@ -683,3 +683,9 @@ SPEELY_REAL_JEV=1 SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-colum
 현재 후보를 앱 기본 모델로 교체하지 않았다. 전체 표를 직접 추출하는 실제 WASM 검증을 별도로 시작했으며 결과는 `reports/browser-multitask-full-table-jev-20260923.json`의 최종 상태로 판정해야 한다. 실제 명세서/기기 및 누락 없이 모든 행을 추출하는 조건은 이2행 선택 시험으로 충족됐다고 보지 않는다.
 
 전체 표 직접 읽기 첫 실행도 화면/저장 기준으로 통과했다. 실제 다운로드와 추론 진행 진단 후 소비5000/9000원·환불2000원3건이 시험 SQLite에 저장됐고 새로고침 후12000원 합계가 유지됐다. 카테고리는 카페/식비/식비이며 실제 소비 내역 화면을 확인했다. 다만 runner가 새로고침한 페이지의 빈 추론 로그로 앞선 로그를 덮어쓴 결함을 재검산 중 발견했다. 따라서 이 실행의 원출력 독립 재채점은 불가능하다. `finally`에서 빈 새 페이지 로그로 기존 원출력을 덮어쓰지 않도록 고쳤고, `reports/browser-multitask-full-table-jev-capturefix-20260923.json`으로 다시 실행 중이다. 최초 통과를 원출력 보존까지 완료한 근거로 확대하지 않는다.
+
+2026-09-23 추론 로그 보존 수정 후 재실행은 종료0/통과다. `reports/browser-multitask-full-table-jev-capturefix-20260923.json`에 실제 WASM 호출3개와 거래 원출력3건이 보존됐고, 이를 합성 정답 및 별도 SQLite 저장3건과 독립 비교했다. 원출력의 가맹점·금액·소비/환불 순서가 일치했고 저장된 분류는 카페/식비/식비, 순지출12000원이다. 새로고침 후 거래 화면과 합계를 검증했다. 보고서SHA `c723f7af56aa8e0b606bcb95517e4f572334772d6466bbd725c66699a47b13da`, 재확인 파일은 `reports/browser-multitask-full-table-jev-capturefix-20260923-verified.json`이다. 소스 및 runner 지문도 현재 파일과 일치한다. 실행시간90445ms는 다운로드·추출 등 로컬 병행 실행을 포함하며 휴대폰 성능 자료가 아니다.
+
+후속 Android JNI20건 준비: 앱 범위 `:app:assembleDebugAndroidTest`는 통과했다. 처음 실행한 전체 프로젝트 `assembleDebugAndroidTest`는 외부 라이브러리의 Kotlin중복 의존성으로 실패했으며 앱 시험 APK 범위로 명령을 바로잡았다. 별도 API34 에뮬레이터는 디스크 여유1.9GiB 때문에 첫 부팅이 실패했다. 완료된 이번 합성 WASM 시험4개의 `browser-profile`만 제거해4.3GiB를 확보했고, 원장 SQLite 및 WAL/SHM·모델 원본·보고서는 지문 대조로 보존했다(`reports/completed-browser-cache-cleanup-20260923.json`). 에뮬레이터 재부팅은 실제 adb에 관측됐으며 연결된 S24에는 설치·수집·원장 변경을 하지 않았다.
+
+Android 시험은 별도 cache/candidate-probe.gguf에 후보를 넣고 SHA를 검증하는 기존 `NativeCandidateSuiteTest`로 진행한다. fixture `.cache/android-multitask-suite-20260923.json`에는 현재 메시지·문법·토큰 한도와 소스 해시가 들어 있다. 완료 여부와 정확도는 `reports/android-multitask-suite-20260923.json` 및 `scripts/verify-native-candidate-suite.ts` 재채점으로 판정하며 시작만으로 성공을 선언하지 않는다. 아직 앱 기본 모델은 변경하지 않았다.
