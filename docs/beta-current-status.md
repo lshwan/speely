@@ -1,5 +1,13 @@
 # 현재 베타 확인 안내
 
+## 2026-09-23 초안 복원 개선 S24 설치 완료
+
+현재 설치본은 `c2e31b0`의 초안 복원 개선을 포함한다. 보존 APK `.cache/speely-s24-beta-draft-c2e31b0.apk`, SHA256 `1833affaba093e4789dc6c4fb6cdc0e1551ad70a3cdaf8256a7cff646c6e1e0f`. 기기의 base.apk 지문과 일치하며 웹70개 소스/19개 자산/JNI3개/API4183 및 실제 JEV_KEY 미포함을 검증했다. 아래 부호 선택 설치 기록은 이전 체크포인트다.
+
+S24에서 기존60건을 UI로 암호화 보관→덮어쓰기 설치→초안 복원→합성 원문 입력→가져오기 닫기/열기→복원 취소→복원 수락을 조작했다. 취소 후 합성 입력이 유지되고, 수락 후 재시작 없이 원래60건 원문·모든 미리보기 값의 SHA256 `ed6fa48cb6e0efb8e00eb9df21384da7b08791eee4968442620952fc1937bd6e`가 일치했다. 빈 원장도 불변이며 현재 화면은 원래60건 미리보기다. Jev/추출 호출, 거래 등록, SMS 수집 시험은 아니다.
+
+관련 근거는 `reports/s24-draft-{apk-verified,installed-identity,switch}.json`, `.cache/draft-switch-native-build.log`. 빌드 명령은 `SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/native-debug.ts` 후 Android Studio의 JBR을 JAVA_HOME으로 지정한 `android/gradlew -p android :app:assembleDebug`다. 브라우저 재현은 `npx playwright test tests/e2e/import-draft-switch.spec.ts tests/e2e/table-draft-regression.spec.ts` (10개 통과). 휴대폰에서는 보관 후 다른 원문을 넣고 ‘가져오기 초안 이어 쓰기’의 취소/수락을 확인할 수 있다. 보관하지 않은 수정은 수락 시 사라지므로 필요한 수정은 먼저 보관한다.
+
 ## 2026-09-23 부호별 선택 S24 설치 완료
 
 현재 S24 설치본은 `d19f439`의 표 금액 부호별 선택을 포함한다. 보존 APK `.cache/speely-s24-beta-sign-d19f439.apk`, SHA256 `129f4ab258bf281fa6788fef239e3cb6a089a7e9cb7e07e629adef8e076de725`. 실제 설치 base.apk의 SHA도 일치한다. 웹70개 소스/19개 자산/비공개 JNI3개/API4183과 실제 JEV_KEY가 APK에 없음을 확인했다. 아래 aea2aeb 설치본 설명은 이전 기록이다.
