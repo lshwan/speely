@@ -3295,3 +3295,19 @@ reports/s24-mapping-format-final-after.json은기준s24-mapping-before.json 대�
 설치된 운영NativeInference경로의 열 인식은 실제 명세서2/2로 통과했다. 청구전용/중복열의 모델 오류는 각각not-importable/rejected다. 이어 재현 가능한 eval-android-extraction.ts를 추가하고 타입 검사 후89226 종료0으로 합성14개를 실행했다.9개 카드사명 승인·부분취소·연도누락·OTP·악성지시·청구대금의 기대 필드14/14 일치. 연도 누락은기대한null과date:missing이며, 나머지 거래의 원문 근거 검사에는 문제가 없었다. 모델은 실제기기모델이나 입력은합성이므로 실제SMS수신/발신자형식 검증으로 세지 않는다. UI추출버튼이나원장저장도이번추론시험의범위가아니다.
 
 reports/s24-extraction-prefix-20260923.json의completed/previewUnchanged=true/changed=[] 및 선택 소스 종료후 지문 일치를 확인했다. reports/s24-prefix-extraction-after.json으로19개테이블과기존60건미리보기도 이전과 같음을 확인했다. 재현은 SPEELY_ANDROID_SERIAL=<기기> SPEELY_ANDROID_EXTRACTION_REPORT=reports/<새파일>.json npx tsx scripts/eval-android-extraction.ts다. 기본포트9227에앱CDP연결과설치모델이필요하다. 전체브라우저회귀94782는계속실행중이다.
+
+
+## 2026-09-23 S24 실제 읽기 버튼 회귀
+
+직전4288cc3는 설치본의 네이티브 추론14개를 검증했다. 이번에는 S24 화면에서 합성 원문 `삼성카드 승인 9,000원 KRW 테스트식당 2026-09-08 12:30 일시불`을 입력하고 ‘이 기기에서 내역 읽기’를 눌렀다. 이 시험 동안만 ‘읽은 뒤 Jev로 분류 제안 받기’를 해제해 로컬 추출을 분리했다. 미리보기1건의 가맹점·9000원과 등록 버튼 활성화를 확인한 뒤 Jev 선택을 원래대로 되돌리고, ‘가져오기 초안 이어 쓰기’로 원래60건을 복원했다. 거래를 등록하지 않았다.
+
+실행46796 종료0, 보고서reports/s24-preview-prefix-ui.json. 원문/미리보기 지문과 빈원장 지문이 이전과 일치했고 별도reports/s24-preview-prefix-after.json에서19개서버테이블도불변이었다. 합성1건의 실제UI추론 시험이며 실제명세서 전체파일·SMS수신·Jev분류·신규등록은이번범위에포함하지않는다. 위 원문과 버튼 순서로 재현할 수 있으며 사용자 원문이 있으면 먼저 암호화 보관해야 한다.
+
+
+## 2026-09-23 전체 회귀 종료와 가입 제한 시험 수정
+
+전체 회귀94782는 종료1로 끝났다. 타입·317개/57파일 단위·통합·빌드는 통과했고, PC/모바일 Chromium은259개 통과·20개 opt-in 제외·1개 실패였다. 실행 중 선택227개 파일 지문은 변하지 않았다. reports/full-regression-1790167274247-{validation,browser,source}.json이 근거다. 실패는desktop 이메일 인증 재연결 시험의 가입이429/48초 재시도를 요구했는데 시험이곧바로설정버튼을찾아45초후종료된것이었다. 화면오류문구와trace가가입화면잔류를보여준다.
+
+email-verification.spec.ts의가입2곳에 기존submitRegistration 헬퍼를적용했다.200응답을확인하고429면검증된Retry-After만큼기다린뒤다시가입하며,운영제한은변경하지않는다. 타입검사후93233은PC/모바일2회반복12개/11.9초통과했다. 이실행에서는429가없어3회반복41933을추가해실제10회가입제한을넘겼고,49초Retry-After를준수한뒤18개모두통과했다(1.1분). reports/email-verification-repeat-two.json과email-verification-throttle-repeat.json, .cache/email-verification-{regression,throttle}.log에기록했다.
+
+전체실행의실패를없던것으로바꾸지않는다. 수정후관련범위18개는통과했으며,전체280개를다시실행한것은아니다. 실제모델·기기결과는위별도시험을따른다. 이번수정은테스트하네스만변경하므로APK·베타서버재시작은필요하지않다.
