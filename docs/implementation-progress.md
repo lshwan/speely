@@ -3248,3 +3248,12 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 타입 검사 후 표준 문법 세션61033 종료0: 기본 모델은 sample-a 가맹점·금액·근거 모두 통과(2.020초), sample-b 금액·근거 통과이나 가맹점 불일치(1.704초). 근거가 원문에 있다는 사실만으로 의미상 올바른 필드 선택까지 보장하지 못한다. 후보 모델은 두 행 모두0건이다. compact 문법 세션17015 종료0은 두 모델 모두 두 행0건이다. 새 방식 역시 앱에 채택하지 않았다.
 
 재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=source-text SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-extraction.ts. 문법 비교는 SPACING=compact로 실행한다. reports/private-source-text-20260923.json 및 private-source-text-compact-20260923.json의 completed/changed=[]와 종료 후 선택 소스·모델·비공개 입력 지문 일치를 확인했다. 원문 외부 전송은 없었다. 전체 브라우저 회귀94782는 계속 실행 중이다.
+
+
+## 2026-09-23 실제 명세서 전체 행의 모델 열 인식 검증
+
+직전 턴bf2d359는 원문 값을 직접 생성하는 실험의 한계를 확인했다. 이번에는 기존 eval-private-card-mapping.ts를 확장해 실제 로컬 모델이 선택한 열을 앱의 previewTableRows와 confirmedTableExtraction으로 연결했다. 별도로 검토된 기준 열 위치와 단순 날짜·숫자 셀 조건으로 참조 행을 만들고, 모델 출력에 의존하지 않는 기준 행 수84/60을 먼저 검사했다. 이어 모든 가맹점·금액·날짜·원본 행 번호·금액 부호를 미리보기 및 확인 결과와 대조했다. 개인정보 값이나 합계는 보고서에 출력하지 않았다.
+
+타입 검사 후 세션78497 종료0. 기본 모델과 후보 모델 모두 sample-a84행/sample-b60행의 미리보기와 확인 결과가 기준과 완전히 일치했다. 구조적 헤더 제안도 두 파일 모두 기존 선택 행과 일치했으나 실행에서는 검토된 헤더를 지정했다. 두 모델의 실제 헤더 열 선택 시간은 약1.0~1.1초다. 기본 모델은 청구 전용 표의 열 의미를 일부 잘못 골랐지만 가맹점이 없어 not-importable, 두 모델 모두 중복 금액 열의 잘못된 선택은 rejected였다. 모델 정확도 자체는 여전히 기본2/4·후보3/4이며 잘못된 선택을 후속 검사가 차단한 것을 모델 정답으로 세지 않는다.
+
+재현: SPEELY_PRIVATE_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-mapping.ts. 증거 reports/private-mapping-full-rows-20260923.json는 completed/changed=[]이고 종료 후 선택 소스·모델·비공개 입력 지문도 일치했다. 원문은 이미 로컬에 디코딩된 셀 자료를 사용했고 외부 전송이나 계정 저장은 하지 않았다. 연도2026·카드사·거래 종류·할부는 사용자 확인 조건이다. 실제 파일 선택부터 저장까지의 새 실물기기 시험이나 전체 카드사 인증은 아니다. 앱 소스를 변경하지 않았고, 전체 브라우저 회귀94782는 계속 실행 중이다.
