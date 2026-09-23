@@ -3405,3 +3405,20 @@ S24 기존60건과 빈 원장이 이전 기준과 일치한 뒤 UI로 암호화 
 npm run check43360 종료0: 타입·328개/59파일 단위/통합·빌드 통과. 실제 모델을 연결한 새 PC/모바일 복수 메모 E2E1374는 둘 다503으로 실패했다. .cache/multiple-notes-browser.log와 test-results/server-diary-decoration-re-10d83-ugh-preview-save-and-reload-{desktop,mobile}/의trace/화면이 근거다. 모바일 오류 화면을 직접 확인했다. 미리보기/저장/재접속 검사는 응답 실패 뒤 도달하지 못했으며 성공으로 세지 않는다. 기존 단일 메모 성공 근거와 구분한다.
 
 재현: `SPEELY_MULTINOTE_REPORT=reports/design-multiple-notes-new.json npx tsx scripts/eval-design-multiple-notes.ts` (보고서 덮어쓰기 금지). 화면은 `SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx playwright test tests/e2e/server-diary-decoration.spec.ts --grep 'both literal notes'`. 다음 작업은 모델의 화면 계획 출력 크기/지연을 줄이고 위 동일 기대값을 재검증하는 것이다. 현재4183 베타 프로세스는 이전 서버 구현을 유지하며, 이번 서버 변경을 사용자 베타에 반영하지 않았다. S24 초안과 원장은 이번 시험 대상이 아니다.
+
+
+## 2026-09-23 메모 전용 계획과 요청 시간 배분, 제목 식별 개선
+
+직전f5aa2e6은 복수 메모 문구 오류와 실제 모델 지연을 재현한 진행 체크포인트다. 이번에는 appendNote라는 짧은 생성 형식을 추가해 제목/본문/폭/색/기울기만 생성하고, 서버가 일반 메모로 검증·변환한다. 장식 메모에는 조회 조건이나 금액 예산을 모델이 생성할 필요가 없다. 기존 일반 위젯·수정 동작은 유지하고 메모 원문 보정 경로를 동일하게 적용한다. 새로운 형식에 임의조회·HTML종류·잘못된색/기울기를 넣는 출력은 추가 추론 전에 거절한다.
+
+첫72514는 두 계획을 각각34.0초/43.8초에 appendNote2개(234/251자)로 생성했지만 후속 문구 보정15초 제한에서 실패했다(reports/design-multiple-notes-compact-plan.json). 여러 메모의 보정은 최대30초로 하고, design 시작 후105초까지 남은 시간보다 더 배정하지 않도록 수정했다. 남은 시간이 없으면 새 호출을 예약하지 않는다. 모델 로딩/컨텍스트 준비까지 포함한 강제 전체 벽시계 제한을 증명하는 것은 아니며, 추론에 넘기는 시간 예산이다. 90초 사용 후15초만 배정/105초 초과 시추가호출없음도 테스트했다. 단일 메모 보정15초는 유지한다.
+
+실제 서비스 재평가85641 종료0, reports/design-multiple-notes-bounded-copy.json: 기존과 같은 두 요청이 모두 정확했고 기존5개요소를 보존했다. 전체48.3초/57.0초, 계획34.1초/42.7초, 보정14.2초/14.3초. 평가 도구에 출력 길이·작업 이름과 실제 Error.cause 이름/메시지를 기록하도록 보완했다. 앞선 계측이 details.cause를 읽어 원인 이름을 제대로 기록하지 못한 점도 수정했다. 합성 입력에만 쓰는 평가 도구다.
+
+335개/59파일·타입·빌드(check55985 전반부)는 통과했다. 이어 실제 PC/모바일4개 화면 시험은 복수 메모2개 통과, 기존 단일 메모 스타일2개 실패였다(.cache/compact-notes-browser.log). 요청한 ‘작은 약속’ 대신 기존 ‘이번 달의 작은 약속’의색/기울기를수정하는대상혼동이다. 실패를 감추거나 기대값을 바꾸지 않았다.
+
+모델 지침에 완전한 제목 일치 우선과 첫 동일종류 요소 선택 금지를 명시하고, 요청에 완전한 제목이 포함된 현재 요소의 index/title을 fullTitleMentions로 함께 제공했다. 이는 선택 근거이며 제외/유지 지시를 무시하는 강제 덮어쓰기가 아니다. 이후67252 종료0, 같은실제PC/모바일4개전부통과4.6분(.cache/compact-notes-title-browser.log). 문구/기존요소/정확한대상의스타일/명시적저장전문서0개/저장/새로고침후동일문서를확인했다. 최종타입과관련AI서비스28개도통과했다(45319 종료0). reports/server-multiple-notes-mobile.png 및 server-diary-decoration-mobile.png를 직접 확인했다. 전체335개는 마지막 제목 힌트 변경 전이며 최종 관련28개와 실제4개가 그 후 검증이다.
+
+베타 반영 전 사용자60건과19개테이블 지문을 reports/beta-multiple-notes-before.json에 보관했다. 기존4183 PID16532가 physical-beta.sqlite를 사용하는 것을 확인하고 정상 종료한 뒤 같은DB/모델/dist/허용Origin/Jev환경으로 재시작했다. 새 실행24717, API http://127.0.0.1:4183/api/health 정상, reports/beta-multiple-notes-after.json에서19개테이블/원문/60건입력값이전부동일하다. S24 APK는5d8adab 그대로이며 모델 호출이나 사용자 디자인 저장을 재시작 확인에 사용하지 않았다.
+
+재현은 eval-design-multiple-notes.ts 및 실제 server-diary-decoration.spec.ts의 기존 명령을 따른다. 장시간 응답,12개까지의메모/혼합요소/복잡한제외지시/모든표현의정확도는추가검증대상이다. 실물S24에서이서버수정의생성버튼/저장경로는이번검증에포함하지않았으며,공개배포/스토어제출도하지않았다.

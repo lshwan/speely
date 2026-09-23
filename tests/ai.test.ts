@@ -149,7 +149,7 @@ it('maps multiple literal notes by target aliases and reserves only one copy cal
  const result=await new AiService(store,{generate}).design(a,group,'제목 장보기 내용 우유, 제목 휴식 내용 수고했어',doc);
  expect(result.document.widgets.slice(0,5)).toEqual(original.widgets);expect(doc).toEqual(original);
  expect(result.document.widgets.slice(5).map(w=>({title:w.title,content:w.content}))).toEqual([{title:'장보기',content:'우유'},{title:'휴식',content:'수고했어'}]);
- expect(generate).toHaveBeenCalledTimes(2);expect(generate.mock.calls[1][3]).toEqual({grammarMode:'standard',timeoutMs:15000});
+ expect(generate).toHaveBeenCalledTimes(2);expect(generate.mock.calls[1][3]).toEqual({grammarMode:'standard',timeoutMs:30000});
  expect(store.db.prepare('SELECT requests FROM ai_usage WHERE user_id=?').get(a)?.requests).toBe(2);expect(store.dashboards(a,group)).toHaveLength(0);
 });
 it.each(['duplicate','invented','missing','unknown'])('rejects %s multi-note copies without mutating or saving the input',async kind=>{
@@ -165,4 +165,27 @@ it('rechecks authorization after multi-note copying and enforces its usage reser
  await expect(new AiService(store,{generate}).design(b,group,'휴식 산책',template('paper'))).rejects.toThrow('가계부를 찾을');
  generate.mockReset().mockResolvedValue(multiNotePlan());store.db.prepare('INSERT INTO ai_usage VALUES(?,?,?)').run(a,seoulDate(new Date()),19);
  await expect(new AiService(store,{generate}).design(a,group,'휴식 산책',template('paper'))).rejects.toThrow('한도');expect(generate).toHaveBeenCalledTimes(1);expect(store.dashboards(a,group)).toHaveLength(0);
+});
+it('normalizes compact notes to safe decorative widgets while retaining literal-copy checks',async()=>{
+ const note={title:'모델 제목',content:'모델 본문',width:'half',color:'#FFF2CC',rotation:3};
+ const generate=vi.fn().mockResolvedValueOnce({actions:[{op:'appendNote',note}]}).mockResolvedValueOnce({title:'휴식',content:'수고했어'});
+ const doc=template('paper');const result=await new AiService(store,{generate}).design(a,group,'제목 휴식 내용 수고했어',doc);
+ expect(result.document.widgets.slice(0,5)).toEqual(doc.widgets);
+ expect(result.document.widgets[5]).toMatchObject({kind:'note',title:'휴식',content:'수고했어',width:'half',color:'#FFF2CC',rotation:3,budget:null,query:{period:'all',ownerId:null,category:null,merchant:null}});
+ expect(generate.mock.calls[0][0].properties.actions.items.oneOf.some((item:any)=>item.properties.op.const==='appendNote')).toBe(true);
+ expect(store.dashboards(a,group)).toHaveLength(0);
+});
+it.each([{query:{ownerId:'outside'}},{color:'url(https://example.test)'},{rotation:9},{kind:'html'}])('rejects unsafe compact note fields before a copy request: %j',async extra=>{
+ const note={title:'휴식',content:'수고했어',width:'half',color:'#FFF2CC',rotation:0,...extra};
+ const generate=vi.fn().mockResolvedValue({actions:[{op:'appendNote',note}]});
+ await expect(new AiService(store,{generate}).design(a,group,'메모 추가',template('paper'))).rejects.toThrow();expect(generate).toHaveBeenCalledTimes(1);expect(store.dashboards(a,group)).toHaveLength(0);
+});
+it.each([90000,105001])('bounds multi-note copying by remaining request budget after %i ms',async elapsed=>{
+ let now=1000000;const clock=vi.spyOn(Date,'now').mockImplementation(()=>now);
+ try{
+  const generate=vi.fn().mockImplementationOnce(async()=>{now+=elapsed;return multiNotePlan();}).mockResolvedValueOnce({notes:[{target:'note0',title:'휴식',content:''},{target:'note1',title:'산책',content:''}]});
+  const operation=new AiService(store,{generate}).design(a,group,'휴식 산책',template('paper'));
+  if(elapsed<105000){await operation;expect(generate.mock.calls[1][3]).toEqual({grammarMode:'standard',timeoutMs:15000});}
+  else{await expect(operation).rejects.toThrow('완료하지');expect(generate).toHaveBeenCalledTimes(1);expect(store.db.prepare('SELECT requests FROM ai_usage WHERE user_id=?').get(a)?.requests).toBe(1);}
+ }finally{clock.mockRestore();}
 });
