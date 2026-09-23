@@ -38,7 +38,11 @@ final class NativeInference {
         if(existing==null){existing=new LlamaContext(87002,init);job.attach(existing);}
         final LlamaContext model=existing;job.check();
         JSONArray messages=new JSONArray().put(new JSONObject().put("role","system").put("content",system)).put(new JSONObject().put("role","user").put("content",user));
-        JSObject params=new JSObject();params.put("prompt",model.getFormattedChat(messages.toString(),""));params.put("grammar",grammar);params.put("n_predict",maxTokens);params.put("temperature",0);params.put("emit_partial_completion",false);
+        String prompt=model.getFormattedChat(messages.toString(),"");
+        // The pinned Qwen3 model needs the non-thinking prefix before JSON grammar
+        // starts. Match the desktop Qwen wrapper; do not append to unknown templates.
+        if(prompt.endsWith("<|im_start|>assistant\n"))prompt+="<think>\n\n</think>\n\n";
+        JSObject params=new JSObject();params.put("prompt",prompt);params.put("grammar",grammar);params.put("n_predict",maxTokens);params.put("temperature",0);params.put("emit_partial_completion",false);
         job.check();
         JSObject result=model.completion(params,token->{synchronized(job){if(job.cancelled)model.stopCompletion();}});
         job.check();return result.getString("text");

@@ -3275,3 +3275,14 @@ reports/s24-private-mapping-20260923.json의 completed/previewUnchanged=true/cha
 타입 검사 후 세션11922 종료0. ChatML에서 기본 모델 sample-a는0/11/1로 S24의 가맹점 누락을 재현했다. sample-b는1/3/4로 잘못 골라 매핑 구조 검사는 통과했지만 날짜를 읽지 못해 실제 미리보기0행이었다. 이 결과는 S24의sample-b 성공과 다르므로 포맷만이 유일한 원인이라고 단정하지 않는다. 후보 모델은 실제 두 명세서 열과84/60행 대조를 통과했으나 아직기기 모델로 채택하지 않았다. 합성 중복 열 실패는 후속 검증이 거절했다.
 
 증거 reports/private-mapping-chatml-20260923.json는completed/changed=[]이며 종료 후 지문 재확인도 일치했다. 재현: SPEELY_PRIVATE_MAPPING_WRAPPER=chatml SPEELY_PRIVATE_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-mapping.ts. 앱·기기 모델·네이티브 코드는 변경하지 않았다. 향후 기기에서 프롬프트 포맷을 맞춰 비교하고, 샘플링/런타임 차이와 별도 샘플 정확도를 확인해야 한다. 전체 브라우저 회귀94782는 계속 실행 중이다.
+
+
+## 2026-09-23 S24 비사고 응답 접두사 비교 및 Android 수정
+
+직전0becf0d의 포맷 차이를 동일S24에서 분리했다. eval-android-private-mapping.ts에plain/empty-think 평가 모드를 추가했다. 범용CapacitorLlama 인터페이스로 매 케이스 새 컨텍스트를 만들고 기존 getFormattedChat 출력이 assistant 시작으로 끝나는지 확인한 뒤, 후보에만 빈 think 구간을 덧붙였다. 두 모드는 동일 모델·4096컨텍스트·128배치·4스레드·CPU·온도0·문법·입력·최대150토큰을 사용한다. 원문은 열 제목뿐이며 UI나 원장 저장은 변경하지 않는다.
+
+초기평가4561/58106/63542는 호출 준비 단계에서 실패했다. 평가 함수 안의 화살표 헬퍼를직접 bind한 호출로 바꾼 뒤99120/18727은 완료했다. 타입 검사와 최종41465 비교에서도plain 실제명세서1/2,empty-think2/2로 재현했다. 청구전용/중복열의 잘못된 모델 선택은 각각not-importable/rejected로 차단했다. reports/s24-mapping-format-{control,candidate}-20260923.json의completed/previewUnchanged=true/changed=[] 및 종료 후 선택 소스 지문 일치를 확인했다. 두 모드 보고서의format/scope에 일반 앱 NativeInference 호출과 평가용 범용 인터페이스를 구분했다.
+
+이 증거를 바탕으로 NativeInference.java에서 고정Qwen3 모델의 포맷이 assistant 시작으로 끝날 때만 빈 think 구간을 붙이도록 수정했다. 다른 종료형식에는 덧붙이지 않는다. JAVA_HOME을Android Studio JBR로 지정해 :app:testDebugUnitTest :app:assembleDebug를 실행해46827 종료0,108개 작업 중8개 실행/100개 재사용이다. testDebugUnitTest는이번에실행됐다. 기존단위시험 통과는 신규접두사 전체 정확도 검증을 대체하지 않는다. 생성APK SHA256은7ac574d1b341849f240b33b02871620ba6b69186ef579b5c1e5890d88ec1586c, API4183·웹70소스/19자산·비공개JNI3개 검증 통과(reports/android-qwen-prefix-artifact.json)다. APK는아직설치하지않았다.
+
+reports/s24-mapping-format-final-after.json은기준s24-mapping-before.json 대비19개서버테이블과기존60건미리보기의지문일치를확인했다. 앱재설치나거래저장은없었다. 다음 단계는수정APK설치후운영NativeInference경로및기존거래추출회귀검증이다. 평가실행은SPEELY_ANDROID_SERIAL=<기기> SPEELY_ANDROID_MAPPING_FORMAT=plain또는empty-think SPEELY_ANDROID_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/eval-android-private-mapping.ts다. 전체브라우저회귀94782는동일실행을계속진행중이며대상227개앱/웹소스는수정하지않았다(Android Java는해당지문대상밖이다).

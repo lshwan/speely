@@ -6,6 +6,8 @@ import {createHash,randomUUID} from 'node:crypto';
 import {tableMappingPrompt,tableMappingGrammar,tableMappingSchema,validateTableMapping} from '../shared/table-mapping';
 import {extractionUserMessage} from '../shared/extraction';
 
+const format=process.env.SPEELY_ANDROID_MAPPING_FORMAT??'production';
+if(!['production','plain','empty-think'].includes(format))throw Error('Unknown native mapping format');
 const serial=process.env.SPEELY_ANDROID_SERIAL;
 if(!serial)throw Error('SPEELY_ANDROID_SERIAL is required');
 const adb=(...args:string[])=>execFileSync('adb',['-s',serial,...args],{encoding:'utf8'}).trim();
@@ -19,7 +21,7 @@ cases.push({id:'billing-only',header:0,headers:['청구금액','납부일','계�
 const sources=['scripts/eval-android-private-mapping.ts','shared/table-mapping.ts','shared/extraction.ts',...definitions.map(d=>`.cache/private-card-samples/${d.id}-cells.json`)];
 const fingerprint=async()=>Object.fromEntries(await Promise.all(sources.map(async p=>[p,sha(await readFile(p,'utf8'))])));
 const before=await fingerprint();
-const report={status:'running',startedAt:new Date().toISOString(),device:adb('shell','getprop','ro.product.model'),modelSha256:modelHash(),sourceSha256:before,results:[] as Record<string,unknown>[],previewUnchanged:false,changed:[] as string[],scope:'Physical Android NativeInference bridge with production prompt/grammar and private header labels only. No UI button flow, whole-file import, account writes or external model API.'};
+const report={status:'running',format,startedAt:new Date().toISOString(),device:adb('shell','getprop','ro.product.model'),modelSha256:modelHash(),sourceSha256:before,results:[] as Record<string,unknown>[],previewUnchanged:false,changed:[] as string[],scope:'Physical Android native model with production prompt/grammar and private header labels only. format=production uses NativeInference; plain/empty-think use the evaluation-only CapacitorLlama interface with fresh contexts. No UI button flow, whole-file import, account writes or external model API.'};
 const path=process.env.SPEELY_ANDROID_MAPPING_REPORT??`reports/android-private-mapping-${Date.now()}.json`;
 await writeFile(path,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
 const browser=await chromium.connectOverCDP(process.env.SPEELY_ANDROID_CDP??'http://127.0.0.1:9227');
@@ -31,10 +33,25 @@ try{
  for(const test of cases){
   const raw=test.headers.map((label,index)=>label?`${index+1}: ${String(label).replace(/\s+/g,' ')}`:'').filter(Boolean).join('\n');
   const started=Date.now();
-  const output=await page.evaluate(async options=>{
-   const capacitor=(window as unknown as {Capacitor:{nativePromise:(plugin:string,method:string,options:unknown)=>Promise<{text:string}>}}).Capacitor;
-   return (await capacitor.nativePromise('NativeInference','complete',options)).text;
-  },{id:randomUUID(),system:tableMappingPrompt,user:extractionUserMessage(raw),grammar:tableMappingGrammar,maxTokens:150});
+  const output=await page.evaluate(async ({format,options})=>{
+   const capacitor=(window as unknown as {Capacitor:{nativePromise:(plugin:string,method:string,options:unknown)=>Promise<any>}}).Capacitor;
+   const call=capacitor.nativePromise.bind(capacitor,'CapacitorLlama');
+   if(format==='production')return (await capacitor.nativePromise('NativeInference','complete',options)).text as string;
+   const installed=await capacitor.nativePromise('NativeModelFiles','status',{});
+   if(!installed.installed||!installed.path)throw Error('Installed model required');
+   const id=Math.floor(Math.random()*100000000)+100000;
+   await call('initContext',{id,model:installed.path,n_ctx:4096,n_batch:128,n_threads:4,n_gpu_layers:0});
+   let expired=false;
+   const timer=setTimeout(()=>{expired=true;void call('stopCompletion',{id});},120000);
+   try{
+    const formatted=await call('getFormattedChat',{id,messages:JSON.stringify([{role:'system',content:options.system},{role:'user',content:options.user}]),chatTemplate:''});
+    if(typeof formatted?.prompt!=='string'||!formatted.prompt.endsWith('<|im_start|>assistant\n'))throw Error('Unexpected native prompt suffix');
+    const prompt=formatted.prompt+(format==='empty-think'?'<think>\n\n</think>\n\n':'');
+    const result=await call('completion',{id,params:{prompt,grammar:options.grammar,n_predict:options.maxTokens,temperature:0,emit_partial_completion:false}});
+    if(expired)throw Error('Native comparison timed out');
+    return result.text as string;
+   }finally{clearTimeout(timer);await call('releaseContext',{id});}
+  },{format,options:{id:randomUUID(),system:tableMappingPrompt,user:extractionUserMessage(raw),grammar:tableMappingGrammar,maxTokens:150}});
   const mapping=tableMappingSchema.parse(JSON.parse(output));
   let validation='accepted';try{if(!validateTableMapping(mapping,test.headers))validation='not-importable';}catch{validation='rejected';}
   const result={sample:test.id,mapping,correct:Object.entries(test.expected).every(([k,v])=>mapping[k as keyof typeof mapping]===v),validation,elapsedMs:Date.now()-started};
@@ -44,5 +61,5 @@ try{
  const after=await fingerprint();report.changed=sources.filter(p=>before[p]!==after[p]);
  if(!report.previewUnchanged||report.changed.length||modelHash()!==report.modelSha256)throw Error('Evaluation state changed');
  report.status='completed';
-}catch(error){report.status='failed';process.exitCode=1;console.error(error instanceof Error?error.name:'unknown');}
+}catch(error){report.status='failed';process.exitCode=1;console.error(error instanceof Error?(['Unexpected native prompt suffix','Installed model required','Native comparison timed out'].find(code=>error.message.includes(code))??error.name):'unknown');}
 finally{await browser.close();await writeFile(path,JSON.stringify(report,null,2)+'\n');}
