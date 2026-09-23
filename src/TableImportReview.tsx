@@ -8,15 +8,18 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boo
  const table=useMemo(()=>{try{return readImportTable(raw);}catch{return null;}},[raw]);
  const [header,setHeader]=useState(()=>table?suggestTableHeader(table):0),[mapping,setMapping]=useState<TableMapping>({merchantColumn:0,amountColumn:0,dateColumn:0});
  const [year,setYear]=useState(''),[issuer,setIssuer]=useState(''),[kind,setKind]=useState<'purchase'|'refund'|''>(''),[installments,setInstallments]=useState(1);
+ const [amountSign,setAmountSign]=useState<'all'|'positive'|'negative'>('all');
  const [selected,setSelected]=useState<number[]>([]),[confirmed,setConfirmed]=useState(false),[notice,setNotice]=useState('');
  const [suggestCategories,setSuggestCategories]=useState(true),[categorizing,setCategorizing]=useState(false);
  const categoryAbort=useRef<AbortController|null>(null);
  useEffect(()=>()=>categoryAbort.current?.abort(),[]);
  const preview=useMemo(()=>{try{return previewTableRows(raw,header,mapping,year);}catch{return [];}},[raw,header,mapping,year]);
- function reset(){setSelected([]);setConfirmed(false);}
+ function reset(){setSelected([]);setConfirmed(false);setAmountSign('all');}
  if(!table)return <p role="alert">표 구조를 읽지 못했어요. CSV 또는 탭으로 구분된 표를 사용해 주세요.</p>;
  const headers=table[header]?.cells??[];
- const eligible=preview.filter(row=>!row.reason);
+ const readable=preview.filter(row=>!row.reason);
+ const positive=readable.filter(row=>!row.negative),negative=readable.filter(row=>row.negative);
+ const eligible=amountSign==='positive'?positive:amountSign==='negative'?negative:readable;
  const selectionLimit=100;
  async function suggest(){
   onBusy(true);setNotice('');reset();
@@ -54,6 +57,9 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boo
    <label className="table-choice"><input type="checkbox" checked={suggestCategories} onChange={e=>setSuggestCategories(e.target.checked)}/>가맹점 이름으로 Jev 분류 제안 받기</label>
    <p className="muted">{categoryDisclosure} 끄면 기타로 시작합니다.</p>
    <p className="muted">원화 거래를 가져옵니다. 할부개월이 다르거나 소비와 환불이 섞여 있으면 같은 종류의 행끼리 선택하세요. 1개월은 일시불입니다. 카테고리는 이후 확인함에서 수정할 수 있어요.</p>
+   {!!positive.length&&!!negative.length&&<label>금액 부호별 행 선택<select aria-label="금액 부호별 행 선택" value={amountSign} onChange={e=>{const sign=e.target.value as typeof amountSign;setAmountSign(sign);setSelected((sign==='positive'?positive:sign==='negative'?negative:readable).slice(0,selectionLimit).map(row=>row.rowIndex));setConfirmed(false);}}>
+    <option value="all">전체 · {readable.length}개</option><option value="positive">양수 금액 · {positive.length}개</option><option value="negative">음수 금액 · {negative.length}개</option>
+   </select><span className="muted">선택하면 현재 선택한 행을 바꿉니다. 거래 종류와 할부개월은 원문을 보고 별도로 확인하세요.</span></label>}
    <button className="secondary" disabled={!eligible.length} onClick={()=>{setSelected(eligible.slice(0,selectionLimit).map(row=>row.rowIndex));setConfirmed(false);}}>{eligible.length>selectionLimit?'날짜·금액을 읽을 수 있는 앞의 100개 행 선택':'날짜·금액을 읽을 수 있는 행 선택'}</button>
    {eligible.length>selectionLimit&&<label>다른 행 묶음 선택<select value="" onChange={e=>{if(!e.target.value)return;const start=Number(e.target.value);setSelected(eligible.slice(start,start+selectionLimit).map(row=>row.rowIndex));setConfirmed(false);}}>
     <option value="">선택하면 현재 선택한 행을 바꿉니다</option>

@@ -8,7 +8,7 @@ for(const scenario of ['reviewed','raw-only','lost-response','newer-unrelated'] 
  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
  const me=await(await page.request.get('/api/me')).json(),scope={owner:me.user.id,group:me.groups[0].id};
  const open=async()=>{
-  const button=page.getByRole('button',{name:'소비 가져오기',exact:true}).first(),retry=page.getByRole('button',{name:'연결 다시 시도',exact:true});
+  const button=page.getByRole('button',{name:'소비 가져오기',exact:true}).first(),retry=page.getByRole('button',{name:'연결 다시 시도',exact:true}).or(page.getByRole('button',{name:'소비 내역 다시 불러오기',exact:true}));
   await expect(button.or(retry)).toBeVisible();
   if(await retry.isVisible()){
    // Only recover an observed server rate limit; do not hide other startup errors.
