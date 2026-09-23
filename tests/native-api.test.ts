@@ -25,3 +25,10 @@ it('sends no-argument actions as explicit JSON and preserves CSRF and native Ori
   await api('/auth/logout','POST');
   expect(native.request).toHaveBeenLastCalledWith(expect.objectContaining({method:'POST',data:{},headers:{Origin:'capacitor://localhost','Content-Type':'application/json','x-csrf-token':'test-csrf'}}));
 });
+it.each(['ios','android'])('bounds Jev wait and discards a cancelled native %s reply',async platform=>{
+ vi.stubEnv('VITE_API_ORIGIN','https://api.example.test');native.platform=platform;
+ const controller=new AbortController();
+ native.request.mockImplementationOnce(async()=>{controller.abort();return {status:200,data:{model:'jev-1.13.0',categories:[]}};});
+ await expect(api('/categories/suggest','POST',{merchants:['합성택시']},controller.signal)).rejects.toMatchObject({name:'AbortError'});
+ expect(native.request).toHaveBeenLastCalledWith(expect.objectContaining({connectTimeout:30000}));
+});

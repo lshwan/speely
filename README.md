@@ -66,7 +66,7 @@ npm run eval:local
 
 ## 서버 AI 개발 실행
 
-서버 모델은 기기 추출 모델과 별개입니다. `SPEELY_SERVER_MODEL`에 로컬 GGUF 파일 경로를 지정하면 API 호스트에서 추론합니다. 지정하지 않으면 AI 요청은 준비 중 오류를 반환하며 직접 편집은 동작합니다. 외부 AI 공급자로 자동 전송하지 않습니다.
+대시보드·채팅 서버 모델은 기기 추출 모델 및 Jev 소비 분류와 별개입니다. `SPEELY_SERVER_MODEL`에 로컬 GGUF 파일 경로를 지정하면 API 호스트에서 추론합니다. 지정하지 않으면 AI 요청은 준비 중 오류를 반환하며 직접 편집은 동작합니다. 대시보드·채팅 요청은 외부 AI 공급자로 자동 전송하지 않습니다.
 
 ```sh
 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npm run dev:server
@@ -74,3 +74,7 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx ts
 ```
 
 이 서버 모델은 비교 평가 중입니다. 실제 모델 평가 결과는 `reports/server-model-eval.json`에 기록됩니다. 사용자별 하루 20회, 서버 전체 하루 200회 추론 시도로 제한하며 운영 비용 적합성은 아직 검증 중입니다.
+
+## Jev 소비 분류
+
+API 서버 실행 환경에 `JEV_KEY`를 설정하면 `jev-1.13.0`으로 가맹점 카테고리를 제안합니다. 실행 중인 서버에 키를 추가했다면 서버를 재시작하세요. 앱이나 `VITE_` 환경 변수에 키를 넣지 마세요. 가져오기 화면에서 외부 전송 안내를 확인하고 분류 제안을 선택할 수 있습니다. 원문 추출은 기기 안에서 수행하고, 분류에는 가맹점 이름만 전송합니다. 인터넷 또는 키가 없으면 직접 분류할 수 있습니다. 검증 결과와 호출 한도는 [Jev 평가·도입 기록](docs/jev-evaluation.md)을 참고하세요.

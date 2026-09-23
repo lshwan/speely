@@ -82,7 +82,7 @@ for(const selection of ['manual','last-batch'] as const)test(`large workbook sel
  await expect(page.getByLabel('103행 포함',{exact:true})).toBeDisabled();
  await page.getByLabel('이 표의 카드사',{exact:true}).fill('합성카드');
  await page.getByRole('combobox',{name:'선택한 행의 거래 종류',exact:true}).selectOption('purchase');
- await page.getByLabel('가맹점 이름으로 분류 제안 받기',{exact:true}).uncheck();
+ await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true}).uncheck();
  await page.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}).check();
  if(selection==='last-batch'){
   await page.getByRole('combobox',{name:'다른 행 묶음 선택',exact:true}).selectOption('100');

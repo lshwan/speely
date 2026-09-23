@@ -13,7 +13,7 @@ test('bulk issuer edits preserve individual corrections, local draft and origina
  const bodies:string[]=[];page.on('request',r=>{if(r.postData())bodies.push(r.postData()!);});
  await page.getByLabel('카드 사용 원문',{exact:true}).fill(raw);
  await page.getByRole('button',{name:'표 구조 확인',exact:true}).click();
- await page.getByLabel('가맹점 이름으로 분류 제안 받기',{exact:true}).uncheck();
+ await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true}).uncheck();
  await page.getByRole('combobox',{name:'가맹점 열',exact:true}).selectOption('1');
  await page.getByRole('combobox',{name:'이용금액 열',exact:true}).selectOption('2');
  await page.getByRole('combobox',{name:'거래 날짜 열',exact:true}).selectOption('3');

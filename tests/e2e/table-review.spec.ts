@@ -10,7 +10,7 @@ test('confirmed table columns preserve original amount, exclude summary and pers
  await page.locator('input[type=file]').setInputFiles({name:'synthetic-table.csv',mimeType:'text/csv',buffer:Buffer.from(raw)});
  const bodies:string[]=[];page.on('request',r=>{if(r.postData())bodies.push(r.postData()!);});
  await page.getByRole('button',{name:'표 구조 확인',exact:true}).click();
- await page.getByLabel('가맹점 이름으로 분류 제안 받기',{exact:true}).uncheck();
+ await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true}).uncheck();
  if(real){
   await page.getByRole('button',{name:'이 기기에서 열 제안',exact:true}).click();
   await expect(page.getByRole('button',{name:'이 기기에서 열 제안',exact:true})).toBeEnabled({timeout:360000});

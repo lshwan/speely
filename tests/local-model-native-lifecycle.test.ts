@@ -6,9 +6,9 @@ const first='삼성카드 승인 5,000원 다정카페 2026-09-20 10:20';
 const second='삼성카드 승인 8,000원 다정식당 2026-09-20 12:20';
 const row={merchant:'다정카페',amount:5000};
 beforeEach(async()=>{vi.resetModules();vi.resetAllMocks();mocks.extract.mockResolvedValue([row]);mocks.release.mockResolvedValue(undefined);mocks.batch.mockResolvedValue(['{"category":"카페"}']);mocks.complete.mockResolvedValue('{}');await import('../src/native-model');});
-it.each(['extraction','categories','columns'] as const)('release before native module resolves prevents starting %s',async(kind)=>{
+it.each(['extraction','columns'] as const)('release before native module resolves prevents starting %s',async(kind)=>{
  const model=await import('../src/local-model');
- const pending=kind==='extraction'?model.extractLocally(first):kind==='categories'?model.suggestMerchantCategories(['다정카페']):model.suggestTableColumns(['가맹점','금액','일자']);
+ const pending=kind==='extraction'?model.extractLocally(first):model.suggestTableColumns(['가맹점','금액','일자']);
  const rejected=expect(pending).rejects.toThrow('취소');
  await model.releaseLocalModels();await rejected;
  expect(mocks.extract).not.toHaveBeenCalled();expect(mocks.batch).not.toHaveBeenCalled();expect(mocks.complete).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import {JevCategories} from './jev-category';
 import {registerEmailVerificationApi,type VerificationMailDelivery} from './email-verification-api';
 import {registerPasswordRecoveryApi,recoveryRequestPath,recoveryConfirmPath,type RecoveryMailDelivery} from './password-recovery-api';
 import Fastify from 'fastify';
@@ -21,7 +22,7 @@ import type { ServerModel } from './model';
 const credentials = z.object({ email: z.email().max(254).transform(s => s.toLowerCase()), password: passwordInput }).strict();
 const registration = credentials.extend({ name: z.string().trim().min(1).max(40) });
 const id = z.uuid();
-export async function createApp(options: { store?: Store; production?: boolean; origins?: string[]; model?: ServerModel; verificationMail?: VerificationMailDelivery; recoveryMail?: RecoveryMailDelivery } = {}) {
+export async function createApp(options: { store?: Store; production?: boolean; origins?: string[]; model?: ServerModel; verificationMail?: VerificationMailDelivery; recoveryMail?: RecoveryMailDelivery; categoryFetch?: typeof fetch } = {}) {
   const store = options.store ?? new Store();
   // An old snapshot may restore withdrawn consent or removed memberships.
   // Keep recovery inspection possible locally, but never serve it in production.
@@ -30,6 +31,7 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     throw new Error('Restored database is quarantined: reconcile post-backup privacy and access changes before production startup.');
   }
   const ai = new AiService(store,options.model);
+  const categories = new JevCategories(store,options.categoryFetch);
   initializeDeletionReceipts(store);
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: false });
   const origins = options.origins ?? ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8787', 'capacitor://localhost', 'https://localhost'];
@@ -78,6 +80,7 @@ export async function createApp(options: { store?: Store; production?: boolean; 
   };
   const cookieOptions = { httpOnly: true, secure: options.production ?? false, sameSite: 'strict' as const, path: '/', maxAge: 7 * 86400 };
   app.get('/api/health', async () => ({ ok: true }));
+  app.post('/api/categories/suggest',{config:{rateLimit:{max:30,timeWindow:'1 minute'}}},async req=>categories.classify(req.userId,req.body,()=>!!store.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>?').get(hash(req.cookies.speely_session!),req.userId,Date.now())));
   app.post('/api/auth/register', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const data = registration.parse(req.body); const password = await passwordHash(data.password); const userId = randomUUID();
     const session = store.registerAccount({id:userId,email:data.email,name:data.name,password},()=>issueSession(userId));

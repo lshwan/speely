@@ -1,4 +1,4 @@
-import {tableCategoryPrompt,tableCategoryGrammar,tableCategorySchema} from '../shared/table-category';
+import {cancelCategoryRequests} from './category-client';
 import {extractSections,extractionInputs} from '../shared/extraction-batch';
 import { Capacitor } from '@capacitor/core';
 import { extractionPrompt, extractionMaxTokens, extractionUserMessage, parseExtraction, prepareExtractionReview } from '../shared/extraction';
@@ -11,34 +11,7 @@ let engine: Wllama | null = null;
 let running = false;
 let modelGeneration=0;
 function checkGeneration(generation:number){if(generation!==modelGeneration)throw new Error('읽기가 취소됐어요.');}
-export const tableCategoryDiagnostics={completed:false,uniqueMerchants:0,chunks:0};
-export async function suggestMerchantCategories(merchants:string[],onProgress?:(message:string)=>void,signal?:AbortSignal){
- if(!merchants.length||merchants.length>100||merchants.some(m=>!m.trim()||m.length>120))throw new Error('분류할 가맹점을 확인해 주세요.');
- if(running)throw new Error('다른 내역을 읽고 있어요. 잠시 후 다시 시도하세요.');
- running=true;const generation=modelGeneration;Object.assign(tableCategoryDiagnostics,{completed:false,uniqueMerchants:0,chunks:0});
- const unique=[...new Set(merchants)],results=new Map<string,ReturnType<typeof tableCategorySchema.parse>>();
- try{
-  signal?.throwIfAborted();
-  let nativeOutputs:string[]|undefined;
-  if(Capacitor.isNativePlatform()){
-   const {completeNativeBatch}=await import('./native-model');checkGeneration(generation);signal?.throwIfAborted();
-   nativeOutputs=await completeNativeBatch(unique.map(merchant=>JSON.stringify({merchant})),tableCategoryPrompt,tableCategoryGrammar,40,onProgress,signal);
-  }else await ensureEngine(generation,onProgress);
-  for(const [index,merchant] of unique.entries()){
-   checkGeneration(generation);signal?.throwIfAborted();const progress=`이 기기에서 분류 제안 중 · ${index+1}/${unique.length}`;if(!nativeOutputs)onProgress?.(progress);checkGeneration(generation);
-   const raw=JSON.stringify({merchant});let output='';
-   if(nativeOutputs){
-    output=nativeOutputs[index];
-   }else{
-    let truncated=false;
-    await engine!.createChatCompletion({messages:[{role:'system',content:tableCategoryPrompt},{role:'user',content:extractionUserMessage(raw)}],max_tokens:40,temperature:0,grammar:tableCategoryGrammar,chat_template_kwargs:{enable_thinking:false},abortSignal:signal?AbortSignal.any([signal,AbortSignal.timeout(180000)]):AbortSignal.timeout(180000),stream:true,onData:chunk=>{if(generation!==modelGeneration)return;output+=chunk.choices[0]?.delta.content??'';tableCategoryDiagnostics.chunks++;if(chunk.choices[0]?.finish_reason==='length')truncated=true;}});
-    if(truncated)throw new Error('분류 제안을 마치지 못했어요.');
-   }
-   checkGeneration(generation);signal?.throwIfAborted();results.set(merchant,tableCategorySchema.parse(JSON.parse(output)));tableCategoryDiagnostics.uniqueMerchants++;
-  }
-  tableCategoryDiagnostics.completed=true;return merchants.map(merchant=>results.get(merchant)!);
- }catch(error){if(signal?.aborted)throw new Error('분류 제안을 중지했어요. 선택한 행은 유지됩니다.');throw presentModelError(error);}finally{running=false;}
-}
+export {suggestMerchantCategories,tableCategoryDiagnostics} from './category-client';
 
 export const tableMappingDiagnostics={completed:false,chunks:0,inferenceMs:0};
 export async function suggestTableColumns(headers:string[],onProgress?:(message:string)=>void){
@@ -64,6 +37,7 @@ export async function suggestTableColumns(headers:string[],onProgress?:(message:
 }
 export const localModelDiagnostics={loadMs:0,inferenceMs:0,chunks:0,threads:0,error:''};
 export async function releaseLocalModels(){
+  cancelCategoryRequests();
   modelGeneration++;const previous=engine;engine=null;
   if(Capacitor.isNativePlatform()){const {releaseNativeModel}=await import('./native-model');await releaseNativeModel();}
   if(previous)await previous.exit();

@@ -19,6 +19,8 @@ function fixture(){
 it('deletes owned spending and sessions atomically while preserving family spending and global AI cost',()=>{
  const {store,a,b,group,personal}=fixture();try{
   store.db.exec("CREATE TABLE ai_usage(user_id TEXT,day TEXT,requests INTEGER,PRIMARY KEY(user_id,day)); CREATE TABLE model_download_user_usage(user_id TEXT REFERENCES users(id) ON DELETE CASCADE,month TEXT,reserved_bytes INTEGER)");
+  store.db.exec('CREATE TABLE category_usage(user_id TEXT,day TEXT,requests INTEGER,PRIMARY KEY(user_id,day))');
+  store.db.prepare('INSERT INTO category_usage VALUES(?,?,?)').run(a,'2026-09-09',9);
   store.db.prepare('INSERT INTO ai_usage VALUES(?,?,?)').run(a,'2026-09-09',7);
   store.db.prepare('INSERT INTO ai_usage VALUES(?,?,?)').run('deleted-accounts','2026-09-09',4);
   store.db.prepare('INSERT INTO model_download_user_usage VALUES(?,?,?)').run(a,'2026-09',1234);
@@ -30,6 +32,7 @@ it('deletes owned spending and sessions atomically while preserving family spend
   for(const table of ['sessions','consents','consent_events','pattern_contributions','model_download_user_usage'])expect(store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n).toBe(0);
   expect(store.db.prepare('SELECT 1 FROM users WHERE id=?').get(a)).toBeUndefined();
   expect(store.db.prepare('SELECT * FROM ai_usage').all()).toEqual([{user_id:'deleted-accounts',day:'2026-09-09',requests:11}]);
+  expect(store.db.prepare('SELECT * FROM category_usage').all()).toEqual([{user_id:'deleted-accounts',day:'2026-09-09',requests:9}]);
   expect(store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   expect(()=>store.member(a,group)).toThrow();
   expect(()=>deleteAccount(store,a)).toThrow('계정을 찾을 수 없습니다.');

@@ -1,3 +1,4 @@
+import {categoryDisclosure} from '../shared/jev-category';
 import {applyTableCategories} from '../shared/table-category';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {readImportTable,previewTableRows,confirmedTableExtraction,suggestTableHeader} from '../shared/table-import';
@@ -28,7 +29,7 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boo
    let rows=confirmedTableExtraction(raw,header,mapping,year,selected,{issuer,kind,installments});
    if(suggestCategories){
     const controller=new AbortController();categoryAbort.current=controller;setCategorizing(true);
-    const {suggestMerchantCategories}=await import('./local-model');
+    const {suggestMerchantCategories}=await import('./category-client');
     rows=applyTableCategories(rows,await suggestMerchantCategories(rows.map(row=>row.merchant??''),setNotice,controller.signal));
    }
    await onApply(rows);
@@ -38,7 +39,7 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boo
  return <section className="table-import-review" aria-label="표 구조 확인">
   <h3>표를 한 번 확인하고 가져오기</h3><p className="muted">모델의 열 제안은 틀릴 수 있어요. 이용금액과 청구금액을 구분하고, 합계·요약 행이 선택되지 않았는지 확인하세요.</p>
   <p className="muted">명세서 앞의 결제 요약은 거래 내역과 다를 수 있어요. 제목행 후보를 확인한 다음 ‘이 기기에서 열 제안’을 눌러 주세요.</p>
-  {categorizing&&<div className="table-category-progress"><p role="status">{notice}</p><button className="secondary" onClick={()=>{categoryAbort.current?.abort();setNotice('분류 제안을 중지하고 있어요. 모델 준비 중에는 잠시 걸릴 수 있어요.');}}>분류 제안 중지</button></div>}
+  {categorizing&&<div className="table-category-progress"><p role="status">{notice}</p><button className="secondary" onClick={()=>{categoryAbort.current?.abort();setNotice('분류 제안을 중지하고 있어요. 진행 중인 서버 요청은 잠시 걸릴 수 있어요.');}}>분류 제안 중지</button></div>}
   <fieldset disabled={busy}>
    <label>열 제목이 있는 행<select value={header} onChange={e=>{setHeader(Number(e.target.value));setMapping({merchantColumn:0,amountColumn:0,dateColumn:0});reset();}}>{table.map((row,i)=><option key={i} value={i}>{i+1}행 · {row.cells.filter(Boolean).join(' / ').slice(0,100)}</option>)}</select></label>
    <button className="secondary" onClick={()=>void suggest()}>이 기기에서 열 제안</button>
@@ -50,8 +51,8 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{raw:string;busy:boo
     <label>선택한 행의 거래 종류<select value={kind} onChange={e=>{setKind(e.target.value as typeof kind);setConfirmed(false);}}><option value="">확인 필요</option><option value="purchase">소비</option><option value="refund">취소·환불</option></select></label>
     <label>선택한 행의 할부개월<input type="number" min={1} max={60} value={installments} onChange={e=>{setInstallments(Number(e.target.value));setConfirmed(false);}}/></label>
    </div>
-   <label className="table-choice"><input type="checkbox" checked={suggestCategories} onChange={e=>setSuggestCategories(e.target.checked)}/>가맹점 이름으로 분류 제안 받기</label>
-   <p className="muted">가맹점 이름만 기기 안의 모델로 분류합니다. 제안은 틀릴 수 있으며 다음 미리보기와 분류 확인에서 수정할 수 있어요. 끄면 기타로 시작합니다.</p>
+   <label className="table-choice"><input type="checkbox" checked={suggestCategories} onChange={e=>setSuggestCategories(e.target.checked)}/>가맹점 이름으로 Jev 분류 제안 받기</label>
+   <p className="muted">{categoryDisclosure} 끄면 기타로 시작합니다.</p>
    <p className="muted">원화 거래를 가져옵니다. 할부개월이 다르거나 소비와 환불이 섞여 있으면 같은 종류의 행끼리 선택하세요. 1개월은 일시불입니다. 카테고리는 이후 확인함에서 수정할 수 있어요.</p>
    <button className="secondary" disabled={!eligible.length} onClick={()=>{setSelected(eligible.slice(0,selectionLimit).map(row=>row.rowIndex));setConfirmed(false);}}>{eligible.length>selectionLimit?'날짜·금액을 읽을 수 있는 앞의 100개 행 선택':'날짜·금액을 읽을 수 있는 행 선택'}</button>
    {eligible.length>selectionLimit&&<label>다른 행 묶음 선택<select value="" onChange={e=>{if(!e.target.value)return;const start=Number(e.target.value);setSelected(eligible.slice(start,start+selectionLimit).map(row=>row.rowIndex));setConfirmed(false);}}>

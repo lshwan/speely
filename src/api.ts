@@ -5,7 +5,8 @@ export class ApiClientError extends Error {
   constructor(message: string, public status: number, public details?:unknown) { super(message); }
 }
 export function setCsrf(token: string) { csrf = token; }
-export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function api<T = unknown>(path: string, method = 'GET', body?: unknown, signal?:AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
   if(Capacitor.isNativePlatform()){
     const origin=import.meta.env.VITE_API_ORIGIN as string|undefined;
     if(!origin)throw new ApiClientError('이 빌드의 서버 연결을 준비 중입니다.',503);
@@ -20,7 +21,8 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
     const response=await CapacitorHttp.request({url:`${origin.replace(/\/$/,'')}/api${path}`,method,
       headers:{Origin:Capacitor.getPlatform()==='ios'?'capacitor://localhost':'https://localhost',
         ...(nativeBody!==undefined?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'x-csrf-token':csrf}:{})},
-      ...(nativeBody!==undefined?{data:nativeBody}:{}),responseType:'json',connectTimeout:Capacitor.getPlatform()==='ios'&&/\/(design|chat)$/.test(path)?120000:15000,readTimeout:120000});
+      ...(nativeBody!==undefined?{data:nativeBody}:{}),responseType:'json',connectTimeout:path==='/categories/suggest'?30000:Capacitor.getPlatform()==='ios'&&/\/(design|chat)$/.test(path)?120000:15000,readTimeout:120000});
+    signal?.throwIfAborted();
     const json=typeof response.data==='string'?JSON.parse(response.data):response.data;
     if(response.status<200||response.status>=300){
       const fallback=json?.error??'연결을 확인하고 다시 시도하세요.';
@@ -34,7 +36,7 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
   let timedOut=false;
   const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeout);
   try{
-    const response = await fetch(`/api${path}`, { method, credentials: 'include',signal:controller.signal, headers: {
+    const response = await fetch(`/api${path}`, { method, credentials: 'include',signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal, headers: {
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(method !== 'GET' ? { 'x-csrf-token': csrf } : {}),
     }, body: body !== undefined ? JSON.stringify(body) : undefined });

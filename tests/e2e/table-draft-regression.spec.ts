@@ -22,7 +22,7 @@ for(const scenario of ['reviewed','raw-only','lost-response','newer-unrelated'] 
  await open();await page.locator('input[type=file]').setInputFiles({name:'synthetic-long-table.csv',mimeType:'text/csv',buffer:Buffer.from(raw)});
  if(scenario==='raw-only'){await page.getByRole('button',{name:'원문과 확인 내역 보관',exact:true}).click();await expect(page.getByRole('status')).toContainText('암호화해 보관했어요');}
  await page.getByRole('button',{name:'표 구조 확인',exact:true}).click();
- await page.getByLabel('가맹점 이름으로 분류 제안 받기',{exact:true}).uncheck();
+ await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true}).uncheck();
  await page.getByRole('combobox',{name:'가맹점 열',exact:true}).selectOption('1');await page.getByRole('combobox',{name:'거래 날짜 열',exact:true}).selectOption('2');await page.getByRole('combobox',{name:'이용금액 열',exact:true}).selectOption('3');
  await page.getByRole('textbox',{name:'이 표의 카드사',exact:true}).fill('시험카드');await page.getByRole('combobox',{name:'선택한 행의 거래 종류',exact:true}).selectOption('purchase');
  await page.getByRole('button',{name:'날짜·금액을 읽을 수 있는 행 선택',exact:true}).click();await expect(page.getByLabel('102행 포함',{exact:true})).toBeChecked();

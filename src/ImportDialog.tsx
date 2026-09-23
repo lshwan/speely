@@ -1,3 +1,5 @@
+import {categoryDisclosure} from '../shared/jev-category';
+import {classifyExtractedRows} from './category-client';
 import {readImportTable} from '../shared/table-import';
 import {ExtractionSectionError,extractionInputs} from '../shared/extraction-batch';
 import {loadImportDraft,saveImportDraft,discardUnreadableImportDraft,type ImportDraft,type ImportDraftState} from './import-drafts';
@@ -51,6 +53,9 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
   const [source,setSource]=useState<'paste'|'file'|'sms'|'notification'>(initialCapture?.source??'paste');
   const [raw,setRaw]=useState(initialCapture?.raw??'');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
   const [progress,setProgress]=useState('');
+  const [useJev,setUseJev]=useState(true);
+  const categoryController=useRef<AbortController|null>(null);
+  useEffect(()=>()=>categoryController.current?.abort(),[]);
   const [showTable,setShowTable]=useState(false);
   const [failedSection,setFailedSection]=useState<{raw:string;excerpt:string;index:number;count:number}|null>(null);
   const fileReadVersion=useRef(0);const [fileReading,setFileReading]=useState(false);
@@ -76,15 +81,23 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
       const sourceDigest=await digest(initialCapture?`${initialCapture.source}:${initialCapture.sourceId}`:`${source}:${raw.replaceAll('\r\n','\n').trim()}`);
       setDrafts(await Promise.all(result.map(async(row,index)=>({...row,payerId:null,consumerId:null,refundOf:null,clientId:crypto.randomUUID(),sourceKey:await digest(`speely-import-v1:${sourceDigest}:${tableSource?`table-row-${row.sectionIndex}`:index}`)}))));
   }
-  useEffect(()=>{if(initialCapture&&(initialCapture.extraction||initialCapture.modelOutput!==undefined))void Promise.resolve().then(()=>applyExtraction(storedCaptureExtraction(initialCapture))).catch(()=>setError('저장된 읽기 결과를 열지 못했어요. 다시 읽어 주세요.'));},[]);
+  useEffect(()=>{if(initialCapture&&(initialCapture.extraction||initialCapture.modelOutput!==undefined))void Promise.resolve().then(()=>applyExtraction(storedCaptureExtraction(initialCapture).map(row=>({...row,category:'기타'})))).catch(()=>setError('저장된 읽기 결과를 열지 못했어요. 다시 읽어 주세요.'));},[]);
   async function extract(){
     if(busy||fileReading)return;
     setBusy(true);setError('');setDrafts([]);setFailedSection(null);
     try{
       const {extractLocally}=await import('./local-model');
       const result=await extractLocally(raw,setProgress);
-      await applyExtraction(result);
+      const pending=result.map(row=>({...row,category:'기타' as const}));
+      await applyExtraction(pending);
+      if(useJev){const controller=new AbortController();categoryController.current=controller;await applyExtraction(await classifyExtractedRows(pending,setProgress,controller.signal));}
     }catch(e){setError((e as Error).message);if(e instanceof ExtractionSectionError){const excerpt=extractionInputs(raw)[e.sectionIndex-1];if(excerpt)setFailedSection({raw,excerpt,index:e.sectionIndex,count:e.sectionCount});}}finally{setBusy(false);}
+  }
+  async function classifyPreview(){
+    if(busy||!drafts.length)return;setBusy(true);setError('');
+    const controller=new AbortController();categoryController.current=controller;
+    try{const result=await classifyExtractedRows(drafts,setProgress,controller.signal);setDrafts(current=>current.map((row,i)=>({...row,category:result[i].category})));}
+    catch(error){setError(error instanceof Error?error.message:'분류를 완료하지 못했어요.');}finally{setBusy(false);categoryController.current=null;}
   }
   async function persist(transactions:TransactionInput[],resolutions:DuplicateResolution[]=[]){
     const before=queued.current??{id:crypto.randomUUID(),ownerId:userId,groupId:group,revision:0,createdAt:Date.now(),payload:{transactions,resolutions,captureId:initialCapture?.id??null}};
@@ -232,8 +245,9 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
         }}/></label>}
         {!initialCapture&&<button disabled={busy||fileReading||!raw.trim()} onClick={()=>setShowTable(value=>!value)}>{showTable?'표 확인 닫기':'표 구조 확인'}</button>}
         {showTable&&!initialCapture&&<TableImportReview key={raw} raw={raw} busy={busy||fileReading} onBusy={setBusy} onApply={async rows=>{await applyExtraction(rows,true);setShowTable(false);}}/>}
-        {!showTable&&<button className="primary" disabled={busy||fileReading||!raw.trim()} onClick={()=>void extract()}>{busy?'기기에서 읽는 중…':'이 기기에서 내역 읽기'}</button>}
-        {drafts.length>0&&<fieldset className="drafts" disabled={busy||fileReading} aria-label="가져온 내역 확인"><h3>가져오기 전에 확인하세요</h3><p className="muted">읽은 건수가 원문과 같은지 확인하고, 원문과 다른 값은 수정하세요. 줄바꿈 경계에서 정보가 빠졌을 수 있어요. 애매한 카테고리는 등록 후 분류 확인함에서 확정할 수 있어요.</p>
+        {!showTable&&<><p className="muted">{categoryDisclosure}</p><label><input type="checkbox" disabled={busy} checked={useJev} onChange={e=>setUseJev(e.target.checked)}/>읽은 뒤 Jev로 분류 제안 받기</label></>}
+        {!showTable&&<button className="primary" disabled={busy||fileReading||!raw.trim()} onClick={()=>void extract()}>{busy?'처리 중…':'이 기기에서 내역 읽기'}</button>}
+        {drafts.length>0&&<fieldset className="drafts" disabled={busy||fileReading} aria-label="가져온 내역 확인"><h3>가져오기 전에 확인하세요</h3><button type="button" onClick={()=>void classifyPreview()}>Jev로 분류 다시 제안</button><p className="muted">읽은 건수가 원문과 같은지 확인하고, 원문과 다른 값은 수정하세요. 줄바꿈 경계에서 정보가 빠졌을 수 있어요. 애매한 카테고리는 등록 후 분류 확인함에서 확정할 수 있어요.</p>
           <fieldset><legend>사람 정보를 한 번에 지정</legend><div className="form-grid"><PeopleFields members={members} prefix="일괄 " value={bulkPeople} onChange={people=>setBulkPeople(current=>({...current,...people}))}/></div><button disabled={busy} onClick={()=>setDrafts(current=>current.map(row=>({...row,...bulkPeople})))}>전체 내역에 적용</button></fieldset>
           <fieldset><legend>카드사 한 번에 수정</legend><label>적용할 카드사<input maxLength={40} value={bulkIssuer} onChange={e=>setBulkIssuer(e.target.value)}/></label><p className="muted">아래 모든 내역의 카드사를 바꿉니다. 여러 카드사 내역이 섞여 있다면 각 내역에서 따로 수정하세요.</p><button disabled={busy||!bulkIssuer.trim()} onClick={()=>setDrafts(current=>current.map(row=>({...row,issuer:bulkIssuer.trim()})))}>미리보기 {drafts.length}건의 카드사 변경</button></fieldset>
           {drafts.map((d,i)=><div className="draft" key={d.clientId}><details><summary>원문 {d.sectionIndex}/{d.sectionCount}묶음과 비교</summary><pre className="source-excerpt">{d.sourceExcerpt}</pre></details><div className="form-grid">
