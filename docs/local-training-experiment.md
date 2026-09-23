@@ -653,3 +653,17 @@ SPEELY_EVAL_MODEL=.models/multitask-lora-v1-600-q8.gguf SPEELY_EVAL_REPORT=repor
 ```sh
 SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_REPORT=reports/browser-multitask-table-columns.json npx tsx scripts/eval-browser-q4.ts
 ```
+
+### 2026-09-23 완료된 multitask 후보 평가 재검산
+
+`reports/multitask-v1-600-full.json`의 실제 상태는 completed이며 468개 저장 출력을 모두 재채점했다. 모델·코퍼스·프롬프트·평가 코드의 기록된 해시와 현재 파일이 일치했고, 각 ID의 원출력과 정답을 재비교한 결과 기존 점수와 일치했다. 재현: `npx tsx scripts/verify-multitask-result.ts reports/multitask-v1-600-full.json`. 검증 보고서는 `reports/multitask-v1-600-full.verified.json`이며 원본 보고서 SHA256은 `1f968e83e37bb472608b50868ddd3020d1277980d7e0658dc9d43eef4e4bec5d`다.
+
+| 합성 과제 | 통과 |
+| --- | --- |
+| 알림 등 거래 추출 | 223/240 |
+| 열 선택 | 120/120 |
+| 카테고리 | 60/60 |
+| 표 거래 추출 | 47/48 |
+| 전체 | 450/468 |
+
+추출288건에서 카테고리 필드 비교만 제외한 진단 점수는271/288이다. 남은17건은 모두 가맹점 필드 불일치를 포함한다. 따라서 Jev 분류 전환으로 거래 추출 정확도가 해결됐다고 볼 수 없다. 이 진단은 실제 Jev와 조합한 평가가 아니며 과거 출력에서 필드별 오차를 분리한 것이다. 모델은 여전히 미채택이다. 다음 검증으로 현재 앱 기본 프롬프트·템플릿 그대로 후보 모델의 실제 브라우저 WASM 열 선택9건을 시작했다(`reports/browser-multitask-mapping-20260923.json`); 시작 사실은 성공 근거가 아니다.
