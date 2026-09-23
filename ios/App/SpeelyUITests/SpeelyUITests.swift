@@ -881,12 +881,13 @@ final class SpeelyUITests: XCTestCase {
     func testNativeTableCategoryCancel() throws { try runNativeFileImport(tableReview: true, cancelCategory: true) }
     func testNativeTableDraftRestart() throws { try runNativeFileImport(resumeDraft: true, tableReview: true) }
     func testNativeTableBatch() throws { try runNativeFileImport(tableReview: true, tableBatch: true) }
+    func testNativeJevTableImport() throws { try runNativeFileImport(tableReview: true, jevOnly: true) }
     func testNativeTableImport() throws { try runNativeFileImport(tableReview: true, bulkIssuer: true) }
     func testNativeExtractionFailure() throws { try runNativeFileImport(expectFailure: true) }
 
     func testImportDraftRestart() throws { try runNativeFileImport(resumeDraft: true) }
 
-    private func runNativeFileImport(resumeDraft: Bool = false, expectFailure: Bool = false, tableReview: Bool = false, cancelCategory: Bool = false, prepareModel: Bool = false, tableBatch: Bool = false, bulkIssuer: Bool = false) throws {
+    private func runNativeFileImport(resumeDraft: Bool = false, expectFailure: Bool = false, tableReview: Bool = false, cancelCategory: Bool = false, prepareModel: Bool = false, tableBatch: Bool = false, bulkIssuer: Bool = false, jevOnly: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
         app.launch()
@@ -947,10 +948,12 @@ final class SpeelyUITests: XCTestCase {
                 XCTAssertEqual(web.textViews["카드 사용 원문"].value as? String, originalSource)
                 XCTAssertFalse(web.buttons["선택한 행으로 거래 미리보기"].isEnabled)
             }
+            if !jevOnly {
             tapTableButton("이 기기에서 열 제안")
             let completed = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "열을 제안했어요", "거래 열을 제안하지 못했어요", "열 제안을 확인하지 못했어요")).firstMatch
             XCTAssertTrue(completed.waitForExistence(timeout: 360))
             let proposal = XCTAttachment(string: completed.label); proposal.name = "Native table proposal completed before user correction"; proposal.lifetime = .keepAlways; add(proposal)
+            }
             selectChoice(app, web, "가맹점 열", "1열 · 가맹점")
             selectChoice(app, web, "이용금액 열", "4열 · 이용금액")
             selectChoice(app, web, "거래 날짜 열", "3열 · 거래일자")
@@ -1036,6 +1039,12 @@ final class SpeelyUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 300))
         XCTAssertEqual(web.textFields.matching(identifier: "가맹점").element(boundBy: 0).value as? String, "테스트식당")
         XCTAssertEqual(web.textFields.matching(identifier: "가맹점").element(boundBy: 1).value as? String, "다정카페")
+        if jevOnly {
+            let categories = web.otherElements.matching(NSPredicate(format: "label == %@", "카테고리"))
+            XCTAssertEqual(categories.count, 2)
+            XCTAssertEqual(categories.element(boundBy: 0).value as? String, "식비")
+            XCTAssertEqual(categories.element(boundBy: 1).value as? String, "카페")
+        }
         if bulkIssuer {
             let input = web.textFields["적용할 카드사"]
             let apply = web.buttons["미리보기 2건의 카드사 변경"]

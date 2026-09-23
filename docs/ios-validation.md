@@ -238,3 +238,11 @@ XCTest 첨부 .cache/ios-model-setup-final-attachments/B89B7AF2-86F2-4339-B5DA-8
 재실행47582 종료0, .cache/ios-1789917822828.xcresult에서 실제 XLSX 선택→기기 모델 열 제안/분류→명시적 표 확인→카드사2건 일괄 수정→둘째 개별 수정→저장→프로세스 재실행을 통과했다.49496의 독립 검증도 종료0으로 SQLite에 테스트식당9,000원/하나카드, 다정카페5,000원/우리카드, 합계14,000원·출처키/행번호·사람 미확정·원문 미저장·현재 웹68개 소스를 확인했다. 기본 GGUF SHA와 설치 framework UUID/Metal 바이트도 비공개 패치 빌드와 일치했다.
 
 reports/ios-bulk-issuer-eval.json 및 ios-bulk-issuer-persistence.json에 결과 사본을 보존했다. .cache/ios-bulk-issuer-pass-attachments/2B65C95E-711F-480B-B445-E595F794C703.png를 직접 열어 재시작 후14,000원/2건 화면을 확인했고 전용 시뮬레이터를 종료했다. 새로 학습한 어댑터가 아니라 기존 앱 기본 모델을 사용한 iOS18.1 시뮬레이터 시험이다. 물리 iPhone 및 실제 카드사 지원으로 확대하지 않는다.
+
+## 2026-09-23 Jev 파일 분류·저장·재실행
+
+`SPEELY_IOS_SUITE=jev SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts` 실행56662 종료0. 새 `testNativeJevTableImport`는 iOS18.1 arm64 시뮬레이터에서 실제 파일 선택기로 합성 XLSX를 열고 명시적으로 열을 선택한 뒤 실제 Jev 분류, 두 거래 등록, 프로세스 종료·재실행을 통과했다(87.277초). 이 시험은 로컬 모델 열 제안/추출을 실행하지 않으며 물리 iPhone 증거가 아니다.
+
+독립 SQLite 확인: 테스트식당9,000원/식비, 다정카페5,000원/카페, 합계14,000원이며 합계 행은 제외됐다. `/api/categories/suggest` HTTP200과 실제 provider 예약2건을 확인했다. 저장 상태는 `suggested`로 보존된다. 웹 소스70개 및 XCTest 소스 해시가 현재 파일과 일치한다. 타입 검사도 통과했다. 개인 카드 자료와 실제 사용자 원장은 사용하지 않았다.
+
+비공개 근거: `reports/ios-jev-eval.json`, `reports/ios-jev-eval-verified.json`, `.cache/ios-1790161276880.xcresult`. 보고서 SHA256 `a13d2c613e1935fd531bb0b9983064c2afdad58c189505a3abc63f12a090935e`. 시험 후 전용 시뮬레이터를 종료했고 native-debug의 임시 Capacitor 설정은 복원됐다. 이전 native 분류 취소/모델 결합 시험은 새 Jev 시험으로 대체 검증됐다고 간주하지 않는다.
