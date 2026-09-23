@@ -3239,3 +3239,12 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 타입 검사 후 세션37727 종료0. 기본 모델은 두 행 모두 가맹점/금액 값이 일치했지만 두 행 모두 amount:unsupported로 거절됐다(8.165초,7.147초). 원문에 없는 근거가 포함되었고 한 건은 숫자 없는 근거였다. 후보 모델은 두 행 모두0건이다. 값 일치만으로 근거 검증을 통과시켜서는 안 된다는 결과로, 앱에는 채택하지 않았다. 보고서 reports/private-minimal-evidence-20260923.json는 completed/changed=[]이며 선택 입력·모델·소스 지문을 종료 후 다시 확인해 일치했다. 종료0은 실험 완료이며 품질 통과가 아니다.
 
 재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=merchant-amount-evidence SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-extraction.ts. 비공개 원문/모델 응답은 로컬에만 보관한다. 전체 브라우저 회귀94782는 계속 실행 중이며 앱·shared·server·tests 소스는 이번 실험에서 변경하지 않았다. 다음 실험은 원문 근거 자체를 먼저 추출하고 검증한 뒤 값으로 변환하는 순서를 평가할 필요가 있다.
+
+
+## 2026-09-23 원문 값 선추출 비교
+
+직전 목표 턴은5c98fad로 잘못된 금액 근거 생성을 재현했다. 이번에는 평가 도구에 source-text 모드를 추가했다. 모델은 가맹점·금액 셀의 원문 문자열만 출력하고, 코드가 원문 포함 여부·정수 셀 형식을 확인한 뒤 숫자로 변환한다. 기존 validateEvidence의 가맹점/금액 검증도 이어서 실행한다. 앱의 거래 추출·저장 경로는 변경하지 않았다. 날짜/종류/카드사 등 나머지 필드와 전체 파일은 평가하지 않는다.
+
+타입 검사 후 표준 문법 세션61033 종료0: 기본 모델은 sample-a 가맹점·금액·근거 모두 통과(2.020초), sample-b 금액·근거 통과이나 가맹점 불일치(1.704초). 근거가 원문에 있다는 사실만으로 의미상 올바른 필드 선택까지 보장하지 못한다. 후보 모델은 두 행 모두0건이다. compact 문법 세션17015 종료0은 두 모델 모두 두 행0건이다. 새 방식 역시 앱에 채택하지 않았다.
+
+재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=source-text SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-extraction.ts. 문법 비교는 SPACING=compact로 실행한다. reports/private-source-text-20260923.json 및 private-source-text-compact-20260923.json의 completed/changed=[]와 종료 후 선택 소스·모델·비공개 입력 지문 일치를 확인했다. 원문 외부 전송은 없었다. 전체 브라우저 회귀94782는 계속 실행 중이다.
