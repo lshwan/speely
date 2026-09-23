@@ -1,3 +1,4 @@
+import {abortScope} from './abort-scope';
 import {api} from './api';
 import {categoryResponseSchema} from '../shared/jev-category';
 import type {CaptureExtraction} from '../shared/capture-reader';
@@ -6,7 +7,7 @@ export function cancelCategoryRequests(){for(const controller of active)controll
 export const tableCategoryDiagnostics={completed:false,uniqueMerchants:0,chunks:0};
 export async function suggestMerchantCategories(merchants:string[],onProgress?:(message:string)=>void,signal?:AbortSignal){
  if(!merchants.length||merchants.length>100||merchants.some(m=>!m.trim()||m.length>120))throw new Error('분류할 가맹점을 확인해 주세요.');
- const controller=new AbortController();active.add(controller);signal=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
+ const controller=new AbortController();active.add(controller);const scope=abortScope([signal,controller.signal]);signal=scope.signal;
  try{
  Object.assign(tableCategoryDiagnostics,{completed:false,uniqueMerchants:0,chunks:0});
  const unique=[...new Set(merchants.map(m=>m.trim()))],results=new Map<string,{category:CaptureExtraction[number]['category'];confidence:number}>();
@@ -21,7 +22,7 @@ export async function suggestMerchantCategories(merchants:string[],onProgress?:(
  }
  tableCategoryDiagnostics.completed=true;
  return merchants.map(m=>({category:results.get(m.trim())!.category}));
- }catch(error){if(signal.aborted)throw new Error('분류 제안을 중지했어요. 선택한 내역은 유지됩니다.');throw error;}finally{active.delete(controller);}
+ }catch(error){if(signal.aborted)throw new Error('분류 제안을 중지했어요. 선택한 내역은 유지됩니다.');throw error;}finally{scope.dispose();active.delete(controller);}
 }
 export async function classifyExtractedRows(rows:CaptureExtraction,onProgress?:(message:string)=>void,signal?:AbortSignal):Promise<CaptureExtraction>{
  const usable=rows.filter(row=>row.merchant?.trim());

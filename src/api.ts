@@ -1,3 +1,4 @@
+import {abortScope} from './abort-scope';
 import {Capacitor,CapacitorHttp} from '@capacitor/core';
 import {rateLimitMessage} from '../shared/retry-after';
 let csrf = '';
@@ -35,8 +36,9 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
   const timeout=/\/(design|chat)$/.test(path)?120000:method==='GET'?15000:30000;
   let timedOut=false;
   const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeout);
+  const scope=abortScope([signal,controller.signal]);
   try{
-    const response = await fetch(`/api${path}`, { method, credentials: 'include',signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal, headers: {
+    const response = await fetch(`/api${path}`, { method, credentials: 'include',signal:scope.signal, headers: {
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(method !== 'GET' ? { 'x-csrf-token': csrf } : {}),
     }, body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -52,5 +54,5 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
     if(timedOut)throw new ApiClientError('응답을 기다리는 시간이 길어졌어요. 연결을 확인하고 다시 시도하세요.',504);
     if(error instanceof TypeError)throw new ApiClientError('서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.'+(method==='GET'?'':' 저장 요청이 처리됐는지는 아직 확인할 수 없어요.'),0);
     throw error;
-  }finally{clearTimeout(timer);}
+  }finally{clearTimeout(timer);scope.dispose();}
 }

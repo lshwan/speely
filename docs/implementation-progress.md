@@ -3331,3 +3331,18 @@ reports/s24-private-table-prefix-ui.json에81/3/60건 대조와 복원 지문을
 실행35441 종료0, reports/s24-local-jev-preview-ui.json. SQLite category_usage 총예약호출이 정확히1 증가했다. 사용자의 원장에는 등록하지 않았고 원래60건의 원문/미리보기 지문과 빈 원장 지문은 유지됐다. reports/beta-jev-after.json은 사용량테이블을 제외한18개테이블 및60건지문이 기존기준과같음을확인했다. 사용량증가를데이터불변으로잘못기록하지않는다. 외부로전송된입력은합성가맹점이름이며실제명세서원문은이번호출에사용하지않았다.
 
 실행한 도구를 scripts/eval-android-jev-preview-ui.ts에 보존하고 타입 검사를 통과했다. 재현은 npx tsx scripts/eval-android-jev-preview-ui.ts. 연결된S24/9227·기기모델·4183의JEV_KEY·기존암호화초안과reports/s24-sign-before.json 기준이필요하며 실제API사용량을소비한다. 기존원문이새로수정됐다면이기준으로실행하지않는다. 이번시험은UI에서추출과분류의연결을입증하지만실제SMS수신·개별품목추정정확도·거래등록및분류확정까지의증거는아니다.
+
+
+## 2026-09-23 Android API34 분류 취소 API 호환성 수정
+
+직전 사용자 응답은 남은 작업 안내였으며 추가 구현 증거는 없었다. 이번에는 전용 Speely_Test_API34/emulator-5556에서 eval-android-csv.ts를 실제 실행했다. 최초68711 종료1: 파일 선택은 통과했으나 미리보기와 `AbortSignal.any is not a function` 알림이 함께 나타났다. 구형 WebView에서 분류 요청 전 신호 조합이 실패하는 제품 결함이며 Qwen 추출 실패와 구분한다. 실패 보고서 reports/android-csv-qwen-prefix.json을 보존했다.
+
+src/abort-scope.ts로 부모 취소와 시간 제한을 연결하고 완료 시 이벤트 연결과 타이머를 해제한다. category-client, 웹 api, 브라우저 local-model의 any/timeout 정적 API 의존을 제거했다. 계정 해제/사용자 취소 후 늦은 네이티브 응답을 버리는 기존 검사는 유지한다. eval-android-csv.ts는 미리보기와 오류가 동시에 있어도 대기 선택자가 중복 오류를 내지 않도록 first()를 적용했다. 이어지는 알림0개 검사는 그대로여서 분류 오류를 성공으로 세지 않는다.
+
+타입 검사, 전체 단위/통합320개/58파일(51606 종료0), 추가 웹 API 취소·504 시간 초과2개(74872 종료0)를 통과했다. AbortSignal.any가 사용되면 실패하게 한 조건에서도 기존 분류 중단/재시도 검사가 통과했다. 종료된 작업의 이벤트 연결·타이머 정리와 이미 취소된 입력도 검사했다.
+
+재시험13529 종료0: Android 시스템 파일 선택기 → 실제 기본 Qwen 모델 → 오류 없는 2건 미리보기 → 확인 등록 → 프로세스 재실행 → 14,000원 화면과 SQLite 보존을 통과했다. 독립 verify-android-csv.ts도 소유자·출처키·금액·시간·원문 미저장을 확인했다. 최종 reports/android-csv-restored.png를 직접 확인했다. 보고서는 reports/android-csv-qwen-prefix-compatible.json 및 android-csv-persistence.json. USB 베타 전용 패키지 검사기는 임시 API51425를 허용하지 않아 검증 전에 종료1이었고 패키지 검증 성공으로 세지 않는다. 이 APK를 사용자4183 베타로 설치하지 않았다. 사용자의 S24나 서버 DB는 이번 시험 대상이 아니다.
+
+재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CSV_REPORT=reports/android-csv-qwen-prefix-compatible.json npx tsx scripts/eval-android-csv.ts`, 이어 같은 환경 변수로 `npx tsx scripts/verify-android-csv.ts`. emulator-5556의 전용 API34 AVD와 기기 기본 모델이 필요하다. 시험 서버는 종료됐다. 실제 SMS/추가 카드사/물리 다른 기기 지원은 여전히 미검증이다.
+
+관련 PC/모바일 표 분류 UI 회귀6개 통과(72172 종료0). 실제 웹 모델 생명주기2개는 기본 설정에서 생략됐으므로 이번 성공에 포함하지 않는다. 로그 .cache/abort-compat-browser.log. 웹/API 전체 브라우저 회귀 재실행과 사용자 S24 수정본 설치는 이번 범위에 포함하지 않았다.

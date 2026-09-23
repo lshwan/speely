@@ -103,7 +103,7 @@ try{
   await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(raw);
   results.push({flow:'actual Android document picker returns synthetic CSV without text changes',passed:true});
   await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
-  await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:300000});
+  await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert')).first()).toBeVisible({timeout:300000});
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.draft')).toHaveCount(2);
   await expect(page.getByRole('textbox',{name:'가맹점',exact:true}).nth(0)).toHaveValue('테스트식당');

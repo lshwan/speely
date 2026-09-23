@@ -1,3 +1,4 @@
+import {abortScope} from './abort-scope';
 import {cancelCategoryRequests} from './category-client';
 import {extractSections,extractionInputs} from '../shared/extraction-batch';
 import { Capacitor } from '@capacitor/core';
@@ -28,7 +29,8 @@ export async function suggestTableColumns(headers:string[],onProgress?:(message:
   }else{
    await ensureEngine(generation,onProgress);onProgress?.('이 기기에서 표의 열을 확인하고 있어요.');checkGeneration(generation);
    let truncated=false;
-   await engine!.createChatCompletion({messages:[{role:'system',content:tableMappingPrompt},{role:'user',content:extractionUserMessage(raw)}],max_tokens:150,temperature:0,grammar:tableMappingGrammar,chat_template_kwargs:{enable_thinking:false},abortSignal:AbortSignal.timeout(180000),stream:true,onData:chunk=>{if(generation!==modelGeneration)return;output+=chunk.choices[0]?.delta.content??'';tableMappingDiagnostics.chunks++;if(chunk.choices[0]?.finish_reason==='length')truncated=true;}});
+   const scope=abortScope([],180000);
+   try{await engine!.createChatCompletion({messages:[{role:'system',content:tableMappingPrompt},{role:'user',content:extractionUserMessage(raw)}],max_tokens:150,temperature:0,grammar:tableMappingGrammar,chat_template_kwargs:{enable_thinking:false},abortSignal:scope.signal,stream:true,onData:chunk=>{if(generation!==modelGeneration)return;output+=chunk.choices[0]?.delta.content??'';tableMappingDiagnostics.chunks++;if(chunk.choices[0]?.finish_reason==='length')truncated=true;}});}finally{scope.dispose();}
    if(truncated)throw new Error('표의 열 제안을 마치지 못했어요.');
   }
   checkGeneration(generation);tableMappingDiagnostics.completed=true;tableMappingDiagnostics.inferenceMs=Date.now()-started;
@@ -70,11 +72,12 @@ export async function extractLocally(raw: string,onProgress?:(message:string)=>v
     const messages=[{role:'system' as const,content:extractionPrompt},{role:'user' as const,content:extractionUserMessage(part)}];
     const started=Date.now();let output='';let truncated=false;
     onProgress?.(`${sectionLabel} · 이 기기에서 결제 내역을 읽고 있어요.`);checkGeneration(generation);
-    await activeEngine.createChatCompletion({messages,max_tokens:extractionMaxTokens,temperature:0,grammar:extractionOutputGrammar(part),chat_template_kwargs:{enable_thinking:false},abortSignal:signal?AbortSignal.any([signal,AbortSignal.timeout(180000)]):AbortSignal.timeout(180000),stream:true,onData:chunk=>{
+    const scope=abortScope([signal],180000);
+    try{await activeEngine.createChatCompletion({messages,max_tokens:extractionMaxTokens,temperature:0,grammar:extractionOutputGrammar(part),chat_template_kwargs:{enable_thinking:false},abortSignal:scope.signal,stream:true,onData:chunk=>{
       if(generation!==modelGeneration)return;output+=chunk.choices[0]?.delta.content??'';localModelDiagnostics.chunks++;
       localModelDiagnostics.inferenceMs=Date.now()-started;
       if(chunk.choices[0]?.finish_reason==='length')truncated=true;
-    }});
+    }});}finally{scope.dispose();}
     checkGeneration(generation);signal?.throwIfAborted();
     if(truncated)throw new Error('한 번에 읽기에는 내역이 많아요. 더 짧게 나누어 가져와 주세요.');
     const result = parseExtraction(output);

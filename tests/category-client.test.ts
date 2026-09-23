@@ -1,9 +1,10 @@
-import {beforeEach,expect,test,vi} from 'vitest';
+import {afterEach,beforeEach,expect,test,vi} from 'vitest';
 const mock=vi.hoisted(()=>({api:vi.fn()}));
 vi.mock('../src/api',()=>({api:mock.api}));
 import {suggestMerchantCategories,tableCategoryDiagnostics,cancelCategoryRequests} from '../src/category-client';
 const response=(categories:string[])=>({model:'jev-1.13.0',categories:categories.map(category=>({category,confidence:.99}))});
-beforeEach(()=>vi.resetAllMocks());
+beforeEach(()=>{vi.resetAllMocks();vi.spyOn(AbortSignal,'any').mockImplementation(()=>{throw new Error('AbortSignal.any unavailable');});});
+afterEach(()=>vi.restoreAllMocks());
 test('deduplicates merchants then restores order and sends no other transaction data',async()=>{
  mock.api.mockResolvedValue(response(['카페','교통']));
  expect(await suggestMerchantCategories(['산책 커피숍','시내버스 운임','산책 커피숍'])).toEqual([{category:'카페'},{category:'교통'},{category:'카페'}]);
