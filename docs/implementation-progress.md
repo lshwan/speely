@@ -3257,3 +3257,12 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 타입 검사 후 세션78497 종료0. 기본 모델과 후보 모델 모두 sample-a84행/sample-b60행의 미리보기와 확인 결과가 기준과 완전히 일치했다. 구조적 헤더 제안도 두 파일 모두 기존 선택 행과 일치했으나 실행에서는 검토된 헤더를 지정했다. 두 모델의 실제 헤더 열 선택 시간은 약1.0~1.1초다. 기본 모델은 청구 전용 표의 열 의미를 일부 잘못 골랐지만 가맹점이 없어 not-importable, 두 모델 모두 중복 금액 열의 잘못된 선택은 rejected였다. 모델 정확도 자체는 여전히 기본2/4·후보3/4이며 잘못된 선택을 후속 검사가 차단한 것을 모델 정답으로 세지 않는다.
 
 재현: SPEELY_PRIVATE_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-mapping.ts. 증거 reports/private-mapping-full-rows-20260923.json는 completed/changed=[]이고 종료 후 선택 소스·모델·비공개 입력 지문도 일치했다. 원문은 이미 로컬에 디코딩된 셀 자료를 사용했고 외부 전송이나 계정 저장은 하지 않았다. 연도2026·카드사·거래 종류·할부는 사용자 확인 조건이다. 실제 파일 선택부터 저장까지의 새 실물기기 시험이나 전체 카드사 인증은 아니다. 앱 소스를 변경하지 않았고, 전체 브라우저 회귀94782는 계속 실행 중이다.
+
+
+## 2026-09-23 S24 실제 기기 열 인식 비교
+
+직전 턴264891c는 PC 로컬 모델의 열 인식과84/60행 대조를 검증했다. 이번에는 재현 도구 eval-android-private-mapping.ts를 추가해 연결된SM-S921N의 실제 NativeInference 플러그인에 운영 프롬프트·문법·최대150토큰 설정과 동일한 열 제목 입력을 전달했다. 실제값이나 계정 저장 요청은 보내지 않았다. UI 버튼을 누른 시험과는 구분한다.
+
+타입 검사 후 세션76058 종료0. sample-a는 가맹점 열0/금액11/날짜1로 가맹점 열을 누락해 not-importable(2.524초), sample-b는2/3/1로 정확히 accepted(2.295초)였다. 청구전용 입력은 잘못된 일부 열 선택에도 가맹점 부재로 not-importable, 중복 금액 열은 rejected였다. 실제 명세서 열 인식은1/2이며 PC2/2 결과를 물리기기에 확대할 수 없다. 기본 모델 파일SHA256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031은 기기에서 시험 전후 동일했다. 다음 진단 대상은 네이티브와 PC의 프롬프트 포맷·추론 설정 차이다.
+
+reports/s24-private-mapping-20260923.json의 completed/previewUnchanged=true/changed=[]와 종료 후 선택 소스 지문 일치를 확인했다. 별도 reports/s24-mapping-{before,after}.json은19개 서버 데이터 테이블 및 기존60건 원문/미리보기 전체 지문 일치를 확인했다. 새로운 거래를 등록하거나 앱을 재설치하지 않았다. 앱의 기존 열 직접 선택 경로는 유지한다. 재현은 기기CDP포트를 준비한 뒤 SPEELY_ANDROID_SERIAL=<연결된기기> SPEELY_ANDROID_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/eval-android-private-mapping.ts다. 모델 설치·포트 포워딩·앱 실행 자체는 이 도구가 수행하지 않는다. 전체 브라우저 회귀94782는 같은 실행을 계속 진행 중이다.
