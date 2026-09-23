@@ -3379,3 +3379,16 @@ S24 기존60건과 빈 원장이 이전 기준과 일치한 뒤 UI로 암호화 
 시험 후 원래60건의 원문/입력값과 빈 원장 지문이 일치했다. reports/beta-jev-stop-jev-after.json에서사용량외18개테이블과미리보기불변을독립비교했다. 서버전송자체취소·사용량환불을입증하지않으며,기기원문전체를Jev에보낸시험도아니다. 이 기기의 네이티브 취소·늦은 응답 무시·재시도 UI 연결을 검증했고 실제SMS수신과추가카드사검증은남아있다.
 
 재현은 `npx tsx scripts/eval-android-jev-cancel-ui.ts`. 현재S24의9227연결,4183서버/JEV_KEY,기본기기모델,기존60건암호화초안과reports/s24-sign-before.json기준이필요하다. 사용자입력이변경되면기준을임의갱신하여실행하지않는다. 실제분류2회사용량을소비한다. 사용자원장과개인명세서는이번API요청입력에포함하지않는다.
+
+
+## 2026-09-23 Android 실제 생성형 다이어리와 분석 채팅 저장
+
+직전a5c70f6은 S24 실제 Jev 중지·재시도를 검증한 진행이다. 이번에는 사용자 가계부를 건드리지 않고 전용 Speely_Test_API34/emulator-5556 및 별도 임시API/SQLite에서 실제 생성형UI의 종단 경로를 보강했다. eval-android-chat.ts에 전용AVD/SDK/페이지크기 확인, 웹빌드71개소스 검증과 현재PID의WebView접속을 추가했다. 실제서버모델은 .models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf다.
+
+초기9262는테마변경/정확한메모생성/분리된스타일변경까지통과했으나앱재시작직후pidof가아직프로세스를찾지못해실패했다. reports/android-diary-chat-current.json. 보고서와서버종료후에도Android탐색채널이CLI를유지해해당시험PID30236만정상종료신호로정리했으며세션143을확인했다. 다른실행중인베타서버는종료하지않았다. PID조회에코드1인일시적미실행만250ms간격으로최대10초기다리는처리를추가하고,보고서/기기연결/서버정리를마친독립CLI가정해진종료코드로끝나게했다.
+
+재시험76111 종료0, reports/android-diary-chat-retry.json의3단계전부통과. 합성5500원카페결제를UI로입력하고 실제모델이복숭아테마,손글씨,제목‘작은 약속’/본문‘이번 주는 집밥 두 번’의메모를생성했다. 다음자연어명령에서메모색만#E8DFF5/기울기만-3도로바뀌었고기존5개요소의본문/스타일은동일했다. 실제분석채팅의개인이번달카페질문에5500원답변,다이어리추가,저장,프로세스재시작후7개요소유지와로그아웃까지통과했다. 상단재시작화면 reports/android-diary-chat-restored.png도직접확인했다.
+
+새 verify-android-chat.ts로독립SQLite를읽어단일사용자/문서소유자/같은가계부거래,7개요소,메모의정확한필드,개인카페조회조건,단일5500원거래를대조했다. reports/android-diary-chat-persistence.json. 타입검사통과. 이는실제모델/네이티브HTTP/화면/저장검증이며,물리Android나폴더블/모든프롬프트/여러메모동시생성정확도를의미하지않는다. 임시API는종료됐으며해당에뮬레이터APK는사용자배포본이아니다.
+
+재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_ANDROID_CHAT_REPORT=reports/android-diary-chat-retry.json npx tsx scripts/eval-android-chat.ts`. 이후같은보고서환경변수로 `npx tsx scripts/verify-android-chat.ts`. 전용AVD를5556포트에서먼저실행한다. 사용자S24/4183은그대로보존했다.
