@@ -224,3 +224,11 @@ WebView 파일 입력에 기존 비공개 XLS 사본을 넣어 worker→자동 �
 첫 실행6585는 줄바꿈만 정리했다. 제품은 모든 연속 공백을 한 칸으로 정리하므로 입력 구성 차이를 없앤 후24972로 재실행해 같은 결과를 얻었다. 마지막 타입 검사 통과. 결과8개 및 입력/모델/소스8개 지문을 독립 재확인했다. 최종 보고서 `reports/private-mapping-current-framing-20260923.json`, 재확인 `reports/private-mapping-current-framing-20260923-verified.json`, SHA `e8e15713402598b44ca4418dfb26ce5c733f03fdad0700eb49b4cb858f1868a4`. 원문/금융 값/키를 보고서나 Git에 기록하지 않았으며 외부 API 요청은 없다.
 
 재현: `SPEELY_PRIVATE_MAPPING_REPORT=reports/private-mapping-new.json npx tsx scripts/eval-private-card-mapping.ts`. 비공개 셀 사본과 두 GGUF가 필요하다. 기존 보고서 경로는 덮어쓰지 않는다. 출력은 열 번호/검증 상태만 포함한다.
+
+## 2026-09-23 제목·값 쌍 입력 비교
+
+`SPEELY_PRIVATE_FRAMING=key-value` 평가 옵션으로 같은A/B 선택 행을 제목:값 쌍으로 전달했다. 빈 제목에는 열 번호만 붙이며 셀 값·현재 프롬프트·모델·문법은 바꾸지 않는다. CSV 구분자나 비어 있는 셀 배치가 주된 실패 원인인지 확인하기 위한 실험이다. 제품 입력 전처리는 변경하지 않았다.
+
+실행1437 완료: 기본 모델은 두 행 모두0건, 다중 작업 후보는 두 행 모두ZodError로 거절됐다. 단순 입력 표현 변경만으로 개선되지 않았다. 타입 검사 통과, 실행 완료4건과 현재 소스/모델/입력11개 지문을 재확인했다. 보고서 `reports/private-extraction-key-value-20260923.json`, 재확인 `reports/private-extraction-key-value-20260923-verified.json`. 실제 자료는 기존 권한600의 비공개 로컬 출력에만 보관했다.
+
+재현: `SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_EVAL_REPORT=reports/private-key-value-new.json npx tsx scripts/eval-private-card-extraction.ts`. 명세서 두 행은 알림 추출 정확도의 근거가 아니다. 실제 SMS/알림에서의 품질 개선·정답 검증을 위해 사용자에게 사용 카드사와 개인정보를 제거한 메시지 예시를 요청했다. iPhone 준비 가능 여부 질문도 미응답 상태다.

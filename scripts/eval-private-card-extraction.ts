@@ -7,6 +7,8 @@ import {getLlama,LlamaChatSession,QwenChatWrapper} from 'node-llama-cpp';
 import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,validateEvidence} from '../shared/extraction';
 import {hasYearPrefix} from '../shared/extraction-year';
 import {compactGbnf,extractionGrammarSchema,withoutDateSchema} from './extraction-grammar';
+const framing=process.env.SPEELY_PRIVATE_FRAMING??'csv';
+if(!['csv','key-value'].includes(framing))throw new Error('Unknown framing');
 const strict=process.env.SPEELY_STRICT_EXTRACTION==='1';
 const models=[{id:'default',path:'.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf'},{id:'multitask',path:'.models/multitask-lora-v1-600-q8.gguf'}];
 const definitions=[{id:'sample-a',header:2,row:5,merchant:8,amount:10},{id:'sample-b',header:28,row:30,merchant:1,amount:2}];
@@ -18,13 +20,14 @@ const fingerprint=async()=>Object.fromEntries(await Promise.all(sources.map(asyn
 const before=await fingerprint();
 const cases=await Promise.all(definitions.map(async d=>{
  const cells=JSON.parse(await readFile(`.cache/private-card-samples/${d.id}-cells.json`,'utf8'));
- const raw=[cells[d.header],cells[d.row]].map((row:unknown[])=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n');
+ const csv=[cells[d.header],cells[d.row]].map((row:unknown[])=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n');
+ const raw=framing==='csv'?csv:cells[d.header].map((label:unknown,i:number)=>`${String(label??'').replace(/\s+/g,' ')||`열 ${i+1}`}: ${String(cells[d.row][i]??'')}`).join('\n');
  const merchant=String(cells[d.row][d.merchant]),amount=Number(String(cells[d.row][d.amount]).replaceAll(',',''));
  if(!merchant||!Number.isFinite(amount))throw new Error('Invalid private reference row');
  return {id:d.id,row:d.row+1,raw,merchant,amount};
 }));
 await mkdir('reports',{recursive:true});
-const report={status:'running',strictGrammar:strict,createdAt:new Date().toISOString(),scope:'Two previously selected private rows, current extraction prompt/message; grammar variant is recorded by strictGrammar. Local desktop inference only; no Jev/network upload, no whole-file/mobile or issuer qualification. Category is not scored because Jev owns classification.',sourceSha256:before,changed:[] as string[],results:[] as Record<string,unknown>[]};
+const report={status:'running',strictGrammar:strict,framing,createdAt:new Date().toISOString(),scope:'Two previously selected private rows, current extraction prompt/message; grammar variant is recorded by strictGrammar. Local desktop inference only; no Jev/network upload, no whole-file/mobile or issuer qualification. Category is not scored because Jev owns classification.',sourceSha256:before,changed:[] as string[],results:[] as Record<string,unknown>[]};
 await writeFile(reportPath,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
 const rawResults:unknown[]=[];
 const publish=async()=>{await writeFile(privatePath,JSON.stringify(rawResults,null,2)+'\n',{mode:0o600});await writeFile(reportPath+'.tmp',JSON.stringify(report,null,2)+'\n');await rename(reportPath+'.tmp',reportPath);};
