@@ -1,5 +1,19 @@
 # 현재 베타 확인 안내
 
+## 2026-09-23 Jev 전환 및 S24 업데이트
+
+현재 S24 설치본은 Jev 분류를 연결한 `aea2aeb` 기반 USB 개발 APK다. 보존 파일은 `.cache/speely-s24-beta-jev-aea2aeb.apk`, SHA256은 `2729ec4ec8720d74b078bb4c3831f058ff3e874f846aeede91345a96709531e1`이다. 기기에서 설치 APK를 다시 가져와 지문 일치를 확인했다. 웹 소스70개·포함 자산19개·비공개 JNI3개 대조가 통과했고 앱 자산에 실제 API 키가 없음을 확인했다. 아래 9월21일 설치본 기록은 이전 버전이다.
+
+4183 서버가 중지되어 있어 같은 `.cache/physical-beta.sqlite`와 서버 모델을 사용해 다시 실행했다. 이 서버에 `JEV_KEY`를 환경 변수로 제공했고, S24 USB reverse4183을 확인했다. 서버는 로컬 시험용이며 공개 배포하지 않았다. 현재 사용할 주소는 **http://127.0.0.1:4183/** 이다. 4182의 현재 실행 상태는 이번 체크포인트에서 확인하지 않았다.
+
+업데이트 전 기존60건 미등록 미리보기를 앱의 보관 버튼으로 암호화 저장했다. 업데이트 후 ‘가져오기 초안 이어 쓰기’로 복원했고, 원문과 각 행의 모든 input/select 값 SHA256이 일치했다. Jev 안내와 재분류 버튼이 설치본에 있다. 실제 사용자 내역은 재분류하거나 등록하지 않았다.
+
+실물 S24의 설치된 앱에서 실제 Capacitor HTTP →4183 API→Jev1.13.0 호출을 실행했다. 합성 이름 ‘시내버스 운임’과 ‘산책 커피숍’이 교통·카페로 반환됐고917ms가 걸렸다. 서버 거래 테이블 및60건 미리보기 지문은 호출 전후 불변이다. **이는 실제 네이티브 전송 검증이며, 실제60건을 UI 버튼으로 재분류한 시험은 아니다.** PC/모바일 viewport의 실제 Jev UI 흐름2개 및 오류/중지/초안 보존 브라우저20개, 단위·통합309개 통과는 [Jev 평가](jev-evaluation.md)에 기록했다. iPhone 실물과 전체 카드사 검증은 여전히 미완료다.
+
+사용성 확인: USB 연결과4183 서버를 유지한 상태에서 S24의 복원된 미리보기에서 외부 전송 안내를 확인한다. 가맹점 이름에 개인정보가 있으면 먼저 수정한 뒤 ‘Jev로 분류 다시 제안’을 누른다. 분류와 원문·금액을 비교하고 잘못된 분류를 수정한다. ‘확인한 내역60건 등록’은 실제 원장에 저장하는 동작이므로 확인 후 누른다. 앱을 닫기 전 수정 내용을 보관할 수 있다.
+
+근거(비공개·Git 제외): `reports/s24-jev-{apk-verified,update-before,update-after,native-api,installed-identity}.json`. 실제 통신 재현은 설치 앱이 로그인되어 있고 CDP9227이 현재 WebView PID에 연결된 상태에서 `npx tsx scripts/verify-physical-jev.ts`를 사용한다. 이 스크립트는 합성 이름2개만 전송하며 거래를 쓰지 않는다. Android 빌드 재현: `SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/native-debug.ts`, 이어서 Android 디렉터리에서 올바른 JAVA_HOME으로 `./gradlew assembleDebug`. 설치 전 `scripts/verify-android-beta-artifact.py`로 현재 웹/JNI/API주소를 확인한다.
+
 2026-09-21 S24 추가 업데이트: 가져오기 화면의 작은 버튼 터치 영역을44×44px 이상으로 넓혔다. 실제 설치 후60건 초안과 모든 입력값 복원, 가로 넘침0을 확인했다. 관련 PC/모바일4개 시험·타입·Android 빌드가 통과했다. 아래 전체252개 회귀는 이 CSS 변경 이전 결과다.
 
 현재 S24 설치본과 같은 보존 APK는 `.cache/speely-s24-beta-touch-8b3d808.apk`다. SHA256은 `ac3af165f3b67649c62fafac2f29619709c2b9d0d22ab5a4d08102b49172bbf5`이며, 2026-09-21 설치된 패키지의 SHA와 다시 대조했다. 웹 소스68개·자산17개·비공개 JNI3개·API4183도 재검증했다. 현재 설치본과 같으므로 다시 설치할 필요는 없다. USB 연결용 개발 빌드이며 공개 배포본이 아니다. 아래의 f684/e7e3499/8030668 APK는 이전 체크포인트 기록이다. 근거: `reports/s24-current-installed-apk-identity.json`, `reports/s24-current-apk-recheck.json`.
