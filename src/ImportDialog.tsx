@@ -54,6 +54,7 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
   const [raw,setRaw]=useState(initialCapture?.raw??'');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
   const [progress,setProgress]=useState('');
   const [useJev,setUseJev]=useState(true);
+  const [categorizing,setCategorizing]=useState(false);
   const categoryController=useRef<AbortController|null>(null);
   useEffect(()=>()=>categoryController.current?.abort(),[]);
   const [showTable,setShowTable]=useState(false);
@@ -90,14 +91,14 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
       const result=await extractLocally(raw,setProgress);
       const pending=result.map(row=>({...row,category:'기타' as const}));
       await applyExtraction(pending);
-      if(useJev){const controller=new AbortController();categoryController.current=controller;await applyExtraction(await classifyExtractedRows(pending,setProgress,controller.signal));}
-    }catch(e){setError((e as Error).message);if(e instanceof ExtractionSectionError){const excerpt=extractionInputs(raw)[e.sectionIndex-1];if(excerpt)setFailedSection({raw,excerpt,index:e.sectionIndex,count:e.sectionCount});}}finally{setBusy(false);}
+      if(useJev){const controller=new AbortController();categoryController.current=controller;setCategorizing(true);await applyExtraction(await classifyExtractedRows(pending,setProgress,controller.signal));}
+    }catch(e){setError((e as Error).message);if(e instanceof ExtractionSectionError){const excerpt=extractionInputs(raw)[e.sectionIndex-1];if(excerpt)setFailedSection({raw,excerpt,index:e.sectionIndex,count:e.sectionCount});}}finally{setBusy(false);setProgress('');setCategorizing(false);categoryController.current=null;}
   }
   async function classifyPreview(){
     if(busy||!drafts.length)return;setBusy(true);setError('');
-    const controller=new AbortController();categoryController.current=controller;
+    const controller=new AbortController();categoryController.current=controller;setCategorizing(true);
     try{const result=await classifyExtractedRows(drafts,setProgress,controller.signal);setDrafts(current=>current.map((row,i)=>({...row,category:result[i].category})));}
-    catch(error){setError(error instanceof Error?error.message:'분류를 완료하지 못했어요.');}finally{setBusy(false);categoryController.current=null;}
+    catch(error){setError(error instanceof Error?error.message:'분류를 완료하지 못했어요.');}finally{setBusy(false);setProgress('');setCategorizing(false);categoryController.current=null;}
   }
   async function persist(transactions:TransactionInput[],resolutions:DuplicateResolution[]=[]){
     const before=queued.current??{id:crypto.randomUUID(),ownerId:userId,groupId:group,revision:0,createdAt:Date.now(),payload:{transactions,resolutions,captureId:initialCapture?.id??null}};
@@ -203,7 +204,8 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
       {queueReady&&!recovered&&!initialCapture&&!duplicateReview&&<div className="tabs"><button disabled={busy} className={mode==='paste'?'active':''} onClick={()=>setMode('paste')}>붙여넣기 · 파일</button><button disabled={busy} className={mode==='manual'?'active':''} onClick={()=>setMode('manual')}>직접 기록</button></div>}
       {error&&<p role="alert" className="error">{error}</p>}
       {mode==='paste'&&failedSection&&failedSection.raw===raw&&<section aria-label="읽지 못한 원문 확인"><h3>읽지 못한 부분 · {failedSection.index}/{failedSection.count}</h3><p>아래 부분을 포함해 전체 원문을 확인한 뒤 다시 읽어 주세요. 일부 결과만 등록하지 않았어요.</p><details><summary>읽지 못한 원문 보기</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{failedSection.excerpt}</pre></details></section>}
-      {busy&&progress&&<p role="status" className="muted">{progress}</p>}
+      {busy&&!categorizing&&progress&&<p role="status" className="muted">{progress}</p>}
+      {categorizing&&<div className="table-category-progress"><p role="status">{progress}</p><button className="secondary" onClick={()=>{categoryController.current?.abort();setProgress('분류 제안을 중지하고 있어요. 진행 중인 서버 요청은 잠시 걸릴 수 있어요.');}}>분류 제안 중지</button></div>}
       {fileReading&&<p role="status" className="muted">선택한 파일을 읽고 있어요…</p>}
       {!queueReady?<p role="status">기기의 등록 대기함을 확인하고 있어요.</p>:recovered?<section aria-label="보관된 등록 요청"><h3>보관한 등록 요청이 있어요</h3><p>서버 등록 여부를 아직 확인하지 못했어요. 같은 요청 ID로 다시 보내 중복 등록을 막습니다.</p>{recovered.payload.transactions.map(row=><p key={row.clientId}>{row.date} · {row.merchant} · {row.amount.toLocaleString('ko-KR')}원</p>)}<button className="primary" disabled={busy} onClick={async()=>{if(busy)return;setBusy(true);setError('');try{await persist(recovered.payload.transactions,recovered.payload.resolutions);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>보관한 요청 다시 보내기</button><button className="text-button" disabled={busy} onClick={async()=>{if(!confirm('기기에 보관한 재시도 요청을 삭제할까요? 이미 서버에 등록된 거래는 삭제되지 않습니다.'))return;setBusy(true);try{await removePendingImport(recovered);queued.current=null;resumed.current=false;setRecovered(null);setError('');}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>기기의 보관 요청 삭제</button></section>:duplicateReview?<form onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);setError('');try{await persist(duplicateReview.transactions,duplicateReview.resolutions);}catch(error){setError((error as Error).message);}finally{setBusy(false);}}}><h3>같은 결제인지 확인하세요</h3><p className="muted">같은 날, 같은 금액의 내역입니다. 가맹점·시간·카드 정보가 다를 수 있어요. 실제로 별도 결제했다면 각각 기록하세요.</p>{duplicateReview.reviews.map(review=>{
         const incoming=duplicateReview.transactions.find(row=>row.clientId===review.clientId)!;
