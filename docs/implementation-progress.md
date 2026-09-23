@@ -3171,3 +3171,13 @@ S24에서 다른 합성 명세서를 확인한 뒤 보관한 원래 초안의 �
 server/ai.ts의 요청 분리 실험은 복원했다. LocalServerModel 생성자에는 기본 compact를 그대로 둔 명시적 standard 평가 옵션만 추가했다. 기존 서비스 호출은 옵션을 넘기지 않으므로 운영 의미는 바뀌지 않는다. eval-design-copy.ts에서 SPEELY_DESIGN_COPY_GRAMMAR=standard 또는 compact를 지정하면 코드 수정 없이 비교할 수 있다. 최종 같은 소스에서 standard15073은4/4, compact76573은2/4로 재현됐고 두 보고서의 소스 지문이 실행 중 변하지 않았다. 보고서는 reports/design-copy-1790165454030.json(standard),1790165473145.json(compact). 전체 화면 실패 보고서는 reports/server-diary-{standard-grammar,standard-separated}.json이다.
 
 npm run check의 타입 검사·309개 단위/통합·빌드가 통과했다(.cache/design-copy-grammar-check.log). 실제 추론 비교 로그는 .cache/design-copy-{standard,compact}-final.log. 다음 개선 후보는 표준 문법의 짧은 요청 추출을 전체 디자인 계획과 결합하되 여러 요소 수정/미지정 문구/잘못된 대상에 대한 실패를 검증하는 것이다. 아직 제품에 문구 추출 전처리를 연결하지 않았고, 실제 꾸미기 E2E는 미해결이다. 베타 서버/기기 교체나 공개 배포를 하지 않았다.
+
+## 2026-09-23 자연어 메모 문구 보존과 속성별 스타일 수정
+
+직전 목표 턴은 ccbed66의 공백 제약 비교로 진전했다. 전체 디자인 계획의 단일 메모 추가/교체에 한해 짧은 별도 문구 추출을 연결했다. 명시된 제목·본문을 표준 JSON 문법으로 추출하고 요청 내 문자열인지 검증하며, 요청에 없는 값은422로 거절한다. 대상이 여러 개인 계획이나 문서 제목 변경이 섞인 계획에 단일 문구를 임의 배분하지 않는다. 문구 추출은15초 상한이고 추가 모델 호출도 사용자20/전체200의 일일 한도에서 별도 예약한다. 두 번째 호출 후 권한을 재확인하고 자동 저장하지 않는다. 여러 메모에 대한 문구 정확도는 별도 미검증이다.
+
+첫 연결 시험74100에서 메모 생성은 정확해졌으나 후속 색·기울기 변경이 다른 영수증 요소를 메모로 바꾸고 기간도 바꾸는 실패가 드러났다. current.widgets에 명시적인 원본 index를 제공하고 setWidgetColor/setWidgetRotation/setWidgetWidth 작업을 추가했다. 이 작업은 검증한 해당 속성만 바꾸므로 내용·종류·조회 조건·ID를 재생성하지 않는다. 잘못된 인덱스와 색·기울기·크기는 거절한다. 기존 replaceWidget은 조회/구조 변경용으로 유지한다.
+
+관련 단위시험은 문구 복사, 기존 요소 보존, 원문 밖 문구 거절, 두 번째 추론 중 멤버십 철회, 한도 초과 방지, 스타일 수정 시 사람·기간·카테고리·가맹점 필터 보존, 잘못된 스타일 입력을 확인한다. 타입 검사·314개 단위/통합·빌드가 통과했다(.cache/server-copy-style-check.log). 실제 모델 PC 단독7366은46.6초에 메모 추가→정확한 제목/본문→색/기울기만 수정→저장→재로드→서버 문서 완전 일치까지 통과했고 최종 화면도 확인했다. 초기 실패 reports/server-diary-copy-stage.json와 첫 성공 reports/server-diary-style-ops-desktop.json을 보존했다.
+
+최종44301은 실제4B 모델로 PC/모바일의 새 메모 흐름과 기존 테마 편집·저장·본인/배우자/카드 소유자 조회·채팅 결과 위젯 저장4개를 모두 통과했다(5.2분). reports/server-copy-real-regression.json, .cache/server-copy-real-regression.log가 근거이며 PC/모바일 최종 메모 화면 reports/server-diary-decoration-{desktop,mobile}.png를 확인했다. 실행 중간에 선택 소스와 모델의 지문을 남긴 reports/server-copy-runtime-inputs.json과 종료 후 재대조가 일치했다(시험 시작 전 지문이라고 주장하지 않는다). 재현: SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx playwright test tests/e2e/server-diary-decoration.spec.ts tests/e2e/server-model.spec.ts. 합성 계정/소비로 실제 추론을 사용했으며 물리 기기 시험·전체 카드사·전체 브라우저 회귀를 대체하지 않는다.4183의 기존 베타 서버 재시작 반영은 다음 체크포인트로 남겨 현재 사용자60건 미리보기를 건드리지 않았다.

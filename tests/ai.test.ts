@@ -85,3 +85,43 @@ it('bounds generated aliases to the current household and prevents null replacem
   expect(replacement.properties.index.type).toBe('integer');
   expect(replacement.properties.widget.properties.query.properties.groupCategory.anyOf[0].enum).toEqual(['group0']);
 });
+function notePlan(){return {actions:[{op:'appendWidget',index:null,value:null,widget:{kind:'note',title:'모델이 바꾼 제목',content:'모델이 바꾼 내용',width:'half',color:'#FFF2CC',rotation:3,budget:null,query:{period:'this-month',from:null,to:null,recorder:'all',category:null,merchant:null}}}]};}
+it('copies explicitly requested note text through a bounded second inference and counts both calls',async()=>{
+ const generate=vi.fn().mockResolvedValueOnce(notePlan()).mockResolvedValueOnce({title:'작은 약속',content:'집밥 두 번'});
+ const ai=new AiService(store,{generate});const doc=template('paper');
+ const result=await ai.design(a,group,'제목 작은 약속, 내용 집밥 두 번 메모를 추가해',doc);
+ expect(result.document.widgets.slice(0,5)).toEqual(doc.widgets);
+ expect(result.document.widgets.at(-1)).toMatchObject({title:'작은 약속',content:'집밥 두 번',rotation:3});
+ expect(generate.mock.calls[1][3]).toEqual({grammarMode:'standard',timeoutMs:15000});
+ expect(store.db.prepare('SELECT requests FROM ai_usage WHERE user_id=?').get(a)?.requests).toBe(2);
+ expect(store.dashboards(a,group)).toHaveLength(0);
+});
+it('rejects ungrounded copied text and rechecks membership after the second inference',async()=>{
+ const generate=vi.fn().mockResolvedValueOnce(notePlan()).mockResolvedValueOnce({title:'요청에 없는 말',content:''});
+ await expect(new AiService(store,{generate}).design(a,group,'메모 추가',template('paper'))).rejects.toThrow('요청 문구');
+ generate.mockReset().mockResolvedValueOnce(notePlan()).mockImplementationOnce(async()=>{store.leave(b,group);return {title:'휴식',content:''};});
+ await expect(new AiService(store,{generate}).design(b,group,'제목 휴식 메모 추가',template('paper'))).rejects.toThrow('가계부를 찾을');
+ expect(store.dashboards(a,group)).toHaveLength(0);
+});
+it('does not exceed the model allowance with a note copy follow-up',async()=>{
+ const generate=vi.fn().mockResolvedValue(notePlan());const ai=new AiService(store,{generate});
+ store.db.prepare('INSERT INTO ai_usage VALUES(?,?,?)').run(a,seoulDate(new Date()),19);
+ await expect(ai.design(a,group,'메모 추가',template('paper'))).rejects.toThrow('한도');
+ expect(generate).toHaveBeenCalledTimes(1);
+ expect(store.db.prepare('SELECT requests FROM ai_usage WHERE user_id=?').get(a)?.requests).toBe(20);
+});
+it('changes only named style properties while preserving data filters, text and widget identity',async()=>{
+ const doc=template('paper');doc.widgets[1].query={period:'custom',from:'2026-08-01',to:'2026-08-31',ownerId:a,consumerId:b,category:'식비',merchant:'식당'};
+ const generate=vi.fn().mockResolvedValue({actions:[{op:'setWidgetColor',index:1,value:'#E8DFF5',widget:null},{op:'setWidgetRotation',index:1,value:'-3',widget:null},{op:'setWidgetWidth',index:1,value:'full',widget:null}]});
+ const result=await new AiService(store,{generate}).design(a,group,'메모 색과 기울기, 크기만 변경',doc);
+ const expected=structuredClone(doc);Object.assign(expected.widgets[1],{color:'#E8DFF5',rotation:-3,width:'full'});
+ expect(result.document).toEqual(expected);expect(generate).toHaveBeenCalledTimes(1);
+ expect(store.dashboards(a,group)).toHaveLength(0);
+});
+it('rejects out-of-range style targets and invalid style values without saving',async()=>{
+ for(const [op,index,value] of [['setWidgetColor',22,'#ffffff'],['setWidgetColor',1,'url(evil)'],['setWidgetRotation',1,'NaN'],['setWidgetRotation',1,'9'],['setWidgetRotation',1,''],['setWidgetWidth',1,'huge']] as const){
+  const ai=new AiService(store,{generate:async()=>({actions:[{op,index,value,widget:null}]})});
+  await expect(ai.design(a,group,'꾸미기',template('paper'))).rejects.toThrow();
+ }
+ expect(store.dashboards(a,group)).toHaveLength(0);
+});

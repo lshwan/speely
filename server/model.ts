@@ -3,8 +3,9 @@ import type { GbnfJsonSchema } from 'node-llama-cpp';
 import { adaptNullableSchema,compactGbnf } from '../scripts/extraction-grammar';
 import { ApiError } from './store';
 
+export type GenerationOptions={grammarMode?:'compact'|'standard';timeoutMs?:number};
 export interface ServerModel {
-  generate(schema: object, system: string, input: string): Promise<unknown>;
+  generate(schema: object, system: string, input: string, options?:GenerationOptions): Promise<unknown>;
   close?(): Promise<void>;
 }
 
@@ -16,7 +17,7 @@ export class LocalServerModel implements ServerModel {
   private busy = false;
   constructor(private readonly modelPath: string, private readonly diagnosticChunk?: (chunk:string)=>void, private readonly grammarMode:'compact'|'standard'='compact') {}
   get runtimeInfo(){return {gpu:this.llama?.gpu,gpuLayers:this.model?.gpuLayers};}
-  async generate(schema: object, system: string, input: string) {
+  async generate(schema: object, system: string, input: string, options?:GenerationOptions) {
     if (this.busy) throw new ApiError(429, '다른 요청을 처리하고 있어요. 잠시 후 다시 시도하세요.');
     if (input.length > 16000) throw new ApiError(400, '요청이 너무 길어요. 요소를 줄여서 다시 시도하세요.');
     this.busy = true;
@@ -24,14 +25,14 @@ export class LocalServerModel implements ServerModel {
       this.llama ??= await getLlama();
       this.model ??= await this.llama.loadModel({ modelPath: this.modelPath });
       const schemaGrammar = await this.llama.createGrammarForJsonSchema(adaptNullableSchema(schema) as Extract<GbnfJsonSchema, {type:'object'}>);
-      // Standard mode is an explicit evaluation option; production retains its current default.
-      const grammar = this.grammarMode==='standard'?schemaGrammar:await this.llama.createGrammar({grammar:compactGbnf(schemaGrammar.grammar)});
+      // Permit normal JSON spacing for literal text copying; the default planner remains compact.
+      const grammar = (options?.grammarMode??this.grammarMode)==='standard'?schemaGrammar:await this.llama.createGrammar({grammar:compactGbnf(schemaGrammar.grammar)});
       const context = await this.model.createContext({ contextSize: 4096, sequences: 1 });
       try {
         const session = new LlamaChatSession({ contextSequence: context.getSequence(), systemPrompt: system,chatWrapper:new ChatMLChatWrapper() });
         try {
           const output = await session.prompt(input + '\n/no_think', {
-            grammar, temperature: 0, maxTokens: 3000, onTextChunk:this.diagnosticChunk, signal: AbortSignal.timeout(90000),
+            grammar, temperature: 0, maxTokens: 3000, onTextChunk:this.diagnosticChunk, signal: AbortSignal.timeout(Math.min(90000,Math.max(1,options?.timeoutMs??90000))),
           });
           return JSON.parse(output);
         } finally { session.dispose({disposeSequence:true}); }
