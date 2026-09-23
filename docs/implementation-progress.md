@@ -3286,3 +3286,12 @@ reports/s24-private-mapping-20260923.json의 completed/previewUnchanged=true/cha
 이 증거를 바탕으로 NativeInference.java에서 고정Qwen3 모델의 포맷이 assistant 시작으로 끝날 때만 빈 think 구간을 붙이도록 수정했다. 다른 종료형식에는 덧붙이지 않는다. JAVA_HOME을Android Studio JBR로 지정해 :app:testDebugUnitTest :app:assembleDebug를 실행해46827 종료0,108개 작업 중8개 실행/100개 재사용이다. testDebugUnitTest는이번에실행됐다. 기존단위시험 통과는 신규접두사 전체 정확도 검증을 대체하지 않는다. 생성APK SHA256은7ac574d1b341849f240b33b02871620ba6b69186ef579b5c1e5890d88ec1586c, API4183·웹70소스/19자산·비공개JNI3개 검증 통과(reports/android-qwen-prefix-artifact.json)다. APK는아직설치하지않았다.
 
 reports/s24-mapping-format-final-after.json은기준s24-mapping-before.json 대비19개서버테이블과기존60건미리보기의지문일치를확인했다. 앱재설치나거래저장은없었다. 다음 단계는수정APK설치후운영NativeInference경로및기존거래추출회귀검증이다. 평가실행은SPEELY_ANDROID_SERIAL=<기기> SPEELY_ANDROID_MAPPING_FORMAT=plain또는empty-think SPEELY_ANDROID_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/eval-android-private-mapping.ts다. 전체브라우저회귀94782는동일실행을계속진행중이며대상227개앱/웹소스는수정하지않았다(Android Java는해당지문대상밖이다).
+
+
+## 2026-09-23 수정 APK 설치와 S24 추출 회귀
+
+직전d3264fa는 실제 기기 포맷 비교와 Android 코드·빌드 수정으로 진전했다. 이번에는 UI에서 기존60건 원문/미리보기를 암호화 보관한 후 수정APK를 adb install -r로 설치했다(56173 종료0). 앱을 재실행하고 PID30793의WebView를9227로 연결해 UI에서 초안을 복원했다(39353 종료0). 원문/미리보기 지문ed6fa48cb6e0efb8e00eb9df21384da7b08791eee4968442620952fc1937bd6e와 빈원장 지문이 이전과 일치했다. 실제base.apk SHA256은7ac574d1b341849f240b33b02871620ba6b69186ef579b5c1e5890d88ec1586c로 빌드와 일치한다.
+
+설치된 운영NativeInference경로의 열 인식은 실제 명세서2/2로 통과했다. 청구전용/중복열의 모델 오류는 각각not-importable/rejected다. 이어 재현 가능한 eval-android-extraction.ts를 추가하고 타입 검사 후89226 종료0으로 합성14개를 실행했다.9개 카드사명 승인·부분취소·연도누락·OTP·악성지시·청구대금의 기대 필드14/14 일치. 연도 누락은기대한null과date:missing이며, 나머지 거래의 원문 근거 검사에는 문제가 없었다. 모델은 실제기기모델이나 입력은합성이므로 실제SMS수신/발신자형식 검증으로 세지 않는다. UI추출버튼이나원장저장도이번추론시험의범위가아니다.
+
+reports/s24-extraction-prefix-20260923.json의completed/previewUnchanged=true/changed=[] 및 선택 소스 종료후 지문 일치를 확인했다. reports/s24-prefix-extraction-after.json으로19개테이블과기존60건미리보기도 이전과 같음을 확인했다. 재현은 SPEELY_ANDROID_SERIAL=<기기> SPEELY_ANDROID_EXTRACTION_REPORT=reports/<새파일>.json npx tsx scripts/eval-android-extraction.ts다. 기본포트9227에앱CDP연결과설치모델이필요하다. 전체브라우저회귀94782는계속실행중이다.
