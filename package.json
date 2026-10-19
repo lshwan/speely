@@ -16,6 +16,7 @@
     "check:architecture": "tsx scripts/review/check-architecture.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:device": "playwright test -c playwright.device.config.ts",
     "eval:local": "tsx experiments/extraction/eval-local.ts",
     "check": "npm run typecheck && npm test && npm run build",
     "postinstall": "node scripts/build/patch-native.mjs",
