@@ -38,6 +38,20 @@ jobs:
           path: |
             reports/secret-scan.json
             reports/secret-scan-summary.json
+  lint-and-architecture:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Lint (no violations beyond scripts/review/lint-baseline.json)
+        run: npm run lint
+      - name: Check roles and import directions (no violations beyond scripts/review/architecture-baseline.json)
+        run: npm run check:architecture
   domain-and-api:
     timeout-minutes: 45
     runs-on: ubuntu-latest

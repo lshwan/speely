@@ -120,8 +120,9 @@ refactored as a drive-by — name it as a refactor candidate instead.
   imports `scripts/`, `experiments/` or `tests/`; only `scripts/`,
   `experiments/` and `tests/` may reach into the app layers. `domain/` imports
   no `db/` either, and `db/` imports no other layer (not even `domain/`).
-  `tests/tooling/layer-boundaries.test.ts` enforces these directions; change
-  the rule there and here together. It does not check template-literal
+  `npm run check:architecture` (`scripts/review/architecture-rules.ts`)
+  enforces these directions and the roles below; change the rule there and here
+  together. It does not check template-literal
   `import()` paths, so don't use them across layers. No circular imports, and
   no dynamic `import()` to hide one (dynamic import for code splitting or
   optional native modules is fine).
@@ -136,6 +137,7 @@ refactored as a drive-by — name it as a refactor candidate instead.
   Product tooling: `scripts/build/` (assets, web-build evidence, native
   patching/packaging), `scripts/operations/` (local beta, backup),
   `scripts/regression/` (browser/server regression runners),
+  `scripts/review/` (lint and architecture checks with their baselines),
   `scripts/device/{android,ios}/` (emulator, simulator and phone harnesses; fault
   proxies at `scripts/device/`). Model research: `experiments/` (`extraction/`,
   `training/`, `server-model/`, `native-probes/`, `table-category/`), with the
@@ -146,6 +148,14 @@ refactored as a drive-by — name it as a refactor candidate instead.
   the installed app on a physical phone in `tests/device/`
   (`playwright.device.config.ts`). Local outputs stay in
   ignored `.cache/` and `reports/`; `.data/` is for real ledgers only.
+- **App files have one role each, told by their name.** A component
+  (`PascalCase.tsx`) renders and holds UI state; it imports components, hooks,
+  `domain/` and `react`/`lucide-react` only. A hook (`useName.ts`) connects
+  components to the outside world: it calls app modules and must not import a
+  component. An app module (`kebab-case.ts`: `api.ts`, `offline/`, model
+  clients, native adapters) does the I/O and never imports a component or hook.
+  Native platform SDKs (`@capacitor/*`, `@cantoo/*`, `@wllama/*`) load only in
+  app modules. Type-only imports are exempt from all of these.
 - **Server features are three kinds of file**, in `server/<feature>/`.
   `routes.ts` is the HTTP adapter: parse with zod, call the service, shape the
   response and cookies — no SQL, no business rules. `service.ts` holds the use
@@ -163,6 +173,27 @@ refactored as a drive-by — name it as a refactor candidate instead.
   unit in the name (`workbookByteLimit`, `emailVerificationLifetimeMs`). No commented-out code,
   unused parameters, exports nobody imports, or unreachable branches — delete
   them.
+
+## Prohibited patterns
+
+Security and performance hazards, checked on every PR in CI by `npm run lint`
+and `npm run check:architecture` (`scripts/review/`):
+
+- SQL that is not a literal in its `prepare`/`exec` call (interpolated,
+  concatenated or passed in a variable): bind values with `?`.
+- HTML from strings: `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML`
+  assignment, `insertAdjacentHTML`, `document.write`; and `eval`/`new Function`.
+- `fetch` outside `app/api.ts`, which carries the CSRF token and error handling.
+- `localStorage`/`sessionStorage` outside the named storage modules (the list in
+  `architecture-rules.ts`); never with ledger data.
+- `console.log`/`info`/`debug` in `app/`, `server/`, `domain/`; card text must
+  never reach a log.
+- `Math.random` for anything (use `crypto`), `RegExp` built from data, and
+  `postMessage` to `'*'`.
+- Synchronous (`…Sync`) calls in `server/` outside start-up
+  (`server/index.ts`); array indexes as React keys.
+- `eslint-disable` / `oxlint-disable` comments and `@ts-ignore` /
+  `@ts-expect-error` / `@ts-nocheck`: fix the finding instead.
 
 ## User-facing text
 
@@ -238,8 +269,8 @@ the TypeScript side that parses them, and validate them there with zod.
 Check your own diff for: off-by-one, unhandled `undefined`/`null`/empty arrays,
 leaked listeners, timers or database handles, missing cleanup on abort, races
 with late responses, ownership checks on every `userId`/`groupId` path, and
-imports that are missing or now unused. Then run `npx tsc --noEmit` and the
-relevant Vitest files, including the tests you added for the change. If you could
+imports that are missing or now unused. Then run `npx tsc --noEmit`,
+`npm run lint`, `npm run check:architecture` and the relevant Vitest files, including the tests you added for the change. If you could
 not run them, say which and why.
 
 **Be explicit about assumptions.** If a design choice could go either way, state

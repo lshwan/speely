@@ -45,13 +45,13 @@ with the reason.
    or line edits, except user-specified details passed verbatim.
 4. **Fix what it confirms.** You still judge severity — but a finding you reject
    gets argued to the next reviewer, not silently dropped.
-5. **Re-review until `PASS`**, capped at **3 rounds**.
+5. **Re-review until `PASS`.** There is no round limit.
 6. **Commit** per `AGENTS.md`: inspect the staged diff, run `trail check`, use a
    focused message. Never push.
 
-No `PASS` after three rounds is the one thing that comes back to the user: state
-what the reviewer keeps flagging, why you disagree, what you need. A deadlock,
-not a routine handoff.
+The one thing that comes back to the user is a deadlock: a finding you rejected
+and argued to the next reviewer, which it still upholds. State what it keeps
+flagging, why you disagree, what you need. Not a routine handoff.
 
 ## What is not a pass
 
@@ -102,6 +102,13 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
   - A new or changed Playwright spec, alone:
     `npx playwright test tests/e2e/<name>.spec.ts --project=desktop` — it starts
     its own API and Vite servers on test ports; never the whole suite.
+  - `npm run lint` and `npm run check:architecture` — both run on every PR in
+    CI (`.github/workflows/check.yml`). Each fails on violations beyond its
+    baseline in `scripts/review/`, and on a baseline that is higher than the
+    code now needs: fix new violations, never add them to the baseline; after
+    removing old ones, lower it with `-- --update-baseline` in the same commit.
+    A pure file move carries its entries: rename the path key in both baseline
+    files by hand in the move's commit, counts unchanged.
   - `npm test` — the full Vitest suite; run it when a change touches shared
     code, many modules, or file locations.
   - `trail callers <symbol>` on what you changed, and read the callers.
@@ -134,7 +141,7 @@ One **`Review:` line, always** — the flag, not a digest:
 
 - `Review: PASS after N round(s)`
 - `Review: skipped — <which skip case>`
-- `Review: NO PASS after 3 rounds — <what is contested>`
+- `Review: NO PASS — <the contested finding>`
 
 Never paste the reviewer's report, list fixes round by round, or ask the user to
 weigh in on something you already resolved. Then: what now works that did not

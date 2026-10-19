@@ -1,0 +1,174 @@
+import { expect, it } from 'vitest';
+import { architectureViolations, importReferences, type SourceFile } from '../../scripts/review/architecture-rules';
+
+function rulesBroken(files: readonly SourceFile[]): string[] {
+  return architectureViolations(files).map(violation => `${violation.file}:${violation.line} ${violation.rule}`);
+}
+
+it('flags an import that points against the layer direction', () => {
+  expect(rulesBroken([{ path: 'domain/ledger.ts', source: "import {Store} from '../server/store';" }])).toEqual(['domain/ledger.ts:1 architecture(layer-direction)']);
+  expect(rulesBroken([{ path: 'app/model/local-model.ts', source: "const model=await import('../../server/model/model');" }])).toEqual(['app/model/local-model.ts:1 architecture(layer-direction)']);
+  expect(rulesBroken([{ path: 'app/import/read-statement-file.ts', source: "new Worker(new URL('../../server/worker.ts',import.meta.url))" }])).toEqual(['app/import/read-statement-file.ts:1 architecture(layer-direction)']);
+  expect(rulesBroken([{ path: 'db/migrations.ts', source: "import type {Category} from '../domain/contracts';" }])).toEqual(['db/migrations.ts:1 architecture(layer-direction)']);
+  expect(rulesBroken([{ path: 'server/auth/service.ts', source: "import {ledger} from '../../domain/ledger';" }])).toEqual([]);
+});
+
+it('checks the layer of data files and of imports that share a line with other code', () => {
+  expect(rulesBroken([{ path: 'app/import/cases.ts', source: "import cases from '../../experiments/corpus/cases.json';" }])).toEqual(['app/import/cases.ts:1 architecture(layer-direction)']);
+  expect(rulesBroken([{ path: 'domain/a.ts', source: "const a=1;import {x} from '../server/y';" }])).toEqual(['domain/a.ts:1 architecture(layer-direction)']);
+});
+
+it('tells type-only imports from value imports', () => {
+  const source = [
+    "import type {A} from './a';",
+    "import {type B, type C} from './b';",
+    "import {type D, e} from './d';",
+    "import {\n  f,\n  g,\n} from './f';",
+    "import './style.css';",
+    "// a comment about import's cost, and a path like './table-import';",
+    'export type Props = {\n  label: string\n}',
+    "import {apiGet} from './api';",
+  ].join('\n');
+  expect(importReferences(source)).toEqual([
+    { specifier: './a', kind: 'type', line: 1 },
+    { specifier: './b', kind: 'type', line: 2 },
+    { specifier: './d', kind: 'value', line: 3 },
+    { specifier: './f', kind: 'value', line: 4 },
+    { specifier: './style.css', kind: 'value', line: 8 },
+    { specifier: './api', kind: 'value', line: 13 },
+  ]);
+});
+
+it('lets components import components, hooks and domain, and sends everything else through a hook', () => {
+  const files: SourceFile[] = [
+    { path: 'app/ledger/Panel.tsx', source: "import {Row} from './Row';\nimport {useRules} from './useRules';\nimport {ledger} from '../../domain/ledger';\nimport type {ApiClientError} from '../api';\nimport {apiGet} from '../api';\nimport {Capacitor} from '@capacitor/core';\nimport {useState} from 'react';\nimport {z} from 'zod';" },
+    { path: 'app/ledger/Row.tsx', source: '' },
+    { path: 'app/ledger/useRules.ts', source: "import {apiGet} from '../api';\nimport {Panel} from './Panel';" },
+    { path: 'app/api.ts', source: "import {useRules} from './ledger/useRules';" },
+    { path: 'domain/ledger.ts', source: '' },
+  ];
+  expect(rulesBroken(files)).toEqual([
+    'app/ledger/Panel.tsx:5 architecture(component-imports)',
+    'app/ledger/Panel.tsx:6 architecture(component-packages)',
+    'app/ledger/Panel.tsx:8 architecture(component-packages)',
+    'app/ledger/useRules.ts:2 architecture(hook-imports)',
+    'app/api.ts:1 architecture(module-imports)',
+  ]);
+});
+
+it('keeps native platform packages behind app modules', () => {
+  expect(rulesBroken([{ path: 'app/native/useLinks.ts', source: "import {App} from '@capacitor/app';" }])).toEqual(['app/native/useLinks.ts:1 architecture(hook-imports)']);
+  expect(rulesBroken([{ path: 'app/native/links.ts', source: "import {App} from '@capacitor/app';" }])).toEqual([]);
+});
+
+it('keeps domain free of runtime dependencies beyond its parsers', () => {
+  const files: SourceFile[] = [
+    { path: 'domain/model.ts', source: "import type {GbnfJsonSchema} from 'node-llama-cpp';\nimport {z} from 'zod';\nimport {readFileSync} from 'node:fs';" },
+  ];
+  expect(rulesBroken(files)).toEqual(['domain/model.ts:3 architecture(domain-purity)']);
+});
+
+it('keeps routes thin, services free of HTTP, and route modules registered only by the app', () => {
+  const files: SourceFile[] = [
+    { path: 'server/ledger/routes.ts', source: "import type {Store} from '../store';\nimport {Store as RuntimeStore} from '../store';\nimport {sessionUser} from '../auth/routes';\nstore.db.prepare('SELECT 1');" },
+    { path: 'server/ledger/service.ts', source: "import type {FastifyRequest} from 'fastify';\nconst digits=/(\\d+)/.exec(text);" },
+    { path: 'server/auth/routes.ts', source: '' },
+    { path: 'server/app.ts', source: "import {authRoutes} from './auth/routes';" },
+    { path: 'server/store.ts', source: '' },
+  ];
+  expect(rulesBroken(files)).toEqual([
+    'server/ledger/routes.ts:4 architecture(sql-in-repository)',
+    'server/ledger/routes.ts:2 architecture(routes-boundary)',
+    'server/ledger/routes.ts:3 architecture(routes-registered-by-app)',
+    'server/ledger/service.ts:1 architecture(service-http-free)',
+  ]);
+});
+
+it('names files by role and keeps state out of module scope', () => {
+  const files: SourceFile[] = [
+    { path: 'app/ledger/rulesPanel.tsx', source: '' },
+    { path: 'app/ledger/RuleText.ts', source: '' },
+    { path: 'app/ledger/useRules.ts', source: '' },
+    { path: 'app/import/workbook.worker.ts', source: '' },
+    { path: 'server/ledger/helpers.ts', source: 'let cache=new Map();\nfunction read(){\n  let hits=0;\n}' },
+    { path: 'scripts/review/run.ts', source: 'let attempts=0;' },
+  ];
+  expect(rulesBroken(files)).toEqual([
+    'app/ledger/rulesPanel.tsx:1 architecture(file-naming)',
+    'app/ledger/RuleText.ts:1 architecture(file-naming)',
+    'server/ledger/helpers.ts:1 architecture(module-state)',
+    'server/ledger/helpers.ts:1 architecture(file-naming)',
+    'scripts/review/run.ts:1 architecture(module-state)',
+  ]);
+});
+
+it('ignores imports and hazards that only appear in comments, but still counts suppressions there', () => {
+  const files: SourceFile[] = [
+    { path: 'app/account/useKeys.ts', source: "// keeps the key out of localStorage\nconst kept=1;" },
+    { path: 'domain/a.ts', source: "/* We export it from '../server/x' later */\nconst kept=1;" },
+    { path: 'app/account/keys.ts', source: `// ${['@ts', 'ignore'].join('-')}\nconst kept=1;` },
+  ];
+  expect(rulesBroken(files)).toEqual(['app/account/keys.ts:1 architecture(lint-suppression)']);
+});
+
+it('closes the bypasses around fetch, RegExp, postMessage, SQL, HTML and sync calls', () => {
+  const files: SourceFile[] = [
+    { path: 'app/ledger/sync.ts', source: [
+      "await window.fetch('/x');",
+      "await globalThis.fetch('/x');",
+      "const search=new RegExp('^'+query);",
+      "const copied=new RegExp(rulePattern.source,'g');",
+      "const flagged=new RegExp('^a','i');",
+      "window.postMessage(JSON.stringify(event),'*');",
+      "window.postMessage(event,{targetOrigin:'*'});",
+      'element.innerHTML+=html;',
+      "const equal=element.innerHTML===html;",
+      "const masked=card.slice(-4).padStart(16,'*');",
+      'self.postMessage(rows);',
+    ].join('\n') },
+    { path: 'server/ledger/repository.ts', source: [
+      "const sql=`DELETE FROM ${table}`;",
+      'db.prepare(sql);',
+      "db.prepare('SELECT * FROM rules WHERE id='+id);",
+      'db.prepare(`SELECT * FROM rules WHERE id=?`);',
+      'const packed=gzipSync(body);',
+      'const key=scryptSync(password,salt,64);',
+      'const database=new DatabaseSync(path);',
+      'scheduleSync();',
+    ].join('\n') },
+  ];
+  expect(rulesBroken(files)).toEqual([
+    'app/ledger/sync.ts:8 architecture(html-injection)',
+    'app/ledger/sync.ts:1 architecture(fetch-outside-api)',
+    'app/ledger/sync.ts:2 architecture(fetch-outside-api)',
+    'app/ledger/sync.ts:3 architecture(dynamic-regexp)',
+    'app/ledger/sync.ts:6 architecture(wildcard-post-message)',
+    'app/ledger/sync.ts:7 architecture(wildcard-post-message)',
+    'server/ledger/repository.ts:2 architecture(sql-interpolation)',
+    'server/ledger/repository.ts:3 architecture(sql-interpolation)',
+    'server/ledger/repository.ts:5 architecture(server-sync-io)',
+    'server/ledger/repository.ts:6 architecture(server-sync-io)',
+  ]);
+});
+
+it('prohibits patterns with a security or performance cost where they apply', () => {
+  const files: SourceFile[] = [
+    { path: 'server/ledger/repository.ts', source: "db.prepare(`DELETE FROM ${table}\n WHERE id=?`);\ndb.prepare('SELECT * FROM rules WHERE id=?');\nconst text=readFileSync(path);" },
+    { path: 'server/index.ts', source: "mkdirSync('.data');" },
+    { path: 'app/ledger/RulesPanel.tsx', source: "element.innerHTML=html;\nfetch('/api/rules');\ncapture.fetch(id);\nlocalStorage.getItem('rules');\nconst token=Math.random();\nconst search=new RegExp(query);\nconst literal=new RegExp('^a');\nwindow.postMessage(event,'*');" },
+    { path: 'app/api.ts', source: "fetch('/api/rules');" },
+    { path: 'app/selected-group.ts', source: "localStorage.setItem('group',id);" },
+    { path: 'tests/client/sample.test.ts', source: `// ${['oxlint', 'disable-next-line'].join('-')} no-console\nconst token=Math.random();` },
+  ];
+  expect(rulesBroken(files)).toEqual([
+    'server/ledger/repository.ts:1 architecture(sql-interpolation)',
+    'server/ledger/repository.ts:4 architecture(server-sync-io)',
+    'app/ledger/RulesPanel.tsx:1 architecture(html-injection)',
+    'app/ledger/RulesPanel.tsx:2 architecture(fetch-outside-api)',
+    'app/ledger/RulesPanel.tsx:5 architecture(insecure-random)',
+    'app/ledger/RulesPanel.tsx:6 architecture(dynamic-regexp)',
+    'app/ledger/RulesPanel.tsx:8 architecture(wildcard-post-message)',
+    'app/ledger/RulesPanel.tsx:4 architecture(web-storage)',
+    'tests/client/sample.test.ts:1 architecture(lint-suppression)',
+  ]);
+});
