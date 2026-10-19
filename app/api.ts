@@ -15,6 +15,23 @@ export function setCsrf(token: string) {
   csrf = token;
 }
 
+const unreadableResponseMessage='서버 응답을 읽지 못했어요. 연결을 확인하고 다시 시도하세요.';
+const uncertainWriteNotice=' 저장 요청이 처리됐는지는 아직 확인할 수 없어요.';
+
+/** Parse a response body; a non-JSON page (proxy error, captive portal) becomes an uncertain 502 whatever its status. */
+function parseResponseJson(text:string,status:number,method:string):unknown{
+  try{
+    return JSON.parse(text);
+  }catch{
+    throw new ApiClientError(unreadableResponseMessage+(method==='GET'?'':uncertainWriteNotice),502,{status});
+  }
+}
+
+function serverErrorMessage(json:unknown):string|undefined{
+  if(typeof json!=='object'||json===null||!('error' in json))return undefined;
+  return typeof json.error==='string'?json.error:undefined;
+}
+
 export async function api<T = unknown>(path: string, method = 'GET', body?: unknown, signal?:AbortSignal): Promise<T> {
   signal?.throwIfAborted();
 
@@ -45,7 +62,7 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
     });
 
     signal?.throwIfAborted();
-    const json=typeof response.data==='string'?JSON.parse(response.data):response.data;
+    const json=typeof response.data==='string'?parseResponseJson(response.data,response.status,method):response.data;
 
     if(response.status<200||response.status>=300){
       const fallback=json?.error??'연결을 확인하고 다시 시도하세요.';
@@ -79,10 +96,10 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
 
-    const json = await response.json();
+    const json = parseResponseJson(await response.text(),response.status,method);
 
     if (!response.ok) {
-      const fallback=json.error??'연결을 확인하고 다시 시도하세요.';
+      const fallback=serverErrorMessage(json)??'연결을 확인하고 다시 시도하세요.';
       throw new ApiClientError(response.status===429?rateLimitMessage(response.headers.get('retry-after'),fallback):fallback,response.status,json);
     }
 
@@ -93,7 +110,7 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
     if(timedOut)throw new ApiClientError('응답을 기다리는 시간이 길어졌어요. 연결을 확인하고 다시 시도하세요.',504);
 
     if(error instanceof TypeError)
-      throw new ApiClientError('서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.'+(method==='GET'?'':' 저장 요청이 처리됐는지는 아직 확인할 수 없어요.'),0);
+      throw new ApiClientError('서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.'+(method==='GET'?'':uncertainWriteNotice),0);
 
     throw error;
   }finally{

@@ -3,7 +3,7 @@ import {afterEach,expect,test,vi} from 'vitest';
 vi.mock('@capacitor/core',()=>({Capacitor:{isNativePlatform:()=>false}}));
 
 import {z} from 'zod';
-import {apiGet,ApiClientError} from '../../app/api';
+import {api,apiGet,ApiClientError} from '../../app/api';
 
 afterEach(()=>{
   vi.unstubAllGlobals();
@@ -25,4 +25,19 @@ test('rejects a response that breaks its contract with a client error instead of
   expect(failure).toBeInstanceOf(ApiClientError);
   expect((failure as ApiClientError).status).toBe(502);
   expect((failure as ApiClientError).message).toContain('서버 응답을 확인하지 못했어요');
+});
+
+const respondWithPage=(status:number)=>vi.stubGlobal('fetch',vi.fn(async()=>new Response('<html><body>Bad Gateway</body></html>',{status,headers:{'content-type':'text/html'}})));
+
+test.each([502,200])('turns a non-JSON %i page into an uncertain client error with a Korean message',async status=>{
+  respondWithPage(status);
+  const failure=await api('/groups/g/transactions','POST',{transactions:[]}).catch((error:unknown)=>error);
+
+  expect(failure).toBeInstanceOf(ApiClientError);
+  expect(failure).toMatchObject({status:502,details:{status},message:'서버 응답을 읽지 못했어요. 연결을 확인하고 다시 시도하세요. 저장 요청이 처리됐는지는 아직 확인할 수 없어요.'});
+});
+
+test('keeps a proxy 400 page from reading as a definite refusal of a read',async()=>{
+  respondWithPage(400);
+  await expect(api('/me')).rejects.toMatchObject({status:502,message:'서버 응답을 읽지 못했어요. 연결을 확인하고 다시 시도하세요.'});
 });
