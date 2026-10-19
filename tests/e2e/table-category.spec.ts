@@ -6,10 +6,16 @@ for(const scenario of ['success','extra-fields','cancel'] as const)
     const real=process.env.SPEELY_REAL_JEV==='1';
     test.skip(real&&scenario!=='success','Fault scenarios use explicit API doubles');
 
+    let markStopped=()=>{};
+    const stopped=new Promise<void>(resolve=>{
+      markStopped=resolve;
+    });
+
     if(!real)
       await page.route('**/api/categories/suggest',async route=>{
         const {merchants}=route.request().postDataJSON();
-        if(scenario==='cancel')await new Promise(resolve=>setTimeout(resolve,2000));
+        // The suggestion answers only after the user stopped it, however long the screenshot takes.
+        if(scenario==='cancel')await stopped;
 
         await route.fulfill({json:{
           model:'jev-1.13.0',
@@ -55,6 +61,7 @@ for(const scenario of ['success','extra-fields','cancel'] as const)
       await expect(stop).toBeInViewport();
       await page.screenshot({path:`reports/table-category-sticky-${test.info().project.name}.png`});
       await stop.click();
+      markStopped();
     }
 
     if(scenario!=='success'){

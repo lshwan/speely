@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
+import {e2eOrigin} from './helpers/e2e-servers';
 
 // Real registration/import/storage; only transport faults are injected.
 for(const committed of [false,true])
@@ -52,7 +53,7 @@ for(const committed of [false,true])
     await page.getByRole('button',{name:'연결 다시 시도',exact:true}).click();
     await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
     // Revoke the actual session while its owner cannot reach the session endpoint.
-    expect((await page.request.post('/api/auth/logout',{headers:{origin:'http://127.0.0.1:4173','x-csrf-token':me.csrf}})).status()).toBe(200);
+    expect((await page.request.post('/api/auth/logout',{headers:{origin:e2eOrigin(),'x-csrf-token':me.csrf}})).status()).toBe(200);
     await page.unroute('**/api/me');
     await page.getByRole('button',{name:'연결 다시 시도',exact:true}).click();
     await signup(`other-${crypto.randomUUID()}@example.test`);

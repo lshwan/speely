@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import {e2eDatabasePath} from './helpers/e2e-database';
-import {e2eOrigin} from './helpers/e2e-servers';
+import {e2eDatabasePath,e2eOrigin} from './helpers/e2e-servers';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.

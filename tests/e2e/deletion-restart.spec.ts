@@ -1,5 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 import {e2eOrigin} from './helpers/e2e-servers';
+import {waitForDeletionResultBudget} from './helpers/route-budget';
 
 const origin=e2eOrigin(),
   password='test-password-123!';
@@ -81,6 +82,10 @@ async function lostDelete(page:Page){
   expect(deleted).toBe(true);
   await expect(panel.getByRole('alert')).toContainText('삭제 여부가 아직 확실하지 않습니다');
 }
+
+test.beforeEach(async({request})=>{
+  await waitForDeletionResultBudget(request);
+});
 
 test('recovers a committed deletion after reload and closing the original tab before its result could be checked',async({page})=>{
   const scope=await register(page,'새로고침 시험');

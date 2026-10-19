@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
+import {e2eOrigin} from './helpers/e2e-servers';
 
 test('failed new ledger hides prior totals and allows switching back without mutation',async({page},info)=>{
   await page.goto('/');
@@ -17,7 +18,7 @@ test('failed new ledger hides prior totals and allows switching back without mut
   await expect(page.locator('.big-money')).toHaveText('6,500원');
   const me=await(await page.request.get('/api/me')).json();
   const original=me.groups[0].id;
-  const created=await page.request.post('/api/groups',{headers:{origin:'http://127.0.0.1:4173','x-csrf-token':me.csrf},data:{name:'연결 시험용 별도 가계부'}});
+  const created=await page.request.post('/api/groups',{headers:{origin:e2eOrigin(),'x-csrf-token':me.csrf},data:{name:'연결 시험용 별도 가계부'}});
   expect(created.status()).toBe(200);
   const other=(await created.json()).id;
   await page.reload();

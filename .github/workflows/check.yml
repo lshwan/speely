@@ -5,11 +5,11 @@ on:
   pull_request:
 permissions:
   contents: read
-# Jobs run on a Mac shared with the user's phone and local Playwright runs (4173/8788).
+# Jobs run on a Mac shared with the user's phone and local Playwright runs (4273/8888).
 env:
   ANDROID_SERIAL: ci-no-device
-  SPEELY_E2E_PORT: '14173'
-  SPEELY_E2E_API_PORT: '18788'
+  SPEELY_E2E_PORT: '14273'
+  SPEELY_E2E_API_PORT: '18888'
 jobs:
   static-security:
     timeout-minutes: 10
@@ -87,15 +87,35 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run build
       - run: npx playwright install chromium
-      - run: npm run test:e2e
       - name: Verify compiled account recovery through the mail adapter and budget (HTTP stub)
         run: npx tsx scripts/regression/eval-account-recovery.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: account-recovery-browser
+          path: reports/account-recovery-browser.json
+  browser-e2e:
+    timeout-minutes: 30
+    runs-on: [self-hosted, speely]
+    env:
+      # The run's server slot count; the cleanup step below sweeps the same slots.
+      SPEELY_E2E_WORKERS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-hosted-isolation
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx tsx scripts/build/prepare-assets.ts
+      - run: npx playwright install chromium
+      - name: Run browser tests (one API and dev server per worker)
+        run: npm run test:e2e
       - name: Stop browser-suite servers left on the CI ports
         if: always()
-        # Covers up to eight server slots above each base port.
         run: |
           for base in "$SPEELY_E2E_PORT" "$SPEELY_E2E_API_PORT"; do
-            for port in $(seq "$base" $((base+7))); do
+            for port in $(seq "$base" $((base+SPEELY_E2E_WORKERS-1))); do
               pids=$(lsof -t -iTCP:"$port" -sTCP:LISTEN || true)
               if [ -n "$pids" ]; then
                 kill $pids || true
@@ -111,7 +131,6 @@ jobs:
           name: browser-test-results
           path: |
             reports/browser-results.json
-            reports/account-recovery-browser.json
             test-results/
   offline-shell:
     timeout-minutes: 15
