@@ -116,6 +116,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
+      - name: Put the Android SDK command-line tools on PATH
+        uses: android-actions/setup-android@v3
       - name: Install pinned native compiler tools
         run: sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
       - name: Cache compiled privacy-patched native libraries
