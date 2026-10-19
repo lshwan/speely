@@ -18,3 +18,6 @@ public/wasm/
 
 public/native/
 __pycache__/
+
+# Files dropped in by the user (private card statements).
+.orca/

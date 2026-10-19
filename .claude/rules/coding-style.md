@@ -26,11 +26,10 @@ Names carry the description, so the comment doesn't have to. Spell them out.
   `id`, `url`, `api`, `json`, `csv`, `tsv`, `xlsx`, `sms`, `db`, `sql`, `csrf`,
   `ui`, `gguf`, `jni`, `wasm`, and project names like `Jev`. Treat these as words
   in camelCase (`groupId`, `parseCsv`, `jevCategory`).
-- **Match the surrounding code.** Much of this codebase is dense and uses short
-  names (`t`, `a`/`b`, `fn`, no spaces around `=`). Lines you touch keep the
-  file's existing names and formatting; do not rename or reformat as a drive-by.
-  New functions and new variables are spelled out. If both readings are open,
-  spell it out.
+- **Match the surrounding code's names.** Much of this codebase uses short names
+  (`t`, `a`/`b`, `fn`). Lines you touch keep the file's existing names; do not
+  rename as a drive-by. New functions and new variables are spelled out. If both
+  readings are open, spell it out. Layout is not inherited — see *Layout*.
 - **Say what it is, not what type it is.** `pendingImports` beats `importArray`;
   `selectedGroupId` beats `groupIdString`. Put the unit in the name when a wrong
   unit would be silently wrong: `timeoutMs`, `retryAfterSeconds`, `sizeBytes`,
@@ -143,7 +142,9 @@ refactored as a drive-by — name it as a refactor candidate instead.
   synthetic corpus and prompt candidates in `experiments/corpus/` — unit tests
   and evals both read it from there. Scanners: `security/`. Tests: `tests/` by
   the layer under test — `client/`, `server/`, `domain/`, `db/`, `tooling/` — and
-  Playwright in `tests/e2e/` (helpers and global setup alongside). Local outputs stay in
+  Playwright in `tests/e2e/` (helpers and global setup alongside); specs that drive
+  the installed app on a physical phone in `tests/device/`
+  (`playwright.device.config.ts`). Local outputs stay in
   ignored `.cache/` and `reports/`; `.data/` is for real ledgers only.
 - **Server features are three kinds of file**, in `server/<feature>/`.
   `routes.ts` is the HTTP adapter: parse with zod, call the service, shape the
@@ -191,10 +192,16 @@ comment.
 
 - **Minimal and targeted.** Preserve existing behavior unless changing it is the
   point. Match the surrounding code's naming, error handling, and idiom.
-- **No formatter is configured; do not introduce one.** Never touch whitespace on
-  unrelated lines — no re-indenting, re-wrapping, semicolon or quote changes, or
-  line-ending normalization on lines you are not substantively editing. New code
-  follows the formatting of the file it lands in.
+- **Layout.** One statement per line. A block body — function, `if`, loop,
+  `try`, callback, JSX children — goes on its own lines, indented two spaces per
+  level; only a single short statement may share the line (`if(!user)return;`).
+  One declaration per line. A blank line between top-level declarations and
+  between the logical steps of a function body. Spacing inside a line follows
+  the file (the compact `a=b`, `{x,y}` is fine). Code you write or substantively
+  rewrite follows this even where the file around it is denser.
+- **Layout changes are their own commits.** No formatter is configured; do not
+  add one without asking. Do not re-lay-out lines unrelated to a behaviour
+  change; a readability pass is a separate commit that changes no behaviour.
 - **Use the existing API.** Read what actually exists (`trail skeleton`,
   `trail grep`) before calling it, and prefer it over writing a near-duplicate —
   `ApiError` / `ApiClientError`, `Store.atomic`, the zod contracts in `domain/`,

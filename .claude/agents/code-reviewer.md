@@ -119,7 +119,9 @@ a plausible wrong answer.
 - Dead scaffolding, an abstraction with one caller, a helper at the wrong level.
 - Style-rule violations: abbreviated names in new code, `any`/`!`/silencing casts,
   narrating or historical comments ("changed from X", checkpoint numbers, dates),
-  whitespace or formatting churn on untouched lines, an invented API, a missing
+  layout churn on lines unrelated to a behaviour change, new or rewritten code
+  that breaks *Layout* (several statements on one line, block bodies not on
+  their own indented lines, no blank lines between steps), an invented API, a missing
   return type on a new exported function whose shape is not obvious.
 - Test coverage: a behaviour change or bug fix with no test that would fail
   without it; a test that asserts too little to catch the defect it is meant
