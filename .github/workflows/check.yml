@@ -95,13 +95,8 @@ jobs:
           name: account-recovery-browser
           path: reports/account-recovery-browser.json
   browser-e2e:
-    timeout-minutes: 20
+    timeout-minutes: 30
     runs-on: [self-hosted, speely]
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [desktop, mobile]
-        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
@@ -112,7 +107,7 @@ jobs:
       - run: npx tsx scripts/build/prepare-assets.ts
       - run: npx playwright install chromium
       - name: Run browser tests (one API and dev server per worker)
-        run: npm run test:e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
+        run: npm run test:e2e
       - name: Stop browser-suite servers left on the CI ports
         if: always()
         # Covers up to eight server slots above each base port.
@@ -131,7 +126,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-test-results-${{ matrix.project }}-${{ matrix.shard }}
+          name: browser-test-results
           path: |
             reports/browser-results.json
             test-results/

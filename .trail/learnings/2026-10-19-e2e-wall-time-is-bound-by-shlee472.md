@@ -19,7 +19,7 @@ touches:
 
 ## Decided
 - CI e2e (~33 min) was dominated by `/api/auth/register` being limited to 10/min per IP: with one shared server, ~29 tests each sat 17-39s honoring Retry-After (about half the run). Parallelism only helps with more server instances, so each Playwright worker now owns a slot (tests/e2e/helpers/e2e-servers.ts): its own API port, Vite dev port, SQLite DB and rate-limit budget. Config maps TEST_PARALLEL_INDEX to the slot; specs use e2eOrigin()/e2eDatabasePath() instead of literal 127.0.0.1:4173.
-- CI runs e2e as a separate matrix job (desktop/mobile x 2 shards, 4 workers each).
+- CI runs e2e as its own job (both projects, 4 workers). The self-hosted runner takes one job at a time, so a desktop/mobile x shard matrix would only queue legs and repeat setup; shard again (`--project` + `--shard`) only when several runners exist.
 ## Tried and ruled out
 - A per-slot Vite cacheDir (see Watch out).
 - Serving the built bundle instead of Vite dev: 25 specs `import('/app/...ts')` source modules in the page, which only Vite dev can serve.
