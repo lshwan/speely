@@ -1,0 +1,34 @@
+# Watching long-running work
+
+Worker worktrees, PR CI and anything else that outlives the turn are watched
+with `/loop` + the `task-monitor` subagent. Arm the loop in the same turn you
+start the work, say the interval, and say what will make you stop it.
+
+```
+/loop <interval> Launch the task-monitor subagent to check: <target 1>; <target 2>.
+Signals I care about: <metric / condition>. One line each. Relay only its output;
+if it returns ALL NO CHANGE, stay silent. Always relay failures. Carry the
+trailing `state:` line into the next tick.
+```
+
+For the Orca worktrees the target is `python3 .claude/scripts/worktree-status.py`
+(one line per worker: agent state, commits, PR, CI). Each tick runs that script,
+not commands re-derived per tick; when a check needs more, change the script.
+
+Per tick the main session does four things and nothing else: name the targets
+and signals, dispatch `task-monitor`, relay its output (failures and changes
+always; routine lines only when something changed), carry `state:` forward.
+Reading logs inline defeats the point. Act on what it reports — review a PR that
+opened, message a blocked worker, merge — in that same turn.
+
+- **Interval**: when the answer could differ — 3–5m while workers are starting
+  or a PR is about to land, 15m once steady. Not below ~2m. Stagger concurrent
+  loops (`:07/:37`, `:13/:43`).
+- **Failure signatures, not just progress**: an agent that exited or is waiting
+  on input, a failing CI check, a worker idle with no commits or PR, no change in
+  commits or agent state for 3 ticks.
+- **Read-only**: the loop and the monitor never kill, stop, restart or resubmit
+  anything; they report and the main session decides.
+- **Lifetime**: the loop dies with the session — say so if the work may outlive
+  it. Stop the loop in the same turn every target reaches a terminal state
+  (merged or closed, worktree removed).
