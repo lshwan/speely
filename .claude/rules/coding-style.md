@@ -168,7 +168,7 @@ comment.
   transaction boundary, a race with a late response, a privacy invariant). One
   line each; if in doubt, delete it.
 - **No history in comments**: never "changed from X", "previously Y", checkpoint
-  numbers, dates, or ticket refs. Git and `docs/implementation-progress.md`
+  numbers, dates, or ticket refs. Git and `docs/status/implementation-progress.md`
   record the past.
 - Remove stale, redundant, or narrating comments on lines you are already editing.
 

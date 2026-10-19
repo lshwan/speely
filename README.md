@@ -4,11 +4,11 @@
 
 **구현 진행 중입니다. 현재 상태를 완성된 베타 또는 실제 카드사 지원으로 해석하지 마세요.**
 
-- [MVP 명세](docs/mvp-plan.md)
-- [진행 상태와 검증 증거](docs/implementation-progress.md)
-- [베타 완료 조건별 남은 작업](docs/beta-readiness.md)
-- [사용성 테스트 절차 초안](docs/usability-test.md)
-- [암호화 백업·복원 절차](docs/backup-recovery.md)
+- [MVP 명세](docs/status/mvp-plan.md)
+- [진행 상태와 검증 증거](docs/status/implementation-progress.md)
+- [베타 완료 조건별 남은 작업](docs/status/beta-readiness.md)
+- [사용성 테스트 절차 초안](docs/validation/usability-test.md)
+- [암호화 백업·복원 절차](docs/features/backup-recovery.md)
 
 ## PC 사용성 테스트 한 번에 실행
 
@@ -28,7 +28,7 @@ npm run beta:local
 
 `SPEELY_LOCAL_PORT`로 포트를, `SPEELY_LOCAL_DB`로 원장 파일을 지정할 수 있습니다. 서버 모델을 별도로 준비했다면 `SPEELY_SERVER_MODEL`로 경로를 지정합니다. 웹 브라우저는 처음 가져오기를 사용할 때 추출 모델을 이 로컬 서버에서 내려받습니다. 일반 브라우저 프로필을 사용하세요. 비공개 창에서는 모델 저장 공간 부족이 관측되었습니다.
 
-[사용성 테스트 절차](docs/usability-test.md)에 따라 기록·공유·꾸미기·질문을 확인할 수 있습니다. 이 실행 경로는 개발 중 기능의 사용성 시험용이며, [베타 완료 조건](docs/beta-readiness.md)을 모두 통과한 배포판은 아닙니다.
+[사용성 테스트 절차](docs/validation/usability-test.md)에 따라 기록·공유·꾸미기·질문을 확인할 수 있습니다. 이 실행 경로는 개발 중 기능의 사용성 시험용이며, [베타 완료 조건](docs/status/beta-readiness.md)을 모두 통과한 배포판은 아닙니다.
 
 ## 개발
 
@@ -54,7 +54,7 @@ npm run test:e2e
 SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/local-model.spec.ts --project=desktop
 ```
 
-Android 에뮬레이터의 실제 SMS 수신·암호화 대기함·기기 모델 추출·등록 및 iOS 시뮬레이터의 회원가입·재실행·기기 모델 붙여넣기 추출·등록을 검증했습니다. [iOS 재현 방법](docs/ios-validation.md)을 참고하세요. 실제 카드사 원문, 수집 권한 UX, 실기기와 운영 배포 검증은 남아 있으며 현재 빌드는 완성된 베타가 아닙니다.
+Android 에뮬레이터의 실제 SMS 수신·암호화 대기함·기기 모델 추출·등록 및 iOS 시뮬레이터의 회원가입·재실행·기기 모델 붙여넣기 추출·등록을 검증했습니다. [iOS 재현 방법](docs/validation/ios-validation.md)을 참고하세요. 실제 카드사 원문, 수집 권한 UX, 실기기와 운영 배포 검증은 남아 있으며 현재 빌드는 완성된 베타가 아닙니다.
 
 ## 실제 작은 모델 평가
 
@@ -77,4 +77,4 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx ts
 
 ## Jev 소비 분류
 
-API 서버 실행 환경에 `JEV_KEY`를 설정하면 `jev-1.13.0`으로 가맹점 카테고리를 제안합니다. 실행 중인 서버에 키를 추가했다면 서버를 재시작하세요. 앱이나 `VITE_` 환경 변수에 키를 넣지 마세요. 가져오기 화면에서 외부 전송 안내를 확인하고 분류 제안을 선택할 수 있습니다. 원문 추출은 기기 안에서 수행하고, 분류에는 가맹점 이름만 전송합니다. 인터넷 또는 키가 없으면 직접 분류할 수 있습니다. 검증 결과와 호출 한도는 [Jev 평가·도입 기록](docs/jev-evaluation.md)을 참고하세요.
+API 서버 실행 환경에 `JEV_KEY`를 설정하면 `jev-1.13.0`으로 가맹점 카테고리를 제안합니다. 실행 중인 서버에 키를 추가했다면 서버를 재시작하세요. 앱이나 `VITE_` 환경 변수에 키를 넣지 마세요. 가져오기 화면에서 외부 전송 안내를 확인하고 분류 제안을 선택할 수 있습니다. 원문 추출은 기기 안에서 수행하고, 분류에는 가맹점 이름만 전송합니다. 인터넷 또는 키가 없으면 직접 분류할 수 있습니다. 검증 결과와 호출 한도는 [Jev 평가·도입 기록](docs/research/jev-evaluation.md)을 참고하세요.
