@@ -1,22 +1,64 @@
 import {it,expect,vi} from 'vitest';
 import {transactionalMail} from '../../server/mail/transactional-mail';
-const env={SPEELY_MAIL_PROVIDER:'resend',SPEELY_MAIL_API_KEY:'test-secret-key',SPEELY_MAIL_FROM:'sender@example.test',SPEELY_PUBLIC_WEB_ORIGIN:'https://speely.example.test'};
+
+const env={
+  SPEELY_MAIL_PROVIDER:'resend',
+  SPEELY_MAIL_API_KEY:'test-secret-key',
+  SPEELY_MAIL_FROM:'sender@example.test',
+  SPEELY_PUBLIC_WEB_ORIGIN:'https://speely.example.test'
+};
+
 const message={to:'recipient@example.test',token:'c'.repeat(64),expiresAt:Date.now()+60000};
+
 it('stays disabled without configuration and rejects partial or unsafe configuration without secrets',()=>{
- expect(transactionalMail({})).toBeUndefined();
- for(const config of [{SPEELY_MAIL_API_KEY:env.SPEELY_MAIL_API_KEY},{...env,SPEELY_PUBLIC_WEB_ORIGIN:'http://example.test'},{...env,SPEELY_PUBLIC_WEB_ORIGIN:'https://user:secret@example.test'},{...env,SPEELY_PUBLIC_WEB_ORIGIN:'https://example.test/?next=bad'},{...env,SPEELY_MAIL_FROM:'bad\r\nBcc:target@example.test'}]){
-  expect(()=>transactionalMail(config)).toThrow('configuration');try{transactionalMail(config);}catch(e){expect(String(e)).not.toContain(env.SPEELY_MAIL_API_KEY);}
- }
+  expect(transactionalMail({})).toBeUndefined();
+
+  for(const config of [
+    {SPEELY_MAIL_API_KEY:env.SPEELY_MAIL_API_KEY},
+    {...env,SPEELY_PUBLIC_WEB_ORIGIN:'http://example.test'},
+    {...env,SPEELY_PUBLIC_WEB_ORIGIN:'https://user:secret@example.test'},
+    {...env,SPEELY_PUBLIC_WEB_ORIGIN:'https://example.test/?next=bad'},
+    {...env,SPEELY_MAIL_FROM:'bad\r\nBcc:target@example.test'}
+  ]){
+    expect(()=>transactionalMail(config)).toThrow('configuration');
+
+    try{
+      transactionalMail(config);
+    }catch(e){
+      expect(String(e)).not.toContain(env.SPEELY_MAIL_API_KEY);
+    }
+  }
 });
+
 it('builds distinct fragment links and transmits only the intended mail fields with cancellation and no redirects',async()=>{
- const transport=vi.fn<typeof fetch>().mockImplementation(async()=>new Response(JSON.stringify({id:'mail-id'}),{status:200}));const mail=transactionalMail(env,transport)!,signal=new AbortController().signal;
- await mail.sendVerification(message,{signal});await mail.sendPasswordReset(message,{signal});
- for(const [i,kind] of ['verify','recover'].entries()){
-  const [url,options]=transport.mock.calls[i];expect(url).toBe('https://api.resend.com/emails');expect(options?.signal).toBe(signal);expect(options?.redirect).toBe('error');const body=JSON.parse(String(options?.body));expect(Object.keys(body).sort()).toEqual(['from','subject','text','to']);expect(body.to).toEqual([message.to]);expect(body.text).toContain('https://speely.example.test/#'+kind+'='+message.token);
- }
+  const transport=vi.fn<typeof fetch>().mockImplementation(async()=>new Response(JSON.stringify({id:'mail-id'}),{status:200}));
+
+  const mail=transactionalMail(env,transport)!,
+    signal=new AbortController().signal;
+
+  await mail.sendVerification(message,{signal});
+  await mail.sendPasswordReset(message,{signal});
+
+  for(const [i,kind] of ['verify','recover'].entries()){
+    const [url,options]=transport.mock.calls[i];
+    expect(url).toBe('https://api.resend.com/emails');
+    expect(options?.signal).toBe(signal);
+    expect(options?.redirect).toBe('error');
+    const body=JSON.parse(String(options?.body));
+    expect(Object.keys(body).sort()).toEqual(['from','subject','text','to']);
+    expect(body.to).toEqual([message.to]);
+    expect(body.text).toContain('https://speely.example.test/#'+kind+'='+message.token);
+  }
 });
+
 it('redacts provider errors and refuses already aborted delivery',async()=>{
- const transport=vi.fn<typeof fetch>().mockRejectedValue(Error('provider-secret-'+message.token)),mail=transactionalMail(env,transport)!;
- await expect(mail.sendVerification(message,{signal:new AbortController().signal})).rejects.toThrow('did not confirm');
- const aborted=new AbortController();aborted.abort();await expect(mail.sendPasswordReset(message,{signal:aborted.signal})).rejects.toThrow();expect(transport).toHaveBeenCalledTimes(1);
+  const transport=vi.fn<typeof fetch>().mockRejectedValue(Error('provider-secret-'+message.token)),
+    mail=transactionalMail(env,transport)!;
+
+  await expect(mail.sendVerification(message,{signal:new AbortController().signal})).rejects.toThrow('did not confirm');
+
+  const aborted=new AbortController();
+  aborted.abort();
+  await expect(mail.sendPasswordReset(message,{signal:aborted.signal})).rejects.toThrow();
+  expect(transport).toHaveBeenCalledTimes(1);
 });
