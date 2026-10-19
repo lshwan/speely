@@ -127,7 +127,8 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `design/`, `ledger/`, `model/`, `native/`), `server/` (`app`, `index`,
   `store`, `static-web` at the root; `account/`, `mail/`, `backup/`, `model/`),
   `shared/` (ledger contracts at the root; `extraction/`). A new module goes in
-  the feature folder it serves.
+  the feature folder it serves. Database schema: `db/` (`migrations.ts` holds
+  the numbered migrations, `migrate.ts` the runner `Store` calls on open).
   Product tooling: `scripts/build/` (assets, web-build evidence, native
   patching/packaging), `scripts/operations/` (local beta, backup),
   `scripts/regression/` (browser/server regression runners),
@@ -136,7 +137,7 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `training/`, `server-model/`, `native-probes/`, `table-category/`), with the
   synthetic corpus and prompt candidates in `experiments/corpus/` — unit tests
   and evals both read it from there. Scanners: `security/`. Tests: `tests/` by
-  the layer under test — `client/`, `server/`, `shared/`, `tooling/` — and
+  the layer under test — `client/`, `server/`, `shared/`, `db/`, `tooling/` — and
   Playwright in `tests/e2e/` (helpers and global setup alongside). Local outputs stay in
   ignored `.cache/` and `reports/`; `.data/` is for real ledgers only.
 - **Restraint before abstraction.** Wait for the third copy before abstracting —
@@ -193,6 +194,19 @@ comment.
 - `catch (error)` treats `error` as `unknown` and narrows it. No empty catch
   blocks; a deliberately ignored failure gets a one-line reason.
 - Database writes that must succeed or fail together go through `Store.atomic`.
+- Schema changes are a new entry appended to `db/migrations.ts` with the next
+  version number — never an edit to an applied migration, never a
+  `CREATE`/`ALTER` inside a `Store` method or route. A migration must work on
+  the live ledger's existing rows; its test runs it on a database populated
+  with the previous version's schema. Feature tables whose presence carries
+  meaning (`recovery_quarantine`) or that exist only when a feature is
+  configured still create themselves where they are used, as do the
+  unconditional feature tables not yet carried over (`deletion_receipts`,
+  `device_erasure_keys`, `ai_usage`, `category_usage`). To change the shape of
+  any lazily created table, first move its `CREATE TABLE IF NOT EXISTS` into a
+  migration (so ledgers that already have it are adopted), then add the
+  `ALTER` as a later migration — never widen the lazy `CREATE` or `ALTER` a
+  table a migration does not own.
 
 ## Java and Swift
 
