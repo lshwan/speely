@@ -1,11 +1,18 @@
 import {_android,expect} from '@playwright/test';
 import {writeFile} from 'node:fs/promises';
+
 const devices=await _android.devices();
+
 const device=devices.find(device=>device.serial()==='emulator-5556');
+
 if(!device)throw new Error('Speely isolated emulator is not connected');
+
 const page=await (await device.webView({pkg:'app.speely.diary'})).page();
+
 page.setDefaultTimeout(15000);
+
 const results=[];
+
 try{
   await page.getByLabel('이름',{exact:true}).fill('안드로이드테스터');
   await page.getByLabel('이메일',{exact:true}).fill(`android-${crypto.randomUUID()}@example.test`);
@@ -26,9 +33,18 @@ try{
   await expect(page.locator('.big-money')).toContainText('4,500');
   results.push({flow:'native manual transaction and deterministic total',passed:true});
   await page.screenshot({path:'reports/android-webview.png'});
-}catch(error){results.push({flow:'native UI flow',passed:false,error:String(error),page:await page.locator('body').innerText()});process.exitCode=1;}
+}catch(error){
+  results.push({flow:'native UI flow',passed:false,error:String(error),page:await page.locator('body').innerText()});
+  process.exitCode=1;
+}
 finally{
-  await writeFile('reports/android-eval.json',JSON.stringify({createdAt:new Date().toISOString(),device:'isolated Android 35 ARM64 emulator, not physical device',results},null,2));
+  await writeFile('reports/android-eval.json',JSON.stringify({
+    createdAt:new Date().toISOString(),
+    device:'isolated Android 35 ARM64 emulator, not physical device',
+    results
+  },null,2));
+
   await device.close();
 }
+
 console.log(results.map(result=>`${result.flow}: ${result.passed?'PASS':'FAIL'}`).join('\n'));
