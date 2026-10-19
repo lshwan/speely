@@ -60,6 +60,8 @@ description: "Initial validation with the user's real card statement files: file
 
 `scripts/table-mapping-contract.ts`는 실험용 계약 검사다. 범위를 벗어난 숫자, 빈 열, 열 번호 재사용, 중복 제목 선택을 거절하고 가맹점/금액 열이 없으면 사용할 수 없는 표로 처리한다. 카드사별 이름/열 번호 규칙은 없다. 단위 시험 4개 및 전체 단위·서버 114개와 타입 검사 통과. 구조상 유효한 열의 의미가 틀린 경우까지 잡는 검사는 아니며 앱 런타임에는 아직 연결하지 않았다. 4B 보고서의 validation은 중복 제목 차단 추가 전 실행 상태이므로 최신 계약 검증 결과로 세지 않는다.
 
+현재 위치: `scripts/table-mapping-contract.ts`는 삭제됐다. 계약 검사는 domain/extraction/table-mapping.ts의 `validateTableMapping`이고, 시험은 tests/domain/table-mapping-contract.test.ts다. 앱은 app/model/local-model.ts에서 이 검사를 사용한다.
+
 근거는 `private-card-column-map-expanded-eval.json`, `private-card-column-map-expanded-4b-eval.json`, `private-card-header-choice-eval.json`이다. 실제 두 표의 제목 행은 계속 시험자가 선택한 상태다. 일부 모델 출력이 차단된 사실과 모델이 정답을 낸 사실을 구분한다.
 
 다음 구현 방향은 **기기 내 모델의 열 제안 → 사용자가 표 구조를 한 번 확인 → 확인한 원문 셀을 참조해 거래 미리보기 → 최종 등록 확인**이다. 거래마다 다시 타이핑하는 흐름으로 대체하지 않는다. 모델의 표 의미 해석은 유지하고 가맹점·금액을 재생성하는 대신 확인된 셀 값을 보존한다. 제목/요약/합계/반복 제목은 누락 없이 별도로 표시해 포함 여부와 건수를 확인해야 한다. 표 범위·열 제안·사용자 수정·제외 행·연도 근거·취소 및 할부 처리는 아직 구현·검증할 항목이다. 현재 앱이 이 흐름을 제공한다고 보고하지 않는다.

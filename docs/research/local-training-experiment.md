@@ -18,6 +18,8 @@ experiments/training/prepare-extraction-training.ts는 합성 학습320개·검�
 
 ## 실행과 검증
 
+v1–v3 생성기(prepare-extraction-training.ts, -v2.ts, -v3.ts)는 이후 저장소에서 삭제됐다. 아래 v1–v3 재현 명령은 그대로 실행되지 않으며, 필요하면 `git show 95babab^:<경로>`로 당시 생성기를 꺼내야 한다. 현재 합성 학습 자료 생성기는 experiments/training/prepare-extraction-training-v4.ts다.
+
 ```sh
 python3 -m venv .cache/mlx-training-venv
 .cache/mlx-training-venv/bin/python -m pip install 'mlx-lm[train]==0.31.3' 'mlx==0.32.2'
