@@ -3,10 +3,13 @@ import { randomBytes } from 'node:crypto';
 import {hash} from '../hashing';
 
 export const sessionLifetimeMs = 7 * 86_400_000;
+
 export const sessionCookieName = 'speely_session';
 
 export type IssuedSession = { token: string; csrf: string };
+
 export type ActiveSession = { userId: string; csrf: string };
+
 export type LiveSessionCheck = { tokenHash: string; userId: string; csrf?: string };
 
 export function sessionTokenHash(token: string): string {

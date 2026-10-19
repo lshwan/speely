@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 export type StoredAccount = { id: string; name: string; passwordHash: string };
+
 export type AccountProfile = { id: string; name: string };
 
 export function findAccountByEmail(database: DatabaseSync, email: string): StoredAccount | undefined {
