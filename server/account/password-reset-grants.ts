@@ -1,5 +1,7 @@
 import {randomBytes} from 'node:crypto';
-import {ApiError,hash,type Store} from '../store';
+import {type Store} from '../store';
+import {ApiError} from '../api-errors';
+import {hash} from '../hashing';
 import {passwordHash,passwordInput} from './passwords';
 import {revokeUserSessions} from '../auth/sessions';
 import {overwritePasswordHash} from '../auth/credentials';

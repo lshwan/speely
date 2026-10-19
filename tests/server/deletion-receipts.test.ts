@@ -1,7 +1,7 @@
 import {beforeEach,afterEach,it,expect} from 'vitest';
 import {randomBytes} from 'node:crypto';
 import {createApp} from '../../server/app';
-import {hash} from '../../server/store';
+import {hash} from '../../server/hashing';
 let server:Awaited<ReturnType<typeof createApp>>;
 const origin='http://127.0.0.1:5173',password='test-password-123!';
 const token=()=>randomBytes(32).toString('hex');

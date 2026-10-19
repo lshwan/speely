@@ -2,7 +2,8 @@ import {z} from 'zod';
 import {categorySchema} from '../../domain/contracts';
 import {jevModel,categoryRequestSchema} from '../../domain/jev-category';
 import {tableCategoryPrompt} from '../../domain/extraction/table-category';
-import {ApiError,Store} from '../store';
+import {Store} from '../store';
+import {ApiError} from '../api-errors';
 const answerSchema=z.object({model:z.literal(jevModel),answers:z.object({category:z.object({type:z.literal('choice'),choice:categorySchema,confidence:z.number().min(0).max(1),probabilities:z.record(categorySchema,z.number().min(0).max(1))})})});
 export class JevCategories {
  constructor(private store:Store,private request:typeof fetch=fetch){

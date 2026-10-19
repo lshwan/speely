@@ -1,5 +1,6 @@
 import {it,expect} from 'vitest';
-import {Store,hash} from '../../server/store';
+import {Store} from '../../server/store';
+import {hash} from '../../server/hashing';
 import {issueSession,findActiveSession,hasLiveSession,revokeSession,revokeUserSessions,sessionTokenHash,sessionLifetimeMs} from '../../server/auth/sessions';
 
 function storeWithUsers(...userIds:string[]){

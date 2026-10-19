@@ -1,5 +1,6 @@
 import {it,expect,afterEach} from 'vitest';
-import {Store,hash} from '../../server/store';
+import {Store} from '../../server/store';
+import {hash} from '../../server/hashing';
 import {EmailVerification,emailVerificationLifetimeMs} from '../../server/account/email-verification';
 import {PasswordResetGrants} from '../../server/account/password-reset-grants';
 import {passwordHash,passwordMatches} from '../../server/account/passwords';

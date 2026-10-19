@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { ApiError, type Store } from '../store';
+import {type Store} from '../store';
+import {ApiError} from '../api-errors';
 import { passwordHash, passwordMatches } from '../account/passwords';
 import { findAccountByEmail, replacePasswordHash, storedPasswordHash } from './credentials';
 import { hasLiveSession, issueSession, revokeSession, revokeUserSessions, type IssuedSession } from './sessions';

@@ -1,7 +1,9 @@
 import {withMailDeadline} from '../mail/mail-deadline';
 import type {FastifyInstance} from 'fastify';
 import {z} from 'zod';
-import {ApiError,hash,type Store} from '../store';
+import {type Store} from '../store';
+import {ApiError} from '../api-errors';
+import {hash} from '../hashing';
 import {hasLiveSession} from '../auth/sessions';
 import {storedPasswordHash} from '../auth/credentials';
 import {requestSessionHash} from '../auth/routes';

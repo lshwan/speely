@@ -1,7 +1,7 @@
 import {it,expect,afterEach} from 'vitest';
 import {randomBytes} from 'node:crypto';
 import {createApp} from '../../server/app';
-import {hash} from '../../server/store';
+import {hash} from '../../server/hashing';
 import {registerDeviceErasureKey} from '../../server/account/deletion-receipts';
 const origin='http://127.0.0.1:5173',password='test-password-123!';
 const servers:Awaited<ReturnType<typeof createApp>>[]=[];

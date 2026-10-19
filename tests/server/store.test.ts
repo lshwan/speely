@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { Store, DuplicateReviewError } from '../../server/store';
+import {Store} from '../../server/store';
+import {DuplicateReviewError} from '../../server/api-errors';
 import type { TransactionInput } from '../../domain/contracts';
 
 let store: Store; let a: string; let b: string; let c: string; let group: string;

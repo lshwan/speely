@@ -1,4 +1,5 @@
-import {ApiError,type Store} from '../store';
+import {type Store} from '../store';
+import {ApiError} from '../api-errors';
 
 // Read-only preparation for the deletion confirmation flow. This does not choose
 // a retention policy or authorize deletion; the caller must authenticate userId.

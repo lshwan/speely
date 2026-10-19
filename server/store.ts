@@ -1,5 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
-import { randomUUID, createHash, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { ApiError, DuplicateReviewError } from './api-errors';
+import { hash } from './hashing';
 import { categorySchema, transactionInputSchema, ruleSchema, dashboardSchema, groupCategoryInputSchema,groupCategoryUpdateSchema,type GroupCategory,type Transaction, type ClassificationRule,type GroupSummary,type Member,type ConsentState } from '../domain/contracts';
 import { matchRuleTarget } from '../domain/ledger';
 import {duplicateResolutionsSchema,possibleDuplicate,immutableInput,type DuplicateReview} from '../domain/duplicates';
@@ -7,13 +9,6 @@ import type {TransactionInput} from '../domain/contracts';
 import { migrateDatabase } from '../db/migrate';
 import { schemaMigrations } from '../db/migrations';
 
-export class ApiError extends Error {
-  constructor(public statusCode: number, message: string, options?: ErrorOptions) { super(message,options); }
-}
-export class DuplicateReviewError extends ApiError {
-  constructor(public reviews:DuplicateReview[]){super(409,'비슷한 거래가 있어요. 같은 결제인지 확인하세요.');}
-}
-export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export class Store {
   readonly db: DatabaseSync;
   constructor(path = ':memory:') {

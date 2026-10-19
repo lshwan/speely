@@ -1,6 +1,7 @@
 import {it,expect,afterEach} from 'vitest';
 import {createApp} from '../../server/app';
-import {Store,hash} from '../../server/store';
+import {Store} from '../../server/store';
+import {hash} from '../../server/hashing';
 import type {VerificationMailDelivery} from '../../server/account/email-verification-api';
 const cleanups:Array<()=>Promise<void>>=[];afterEach(async()=>{for(const c of cleanups.splice(0).reverse())await c();});
 const origin='http://127.0.0.1:5173',password='original-password-123!';

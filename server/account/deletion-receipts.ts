@@ -1,4 +1,6 @@
-import {ApiError,hash,type Store} from '../store';
+import {type Store} from '../store';
+import {ApiError} from '../api-errors';
+import {hash} from '../hashing';
 // A receipt can only report completion. It grants no account or ledger access.
 // Store neither the capability itself nor any account identity or spending data.
 export const deletionReceiptLifetime=7*86400_000;

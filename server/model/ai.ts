@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { categorySchema, dashboardSchema, dateSchema, querySchema, widgetSchema, type Dashboard, type LedgerQuery } from '../../domain/contracts';
 import { bounds, seoulDate, selectTransactions, summarize } from '../../domain/ledger';
 import { newWidget } from '../../domain/templates';
-import { ApiError, Store } from '../store';
+import {Store} from '../store';
+import {ApiError} from '../api-errors';
 import type { ServerModel } from './model';
 
 const planQuery = z.object({

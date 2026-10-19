@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
-import { hash } from '../store';
+import {hash} from '../hashing';
 
 export const sessionLifetimeMs = 7 * 86_400_000;
 export const sessionCookieName = 'speely_session';

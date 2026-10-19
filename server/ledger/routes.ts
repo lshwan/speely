@@ -1,6 +1,7 @@
 import type {FastifyInstance} from 'fastify';
 import {z} from 'zod';
-import {ApiError,type Store} from '../store';
+import {type Store} from '../store';
+import {ApiError} from '../api-errors';
 import {id} from '../route-params';
 import {requestSessionHash} from '../auth/routes';
 import {hasLiveSession} from '../auth/sessions';

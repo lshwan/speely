@@ -1,4 +1,5 @@
-import {ApiError,type Store} from '../store';
+import {type Store} from '../store';
+import {ApiError} from '../api-errors';
 import {recordDeviceErasureCompletion} from './deletion-receipts';
 import {accountDeletionImpact} from './account-deletion-impact';
 
