@@ -10,7 +10,7 @@ vi.mock('@capacitor/core',()=>({
   CapacitorHttp:{request:native.request}
 }));
 
-import {api,setCsrf} from '../../app/api';
+import {api,ApiClientError,setCsrf} from '../../app/api';
 
 afterEach(()=>{
   vi.unstubAllEnvs();
@@ -68,4 +68,15 @@ it.each(['ios','android'])('bounds Jev wait and discards a cancelled native %s r
 
   await expect(api('/categories/suggest','POST',{merchants:['합성택시']},controller.signal)).rejects.toMatchObject({name:'AbortError'});
   expect(native.request).toHaveBeenLastCalledWith(expect.objectContaining({connectTimeout:30000}));
+});
+
+it.each(['ios','android'])('turns a non-JSON native %s proxy page into an uncertain client error',async platform=>{
+  vi.stubEnv('VITE_API_ORIGIN','https://api.example.test');
+  native.platform=platform;
+
+  native.request.mockResolvedValueOnce({status:502,data:'<html><body>Bad Gateway</body></html>'});
+  const failure=await api('/groups/example/transactions','POST',{transactions:[]}).catch((error:unknown)=>error);
+
+  expect(failure).toBeInstanceOf(ApiClientError);
+  expect(failure).toMatchObject({status:502,details:{status:502},message:expect.stringContaining('서버 응답을 읽지 못했어요')});
 });
