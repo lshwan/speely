@@ -40,7 +40,7 @@ try{
     if(!/OK \(1 test\)/.test(result.stdout)||/FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed/.test(result.stdout))throw new Error('Instrumentation phase did not pass exactly one test');
   }
   report.sourceHashes={};
-  for(const path of ['android/app/src/main/java/app/speely/diary/CaptureStore.java','android/app/src/main/java/app/speely/diary/FinancialCapturePlugin.java','src/native/capture.ts','src/native/useCaptureReader.ts','shared/extraction/capture-reader.ts','src/App.tsx','android/app/src/main/java/app/speely/diary/FinancialNotificationListener.java','android/app/src/main/java/app/speely/diary/CaptureWorkQueue.java',`android/app/src/androidTest/java/app/speely/diary/${testClass}.java`])report.sourceHashes[path]=createHash('sha256').update(await readFile(path)).digest('hex');
+  for(const path of ['android/app/src/main/java/app/speely/diary/CaptureStore.java','android/app/src/main/java/app/speely/diary/FinancialCapturePlugin.java','app/native/capture.ts','app/native/useCaptureReader.ts','domain/extraction/capture-reader.ts','app/App.tsx','android/app/src/main/java/app/speely/diary/FinancialNotificationListener.java','android/app/src/main/java/app/speely/diary/CaptureWorkQueue.java',`android/app/src/androidTest/java/app/speely/diary/${testClass}.java`])report.sourceHashes[path]=createHash('sha256').update(await readFile(path)).digest('hex');
   report.passed=true;
 }catch(error){report.error=String(error);process.exitCode=1;}
 await writeFile(retry?'reports/android-capture-retry-eval.json':ownerScope?'reports/android-capture-owner-eval.json':delivery?'reports/android-notification-delivery-eval.json':'reports/android-notification-storage-eval.json',JSON.stringify(report,null,2)+'\n');

@@ -4,16 +4,16 @@ import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
-import {extractionPrompt,extractionMaxTokens,parseExtraction,validateEvidence} from '../../shared/extraction/extraction';
-import {hasYearPrefix} from '../../shared/extraction/extraction-year';
-import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from '../../shared/extraction/extraction-grammar';
+import {extractionPrompt,extractionMaxTokens,parseExtraction,validateEvidence} from '../../domain/extraction/extraction';
+import {hasYearPrefix} from '../../domain/extraction/extraction-year';
+import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from '../../domain/extraction/extraction-grammar';
 const reportPath=process.env.SPEELY_EVAL_REPORT??'reports/training-corpus.json';
 const modelPath=resolve(process.env.SPEELY_EVAL_MODEL??'.models/extraction-training-base-q8.gguf');
 const corpus='.cache/extraction-training-v4/test.jsonl';
 // Match the existing eval-local diagnostic without changing the app default.
 const discourageThoughts=process.env.SPEELY_EVAL_DISCOURAGE_THOUGHTS==='1';
 const promptPath=process.env.SPEELY_EVAL_PROMPT;
-const files=[modelPath,corpus,'experiments/training/eval-training-corpus.ts','shared/extraction/extraction-grammar.ts','shared/extraction/extraction.ts','shared/extraction/extraction-year.ts','shared/contracts.ts','package-lock.json',...(promptPath?[promptPath]:[])];
+const files=[modelPath,corpus,'experiments/training/eval-training-corpus.ts','domain/extraction/extraction-grammar.ts','domain/extraction/extraction.ts','domain/extraction/extraction-year.ts','domain/contracts.ts','package-lock.json',...(promptPath?[promptPath]:[])];
 async function digest(path:string){const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');}
 const fingerprints=()=>Promise.all(files.map(async f=>[f,await digest(f)] as const)).then(Object.fromEntries);
 let report:Record<string,unknown>={startedAt:new Date().toISOString(),status:'running',successful:false,scope:'All 240 synthetic v4 test examples, including 48 negative controls; shared training layout families; no mobile or issuer qualification'};

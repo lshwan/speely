@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 test('design save queue encrypts requests, isolates scope, rejects stale cleanup and does not expire uncertain writes',async({page})=>{
  await page.goto('/');
  const result=await page.evaluate(async()=>{
-  const q=await import('/src/offline/design-save-queue.ts' as string),{template}=await import('/shared/templates.ts' as string);
+  const q=await import('/app/offline/design-save-queue.ts' as string),{template}=await import('/domain/templates.ts' as string);
   const owner=crypto.randomUUID(),group=crypto.randomUUID();
   const first={id:crypto.randomUUID(),revision:0,document:{...template('paper'),title:'PRIVATE-SAVE-REQUEST'}};
   const state=await q.prepareDesignSave(owner,group,first);

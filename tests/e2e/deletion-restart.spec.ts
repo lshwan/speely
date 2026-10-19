@@ -16,7 +16,7 @@ async function register(page:Page,name:string){
  return {owner,group};
 }
 async function seed(page:Page,scope:{owner:string;group:string},raw:string){
- await page.evaluate(async({scope,raw})=>{const m=await import('/src/offline/import-drafts.ts' as string);await m.saveImportDraft(scope.owner,scope.group,0,{raw,source:'paste',drafts:[]});},{scope,raw});
+ await page.evaluate(async({scope,raw})=>{const m=await import('/app/offline/import-drafts.ts' as string);await m.saveImportDraft(scope.owner,scope.group,0,{raw,source:'paste',drafts:[]});},{scope,raw});
 }
 async function lostDelete(page:Page){
  let received:(value:{status:number;retryAfter:string|undefined})=>void=()=>{};
@@ -59,7 +59,7 @@ test('recovers a committed deletion after reload and closing the original tab be
  await notice.screenshot({path:`reports/deletion-restart-${test.info().project.name}.png`});
  await notice.getByRole('button',{name:'이전 탈퇴 결과 확인'}).click();
  await expect(notice).toHaveCount(0);await expect(resumed.getByRole('heading',{name:'우리의 첫 페이지'})).toBeVisible();
- expect(await resumed.evaluate(async scope=>{const m=await import('/src/offline/import-drafts.ts' as string);return (await m.loadImportDraft(scope.owner,scope.group)).payload;},scope)).toBeNull();
+ expect(await resumed.evaluate(async scope=>{const m=await import('/app/offline/import-drafts.ts' as string);return (await m.loadImportDraft(scope.owner,scope.group)).payload;},scope)).toBeNull();
  expect(await resumed.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('speely-deletion-attempt:')))).toEqual([]);
 });
 test('recovers a previous account deletion while preserving a different signed-in account and its draft',async({page})=>{
@@ -72,7 +72,7 @@ test('recovers a previous account deletion while preserving a different signed-i
  await expect(page.getByRole('region',{name:'이전 탈퇴 요청 확인'})).toHaveCount(0);
  await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
  expect((await (await page.request.get('/api/me')).json()).user.id).toBe(b.owner);
- expect(await page.evaluate(async({a,b})=>{const m=await import('/src/offline/import-drafts.ts' as string);return {a:(await m.loadImportDraft(a.owner,a.group)).payload,b:(await m.loadImportDraft(b.owner,b.group)).payload.raw};},{a,b})).toEqual({a:null,b:'보존할 합성 초안'});
+ expect(await page.evaluate(async({a,b})=>{const m=await import('/app/offline/import-drafts.ts' as string);return {a:(await m.loadImportDraft(a.owner,a.group)).payload,b:(await m.loadImportDraft(b.owner,b.group)).payload.raw};},{a,b})).toEqual({a:null,b:'보존할 합성 초안'});
 });
 
 test('does not send a deletion when the recovery record cannot be persisted',async({page})=>{
@@ -84,5 +84,5 @@ test('does not send a deletion when the recovery record cannot be persisted',asy
  await panel.getByRole('button',{name:'탈퇴 전 삭제 내용 확인'}).click();await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);await panel.getByRole('checkbox').check();await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
  await expect(panel.getByRole('alert')).toContainText('삭제 요청을 보내지 않았어요');expect(requests).toBe(0);
  expect((await page.request.get('/api/me')).status()).toBe(200);
- expect(await page.evaluate(async scope=>{const m=await import('/src/offline/import-drafts.ts' as string);return (await m.loadImportDraft(scope.owner,scope.group)).payload.raw;},scope)).toBe('보존할 초안');
+ expect(await page.evaluate(async scope=>{const m=await import('/app/offline/import-drafts.ts' as string);return (await m.loadImportDraft(scope.owner,scope.group)).payload.raw;},scope)).toBe('보존할 초안');
 });

@@ -11,7 +11,7 @@
 - 최초 계기 테스트 빌드는 Files.readString/writeString 미지원으로 실패했다(27650). Android 호환 readAllBytes/write로 수정한35062 종료0,타입67514 종료0이다.
 - 전용 Android35 emulator-5556에 공개 기본 모델을 시험 준비용 adb 복사로 배치했다. 정상 앱 다운로드 경로 검증은 아니다. 기기 안 파일639446688바이트 및SHA256 `9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031`가 기본 모델과 일치했다(94821).
 - 앱을 force-stop한 뒤 Activity를 열지 않고 instrumentation을 시작했다.76077 종료0,`OK (1 test)`,로딩 포함24479ms/타이머 만료false/거래1건이다.
-- 기기 출력 파일을 `reports/android-headless-result.json`으로 가져와 실제 shared/extraction/extraction의 parseExtraction/validateEvidence를 적용했다. 스키마와 원문 근거 오류0이다. 로그 `.cache/android-headless-instrumentation.log`.
+- 기기 출력 파일을 `reports/android-headless-result.json`으로 가져와 실제 domain/extraction/extraction의 parseExtraction/validateEvidence를 적용했다. 스키마와 원문 근거 오류0이다. 로그 `.cache/android-headless-instrumentation.log`.
 
 ## 재현 순서
 
@@ -55,7 +55,7 @@ Worker 연결에 앞서 원시 모델 출력을 `modelOutput` 문자열로 암�
 
 PC/모바일 브라우저4개도 통과했다(`reports/stored-model-output-browser.json`, `.cache/stored-model-output-browser-final.log`). 실제 ImportDialog에 합성 저장 결과를 주입하고 정상값 표시→명시적 등록→실제 API에서 정확히5000원1건을 조회했다. 근거 없는 금액/가맹점은 빈칸이며 자동 POST0건이다. 이 시험의 native 저장 결과 전달은 fixture이며 실제 Worker/OS 예약 결과라고 주장하지 않는다. 초기 React 모듈 default export 오류4건과 요청 관찰 경로 오기2건을 테스트에서 수정했으며 로그를 보존했다. 앱 검증을 느슨하게 바꾸지 않았다.
 
-재현: `npx playwright test tests/e2e/stored-model-output.spec.ts`, `npx vitest run tests/shared/capture-reader.test.ts`, 전용 Android에 현재 앱/계기 테스트 APK 설치 후 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.CaptureModelOutputTest,app.speely.diary.CaptureRetryTest,app.speely.diary.CaptureOwnerTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 작업 예약/백그라운드 동의 설정/실제 모델 출력 저장까지의 전체 연결은 남아 있다.
+재현: `npx playwright test tests/e2e/stored-model-output.spec.ts`, `npx vitest run tests/domain/capture-reader.test.ts`, 전용 Android에 현재 앱/계기 테스트 APK 설치 후 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.CaptureModelOutputTest,app.speely.diary.CaptureRetryTest,app.speely.diary.CaptureOwnerTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 작업 예약/백그라운드 동의 설정/실제 모델 출력 저장까지의 전체 연결은 남아 있다.
 
 WorkManager 공식 시작 문서(https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started,2026-09-12 확인)는 Java Worker와 work-runtime2.11.2 구성을 제공한다. 정확한 실행 시점은 OS 조건에 따라 달라진다. 이번 체크포인트에서는 아직 의존성이나 Worker를 추가하지 않았다.
 
@@ -65,7 +65,7 @@ WorkManager 공식 시작 문서(https://developer.android.com/develop/backgroun
 
 `backgroundRead`는 기본 false이며 기존 autoRead 사용자를 자동 전환하지 않는다. UI의 “앱을 닫아도 자동으로 읽기”를 켜고 수집 설정을 저장해야 한다. 설정 변경마다 epoch를 교체하고 실행 중 100ms마다 활성/소유자/epoch/작업 중지를 확인한다. 결과 저장은 같은 CaptureStore 잠금 안에서 재검사한다. 중지 시 backgroundRead와 epoch를 무효화하고 공개 suspend 경로에서 예약도 취소한다. 모델 설치는 선행 조건이며 백그라운드에서 다운로드하지 않는다. 전경과 동일한 NativeInference 예약을 먼저 잡아 모델이 바쁜 경우 읽기 횟수를 소비하지 않는다. 거래당 기존 3회/5·15분 대기 예산을 공유하고 WorkManager 재시도 대기도 추가된다.
 
-빌드 시 shared/extraction/extraction의 프롬프트·토큰 한도·사용자 메시지 suffix와 생성된 grammar/noYearGrammar를 public/native/extraction.json으로 내보낸다. 생성물은 Git에서 제외하며 cap sync를 통해 앱에 포함한다. 카드사별 파서는 추가하지 않았다.
+빌드 시 domain/extraction/extraction의 프롬프트·토큰 한도·사용자 메시지 suffix와 생성된 grammar/noYearGrammar를 public/native/extraction.json으로 내보낸다. 생성물은 Git에서 제외하며 cap sync를 통해 앱에 포함한다. 카드사별 파서는 추가하지 않았다.
 
 검증: 전체239개/46파일·타입·웹 빌드 통과(`.cache/background-check.log`,30539 종료0), PC·모바일 확인/등록4개 통과(`.cache/background-review-browser.log`,96793 종료0). Android 빌드45226/91607, 시험 추가 후73490/83873 종료0. 전용 Speely_Test_API35에서 WorkManager가 실제 Worker를 실행해 기기 0.6B 모델로 다정카페5000원 결과를 저장했다. 최초83185 시험은 모델 파일 부재로 실패했으며 `.cache/background-instrumentation.log`를 보존했다. 모델을 adb로 준비하고 SHA2569465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031을 확인한 뒤28565의2개 시험,38140의3개 시험이 통과했다(`.cache/background-revocation-instrumentation.log`). 세 검사는 옵션 비활성 시 시도0회, 실제 추론 결과 저장, 읽기 시도 시작 후 수집 중지 시 결과 저장0건이다. 앱 Activity는 열지 않았지만 instrumentation 프로세스에서 제약 없는 WorkRequest를 제출했으므로, OS 재시작/프로세스 사망/배터리 제약/실제 권한 UI까지 검증한 것은 아니다. 모델 다운로드 경로도 이 시험에서는 adb 준비로 대체했다.
 

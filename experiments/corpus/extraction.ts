@@ -1,5 +1,5 @@
 // Synthetic contract probes, NOT verified examples of current issuer message formats.
-import { cardIssuers } from '../../shared/contracts';
+import { cardIssuers } from '../../domain/contracts';
 export const extractionCases = [
   ...cardIssuers.map((issuer, i) => ({
     id: `synthetic-${issuer}`, provenance: 'synthetic' as const, issuer,

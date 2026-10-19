@@ -1,7 +1,7 @@
 # Coding style
 
 Applies to any code you write or edit in this repo. Most of it is TypeScript
-(`src/` React 19, `server/` Fastify + SQLite, `shared/`, `scripts/`, `tests/`);
+(`app/` React 19, `server/` Fastify + SQLite, `domain/`, `scripts/`, `tests/`);
 the native shells are Java (`android/`) and Swift (`ios/`).
 
 ## Naming
@@ -55,7 +55,7 @@ Names carry the description, so the comment doesn't have to. Spell them out.
   boolean pair or optional fields that are only valid together.
 - Explicit return types on exported functions and `Store` methods whose return
   shape is not obvious from one line. `import type` for type-only imports.
-- Shared contracts between client and server live in `shared/` (zod schema +
+- Shared contracts between client and server live in `domain/` (zod schema +
   inferred type) — one definition, never a hand-copied interface on each side.
 
 ## Structure
@@ -81,9 +81,9 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `undefined` on one path and an object on another unless the type says
   `T | undefined` and callers must handle it.
 - **Pure core, side effects at the edges.** Parsing, validation, ledger math,
-  duplicate detection and table mapping stay pure (mostly `shared/`), runnable on
+  duplicate detection and table mapping stay pure (mostly `domain/`), runnable on
   synthetic input with no database, network, model, DOM or native bridge. I/O
-  lives in `Store`, Fastify routes, `src/api.ts`, the native plugins and workers.
+  lives in `Store`, Fastify routes, `app/api.ts`, the native plugins and workers.
 - **Money is integer won.** Never floating-point arithmetic on amounts; never
   silently round. Sums stay exact.
 - **No surprise mutation.** Do not mutate arguments, props or React state. Return
@@ -97,7 +97,7 @@ refactored as a drive-by — name it as a refactor candidate instead.
   or context). Existing module-level state is not refactored as a drive-by.
 - **Async discipline.** No floating promises: `await` them, return them, or
   `void` them with a reason. Cancellation threads an `AbortSignal` through; use
-  `src/abort-scope.ts` to combine signals — `AbortSignal.any` does not exist on
+  `app/abort-scope.ts` to combine signals — `AbortSignal.any` does not exist on
   older Android WebViews. Clear timers and listeners in `finally` or the effect
   cleanup.
 - **React.** Function components and hooks only. Effects are for synchronising
@@ -116,17 +116,17 @@ refactored as a drive-by — name it as a refactor candidate instead.
   distinguishes two runs, so they cannot overwrite each other.
 - **Cohesive modules, one-way dependencies.** Name a module by what it holds
   (`retry-after.ts`, `csv-framing.ts`) — no `utils.ts` / `helpers.ts` /
-  `common.ts`. `shared/` imports neither `src/` nor `server/`; `src/` and
-  `server/` never import each other; nothing in `src/`, `server/` or `shared/`
+  `common.ts`. `domain/` imports neither `app/` nor `server/`; `app/` and
+  `server/` never import each other; nothing in `app/`, `server/` or `domain/`
   imports `scripts/`, `experiments/` or `tests/`; only `scripts/`,
   `experiments/` and `tests/` may reach into the app layers. No circular
   imports, and no dynamic `import()` to hide one (dynamic import for code
   splitting or optional native modules is fine).
-- **One home per kind of file.** App code: `src/` (shell at the root: `App.tsx`,
+- **One home per kind of file.** App code: `app/` (shell at the root: `App.tsx`,
   `main.tsx`, `api.ts`; features in `account/`, `offline/`, `import/`,
   `design/`, `ledger/`, `model/`, `native/`), `server/` (`app`, `index`,
   `store`, `static-web` at the root; `account/`, `mail/`, `backup/`, `model/`),
-  `shared/` (ledger contracts at the root; `extraction/`). A new module goes in
+  `domain/` (ledger contracts at the root; `extraction/`). A new module goes in
   the feature folder it serves. Database schema: `db/` (`migrations.ts` holds
   the numbered migrations, `migrate.ts` the runner `Store` calls on open).
   Product tooling: `scripts/build/` (assets, web-build evidence, native
@@ -137,14 +137,14 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `training/`, `server-model/`, `native-probes/`, `table-category/`), with the
   synthetic corpus and prompt candidates in `experiments/corpus/` — unit tests
   and evals both read it from there. Scanners: `security/`. Tests: `tests/` by
-  the layer under test — `client/`, `server/`, `shared/`, `db/`, `tooling/` — and
+  the layer under test — `client/`, `server/`, `domain/`, `db/`, `tooling/` — and
   Playwright in `tests/e2e/` (helpers and global setup alongside). Local outputs stay in
   ignored `.cache/` and `reports/`; `.data/` is for real ledgers only.
 - **Server features are three kinds of file.** `routes.ts` is the HTTP
   adapter: parse with zod, call the service, shape the response and cookies — no
   SQL, no business rules. `service.ts` holds the use cases: authorization
   (session, ownership, membership, revision), transaction boundaries
-  (`Store.atomic`), and calls into `shared/` rules and repositories. Repository
+  (`Store.atomic`), and calls into `domain/` rules and repositories. Repository
   modules (`sessions.ts`, `credentials.ts`) are SQL only: typed rows in and
   out, no decisions. `server/auth/` is the reference slice; routes still inline
   in `createApp` move to their feature folder the next time they change. Never
@@ -192,7 +192,7 @@ comment.
   follows the formatting of the file it lands in.
 - **Use the existing API.** Read what actually exists (`trail skeleton`,
   `trail grep`) before calling it, and prefer it over writing a near-duplicate —
-  `ApiError` / `ApiClientError`, `Store.atomic`, the zod contracts in `shared/`,
+  `ApiError` / `ApiClientError`, `Store.atomic`, the zod contracts in `domain/`,
   `abortScope`. A plausible function name is not a function.
 
 ## Errors

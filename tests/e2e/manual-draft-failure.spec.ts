@@ -7,7 +7,7 @@ for(const recover of [true,false])test(recover?'draft retry preserves current ed
   await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
   const me=await(await page.request.get('/api/me')).json();
   await page.evaluate(async({owner,group})=>{
-    const m=await import('/src/offline/manual-drafts.ts' as string);
+    const m=await import('/app/offline/manual-drafts.ts' as string);
     await m.saveManualDraft(owner,group,0,{clientId:crypto.randomUUID(),merchant:'OLD SAVED DRAFT',issuer:'',amount:'',date:'',time:'',installments:'1',kind:'purchase',category:'기타',groupCategoryId:null,refundOf:null,payerId:null,consumerId:null});
     const state=window as unknown as {draftUnavailable:boolean};state.draftUnavailable=true;
     const original=IDBFactory.prototype.open;
@@ -32,6 +32,6 @@ for(const recover of [true,false])test(recover?'draft retry preserves current ed
   const rows=await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json();
   expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({merchant:'NEW MANUAL RECORD',amount:6800});
   await page.evaluate(()=>{(window as unknown as {draftUnavailable:boolean}).draftUnavailable=false;});
-  const saved=await page.evaluate(async({owner,group})=>(await (await import('/src/offline/manual-drafts.ts' as string)).loadManualDraft(owner,group)).payload.merchant,{owner:me.user.id,group:me.groups[0].id});
+  const saved=await page.evaluate(async({owner,group})=>(await (await import('/app/offline/manual-drafts.ts' as string)).loadManualDraft(owner,group)).payload.merchant,{owner:me.user.id,group:me.groups[0].id});
   expect(saved).toBe('OLD SAVED DRAFT');
 });

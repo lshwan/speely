@@ -1,9 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, createHash, randomBytes } from 'node:crypto';
-import { categorySchema, transactionInputSchema, ruleSchema, dashboardSchema, groupCategoryInputSchema,groupCategoryUpdateSchema,type GroupCategory,type Transaction, type ClassificationRule,type GroupSummary,type Member,type ConsentState } from '../shared/contracts';
-import { matchRuleTarget } from '../shared/ledger';
-import {duplicateResolutionsSchema,possibleDuplicate,immutableInput,type DuplicateReview} from '../shared/duplicates';
-import type {TransactionInput} from '../shared/contracts';
+import { categorySchema, transactionInputSchema, ruleSchema, dashboardSchema, groupCategoryInputSchema,groupCategoryUpdateSchema,type GroupCategory,type Transaction, type ClassificationRule,type GroupSummary,type Member,type ConsentState } from '../domain/contracts';
+import { matchRuleTarget } from '../domain/ledger';
+import {duplicateResolutionsSchema,possibleDuplicate,immutableInput,type DuplicateReview} from '../domain/duplicates';
+import type {TransactionInput} from '../domain/contracts';
 import { migrateDatabase } from '../db/migrate';
 import { schemaMigrations } from '../db/migrations';
 

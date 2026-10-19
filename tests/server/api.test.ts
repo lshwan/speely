@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createApp } from '../../server/app';
-import { accountSummarySchema, memberSchema } from '../../shared/contracts';
+import { accountSummarySchema, memberSchema } from '../../domain/contracts';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 const origin = 'http://127.0.0.1:5173';

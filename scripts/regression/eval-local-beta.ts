@@ -2,7 +2,7 @@ import {chromium,webkit,expect,devices} from '@playwright/test';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {seoulDate} from '../../shared/ledger';
+import {seoulDate} from '../../domain/ledger';
 const target=process.env.SPEELY_BETA_EVAL_URL;
 const database=process.env.SPEELY_BETA_EVAL_DB;
 if(!target||!database||!/^http:\/\/127\.0\.0\.1:\d+$/.test(target)||!resolve(database).startsWith(resolve('.cache')+'/'))throw new Error('An explicit loopback test URL and isolated .cache database are required');

@@ -50,7 +50,7 @@ test('real server model edits a diary and answers an authorized expense question
   try{
     store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(spouse,`${spouse}@example.test`,'배우자','unused');
     store.join(spouse,store.invite(me.user.id,me.groups[0].id).token);
-    const {seoulDate}=await import('../../shared/ledger');
+    const {seoulDate}=await import('../../domain/ledger');
     const row={clientId:crypto.randomUUID(),merchant:'가족카페',issuer:'삼성',amount:9000,currency:'KRW',date:seoulDate(new Date()),time:'12:00',kind:'purchase',installments:1,category:'카페',classification:'confirmed',source:'paste',sourceKey:null,refundOf:null,payerId:me.user.id,consumerId:spouse};
     store.import(me.user.id,me.groups[0].id,[row,{...row,clientId:crypto.randomUUID(),amount:3000,consumerId:null}]);
     const own=store.transactions(me.user.id,me.groups[0].id).find(t=>t.amount===5500)!;

@@ -22,7 +22,7 @@ for(const scenario of ['success','extra-fields','cancel'] as const)test(`table c
   expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toHaveLength(0);return;
  }
  await expect(page.locator('.draft')).toHaveCount(3,{timeout:360000});
- if(real){const d=await page.evaluate(async()=>(await import('/src/model/category-client.ts' as string)).tableCategoryDiagnostics);expect(d.completed).toBe(true);expect(d.uniqueMerchants).toBe(2);expect(d.chunks).toBeGreaterThan(0);await test.info().attach('actual-jev-category-runtime',{body:JSON.stringify(d),contentType:'application/json'});}
+ if(real){const d=await page.evaluate(async()=>(await import('/app/model/category-client.ts' as string)).tableCategoryDiagnostics);expect(d.completed).toBe(true);expect(d.uniqueMerchants).toBe(2);expect(d.chunks).toBeGreaterThan(0);await test.info().attach('actual-jev-category-runtime',{body:JSON.stringify(d),contentType:'application/json'});}
  expect(bodies.map(body=>JSON.parse(body))).toEqual([{merchants:['다정 커피전문점','테스트 한식당']}]);
  const drafts=page.locator('.draft');await expect(drafts.nth(0).getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('카페');await expect(drafts.nth(2).getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('식비');
  await page.getByRole('button',{name:'확인한 내역 3건 등록',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);

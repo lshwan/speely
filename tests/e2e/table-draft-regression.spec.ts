@@ -17,7 +17,7 @@ for(const scenario of ['reviewed','raw-only','lost-response','newer-unrelated'] 
   }
   await button.click();
  };
- const load=()=>page.evaluate(async({owner,group})=>(await(await import('/src/offline/import-drafts.ts' as string)).loadImportDraft(owner,group)),scope);
+ const load=()=>page.evaluate(async({owner,group})=>(await(await import('/app/offline/import-drafts.ts' as string)).loadImportDraft(owner,group)),scope);
  const raw=['가맹점,거래일자,이용금액',...Array.from({length:100},()=>',,'),'합성가게,2026-09-09,3000'].join('\n');
  await open();await page.locator('input[type=file]').setInputFiles({name:'synthetic-long-table.csv',mimeType:'text/csv',buffer:Buffer.from(raw)});
  if(scenario==='raw-only'){await page.getByRole('button',{name:'원문과 확인 내역 보관',exact:true}).click();await expect(page.getByRole('status')).toContainText('암호화해 보관했어요');}
@@ -38,7 +38,7 @@ for(const scenario of ['reviewed','raw-only','lost-response','newer-unrelated'] 
  await page.getByRole('button',{name:'확인한 내역 1건 등록',exact:true}).click();
  if(lost){
   await expect(page.getByRole('button',{name:'보관한 요청 다시 보내기',exact:true})).toBeVisible();
-  if(scenario==='newer-unrelated')await page.evaluate(async({owner,group})=>{const m=await import('/src/offline/import-drafts.ts' as string);const previous=await m.loadImportDraft(owner,group);await m.saveImportDraft(owner,group,previous.revision,{source:'file',raw:'새로운 별도 초안',drafts:[]});},scope);
+  if(scenario==='newer-unrelated')await page.evaluate(async({owner,group})=>{const m=await import('/app/offline/import-drafts.ts' as string);const previous=await m.loadImportDraft(owner,group);await m.saveImportDraft(owner,group,previous.revision,{source:'file',raw:'새로운 별도 초안',drafts:[]});},scope);
   await page.reload();await open();await page.getByRole('button',{name:'보관한 요청 다시 보내기',exact:true}).click();
  }
  await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -6,7 +6,7 @@ test('saved import remains available and replacing unsaved input requires confir
  await page.getByLabel('이메일',{exact:true}).fill(`draft-switch-${crypto.randomUUID()}@example.test`);
  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
  const me=await(await page.request.get('/api/me')).json(),scope={owner:me.user.id,group:me.groups[0].id};
- const load=()=>page.evaluate(async({owner,group})=>(await import('/src/offline/import-drafts.ts' as string)).loadImportDraft(owner,group),scope);
+ const load=()=>page.evaluate(async({owner,group})=>(await import('/app/offline/import-drafts.ts' as string)).loadImportDraft(owner,group),scope);
  await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
  const input=page.getByRole('textbox',{name:'카드 사용 원문',exact:true});
  const saved='가맹점,이용금액,거래일자\n시험식당,9000,2026-09-01';

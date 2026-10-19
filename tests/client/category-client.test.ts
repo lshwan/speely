@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,expect,test,vi} from 'vitest';
 const mock=vi.hoisted(()=>({api:vi.fn()}));
-vi.mock('../../src/api',()=>({api:mock.api}));
-import {suggestMerchantCategories,tableCategoryDiagnostics,cancelCategoryRequests} from '../../src/model/category-client';
+vi.mock('../../app/api',()=>({api:mock.api}));
+import {suggestMerchantCategories,tableCategoryDiagnostics,cancelCategoryRequests} from '../../app/model/category-client';
 const response=(categories:string[])=>({model:'jev-1.13.0',categories:categories.map(category=>({category,confidence:.99}))});
 beforeEach(()=>{vi.resetAllMocks();vi.spyOn(AbortSignal,'any').mockImplementation(()=>{throw new Error('AbortSignal.any unavailable');});});
 afterEach(()=>vi.restoreAllMocks());

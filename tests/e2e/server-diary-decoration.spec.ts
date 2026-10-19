@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import type {Dashboard} from '../../shared/contracts';
+import type {Dashboard} from '../../domain/contracts';
 import {submitRegistration} from './helpers/registration';
 test('real model adds and restyles a diary note without changing existing widgets',async({page})=>{
  test.skip(!process.env.SPEELY_SERVER_MODEL,'Requires a real server GGUF model.');test.setTimeout(300000);

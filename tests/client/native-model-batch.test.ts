@@ -4,8 +4,8 @@ const mock=vi.hoisted(()=>({
  listener:undefined as undefined|((event:{id:string;completed:number;total:number})=>void),
 }));
 vi.mock('@capacitor/core',()=>({Capacitor:{getPlatform:()=> 'android'},registerPlugin:(name:string)=>name==='NativeModelFiles'?{status:mock.status}:{completeBatch:mock.completeBatch,cancel:mock.cancel,addListener:mock.addListener}}));
-vi.mock('../../src/api',()=>({api:vi.fn()}));
-import {completeNativeBatch,releaseNativeModel} from '../../src/model/native-model';
+vi.mock('../../app/api',()=>({api:vi.fn()}));
+import {completeNativeBatch,releaseNativeModel} from '../../app/model/native-model';
 beforeEach(()=>{
  vi.clearAllMocks();mock.status.mockResolvedValue({installed:true});mock.cancel.mockResolvedValue(undefined);mock.remove.mockResolvedValue(undefined);
  mock.addListener.mockImplementation(async(_event,listener)=>{mock.listener=listener;return {remove:mock.remove};});

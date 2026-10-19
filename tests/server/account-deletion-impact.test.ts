@@ -2,7 +2,7 @@ import {it,expect} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {Store} from '../../server/store';
 import {accountDeletionImpact} from '../../server/account/account-deletion-impact';
-import type {TransactionInput} from '../../shared/contracts';
+import type {TransactionInput} from '../../domain/contracts';
 
 it('counts each author separately and identifies shared ownership and people references without writing data',()=>{
  const store=new Store();const [a,b,c]=[randomUUID(),randomUUID(),randomUUID()];

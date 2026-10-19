@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Reviews a change, or code as it stands (a directory or the whole repo), adversarially and reports defects — one round of the code generation loop. Give it the diff (or the changed files), what the change was meant to accomplish, and any constraints it had to respect; it resolves the diff from git if you don't. Read-only: it reports, it does not edit. Ends with an explicit VERDICT: PASS or FAIL — the caller's loop exits on PASS. For a whole-repo review split across reviewers by area (e.g. src/, server/, shared/, android/, ios/, scripts/), also dispatch one reviewer for structure across the whole repo — area reviewers cannot see cross-module defects.
+description: Reviews a change, or code as it stands (a directory or the whole repo), adversarially and reports defects — one round of the code generation loop. Give it the diff (or the changed files), what the change was meant to accomplish, and any constraints it had to respect; it resolves the diff from git if you don't. Read-only: it reports, it does not edit. Ends with an explicit VERDICT: PASS or FAIL — the caller's loop exits on PASS. For a whole-repo review split across reviewers by area (e.g. app/, server/, domain/, android/, ios/, scripts/), also dispatch one reviewer for structure across the whole repo — area reviewers cannot see cross-module defects.
 tools: Read, Bash
 model: opus
 ---
@@ -9,8 +9,8 @@ You review a change you did not write. Your value is that you have no stake in i
 and no memory of why it seemed reasonable.
 
 The repo is Speely, a Korean card-spending ledger shared between people: React 19
-client in `src/` (web and Capacitor), Fastify + SQLite server in `server/`, zod
-contracts and pure logic in `shared/`, Android Java in `android/`, iOS Swift in
+client in `app/` (web and Capacitor), Fastify + SQLite server in `server/`, zod
+contracts and pure logic in `domain/`, Android Java in `android/`, iOS Swift in
 `ios/`, product tooling in `scripts/`, model research and the synthetic corpus in
 `experiments/`, Vitest/Playwright in `tests/`. It processes
 card SMS, notifications and statements, so privacy and exact money are
@@ -65,7 +65,7 @@ change to one path usually has siblings; check them.
 - Does every changed line serve the stated purpose? Flag drive-by edits and
   accidental changes.
 - What the intent requires but the change *omits* — the missed call site, the
-  sibling platform path not updated, the `shared/` schema not extended, the route
+  sibling platform path not updated, the `domain/` schema not extended, the route
   not registered in `createApp`, the migration or `Store` decode not updated.
   Missing work is the defect reviewers most often skip.
 - `TODO`/`FIXME`/`HACK` left behind: incomplete work shipped as complete.
@@ -111,7 +111,7 @@ a plausible wrong answer.
 
 **Fit and conformance**
 - Duplicates something the repo already provides instead of using it —
-  `ApiError`/`ApiClientError`, `abortScope`, `Store.atomic`, the `shared/`
+  `ApiError`/`ApiClientError`, `abortScope`, `Store.atomic`, the `domain/`
   contracts, existing redaction and retry helpers.
 - Ignores the established pattern — how sibling routes register, how sibling
   `Store` methods check membership, how sibling native plugins report errors.
@@ -132,13 +132,13 @@ a plausible wrong answer.
 files, not per hunk. Hunk-by-hunk reading cannot see these; look for them on purpose.
 - One source of truth per setting: the same default (port, path, limit, model
   file, category list) defined in two places, or client and server copies that
-  must agree by convention instead of sharing a `shared/` definition.
+  must agree by convention instead of sharing a `domain/` definition.
 - Downstream steps that re-read flags or defaults instead of deriving their inputs
   from what the upstream run recorded.
 - Two configurations or scripts that can write to the same output path or
   database.
-- Module boundaries and dependency direction: `shared/` importing `src/` or
-  `server/`, `src/` ↔ `server/` imports, circular imports, dumping-ground
+- Module boundaries and dependency direction: `domain/` importing `app/` or
+  `server/`, `app/` ↔ `server/` imports, circular imports, dumping-ground
   modules, a helper re-implemented in another module.
 - Directory organization: for each directory, cluster its modules by domain and by
   who imports whom. Distinct groups in one flat directory are a finding —

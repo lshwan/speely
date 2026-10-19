@@ -8,7 +8,7 @@ import {createHash} from 'node:crypto';
 const root=resolve(`.cache/shell-update-${Date.now()}`);
 await mkdir(root,{recursive:true});await mkdir('reports',{recursive:true});
 for(const version of ['a','b'])await build({configFile:resolve('vite.config.ts'),logLevel:'error',build:{outDir:resolve(root,version)},plugins:[{name:'synthetic-build-marker',transformIndexHtml:()=>[{tag:'meta',attrs:{name:'speely-test-build',content:version},injectTo:'head'}]}]});
-const sources=['scripts/build/offline-shell-plugin.ts','scripts/regression/eval-shell-update.ts','vite.config.ts','src/main.tsx'];
+const sources=['scripts/build/offline-shell-plugin.ts','scripts/regression/eval-shell-update.ts','vite.config.ts','app/main.tsx'];
 const hashes=async()=>Object.fromEntries(await Promise.all(sources.map(async f=>[f,createHash('sha256').update(await readFile(f)).digest('hex')])));
 const before=await hashes();
 let version='a',corrupt=false,corruptResponses=0;

@@ -1,4 +1,4 @@
-import {readImportTable} from '../../../shared/extraction/table-import';
+import {readImportTable} from '../../../domain/extraction/table-import';
 import {tableRaw} from '../../../experiments/corpus/extraction-table';
 import {verifyRecordedWebBuildEvidence} from '../../build/web-build-evidence';
 import {readFile,writeFile,stat} from 'node:fs/promises';

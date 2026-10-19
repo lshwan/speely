@@ -2,7 +2,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {parseExtraction,validateEvidence} from '../../shared/extraction/extraction';
+import {parseExtraction,validateEvidence} from '../../domain/extraction/extraction';
 const input=process.env.SPEELY_MLX_REPORT??'reports/training-mlx-layout-diagnostic.json';
 const output=process.env.SPEELY_MLX_VERIFICATION??'reports/training-mlx-layout-verification.json';
 assert.notEqual(input,output,'Verification must not overwrite source report');

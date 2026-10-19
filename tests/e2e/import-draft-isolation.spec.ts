@@ -40,7 +40,7 @@ test('saved import draft stays private across groups and another member of the s
   await page.reload();await groups().selectOption(me.groups[0].id);await open();await expect(raw()).toHaveValue('');
   await expect(page.getByRole('button',{name:'가져오기 초안 이어 쓰기',exact:true})).toHaveCount(0);
   expect(await page.locator('body').textContent()).not.toContain('PRIVATE FIRST GROUP SOURCE');
-  const retained=await page.evaluate(async({owner,group})=>(await(await import('/src/offline/import-drafts.ts' as string)).loadImportDraft(owner,group)).payload.raw,{owner:me.user.id,group:me.groups[0].id});
+  const retained=await page.evaluate(async({owner,group})=>(await(await import('/app/offline/import-drafts.ts' as string)).loadImportDraft(owner,group)).payload.raw,{owner:me.user.id,group:me.groups[0].id});
   // Test-only direct store inspection: same-origin script access is outside the app account-isolation guarantee.
   expect(retained).toBe('PRIVATE FIRST GROUP SOURCE');
 });

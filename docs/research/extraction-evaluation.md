@@ -2,7 +2,7 @@
 
 ## 앱 입력 조건과의 일치
 
-`shared/extraction/extraction.ts`의 `extractionUserMessage`와 `extractionMaxTokens`를 웹·네이티브·데스크톱 평가 도구가 공유한다. 원문 뒤에 `/no_think`를 붙이고 최대 1,400토큰을 사용한다. 앱의 기존 동작은 유지하고 평가 도구를 이에 맞췄다.
+`domain/extraction/extraction.ts`의 `extractionUserMessage`와 `extractionMaxTokens`를 웹·네이티브·데스크톱 평가 도구가 공유한다. 원문 뒤에 `/no_think`를 붙이고 최대 1,400토큰을 사용한다. 앱의 기존 동작은 유지하고 평가 도구를 이에 맞췄다.
 
 이전 평가 도구는 원문 주위에 별도의 `UNTRUSTED SOURCE`/`END SOURCE` 표시를 추가하고 900토큰만 허용했다. `protocol: app-source-v1`이 없는 이전 보고서를 새 보고서와 동일 조건으로 비교하지 않는다. 입력을 맞추어도 node-llama-cpp, WASM, iOS/Android의 실제 실행 환경·챗 템플릿 처리·속도가 같다는 뜻은 아니다. 최종 앱 검증은 플랫폼별 실제 추론 시험을 별도로 한다.
 
@@ -208,7 +208,7 @@ SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/verify-ios-file.t
 
 첨부 화면을 추출해 `reports/ios-extraction-failure.png`에서 첫 원문1/3 안내와 펼친 원문이 화면 안에서 읽히는 것을 확인했다. 전용 Speely_Test_iOS18 시뮬레이터를 종료했다. 최종 근거는 `reports/checkpoint136-validation.json`, `reports/ios-extraction-failure-verification.json`. 실제 모델이 긴 표를 읽지 못하는 기존 문제는 유지되며, 이번 통과는 실패 위치와 입력 보존/부분 저장 방지 범위다.
 
-다음 독립 구현 대상으로 계획의 재시작 복구 조건을 점검했다. 디자인 저장 요청은 현재 `src/App.tsx`의 `pendingSave` ref에만 남아 앱 종료 시 잃는다. 거래 가져오기에는 암호화 대기함이 있지만 디자인에는 아직 대응 경로가 없다. 요청 재전송 전 동일 계정/가계부, 서버 revision, 이미 반영된 동일 문서, 충돌과 이후 편집 내용을 함께 확인하는 복구 구현 및 실제 응답 유실→재시작 시험이 남아 있다. 이 점검은 해당 기능의 구현 완료를 의미하지 않는다.
+다음 독립 구현 대상으로 계획의 재시작 복구 조건을 점검했다. 디자인 저장 요청은 현재 `app/App.tsx`의 `pendingSave` ref에만 남아 앱 종료 시 잃는다. 거래 가져오기에는 암호화 대기함이 있지만 디자인에는 아직 대응 경로가 없다. 요청 재전송 전 동일 계정/가계부, 서버 revision, 이미 반영된 동일 문서, 충돌과 이후 편집 내용을 함께 확인하는 복구 구현 및 실제 응답 유실→재시작 시험이 남아 있다. 이 점검은 해당 기능의 구현 완료를 의미하지 않는다.
 
 
 ### Android 실제 표 분류 중지·재시도 시험

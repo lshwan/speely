@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,expect,test,vi} from 'vitest';
 vi.mock('@capacitor/core',()=>({Capacitor:{isNativePlatform:()=>false}}));
-import {api} from '../../src/api';
+import {api} from '../../app/api';
 beforeEach(()=>{vi.useFakeTimers();vi.spyOn(AbortSignal,'any').mockImplementation(()=>{throw new Error('unavailable');});});
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks();});
 function pendingFetch(){

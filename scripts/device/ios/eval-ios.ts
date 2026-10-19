@@ -3,7 +3,7 @@ import {startModelDownloadThrottle} from '../model-download-throttle';
 import {startIOSRemoteErasureFixture} from './ios-remote-erasure-fixture';
 import {startDesignSaveFaultProxy} from '../design-save-fault-proxy';
 import {utils,write} from 'xlsx';
-import {decodeWorkbookText} from '../../../shared/extraction/workbook-text';
+import {decodeWorkbookText} from '../../../domain/extraction/workbook-text';
 import {tableRaw} from '../../../experiments/corpus/extraction-table';
 import {startIOSDesignConflictFixture} from './ios-design-conflict-fixture';
 import {startIOSConflictFixture} from './ios-conflict-fixture';

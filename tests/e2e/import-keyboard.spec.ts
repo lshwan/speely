@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
 test('import dialog contains keyboard focus while inference disables every control and restores its opener',async({page})=>{
   // Explicit model timing double: this test makes no inference-quality claim.
-  await page.route('**/src/model/local-model.ts',route=>route.fulfill({contentType:'text/javascript',body:`export async function extractLocally(){await new Promise(resolve=>window.finishKeyboardProbe=resolve);throw new Error('시험 읽기 종료');}`}));
+  await page.route('**/app/model/local-model.ts',route=>route.fulfill({contentType:'text/javascript',body:`export async function extractLocally(){await new Promise(resolve=>window.finishKeyboardProbe=resolve);throw new Error('시험 읽기 종료');}`}));
   await page.goto('/');
   await page.getByLabel('이름',{exact:true}).fill('키보드 시험');
   await page.getByLabel('이메일',{exact:true}).fill(`keyboard-${crypto.randomUUID()}@example.test`);

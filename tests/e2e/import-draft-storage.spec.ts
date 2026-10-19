@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 test('encrypted import storage preserves raw and review edits with isolated revision and expiry',async({page})=>{
  await page.goto('/');
  const checks=await page.evaluate(async()=>{
-  const m=await import('/src/offline/import-drafts.ts' as string),manual=await import('/src/offline/manual-drafts.ts' as string);
+  const m=await import('/app/offline/import-drafts.ts' as string),manual=await import('/app/offline/manual-drafts.ts' as string);
   const owner=crypto.randomUUID(),group=crypto.randomUUID(),other=crypto.randomUUID();
   const row={issuer:'삼성',merchant:'수정한 가맹점',amount:4800,currency:'KRW',date:'2026-09-09',time:'12:30',kind:'purchase',installments:1,category:'카페',evidence:{issuer:'삼성',merchant:'원래 가맹점',amount:'5,000원',date:'2026-09-09',time:'12:30',kind:'승인'},payerId:null,consumerId:null,groupCategoryId:null,refundOf:null,sourceExcerpt:'PRIVATE RAW 5,000원',sectionIndex:1,sectionCount:1,clientId:crypto.randomUUID(),sourceKey:'a'.repeat(64),issues:['금액 확인']};
   const payload={raw:'PRIVATE RAW 5,000원\n한글 원문',source:'file',drafts:[row]};

@@ -10,7 +10,7 @@ for(const newer of [false,true])test(newer?'import retry preserves a newer unrel
   const hash=async(text:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))).map(n=>n.toString(16).padStart(2,'0')).join('');
   const raw='PRIVATE IMPORT RAW 4,800원',sourceHash=await hash(`paste:${raw}`);
   const row={issuer:'삼성',merchant:'응답유실가맹점',amount:4800,currency:'KRW',date:'2026-09-09',time:'12:30',kind:'purchase',installments:1,category:'카페',evidence:{issuer:'삼성',merchant:'응답유실가맹점',amount:'4,800원',date:'2026-09-09',time:'12:30',kind:'승인'},payerId:null,consumerId:null,groupCategoryId:null,refundOf:null,sourceExcerpt:raw,sectionIndex:1,sectionCount:1,clientId:crypto.randomUUID(),sourceKey:await hash(`speely-import-v1:${sourceHash}:0`),issues:[]};
-  await(await import('/src/offline/import-drafts.ts' as string)).saveImportDraft(owner,group,0,{raw,source:'paste',drafts:[row]});
+  await(await import('/app/offline/import-drafts.ts' as string)).saveImportDraft(owner,group,0,{raw,source:'paste',drafts:[row]});
  },scope);
  let dropped=false;
  await page.route('**/api/groups/*/transactions',async route=>{
@@ -22,12 +22,12 @@ for(const newer of [false,true])test(newer?'import retry preserves a newer unrel
  await page.getByRole('button',{name:'확인한 내역 1건 등록',exact:true}).click();
  await expect(page.getByRole('button',{name:'보관한 요청 다시 보내기',exact:true})).toBeVisible();
  expect(await(await page.request.get(`/api/groups/${scope.group}/transactions`)).json()).toHaveLength(1);
- if(newer)await page.evaluate(async({owner,group})=>(await import('/src/offline/import-drafts.ts' as string)).saveImportDraft(owner,group,1,{raw:'NEW UNRELATED PRIVATE RAW',source:'file',drafts:[]}),scope);
+ if(newer)await page.evaluate(async({owner,group})=>(await import('/app/offline/import-drafts.ts' as string)).saveImportDraft(owner,group,1,{raw:'NEW UNRELATED PRIVATE RAW',source:'file',drafts:[]}),scope);
  await page.reload();await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
  await page.getByRole('button',{name:'보관한 요청 다시 보내기',exact:true}).click();
  await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.locator('.big-money')).toContainText('4,800');
  const rows=await(await page.request.get(`/api/groups/${scope.group}/transactions`)).json();expect(rows).toHaveLength(1);expect(rows[0].amount).toBe(4800);
- const stored=await page.evaluate(async({owner,group})=>(await(await import('/src/offline/import-drafts.ts' as string)).loadImportDraft(owner,group)).payload,scope);
+ const stored=await page.evaluate(async({owner,group})=>(await(await import('/app/offline/import-drafts.ts' as string)).loadImportDraft(owner,group)).payload,scope);
  if(newer)expect(stored.raw).toBe('NEW UNRELATED PRIVATE RAW');else expect(stored).toBeNull();
  await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
  await expect(page.getByRole('button',{name:'보관한 요청 다시 보내기',exact:true})).toHaveCount(0);

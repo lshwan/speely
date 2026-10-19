@@ -9,7 +9,7 @@ import {auxiliaryMappings,auxiliaryCategories} from '../corpus/local-auxiliary';
 const dir=await mkdtemp(join(tmpdir(),'speely-verifier-controls-'));
 try{
  const modelPath=join(dir,'not-a-real-model.gguf');await writeFile(modelPath,'verifier control, no inference');
- const files=[modelPath,'experiments/extraction/eval-local-auxiliary.ts','experiments/corpus/local-auxiliary.ts','shared/extraction/table-mapping.ts','shared/extraction/table-category.ts','shared/extraction/extraction.ts','shared/contracts.ts','src/model/local-model.ts','package-lock.json'];
+ const files=[modelPath,'experiments/extraction/eval-local-auxiliary.ts','experiments/corpus/local-auxiliary.ts','domain/extraction/table-mapping.ts','domain/extraction/table-category.ts','domain/extraction/extraction.ts','domain/contracts.ts','app/model/local-model.ts','package-lock.json'];
  const hashes=Object.fromEntries(await Promise.all(files.map(async f=>[f,createHash('sha256').update(await readFile(f)).digest('hex')])));
  const results=[...auxiliaryMappings.map(p=>({...p,task:'mapping'})),...auxiliaryCategories.map(p=>({...p,task:'category'}))].map(p=>({id:p.id,task:p.task,expected:p.expected,actual:p.expected,correct:true,elapsedMs:1}));
  const base={status:'completed',changed:[],settings:{temperature:0,contextSize:4096,mappingMaxTokens:150,categoryMaxTokens:40,thoughtTokens:0},modelPath,hashes,results,total:22,passed:22,successful:true};
@@ -17,7 +17,7 @@ try{
  ['consistent',()=>{},true],['running',r=>{r.status='running';},false],['missing-row',r=>{r.results.pop();},false],
  ['false-pass',r=>{r.results[0].actual={merchantColumn:1,amountColumn:2,dateColumn:3};},false],
  ['extra-authority',r=>{r.results[8].actual={category:'식비',confirmed:true};},false],
- ['wrong-hash',r=>{r.hashes['src/model/local-model.ts']='0'.repeat(64);},false],
+ ['wrong-hash',r=>{r.hashes['app/model/local-model.ts']='0'.repeat(64);},false],
  ['error-counted-pass',r=>{r.results[0]={id:'original-amount',task:'mapping',error:'timeout',correct:true,elapsedMs:1};},false],
  ['valid-quality-failure',r=>{r.results[0]={id:'original-amount',task:'mapping',error:'timeout',correct:false,elapsedMs:1};r.passed=21;r.successful=false;},true],
  ];

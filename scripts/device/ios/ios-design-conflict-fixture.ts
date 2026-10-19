@@ -1,4 +1,4 @@
-import {template} from '../../../shared/templates';
+import {template} from '../../../domain/templates';
 import {createServer,request as forwardRequest} from 'node:http';
 // Test-only coordinator: every remote change goes through authenticated public API.
 export async function startIOSDesignConflictFixture(upstream:string){

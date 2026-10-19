@@ -2,7 +2,7 @@ import {it,expect} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {Store} from '../../server/store';
 import {deleteAccount} from '../../server/account/account-deletion';
-import type {TransactionInput} from '../../shared/contracts';
+import type {TransactionInput} from '../../domain/contracts';
 
 function fixture(){
  const store=new Store(),a=randomUUID(),b=randomUUID();

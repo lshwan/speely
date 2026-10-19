@@ -2,9 +2,9 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {extractionPrompt,extractionUserMessage,parseExtraction,validateEvidence} from '../../shared/extraction/extraction';
-import {tableMappingPrompt,tableMappingSchema,validateTableMapping} from '../../shared/extraction/table-mapping';
-import {tableCategoryPrompt,tableCategorySchema} from '../../shared/extraction/table-category';
+import {extractionPrompt,extractionUserMessage,parseExtraction,validateEvidence} from '../../domain/extraction/extraction';
+import {tableMappingPrompt,tableMappingSchema,validateTableMapping} from '../../domain/extraction/table-mapping';
+import {tableCategoryPrompt,tableCategorySchema} from '../../domain/extraction/table-category';
 import {auxiliaryMappings,auxiliaryCategories} from '../corpus/local-auxiliary';
 import {tableRaw} from '../corpus/extraction-table';
 

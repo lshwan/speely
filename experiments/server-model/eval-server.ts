@@ -5,13 +5,13 @@ import {writeFile,mkdir,rm,stat} from 'node:fs/promises';
 import {AiService} from '../../server/model/ai';
 import {Store} from '../../server/store';
 import {LocalServerModel} from '../../server/model/model';
-import {template} from '../../shared/templates';
-import {seoulDate} from '../../shared/ledger';
+import {template} from '../../domain/templates';
+import {seoulDate} from '../../domain/ledger';
 const modelPath=process.env.SPEELY_SERVER_MODEL??'.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf';
 const reportPath=process.env.SPEELY_SERVER_REPORT??'reports/server-model-eval.json';
 await mkdir('reports',{recursive:true});await rm(reportPath,{force:true});
 async function digest(path:string){const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk);return hash.digest('hex');}
-const selectedSources=['experiments/server-model/eval-server.ts','shared/extraction/extraction-grammar.ts','server/model/model.ts','server/model/ai.ts','server/store.ts','shared/contracts.ts','shared/ledger.ts','shared/templates.ts','package.json','package-lock.json'];
+const selectedSources=['experiments/server-model/eval-server.ts','domain/extraction/extraction-grammar.ts','server/model/model.ts','server/model/ai.ts','server/store.ts','domain/contracts.ts','domain/ledger.ts','domain/templates.ts','package.json','package-lock.json'];
 async function fingerprint(){return Object.fromEntries(await Promise.all(selectedSources.map(async path=>[path,await digest(path)])));}
 const sourceBefore=await fingerprint();const modelBefore=await digest(modelPath);const modelBytes=(await stat(modelPath)).size;
 let generated='';

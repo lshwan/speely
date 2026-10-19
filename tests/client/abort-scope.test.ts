@@ -1,5 +1,5 @@
 import {afterEach,expect,test,vi} from 'vitest';
-import {abortScope} from '../../src/abort-scope';
+import {abortScope} from '../../app/abort-scope';
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
 test('forwards the first cancellation reason and removes all listeners',()=>{
  const a=new AbortController(),b=new AbortController();

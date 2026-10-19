@@ -5,11 +5,11 @@ import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
-import {extractionPrompt,parseExtraction,validateEvidence,extractionMaxTokens} from '../../shared/extraction/extraction';
-import {hasYearPrefix} from '../../shared/extraction/extraction-year';
-import {tableMappingPrompt,tableMappingGrammar,tableMappingSchema,validateTableMapping} from '../../shared/extraction/table-mapping';
-import {tableCategoryPrompt,tableCategoryGrammar,tableCategorySchema} from '../../shared/extraction/table-category';
-import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from '../../shared/extraction/extraction-grammar';
+import {extractionPrompt,parseExtraction,validateEvidence,extractionMaxTokens} from '../../domain/extraction/extraction';
+import {hasYearPrefix} from '../../domain/extraction/extraction-year';
+import {tableMappingPrompt,tableMappingGrammar,tableMappingSchema,validateTableMapping} from '../../domain/extraction/table-mapping';
+import {tableCategoryPrompt,tableCategoryGrammar,tableCategorySchema} from '../../domain/extraction/table-category';
+import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from '../../domain/extraction/extraction-grammar';
 
 const corpus='.cache/multitask-training-v1/test.jsonl';
 const manifestPath='.cache/multitask-training-v1/manifest.json';
@@ -39,7 +39,7 @@ if(process.argv.includes('--validate-fixtures')){
  const reportPath=process.env.SPEELY_EVAL_REPORT;
  assert(reportPath&&process.env.SPEELY_EVAL_MODEL,'Explicit report and model required');
  const modelPath=resolve(process.env.SPEELY_EVAL_MODEL);
- const files=[modelPath,corpus,manifestPath,'experiments/training/eval-multitask-training.ts','shared/extraction/extraction-grammar.ts','shared/extraction/extraction.ts','shared/extraction/extraction-year.ts','shared/extraction/table-mapping.ts','shared/extraction/table-category.ts','shared/contracts.ts','package-lock.json'];
+ const files=[modelPath,corpus,manifestPath,'experiments/training/eval-multitask-training.ts','domain/extraction/extraction-grammar.ts','domain/extraction/extraction.ts','domain/extraction/extraction-year.ts','domain/extraction/table-mapping.ts','domain/extraction/table-category.ts','domain/contracts.ts','package-lock.json'];
  const fingerprints=async()=>Object.fromEntries(await Promise.all(files.map(async path=>{const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return [path,h.digest('hex')];})));
  const results:Record<string,unknown>[]=[];
  let report:Record<string,unknown>={status:'running',startedAt:new Date().toISOString(),modelPath,corpus,expectedTotal:cases.length,counts,results,scope:'468 synthetic test-split examples including retained v4 cases; current app user messages including /no_think, desktop Qwen thoughts discouraged plus grammar. Not WASM, native, physical phone or real issuer accuracy.',settings:{contextSize:4096,temperature:0,thoughtTokens:0,extractionMaxTokens,mappingMaxTokens:150,categoryMaxTokens:40}};

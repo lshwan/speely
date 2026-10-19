@@ -2,7 +2,7 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {extractionPrompt} from '../../shared/extraction/extraction';
+import {extractionPrompt} from '../../domain/extraction/extraction';
 const sources=[
  {report:'reports/training-v4-1200-retry-discourage-corpus.json',verification:'reports/training-v4-1200-retry-discourage-corpus-verification.json'},
  {report:'reports/training-v4-verbatim-corpus.json',verification:'reports/training-v4-verbatim-corpus-verification.json'},

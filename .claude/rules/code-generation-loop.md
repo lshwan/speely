@@ -70,7 +70,7 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
 
 - **Tests are part of the change.** This project keeps its tests in the repo:
   Vitest unit/integration in `tests/<layer>/*.test.ts` — `client/`, `server/`,
-  `shared/`, `tooling/`, by the layer the test imports (shared logic, `Store`, Fastify
+  `domain/`, `tooling/`, by the layer the test imports (shared logic, `Store`, Fastify
   routes via `createApp`, client modules) and Playwright in
   `tests/e2e/*.spec.ts` (desktop and mobile projects); migrations in
   `tests/db/`. A behaviour change or bug

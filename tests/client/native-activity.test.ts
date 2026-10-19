@@ -1,5 +1,5 @@
 import {it,expect,vi} from 'vitest';
-import {watchNativeActivity,type NativeActivityBridge} from '../../src/native/native-activity';
+import {watchNativeActivity,type NativeActivityBridge} from '../../app/native/native-activity';
 const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
 it('starts inactive and never overwrites a newer pause event with startup state',async()=>{
  let send!:(state:{isActive:boolean})=>void,resolve!:(state:{isActive:boolean})=>void;

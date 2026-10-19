@@ -2,9 +2,9 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {Store} from '../../server/store';
 import {AiService} from '../../server/model/ai';
-import {selectTransactions,summarize,seoulDate} from '../../shared/ledger';
-import {template} from '../../shared/templates';
-import type {TransactionInput} from '../../shared/contracts';
+import {selectTransactions,summarize,seoulDate} from '../../domain/ledger';
+import {template} from '../../domain/templates';
+import type {TransactionInput} from '../../domain/contracts';
 
 let store:Store,a:string,b:string,c:string,group:string,other:string;
 beforeEach(()=>{

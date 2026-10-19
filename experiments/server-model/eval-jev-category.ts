@@ -4,8 +4,8 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile,rename} from 'node:fs/promises';
 import {z} from 'zod';
 import {auxiliaryCategories} from '../corpus/local-auxiliary';
-import {tableCategoryPrompt} from '../../shared/extraction/table-category';
-import {categorySchema} from '../../shared/contracts';
+import {tableCategoryPrompt} from '../../domain/extraction/table-category';
+import {categorySchema} from '../../domain/contracts';
 const corpus='.cache/multitask-training-v1/test.jsonl';
 const body=await readFile(corpus,'utf8');
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex');
@@ -19,7 +19,7 @@ const schema=z.object({model:z.string(),answers:z.object({category:z.object({typ
 if(process.argv.includes('--validate-fixtures')){console.log(JSON.stringify({total:74,auxiliary:14,heldout:60,requests:0}));process.exit(0);}
 const key=process.env.JEV_KEY;assert(key,'JEV_KEY is required');
 const path=process.env.SPEELY_JEV_REPORT;assert(path,'Explicit SPEELY_JEV_REPORT required');
-const files=['experiments/server-model/eval-jev-category.ts','experiments/corpus/local-auxiliary.ts','shared/extraction/table-category.ts','shared/contracts.ts',corpus];
+const files=['experiments/server-model/eval-jev-category.ts','experiments/corpus/local-auxiliary.ts','domain/extraction/table-category.ts','domain/contracts.ts',corpus];
 const fingerprints=async()=>Object.fromEntries(await Promise.all(files.map(async p=>[p,sha(await readFile(p,'utf8'))])));
 const before=await fingerprints();
 const results:Array<Record<string,any>>=[];

@@ -6,7 +6,7 @@ for(const newer of [false,true])test(newer?'import repair refuses a newly readab
  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
  const me=await(await page.request.get('/api/me')).json(),scope={owner:me.user.id,group:me.groups[0].id};
  await page.evaluate(async({owner,group})=>{
-  const m=await import('/src/offline/import-drafts.ts' as string);
+  const m=await import('/app/offline/import-drafts.ts' as string);
   await m.saveImportDraft(owner,group,0,{raw:'OLD PRIVATE RAW',source:'paste',drafts:[]});
   const db=await new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('speely-import-drafts',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
   try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction('drafts','readwrite'),store=tx.objectStore('drafts'),get=store.get(`${owner}:${group}`);get.onsuccess=()=>store.put({...get.result,ciphertext:new Uint8Array([1,2,3]).buffer});tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);});}finally{db.close();}
@@ -15,7 +15,7 @@ for(const newer of [false,true])test(newer?'import repair refuses a newly readab
  await expect(page.getByRole('alert')).toContainText('가져오기 초안을 읽지 못했어요');
  await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill('CURRENT PRIVATE RAW');
  await page.getByRole('button',{name:'읽을 수 없는 가져오기 초안 삭제',exact:true}).click();
- if(newer)await page.evaluate(async({owner,group})=>(await import('/src/offline/import-drafts.ts' as string)).saveImportDraft(owner,group,1,{raw:'NEW READABLE RAW',source:'file',drafts:[]}),scope);
+ if(newer)await page.evaluate(async({owner,group})=>(await import('/app/offline/import-drafts.ts' as string)).saveImportDraft(owner,group,1,{raw:'NEW READABLE RAW',source:'file',drafts:[]}),scope);
  await page.getByRole('button',{name:'손상된 가져오기 초안 삭제 확인',exact:true}).click();
  if(newer){
   await expect(page.getByText('지금은 초안을 읽을 수 있어요. 삭제하지 않았어요. 초안 다시 확인을 눌러 주세요.',{exact:true})).toBeVisible();
@@ -27,7 +27,7 @@ for(const newer of [false,true])test(newer?'import repair refuses a newly readab
   await expect(page.getByRole('status')).toContainText('암호화해 보관했어요');
  }
  await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue('CURRENT PRIVATE RAW');
- const value=await page.evaluate(async({owner,group})=>(await(await import('/src/offline/import-drafts.ts' as string)).loadImportDraft(owner,group)).payload,scope);
+ const value=await page.evaluate(async({owner,group})=>(await(await import('/app/offline/import-drafts.ts' as string)).loadImportDraft(owner,group)).payload,scope);
  expect(value.raw).toBe(newer?'NEW READABLE RAW':'CURRENT PRIVATE RAW');
  expect(await(await page.request.get(`/api/groups/${scope.group}/transactions`)).json()).toHaveLength(0);
 });

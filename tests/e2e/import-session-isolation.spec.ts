@@ -3,7 +3,7 @@ import {test,expect} from '@playwright/test';
 test('draft source survives reopening but is discarded across group and account changes',async({page},info)=>{
   // Deterministic extraction double: tests UI state isolation, not model quality.
   const extracted={issuer:'합성카드',merchant:'합성가게',amount:1000,currency:'KRW',date:'2026-08-01',time:null,kind:'purchase',installments:1,category:'기타',evidence:{issuer:null,merchant:null,amount:null,date:null,time:null,kind:null},issues:[],sectionIndex:1,sectionCount:1};
-  await page.route('**/src/model/local-model.ts',route=>route.fulfill({contentType:'text/javascript',body:`export async function extractLocally(raw){return [{...${JSON.stringify(extracted)},sourceExcerpt:raw}]} export async function releaseLocalModels(){}` }));
+  await page.route('**/app/model/local-model.ts',route=>route.fulfill({contentType:'text/javascript',body:`export async function extractLocally(raw){return [{...${JSON.stringify(extracted)},sourceExcerpt:raw}]} export async function releaseLocalModels(){}` }));
   const read=async()=>{await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();await expect(page.locator('.draft')).toHaveCount(1);};
   const bulk=()=>page.getByLabel('적용할 카드사',{exact:true});
   const signup=async()=>{

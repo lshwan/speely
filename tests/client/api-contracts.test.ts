@@ -1,7 +1,7 @@
 import {afterEach,expect,test,vi} from 'vitest';
 vi.mock('@capacitor/core',()=>({Capacitor:{isNativePlatform:()=>false}}));
 import {z} from 'zod';
-import {apiGet,ApiClientError} from '../../src/api';
+import {apiGet,ApiClientError} from '../../app/api';
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 const respondWith=(body:unknown)=>vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(body),{status:200,headers:{'content-type':'application/json'}})));
 const memberList=z.array(z.object({id:z.string(),name:z.string()}));

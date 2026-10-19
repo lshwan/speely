@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {parseNativeAccountLink,watchNativeAccountLinks,type AccountLinkBridge} from '../../src/native/native-account-links';
+import {parseNativeAccountLink,watchNativeAccountLinks,type AccountLinkBridge} from '../../app/native/native-account-links';
 const origin='https://mail.example.test',token='a'.repeat(64),url=`${origin}/#recover=${token}`;
 const deferred=<T>()=>{let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};};
 const flush=async()=>{await Promise.resolve();await Promise.resolve();await Promise.resolve();};

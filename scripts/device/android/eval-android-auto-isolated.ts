@@ -103,7 +103,7 @@ try{
   if(modelSha!=='9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031'||modelBytes!==639446688)throw new Error('Installed model checksum/size mismatch');
   report.deviceModel={sha256:modelSha,bytes:modelBytes};
   const hashes:Record<string,string>={};
-  for(const path of ['src/App.tsx','src/native/capture.ts',uiScript,'android/app/src/main/java/app/speely/diary/CaptureReadWorker.java','android/app/src/main/java/app/speely/diary/CaptureReadScheduler.java','android/app/src/main/java/app/speely/diary/CaptureStore.java','android/app/src/main/java/app/speely/diary/FinancialCapturePlugin.java'])hashes[path]=createHash('sha256').update(await readFile(path)).digest('hex');
+  for(const path of ['app/App.tsx','app/native/capture.ts',uiScript,'android/app/src/main/java/app/speely/diary/CaptureReadWorker.java','android/app/src/main/java/app/speely/diary/CaptureReadScheduler.java','android/app/src/main/java/app/speely/diary/CaptureStore.java','android/app/src/main/java/app/speely/diary/FinancialCapturePlugin.java'])hashes[path]=createHash('sha256').update(await readFile(path)).digest('hex');
   report.sourceHashes=hashes;report.passed=true;
 }catch(error){report.error=String(error);try{report.ui=JSON.parse(await readFile(uiReport,'utf8'));}catch{}process.exitCode=1;}
 finally{

@@ -14,7 +14,7 @@
 
 ```sh
 npm run typecheck
-npx vitest run tests/shared/capture-reader.test.ts
+npx vitest run tests/domain/capture-reader.test.ts
 SPEELY_NOTIFICATION_SUITE=retry npx tsx scripts/device/android/eval-android-notification-storage.ts
 npx tsx scripts/device/android/eval-android-auto-isolated.ts
 ```

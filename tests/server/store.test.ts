@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { Store, DuplicateReviewError } from '../../server/store';
-import type { TransactionInput } from '../../shared/contracts';
+import type { TransactionInput } from '../../domain/contracts';
 
 let store: Store; let a: string; let b: string; let c: string; let group: string;
 beforeEach(() => {

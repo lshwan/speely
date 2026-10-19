@@ -1,6 +1,6 @@
 import {test,expect,type APIRequestContext} from '@playwright/test';
 import {registerWithRetry} from './helpers/registration';
-import {seoulDate} from '../../shared/ledger';
+import {seoulDate} from '../../domain/ledger';
 const origin='http://127.0.0.1:4173';
 // Reserve room for the two-account flow without disabling production limits.
 test.beforeEach(async({request},info)=>{

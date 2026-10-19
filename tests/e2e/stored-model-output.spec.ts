@@ -5,8 +5,8 @@ for(const corrupt of [false,true])test(`stored native model output is checked be
  await expect(page.getByRole('heading',{name:'우리의 소비 다이어리',exact:true})).toBeVisible();
  let writes=0;page.on('request',r=>{if(r.method()==='POST'&&new URL(r.url()).pathname.endsWith('/transactions'))writes++;});
  await page.evaluate(async(corrupt)=>{
-  const {default:React}=await import('/node_modules/.vite/deps/react.js' as string),{default:ReactDOM}=await import('/node_modules/.vite/deps/react-dom_client.js' as string),{ImportDialog}=await import('/src/import/ImportDialog.tsx' as string);
-  const me=await(await fetch('/api/me')).json();const api=await import('/src/api.ts' as string);api.setCsrf(me.csrf);
+  const {default:React}=await import('/node_modules/.vite/deps/react.js' as string),{default:ReactDOM}=await import('/node_modules/.vite/deps/react-dom_client.js' as string),{ImportDialog}=await import('/app/import/ImportDialog.tsx' as string);
+  const me=await(await fetch('/api/me')).json();const api=await import('/app/api.ts' as string);api.setCsrf(me.csrf);
   const raw='삼성 승인 5,000원 카페 2026-09-08 12:00';const row={issuer:'삼성',merchant:corrupt?'INVENTED':'카페',amount:corrupt?9000:5000,currency:'KRW',date:'2026-09-08',time:'12:00',kind:'purchase',installments:1,category:'카페',evidence:{issuer:'삼성',merchant:corrupt?'INVENTED':'카페',amount:corrupt?'9,000원':'5,000원',date:'2026-09-08',time:'12:00',kind:'승인'}};
   const container=document.createElement('div');document.body.append(container);const root=ReactDOM.createRoot(container);
   root.render(React.createElement(ImportDialog,{open:true,group:me.groups[0].id,userId:me.user.id,rows:[],members:[me.user],groupCategories:[],onClose:()=>root.unmount(),onDone:()=>root.unmount(),initialCapture:{id:crypto.randomUUID(),source:'sms',sourceId:'synthetic',receivedAt:Date.now(),raw,modelOutput:JSON.stringify({transactions:[row]})}}));
@@ -22,8 +22,8 @@ for(const complete of [false,true])test(`section envelope review requires all re
  await expect(page.getByRole('heading',{name:'우리의 소비 다이어리',exact:true})).toBeVisible();
  let writes=0;page.on('request',r=>{if(r.method()==='POST'&&new URL(r.url()).pathname.endsWith('/transactions'))writes++;});
  await page.evaluate(async(complete)=>{
-  const {default:React}=await import('/node_modules/.vite/deps/react.js' as string),{default:ReactDOM}=await import('/node_modules/.vite/deps/react-dom_client.js' as string),{ImportDialog}=await import('/src/import/ImportDialog.tsx' as string);
-  const me=await(await fetch('/api/me')).json();const api=await import('/src/api.ts' as string);api.setCsrf(me.csrf);
+  const {default:React}=await import('/node_modules/.vite/deps/react.js' as string),{default:ReactDOM}=await import('/node_modules/.vite/deps/react-dom_client.js' as string),{ImportDialog}=await import('/app/import/ImportDialog.tsx' as string);
+  const me=await(await fetch('/api/me')).json();const api=await import('/app/api.ts' as string);api.setCsrf(me.csrf);
   const sources:string[]=[],outputs:string[]=[];
   for(let i=0;i<4;i++){
    const amount=(i+5)*1000,merchant=`합성카페${i}`,evidence={issuer:'삼성',merchant,amount:`${i+5},000원`,date:'2026-09-08',time:'12:00',kind:'승인'};

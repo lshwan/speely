@@ -1,6 +1,6 @@
 // Frozen synthetic probes separate from the three-row development fixture.
 // No production issuer formats or personal data are represented here.
-import type {ExtractedTransaction} from '../../shared/contracts';
+import type {ExtractedTransaction} from '../../domain/contracts';
 type Probe={id:string;raw:string;expected:{count:number;fields?:Partial<ExtractedTransaction>;allowedIssues?:string[]}};
 export const tableSafetyCases:Probe[]=[
   {id:'notes-first',raw:'비고\t금액\t카드사\t가맹점\t구분\t날짜\t시간\t할부\n'+'추가 결제 내역이 아닌 설명 문장입니다. '.repeat(7)+'\t6,700원\t하나카드\t새벽약국\t승인\t2026-08-20\t09:10\t일시불',expected:{count:1,fields:{merchant:'새벽약국',amount:6700,issuer:'하나카드',date:'2026-08-20',time:'09:10',kind:'purchase',installments:1,currency:'KRW'}}},

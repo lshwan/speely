@@ -5,7 +5,7 @@ import {androidTestDevice} from './android-test-device';
 import {_android,expect} from '@playwright/test';
 import {writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
-import {seoulDate} from '../../../shared/ledger';
+import {seoulDate} from '../../../domain/ledger';
 const adb='/Users/iseunghwan/Library/Android/sdk/platform-tools/adb';
 const run=(...args:string[])=>execFileSync(adb,['-s','emulator-5556',...args],{encoding:'utf8'});
 const environment=await androidTestDevice(async(...args)=>({stdout:run(...args)}));

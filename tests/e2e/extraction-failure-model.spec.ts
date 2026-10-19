@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {tableRaw} from '../../experiments/corpus/extraction-table';
-import {extractionInputs} from '../../shared/extraction/extraction-batch';
+import {extractionInputs} from '../../domain/extraction/extraction-batch';
 import {submitRegistration} from './helpers/registration';
 test('actual browser model table failure exposes exact local section without partial persistence',async({page})=>{
  test.skip(process.env.SPEELY_REAL_MODEL!=='1','Requires actual GGUF inference; no model replacement');
@@ -21,7 +21,7 @@ test('actual browser model table failure exposes exact local section without par
  await context.getByText('읽지 못한 원문 보기',{exact:true}).click();
  expect(await context.locator('pre').textContent()).toBe(extractionInputs(tableRaw)[Number(position![1])-1]);
  await expect(page.getByLabel('카드 사용 원문')).toHaveValue(tableRaw);await expect(page.locator('.draft')).toHaveCount(0);
- const diagnostics=await page.evaluate(async()=>(await import('/src/model/local-model.ts' as string)).localModelDiagnostics);
+ const diagnostics=await page.evaluate(async()=>(await import('/app/model/local-model.ts' as string)).localModelDiagnostics);
  expect(diagnostics.chunks).toBeGreaterThan(0);expect(diagnostics.error).toBe('ExtractionSectionError');expect(modelLoaded).toBe(true);
  const me=await(await page.request.get('/api/me')).json();
  expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toEqual([]);expect(bodies).toEqual([]);

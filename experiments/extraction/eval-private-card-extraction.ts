@@ -1,14 +1,14 @@
 import {strictExtractionGrammar} from './strict-extraction-grammar';
 import {z} from 'zod';
-import {extractedTransactionSchema} from '../../shared/contracts';
+import {extractedTransactionSchema} from '../../domain/contracts';
 // Local-only comparison against two user-provided, privately stored statement rows.
 import {readFile,writeFile,mkdir,rename} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {getLlama,LlamaChatSession,QwenChatWrapper,type GbnfJsonSchema} from 'node-llama-cpp';
-import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,validateEvidence} from '../../shared/extraction/extraction';
-import {hasYearPrefix} from '../../shared/extraction/extraction-year';
-import {compactGbnf,extractionGrammarSchema,withoutDateSchema} from '../../shared/extraction/extraction-grammar';
+import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,validateEvidence} from '../../domain/extraction/extraction';
+import {hasYearPrefix} from '../../domain/extraction/extraction-year';
+import {compactGbnf,extractionGrammarSchema,withoutDateSchema} from '../../domain/extraction/extraction-grammar';
 const framing=process.env.SPEELY_PRIVATE_FRAMING??'csv';
 if(!['csv','key-value'].includes(framing))throw new Error('Unknown framing');
 const strict=process.env.SPEELY_STRICT_EXTRACTION==='1';
@@ -27,7 +27,7 @@ const definitions=[{id:'sample-a',header:2,row:5,merchant:8,amount:10},{id:'samp
 const run=Date.now(),reportPath=process.env.SPEELY_PRIVATE_EVAL_REPORT??`reports/private-extraction-${run}.json`;
 const privatePath=`.cache/private-card-samples/extraction-${run}.json`;
 const hash=async(path:string)=>{const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');};
-const sources=['experiments/extraction/eval-private-card-extraction.ts','shared/extraction/extraction-grammar.ts','experiments/extraction/strict-extraction-grammar.ts','shared/extraction/extraction.ts','shared/extraction/extraction-year.ts','shared/contracts.ts','package-lock.json',...definitions.map(d=>`.cache/private-card-samples/${d.id}-cells.json`),...models.map(m=>m.path)];
+const sources=['experiments/extraction/eval-private-card-extraction.ts','domain/extraction/extraction-grammar.ts','experiments/extraction/strict-extraction-grammar.ts','domain/extraction/extraction.ts','domain/extraction/extraction-year.ts','domain/contracts.ts','package-lock.json',...definitions.map(d=>`.cache/private-card-samples/${d.id}-cells.json`),...models.map(m=>m.path)];
 const fingerprint=async()=>Object.fromEntries(await Promise.all(sources.map(async p=>[p,await hash(p)])));
 const before=await fingerprint();
 const cases=await Promise.all(definitions.map(async d=>{

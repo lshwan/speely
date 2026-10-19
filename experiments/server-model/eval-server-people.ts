@@ -3,7 +3,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {AiService} from '../../server/model/ai';
 import {Store} from '../../server/store';
 import {LocalServerModel} from '../../server/model/model';
-import {seoulDate} from '../../shared/ledger';
+import {seoulDate} from '../../domain/ledger';
 
 const modelPath=process.env.SPEELY_SERVER_MODEL;
 if(!modelPath)throw new Error('SPEELY_SERVER_MODEL must point to an actual GGUF');

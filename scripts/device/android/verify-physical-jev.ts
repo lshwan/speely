@@ -2,7 +2,7 @@ import {chromium} from 'playwright';
 import {createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {Store} from '../../../server/store';
-import {categoryResponseSchema} from '../../../shared/jev-category';
+import {categoryResponseSchema} from '../../../domain/jev-category';
 // Read-only with respect to ledger/drafts. Sends two synthetic merchant names
 // via the installed app's real native HTTP bridge and logged-in session.
 const store=new Store('.cache/physical-beta.sqlite');

@@ -2,9 +2,9 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import assert from 'node:assert/strict';
-import {parseExtraction,validateEvidence,extractionPrompt} from '../../shared/extraction/extraction';
-import {tableMappingPrompt,tableMappingSchema,validateTableMapping} from '../../shared/extraction/table-mapping';
-import {tableCategoryPrompt,tableCategorySchema} from '../../shared/extraction/table-category';
+import {parseExtraction,validateEvidence,extractionPrompt} from '../../domain/extraction/extraction';
+import {tableMappingPrompt,tableMappingSchema,validateTableMapping} from '../../domain/extraction/table-mapping';
+import {tableCategoryPrompt,tableCategorySchema} from '../../domain/extraction/table-category';
 const path=process.argv[2];assert(path&&path.endsWith('.json'),'JSON report path required');
 const report=JSON.parse(await readFile(path,'utf8'));assert.equal(report.status,'completed');assert.deepEqual(report.changed,[]);
 for(const [file,expected] of Object.entries(report.hashes)){

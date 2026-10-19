@@ -13,7 +13,7 @@ const samples=[
 const mode=process.env.SPEELY_DESIGN_COPY_MODE??'string';
 if(!['string','nullable'].includes(mode))throw new Error('Expected string or nullable mode');
 const schema=z.object({title:mode==='nullable'?z.string().max(60).nullable():z.string().max(60),content:mode==='nullable'?z.string().max(500).nullable():z.string().max(500)}).strict();
-const paths=['experiments/server-model/eval-design-copy.ts','server/model/model.ts','shared/extraction/extraction-grammar.ts'];
+const paths=['experiments/server-model/eval-design-copy.ts','server/model/model.ts','domain/extraction/extraction-grammar.ts'];
 const hash=async(path:string)=>createHash('sha256').update(await readFile(path)).digest('hex');
 const before=Object.fromEntries(await Promise.all(paths.map(async path=>[path,await hash(path)])));
 const grammarMode=process.env.SPEELY_DESIGN_COPY_GRAMMAR??'compact';

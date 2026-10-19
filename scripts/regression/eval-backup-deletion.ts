@@ -7,7 +7,7 @@ import {Store} from '../../server/store';
 import {createApp} from '../../server/app';
 import {deleteAccount} from '../../server/account/account-deletion';
 import {createEncryptedBackup,restoreEncryptedBackup} from '../../server/backup/backup';
-import type {TransactionInput} from '../../shared/contracts';
+import type {TransactionInput} from '../../domain/contracts';
 const directory=await mkdtemp(join(tmpdir(),'speely-deletion-backup-'));
 const opened:Store[]=[],key=randomBytes(32);
 const open=(path:string)=>{const store=new Store(path);opened.push(store);return store;};

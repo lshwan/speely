@@ -1,5 +1,5 @@
 import {tableRaw} from '../../../experiments/corpus/extraction-table';
-import {extractionInputs} from '../../../shared/extraction/extraction-batch';
+import {extractionInputs} from '../../../domain/extraction/extraction-batch';
 import {verifyRecordedWebBuildEvidence} from '../../build/web-build-evidence';
 import {_android,expect,type AndroidDevice} from '@playwright/test';
 import {spawn,execFile} from 'node:child_process';

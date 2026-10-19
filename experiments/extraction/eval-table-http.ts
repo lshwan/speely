@@ -1,8 +1,8 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {extractionInputs} from '../../shared/extraction/extraction-batch';
-import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,prepareExtractionReview} from '../../shared/extraction/extraction';
-import {grammar} from '../../shared/generated/extraction-grammar.json';
+import {extractionInputs} from '../../domain/extraction/extraction-batch';
+import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,prepareExtractionReview} from '../../domain/extraction/extraction';
+import {grammar} from '../../domain/generated/extraction-grammar.json';
 import {tableRaw,tableExpected} from '../corpus/extraction-table';
 import {tableSafetyCases} from '../corpus/extraction-table-safety';
 const origin=process.env.SPEELY_EVAL_ORIGIN??'http://127.0.0.1:18791';

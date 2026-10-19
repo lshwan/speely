@@ -117,7 +117,7 @@ XLS/XLSX를 선택하면 표 확인 화면이 열린다. 결제 요약 뒤에 �
 
 여러 묶음 중 하나라도 읽기에 실패하면 일부 거래만 등록하지 않습니다. 오류 아래 `읽지 못한 원문 보기`를 펼쳐 해당 묶음을 확인할 수 있습니다. 전체 입력은 그대로 남으므로 원문을 검토·수정한 뒤 다시 읽으세요. 입력을 바꾸면 이전 실패 표시가 사라집니다. 이 원문 표시는 로컬 화면에서만 이루어지며 추출 정확도가 보장된다는 뜻은 아닙니다.
 
-관련 재현: `npx vitest run tests/shared/extraction-batch.test.ts`, `npx playwright test tests/e2e/extraction-failure-context.spec.ts tests/e2e/csv-import.spec.ts`. 브라우저 시험의 모델 실패는 대역으로 재현합니다.
+관련 재현: `npx vitest run tests/domain/extraction-batch.test.ts`, `npx playwright test tests/e2e/extraction-failure-context.spec.ts tests/e2e/csv-import.spec.ts`. 브라우저 시험의 모델 실패는 대역으로 재현합니다.
 
 ## 디자인 저장이 끊긴 뒤 이어서 확인하기 — 체크포인트 137
 

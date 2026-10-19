@@ -33,7 +33,7 @@ test('explicit encrypted manual draft survives reload and is cleared after exact
 test('manual draft encryption rejects stale writes, resurrection and metadata tampering and expires old payloads',async({page})=>{
   await page.goto('/');
   const checks=await page.evaluate(async()=>{
-    const m=await import('/src/offline/manual-drafts.ts' as string);
+    const m=await import('/app/offline/manual-drafts.ts' as string);
     const owner=crypto.randomUUID(),other=crypto.randomUUID(),group=crypto.randomUUID();
     const payload={clientId:crypto.randomUUID(),merchant:'SECRET DRAFT',issuer:'',amount:'',date:'',time:'',installments:'1',kind:'purchase',category:'기타',groupCategoryId:null,refundOf:null,payerId:null,consumerId:null};
     const rejected=async(fn:()=>Promise<unknown>)=>{try{await fn();return false;}catch{return true;}};

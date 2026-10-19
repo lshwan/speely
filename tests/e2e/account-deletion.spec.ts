@@ -13,7 +13,7 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
   expect((await family.request.post(`${origin}/api/invites/join`,{headers:{origin,'x-csrf-token':b.csrf},data:{token:invite.token}})).status()).toBe(200);
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
-  await page.evaluate(async({owner,group})=>{const m=await import('/src/offline/import-drafts.ts' as string);await m.saveImportDraft(owner,group,0,{raw:'합성 카드 원문',source:'paste',drafts:[]});},{owner:a.user.id,group});
+  await page.evaluate(async({owner,group})=>{const m=await import('/app/offline/import-drafts.ts' as string);await m.saveImportDraft(owner,group,0,{raw:'합성 카드 원문',source:'paste',drafts:[]});},{owner:a.user.id,group});
   await page.getByRole('button',{name:/^설정( 열기)?$/}).filter({visible:true}).click();
   const panel=page.getByRole('region',{name:'계정 탈퇴'});
   await panel.getByRole('button',{name:'탈퇴 전 삭제 내용 확인'}).click();
@@ -26,7 +26,7 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
   expect((await page.request.get('/api/me')).status()).toBe(401);
   const remaining=await (await family.request.get(`${origin}/api/me`)).json();
   expect(remaining.groups.find((g:any)=>g.id===group).ownerId).toBe(b.user.id);
-  const cleaned=await page.evaluate(async({owner,group})=>{const m=await import('/src/offline/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload===null&&localStorage.getItem('speely-account-erasure-owner')===null;},{owner:a.user.id,group});
+  const cleaned=await page.evaluate(async({owner,group})=>{const m=await import('/app/offline/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload===null&&localStorage.getItem('speely-account-erasure-owner')===null;},{owner:a.user.id,group});
   expect(cleaned).toBe(true);
   await page.screenshot({path:`reports/account-deletion-${test.info().project.name}.png`,fullPage:true});
  }finally{await family.close();}
@@ -35,9 +35,9 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
 test('erases only the selected owner across all five stores and rejects stale and fresh writes',async({page})=>{
  await page.goto('/');
  const result=await page.evaluate(async()=>{
-  const cleanup=await import('/src/account/deleted-account-storage.ts' as string);
-  const imports=await import('/src/offline/import-drafts.ts' as string),manual=await import('/src/offline/manual-drafts.ts' as string),design=await import('/src/offline/design-drafts.ts' as string);
-  const outbox=await import('/src/offline/import-outbox.ts' as string),saves=await import('/src/offline/design-save-queue.ts' as string),templates=await import('/shared/templates.ts' as string);
+  const cleanup=await import('/app/account/deleted-account-storage.ts' as string);
+  const imports=await import('/app/offline/import-drafts.ts' as string),manual=await import('/app/offline/manual-drafts.ts' as string),design=await import('/app/offline/design-drafts.ts' as string);
+  const outbox=await import('/app/offline/import-outbox.ts' as string),saves=await import('/app/offline/design-save-queue.ts' as string),templates=await import('/domain/templates.ts' as string);
   const owner=crypto.randomUUID(),other=crypto.randomUUID(),group=crypto.randomUUID();
   const draft={raw:'합성 원문',source:'paste',drafts:[]};
   const manualDraft={clientId:crypto.randomUUID(),merchant:'합성',issuer:'시험',amount:'3000',date:'2026-09-09',time:'12:00',installments:'1',kind:'purchase',category:'카페',groupCategoryId:null,refundOf:null,payerId:null,consumerId:null};
@@ -63,14 +63,14 @@ test('erases only the selected owner across all five stores and rejects stale an
 test('resumes pending device erasure after reload before allowing another login',async({page})=>{
  await page.goto('/');
  const scope=await page.evaluate(async()=>{
-  const owner=crypto.randomUUID(),group=crypto.randomUUID(),m=await import('/src/offline/import-drafts.ts' as string);
+  const owner=crypto.randomUUID(),group=crypto.randomUUID(),m=await import('/app/offline/import-drafts.ts' as string);
   await m.saveImportDraft(owner,group,0,{raw:'중단된 삭제의 합성 초안',source:'paste',drafts:[]});
   localStorage.setItem('speely-account-erasure-owner',owner);return {owner,group};
  });
  await page.reload();
  await expect(page.getByRole('heading',{name:'우리의 첫 페이지'})).toBeVisible();
  expect(await page.evaluate(async({owner,group})=>{
-  const m=await import('/src/offline/import-drafts.ts' as string);
+  const m=await import('/app/offline/import-drafts.ts' as string);
   return (await m.loadImportDraft(owner,group)).payload===null&&localStorage.getItem('speely-account-erasure-owner')===null;
  },scope)).toBe(true);
 });
@@ -81,7 +81,7 @@ test('recovers actual committed deletion when its HTTP response is lost and resu
  expect(registered.status()).toBe(200);const owner=(await registered.json()).user.id;
  const group=(await (await page.request.get('/api/me')).json()).groups[0].id;
  await page.goto('/');await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
- await page.evaluate(async({owner,group})=>{const m=await import('/src/offline/import-drafts.ts' as string);await m.saveImportDraft(owner,group,0,{raw:'응답 유실 합성 초안',source:'paste',drafts:[]});},{owner,group});
+ await page.evaluate(async({owner,group})=>{const m=await import('/app/offline/import-drafts.ts' as string);await m.saveImportDraft(owner,group,0,{raw:'응답 유실 합성 초안',source:'paste',drafts:[]});},{owner,group});
  let committed=false,lookups=0;
  await page.route('**/api/account/delete',async route=>{
   const response=await route.fetch();expect(response.status()).toBe(200);committed=true;await route.abort('failed');
@@ -96,11 +96,11 @@ test('recovers actual committed deletion when its HTTP response is lost and resu
  await panel.getByRole('button',{name:'계정과 데이터 삭제',exact:true}).click();
  await expect(panel.getByRole('alert')).toContainText('삭제 여부가 아직 확실하지 않습니다');
  expect(committed).toBe(true);
- expect(await page.evaluate(async({owner,group})=>{const m=await import('/src/offline/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload.raw;},{owner,group})).toBe('응답 유실 합성 초안');
+ expect(await page.evaluate(async({owner,group})=>{const m=await import('/app/offline/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload.raw;},{owner,group})).toBe('응답 유실 합성 초안');
  await panel.getByRole('button',{name:'삭제 결과 다시 확인'}).click();
  await expect(page.getByRole('heading',{name:'우리의 첫 페이지'})).toBeVisible();
  expect((await page.request.get('/api/me')).status()).toBe(401);
- expect(await page.evaluate(async({owner,group})=>{const m=await import('/src/offline/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload;},{owner,group})).toBeNull();
+ expect(await page.evaluate(async({owner,group})=>{const m=await import('/app/offline/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload;},{owner,group})).toBeNull();
  expect(lookups).toBe(2);
 });
 
@@ -109,7 +109,7 @@ test('keeps local drafts when the deletion never reached the server and allows a
  expect(registered.status()).toBe(200);const owner=(await registered.json()).user.id;
  const group=(await (await page.request.get('/api/me')).json()).groups[0].id;
  await page.goto('/');await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
- await page.evaluate(async({owner,group})=>{const m=await import('/src/offline/import-drafts.ts' as string);await m.saveImportDraft(owner,group,0,{raw:'미전송 합성 초안',source:'paste',drafts:[]});},{owner,group});
+ await page.evaluate(async({owner,group})=>{const m=await import('/app/offline/import-drafts.ts' as string);await m.saveImportDraft(owner,group,0,{raw:'미전송 합성 초안',source:'paste',drafts:[]});},{owner,group});
  let sends=0;
  await page.route('**/api/account/delete',async route=>{if(++sends===1)await route.abort('failed');else await route.continue();});
  await page.getByRole('button',{name:/^설정( 열기)?$/}).filter({visible:true}).click();
@@ -121,7 +121,7 @@ test('keeps local drafts when the deletion never reached the server and allows a
  await panel.getByRole('button',{name:'삭제 결과 다시 확인'}).click();
  await expect(panel.getByRole('alert')).toContainText('삭제 완료 기록을 아직 확인하지 못했어요');
  expect((await page.request.get('/api/me')).status()).toBe(200);
- expect(await page.evaluate(async({owner,group})=>{const m=await import('/src/offline/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload.raw;},{owner,group})).toBe('미전송 합성 초안');
+ expect(await page.evaluate(async({owner,group})=>{const m=await import('/app/offline/import-drafts.ts' as string);return (await m.loadImportDraft(owner,group)).payload.raw;},{owner,group})).toBe('미전송 합성 초안');
  let throttled=0;
  for(let attempt=0;attempt<3;attempt++){
   await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);await panel.getByRole('checkbox').check();

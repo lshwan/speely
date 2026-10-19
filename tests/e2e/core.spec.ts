@@ -397,7 +397,7 @@ test('chat ignores Enter while waiting and explains the diary widget limit',asyn
 test('encrypted outbox binds owner and group, rejects stale writers and detects ciphertext tampering',async({page})=>{
   await signup(page);
   const checked=await page.evaluate(async()=>{
-    const outbox=await import('/src/offline/import-outbox.ts' as string);
+    const outbox=await import('/app/offline/import-outbox.ts' as string);
     const ownerId=crypto.randomUUID(),groupId=crypto.randomUUID();
     const payload={transactions:[{clientId:crypto.randomUUID(),merchant:'PRIVATE_TEST',issuer:'삼성',amount:5100,currency:'KRW',date:'2026-09-08',time:null,kind:'purchase',installments:1,category:'카페',classification:'confirmed',source:'manual',sourceKey:null,refundOf:null}],resolutions:[],captureId:null};
     const original={id:crypto.randomUUID(),ownerId,groupId,revision:0,createdAt:Date.now(),payload};

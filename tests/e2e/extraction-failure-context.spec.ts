@@ -3,7 +3,7 @@ import {expectOnlyErasureMetadata} from './helpers/local-only-requests';
 import {submitRegistration} from './helpers/registration';
 for(const failure of ['empty','timeout'] as const)test(`${failure}: failed section stays local, renders as text, and clears when source changes`,async({page})=>{
  // Model double exercises actual batch error/UI/API boundary, not extraction quality.
- await page.route('**/src/model/local-model.ts',route=>route.fulfill({contentType:'application/javascript',body:`import {extractSections} from '/shared/extraction/extraction-batch.ts';import {presentModelError} from '/shared/model-errors.ts';export async function extractLocally(raw){let count=0;try{return await extractSections(raw,async()=>{if(++count===1)return [{amount:5000}];${failure==='timeout'?"throw new DOMException('The operation timed out','TimeoutError');":"return [];"}});}catch(error){throw presentModelError(error);}}`}));
+ await page.route('**/app/model/local-model.ts',route=>route.fulfill({contentType:'application/javascript',body:`import {extractSections} from '/domain/extraction/extraction-batch.ts';import {presentModelError} from '/domain/model-errors.ts';export async function extractLocally(raw){let count=0;try{return await extractSections(raw,async()=>{if(++count===1)return [{amount:5000}];${failure==='timeout'?"throw new DOMException('The operation timed out','TimeoutError');":"return [];"}});}catch(error){throw presentModelError(error);}}`}));
  await page.goto('/');await page.getByLabel('이름',{exact:true}).fill('읽기 실패 시험');
  await page.getByLabel('이메일',{exact:true}).fill(`failed-source-${crypto.randomUUID()}@example.test`);
  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);

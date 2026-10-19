@@ -2,7 +2,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {extractionCases} from '../corpus/extraction';
 import {extractionHoldoutCases} from '../corpus/extraction-holdout';
-import {parseExtraction,prepareExtractionReview} from '../../shared/extraction/extraction';
+import {parseExtraction,prepareExtractionReview} from '../../domain/extraction/extraction';
 const source='reports/local-model-year-gate-20.json';
 const bytes=await readFile(source);const historical=JSON.parse(bytes.toString());
 const cases=[...extractionCases,...extractionHoldoutCases];const hash=(v:string|Buffer)=>createHash('sha256').update(v).digest('hex');
@@ -21,4 +21,4 @@ for(const test of cases){
  results.push({id:test.id,parseable:true,amounts});
 }
 const fields=results.flatMap(r=>r.amounts??[]);const summary={historicalCases:cases.length,parseableCases:results.filter(r=>r.parseable).length,amountFields:fields.length,previousAccepted:fields.filter(r=>r.oldAccepted).length,currentAccepted:fields.filter(r=>r.newAccepted).length,newlyHeld:fields.filter(r=>r.newlyHeld).length,knownCorrectNewlyHeld:fields.filter(r=>r.newlyHeld&&r.matchedExpected===true).length};
-await mkdir('reports',{recursive:true});const report={completed:true,scope:'Replay of existing actual desktop 0.6B synthetic outputs; no new inference, no model accuracy or physical device qualification',source,sourceSha256:hash(bytes),validatorSha256:hash(await readFile('shared/extraction/extraction.ts')),fixturesSha256:historical.fixturesSha256,summary,results};await writeFile('reports/amount-evidence-replay.json',JSON.stringify(report,null,2)+'\n');console.log(summary);
+await mkdir('reports',{recursive:true});const report={completed:true,scope:'Replay of existing actual desktop 0.6B synthetic outputs; no new inference, no model accuracy or physical device qualification',source,sourceSha256:hash(bytes),validatorSha256:hash(await readFile('domain/extraction/extraction.ts')),fixturesSha256:historical.fixturesSha256,summary,results};await writeFile('reports/amount-evidence-replay.json',JSON.stringify(report,null,2)+'\n');console.log(summary);

@@ -13,9 +13,9 @@ import {findActiveSession,hasLiveSession,sessionCookieName,sessionTokenHash} fro
 import {storedPasswordHash} from './auth/credentials';
 import { z } from 'zod';
 import { ApiError, DuplicateReviewError, Store } from './store';
-import {duplicateResolutionsSchema} from '../shared/duplicates';
-import { categorySchema, dashboardSchema, querySchema, transactionInputSchema, type AccountSummary } from '../shared/contracts';
-import { selectTransactions, summarize } from '../shared/ledger';
+import {duplicateResolutionsSchema} from '../domain/duplicates';
+import { categorySchema, dashboardSchema, querySchema, transactionInputSchema, type AccountSummary } from '../domain/contracts';
+import { selectTransactions, summarize } from '../domain/ledger';
 import { AiService } from './model/ai';
 import {accountDeletionImpact} from './account/account-deletion-impact';
 import {deleteAccount} from './account/account-deletion';

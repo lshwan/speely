@@ -1,9 +1,9 @@
 import {getLlama,LlamaChatSession} from 'node-llama-cpp';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {extractionInputs,extractSections} from '../../shared/extraction/extraction-batch';
-import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../../shared/extraction/extraction';
-import {grammar as gbnf} from '../../shared/generated/extraction-grammar.json';
+import {extractionInputs,extractSections} from '../../domain/extraction/extraction-batch';
+import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../../domain/extraction/extraction';
+import {grammar as gbnf} from '../../domain/generated/extraction-grammar.json';
 import {tableRaw,tableExpected} from '../corpus/extraction-table';
 
 const modelPath=process.env.SPEELY_EVAL_MODEL??'.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf';
@@ -39,6 +39,6 @@ try{
 }catch(e){error=String(e);}
 finally{await context.dispose();await model.dispose();await llama.dispose();}
 const hash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
-await writeFile(process.env.SPEELY_EVAL_REPORT??'reports/table-model-eval.json',JSON.stringify({createdAt:new Date().toISOString(),provenance:'Actual desktop node-llama-cpp inference, synthetic TSV; not browser/native or issuer qualification',promptSha256:hash(prompt),format:process.env.SPEELY_TABLE_FORMAT??'original',modelPath,modelSha256:hash(await readFile(modelPath)),sourceSha256:hash(await readFile('shared/extraction/extraction-batch.ts')),fixtureSha256:hash(tableRaw),inputLength:tableRaw.length,parts:extractionInputs(tableRaw).length,expected:tableExpected,passed,error,outputs},null,2)+'\n');
+await writeFile(process.env.SPEELY_EVAL_REPORT??'reports/table-model-eval.json',JSON.stringify({createdAt:new Date().toISOString(),provenance:'Actual desktop node-llama-cpp inference, synthetic TSV; not browser/native or issuer qualification',promptSha256:hash(prompt),format:process.env.SPEELY_TABLE_FORMAT??'original',modelPath,modelSha256:hash(await readFile(modelPath)),sourceSha256:hash(await readFile('domain/extraction/extraction-batch.ts')),fixtureSha256:hash(tableRaw),inputLength:tableRaw.length,parts:extractionInputs(tableRaw).length,expected:tableExpected,passed,error,outputs},null,2)+'\n');
 console.log('Table evaluation',passed?'PASS':'FAIL');
 if(!passed)process.exitCode=1;

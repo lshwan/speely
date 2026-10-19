@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { categorySchema, dashboardSchema, dateSchema, querySchema, widgetSchema, type Dashboard, type LedgerQuery } from '../../shared/contracts';
-import { bounds, seoulDate, selectTransactions, summarize } from '../../shared/ledger';
-import { newWidget } from '../../shared/templates';
+import { categorySchema, dashboardSchema, dateSchema, querySchema, widgetSchema, type Dashboard, type LedgerQuery } from '../../domain/contracts';
+import { bounds, seoulDate, selectTransactions, summarize } from '../../domain/ledger';
+import { newWidget } from '../../domain/templates';
 import { ApiError, Store } from '../store';
 import type { ServerModel } from './model';
 

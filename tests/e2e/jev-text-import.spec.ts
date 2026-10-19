@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
 test('failed Jev classification retains extracted rows and retry changes category only',async({page})=>{
  const draft={issuer:'합성카드',merchant:'합성택시',amount:9000,currency:'KRW',date:'2026-09-09',time:'12:30',kind:'purchase',installments:1,category:'카페',evidence:{issuer:null,merchant:null,amount:null,date:null,time:null,kind:null},issues:[],sourceExcerpt:'PRIVATE SOURCE',sectionIndex:1,sectionCount:1};
- await page.route('**/src/model/local-model.ts',route=>route.fulfill({contentType:'text/javascript',body:`export async function extractLocally(){return ${JSON.stringify([draft])}}`}));
+ await page.route('**/app/model/local-model.ts',route=>route.fulfill({contentType:'text/javascript',body:`export async function extractLocally(){return ${JSON.stringify([draft])}}`}));
  let calls=0;
  await page.route('**/api/categories/suggest',async route=>{
   expect(route.request().postDataJSON()).toEqual({merchants:['합성택시']});
@@ -24,7 +24,7 @@ test('failed Jev classification retains extracted rows and retry changes categor
 
 test('cancelled preview classification preserves edits and permits a clean retry',async({page})=>{
  const draft={issuer:'합성카드',merchant:'합성택시',amount:9000,currency:'KRW',date:'2026-09-09',time:'12:30',kind:'purchase',installments:1,category:'기타',evidence:{issuer:null,merchant:null,amount:null,date:null,time:null,kind:null},issues:[],sourceExcerpt:'PRIVATE SOURCE',sectionIndex:1,sectionCount:1};
- await page.route('**/src/model/local-model.ts',route=>route.fulfill({contentType:'text/javascript',body:`export async function extractLocally(){return ${JSON.stringify([draft])}}`}));
+ await page.route('**/app/model/local-model.ts',route=>route.fulfill({contentType:'text/javascript',body:`export async function extractLocally(){return ${JSON.stringify([draft])}}`}));
  let release!:()=>void;const delayed=new Promise<void>(resolve=>{release=resolve;});let calls=0;
  await page.route('**/api/categories/suggest',async route=>{
   if(++calls===1)await delayed;

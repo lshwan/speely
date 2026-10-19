@@ -1,5 +1,5 @@
 import {it,expect,vi,afterEach} from 'vitest';
-import {selectedGroup,rememberSelectedGroup,forgetSelectedGroup} from '../../src/selected-group';
+import {selectedGroup,rememberSelectedGroup,forgetSelectedGroup} from '../../app/selected-group';
 afterEach(()=>vi.unstubAllGlobals());
 it('restores only this account’s current memberships and clears only its preference',()=>{
  const values=new Map<string,string>();vi.stubGlobal('sessionStorage',{getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>values.set(k,v),removeItem:(k:string)=>values.delete(k)});

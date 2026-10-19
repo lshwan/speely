@@ -9,7 +9,7 @@ import {createApp} from '../../server/app';
 import {Store} from '../../server/store';
 import {registerModelDownloads} from '../../server/model/model-downloads';
 import {tableRaw as sourceTableRaw,tableExpected} from '../corpus/extraction-table';
-import {tableMappingPrompt} from '../../shared/extraction/table-mapping';
+import {tableMappingPrompt} from '../../domain/extraction/table-mapping';
 import {auxiliaryMappings} from '../corpus/local-auxiliary';
 
 const realJev=process.env.SPEELY_REAL_JEV==='1';
@@ -113,7 +113,7 @@ try{
   if(mappingSuite){
     const cases=[...auxiliaryMappings,{id:'long-notes-columns',headers:sourceTableRaw.split('\n')[0].split('\t'),expected:{merchantColumn:2,amountColumn:1,dateColumn:3}}];
     report.mappingResults=await page.evaluate(async cases=>{
-      const m=await import('/src/model/local-model.ts' as string);
+      const m=await import('/app/model/local-model.ts' as string);
       const probe=await import('/@id/__x00__virtual:speely-model-probe' as string);
       const results=[];
       for(const test of cases){
@@ -165,7 +165,7 @@ try{
       for(const [index,category] of ['카페','식비'].entries())await expect(page.locator('.draft').nth(index).getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue(category);
       report.jevSyntheticRequests=requests.length;
     }
-    report.tableDiagnostics=await page.evaluate(async()=>{const m=await import('/src/model/local-model.ts' as string);return {mapping:m.tableMappingDiagnostics,category:m.tableCategoryDiagnostics};});
+    report.tableDiagnostics=await page.evaluate(async()=>{const m=await import('/app/model/local-model.ts' as string);return {mapping:m.tableMappingDiagnostics,category:m.tableCategoryDiagnostics};});
     expect(store.db.prepare('SELECT COUNT(*) AS count FROM transactions').get()?.count).toBe(0);
     expect(downloads.some(row=>row.status===200&&row.bytes===modelBytes)).toBe(true);
     expect(bodies.some(body=>body.includes(JSON.stringify(tableRaw).slice(1,-1))||body.includes('sourceExcerpt'))).toBe(false);
@@ -174,7 +174,7 @@ try{
   await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:600000});
   report.readMs=Date.now()-started;
-  report.diagnostics=await page.evaluate(async()=>{const module=await import('/src/model/local-model.ts' as string);return module.localModelDiagnostics;});
+  report.diagnostics=await page.evaluate(async()=>{const module=await import('/app/model/local-model.ts' as string);return module.localModelDiagnostics;});
   report.modelCalls=await page.evaluate(async()=>{const module=await import('/@id/__x00__virtual:speely-model-probe' as string);return module.calls;});
   if(expectQuotaFailure){
     await expect(page.getByRole('dialog').getByRole('alert')).toContainText('브라우저에 기기용 모델을 저장할 공간이 부족해요.');
@@ -240,7 +240,7 @@ finally{
   report.sourceBefore=sourceBefore;report.sourceAfter=sourceAfter;report.runnerSha256=runnerBefore;
   report.changedSources=Object.keys(sourceBefore).filter(path=>sourceBefore[path]!==sourceAfter[path]);
   if((report.changedSources as string[]).length||runnerBefore!==runnerAfter){report.passed=false;report.integrityError='Evaluation sources changed';process.exitCode=1;}
-  report.appSourceSha256=createHash('sha256').update(await readFile('src/model/local-model.ts')).digest('hex');
+  report.appSourceSha256=createHash('sha256').update(await readFile('app/model/local-model.ts')).digest('hex');
   await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');
   await browser?.close();await vite?.close();await app.close();store.close();
 }

@@ -1,7 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {createApp} from '../../server/app';
-import {categorySchema} from '../../shared/contracts';
-import {jevModel} from '../../shared/jev-category';
+import {categorySchema} from '../../domain/contracts';
+import {jevModel} from '../../domain/jev-category';
 let server:Awaited<ReturnType<typeof createApp>>|undefined;
 afterEach(async()=>{await server?.app.close();server?.store.close();server=undefined;vi.unstubAllEnvs();});
 const origin='http://127.0.0.1:5173';

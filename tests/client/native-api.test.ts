@@ -1,7 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 const native=vi.hoisted(()=>({platform:'ios',request:vi.fn(async(_options:unknown):Promise<{status:number;data:unknown;headers?:Record<string,string>} >=>({status:200,data:{ok:true}}))}));
 vi.mock('@capacitor/core',()=>({Capacitor:{isNativePlatform:()=>true,getPlatform:()=>native.platform},CapacitorHttp:{request:native.request}}));
-import {api,setCsrf} from '../../src/api';
+import {api,setCsrf} from '../../app/api';
 afterEach(()=>{vi.unstubAllEnvs();native.request.mockClear();native.platform='ios';});
 it.each(['ios','android'])('preserves 429 status and explains native %s Retry-After without replaying a write',async platform=>{
  vi.stubEnv('VITE_API_ORIGIN','https://api.example.test');native.platform=platform;

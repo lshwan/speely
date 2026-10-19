@@ -151,7 +151,7 @@ reports/ios-draft-eval.json, ios-draft-persistence.json, checkpoint69-validation
 
 현재 웹 자산으로 iOS 앱을 새로 빌드·설치하고 전용 Speely_Test_iOS18에서 실제 XCTest 탈퇴 흐름을 재실행했다. 합성 계정 가입·6,500원 거래 저장·암호화 초안 보관·앱 재시작/복원·탈퇴·다시 시작한 앱의 이전 로그인 거절을 통과했다. 세션89198 종료0, .cache/ios-1788959669623.xcresult, reports/ios-deletion-eval.json. verify-ios-deletion.ts도 현재 웹 빌드/XCTest 해시, 실제 저장/탈퇴 HTTP200과 이전 로그인401, 격리 DB 계정/세션/거래 등0행·완료 기록1행·외래키 오류0을 확인했다.
 
-마지막 실제 화면 첨부를 내보내 직접 확인했다(.cache/ios-current-deletion-attachments/D6E51406-5CAB-49EC-BA2B-1DE010C1F4F5.png). 로그인 거절 문구와 입력/버튼은 표시되며, 브랜드의 문자✳가 iOS에서 녹색 이모지로 렌더링되는 플랫폼 차이를 발견했다. src/App.tsx의 브랜드 기호를 명시적인 도형으로 통일하는 시각 수정은 후속 작업으로 남긴다. 현재 전체 회귀의 대상 소스를 유지하기 위해 이 실행에서는 수정하지 않았다.
+마지막 실제 화면 첨부를 내보내 직접 확인했다(.cache/ios-current-deletion-attachments/D6E51406-5CAB-49EC-BA2B-1DE010C1F4F5.png). 로그인 거절 문구와 입력/버튼은 표시되며, 브랜드의 문자✳가 iOS에서 녹색 이모지로 렌더링되는 플랫폼 차이를 발견했다. app/App.tsx의 브랜드 기호를 명시적인 도형으로 통일하는 시각 수정은 후속 작업으로 남긴다. 현재 전체 회귀의 대상 소스를 유지하기 위해 이 실행에서는 수정하지 않았다.
 
 전용 시뮬레이터289C949B-D212-4938-B4D2-2B8B795B413E 종료. 실제 iPhone·공유 거래 삭제·다른 기기 정리·직접 Keychain 사후 조회를 이번 UI 시험으로 주장하지 않는다. 전체 웹 회귀 세션31842는 진행 중이고 중간 점검에서148개 대상 소스 변경0을 확인했다. 제품 코드 변경 없이 현재 iOS 흐름의 재검증 증거를 추가했다.
 ## 2026-09-12 최신 엑셀 자동 표 확인·원문 초안 복원

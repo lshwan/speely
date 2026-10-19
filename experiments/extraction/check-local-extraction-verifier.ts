@@ -14,7 +14,7 @@ try{
   ['missing-row',r=>{r.results.pop();},false],
   ['wrong-prompt',r=>{r.promptSha256='0'.repeat(64);},false],
   ['wrong-model',r=>{r.model.sha256='0'.repeat(64);},false],
-  ['wrong-source',r=>{r.selectedSourceHashes['shared/extraction/extraction.ts']='0'.repeat(64);},false],
+  ['wrong-source',r=>{r.selectedSourceHashes['domain/extraction/extraction.ts']='0'.repeat(64);},false],
   ['false-score',r=>{r.results[0].correct=!r.results[0].correct;},false],
   ['error-as-pass',r=>{r.results[0].error='timeout';r.results[0].correct=true;},false],
  ];
