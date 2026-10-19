@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, createHash, randomBytes } from 'node:crypto';
-import { categorySchema, transactionInputSchema, ruleSchema, dashboardSchema, groupCategoryInputSchema,groupCategoryUpdateSchema,type GroupCategory,type Transaction, type ClassificationRule } from '../shared/contracts';
+import { categorySchema, transactionInputSchema, ruleSchema, dashboardSchema, groupCategoryInputSchema,groupCategoryUpdateSchema,type GroupCategory,type Transaction, type ClassificationRule,type GroupSummary,type Member,type ConsentState } from '../shared/contracts';
 import { matchRuleTarget } from '../shared/ledger';
 import {duplicateResolutionsSchema,possibleDuplicate,immutableInput,type DuplicateReview} from '../shared/duplicates';
 import type {TransactionInput} from '../shared/contracts';
@@ -29,8 +29,8 @@ export class Store {
   member(userId: string, groupId: string) {
     if (!this.db.prepare('SELECT 1 FROM members WHERE user_id=? AND group_id=?').get(userId, groupId)) throw new ApiError(404, '가계부를 찾을 수 없습니다.');
   }
-  groups(userId: string) {
-    return this.db.prepare('SELECT g.id,g.name,g.owner_id AS ownerId FROM groups g JOIN members m ON g.id=m.group_id WHERE m.user_id=?').all(userId);
+  groups(userId: string): GroupSummary[] {
+    return this.db.prepare('SELECT g.id,g.name,g.owner_id AS ownerId FROM groups g JOIN members m ON g.id=m.group_id WHERE m.user_id=?').all(userId).map(row => ({ id: String(row.id), name: String(row.name), ownerId: String(row.ownerId) }));
   }
   private insertGroup(userId: string, name: string) {
     const id = randomUUID();
@@ -49,9 +49,9 @@ export class Store {
       return issueSession();
     });
   }
-  members(userId: string, groupId: string) {
+  members(userId: string, groupId: string): Member[] {
     this.member(userId, groupId);
-    return this.db.prepare('SELECT u.id,u.name FROM users u JOIN members m ON u.id=m.user_id WHERE m.group_id=?').all(groupId);
+    return this.db.prepare('SELECT u.id,u.name FROM users u JOIN members m ON u.id=m.user_id WHERE m.group_id=?').all(groupId).map(row => ({ id: String(row.id), name: String(row.name) }));
   }
   groupCategories(userId:string,groupId:string):GroupCategory[]{
     this.member(userId,groupId);
@@ -297,9 +297,9 @@ export class Store {
     this.member(userId, groupId);
     return this.db.prepare('SELECT * FROM dashboards WHERE user_id=? AND group_id=?').all(userId, groupId).map(r => ({ id: String(r.id), revision: Number(r.revision), document: JSON.parse(String(r.payload)) }));
   }
-  consent(userId: string) {
+  consent(userId: string): ConsentState {
     const r = this.db.prepare('SELECT * FROM consents WHERE user_id=?').get(userId);
-    return { enabled: r?.enabled === 1, version: 'patterns-v1', updatedAt: r?.updated_at ?? null };
+    return { enabled: r?.enabled === 1, version: 'patterns-v1', updatedAt: r ? String(r.updated_at) : null };
   }
   setConsent(userId: string, enabled: boolean) {
     return this.atomic(() => {

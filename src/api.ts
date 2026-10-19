@@ -1,6 +1,7 @@
 import {abortScope} from './abort-scope';
 import {Capacitor,CapacitorHttp} from '@capacitor/core';
 import {rateLimitMessage} from '../shared/retry-after';
+import type {z} from 'zod';
 let csrf = '';
 export class ApiClientError extends Error {
   constructor(message: string, public status: number, public details?:unknown) { super(message); }
@@ -55,4 +56,11 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
     if(error instanceof TypeError)throw new ApiClientError('서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.'+(method==='GET'?'':' 저장 요청이 처리됐는지는 아직 확인할 수 없어요.'),0);
     throw error;
   }finally{clearTimeout(timer);scope.dispose();}
+}
+
+/** GET a response and check it against its shared contract before the UI uses it. */
+export async function apiGet<Schema extends z.ZodType>(schema:Schema,path:string,signal?:AbortSignal):Promise<z.infer<Schema>>{
+  const parsed=schema.safeParse(await api<unknown>(path,'GET',undefined,signal));
+  if(!parsed.success)throw new ApiClientError('서버 응답을 확인하지 못했어요. 앱을 새로고침한 뒤 다시 시도하세요.',502,parsed.error.issues);
+  return parsed.data;
 }

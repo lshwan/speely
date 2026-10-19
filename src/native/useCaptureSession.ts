@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
-import {api} from '../api';
+import {apiGet} from '../api';
+import {accountSummarySchema} from '../../shared/contracts';
 import {capture,isAndroid} from './capture';
 import {checkCaptureSession} from '../../shared/capture-session';
 export function useCaptureSession(ownerId:string|undefined,erasing:boolean){
@@ -16,7 +17,7 @@ export function useCaptureSession(ownerId:string|undefined,erasing:boolean){
         const sources=await capture.sources();
         if(!active()||!sources.ownerId)return;
         const result=await checkCaptureSession({ownerId:sources.ownerId,active,
-          currentUser:async()=>(await api<{user:{id:string}}>('/me')).user.id,
+          currentUser:async()=>(await apiGet(accountSummarySchema,'/me')).user.id,
           suspend:async ownerId=>{await capture.suspend({ownerId});}});
         if(!active())return;
         setVerifiedOwner(result==='valid'?sources.ownerId:undefined);

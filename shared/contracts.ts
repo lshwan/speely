@@ -113,3 +113,12 @@ export const extractedTransactionSchema = z.object({
 }).strict();
 export const extractionSchema = z.object({ transactions: z.array(extractedTransactionSchema).max(100) }).strict();
 export type ExtractedTransaction = z.infer<typeof extractedTransactionSchema>;
+
+export const memberSchema = z.object({ id: z.string(), name: z.string() });
+export const groupSummarySchema = z.object({ id: z.string(), name: z.string(), ownerId: z.string() });
+export const consentStateSchema = z.object({ enabled: z.boolean(), version: z.string(), updatedAt: z.string().nullable() });
+export const accountSummarySchema = z.object({ user: memberSchema, csrf: z.string(), groups: z.array(groupSummarySchema), consent: consentStateSchema });
+export type Member = z.infer<typeof memberSchema>;
+export type GroupSummary = z.infer<typeof groupSummarySchema>;
+export type ConsentState = z.infer<typeof consentStateSchema>;
+export type AccountSummary = z.infer<typeof accountSummarySchema>;

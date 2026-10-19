@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createApp } from '../../server/app';
+import { accountSummarySchema, memberSchema } from '../../shared/contracts';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 const origin = 'http://127.0.0.1:5173';
@@ -18,6 +19,15 @@ it('requires authentication and rejects cross-origin and missing-CSRF writes', a
   expect((await server.app.inject({ method: 'PUT', url: '/api/consent', headers: { origin, cookie }, payload: { enabled: true, version: 'patterns-v1' } })).statusCode).toBe(403);
   expect((await server.app.inject({ method: 'PUT', url: '/api/consent', headers: { ...a.headers, origin: 'https://evil.test' }, payload: { enabled: true, version: 'patterns-v1' } })).statusCode).toBe(403);
   expect(server.store.consent(a.userId).enabled).toBe(false);
+});
+it('serves account and member responses that satisfy the shared client contracts', async () => {
+  const a = await register('contract@example.test');
+  const me = await server.app.inject({ url: '/api/me', headers: a.headers });
+  const summary = accountSummarySchema.parse(me.json());
+  expect(summary.user.id).toBe(a.userId);
+  expect(summary.consent).toEqual({ enabled: false, version: 'patterns-v1', updatedAt: null });
+  const members = await server.app.inject({ url: `/api/groups/${summary.groups[0].id}/members`, headers: a.headers });
+  expect(memberSchema.array().parse(members.json()).map(member => member.id)).toEqual([a.userId]);
 });
 it('protects every group resource from an unrelated authenticated user', async () => {
   const a = await register('a@example.test'); const c = await register('c@example.test');
