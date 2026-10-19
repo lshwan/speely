@@ -47,7 +47,8 @@ with the reason.
    gets argued to the next reviewer, not silently dropped.
 5. **Re-review until `PASS`.** There is no round limit.
 6. **Commit** per `AGENTS.md`: inspect the staged diff, run `trail check`, use a
-   focused message. Never push.
+   focused message. Push only your own branch and open a PR to `dev`; never
+   push to `dev` or `main`.
 
 The one thing that comes back to the user is a deadlock: a finding you rejected
 and argued to the next reviewer, which it still upholds. State what it keeps
