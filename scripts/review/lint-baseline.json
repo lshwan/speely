@@ -832,7 +832,7 @@
     "eslint(id-length)": 36,
     "eslint(max-params)": 6,
     "eslint(no-nested-ternary)": 1,
-    "typescript(no-non-null-assertion)": 2
+    "typescript(no-non-null-assertion)": 1
   },
   "tests/client/abort-scope.test.ts": {
     "eslint(id-length)": 4
