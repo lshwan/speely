@@ -2,7 +2,6 @@ import {_android,expect,type AndroidDevice} from '@playwright/test';
 import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdir,writeFile} from 'node:fs/promises';
-import {Store} from '../../../server/store';
 
 const exec=promisify(execFile);
 
@@ -26,8 +25,6 @@ await mkdir('reports',{recursive:true});
 const dbPath=`.cache/android-permission-${Date.now()}.sqlite`;
 
 let device:AndroidDevice|undefined;
-
-let store:Store|undefined;
 
 const results:{flow:string;passed:boolean;error?:string;commandTimedOut?:boolean}[]=[];
 
@@ -202,7 +199,6 @@ finally{
   },null,2)+'\n');
 
   try{
-    store?.close();
     await device?.close();
     if(port)await runAdb('reverse','--remove',`tcp:${port}`).catch(()=>{});
   }finally{

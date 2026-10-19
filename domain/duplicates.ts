@@ -1,12 +1,12 @@
 import {z} from 'zod';
 import {transactionInputSchema,type TransactionInput} from './contracts';
 
-export const duplicateTargetSchema=z.discriminatedUnion('type',[
+const duplicateTargetSchema=z.discriminatedUnion('type',[
   z.object({type:z.literal('existing'),id:z.uuid()}).strict(),
   z.object({type:z.literal('incoming'),id:z.uuid()}).strict(),
 ]);
 
-export const duplicateResolutionSchema=z.discriminatedUnion('action',[
+const duplicateResolutionSchema=z.discriminatedUnion('action',[
   z.object({clientId:z.uuid(),action:z.literal('separate')}).strict(),
   z.object({clientId:z.uuid(),action:z.literal('same'),target:duplicateTargetSchema}).strict(),
 ]);
@@ -31,7 +31,7 @@ export function possibleDuplicate(a:TransactionInput,b:TransactionInput){
   return a.date===b.date&&a.amount===b.amount&&a.currency===b.currency&&a.kind===b.kind;
 }
 
-export const immutableFields=['merchant','issuer','amount','currency','date','time','kind','installments','refundOf','source','sourceKey'] as const;
+const immutableFields=['merchant','issuer','amount','currency','date','time','kind','installments','refundOf','source','sourceKey'] as const;
 
 export function immutableInput(t:TransactionInput){
   return JSON.stringify(immutableFields.map(field=>t[field]));

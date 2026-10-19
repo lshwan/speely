@@ -5,11 +5,11 @@ import { z } from 'zod';
 export type Violation = { file: string; rule: string; line: number; message: string };
 
 /** Violations the code already had when a check was introduced, counted per file and rule. */
-export type ViolationCounts = Readonly<Record<string, Readonly<Record<string, number>>>>;
+type ViolationCounts = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
-export type ExcessGroup = { file: string; rule: string; allowed: number; violations: Violation[] };
-export type ShrunkGroup = { file: string; rule: string; allowed: number; current: number };
-export type BaselineComparison = { excess: ExcessGroup[]; shrunk: ShrunkGroup[] };
+type ExcessGroup = { file: string; rule: string; allowed: number; violations: Violation[] };
+type ShrunkGroup = { file: string; rule: string; allowed: number; current: number };
+type BaselineComparison = { excess: ExcessGroup[]; shrunk: ShrunkGroup[] };
 
 const violationCountsSchema = z.record(z.string(), z.record(z.string(), z.number().int().positive()));
 
@@ -76,7 +76,7 @@ function describeComparison(checkName: string, comparison: BaselineComparison): 
   return lines;
 }
 
-export type BaselineCheck = {
+type BaselineCheck = {
   checkName: string;
   baselinePath: string;
   violations: readonly Violation[];

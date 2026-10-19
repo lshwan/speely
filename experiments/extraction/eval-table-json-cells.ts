@@ -2,9 +2,6 @@
 import {getLlama,LlamaChatSession} from 'node-llama-cpp';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {z} from 'zod';
-import {adaptNullableSchema,compactGbnf} from '../../domain/extraction/extraction-grammar';
-import type {GbnfJsonSchema} from 'node-llama-cpp';
 import {extractionInputs} from '../../domain/extraction/extraction-batch';
 import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../../domain/extraction/extraction';
 import {grammar as gbnf} from '../../domain/generated/extraction-grammar.json';
@@ -21,7 +18,6 @@ const grammar=await llama.createGrammar({grammar:gbnf});
 // Reuse one sequence; reclaiming disposed slots is asynchronous.
 const sequence=context.getSequence();
 const results=[];
-const cache=new Map<string,Record<string,number|string|null>>();
 try{
   for(const probe of probes){
     const started=Date.now();let output='';let mappingOutput='';let modelInput='';let mapping:Record<string,number|string|null>|undefined;

@@ -1,4 +1,4 @@
-export type AccountLink={kind:'verify'|'recover';token:string};
+type AccountLink={kind:'verify'|'recover';token:string};
 
 type Handle={remove:()=>Promise<void>};
 

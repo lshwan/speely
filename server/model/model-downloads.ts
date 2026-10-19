@@ -8,9 +8,9 @@ import {ApiError} from '../api-errors';
 import {hash} from '../hashing';
 import {findActiveSession,sessionCookieName,sessionTokenHash} from '../auth/sessions';
 
-export const defaultModelMonthlyBytes=100*1024**3;
+const defaultModelMonthlyBytes=100*1024**3;
 
-export const defaultModelUserMonthlyBytes=5*1024**3;
+const defaultModelUserMonthlyBytes=5*1024**3;
 
 export function modelMonthlyLimit(raw:string|undefined){
   return parseLimit(raw,defaultModelMonthlyBytes,'SPEELY_MODEL_MONTHLY_BYTES');

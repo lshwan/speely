@@ -3,7 +3,7 @@ import type { GbnfJsonSchema } from 'node-llama-cpp';
 import { adaptNullableSchema,compactGbnf } from '../../domain/extraction/extraction-grammar';
 import {ApiError} from '../api-errors';
 
-export type GenerationOptions={grammarMode?:'compact'|'standard';timeoutMs?:number};
+type GenerationOptions={grammarMode?:'compact'|'standard';timeoutMs?:number};
 
 export interface ServerModel {
   generate(schema: object, system: string, input: string, options?:GenerationOptions): Promise<unknown>;

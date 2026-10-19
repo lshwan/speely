@@ -1,5 +1,5 @@
 import {getLlama,LlamaChatSession} from 'node-llama-cpp';
-import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
+import {mkdir,writeFile,rename} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';

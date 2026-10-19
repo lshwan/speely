@@ -2,11 +2,10 @@ import {assertOwnerWritable} from '../account/deleted-account-storage';
 import {requestResult as result,transactionDone} from './indexed-db';
 import {ownerEncryptionKey} from './owner-keys';
 import {usesNativeOutboxKey,sealNativeOutbox,openNativeOutbox} from './native-outbox';
-import {z} from 'zod';
 import {designDraftSchema,type DesignDraft} from './design-drafts';
 import {sameDesignContent} from '../../domain/design-equality';
 
-export type PendingDesignSave={id:string;ownerId:string;groupId:string;revision:number;createdAt:number;payload:DesignDraft};
+type PendingDesignSave={id:string;ownerId:string;groupId:string;revision:number;createdAt:number;payload:DesignDraft};
 
 type Sealed=Omit<PendingDesignSave,'payload'>&{iv:Uint8Array<ArrayBuffer>;ciphertext:ArrayBuffer;storage?:'ios-keychain'};
 
@@ -95,7 +94,7 @@ export async function savePendingDesign(record:PendingDesignSave):Promise<Pendin
   }
 }
 
-export async function removePendingDesign(record:PendingDesignSave){
+async function removePendingDesign(record:PendingDesignSave){
   const db=await database();
 
   try{

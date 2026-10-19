@@ -6,13 +6,13 @@ import {z} from 'zod';
 import {transactionInputSchema} from '../../domain/contracts';
 import {duplicateResolutionsSchema} from '../../domain/duplicates';
 
-export const queuedImportSchema=z.object({
+const queuedImportSchema=z.object({
   transactions:z.array(transactionInputSchema).min(1).max(100),
   resolutions:duplicateResolutionsSchema,
   captureId:z.uuid().nullable()
 }).strict();
 
-export type QueuedImport=z.infer<typeof queuedImportSchema>;
+type QueuedImport=z.infer<typeof queuedImportSchema>;
 
 export type PendingImport={id:string;ownerId:string;groupId:string;revision:number;createdAt:number;payload:QueuedImport};
 

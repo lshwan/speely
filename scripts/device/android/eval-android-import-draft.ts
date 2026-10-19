@@ -31,8 +31,6 @@ let device:AndroidDevice|undefined;
 
 let testedDevice:Awaited<ReturnType<typeof androidTestDevice>>|undefined;
 
-let testedViewport:{width:number;height:number}|undefined;
-
 const connectedPids:string[]=[];
 
 const results:{flow:string;passed:boolean;error?:string;commandTimedOut?:boolean}[]=[];
@@ -290,7 +288,6 @@ finally{
     fixture:{name:fixtureName,date,sha256:createHash('sha256').update(raw).digest('hex')},
     modelHash,
     testedDevice,
-    testedViewport,
     connectedPids,
     results
   },null,2)+'\n');

@@ -5,7 +5,7 @@ import {createEncryptedDraftStore,draftLifetime,type EncryptedDraftState} from '
 
 const person=z.uuid().nullable();
 
-export const importReviewRowSchema=extractedTransactionSchema.extend({
+const importReviewRowSchema=extractedTransactionSchema.extend({
   payerId:person.optional(),
   consumerId:person.optional(),
   groupCategoryId:person.optional(),
@@ -18,7 +18,7 @@ export const importReviewRowSchema=extractedTransactionSchema.extend({
   issues:z.array(z.string().max(1000)).max(50),
 }).strict();
 
-export const importDraftSchema=z.object({
+const importDraftSchema=z.object({
   raw:z.string().max(importTextLimit),
   source:z.enum(['paste','file']),
   drafts:z.array(importReviewRowSchema).max(100),
