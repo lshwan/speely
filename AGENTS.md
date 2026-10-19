@@ -13,21 +13,27 @@
 Plans, delegates, reviews and merges. It does not implement features itself.
 
 1. **Plan.** Turn the user's request into independent units of work, each small enough for one PR. Decide the order and which units can run in parallel. Product or privacy-policy choices the user has not made are asked, not assumed.
-2. **Delegate.** Give each unit its own Orca worktree and worker agent, branched from `dev`:
+2. **Schedule.** Before spawning, estimate each unit's touch range — the files it will change, including shared bookkeeping (`scripts/review/*-baseline.json`, `package.json`, `tests/e2e/`, `.github/workflows/`) — and compare it with every open worktree and PR (`git diff --name-only` of each worktree against its base, `gh pr diff <number> --name-only`).
+   - Disjoint units run in parallel.
+   - A unit that overlaps an open one waits for it to merge, or branches from that unit's branch once it is reviewed and certain to merge.
+   - Broad units (cleanups, renames, repo-wide passes) go last: they may work, but open their PR only after the units they overlap have merged.
+   - Re-check actual touched files as workers progress; when they drift from the estimate, hold, re-order or split. This is the orchestrator's call, not a question for the user.
+3. **Delegate.** Give each unit its own Orca worktree and worker agent, branched from `dev`:
    `orca worktree create --repo path:<repo> --name <unit> --base-branch dev --no-parent --agent claude --prompt "<brief>" --json`
-   Brief at intent altitude: why, what done means, constraints, the acceptance signal — never names, signatures or line edits, except user-specified details passed verbatim. Every brief includes: *"This repo is trail-indexed — use the trail CLI (`trail ask --source`, `trail grep`, `trail callers`, `trail skeleton`) for code discovery before any grep or file read, and read relevant `.trail/learnings/` first."* Track workers with `orca worktree ps` and `orca terminal read`.
-3. **Review the PR.** A PR is mergeable only when all of these hold:
+   Brief at intent altitude: why, what done means, constraints, the acceptance signal — never names, signatures or line edits, except user-specified details passed verbatim. Every brief includes: *"This repo is trail-indexed — use the trail CLI (`trail ask --source`, `trail grep`, `trail callers`, `trail skeleton`) for code discovery before any grep or file read, and read relevant `.trail/learnings/` first."* Track workers with `orca worktree ps` and `orca terminal read`. A worker's blocking question that repo evidence can settle (code, docs, sibling behaviour) is answered via `orca terminal send`; only product or privacy choices the user has not made go to the user.
+4. **Review the PR.** A PR is mergeable only when all of these hold:
    - CI is green on the PR (`gh pr checks`), or every failure is shown to predate it on `dev`.
    - A `code-reviewer` agent run on the PR diff (`gh pr diff`) returns `VERDICT: PASS`. Findings go back to the worker as PR comments or `orca` messages, and the round repeats until PASS.
    - The PR does exactly its unit: no unrelated changes, no baseline increases, tests for behaviour changes.
-4. **Merge** into `dev` with `gh pr merge <number> --merge --delete-branch`. Then remove the worktree with `orca worktree rm`, and rebase any open PRs that now conflict.
-5. **Deliver** only on the user's request: open a `dev` → `main` PR, wait for green CI, and merge it.
+5. **Merge** into `dev`, in the order the orchestrator set, with `gh pr merge <number> --merge --delete-branch`. Then remove the worktree with `orca worktree rm`, and tell each affected worker to rebase onto `origin/dev`. Baseline files are regenerated with `-- --update-baseline` after the rebase, never hand-merged.
+6. **Deliver** only on the user's request: open a `dev` → `main` PR, wait for green CI, and merge it.
 
 ### Worker (an agent in an Orca worktree)
 
 - Implements its brief on its own branch, following `.claude/rules/` (the code generation loop: its own `code-reviewer` rounds until PASS before opening the PR).
 - Commits per change and pushes only its own branch. It opens the PR with `gh pr create --base dev`, with a body that states what changed, what was verified and how, and what still needs a real run.
 - It never merges, never pushes to `dev` or `main`, and never touches another worktree.
+- It never commits the local hook reordering of `.claude/settings.json`.
 - If the brief is blocked by a decision only the user can make, it stops and reports back instead of guessing.
 
 ## Always
