@@ -25,8 +25,10 @@ test('deduplicates merchants then restores order and sends no other transaction 
   expect(tableCategoryDiagnostics).toMatchObject({completed:true,uniqueMerchants:2});
 });
 
-test('invalid or incomplete response rejects entire suggestion and allows retry',async()=>{
-  for(const output of [response(['카페','허구']),response(['카페'])]){
+test('invalid, incomplete or over-specified response rejects entire suggestion and allows retry',async()=>{
+  const withExtraFields={...response(['카페','카페']),categories:[{category:'카페',confidence:.99,amount:1,confirmed:true},{category:'카페',confidence:.99}]};
+
+  for(const output of [response(['카페','허구']),response(['카페']),withExtraFields]){
     mock.api.mockResolvedValueOnce(output);
     await expect(suggestMerchantCategories(['first','second'])).rejects.toThrow();
     expect(tableCategoryDiagnostics.completed).toBe(false);
