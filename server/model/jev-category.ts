@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {categorySchema} from '../../domain/contracts';
+import {seoulDate} from '../../domain/ledger';
 import {jevModel,categoryRequestSchema} from '../../domain/jev-category';
 import {tableCategoryPrompt} from '../../domain/extraction/table-category';
 import {Store} from '../store';
@@ -26,7 +27,7 @@ export class JevCategories {
 
     const key=process.env.TYPESAFE_API_KEY;
     if(!key)throw new ApiError(503,'Jev 분류 서버를 준비 중이에요. 직접 분류하거나 나중에 다시 시도하세요.');
-    const day=new Date().toISOString().slice(0,10);
+    const day=seoulDate(new Date());
 
     this.store.atomic(()=>{
       const total=Number(this.store.db.prepare('SELECT COALESCE(SUM(requests),0) AS n FROM category_usage WHERE day=?').get(day)?.n);

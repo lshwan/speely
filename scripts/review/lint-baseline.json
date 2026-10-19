@@ -1098,7 +1098,7 @@
     "eslint(id-length)": 3,
     "module-state(no-module-let)": 1,
     "typescript(no-base-to-string)": 1,
-    "typescript(no-non-null-assertion)": 10
+    "typescript(no-non-null-assertion)": 6
   },
   "tests/server/mail-budget.test.ts": {
     "eslint(id-length)": 3
