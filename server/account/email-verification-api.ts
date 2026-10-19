@@ -2,6 +2,9 @@ import {withMailDeadline} from '../mail/mail-deadline';
 import type {FastifyInstance} from 'fastify';
 import {z} from 'zod';
 import {ApiError,hash,type Store} from '../store';
+import {hasLiveSession} from '../auth/sessions';
+import {storedPasswordHash} from '../auth/credentials';
+import {requestSessionHash} from '../auth/routes';
 import {passwordInput,passwordMatches} from './passwords';
 import {EmailVerification} from './email-verification';
 
@@ -15,13 +18,12 @@ export function registerEmailVerificationApi(app:FastifyInstance,store:Store,del
  app.post('/api/account/email-verification/request',{config:{rateLimit:{max:3,timeWindow:'1 minute'}}},async req=>{
   const {proof,delivery}=available();
   const {currentPassword}=z.object({currentPassword:passwordInput}).strict().parse(req.body);
-  const user=store.db.prepare('SELECT password FROM users WHERE id=?').get(req.userId);
-  if(!user||!await passwordMatches(currentPassword,String(user.password)))throw new ApiError(400,'현재 비밀번호를 확인하세요.');
+  const currentHash=storedPasswordHash(store.db,req.userId);
+  if(!currentHash||!await passwordMatches(currentPassword,currentHash))throw new ApiError(400,'현재 비밀번호를 확인하세요.');
   const grant=proof.issue(req.userId,()=>{
    // Password hashing yielded; logout, expiry, deletion and credential changes
    // must be rechecked inside the same write transaction as issuance.
-   const live=store.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>?').get(hash(req.cookies.speely_session!),req.userId,Date.now());
-   return !!live&&store.db.prepare('SELECT password FROM users WHERE id=?').get(req.userId)?.password===user.password;
+   return hasLiveSession(store.db,{tokenHash:requestSessionHash(req),userId:req.userId})&&storedPasswordHash(store.db,req.userId)===currentHash;
   });
   try{await withMailDeadline(signal=>delivery.sendVerification({to:grant.email,token:grant.token,expiresAt:grant.expiresAt},{signal}));}
   catch{

@@ -140,6 +140,15 @@ refactored as a drive-by — name it as a refactor candidate instead.
   the layer under test — `client/`, `server/`, `shared/`, `db/`, `tooling/` — and
   Playwright in `tests/e2e/` (helpers and global setup alongside). Local outputs stay in
   ignored `.cache/` and `reports/`; `.data/` is for real ledgers only.
+- **Server features are three kinds of file.** `routes.ts` is the HTTP
+  adapter: parse with zod, call the service, shape the response and cookies — no
+  SQL, no business rules. `service.ts` holds the use cases: authorization
+  (session, ownership, membership, revision), transaction boundaries
+  (`Store.atomic`), and calls into `shared/` rules and repositories. Repository
+  modules (`sessions.ts`, `credentials.ts`) are SQL only: typed rows in and
+  out, no decisions. `server/auth/` is the reference slice; routes still inline
+  in `createApp` move to their feature folder the next time they change. Never
+  query a table another feature's repository owns — import its function.
 - **Restraint before abstraction.** Wait for the third copy before abstracting —
   two similar blocks are often coincidence. Prefer functions to classes; a class
   with no state, or only a constructor plus one method, is a function. No base

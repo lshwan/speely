@@ -1,0 +1,48 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { passwordInput } from '../account/passwords';
+import type { AuthService } from './service';
+import { sessionCookieName, sessionLifetimeMs, sessionTokenHash, type IssuedSession } from './sessions';
+
+const credentialsSchema = z.object({ email: z.email().max(254).transform(email => email.toLowerCase()), password: passwordInput }).strict();
+const registrationSchema = credentialsSchema.extend({ name: z.string().trim().min(1).max(40) });
+const passwordChangeSchema = z.object({ currentPassword: passwordInput, newPassword: passwordInput }).strict();
+
+export type AuthRouteOptions = { auth: AuthService; secureCookies: boolean };
+
+/** Hash of the request's session cookie; only valid on routes behind the session hook. */
+export function requestSessionHash(request: FastifyRequest): string {
+  const token = request.cookies[sessionCookieName];
+  if (!token) throw new Error('requestSessionHash used on a route without an authenticated session');
+  return sessionTokenHash(token);
+}
+
+export function clearSessionCookie(reply: FastifyReply): void {
+  reply.clearCookie(sessionCookieName, { path: '/' });
+}
+
+export function registerAuthRoutes(app: FastifyInstance, { auth, secureCookies }: AuthRouteOptions): void {
+  const cookieOptions = { httpOnly: true, secure: secureCookies, sameSite: 'strict' as const, path: '/', maxAge: sessionLifetimeMs / 1000 };
+  const setSessionCookie = (reply: FastifyReply, session: IssuedSession) => reply.setCookie(sessionCookieName, session.token, cookieOptions);
+
+  app.post('/api/auth/register', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request, reply) => {
+    const signedIn = await auth.register(registrationSchema.parse(request.body));
+    setSessionCookie(reply, signedIn.session);
+    return { user: signedIn.user, csrf: signedIn.session.csrf };
+  });
+  app.post('/api/auth/login', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request, reply) => {
+    const signedIn = await auth.login(credentialsSchema.parse(request.body));
+    setSessionCookie(reply, signedIn.session);
+    return { user: signedIn.user, csrf: signedIn.session.csrf };
+  });
+  app.post('/api/auth/password', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (request, reply) => {
+    const session = await auth.changePassword(request.userId, requestSessionHash(request), passwordChangeSchema.parse(request.body));
+    setSessionCookie(reply, session);
+    return { ok: true, csrf: session.csrf };
+  });
+  app.post('/api/auth/logout', async (request, reply) => {
+    auth.logout(requestSessionHash(request));
+    clearSessionCookie(reply);
+    return { ok: true };
+  });
+}

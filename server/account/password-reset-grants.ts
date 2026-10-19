@@ -1,6 +1,8 @@
 import {randomBytes} from 'node:crypto';
 import {ApiError,hash,type Store} from '../store';
 import {passwordHash,passwordInput} from './passwords';
+import {revokeUserSessions} from '../auth/sessions';
+import {overwritePasswordHash} from '../auth/credentials';
 
 const invalid=()=>new ApiError(400,'복구 권한이 유효하지 않습니다. 다시 복구를 시작하세요.');
 // Delivery adapters authorize issuance under the write lock. Bind grants to
@@ -48,8 +50,8 @@ export class PasswordResetGrants{
    // all have changed the grant or credentials, including on another connection.
    const current=this.find(token);
    if(current.user_id!==initial.user_id||current.credential_binding!==initial.credential_binding)throw invalid();
-   this.store.db.prepare('UPDATE users SET password=? WHERE id=?').run(next,String(current.user_id));
-   this.store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(String(current.user_id));
+   overwritePasswordHash(this.store.db,String(current.user_id),next);
+   revokeUserSessions(this.store.db,String(current.user_id));
    this.store.db.prepare('DELETE FROM password_reset_grants WHERE user_id=?').run(String(current.user_id));
    return {ok:true as const};
   });

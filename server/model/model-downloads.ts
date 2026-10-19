@@ -4,6 +4,7 @@ import {stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {Store,ApiError,hash} from '../store';
+import {findActiveSession,sessionCookieName,sessionTokenHash} from '../auth/sessions';
 export const defaultModelMonthlyBytes=100*1024**3;
 export const defaultModelUserMonthlyBytes=5*1024**3;
 export function modelMonthlyLimit(raw:string|undefined){
@@ -47,9 +48,9 @@ export async function registerModelDownloads(app:FastifyInstance,store:Store,opt
   const prune=()=>{for(const [key,value] of tickets)if(value.expires<=Date.now())tickets.delete(key);};
   app.post('/api/model-download-ticket',{config:{rateLimit:{max:5,timeWindow:'1 minute'}}},async(req)=>{
     prune();
-    const cookie=req.cookies.speely_session;
+    const cookie=req.cookies[sessionCookieName];
     if(!cookie)throw new ApiError(401,'로그인이 필요합니다.');
-    const session=hash(cookie);
+    const session=sessionTokenHash(cookie);
     for(const [key,value] of tickets)if(value.session===session)tickets.delete(key);
     if(tickets.size>=1024)throw new ApiError(503,'잠시 후 모델 설치를 다시 시도하세요.');
     const token=randomBytes(32).toString('base64url');
@@ -61,8 +62,8 @@ export async function registerModelDownloads(app:FastifyInstance,store:Store,opt
     const header=req.headers['x-speely-download-token'];
     const ticketKey=typeof header==='string'?hash(header):undefined;
     const ticket=ticketKey?tickets.get(ticketKey):undefined;
-    const session=ticket?.session??(header===undefined&&req.cookies.speely_session?hash(req.cookies.speely_session):undefined);
-    const authenticated=session?store.db.prepare('SELECT user_id FROM sessions WHERE token_hash=? AND expires>?').get(session,Date.now()):undefined;
+    const session=ticket?.session??(header===undefined&&req.cookies[sessionCookieName]?sessionTokenHash(req.cookies[sessionCookieName]):undefined);
+    const authenticated=session?findActiveSession(store.db,session):undefined;
     if(!authenticated)throw new ApiError(401,'모델을 받으려면 다시 로그인하세요.');
     if(req.headers['sec-fetch-site']==='cross-site')throw new ApiError(403,'허용되지 않은 다운로드 요청입니다.');
     if(req.method!=='HEAD'&&ticketKey)tickets.delete(ticketKey);
@@ -72,13 +73,13 @@ export async function registerModelDownloads(app:FastifyInstance,store:Store,opt
     catch{return reply.code(503).send({error:'로컬 모델 파일을 준비 중입니다.'});}
     // File I/O yields to logout, expiry and account deletion. Authorize again
     // before charging a budget or starting the response, including HEAD.
-    const current=session?store.db.prepare('SELECT user_id FROM sessions WHERE token_hash=? AND expires>?').get(session,Date.now()):undefined;
-    if(!current||current.user_id!==authenticated.user_id)throw new ApiError(401,'모델을 받으려면 다시 로그인하세요.');
+    const current=session?findActiveSession(store.db,session):undefined;
+    if(!current||current.userId!==authenticated.userId)throw new ApiError(401,'모델을 받으려면 다시 로그인하세요.');
     // Reserve the entire artifact before sending. Range, interrupted and conditional
     // GETs are charged conservatively too: parallel clients cannot overspend.
     if(req.method!=='HEAD'){
       const now=new Date();
-      try{budget.reserve(String(authenticated.user_id),bytes,now);}
+      try{budget.reserve(authenticated.userId,bytes,now);}
       catch(error){
         if(error instanceof ApiError&&error.statusCode===429){
           const reset=Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1);

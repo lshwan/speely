@@ -6,10 +6,13 @@ import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import cors from '@fastify/cors';
-import { randomBytes, randomUUID } from 'node:crypto';
-import {passwordHash,passwordMatches,passwordInput} from './account/passwords';
+import {passwordMatches,passwordInput} from './account/passwords';
+import {createAuthService} from './auth/service';
+import {registerAuthRoutes,requestSessionHash,clearSessionCookie} from './auth/routes';
+import {findActiveSession,hasLiveSession,sessionCookieName,sessionTokenHash} from './auth/sessions';
+import {storedPasswordHash} from './auth/credentials';
 import { z } from 'zod';
-import { ApiError, DuplicateReviewError, hash, Store } from './store';
+import { ApiError, DuplicateReviewError, Store } from './store';
 import {duplicateResolutionsSchema} from '../shared/duplicates';
 import { categorySchema, dashboardSchema, querySchema, transactionInputSchema } from '../shared/contracts';
 import { selectTransactions, summarize } from '../shared/ledger';
@@ -19,8 +22,6 @@ import {deleteAccount} from './account/account-deletion';
 import {initializeDeletionReceipts,recordDeletionReceipt,deletionReceiptCompleted,registerDeviceErasureKey} from './account/deletion-receipts';
 import type { ServerModel } from './model/model';
 
-const credentials = z.object({ email: z.email().max(254).transform(s => s.toLowerCase()), password: passwordInput }).strict();
-const registration = credentials.extend({ name: z.string().trim().min(1).max(40) });
 const id = z.uuid();
 export async function createApp(options: { store?: Store; production?: boolean; origins?: string[]; model?: ServerModel; verificationMail?: VerificationMailDelivery; recoveryMail?: RecoveryMailDelivery; categoryFetch?: typeof fetch } = {}) {
   const store = options.store ?? new Store();
@@ -31,6 +32,7 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     throw new Error('Restored database is quarantined: reconcile post-backup privacy and access changes before production startup.');
   }
   const ai = new AiService(store,options.model);
+  const auth = await createAuthService(store);
   const categories = new JevCategories(store,options.categoryFetch);
   initializeDeletionReceipts(store);
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: false });
@@ -58,11 +60,11 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     const path=matchedPath?.startsWith('/api/')?matchedPath:req.url.split('?')[0];
     if (path === '/api/health' || path === '/api/auth/register' || path === '/api/auth/login' || path === '/api/account/deletion-result' || path === recoveryRequestPath || path === recoveryConfirmPath || req.method === 'OPTIONS') return;
     if (!path.startsWith('/api/')) return;
-    const token = req.cookies.speely_session;
+    const token = req.cookies[sessionCookieName];
     if (!token) throw new ApiError(401, '로그인이 필요합니다.');
-    const session = store.db.prepare('SELECT * FROM sessions WHERE token_hash=? AND expires>?').get(hash(token), Date.now());
+    const session = findActiveSession(store.db, sessionTokenHash(token));
     if (!session) throw new ApiError(401, '로그인이 만료되었습니다.');
-    req.userId = String(session.user_id);
+    req.userId = session.userId;
     if (!['GET', 'HEAD'].includes(req.method) && req.headers['x-csrf-token'] !== session.csrf) throw new ApiError(403, '요청을 확인할 수 없습니다.');
   });
   app.setErrorHandler((error, _req, reply) => {
@@ -72,51 +74,9 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     const status = typeof error === 'object' && error !== null && 'statusCode' in error ? Number(error.statusCode) : 500;
     return reply.code(status >= 400 && status < 500 ? status : 500).send({ error: status === 429 ? '잠시 후 다시 시도하세요.' : '요청을 처리하지 못했습니다.' });
   });
-  const issueSession = (userId: string) => {
-    const token = randomBytes(32).toString('base64url'); const csrf = randomBytes(32).toString('base64url');
-    store.db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
-    store.db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(token), userId, csrf, Date.now() + 7 * 86400_000);
-    return { token, csrf };
-  };
-  const cookieOptions = { httpOnly: true, secure: options.production ?? false, sameSite: 'strict' as const, path: '/', maxAge: 7 * 86400 };
   app.get('/api/health', async () => ({ ok: true }));
-  app.post('/api/categories/suggest',{config:{rateLimit:{max:30,timeWindow:'1 minute'}}},async req=>categories.classify(req.userId,req.body,()=>!!store.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>?').get(hash(req.cookies.speely_session!),req.userId,Date.now())));
-  app.post('/api/auth/register', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const data = registration.parse(req.body); const password = await passwordHash(data.password); const userId = randomUUID();
-    const session = store.registerAccount({id:userId,email:data.email,name:data.name,password},()=>issueSession(userId));
-    reply.setCookie('speely_session', session.token, cookieOptions);
-    return { user: { id: userId, name: data.name }, csrf: session.csrf };
-  });
-  // Precompute a valid dummy hash to keep absent-user authentication on the same hashing path.
-  const dummyPassword = await passwordHash(randomBytes(32).toString('hex'));
-  app.post('/api/auth/login', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const data = credentials.parse(req.body);
-    const user = store.db.prepare('SELECT * FROM users WHERE email=?').get(data.email);
-    const valid = await passwordMatches(data.password, user ? String(user.password) : dummyPassword);
-    if (!user || !valid || store.db.prepare('SELECT password FROM users WHERE id=?').get(String(user.id))?.password!==user.password) throw new ApiError(401, '이메일 또는 비밀번호를 확인하세요.');
-    const session = issueSession(String(user.id)); reply.setCookie('speely_session', session.token, cookieOptions);
-    return { user: { id: user.id, name: user.name }, csrf: session.csrf };
-  });
-  app.post('/api/auth/password', {config:{rateLimit:{max:5,timeWindow:'1 minute'}}}, async(req,reply)=>{
-    const body=z.object({currentPassword:credentials.shape.password,newPassword:credentials.shape.password}).strict().parse(req.body);
-    const user=store.db.prepare('SELECT password FROM users WHERE id=?').get(req.userId);
-    if(!user||!await passwordMatches(body.currentPassword,String(user.password)))throw new ApiError(400,'현재 비밀번호를 확인하세요.');
-    if(body.currentPassword===body.newPassword)throw new ApiError(400,'기존과 다른 새 비밀번호를 입력하세요.');
-    const next=await passwordHash(body.newPassword);
-    store.db.exec('BEGIN IMMEDIATE');
-    try{
-      // Hashing yields to concurrent logout/password changes. Re-authorize here.
-      const current=store.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>?').get(hash(req.cookies.speely_session!),req.userId,Date.now());
-      if(!current)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
-      const changed=store.db.prepare('UPDATE users SET password=? WHERE id=? AND password=?').run(next,req.userId,String(user.password));
-      if(changed.changes!==1)throw new ApiError(409,'비밀번호가 다른 기기에서 변경되었습니다. 다시 로그인하세요.');
-      store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(req.userId);
-      const session=issueSession(req.userId);
-      store.db.exec('COMMIT');
-      reply.setCookie('speely_session',session.token,cookieOptions);
-      return {ok:true,csrf:session.csrf};
-    }catch(error){store.db.exec('ROLLBACK');throw error;}
-  });
+  app.post('/api/categories/suggest',{config:{rateLimit:{max:30,timeWindow:'1 minute'}}},async req=>categories.classify(req.userId,req.body,()=>hasLiveSession(store.db,{tokenHash:requestSessionHash(req),userId:req.userId})));
+  registerAuthRoutes(app, { auth, secureCookies: options.production ?? false });
   app.get('/api/account/deletion-impact', async req => ({
     ...accountDeletionImpact(store,req.userId),
     groups:store.groups(req.userId).filter(group=>group.ownerId===req.userId).map(group=>({
@@ -128,8 +88,7 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     const {ownerId,receiptToken}=z.object({ownerId:id,receiptToken:deletionToken}).strict().parse(req.body);
     if(ownerId!==req.userId)throw new ApiError(409,'로그인 계정이 바뀌었습니다. 다시 확인하세요.');
     return registerDeviceErasureKey(store,req.userId,receiptToken,()=>{
-      const session=store.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>? AND csrf=?').get(hash(req.cookies.speely_session!),req.userId,Date.now(),String(req.headers['x-csrf-token']));
-      if(!session)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
+      if(!hasLiveSession(store.db,{tokenHash:requestSessionHash(req),userId:req.userId,csrf:String(req.headers['x-csrf-token'])}))throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
     });
   });
   app.post('/api/account/deletion-result',{config:{rateLimit:{max:20,timeWindow:'1 minute'}}},async req=>{
@@ -137,31 +96,26 @@ export async function createApp(options: { store?: Store; production?: boolean; 
     return {completed:deletionReceiptCompleted(store,receiptToken)};
   });
   app.post('/api/account/delete', {config:{rateLimit:{max:5,timeWindow:'1 minute'}}}, async(req,reply)=>{
-    const body=z.object({currentPassword:credentials.shape.password,confirmation:z.literal('계정과 데이터 삭제'),successors:z.record(id,id).default({}),receiptToken:deletionToken.optional()}).strict().parse(req.body);
-    const user=store.db.prepare('SELECT password FROM users WHERE id=?').get(req.userId);
-    if(!user||!await passwordMatches(body.currentPassword,String(user.password)))throw new ApiError(400,'현재 비밀번호를 확인하세요.');
+    const body=z.object({currentPassword:passwordInput,confirmation:z.literal('계정과 데이터 삭제'),successors:z.record(id,id).default({}),receiptToken:deletionToken.optional()}).strict().parse(req.body);
+    const currentHash=storedPasswordHash(store.db,req.userId);
+    if(!currentHash||!await passwordMatches(body.currentPassword,currentHash))throw new ApiError(400,'현재 비밀번호를 확인하세요.');
     const result=deleteAccount(store,req.userId,body.successors,()=>{
       // Password hashing yields: check the live session and credentials again
       // under the same write lock used by deletion, including other processes.
-      const session=store.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires>? AND csrf=?').get(hash(req.cookies.speely_session!),req.userId,Date.now(),String(req.headers['x-csrf-token']));
-      if(!session)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
-      if(store.db.prepare('SELECT password FROM users WHERE id=?').get(req.userId)?.password!==user.password)throw new ApiError(409,'비밀번호가 변경되었습니다. 다시 로그인하세요.');
+      if(!hasLiveSession(store.db,{tokenHash:requestSessionHash(req),userId:req.userId,csrf:String(req.headers['x-csrf-token'])}))throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
+      if(storedPasswordHash(store.db,req.userId)!==currentHash)throw new ApiError(409,'비밀번호가 변경되었습니다. 다시 로그인하세요.');
     },()=>{if(body.receiptToken)recordDeletionReceipt(store,body.receiptToken);});
-    reply.clearCookie('speely_session',{path:'/'});
+    clearSessionCookie(reply);
     return {ok:true,...result};
   });
   app.get('/api/me', async req => store.atomic(() => {
     // Middleware may have authenticated before a concurrent logout or deletion.
     // Read the live session and account summary under one database transaction.
-    const session = store.db.prepare('SELECT csrf FROM sessions WHERE token_hash=? AND user_id=? AND expires>?').get(hash(req.cookies.speely_session!),req.userId,Date.now());
+    const session = findActiveSession(store.db, requestSessionHash(req));
     const user = store.db.prepare('SELECT id,name FROM users WHERE id=?').get(req.userId);
-    if(!session||!user)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
+    if(!session||session.userId!==req.userId||!user)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
     return { user, csrf: session.csrf, groups: store.groups(req.userId), consent: store.consent(req.userId) };
   }));
-  app.post('/api/auth/logout', async (req, reply) => {
-    store.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(req.cookies.speely_session!));
-    reply.clearCookie('speely_session', { path: '/' }); return { ok: true };
-  });
   app.post('/api/groups', async req => store.createGroup(req.userId, z.object({ name: z.string().trim().min(1).max(60) }).strict().parse(req.body).name));
   app.post('/api/invites/join', async req => store.join(req.userId, z.object({ token: z.string().min(20).max(100) }).strict().parse(req.body).token));
   app.get<{ Params: { groupId: string } }>('/api/groups/:groupId/members', async req => store.members(req.userId, id.parse(req.params.groupId)));
