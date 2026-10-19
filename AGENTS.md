@@ -18,7 +18,7 @@ It may, without a worker:
   - `npm run check` / `npm run build`, and `npm run test:e2e` (stubbed models).
   - Reading CI logs.
   - `npm run test:device`, under the live-beta rule.
-  Real-model (`SPEELY_REAL_MODEL=1`) runs, `scripts/device/` harnesses, native builds and emulators, and `npm run beta:local` stay user-started.
+  Real-model (`SPEELY_REAL_MODEL=1`) runs, `scripts/device/` harnesses, native builds and emulators, `npm run beta:local`, and everything else the loop rule lists under Run nothing long stay user-started.
 - Refine the harness — `AGENTS.md`, `.claude/rules/`, `.claude/agents/`, hooks and settings — on its own short branch, landed through a PR to `dev` that passes the same step-4 gate (CI, `code-reviewer` PASS) before it merges it.
 
 Feature, bug-fix and refactor code still goes to workers.
