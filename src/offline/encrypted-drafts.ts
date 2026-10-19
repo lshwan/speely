@@ -1,4 +1,6 @@
 import {assertOwnerWritable} from '../account/deleted-account-storage';
+import {requestResult as result,transactionDone} from './indexed-db';
+import {ownerEncryptionKey} from './owner-keys';
 import {z} from 'zod';
 import {usesNativeOutboxKey,sealNativeOutbox,openNativeOutbox} from './native-outbox';
 export const draftLifetime=7*86400_000;
@@ -9,13 +11,9 @@ type DraftState={revision:number;payload:T|null};
 const encode=new TextEncoder();
 function identity(ownerId:string,groupId:string){z.uuid().parse(ownerId);z.uuid().parse(groupId);return `${ownerId}:${groupId}`;}
 function database(){return new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open(databaseName,1);req.onupgradeneeded=()=>{req.result.createObjectStore('keys');req.result.createObjectStore('drafts',{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(new Error('다른 창의 초안을 닫고 다시 시도하세요.'));});}
-function result<T>(request:IDBRequest<T>){return new Promise<T>((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
-function done(tx:IDBTransaction){return new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??new Error('초안 저장이 취소됐어요.'));tx.onerror=()=>reject(tx.error);});}
-async function keyFor(db:IDBDatabase,ownerId:string){
-  const existing=await result(db.transaction('keys').objectStore('keys').get(ownerId)) as CryptoKey|undefined;if(existing)return existing;
-  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-  const tx=db.transaction('keys','readwrite'),completed=done(tx),keys=tx.objectStore('keys');await assertOwnerWritable(tx,ownerId);const raced=await result(keys.get(ownerId)) as CryptoKey|undefined;if(!raced)keys.put(key,ownerId);await completed;return raced??key;
-}
+const abortMessage='초안 저장이 취소됐어요.';
+const done=(tx:IDBTransaction)=>transactionDone(tx,abortMessage);
+const keyFor=(db:IDBDatabase,ownerId:string)=>ownerEncryptionKey(db,ownerId,abortMessage);
 function aad(row:Omit<Sealed,'iv'|'ciphertext'|'storage'>){return encode.encode(JSON.stringify([domain,row.id,row.ownerId,row.groupId,row.revision,row.savedAt]));}
 async function saveManualDraft(ownerId:string,groupId:string,revision:number,payload:T|null):Promise<DraftState>{
   const id=identity(ownerId,groupId);z.number().int().min(0).parse(revision);const value=schema.nullable().parse(payload);const db=await database();

@@ -1,4 +1,6 @@
 import {assertOwnerWritable} from '../account/deleted-account-storage';
+import {requestResult as result,transactionDone} from './indexed-db';
+import {ownerEncryptionKey} from './owner-keys';
 import {usesNativeOutboxKey,sealNativeOutbox,openNativeOutbox} from './native-outbox';
 import {z} from 'zod';
 import {transactionInputSchema} from '../../shared/contracts';
@@ -13,17 +15,9 @@ function database(){return new Promise<IDBDatabase>((resolve,reject)=>{
   request.onupgradeneeded=()=>{request.result.createObjectStore('keys');request.result.createObjectStore('requests',{keyPath:'id'});};
   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(new Error('다른 창의 대기함을 닫고 다시 시도하세요.'));
 });}
-function result<T>(request:IDBRequest<T>){return new Promise<T>((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
-function done(tx:IDBTransaction){return new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??new Error('대기함 저장이 취소됐어요.'));tx.onerror=()=>reject(tx.error);});}
-async function keyFor(db:IDBDatabase,ownerId:string){
-  const existing=await result(db.transaction('keys').objectStore('keys').get(ownerId)) as CryptoKey|undefined;
-  if(existing)return existing;
-  const generated=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-  const tx=db.transaction('keys','readwrite');const completed=done(tx);const keys=tx.objectStore('keys');
-  await assertOwnerWritable(tx,ownerId);const raced=await result(keys.get(ownerId)) as CryptoKey|undefined;
-  if(!raced)keys.put(generated,ownerId);
-  await completed;return raced??generated;
-}
+const abortMessage='대기함 저장이 취소됐어요.';
+const done=(tx:IDBTransaction)=>transactionDone(tx,abortMessage);
+const keyFor=(db:IDBDatabase,ownerId:string)=>ownerEncryptionKey(db,ownerId,abortMessage);
 function aad(record:Pick<PendingImport,'id'|'ownerId'|'groupId'|'revision'>){return encoder.encode(JSON.stringify([record.id,record.ownerId,record.groupId,record.revision]));}
 export async function listPendingImports(ownerId:string,groupId:string){
   const db=await database();
