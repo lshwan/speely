@@ -10,6 +10,7 @@ afterEach(async()=>{
   server?.store.close();
   server=undefined;
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 const origin='http://127.0.0.1:5173';
@@ -89,13 +90,22 @@ it('does not fall back or expose provider errors, and rejects wrong model/distri
   expect(request).not.toHaveBeenCalled();
 });
 
-it('reserves durable per-user and global limits before spending',async()=>{
+it('reserves durable per-user and global limits per Seoul day before spending',async()=>{
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(new Date('2026-09-08T16:00:00Z'));
+
   const request=vi.fn<typeof fetch>(async()=>answer());
   const headers=await setup(request);
+  const {app,store}=server??expect.unreachable('createApp did not start');
+  const suggest=()=>app.inject({method:'POST',url:'/api/categories/suggest',headers,payload:{merchants:['택시']}});
 
-  const id=server!.store.db.prepare('SELECT id FROM users').get()!.id;
-  server!.store.db.prepare('INSERT INTO category_usage VALUES(?,?,?)').run(id,new Date().toISOString().slice(0,10),500);
-  expect((await server!.app.inject({method:'POST',url:'/api/categories/suggest',headers,payload:{merchants:['택시']}})).statusCode).toBe(429);
+  store.db.prepare("INSERT INTO category_usage SELECT id,'2026-09-08',500 FROM users").run();
+  expect((await suggest()).statusCode).toBe(200);
+  expect(store.db.prepare('SELECT day,requests FROM category_usage').all()).toEqual([{day:'2026-09-09',requests:1}]);
+
+  request.mockClear();
+  store.db.prepare('UPDATE category_usage SET requests=500').run();
+  expect((await suggest()).statusCode).toBe(429);
   expect(request).not.toHaveBeenCalled();
 });
 

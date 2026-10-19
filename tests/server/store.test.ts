@@ -104,6 +104,32 @@ it('rejects single-use invite replay and revokes departing member access', () =>
   expect(() => store.join(b, second)).toThrow();
 });
 
+function commitBeforeNextTransaction(concurrentChange:()=>void){
+  const atomic=store.atomic.bind(store);
+
+  vi.spyOn(store,'atomic').mockImplementationOnce(operation=>{
+    concurrentChange();
+    return atomic(operation);
+  });
+}
+
+it('refuses to let a member leave a group handed to them while they were leaving', () => {
+  commitBeforeNextTransaction(()=>store.db.prepare('UPDATE groups SET owner_id=? WHERE id=?').run(b,group));
+
+  expect(() => store.leave(b, group)).toThrow('가계부 소유자는 탈퇴할 수 없습니다.');
+  expect(store.members(b, group).map(member=>member.id)).toContain(b);
+});
+
+it('reports a group removed while its member was leaving as not found', () => {
+  commitBeforeNextTransaction(()=>{
+    store.db.prepare('DELETE FROM members WHERE group_id=?').run(group);
+    store.db.prepare('DELETE FROM invites WHERE group_id=?').run(group);
+    store.db.prepare('DELETE FROM groups WHERE id=?').run(group);
+  });
+
+  expect(() => store.leave(b, group)).toThrow('가계부를 찾을 수 없습니다.');
+});
+
 it.each([{offset:-1,allowed:true},{offset:0,allowed:false},{offset:1,allowed:false}])('enforces invitation expiry at the 24-hour boundary ($offset ms)',({offset,allowed})=>{
   const now=Date.UTC(2026,8,8,12);
   const clock=vi.spyOn(Date,'now').mockReturnValue(now);

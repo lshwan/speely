@@ -149,11 +149,11 @@ export class Store {
   }
 
   leave(userId: string, groupId: string) {
-    this.member(userId, groupId);
-    const group = this.db.prepare('SELECT owner_id FROM groups WHERE id=?').get(groupId)!;
-    if (group.owner_id === userId) throw new ApiError(409, '가계부 소유자는 탈퇴할 수 없습니다.');
-
     this.atomic(() => {
+      const membership = this.db.prepare('SELECT g.owner_id AS ownerId FROM groups g JOIN members m ON g.id=m.group_id WHERE m.user_id=? AND g.id=?').get(userId, groupId);
+      if (!membership) throw new ApiError(404, '가계부를 찾을 수 없습니다.');
+      if (membership.ownerId === userId) throw new ApiError(409, '가계부 소유자는 탈퇴할 수 없습니다.');
+
       this.db.prepare('DELETE FROM members WHERE user_id=? AND group_id=?').run(userId, groupId);
       this.db.prepare('UPDATE invites SET used=1 WHERE created_by=? AND group_id=?').run(userId, groupId);
       this.db.prepare('DELETE FROM dashboards WHERE user_id=? AND group_id=?').run(userId, groupId);
