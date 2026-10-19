@@ -1,8 +1,9 @@
 import {test,expect,type APIRequestContext} from '@playwright/test';
 import {registerWithRetry} from './helpers/registration';
 import {seoulDate} from '../../domain/ledger';
+import {e2eOrigin} from './helpers/e2e-servers';
 
-const origin='http://127.0.0.1:4173';
+const origin=e2eOrigin();
 
 // Reserve room for the two-account flow without disabling production limits.
 test.beforeEach(async({request},info)=>{

@@ -5,16 +5,30 @@ on:
   pull_request:
 permissions:
   contents: read
+# Jobs run on a Mac shared with the user's phone and local Playwright runs (4173/8788).
+env:
+  ANDROID_SERIAL: ci-no-device
+  SPEELY_E2E_PORT: '14173'
+  SPEELY_E2E_API_PORT: '18788'
 jobs:
   static-security:
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, speely]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install semgrep==1.176.1
+      - uses: ./.github/actions/self-hosted-isolation
+      # setup-python installs macOS Python system-wide with sudo; use the host's 3.12 read-only instead.
+      - name: Require Python 3.12 on the runner
+        run: python3 -c 'import sys; assert sys.version_info[:2]==(3,12), sys.version'
+      - name: Install pinned Semgrep into a job-local virtual environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep"
+          "$RUNNER_TEMP/semgrep/bin/python" -m pip install semgrep==1.176.1
+          {
+            echo "SPEELY_SEMGREP_BIN=$RUNNER_TEMP/semgrep/bin/semgrep"
+            echo "SEMGREP_SETTINGS_FILE=$RUNNER_TEMP/semgrep/settings.yml"
+            echo "SEMGREP_LOG_FILE=$RUNNER_TEMP/semgrep/semgrep.log"
+          } >>"$GITHUB_ENV"
       - name: Test rules and scan app and API locally
         run: python3 security/scan-static.py
       - uses: actions/upload-artifact@v4
@@ -26,12 +40,13 @@ jobs:
             reports/static-analysis-summary.json
   source-secrets:
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, speely]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
+      - uses: ./.github/actions/self-hosted-isolation
+      # setup-python installs macOS Python system-wide with sudo; use the host's 3.12 read-only instead.
+      - name: Require Python 3.12 on the runner
+        run: python3 -c 'import sys; assert sys.version_info[:2]==(3,12), sys.version'
       - name: Scan current source with pinned checksum-verified Gitleaks
         run: python3 security/scan-secrets.py
       - uses: actions/upload-artifact@v4
@@ -43,13 +58,13 @@ jobs:
             reports/secret-scan-summary.json
   lint-and-architecture:
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, speely]
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-hosted-isolation
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
       - run: npm ci
       - name: Lint (no violations beyond scripts/review/lint-baseline.json)
         run: npm run lint
@@ -57,13 +72,13 @@ jobs:
         run: npm run check:architecture
   domain-and-api:
     timeout-minutes: 45
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, speely]
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-hosted-isolation
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
       - run: npm ci
       - name: Fail when the committed extraction grammar is stale
         run: npx tsx scripts/build/prepare-assets.ts && git diff --exit-code domain/generated/extraction-grammar.json
@@ -71,10 +86,22 @@ jobs:
       - run: npm test
       - run: npm audit --audit-level=high
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - run: npm run test:e2e
       - name: Verify compiled account recovery through the mail adapter and budget (HTTP stub)
         run: npx tsx scripts/regression/eval-account-recovery.ts
+      - name: Stop browser-suite servers left on the CI ports
+        if: always()
+        # Covers up to eight server slots above each base port.
+        run: |
+          for base in "$SPEELY_E2E_PORT" "$SPEELY_E2E_API_PORT"; do
+            for port in $(seq "$base" $((base+7))); do
+              pids=$(lsof -t -iTCP:"$port" -sTCP:LISTEN || true)
+              if [ -n "$pids" ]; then
+                kill $pids || true
+              fi
+            done
+          done
       - name: Summarize executed and skipped browser tests
         if: always() && hashFiles('reports/browser-results.json') != ''
         run: npx tsx scripts/regression/summarize-browser-results.ts
@@ -88,16 +115,16 @@ jobs:
             test-results/
   offline-shell:
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, speely]
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-hosted-isolation
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
       - run: npm ci
       - run: npx tsx scripts/build/prepare-assets.ts
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - name: Verify compiled offline cache update and active-tab preservation
         run: npx tsx scripts/regression/eval-shell-update.ts
       - uses: actions/upload-artifact@v4
@@ -107,22 +134,20 @@ jobs:
           path: reports/shell-update-eval.json
   android-build:
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, speely]
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-hosted-isolation
+        with:
+          android-components: licenses platforms/android-36 build-tools/35.0.0 ndk/26.1.10909125 cmake/3.22.1
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
       - run: npm ci
-      - name: Put the runner's preinstalled Android SDK command-line tools on PATH
-        run: echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-      - name: Install pinned native compiler tools
-        run: sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
       - name: Cache compiled privacy-patched native libraries
         uses: actions/cache@v4
         with:
@@ -143,7 +168,7 @@ jobs:
         run: python3 scripts/build/test-native-android-gate.py
       - name: Compile API 36 app and unsigned bundle
         working-directory: android
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease
+        run: ./gradlew --no-daemon -Pandroid.builder.sdkDownload=false :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease
       - uses: actions/upload-artifact@v4
         if: always()
         with:

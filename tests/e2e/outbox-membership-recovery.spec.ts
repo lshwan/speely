@@ -1,8 +1,9 @@
 import {test,expect} from '@playwright/test';
 import {registerWithRetry} from './helpers/registration';
+import {e2eOrigin} from './helpers/e2e-servers';
 
 test('pending payment cannot write after leaving a group and recovers once after a new invitation',async({page,browser},info)=>{
-  const origin='http://127.0.0.1:4173',
+  const origin=e2eOrigin(),
     password='test-password-123!';
 
   const family=await browser.newContext();

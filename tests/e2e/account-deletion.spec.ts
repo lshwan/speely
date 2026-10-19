@@ -1,7 +1,8 @@
 import {registerWithRetry} from './helpers/registration';
 import {test,expect} from '@playwright/test';
+import {e2eOrigin} from './helpers/e2e-servers';
 
-const origin='http://127.0.0.1:4173',
+const origin=e2eOrigin(),
   password='test-password-123!';
 
 test('deletes from settings, removes local drafts and leaves the family ledger accessible',async({page,browser})=>{
