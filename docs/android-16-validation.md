@@ -17,7 +17,7 @@ ANDROID_AVD_HOME="$PWD/.cache/android-avd" "$HOME/Library/Android/sdk/emulator/e
 다른 터미널에서:
 
 ```sh
-SPEELY_ANDROID_AVD=Speely_Test_API36_16K npx tsx scripts/eval-android-auto-isolated.ts
+SPEELY_ANDROID_AVD=Speely_Test_API36_16K npx tsx scripts/device/android/eval-android-auto-isolated.ts
 ```
 
 하네스는 첫 부팅 완료를 기다린 뒤 AVD 이름, OS, 메모리 페이지 크기를 검사한다. 실제 설치한 앱의 targetSdk도 `dumpsys package`로 확인한다. 별도 API/SQLite·새 시험 계정과 합성 SMS를 사용하며 실제 기기 모델 다운로드·추론·확인 등록·대기함 제거·로그아웃을 조작한다. DB와 설치 모델 해시는 독립적으로 대조한다. 대상 기기가 다르거나 페이지 크기가 맞지 않으면 기기에 시험 자료를 넣지 않는다. 이 대상 검사에 대한 단위 3개는 통과했다.
@@ -27,7 +27,7 @@ SPEELY_ANDROID_AVD=Speely_Test_API36_16K npx tsx scripts/eval-android-auto-isola
 계측 저장소 시험도 같은 환경 변수로 선택할 수 있다:
 
 ```sh
-SPEELY_ANDROID_AVD=Speely_Test_API36_16K SPEELY_NOTIFICATION_SUITE=retry npx tsx scripts/eval-android-notification-storage.ts
+SPEELY_ANDROID_AVD=Speely_Test_API36_16K SPEELY_NOTIFICATION_SUITE=retry npx tsx scripts/device/android/eval-android-notification-storage.ts
 ```
 
 이 계측 명령은 실제 모델 추론을 포함하지 않는다. 성공 범위와 남은 항목은 실제 실행 보고서를 확인한다. 합성 문자 한 흐름의 통과만으로 금융 앱 알림, SMS 권한 요청 UX, 모든 카드사, 모든 Android 16 기기, 공유·채팅 전체 회귀를 완료했다고 해석하지 않는다.

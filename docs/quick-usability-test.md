@@ -57,4 +57,4 @@
 
 ### 개발자용 시험 파일 재생성
 
-`npx tsx scripts/prepare-usability-fixture.ts`로 한국 시간 오늘 날짜의 파일을 만든다. 특정 날짜는 명령 뒤에 `2026-09-23`처럼 지정한다. 생성 파일은 Git에 포함하지 않는다. 이 절차는 카드사 원본 파일 검증을 대신하지 않는다.
+`npx tsx scripts/operations/prepare-usability-fixture.ts`로 한국 시간 오늘 날짜의 파일을 만든다. 특정 날짜는 명령 뒤에 `2026-09-23`처럼 지정한다. 생성 파일은 Git에 포함하지 않는다. 이 절차는 카드사 원본 파일 검증을 대신하지 않는다.

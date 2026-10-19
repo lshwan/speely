@@ -16,4 +16,4 @@
 
 iOS 18.1 시뮬레이터의 비밀번호 변경·후속 쓰기·재실행·로그아웃·기존 비밀번호 거절·새 비밀번호 재로그인과 별도 DB 해시 검증이 통과했다. 시험 과정에서 재실행 시 이전 쿠키가 복구되는 실제 문제를 고쳤다. 상세 `ios-session-cookies.md`. 실기기/운영 HTTPS 검증은 별도다.
 
-Android 재현: `npx tsx scripts/eval-android-password.ts` (전용 emulator-5556 필요). 합성 계정의 실제 앱/API/SQLite 검증이며 물리 기기 시험은 아니다.
+Android 재현: `npx tsx scripts/device/android/eval-android-password.ts` (전용 emulator-5556 필요). 합성 계정의 실제 앱/API/SQLite 검증이며 물리 기기 시험은 아니다.

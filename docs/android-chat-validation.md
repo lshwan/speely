@@ -13,14 +13,14 @@ PORT=8791 SPEELY_DB=.cache/android-chat-20260908.sqlite SPEELY_SERVER_MODEL=.mod
 같은 프로젝트의 다른 터미널에서 디버그 API 주소를 넣어 동기화하고 APK를 만든다. `native-debug.ts`는 현재 Android/iOS를 모두 동기화하므로 iOS용 CocoaPods 도구도 필요하다. 다른 네이티브 빌드와 동시에 실행하지 않는다.
 
 ```sh
-SPEELY_API_ORIGIN=http://127.0.0.1:8791 npx tsx scripts/native-debug.ts
+SPEELY_API_ORIGIN=http://127.0.0.1:8791 npx tsx scripts/build/native-debug.ts
 cd android
 ./gradlew :app:assembleDebug
 cd ..
 adb -s emulator-5556 install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb -s emulator-5556 reverse tcp:8791 tcp:8791
 adb -s emulator-5556 shell am start -n app.speely.diary/.MainActivity
-npx tsx scripts/eval-android-chat.ts
+npx tsx scripts/device/android/eval-android-chat.ts
 ```
 
 시험은 로그인하지 않은 첫 화면에서 시작한다. 앞선 시험이 실패해 로그인 상태가 남았다면 앱의 설정에서 로그아웃한 뒤 다시 실행한다. 매번 새 합성 계정을 사용한다. DB 경로를 바꾸면 API와 검증 스크립트의 `SPEELY_DB`를 동일하게 지정해야 한다.

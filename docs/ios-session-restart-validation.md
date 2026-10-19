@@ -1,8 +1,8 @@
 # iOS 인증 반복 재시작 검증
 
 ```sh
-SPEELY_IOS_SUITE=session-restart npx tsx scripts/eval-ios.ts
-npx tsx scripts/verify-ios-session-restart.ts
+SPEELY_IOS_SUITE=session-restart npx tsx scripts/device/ios/eval-ios.ts
+npx tsx scripts/device/ios/verify-ios-session-restart.ts
 ```
 
 전용 Speely_Test_iOS18에서 합성 계정과 7,300원 거래를 실제 UI로 만든다. 프로세스를 8회 종료·재실행하고 서버 금액이 다시 나타나는지 확인한다. App의 refresh는 거래/디자인/구성원/카테고리 조회를 Promise.all로 기다린 후 거래를 표시하므로 단순 빈 초기 화면으로 통과하지 않는다.

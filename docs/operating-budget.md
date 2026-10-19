@@ -70,7 +70,7 @@ Lightsail은 서울(ap-northeast-2)을 지원한다. [공식 리전 목록](http
 첫 실행은 CPU용 네이티브 라이브러리의 자동 로컬 빌드를 포함했다. 질의91.634초, 이어진 디자인21.956초, 총117.87초였으며 둘 다 통과했다. 첫 질의 수치를 순수 추론 속도로 해석하면 안 된다. 준비된 바이너리로 새 프로세스에서 재실행한 결과는 질의22.751초(모델 초기 로드 포함), 디자인20.561초, 총47.50초다. 질의는 이번 달 본인 소비자·카페 필터와5,500원, 디자인은 기존 모든 요소를 유지한 peach 테마 변경을 검증했다. 각 실행에서 선택 소스10개 및 모델의 전후 해시가 같았고 독립 현재 소스 대조도 통과했다.
 
 ```sh
-NODE_LLAMA_CPP_GPU=false SPEELY_SERVER_REPORT=reports/server-model-cpu-ready-eval.json /usr/bin/time -l node --import tsx scripts/eval-server.ts
+NODE_LLAMA_CPP_GPU=false SPEELY_SERVER_REPORT=reports/server-model-cpu-ready-eval.json /usr/bin/time -l node --import tsx experiments/server-model/eval-server.ts
 ```
 
 근거: reports/server-model-cpu-eval.json(최초 빌드 포함), reports/server-model-cpu-ready-eval.json(준비된 바이너리), reports/server-model-cpu-verification.json(독립 현재 소스/CPU모드 대조). 최종 실행의 macOS time은 maximum resident set size6,130,057,216바이트, peak memory footprint3,344,575,872바이트를 보고했다. 두 OS 지표는 의미가 다르며, 메모리 매핑·API/DB/운영체제·동시 작업이 포함된 운영 서버의 최소 RAM을 이 값으로 정하지 않는다.

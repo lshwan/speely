@@ -69,8 +69,9 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
 ## Verification
 
 - **No test files land in the repo** — no new `tests/*.test.ts`, no
-  `tests/e2e/*.spec.ts`, no case bolted onto an existing suite, no fixture under
-  `tests/fixtures/`, no `scripts/eval-*` harness, unless tests were asked for.
+  `tests/e2e/*.spec.ts`, no case bolted onto an existing suite, no corpus case under
+  `experiments/corpus/`, no `eval-*`/`verify-*` harness under `scripts/` or
+  `experiments/`, unless tests were asked for.
 - **The session scratchpad is fair game.** Write and run whatever throwaway
   scripts exercise the change on small synthetic input
   (`npx tsx <scratchpad>/check.ts`, importing the real module by absolute path).
@@ -85,8 +86,9 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
 - **Run nothing long** — say so and let the user start it:
   - `npm run check` / `npm run build` (asset preparation + Vite build)
   - `npm test` (full Vitest suite) and `npm run test:e2e` (~31 minutes)
-  - `SPEELY_REAL_MODEL=1` Playwright runs, `npm run eval:local`, any
-    `scripts/eval-*` that loads a GGUF model
+  - `SPEELY_REAL_MODEL=1` Playwright runs, `npm run eval:local`, anything under
+    `experiments/` that loads a GGUF model, and the device harnesses in
+    `scripts/device/`
   - Gradle / `xcodebuild` builds, emulator or simulator runs, `npm run beta:local`
 - **Never touch the user's live beta**: the S24 install, the port-4183 server, its
   ledger (`.data/local-beta.sqlite`) or its preview drafts. Verification uses

@@ -10,7 +10,7 @@
 
 ```sh
 JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest
-npx tsx scripts/prepare-android-headless-probe.ts
+npx tsx experiments/native-probes/prepare-android-headless-probe.ts
 # 별도 터미널: emulator -avd Speely_Test_API34 -port 5556 -memory 6144 -no-snapshot -no-window -no-audio
 adb -s emulator-5556 shell getprop sys.boot_completed
 # 위 결과가 1인 것을 확인한 뒤 설치한다.
@@ -30,7 +30,7 @@ Gradle 루트의 `assembleDebugAndroidTest`는 부속 Cordova 모듈 테스트�
 
 6GB로 실행한 ARM64 API34 전용 에뮬레이터에서 `OK (1 test)`/61.045초로 종료했다. 게스트 MemTotal6,070,952KiB, 모델2,497,281,120바이트. 로딩4,083ms/추론54,409ms/해제 포함58,597ms. 해제 직전 프로세스 RSS3,200,904KiB, 누적 HWM3,225,676KiB였다. 서로 다른 하드웨어인 PC 결과와 직접 속도 비교하지 않는다.
 
-출력1건의5,000원/다정카페/2026-08-01이 기대값과 일치했고 앱의 schema/evidence 검사도 통과했다. `npx tsx scripts/verify-android-candidate-probe.ts`는 입력·출력·현재 소스·빌드·로그 SHA를 기록하고 실제 설치 APK를 다시 가져와 빌드와 일치함을 확인한다. 결과는 `reports/android-4b-native-probe.json`, 검증은 `reports/android-4b-native-probe-verification.json`이다. 재실행 전 이전 결과를 삭제해 오류 시 오래된 파일을 혼동하지 않아야 한다.
+출력1건의5,000원/다정카페/2026-08-01이 기대값과 일치했고 앱의 schema/evidence 검사도 통과했다. `npx tsx experiments/native-probes/verify-android-candidate-probe.ts`는 입력·출력·현재 소스·빌드·로그 SHA를 기록하고 실제 설치 APK를 다시 가져와 빌드와 일치함을 확인한다. 결과는 `reports/android-4b-native-probe.json`, 검증은 `reports/android-4b-native-probe-verification.json`이다. 재실행 전 이전 결과를 삭제해 오류 시 오래된 파일을 혼동하지 않아야 한다.
 
 이 결과는 해당 JNI에서4B 파일을 실행할 수 있다는 증거다. 예제1건으로 추출 품질 통과를 주장하지 않는다. 54초와3.1GiB 수준의 프로세스 메모리는 기본 모델 채택에 부담이므로 앱 모델·다운로드 경로·최소 지원 사양은 변경하지 않았다. 실제 휴대폰의 지연/메모리/배터리, 다양한 실제 카드 자료, 다른 앱과 동시 실행 중 생존성, iOS·브라우저4B 검증은 남는다. S24 및 미보관60건은 변경하지 않았다.
 
@@ -45,7 +45,7 @@ Gradle 루트의 `assembleDebugAndroidTest`는 부속 Cordova 모듈 테스트�
 NativeCandidateSuiteTest는 동일한 별도 캐시 모델/SHA/에뮬레이터 제한으로 기존 extraction/holdout20건을 순차 실행한다. 현재 앱의 사용자 메시지 접미사와 사례별 연도 제한 문법을 사용한다. 사례별180초 중단, 누적 결과 기록, 이전 결과 파일 존재 시 거절을 적용한다. 마지막 사례까지 실행한 completed는 정확도 통과가 아니다. verify-native-candidate-suite.ts가 모델/fixture/현재 소스 지문, 사례 순서, 출력 스키마·기대 필드·근거를 확인해 별도로 채점한다. 일부 fixture의 기대 필드에 없는 카테고리 등은 전체 정확도를 입증하지 않는다.
 
 ```sh
-npx tsx scripts/prepare-native-candidate-suite.ts .cache/all28-android-suite-fixture.json
+npx tsx experiments/native-probes/prepare-native-candidate-suite.ts .cache/all28-android-suite-fixture.json
 JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' android/gradlew -p android :app:assembleDebugAndroidTest
 # 위 설치·모델 push 절차를 동일하게 사용한다. fixture는 다음 경로로 보낸다.
 adb -s emulator-5556 push .cache/all28-android-suite-fixture.json /data/local/tmp/speely-headless-fixture.json
@@ -53,7 +53,7 @@ adb -s emulator-5556 shell run-as app.speely.diary cp /data/local/tmp/speely-hea
 # 기존 결과가 있다면 먼저 별도 보존한 후 emulator cache의 해당 결과만 제거한다.
 adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e candidateSha256 175c797f800eba7b78b3b9ad9a707291361cc7c9177d75d0a3504f265ff07e24 -e class app.speely.diary.NativeCandidateSuiteTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner
 adb -s emulator-5556 exec-out run-as app.speely.diary cat cache/candidate-suite-result.json > reports/android-all28-native-suite.json
-npx tsx scripts/verify-native-candidate-suite.ts reports/android-all28-native-suite.json .cache/all28-android-suite-fixture.json .models/extraction-lora-v4-all28-200-q8.gguf reports/android-all28-native-suite-verification.json
+npx tsx experiments/native-probes/verify-native-candidate-suite.ts reports/android-all28-native-suite.json .cache/all28-android-suite-fixture.json .models/extraction-lora-v4-all28-200-q8.gguf reports/android-all28-native-suite-verification.json
 ```
 
 재실행 시 로컬 fixture/보고서 경로를 새 이름으로 지정해 이전 증거를 보존한다. 타입 검사·Android 테스트 APK 빌드가 통과했고 fixture 덮어쓰기, 단일 사례 보고서 오용, 검증 결과 덮어쓰기 거절도 확인했다. 실제20건 실행19135는 시작했으나 이 체크포인트에서는 아직 미완료다. .cache/all28-native-suite-sequence.log에 상태가 기록되며 현재 S24/기본 모델은 변경하지 않았다.

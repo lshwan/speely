@@ -2,7 +2,7 @@
 def safeJniDirectory = rootProject.file('../.cache/native-android-ready/jni')
 def verifySafeJni = tasks.register('verifySpeelyNativePrivacy', Exec) {
     workingDir rootProject.projectDir.parentFile
-    commandLine 'python3', 'scripts/verify-native-android-ready.py'
+    commandLine 'python3', 'scripts/build/verify-native-android-ready.py'
 }
 subprojects { child ->
     child.plugins.withId('com.android.library') {

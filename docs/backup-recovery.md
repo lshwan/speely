@@ -17,7 +17,7 @@ Node SQLite의 온라인 백업 API로 WAL을 포함한 일관된 DB 스냅샷�
 3. 프로젝트에서 다음 명령을 실행한다. 실행 중인 DB를 백업할 수 있다. 목적지 파일은 존재하지 않아야 한다.
 
 ```sh
-npx tsx scripts/backup.ts create .data/speely.sqlite .data/backups/speely-2026-09-08.speely
+npx tsx scripts/operations/backup.ts create .data/speely.sqlite .data/backups/speely-2026-09-08.speely
 ```
 
 출력은 작업 종류·형식·바이트 수뿐이다. 동일 이름을 다시 사용하면 실패하며 기존 백업을 덮어쓰지 않는다. `.data` 아래 파일은 Git에서 제외된다. 운영에서는 서버 장애와 함께 사라지지 않는 별도 저장소가 필요하다.
@@ -28,7 +28,7 @@ npx tsx scripts/backup.ts create .data/speely.sqlite .data/backups/speely-2026-0
 2. 복원 도구가 인증 태그, SQLite 무결성, 외래키와 필수 테이블을 검사한다.
 
 ```sh
-npx tsx scripts/backup.ts restore .data/backups/speely-2026-09-08.speely .data/restored-2026-09-08.sqlite
+npx tsx scripts/operations/backup.ts restore .data/backups/speely-2026-09-08.speely .data/restored-2026-09-08.sqlite
 ```
 
 3. 복원 DB의 과거 로그인 세션과 초대 코드는 모두 폐기된다. 사용자는 다시 로그인하고 초대 코드를 새로 만든다. 복원 과정은 원본 DB와 백업 파일을 수정하지 않는다.
@@ -68,11 +68,11 @@ npx vitest run tests/backup.test.ts
 
 ## 2026-09-12 관리형 백업의 7일 보관
 
-사용자가 선택한7일 정책을 `scripts/backup-retention.ts`에 구현했다. `SPEELY_BACKUP_KEY`를 안전한 실행 환경에 설정한 후 아래 명령을 사용한다. 키를 명령 인자나 Git에 넣지 않는다.
+사용자가 선택한7일 정책을 `scripts/operations/backup-retention.ts`에 구현했다. `SPEELY_BACKUP_KEY`를 안전한 실행 환경에 설정한 후 아래 명령을 사용한다. 키를 명령 인자나 Git에 넣지 않는다.
 
 ```sh
-npx tsx scripts/backup-retention.ts inspect /private/backup-directory
-npx tsx scripts/backup-retention.ts rotate /private/live.sqlite /private/backup-directory
+npx tsx scripts/operations/backup-retention.ts inspect /private/backup-directory
+npx tsx scripts/operations/backup-retention.ts rotate /private/live.sqlite /private/backup-directory
 ```
 
 inspect는 삭제 후보를 보여주며 삭제하지 않는다. rotate는 새 AES-GCM 백업 생성이 성공한 뒤7일 이상 지난 관리형 백업을 삭제한다. 디렉터리는0700이어야 한다. 각 백업의 생성 시각/이름/SHA256을 HMAC으로 인증한0600 sidecar를 생성한다. 삭제 시 인증과 해시를 모두 확인하며 알 수 없는 파일·변조·심볼릭 링크는 삭제하지 않는다. skipped가 있으면 보관 정책 적용이 일부 미완료이므로 원인을 확인해야 한다. 생성 시각은 파일 mtime을 사용하지 않으며 기준은 UTC epoch 경과168시간이다.

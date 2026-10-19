@@ -96,7 +96,7 @@ XLS/XLSX를 선택하면 표 확인 화면이 열린다. 결제 요약 뒤에 �
 
 2026-09-09 최신 컴파일 앱의 실제 브라우저 모델/서버 모델 연결 시험을 http://127.0.0.1:4182/ 에서 완료했다. 이 Mac에서 서버 프로세스가 실행되는 동안 접속할 수 있다. 위 절차와 같은 방식으로 새 시험 계정을 만들어 사용한다. 이 주소의 원장은 `.cache/checkpoint89-beta.sqlite`이고, 기본4180 및 개발5173 원장과 별개다.
 
-서버가 종료되면 프로젝트 루트에서 `npm run build` 후 `SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npx tsx scripts/local-beta.ts`로 다시 실행한다. 같은 주소가 이미 실행 중이면 두 번째 서버를 시작할 필요가 없다. Ctrl+C로 종료할 수 있다. 기본 지속 사용 경로는 앞서 안내한 `npm run beta:local`과 `.data/local-beta.sqlite`다.
+서버가 종료되면 프로젝트 루트에서 `npm run build` 후 `SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npx tsx scripts/operations/local-beta.ts`로 다시 실행한다. 같은 주소가 이미 실행 중이면 두 번째 서버를 시작할 필요가 없다. Ctrl+C로 종료할 수 있다. 기본 지속 사용 경로는 앞서 안내한 `npm run beta:local`과 `.data/local-beta.sqlite`다.
 
 ## 파일·붙여넣기 초안 이어 쓰기
 

@@ -26,7 +26,7 @@
 
 추가 iOS DB 검증에서는 ‘내가 쓴 돈’에 카드 소유자 본인 조건도 붙이는 오류를 발견했다. 지시문을 보강한 실제 브라우저 재시험도 소비자 대신 카드 소유자 조건을 고르는 오류로 실패했다(`.cache/server-independent-people-eval.log`). 과거 시험 성공을 새 기준 성공으로 사용하지 않는다.
 
-모델의 payer/consumer 필드를 cardHolder/spender로 바꾸고 6개 질문을 같은 합성 원장에 연속 평가하는 `scripts/eval-server-people.ts`를 추가했다. 내 소비·배우자 소비·내 카드·내가 기록한 내역·전체를 구분하고 금액뿐 아니라 세 사람 필터를 모두 비교한다. 질문/기대값과 AI 서비스 소스 해시를 남기며 사례마다 결과를 기록한다. 개발용 합성 평가이며 실제 UI나 독립 최종 품질 평가가 아니다. 실행: `SPEELY_SERVER_MODEL=<actual GGUF> npx tsx scripts/eval-server-people.ts`. 결과: `reports/server-people-eval.json`.
+모델의 payer/consumer 필드를 cardHolder/spender로 바꾸고 6개 질문을 같은 합성 원장에 연속 평가하는 `experiments/server-model/eval-server-people.ts`를 추가했다. 내 소비·배우자 소비·내 카드·내가 기록한 내역·전체를 구분하고 금액뿐 아니라 세 사람 필터를 모두 비교한다. 질문/기대값과 AI 서비스 소스 해시를 남기며 사례마다 결과를 기록한다. 개발용 합성 평가이며 실제 UI나 독립 최종 품질 평가가 아니다. 실행: `SPEELY_SERVER_MODEL=<actual GGUF> npx tsx experiments/server-model/eval-server-people.ts`. 결과: `reports/server-people-eval.json`.
 
 2026-09-08 이 개발용 실제 4B 평가는 6/6 통과했다. 본인 소비 7,500원·배우자 소비 9,000원·본인 카드 14,000원·본인 기록 17,500원·전체 19,500원을 구분했다. 실행별 지연은 약 40~56초로, 현재 개발 Mac의 관측값이며 운영 서버 성능으로 사용하지 않는다. 강화된 실제 브라우저 흐름도 통과했다(`.cache/server-independent-people-eval-v2.log`, 3.7분). 브라우저에서는 저장/재접속, 본인 카페·배우자 카페·본인 전체 소비·본인 카드 질문과 각 역할 필터를 검증했다. iOS 재시험은 `.cache/ios-consumer-server-eval-v3.log`에서 진행 중이다.
 
@@ -34,7 +34,7 @@ Android 35 에뮬레이터의 새 사람 지정 UI는 아래 범위에서 통과
 
 ### Android 재현 하네스
 
-`npx tsx scripts/eval-android-people.ts`는 전용 `emulator-5556`이 부팅된 상태에서 실행한다. Android SDK/JDK 경로는 현재 macOS 개발 환경을 사용한다. 별도 SQLite/API를 만들고 Android Debug 앱을 빌드·설치한 뒤 실제 WebView를 조작한다. API·ADB 연결은 종료 시 정리하며 에뮬레이터 자체는 호출자가 종료한다. 설치된 앱은 임시 시험 서버를 가리키므로 이 APK는 배포용 베타가 아니다.
+`npx tsx scripts/device/android/eval-android-people.ts`는 전용 `emulator-5556`이 부팅된 상태에서 실행한다. Android SDK/JDK 경로는 현재 macOS 개발 환경을 사용한다. 별도 SQLite/API를 만들고 Android Debug 앱을 빌드·설치한 뒤 실제 WebView를 조작한다. API·ADB 연결은 종료 시 정리하며 에뮬레이터 자체는 호출자가 종료한다. 설치된 앱은 임시 시험 서버를 가리키므로 이 APK는 배포용 베타가 아니다.
 
 시나리오: 합성 배우자 멤버 준비 → A 기록·A 카드·B 소비 9,000원 → 연결 환불 1,000원 → B 기준 8,000원 저장 → 원 결제 소비자를 A로 수정 → B는 0원, A는 8,000원 → 앱 강제 종료/재실행 후 저장 필터·합계와 DB 확인. 실제 모델 추론과 실기기 시험은 포함하지 않는다.
 
@@ -50,9 +50,9 @@ Android 35 에뮬레이터의 새 사람 지정 UI는 아래 범위에서 통과
 
 ## iOS 사람 지정 UI 하네스 (체크포인트 50)
 
-`SPEELY_IOS_SUITE=people SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts`는 전용 iOS 18.1 시뮬레이터에서 실행한다. 두 합성 계정과 배우자 멤버십은 격리 서버의 실제 회원가입·초대·참여 API로 준비한다. 결제·환불·사람 수정·대시보드 저장은 XCTest가 실제 앱 UI에서 입력한다. 이 준비 방식은 초대 UI, 실기기 또는 모델 추론의 검증이 아니다.
+`SPEELY_IOS_SUITE=people SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts`는 전용 iOS 18.1 시뮬레이터에서 실행한다. 두 합성 계정과 배우자 멤버십은 격리 서버의 실제 회원가입·초대·참여 API로 준비한다. 결제·환불·사람 수정·대시보드 저장은 XCTest가 실제 앱 UI에서 입력한다. 이 준비 방식은 초대 UI, 실기기 또는 모델 추론의 검증이 아니다.
 
-시나리오는 본인 카드/배우자 소비 9,000원, 배우자 카드/본인 소비 6,000원, 첫 결제에 연결한 1,000원 환불이다. 배우자 소비 조회를 저장하고 재실행하면 8,000원이어야 한다. 첫 구매 소비자를 본인으로 수정하면 연결 환불도 함께 이동하여 배우자 0원·본인 14,000원이 되어야 한다. 마지막에는 소비자 전체/카드 소유자 본인으로 저장한 뒤 재실행해 8,000원을 확인한다. `npx tsx scripts/verify-ios-people.ts`는 현재 XCTest의 메서드/소스 SHA/통과 결과와 별도 읽기 전용 SQLite의 3건·사람 역할·연결 환불·저장 조회를 대조한다.
+시나리오는 본인 카드/배우자 소비 9,000원, 배우자 카드/본인 소비 6,000원, 첫 결제에 연결한 1,000원 환불이다. 배우자 소비 조회를 저장하고 재실행하면 8,000원이어야 한다. 첫 구매 소비자를 본인으로 수정하면 연결 환불도 함께 이동하여 배우자 0원·본인 14,000원이 되어야 한다. 마지막에는 소비자 전체/카드 소유자 본인으로 저장한 뒤 재실행해 8,000원을 확인한다. `npx tsx scripts/device/ios/verify-ios-people.ts`는 현재 XCTest의 메서드/소스 SHA/통과 결과와 별도 읽기 전용 SQLite의 3건·사람 역할·연결 환불·저장 조회를 대조한다.
 
 첫 실행은 설명 글자와 선택 상자에 같은 접근성 이름이 있는 것을 구분하지 못한 테스트 선택자 오류로 실패했다. 실제 DB에는 두 구매의 사람 정보가 정확했다(`reports/ios-people-checkpoint50-label-selection-failure.json`). 실제 선택 상자 Other 요소를 사용하고 선택값 반영까지 기다리도록 수정했다. 두 번째 실행에서는 배우자 소비 8,000원의 재실행까지 통과한 뒤 사람 정보 저장 버튼이 하단 메뉴 뒤에 있어 누르지 못했다(`reports/ios-people-checkpoint50-save-hittability-failure.json`). 당시 접근성 트리에서 메뉴 y=747, 저장 버튼 y=763/높이 18을 확인했다. 종료 후 홈 화면 캡처를 앱 실패 화면으로 사용하지 않는다.
 

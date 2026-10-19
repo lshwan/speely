@@ -2,7 +2,7 @@
 
 2026-09-12. 앱 화면/WebView 없이 실제 JNI 엔진을 호출하는 기술 검증1건을 완료했다. WorkManager 예약, 앱 종료 후 SMS→추론 자동 연결, 배터리/재부팅/제조사 정책 검증은 아직 아니다.
 
-`HeadlessModelTest`는 실행 중인 resumed Activity가 없는지 확인하고 직접 com.capllama.LlamaContext를 만든다. 현재 앱 프롬프트/생성 문법/메시지 포맷을 `scripts/prepare-android-headless-probe.ts`로 생성하며, 네이티브 플러그인과 같은 getFormattedChat 경로를 사용한다. context4096/batch128/threads4/GPU0/temperature0/maxTokens1400,추론120초 중단 요청 및 finally 해제를 적용했다. 로드 시간에는 이 추론 타이머가 적용되지 않으며 강제 프로세스 종료에서의 정리는 별도다.
+`HeadlessModelTest`는 실행 중인 resumed Activity가 없는지 확인하고 직접 com.capllama.LlamaContext를 만든다. 현재 앱 프롬프트/생성 문법/메시지 포맷을 `experiments/native-probes/prepare-android-headless-probe.ts`로 생성하며, 네이티브 플러그인과 같은 getFormattedChat 경로를 사용한다. context4096/batch128/threads4/GPU0/temperature0/maxTokens1400,추론120초 중단 요청 및 finally 해제를 적용했다. 로드 시간에는 이 추론 타이머가 적용되지 않으며 강제 프로세스 종료에서의 정리는 별도다.
 
 시험은 앱 프롬프트 예시와 겹치는 삼성카드/다정카페/5000원 합성1건이다. 모델 정확도 일반화나 삼성카드 지원 자격으로 보고하지 않는다. 실제 카드 원장·사용자 자료를 읽거나 외부 서버에 전달하지 않았다.
 
@@ -17,7 +17,7 @@
 
 테스트 전용 에뮬레이터 및 현재 앱/계기 테스트 APK가 필요하다. 개인 실물기기에서 실행하지 않는다. 아래 adb는 모두 `-s emulator-5556`을 지정한다.
 
-1. `npx tsx scripts/prepare-android-headless-probe.ts`로 합성 fixture를 만든다.
+1. `npx tsx experiments/native-probes/prepare-android-headless-probe.ts`로 합성 fixture를 만든다.
 2. `cd android` 후 Java21 환경에서 `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest`로 빌드하고 두 APK를 테스트 장치에 설치한다.
 3. 기본 모델을 `/data/local/tmp/speely-headless-model.gguf`에 adb push한 뒤 `run-as app.speely.diary`로 `files/speely-models/extractor-v1.gguf`에 복사하고 위 크기/해시를 확인한다. 디렉터리가 없으면 먼저 만든다.
 4. `.cache/android-headless-fixture.json`을 `/data/local/tmp/speely-headless-fixture.json`에 push하고 `run-as`로 `cache/headless-fixture.json`에 복사한다. 기존 `cache/headless-result.json`은 시험 산출물로만 삭제하고 이전 호스트 보고서를 보존한다.
@@ -43,7 +43,7 @@
 - 전용 기기 모델SHA가 기본 파일과 일치했다. 최종 취소 경합 보완 후 빌드82480 종료0,최종 instrumentation71439 종료0/`OK (2 tests)`이다. 실제 공통 경로 추론과 동시 예약 거절·이전 ID 취소 격리를 확인했다. 로그 `.cache/native-inference-final-instrumentation.log`; 전체 시험64.507초로 단일 추론 성능 수치가 아니다.
 - 최종 앱의 실제 문자→자동 기기 추론→암호화 결과→재로딩→확인→실제API등록→대기함 정리/로그아웃7개 흐름이 모두 통과했다(82277). `reports/android-auto-native-inference-final.json`, `.cache/android-auto-native-inference-final.log`. 전용API/합성 계정이며 실제 SMS OS 경로를 사용한다. 권한은 fixture가 부여하므로 권한 UX 검증과 구분한다. 원문 표식이 앱 로그에 없는 것도 확인했다.
 
-재현: 프로젝트 전용 AVD는 `ANDROID_AVD_HOME="$PWD/.cache/android-avd" "$HOME/Library/Android/sdk/emulator/emulator" -avd Speely_Test_API35 -port 5556 -no-window -no-audio -no-snapshot -memory 4096 -cores 4`로 연다. 위 계기 테스트와 `SPEELY_ANDROID_AUTO_REPORT=reports/android-auto-native-inference-final.json npx tsx scripts/eval-android-auto.ts`를 실행한다. 후자는 시험용 API8787/https://localhost 허용과 그 API를 가리키는 Android 디버그 빌드가 필요하다. 기존 보고서는 먼저 보존한다. 실제 휴대폰·앱 종료 중 Worker 자동 실행·다른 OS/기기 전체 지원을 주장하지 않는다.
+재현: 프로젝트 전용 AVD는 `ANDROID_AVD_HOME="$PWD/.cache/android-avd" "$HOME/Library/Android/sdk/emulator/emulator" -avd Speely_Test_API35 -port 5556 -no-window -no-audio -no-snapshot -memory 4096 -cores 4`로 연다. 위 계기 테스트와 `SPEELY_ANDROID_AUTO_REPORT=reports/android-auto-native-inference-final.json npx tsx scripts/device/android/eval-android-auto.ts`를 실행한다. 후자는 시험용 API8787/https://localhost 허용과 그 API를 가리키는 Android 디버그 빌드가 필요하다. 기존 보고서는 먼저 보존한다. 실제 휴대폰·앱 종료 중 Worker 자동 실행·다른 OS/기기 전체 지원을 주장하지 않는다.
 
 ## 2026-09-12 백그라운드 출력의 저장·확인 경계
 
@@ -87,13 +87,13 @@ WorkManager 공식 시작 문서(https://developer.android.com/develop/backgroun
 
 로그에서 독립 후속 작업이 직전 모델 해제보다 먼저 시작해 busy 재시도를 기다리는 경합을 확인했다. 추론 해제 완료 후 후속 작업을 요청하도록 수정했다. 자동 체크29421은242개/46파일·타입·빌드,브라우저9093은PC/모바일8개 통과(.cache/sections-check.log,.cache/sections-browser.log). 브라우저는 저장 결과 전달 fixture를 사용하지만 실제 ImportDialog/API/원장4건 등록을 검증하고 불완전3/4결과는 등록 버튼0개로 거부한다. 초기 빌드50599 및 최종 cap sync/Android 앱·시험 빌드75143은 종료0이다. 실제 설정 UI·재부팅/강제 종료/절전/물리 기기와 모델의 다양한 카드사 정확도는 여전히 남아 있다.
 
-재현: `npx tsx scripts/prepare-capture-section-fixtures.ts`로 생성한 .cache/capture-section-fixtures.json을 전용 앱 files/capture-section-fixtures.json에 복사한다. 최신 앱/시험 APK와 기기 모델을 준비하고 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.CaptureSectionsTest,app.speely.diary.CaptureBackgroundTest,app.speely.diary.CaptureRetryTest,app.speely.diary.CaptureOwnerTest,app.speely.diary.CaptureModelOutputTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 테스트는 합성 대기함/설정을 정리한다. 원본 및 최종 로그는 .cache/sections-instrumentation.log와 .cache/sections-final-instrumentation.log에 구분한다.
+재현: `npx tsx scripts/device/android/prepare-capture-section-fixtures.ts`로 생성한 .cache/capture-section-fixtures.json을 전용 앱 files/capture-section-fixtures.json에 복사한다. 최신 앱/시험 APK와 기기 모델을 준비하고 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.CaptureSectionsTest,app.speely.diary.CaptureBackgroundTest,app.speely.diary.CaptureRetryTest,app.speely.diary.CaptureOwnerTest,app.speely.diary.CaptureModelOutputTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 테스트는 합성 대기함/설정을 정리한다. 원본 및 최종 로그는 .cache/sections-instrumentation.log와 .cache/sections-final-instrumentation.log에 구분한다.
 
 최종34612 실행은10개 모두 통과했고 전체42.616초였다. 최종 실제 모델 출력을 다시 공유 검증기에 전달한 reports/capture-multi-review-final.json에서도4건/각 구간 대응/원문782자/readAttempts1/근거 오류0건을 확인했다. 모델 해제 경합 수정 전후 모두 결과는 맞았으며, 테스트 전체 소요시간은 실제 휴대폰의 추론 성능 보장 수치가 아니다.
 
 ## 2026-09-12 실제 설정 UI·프로세스 종료 후 SMS
 
-scripts/eval-android-background.ts와 기존 isolated 하네스의 background 모드를 추가했다. 실제 설정 화면에서 기본-off 옵션을 켜고 저장·재로딩을 확인한 뒤 Home으로 이동하고 앱 자체의 getState().isActive=false를 확인한다. 전용 앱 프로세스를 kill -9로 종료하고 OS SMS를 보낸다. Speely Worker의 완료 로그를 기다려 암호화 대기함을 캡처하고 앱을 다시 연 뒤 대기함 내용이 정확히 같은지 비교한다. 이렇게 화면을 연 뒤 전경 추론이 끝난 경우를 구분한다. 실제 확인 화면으로9000원1건을 등록하고 독립 SQLite에서 해당 계정 소유·sms·purchase·금액/가맹점을 확인한다. 모델은 기기에 이미 설치된 실제0.6B이며639446688바이트/SHA2569465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031을 검사한다.
+scripts/device/android/eval-android-background.ts와 기존 isolated 하네스의 background 모드를 추가했다. 실제 설정 화면에서 기본-off 옵션을 켜고 저장·재로딩을 확인한 뒤 Home으로 이동하고 앱 자체의 getState().isActive=false를 확인한다. 전용 앱 프로세스를 kill -9로 종료하고 OS SMS를 보낸다. Speely Worker의 완료 로그를 기다려 암호화 대기함을 캡처하고 앱을 다시 연 뒤 대기함 내용이 정확히 같은지 비교한다. 이렇게 화면을 연 뒤 전경 추론이 끝난 경우를 구분한다. 실제 확인 화면으로9000원1건을 등록하고 독립 SQLite에서 해당 계정 소유·sms·purchase·금액/가맹점을 확인한다. 모델은 기기에 이미 설치된 실제0.6B이며639446688바이트/SHA2569465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031을 검사한다.
 
 첫53042 시험은 Home 뒤 document.visibilityState가 visible로 남아 실패했다. native-activity의 App 이벤트/getState를 전경 읽기에 연결하고, 상태를 알기 전과 조회 실패 시 비활성으로 유지한다. 늦은 초기 상태가 새 pause 이벤트를 덮어쓰지 않게 하고, cleanup 후 이벤트/늦은 listener 등록을 정리한다. pause/cleanup은 그 읽기의 AbortController만 취소한다. extractLocally→extractNative→기존 request ID 취소로 신호를 전달한다. 이미 진행 중인 모델 다운로드/네이티브 로딩이 즉시 종료된다는 보장은 추가하지 않는다.
 
@@ -101,7 +101,7 @@ scripts/eval-android-background.ts와 기존 isolated 하네스의 background �
 
 전경 회귀76640은 가입 버튼 클릭에서 멈췄다. CDP 캡처는 반복 타일처럼 보였으나 실제 OS 화면은 IME가 하단 버튼을 가리는 상태였고 DOM root는1개/버튼 hit-test는정상이었다(.cache/native-activity-display.png, .cache/android-auto-ui-1789192787719.png). 하네스가 IME가 열린 경우 실제 Back 동작으로 닫고 상태를 확인하게 했다. 이후70597은 input_method 전체 dump가 exec buffer를 초과한 ENOBUFS로 실패해 기기에서 mInputShown 한 줄만 가져오도록 수정했다.54135 재검증은 전경7흐름과 독립 원장9000원1건 모두 통과했다(.cache/native-activity-foreground-filtered.log, reports/android-auto-isolated-eval.json). 실패 로그와 개별 UI JSON은 .cache에 보존한다.
 
-재현: 전용 Speely_Test_API35를 시작하고 기기 모델을 준비한 뒤 `SPEELY_ANDROID_CAPTURE_MODE=background npx tsx scripts/eval-android-auto-isolated.ts`. 전경은 foreground 값 또는 환경변수 생략. 하네스가 별도 임시 API/DB, debug native build, adb reverse와 합성 계정을 만들고 서버/포트 연결을 정리한다. PC dist/index 해시가 바뀌지 않는지도 검사한다. 이 디버그 APK는 종료된 시험 서버를 가리키므로 사용자 배포용 설치본이 아니다. 실제 SMS 권한 팝업은 fixture 부여로 대체하며, 제조사 기기/절전/재부팅/사용자 강제 종료 뒤 수신 지원을 주장하지 않는다. 프로세스 kill 시험은 Android 설정의 force-stop과 다르다. 초기 모델 준비 UX와 실제 기기·권한/재부팅 검증은 계속 남아 있다.
+재현: 전용 Speely_Test_API35를 시작하고 기기 모델을 준비한 뒤 `SPEELY_ANDROID_CAPTURE_MODE=background npx tsx scripts/device/android/eval-android-auto-isolated.ts`. 전경은 foreground 값 또는 환경변수 생략. 하네스가 별도 임시 API/DB, debug native build, adb reverse와 합성 계정을 만들고 서버/포트 연결을 정리한다. PC dist/index 해시가 바뀌지 않는지도 검사한다. 이 디버그 APK는 종료된 시험 서버를 가리키므로 사용자 배포용 설치본이 아니다. 실제 SMS 권한 팝업은 fixture 부여로 대체하며, 제조사 기기/절전/재부팅/사용자 강제 종료 뒤 수신 지원을 주장하지 않는다. 프로세스 kill 시험은 Android 설정의 force-stop과 다르다. 초기 모델 준비 UX와 실제 기기·권한/재부팅 검증은 계속 남아 있다.
 
 최종61985의 키보드 처리 포함 배경 재검증도7개 흐름·독립 SQLite9000원1건·모델 해시 모두 통과했다(.cache/background-ui-keyboard-final.log, reports/android-background-isolated-eval.json). 최종 하네스 타입 검사도 종료0이다. 전경/배경 각각의 임시 서버와 adb reverse는 하네스가 정리했으며 사용자4182 원장은 건드리지 않았다.
 
@@ -115,11 +115,11 @@ Android status에 downloading/downloadedBytes를 추가했고 실제 파일 쓰�
 
 첫67713은 준비 UI에 도달하기 전 초기 화면5초 대기에서 실패했고 실패 로그/개별 UI JSON을 남겼다(.cache/model-setup-ui.log,.cache/android-auto-ui-1789193486716.json). 초기 화면 대기를30초로 늘린 최종 시험이 통과했으나 최초 지연의 세부 원인을 확정한 것은 아니다. PC·모바일 확인/등록 회귀8개도57584 종료0으로 통과했다(.cache/model-setup-browser.log). 설치 재사용/실패 확인/동시 준비 단위검사는 bridge 대역으로 구분한다. 공유 준비 함수를 iOS 추론 분기도 사용하지만 이번 실제 설치 재검증은 Android에 한정한다.
 
-재현: 전용 AVD를 시작하고 `SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_PREPARE_MODEL=1 npx tsx scripts/eval-android-auto-isolated.ts`. 모델 파일 제거는 검증된 전용 AVD에서만 이루어진다. 임시 API/DB와 준비 UI를 거친 다운로드 비용 카운터를 남기며 서버/adb reverse를 정리한다. 물리 기기,실제 권한 팝업,재부팅/제조사 절전 및 iOS 최초 설치 재검증은 남아 있다.
+재현: 전용 AVD를 시작하고 `SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_PREPARE_MODEL=1 npx tsx scripts/device/android/eval-android-auto-isolated.ts`. 모델 파일 제거는 검증된 전용 AVD에서만 이루어진다. 임시 API/DB와 준비 UI를 거친 다운로드 비용 카운터를 남기며 서버/adb reverse를 정리한다. 물리 기기,실제 권한 팝업,재부팅/제조사 절전 및 iOS 최초 설치 재검증은 남아 있다.
 
 ## 2026-09-12 실제 문자 권한 거절·재허용
 
-`SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_SMS_PERMISSION=ui npx tsx scripts/eval-android-auto-isolated.ts`는 전용 AVD 확인 후 앱을 force-stop하고 RECEIVE_SMS를 취소하며 user-set/user-fixed를 초기화한다. 권한을 미리 부여하지 않는다. 실제 수집 설정 저장에서 Android 권한 팝업의 거절 버튼을 누르고, 앱의 권한 부족 안내·저장 버튼 복구와 OS granted=false를 확인한다. 다시 저장한 뒤 실제 허용 버튼을 누르고 앱 상태·OS granted=true를 확인한다. 이후 기존 Home/프로세스 kill→새 OS SMS→실제 모델→명시적 확인·등록 흐름을 실행한다.
+`SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_SMS_PERMISSION=ui npx tsx scripts/device/android/eval-android-auto-isolated.ts`는 전용 AVD 확인 후 앱을 force-stop하고 RECEIVE_SMS를 취소하며 user-set/user-fixed를 초기화한다. 권한을 미리 부여하지 않는다. 실제 수집 설정 저장에서 Android 권한 팝업의 거절 버튼을 누르고, 앱의 권한 부족 안내·저장 버튼 복구와 OS granted=false를 확인한다. 다시 저장한 뒤 실제 허용 버튼을 누르고 앱 상태·OS granted=true를 확인한다. 이후 기존 Home/프로세스 kill→새 OS SMS→실제 모델→명시적 확인·등록 흐름을 실행한다.
 
 최종78156은 타입 검사·Android debug 빌드·9개 실제 흐름·독립 SQLite 소유자/9000원1건·설치 모델 SHA/크기 검사를 모두 통과하고 종료0이었다. reports/android-background-isolated-eval.json, .cache/android-permission-cleanup.log, .cache/android-permission-cleanup-typecheck.log에 근거가 있다. 별도 API/DB와 adb reverse는 종료 시 정리했고 PC 빌드 해시는 유지됐다. 이번에는 이미 설치된 모델을 사용했으며 최초 다운로드는 이전 체크포인트의 별도 근거다.
 
@@ -129,7 +129,7 @@ Android status에 downloading/downloadedBytes를 추가했고 실제 파일 쓰�
 
 ## 2026-09-12 실제 알림 접근 UI와 프로세스 종료 직후 유실 재현 — 실패 유지
 
-재현: 전용 Speely_Test_API35에서 `SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_CAPTURE_SOURCE=notification npx tsx scripts/eval-android-auto-isolated.ts`. SMS 권한을 취소하고 문자 발신 번호를 비운다. 실제 앱에서 Messages만 선택하고 설정 저장→Android의 Speely 알림 접근 스위치→별도 Allow 확인창을 거친다. 권한을 강제 허용하는 OS 명령은 사용하지 않는다. 초기 접근 취소만 시험 초기화용 OS 명령이다. 실제 OS 화면 구조의 resource-id/텍스트/현재 bounds를 읽는 android-settings-ui.ts가 화면을 조작하며 고정 좌표를 사용하지 않는다. Python3의 XML 파서가 필요하다. 별도 UiAutomator와 Playwright native tap을 동시에 실행하지 않는다.
+재현: 전용 Speely_Test_API35에서 `SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_CAPTURE_SOURCE=notification npx tsx scripts/device/android/eval-android-auto-isolated.ts`. SMS 권한을 취소하고 문자 발신 번호를 비운다. 실제 앱에서 Messages만 선택하고 설정 저장→Android의 Speely 알림 접근 스위치→별도 Allow 확인창을 거친다. 권한을 강제 허용하는 OS 명령은 사용하지 않는다. 초기 접근 취소만 시험 초기화용 OS 명령이다. 실제 OS 화면 구조의 resource-id/텍스트/현재 bounds를 읽는 android-settings-ui.ts가 화면을 조작하며 고정 좌표를 사용하지 않는다. Python3의 XML 파서가 필요하다. 별도 UiAutomator와 Playwright native tap을 동시에 실행하지 않는다.
 
 최종85299는 타입 검사 후 실행됐고 **종료1/미통과**다(.cache/notification-ui-return-typecheck.log,.cache/notification-ui-return.log,reports/android-notification-ui-isolated-eval.json). 실제 설정 페이지/스위치·Allow/앱 복귀·접근 허용·listener 연결·SMS 권한 없음·설정 유지3흐름은 통과했다. Home 뒤 프로세스를 kill하고 OS 합성 문자를 보내자 Messages의 실제 결제 알림이 생성됐지만 Speely Worker 성공이180초 동안 없어 실패했다. 최종 DB .cache/android-auto-1789195204689.sqlite는 독립 조회상 거래0건이었다. 후속 실제 native bridge 조회도 enabled/autoRead/backgroundRead/notificationAccess/notificationConnected=true, packages=[com.google.android.apps.messaging], senders=[], pending=0이었다. API를 재시작하거나 등록을 대역으로 대신하지 않았다.
 
@@ -149,7 +149,7 @@ OS가 내용을 가린 경우 Android의 현재 언어 redacted_notification_mes
 
 검증: 최종62845는249개/47파일·타입·웹 빌드와 실제 Android NotificationCaptureTest를 통과했다(.cache/notification-recovery-final-check.log,.cache/notification-recovery-final-storage.log). 복구·기존 선택 시각 이전/미래/미선택/다른 계정 제외·같은 게시물 반복·ack 후 재유입·새 시각의 재사용 ID·7일 경계·OS 리소스 숨김 감지·명시 삭제 후 재복구 차단을 실제 Keystore/저장소와 합성 callback으로 검사했다.14374는 별도 계정 격리 및 두 instrumentation 프로세스 사이 재시도 유지도 통과했다(.cache/notification-recovery-owner.log,.cache/notification-recovery-retry.log). 이 단위 범위의 복구 입력 배열은 OS 전달 대역임을 구분한다.
 
-실제 숨김 UI 시험94702는4흐름·독립 DB0건·타입·debug 빌드와 정상 종료를 통과했다(reports/android-notification-hidden-eval.json,.cache/notification-hidden-ui.log). 재현은 `SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_CAPTURE_SOURCE=notification SPEELY_ANDROID_NOTIFICATION_EXPECT_HIDDEN=1 npx tsx scripts/eval-android-auto-isolated.ts`. 실제 Settings 접근 허용/SMS권한 없음/프로세스 종료/OS Messages 알림/숨김 안내/대기함 비어 있음/로그아웃을 확인한다. 이 별도 모드는 원장0건을 명시적으로 기대하며 추론·등록 성공의 증거로 사용하지 않는다. 기존 정상 notification 추론·등록 하네스는 그대로 남고, 숨김 모드 없이 실행한14525는 여전히 Worker 대기180초에서 실패했다(.cache/notification-recovery-ui.log). 정상 알림의 실제 복구→모델→등록→두 번째 프로세스 종료 후 재등장 방지 E2E는 아직 통과하지 않았다. 다음에는 본문이 공개된 OS 합성 알림 경로를 별도로 검증해야 하며 원래 Messages 제약을 숨기면 안 된다.
+실제 숨김 UI 시험94702는4흐름·독립 DB0건·타입·debug 빌드와 정상 종료를 통과했다(reports/android-notification-hidden-eval.json,.cache/notification-hidden-ui.log). 재현은 `SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_CAPTURE_SOURCE=notification SPEELY_ANDROID_NOTIFICATION_EXPECT_HIDDEN=1 npx tsx scripts/device/android/eval-android-auto-isolated.ts`. 실제 Settings 접근 허용/SMS권한 없음/프로세스 종료/OS Messages 알림/숨김 안내/대기함 비어 있음/로그아웃을 확인한다. 이 별도 모드는 원장0건을 명시적으로 기대하며 추론·등록 성공의 증거로 사용하지 않는다. 기존 정상 notification 추론·등록 하네스는 그대로 남고, 숨김 모드 없이 실행한14525는 여전히 Worker 대기180초에서 실패했다(.cache/notification-recovery-ui.log). 정상 알림의 실제 복구→모델→등록→두 번째 프로세스 종료 후 재등장 방지 E2E는 아직 통과하지 않았다. 다음에는 본문이 공개된 OS 합성 알림 경로를 별도로 검증해야 하며 원래 Messages 제약을 숨기면 안 된다.
 
 시험 AVD의 부팅 후 System UI 응답 없음 창은 실행 전 실제 화면 구조로 확인·닫았다(.cache/notification-recovery-initial-screen.xml). 사용자4182 원장과 PC 빌드 해시는 변경하지 않았고 임시 API/adb reverse는 하네스가 정리했다. 실제 카드사/기기/OS별 알림이 숨김 처리되는 범위, 물리 기기, 재부팅·절전 및 기존 MVP 미완료는 남아 있다.
 
@@ -169,7 +169,7 @@ ANDROID_AVD_HOME="$PWD/.cache/android-avd" JAVA_HOME='/Applications/Android Stud
 ANDROID_AVD_HOME="$PWD/.cache/android-avd" /Users/iseunghwan/Library/Android/sdk/emulator/emulator -avd Speely_Test_API34 -port 5556 -no-window -no-audio -no-snapshot -memory 4096 -cores 4
 ```
 
-별도 터미널에서 `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_CAPTURE_SOURCE=notification SPEELY_ANDROID_NOTIFICATION_PROVIDER=fixture SPEELY_ANDROID_PREPARE_MODEL=1 npx tsx scripts/eval-android-auto-isolated.ts`. 첫 옵션은 실제 전용 AVD 이름과 일치해야 하며, PREPARE_MODEL=1은 앱의 기존 모델을 제거해 최초 다운로드를 다시 검증한다. API35의 숨김 안내 시험은 이전 별도 명령을 유지한다.
+별도 터미널에서 `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CAPTURE_MODE=background SPEELY_ANDROID_CAPTURE_SOURCE=notification SPEELY_ANDROID_NOTIFICATION_PROVIDER=fixture SPEELY_ANDROID_PREPARE_MODEL=1 npx tsx scripts/device/android/eval-android-auto-isolated.ts`. 첫 옵션은 실제 전용 AVD 이름과 일치해야 하며, PREPARE_MODEL=1은 앱의 기존 모델을 제거해 최초 다운로드를 다시 검증한다. API35의 숨김 안내 시험은 이전 별도 명령을 유지한다.
 
 중간 실패:59590은 Gradle의 비한정 assembleDebugAndroidTest가 외부 라이브러리 테스트까지 빌드하며 Kotlin 중복 의존성으로 실패했다. 필요한 :app:assembleDebugAndroidTest만 대상으로 수정했다.98541은 API35 System UI 응답 없음 창 때문에 실패해 화면 XML을 남기고 전용 시스템 창을 정리했다.33170은 API34 초기 화면 대기 실패였다. 조사 결과 동일 PID에 종료된 이전 WebView와 정상 가입 화면을 가진 현재 WebView가 함께 존재했다. 이전 대상은 native App.getState가 응답하지 않고 dead Handler 로그를 남겼다. androidCurrentPage는 현재 PID 안에서도 동작하는 native bridge를 확인해 페이지를 선택하도록 수정했다.42933은 모델 다운로드까지 통과한 뒤 SDK별 Settings 스위치 ID 차이로 실패했고 실제 XML에서 API34의 android:id/switch_widget을 확인해 반영했다(.cache/api34-notification-switch.xml,.cache/api34-notification-allow.xml). 최종97953은 이러한 준비 수정까지 포함한다.
 

@@ -15,8 +15,8 @@
 ```sh
 npm run typecheck
 npx vitest run tests/capture-reader.test.ts
-SPEELY_NOTIFICATION_SUITE=retry npx tsx scripts/eval-android-notification-storage.ts
-npx tsx scripts/eval-android-auto-isolated.ts
+SPEELY_NOTIFICATION_SUITE=retry npx tsx scripts/device/android/eval-android-notification-storage.ts
+npx tsx scripts/device/android/eval-android-auto-isolated.ts
 ```
 
 Android 명령은 전용 `Speely_Test_API35` 에뮬레이터가 `emulator-5556`으로 부팅된 상태에서 실행한다. 계측 하네스는 별도 프로세스에서 `prepareRetry`, 강제 종료, `resumeRetry` 순으로 실행한다. 실제 Android Keystore와 암호화 저장소를 사용하되 긴 대기 시간의 경계는 내부 시계 인수를 제어한다. 저장 결과도 계측용 합성 값이다. 이 시험은 실패 후 실제 모델 재추론 성공이나 15분 실제 벽시계 대기를 입증하지 않는다. 실제 모델의 정상 경로는 별도 자동 수집 UI 하네스로 검사한다.

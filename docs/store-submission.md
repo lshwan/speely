@@ -69,7 +69,7 @@ Apple은 2026년 4월 28일부터 App Store Connect 업로드에 Xcode 26 이상
 HTTPS 시험 서버가 준비되면 프로젝트 루트에서 다음을 실행한다. 주소는 실제 운영자가 준비한 origin을 사용하며 스크립트가 서버를 생성하거나 계정을 연결하지 않는다.
 
 ```sh
-SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN="$SPEELY_HTTPS_TEST_ORIGIN" npx tsx scripts/native-release.ts
+SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN="$SPEELY_HTTPS_TEST_ORIGIN" npx tsx scripts/build/native-release.ts
 ```
 
 이 명령은 production 모드 웹을 `.cache/release-web`에 빌드하고 선택한 네이티브 플랫폼으로 복사한다. PC의 `dist`를 덮어쓰지 않는다. HTTP 주소·URL 사용자 정보·경로/쿼리를 거절하며, 실제 비 HTTPS 입력 거절 시험은 통과했다. 유효한 운영 주소를 연결한 배포 빌드는 아직 실행하지 않았다. 플랫폼 서명은 별도 설정해야 한다. iOS는 `SPEELY_NATIVE_PLATFORM=ios`로 자산을 준비한 뒤 적합한 Xcode/개발자 서명으로 아카이브해야 한다.
@@ -77,7 +77,7 @@ SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN="$SPEELY_HTTPS_TEST_ORIGIN" npx
 Android 번들 생성 후:
 
 ```sh
-python3 scripts/inspect-android-bundle.py
+python3 scripts/build/inspect-android-bundle.py
 ```
 
 검사기는 AAB의 실제 네이티브 바이너리·내장 Capacitor 설정·서명 파일 존재와 함께 Gradle이 만든 동반 XML Manifest를 읽는다. AAB의 protobuf Manifest를 직접 해독한 검사는 아니다. 결과는 `reports/android-bundle-inspection.json`에 저장한다. 현재 결과는 target 36, 디버그 해제, 백업/평문 통신 금지, 시험용 알림 권한 제외, ELF 정렬은 통과했으나 **HTTPS API 미설정과 서명 없음으로 종료 코드 1**이다. 릴리스 이름의 번들이 생성됐다는 이유로 설치 가능한 제출판이라고 제공하지 않는다.

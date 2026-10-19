@@ -10,6 +10,6 @@
 
 검증: npx playwright test tests/e2e/manual-draft.spec.ts. 실제 브라우저 IndexedDB/WebCrypto, 미완성 원문 보관→페이지 새로고침→명시적 복원→9,100원 실제 API 저장→재조회 시 초안 없음, DB 암호문 검색, 계정/가계부 분리·stale writer·삭제 후 재생성 거부·인증 메타데이터 변조 감지·7일 만료를 확인한다. 만료는 시험 내부 시계 제어이며 7일을 실제로 기다린 시험이 아니다. 브라우저 프로세스 종료나 네이티브 강제 종료의 초안 시험을 대체하지 않는다.
 
-Android 재현: 전용 Speely_Test_API36_16K 에뮬레이터를 포트 5556에 실행한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K npx tsx scripts/eval-android-draft.ts`. 하네스는 AVD 이름·SDK·페이지 크기를 확인한 후 앱을 빌드/설치한다. 실제 WebView UI와 별도 SQLite 한 건을 검증하며 모델 추론은 수행하지 않는다. 결과는 reports/android-draft-eval.json에 기록한다.
+Android 재현: 전용 Speely_Test_API36_16K 에뮬레이터를 포트 5556에 실행한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K npx tsx scripts/device/android/eval-android-draft.ts`. 하네스는 AVD 이름·SDK·페이지 크기를 확인한 후 앱을 빌드/설치한다. 실제 WebView UI와 별도 SQLite 한 건을 검증하며 모델 추론은 수행하지 않는다. 결과는 reports/android-draft-eval.json에 기록한다.
 
 최신 Android 회귀(76): SDK36/16KB, 412×915 CSS px에서 보관·두 번의 강제 종료/재실행·9,200원 한 건·초안 제거와 입력창 가로 넘침 검사가 통과했다. 앱 프로세스마다 해당 PID의 WebView 소켓으로 시험 연결을 새로 선택한다. reports/android-draft-checkpoint76-after.json. 이전 70 결과는 checkpoint70 이름으로 보존했다.

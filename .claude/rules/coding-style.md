@@ -104,19 +104,33 @@ refactored as a drive-by — name it as a refactor candidate instead.
   with outside systems, not for deriving state — compute derived values during
   render. Every effect that subscribes, fetches or starts a timer returns a
   cleanup, and ignores late responses after unmount or a newer request.
-- **Scripts run through `main()`.** Each `scripts/*.ts` entry defines
-  `async function main(): Promise<void>` and ends with a single top-level call
-  that reports failure with a non-zero exit. Parse `process.argv` / environment
-  inside `main()` and pass values down explicitly. Nothing heavy at import time —
-  no model loading, file reads, database opens or server starts in module scope.
+- **A script file is an entry point or a library, never both.** Entry points
+  under `scripts/` and `experiments/` are ESM run with `tsx` and may use
+  top-level `await`; nothing imports them. A module other files import
+  (`web-build-evidence.ts`, `android-test-device.ts`, the fault proxies, the
+  grammar helpers) only exports — no top-level work, no model loading, file
+  reads, database opens or server starts at import time. Parse
+  `process.argv` / environment in the entry point and pass values down.
 - **One source of truth per setting.** A default path, port, limit or model file
   is defined once and read from there. Output paths encode every parameter that
   distinguishes two runs, so they cannot overwrite each other.
 - **Cohesive modules, one-way dependencies.** Name a module by what it holds
   (`retry-after.ts`, `csv-framing.ts`) — no `utils.ts` / `helpers.ts` /
   `common.ts`. `shared/` imports neither `src/` nor `server/`; `src/` and
-  `server/` never import each other; only `scripts/` and `tests/` may reach into
-  both. No circular imports, and no dynamic `import()` to hide one (dynamic import
+  `server/` never import each other; nothing in `src/`, `server/` or `shared/`
+  imports `scripts/`, `experiments/` or `tests/`; only `scripts/`,
+  `experiments/` and `tests/` may reach into the app layers.
+- **One home per kind of file.** App code: `src/`, `server/`, `shared/`.
+  Product tooling: `scripts/build/` (assets, web-build evidence, native
+  patching/packaging), `scripts/operations/` (local beta, backup),
+  `scripts/regression/` (browser/server regression runners),
+  `scripts/device/{android,ios}/` (emulator, simulator and phone harnesses; fault
+  proxies at `scripts/device/`). Model research: `experiments/` (`extraction/`,
+  `training/`, `server-model/`, `native-probes/`, `table-category/`), with the
+  synthetic corpus and prompt candidates in `experiments/corpus/` — unit tests
+  and evals both read it from there. Scanners: `security/`. Tests: `tests/`
+  (Playwright helpers and global setup in `tests/e2e/`). Local outputs stay in
+  ignored `.cache/` and `reports/`; `.data/` is for real ledgers only. No circular imports, and no dynamic `import()` to hide one (dynamic import
   for code splitting or optional native modules is fine).
 - **Restraint before abstraction.** Wait for the third copy before abstracting —
   two similar blocks are often coincidence. Prefer functions to classes; a class

@@ -11,7 +11,8 @@ and no memory of why it seemed reasonable.
 The repo is Speely, a Korean card-spending ledger shared between people: React 19
 client in `src/` (web and Capacitor), Fastify + SQLite server in `server/`, zod
 contracts and pure logic in `shared/`, Android Java in `android/`, iOS Swift in
-`ios/`, entry points in `scripts/`, Vitest/Playwright in `tests/`. It processes
+`ios/`, product tooling in `scripts/`, model research and the synthetic corpus in
+`experiments/`, Vitest/Playwright in `tests/`. It processes
 card SMS, notifications and statements, so privacy and exact money are
 load-bearing.
 
@@ -138,8 +139,12 @@ files, not per hunk. Hunk-by-hunk reading cannot see these; look for them on pur
 - Directory organization: for each directory, cluster its modules by domain and by
   who imports whom. Distinct groups in one flat directory are a finding —
   recommend the split, naming each group and the modules it takes.
-- Module-level mutable state, a `scripts/` entry without `main()`, import-time
-  side effects (opening databases, loading models, reading files).
+- Module-level mutable state; a script file that is both an entry point and
+  imported by others; import-time side effects in an imported module (opening
+  databases, loading models, reading files). Top-level `await` in an entry
+  point nothing imports is the repo's convention, not a finding.
+- A file in the wrong home per the "One home per kind of file" rule in
+  `coding-style.md`.
 - Functions, components or modules longer or deeper than readability needs;
   boolean flag parameters.
 

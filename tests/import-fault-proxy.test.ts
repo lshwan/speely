@@ -1,6 +1,6 @@
 import {test,expect} from 'vitest';
 import {createServer} from 'node:http';
-import {startImportFaultProxy} from '../scripts/import-fault-proxy';
+import {startImportFaultProxy} from '../scripts/device/import-fault-proxy';
 test('native recovery harness drops committed responses until a restart session read',async()=>{
   let commits=0;
   const upstream=createServer((req,res)=>{

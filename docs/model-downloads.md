@@ -10,9 +10,9 @@
 
 검증: `npx vitest run tests/model-downloads.test.ts` 8개. 동시 전송 한도, Range·HEAD, 재시작과 월 경계, 파일 부재, 잘못된 운영 설정, 익명/CSRF 거절, 토큰 1회 동시 소비·로그아웃·만료·교체·위조·교차 출처 요청 차단을 실제 Fastify/SQLite와 작은 시험 파일로 검증한다. 이 시험을 실제 639MB 네이티브 설치나 모델 추론 검증으로 보고하지 않는다. 해당 연동 회귀는 별도 실행한다.
 
-2026-09-09 Android 35 전용 에뮬레이터 실제 검증 통과: `npx tsx scripts/eval-android-download.ts`. 시험은 이 전용 기기의 모델 캐시만 지우고, 실제 639,446,688바이트 설치(플러그인 SHA-256 검증 포함) → 기기 모델 합성 원문 추론 → 확인 등록을 수행한다. 별도 SQLite에서 전체 파일 예약 1회와 정확한 9,000원 거래 1건을 확인했다. `reports/android-download-eval.json`. iOS 신규 설치 및 웹 실제 모델 다운로드 회귀 결과는 별도이며 실기기/운영 HTTPS 검증은 남아 있다.
+2026-09-09 Android 35 전용 에뮬레이터 실제 검증 통과: `npx tsx scripts/device/android/eval-android-download.ts`. 시험은 이 전용 기기의 모델 캐시만 지우고, 실제 639,446,688바이트 설치(플러그인 SHA-256 검증 포함) → 기기 모델 합성 원문 추론 → 확인 등록을 수행한다. 별도 SQLite에서 전체 파일 예약 1회와 정확한 9,000원 거래 1건을 확인했다. `reports/android-download-eval.json`. iOS 신규 설치 및 웹 실제 모델 다운로드 회귀 결과는 별도이며 실기기/운영 HTTPS 검증은 남아 있다.
 
-iOS 18.1 시뮬레이터에서도 신규 설치→실제 기기 추론→저장을 확인했다(`reports/ios-download-persistence.json`, `.cache/ios-1788883206237.xcresult`). 전용 시뮬레이터 부팅 후 앱 데이터 컨테이너의 `Library/Application Support/SpeelyModels/extractor-v1.gguf`만 제거한 뒤 `SPEELY_IOS_SUITE=local SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts` 및 `npx tsx scripts/verify-ios-download.ts`를 실행했다. 독립 검증기는 실제 전체 파일 예약 1회와 6,500원/9,000원 두 거래를 확인한다. 첫 실행에서는 저장 후 화면 합계가 갱신되지 않아 실패했고, 그 원인은 아직 확정되지 않았다. 재시험 통과만으로 간헐적 갱신 문제 해결을 선언하지 않는다.
+iOS 18.1 시뮬레이터에서도 신규 설치→실제 기기 추론→저장을 확인했다(`reports/ios-download-persistence.json`, `.cache/ios-1788883206237.xcresult`). 전용 시뮬레이터 부팅 후 앱 데이터 컨테이너의 `Library/Application Support/SpeelyModels/extractor-v1.gguf`만 제거한 뒤 `SPEELY_IOS_SUITE=local SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts` 및 `npx tsx scripts/device/ios/verify-ios-download.ts`를 실행했다. 독립 검증기는 실제 전체 파일 예약 1회와 6,500원/9,000원 두 거래를 확인한다. 첫 실행에서는 저장 후 화면 합계가 갱신되지 않아 실패했고, 그 원인은 아직 확정되지 않았다. 재시험 통과만으로 간헐적 갱신 문제 해결을 선언하지 않는다.
 
 웹 실제 인증 다운로드 회귀도 통과했다. `SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/local-model.spec.ts --project=desktop -g 'real browser model extracts'`는 새로운 브라우저 컨텍스트의 실제 다운로드 200과 추론, 재가져오기 중복 방지를 확인한다. `.cache/checkpoint40-web-model.log`, 1개/3.0분 통과.
 

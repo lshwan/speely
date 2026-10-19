@@ -12,8 +12,8 @@
 - `npm test`
 - `npm run build`
 - `npx playwright test tests/e2e/core.spec.ts`
-- macOS + Xcode + CocoaPods: `PATH="$HOME/.rbenv/shims:$PATH" SPEELY_IOS_SUITE=outbox npx tsx scripts/eval-ios.ts`
-- iOS XCTest 통과 후: `npx tsx scripts/verify-ios-outbox.ts`
+- macOS + Xcode + CocoaPods: `PATH="$HOME/.rbenv/shims:$PATH" SPEELY_IOS_SUITE=outbox npx tsx scripts/device/ios/eval-ios.ts`
+- iOS XCTest 통과 후: `npx tsx scripts/device/ios/verify-ios-outbox.ts`
 
 웹 E2E는 실제 API가 저장한 응답을 차단한 뒤 페이지를 새로고침하고 복구·재전송한다. 별도 테스트는 실제 IndexedDB에서 계정/그룹 필터, 낡은 수정 번호의 덮어쓰기/삭제 거절, 암호문 변조 시 인증 실패를 검사한다. 이 테스트에는 모델 추론이 없다.
 
@@ -33,7 +33,7 @@ iOS 실제 시험에서 CryptoKey를 IndexedDB로 저장할 때 `The object can 
 
 ## Android 실제 프로세스 종료 검증
 
-`npx tsx scripts/eval-android-outbox.ts`가 Android 35 전용 에뮬레이터에서 통과했다. 합성 8,100원 거래를 실제 API/SQLite가 저장한 뒤 응답을 차단하고, `am force-stop`/재실행 후 암호화된 대기 요청을 복구·재전송했다. DB 한 건 및 대기 요청 제거를 확인했다. 모델 추론은 포함하지 않는다. 결과: `reports/android-outbox-eval.json`.
+`npx tsx scripts/device/android/eval-android-outbox.ts`가 Android 35 전용 에뮬레이터에서 통과했다. 합성 8,100원 거래를 실제 API/SQLite가 저장한 뒤 응답을 차단하고, `am force-stop`/재실행 후 암호화된 대기 요청을 복구·재전송했다. DB 한 건 및 대기 요청 제거를 확인했다. 모델 추론은 포함하지 않는다. 결과: `reports/android-outbox-eval.json`.
 
 하네스는 미리 부팅한 `emulator-5556`(작업 전용 `Speely_Test_API35`)을 대상으로 실행한다. 새 격리 DB/API와 시험용 프록시를 만들고, Android만 native sync한 뒤 JDK 21로 APK를 빌드·설치한다. 실행 중인 iOS 시험 앱의 프로젝트 자산을 다시 복사하지 않도록 `SPEELY_NATIVE_PLATFORM=android`를 사용한다. SDK/JDK 경로는 현재 macOS 환경 기준으로 스크립트에 명시되어 있다. 종료 시 API/프록시/adb reverse는 정리하며 에뮬레이터 종료는 실행자가 맡는다. 생성 APK는 종료된 시험 API를 가리키므로 사용자 베타 배포 빌드로 제공하지 않는다.
 
@@ -41,4 +41,4 @@ Android 하네스의 ADB 명령 대기는 기본 60초이며 `SPEELY_ADB_TIMEOUT
 
 ## iOS 완료된 복구 시험
 
-Keychain/시뮬레이터 entitlement 수정 후 `reports/ios-outbox-eval.json`의 `testImportOutboxRestart`가 통과했다. 실제 서버의 저장 응답 1개를 차단하고 앱 종료/재실행 후 보관 요청을 복구·재전송했다. `npx tsx scripts/verify-ios-outbox.ts`가 같은 실행의 SQLite에서 정확히 7,300원 거래 한 건을 확인했다(`reports/ios-outbox-persistence.json`). 시뮬레이터 시험이며 실기기·완전한 오프라인 시작을 검증한 것은 아니다. 자동 조작의 반복 60초 idle 대기는 성능 문제로 따로 남아 있으며 앱 처리 시간으로 해석하지 않는다.
+Keychain/시뮬레이터 entitlement 수정 후 `reports/ios-outbox-eval.json`의 `testImportOutboxRestart`가 통과했다. 실제 서버의 저장 응답 1개를 차단하고 앱 종료/재실행 후 보관 요청을 복구·재전송했다. `npx tsx scripts/device/ios/verify-ios-outbox.ts`가 같은 실행의 SQLite에서 정확히 7,300원 거래 한 건을 확인했다(`reports/ios-outbox-persistence.json`). 시뮬레이터 시험이며 실기기·완전한 오프라인 시작을 검증한 것은 아니다. 자동 조작의 반복 60초 idle 대기는 성능 문제로 따로 남아 있으며 앱 처리 시간으로 해석하지 않는다.

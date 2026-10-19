@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
 import {getLlama} from 'node-llama-cpp';
-import {sourceCopyMerchantGrammar} from '../scripts/source-copy-grammar';
+import {sourceCopyMerchantGrammar} from '../experiments/extraction/source-copy-grammar';
 import {noYearGrammar} from '../shared/generated/extraction-grammar.json';
 it('limits merchant and its evidence to contiguous source spans without interpreting their meaning',async()=>{
  const raw='승인 CAFE 온도 / "오늘"\n달빛🌙 9,600원';

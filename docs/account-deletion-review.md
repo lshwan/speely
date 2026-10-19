@@ -105,12 +105,12 @@ AccountErasureGate는 IndexedDB 정리 뒤 iOS erase 호출이 성공해야 완�
 
 전용 Speely_Test_iOS18(iPhone16/iOS18.1/arm64)에서 실제 Keychain을 사용하는 App 호스팅 XCTest1개 통과. 임의 합성 계정2개로 기존 암호문 복호화→대상 키 삭제→Keychain 실제 조회 errSecItemNotFound→새 저장소 객체에서도 읽기/재생성 거절→다른 계정 복호화 유지→잘못된 계정 삭제 거절을 확인했다. 같은 계정 반복 삭제도 통과했다. 시험용 임의 계정의 항목과 삭제 표시는 시험 종료 시 정리한다. Mac 사용자 Keychain이나 실물 휴대폰 자료에는 접근하지 않는다.
 
-재현: npx tsx scripts/eval-ios-crypto.ts. 전용 시뮬레이터와 기존 Xcode/Ruby xcodeproj 환경이 필요하다. 스크립트는 별도 결과 번들과 로그를 만들고 실제 시험 노드 성공/생략0/실패0 및 네이티브 소스5개 전후 해시 일치를 확인한다. reports/ios-key-erasure-validation.json이 근거다. 실행 종료 후 전용 시뮬레이터를 종료했다. 전체 단위·서버136개, 타입·빌드 및 웹 재시작 복구6개도 통과했다. 실물 잠금/백그라운드 동작, 네이티브 전체 탈퇴 흐름, 다른 기기 삭제 감지, 백업 재적용은 남아 있다.
+재현: npx tsx scripts/device/ios/eval-ios-crypto.ts. 전용 시뮬레이터와 기존 Xcode/Ruby xcodeproj 환경이 필요하다. 스크립트는 별도 결과 번들과 로그를 만들고 실제 시험 노드 성공/생략0/실패0 및 네이티브 소스5개 전후 해시 일치를 확인한다. reports/ios-key-erasure-validation.json이 근거다. 실행 종료 후 전용 시뮬레이터를 종료했다. 전체 단위·서버136개, 타입·빌드 및 웹 재시작 복구6개도 통과했다. 실물 잠금/백그라운드 동작, 네이티브 전체 탈퇴 흐름, 다른 기기 삭제 감지, 백업 재적용은 남아 있다.
 
 
 ## iOS 실제 앱 화면의 거래·초안·탈퇴 흐름
 
-SPEELY_IOS_SUITE=deletion npx tsx scripts/eval-ios.ts 및 npx tsx scripts/verify-ios-deletion.ts를 추가했다. 실제 최신 웹 자산을 iOS에 동기화하고 앱을 빌드·설치한 뒤 전용 시뮬레이터에서 XCTest 화면 조작을 실행한다.
+SPEELY_IOS_SUITE=deletion npx tsx scripts/device/ios/eval-ios.ts 및 npx tsx scripts/device/ios/verify-ios-deletion.ts를 추가했다. 실제 최신 웹 자산을 iOS에 동기화하고 앱을 빌드·설치한 뒤 전용 시뮬레이터에서 XCTest 화면 조작을 실행한다.
 
 최종 시험은 합성 계정 가입→직접 기록으로6,500원 거래 저장·화면 합계 확인→별도 초안 암호화 보관→프로세스 종료/재시작→초안 복원→설정에서 비밀번호/확인 체크→탈퇴→기기 정리 후 가입 화면→프로세스 종료/재시작→이전 이메일·비밀번호 로그인 거절을 확인했다. 기기 정리는 실제 iOS 분기의 NativeOutboxCrypto.erase 완료를 기다리는 코드와 연결된 흐름이다. 시험에서 Keychain을 직접 재조회한 것은 아니며 키 삭제 자체의 실제 조회 결과는 앞선 SpeelyCryptoTests로 구분한다.
 
@@ -125,13 +125,13 @@ SPEELY_IOS_SUITE=deletion npx tsx scripts/eval-ios.ts 및 npx tsx scripts/verify
 
 첫 시험은 수동 입력 칸의 라벨을 잘못 지정해 실패했으며 reports/android-deletion-label-failure.json으로 보존했다. 실제 ‘어디에서’ 라벨로 수정한 재실행에서 두 흐름이 모두 통과했다. 독립 검증도 현재 웹 소스와 설치 근거 일치, 격리 DB의 계정·세션·거래 등0행/완료 기록1행/외래키 오류0을 확인했다. 근거는 reports/android-deletion-eval.json과 reports/android-deletion-verification.json이다. 타입 검사 통과.
 
-재현: 전용 AVD를 emulator-5556으로 실행한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table npx tsx scripts/eval-android-deletion.ts`, 이어서 `npx tsx scripts/verify-android-deletion.ts`. 실행별 임시 API를 사용하므로 이 테스트 APK는 장기 사용 배포본이 아니다. 실제 권한 요청 화면, 다른 앱의 알림 이벤트, 로컬 모델 추론, 실물 휴대폰, 네이티브 공유 거래·다른 계정 전환은 이번 시험 범위에 포함하지 않는다. 다른 기기 정리와 백업 재적용 등 전체 목표는 미완료다.
+재현: 전용 AVD를 emulator-5556으로 실행한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table npx tsx scripts/device/android/eval-android-deletion.ts`, 이어서 `npx tsx scripts/device/android/verify-android-deletion.ts`. 실행별 임시 API를 사용하므로 이 테스트 APK는 장기 사용 배포본이 아니다. 실제 권한 요청 화면, 다른 앱의 알림 이벤트, 로컬 모델 추론, 실물 휴대폰, 네이티브 공유 거래·다른 계정 전환은 이번 시험 범위에 포함하지 않는다. 다른 기기 정리와 백업 재적용 등 전체 목표는 미완료다.
 
 
 ## 2026-09-09 Android 수집 계정의 세션 재확인
 
 이전 턴은 Android 탈퇴 시험·독립 DB 검증·d8b6e0d 커밋으로 진행됐다. 이번에는 열린 Android 앱에서 수집 소유자의 서버 인증을10초 간격과 화면 복귀 시 재확인한다.401 또는 다른 로그인 계정이면 소유자 조건을 확인한 네이티브 suspend 호출로 enabled/autoRead만 중지하고 암호화 대기함·발신 번호·초안을 보존한다. 저장 실패는 오류로 전달하며 이전 계정의 늦은 요청이 새 수집 소유자를 중지하지 못하게 같은 CaptureStore 잠금 안에서 비교한다. 통신 장애·429·5xx는 탈퇴 증거로 취급하지 않는다. 이때 새 수집은 유지하고 자동 모델 읽기는 인증 확인까지 보류한다. 실제 탈퇴 완료가 확인된 경우의 기존 자료 삭제 경로는 유지한다.
 
-전체 단위·서버146개/28파일, 타입·빌드, 기존 탈퇴 재시작 PC/모바일6개 통과(reports/capture-session-web-regression.json). 전용 SDK36/16KB 에뮬레이터의 실제 앱에서 합성 SMS 수집 뒤 격리 서버 세션을 취소했다. 수집 비활성화와 안내 표시, 대기함 암호화 파일 바이트 동일,6,500원 거래 유지, 재시작·재로그인·초안 복원을 확인했다. 이어 실제 탈퇴·대기함 정리·다시 시작한 앱의 이전 로그인 거절도 통과했다. 네 번의 서로 다른 프로세스를 사용했다. 실행 세션11403 종료0, reports/android-deletion-eval.json의3개 흐름 및 독립 scripts/verify-android-deletion.ts 검증 통과. 마지막 실제 화면도 확인했다.
+전체 단위·서버146개/28파일, 타입·빌드, 기존 탈퇴 재시작 PC/모바일6개 통과(reports/capture-session-web-regression.json). 전용 SDK36/16KB 에뮬레이터의 실제 앱에서 합성 SMS 수집 뒤 격리 서버 세션을 취소했다. 수집 비활성화와 안내 표시, 대기함 암호화 파일 바이트 동일,6,500원 거래 유지, 재시작·재로그인·초안 복원을 확인했다. 이어 실제 탈퇴·대기함 정리·다시 시작한 앱의 이전 로그인 거절도 통과했다. 네 번의 서로 다른 프로세스를 사용했다. 실행 세션11403 종료0, reports/android-deletion-eval.json의3개 흐름 및 독립 scripts/device/android/verify-android-deletion.ts 검증 통과. 마지막 실제 화면도 확인했다.
 
 이는 포그라운드 앱이 서버의 무효 세션을 확인했을 때의 비파괴 중지다. 계정 삭제와 세션 만료를 구별하거나 원격 기기 자료 삭제를 완료한 것은 아니다. 앱 종료/오프라인 중 즉시 중지, 다른 계정 전환 경쟁의 실제 네이티브 시험, 재인증 전 설정 화면의 재활성화 제한, 실물 기기·알림 앱 이벤트, 백업 재적용은 남아 있다. 테스트 APK는 임시 API용이며 배포본으로 제공하지 않는다.

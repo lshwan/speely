@@ -258,17 +258,17 @@ Android 디자인 충돌(120): 최신값/현재 편집 선택, 추가 원격변�
 
 - 130 전체 회귀는 같은 단일 실행에서 135통과/14생략/1실패/0flaky로 종료했다. 실행 전후 106개 소스 변경 없음. 실패는 desktop import-keyboard의 키보드 동작 이전 가입 준비 단계였다. 429 후 대기 중 페이지가 여러 번 새로고침돼 가입 입력이 사라진 trace를 확인했다. 이 전체 결과를 통과로 덮어쓰지 않는다.
 - 실제 비밀키 검사와 Vite 화면을 함께 실행하는 별도 시험에서 메인 프레임 새로고침 2회를 재현했다. 스캐너가 프로젝트 .cache 안에 index/config를 포함한 소스 사본을 만들어 개발 파일 감시를 건드린 하네스 간섭이었다. 임시 소스와 대조 자료를 프로젝트 밖 시스템 임시 폴더로 옮겼다.
-- 스캐너 보고서 자체의 scripts/scan-secrets.py SHA가 새 오탐으로 검출됐으며 실제 소스 SHA와 대조한 뒤 해당 정확한 경로/64자리 줄만 기존 예외에 추가했다. 보고서 전체 제외는 없다. 두 양성 대조 통과, 검사 미해결 탐지 0건.
+- 스캐너 보고서 자체의 security/scan-secrets.py SHA가 새 오탐으로 검출됐으며 실제 소스 SHA와 대조한 뒤 해당 정확한 경로/64자리 줄만 기존 예외에 추가했다. 보고서 전체 제외는 없다. 두 양성 대조 통과, 검사 미해결 탐지 0건.
 - 수정 후 PC/모바일 스캐너 격리와 원래 키보드 흐름 4개, 타입 검사 통과. 새로고침 0회·이름/이메일/비밀번호 입력 보존을 확인했다. 재현과 수정 결과는 reports/checkpoint133-validation.json에 기록.
 - 수정된 하네스로 134 전체 152개 시험을 시작했다. 스캐너 격리 실제 실행 2개를 활성화하고 실제 모델 선택 시험은 별도 구분한다. 세션13368/Playwright PID55248의 생존을 확인했으며 reports/checkpoint134-progress.json과 .cache/checkpoint134-full-web.log를 따른다. 아직 완료 결과 없음.
 
 
 ## 체크포인트 135 — Android 실제 추출 실패 안내 검증 준비
 
-- `scripts/eval-android-extraction-failure.ts`를 추가했다. 전용 API/독립 SQLite와 Speely_Test_API36_16K만 사용하며, 현재 소스의 Android 앱을 다시 빌드한다. 합성 긴 표를 실제 기본 0.6B 모델에 입력하고 실패 위치와 원문 일치, 편집 원문 유지, 부분 등록 0건, 원문 변경 후 이전 오류 제거를 확인한다. 모델 파일 SHA256과 웹 빌드 소스 증거를 보고서에 남긴다.
+- `scripts/device/android/eval-android-extraction-failure.ts`를 추가했다. 전용 API/독립 SQLite와 Speely_Test_API36_16K만 사용하며, 현재 소스의 Android 앱을 다시 빌드한다. 합성 긴 표를 실제 기본 0.6B 모델에 입력하고 실패 위치와 원문 일치, 편집 원문 유지, 부분 등록 0건, 원문 변경 후 이전 오류 제거를 확인한다. 모델 파일 SHA256과 웹 빌드 소스 증거를 보고서에 남긴다.
 - 단순 모델 다운로드/초기화 오류를 실제 추론으로 세지 않도록, native completion 반환과 JSON 파싱 후에만 발생하는 빈 거래 오류 문구도 요구한다. 이 시험의 통과는 추출 정확도 통과가 아니다.
 - `npm run typecheck` 통과. 실제 에뮬레이터 실행 결과는 아직 없음. 세션18747의 `.cache/checkpoint135-run.py`가 확인된 134 runner PID55204의 종료와 해당 실행의 최종 보고서를 기다린 뒤 전용 에뮬레이터를 켜고 검증하며 종료 후 끈다. 기다림의 상한은 30분, 네이티브 시험 상한은 20분이다.
-- 재현: 전용 AVD를 포트5556에서 시작한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K npx tsx scripts/eval-android-extraction-failure.ts`. 결과 `reports/android-extraction-failure-eval.json`, 화면 `reports/android-extraction-failure.png`. 실기기 또는 카드사 자료 검증으로 보고하지 않는다.
+- 재현: 전용 AVD를 포트5556에서 시작한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K npx tsx scripts/device/android/eval-android-extraction-failure.ts`. 결과 `reports/android-extraction-failure-eval.json`, 화면 `reports/android-extraction-failure.png`. 실기기 또는 카드사 자료 검증으로 보고하지 않는다.
 
 
 ## 체크포인트 136 — iOS 실제 추출 실패 안내 시험 준비
@@ -280,8 +280,8 @@ TypeScript 검사와 `xcrun swiftc -frontend -parse ios/App/SpeelyUITests/Speely
 재현 명령:
 
 ```sh
-SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/eval-ios.ts
-SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/verify-ios-file.ts
+SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/eval-ios.ts
+SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/verify-ios-file.ts
 ```
 
 결과 경로는 `reports/ios-extraction-failure-eval.json` 및 `reports/ios-extraction-failure-verification.json`. 아직 해당 실제 실행 결과 없음. 통과하더라도 긴 표 추출 정확도·실기기·실제 카드사 지원으로 세지 않는다.
@@ -298,7 +298,7 @@ SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/verify-ios-file.ts
 
 135 Android 실제 실행은 종료 코드0, 4개 흐름 통과했다. 기본0.6B 모델이 합성 긴 표 첫 원문1/3을 빈 거래로 반환했을 때 정확한 실패 원문/전체 입력 보존과 이후 입력 변경 시 안내 제거를 확인했다. 스크린샷 `reports/android-extraction-failure.png`를 직접 확인했다. 실행 후 별도 SQLite 조회에서 시험 계정1개·거래0개 확인, 현재 웹 소스40개/fixture/모델해시 대조 통과. `reports/checkpoint135-validation.json`에 기록했다. 전용 Android 에뮬레이터 종료 후 ADB 목록이 비었음을 확인했다. 이는 실패 복구 검증이며 긴 표 추출 정확도 통과가 아니다.
 
-이어서 `SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/eval-ios.ts`를 세션39172에서 실행했다. 로그 `.cache/checkpoint136-ios-failure.log`. iOS 소스 빌드 중이며 종료 결과를 아직 확인하지 않았다. 종료 후 `SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/verify-ios-file.ts`와 실제 첨부 화면 확인이 남아 있다.
+이어서 `SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/eval-ios.ts`를 세션39172에서 실행했다. 로그 `.cache/checkpoint136-ios-failure.log`. iOS 소스 빌드 중이며 종료 결과를 아직 확인하지 않았다. 종료 후 `SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/verify-ios-file.ts`와 실제 첨부 화면 확인이 남아 있다.
 
 
 ### 136 최종 결과 — iOS 실제 실패 안내 통과

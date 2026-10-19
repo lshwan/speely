@@ -91,7 +91,7 @@ it('runs the operator CLI and allows fresh login through the restored real API',
   const env={...process.env,SPEELY_BACKUP_KEY:randomBytes(32).toString('hex')};
   const run=promisify(execFile);
   for(const args of [['create',sourcePath,archive],['restore',archive,destination]]){
-    const result=await run(process.execPath,['--import','tsx','scripts/backup.ts',...args],{env});
+    const result=await run(process.execPath,['--import','tsx','scripts/operations/backup.ts',...args],{env});
     expect(JSON.parse(result.stdout).format).toBe('SPEELYB1');
     expect(result.stdout).not.toContain(env.SPEELY_BACKUP_KEY);
   }

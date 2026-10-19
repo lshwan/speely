@@ -8,7 +8,7 @@
 
 공개 Qwen/Qwen3-0.6B 원본의 리비전 c1899de289a04d12100db370d81485cdf75e47ca를 .models/training-qwen3-0.6b에 내려받았다. 다운로드23385 종료0, reports/mlx-training-model-source.json. 실제 카드 사본이나 사용자 원장을 읽거나 업로드하지 않았다. 학습은 HF_HUB_OFFLINE=1로 실행했다.
 
-scripts/prepare-extraction-training.ts는 합성 학습320개·검증64개·시험64개를 만든다. 입력 전체 중복, 기존32개 평가 입력과 완전히 동일한 원문, 출력 스키마와 원문 근거 오류를 거절한다. 첫 실행에서는 분할 간 동일 청구 문장이 검출돼 중단됐고, 분할별 금액을 구분한 뒤 통과했다. 범주 기타는 이 합성 추출 학습의 기본 제안이며 분류 정확도 학습 자료로 보지 않는다.
+experiments/training/prepare-extraction-training.ts는 합성 학습320개·검증64개·시험64개를 만든다. 입력 전체 중복, 기존32개 평가 입력과 완전히 동일한 원문, 출력 스키마와 원문 근거 오류를 거절한다. 첫 실행에서는 분할 간 동일 청구 문장이 검출돼 중단됐고, 분할별 금액을 구분한 뒤 통과했다. 범주 기타는 이 합성 추출 학습의 기본 제안이며 분류 정확도 학습 자료로 보지 않는다.
 
 분할들이 같은 레이아웃 계열을 공유하고 기존 프롬프트 예시도 포함하므로 독립적인 일반화 벤치마크가 아니다. 실제 카드사 형식/분포나 카테고리 정답을 대신하지 않는다. 데이터와 어댑터는 커밋 제외이며, 생성기는 실제 파일 경로를 입력받지 않는다.
 
@@ -17,7 +17,7 @@ scripts/prepare-extraction-training.ts는 합성 학습320개·검증64개·시�
 ```sh
 python3 -m venv .cache/mlx-training-venv
 .cache/mlx-training-venv/bin/python -m pip install 'mlx-lm[train]==0.31.3' 'mlx==0.32.2'
-npx tsx scripts/prepare-extraction-training.ts
+npx tsx experiments/training/prepare-extraction-training.ts
 HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --model .models/training-qwen3-0.6b --train --data .cache/extraction-training-v1 --iters 1 --num-layers 2 --batch-size 1 --val-batches 1 --steps-per-report 1 --steps-per-eval 1 --save-every 1 --max-seq-length 2048 --mask-prompt --seed 0 --adapter-path .cache/extraction-lora-smoke
 ```
 
@@ -36,7 +36,7 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.
 python3 -m venv --system-site-packages .cache/gguf-conversion-venv
 .cache/gguf-conversion-venv/bin/python -m pip install sentencepiece
 .cache/gguf-conversion-venv/bin/python node_modules/node-llama-cpp/llama/llama.cpp/convert_hf_to_gguf.py .models/extraction-lora-smoke-fused --outfile .models/extraction-lora-smoke-q8.gguf --outtype q8_0
-SPEELY_EVAL_MODEL=.models/extraction-lora-smoke-q8.gguf SPEELY_EVAL_CASE=synthetic-신한 SPEELY_EVAL_REPORT=reports/lora-smoke-gguf-eval.json npx tsx scripts/eval-local.ts
+SPEELY_EVAL_MODEL=.models/extraction-lora-smoke-q8.gguf SPEELY_EVAL_CASE=synthetic-신한 SPEELY_EVAL_REPORT=reports/lora-smoke-gguf-eval.json npx tsx experiments/extraction/eval-local.ts
 ```
 
 실제 node-llama-cpp 평가54797 종료0: 합성 신한 예시1/1, 원문 근거 검사 통과. 기존 앱의 추출 프롬프트/스키마 평가 경로를 사용한 Mac 추론이며, 앱 화면이나 휴대폰에서 실행한 시험은 아니다. 한 번 학습한 결과의 변환 가능성만 확인했으며 정확도 개선의 증거로 사용하지 않는다. 제품 기본 모델은 그대로다.
@@ -48,7 +48,7 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-smoke-q8.gguf SPEELY_EVAL_CASE=synthet
 
 ## v2 자료와100회 학습 실험
 
-v1은 날짜 표기와 문장 배치가 같은 인덱스로 고정되어 있고 정답 분류가 모두 기타였다. v2 생성기 scripts/prepare-extraction-training-v2.ts는 고정 시드로 날짜 형식·배치·카드사·승인/취소·카테고리를 따로 선택한다. 명시적 가맹점 종류에 대응하는10개 분류를 사용한다. 이는 합성 자료 작성용 정답이며 앱에 카드사 파서를 추가하는 변경이 아니다.
+v1은 날짜 표기와 문장 배치가 같은 인덱스로 고정되어 있고 정답 분류가 모두 기타였다. v2 생성기 experiments/training/prepare-extraction-training-v2.ts는 고정 시드로 날짜 형식·배치·카드사·승인/취소·카테고리를 따로 선택한다. 명시적 가맹점 종류에 대응하는10개 분류를 사용한다. 이는 합성 자료 작성용 정답이며 앱에 카드사 파서를 추가하는 변경이 아니다.
 
 합성480/160/160개, 총800개 중복 없음·기존 평가 입력 완전일치 없음·스키마/원문 근거 통과. 각 분할에서10개 분류와 실제 거래16개 배치/날짜 조합을 검사한다. 첫480/96/96 설정은 검증 분할의 조합 누락을 발견해 중단했고160개로 늘려 통과했다. 같은 레이아웃 계열·프롬프트 예시 공유라는 한계는 그대로이며 일반화 증거가 아니다. reports/extraction-training-v2-data.json의 분할 해시도 독립 확인했고 타입 검사 통과.
 
@@ -57,7 +57,7 @@ v1은 날짜 표기와 문장 배치가 같은 인덱스로 고정되어 있고 
 
 100회 학습3614 종료0: 보고 학습손실0.022, 학습대상 토큰9,922, 최대 메모리2.764GB.56개 어댑터 텐서 유한·28개B텐서 비영0을 독립 확인하고 자료/생성기/설정/어댑터 해시를 reports/extraction-training-v2-verification.json에 남겼다. 병합74760 종료0. 원본 모델의 동일 변환기 Q8 이름 평가35001 종료1은3/6이며 모델·평가 소스 전후 변화가 없다. 변환기/환경 차이를 없앤 비교 기준선이며 기존 제품 모델 교체는 아니다.
 
-scripts/eval-training-categories.ts를 추가했다. v2 시험 분할에서 각 분류 첫1건씩 총10건을 선택하고 실제 llama.cpp 추론에 앱 프롬프트·문법·연도 제한을 적용한다. 분류만 맞은 수와 거래의9개 필드/개수/근거까지 모두 맞은 수를 따로 기록하고 모델/자료/소스를 실행 전후 해시로 대조한다. 같은 합성 형식 계열에서의 제한적인 퇴행 검사이며 독립 일반화 평가가 아니다. 타입 검사 통과, 기준 모델 실제 실행34013 진행 중이다. 보고 경로를 별도로 지정해 전체 회귀 보고서를 덮어쓰지 않는다.
+experiments/training/eval-training-categories.ts를 추가했다. v2 시험 분할에서 각 분류 첫1건씩 총10건을 선택하고 실제 llama.cpp 추론에 앱 프롬프트·문법·연도 제한을 적용한다. 분류만 맞은 수와 거래의9개 필드/개수/근거까지 모두 맞은 수를 따로 기록하고 모델/자료/소스를 실행 전후 해시로 대조한다. 같은 합성 형식 계열에서의 제한적인 퇴행 검사이며 독립 일반화 평가가 아니다. 타입 검사 통과, 기준 모델 실제 실행34013 진행 중이다. 보고 경로를 별도로 지정해 전체 회귀 보고서를 덮어쓰지 않는다.
 
 
 ## v2 실제 Q8 추론 비교 결과
@@ -83,7 +83,7 @@ v2는 가맹점 어휘와 배치 계열이 단순하며 금액 범위도 학습/
 
 실제 MLX에서도 v2 시험 첫 거래를 어댑터 적용/병합 모델 각각 실행했다(80342, 내부 두 명령 종료0). 생성된 JSON은 두 실행에서 완전히 같았다. 금액 근거20,1237원과 기타 대신 문화 제안이 남아 있어, 이 사례의 오류를 GGUF 변환만의 문제로 볼 수 없다. 문법 제약 없는 MLX와 문법 제약 있는 llama.cpp의 전체 동일성을 주장하지 않는다.
 
-로컬 MLX 학습 데이터 템플릿과 QwenChatWrapper 코드를 확인했다. 학습 정답 JSON 앞에 빈 think 구간이 붙으며, 명시적 thoughts:discourage는 해당 구간을 추론 프롬프트에 넣는다. 템플릿의 실제 렌더링으로 이 차이를 확인했다. scripts/eval-local.ts에 평가 전용 SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 옵션을 추가하고 보고서에 기록한다. 제품 설정은 변경하지 않는다.
+로컬 MLX 학습 데이터 템플릿과 QwenChatWrapper 코드를 확인했다. 학습 정답 JSON 앞에 빈 think 구간이 붙으며, 명시적 thoughts:discourage는 해당 구간을 추론 프롬프트에 넣는다. 템플릿의 실제 렌더링으로 이 차이를 확인했다. experiments/extraction/eval-local.ts에 평가 전용 SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 옵션을 추가하고 보고서에 기록한다. 제품 설정은 변경하지 않는다.
 
 학습 모델 date-slash1건을 해당 옵션으로 재평가56442 종료1,0/1이다. 날짜가 여전히2026/09/02로 출력돼 정규화 스키마에 실패하고 가맹점도 변형됐다. 템플릿 변경만으로 해결되지 않았다. reports/training-v2-discourage-probe.json. 타입 검사 통과. 기존 평가 소스 해시와 이번 옵션 추가 이후 해시는 구분한다.
 
@@ -98,14 +98,14 @@ v2는 가맹점 어휘와 배치 계열이 단순하며 금액 범위도 학습/
 
 ## 2026-09-12 v3 합성 자료와 200회 학습 시작
 
-v2의 제한된 연도/분할별 금액 범위를 개선하는 후보를 준비했다. `scripts/prepare-extraction-training-v3.ts`는 train1200/valid240/test240을 생성한다. 각 분할에2023–2027년,3–7자리 금액(쉼표 유무),6개 배치×5개 날짜 형식,10개 분류를 포함한다. 가맹점 선두/후미·영문·법인 접두어·지점 번호·문장부호를 변화시키며 분할마다 이름 접두어를 분리한다. 실제 사용자 자료는 읽지 않는다. 광고/청구대금 음성 사례를 포함한다.
+v2의 제한된 연도/분할별 금액 범위를 개선하는 후보를 준비했다. `experiments/training/prepare-extraction-training-v3.ts`는 train1200/valid240/test240을 생성한다. 각 분할에2023–2027년,3–7자리 금액(쉼표 유무),6개 배치×5개 날짜 형식,10개 분류를 포함한다. 가맹점 선두/후미·영문·법인 접두어·지점 번호·문장부호를 변화시키며 분할마다 이름 접두어를 분리한다. 실제 사용자 자료는 읽지 않는다. 광고/청구대금 음성 사례를 포함한다.
 
 1680개 원문 중복/기존32개 평가 원문과 정확한 중복0, 전체 정답 스키마/원문 근거와 모든 분할의 조합 검사를 통과했다. 같은 형식 계열을 공유하므로 완전히 독립적인 일반화/실제 카드사 검증이 아니다. 생성된 자료와 보고서는 Git 제외다. 타입 검사 통과(40469).
 
 실제 학습 토크나이저의 apply_chat_template로 전1680건을 조사했다(51292 종료0). 최대 토큰 train831/valid820/test817, 정답 구간 최소10/최대153이며2048 한도 잘림0이다. `reports/training-v3-token-lengths.json`에 집계를 기록했다. 이 결과는 잘림 원인 배제이며 정확도 개선 근거가 아니다.
 
 ```sh
-npx tsx scripts/prepare-extraction-training-v3.ts
+npx tsx experiments/training/prepare-extraction-training-v3.ts
 HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --model .models/training-qwen3-0.6b --train --data .cache/extraction-training-v3 --iters 200 --num-layers 4 --batch-size 1 --learning-rate 0.00001 --val-batches 4 --steps-per-report 20 --steps-per-eval 100 --save-every 100 --max-seq-length 2048 --mask-prompt --seed 0 --adapter-path .cache/extraction-lora-v3-200
 ```
 
@@ -128,7 +128,7 @@ GGUF는 `.models/extraction-lora-v3-200-q8.gguf`,639447008바이트,SHA256 `c93b
 
 `reports/training-v3-comparison-verification.json`에서 모든 개별 결과 개수/정답 수,현재 모델과 선택 소스16파일 해시,실행 중 소스/모델 불변을 독립 확인했다. 이름 기준선과 프롬프트·문법·사례·생성 설정·런타임도 일치한다. 이름 일부 개선 외에 안전한 추출 완료 근거는 없으므로 앱 기본 모델에 반영하지 않는다. 합성 상호에서 CAFE 같은 접두어와 다른 업종 명칭을 조합한 자료도 있어 분류 의미의 혼동 가능성을 다음 자료 설계에서 점검해야 한다. 실제 카드사·WASM·휴대폰 검증을 수행한 결과가 아니다.
 
-재현: `SPEELY_EVAL_MODEL=.models/extraction-lora-v3-200-q8.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/training-v3-names-eval.json npx tsx scripts/eval-local.ts`. dates/all은 suite와 보고서명을 바꾼다. 분류는 같은 모델 및 별도 report 환경으로 `npx tsx scripts/eval-training-categories.ts`를 실행한다. 이전 실행 결과는 재실행 전 보존한다.
+재현: `SPEELY_EVAL_MODEL=.models/extraction-lora-v3-200-q8.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/training-v3-names-eval.json npx tsx experiments/extraction/eval-local.ts`. dates/all은 suite와 보고서명을 바꾼다. 분류는 같은 모델 및 별도 report 환경으로 `npx tsx experiments/training/eval-training-categories.ts`를 실행한다. 이전 실행 결과는 재실행 전 보존한다.
 
 ## 2026-09-12 v4 합성 자료 의미 검사와 실제 학습 시작
 
@@ -136,13 +136,13 @@ v3 train1200건의 실제 파일을 점검하니 가맹점에 CAFE 접두어가 
 
 거래가 아닌 사례를 광고·청구 예정·대금 납부·자동이체·계좌이체·인증번호·거래 생성 명령·결제 실패의8계열로 명시했다. train1200/valid240/test240 중 음성 사례는 각각240/48/48건, 각 계열30/6/6건이다. 긍정 사례에는 기존6배치×5날짜형식/10분류/2023–2027년/3–7자리 금액 범위를 유지했다. 전체1680건의 스키마/원문 근거, 원문 중복0·기존32개 평가 원문과 정확한 중복0을 생성 시 검사했다. 같은 배치 계열을 공유하므로 독립 일반화 평가라고 부르지 않는다. 사용자 자료를 읽지 않는다.
 
-새 scripts/audit-extraction-training.py는 실제 로컬 토크나이저로 전체 입력과 정답 길이를 검사하고, 분할 간 중복/원문 근거/합성 영문 업종과 분류의 충돌을 점검한다. v4 전체 통과: 영문 업종223건, 최대 토큰 train820/valid811/test816, 정답 최소10/최대153,2048 한도 잘림0. 이 검사를 기존 v3에 적용한36315는 의도대로 종료1/Conflicting synthetic English merchant category로 실패했다. 보고서는 reports/training-v4-data-audit.json 및 training-v3-semantic-audit-failure.json이다.
+새 experiments/training/audit-extraction-training.py는 실제 로컬 토크나이저로 전체 입력과 정답 길이를 검사하고, 분할 간 중복/원문 근거/합성 영문 업종과 분류의 충돌을 점검한다. v4 전체 통과: 영문 업종223건, 최대 토큰 train820/valid811/test816, 정답 최소10/최대153,2048 한도 잘림0. 이 검사를 기존 v3에 적용한36315는 의도대로 종료1/Conflicting synthetic English merchant category로 실패했다. 보고서는 reports/training-v4-data-audit.json 및 training-v3-semantic-audit-failure.json이다.
 
 첫 임시 토큰 조사26986은 transformers의 반환 객체 키 수를 길이로 세어 최대2라는 잘못된 결과를 냈다. 이 결과를 .cache/training-v4-invalid-token-count.json에 보존하고 학습 근거에서 제외했다. 새 감사 스크립트는 return_dict=False와 평탄한 정수 목록/최소 길이 검사를 명시한다. 수정 후9654 종료0으로 위 실제 토큰 수를 확인했다. 타입 검사54065도 종료0이다.
 
 ```sh
-npx tsx scripts/prepare-extraction-training-v4.ts
-HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/python scripts/audit-extraction-training.py
+npx tsx experiments/training/prepare-extraction-training-v4.ts
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/python experiments/training/audit-extraction-training.py
 HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --model .models/training-qwen3-0.6b --train --data .cache/extraction-training-v4 --iters 200 --num-layers 4 --batch-size 1 --learning-rate 0.00001 --val-batches 4 --steps-per-report 20 --steps-per-eval 100 --save-every 100 --max-seq-length 2048 --mask-prompt --seed 0 --adapter-path .cache/extraction-lora-v4-200
 ```
 
@@ -158,12 +158,12 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.
 
 회귀 감독 세션66792가 기존 이름6·날짜6·일반/음성20·v2분류10을 차례로 실행한다. 먼저 완료된 이름은3/6/종료1이며 오늘, 여기→오늘 축약이 남았다. 날짜도2/6/종료1로 완료했다. 일반/음성20·분류10이 끝나기 전 전체 회귀 결과로 보고하지 않는다. 출력은 reports/training-v4-{names,dates,all,categories}-eval.json과 .cache/training-v4-*-eval.log, 최종 감독 요약은 reports/training-v4-regression-summary.json이다.
 
-새 scripts/eval-training-corpus.ts는 v4 시험 분할240건 전체(실제 거래192/음성48)를 평가한다. 기존 기본 프롬프트/문법/연도 제약/4096컨텍스트/온도0/생각0으로 매 사례 새 세션을 만든다.9개 거래 필드 전체와 원문 근거, 거래 개수를 대조한다. 음성 입력에 거래를 만들거나 실제 거래를 누락하면 실패한다. 전체/음성 정답 수를 나누고 사례별 중간 결과와 시작/종료 모델·자료·소스 해시를 기록한다. 학습과 레이아웃 계열을 공유하는 합성 시험으로 실제 카드사 검증이 아니다.
+새 experiments/training/eval-training-corpus.ts는 v4 시험 분할240건 전체(실제 거래192/음성48)를 평가한다. 기존 기본 프롬프트/문법/연도 제약/4096컨텍스트/온도0/생각0으로 매 사례 새 세션을 만든다.9개 거래 필드 전체와 원문 근거, 거래 개수를 대조한다. 음성 입력에 거래를 만들거나 실제 거래를 누락하면 실패한다. 전체/음성 정답 수를 나누고 사례별 중간 결과와 시작/종료 모델·자료·소스 해시를 기록한다. 학습과 레이아웃 계열을 공유하는 합성 시험으로 실제 카드사 검증이 아니다.
 
 타입 검사15850 종료0. 없는 모델로 실행한92154는 종료1/status=failed/successful=false를 기록했다(reports/training-corpus-startup-failure.json). 실제 v4 모델 전체 시험은 세션63805로 진행 중이다. 회귀와 동시에 실행하므로 지연 시간을 모바일 성능 근거로 사용하지 않는다. 시작 후 일부 실제 추론 성공과 실패 및 사례별 보고서 갱신을 확인했으나240개 전체 종료·독립 검증은 아직 남았다. 모델/평가 소스를 실행 중 변경하거나 같은 보고서 경로로 재시작하지 않는다.
 
 ```sh
-SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_REPORT=reports/training-v4-corpus-eval.json npx tsx scripts/eval-training-corpus.ts
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_REPORT=reports/training-v4-corpus-eval.json npx tsx experiments/training/eval-training-corpus.ts
 ```
 
 로그 .cache/training-v4-corpus-eval.log. 완료 후 모델·선택 소스 SHA와240개 결과/48개 음성/정답 수를 독립 대조해야 한다. 새 학습 모델을 채택할 근거는 아직 없으며 기존 기본 모델의 같은 시험 분할 비교도 남아 있다.
@@ -172,12 +172,12 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_REPORT=repo
 
 평가63805와 회귀66792의 실행 핸들이 살아 있음을 확인하고 동일 실행을 추적했다. 전체 시험은 아직 진행 중이며 중간 성공 개수를240개 전체 성공으로 집계하지 않는다. 일반 회귀의 청구대금 입력에서 merchant=청구대금인 거래를 만드는 오류도 다시 관측됐다. 이는 완료된 전체 평가나 새로운 모델 채택 근거가 아니다.
 
-새 scripts/verify-training-corpus.ts는 completed 상태/240개 결과/순차 ID/48개 음성/필수8파일 해시를 요구하고 실제 현재 파일 SHA를 대조한다. 저장된 correct/합계를 그대로 신뢰하지 않고9필드·원문 근거·거래 개수에서 다시 계산한다. 잘못 추가한 거래가 있는 사례, 거래를 누락한 사례, 형식/실행 오류 사례, 필드별 불일치를 구분한다. 형식 오류는 출력 구조를 확정할 수 없어 거래 추가나 누락으로 단정하지 않는다. 검증 종료0은 보고서 일관성 확인이며 qualityPassed=false이면 모델 정확도 실패다.
+새 experiments/training/verify-training-corpus.ts는 completed 상태/240개 결과/순차 ID/48개 음성/필수8파일 해시를 요구하고 실제 현재 파일 SHA를 대조한다. 저장된 correct/합계를 그대로 신뢰하지 않고9필드·원문 근거·거래 개수에서 다시 계산한다. 잘못 추가한 거래가 있는 사례, 거래를 누락한 사례, 형식/실행 오류 사례, 필드별 불일치를 구분한다. 형식 오류는 출력 구조를 확정할 수 없어 거래 추가나 누락으로 단정하지 않는다. 검증 종료0은 보고서 일관성 확인이며 qualityPassed=false이면 모델 정확도 실패다.
 
 타입94204 종료0. 아직 실행 중인 실제 보고서를 검증한 명령은 종료1/Require a completed 240-case evaluation로 거절했다(reports/training-v4-corpus-premature-verification.json). 생성한 정답 보고서와 의도적으로 훼손한 점수/중복 ID/추가 거래/진행 중 상태5개를 실제 CLI로 시험한95156은 기대한0/1/1/1/1 종료코드를 확인했다. reports/training-corpus-verifier-selftest.json은 검증기 시험 증거이며 모델 추론 점수가 아니다. 생성 보고서는 .cache/corpus-verifier-selftest-*에만 보관한다.
 
 ```sh
-npx tsx scripts/verify-training-corpus.ts reports/training-v4-corpus-eval.json reports/training-v4-corpus-verification.json
+npx tsx experiments/training/verify-training-corpus.ts reports/training-v4-corpus-eval.json reports/training-v4-corpus-verification.json
 ```
 
 실제240개 평가 종료 후 이 명령을 실행해야 하며 현재 최종 검증은 미완료다. 비교 기본 모델의 같은240개 실행도 남아 있다. 원래 추론 소스/자료/모델을 수정하지 않았고 진행 중인 두 평가를 재시작하지 않았다.
@@ -232,8 +232,8 @@ HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.
 원본 변환 기준선의 같은240개 비교를 별도 세션91932로 시작했다. 실행 전 결과 경로 부재를 확인해 기존 보고서를 덮어쓰지 않았고 실제 핸들이 살아 있음을 확인했다.
 
 ```sh
-SPEELY_EVAL_MODEL=.models/extraction-training-base-q8.gguf SPEELY_EVAL_REPORT=reports/training-v4-base-corpus-eval.json npx tsx scripts/eval-training-corpus.ts
-npx tsx scripts/verify-training-corpus.ts reports/training-v4-base-corpus-eval.json reports/training-v4-base-corpus-verification.json
+SPEELY_EVAL_MODEL=.models/extraction-training-base-q8.gguf SPEELY_EVAL_REPORT=reports/training-v4-base-corpus-eval.json npx tsx experiments/training/eval-training-corpus.ts
+npx tsx experiments/training/verify-training-corpus.ts reports/training-v4-base-corpus-eval.json reports/training-v4-base-corpus-verification.json
 ```
 
 두 번째 명령은 기준선 실행 완료 후 수행한다. 로그는 .cache/training-v4-base-corpus-eval.log다. 새1200회 학습75024는380회까지 로그를 관측했고 계속 진행 중이다. 두 실행의 최종 결과·비교와 모바일 검증은 남아 있다. 기본 모델·사용자 앱·원장은 바꾸지 않았다.
@@ -244,7 +244,7 @@ npx tsx scripts/verify-training-corpus.ts reports/training-v4-base-corpus-eval.j
 학습 ChatDataset/원본 chat_template를 읽어 정답 JSON 앞 빈 think 구간과 평가의 QwenChatWrapper 기본/명시적 discourage 설정 차이를 재확인했다. 기존v2 날짜1건에서 실패한 설정이므로 해결책이라고 가정하지 않았다. 이번에는v4-200의 기존 실패 사례 holdout-settlement 하나에서만 기존 평가 옵션으로 실제 진단했다.
 
 ```sh
-SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_SUITE=all SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_CASE=holdout-settlement SPEELY_EVAL_REPORT=reports/training-v4-discourage-settlement.json npx tsx scripts/eval-local.ts
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_SUITE=all SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_CASE=holdout-settlement SPEELY_EVAL_REPORT=reports/training-v4-discourage-settlement.json npx tsx experiments/extraction/eval-local.ts
 ```
 
 첫81101은 suite 미지정으로 대상0/No evaluation cases selected 종료1했다. 해당 보고서를 training-v4-discourage-settlement-selection-failure.json에 보존했고, suite=all을 명시한15876은 실제1건/31,412ms/0점/종료1로 완료했다. 카드 이용대금 납부를 가맹점 ‘이용대금’의 환불로 해석하며 원문에 없는00:00 시간을 생성했다. 기존 자동 래퍼에서도 실패했던 사례이고 접두어 설정만으로 해결되지 않아 미채택이다. 로그는 .cache/training-v4-discourage-settlement.log 및 -recheck.log다.
@@ -263,12 +263,12 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-200-q8.gguf SPEELY_EVAL_SUITE=all S
 
 95855 종료0으로600회 저장점56텐서의 유한성과28개LoRA B의 비영 값을 NumPy에서 확인했다. 원본13파일 SHA도 실패 실행과 일치한다. reports/training-v4-600-checkpoint-verification.json, 저장점SHA35a07666ea95d80d0ae76a588c8fe699349d4ceb80b6591c68f2795f7c8e8485. 이 검사는 모델 정확도나1200회 완료를 의미하지 않는다. 설치된 mlx_lm의 resume_adapter_file은 가중치만 읽고 optimizer는 새로 생성하며 저장도 trainable_parameters뿐임을 소스에서 확인했다.
 
-같은 비교 조건의 fresh1200회 재시도를 별도 경로로 준비했다. scripts/retry-training-after-baseline.py는 명시한 현재 기준선 PID/시작시각/명령이 사라질 때까지 기다리고, 해당 기준선 completed/입력불변과 독립240개 점수 검증이 끝난 뒤 학습한다. 품질 실패와 보고서 무결성 실패를 구분하며 품질 실패만으로 재학습을 막지는 않는다. 학습 전후13파일 SHA를 대조하고 이전 실패 명령과 출력 경로 외 인자가 같아야 한다. 기존 재시도 보고서/어댑터 경로가 있으면 덮어쓰기를 거절한다.
+같은 비교 조건의 fresh1200회 재시도를 별도 경로로 준비했다. experiments/training/retry-training-after-baseline.py는 명시한 현재 기준선 PID/시작시각/명령이 사라질 때까지 기다리고, 해당 기준선 completed/입력불변과 독립240개 점수 검증이 끝난 뒤 학습한다. 품질 실패와 보고서 무결성 실패를 구분하며 품질 실패만으로 재학습을 막지는 않는다. 학습 전후13파일 SHA를 대조하고 이전 실패 명령과 출력 경로 외 인자가 같아야 한다. 기존 재시도 보고서/어댑터 경로가 있으면 덮어쓰기를 거절한다.
 
 현재 감독84764는 실제 waiting-for-baseline 상태다. 기준선91932/PID90364가 살아 있고 새 학습은 아직 시작하지 않았다. reports/training-v4-1200-retry-run.json과 .cache/training-v4-1200-retry-supervisor.log를 추적한다. 재학습 로그는 .cache/extraction-lora-v4-1200-retry.log, 어댑터는 .cache/extraction-lora-v4-1200-retry다. 이 감독 실행을 중복 시작하지 않는다. 기준선 종료 후 검증 로그는 .cache/training-v4-base-corpus-verify.log에 남긴다.
 
 ```sh
-python3 scripts/retry-training-after-baseline.py --baseline-pid <현재_기준선_평가_PID>
+python3 experiments/training/retry-training-after-baseline.py --baseline-pid <현재_기준선_평가_PID>
 ```
 
 구문 검사, 존재하지 않는PID 거절(종료1), 실제 대기 상태/핸들 확인, 중복 실행 거절(종료1)을 검증했다. 잘못된PID와 중복 로그는 .cache/training-retry-invalid-pid.log 및 training-retry-duplicate-guard.log다. 기준선 종료 후 전환과 재학습 완료는 아직 실제 검증되지 않았으며 결과가 나오기 전 성공으로 간주하지 않는다.
@@ -299,7 +299,7 @@ reports/training-v4-1200-retry-verification.json에서 완료 상태/종료0, �
 mlx_lm.fuse1392 종료0, convert_hf_to_gguf.py55405 종료0으로 .models/extraction-lora-v4-1200-retry-q8.gguf를 만들었다.639447008바이트, SHA46af2129f2419b0e4d2cf29af9e7fd5135beff71a4ec0a390a9daebbb37176e7,310텐서. 로그 .cache/training-v4-1200-retry-fuse.log 및 -convert.log. 변환 결과의 실제 실행/정확도는 다음 평가 대상이다.
 
 ```sh
-SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_REPORT=reports/training-v4-1200-retry-corpus-eval.json npx tsx scripts/eval-training-corpus.ts
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_REPORT=reports/training-v4-1200-retry-corpus-eval.json npx tsx experiments/training/eval-training-corpus.ts
 ```
 
 전체240개 합성 평가12694를 시작했다. 로그 .cache/training-v4-1200-retry-corpus-eval.log와 위 보고서를 추적한다. 동일7개 평가 입력과 새 모델 해시를 고정하며 평가 중 수정하지 않는다. 완료 후 verify-training-corpus.ts로 점수/입력 불변을 독립 확인하고 기준선25/240·v4-200의81/240과 비교한다. 기존42개 회귀 및 모바일 검증도 남아 있다. 새 모델은 앱에 적용하지 않았으며 실제 카드사 지원이나MVP 완료로 표시하지 않는다.
@@ -311,7 +311,7 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_REPO
 
 실제 실패 출력에서 가맹점 일부만 복사하거나 원문에 없는 영문 명칭으로 바꾸는 사례를 확인했다. 가맹점 필드 불일치70건은 출력에 대한 별도 근거 검증과 함께 검토해야 한다. 원문에 있는 짧은 단어만 복사한 경우에도 근거 포함 검사를 통과할 수 있어 해당 검사는 정확한 상호 복사의 충분조건이 아니다. 제품 기본 모델은 교체하지 않는다.
 
-추가 기존 회귀42건(names6/dates6/all20/categories10)을 실행87020에서 순차 시작했다. 로그는 `.cache/training-v4-1200-retry-regression.log`, 각 실행 로그는 같은 접두어의 names/dates/all/categories.log, 집계는 `reports/training-v4-1200-retry-regression-summary.json`이다. 실행 명령은 `SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_SUITE=<suite> SPEELY_EVAL_REPORT=reports/training-v4-1200-retry-<suite>.json npx tsx scripts/eval-local.ts`이며 categories만 `scripts/eval-training-categories.ts`를 사용한다. 이 문단 작성 시 실행 중이며 최종 결과·독립 검증은 아직 남아 있다.
+추가 기존 회귀42건(names6/dates6/all20/categories10)을 실행87020에서 순차 시작했다. 로그는 `.cache/training-v4-1200-retry-regression.log`, 각 실행 로그는 같은 접두어의 names/dates/all/categories.log, 집계는 `reports/training-v4-1200-retry-regression-summary.json`이다. 실행 명령은 `SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_SUITE=<suite> SPEELY_EVAL_REPORT=reports/training-v4-1200-retry-<suite>.json npx tsx experiments/extraction/eval-local.ts`이며 categories만 `experiments/training/eval-training-categories.ts`를 사용한다. 이 문단 작성 시 실행 중이며 최종 결과·독립 검증은 아직 남아 있다.
 ### 2026-09-20 중단된 회귀 실행 복구와 완료32건 독립 검증
 
 87020 핸들이 사라졌고 OS 프로세스에도 평가 실행이 없음을 확인했다. 원래 감독 보고서는 running 상태로 남았지만 names/dates/all은 완료됐고 categories는2개 결과만 남았다. 이를42건 완료로 취급하거나 기존 증거를 덮어쓰지 않았다. 미완료 categories만 새 `reports/training-v4-1200-retry-categories-resumed.json`/`.cache/training-v4-1200-retry-categories-resumed.log`로 재실행94023을 시작했다. 명령은 기존 categories 평가와 같고 보고서 경로만 다르다.
@@ -340,11 +340,11 @@ NativeChatFormatTest를 추가해 실제 JNI getFormattedChat에 합성 system/u
 
 ### 2026-09-20 빈 생각 구간 接두어 전체240건 평가 완료
 
-79752는240건을 끝내고 품질 실패로 종료1했다. `npx tsx scripts/verify-training-corpus.ts reports/training-v4-1200-retry-discourage-corpus.json reports/training-v4-1200-retry-discourage-corpus-verification.json`의90785는 종료0으로 원본 입력/모델/평가 코드8개 지문과 개별 점수/집계를 독립 검증했다. 보고서SHA1394a3ef463c6be79316178ec3a373d88277eaadb9f75f95008f420f9ea0375a이다.
+79752는240건을 끝내고 품질 실패로 종료1했다. `npx tsx experiments/training/verify-training-corpus.ts reports/training-v4-1200-retry-discourage-corpus.json reports/training-v4-1200-retry-discourage-corpus-verification.json`의90785는 종료0으로 원본 입력/모델/평가 코드8개 지문과 개별 점수/집계를 독립 검증했다. 보고서SHA1394a3ef463c6be79316178ec3a373d88277eaadb9f75f95008f420f9ea0375a이다.
 
 전체 정답148/240, 비거래48/48, 실제 거래100/192이다. 잘못 생성한 거래 사례0, 누락38, 파싱/실행 오류0이다. 필드 불일치는 merchant90/issuer39이며 이 수치에는 거래 자체가 누락된38건도 포함된다. 따라서 모두 상호 오인식90건으로 해석하지 않는다. 금액/통화/날짜/시간/종류/할부/분류 불일치38건도 같은 누락에 따른 것이다.
 
-`npx tsx scripts/compare-training-thought-prefix.ts`28255 종료0으로 기존 기본 wrapper 평가와 비교했다. 두 독립 검증 보고서SHA, 전체240개ID, 생성 설정, 모델을 포함한 공통7입력 해시를 확인했고 의도적으로 다른 eval-training-corpus.ts 해시를 별도로 표시했다. 전체131→148, 비거래12→48로 좋아졌지만 실제 거래119→100으로 나빠졌다. 개선42건/퇴보25건이며 실제 거래만 보면 개선6건/퇴보25건이다. 비교 원본은 reports/training-v4-thought-prefix-comparison.json이다.
+`npx tsx experiments/training/compare-training-thought-prefix.ts`28255 종료0으로 기존 기본 wrapper 평가와 비교했다. 두 독립 검증 보고서SHA, 전체240개ID, 생성 설정, 모델을 포함한 공통7입력 해시를 확인했고 의도적으로 다른 eval-training-corpus.ts 해시를 별도로 표시했다. 전체131→148, 비거래12→48로 좋아졌지만 실제 거래119→100으로 나빠졌다. 개선42건/퇴보25건이며 실제 거래만 보면 개선6건/퇴보25건이다. 비교 원본은 reports/training-v4-thought-prefix-comparison.json이다.
 
 앞선20건 개발 예제19/20만으로 교체하지 않은 판단을 유지한다. 현재 접두어는 거짓 거래 생성을 억제했지만 실제 거래 누락을 늘렸으므로 기본 모델이나 앱 네이티브 접두어를 바꾸지 않았다. 이것은 공유 학습 형식의 합성 자료이며 실제 카드사·기기 지원 증거가 아니다. 다음 정확도 개선에서는 실제 거래 누락과 원문 상호 보존을 함께 다뤄야 하고, 별도 카드사/기기 샘플의 최종 검증은 여전히 필요하다.
 
@@ -354,15 +354,15 @@ NativeChatFormatTest를 추가해 실제 JNI getFormattedChat에 합성 system/u
 
 동일 v4-1200-retry Q8 모델/빈 생각 접두어/온도0/문법/합성 names6개로 대조했다.96019(control) 종료1/4/6,12239(candidate) 종료1/5/6이다.59032의 verify-verbatim-prompt-pair.ts는 소스/모델/프롬프트 지문, 공통 생성 설정, 각 결과와 근거를 재계산해 종료0이었다. 기존 prepareExtractionReview의 공백 정리를 적용한 이름·금액·날짜·종류/근거 기준으로는5/6→6/6이며 분류 정확도 점수가 아니다. 출력 변화는 name-1과 name-4에서 관측했다. reports/training-v4-verbatim-pair-verification.json에 원본 보고서 SHA와 범위를 기록했다.
 
-재현: SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/training-v4-verbatim-control-names.json npx tsx scripts/eval-local.ts. 후보에는 SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-verbatim-candidate.txt를 추가하고 보고서를 training-v4-verbatim-candidate-names.json으로 바꾼다. 대조 검증은 npx tsx scripts/verify-verbatim-prompt-pair.ts.
+재현: SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/training-v4-verbatim-control-names.json npx tsx experiments/extraction/eval-local.ts. 후보에는 SPEELY_EVAL_PROMPT=experiments/corpus/prompts/extraction-verbatim-candidate.txt를 추가하고 보고서를 training-v4-verbatim-candidate-names.json으로 바꾼다. 대조 검증은 npx tsx experiments/training/verify-verbatim-prompt-pair.ts.
 
-이6개는 이미 개발에 사용한 합성 진단 사례이므로 최종 holdout/실제 지원 증거로 보지 않는다. eval-training-corpus.ts에 기존 eval-local과 같은 선택적 prompt 경로와 파일/내용 지문 기록을 추가하고 verify-training-corpus.ts도 이를 검증하도록 확장했다. 타입 검사는 통과했다. 전체240건64910을 다음 명령으로 시작했고 핸들 확인 시 실행 중이다: SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-verbatim-candidate.txt SPEELY_EVAL_REPORT=reports/training-v4-verbatim-corpus.json npx tsx scripts/eval-training-corpus.ts. 로그는 .cache/training-v4-verbatim-corpus.log다. 완료 후 전체 점수·비거래 오생성·실거래 누락을 독립 재계산해야 한다. 과거 보고서의 evaluator SHA는 이번 변경과 다르므로 이를 수정하거나 동일 코드에서 실행됐다고 주장하지 않는다.
+이6개는 이미 개발에 사용한 합성 진단 사례이므로 최종 holdout/실제 지원 증거로 보지 않는다. eval-training-corpus.ts에 기존 eval-local과 같은 선택적 prompt 경로와 파일/내용 지문 기록을 추가하고 verify-training-corpus.ts도 이를 검증하도록 확장했다. 타입 검사는 통과했다. 전체240건64910을 다음 명령으로 시작했고 핸들 확인 시 실행 중이다: SPEELY_EVAL_MODEL=.models/extraction-lora-v4-1200-retry-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_PROMPT=experiments/corpus/prompts/extraction-verbatim-candidate.txt SPEELY_EVAL_REPORT=reports/training-v4-verbatim-corpus.json npx tsx experiments/training/eval-training-corpus.ts. 로그는 .cache/training-v4-verbatim-corpus.log다. 완료 후 전체 점수·비거래 오생성·실거래 누락을 독립 재계산해야 한다. 과거 보고서의 evaluator SHA는 이번 변경과 다르므로 이를 수정하거나 동일 코드에서 실행됐다고 주장하지 않는다.
 
 전체 verbatim 후보 평가 종료 후 비교 절차:
 
 ```sh
-npx tsx scripts/verify-training-corpus.ts reports/training-v4-verbatim-corpus.json reports/training-v4-verbatim-corpus-verification.json
-npx tsx scripts/compare-training-verbatim-prompt.ts
+npx tsx experiments/training/verify-training-corpus.ts reports/training-v4-verbatim-corpus.json reports/training-v4-verbatim-corpus-verification.json
+npx tsx experiments/training/compare-training-verbatim-prompt.ts
 ```
 
 비교 도구는 기존148/240 보고서의 당시 독립 검증 SHA와 새 보고서 검증 SHA를 확인한다. 평가 스크립트의 후보 프롬프트 로딩 변경을 명시하며 새로운 대조군 재실행으로 간주하지 않는다. 두 평가가 완료되기 전에는 비교를 거절한다.2026-09-20 실행 중 보고서 거절 및 타입 검사만 확인했으며, 전체 후보 성공 경로는 완료 후 검증해야 한다.
@@ -388,21 +388,21 @@ npx tsx scripts/compare-training-verbatim-prompt.ts
 
 완료 보고서와 독립 검증 SHA를 재확인하고 v4 생성기의 알려진6개 배치로192개 거래 사례를 나눴다. 기존 discourage 후보의 누락은 한 줄0/30·가맹점 선두0/36·카드사 단독 첫 줄7/29·승인 단독 첫 줄4/33·세 줄10/35·명시적 라벨17/29였다. verbatim에서는 각각1/30·0/36·10/29·11/33·14/35·25/29로 늘었다. 이는 합성 생성기 배치의 사후 진단이며 실제 카드사별 파서나 지원 근거가 아니다.
 
-`scripts/eval-extraction-layout.ts`를 추가했다. 고정된 v4 valid 분할에서 각 배치 첫2개 거래(12개), 순환하는 비거래8개를 결과를 보기 전에 선택해20개를 고정한다. 같은 학습 후보/기본 프롬프트/빈 생각 접두어/문법/생성 설정으로 원문과 줄바꿈만 공백으로 바꾼 입력을 각각 실행한다. 정답과 근거 검사는 원래 원문을 기준으로 한다. 원문 형식에 따른 거래 인식 문제를 구분하는 개발 진단이며 여러 거래가 있는 실제 입력의 개행을 제거해도 된다는 근거가 아니다. 앱 입력은 변경하지 않는다.
+`experiments/extraction/eval-extraction-layout.ts`를 추가했다. 고정된 v4 valid 분할에서 각 배치 첫2개 거래(12개), 순환하는 비거래8개를 결과를 보기 전에 선택해20개를 고정한다. 같은 학습 후보/기본 프롬프트/빈 생각 접두어/문법/생성 설정으로 원문과 줄바꿈만 공백으로 바꾼 입력을 각각 실행한다. 정답과 근거 검사는 원래 원문을 기준으로 한다. 원문 형식에 따른 거래 인식 문제를 구분하는 개발 진단이며 여러 거래가 있는 실제 입력의 개행을 제거해도 된다는 근거가 아니다. 앱 입력은 변경하지 않는다.
 
-타입 검사 통과 후 `npx tsx scripts/eval-extraction-layout.ts`(28361)를 시작했다. `.cache/extraction-layout-diagnostic.log`, `reports/extraction-layout-diagnostic.json`에20개 선택 ID/8개 입력 지문/모든 전후 출력과 오류를 기록한다. 시작 시 보고서는running이었으며 완료 점수와 독립 검증은 아직 남아 있다. 실행 완료(exit0)와 품질 통과는 다른 개념이며, 이 스크립트 자체는 성공 점수의 임계값을 정하지 않는다.
+타입 검사 통과 후 `npx tsx experiments/extraction/eval-extraction-layout.ts`(28361)를 시작했다. `.cache/extraction-layout-diagnostic.log`, `reports/extraction-layout-diagnostic.json`에20개 선택 ID/8개 입력 지문/모든 전후 출력과 오류를 기록한다. 시작 시 보고서는running이었으며 완료 점수와 독립 검증은 아직 남아 있다. 실행 완료(exit0)와 품질 통과는 다른 개념이며, 이 스크립트 자체는 성공 점수의 임계값을 정하지 않는다.
 
 ### 2026-09-20 형식 진단 완료: 제한된 개선, 앱 미적용
 
-28361은20개×2 추론을 완료하고 종료0이었다. `npx tsx scripts/verify-extraction-layout.ts`는8개 입력 지문/선택20개·결과40개/변환 입력 SHA/원본 근거/9개 필드 채점을 재계산해 종료0이었다. 원문13/20(거래5/12+비거래8/8), 한 줄16/20(거래8/12+비거래8/8), 누락3→1, 허구 거래0→0, 실행·파싱 오류0→0. valid ID2/7/9가 향상됐고 정답 기준 퇴행은 없었다. 원보고서SHA `ad7c4de6ed47c41d7e4842c035b2c4b28f4df0eaf1a3571988061e1a28437f00`이며 독립 결과는 `reports/extraction-layout-verification.json`이다.
+28361은20개×2 추론을 완료하고 종료0이었다. `npx tsx experiments/extraction/verify-extraction-layout.ts`는8개 입력 지문/선택20개·결과40개/변환 입력 SHA/원본 근거/9개 필드 채점을 재계산해 종료0이었다. 원문13/20(거래5/12+비거래8/8), 한 줄16/20(거래8/12+비거래8/8), 누락3→1, 허구 거래0→0, 실행·파싱 오류0→0. valid ID2/7/9가 향상됐고 정답 기준 퇴행은 없었다. 원보고서SHA `ad7c4de6ed47c41d7e4842c035b2c4b28f4df0eaf1a3571988061e1a28437f00`이며 독립 결과는 `reports/extraction-layout-verification.json`이다.
 
 검증 도구의 타입 검사가 통과했고, 완료 전 실행에서는running 보고서를 의도대로 종료1로 거절했다. 실행 완료를 품질 합격으로 해석하지 않는다. 이20개는 학습 과정에서도 사용한 valid 분할의 개발 표본이며 독립 holdout이 아니다. 긍정 결과가 있어도 전체240건 대조와 거래 여러 개/여러 줄 가맹점/표/지시문이 섞인 입력의 별도 회귀 없이는 앱 전처리로 채택하지 않는다. 줄바꿈 제거는 거래 사이의 의미 경계를 없앨 수 있다. 현재 기본 모델·입력 경로는 그대로다.
 
 ### 2026-09-20 거래 경계 회귀: 줄바꿈 제거 미채택
 
-단일 거래 진단 개선만으로 전체240건 재평가나 제품 변경을 진행하지 않고, 먼저 새 합성 경계8개를 고정했다(`scripts/extraction-boundary-cases.ts`). 인접 결제2개, 승인/부분취소, 빈 줄로 구분된 문단, 라벨 거래2개, 여러 줄 가맹점명, 승인+광고, 승인+악성 지시문, TSV2행을 포함한다. 앱의 실제 extractionInputs로 먼저 나눈 각 묶음에서만 개행을 바꾸며, 정답의 카드사·가맹점·금액·날짜·종류·개수와 원문 근거를 검사한다. 카테고리 정확도는 평가하지 않는다.
+단일 거래 진단 개선만으로 전체240건 재평가나 제품 변경을 진행하지 않고, 먼저 새 합성 경계8개를 고정했다(`experiments/extraction/extraction-boundary-cases.ts`). 인접 결제2개, 승인/부분취소, 빈 줄로 구분된 문단, 라벨 거래2개, 여러 줄 가맹점명, 승인+광고, 승인+악성 지시문, TSV2행을 포함한다. 앱의 실제 extractionInputs로 먼저 나눈 각 묶음에서만 개행을 바꾸며, 정답의 카드사·가맹점·금액·날짜·종류·개수와 원문 근거를 검사한다. 카테고리 정확도는 평가하지 않는다.
 
-`npx tsx scripts/eval-extraction-boundaries.ts`(99415) 종료0:8개×2 변형 추론 완료. `npx tsx scripts/verify-extraction-boundaries.ts`(12389) 종료0:10개 입력 지문,16개 결과, 묶음별 입력 해시·원문 근거·사실 필드 채점 확인. 원문5/8, 한 줄4/8, 향상0/퇴행1(adjacent-purchases). 해당 사례에서 원문은2건을 읽었으나 한 줄 변환은 첫 거래만 반환했다. 오류 없이 반환됐지만 개수가 잘못된 사례는 원문1개/변환2개다. TSV는 양쪽 모두 빈 섹션으로 전체 가져오기 거절에 해당했고, 이1개씩은 개수 오류와 구분했다. 여러 줄 가맹점은 양쪽 모두 잘못 복사했고 원문 근거 검사도 실패했다.
+`npx tsx experiments/extraction/eval-extraction-boundaries.ts`(99415) 종료0:8개×2 변형 추론 완료. `npx tsx experiments/extraction/verify-extraction-boundaries.ts`(12389) 종료0:10개 입력 지문,16개 결과, 묶음별 입력 해시·원문 근거·사실 필드 채점 확인. 원문5/8, 한 줄4/8, 향상0/퇴행1(adjacent-purchases). 해당 사례에서 원문은2건을 읽었으나 한 줄 변환은 첫 거래만 반환했다. 오류 없이 반환됐지만 개수가 잘못된 사례는 원문1개/변환2개다. TSV는 양쪽 모두 빈 섹션으로 전체 가져오기 거절에 해당했고, 이1개씩은 개수 오류와 구분했다. 여러 줄 가맹점은 양쪽 모두 잘못 복사했고 원문 근거 검사도 실패했다.
 
 원보고서SHA `68463472a65a38640367ed12449eccdd5183fe5f24a20cf8fcd415c21973646d`, 보고서는 `reports/extraction-boundary-diagnostic.json`/`extraction-boundary-verification.json`, 로그는 `.cache/extraction-boundary-diagnostic.log`다. 타입 검사 통과. 따라서 개행 제거를 제품 전처리로 채택하지 않으며, 안전성 회귀가 확인된 후보의 전체240건 평가도 시작하지 않는다. 학습 후보의 원래 입력 자체에도 라벨/표/이름 복사 실패가 남아 있다. 실제 카드 원문이나 앱 기본 모델을 사용한 시험으로 확대하지 않는다.
 
@@ -415,8 +415,8 @@ v4-1200의 낮은 검증 손실과 실제 생성 실패의 차이를 조사하�
 검증 도구는 현재 모델·토크나이저·자료·기준 보고서·소스 해시, 같은20개 사례 순서와 입력 SHA를 확인하고 양쪽9개 필드·원문 근거·개수를 다시 채점했다. 미완료 보고서는 running 상태에서 거절했고 완료 후39459는 종료0이다. 보고서는 reports/training-mlx-layout-diagnostic.json 및 training-mlx-layout-verification.json, 로그 .cache/training-mlx-layout-diagnostic.log다. 기존 valid 선택을 재사용한 사후 진단이며 새로운 독립 평가·실제 카드사·휴대폰 정확도 근거가 아니다.
 
 ```sh
-.cache/mlx-training-venv/bin/python scripts/eval-training-mlx-layout.py
-npx tsx scripts/verify-training-mlx-layout.ts
+.cache/mlx-training-venv/bin/python experiments/training/eval-training-mlx-layout.py
+npx tsx experiments/training/verify-training-mlx-layout.ts
 ```
 
 평가 스크립트는 기존 결과 덮어쓰기를 거절한다. 원본 결과를 보존한 별도 실행 경로를 준비해야 재실행할 수 있다. 개인 카드 자료와 외부 API를 사용하지 않는다.
@@ -434,16 +434,16 @@ npx tsx scripts/verify-training-mlx-layout.ts
 실행10908이 시작됐으며20단계 로그의 최대 메모리는2.816GB였다. 학습 완료·품질 개선은 아직 확인하지 않았다. 로그는 `.cache/extraction-all-layers-pilot.log`, 시작 시 모델/자료/설정 지문은 `reports/extraction-all-layers-pilot-inputs.json`에 있다. 재개 시 먼저 실행 핸들과 프로세스를 확인하고 동일 작업을 중복 실행하지 않는다. 설정과 어댑터를 실행 중 변경하지 않는다.
 
 ```sh
-HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --config scripts/extraction-all-layers-pilot.json
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --config experiments/training/extraction-all-layers-pilot.json
 ```
 
 학습 종료0 및 입력 지문 불변을 확인한 뒤 아래20개 자유 생성 진단을 수행한다. 같은200단계의 기존4층 어댑터도 동일 도구로 별도 보고서에 평가해야 학습량 차이를 줄여 비교할 수 있다. 기존에 분석한 valid20개이므로 독립 최종 평가로 세지 않는다. 문법 제약 없는 MLX 결과와 기존 GGUF 결과는 런타임 차이가 있어 별도로 해석한다.
 
 ```sh
-.cache/mlx-training-venv/bin/python scripts/eval-training-adapter.py --adapter .cache/extraction-lora-v4-all28-200 --output reports/training-all28-200-layout.json
-SPEELY_MLX_REPORT=reports/training-all28-200-layout.json SPEELY_MLX_VERIFICATION=reports/training-all28-200-verification.json npx tsx scripts/verify-training-mlx-layout.ts
-.cache/mlx-training-venv/bin/python scripts/eval-training-adapter.py --adapter .cache/extraction-lora-v4-200 --output reports/training-four4-200-layout.json
-SPEELY_MLX_REPORT=reports/training-four4-200-layout.json SPEELY_MLX_VERIFICATION=reports/training-four4-200-verification.json npx tsx scripts/verify-training-mlx-layout.ts
+.cache/mlx-training-venv/bin/python experiments/training/eval-training-adapter.py --adapter .cache/extraction-lora-v4-all28-200 --output reports/training-all28-200-layout.json
+SPEELY_MLX_REPORT=reports/training-all28-200-layout.json SPEELY_MLX_VERIFICATION=reports/training-all28-200-verification.json npx tsx experiments/training/verify-training-mlx-layout.ts
+.cache/mlx-training-venv/bin/python experiments/training/eval-training-adapter.py --adapter .cache/extraction-lora-v4-200 --output reports/training-four4-200-layout.json
+SPEELY_MLX_REPORT=reports/training-four4-200-layout.json SPEELY_MLX_VERIFICATION=reports/training-four4-200-verification.json npx tsx experiments/training/verify-training-mlx-layout.ts
 ```
 
 도구 준비 검증: Python 구문 검사·TypeScript 타입 검사 통과. 검증기의 새 출력 경로 옵션으로 기존 MLX 보고서를 다시 채점해11/20 및 GGUF13/20을 재현했다. 새 어댑터 추론 실행은 학습 종료 후 남아 있다. 개인 카드 자료·학습 가중치·시험 보고서는 Git에 포함하지 않는다.
@@ -455,7 +455,7 @@ SPEELY_MLX_REPORT=reports/training-four4-200-layout.json SPEELY_MLX_VERIFICATION
 학습과 평가 프로세스 종료를 확인한 뒤19525로 단독 재시작했다. 원래 설정은 유지하고 어댑터 출력만 `.cache/extraction-lora-v4-all28-200-retry`로 분리했다. 로그는 `.cache/extraction-all-layers-pilot-retry.log`이다. 앞으로 이 작업이 끝날 때까지 다른 MLX/Metal 모델 작업을 동시에 시작하지 않는다. 완료 후 위 평가 명령의 어댑터를 retry 경로로 바꿔 실행해야 한다.
 
 ```sh
-HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --config scripts/extraction-all-layers-pilot.json --adapter-path .cache/extraction-lora-v4-all28-200-retry
+HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 .cache/mlx-training-venv/bin/mlx_lm.lora --config experiments/training/extraction-all-layers-pilot.json --adapter-path .cache/extraction-lora-v4-all28-200-retry
 ```
 
 단독 재실행19525는200단계까지 종료0, 최종 가중치와200단계 체크포인트 SHA가 일치했다. 시작 시 모델·자료·설정 해시는 모두 그대로다. 최고 메모리2.835GB, 최종 검증 손실0.003(4개 batch)이다. 완료 증거는 reports/extraction-all-layers-pilot-retry-completion.json이다. 손실은 추출 정확도와 구분한다.
@@ -468,31 +468,31 @@ reports/training-all28-200-layout.json, training-all28-200-verification.json, tr
 
 19055 종료0으로 `.cache/extraction-lora-v4-all28-200-retry`를 원본0.6B에 병합하고 Q8 GGUF로 변환했다. `.models/extraction-lora-v4-all28-200-q8.gguf`는639447008바이트, SHA256 `175c797f800eba7b78b3b9ad9a707291361cc7c9177d75d0a3504f265ff07e24`,310텐서다. 변환 전에 완료된 학습의 모델·자료·설정·어댑터 SHA를 재확인했다. reports/training-all28-200-conversion.json과 .cache/training-all28-200-{fuse,convert}.log를 보관했다. 기존 앱 모델과 다운로드 설정은 그대로다.
 
-30609로 v4 test240개(비거래48개) 전체 평가를 시작했다. 학습 자료와 정확한 입력은 분리됐지만 같은 생성 형식 계열이라 독립적인 실제 카드사 일반화로 해석하지 않는다. 보고서 reports/training-all28-200-discourage-corpus.json, 로그 .cache/training-all28-200-discourage-corpus.log. 실행 중 상태나 일부 PASS를 전체 성공으로 세지 않는다. 종료 후 `npx tsx scripts/verify-training-corpus.ts reports/training-all28-200-discourage-corpus.json reports/training-all28-200-discourage-corpus-verification.json`으로 별도 재채점한다.
+30609로 v4 test240개(비거래48개) 전체 평가를 시작했다. 학습 자료와 정확한 입력은 분리됐지만 같은 생성 형식 계열이라 독립적인 실제 카드사 일반화로 해석하지 않는다. 보고서 reports/training-all28-200-discourage-corpus.json, 로그 .cache/training-all28-200-discourage-corpus.log. 실행 중 상태나 일부 PASS를 전체 성공으로 세지 않는다. 종료 후 `npx tsx experiments/training/verify-training-corpus.ts reports/training-all28-200-discourage-corpus.json reports/training-all28-200-discourage-corpus-verification.json`으로 별도 재채점한다.
 
 이전4층1200단계 후보의148/240 결과와 corpus/grammar/추출 프롬프트/스키마/생성 설정은 같다. 공통7개 입력 해시 중 runner만 달랐다. 이전 runner SHA가 Git dc70d7d 내용과 일치함을 확인했고, 이후 차이는 선택적 프롬프트 파일과 기록 메타데이터 추가다. 이번 override는 null이라 원래 extractionPrompt를 사용한다. 역사적 비교로 표시하며 모델 학습량/층수 차이를 함께 기록한다.
 
 ```sh
-SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/training-all28-200-discourage-corpus.json npx tsx scripts/eval-training-corpus.ts
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/training-all28-200-discourage-corpus.json npx tsx experiments/training/eval-training-corpus.ts
 ```
 
 ## 앱의 표 열 선택·분류 회귀 하네스 준비
 
-추출용 LoRA가 같은 모델의 다른 작업을 손상시키는지 검사하기 위해 `scripts/eval-local-auxiliary.ts`를 추가했다. 기존 실험용 두 단계 열 선택 프롬프트 대신 `shared/table-mapping.ts`와 `shared/table-category.ts`의 실제 앱 프롬프트·문법·출력 토큰 제한(150/40)을 그대로 사용한다. 입력 포맷도 현재 웹 구현과 맞췄다. 실행 엔진은 desktop node-llama-cpp/Qwen thoughts discouraged이므로 네이티브·WASM 검증을 대신하지 않는다.
+추출용 LoRA가 같은 모델의 다른 작업을 손상시키는지 검사하기 위해 `experiments/extraction/eval-local-auxiliary.ts`를 추가했다. 기존 실험용 두 단계 열 선택 프롬프트 대신 `shared/table-mapping.ts`와 `shared/table-category.ts`의 실제 앱 프롬프트·문법·출력 토큰 제한(150/40)을 그대로 사용한다. 입력 포맷도 현재 웹 구현과 맞췄다. 실행 엔진은 desktop node-llama-cpp/Qwen thoughts discouraged이므로 네이티브·WASM 검증을 대신하지 않는다.
 
-`tests/fixtures/local-auxiliary.ts`의 새 합성22건은 열8건(원금/청구액 구분, 열 순서, 날짜 없음, 비거래 표, 악성 열 제목 등)과 분류14건(기본10분류, 백화점/결제대행/일반회사 불확실성, 명령 삽입 등)이다. 정확한 출력값과 앱 검증기를 함께 대조하고 모델·소스·fixture 전후 해시를 기록한다. 학습에 넣지 않았지만 소규모 진단이며 실제 카드사 지원 근거는 아니다.
+`experiments/corpus/local-auxiliary.ts`의 새 합성22건은 열8건(원금/청구액 구분, 열 순서, 날짜 없음, 비거래 표, 악성 열 제목 등)과 분류14건(기본10분류, 백화점/결제대행/일반회사 불확실성, 명령 삽입 등)이다. 정확한 출력값과 앱 검증기를 함께 대조하고 모델·소스·fixture 전후 해시를 기록한다. 학습에 넣지 않았지만 소규모 진단이며 실제 카드사 지원 근거는 아니다.
 
-타입 검사와 `npx tsx scripts/eval-local-auxiliary.ts --validate-fixtures`가 통과했다. 기존 열/분류 계약6개도 통과했다. 이미 존재하는 보고서는 모델 로드 전 EEXIST로 거절하고 원본 바이트를 보존하는 것을 확인했다. 실제 모델 추론은240건 평가30609 종료 후 기본 모델과 후보 모델을 각각 단독 실행해야 한다. 현재 앱 모델은 교체하지 않았다.
+타입 검사와 `npx tsx experiments/extraction/eval-local-auxiliary.ts --validate-fixtures`가 통과했다. 기존 열/분류 계약6개도 통과했다. 이미 존재하는 보고서는 모델 로드 전 EEXIST로 거절하고 원본 바이트를 보존하는 것을 확인했다. 실제 모델 추론은240건 평가30609 종료 후 기본 모델과 후보 모델을 각각 단독 실행해야 한다. 현재 앱 모델은 교체하지 않았다.
 
 재현(출력 경로는 새 경로 사용):
 ```sh
-SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_REPORT=reports/auxiliary-default.json npx tsx scripts/eval-local-auxiliary.ts
-SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_REPORT=reports/auxiliary-all28-200.json npx tsx scripts/eval-local-auxiliary.ts
+SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_REPORT=reports/auxiliary-default.json npx tsx experiments/extraction/eval-local-auxiliary.ts
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_REPORT=reports/auxiliary-all28-200.json npx tsx experiments/extraction/eval-local-auxiliary.ts
 ```
 
-독립 재채점은 `npx tsx scripts/verify-local-auxiliary.ts <평가.json> <새 검증.json>`으로 수행한다.22개 fixture의 순서·정답·출력 스키마·정확도·생성 설정과 모델/소스 해시를 확인한다. 검증 성공과 품질 전체 통과를 구분하며 실패21/22 같은 완료 결과도 정확히 기록됐으면 무결성 검증은 통과할 수 있다. 이 검증기만으로 실제 추론 수행을 증명하지는 않는다.
+독립 재채점은 `npx tsx experiments/extraction/verify-local-auxiliary.ts <평가.json> <새 검증.json>`으로 수행한다.22개 fixture의 순서·정답·출력 스키마·정확도·생성 설정과 모델/소스 해시를 확인한다. 검증 성공과 품질 전체 통과를 구분하며 실패21/22 같은 완료 결과도 정확히 기록됐으면 무결성 검증은 통과할 수 있다. 이 검증기만으로 실제 추론 수행을 증명하지는 않는다.
 
-검증기 자체의 재현 명령은 `npx tsx scripts/check-local-auxiliary-verifier.ts`다. 모델을 로드하지 않는 임시 가짜 기록으로 정상 기록, 실행 중, 누락 행, 잘못된 통과, 추가 권한 필드, 해시 변조, 오류의 통과 처리, 정직한 품질 실패8개와 기존 결과 덮어쓰기 거절을 확인했다(58572 종료0). 이는 모델 정확도 점수가 아닌 검증기 대조 검사다. 실제22건 결과의 재채점은 실행 완료 후 남아 있다.
+검증기 자체의 재현 명령은 `npx tsx experiments/extraction/check-local-auxiliary-verifier.ts`다. 모델을 로드하지 않는 임시 가짜 기록으로 정상 기록, 실행 중, 누락 행, 잘못된 통과, 추가 권한 필드, 해시 변조, 오류의 통과 처리, 정직한 품질 실패8개와 기존 결과 덮어쓰기 거절을 확인했다(58572 종료0). 이는 모델 정확도 점수가 아닌 검증기 대조 검사다. 실제22건 결과의 재채점은 실행 완료 후 남아 있다.
 
 ## 전체28층200단계 GGUF 시험240건 완료
 
@@ -516,14 +516,14 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_REPOR
 
 2026-09-21 실행25570은 all suite20건에서19/20으로 종료1했다. 기본 합성 승인9건·부분취소·연도 누락·비거래/악성 입력과 기존 holdout 형식이 대상이며 새 독립 카드사 표본은 아니다. 유일한 실패 holdout-cafe는 가맹점 앞 공백(느린숲카페 → 공백+느린숲카페)으로, 금액·날짜·거래 종류는 맞고 원문 근거 문제도 없었다. 점수를 올리려고 채점 기준이나 앱 정규화를 바꾸지 않았다.
 
-새 scripts/verify-local-extraction.ts는 표준 app-source-v2 완료 보고서의 전체 suite 순서·기대 필드·건수·원문 근거를 다시 채점하고 현재 모델/소스 지문·프롬프트·생성 설정을 대조한다. 실험적 프롬프트/생성 옵션과 일부 사례만의 보고서는 거절한다. 결과 경로를 덮어쓰지 않으며 품질 실패와 무결성 실패를 구분한다. 이는 독립 추론 실행 증명이나 네이티브 정확도 검증은 아니다.
+새 experiments/extraction/verify-local-extraction.ts는 표준 app-source-v2 완료 보고서의 전체 suite 순서·기대 필드·건수·원문 근거를 다시 채점하고 현재 모델/소스 지문·프롬프트·생성 설정을 대조한다. 실험적 프롬프트/생성 옵션과 일부 사례만의 보고서는 거절한다. 결과 경로를 덮어쓰지 않으며 품질 실패와 무결성 실패를 구분한다. 이는 독립 추론 실행 증명이나 네이티브 정확도 검증은 아니다.
 
 타입 검사 통과. 실제20건 보고서의 독립 재채점15020은 종료0으로19/20을 확인했다. 보고서 SHA는935bef1d061b7ce106a952bbc9e6f3dd37014101cd379a3302ec472812b5526e다. 이어 check-local-extraction-verifier.ts로 정상 기록, 실행 중, 행 누락, 프롬프트/모델/소스 변조, 잘못된 점수, 오류를 통과 처리한 기록8개와 기존 검증 결과 덮어쓰기 거절을 확인했다. 이8개는 모델 추가 평가 건수가 아니다.
 
 ```sh
-SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_SUITE=all SPEELY_EVAL_REPORT=reports/training-all28-200-general-regression.json npx tsx scripts/eval-local.ts
-npx tsx scripts/verify-local-extraction.ts reports/training-all28-200-general-regression.json reports/training-all28-200-general-verification.json
-npx tsx scripts/check-local-extraction-verifier.ts reports/training-all28-200-general-regression.json
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_SUITE=all SPEELY_EVAL_REPORT=reports/training-all28-200-general-regression.json npx tsx experiments/extraction/eval-local.ts
+npx tsx experiments/extraction/verify-local-extraction.ts reports/training-all28-200-general-regression.json reports/training-all28-200-general-verification.json
+npx tsx experiments/extraction/check-local-extraction-verifier.ts reports/training-all28-200-general-regression.json
 ```
 
 재실행 시 기존 평가 증거를 보존하도록 새 출력 경로를 지정한다. dates/names각6건 후속 평가는59344로 순차 실행 중이다. reports/all28-200-additional-sequence.json과 .cache/training-all28-200-{dates,names}-regression.log가 진행 증거다. 아직 완료로 집계하지 않으며 앱 기본 모델은 유지한다.
@@ -537,7 +537,7 @@ npx tsx scripts/check-local-extraction-verifier.ts reports/training-all28-200-ge
 verify-verbatim-prompt-pair.ts에 control/candidate/새 검증 경로3개 인자를 추가해 모델별 기록을 분리했다. 이전 기본 경로 호출도 유지하지만 결과가 있으면 덮어쓰기를 거절한다. 타입 검사와 기존 증거 보존/진행 중 보고서 거절 대조를 통과했다. 모델 실행 종료 후 다음 명령으로 비교한다.
 
 ```sh
-npx tsx scripts/verify-verbatim-prompt-pair.ts reports/training-all28-200-names-regression.json reports/training-all28-200-verbatim-names.json reports/training-all28-200-verbatim-pair-verification.json
+npx tsx experiments/training/verify-verbatim-prompt-pair.ts reports/training-all28-200-names-regression.json reports/training-all28-200-verbatim-names.json reports/training-all28-200-verbatim-pair-verification.json
 ```
 
 ## 28층 후보 원문 복사 프롬프트 이름 비교 완료
@@ -549,8 +549,8 @@ npx tsx scripts/verify-verbatim-prompt-pair.ts reports/training-all28-200-names-
 이름·날짜 실패가 남은 전체 v4 test240건을 동일 모델/생성/문법에서 원문 복사 프롬프트로49030 실행 중이다. 결과는 reports/training-all28-200-verbatim-corpus.json, 로그 .cache/training-all28-200-verbatim-corpus.log, 순차 실행 상태는 reports/all28-verbatim-corpus-sequence.json이다. 실행 완료 후 verify-training-corpus.ts가 독립 재채점하도록 연결했다. 앞선 기본 프롬프트222/240과 비교할 대상이며 아직 품질 개선/모델 채택을 주장하지 않는다. 이 검사는 분류 필드도 채점한다. 실기기 및 앱 프롬프트는 변경하지 않았다.
 
 ```sh
-SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_PROMPT=tests/fixtures/prompts/extraction-verbatim-candidate.txt SPEELY_EVAL_REPORT=reports/training-all28-200-verbatim-corpus.json npx tsx scripts/eval-training-corpus.ts
-npx tsx scripts/verify-training-corpus.ts reports/training-all28-200-verbatim-corpus.json reports/training-all28-200-verbatim-corpus-verification.json
+SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_PROMPT=experiments/corpus/prompts/extraction-verbatim-candidate.txt SPEELY_EVAL_REPORT=reports/training-all28-200-verbatim-corpus.json npx tsx experiments/training/eval-training-corpus.ts
+npx tsx experiments/training/verify-training-corpus.ts reports/training-all28-200-verbatim-corpus.json reports/training-all28-200-verbatim-corpus-verification.json
 ```
 
 ## 2026-09-21 원문 복사 프롬프트 전체240건 비교 완료·미채택
@@ -562,8 +562,8 @@ reports/all28-corpus-prompt-comparison.json에서 모델·생성 설정·공통 
 현재 앱 기본 GGUF의 동일 진단 조건 기준선을12793으로 시작했다. 과거 training-base 파일의25/240은 다른 모델 파일·생성 조건이라 현재 앱 비교로 대신할 수 없다. 새 결과는 reports/app-default-discourage-corpus.json, 순차 상태는 reports/app-default-corpus-sequence.json, 로그는 .cache/app-default-discourage-corpus.log다. 완료 후 기존 verify-training-corpus.ts로 재채점한다. 2026-09-21 정정: runner가 접미사를 추가하지는 않지만 저장된240개 사용자 메시지 자체에 /no_think가 이미 포함돼 있다. 두 기존 보고서의 corpus SHA와 실제 내용을 대조했다. 따라서 입력 접미사가 다른 비교라고 설명했던 것은 잘못이었다. 모델 간 조건 통제 비교이며, 데스크톱 런타임이므로 채택 판단에는 별도 네이티브/WASM 실행과 표/분류 회귀가 필요하다.
 
 ```sh
-SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/app-default-discourage-corpus.json npx tsx scripts/eval-training-corpus.ts
-npx tsx scripts/verify-training-corpus.ts reports/app-default-discourage-corpus.json reports/app-default-discourage-corpus-verification.json
+SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/app-default-discourage-corpus.json npx tsx experiments/training/eval-training-corpus.ts
+npx tsx experiments/training/verify-training-corpus.ts reports/app-default-discourage-corpus.json reports/app-default-discourage-corpus-verification.json
 ```
 
 재실행은 기존 증거를 보존하도록 새 결과 경로를 사용한다. 앱·기기 설치본·사용자 거래는 변경하지 않았다. 전체 MVP의 실제 카드사 표본·물리 기기·운영 검증은 여전히 남아 있다.
@@ -582,7 +582,7 @@ npx tsx scripts/verify-training-corpus.ts reports/app-default-discourage-corpus.
 
 19135 실제 Android JNI 실행은 completed20건/instrumentation1개 통과로 종료0이며 소유한 에뮬레이터24401도 종료했다. 독립 verifier는19/20으로 확인했다. 유일한 holdout-cafe 실패는 가맹점 앞 공백이고 원문 근거 오류는 없다. 기존 prepareExtractionReview의 trim 대상이지만 엄격 점수는 유지한다. 보고서SHA85c7d32cbc8a599e44c18c899b23b1e09928b6401473d878f3cea2ffe410b204, 로딩1,681ms·전체85,469ms다. reports/android-all28-native-suite-verification.json 및 native-candidate-suite-controls.json에 실제 재채점과 별도의 실행 중/행 누락/중복ID/만료/모델SHA 변조5개 거절을 기록했다. 후자는 추가 모델 시험이 아니다.
 
-scripts/eval-browser-q4.ts에 SHA가 고정된 all28 후보 선택을 추가했다. 후보는 격리 서버의 모델 별칭에만 연결한다. 보고서 경로의 기존 파일을 거절하고 화면 PNG도 결과별로 분리하며 웹 소스/실행 스크립트 지문을 전후 대조한다. 타입 검사 및 기존 결과 덮어쓰기 거절 대조 통과.
+experiments/extraction/eval-browser-q4.ts에 SHA가 고정된 all28 후보 선택을 추가했다. 후보는 격리 서버의 모델 별칭에만 연결한다. 보고서 경로의 기존 파일을 거절하고 화면 PNG도 결과별로 분리하며 웹 소스/실행 스크립트 지문을 전후 대조한다. 타입 검사 및 기존 결과 덮어쓰기 거절 대조 통과.
 
 실제 Chromium/WASM/UI/API의 합성 TSV3행 시험27279는 종료1이다.639,447,008바이트 모델 다운로드200 이후32,318ms에 첫 묶음에서 {"transactions":[]}를 출력했다. 긴 비고가 붙은 첫 거래를 놓쳐 ExtractionSectionError로 중단했고 저장하지 않았다. 실패 화면을 직접 확인했다. 같은 입력/모델에 기존 desktop-prefix-candidate 옵션을 적용한54694도 종료1,33,251ms에 같은 빈 결과였다. 템플릿 변경으로 해결되지 않았으며 이 지시를 앱에 채택하지 않는다.
 
@@ -596,7 +596,7 @@ reports/browser-all28-{table-eval,prefix-table-eval}.json 및 browser-all28-tabl
 
 reports/browser-{default-mapping-korean,default-mapping-original,default-mapping-prefix,q4-mapping-original,q4-mapping-no-examples}-suite.json을 보존했다. 각9회 모델 출력과 채점, 웹 소스 불변, 격리 SQLite 거래0건을 별도로 대조했고 browser-mapping-prompt-comparison.json에 SHA/점수를 기록했다.9건 시간은 각각29.5/28.7/29.0/68.2/73.1초로 초기 모델 준비가 포함된 이 Mac의 관측값이며 휴대폰 성능이 아니다.
 
-실행 예: SPEELY_BROWSER_MODEL=q4 SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_MAPPING=no-examples SPEELY_BROWSER_MAPPING_SUITE=1 SPEELY_BROWSER_REPORT=reports/new-mapping-run.json npx tsx scripts/eval-browser-q4.ts. 새 보고서 이름이 필요하며 품질 미달은 종료1이다. 기존 번호/제목/필드별 후보 실패도 이미 기록돼 있어 단순 프롬프트 반복 대신 열 선택·분류를 포함하는 다중 작업 학습 자료 보강이 다음 단계다. S24의 기존60건 미리보기와 사용자 원장은 그대로다.
+실행 예: SPEELY_BROWSER_MODEL=q4 SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_MAPPING=no-examples SPEELY_BROWSER_MAPPING_SUITE=1 SPEELY_BROWSER_REPORT=reports/new-mapping-run.json npx tsx experiments/extraction/eval-browser-q4.ts. 새 보고서 이름이 필요하며 품질 미달은 종료1이다. 기존 번호/제목/필드별 후보 실패도 이미 기록돼 있어 단순 프롬프트 반복 대신 열 선택·분류를 포함하는 다중 작업 학습 자료 보강이 다음 단계다. S24의 기존60건 미리보기와 사용자 원장은 그대로다.
 
 ## 2026-09-21 다중 작업 학습 자료와600단계 파일럿 시작
 
@@ -608,7 +608,7 @@ multitask-all-layers-pilot.json은 기존28층200단계 어댑터에서600단계
 
 실행48620은 시작했고 실제 로그에서 이전 어댑터 로딩·학습 시작·초기 검증12batch를 확인했다. 아직600단계 완료나 성능 개선은 미검증이다. reports/multitask-training-v1-run.json과 .cache/multitask-training-v1-run.log를 관찰하며, 살아 있는 실행을 중복 시작하지 않는다. 학습 중 다른 모델/에뮬레이터 작업을 겹치지 않는다.
 
-재현 순서: npx tsx scripts/prepare-multitask-training.ts → .cache/mlx-training-venv/bin/python scripts/audit-multitask-training.py → .cache/mlx-training-venv/bin/python scripts/train-multitask-pilot.py. 모든 자료/어댑터/보고서는 Git에서 제외한다. 완료 뒤 기존 추출240건·보조22건·새 분리 평가·WASM 및 Android 회귀가 필요하다. 낮은 학습 손실을 추출 정확도로 보고하지 않는다.
+재현 순서: npx tsx experiments/training/prepare-multitask-training.ts → .cache/mlx-training-venv/bin/python experiments/training/audit-multitask-training.py → .cache/mlx-training-venv/bin/python experiments/training/train-multitask-pilot.py. 모든 자료/어댑터/보고서는 Git에서 제외한다. 완료 뒤 기존 추출240건·보조22건·새 분리 평가·WASM 및 Android 회귀가 필요하다. 낮은 학습 손실을 추출 정확도로 보고하지 않는다.
 
 ## 2026-09-21 다중 작업 평가 준비 및 입력 설명 정정
 
@@ -616,7 +616,7 @@ multitask-all-layers-pilot.json은 기존28층200단계 어댑터에서600단계
 
 eval-multitask-training.ts는 새 test468건을 거래240/표48/열120/분류60으로 나눠 실제 GGUF 자유 생성 평가하도록 준비했다. 현재 프롬프트 SHA·자료 SHA·개수·중복·출력 스키마를 실행 전 검증하고 사례별 원출력·필드/근거 오류·실행 중 결과를 보존한다. 보고서 덮어쓰기를 거절하고 모델/소스 지문을 전후 비교한다. 타입 검사와 --validate-fixtures로468건 확인은 통과했지만 실제 모델 평가 분기는 학습이 끝나기 전 실행하지 않았다.
 
-재현: SPEELY_EVAL_MODEL=<변환된 GGUF 경로> SPEELY_EVAL_REPORT=reports/<새 결과 이름>.json npx tsx scripts/eval-multitask-training.ts. 기존 후보도 같은468건에서 비교해야 하며 이전240건 점수를468건 점수와 직접 비교하지 않는다. 전체가 맞지 않으면 완료된 평가라도 종료1이다.
+재현: SPEELY_EVAL_MODEL=<변환된 GGUF 경로> SPEELY_EVAL_REPORT=reports/<새 결과 이름>.json npx tsx experiments/training/eval-multitask-training.ts. 기존 후보도 같은468건에서 비교해야 하며 이전240건 점수를468건 점수와 직접 비교하지 않는다. 전체가 맞지 않으면 완료된 평가라도 종료1이다.
 
 준비 중 이전 corpus 입력 설명의 오류를 발견했다. 앱 기본58/240·학습 후보222/240 보고서의 SHA와 원본240개를 대조하니 모두 /no_think가 이미 들어 있었다. runner에서 다시 추가하지 않는 것과 입력에 없는 것을 혼동했던 문장을 위에서 바로잡았다. 기존 점수 자체는 바꾸지 않았고 데스크톱 결과가 기기 검증을 대신하지 않는다는 제한도 유지한다.
 
@@ -641,7 +641,7 @@ Python 구문 검사 통과,10581은 현재 학습 대기 단계다. reports/mul
 후속 작업이 모두 종료된 뒤 세션74181에서 아래468건 실제 평가를 시작했다. 아직 실행 중이며 첫 사례들의 통과/실패만 확인됐다. 전체 결과, 기존 후보와 같은468건 비교, WASM/Android 검증이 남았다. 앱 기본 모델은 교체하지 않았다.
 
 ```sh
-SPEELY_EVAL_MODEL=.models/multitask-lora-v1-600-q8.gguf SPEELY_EVAL_REPORT=reports/multitask-v1-600-full.json npx tsx scripts/eval-multitask-training.ts
+SPEELY_EVAL_MODEL=.models/multitask-lora-v1-600-q8.gguf SPEELY_EVAL_REPORT=reports/multitask-v1-600-full.json npx tsx experiments/training/eval-multitask-training.ts
 ```
 
 ### 새 후보의 실제 브라우저 검증 경로 준비
@@ -651,12 +651,12 @@ SPEELY_EVAL_MODEL=.models/multitask-lora-v1-600-q8.gguf SPEELY_EVAL_REPORT=repor
 현재 평가 종료 후 아래 명령으로 실제 표 UI의 열 제안→사용자 행 선택→분류 미리보기를 검사한다. 기본 모델·실사용 원장은 이 도구의 변경 대상이 아니다.
 
 ```sh
-SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_REPORT=reports/browser-multitask-table-columns.json npx tsx scripts/eval-browser-q4.ts
+SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_REPORT=reports/browser-multitask-table-columns.json npx tsx experiments/extraction/eval-browser-q4.ts
 ```
 
 ### 2026-09-23 완료된 multitask 후보 평가 재검산
 
-`reports/multitask-v1-600-full.json`의 실제 상태는 completed이며 468개 저장 출력을 모두 재채점했다. 모델·코퍼스·프롬프트·평가 코드의 기록된 해시와 현재 파일이 일치했고, 각 ID의 원출력과 정답을 재비교한 결과 기존 점수와 일치했다. 재현: `npx tsx scripts/verify-multitask-result.ts reports/multitask-v1-600-full.json`. 검증 보고서는 `reports/multitask-v1-600-full.verified.json`이며 원본 보고서 SHA256은 `1f968e83e37bb472608b50868ddd3020d1277980d7e0658dc9d43eef4e4bec5d`다.
+`reports/multitask-v1-600-full.json`의 실제 상태는 completed이며 468개 저장 출력을 모두 재채점했다. 모델·코퍼스·프롬프트·평가 코드의 기록된 해시와 현재 파일이 일치했고, 각 ID의 원출력과 정답을 재비교한 결과 기존 점수와 일치했다. 재현: `npx tsx experiments/training/verify-multitask-result.ts reports/multitask-v1-600-full.json`. 검증 보고서는 `reports/multitask-v1-600-full.verified.json`이며 원본 보고서 SHA256은 `1f968e83e37bb472608b50868ddd3020d1277980d7e0658dc9d43eef4e4bec5d`다.
 
 | 합성 과제 | 통과 |
 | --- | --- |
@@ -676,8 +676,8 @@ SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_
 
 재현:
 ```sh
-JEV_KEY='' SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_MAPPING_SUITE=1 SPEELY_BROWSER_REPORT=reports/new-mapping.json npx tsx scripts/eval-browser-q4.ts
-SPEELY_REAL_JEV=1 SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_REPORT=reports/new-columns-jev.json npx tsx scripts/eval-browser-q4.ts
+JEV_KEY='' SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_MAPPING_SUITE=1 SPEELY_BROWSER_REPORT=reports/new-mapping.json npx tsx experiments/extraction/eval-browser-q4.ts
+SPEELY_REAL_JEV=1 SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_REPORT=reports/new-columns-jev.json npx tsx experiments/extraction/eval-browser-q4.ts
 ```
 
 현재 후보를 앱 기본 모델로 교체하지 않았다. 전체 표를 직접 추출하는 실제 WASM 검증을 별도로 시작했으며 결과는 `reports/browser-multitask-full-table-jev-20260923.json`의 최종 상태로 판정해야 한다. 실제 명세서/기기 및 누락 없이 모든 행을 추출하는 조건은 이2행 선택 시험으로 충족됐다고 보지 않는다.
@@ -688,10 +688,10 @@ SPEELY_REAL_JEV=1 SPEELY_BROWSER_MODEL=multitask SPEELY_BROWSER_CASE=table-colum
 
 후속 Android JNI20건 준비: 앱 범위 `:app:assembleDebugAndroidTest`는 통과했다. 처음 실행한 전체 프로젝트 `assembleDebugAndroidTest`는 외부 라이브러리의 Kotlin중복 의존성으로 실패했으며 앱 시험 APK 범위로 명령을 바로잡았다. 별도 API34 에뮬레이터는 디스크 여유1.9GiB 때문에 첫 부팅이 실패했다. 완료된 이번 합성 WASM 시험4개의 `browser-profile`만 제거해4.3GiB를 확보했고, 원장 SQLite 및 WAL/SHM·모델 원본·보고서는 지문 대조로 보존했다(`reports/completed-browser-cache-cleanup-20260923.json`). 에뮬레이터 재부팅은 실제 adb에 관측됐으며 연결된 S24에는 설치·수집·원장 변경을 하지 않았다.
 
-Android 시험은 별도 cache/candidate-probe.gguf에 후보를 넣고 SHA를 검증하는 기존 `NativeCandidateSuiteTest`로 진행한다. fixture `.cache/android-multitask-suite-20260923.json`에는 현재 메시지·문법·토큰 한도와 소스 해시가 들어 있다. 완료 여부와 정확도는 `reports/android-multitask-suite-20260923.json` 및 `scripts/verify-native-candidate-suite.ts` 재채점으로 판정하며 시작만으로 성공을 선언하지 않는다. 아직 앱 기본 모델은 변경하지 않았다.
+Android 시험은 별도 cache/candidate-probe.gguf에 후보를 넣고 SHA를 검증하는 기존 `NativeCandidateSuiteTest`로 진행한다. fixture `.cache/android-multitask-suite-20260923.json`에는 현재 메시지·문법·토큰 한도와 소스 해시가 들어 있다. 완료 여부와 정확도는 `reports/android-multitask-suite-20260923.json` 및 `experiments/native-probes/verify-native-candidate-suite.ts` 재채점으로 판정하며 시작만으로 성공을 선언하지 않는다. 아직 앱 기본 모델은 변경하지 않았다.
 
-2026-09-23 Android JNI 시험은 completed20건/계측 종료0으로 끝났다. `scripts/verify-native-candidate-suite.ts`로 모델·fixture·현재 소스 지문,20개 ID와 만료 여부, 원출력·기대 필드·원문 근거를 재검사했다. 엄격 점수19/20이며 실패는 holdout-cafe의 가맹점 앞 공백(` 느린숲카페`) 한 건이다. 기존 앱의 `prepareExtractionReview`를 저장된 출력에 적용한 별도 진단은20/20이다. 이 정규화 후 진단으로 원출력 점수를 덮어쓰지 않았다. 실제 UI 등록·실물 기기·실제 카드사 정확도는 별도 검증이 필요하다.
+2026-09-23 Android JNI 시험은 completed20건/계측 종료0으로 끝났다. `experiments/native-probes/verify-native-candidate-suite.ts`로 모델·fixture·현재 소스 지문,20개 ID와 만료 여부, 원출력·기대 필드·원문 근거를 재검사했다. 엄격 점수19/20이며 실패는 holdout-cafe의 가맹점 앞 공백(` 느린숲카페`) 한 건이다. 기존 앱의 `prepareExtractionReview`를 저장된 출력에 적용한 별도 진단은20/20이다. 이 정규화 후 진단으로 원출력 점수를 덮어쓰지 않았다. 실제 UI 등록·실물 기기·실제 카드사 정확도는 별도 검증이 필요하다.
 
 모델639446976바이트, 로딩2546ms·총174849ms. 다른 회귀 시험과 병행한 API34 ARM 에뮬레이터 수치다. 에뮬레이터에서 꺼낸 설치 APK가 검증된 `aea2aeb` 베타 APK와 같음을 SHA로 대조했다. 기본 모델 파일은 교체하지 않고 별도 cache 모델을 사용했다. 결과를 가져온 뒤 이번 실행에서 시작한 emulator-5556을 종료했으며 S24는 유지했다. 근거: `reports/android-multitask-suite-20260923.json`, `reports/android-multitask-suite-20260923-verified.json`, `reports/android-multitask-review-normalization-20260923.json`, `reports/android-multitask-apk-identity-20260923.json`, 계측 로그 `.cache/android-multitask-suite-20260923.log`.
 
-2026-09-23 실제 명세서 행 확인: `scripts/eval-private-card-extraction.ts`로 기존A/B 두 선택 행을 동일한 현재 앱 조건에서 비교했다. 기본 모델은 둘 다0건, multitask600 후보는 둘 다 스키마 거절(A금액 최소값/시간 형식, B시간 형식)이다. 원출력을 독립 재파싱하고 모델·입력·소스10개 해시 일치를 확인했다. 개인정보는 로컬 비공개 파일에만 남겼으며 외부 분류 호출은0회다. 이 증거 때문에 합성 개선만으로 기본 모델 승격을 진행하지 않는다. 상세 범위/재현은 `real-card-sample-validation.md`의2026-09-23 항목을 따른다.
+2026-09-23 실제 명세서 행 확인: `experiments/extraction/eval-private-card-extraction.ts`로 기존A/B 두 선택 행을 동일한 현재 앱 조건에서 비교했다. 기본 모델은 둘 다0건, multitask600 후보는 둘 다 스키마 거절(A금액 최소값/시간 형식, B시간 형식)이다. 원출력을 독립 재파싱하고 모델·입력·소스10개 해시 일치를 확인했다. 개인정보는 로컬 비공개 파일에만 남겼으며 외부 분류 호출은0회다. 이 증거 때문에 합성 개선만으로 기본 모델 승격을 진행하지 않는다. 상세 범위/재현은 `real-card-sample-validation.md`의2026-09-23 항목을 따른다.

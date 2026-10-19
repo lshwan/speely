@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {androidTestDevice} from '../scripts/android-test-device';
+import {androidTestDevice} from '../scripts/device/android/android-test-device';
 afterEach(()=>vi.unstubAllEnvs());
 it('rejects another emulator before querying OS or admitting any fixture setup',async()=>{
   vi.stubEnv('SPEELY_ANDROID_AVD','Speely_Test_API36_16K');

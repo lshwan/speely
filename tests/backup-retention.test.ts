@@ -35,14 +35,14 @@ it('reports an archive with a lost receipt without deleting it and makes CLI ins
   expect(result.skipped).toEqual([old.name]);expect(result.expired).toEqual([]);expect(result.removed).toEqual([]);
   expect(await readFile(archive)).toEqual(before);
  }
- const result=await promisify(execFile)(process.execPath,['--import','tsx','scripts/backup-retention.ts','inspect',f.directory],{env:{...process.env,SPEELY_BACKUP_KEY:f.key.toString('hex')}}).then(()=>{throw Error('Expected attention exit');},error=>error);
+ const result=await promisify(execFile)(process.execPath,['--import','tsx','scripts/operations/backup-retention.ts','inspect',f.directory],{env:{...process.env,SPEELY_BACKUP_KEY:f.key.toString('hex')}}).then(()=>{throw Error('Expected attention exit');},error=>error);
  expect(result.code).toBe(2);expect(JSON.parse(result.stdout).skipped).toEqual([old.name]);
  expect(result.stdout).not.toContain(f.key.toString('hex'));expect(await readFile(archive)).toEqual(before);
 });
 
 it('runs the managed CLI without exposing keys and leaves the source unchanged',async()=>{
  const f=await fixture(),before=await readFile(f.source),run=promisify(execFile),env={...process.env,SPEELY_BACKUP_KEY:f.key.toString('hex')};
- const rotated=await run(process.execPath,['--import','tsx','scripts/backup-retention.ts','rotate',f.source,f.directory],{env});
+ const rotated=await run(process.execPath,['--import','tsx','scripts/operations/backup-retention.ts','rotate',f.source,f.directory],{env});
  const result=JSON.parse(rotated.stdout);expect(result.created.format).toBe('SPEELYB1');expect(result.retention.retentionDays).toBe(7);expect(rotated.stdout).not.toContain(env.SPEELY_BACKUP_KEY);
- const inspected=await run(process.execPath,['--import','tsx','scripts/backup-retention.ts','inspect',f.directory],{env});expect(JSON.parse(inspected.stdout).dryRun).toBe(true);expect(await readFile(f.source)).toEqual(before);
+ const inspected=await run(process.execPath,['--import','tsx','scripts/operations/backup-retention.ts','inspect',f.directory],{env});expect(JSON.parse(inspected.stdout).dryRun).toBe(true);expect(await readFile(f.source)).toEqual(before);
 });

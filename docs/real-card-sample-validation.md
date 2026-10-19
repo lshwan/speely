@@ -99,8 +99,8 @@ Android 전용 에뮬레이터는 두 번의 시도에서 연결 실패와 부�
 근거: reports/android-table-picker-retry.json, reports/android-table-persistence.json. 재현은 전용 AVD 부팅 후 다음 명령을 순서대로 실행한다.
 
 ```sh
-SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_TABLE_REPORT=reports/android-table-new-run.json npx tsx scripts/eval-android-table.ts
-SPEELY_ANDROID_TABLE_REPORT=reports/android-table-new-run.json npx tsx scripts/verify-android-table.ts
+SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_TABLE_REPORT=reports/android-table-new-run.json npx tsx scripts/device/android/eval-android-table.ts
+SPEELY_ANDROID_TABLE_REPORT=reports/android-table-new-run.json npx tsx scripts/device/android/verify-android-table.ts
 ```
 
 이는 합성 파일과 사용자 수정을 포함하는 네이티브 흐름의 통과다. 실제 두 카드 파일 전체 정답 대조, 모든 카드사의 자율 추출·분류, 실물 기기 성능 및 최신 전체 회귀는 여전히 남는다.
@@ -178,8 +178,8 @@ A84행/B60행이 각각 저장됐다. 동일 요청 재전송, 원문 행 source
 첫63988은 System UI ANR 대화상자가 파일 선택기를 가려 종료1했다. 보고서 android-table-batch-picker-failure.json과 XML .cache/android-batch-picker.xml을 보존했다. 전용 기기의 System UI 닫기 후 원래 Show roots 버튼이 복구된 것을 확인했다. 두 번째14813은 파일 선택 후 원문 비교의 기본5초 대기를 넘겨 종료1했다(android-table-batch-read-failure.json). 종료 후 실제 UI XML의3,923자가 전체 원문 SHA와 일치했다(android-table-batch-late-read.json). 진단 중 활성 자동화와 별도 uiautomator dump의 병행 호출은137로 종료되어 그 결과를 화면 증거로 사용하지 않았다. 원문 완전 일치 조건은 유지하고 해당 읽기 기대 시간만30초로 명시한 최종 실행이 통과했다. 실패 결과를 성공 결과로 덮어 보고하지 않는다.
 
 ```sh
-SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-batch-eval.json npx tsx scripts/eval-android-table.ts
-SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-batch-eval.json npx tsx scripts/verify-android-table.ts
+SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-batch-eval.json npx tsx scripts/device/android/eval-android-table.ts
+SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-batch-eval.json npx tsx scripts/device/android/verify-android-table.ts
 ```
 
 실행 전 전용 AVD를 emulator-5556으로 부팅해야 한다. 물리 S24·개인 원장에는 시험 파일을 넣지 않았다. 종료 후 전용 에뮬레이터·시험 API·ADB reverse를 정리했고, 별도4183 베타 API용 Android 패키징을 다시 준비했다. 실제 iPhone/다른 카드사와 일반 추출 정확도 등은 계속 별도 검증 대상이다.
@@ -197,33 +197,33 @@ WebView 파일 입력에 기존 비공개 XLS 사본을 넣어 worker→자동 �
 
 ## 2026-09-23 기본/다중 작업 후보의 실제 행 재비교
 
-재현 가능한 `scripts/eval-private-card-extraction.ts`를 추가했다. 사용자 제공 비공개 셀 사본A6행/B31행을 이전과 같은 제목 행과 함께 입력하며 현재 extractionPrompt/extractionUserMessage, 연도 유무별 JSON 문법,4096 context, temperature0, Qwen thoughts discourage를 두 모델에 동일 적용한다. 각 사례는 새 context를 사용한다. 열 선택이나 행 원문을 변경하지 않으며 Jev/외부 API는 호출하지 않는다. 카테고리는 Jev의 책임이므로 이 비교 점수에 포함하지 않는다.
+재현 가능한 `experiments/extraction/eval-private-card-extraction.ts`를 추가했다. 사용자 제공 비공개 셀 사본A6행/B31행을 이전과 같은 제목 행과 함께 입력하며 현재 extractionPrompt/extractionUserMessage, 연도 유무별 JSON 문법,4096 context, temperature0, Qwen thoughts discourage를 두 모델에 동일 적용한다. 각 사례는 새 context를 사용한다. 열 선택이나 행 원문을 변경하지 않으며 Jev/외부 API는 호출하지 않는다. 카테고리는 Jev의 책임이므로 이 비교 점수에 포함하지 않는다.
 
 실행33982 종료0은 평가 과정 완료를 뜻하며 추출 성공이 아니다. 기본0.6B Q8은2개 입력 모두 거래0건. 다중 작업600step Q8 후보는2개 모두 앱 스키마에서 거절됐다. 저장된 원출력을 독립 재파싱한 결과A는 amount 최소값과 time 형식 오류, B는 time 형식 오류다. 스키마를 완화하거나 값을 임의 보정해 성공 처리하지 않았다. 합성468개 및 브라우저/JNI 진단의 개선을 실제 명세서 지원 완료로 해석할 수 없으며 후보는 기본 모델로 채택하지 않는다.
 
 타입 검사 통과, 모델/입력/소스10개 해시의 실행 전후 및 독립 대조 일치. 보고서 `reports/private-extraction-20260923.json`, 재검증 `reports/private-extraction-20260923-verified.json`, 보고서SHA `747b7bb3c3a807d9084ce52eceedac24fcbede0805c592de2b2c7f236cccc60e`. 원문·원출력은 권한600의 `.cache/private-card-samples/extraction-1790162137887.json`에만 보관하고 Git 제외. 공개용 보고서는 값 없이 일치 여부/오류 필드만 담는다.
 
-재현: `SPEELY_PRIVATE_EVAL_REPORT=reports/private-extraction-new.json npx tsx scripts/eval-private-card-extraction.ts`. 기존 경로를 덮어쓰지 않으며 비공개 입력2개와 로컬 모델2개가 필요하다. 이 두 행은 이미 개발 중 관측한 사례로 독립 보류 평가가 아니다. 전체 파일·실제 모바일 추출과 카드사별 지원은 여전히 미완료다. 현재 사용자 열 확인을 거치는 표 가져오기 흐름의 검증과 직접 모델 추출의 실패를 구분한다.
+재현: `SPEELY_PRIVATE_EVAL_REPORT=reports/private-extraction-new.json npx tsx experiments/extraction/eval-private-card-extraction.ts`. 기존 경로를 덮어쓰지 않으며 비공개 입력2개와 로컬 모델2개가 필요하다. 이 두 행은 이미 개발 중 관측한 사례로 독립 보류 평가가 아니다. 전체 파일·실제 모바일 추출과 카드사별 지원은 여전히 미완료다. 현재 사용자 열 확인을 거치는 표 가져오기 흐름의 검증과 직접 모델 추출의 실패를 구분한다.
 
 ## 2026-09-23 출력 형식 제한의 효과와 한계
 
 원인 분리용 `strict-extraction-grammar.ts`를 추가했다. 현재 생성 문법이 스키마의 시간 정규식과 숫자 범위를 그대로 강제하지 않는 점을 확인했다. 평가 전용 옵션은 거래 time을 HH:mm 또는 null, amount를1~1,000,000,000 또는 null, installments를1~60 또는 null로 제한한다. evidence 문자열과 원문은 변경하지 않고 누락값을 보정하지 않는다. 제품 생성 문법에는 적용하지 않았다.
 
-`npx tsx scripts/verify-strict-extraction-grammar.ts`로 실제 llama 문법 엔진에서 정상/경계 밖/빈 문자열/null 및 원문 시간 표현을 검증했다. 전체/연도 없는 문법 합계40개 통과. 내부 `_testText` API를 사용하는 평가 도구이며 라이브러리 변경 시 다시 확인해야 한다. 최초 타입 검사는 내부 메서드가 공개 타입에 없어 실패했고, 범위가 제한된 타입 어댑터를 명시한 뒤 타입 검사와40개 검증을 함께 재실행해 통과했다.
+`npx tsx experiments/extraction/verify-strict-extraction-grammar.ts`로 실제 llama 문법 엔진에서 정상/경계 밖/빈 문자열/null 및 원문 시간 표현을 검증했다. 전체/연도 없는 문법 합계40개 통과. 내부 `_testText` API를 사용하는 평가 도구이며 라이브러리 변경 시 다시 확인해야 한다. 최초 타입 검사는 내부 메서드가 공개 타입에 없어 실패했고, 범위가 제한된 타입 어댑터를 명시한 뒤 타입 검사와40개 검증을 함께 재실행해 통과했다.
 
-`SPEELY_STRICT_EXTRACTION=1 SPEELY_PRIVATE_EVAL_REPORT=reports/private-extraction-strict-20260923.json npx tsx scripts/eval-private-card-extraction.ts` 실행20628 완료. 기본 모델은 여전히 두 입력 모두0건. 후보는 두 입력에 각각1건을 만들고 스키마는 통과했지만 가맹점은 모두 불일치했다. A는 금액도 불일치하고 금액·시간의 원문 근거가 없으며 날짜가 누락됐다. B는 금액만 일치하고 시간 근거가 없다. 올바른 단일 행 추출은0/2로 개선되지 않았다. 형식 준수와 사실 정확도를 구분하며 이 결과를 제품 품질 개선으로 주장하지 않는다.
+`SPEELY_STRICT_EXTRACTION=1 SPEELY_PRIVATE_EVAL_REPORT=reports/private-extraction-strict-20260923.json npx tsx experiments/extraction/eval-private-card-extraction.ts` 실행20628 완료. 기본 모델은 여전히 두 입력 모두0건. 후보는 두 입력에 각각1건을 만들고 스키마는 통과했지만 가맹점은 모두 불일치했다. A는 금액도 불일치하고 금액·시간의 원문 근거가 없으며 날짜가 누락됐다. B는 금액만 일치하고 시간 근거가 없다. 올바른 단일 행 추출은0/2로 개선되지 않았다. 형식 준수와 사실 정확도를 구분하며 이 결과를 제품 품질 개선으로 주장하지 않는다.
 
 보고서 `reports/private-extraction-strict-20260923.json`, 일관성/현재11개 입력 지문 재확인 `reports/private-extraction-strict-20260923-verified.json`, SHA `e52841948d596cdc3c0ec7d97f46356fd5cd39ddd29913f0340308522469698d`. 실제 자료는 로컬에만 유지했다. 다음 개선은 문법만이 아니라 표 입력을 모델이 이해하는 방식과 가맹점/금액의 원문 참조 정확도를 대상으로 해야 한다.
 
 ## 2026-09-23 現 앱 열 선택 경로와 직접 추출 비교
 
-`scripts/eval-private-card-mapping.ts`는 현재 shared/table-mapping의 프롬프트/문법/검증기를 사용해 기존 실제 명세서A/B 제목과 합성 청구전용·중복금액 제목을 로컬에서 비교한다. 기본/다중 작업 후보 모델 모두 실제A/B의 가맹점·이용금액·날짜 열을 정확히 선택했다(각2/2). 기본 모델의 전체 정답은2/4, 후보는3/4다. 기본 모델은 청구 전용 제목의 일부 열을 잘못 지정했으나 가맹점이0이어서 가져오기 불가였다. 두 모델 모두 중복 이용금액 열 중 하나를 임의 선택했고 기존 중복 제목 검증기가 거절했다. 잘못된 선택이 검증기에 걸린 것을 모델 정답으로 세지 않았다.
+`experiments/extraction/eval-private-card-mapping.ts`는 현재 shared/table-mapping의 프롬프트/문법/검증기를 사용해 기존 실제 명세서A/B 제목과 합성 청구전용·중복금액 제목을 로컬에서 비교한다. 기본/다중 작업 후보 모델 모두 실제A/B의 가맹점·이용금액·날짜 열을 정확히 선택했다(각2/2). 기본 모델의 전체 정답은2/4, 후보는3/4다. 기본 모델은 청구 전용 제목의 일부 열을 잘못 지정했으나 가맹점이0이어서 가져오기 불가였다. 두 모델 모두 중복 이용금액 열 중 하나를 임의 선택했고 기존 중복 제목 검증기가 거절했다. 잘못된 선택이 검증기에 걸린 것을 모델 정답으로 세지 않았다.
 
 이는 원문 값을 재생성하는 직접 추출의 실패와 구분되는 결과다. 현재 기본 모델도 이 두 표에서 원문 셀을 참조하는 열 선택은 가능하므로 후보로 교체할 근거는 아니다. 제목 행은 시험자가 미리 선택했고 모바일/전체 거래/자동 제목 탐색/취소·할부/실제 가계부 저장의 증거가 아니다. 애매한 열은 계속 사용자 확인이 필요하다.
 
 첫 실행6585는 줄바꿈만 정리했다. 제품은 모든 연속 공백을 한 칸으로 정리하므로 입력 구성 차이를 없앤 후24972로 재실행해 같은 결과를 얻었다. 마지막 타입 검사 통과. 결과8개 및 입력/모델/소스8개 지문을 독립 재확인했다. 최종 보고서 `reports/private-mapping-current-framing-20260923.json`, 재확인 `reports/private-mapping-current-framing-20260923-verified.json`, SHA `e8e15713402598b44ca4418dfb26ce5c733f03fdad0700eb49b4cb858f1868a4`. 원문/금융 값/키를 보고서나 Git에 기록하지 않았으며 외부 API 요청은 없다.
 
-재현: `SPEELY_PRIVATE_MAPPING_REPORT=reports/private-mapping-new.json npx tsx scripts/eval-private-card-mapping.ts`. 비공개 셀 사본과 두 GGUF가 필요하다. 기존 보고서 경로는 덮어쓰지 않는다. 출력은 열 번호/검증 상태만 포함한다.
+재현: `SPEELY_PRIVATE_MAPPING_REPORT=reports/private-mapping-new.json npx tsx experiments/extraction/eval-private-card-mapping.ts`. 비공개 셀 사본과 두 GGUF가 필요하다. 기존 보고서 경로는 덮어쓰지 않는다. 출력은 열 번호/검증 상태만 포함한다.
 
 ## 2026-09-23 제목·값 쌍 입력 비교
 
@@ -231,4 +231,4 @@ WebView 파일 입력에 기존 비공개 XLS 사본을 넣어 worker→자동 �
 
 실행1437 완료: 기본 모델은 두 행 모두0건, 다중 작업 후보는 두 행 모두ZodError로 거절됐다. 단순 입력 표현 변경만으로 개선되지 않았다. 타입 검사 통과, 실행 완료4건과 현재 소스/모델/입력11개 지문을 재확인했다. 보고서 `reports/private-extraction-key-value-20260923.json`, 재확인 `reports/private-extraction-key-value-20260923-verified.json`. 실제 자료는 기존 권한600의 비공개 로컬 출력에만 보관했다.
 
-재현: `SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_EVAL_REPORT=reports/private-key-value-new.json npx tsx scripts/eval-private-card-extraction.ts`. 명세서 두 행은 알림 추출 정확도의 근거가 아니다. 실제 SMS/알림에서의 품질 개선·정답 검증을 위해 사용자에게 사용 카드사와 개인정보를 제거한 메시지 예시를 요청했다. iPhone 준비 가능 여부 질문도 미응답 상태다.
+재현: `SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_EVAL_REPORT=reports/private-key-value-new.json npx tsx experiments/extraction/eval-private-card-extraction.ts`. 명세서 두 행은 알림 추출 정확도의 근거가 아니다. 실제 SMS/알림에서의 품질 개선·정답 검증을 위해 사용자에게 사용 카드사와 개인정보를 제거한 메시지 예시를 요청했다. iPhone 준비 가능 여부 질문도 미응답 상태다.

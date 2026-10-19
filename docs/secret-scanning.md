@@ -1,6 +1,6 @@
 # 비밀키 소스 검사
 
-`python3 scripts/scan-secrets.py`를 프로젝트에서 실행한다. CI의 `source-secrets` 작업도 같은 명령을 사용한다. 현재 지원 실행 환경은 macOS arm64와 Linux x86_64이며 Python 3.12 이상을 권장한다.
+`python3 security/scan-secrets.py`를 프로젝트에서 실행한다. CI의 `source-secrets` 작업도 같은 명령을 사용한다. 현재 지원 실행 환경은 macOS arm64와 Linux x86_64이며 Python 3.12 이상을 권장한다.
 
 [Gitleaks 공식 저장소](https://github.com/gitleaks/gitleaks)와 [v8.30.1 배포](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1)를 기준으로 바이너리 버전과 플랫폼별 아카이브 SHA256을 고정했다. 첫 실행은 공식 GitHub에서 검사기만 다운로드하고 이후 캐시 아카이브의 체크섬을 다시 확인한다. 소스 파일은 외부로 업로드하지 않는다.
 

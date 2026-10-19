@@ -90,7 +90,7 @@
 ## 2026-09-08 · 체크포인트 6
 
 - iOS XCTest UI 타깃과 공유 스킴을 추가하고 실제 네이티브 앱을 실행했다. 첫 실행에서 회원가입·서버 연결·대시보드 진입은 진행되었지만 가져오기 화면 진입이 실패했다. 이 실패를 수정한 뒤 아래 기본 UI 흐름을 재검증했다.
-- `scripts/eval-ios.ts`는 매 실행에 새 SQLite DB와 빈 포트의 API를 만들고, 독립 시뮬레이터·네이티브 디버그 빌드·XCTest·결과 JSON 기록·API 종료를 연결한다. API 준비 신호는 로컬 자식 프로세스 IPC를 사용한다. 일반 개발 DB와 분리한다.
+- `scripts/device/ios/eval-ios.ts`는 매 실행에 새 SQLite DB와 빈 포트의 API를 만들고, 독립 시뮬레이터·네이티브 디버그 빌드·XCTest·결과 JSON 기록·API 종료를 연결한다. API 준비 신호는 로컬 자식 프로세스 IPC를 사용한다. 일반 개발 DB와 분리한다.
 - 실제 iOS 접근성 트리에서 입력 후 화면 확대와 화면 상단 밖 버튼 위치를 확인했다. 모바일 입력 글씨를 16px로 하고 화면/하단 메뉴/편집기/모달에 안전 영역 여백을 반영했다. 계정·가계부 전환 시 스크롤을 초기화한다. 수정 후 모바일 Chromium 기존 UI 시험 6개 통과. iOS 네이티브 회원가입 → 직접 기록 → 합계 6,500원 → 앱 종료/재실행 → 세션·합계 유지 XCTest 1개 통과(36.2초). `reports/ios-manual-eval.json`에 실제 Xcode 결과를 보존했다.
 - 시험 확장 후 결과는 통과였으나 새 단계가 실행 로그에 없는 사례를 발견했다. 해당 결과를 모델 추출 성공으로 인정하지 않았다. 테스트 실행기를 재설치하고 새 시험 이름·결과 트리를 대조해 실제 확장 흐름의 실행을 확인했다. 실행 도구에도 필수 시험 식별자/Passed 검증 및 소스 SHA-256 기록을 추가했다.
 - 첫 번째 iOS 테스트 타깃의 PRODUCT_NAME 누락을 수정했다. 네이티브 UI 시험을 직렬화하여 동시에 여러 테스트 시뮬레이터가 동작하지 않게 했다.
@@ -273,7 +273,7 @@ Android 서버 모델 시험 및 iOS 저장 검증 도구의 기대값을 새 �
 
 ## 2026-09-08 체크포인트 29: Android 소비자·환불·재실행 검증
 
-별도 API/SQLite 및 Android 35 전용 에뮬레이터에서 9,000원 구매의 카드 소유자 A·소비자 B 지정 → 연결 환불 1,000원 → B 순소비 8,000원 저장 → 원 결제 소비자 A로 수정 → B 0원/A 8,000원 → 앱 force-stop/재실행 후 필터·합계 유지 시험을 통과했다. 실제 네이티브 앱과 API를 사용하며 거래/배우자 멤버는 합성이고 모델 추론은 포함하지 않는다. 하네스 `scripts/eval-android-people.ts`, 결과 `reports/android-people-eval.json`.
+별도 API/SQLite 및 Android 35 전용 에뮬레이터에서 9,000원 구매의 카드 소유자 A·소비자 B 지정 → 연결 환불 1,000원 → B 순소비 8,000원 저장 → 원 결제 소비자 A로 수정 → B 0원/A 8,000원 → 앱 force-stop/재실행 후 필터·합계 유지 시험을 통과했다. 실제 네이티브 앱과 API를 사용하며 거래/배우자 멤버는 합성이고 모델 추론은 포함하지 않는다. 하네스 `scripts/device/android/eval-android-people.ts`, 결과 `reports/android-people-eval.json`.
 
 첫 실행에는 Android System UI 응답 없음 창과 수동 Wait 조작이 있었고, 편집 상태가 유지되는데 다시 꾸미기 버튼을 찾는 시험 코드 오류로 실패했다. 실패 보고서를 보존하고 해당 버튼 조작을 수정한 두 번째 실행은 수동 개입 없이 통과했다. 긴 WebView 캡처가 화면을 반복해 붙여 실제 ADB 화면 캡처로 교차 확인했다. 이후 도구의 캡처만 viewport로 변경했고 타입 검사 통과. 앱 상태 표시줄 아이콘 대비 개선, iOS 사람 지정 및 두 실기기 공유 검증은 남아 있다. 에뮬레이터는 시험 후 종료했다.
 
@@ -304,7 +304,7 @@ iOS의 같은 실제 모델 흐름과 DB 검증을 세션 1097에서 재실행 �
 
 초기 공통 카테고리 E2E 2개는 선택 상자 locator 오류로 실패했다. 역할 기반 선택으로 바꾸고 PC·모바일 2개 통과 후 전체 core 36개 통과(`.cache/checkpoint32-core.log`). PC·모바일 캡처의 이름/합계 표시를 확인했다. 실제 API CSRF/그룹 경계/수정 충돌과 백업 복원 시 카테고리·다이어리 ID 연결 보존 시험도 추가했다. 전체 자동 시험 73개/12파일 통과(`.cache/checkpoint32-final-unit.log`), 타입 검사와 프로덕션 웹 빌드 통과(`.cache/checkpoint32-check.log`).
 
-실제 4B 모델 신규 평가 `scripts/eval-server-categories.ts`는 합성 원장의 전체 간식 13,000원, 본인 소비 5,000원, 본인 카드 8,000원 세 질문은 통과했으나 전체 식비 질문을 간식으로 좁힌 오류와 디자인 변경의 null 위젯 오류로 5개 중 3개 통과·2개 실패로 종료했다(`reports/server-categories-eval.json`). 기대값이나 시험 범위를 줄이지 않고 기본/세부 분류 구분 및 완전한 위젯 출력 지시를 보완했다. 타입 검사 및 관련 AI/카테고리 시험 통과. 같은 5개 사례의 실제 재평가 세션 47106 실행 중(`.cache/server-categories-eval-v2.log`, 결과 `reports/server-categories-eval-v2.json`). 아직 새 모델 정확성을 통과로 계산하지 않는다.
+실제 4B 모델 신규 평가 `experiments/server-model/eval-server-categories.ts`는 합성 원장의 전체 간식 13,000원, 본인 소비 5,000원, 본인 카드 8,000원 세 질문은 통과했으나 전체 식비 질문을 간식으로 좁힌 오류와 디자인 변경의 null 위젯 오류로 5개 중 3개 통과·2개 실패로 종료했다(`reports/server-categories-eval.json`). 기대값이나 시험 범위를 줄이지 않고 기본/세부 분류 구분 및 완전한 위젯 출력 지시를 보완했다. 타입 검사 및 관련 AI/카테고리 시험 통과. 같은 5개 사례의 실제 재평가 세션 47106 실행 중(`.cache/server-categories-eval-v2.log`, 결과 `reports/server-categories-eval-v2.json`). 아직 새 모델 정확성을 통과로 계산하지 않는다.
 
 iOS 직전 역할 조회 시험은 XCTest와 독립 DB 의미 검증이 모두 통과한 사실을 확인해 관련 문서에 반영했다(`reports/ios-server-persistence.json`, `.cache/ios-1788876681878.xcresult`). 이 빌드는 공통 카테고리 추가 전이며 새 기능의 네이티브 증거로 사용하지 않는다. 실제 카드사 입력, 실기기, 운영 배포 등 필수 항목이 남아 있어 전체 목표는 계속 진행 중이다.
 
@@ -593,7 +593,7 @@ iOS 실제 파일 선택 → 설치된 기본 기기 모델 → 2건 등록 → 
 
 실제 AAB/ELF와 동반 XML Manifest 검사기를 추가했다. target 36·비디버그·백업/평문 통신 금지·시험 알림 권한 제외·네이티브 3개 16KB 정렬은 통과했지만, 내장 주소는 종료된 로컬 시험 서버이고 배포 서명이 없어 검사 결과는 의도대로 실패다. reports/android-bundle-inspection.json. 실제 Android 16/16KB 환경의 실행을 입증한 것이 아니며 32비트 모델 라이브러리도 포함돼 있지 않다.
 
-HTTPS origin을 필수로 받아 production 웹 자산만 별도 경로에 빌드/동기화하는 scripts/native-release.ts를 추가하고 HTTP 입력의 사전 거절 및 타입 검사를 통과했다. 실제 운영 주소/서명을 연결한 배포는 미실행이다. CI에는 Android 빌드/단위 작업을 추가했으나 원격 실행은 미확인이다. PC 사용자 서버는 변경하지 않았다.
+HTTPS origin을 필수로 받아 production 웹 자산만 별도 경로에 빌드/동기화하는 scripts/build/native-release.ts를 추가하고 HTTP 입력의 사전 거절 및 타입 검사를 통과했다. 실제 운영 주소/서명을 연결한 배포는 미실행이다. CI에는 Android 빌드/단위 작업을 추가했으나 원격 실행은 미확인이다. PC 사용자 서버는 변경하지 않았다.
 
 iOS 제출에는 Xcode 26 및 적합한 SDK/호스트가 필요하다. 현재 macOS 15.5/Xcode 16.2를 기록했고 OS 업데이트나 개발자 계정 연결은 수행하지 않았다. 근거 링크와 실행 절차·제출 차단 항목은 docs/store-submission.md에 정리했다. 실제 기기·새 OS 실행, 계정 삭제/개인정보, HTTPS 운영 서버와 서명·사용자 검토가 남아 전체 목표는 미완료다.
 
@@ -649,11 +649,11 @@ reports/ios-refresh-eval.json 및 reports/ios-refresh-persistence.json, 실행 �
 
 ## 2026-09-09 체크포인트 62: 표 셀 기반 생성 제약 실험
 
-긴 비고의 합성 표를 실제 기본 0.6B Q8 모델로 다시 평가했다. scripts/eval-table-grounded.ts는 모든 셀을 그대로 후보로 남기고 가맹점/카드사/근거 문자열을 원문 셀의 enum 또는 null로 제한한다. 코드가 카드사나 거래 항목을 의미 해석하지 않는다. 정규화 날짜/금액 판단도 모델과 기존 근거 검사에 남긴다. 이 실험은 앱과 연결하지 않았다.
+긴 비고의 합성 표를 실제 기본 0.6B Q8 모델로 다시 평가했다. experiments/extraction/eval-table-grounded.ts는 모든 셀을 그대로 후보로 남기고 가맹점/카드사/근거 문자열을 원문 셀의 enum 또는 null로 제한한다. 코드가 카드사나 거래 항목을 의미 해석하지 않는다. 정규화 날짜/금액 판단도 모델과 기존 근거 검사에 남긴다. 이 실험은 앱과 연결하지 않았다.
 
 원래 TSV 입력은 0/3(세 행 모두 빈 거래), JSON 열/값 쌍 입력은 1/3(다정카페 5,000원 정확, 식당 결제·환불 두 행 빈 거래), 별도 표 전용 지시문은 0/3이었다. 각 실제 출력과 모델/프롬프트 해시를 reports/table-grounded-development.json, table-grounded-json-development.json, table-grounded-json-prompt-development.json에 기록했다. 종합 reports/checkpoint62-validation.json. 새로운 사실에 따라 기본 모델/앱에는 채택하지 않았다. 타입 검사는 통과했다.
 
-재현: npx tsx scripts/eval-table-grounded.ts. JSON 변형은 SPEELY_TABLE_FORMAT=json-pairs, 별도 지시문은 SPEELY_EVAL_PROMPT=tests/fixtures/prompts/table-grounded-experimental.txt, 결과 경로는 SPEELY_EVAL_REPORT로 지정한다. 안전성 모음은 SPEELY_EVAL_SUITE=safety로 선택 가능하지만 개발 표에서 실패해 이번에는 실행하지 않았다. 실제 브라우저·네이티브·카드사 지원이나 추출 개선 완료로 보고하지 않는다. 전체 목표는 계속 미완료다.
+재현: npx tsx experiments/extraction/eval-table-grounded.ts. JSON 변형은 SPEELY_TABLE_FORMAT=json-pairs, 별도 지시문은 SPEELY_EVAL_PROMPT=experiments/corpus/prompts/table-grounded-experimental.txt, 결과 경로는 SPEELY_EVAL_REPORT로 지정한다. 안전성 모음은 SPEELY_EVAL_SUITE=safety로 선택 가능하지만 개발 표에서 실패해 이번에는 실행하지 않았다. 실제 브라우저·네이티브·카드사 지원이나 추출 개선 완료로 보고하지 않는다. 전체 목표는 계속 미완료다.
 
 
 ## 2026-09-09 체크포인트 63: 입력 순서 실패 및 다른 소형 모델 비교
@@ -666,7 +666,7 @@ reports/ios-refresh-eval.json 및 reports/ios-refresh-persistence.json, 실행 �
 
 분리된 안전성 7개는 2개만 통과했다(비고 앞 결제, 악성 비고). 환불 가맹점 오인, 없는 연도 생성, 합계/청구대금/광고를 결제로 해석해 실패했다. reports/table-lfm25-development.json, table-lfm25-safety.json 및 checkpoint63-validation.json. 실제 데스크톱 GGUF 추론이며 대역은 없다. 앱에 채택하지 않았고 브라우저/네이티브/실제 카드사 지원이나 상업 배포 조건 검토를 완료한 것이 아니다. 타입 검사 통과, 전체 목표 미완료.
 
-재현: SPEELY_EVAL_MODEL=.models/LiquidAI_LFM2.5-1.2B-Instruct-Q4_K_M.gguf SPEELY_EVAL_REPORT=reports/table-lfm25-development.json npx tsx scripts/eval-table.ts. 안전성은 같은 모델 환경변수로 scripts/eval-table-safety.ts 및 별도 결과 경로를 사용한다.
+재현: SPEELY_EVAL_MODEL=.models/LiquidAI_LFM2.5-1.2B-Instruct-Q4_K_M.gguf SPEELY_EVAL_REPORT=reports/table-lfm25-development.json npx tsx experiments/extraction/eval-table.ts. 안전성은 같은 모델 환경변수로 experiments/extraction/eval-table-safety.ts 및 별도 결과 경로를 사용한다.
 
 
 ## 2026-09-09 체크포인트 64: 수동 입력의 탭 전환 유실 수정
@@ -718,16 +718,16 @@ reports/ios-refresh-eval.json, ios-refresh-persistence.json 및 checkpoint66-val
 
 ## 2026-09-09 체크포인트 69: iOS 초안의 앱 종료 후 복구
 
-새 testManualDraftRestart와 SPEELY_IOS_SUITE=draft를 추가했다. 최신 앱의 실제 iOS 18.1 시뮬레이터에서 가맹점만 작성→명시적 초안 보관→앱 프로세스 종료/실행→초안 이어쓰기→카드/금액 보완→9,100원 저장→두 번째 종료/실행→합계 유지·복원할 초안 없음까지 XCTest 1개/45.233초 통과했다. scripts/verify-ios-draft.ts로 별도 SQLite에 IOS DRAFT CAFE/9,100원 한 건임을 확인했다.
+새 testManualDraftRestart와 SPEELY_IOS_SUITE=draft를 추가했다. 최신 앱의 실제 iOS 18.1 시뮬레이터에서 가맹점만 작성→명시적 초안 보관→앱 프로세스 종료/실행→초안 이어쓰기→카드/금액 보완→9,100원 저장→두 번째 종료/실행→합계 유지·복원할 초안 없음까지 XCTest 1개/45.233초 통과했다. scripts/device/ios/verify-ios-draft.ts로 별도 SQLite에 IOS DRAFT CAFE/9,100원 한 건임을 확인했다.
 
 reports/ios-draft-eval.json, ios-draft-persistence.json, checkpoint69-validation.json. xcresult .cache/ios-1788901916191.xcresult, 로그 .cache/checkpoint69-ios-draft.log. 실제 XCTest 첨부 화면을 추출한 reports/ios-draft-checkpoint69.png에서 9,100원/1건을 직접 확인했다. 전용 시뮬레이터와 시험 API는 종료했다.
 
-재현: SPEELY_IOS_SUITE=draft SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts 후 npx tsx scripts/verify-ios-draft.ts. 실제 네이티브 UI와 저장 경로를 사용했으며 모델 대역/추론은 없다. 이번 실행에서 기기 저장소 전체의 원문 잔존 스캔을 한 것은 아니다. 실기기·Android 초안·오프라인 콜드 시작·붙여넣기/파일 초안 등은 남아 전체 목표는 미완료다.
+재현: SPEELY_IOS_SUITE=draft SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts 후 npx tsx scripts/device/ios/verify-ios-draft.ts. 실제 네이티브 UI와 저장 경로를 사용했으며 모델 대역/추론은 없다. 이번 실행에서 기기 저장소 전체의 원문 잔존 스캔을 한 것은 아니다. 실기기·Android 초안·오프라인 콜드 시작·붙여넣기/파일 초안 등은 남아 전체 목표는 미완료다.
 
 
 ## 2026-09-09 체크포인트 70: Android 초안 강제 종료 후 복구
 
-전용 Android 16/API 36, 16KB 페이지 에뮬레이터에서 최신 앱의 부분 수동 초안 보관→강제 종료/재실행→명시적 복원→9,200원 등록→두 번째 강제 종료/재실행 후 거래 유지·초안 제거 3단계가 통과했다. scripts/eval-android-draft.ts는 설치 전 전용 AVD/SDK/페이지 크기를 검사하며 실제 네이티브 WebView와 독립 API/SQLite를 사용한다. 별도 읽기 전용 DB 재검사도 ANDROID DRAFT CAFE/9,200원 정확히 한 건을 확인했다.
+전용 Android 16/API 36, 16KB 페이지 에뮬레이터에서 최신 앱의 부분 수동 초안 보관→강제 종료/재실행→명시적 복원→9,200원 등록→두 번째 강제 종료/재실행 후 거래 유지·초안 제거 3단계가 통과했다. scripts/device/android/eval-android-draft.ts는 설치 전 전용 AVD/SDK/페이지 크기를 검사하며 실제 네이티브 WebView와 독립 API/SQLite를 사용한다. 별도 읽기 전용 DB 재검사도 ANDROID DRAFT CAFE/9,200원 정확히 한 건을 확인했다.
 
 reports/android-draft-restored.png의 실제 화면에서 9,200원/1건을 직접 확인했다. reports/checkpoint70-validation.json에 현재 소스 해시와 근거를 기록했다. 타입 검사 통과, .cache/checkpoint70-android-draft.log. 전용 에뮬레이터 종료 후 ADB 목록은 비어 있고 시험 API는 종료됐다.
 
@@ -790,18 +790,18 @@ reports/android-draft-checkpoint76.png를 직접 확인해 한 열 카드 배치
 
 ## 2026-09-09 체크포인트 77: 최신 iOS 초안 복구 회귀
 
-73/74 화면·포커스 변경이 포함된 최신 네이티브 앱에서 iOS18.1 전용 시뮬레이터 testManualDraftRestart 1개가 통과했다(57.871초). 부분 초안 보관→앱 종료/재실행→복원→9,100원 저장→두 번째 재실행 후 초안 제거를 확인했다. scripts/verify-ios-draft.ts의 별도 SQLite 검증도 IOS DRAFT CAFE/9,100원 한 건으로 통과했다.
+73/74 화면·포커스 변경이 포함된 최신 네이티브 앱에서 iOS18.1 전용 시뮬레이터 testManualDraftRestart 1개가 통과했다(57.871초). 부분 초안 보관→앱 종료/재실행→복원→9,100원 저장→두 번째 재실행 후 초안 제거를 확인했다. scripts/device/ios/verify-ios-draft.ts의 별도 SQLite 검증도 IOS DRAFT CAFE/9,100원 한 건으로 통과했다.
 
 xcresult .cache/ios-1788915461785.xcresult의 실제 XCTest 첨부 화면을 추출해 reports/ios-draft-checkpoint77.png에서 한 열 카드 배치와 9,100원/1건 표시를 직접 확인했다. reports/checkpoint77-validation.json에 결과·해시·로그를 기록했다. 전용 시뮬레이터는 종료했다. 이전 69의 native/persistence 보고서는 checkpoint69 이름으로 보존했다.
 
-재현: SPEELY_IOS_SUITE=draft SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts 후 npx tsx scripts/verify-ios-draft.ts. 합성 수동 기록의 실제 네이티브 회귀이며 실제 카드사/모델·실기기·OS 글자 설정·외장 키보드·원문 잔존 스캔 검증은 포함하지 않는다. 전체 목표는 미완료다.
+재현: SPEELY_IOS_SUITE=draft SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts 후 npx tsx scripts/device/ios/verify-ios-draft.ts. 합성 수동 기록의 실제 네이티브 회귀이며 실제 카드사/모델·실기기·OS 글자 설정·외장 키보드·원문 잔존 스캔 검증은 포함하지 않는다. 전체 목표는 미완료다.
 
 
 ## 2026-09-09 체크포인트 78: CSV 행의 열 제목·따옴표 구조 보존
 
 기존 추출 입력 구분은 TSV만 표로 인식해 긴 CSV가 일반 문장처럼 나뉘고 후속 행이 열 제목을 잃을 수 있었다. 정확한 CSV header+record 반복과 잘못된 CSV의 모델 호출 전 거부 시험이 수정 전에 실패함을 확인했다. shared/csv-framing.ts로 쉼표/따옴표/따옴표 안의 줄바꿈·겹따옴표를 구조적으로 읽되 모델에는 원래 header+record 문자열을 그대로 전달한다. 가맹점·금액·카드사 의미를 코드로 매핑하거나 열을 버리지 않는다. 전체 길이·행당 길이·40묶음 제한을 추론 전에 검사한다.
 
-관련 단위 8개와 전체 단위/서버 96개 통과, 타입 검사 통과. PC/모바일 실제 CSV 파일 선택→닫히지 않은 따옴표 오류→원문 편집 가능·모델 다운로드/거래 쓰기 0회 시험 2개 통과. 실제 기본 Qwen3-0.6B Q8 데스크톱 GGUF 모델은 합성 CSV 승인5,000원·부분취소2,000원 2/2에서 필드/원문 근거 검사를 통과했다. reports/csv-model-eval.json 및 checkpoint78-validation.json. 재현: npx tsx scripts/eval-csv.ts, npx playwright test tests/e2e/csv-import.spec.ts.
+관련 단위 8개와 전체 단위/서버 96개 통과, 타입 검사 통과. PC/모바일 실제 CSV 파일 선택→닫히지 않은 따옴표 오류→원문 편집 가능·모델 다운로드/거래 쓰기 0회 시험 2개 통과. 실제 기본 Qwen3-0.6B Q8 데스크톱 GGUF 모델은 합성 CSV 승인5,000원·부분취소2,000원 2/2에서 필드/원문 근거 검사를 통과했다. reports/csv-model-eval.json 및 checkpoint78-validation.json. 재현: npx tsx experiments/extraction/eval-csv.ts, npx playwright test tests/e2e/csv-import.spec.ts.
 
 첫 줄의 숫자 없는 3개 이상 제목을 가진 한 CSV 표가 대상이다. 행 사이 빈 줄·열 개수 불일치·잘못된 따옴표는 거부한다. 실제 카드사/EUC-KR 등 인코딩·다중 표·브라우저 WASM/네이티브 CSV 모델 검증과 긴 비고 TSV 품질 문제는 남았다. 여러 줄 셀의 구조 보존 단위 통과를 모델 품질 통과로 표현하지 않는다. 전체 베타는 미완료다.
 
@@ -826,9 +826,9 @@ xcresult .cache/ios-1788915461785.xcresult의 실제 XCTest 첨부 화면을 추
 
 SPEELY_IOS_SUITE=csv와 별도 testNativeCSVImport/ios-csv 보고서를 추가했다. 기존 파일 선택 UI 동작을 공유하되 CSV 확장자의 별도 합성 파일을 전용 Files 제공자에 준비한다. 최신 iOS18.1 실제 네이티브 빌드에서 파일 선택→기본 기기 내 모델→승인9,000원/5,000원 두 건 등록→앱 재실행14,000원 표시 XCTest1개 통과(108.588초). 타입 검사 통과.
 
-SPEELY_IOS_SUITE=csv npx tsx scripts/verify-ios-file.ts로 별도 SQLite의 소유자·필드·두 건·CSV 전체 원문 해시/행 인덱스의 sourceKey·원문 미저장·미확정 사람 필드를 검증했다. 실제 설치 모델639,446,688바이트/SHA9465e63a…bb031도 확인했다. reports/ios-csv-eval.json, ios-csv-persistence.json, checkpoint81-validation.json. XCTest 첨부 reports/ios-csv-checkpoint81.png에서14,000원/2건/분류확인2건을 직접 확인했다.
+SPEELY_IOS_SUITE=csv npx tsx scripts/device/ios/verify-ios-file.ts로 별도 SQLite의 소유자·필드·두 건·CSV 전체 원문 해시/행 인덱스의 sourceKey·원문 미저장·미확정 사람 필드를 검증했다. 실제 설치 모델639,446,688바이트/SHA9465e63a…bb031도 확인했다. reports/ios-csv-eval.json, ios-csv-persistence.json, checkpoint81-validation.json. XCTest 첨부 reports/ios-csv-checkpoint81.png에서14,000원/2건/분류확인2건을 직접 확인했다.
 
-xcresult .cache/ios-1788916832305.xcresult. 합성 CSV 파일은 하네스가 제거했고 전용 시뮬레이터는 종료했다. 재현: SPEELY_IOS_SUITE=csv SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts 후 위 검증 명령. 실제 모델 대역은 없다. 물리 기기·실제 카드사·iCloud·CSV 환불/여러 줄 셀 모델 품질은 아직 남아 전체 목표는 미완료다.
+xcresult .cache/ios-1788916832305.xcresult. 합성 CSV 파일은 하네스가 제거했고 전용 시뮬레이터는 종료했다. 재현: SPEELY_IOS_SUITE=csv SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts 후 위 검증 명령. 실제 모델 대역은 없다. 물리 기기·실제 카드사·iCloud·CSV 환불/여러 줄 셀 모델 품질은 아직 남아 전체 목표는 미완료다.
 
 
 ## 2026-09-09 체크포인트 82: 손상 없는 파일 문자 디코딩
@@ -853,14 +853,14 @@ SPEELY_IOS_FILE_ENCODING=utf16le 선택을 추가해 실제 Files 제공자에 B
 
 verify-ios-file 독립 검사도 인코딩/바이트 해시·원문sourceKey·소유자/거래필드/두건14,000원·실제 설치639MB 모델SHA 확인으로 통과했다. reports/checkpoint84-validation.json, screenshot reports/ios-utf16-checkpoint84.png, xcresult .cache/ios-1788917631725.xcresult. 이전81 보고서는 checkpoint81 이름으로 보존했다. 시험파일은 제거하고 전용 시뮬레이터는 종료했다.
 
-재현: SPEELY_IOS_SUITE=csv SPEELY_IOS_FILE_ENCODING=utf16le SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/eval-ios.ts 후 SPEELY_IOS_SUITE=csv npx tsx scripts/verify-ios-file.ts. 합성두승인 사례이며 물리기기·실제카드사·UTF16BE 네이티브 품질 등 전체 목표는 미완료다.
+재현: SPEELY_IOS_SUITE=csv SPEELY_IOS_FILE_ENCODING=utf16le SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts 후 SPEELY_IOS_SUITE=csv npx tsx scripts/device/ios/verify-ios-file.ts. 합성두승인 사례이며 물리기기·실제카드사·UTF16BE 네이티브 품질 등 전체 목표는 미완료다.
 
 
 ## 2026-09-09 체크포인트 85: 네이티브 웹 소스 일치 검사
 
 네이티브 debug/release 웹 빌드 전후 src/shared 및 명시한 웹 설정 파일의 SHA256을 비교하고, 변경이 없을 때 speely-web-build.json을 자산에 포함한다. 별도 검증 명령은 현재 파일과 기록의 수정·추가·삭제 차이를 검사한다. 편집·추가·빌드 도중 변경 거부 단위 시험 통과. 전체 단위/서버 18파일99개 및 타입 검사 통과. Android debug 웹 빌드와 cap sync 완료 후 실제 복사된 자산의34개 소스 일치 확인. reports/checkpoint85-validation.json.
 
-재현: npm test 및 SPEELY_NATIVE_PLATFORM=android npx tsx scripts/native-debug.ts 후 npx tsx scripts/verify-web-build.ts android/app/src/main/assets/public/speely-web-build.json. 이 기록은 네이티브 코드·public 자산·빌드 스크립트·환경·서명·설치 APK의 진위를 보증하지 않는다. 이번에는 새 APK 설치나 E2E를 하지 않았다. 웹 소스 일치 검사이며 전체 베타 완료는 아니다.
+재현: npm test 및 SPEELY_NATIVE_PLATFORM=android npx tsx scripts/build/native-debug.ts 후 npx tsx scripts/build/verify-web-build.ts android/app/src/main/assets/public/speely-web-build.json. 이 기록은 네이티브 코드·public 자산·빌드 스크립트·환경·서명·설치 APK의 진위를 보증하지 않는다. 이번에는 새 APK 설치나 E2E를 하지 않았다. 웹 소스 일치 검사이며 전체 베타 완료는 아니다.
 
 
 ## 2026-09-09 체크포인트 86: 읽을 수 없는 수동 초안 복구
@@ -927,7 +927,7 @@ Playwright JSON 결과를 성공 시에도 기록하고 CI 아티팩트로 보�
 
 import-draft 전용 iOS suite와 XCTest 메서드, 별도 보고서/SQLite 검증 분기를 추가했다. 실제CSV/기기모델 결과9,100원 수정→초안보관→종료/실행 복원→등록→두번째재시작14,100원/초안없음을 검증하도록 구성했다. 타입검사 통과. 현재 세션2066, 하네스PID2646/xcodebuild3395/Runner3559에서 실행 중이며 파일 선택 단계까지 진행했다. 반복60초 animation idle 신호 대기를 관측했으나 종료결과는 아직 없다. 통과로 기록하지 않는다. reports/checkpoint94-progress.json, .cache/checkpoint94-ios.log.
 
-같은 실행을 이어 확인해야 한다. 실제종료 확인 전에 중복 재실행하지 않는다. 성공 시 SPEELY_IOS_SUITE=import-draft npx tsx scripts/verify-ios-file.ts 실행 및 첨부화면 확인, 전용시뮬레이터 종료 필요. 전체 목표 미완료.
+같은 실행을 이어 확인해야 한다. 실제종료 확인 전에 중복 재실행하지 않는다. 성공 시 SPEELY_IOS_SUITE=import-draft npx tsx scripts/device/ios/verify-ios-file.ts 실행 및 첨부화면 확인, 전용시뮬레이터 종료 필요. 전체 목표 미완료.
 
 
 ## 2026-09-09 체크포인트 95: 보관 원문 UI 계정·가계부 격리
@@ -1189,17 +1189,17 @@ iOS 테마/글꼴 선택→기기보관→프로세스재시작→복원→서�
 
 - 130 전체 회귀는 같은 단일 실행에서 135통과/14생략/1실패/0flaky로 종료했다. 실행 전후 106개 소스 변경 없음. 실패는 desktop import-keyboard의 키보드 동작 이전 가입 준비 단계였다. 429 후 대기 중 페이지가 여러 번 새로고침돼 가입 입력이 사라진 trace를 확인했다. 이 전체 결과를 통과로 덮어쓰지 않는다.
 - 실제 비밀키 검사와 Vite 화면을 함께 실행하는 별도 시험에서 메인 프레임 새로고침 2회를 재현했다. 스캐너가 프로젝트 .cache 안에 index/config를 포함한 소스 사본을 만들어 개발 파일 감시를 건드린 하네스 간섭이었다. 임시 소스와 대조 자료를 프로젝트 밖 시스템 임시 폴더로 옮겼다.
-- 스캐너 보고서 자체의 scripts/scan-secrets.py SHA가 새 오탐으로 검출됐으며 실제 소스 SHA와 대조한 뒤 해당 정확한 경로/64자리 줄만 기존 예외에 추가했다. 보고서 전체 제외는 없다. 두 양성 대조 통과, 검사 미해결 탐지 0건.
+- 스캐너 보고서 자체의 security/scan-secrets.py SHA가 새 오탐으로 검출됐으며 실제 소스 SHA와 대조한 뒤 해당 정확한 경로/64자리 줄만 기존 예외에 추가했다. 보고서 전체 제외는 없다. 두 양성 대조 통과, 검사 미해결 탐지 0건.
 - 수정 후 PC/모바일 스캐너 격리와 원래 키보드 흐름 4개, 타입 검사 통과. 새로고침 0회·이름/이메일/비밀번호 입력 보존을 확인했다. 재현과 수정 결과는 reports/checkpoint133-validation.json에 기록.
 - 수정된 하네스로 134 전체 152개 시험을 시작했다. 스캐너 격리 실제 실행 2개를 활성화하고 실제 모델 선택 시험은 별도 구분한다. 세션13368/Playwright PID55248의 생존을 확인했으며 reports/checkpoint134-progress.json과 .cache/checkpoint134-full-web.log를 따른다. 아직 완료 결과 없음.
 
 
 ## 체크포인트 135 — Android 실제 추출 실패 안내 검증 준비
 
-- `scripts/eval-android-extraction-failure.ts`를 추가했다. 전용 API/독립 SQLite와 Speely_Test_API36_16K만 사용하며, 현재 소스의 Android 앱을 다시 빌드한다. 합성 긴 표를 실제 기본 0.6B 모델에 입력하고 실패 위치와 원문 일치, 편집 원문 유지, 부분 등록 0건, 원문 변경 후 이전 오류 제거를 확인한다. 모델 파일 SHA256과 웹 빌드 소스 증거를 보고서에 남긴다.
+- `scripts/device/android/eval-android-extraction-failure.ts`를 추가했다. 전용 API/독립 SQLite와 Speely_Test_API36_16K만 사용하며, 현재 소스의 Android 앱을 다시 빌드한다. 합성 긴 표를 실제 기본 0.6B 모델에 입력하고 실패 위치와 원문 일치, 편집 원문 유지, 부분 등록 0건, 원문 변경 후 이전 오류 제거를 확인한다. 모델 파일 SHA256과 웹 빌드 소스 증거를 보고서에 남긴다.
 - 단순 모델 다운로드/초기화 오류를 실제 추론으로 세지 않도록, native completion 반환과 JSON 파싱 후에만 발생하는 빈 거래 오류 문구도 요구한다. 이 시험의 통과는 추출 정확도 통과가 아니다.
 - `npm run typecheck` 통과. 실제 에뮬레이터 실행 결과는 아직 없음. 세션18747의 `.cache/checkpoint135-run.py`가 확인된 134 runner PID55204의 종료와 해당 실행의 최종 보고서를 기다린 뒤 전용 에뮬레이터를 켜고 검증하며 종료 후 끈다. 기다림의 상한은 30분, 네이티브 시험 상한은 20분이다.
-- 재현: 전용 AVD를 포트5556에서 시작한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K npx tsx scripts/eval-android-extraction-failure.ts`. 결과 `reports/android-extraction-failure-eval.json`, 화면 `reports/android-extraction-failure.png`. 실기기 또는 카드사 자료 검증으로 보고하지 않는다.
+- 재현: 전용 AVD를 포트5556에서 시작한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K npx tsx scripts/device/android/eval-android-extraction-failure.ts`. 결과 `reports/android-extraction-failure-eval.json`, 화면 `reports/android-extraction-failure.png`. 실기기 또는 카드사 자료 검증으로 보고하지 않는다.
 
 
 ## 체크포인트 136 — iOS 실제 추출 실패 안내 시험 준비
@@ -1211,8 +1211,8 @@ TypeScript 검사와 `xcrun swiftc -frontend -parse ios/App/SpeelyUITests/Speely
 재현 명령:
 
 ```sh
-SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/eval-ios.ts
-SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/verify-ios-file.ts
+SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/eval-ios.ts
+SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/verify-ios-file.ts
 ```
 
 결과 경로는 `reports/ios-extraction-failure-eval.json` 및 `reports/ios-extraction-failure-verification.json`. 아직 해당 실제 실행 결과 없음. 통과하더라도 긴 표 추출 정확도·실기기·실제 카드사 지원으로 세지 않는다.
@@ -1229,7 +1229,7 @@ SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/verify-ios-file.ts
 
 135 Android 실제 실행은 종료 코드0, 4개 흐름 통과했다. 기본0.6B 모델이 합성 긴 표 첫 원문1/3을 빈 거래로 반환했을 때 정확한 실패 원문/전체 입력 보존과 이후 입력 변경 시 안내 제거를 확인했다. 스크린샷 `reports/android-extraction-failure.png`를 직접 확인했다. 실행 후 별도 SQLite 조회에서 시험 계정1개·거래0개 확인, 현재 웹 소스40개/fixture/모델해시 대조 통과. `reports/checkpoint135-validation.json`에 기록했다. 전용 Android 에뮬레이터 종료 후 ADB 목록이 비었음을 확인했다. 이는 실패 복구 검증이며 긴 표 추출 정확도 통과가 아니다.
 
-이어서 `SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/eval-ios.ts`를 세션39172에서 실행했다. 로그 `.cache/checkpoint136-ios-failure.log`. iOS 소스 빌드 중이며 종료 결과를 아직 확인하지 않았다. 종료 후 `SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/verify-ios-file.ts`와 실제 첨부 화면 확인이 남아 있다.
+이어서 `SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/eval-ios.ts`를 세션39172에서 실행했다. 로그 `.cache/checkpoint136-ios-failure.log`. iOS 소스 빌드 중이며 종료 결과를 아직 확인하지 않았다. 종료 후 `SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/verify-ios-file.ts`와 실제 첨부 화면 확인이 남아 있다.
 
 
 ### 136 최종 결과 — iOS 실제 실패 안내 통과
@@ -1275,8 +1275,8 @@ Android 전용 에뮬레이터는 두 번의 시도에서 연결 실패와 부�
 근거: reports/android-table-picker-retry.json, reports/android-table-persistence.json. 재현은 전용 AVD 부팅 후 다음 명령을 순서대로 실행한다.
 
 ```sh
-SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_TABLE_REPORT=reports/android-table-new-run.json npx tsx scripts/eval-android-table.ts
-SPEELY_ANDROID_TABLE_REPORT=reports/android-table-new-run.json npx tsx scripts/verify-android-table.ts
+SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_TABLE_REPORT=reports/android-table-new-run.json npx tsx scripts/device/android/eval-android-table.ts
+SPEELY_ANDROID_TABLE_REPORT=reports/android-table-new-run.json npx tsx scripts/device/android/verify-android-table.ts
 ```
 
 이는 합성 파일과 사용자 수정을 포함하는 네이티브 흐름의 통과다. 실제 두 카드 파일 전체 정답 대조, 모든 카드사의 자율 추출·분류, 실물 기기 성능 및 최신 전체 회귀는 여전히 남는다.
@@ -1286,19 +1286,19 @@ SPEELY_ANDROID_TABLE_REPORT=reports/android-table-new-run.json npx tsx scripts/v
 
 이전 goal 턴은 Android 표 가져오기 실행·독립 검증과 환경 오류 진단을 완료해 진전이 있었다. 이번에는 최신 웹 소스48개를 포함한 iOS 실제 앱에서 디자인 저장 응답 유실을 주입하고 복구했다. XCTest와 독립 검증 모두 통과: 응답1회 유실, 재전송 성공, 앱 두 번 재시작 후 복숭아 테마·손글씨 선택 유지. SQLite에는 소유자가 일치하는 대시보드1개/revision1, 거래0개다. 두 번의 성공 HTTP 응답은 원장 두 번 생성이 아니다. 모델 생성 없이 직접 편집한 디자인의 저장 복구 시험이다.
 
-근거: reports/ios-design-save-eval.json, reports/ios-design-save-persistence.json, reports/ios-design-save-restored.png. 마지막 화면 직접 확인 및 전용 시뮬레이터 정상 종료 완료. 재현: `SPEELY_IOS_SUITE=design-save npx tsx scripts/eval-ios.ts`, 이어 `npx tsx scripts/verify-ios-design-save.ts`. 이 통과는 전체 회귀나 실물 기기 검증을 대신하지 않는다.
+근거: reports/ios-design-save-eval.json, reports/ios-design-save-persistence.json, reports/ios-design-save-restored.png. 마지막 화면 직접 확인 및 전용 시뮬레이터 정상 종료 완료. 재현: `SPEELY_IOS_SUITE=design-save npx tsx scripts/device/ios/eval-ios.ts`, 이어 `npx tsx scripts/device/ios/verify-ios-design-save.ts`. 이 통과는 전체 회귀나 실물 기기 검증을 대신하지 않는다.
 
 
 ## 2026-09-09 Android 디자인 저장 복구 통과
 
 SDK36·16KB 전용 AVD에서 현재 앱의 실제 저장 응답 유실→강제 종료→복구 확인→다시 종료·실행을 검증했다. 재시작 전후 소유자별 암호화 요청은1개, 실제 복구 요청 후 대기함은 화면에서 사라졌고 테마peach/글꼴hand가 유지됐다. 프로세스 ID3개로 실제 재실행을 구분했다. 독립 SQLite 검증에서 소유자 일치, 대시보드1개/revision1, 거래0개 확인. 웹 소스48개 일치, 타입 검사 통과. reports/android-design-save-restored.png 화면을 직접 확인했고 시험 에뮬레이터는 정상 종료했다. 이전 Android 실패/중단 결과는 덮어쓰지 않았다. 이번 통과만으로 이전 실패 원인을 특정하지 않는다.
 
-근거: reports/android-design-save-fresh-eval.json 및 reports/android-design-save-persistence.json. 전용 AVD 부팅 후 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_DESIGN_SAVE_REPORT=reports/android-design-save-new-run.json npx tsx scripts/eval-android-design-save.ts`, 이어 `SPEELY_ANDROID_DESIGN_SAVE_REPORT=reports/android-design-save-new-run.json npx tsx scripts/verify-android-design-save.ts`. 모의 모델을 사용한 시험이 아니라 모델 생성 없이 직접 편집한 디자인을 실제 API에 저장한 시험이다.
+근거: reports/android-design-save-fresh-eval.json 및 reports/android-design-save-persistence.json. 전용 AVD 부팅 후 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_DESIGN_SAVE_REPORT=reports/android-design-save-new-run.json npx tsx scripts/device/android/eval-android-design-save.ts`, 이어 `SPEELY_ANDROID_DESIGN_SAVE_REPORT=reports/android-design-save-new-run.json npx tsx scripts/device/android/verify-android-design-save.ts`. 모의 모델을 사용한 시험이 아니라 모델 생성 없이 직접 편집한 디자인을 실제 API에 저장한 시험이다.
 
 
 ## 2026-09-09 최신 전체 회귀 실행 시작
 
-이전 goal 턴은 iOS/Android 디자인 저장 복구의 실제 실행과 독립 검증을 완료해 진전이 있었다. 최신 전체 시험 실행기를 scripts/full-regression.ts에 추가했다. 단위·서버·타입·빌드 후 전체 기본 Playwright를 순서대로 실행하며 앱·공유·서버·시험·보안 설정127개 파일의 시작/종료 해시를 대조한다. 결과는 타임스탬프별 보고서로 보존한다. `npx tsx scripts/full-regression.ts`로 재현한다.
+이전 goal 턴은 iOS/Android 디자인 저장 복구의 실제 실행과 독립 검증을 완료해 진전이 있었다. 최신 전체 시험 실행기를 scripts/regression/full-regression.ts에 추가했다. 단위·서버·타입·빌드 후 전체 기본 Playwright를 순서대로 실행하며 앱·공유·서버·시험·보안 설정127개 파일의 시작/종료 해시를 대조한다. 결과는 타임스탬프별 보고서로 보존한다. `npx tsx scripts/regression/full-regression.ts`로 재현한다.
 
 이번 실행 시작: reports/full-regression-1788945550209-source.json. 단위·서버118개와 빌드 통과 후 PC/모바일172개 대상 E2E 실행 중이다. 최종 통과가 아니다. 실행 세션11862, 실행기PID21164; 상태는 reports/full-regression-active.json 및 .cache/full-regression-latest.log에 기록하며 살아 있는 프로세스/도구 세션으로 별도 확인해야 한다.
 
@@ -1469,7 +1469,7 @@ iOS 선택 상자 조작에도 화면 경계 확인·행 목록 밖 여백 드�
 
 ## 2026-09-09 사용성 시험 엑셀 재현 명령
 
-Git에서 제외된 reports/의 합성 엑셀에만 의존하던 사용성 절차를 보완했다. scripts/prepare-usability-fixture.ts는 한국 시간 기준 오늘 또는 명시한 실제 날짜로 합성 XLSX를 생성한다. 파일을 다시 읽어 전체 셀을 대조하고 앱 디코더·열 확인 경로로 두 거래와14,000원을 확인한 뒤 기록한다. 결제원금4,000원과 이용금액14,000원을 구분하는 기존 시험 목적은 유지한다. 개인 자료·모델·외부 계정에 접근하지 않는다.
+Git에서 제외된 reports/의 합성 엑셀에만 의존하던 사용성 절차를 보완했다. scripts/operations/prepare-usability-fixture.ts는 한국 시간 기준 오늘 또는 명시한 실제 날짜로 합성 XLSX를 생성한다. 파일을 다시 읽어 전체 셀을 대조하고 앱 디코더·열 확인 경로로 두 거래와14,000원을 확인한 뒤 기록한다. 결제원금4,000원과 이용금액14,000원을 구분하는 기존 시험 목적은 유지한다. 개인 자료·모델·외부 계정에 접근하지 않는다.
 
 명시 날짜와 기본 오늘 날짜 생성·셀 재독출 대조 통과. 실제로 없는2026-02-30은 종료 코드1로 거절하고 기존 파일 해시가 유지됐다. 타입 검사 초기 ArrayBuffer/nullable 금액 오류를 수정한 후 통과했으며 diff 검사 통과. README와10분 사용성 절차에 재현 명령을 추가했다. 현재4182의 API health는HTTP200으로 확인했다. 실제 카드사/실물 기기/운영 준비의 미완료 상태는 유지한다.
 
@@ -1539,14 +1539,14 @@ Git에서 제외된 reports/의 합성 엑셀에만 의존하던 사용성 절�
 
 첫 시험은 수동 입력 칸의 라벨을 잘못 지정해 실패했으며 reports/android-deletion-label-failure.json으로 보존했다. 실제 ‘어디에서’ 라벨로 수정한 재실행에서 두 흐름이 모두 통과했다. 독립 검증도 현재 웹 소스와 설치 근거 일치, 격리 DB의 계정·세션·거래 등0행/완료 기록1행/외래키 오류0을 확인했다. 근거는 reports/android-deletion-eval.json과 reports/android-deletion-verification.json이다. 타입 검사 통과.
 
-재현: 전용 AVD를 emulator-5556으로 실행한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table npx tsx scripts/eval-android-deletion.ts`, 이어서 `npx tsx scripts/verify-android-deletion.ts`. 실행별 임시 API를 사용하므로 이 테스트 APK는 장기 사용 배포본이 아니다. 실제 권한 요청 화면, 다른 앱의 알림 이벤트, 로컬 모델 추론, 실물 휴대폰, 네이티브 공유 거래·다른 계정 전환은 이번 시험 범위에 포함하지 않는다. 다른 기기 정리와 백업 재적용 등 전체 목표는 미완료다.
+재현: 전용 AVD를 emulator-5556으로 실행한 뒤 `SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table npx tsx scripts/device/android/eval-android-deletion.ts`, 이어서 `npx tsx scripts/device/android/verify-android-deletion.ts`. 실행별 임시 API를 사용하므로 이 테스트 APK는 장기 사용 배포본이 아니다. 실제 권한 요청 화면, 다른 앱의 알림 이벤트, 로컬 모델 추론, 실물 휴대폰, 네이티브 공유 거래·다른 계정 전환은 이번 시험 범위에 포함하지 않는다. 다른 기기 정리와 백업 재적용 등 전체 목표는 미완료다.
 
 
 ## 2026-09-09 Android 수집 계정의 세션 재확인
 
 이전 턴은 Android 탈퇴 시험·독립 DB 검증·d8b6e0d 커밋으로 진행됐다. 이번에는 열린 Android 앱에서 수집 소유자의 서버 인증을10초 간격과 화면 복귀 시 재확인한다.401 또는 다른 로그인 계정이면 소유자 조건을 확인한 네이티브 suspend 호출로 enabled/autoRead만 중지하고 암호화 대기함·발신 번호·초안을 보존한다. 저장 실패는 오류로 전달하며 이전 계정의 늦은 요청이 새 수집 소유자를 중지하지 못하게 같은 CaptureStore 잠금 안에서 비교한다. 통신 장애·429·5xx는 탈퇴 증거로 취급하지 않는다. 이때 새 수집은 유지하고 자동 모델 읽기는 인증 확인까지 보류한다. 실제 탈퇴 완료가 확인된 경우의 기존 자료 삭제 경로는 유지한다.
 
-전체 단위·서버146개/28파일, 타입·빌드, 기존 탈퇴 재시작 PC/모바일6개 통과(reports/capture-session-web-regression.json). 전용 SDK36/16KB 에뮬레이터의 실제 앱에서 합성 SMS 수집 뒤 격리 서버 세션을 취소했다. 수집 비활성화와 안내 표시, 대기함 암호화 파일 바이트 동일,6,500원 거래 유지, 재시작·재로그인·초안 복원을 확인했다. 이어 실제 탈퇴·대기함 정리·다시 시작한 앱의 이전 로그인 거절도 통과했다. 네 번의 서로 다른 프로세스를 사용했다. 실행 세션11403 종료0, reports/android-deletion-eval.json의3개 흐름 및 독립 scripts/verify-android-deletion.ts 검증 통과. 마지막 실제 화면도 확인했다.
+전체 단위·서버146개/28파일, 타입·빌드, 기존 탈퇴 재시작 PC/모바일6개 통과(reports/capture-session-web-regression.json). 전용 SDK36/16KB 에뮬레이터의 실제 앱에서 합성 SMS 수집 뒤 격리 서버 세션을 취소했다. 수집 비활성화와 안내 표시, 대기함 암호화 파일 바이트 동일,6,500원 거래 유지, 재시작·재로그인·초안 복원을 확인했다. 이어 실제 탈퇴·대기함 정리·다시 시작한 앱의 이전 로그인 거절도 통과했다. 네 번의 서로 다른 프로세스를 사용했다. 실행 세션11403 종료0, reports/android-deletion-eval.json의3개 흐름 및 독립 scripts/device/android/verify-android-deletion.ts 검증 통과. 마지막 실제 화면도 확인했다.
 
 이는 포그라운드 앱이 서버의 무효 세션을 확인했을 때의 비파괴 중지다. 계정 삭제와 세션 만료를 구별하거나 원격 기기 자료 삭제를 완료한 것은 아니다. 앱 종료/오프라인 중 즉시 중지, 다른 계정 전환 경쟁의 실제 네이티브 시험, 재인증 전 설정 화면의 재활성화 제한, 실물 기기·알림 앱 이벤트, 백업 재적용은 남아 있다. 테스트 APK는 임시 API용이며 배포본으로 제공하지 않는다.
 
@@ -1562,7 +1562,7 @@ Git에서 제외된 reports/의 합성 엑셀에만 의존하던 사용성 절�
 
 ## 2026-09-09 최신 전체 웹 회귀 시작과 베타 안내 정리
 
-이전 턴은5f01bdf의 수집 설정 인증 보완 및 실제 Android 검증으로 진행됐다. 현재 소스148개를 고정한 전체 회귀를 시작했다: `npx tsx scripts/full-regression.ts`, 실행 세션5551, 프로세스67030, 보고서 접두어 reports/full-regression-1788955276236. 타입·단위/서버152개·빌드가 통과하고 기본 PC/모바일 Chromium202개 시험을 진행 중이다. 실제 요청 제한의 Retry-After 대기 시간을 유지한다. 이 기록 시점에는 최종 성공/실패가 확정되지 않았으며 활성 보고서의 finishedAt과 실제 실행 핸들로 상태를 확인해야 한다. 로그는 .cache/full-regression-current.log다.
+이전 턴은5f01bdf의 수집 설정 인증 보완 및 실제 Android 검증으로 진행됐다. 현재 소스148개를 고정한 전체 회귀를 시작했다: `npx tsx scripts/regression/full-regression.ts`, 실행 세션5551, 프로세스67030, 보고서 접두어 reports/full-regression-1788955276236. 타입·단위/서버152개·빌드가 통과하고 기본 PC/모바일 Chromium202개 시험을 진행 중이다. 실제 요청 제한의 Retry-After 대기 시간을 유지한다. 이 기록 시점에는 최종 성공/실패가 확정되지 않았으며 활성 보고서의 finishedAt과 실제 실행 핸들로 상태를 확인해야 한다. 로그는 .cache/full-regression-current.log다.
 
 현재 베타 안내를 과거 체크포인트 나열에서 실행 방법·현재 검증 범위·남은 필수 작업 중심으로 갱신했다. 실제 두 카드 자료의 셀 대조 결과와 그 한계, 현재 네이티브 탈퇴/수집 보완, 장기 사용 가능한 네이티브 배포본의 미준비 상태를 구분했다.10분 사용성 안내의 오래된 고정 시험 개수는 현재 베타 안내를 참조하도록 바꿨다. 과거 실패/재시도 기록은 이 구현 기록과 각 검증 문서에 보존한다. 전체 회귀 완료 후 최종 근거를 별도 기록해야 한다.
 
@@ -1580,7 +1580,7 @@ Git에서 제외된 reports/의 합성 엑셀에만 의존하던 사용성 절�
 
 전용 SDK36/16KB 에뮬레이터의 API 연결용 adb reverse 포트를 제거한 뒤 해당 포트가 없고 health 조회가 실패함을 확인했다. 수집이 켜져 있고 실제 합성 SMS가 암호화 대기함에 있는 상태에서 즉시 중지 버튼을 눌렀다. 네이티브 enabled:false 및 대기함 암호화 파일의 바이트 동일을 확인하고 실제 화면을 확인했다. 포트를 복원하고 인증을 거쳐 다시 켠 후 enabled:true와 대기함 동일을 확인했다. 이어 세션 취소·재활성화 거절·재로그인·초안 복원·탈퇴까지 통과했다.
 
-실행 세션93049 종료0, reports/android-deletion-eval.json의4개 흐름과 독립 scripts/verify-android-deletion.ts 검증 통과. 화면 근거 reports/android-capture-offline-stop.png. 실제 모델 추론/실물 휴대폰/비행기 모드/앱 종료 후 중지 시험으로 세지 않는다. API에 도달할 수 없는 전용 에뮬레이터의 네이티브 동작을 검증했다. 타입 검사 통과, 시험 후 전용 에뮬레이터 종료. 제품 소스 변경 없이 네이티브 시험을 확장했으며 당시 실행 중인 전체 웹 회귀의 검사 대상 소스148개는 최종 대조에서 변경0개였다.
+실행 세션93049 종료0, reports/android-deletion-eval.json의4개 흐름과 독립 scripts/device/android/verify-android-deletion.ts 검증 통과. 화면 근거 reports/android-capture-offline-stop.png. 실제 모델 추론/실물 휴대폰/비행기 모드/앱 종료 후 중지 시험으로 세지 않는다. API에 도달할 수 없는 전용 에뮬레이터의 네이티브 동작을 검증했다. 타입 검사 통과, 시험 후 전용 에뮬레이터 종료. 제품 소스 변경 없이 네이티브 시험을 확장했으며 당시 실행 중인 전체 웹 회귀의 검사 대상 소스148개는 최종 대조에서 변경0개였다.
 
 
 ## 2026-09-09 전체 회귀 실패 확정과 요청 제한 하네스 보완
@@ -1605,7 +1605,7 @@ Git에서 제외된 reports/의 합성 엑셀에만 의존하던 사용성 절�
 
 ## 2026-09-09 탈퇴 전 백업의 복원 위험을 실제 파일로 검증
 
-전체 웹 회귀 세션31842는 여전히 실행 중이다. 독립 작업으로 scripts/eval-backup-deletion.ts를 추가했고 실제 파일 SQLite·AES-GCM 백업·내부 탈퇴·복원을 실행했다. 현재 원장에서는 본인3,000원 삭제와 가족5,000원 보존/참조 정리를 확인했고, 과거 복원본에서는 계정·8,000원·동의/기여·관리자·가족 거래 참조가 되살아남을 확인했다. 기존 격리가 운영 앱 생성을 차단하고 격리 행만 지워도 해제되지 않음을 검증했다. 세션98300 종료0 및 타입 검사 통과, reports/backup-deletion-quarantine-eval.json. 임시 DB와 키 정리, 실사용 자료/운영 변경 없음.
+전체 웹 회귀 세션31842는 여전히 실행 중이다. 독립 작업으로 scripts/regression/eval-backup-deletion.ts를 추가했고 실제 파일 SQLite·AES-GCM 백업·내부 탈퇴·복원을 실행했다. 현재 원장에서는 본인3,000원 삭제와 가족5,000원 보존/참조 정리를 확인했고, 과거 복원본에서는 계정·8,000원·동의/기여·관리자·가족 거래 참조가 되살아남을 확인했다. 기존 격리가 운영 앱 생성을 차단하고 격리 행만 지워도 해제되지 않음을 검증했다. 세션98300 종료0 및 타입 검사 통과, reports/backup-deletion-quarantine-eval.json. 임시 DB와 키 정리, 실사용 자료/운영 변경 없음.
 
 재적용이 필요한 필드와 장애 경계를 backup-deletion-reconciliation-review.md에 정리했다. 새 이력 보관은 개인정보 처리 결정이므로 백업7일/30일 및 관련 백업 폐기까지 암호화된 최소 ID 이력을 보관하는 선택을 사용자에게 요청했다. 답변 대기 중이며 임의 보관 정책·서버 이력 저장·격리 해제를 구현하지 않았다. 위험 재현의 통과를 재적용 기능 완료로 설명하지 않는다.
 
@@ -1619,8 +1619,8 @@ Git에서 제외된 reports/의 합성 엑셀에만 의존하던 사용성 절�
 재현 명령:
 
 ```sh
-SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx tsx scripts/eval-server.ts
-SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_PEOPLE_REPORT=reports/current-server-people-eval.json npx tsx scripts/eval-server-people.ts
+SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx tsx experiments/server-model/eval-server.ts
+SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_PEOPLE_REPORT=reports/current-server-people-eval.json npx tsx experiments/server-model/eval-server-people.ts
 ```
 
 첫 명령의 기본 출력은 reports/server-model-eval.json이며 이번 결과를 current-server-model-eval.json에 보존했다. 실제 개인 자료를 입력하거나 운영 원장·외부 모델 서비스를 사용하지 않았다. 전체 웹 회귀 세션31842는 별도로 진행 중이고, 백업 보관 기간 질문도 답변 대기 상태다.
@@ -1630,7 +1630,7 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY
 
 검증 스크립트의 기본 모델이 과거1.7B 경로로 남아 있어 현재 베타의4B Q4_K_M 경로로 맞췄다. 모델 파일은 스트림으로 SHA-256을 계산하고 실행 전후 대조한다. 하네스/문법/AI/모델/원장/계약/집계/템플릿/의존성 선언 등 선택한10파일의 실행 전후 해시, 모델 바이트 수, Node/플랫폼/런타임을 결과에 기록한다. 기존 결과 파일은 실행 전에 제거해 모델 파일 준비 실패 시 이전 성공 결과가 남지 않게 했다. 테마 시험은 peach 값뿐 아니라 기존 전체 문서의 요소·쿼리·설정 보존을 비교한다.
 
-`SPEELY_SERVER_REPORT=reports/server-model-fingerprinted-eval.json npx tsx scripts/eval-server.ts`를 모델 경로 지정 없이 실행했다. 세션4635 종료0, 조회/디자인2개 통과, 모델2,497,281,120바이트/실행 전후 동일, 선택 소스10개 변경0 및 종료 후 독립 해시 대조 통과. Metal37레이어, 조회13,518ms/디자인8,679ms. 이는 개발 Mac의 합성 실제 추론이며 UI/VPS/새 평가셋 성능이나 선택하지 않은 모든 소스의 무결성을 검증한 것은 아니다. 전체 웹 회귀 세션31842는 계속 진행 중이고 제품 소스는 이번 작업으로 변경하지 않았다.
+`SPEELY_SERVER_REPORT=reports/server-model-fingerprinted-eval.json npx tsx experiments/server-model/eval-server.ts`를 모델 경로 지정 없이 실행했다. 세션4635 종료0, 조회/디자인2개 통과, 모델2,497,281,120바이트/실행 전후 동일, 선택 소스10개 변경0 및 종료 후 독립 해시 대조 통과. Metal37레이어, 조회13,518ms/디자인8,679ms. 이는 개발 Mac의 합성 실제 추론이며 UI/VPS/새 평가셋 성능이나 선택하지 않은 모든 소스의 무결성을 검증한 것은 아니다. 전체 웹 회귀 세션31842는 계속 진행 중이고 제품 소스는 이번 작업으로 변경하지 않았다.
 
 
 ## 2026-09-09 Android 공통 화면 변경 이후 iOS 탈퇴 재검증
@@ -1694,7 +1694,7 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY
 
 기존 iOS refresh 시험을 확장했다. 실제7,300원 저장 후 거래 조회1회503→읽기 전용 재시도, 초록 테마/손글씨 저장→앱 종료/재실행→최초 디자인 조회1회503→합계와 편집 버튼 숨김→재시도→금액 및 테마/글꼴 복원까지 실제 앱 화면으로 검증했다. 시험용 프록시의 추가 시작 실패는 iOS refresh에만 명시적으로 켜고 기존 Android/응답 유실 모드는 그대로 둔다.
 
-SPEELY_IOS_SUITE=refresh npx tsx scripts/eval-ios.ts: 세션75019 종료0, .cache/ios-1788961313006.xcresult, 정확한 XCTest testImportRefreshRecovery 통과. reports/ios-refresh-eval.json에 저장1회·갱신 실패1회·시작 실패1회가 기록됐다. npx tsx scripts/verify-ios-refresh.ts도 통과: 현재 웹 소스/시험 Swift 해시 일치, 실제 DB 거래1개7,300원·디자인1개 sage/hand·외래키 오류0. 시작 실패 화면 첨부 .cache/ios-initial-refresh-attachments/0B13F52F-9842-47FF-8DC4-7FD7C6FA1152.png를 직접 확인했다. 전용 Speely_Test_iOS18 시뮬레이터 종료.
+SPEELY_IOS_SUITE=refresh npx tsx scripts/device/ios/eval-ios.ts: 세션75019 종료0, .cache/ios-1788961313006.xcresult, 정확한 XCTest testImportRefreshRecovery 통과. reports/ios-refresh-eval.json에 저장1회·갱신 실패1회·시작 실패1회가 기록됐다. npx tsx scripts/device/ios/verify-ios-refresh.ts도 통과: 현재 웹 소스/시험 Swift 해시 일치, 실제 DB 거래1개7,300원·디자인1개 sage/hand·외래키 오류0. 시작 실패 화면 첨부 .cache/ios-initial-refresh-attachments/0B13F52F-9842-47FF-8DC4-7FD7C6FA1152.png를 직접 확인했다. 전용 Speely_Test_iOS18 시뮬레이터 종료.
 
 추가 카운터 때문에 기존 프록시 단위 시험의 정확한 객체 비교가 처음 실패했고, 기존 모드에서 새 카운터0을 기대하도록 수정했다. 최종 전체 단위·서버157개/29파일 통과(.cache/ios-initial-refresh-unit.log), 타입 검사 통과. 앱 빌드에 현재 자산을 포함했다. 이는 iOS18.1 시뮬레이터의 합성 계정/거래·HTTP503 복구 시험이며 실제 단절/실물 기기·모델 추론·다른 기기 삭제·완전한 오프라인 시작의 증거는 아니다. 시험 앱의 API는 실행 종료와 함께 중지되어 장기 사용용 설치본이 아니다.
 
@@ -1714,12 +1714,12 @@ M1/16GiB/논리CPU8개의 두 합성 요청이며 운영VPS·CPU수 제한·장�
 
 근거 reports/local-beta-compiled-eval.json, reports/local-beta-compiled.png 및 보고서의 trace.zip. 앞선 분류 확인 전 결과는 reports/current-beta-before-category-confirmation.json에 보존했다. 타입 검사 통과. 4183 시험 서버89155는 종료했고 사용자용4182는 유지했다. 이번에는 PC Chromium의 단일 합성 내역이며 모바일/네이티브·실제 카드사 지원·성능/운영 검증을 대체하지 않는다.
 
-재현은 별도 포트/새 .cache DB로 scripts/local-beta.ts를 실행한 뒤 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/시험용.sqlite npx tsx scripts/eval-local-beta.ts`를 실행한다. URL과 DB는 실행한 서버와 일치해야 하며 실제 모델 파일이 필요하다. 기존 사용자용 주소에서 시험용 신규 계정을 누적시키지 않도록 분리했다.
+재현은 별도 포트/새 .cache DB로 scripts/operations/local-beta.ts를 실행한 뒤 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/시험용.sqlite npx tsx scripts/regression/eval-local-beta.ts`를 실행한다. URL과 DB는 실행한 서버와 일치해야 하며 실제 모델 파일이 필요하다. 기존 사용자용 주소에서 시험용 신규 계정을 누적시키지 않도록 분리했다.
 
 
 ## 2026-09-09 모바일 크기의 컴파일 베타 실제 모델 연결
 
-별도4183과 새 .cache/mobile-beta-integration-1788962400.sqlite에서 `SPEELY_BETA_EVAL_VIEW=mobile SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/mobile-beta-integration-1788962400.sqlite npx tsx scripts/eval-local-beta.ts`를 실행했다. 세션47402 종료0. 실제 브라우저WASM 모델이 합성 문자에서 테스트식당9,000원을 추출하고 실제 API 등록→식비 선택/확정→서버 모델 복숭아 테마 생성→저장/새로고침→분석 채팅9,000원까지 통과했다. DB의 해당 계정 거래1개·식비·confirmed도 확인했다.
+별도4183과 새 .cache/mobile-beta-integration-1788962400.sqlite에서 `SPEELY_BETA_EVAL_VIEW=mobile SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/mobile-beta-integration-1788962400.sqlite npx tsx scripts/regression/eval-local-beta.ts`를 실행했다. 세션47402 종료0. 실제 브라우저WASM 모델이 합성 문자에서 테스트식당9,000원을 추출하고 실제 API 등록→식비 선택/확정→서버 모델 복숭아 테마 생성→저장/새로고침→분석 채팅9,000원까지 통과했다. DB의 해당 계정 거래1개·식비·confirmed도 확인했다.
 
 reports/local-beta-compiled-mobile-eval.json: passed/extractionPassed/classificationConfirmed 모두true, 모델 다운로드200, 원문/sourceExcerpt 요청 본문 검출0 및 관측CSP위반0. reports/local-beta-compiled-mobile.png를 직접 확인했고 trace는 보고서에 기록했다. Chromium의 iPhone13 화면 설정이며 실제 iPhone/Safari 또는 네이티브 기기 내 추론으로 표현하지 않는다. 실제 카드사 자료나 동시 가족 사용도 이번 단일 합성 계정 시험 범위가 아니다.
 
@@ -1728,13 +1728,13 @@ reports/local-beta-compiled-mobile-eval.json: passed/extractionPassed/classifica
 
 ## 2026-09-09 공유 가계부의 두 계정 실제 모델 검증
 
-scripts/eval-shared-beta.ts를 추가했다. 별도 로컬 서버4183/격리DB에서 브라우저 컨텍스트2개로 실제 가입·초대·공유 선택·수동9,000원/5,000원 등록을 진행하고 공유 합계14,000원을 두 화면에서 확인한다. 실제 서버 모델로 A복숭아/B초록 테마를 각각 생성·저장하고 같은 공유 가계부를 새로 불러와도 개인 디자인이 분리되는지 검사한다. 두 사용자에게 같은 ‘이번 달 내가 등록한 내역의 합계는?’ 질문을 보내 실제 응답의 작성자ID가 각 로그인 계정과 같고 합계가 각각9,000/5,000원인지 확인한다. 모델 출력이나 API 대역을 사용하지 않는다.
+scripts/regression/eval-shared-beta.ts를 추가했다. 별도 로컬 서버4183/격리DB에서 브라우저 컨텍스트2개로 실제 가입·초대·공유 선택·수동9,000원/5,000원 등록을 진행하고 공유 합계14,000원을 두 화면에서 확인한다. 실제 서버 모델로 A복숭아/B초록 테마를 각각 생성·저장하고 같은 공유 가계부를 새로 불러와도 개인 디자인이 분리되는지 검사한다. 두 사용자에게 같은 ‘이번 달 내가 등록한 내역의 합계는?’ 질문을 보내 실제 응답의 작성자ID가 각 로그인 계정과 같고 합계가 각각9,000/5,000원인지 확인한다. 모델 출력이나 API 대역을 사용하지 않는다.
 
 첫 실행 세션80144 종료1은 새로고침 뒤 B의 기본 개인 가계부를 공유 가계부로 오인한 시험 오류다. 현재 앱은 마지막 가계부 선택을 영속 보관하지 않으므로 공유 가계부를 다시 명시적으로 선택하도록 시험을 수정했다. reports/shared-beta-scope-selection-failure.json에 실패를 보존했다. 이 수정으로 제품의 마지막 선택 유지 기능이 구현된 것은 아니다.
 
 최종 세션56283 종료0, reports/shared-beta-eval.json passed:true. 격리DB에서 해당 공유 그룹의 거래2개/금액5,000·9,000, 디자인2개/각사용자peach·sage, 외래키 오류0 확인. B의5,000원/초록테마 화면 reports/shared-beta-2.png를 직접 확인했다. 타입 검사 통과. 전용 시험 서버90071 종료, 사용자용4182는 유지했다. 두 합성 계정·PC Chromium·수동 입력 시험으로 기기 내 추출이나 네이티브/실물·동시 편집 검증을 대체하지 않는다.
 
-재현: 별도 포트와 새 .cache DB로 scripts/local-beta.ts를 실행하고 동일 URL/DB를 지정해 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/시험용.sqlite npx tsx scripts/eval-shared-beta.ts` 실행. 실제4B GGUF와 현재 dist 빌드가 필요하다.
+재현: 별도 포트와 새 .cache DB로 scripts/operations/local-beta.ts를 실행하고 동일 URL/DB를 지정해 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4183 SPEELY_BETA_EVAL_DB=.cache/시험용.sqlite npx tsx scripts/regression/eval-shared-beta.ts` 실행. 실제4B GGUF와 현재 dist 빌드가 필요하다.
 
 
 ## 2026-09-09 같은 탭에서 선택한 공유 가계부 복원
@@ -1748,7 +1748,7 @@ npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741).
 
 ## 2026-09-09 선택 복원 변경 후 전체 회귀 시작
 
-현재 HEAD56035d9까지의 제품 변경을 포함해 `npx tsx scripts/full-regression.ts`를 시작했다. 통합 실행 세션96998, 실제 runner PID91180, 시작2026-09-09T14:04:12.258Z, 보고서 접두어 reports/full-regression-1788962652251, 로그 .cache/full-regression-after-selection.log. 대상 소스153개를 기록했고 실행 중에는 대상 파일을 변경하지 않는다. 문서만 갱신한다.
+현재 HEAD56035d9까지의 제품 변경을 포함해 `npx tsx scripts/regression/full-regression.ts`를 시작했다. 통합 실행 세션96998, 실제 runner PID91180, 시작2026-09-09T14:04:12.258Z, 보고서 접두어 reports/full-regression-1788962652251, 로그 .cache/full-regression-after-selection.log. 대상 소스153개를 기록했고 실행 중에는 대상 파일을 변경하지 않는다. 문서만 갱신한다.
 
 초기 실제 프로세스/로그 확인: npm run check의 단위·서버159개/30파일 및 타입/빌드 통과, 기본 PC·모바일214개 웹 시험을 시작했다. 거래/공유/미저장 디자인/로그아웃 등 초기 시험이 통과했으나 전체 최종 결과는 아직 없다. 기존186통과 기준선을 이번 실행 결과로 재사용하지 않는다. 다음 확인은 같은 세션96998 및 PID91180을 조회하고, 종료 후 최종 validation/browser 결과와 전후 소스 변경 여부를 검토해야 한다. 실행중 active.json의 passed:false는 최종 실패 판정이 아니다.
 
@@ -1785,14 +1785,14 @@ npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741).
 
 ### 현재 소스 iOS 조회 실패·재시작 복구 재검증 (2026-09-09)
 
-- `SPEELY_IOS_SUITE=refresh npx tsx scripts/eval-ios.ts` 세션57505 종료0. 현재 소스로 iOS 앱을 빌드해 전용 Speely_Test_iOS18에서 `testImportRefreshRecovery`를 실행했다. 결과 `.cache/ios-1788965052019.xcresult`, 로그 `.cache/ios-refresh-current.log`.
-- `npx tsx scripts/verify-ios-refresh.ts` 통과. 현재 웹/Swift 해시와 XCTest Passed, 실제 등록1회·후속 조회 실패1회·재시작 최초 조회 실패1회, 독립 SQLite 거래1건/7,300원·sage/hand 디자인1개·외래키 오류0을 확인했다. 결과 `reports/ios-refresh-eval.json`, `reports/ios-refresh-persistence.json`. 이전 실행은 before-selected-group 이름으로 보존했다.
+- `SPEELY_IOS_SUITE=refresh npx tsx scripts/device/ios/eval-ios.ts` 세션57505 종료0. 현재 소스로 iOS 앱을 빌드해 전용 Speely_Test_iOS18에서 `testImportRefreshRecovery`를 실행했다. 결과 `.cache/ios-1788965052019.xcresult`, 로그 `.cache/ios-refresh-current.log`.
+- `npx tsx scripts/device/ios/verify-ios-refresh.ts` 통과. 현재 웹/Swift 해시와 XCTest Passed, 실제 등록1회·후속 조회 실패1회·재시작 최초 조회 실패1회, 독립 SQLite 거래1건/7,300원·sage/hand 디자인1개·외래키 오류0을 확인했다. 결과 `reports/ios-refresh-eval.json`, `reports/ios-refresh-persistence.json`. 이전 실행은 before-selected-group 이름으로 보존했다.
 - xcresult 첨부를 `.cache/ios-current-refresh-attachments`로 추출하고 최초 조회 실패 화면을 직접 확인했다. 합계가 표시되지 않고 가계부 선택/재시도/로그아웃 버튼이 보인다. 전용 시뮬레이터289C949B-D212-4938-B4D2-2B8B795B413E 종료 완료. 작업 후 추적 소스 변경 없음.
 - 이번 시험은 실제 네이티브 앱·HTTP·SQLite의 합성 수동 거래 복구다. 실물 iPhone, 실제 LLM, 다중 가계부 선택 복원 자체, 제출용 서명 빌드의 검증이 아니다. 전체 목표는 미완료다.
 
 ### 2026-09-10 연도 생성 제약 이후 전체 회귀 시작·보안 스캔
 
-- 현재 추적 작업 트리가 깨끗한 d3e17fb에서 `npx tsx scripts/full-regression.ts`를 시작했다. 세션7379, runner PID6094, 시작2026-09-09T15:24:41.054Z, prefix reports/full-regression-1788967481047. 소스160개를 기준으로 npm run check와 기본 PC/모바일 전체 브라우저 시험을 수행한다. 로그 .cache/full-regression-after-year-gate.log. 단위·서버162개/32파일과 타입·빌드 통과 후 브라우저 시험 실행 중이며 아직 최종 결과는 없다. 기존198개 기준선은 이전 제품 코드의 결과다.
+- 현재 추적 작업 트리가 깨끗한 d3e17fb에서 `npx tsx scripts/regression/full-regression.ts`를 시작했다. 세션7379, runner PID6094, 시작2026-09-09T15:24:41.054Z, prefix reports/full-regression-1788967481047. 소스160개를 기준으로 npm run check와 기본 PC/모바일 전체 브라우저 시험을 수행한다. 로그 .cache/full-regression-after-year-gate.log. 단위·서버162개/32파일과 타입·빌드 통과 후 브라우저 시험 실행 중이며 아직 최종 결과는 없다. 기존198개 기준선은 이전 제품 코드의 결과다.
 - 같은 코드에서 로컬 Semgrep5정책/63개 파일 탐지0, Gitleaks 현재 추적/비무시395개 파일 탐지0 및 양성 대조 검사 통과. 세션33019/54842 종료0. reports/static-analysis-summary.json / reports/secret-scan-summary.json, 로그 .cache/static-after-year-gate.log / .cache/secrets-after-year-gate.log. 정책 범위의 검사이며 네이티브 전체·Git 이력·실제 운영 공격 검증을 대신하지 않는다.
 - 전체 회귀 프로세스가 끝나기 전 성공으로 보고하지 않는다. 후속 확인은 동일 세션/runner와 active 보고서의 finishedAt·최종 stats·changed를 대조한다. 이번 기록은 대상160개 소스 밖 문서만 변경한다.
 
@@ -1825,13 +1825,13 @@ npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741).
 
 ### 2026-09-10 가입 제한 수정 후 전체 회귀 재시작
 
-76e2c37의 깨끗한 작업 트리에서 `npx tsx scripts/full-regression.ts` 실행. 세션44095/PID12457, 시작2026-09-09T16:09:32.636Z, prefix reports/full-regression-1788970172629, 검사 대상163파일. 로그 .cache/full-regression-after-registration-retry.log. 단위·서버164개/33파일·타입·빌드 통과 후 기본 PC/모바일 브라우저 시험이 실행 중이다. 동일 세션과 실제 PID 생존을 확인했으며 아직 최종 결과는 없다. 이 문서만 변경하며 실행 대상 소스를 수정하지 않는다. 이전200통과/16생략/2실패 결과를 이 진행 상태로 대체하지 않는다.
+76e2c37의 깨끗한 작업 트리에서 `npx tsx scripts/regression/full-regression.ts` 실행. 세션44095/PID12457, 시작2026-09-09T16:09:32.636Z, prefix reports/full-regression-1788970172629, 검사 대상163파일. 로그 .cache/full-regression-after-registration-retry.log. 단위·서버164개/33파일·타입·빌드 통과 후 기본 PC/모바일 브라우저 시험이 실행 중이다. 동일 세션과 실제 PID 생존을 확인했으며 아직 최종 결과는 없다. 이 문서만 변경하며 실행 대상 소스를 수정하지 않는다. 이전200통과/16생략/2실패 결과를 이 진행 상태로 대체하지 않는다.
 
 ### 2026-09-10 전체 회귀 추적과 이름 단일 필드 후보
 
 직전 작업은76e2c37/1a20dc2 커밋과 실제 전체 회귀 시작으로 진행됐다. 동일 세션44095/PID12457의 생존과 로그 진전을 확인했다. 로컬 베타4182도 기존PID89098로 health 정상 응답했다. 현재 회귀는 디자인 초안 복원·충돌 선택까지43개 통과 상태이며 아직 실행 중이고 최종 결과는 없다.
 
-회귀의 검사 대상163파일을 수정하지 않고 독립 scripts/eval-merchant-names.ts를 추가해 기본0.6B의 가맹점 한 필드 추출을 비교했다. 최종1/6 실패, 카드사와 가맹점 혼동으로 제품 미채택. 타입 검사와 현재 소스/모델 해시 검증을 수행하고 초기/최종 실제 결과를 따로 보존했다. 전체 회귀가 시작된 뒤 새 스크립트를 추가했으므로 이 신규 스크립트까지 전체 실행의163파일 해시 대상이었다고 주장하지 않는다. docs/extraction-evaluation.md에 재현과 제한을 기록했다.
+회귀의 검사 대상163파일을 수정하지 않고 독립 experiments/extraction/eval-merchant-names.ts를 추가해 기본0.6B의 가맹점 한 필드 추출을 비교했다. 최종1/6 실패, 카드사와 가맹점 혼동으로 제품 미채택. 타입 검사와 현재 소스/모델 해시 검증을 수행하고 초기/최종 실제 결과를 따로 보존했다. 전체 회귀가 시작된 뒤 새 스크립트를 추가했으므로 이 신규 스크립트까지 전체 실행의163파일 해시 대상이었다고 주장하지 않는다. docs/extraction-evaluation.md에 재현과 제한을 기록했다.
 
 ### 2026-09-10 가입 제한 수정 후 전체 회귀 완료
 
@@ -1927,7 +1927,7 @@ npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741).
 ### 2026-09-10 현재 계정 수명주기 변경 후 전체 회귀 시작
 
 - 직전986f54c는 비공개 실제 카드 사본144행의 저장·재시도·재개방 대조로 진전했다. 현재 작업 트리와 기존 전체 하네스를 확인하고 기존 전체/Playwright 프로세스 및4173/8788 리스너가 없음을 확인했다.
-- npx tsx scripts/full-regression.ts를 시작했다. 세션69230/PID30661, reports/full-regression-1788975598101, 시작2026-09-09T17:39:58.108Z, 소스171개. .cache/full-regression-current-account-lifecycle.log. 단위·서버181개/36파일·타입·빌드 통과 후 화면 시험 진행 중이다. 이번 기록 시 실행 핸들과 PID를 재조회해 살아 있음을 확인했다. 종료/전체 성공은 아직 미확정이다.
+- npx tsx scripts/regression/full-regression.ts를 시작했다. 세션69230/PID30661, reports/full-regression-1788975598101, 시작2026-09-09T17:39:58.108Z, 소스171개. .cache/full-regression-current-account-lifecycle.log. 단위·서버181개/36파일·타입·빌드 통과 후 화면 시험 진행 중이다. 이번 기록 시 실행 핸들과 PID를 재조회해 살아 있음을 확인했다. 종료/전체 성공은 아직 미확정이다.
 - beta-current-status.md의 과거 iOS 원격 탈퇴 미검증·실제 파일 저장 미검증·구버전 단위 개수를 최신 범위로 바로잡고 반복된 과거 전체 실행 설명은 구현 기록으로 연결했다. 회귀 대상 제품/시험 코드는 변경하지 않았다.
 - 로컬 베타4182/PID26527/세션43548의 실제 수신과 health정상도 확인했다. 사용자 베타와 전체 시험 원장은 분리돼 있다. 전체 실행 중에는 대상 소스를 변경하거나 별도 Playwright 실행으로 reports/browser-results.json을 덮어쓰지 않는다. 다음 턴은69230을 계속 조회하고 종료 후171개 소스·각 시험 상태를 독립 대조해야 한다.
 
@@ -2112,7 +2112,7 @@ reports/current-compiled-beta-verification.json, current-compiled-beta-mobile-ve
 
 최초 온라인 방문과 worker 설치가 필요하다. 오프라인에서 저장 원장을 읽거나 신규 거래를 입력하는 기능은 아직 아니며 로그인 상태는 연결 후 서버로 확인한다. Safari/실물 기기·스토어 빌드 검증을 대신하지 않는다. 새 버전은 기존 탭 종료 뒤 활성화되므로 열린 탭을 강제 새로고침시키지 않는다. 이전 전체212개·실제 모델3개 실행은 이 변경 전 기준이다.
 
-재현: 별도 .cache 원장으로 local-beta.ts를 실행한 후 SPEELY_BETA_EVAL_URL=http://127.0.0.1:<시험포트> npx tsx scripts/eval-offline-shell.ts. 개발 Vite 대신 compiled 서버를 사용해야 한다.
+재현: 별도 .cache 원장으로 local-beta.ts를 실행한 후 SPEELY_BETA_EVAL_URL=http://127.0.0.1:<시험포트> npx tsx scripts/regression/eval-offline-shell.ts. 개발 Vite 대신 compiled 서버를 사용해야 한다.
 
 
 ### 2026-09-10 오프라인 캐시 설치 무결성
@@ -2126,7 +2126,7 @@ reports/current-compiled-beta-verification.json, current-compiled-beta-mobile-ve
 
 ### 2026-09-10 여러 탭의 오프라인 캐시 업데이트 검증
 
-scripts/eval-shell-update.ts는 별도 .cache에 서로 다른 meta 표식을 넣은 compiled A/B 두 빌드를 만들고, 임시 loopback 정적 서버와 실제 Chromium 탭2개로 service worker 수명 주기를 시험한다. /api 응답은401 fixture이므로 계정/API/모델 검증으로 세지 않는다. 사용자 dist/4182/원장은 수정하지 않는다.
+scripts/regression/eval-shell-update.ts는 별도 .cache에 서로 다른 meta 표식을 넣은 compiled A/B 두 빌드를 만들고, 임시 loopback 정적 서버와 실제 Chromium 탭2개로 service worker 수명 주기를 시험한다. /api 응답은401 fixture이므로 계정/API/모델 검증으로 세지 않는다. 사용자 dist/4182/원장은 수정하지 않는다.
 
 B의 CSS 한 응답을 변조해 업데이트 설치 실패와 A 캐시 보존·오프라인 재로딩 A를 확인했다. 정상화 후 B는 waiting으로 남고 A의 미제출 이메일과 두 탭의 A 표식이 유지된다. 한 탭만 닫아도 B가 대기하며, 마지막 탭을 닫은 뒤 새 탭은 B로 열린다. 이전 A 캐시는 제거되고 unrelated-test-cache의 sentinel은 보존됐다. 최종26515 종료0, 타입 검사 통과, reports/shell-update-eval.json의4개 소스 전후/현재 해시와 개별 결과를 대조했다. 시험은 임시 서버와 브라우저를 finally에서 종료한다.
 
@@ -2185,21 +2185,21 @@ iOS 최초 명령26772는 없는 App 스킴으로65, 다음91299는 destination�
 
 Playwright WebKit26.6/build2359를 설치하고 기존 compiled 정적 캐시 시험에 엔진 선택과 실패 단계·설치/온라인 가입·캐시 목록 근거를 추가했다. 모의 offline 전환 후 reload는21184/58761 모두 종료1, `WebKit encountered an internal error`였다. 실제 SW 제어·가입·9개 정적 파일 캐시까지 확인했지만 이 시험을 통과로 바꾸지 않았다. reports/offline-shell-webkit-eval.json.
 
-별도 최소 HTML/SW의4가지 조합을 scripts/probe-webkit-offline.mjs로 재현했다. COOP/COEP 헤더 유무와 무관하게 context.setOffline(true)의 reload는 같은 내부 오류이며, 실제 HTTP 서버를 종료한 두 경우는 캐시 HTML reload 성공이다. reports/webkit-offline-minimal-probe.json. 이는 현재 시험 엔진의 모의 오프라인 경로에 문제가 있다는 근거이며 Safari 또는 앱 전체의 무결함을 증명하지 않는다.
+별도 최소 HTML/SW의4가지 조합을 scripts/regression/probe-webkit-offline.mjs로 재현했다. COOP/COEP 헤더 유무와 무관하게 context.setOffline(true)의 reload는 같은 내부 오류이며, 실제 HTTP 서버를 종료한 두 경우는 캐시 HTML reload 성공이다. reports/webkit-offline-minimal-probe.json. 이는 현재 시험 엔진의 모의 오프라인 경로에 문제가 있다는 근거이며 Safari 또는 앱 전체의 무결함을 증명하지 않는다.
 
-scripts/eval-webkit-server-outage.ts는 독립4192/고유 SQLite의 실제 compiled 앱·API를 실행하고 가입/캐시 준비 후 그 서버 프로세스만 종료한다. health 연결 실패를 확인한 상태에서 reload하면 로그인 확인 불가 안내와 원장 미노출을 검증한다. 동일 DB로 서버를 재시작하고 실제 ‘연결 다시 시도’를 클릭하여 서버가 반환한 계정 ID가 같고0원 원장이 복구됐는지 대조한다. 캐시는 정확히9개 정적 파일만 포함한다. 실행66035 종료0, reports/webkit-server-outage-eval.json. 종료 시 시험 서버와 브라우저는 정리됐다. API/모델 대역은 없으며 추론·실물 iPhone·Safari 앱·자동 online 이벤트·완전한 오프라인 원장은 이번 범위가 아니다.
+scripts/regression/eval-webkit-server-outage.ts는 독립4192/고유 SQLite의 실제 compiled 앱·API를 실행하고 가입/캐시 준비 후 그 서버 프로세스만 종료한다. health 연결 실패를 확인한 상태에서 reload하면 로그인 확인 불가 안내와 원장 미노출을 검증한다. 동일 DB로 서버를 재시작하고 실제 ‘연결 다시 시도’를 클릭하여 서버가 반환한 계정 ID가 같고0원 원장이 복구됐는지 대조한다. 캐시는 정확히9개 정적 파일만 포함한다. 실행66035 종료0, reports/webkit-server-outage-eval.json. 종료 시 시험 서버와 브라우저는 정리됐다. API/모델 대역은 없으며 추론·실물 iPhone·Safari 앱·자동 online 이벤트·완전한 오프라인 원장은 이번 범위가 아니다.
 
-재현: `npx playwright install webkit`, `npx tsx scripts/eval-webkit-server-outage.ts`. 최소 진단은 `node scripts/probe-webkit-offline.mjs`. 모의 오프라인 실패 재현은 독립 compiled 서버에 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4191 SPEELY_SHELL_ENGINE=webkit npx tsx scripts/eval-offline-shell.ts`. 타입 검사 통과. 실제 장애 시험과 모의 오프라인 실패를 구분해 유지한다. 실행 중 전체회귀63286의174개 대상 소스는 수정하지 않았다.
+재현: `npx playwright install webkit`, `npx tsx scripts/regression/eval-webkit-server-outage.ts`. 최소 진단은 `node scripts/regression/probe-webkit-offline.mjs`. 모의 오프라인 실패 재현은 독립 compiled 서버에 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4191 SPEELY_SHELL_ENGINE=webkit npx tsx scripts/regression/eval-offline-shell.ts`. 타입 검사 통과. 실제 장애 시험과 모의 오프라인 실패를 구분해 유지한다. 실행 중 전체회귀63286의174개 대상 소스는 수정하지 않았다.
 
 변경 후 Chromium 동일 하네스48759도 종료0으로 캐시 reload/자동 재연결을 유지했다. reports/webkit-shell-verification.json은 현재 worker와 두 엔진 성공 보고서의 해시 일치, 각 하네스/실패·진단 보고서 해시, 실행 중 전체회귀174개 파일 불변을 별도로 확인한다. 보조4191 서버54313/49173도 종료0으로 정리했다. 사용자4182 서버는 유지한다.
 
 ### 2026-09-10 WebKit 실제 모델과 compiled 핵심 흐름
 
-scripts/eval-local-beta.ts에 SPEELY_BETA_EVAL_ENGINE=webkit 선택과 별도 보고서 이름을 추가했다. Chromium 기본 선택은 유지한다. 독립4191/.cache/webkit-model-beta.sqlite의 실제 compiled 앱에서 WebKit26.6이 정적 서비스 워커 제어 상태로 기본 WASM 모델을 다운로드200하고 합성9,000원 거래를 추출했다. 분류를 식비로 확정하고 저장한 뒤 서버 모델의 복숭아 테마 생성·저장·reload와 소비 합계9,000원 채팅까지11529 종료0으로 통과했다. 원문 요청 전송 감지false, CSP 위반0. 실제 모델/API 대역을 사용하지 않았다.
+scripts/regression/eval-local-beta.ts에 SPEELY_BETA_EVAL_ENGINE=webkit 선택과 별도 보고서 이름을 추가했다. Chromium 기본 선택은 유지한다. 독립4191/.cache/webkit-model-beta.sqlite의 실제 compiled 앱에서 WebKit26.6이 정적 서비스 워커 제어 상태로 기본 WASM 모델을 다운로드200하고 합성9,000원 거래를 추출했다. 분류를 식비로 확정하고 저장한 뒤 서버 모델의 복숭아 테마 생성·저장·reload와 소비 합계9,000원 채팅까지11529 종료0으로 통과했다. 원문 요청 전송 감지false, CSP 위반0. 실제 모델/API 대역을 사용하지 않았다.
 
 reports/local-beta-compiled-webkit-eval.json과 화면을 확인했다. 서버 종료 후 별도 read-only SQLite로1건/9,000원/식비/확정 상태와 외래키 오류0을 대조했다. reports/webkit-model-beta-verification.json에 보고서/하네스/worker 해시와 전체회귀174개 대상 소스 불변을 기록했다. 타입 검사65200 종료0. 시험 서버55201/43387도 종료0으로 정리했다. 합성 한 건의 WebKit 데스크톱 연동 증거이며 실제 카드사 정확도·모바일 WebKit·Safari 앱·실물 iPhone의 통과 근거는 아니다.
 
-재현: 독립 compiled 서버를 실행한 뒤 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4191 SPEELY_BETA_EVAL_DB=.cache/webkit-model-beta.sqlite SPEELY_BETA_EVAL_ENGINE=webkit npx tsx scripts/eval-local-beta.ts`. 원본 사용자 엑셀과4182 원장은 시험에 사용하지 않았다. 전체 회귀63286은 같은 프로세스로 계속 실행 중이다.
+재현: 독립 compiled 서버를 실행한 뒤 `SPEELY_BETA_EVAL_URL=http://127.0.0.1:4191 SPEELY_BETA_EVAL_DB=.cache/webkit-model-beta.sqlite SPEELY_BETA_EVAL_ENGINE=webkit npx tsx scripts/regression/eval-local-beta.ts`. 원본 사용자 엑셀과4182 원장은 시험에 사용하지 않았다. 전체 회귀63286은 같은 프로세스로 계속 실행 중이다.
 
 ### 2026-09-10 WebKit 모바일 실제 모델 경로
 
@@ -2249,9 +2249,9 @@ Android Gradle50307 종료0 BUILD SUCCESSFUL,90개 task 중19개 실행·71개 �
 
 ### 2026-09-10 금액 근거 강화 후 기존 실제 모델 출력 재검증
 
-scripts/replay-amount-evidence.ts로 reports/local-model-year-gate-20.json의 실제 데스크톱 기본0.6B 과거 출력을 재검증했다. 원래 합성 development+holdout20건의 fixturesSha256이 현재 fixture와 일치하고 completed 보고서임을 먼저 확인한다. 새 모델 호출 없이 현재 parseExtraction/prepareExtractionReview와 과거 evidenceIssues를 비교한다.
+experiments/extraction/replay-amount-evidence.ts로 reports/local-model-year-gate-20.json의 실제 데스크톱 기본0.6B 과거 출력을 재검증했다. 원래 합성 development+holdout20건의 fixturesSha256이 현재 fixture와 일치하고 completed 보고서임을 먼저 확인한다. 새 모델 호출 없이 현재 parseExtraction/prepareExtractionReview와 과거 evidenceIssues를 비교한다.
 
-20건 모두 파싱 가능, 거래 금액17개 중 과거 허용17/현재 허용17,새 보류0이었다. 원본 보고서/validator/fixture 해시와 사례별 판정은 reports/amount-evidence-replay.json에 저장했다. 기존 평가의 다른 오류와 모델 정확도 점수는 변경하지 않는다. 금액만 확인한 과거 합성 출력 재검증이며 실제 사용자 파일·카드사·새 추론·실물 기기 검증을 대신하지 않는다. 타입 검사도 통과했다. 재현: `npx tsx scripts/replay-amount-evidence.ts`; 원본 평가 보고서가 로컬에 있어야 하며 없는 환경에서 결과를 새로 생성한 것으로 간주하지 않는다.
+20건 모두 파싱 가능, 거래 금액17개 중 과거 허용17/현재 허용17,새 보류0이었다. 원본 보고서/validator/fixture 해시와 사례별 판정은 reports/amount-evidence-replay.json에 저장했다. 기존 평가의 다른 오류와 모델 정확도 점수는 변경하지 않는다. 금액만 확인한 과거 합성 출력 재검증이며 실제 사용자 파일·카드사·새 추론·실물 기기 검증을 대신하지 않는다. 타입 검사도 통과했다. 재현: `npx tsx experiments/extraction/replay-amount-evidence.ts`; 원본 평가 보고서가 로컬에 있어야 하며 없는 환경에서 결과를 새로 생성한 것으로 간주하지 않는다.
 
 ### 2026-09-12 대기 중 제품 결정과 실제 자료 확인 반영
 
@@ -2305,7 +2305,7 @@ RecoveryPanel을 로그인 화면에 연결하고 fragment 링크의 새 비밀�
 
 ### 2026-09-12 인증·복구 연결 시험의 CI 편입
 
-기존 domain-and-api CI 작업에서 컴파일/일반E2E 이후 `scripts/eval-account-recovery.ts`를 실행하고,결과 보고서를 기존 브라우저 산출물에 포함하도록 연결했다. 모델/외부 메일 계정 없이 실제 앱/API/SQLite/scrypt와 메모리 메일 어댑터를 사용하는 PC·모바일 성공 흐름이다. 스크립트의 로컬 성공 근거는65991/90340을 따른다.
+기존 domain-and-api CI 작업에서 컴파일/일반E2E 이후 `scripts/regression/eval-account-recovery.ts`를 실행하고,결과 보고서를 기존 브라우저 산출물에 포함하도록 연결했다. 모델/외부 메일 계정 없이 실제 앱/API/SQLite/scrypt와 메모리 메일 어댑터를 사용하는 PC·모바일 성공 흐름이다. 스크립트의 로컬 성공 근거는65991/90340을 따른다.
 
 Node YAML 패키지가 설치되지 않아 첫 구조 검사 실행은 실패했으며 기존 Python YAML 파서로 워크플로 문법과 빌드 뒤 실행/보고서 업로드 연결을 검증했다. 이 설정만을 위해 의존성을 추가하지 않았다. 원격 push나 GitHub Actions 실행은 하지 않았으므로 원격 CI 통과로 보고하지 않는다. 전체222개 검사/로컬 베타 보존 검증은 직전 체크포인트 근거다.
 
@@ -2623,7 +2623,7 @@ quick-usability-test.md의 엑셀 자동 표 확인 흐름을 현재 UI에 맞�
 직전 목표 턴들은 실제84764 핸들과 진행 로그를 확인한 대기였다. 이번에는 같은 감독의 종료0을 확인하고13개 입력 불변·56개 가중치 유한성·최종 저장점 일치를 검증했다. fuse1392/변환55405 종료0으로 새 Q8 모델을 별도 경로에 만들고 전체240개 평가12694를 시작했다. 모델 SHA·바이트·재현 명령·검증 범위는 local-training-experiment.md에 기록했다. 학습 완료와 품질 통과는 별개이며240개 완료/독립 검증·42개 회귀·모바일 및 전체 목표의 미완료 항목은 계속 남아 있다. 앱 기본 모델·개인 원장·S24 설치판은 변경하지 않았다.
 ### 2026-09-12 fresh1200회 전체 평가 완료·S24 잠금 상태 확인
 
-실행12694가 전체240건을 마치고 종료1했다. `npx tsx scripts/verify-training-corpus.ts reports/training-v4-1200-retry-corpus-eval.json reports/training-v4-1200-retry-corpus-verification.json`은 종료0으로 입력 무결성과 점수를 독립 검증했다. 정답131/240, 비거래 제외12/48, 잘못 생성한 거래 사례34건, 형식/실행 오류5건이다. 보고서 SHA는 `2bc2efcc410bf8a5c46d339e9c62e6fd68e7d5dfca92377c6a0326619cb221b0`. 기존 기준선25/240과200회 학습81/240보다 전체 정답 수는 늘었지만 여전히 품질 실패이며 기본 모델을 교체하지 않았다. 실제 카드사·휴대폰 정확도를 입증하는 결과가 아니다. 추가 회귀와 원래 목표의 미완료 항목은 남아 있다.
+실행12694가 전체240건을 마치고 종료1했다. `npx tsx experiments/training/verify-training-corpus.ts reports/training-v4-1200-retry-corpus-eval.json reports/training-v4-1200-retry-corpus-verification.json`은 종료0으로 입력 무결성과 점수를 독립 검증했다. 정답131/240, 비거래 제외12/48, 잘못 생성한 거래 사례34건, 형식/실행 오류5건이다. 보고서 SHA는 `2bc2efcc410bf8a5c46d339e9c62e6fd68e7d5dfca92377c6a0326619cb221b0`. 기존 기준선25/240과200회 학습81/240보다 전체 정답 수는 늘었지만 여전히 품질 실패이며 기본 모델을 교체하지 않았다. 실제 카드사·휴대폰 정확도를 입증하는 결과가 아니다. 추가 회귀와 원래 목표의 미완료 항목은 남아 있다.
 
 사용자의 네이티브 XLS 디버깅 요청에 따라 실제 S24 연결과 앱 프로세스를 확인했다. 기기는 Dozing 상태여서 잠금 해제 후 재현이 필요하다. 기존 s24-xls-recheck.json의 실제 OS 파일 선택·원본92160바이트·60개 선택 증거를 재확인했으며, 이번 확인을 새로운 UI 재현 성공으로 간주하지 않는다. 설치 앱과 개인 원장은 변경하지 않았다.
 ### 2026-09-20 실제 S24 원본 XLS 선택·60건 미리보기 재현
@@ -2657,9 +2657,9 @@ NativeModelLoadTimingTest는 synthetic 인수와 에뮬레이터 하드웨어를
 
 타입 검사23562 종료0, 관련3파일11개 Vitest 통과. Android 앱/테스트 APK 빌드78751 종료0(16초). 전용 API34 에뮬레이터 기본 모델 SHA9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031을 확인하고 실제 NativeBatchReuseTest75284 종료0/105.864초/OK (1 test)를 확인했다. 합성 프롬프트 예제3개의 카페→교통→식비 출력, 동일 모델 객체, 중복 예약 거절, 취소 뒤 연속 호출 거절, 모델 해제, 다음 예약에 이전 취소가 영향 없는 것을 검사했다. reports/android-native-batch-reuse.json에 원시 출력과 관련 소스/입력/로그 SHA를 기록하고 독립 JSON 대조를 했다. 첫 추론100,939ms/다음1,993ms/2,532ms지만 호스트 평가가 동시 실행 중이므로 S24 속도 개선 수치로 해석하지 않는다. 이 시험은 분류 정확도 평가가 아니라 예제로 구성한 실제 JNI 재사용 검증이다.
 
-재현: `npx tsx scripts/prepare-native-batch-probe.ts`로 합성 입력을 만들고 전용 에뮬레이터 앱 cache/native-batch-fixture.json에 복사한 뒤 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeBatchReuseTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`를 실행한다. 실제 기본 모델은 별도 준비해야 한다. 단위 검증 명령은 `npx vitest run tests/native-model-batch.test.ts tests/local-model-native-categories.test.ts tests/table-category.test.ts`이다.
+재현: `npx tsx experiments/native-probes/prepare-native-batch-probe.ts`로 합성 입력을 만들고 전용 에뮬레이터 앱 cache/native-batch-fixture.json에 복사한 뒤 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeBatchReuseTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`를 실행한다. 실제 기본 모델은 별도 준비해야 한다. 단위 검증 명령은 `npx vitest run tests/native-model-batch.test.ts tests/local-model-native-categories.test.ts tests/table-category.test.ts`이다.
 
-실제 화면의 중지·재시도 회귀52150은 XLSX 선택까지 성공했으나 진행 문구가 '기기용 모델을 여는 중…'에 머물러30초 후 실패했다. reports/android-table-native-batch-cancel-first-failure.json 및 같은 이름의 .cache 로그에 보존했다. 묶음 호출 직전에 기존 읽기 진행 문구를 보내도록 수정하고 단위 회귀를 추가했다. 새 전체 빌드/UI 시험80852를 실행 중이며 아직 성공으로 보고하지 않는다. 재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_CANCEL=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-native-batch-cancel.json npx tsx scripts/eval-android-table.ts`. 완료 후 같은 환경 변수로 verify-android-table.ts를 실행해야 한다.
+실제 화면의 중지·재시도 회귀52150은 XLSX 선택까지 성공했으나 진행 문구가 '기기용 모델을 여는 중…'에 머물러30초 후 실패했다. reports/android-table-native-batch-cancel-first-failure.json 및 같은 이름의 .cache 로그에 보존했다. 묶음 호출 직전에 기존 읽기 진행 문구를 보내도록 수정하고 단위 회귀를 추가했다. 새 전체 빌드/UI 시험80852를 실행 중이며 아직 성공으로 보고하지 않는다. 재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_CANCEL=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-native-batch-cancel.json npx tsx scripts/device/android/eval-android-table.ts`. 완료 후 같은 환경 변수로 verify-android-table.ts를 실행해야 한다.
 
 추가 조사에서 네이티브 라이브러리 RNLlama loadPrompt 로그에 합성 입력의 토큰 ID가 출력되는 것을 확인했다. 기존 Java/Swift 원문 출력 제거 패치와 별개인 JNI 로그이므로 억제 및 재검증이 남아 있다. 제품 출시 보안 완료로 보고하지 않는다. 사용자 S24 설치판/미리보기와 원장은 바꾸지 않았다. 전체 모델 정확도 평가79752는 동일 실행을 유지하며 기존 MVP 필수 미완료 조건도 유지한다.
 
@@ -2689,7 +2689,7 @@ NativeLogPrivacyTest를 추가해 실제 기기 내 추론 뒤 같은 프로세�
 
 테스트 APK68065 빌드 종료0(5초). 전용 Speely_Test_API34의 실제 설치 APK를 가져와 내부 모든 JNI 라이브러리 SHA가 기존 node_modules 배포 바이너리와 같음을 확인했다. 테스트48265의 adb 셸은 종료0이지만 실제 JUnit은31.621초/1실패이며 'Native prompt token IDs appeared in logs'에서 실패했다. 그 앞의 추론 JSON 및 BEGIN/END 확인은 통과했다. 이 예상 실패는 검사기가 기존 누출을 탐지함을 보여주며 보안 통과가 아니다. reports/native-log-privacy-baseline-artifacts.json에 설치 APK/각JNI/시험소스/시험APK/로그SHA를 남겼다. 원본 로그는 .cache/native-log-privacy-baseline.log다.
 
-재현: 기존 기본 모델과 native-batch-fixture.json이 준비된 전용 에뮬레이터에서 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeLogPrivacyTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 후보 빌드49514는 같은 실행을 유지한다. 완료 후 `python3 scripts/verify-private-native-android.py` 및 동일 실제 로그 시험을 진행해야 한다. 사용자 휴대폰은 변경하지 않았다. 전체 목표는 아직 미완료다.
+재현: 기존 기본 모델과 native-batch-fixture.json이 준비된 전용 에뮬레이터에서 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeLogPrivacyTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`. 후보 빌드49514는 같은 실행을 유지한다. 완료 후 `python3 scripts/build/verify-private-native-android.py` 및 동일 실제 로그 시험을 진행해야 한다. 사용자 휴대폰은 변경하지 않았다. 전체 목표는 아직 미완료다.
 
 ### 2026-09-20 소스 빌드 JNI의 실제 로그 비노출·연속 분류 확인
 
@@ -2727,7 +2727,7 @@ build-private-native-ios.ts를 추가했다. Android와 동일한 고정 upstrea
 
 ios-log-probe.mm와 eval-ios-native-log.py는 실제 LlamaContext.mm 연결 코드를 컴파일해 전용 Speely_Test_iOS18에서 기본 Qwen 모델로 합성 가맹점을 분류한다. 시작·종료 출력 표식, 프로세스 성공, 결과 JSON의 카페 분류를 요구한 뒤 원문 canary/입력 토큰 덤프/loadPrompt 진단을 검사한다. 초기46675는 upstream의 ARC 비호환 코드로 컴파일 실패했다. 실제 podspec과 동일한 -fno-objc-arc로 수정한49511은 추론에 성공했지만 prompt_tokens 및 loadPrompt가 발견돼 의도한 보안 실패(종료1)를 재현했다. 후보56927은 같은 시험 소스/Objective-C++ 연결 코드/fixture/모델 SHA로 추론과 로그 검사에 성공해 종료0이었다. 컴파일에는 upstream 경고8개가 남았다.
 
-reports/ios-native-log-baseline.json 및 ios-native-log-candidate.json에 프레임워크/실행 파일/모델/소스/로그 지문을 기록했다. verify-ios-native-log.py가 실제 파일 지문, 로그 표식 순서, 분류 결과, 대조군 누출, 후보 비노출 및 빌드 바이너리 일치를 독립 확인해 종료0이었다. 명령과 범위는 scripts/native-patches/README.md에 기록했다. 전용 시뮬레이터는 시험 후 종료됐다.
+reports/ios-native-log-baseline.json 및 ios-native-log-candidate.json에 프레임워크/실행 파일/모델/소스/로그 지문을 기록했다. verify-ios-native-log.py가 실제 파일 지문, 로그 표식 순서, 분류 결과, 대조군 누출, 후보 비노출 및 빌드 바이너리 일치를 독립 확인해 종료0이었다. 명령과 범위는 scripts/build/native-patches/README.md에 기록했다. 전용 시뮬레이터는 시험 후 종료됐다.
 
 중요 제한: 독립 진단 실행 파일을 통한 실제 simulator CPU 추론이며 앱 UI/Swift bridge/실물 iPhone/GPU 검증이 아니다. 후보에서 초기 Metal backend가 default.metallib/ggml-metal.metal을 찾지 못하는 경고 후 CPU 추론은 성공했다. 복사된 upstream metallib의 로딩 규약과 kernel 패키징을 해결해야 한다. Objective-C 연결부의 template/path/embedding 로그와 로그 토글 경로도 아직 보완 전이다. 일반 iOS 앱 빌드 적용 및 실제 UI 회귀를 완료하기 전 iOS 개인정보 로그 수정 완료로 선언하지 않는다. 사용자 휴대폰/60건 미리보기와 원래 MVP 미완료 조건은 유지한다.
 
@@ -2759,13 +2759,13 @@ native-debug/release의 iOS 경로가 준비를 자동 호출한다. Podfile의 
 
 verify-ios-installed-native.py는 설치된 앱 내부 프레임워크 UUID가 준비된 수정본과 같고 upstream과 다르며 Metal 파일 SHA가 같음을 확인했다. 코드 서명 때문에 전체 바이너리 SHA가 달라질 수 있으므로 UUID 확인을 바이트 전체 동일성으로 보고하지 않는다(reports/native-ios-installed-framework.json). 가져오기 화면을 실제 screenshot으로 확인했으며 종료 후 screenshot은 홈 화면이어서 결과 화면의 시각 증거로 사용하지 않는다. 시험 뒤 전용 simulator를 종료했다.
 
-현재 준비 범위는 실기기 ARM64 및 Apple Silicon simulator이다. Intel simulator 패키징, 실물 iPhone 설치/실행, 전체 오류·크래시 로그, 기기별 성능/배터리와 실제 카드사 경로·모델 정확도, 운영 배포 등 원래 MVP 조건은 미완료다. 실기기 라이브러리/Metal 컴파일을 실기기 추론으로 간주하지 않는다. 앱은 기존과 동일하게 GPU layers=0을 요청하며 GPU/BF16/tensor 추론 검증은 하지 않았다. S24와60건 미리보기는 변경하지 않았다. 재현 명령은 scripts/native-patches/README.md에 추가했다.
+현재 준비 범위는 실기기 ARM64 및 Apple Silicon simulator이다. Intel simulator 패키징, 실물 iPhone 설치/실행, 전체 오류·크래시 로그, 기기별 성능/배터리와 실제 카드사 경로·모델 정확도, 운영 배포 등 원래 MVP 조건은 미완료다. 실기기 라이브러리/Metal 컴파일을 실기기 추론으로 간주하지 않는다. 앱은 기존과 동일하게 GPU layers=0을 요청하며 GPU/BF16/tensor 추론 검증은 하지 않았다. S24와60건 미리보기는 변경하지 않았다. 재현 명령은 scripts/build/native-patches/README.md에 추가했다.
 
 ### 2026-09-20 S24 업데이트용 베타 준비·잠금 상태 확인
 
 직전 턴은 일반 iOS 연결/실제 UI 및 독립 저장 검증과 dd8a725 커밋으로 진행했다. 이번에는 adb에서 연결된 SM-S921N과 앱 PID20780을 확인했다. 실제 WebView에는 .draft60개와 '확인한 내역 60건 등록'이 남아 있었다. 원문/필드 값은 출력하지 않고 로컬 암호화 보관 후 비교할 지문을 준비하려 했으나,82507의 실제 보관 버튼 클릭이 visible/enabled/stable 대기에서15초 timeout으로 실패했다. 보관 성공 메시지 확인이나 체크포인트 파일 기록까지 도달하지 않았다. dumpsys window policy에서 showing=true/mInputRestricted=true를 확인해 사용자에게 잠금 해제를 요청했다. 재확인 시에도 잠겨 있었으며 잠금 우회·앱 업데이트·거래 등록은 하지 않았다.
 
-독립적으로93938이 종료0으로 포트4183에 연결하는 Android 베타를 빌드했다. 명령: SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/native-debug.ts, 이후 Android Studio JBR을 JAVA_HOME으로 지정해 android/gradlew -p android assembleDebug. 실제 API health는200이었다. APK 안의3개JNI SHA가 .cache/native-android-ready/jni와 모두 일치하며 verify-native-android-ready.py도 통과했다. 설치된 기존 APK를 읽어 apksigner로 새 APK와 서명 인증서가 같음을 확인했다.
+독립적으로93938이 종료0으로 포트4183에 연결하는 Android 베타를 빌드했다. 명령: SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/build/native-debug.ts, 이후 Android Studio JBR을 JAVA_HOME으로 지정해 android/gradlew -p android assembleDebug. 실제 API health는200이었다. APK 안의3개JNI SHA가 .cache/native-android-ready/jni와 모두 일치하며 verify-native-android-ready.py도 통과했다. 설치된 기존 APK를 읽어 apksigner로 새 APK와 서명 인증서가 같음을 확인했다.
 
 다른 시험 빌드에 덮이지 않도록 .cache/speely-s24-private-beta.apk에 사본을 보관했다(0600). SHA256은60b2d720fd2db0858aa1afdf8325ce894024514acdfeab12f7df80cd496f4caf이며 reports/s24-private-beta-build.json에 라이브러리/주소/서명 일치와 installedOnPhone=false를 기록했다. 이는 로컬 USB 연결용 디버그 베타이며 운영 배포/스토어 제출물이 아니다. 휴대폰 잠금 해제 후 현재60건을 UI에서 암호화 보관하고, 지문 확인을 거쳐 업데이트 및 복원 검증을 이어가야 한다. 아직 보관에 성공하지 않았으므로 업데이트부터 진행하면 안 된다. 전체 MVP 목표는 계속 미완료다.
 
@@ -2775,7 +2775,7 @@ verify-ios-installed-native.py는 설치된 앱 내부 프레임워크 UUID가 �
 
 iOS guard의 assert 문은 Python -O에서 제거된다. 기존 실제 guard를 격리된 설치 사본에서 -O로 실행한 부정 시험은 device binary를 삭제해도 성공 반환해 실패했다(.cache/ios-gate-optimized-before.log). 정상 모드에서는 기존대로 거절했다. 실제 앱의 해킹 재현이 아니라 빌드 검증 누락이며, 이를 사용자 데이터 유출 사건으로 확대하지 않는다.
 
-verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경로 검사를 명시적인 ValueError 검사로 바꿨다.11463의 재준비는 종료0이었다. test-native-ios-gate.py가 실제 guard/packager CLI를 일반·-O 두 모드에서 실행해 정상 설치,5종 변조/누락, 검토되지 않은 source revision 거절을 모두 확인했다(14개). PYTHONOPTIMIZE=1 환경에서도 정상 guard가 통과하며 python3 -O scripts/prepare-native-ios.py는 현재 manifest를 정상 재사용했다. 테스트 harness 자체의 최적화 실행은 명시적으로 실패시켜 시험 assertion 제거에 따른 허위 통과를 막았다. reports/native-ios-gate-tests.json에 결과를 기록했다.
+verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경로 검사를 명시적인 ValueError 검사로 바꿨다.11463의 재준비는 종료0이었다. test-native-ios-gate.py가 실제 guard/packager CLI를 일반·-O 두 모드에서 실행해 정상 설치,5종 변조/누락, 검토되지 않은 source revision 거절을 모두 확인했다(14개). PYTHONOPTIMIZE=1 환경에서도 정상 guard가 통과하며 python3 -O scripts/build/prepare-native-ios.py는 현재 manifest를 정상 재사용했다. 테스트 harness 자체의 최적화 실행은 명시적으로 실패시켜 시험 assertion 제거에 따른 허위 통과를 막았다. reports/native-ios-gate-tests.json에 결과를 기록했다.
 
 변경은 빌드 도구의 검증 실행 방식이며 앱/모델 추론 코드는 바꾸지 않았다. 이번에는 전체 UI 시험을 중복 실행하지 않았다. S24의 미보관60건은 유지했으며 앱 업데이트/거래 등록, 실물 iPhone 검증 및 원래 MVP 미완료 조건은 남는다.
 
@@ -2791,15 +2791,15 @@ verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경�
 
 검증: 새 `tests/native-model-ios-lifecycle.test.ts` 8건을 수정 전 HEAD 소스에 실행했을 때 6건 실패/2건 통과(exit 1), 수정 후 기존 Android lifecycle/batch 및 native category 테스트와 함께 24건 통과(exit 0). 초기화 중 로그아웃/abort, 늦은 결과 폐기, context 재사용/중복 방지, 묶음 중단, 타임아웃을 제어된 Promise 및 플러그인 대역으로 재현했다. `npm run typecheck`, `npm run build` 통과. 빌드에는 기존 Vite configLoader/동적 import 경고가 남아 있다. 이는 JavaScript 경계의 검증이며 실제 iPhone의 메모리 해제·경쟁 상황 검증으로 확대하지 않는다.
 
-실제 모델을 사용하는 iOS 시뮬레이터 `SPEELY_IOS_SUITE=table-cancel npx tsx scripts/eval-ios.ts`를 시작했다(session 53393, `.cache/ios-lifecycle-cancel-ui.log`). 이 체크포인트에서는 아직 실행 중이며 성공으로 집계하지 않는다. 추출 프롬프트 전체 240건 평가(session 64910)도 계속 실행 중이다. 실제 S24의 60건 미리보기는 보존을 위해 업데이트하지 않았다.
+실제 모델을 사용하는 iOS 시뮬레이터 `SPEELY_IOS_SUITE=table-cancel npx tsx scripts/device/ios/eval-ios.ts`를 시작했다(session 53393, `.cache/ios-lifecycle-cancel-ui.log`). 이 체크포인트에서는 아직 실행 중이며 성공으로 집계하지 않는다. 추출 프롬프트 전체 240건 평가(session 64910)도 계속 실행 중이다. 실제 S24의 60건 미리보기는 보존을 위해 업데이트하지 않았다.
 
 ### 2026-09-20 iOS 실제 모델 취소·재시도 검증 완료
 
-앞선 턴은 실행 중인53393/64910을 확인한 verified wait였으며, 이번 턴에는53393이 종료0으로 끝났다. `testNativeTableCategoryCancel`은 실제 XLSX 파일 선택, 기기 모델 열 제안과 명시적 열 수정,26행 분류 중지, 원문·26개 선택 유지,2행 재선택·재시도, 저장·앱 재시작을 통과했다. 결과 번들은 `.cache/ios-1789908715006.xcresult`다. 독립 `SPEELY_IOS_SUITE=table-cancel npx tsx scripts/verify-ios-file.ts`(66266)도 종료0: 거래2건/14,000원, 원문 해시와 행 번호 기반 sourceKey, 원문 미저장, 미확정 사용자 필드, 현재 웹 소스68개, 실제 설치 기본 GGUF SHA를 확인했다. `reports/ios-table-cancel-persistence.json`에 기록됐다.
+앞선 턴은 실행 중인53393/64910을 확인한 verified wait였으며, 이번 턴에는53393이 종료0으로 끝났다. `testNativeTableCategoryCancel`은 실제 XLSX 파일 선택, 기기 모델 열 제안과 명시적 열 수정,26행 분류 중지, 원문·26개 선택 유지,2행 재선택·재시도, 저장·앱 재시작을 통과했다. 결과 번들은 `.cache/ios-1789908715006.xcresult`다. 독립 `SPEELY_IOS_SUITE=table-cancel npx tsx scripts/device/ios/verify-ios-file.ts`(66266)도 종료0: 거래2건/14,000원, 원문 해시와 행 번호 기반 sourceKey, 원문 미저장, 미확정 사용자 필드, 현재 웹 소스68개, 실제 설치 기본 GGUF SHA를 확인했다. `reports/ios-table-cancel-persistence.json`에 기록됐다.
 
-`python3 scripts/verify-ios-installed-native.py`(11514)도 종료0으로 설치 framework UUID가 private build와 같고 기존 upstream과 다르며 Metal 리소스 해시가 일치함을 확인했다. XCTest의 취소 직후26행 선택 화면과 재시작 후14,000원 대시보드 첨부 PNG를 직접 확인했다(`.cache/ios-lifecycle-attachments/`). 검증 후 프로젝트 전용 시뮬레이터를 종료했다. 이 결과는 합성 표/시뮬레이터에서 실제 모델을 사용한 취소·재시도 흐름의 증거이며, 초기화 중 로그아웃 경쟁 상황의 실제 iPhone 검증이나 실제 카드사 정확도 검증은 아니다.
+`python3 scripts/device/ios/verify-ios-installed-native.py`(11514)도 종료0으로 설치 framework UUID가 private build와 같고 기존 upstream과 다르며 Metal 리소스 해시가 일치함을 확인했다. XCTest의 취소 직후26행 선택 화면과 재시작 후14,000원 대시보드 첨부 PNG를 직접 확인했다(`.cache/ios-lifecycle-attachments/`). 검증 후 프로젝트 전용 시뮬레이터를 종료했다. 이 결과는 합성 표/시뮬레이터에서 실제 모델을 사용한 취소·재시도 흐름의 증거이며, 초기화 중 로그아웃 경쟁 상황의 실제 iPhone 검증이나 실제 카드사 정확도 검증은 아니다.
 
-전체 추출 평가64910은118/240 처리 시점에도 실행 중이다. 완료 후 사용할 `scripts/compare-training-verbatim-prompt.ts`를 추가했다. 두 완료 보고서와 각 독립 검증의 SHA, 같은 모델/코퍼스/문법/생성 설정, 의도된 프롬프트 및 로딩 스크립트 차이를 검사한 뒤 향상·퇴행 사례와 누락·허구 거래를 비교한다. `npm run typecheck` 통과. 실행 중 보고서 비교는 의도대로 종료1로 거절했다(84733). 완료된 후보에 대한 성공 경로는 아직 실행 전이며 결과 향상을 주장하지 않는다.
+전체 추출 평가64910은118/240 처리 시점에도 실행 중이다. 완료 후 사용할 `experiments/training/compare-training-verbatim-prompt.ts`를 추가했다. 두 완료 보고서와 각 독립 검증의 SHA, 같은 모델/코퍼스/문법/생성 설정, 의도된 프롬프트 및 로딩 스크립트 차이를 검사한 뒤 향상·퇴행 사례와 누락·허구 거래를 비교한다. `npm run typecheck` 통과. 실행 중 보고서 비교는 의도대로 종료1로 거절했다(84733). 완료된 후보에 대한 성공 경로는 아직 실행 전이며 결과 향상을 주장하지 않는다.
 
 ### 2026-09-20 PC 웹 모델의 로그아웃 경계 수정
 
@@ -2819,7 +2819,7 @@ verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경�
 
 앞선 턴은 실제 WASM 초기화 해제·재시도 통과 및1361e0b 커밋으로 진행했다. 공통 모델 처리 변경을 포함해 `npm test` 전체를 실행한11336이 종료0:52파일/277건 통과했다(`.cache/model-lifecycle-full-tests.log`). 이는 단위·서버 자동 검사이며 전체 브라우저/네이티브/실물 카드사 검증의 대체가 아니다.
 
-PC 안내 주소4182는 health 요청에서 연결되지 않았고4183은200이었다. 기존 `.cache/checkpoint89-beta.sqlite`를 그대로 지정한 `SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npx tsx scripts/local-beta.ts`로 PC 서버36160을 시작했다.4182 health200, 제공 HTML 및 진입JS/CSS2개가 현재 dist와 바이트 일치함을 확인했다. 원장 초기화·사용자 계정 생성·휴대폰 설치는 하지 않았다. beta-current-status.md의 갱신일·전체 테스트 수치·서버 가용성 확인을 갱신했다.4183과의 별도 원장 구성은 유지하며 실제 가계부 내용은 출력하지 않았다. 전체 추출 평가64910은 동일 실행을 유지 중이다.
+PC 안내 주소4182는 health 요청에서 연결되지 않았고4183은200이었다. 기존 `.cache/checkpoint89-beta.sqlite`를 그대로 지정한 `SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npx tsx scripts/operations/local-beta.ts`로 PC 서버36160을 시작했다.4182 health200, 제공 HTML 및 진입JS/CSS2개가 현재 dist와 바이트 일치함을 확인했다. 원장 초기화·사용자 계정 생성·휴대폰 설치는 하지 않았다. beta-current-status.md의 갱신일·전체 테스트 수치·서버 가용성 확인을 갱신했다.4183과의 별도 원장 구성은 유지하며 실제 가계부 내용은 출력하지 않았다. 전체 추출 평가64910은 동일 실행을 유지 중이다.
 
 ### 2026-09-20 전체 추출 프롬프트 평가 종료 및 퇴행 확인
 
@@ -2831,7 +2831,7 @@ PC 안내 주소4182는 health 요청에서 연결되지 않았고4183은200이�
 
 직전 턴은240건 verbatim 후보의 퇴행을 독립 확인하고eb25de3으로 기록한 진행이었다. 기존 실험 기록을 확인해1.7B 이름 시험·부분 문자열 문법·단일 필드 추출·원문 범위 선택 등의 실패 실험을 다시 시작하지 않았다. 이번에는 완료된 보고서의 SHA를 대조하고192개 거래를 알려진 합성 배치로 나눴다. 기존 후보의 라벨 배치 누락17/29가 verbatim25/29로 늘었고, 한 줄/가맹점 선두 배치에서는 기존 누락이0이었다. 입력 형식에 따른 거래 인식 문제라는 가설을 제한된 실제 모델 대조로 확인하기로 했다.
 
-평가 전용 `scripts/eval-extraction-layout.ts`와 타입 검사 후28361을 시작했다. valid 분할에서 미리 고정한20개를 원문/줄바꿈→공백으로 각각 처리하며 원래 원문 근거를 검사한다. 앱 입력 처리/모델 기본값은 바꾸지 않았다. 전체 회귀84753의212개 고정 대상 소스에도 변경이 없으며, 새 진단 스크립트는 그 지문 대상 밖이고 별도로 타입 검사했다. 전체 브라우저 검사와20개×2 진단은 둘 다 실행 중이고 결과를 통과로 집계하지 않는다.
+평가 전용 `experiments/extraction/eval-extraction-layout.ts`와 타입 검사 후28361을 시작했다. valid 분할에서 미리 고정한20개를 원문/줄바꿈→공백으로 각각 처리하며 원래 원문 근거를 검사한다. 앱 입력 처리/모델 기본값은 바꾸지 않았다. 전체 회귀84753의212개 고정 대상 소스에도 변경이 없으며, 새 진단 스크립트는 그 지문 대상 밖이고 별도로 타입 검사했다. 전체 브라우저 검사와20개×2 진단은 둘 다 실행 중이고 결과를 통과로 집계하지 않는다.
 
 ### 2026-09-20 형식 진단40회 완료 및 독립 검증
 
@@ -2865,7 +2865,7 @@ PC 안내 주소4182는 health 요청에서 연결되지 않았고4183은200이�
 
 local-model-native-lifecycle.test.ts의 회귀6개를 추가했다. 테스트 하네스의 Capacitor registerPlugin mock 누락을 보완한 뒤 원래 소스로 다시 확인해5실패/1통과를 재현했다. 추출·분류·열 제안의 import 직후 세대 검사, 추출의 묶음 전후/최종 검사와 오래된 진행 표시 차단을 추가했다. 이후 관련6파일36개 모두 통과, 전체 npm run check 종료0/283개53파일·타입·빌드 통과. 로그 .cache/native-lifecycle-boundary-before.log, native-lifecycle-boundary-after.log, native-lifecycle-boundary-check.log. 취소 경합은 모델 대역으로 재현한 단위검증이며 실제 휴대폰 로그아웃 경합 검증으로 주장하지 않는다.
 
-실제 모델 정상 경로 회귀를 위해 SPEELY_IOS_SUITE=csv npx tsx scripts/eval-ios.ts를 시작했다(69564, .cache/ios-native-boundary-csv.log). 이 기록 시점에는 진행 중이며 성공 집계하지 않는다. S24와 미보관60건은 변경하지 않았다. 전체 목표는 계속 미완료다.
+실제 모델 정상 경로 회귀를 위해 SPEELY_IOS_SUITE=csv npx tsx scripts/device/ios/eval-ios.ts를 시작했다(69564, .cache/ios-native-boundary-csv.log). 이 기록 시점에는 진행 중이며 성공 집계하지 않는다. S24와 미보관60건은 변경하지 않았다. 전체 목표는 계속 미완료다.
 
 ## 2026-09-20 취소 경계 수정의 iOS 실제 CSV 회귀 완료
 
@@ -2885,7 +2885,7 @@ native-model-start-cancellation.test.ts의10개로 Android단건/묶음·iOS단�
 
 관련5파일37개와전체npm run check293개/54파일·타입·빌드통과(29944종료0). .cache/native-start-cancel-before.log, native-start-cancel-after.log, native-start-cancel-check.log에기록했다. 경합검사는플러그인대역이며실물기기재현이아니다.
 
-SPEELY_IOS_SUITE=model-setup SPEELY_IOS_FRESH_MODEL=1 npx tsx scripts/eval-ios.ts로전용시뮬레이터의빈모델상태부터실제다운로드·설치·CSV흐름을시작했다.61244/.cache/native-start-cancel-ios-setup.log는현재진행중으로성공집계하지않는다. 사용자S24/원장은변경하지않았고전체MVP는여전히미완료다.
+SPEELY_IOS_SUITE=model-setup SPEELY_IOS_FRESH_MODEL=1 npx tsx scripts/device/ios/eval-ios.ts로전용시뮬레이터의빈모델상태부터실제다운로드·설치·CSV흐름을시작했다.61244/.cache/native-start-cancel-ios-setup.log는현재진행중으로성공집계하지않는다. 사용자S24/원장은변경하지않았고전체MVP는여전히미완료다.
 
 ## 2026-09-20 모델 최초 설치 UI 시험의 진행률 관찰 실패
 
@@ -2945,7 +2945,7 @@ iOS 일괄 카드사 수정 실제 실행 완료:90007의 전체 선택 메뉴 �
 
 이번엔4GB/2core/SwiftShader의API34 전용 에뮬레이터를 사용했고 Mac GGUF 평가가 동시에 진행 중이었다. 동시 실행과 원인의 인과관계는 미확정이며 성능 측정 근거로 쓰지 않는다. 실패 후 시험 서비스를 정리하고 에뮬레이터11968을 종료0으로 종료했다. 재시험은30609의 모델 평가가 끝난 뒤 기존4GB/4core 기본 그래픽 설정에서 단독으로 수행한다. 사용자 S24는 변경하지 않았다.
 
-재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_BULK_ISSUER=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-bulk-issuer-eval.json npx tsx scripts/eval-android-table.ts`. 종료 후 동일 환경 변수로 `npx tsx scripts/verify-android-table.ts` 실행이 남아 있다.
+재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_BATCH=1 SPEELY_ANDROID_BULK_ISSUER=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-bulk-issuer-eval.json npx tsx scripts/device/android/eval-android-table.ts`. 종료 후 동일 환경 변수로 `npx tsx scripts/device/android/verify-android-table.ts` 실행이 남아 있다.
 
 실패 후 기본 APK를 USB 베타 API4183으로 복원했고 reports/android-bulk-issuer-restored-beta.json에서 웹 자산17개·소스68개·JNI3개 검증을 확인했다. 실제 기기에 설치하지 않았다.
 
@@ -3030,8 +3030,8 @@ reports/all28-corpus-prompt-comparison.json에서 모델·생성 설정·공통 
 현재 앱 기본 GGUF의 동일 진단 조건 기준선을12793으로 시작했다. 과거 training-base 파일의25/240은 다른 모델 파일·생성 조건이라 현재 앱 비교로 대신할 수 없다. 새 결과는 reports/app-default-discourage-corpus.json, 순차 상태는 reports/app-default-corpus-sequence.json, 로그는 .cache/app-default-discourage-corpus.log다. 완료 후 기존 verify-training-corpus.ts로 재채점한다. 2026-09-21 정정: runner가 접미사를 추가하지는 않지만 저장된240개 사용자 메시지 자체에 /no_think가 이미 포함돼 있다. 두 기존 보고서의 corpus SHA와 실제 내용을 대조했다. 따라서 입력 접미사가 다른 비교라고 설명했던 것은 잘못이었다. 모델 간 조건 통제 비교이며, 데스크톱 런타임이므로 채택 판단에는 별도 네이티브/WASM 실행과 표/분류 회귀가 필요하다.
 
 ```sh
-SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/app-default-discourage-corpus.json npx tsx scripts/eval-training-corpus.ts
-npx tsx scripts/verify-training-corpus.ts reports/app-default-discourage-corpus.json reports/app-default-discourage-corpus-verification.json
+SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_DISCOURAGE_THOUGHTS=1 SPEELY_EVAL_REPORT=reports/app-default-discourage-corpus.json npx tsx experiments/training/eval-training-corpus.ts
+npx tsx experiments/training/verify-training-corpus.ts reports/app-default-discourage-corpus.json reports/app-default-discourage-corpus-verification.json
 ```
 
 재실행은 기존 증거를 보존하도록 새 결과 경로를 사용한다. 앱·기기 설치본·사용자 거래는 변경하지 않았다. 전체 MVP의 실제 카드사 표본·물리 기기·운영 검증은 여전히 남아 있다.
@@ -3072,7 +3072,7 @@ reports/import-large-text-browser-results.json과 .cache/import-large-text-submi
 
 19135 실제 Android JNI 실행은 completed20건/instrumentation1개 통과로 종료0이며 소유한 에뮬레이터24401도 종료했다. 독립 verifier는19/20으로 확인했다. 유일한 holdout-cafe 실패는 가맹점 앞 공백이고 원문 근거 오류는 없다. 기존 prepareExtractionReview의 trim 대상이지만 엄격 점수는 유지한다. 보고서SHA85c7d32cbc8a599e44c18c899b23b1e09928b6401473d878f3cea2ffe410b204, 로딩1,681ms·전체85,469ms다. reports/android-all28-native-suite-verification.json 및 native-candidate-suite-controls.json에 실제 재채점과 별도의 실행 중/행 누락/중복ID/만료/모델SHA 변조5개 거절을 기록했다. 후자는 추가 모델 시험이 아니다.
 
-scripts/eval-browser-q4.ts에 SHA가 고정된 all28 후보 선택을 추가했다. 후보는 격리 서버의 모델 별칭에만 연결한다. 보고서 경로의 기존 파일을 거절하고 화면 PNG도 결과별로 분리하며 웹 소스/실행 스크립트 지문을 전후 대조한다. 타입 검사 및 기존 결과 덮어쓰기 거절 대조 통과.
+experiments/extraction/eval-browser-q4.ts에 SHA가 고정된 all28 후보 선택을 추가했다. 후보는 격리 서버의 모델 별칭에만 연결한다. 보고서 경로의 기존 파일을 거절하고 화면 PNG도 결과별로 분리하며 웹 소스/실행 스크립트 지문을 전후 대조한다. 타입 검사 및 기존 결과 덮어쓰기 거절 대조 통과.
 
 실제 Chromium/WASM/UI/API의 합성 TSV3행 시험27279는 종료1이다.639,447,008바이트 모델 다운로드200 이후32,318ms에 첫 묶음에서 {"transactions":[]}를 출력했다. 긴 비고가 붙은 첫 거래를 놓쳐 ExtractionSectionError로 중단했고 저장하지 않았다. 실패 화면을 직접 확인했다. 같은 입력/모델에 기존 desktop-prefix-candidate 옵션을 적용한54694도 종료1,33,251ms에 같은 빈 결과였다. 템플릿 변경으로 해결되지 않았으며 이 지시를 앱에 채택하지 않는다.
 
@@ -3080,7 +3080,7 @@ reports/browser-all28-{table-eval,prefix-table-eval}.json 및 browser-all28-tabl
 
 ## 2026-09-21 실제 WASM 표 열 제안 비교
 
-scripts/eval-browser-q4.ts에 table-columns 모드를 추가했다. 같은 긴 비고 TSV를 표 전용 UI로 열고 실제 모델의 열 제안을 기대값(가맹점2/금액1/날짜3)과 먼저 비교한다. 통과하는 경우에만 명시적으로 소비2행을 선택하고 분류·미리보기를 확인하며 환불은 별도 묶음으로 제외한다. 원장에는 등록하지 않는다. 타입 검사 통과.
+experiments/extraction/eval-browser-q4.ts에 table-columns 모드를 추가했다. 같은 긴 비고 TSV를 표 전용 UI로 열고 실제 모델의 열 제안을 기대값(가맹점2/금액1/날짜3)과 먼저 비교한다. 통과하는 경우에만 명시적으로 소비2행을 선택하고 분류·미리보기를 확인하며 환불은 별도 묶음으로 제외한다. 원장에는 등록하지 않는다. 타입 검사 통과.
 
 후보82167과 기본96061 모두 종료1: 후보는0/0/0, 기본은3/1/4를 제안했다. 기본 출력은 프롬프트 예시와 같지만 원인은 확정하지 않았다. 두 실행 모두 열 단계에서 중단되어 카테고리 추론·미리보기는 미검증이다. 실제 다운로드200, 소스 지문 불변, 격리 SQLite 거래0건을 독립 확인했다. reports/browser-{all28,default}-columns-eval.json과 browser-columns-comparison.json이 근거다. 기존 원문 추출 실패와 별개의 표 열 제안 실패이며 모델 교체나 사용자 데이터 변경은 하지 않았다. 다음 개선은 예시 복사 가능성을 포함한 열 제안 프롬프트/학습 검증이다.
 
@@ -3092,7 +3092,7 @@ scripts/eval-browser-q4.ts에 table-columns 모드를 추가했다. 같은 긴 �
 
 reports/browser-{default-mapping-korean,default-mapping-original,default-mapping-prefix,q4-mapping-original,q4-mapping-no-examples}-suite.json을 보존했다. 각9회 모델 출력과 채점, 웹 소스 불변, 격리 SQLite 거래0건을 별도로 대조했고 browser-mapping-prompt-comparison.json에 SHA/점수를 기록했다.9건 시간은 각각29.5/28.7/29.0/68.2/73.1초로 초기 모델 준비가 포함된 이 Mac의 관측값이며 휴대폰 성능이 아니다.
 
-실행 예: SPEELY_BROWSER_MODEL=q4 SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_MAPPING=no-examples SPEELY_BROWSER_MAPPING_SUITE=1 SPEELY_BROWSER_REPORT=reports/new-mapping-run.json npx tsx scripts/eval-browser-q4.ts. 새 보고서 이름이 필요하며 품질 미달은 종료1이다. 기존 번호/제목/필드별 후보 실패도 이미 기록돼 있어 단순 프롬프트 반복 대신 열 선택·분류를 포함하는 다중 작업 학습 자료 보강이 다음 단계다. S24의 기존60건 미리보기와 사용자 원장은 그대로다.
+실행 예: SPEELY_BROWSER_MODEL=q4 SPEELY_BROWSER_CASE=table-columns SPEELY_BROWSER_MAPPING=no-examples SPEELY_BROWSER_MAPPING_SUITE=1 SPEELY_BROWSER_REPORT=reports/new-mapping-run.json npx tsx experiments/extraction/eval-browser-q4.ts. 새 보고서 이름이 필요하며 품질 미달은 종료1이다. 기존 번호/제목/필드별 후보 실패도 이미 기록돼 있어 단순 프롬프트 반복 대신 열 선택·분류를 포함하는 다중 작업 학습 자료 보강이 다음 단계다. S24의 기존60건 미리보기와 사용자 원장은 그대로다.
 
 ## 2026-09-21 다중 작업 학습 자료와600단계 파일럿 시작
 
@@ -3104,7 +3104,7 @@ multitask-all-layers-pilot.json은 기존28층200단계 어댑터에서600단계
 
 실행48620은 시작했고 실제 로그에서 이전 어댑터 로딩·학습 시작·초기 검증12batch를 확인했다. 아직600단계 완료나 성능 개선은 미검증이다. reports/multitask-training-v1-run.json과 .cache/multitask-training-v1-run.log를 관찰하며, 살아 있는 실행을 중복 시작하지 않는다. 학습 중 다른 모델/에뮬레이터 작업을 겹치지 않는다.
 
-재현 순서: npx tsx scripts/prepare-multitask-training.ts → .cache/mlx-training-venv/bin/python scripts/audit-multitask-training.py → .cache/mlx-training-venv/bin/python scripts/train-multitask-pilot.py. 모든 자료/어댑터/보고서는 Git에서 제외한다. 완료 뒤 기존 추출240건·보조22건·새 분리 평가·WASM 및 Android 회귀가 필요하다. 낮은 학습 손실을 추출 정확도로 보고하지 않는다.
+재현 순서: npx tsx experiments/training/prepare-multitask-training.ts → .cache/mlx-training-venv/bin/python experiments/training/audit-multitask-training.py → .cache/mlx-training-venv/bin/python experiments/training/train-multitask-pilot.py. 모든 자료/어댑터/보고서는 Git에서 제외한다. 완료 뒤 기존 추출240건·보조22건·새 분리 평가·WASM 및 Android 회귀가 필요하다. 낮은 학습 손실을 추출 정확도로 보고하지 않는다.
 
 ## 2026-09-21 다중 작업 평가 준비 및 입력 설명 정정
 
@@ -3112,7 +3112,7 @@ multitask-all-layers-pilot.json은 기존28층200단계 어댑터에서600단계
 
 eval-multitask-training.ts는 새 test468건을 거래240/표48/열120/분류60으로 나눠 실제 GGUF 자유 생성 평가하도록 준비했다. 현재 프롬프트 SHA·자료 SHA·개수·중복·출력 스키마를 실행 전 검증하고 사례별 원출력·필드/근거 오류·실행 중 결과를 보존한다. 보고서 덮어쓰기를 거절하고 모델/소스 지문을 전후 비교한다. 타입 검사와 --validate-fixtures로468건 확인은 통과했지만 실제 모델 평가 분기는 학습이 끝나기 전 실행하지 않았다.
 
-재현: SPEELY_EVAL_MODEL=<변환된 GGUF 경로> SPEELY_EVAL_REPORT=reports/<새 결과 이름>.json npx tsx scripts/eval-multitask-training.ts. 기존 후보도 같은468건에서 비교해야 하며 이전240건 점수를468건 점수와 직접 비교하지 않는다. 전체가 맞지 않으면 완료된 평가라도 종료1이다.
+재현: SPEELY_EVAL_MODEL=<변환된 GGUF 경로> SPEELY_EVAL_REPORT=reports/<새 결과 이름>.json npx tsx experiments/training/eval-multitask-training.ts. 기존 후보도 같은468건에서 비교해야 하며 이전240건 점수를468건 점수와 직접 비교하지 않는다. 전체가 맞지 않으면 완료된 평가라도 종료1이다.
 
 준비 중 이전 corpus 입력 설명의 오류를 발견했다. 앱 기본58/240·학습 후보222/240 보고서의 SHA와 원본240개를 대조하니 모두 /no_think가 이미 들어 있었다. runner에서 다시 추가하지 않는 것과 입력에 없는 것을 혼동했던 문장을 위에서 바로잡았다. 기존 점수 자체는 바꾸지 않았고 데스크톱 결과가 기기 검증을 대신하지 않는다는 제한도 유지한다.
 
@@ -3160,9 +3160,9 @@ S24에서 다른 합성 명세서를 확인한 뒤 보관한 원래 초안의 �
 
 직전 턴은1d1838d 실제 모델 실패 재현으로 진전했다. 이번에는 긴 기존 화면 JSON과 사용자 변경 요청을 분리하는 가설을 실제 PC 브라우저에서 검증했다.40483은 본문을 정확히 보존했으나 제목에 ‘이번 주의’를 추가해 실패했고, 복사 지침을 더 강하게 한66280은 제목 오류와 본문 ‘이번 주는’ 누락으로 실패했다. 생산 server/ai.ts는 기존 내용으로 복원했으며 베타에 배포하지 않았다. 근거는 reports/server-diary-{separated,verbatim}.json와 server-diary-separated-experiment.patch, .cache/server-diary-{separated,verbatim}.log이다.
 
-원인을 좁히기 위해 scripts/eval-design-copy.ts를 추가했다. 기존 화면 없이 짧은 합성 요청4개에서 명시된 제목/본문만 추출하고, 요청 내 정확한 문자열인지 및 사람이 정한 기대값과 같은지 별도로 검사한다. 실제 같은4B 서버 모델을 사용한다. nullable 응답 형식90310은 모든 값을null로 반환해1/4, 빈 문자열 형식76746과 최종24505는2/4였다. 빈 문자열 방식은 최초 문제 문장과 따옴표 제목을 정확히 추출했지만 다른 요청 및 미지정 요청에서 ', '를 제목으로 반환했다. 단순 부분문자열 검사만으로 정확성을 보장할 수 없다는 증거이며, 이 전처리를 제품에 연결하지 않는다.
+원인을 좁히기 위해 experiments/server-model/eval-design-copy.ts를 추가했다. 기존 화면 없이 짧은 합성 요청4개에서 명시된 제목/본문만 추출하고, 요청 내 정확한 문자열인지 및 사람이 정한 기대값과 같은지 별도로 검사한다. 실제 같은4B 서버 모델을 사용한다. nullable 응답 형식90310은 모든 값을null로 반환해1/4, 빈 문자열 형식76746과 최종24505는2/4였다. 빈 문자열 방식은 최초 문제 문장과 따옴표 제목을 정확히 추출했지만 다른 요청 및 미지정 요청에서 ', '를 제목으로 반환했다. 단순 부분문자열 검사만으로 정확성을 보장할 수 없다는 증거이며, 이 전처리를 제품에 연결하지 않는다.
 
-두 형식을 SPEELY_DESIGN_COPY_MODE=nullable 또는 string으로 재현할 수 있고, 명령은 npx tsx scripts/eval-design-copy.ts이다. SPEELY_DESIGN_COPY_REPORT로 새 보고서 경로를 지정할 수 있다. 기존 보고서는 덮어쓰지 않으며 선택 소스 지문의 실행 전후 일치를 기록한다. 모델 파일 경로는 기록하지만 해당 도구는 모델 파일 지문을 고정하지 않아 장기 모델 비교 근거로는 추가 보완이 필요하다. 최초 보고서 reports/design-copy-1790165180963.json(nullable), 다음1790165206794.json(string), 최종 보고서는 .cache/design-copy-final.log 실행에서 생성됐다. 타입 검사 통과. 제품 코드 변경 없이 실패와 진단 하네스만 커밋하며 문구 보존 문제는 계속 미해결이다.
+두 형식을 SPEELY_DESIGN_COPY_MODE=nullable 또는 string으로 재현할 수 있고, 명령은 npx tsx experiments/server-model/eval-design-copy.ts이다. SPEELY_DESIGN_COPY_REPORT로 새 보고서 경로를 지정할 수 있다. 기존 보고서는 덮어쓰지 않으며 선택 소스 지문의 실행 전후 일치를 기록한다. 모델 파일 경로는 기록하지만 해당 도구는 모델 파일 지문을 고정하지 않아 장기 모델 비교 근거로는 추가 보완이 필요하다. 최초 보고서 reports/design-copy-1790165180963.json(nullable), 다음1790165206794.json(string), 최종 보고서는 .cache/design-copy-final.log 실행에서 생성됐다. 타입 검사 통과. 제품 코드 변경 없이 실패와 진단 하네스만 커밋하며 문구 보존 문제는 계속 미해결이다.
 
 ## 2026-09-23 문구 추출의 JSON 공백 제약 비교
 
@@ -3192,11 +3192,11 @@ npm run check의 타입 검사·309개 단위/통합·빌드가 통과했다(.ca
 
 ## 2026-09-23 실제 명세서 행의 공백 문법 비교
 
-직전 목표 턴은c1437c7 베타 서버 반영/실제 S24 통신 확인으로 진전했다. 서버 메모의 짧은 문구 추출에 효과가 있었던 표준 JSON 공백 허용이 기기 거래 추출에도 유효한지 비교했다. scripts/eval-private-card-extraction.ts에 SPEELY_PRIVATE_GRAMMAR_SPACING=compact|standard를 추가했다. 기본값은 기존compact이며 strict 후처리와standard 조합은 추론 전에 거절한다. 카드사 파서나 운영 모델 설정을 바꾸지 않는다.
+직전 목표 턴은c1437c7 베타 서버 반영/실제 S24 통신 확인으로 진전했다. 서버 메모의 짧은 문구 추출에 효과가 있었던 표준 JSON 공백 허용이 기기 거래 추출에도 유효한지 비교했다. experiments/extraction/eval-private-card-extraction.ts에 SPEELY_PRIVATE_GRAMMAR_SPACING=compact|standard를 추가했다. 기본값은 기존compact이며 strict 후처리와standard 조합은 추론 전에 거절한다. 카드사 파서나 운영 모델 설정을 바꾸지 않는다.
 
 같은 실제 비공개 명세서A/B에서 미리 선정한 각1행, 같은 추출 프롬프트와 CSV 입력으로 기본0.6B/Q8와 학습 후보를 로컬 데스크톱에서 실행했다. standard54824: 기본은 두 행 모두0건, 학습 후보는 모두ZodError. compact51136도 같은 결과였다. 가맹점/금액 기준이 맞는 결과는 각 모델0/2다. 프로세스0/보고서completed는 평가 작업이 끝났다는 뜻이며 정확도 통과가 아니다. 원문과 모델 원출력은0600 비공개 캐시에만 기록했으며 Jev/외부 API로 보내지 않았다.
 
-reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 선택 소스·모델·샘플 지문이 두 실행에서 동일하고 종료 후에도 일치함을 별도 확인했다. 최근 원출력2파일의0600 권한도 확인했다. 타입 검사 통과, 지원하지 않는strict+standard 조합은63239에서 의도대로 종료1이었다. 로그는 .cache/private-{standard,compact}-spacing.log 및 private-spacing-invalid.log. 재현은 SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새로운파일명>.json npx tsx scripts/eval-private-card-extraction.ts 이다. 실제 파일2개의 선택 행 비교일 뿐 전체 파일·전체 카드사·SMS·기기 지연/전력 검증이 아니다. 운영 추출 설정은 유지하며 현재 표 열 확인 경로의 기존 성공과 원문 직접 추출 실패를 구분한다.
+reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 선택 소스·모델·샘플 지문이 두 실행에서 동일하고 종료 후에도 일치함을 별도 확인했다. 최근 원출력2파일의0600 권한도 확인했다. 타입 검사 통과, 지원하지 않는strict+standard 조합은63239에서 의도대로 종료1이었다. 로그는 .cache/private-{standard,compact}-spacing.log 및 private-spacing-invalid.log. 재현은 SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새로운파일명>.json npx tsx experiments/extraction/eval-private-card-extraction.ts 이다. 실제 파일2개의 선택 행 비교일 뿐 전체 파일·전체 카드사·SMS·기기 지연/전력 검증이 아니다. 운영 추출 설정은 유지하며 현재 표 열 확인 경로의 기존 성공과 원문 직접 추출 실패를 구분한다.
 
 ## 2026-09-23 공유 카테고리 조회 변경 회귀 수정
 
@@ -3206,7 +3206,7 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 
 단위시험은 조회 변경 시 기존 외관·내용·ID 보존과 외부 사람/미등록 카테고리 거절을 추가했다. 타입 검사·316개 단위/통합·빌드 통과(.cache/server-query-ops-check.log). 실제 모델90874는6/6 통과했고 선택5소스 지문이 실행 전후 및 별도 재확인에서 일치했다. 간식 전체13000원/본인소비5000원/본인카드8000원/전체식비37000원, 간식 조회+복숭아 테마, 세부 카테고리와 사람 필터 유지 스타일 변경5000원을 확인했다. 모델 원출력도 각각 setWidgetQuery+setTheme, setWidgetColor+setWidgetRotation임을 확인했다. 보고서는 reports/server-categories-style-20260923.json(초기실패), server-categories-style-query-20260923.json(수정후)이다.
 
-최종4452에서 실제 모델 PC/모바일 메모 생성→속성 수정→저장/재접속2개가41.5초/43.9초로 통과했다. reports/server-query-style-browser.json과 .cache/server-query-style-browser.log가 근거다. 재현은 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_CATEGORIES_REPORT=reports/<새보고서>.json npx tsx scripts/eval-server-categories.ts 및 같은 모델 환경의 npx playwright test tests/e2e/server-diary-decoration.spec.ts. 합성 원장/실제 모델 서비스6개와 브라우저2개 검증이며 실제 전체 카드사/물리기기/운영 VPS 성능을 입증한 것은 아니다.
+최종4452에서 실제 모델 PC/모바일 메모 생성→속성 수정→저장/재접속2개가41.5초/43.9초로 통과했다. reports/server-query-style-browser.json과 .cache/server-query-style-browser.log가 근거다. 재현은 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_CATEGORIES_REPORT=reports/<새보고서>.json npx tsx experiments/server-model/eval-server-categories.ts 및 같은 모델 환경의 npx playwright test tests/e2e/server-diary-decoration.spec.ts. 합성 원장/실제 모델 서비스6개와 브라우저2개 검증이며 실제 전체 카드사/물리기기/운영 VPS 성능을 입증한 것은 아니다.
 
 구현 체크포인트ac2278d 후 현재4183 리스너PID13305의 명령을 확인하고 같은 DB/모델/Origins/웹dist 환경으로 재시작했다. 새 API 세션34275의health200, 재시작 전후19테이블과 실제 S24의 기존60건 미리보기 지문 일치가 확인됐다. reports/beta-query-{before,after}.json에 이번 스냅샷을 별도 보존했다(재사용 점검 스크립트의 beta-copy-{before,after}.json은 이번 실행 시각의 값으로 갱신됨). 신규 모델 요청이나 사용자 디자인 저장은 베타 재시작 점검에서 실행하지 않았다. 베타에ac2278d가 반영된 상태로 남겼으며 기존APK를 교체하지 않았다.
 ## 2026-09-23 AI 조회 중 카테고리 이름 변경
@@ -3220,7 +3220,7 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 
 직전 목표 턴은0238fd8 카테고리 표시 수정과21개 관련 시험으로 진전했다. 이번에는 실제4183 리스너PID15281의 server/index.ts 명령을 확인하고 같은 DB·웹dist·모델·Origins 설정으로 재시작했다. API 세션80914의health200, 전후19개 데이터 테이블 및 S24 기존60건 미리보기 지문 일치를 확인했다. reports/beta-category-label-{before,after}.json에 증거를 보존했다. 기존APK와 사용자 원장은 변경하지 않았다. 앞 절의 미반영 상태는 이 시점에 해소됐다.
 
-현재 소스 전체 회귀를 npx tsx scripts/full-regression.ts로 시작했다. 선택227개 파일을 지문화했고 타입 검사·317개/57파일 단위 및 통합 시험·빌드는 통과했다. PC·모바일 Chromium E2E는 아직 실행 중이므로 전체 통과로 기록하지 않는다. 실행 세션94782, 로그.cache/full-regression-current.log, 보고서 접두사reports/full-regression-1790167274247이다. 실제 모델·Jev 외부 호출은 기본 E2E 범위에 포함되지 않는다.
+현재 소스 전체 회귀를 npx tsx scripts/regression/full-regression.ts로 시작했다. 선택227개 파일을 지문화했고 타입 검사·317개/57파일 단위 및 통합 시험·빌드는 통과했다. PC·모바일 Chromium E2E는 아직 실행 중이므로 전체 통과로 기록하지 않는다. 실행 세션94782, 로그.cache/full-regression-current.log, 보고서 접두사reports/full-regression-1790167274247이다. 실제 모델·Jev 외부 호출은 기본 E2E 범위에 포함되지 않는다.
 
 
 ## 2026-09-23 명세서 최소 필드 추출 실험
@@ -3229,7 +3229,7 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 
 초기 구현에서 JSON 문법 타입이 너무 넓어 타입 검사가 실패했다. 객체 스키마 타입으로 수정한 뒤 타입 검사를 통과하고 같은 실험을 재실행했다. 최종 CSV 세션96707/종료0은 기본·후보 모델 모두 두 행의 가맹점 일치0/2, 금액 일치1/2였다. key-value 세션59041/종료0은 기본 모델 두 행 모두 가맹점과 금액 일치2/2(3.564초,3.598초), 후보 모델은 가맹점0/2·금액1/2였다. 입력 표현과 출력 필드 수를 함께 단순화하면 기본 모델이 선택된 실제 행을 읽을 수 있다는 진전이다. 실험용 두 행에 한정되며 별도 평가자료나 실물 기기 검증으로 확대 해석하지 않는다.
 
-재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=merchant-amount SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-extraction.ts. 비교는 FRAMING=csv다. reports/private-minimal-extraction-typed-20260923.json과 private-minimal-key-value-20260923.json은 completed/changed=[]이며 선택 소스·모델·비공개 입력 지문을 종료 후 다시 검사해 모두 일치했다. 원문과 모델 출력은 기존 비공개600권한 파일에만 보관했다. 외부 API를 호출하지 않았다. 다음 단계는 전체 거래 필드를 단계별로 추출해 근거 검증과 연결할 수 있는지 평가하는 것이며, 이번 실험을 앱 추출기로 채택하지 않았다.
+재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=merchant-amount SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx experiments/extraction/eval-private-card-extraction.ts. 비교는 FRAMING=csv다. reports/private-minimal-extraction-typed-20260923.json과 private-minimal-key-value-20260923.json은 completed/changed=[]이며 선택 소스·모델·비공개 입력 지문을 종료 후 다시 검사해 모두 일치했다. 원문과 모델 출력은 기존 비공개600권한 파일에만 보관했다. 외부 API를 호출하지 않았다. 다음 단계는 전체 거래 필드를 단계별로 추출해 근거 검증과 연결할 수 있는지 평가하는 것이며, 이번 실험을 앱 추출기로 채택하지 않았다.
 
 
 ## 2026-09-23 최소 필드의 원문 근거 검증
@@ -3238,7 +3238,7 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 
 타입 검사 후 세션37727 종료0. 기본 모델은 두 행 모두 가맹점/금액 값이 일치했지만 두 행 모두 amount:unsupported로 거절됐다(8.165초,7.147초). 원문에 없는 근거가 포함되었고 한 건은 숫자 없는 근거였다. 후보 모델은 두 행 모두0건이다. 값 일치만으로 근거 검증을 통과시켜서는 안 된다는 결과로, 앱에는 채택하지 않았다. 보고서 reports/private-minimal-evidence-20260923.json는 completed/changed=[]이며 선택 입력·모델·소스 지문을 종료 후 다시 확인해 일치했다. 종료0은 실험 완료이며 품질 통과가 아니다.
 
-재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=merchant-amount-evidence SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-extraction.ts. 비공개 원문/모델 응답은 로컬에만 보관한다. 전체 브라우저 회귀94782는 계속 실행 중이며 앱·shared·server·tests 소스는 이번 실험에서 변경하지 않았다. 다음 실험은 원문 근거 자체를 먼저 추출하고 검증한 뒤 값으로 변환하는 순서를 평가할 필요가 있다.
+재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=merchant-amount-evidence SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx experiments/extraction/eval-private-card-extraction.ts. 비공개 원문/모델 응답은 로컬에만 보관한다. 전체 브라우저 회귀94782는 계속 실행 중이며 앱·shared·server·tests 소스는 이번 실험에서 변경하지 않았다. 다음 실험은 원문 근거 자체를 먼저 추출하고 검증한 뒤 값으로 변환하는 순서를 평가할 필요가 있다.
 
 
 ## 2026-09-23 원문 값 선추출 비교
@@ -3247,7 +3247,7 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 
 타입 검사 후 표준 문법 세션61033 종료0: 기본 모델은 sample-a 가맹점·금액·근거 모두 통과(2.020초), sample-b 금액·근거 통과이나 가맹점 불일치(1.704초). 근거가 원문에 있다는 사실만으로 의미상 올바른 필드 선택까지 보장하지 못한다. 후보 모델은 두 행 모두0건이다. compact 문법 세션17015 종료0은 두 모델 모두 두 행0건이다. 새 방식 역시 앱에 채택하지 않았다.
 
-재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=source-text SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-extraction.ts. 문법 비교는 SPACING=compact로 실행한다. reports/private-source-text-20260923.json 및 private-source-text-compact-20260923.json의 completed/changed=[]와 종료 후 선택 소스·모델·비공개 입력 지문 일치를 확인했다. 원문 외부 전송은 없었다. 전체 브라우저 회귀94782는 계속 실행 중이다.
+재현: SPEELY_PRIVATE_EXTRACTION_FIELDS=source-text SPEELY_PRIVATE_FRAMING=key-value SPEELY_PRIVATE_GRAMMAR_SPACING=standard SPEELY_PRIVATE_EVAL_REPORT=reports/<새파일>.json npx tsx experiments/extraction/eval-private-card-extraction.ts. 문법 비교는 SPACING=compact로 실행한다. reports/private-source-text-20260923.json 및 private-source-text-compact-20260923.json의 completed/changed=[]와 종료 후 선택 소스·모델·비공개 입력 지문 일치를 확인했다. 원문 외부 전송은 없었다. 전체 브라우저 회귀94782는 계속 실행 중이다.
 
 
 ## 2026-09-23 실제 명세서 전체 행의 모델 열 인식 검증
@@ -3256,7 +3256,7 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 
 타입 검사 후 세션78497 종료0. 기본 모델과 후보 모델 모두 sample-a84행/sample-b60행의 미리보기와 확인 결과가 기준과 완전히 일치했다. 구조적 헤더 제안도 두 파일 모두 기존 선택 행과 일치했으나 실행에서는 검토된 헤더를 지정했다. 두 모델의 실제 헤더 열 선택 시간은 약1.0~1.1초다. 기본 모델은 청구 전용 표의 열 의미를 일부 잘못 골랐지만 가맹점이 없어 not-importable, 두 모델 모두 중복 금액 열의 잘못된 선택은 rejected였다. 모델 정확도 자체는 여전히 기본2/4·후보3/4이며 잘못된 선택을 후속 검사가 차단한 것을 모델 정답으로 세지 않는다.
 
-재현: SPEELY_PRIVATE_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-mapping.ts. 증거 reports/private-mapping-full-rows-20260923.json는 completed/changed=[]이고 종료 후 선택 소스·모델·비공개 입력 지문도 일치했다. 원문은 이미 로컬에 디코딩된 셀 자료를 사용했고 외부 전송이나 계정 저장은 하지 않았다. 연도2026·카드사·거래 종류·할부는 사용자 확인 조건이다. 실제 파일 선택부터 저장까지의 새 실물기기 시험이나 전체 카드사 인증은 아니다. 앱 소스를 변경하지 않았고, 전체 브라우저 회귀94782는 계속 실행 중이다.
+재현: SPEELY_PRIVATE_MAPPING_REPORT=reports/<새파일>.json npx tsx experiments/extraction/eval-private-card-mapping.ts. 증거 reports/private-mapping-full-rows-20260923.json는 completed/changed=[]이고 종료 후 선택 소스·모델·비공개 입력 지문도 일치했다. 원문은 이미 로컬에 디코딩된 셀 자료를 사용했고 외부 전송이나 계정 저장은 하지 않았다. 연도2026·카드사·거래 종류·할부는 사용자 확인 조건이다. 실제 파일 선택부터 저장까지의 새 실물기기 시험이나 전체 카드사 인증은 아니다. 앱 소스를 변경하지 않았고, 전체 브라우저 회귀94782는 계속 실행 중이다.
 
 
 ## 2026-09-23 S24 실제 기기 열 인식 비교
@@ -3265,7 +3265,7 @@ reports/private-extraction-{standard,compact}-spacing-20260923.json의 모든 �
 
 타입 검사 후 세션76058 종료0. sample-a는 가맹점 열0/금액11/날짜1로 가맹점 열을 누락해 not-importable(2.524초), sample-b는2/3/1로 정확히 accepted(2.295초)였다. 청구전용 입력은 잘못된 일부 열 선택에도 가맹점 부재로 not-importable, 중복 금액 열은 rejected였다. 실제 명세서 열 인식은1/2이며 PC2/2 결과를 물리기기에 확대할 수 없다. 기본 모델 파일SHA256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031은 기기에서 시험 전후 동일했다. 다음 진단 대상은 네이티브와 PC의 프롬프트 포맷·추론 설정 차이다.
 
-reports/s24-private-mapping-20260923.json의 completed/previewUnchanged=true/changed=[]와 종료 후 선택 소스 지문 일치를 확인했다. 별도 reports/s24-mapping-{before,after}.json은19개 서버 데이터 테이블 및 기존60건 원문/미리보기 전체 지문 일치를 확인했다. 새로운 거래를 등록하거나 앱을 재설치하지 않았다. 앱의 기존 열 직접 선택 경로는 유지한다. 재현은 기기CDP포트를 준비한 뒤 SPEELY_ANDROID_SERIAL=<연결된기기> SPEELY_ANDROID_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/eval-android-private-mapping.ts다. 모델 설치·포트 포워딩·앱 실행 자체는 이 도구가 수행하지 않는다. 전체 브라우저 회귀94782는 같은 실행을 계속 진행 중이다.
+reports/s24-private-mapping-20260923.json의 completed/previewUnchanged=true/changed=[]와 종료 후 선택 소스 지문 일치를 확인했다. 별도 reports/s24-mapping-{before,after}.json은19개 서버 데이터 테이블 및 기존60건 원문/미리보기 전체 지문 일치를 확인했다. 새로운 거래를 등록하거나 앱을 재설치하지 않았다. 앱의 기존 열 직접 선택 경로는 유지한다. 재현은 기기CDP포트를 준비한 뒤 SPEELY_ANDROID_SERIAL=<연결된기기> SPEELY_ANDROID_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/device/android/eval-android-private-mapping.ts다. 모델 설치·포트 포워딩·앱 실행 자체는 이 도구가 수행하지 않는다. 전체 브라우저 회귀94782는 같은 실행을 계속 진행 중이다.
 
 
 ## 2026-09-23 네이티브/PC 채팅 포맷 차이 진단
@@ -3274,7 +3274,7 @@ reports/s24-private-mapping-20260923.json의 completed/previewUnchanged=true/cha
 
 타입 검사 후 세션11922 종료0. ChatML에서 기본 모델 sample-a는0/11/1로 S24의 가맹점 누락을 재현했다. sample-b는1/3/4로 잘못 골라 매핑 구조 검사는 통과했지만 날짜를 읽지 못해 실제 미리보기0행이었다. 이 결과는 S24의sample-b 성공과 다르므로 포맷만이 유일한 원인이라고 단정하지 않는다. 후보 모델은 실제 두 명세서 열과84/60행 대조를 통과했으나 아직기기 모델로 채택하지 않았다. 합성 중복 열 실패는 후속 검증이 거절했다.
 
-증거 reports/private-mapping-chatml-20260923.json는completed/changed=[]이며 종료 후 지문 재확인도 일치했다. 재현: SPEELY_PRIVATE_MAPPING_WRAPPER=chatml SPEELY_PRIVATE_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/eval-private-card-mapping.ts. 앱·기기 모델·네이티브 코드는 변경하지 않았다. 향후 기기에서 프롬프트 포맷을 맞춰 비교하고, 샘플링/런타임 차이와 별도 샘플 정확도를 확인해야 한다. 전체 브라우저 회귀94782는 계속 실행 중이다.
+증거 reports/private-mapping-chatml-20260923.json는completed/changed=[]이며 종료 후 지문 재확인도 일치했다. 재현: SPEELY_PRIVATE_MAPPING_WRAPPER=chatml SPEELY_PRIVATE_MAPPING_REPORT=reports/<새파일>.json npx tsx experiments/extraction/eval-private-card-mapping.ts. 앱·기기 모델·네이티브 코드는 변경하지 않았다. 향후 기기에서 프롬프트 포맷을 맞춰 비교하고, 샘플링/런타임 차이와 별도 샘플 정확도를 확인해야 한다. 전체 브라우저 회귀94782는 계속 실행 중이다.
 
 
 ## 2026-09-23 S24 비사고 응답 접두사 비교 및 Android 수정
@@ -3285,7 +3285,7 @@ reports/s24-private-mapping-20260923.json의 completed/previewUnchanged=true/cha
 
 이 증거를 바탕으로 NativeInference.java에서 고정Qwen3 모델의 포맷이 assistant 시작으로 끝날 때만 빈 think 구간을 붙이도록 수정했다. 다른 종료형식에는 덧붙이지 않는다. JAVA_HOME을Android Studio JBR로 지정해 :app:testDebugUnitTest :app:assembleDebug를 실행해46827 종료0,108개 작업 중8개 실행/100개 재사용이다. testDebugUnitTest는이번에실행됐다. 기존단위시험 통과는 신규접두사 전체 정확도 검증을 대체하지 않는다. 생성APK SHA256은7ac574d1b341849f240b33b02871620ba6b69186ef579b5c1e5890d88ec1586c, API4183·웹70소스/19자산·비공개JNI3개 검증 통과(reports/android-qwen-prefix-artifact.json)다. APK는아직설치하지않았다.
 
-reports/s24-mapping-format-final-after.json은기준s24-mapping-before.json 대비19개서버테이블과기존60건미리보기의지문일치를확인했다. 앱재설치나거래저장은없었다. 다음 단계는수정APK설치후운영NativeInference경로및기존거래추출회귀검증이다. 평가실행은SPEELY_ANDROID_SERIAL=<기기> SPEELY_ANDROID_MAPPING_FORMAT=plain또는empty-think SPEELY_ANDROID_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/eval-android-private-mapping.ts다. 전체브라우저회귀94782는동일실행을계속진행중이며대상227개앱/웹소스는수정하지않았다(Android Java는해당지문대상밖이다).
+reports/s24-mapping-format-final-after.json은기준s24-mapping-before.json 대비19개서버테이블과기존60건미리보기의지문일치를확인했다. 앱재설치나거래저장은없었다. 다음 단계는수정APK설치후운영NativeInference경로및기존거래추출회귀검증이다. 평가실행은SPEELY_ANDROID_SERIAL=<기기> SPEELY_ANDROID_MAPPING_FORMAT=plain또는empty-think SPEELY_ANDROID_MAPPING_REPORT=reports/<새파일>.json npx tsx scripts/device/android/eval-android-private-mapping.ts다. 전체브라우저회귀94782는동일실행을계속진행중이며대상227개앱/웹소스는수정하지않았다(Android Java는해당지문대상밖이다).
 
 
 ## 2026-09-23 수정 APK 설치와 S24 추출 회귀
@@ -3294,7 +3294,7 @@ reports/s24-mapping-format-final-after.json은기준s24-mapping-before.json 대�
 
 설치된 운영NativeInference경로의 열 인식은 실제 명세서2/2로 통과했다. 청구전용/중복열의 모델 오류는 각각not-importable/rejected다. 이어 재현 가능한 eval-android-extraction.ts를 추가하고 타입 검사 후89226 종료0으로 합성14개를 실행했다.9개 카드사명 승인·부분취소·연도누락·OTP·악성지시·청구대금의 기대 필드14/14 일치. 연도 누락은기대한null과date:missing이며, 나머지 거래의 원문 근거 검사에는 문제가 없었다. 모델은 실제기기모델이나 입력은합성이므로 실제SMS수신/발신자형식 검증으로 세지 않는다. UI추출버튼이나원장저장도이번추론시험의범위가아니다.
 
-reports/s24-extraction-prefix-20260923.json의completed/previewUnchanged=true/changed=[] 및 선택 소스 종료후 지문 일치를 확인했다. reports/s24-prefix-extraction-after.json으로19개테이블과기존60건미리보기도 이전과 같음을 확인했다. 재현은 SPEELY_ANDROID_SERIAL=<기기> SPEELY_ANDROID_EXTRACTION_REPORT=reports/<새파일>.json npx tsx scripts/eval-android-extraction.ts다. 기본포트9227에앱CDP연결과설치모델이필요하다. 전체브라우저회귀94782는계속실행중이다.
+reports/s24-extraction-prefix-20260923.json의completed/previewUnchanged=true/changed=[] 및 선택 소스 종료후 지문 일치를 확인했다. reports/s24-prefix-extraction-after.json으로19개테이블과기존60건미리보기도 이전과 같음을 확인했다. 재현은 SPEELY_ANDROID_SERIAL=<기기> SPEELY_ANDROID_EXTRACTION_REPORT=reports/<새파일>.json npx tsx scripts/device/android/eval-android-extraction.ts다. 기본포트9227에앱CDP연결과설치모델이필요하다. 전체브라우저회귀94782는계속실행중이다.
 
 
 ## 2026-09-23 S24 실제 읽기 버튼 회귀
@@ -3321,7 +3321,7 @@ email-verification.spec.ts의가입2곳에 기존submitRegistration 헬퍼를적
 
 최종 34756 종료0: sample-a 양수81건과 음수3건, sample-b60건의 미리보기 전체 가맹점·금액·날짜를 독립적인 기준 열에서 만든 값과 대조해 일치했다. 미리보기의 카드사에 시험용 값을 확인해 이전60건을 잘못 읽는 거짓 성공도 방지했다. 연도2026·원화·거래 종류·할부는 사용자 확인 조건이며, 카드사는 시험용 미확인 값이다. 취소 연결이나 원장 등록은 수행하지 않았다. Jev 분류 선택은 각 표에서 해제했다. 파일 선택/디코딩 시험이 아니라 이미 디코딩된 실제 표를 붙여넣는 경로의 실물기기 검증이다.
 
-reports/s24-private-table-prefix-ui.json에81/3/60건 대조와 복원 지문을 기록했다. reports/s24-private-table-ui-after.json은19개 서버 테이블과 기존60건 원문·미리보기가 기준과 같음을 확인했다. 실패 로그는 비공개 .cache에600권한으로 보관한다. 실행한 도구를 scripts/eval-android-private-table-ui.ts에 같은 내용으로 보존하고 타입 검사를 통과했다. 재현은 npx tsx scripts/eval-android-private-table-ui.ts이며, 연결된9227 WebView·비공개 샘플·암호화 보관된 기존60건·reports/s24-sign-before.json 기준 기록이 필요하다. 사용자의 새 수정이 있으면 기준을 임의로 덮어쓰거나 이 시험을 실행하지 않는다.
+reports/s24-private-table-prefix-ui.json에81/3/60건 대조와 복원 지문을 기록했다. reports/s24-private-table-ui-after.json은19개 서버 테이블과 기존60건 원문·미리보기가 기준과 같음을 확인했다. 실패 로그는 비공개 .cache에600권한으로 보관한다. 실행한 도구를 scripts/device/android/eval-android-private-table-ui.ts에 같은 내용으로 보존하고 타입 검사를 통과했다. 재현은 npx tsx scripts/device/android/eval-android-private-table-ui.ts이며, 연결된9227 WebView·비공개 샘플·암호화 보관된 기존60건·reports/s24-sign-before.json 기준 기록이 필요하다. 사용자의 새 수정이 있으면 기준을 임의로 덮어쓰거나 이 시험을 실행하지 않는다.
 
 
 ## 2026-09-23 S24 로컬 추출과 실제 Jev 분류 연결
@@ -3330,7 +3330,7 @@ reports/s24-private-table-prefix-ui.json에81/3/60건 대조와 복원 지문을
 
 실행35441 종료0, reports/s24-local-jev-preview-ui.json. SQLite category_usage 총예약호출이 정확히1 증가했다. 사용자의 원장에는 등록하지 않았고 원래60건의 원문/미리보기 지문과 빈 원장 지문은 유지됐다. reports/beta-jev-after.json은 사용량테이블을 제외한18개테이블 및60건지문이 기존기준과같음을확인했다. 사용량증가를데이터불변으로잘못기록하지않는다. 외부로전송된입력은합성가맹점이름이며실제명세서원문은이번호출에사용하지않았다.
 
-실행한 도구를 scripts/eval-android-jev-preview-ui.ts에 보존하고 타입 검사를 통과했다. 재현은 npx tsx scripts/eval-android-jev-preview-ui.ts. 연결된S24/9227·기기모델·4183의JEV_KEY·기존암호화초안과reports/s24-sign-before.json 기준이필요하며 실제API사용량을소비한다. 기존원문이새로수정됐다면이기준으로실행하지않는다. 이번시험은UI에서추출과분류의연결을입증하지만실제SMS수신·개별품목추정정확도·거래등록및분류확정까지의증거는아니다.
+실행한 도구를 scripts/device/android/eval-android-jev-preview-ui.ts에 보존하고 타입 검사를 통과했다. 재현은 npx tsx scripts/device/android/eval-android-jev-preview-ui.ts. 연결된S24/9227·기기모델·4183의JEV_KEY·기존암호화초안과reports/s24-sign-before.json 기준이필요하며 실제API사용량을소비한다. 기존원문이새로수정됐다면이기준으로실행하지않는다. 이번시험은UI에서추출과분류의연결을입증하지만실제SMS수신·개별품목추정정확도·거래등록및분류확정까지의증거는아니다.
 
 
 ## 2026-09-23 Android API34 분류 취소 API 호환성 수정
@@ -3343,7 +3343,7 @@ src/abort-scope.ts로 부모 취소와 시간 제한을 연결하고 완료 시 
 
 재시험13529 종료0: Android 시스템 파일 선택기 → 실제 기본 Qwen 모델 → 오류 없는 2건 미리보기 → 확인 등록 → 프로세스 재실행 → 14,000원 화면과 SQLite 보존을 통과했다. 독립 verify-android-csv.ts도 소유자·출처키·금액·시간·원문 미저장을 확인했다. 최종 reports/android-csv-restored.png를 직접 확인했다. 보고서는 reports/android-csv-qwen-prefix-compatible.json 및 android-csv-persistence.json. USB 베타 전용 패키지 검사기는 임시 API51425를 허용하지 않아 검증 전에 종료1이었고 패키지 검증 성공으로 세지 않는다. 이 APK를 사용자4183 베타로 설치하지 않았다. 사용자의 S24나 서버 DB는 이번 시험 대상이 아니다.
 
-재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CSV_REPORT=reports/android-csv-qwen-prefix-compatible.json npx tsx scripts/eval-android-csv.ts`, 이어 같은 환경 변수로 `npx tsx scripts/verify-android-csv.ts`. emulator-5556의 전용 API34 AVD와 기기 기본 모델이 필요하다. 시험 서버는 종료됐다. 실제 SMS/추가 카드사/물리 다른 기기 지원은 여전히 미검증이다.
+재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CSV_REPORT=reports/android-csv-qwen-prefix-compatible.json npx tsx scripts/device/android/eval-android-csv.ts`, 이어 같은 환경 변수로 `npx tsx scripts/device/android/verify-android-csv.ts`. emulator-5556의 전용 API34 AVD와 기기 기본 모델이 필요하다. 시험 서버는 종료됐다. 실제 SMS/추가 카드사/물리 다른 기기 지원은 여전히 미검증이다.
 
 관련 PC/모바일 표 분류 UI 회귀6개 통과(72172 종료0). 실제 웹 모델 생명주기2개는 기본 설정에서 생략됐으므로 이번 성공에 포함하지 않는다. 로그 .cache/abort-compat-browser.log. 웹/API 전체 브라우저 회귀 재실행과 사용자 S24 수정본 설치는 이번 범위에 포함하지 않았다.
 
@@ -3356,7 +3356,7 @@ Android USB4183 빌드를 새로 동기화·컴파일·패키지 검사했다(29
 
 S24 기존60건과 빈 원장이 이전 기준과 일치한 뒤 UI로 암호화 보관했다. 첫 확인 도구81134는 상태 문구2개를 하나로 선택해 실패했다. 보관 성공 문구로 범위를 좁힌 후 성공을 확인하고 설치45113 종료0. 현재 앱PID5872/CDP9227을 연결하고 실제 base.apk 해시가 빌드와 일치함을 확인했다(reports/s24-abort-compatible-installed.json). 복원75134 종료0, 원문/필드 SHA ed6fa48cb6e0efb8e00eb9df21384da7b08791eee4968442620952fc1937bd6e와 빈 원장 SHA4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945가 일치한다. reports/s24-abort-compat-{before,after}.json 및 beta-abort-compat-{before,after}.json에서19개서버테이블불변도검사했다.
 
-새 설치본에서 합성 스타벅스5500원 결제를 실제 기기 모델로 읽고 Jev가 카페로 분류하는 화면을 다시 검증했다(14111 종료0). 기존 scripts/eval-android-jev-preview-ui.ts와 동일한 검증을 보고서 경로만 변경해 실행했다. reports/s24-abort-compatible-jev-ui.json에 성공·예약호출1·60건 복원을 기록했다. 이후 beta-abort-compat-jev-after.json은 사용량외18개테이블과 원문/미리보기 지문이 같은지 독립 비교했다. 원장 등록은 하지 않았다. 현재 S24는 원래60건 미리보기를 유지하며4183 서버/USB reverse로 사용할 수 있다. 공개 배포/스토어 제출은 하지 않았다. 실제 SMS와 추가 실기기·카드사 검증은 계속 남아 있다.
+새 설치본에서 합성 스타벅스5500원 결제를 실제 기기 모델로 읽고 Jev가 카페로 분류하는 화면을 다시 검증했다(14111 종료0). 기존 scripts/device/android/eval-android-jev-preview-ui.ts와 동일한 검증을 보고서 경로만 변경해 실행했다. reports/s24-abort-compatible-jev-ui.json에 성공·예약호출1·60건 복원을 기록했다. 이후 beta-abort-compat-jev-after.json은 사용량외18개테이블과 원문/미리보기 지문이 같은지 독립 비교했다. 원장 등록은 하지 않았다. 현재 S24는 원래60건 미리보기를 유지하며4183 서버/USB reverse로 사용할 수 있다. 공개 배포/스토어 제출은 하지 않았다. 실제 SMS와 추가 실기기·카드사 검증은 계속 남아 있다.
 
 
 ## 2026-09-23 일반 가져오기 Jev 분류 중지 추가
@@ -3374,11 +3374,11 @@ S24 기존60건과 빈 원장이 이전 기준과 일치한 뒤 UI로 암호화 
 
 기존60건 초안의 원문/필드/빈 원장 지문이 이전 기준과 같음을 확인하고 암호화 보관(61587 종료0)한 뒤 덮어쓰기 설치(3437 종료0)했다. 설치base.apk가 빌드와 같고 앱PID7284/CDP9227을 다시 연결했다(reports/s24-jev-stop-installed.json). 복원17995 종료0과 reports/s24-jev-stop-{before,after}.json, beta-jev-stop-{before,after}.json에서60건및19개테이블불변을확인했다.
 
-새 scripts/eval-android-jev-cancel-ui.ts를 실행했다(98198 종료0). 합성 스타벅스5500원 원문을 실제 로컬 모델로 읽은 뒤 DOM 관찰자로 실제 ‘분류 제안 중지’ 버튼이 나타나는 즉시 클릭한다. 시간상 경쟁을 줄이기 위한 자동 클릭이며 모델/API 응답 대역이나 응답 지연 주입은 없다. 실제 네이티브 HTTP 요청은 이미 전송되어 category_usage가1 증가했고, 응답이 돌아와도 취소 오류와기타분류를 유지했다. 이어 화면의 재분류를 눌러실제Jev카페결과와정확한금액을 확인했다. 총예약호출2개이며 원장에는 등록하지 않았다. reports/s24-jev-stop-ui.json에 결과를 기록했다. 타입 검사도 통과했다.
+새 scripts/device/android/eval-android-jev-cancel-ui.ts를 실행했다(98198 종료0). 합성 스타벅스5500원 원문을 실제 로컬 모델로 읽은 뒤 DOM 관찰자로 실제 ‘분류 제안 중지’ 버튼이 나타나는 즉시 클릭한다. 시간상 경쟁을 줄이기 위한 자동 클릭이며 모델/API 응답 대역이나 응답 지연 주입은 없다. 실제 네이티브 HTTP 요청은 이미 전송되어 category_usage가1 증가했고, 응답이 돌아와도 취소 오류와기타분류를 유지했다. 이어 화면의 재분류를 눌러실제Jev카페결과와정확한금액을 확인했다. 총예약호출2개이며 원장에는 등록하지 않았다. reports/s24-jev-stop-ui.json에 결과를 기록했다. 타입 검사도 통과했다.
 
 시험 후 원래60건의 원문/입력값과 빈 원장 지문이 일치했다. reports/beta-jev-stop-jev-after.json에서사용량외18개테이블과미리보기불변을독립비교했다. 서버전송자체취소·사용량환불을입증하지않으며,기기원문전체를Jev에보낸시험도아니다. 이 기기의 네이티브 취소·늦은 응답 무시·재시도 UI 연결을 검증했고 실제SMS수신과추가카드사검증은남아있다.
 
-재현은 `npx tsx scripts/eval-android-jev-cancel-ui.ts`. 현재S24의9227연결,4183서버/JEV_KEY,기본기기모델,기존60건암호화초안과reports/s24-sign-before.json기준이필요하다. 사용자입력이변경되면기준을임의갱신하여실행하지않는다. 실제분류2회사용량을소비한다. 사용자원장과개인명세서는이번API요청입력에포함하지않는다.
+재현은 `npx tsx scripts/device/android/eval-android-jev-cancel-ui.ts`. 현재S24의9227연결,4183서버/JEV_KEY,기본기기모델,기존60건암호화초안과reports/s24-sign-before.json기준이필요하다. 사용자입력이변경되면기준을임의갱신하여실행하지않는다. 실제분류2회사용량을소비한다. 사용자원장과개인명세서는이번API요청입력에포함하지않는다.
 
 
 ## 2026-09-23 Android 실제 생성형 다이어리와 분석 채팅 저장
@@ -3391,12 +3391,12 @@ S24 기존60건과 빈 원장이 이전 기준과 일치한 뒤 UI로 암호화 
 
 새 verify-android-chat.ts로독립SQLite를읽어단일사용자/문서소유자/같은가계부거래,7개요소,메모의정확한필드,개인카페조회조건,단일5500원거래를대조했다. reports/android-diary-chat-persistence.json. 타입검사통과. 이는실제모델/네이티브HTTP/화면/저장검증이며,물리Android나폴더블/모든프롬프트/여러메모동시생성정확도를의미하지않는다. 임시API는종료됐으며해당에뮬레이터APK는사용자배포본이아니다.
 
-재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_ANDROID_CHAT_REPORT=reports/android-diary-chat-retry.json npx tsx scripts/eval-android-chat.ts`. 이후같은보고서환경변수로 `npx tsx scripts/verify-android-chat.ts`. 전용AVD를5556포트에서먼저실행한다. 사용자S24/4183은그대로보존했다.
+재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY_ANDROID_CHAT_REPORT=reports/android-diary-chat-retry.json npx tsx scripts/device/android/eval-android-chat.ts`. 이후같은보고서환경변수로 `npx tsx scripts/device/android/verify-android-chat.ts`. 전용AVD를5556포트에서먼저실행한다. 사용자S24/4183은그대로보존했다.
 
 
 ## 2026-09-23 복수 메모 문구 오류 재현과 검증 단계 추가 — 실제 모델 지연 미해결
 
-직전e7f2873은 Android 실제 생성/분석/저장 검증을 완료한 진행 체크포인트다. 이번에는 scripts/eval-design-multiple-notes.ts로 실제 AiService 및4B 모델에 합성 두 메모 요청2개를 평가했다. 소스 지문과 모델SHA256을 보고서에 기록하며 UI/저장 시험과 구분한다. 최초59604 종료1, reports/design-multiple-notes-baseline.json: 따옴표로 구분한 요청은32.1초에 정확했고, 이어 쓴 자연어 요청은35.1초에 첫 제목을 본문으로 바꾸고 본문 끝에 ‘입니다.’를 붙였다. 기존 단일 메모용 보정은 이 경로에 적용되지 않았다.
+직전e7f2873은 Android 실제 생성/분석/저장 검증을 완료한 진행 체크포인트다. 이번에는 experiments/server-model/eval-design-multiple-notes.ts로 실제 AiService 및4B 모델에 합성 두 메모 요청2개를 평가했다. 소스 지문과 모델SHA256을 보고서에 기록하며 UI/저장 시험과 구분한다. 최초59604 종료1, reports/design-multiple-notes-baseline.json: 따옴표로 구분한 요청은32.1초에 정확했고, 이어 쓴 자연어 요청은35.1초에 첫 제목을 본문으로 바꾸고 본문 끝에 ‘입니다.’를 붙였다. 기존 단일 메모용 보정은 이 경로에 적용되지 않았다.
 
 여러 변경 대상이 모두 메모이고 다이어리 제목 변경이 섞이지 않은 경우, 별칭note0/note1 등으로 각 메모를 식별하는 추가 문구 추출 단계를 구현했다. 요청 순서와 모델 계획 순서가 같다고 가정하지 않는다. 대상 누락/중복/범위 밖 값과 요청 원문에 없는 문구를 거절한다. 추가 호출도 사용량에 예약하며 호출 후 그룹 권한을 다시 확인한다. 원본 문서는 수정하지 않고 자동 저장하지 않는다. 대역 테스트에서 역순 대응, 유효하지 않은 결과4종, 권한 철회와 사용량 한도를 확인했다. 혼합 위젯/다이어리 제목 동시 변경에 대한 문구 보정은 여전히 별도 미완료 범위다.
 
@@ -3404,7 +3404,7 @@ S24 기존60건과 빈 원장이 이전 기준과 일치한 뒤 UI로 암호화 
 
 npm run check43360 종료0: 타입·328개/59파일 단위/통합·빌드 통과. 실제 모델을 연결한 새 PC/모바일 복수 메모 E2E1374는 둘 다503으로 실패했다. .cache/multiple-notes-browser.log와 test-results/server-diary-decoration-re-10d83-ugh-preview-save-and-reload-{desktop,mobile}/의trace/화면이 근거다. 모바일 오류 화면을 직접 확인했다. 미리보기/저장/재접속 검사는 응답 실패 뒤 도달하지 못했으며 성공으로 세지 않는다. 기존 단일 메모 성공 근거와 구분한다.
 
-재현: `SPEELY_MULTINOTE_REPORT=reports/design-multiple-notes-new.json npx tsx scripts/eval-design-multiple-notes.ts` (보고서 덮어쓰기 금지). 화면은 `SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx playwright test tests/e2e/server-diary-decoration.spec.ts --grep 'both literal notes'`. 다음 작업은 모델의 화면 계획 출력 크기/지연을 줄이고 위 동일 기대값을 재검증하는 것이다. 현재4183 베타 프로세스는 이전 서버 구현을 유지하며, 이번 서버 변경을 사용자 베타에 반영하지 않았다. S24 초안과 원장은 이번 시험 대상이 아니다.
+재현: `SPEELY_MULTINOTE_REPORT=reports/design-multiple-notes-new.json npx tsx experiments/server-model/eval-design-multiple-notes.ts` (보고서 덮어쓰기 금지). 화면은 `SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx playwright test tests/e2e/server-diary-decoration.spec.ts --grep 'both literal notes'`. 다음 작업은 모델의 화면 계획 출력 크기/지연을 줄이고 위 동일 기대값을 재검증하는 것이다. 현재4183 베타 프로세스는 이전 서버 구현을 유지하며, 이번 서버 변경을 사용자 베타에 반영하지 않았다. S24 초안과 원장은 이번 시험 대상이 아니다.
 
 
 ## 2026-09-23 메모 전용 계획과 요청 시간 배분, 제목 식별 개선
@@ -3428,7 +3428,7 @@ npm run check43360 종료0: 타입·328개/59파일 단위/통합·빌드 통과
 
 기준 커밋 `3dadd1f`. `npm run check` 종료0: 타입 검사, 59개 파일의335개 단위/통합 테스트, 빌드 통과. 빌드에는 기존 동적/정적 import 혼용 경고가 있으며 실패는 아니다. 결과 `.cache/checkpoint-current-check.log`.
 
-`python3 scripts/scan-secrets.py` 종료0: 현재 Git 대상 소스588개, 양성 대조 통과, 발견0건. Git 이력/무시된 로컬 데이터는 범위 밖이다. 정적 검사는 기본 PATH의 semgrep 부재로 첫 시도가 실패했고, 문서화된 `SPEELY_SEMGREP_BIN=.cache/semgrep-venv/bin/semgrep python3 scripts/scan-static.py`로 다시 실행해 종료0: 고정1.176.1, 대조 시험 통과,85개TS/JS파일/5개로컬규칙, 발견0건. 네이티브·전체 데이터 흐름·침투 시험을 대신하지 않는다. 결과는 reports/secret-scan-summary.json, reports/static-analysis-summary.json 및 `.cache/checkpoint-current-{secrets,static}.log`.
+`python3 security/scan-secrets.py` 종료0: 현재 Git 대상 소스588개, 양성 대조 통과, 발견0건. Git 이력/무시된 로컬 데이터는 범위 밖이다. 정적 검사는 기본 PATH의 semgrep 부재로 첫 시도가 실패했고, 문서화된 `SPEELY_SEMGREP_BIN=.cache/semgrep-venv/bin/semgrep python3 security/scan-static.py`로 다시 실행해 종료0: 고정1.176.1, 대조 시험 통과,85개TS/JS파일/5개로컬규칙, 발견0건. 네이티브·전체 데이터 흐름·침투 시험을 대신하지 않는다. 결과는 reports/secret-scan-summary.json, reports/static-analysis-summary.json 및 `.cache/checkpoint-current-{secrets,static}.log`.
 
 `npm run test:e2e` 전체 기본 회귀는 별도 테스트 서버/원장에서 실행 중이며 아직 전체 통과로 보고하지 않는다. 실행 핸들54846, 로그 `.cache/checkpoint-current-browser.log`. 종료 후 reports/browser-results.json을 새 결과로 확인하고 건너뛴 실제 모델/기기 시험을 분리해서 보고해야 한다. 사용자 S24 설치본·초안·4183 원장에 대한 변경은 이번 검증에 없다. iPhone은 사용자 요청으로 후순위, 실제 SMS는 사용자가 준비 중이다.
 
@@ -3440,6 +3440,6 @@ npm run check43360 종료0: 타입·328개/59파일 단위/통합·빌드 통과
 
 ## 2026-09-24 기본 전체 회귀 확정
 
-실행54846은 종료0이다. 시작 UTC2026-09-23T14:28:52.115Z,1867786ms(31.1분), PC/모바일 각각131통과·11건너뜀, 합계262통과·22건너뜀·실패0·flaky0, 전역errors=[]를 원본JSON과 요약 명령으로 확인했다. 기준3dadd1f와현재Gitdiff는문서3개뿐으로검사대상코드변경은없다. 보고서를 reports/browser-results-current-3dadd1f.json에 보존했다. 재현 `npm run check && npm run test:e2e`, 요약 `npx tsx scripts/summarize-browser-results.ts`.
+실행54846은 종료0이다. 시작 UTC2026-09-23T14:28:52.115Z,1867786ms(31.1분), PC/모바일 각각131통과·11건너뜀, 합계262통과·22건너뜀·실패0·flaky0, 전역errors=[]를 원본JSON과 요약 명령으로 확인했다. 기준3dadd1f와현재Gitdiff는문서3개뿐으로검사대상코드변경은없다. 보고서를 reports/browser-results-current-3dadd1f.json에 보존했다. 재현 `npm run check && npm run test:e2e`, 요약 `npx tsx scripts/regression/summarize-browser-results.ts`.
 
 제외는실제모델20개(브라우저추출/실패/초안/생명주기14,서버메모4,서버질의/디자인2)와스캐너화면유지2개다. 별도로완료했던실모델/네이티브/Jev검증과구별한다. 신규실제카드사자료나SMS수신,실물두기기공유,운영복구/메일/서명/HTTPS/비용검증을추가완료한결과가아니다. 사용자S24/원장에쓰기·설치·수집권한변경은하지않았다. 개인정보두선택지는미답변으로유지하며,새보관정책을임의구현하지않았다. 최신베타안내와완료조건표에확정결과를반영했다.

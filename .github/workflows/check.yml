@@ -13,7 +13,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install semgrep==1.176.1
       - name: Test rules and scan app and API locally
-        run: python3 scripts/scan-static.py
+        run: python3 security/scan-static.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Scan current source with pinned checksum-verified Gitleaks
-        run: python3 scripts/scan-secrets.py
+        run: python3 security/scan-secrets.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -49,7 +49,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Fail when the committed extraction grammar is stale
-        run: npx tsx scripts/prepare-assets.ts && git diff --exit-code shared/generated/extraction-grammar.json
+        run: npx tsx scripts/build/prepare-assets.ts && git diff --exit-code shared/generated/extraction-grammar.json
       - run: npm run typecheck
       - run: npm test
       - run: npm audit --audit-level=high
@@ -57,10 +57,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Verify compiled account recovery through the mail adapter and budget (HTTP stub)
-        run: npx tsx scripts/eval-account-recovery.ts
+        run: npx tsx scripts/regression/eval-account-recovery.ts
       - name: Summarize executed and skipped browser tests
         if: always() && hashFiles('reports/browser-results.json') != ''
-        run: npx tsx scripts/summarize-browser-results.ts
+        run: npx tsx scripts/regression/summarize-browser-results.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -79,10 +79,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx tsx scripts/prepare-assets.ts
+      - run: npx tsx scripts/build/prepare-assets.ts
       - run: npx playwright install --with-deps chromium
       - name: Verify compiled offline cache update and active-tab preservation
-        run: npx tsx scripts/eval-shell-update.ts
+        run: npx tsx scripts/regression/eval-shell-update.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -112,16 +112,16 @@ jobs:
             !.cache/native-android-ready/prepare.lock
             .cache/private-native-android
             .cache/capacitor-llama-source
-          key: native-privacy-${{ runner.os }}-${{ hashFiles('scripts/*native*', 'scripts/native-patches/**', 'package-lock.json') }}
+          key: native-privacy-${{ runner.os }}-${{ hashFiles('scripts/build/*native*', 'scripts/build/native-patches/**', 'package-lock.json') }}
       - name: Prepare isolated native test assets
-        run: npx tsx scripts/native-debug.ts
+        run: npx tsx scripts/build/native-debug.ts
         env:
           SPEELY_NATIVE_PLATFORM: android
           SPEELY_API_ORIGIN: http://127.0.0.1:8787
       - name: Verify copied web sources
-        run: npx tsx scripts/verify-web-build.ts android/app/src/main/assets/public/speely-web-build.json
+        run: npx tsx scripts/build/verify-web-build.ts android/app/src/main/assets/public/speely-web-build.json
       - name: Reject missing, altered and incomplete native artifacts
-        run: python3 scripts/test-native-android-gate.py
+        run: python3 scripts/build/test-native-android-gate.py
       - name: Compile API 36 app and unsigned bundle
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease

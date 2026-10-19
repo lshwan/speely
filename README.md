@@ -15,7 +15,7 @@
 이 작업 환경에는 두 모델 파일이 준비되어 있습니다. 프로젝트 루트에서:
 
 ```sh
-npx tsx scripts/prepare-usability-fixture.ts
+npx tsx scripts/operations/prepare-usability-fixture.ts
 npm run beta:local
 ```
 
@@ -70,7 +70,7 @@ npm run eval:local
 
 ```sh
 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npm run dev:server
-SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx tsx scripts/eval-server.ts
+SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx tsx experiments/server-model/eval-server.ts
 ```
 
 이 서버 모델은 비교 평가 중입니다. 실제 모델 평가 결과는 `reports/server-model-eval.json`에 기록됩니다. 사용자별 하루 20회, 서버 전체 하루 200회 추론 시도로 제한하며 운영 비용 적합성은 아직 검증 중입니다.

@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {tableRaw} from '../fixtures/extraction-table';
+import {tableRaw} from '../../experiments/corpus/extraction-table';
 import {extractionInputs} from '../../shared/extraction-batch';
 import {submitRegistration} from './helpers/registration';
 test('actual browser model table failure exposes exact local section without partial persistence',async({page})=>{

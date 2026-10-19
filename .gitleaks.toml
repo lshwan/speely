@@ -7,4 +7,4 @@ useDefault = true
 [[allowlists]]
 description = "Exact source-file SHA256 manifest lines"
 regexTarget = "line"
-regexes = ['''^\s*"(?:src/(?:PasswordPanel\.tsx|api\.ts)|tests/(?:api|native-api|password)\.test\.ts|scripts/(?:(?:eval-android-password|verify-ios-password)\.ts|scan-secrets\.py))": "[a-f0-9]{64}",?\s*$''']
+regexes = ['''^\s*"(?:src/(?:PasswordPanel\.tsx|api\.ts)|tests/(?:api|native-api|password)\.test\.ts|(?:scripts/device/(?:android/eval-android-password|ios/verify-ios-password)\.ts|security/scan-secrets\.py))": "[a-f0-9]{64}",?\s*$''']

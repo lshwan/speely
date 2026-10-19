@@ -5,7 +5,7 @@ Semgrep 1.176.1과 저장소의 `security/semgrep.yml`을 사용한다. [공식 
 ```sh
 python3.12 -m venv .cache/semgrep-venv
 .cache/semgrep-venv/bin/python -m pip install semgrep==1.176.1
-SPEELY_SEMGREP_BIN="$PWD/.cache/semgrep-venv/bin/semgrep" python3 scripts/scan-static.py
+SPEELY_SEMGREP_BIN="$PWD/.cache/semgrep-venv/bin/semgrep" python3 security/scan-static.py
 ```
 
 CI `static-security` 작업은 Python 3.12에서 같은 고정 버전을 설치하고 같은 스크립트를 실행한다. 도구 버전은 고정했으나 모든 전이 Python 의존성의 해시를 고정한 설치는 아니다. 현재 로컬 실행은 통과했으며 원격 Actions 실행은 아직 하지 않았다.

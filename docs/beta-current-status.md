@@ -85,7 +85,7 @@ USB 연결과4183 서버가 유지되는 동안 S24에서 사용할 수 있다. 
 
 S24에서 기존60건을 UI로 암호화 보관→덮어쓰기 설치→초안 복원→합성 원문 입력→가져오기 닫기/열기→복원 취소→복원 수락을 조작했다. 취소 후 합성 입력이 유지되고, 수락 후 재시작 없이 원래60건 원문·모든 미리보기 값의 SHA256 `ed6fa48cb6e0efb8e00eb9df21384da7b08791eee4968442620952fc1937bd6e`가 일치했다. 빈 원장도 불변이며 현재 화면은 원래60건 미리보기다. Jev/추출 호출, 거래 등록, SMS 수집 시험은 아니다.
 
-관련 근거는 `reports/s24-draft-{apk-verified,installed-identity,switch}.json`, `.cache/draft-switch-native-build.log`. 빌드 명령은 `SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/native-debug.ts` 후 Android Studio의 JBR을 JAVA_HOME으로 지정한 `android/gradlew -p android :app:assembleDebug`다. 브라우저 재현은 `npx playwright test tests/e2e/import-draft-switch.spec.ts tests/e2e/table-draft-regression.spec.ts` (10개 통과). 휴대폰에서는 보관 후 다른 원문을 넣고 ‘가져오기 초안 이어 쓰기’의 취소/수락을 확인할 수 있다. 보관하지 않은 수정은 수락 시 사라지므로 필요한 수정은 먼저 보관한다.
+관련 근거는 `reports/s24-draft-{apk-verified,installed-identity,switch}.json`, `.cache/draft-switch-native-build.log`. 빌드 명령은 `SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/build/native-debug.ts` 후 Android Studio의 JBR을 JAVA_HOME으로 지정한 `android/gradlew -p android :app:assembleDebug`다. 브라우저 재현은 `npx playwright test tests/e2e/import-draft-switch.spec.ts tests/e2e/table-draft-regression.spec.ts` (10개 통과). 휴대폰에서는 보관 후 다른 원문을 넣고 ‘가져오기 초안 이어 쓰기’의 취소/수락을 확인할 수 있다. 보관하지 않은 수정은 수락 시 사라지므로 필요한 수정은 먼저 보관한다.
 
 ## 2026-09-23 부호별 선택 S24 설치 완료
 
@@ -113,7 +113,7 @@ S24에서 기존60건을 UI로 암호화 보관→덮어쓰기 설치→초안 �
 
 사용성 확인: USB 연결과4183 서버를 유지한 상태에서 S24의 복원된 미리보기에서 외부 전송 안내를 확인한다. 가맹점 이름에 개인정보가 있으면 먼저 수정한 뒤 ‘Jev로 분류 다시 제안’을 누른다. 분류와 원문·금액을 비교하고 잘못된 분류를 수정한다. ‘확인한 내역60건 등록’은 실제 원장에 저장하는 동작이므로 확인 후 누른다. 앱을 닫기 전 수정 내용을 보관할 수 있다.
 
-근거(비공개·Git 제외): `reports/s24-jev-{apk-verified,update-before,update-after,native-api,installed-identity}.json`. 실제 통신 재현은 설치 앱이 로그인되어 있고 CDP9227이 현재 WebView PID에 연결된 상태에서 `npx tsx scripts/verify-physical-jev.ts`를 사용한다. 이 스크립트는 합성 이름2개만 전송하며 거래를 쓰지 않는다. Android 빌드 재현: `SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/native-debug.ts`, 이어서 Android 디렉터리에서 올바른 JAVA_HOME으로 `./gradlew assembleDebug`. 설치 전 `scripts/verify-android-beta-artifact.py`로 현재 웹/JNI/API주소를 확인한다.
+근거(비공개·Git 제외): `reports/s24-jev-{apk-verified,update-before,update-after,native-api,installed-identity}.json`. 실제 통신 재현은 설치 앱이 로그인되어 있고 CDP9227이 현재 WebView PID에 연결된 상태에서 `npx tsx scripts/device/android/verify-physical-jev.ts`를 사용한다. 이 스크립트는 합성 이름2개만 전송하며 거래를 쓰지 않는다. Android 빌드 재현: `SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/build/native-debug.ts`, 이어서 Android 디렉터리에서 올바른 JAVA_HOME으로 `./gradlew assembleDebug`. 설치 전 `scripts/build/verify-android-beta-artifact.py`로 현재 웹/JNI/API주소를 확인한다.
 
 2026-09-21 S24 추가 업데이트: 가져오기 화면의 작은 버튼 터치 영역을44×44px 이상으로 넓혔다. 실제 설치 후60건 초안과 모든 입력값 복원, 가로 넘침0을 확인했다. 관련 PC/모바일4개 시험·타입·Android 빌드가 통과했다. 아래 전체252개 회귀는 이 CSS 변경 이전 결과다.
 
@@ -166,7 +166,7 @@ SPEELY_LOCAL_PORT=4182 SPEELY_LOCAL_DB=.cache/checkpoint89-beta.sqlite npm run b
 
 한 번 온라인에서 설치된 웹 화면은 이후 오프라인 새로고침에도 로그인 상태 확인 대기 화면을 표시한다. 정적 파일만 캐시하며 거래·계정·모델 응답은 캐시하지 않는다. 실제 compiled Chromium의 오프라인 새로고침·자동 재연결·정적9개 캐시 대조가 통과했고181개 단위·서버·타입·빌드도 통과했다. 오프라인 원장 조회·입력과 실물 기기는 남아 있다.
 
-WebKit26.6에서도 실제 시험 서버를 종료한 상태의 캐시 새로고침·원장 미노출과, 같은 DB로 서버 재시작 후 수동 재시도에 따른 동일 계정 복구가 통과했다. `reports/webkit-server-outage-eval.json`, 재현 `npx tsx scripts/eval-webkit-server-outage.ts`. 모의 오프라인 전환은 별도 최소 화면에서도 내부 오류가 발생해 실패로 유지한다. 이 결과는 Safari 앱·실물 iPhone·자동 online 이벤트의 검증을 대신하지 않는다.
+WebKit26.6에서도 실제 시험 서버를 종료한 상태의 캐시 새로고침·원장 미노출과, 같은 DB로 서버 재시작 후 수동 재시도에 따른 동일 계정 복구가 통과했다. `reports/webkit-server-outage-eval.json`, 재현 `npx tsx scripts/regression/eval-webkit-server-outage.ts`. 모의 오프라인 전환은 별도 최소 화면에서도 내부 오류가 발생해 실패로 유지한다. 이 결과는 Safari 앱·실물 iPhone·자동 online 이벤트의 검증을 대신하지 않는다.
 
 정적 캐시 설치는 최종 빌드 파일의 SHA-256과 일치하는 응답만 받는다. 실제 CSS 응답 변조 시 설치 거절·부분 캐시 제거, 정상 응답 복구 후 재설치·오프라인 새로고침·인증 복구를 검증했다. 실제 Chromium 탭2개에서는 업데이트 실패 후 이전 캐시 보존, 열린 탭과 미제출 입력 유지, 마지막 탭 종료 후 새 빌드 활성화와 이전 캐시 정리를 확인했다. 다른 용도의 캐시도 보존됐다. 임시 정적 서버의 세션은401 fixture이며 Safari/실물 기기는 남아 있다.
 
@@ -195,7 +195,7 @@ WebKit 모바일 viewport도 새4193 origin에서 같은 실제 모델 흐름을
 - 이메일 인증·비밀번호 재설정의 API/화면과 단일 사용 권한은 구현했다. 격리된 시험 수신함 검증과 실제 사용자 메일 발송을 구분하며, 현재 베타의 실메일 공급자·발신 도메인 연결은 남아 있다. [계정 복구 검토](account-recovery-review.md).
 - 기본 작은 모델은 가맹점 누락·원문에 없는 값 생성 등 정확도 문제가 남아 있다. 최근 범위 선택0/9, 실제 생각 구간을 허용한 자유 출력0/6 후보는 미채택했다. 생성 제약을 둔 예산 변경에서는 생각 구간이 실제 생성되지 않은 관측도 확인했다. [모델 평가와 실패 근거](extraction-evaluation.md).
 
-전체 회귀의 선택 실행 대상 생략은 성공으로 합산하지 않는다. 일반 UI 시험에는 모델 대역이 포함된다. 재현은 `npx tsx scripts/full-regression.ts`이며, `reports/full-regression-active.json`의 finishedAt·passed·stats·changed를 함께 확인한다. 실행 중 passed:false는 최종 실패 판정이 아니다. 실행 여부는 보고서만으로 단정하지 않고 프로세스와 로그도 확인한다.
+전체 회귀의 선택 실행 대상 생략은 성공으로 합산하지 않는다. 일반 UI 시험에는 모델 대역이 포함된다. 재현은 `npx tsx scripts/regression/full-regression.ts`이며, `reports/full-regression-active.json`의 finishedAt·passed·stats·changed를 함께 확인한다. 실행 중 passed:false는 최종 실패 판정이 아니다. 실행 여부는 보고서만으로 단정하지 않고 프로세스와 로그도 확인한다.
 
 자동 재연결·오프라인 정적 화면 변경 전 빌드의 실제 모델 흐름은 2026-09-10에 별도4191 시험 서버에서 다시 통과했다. `reports/local-beta-compiled-eval.json`과 `reports/local-beta-compiled-mobile-eval.json`은 실제 WASM 추출·분류 확정·9,000원 저장 및 서버 모델 테마 생성·저장·합계 채팅을 포함한다. 모바일은 Chromium 화면 에뮬레이션으로 실물 iPhone/Safari와 구분한다. `reports/shared-beta-eval.json`에서는 두 계정의 공유 합계14,000원, 개인 테마 분리, 본인 합계9,000원/5,000원 응답을 실제 서버 모델·API·SQLite로 확인했다. 공유 시험의 거래는 수동 입력 합성 자료다. 세 실행 모두172개 소스/12개 dist 파일 불변과 결과 해시를 current-compiled-beta(-mobile)-verification.json 및 current-shared-beta-verification.json으로 대조했다. 시험 서버는 종료했으며 사용자4182는 보존했다. 실제 카드사/실물 기기 지원의 증거를 대신하지 않는다.
 
@@ -257,14 +257,14 @@ native-debug.ts를iOS/API127.0.0.1:8787로 실행하고 웹64개 소스 일치�
 재현 명령:
 
 ```sh
-SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/native-debug.ts
+SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/build/native-debug.ts
 JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' android/gradlew -p android :app:assembleDebug
-python3 scripts/verify-android-beta-artifact.py android/app/build/outputs/apk/debug/app-debug.apk http://127.0.0.1:4183 reports/android-beta-artifact.json
+python3 scripts/build/verify-android-beta-artifact.py android/app/build/outputs/apk/debug/app-debug.apk http://127.0.0.1:4183 reports/android-beta-artifact.json
 ```
 
 검증 도구는 설치·서명·런타임 시험을 수행하지 않는다. 모델 라이브러리와 웹 자산·현재 소스·API주소를 검사하며, 별도 설치 검증을 대체하지 않는다.
 
-최신 취소 수정의 Android 정상 흐름도 전용 API34/4KB 에뮬레이터에서 실제 CSV 선택·기기 모델 추출·2건/14,000원 저장·프로세스 재시작까지 통과했다. 독립 SQLite 소유자·출처키·원문 미저장 검사와 최종 화면 확인을 마쳤다. 재현은 `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CSV_REPORT=reports/android-csv-current-cancellation.json npx tsx scripts/eval-android-csv.ts`, 이어 같은 보고서 환경 변수로 `npx tsx scripts/verify-android-csv.ts`를 실행한다. 물리 S24와 카드사별 실제 자료 검증은 별도다.
+최신 취소 수정의 Android 정상 흐름도 전용 API34/4KB 에뮬레이터에서 실제 CSV 선택·기기 모델 추출·2건/14,000원 저장·프로세스 재시작까지 통과했다. 독립 SQLite 소유자·출처키·원문 미저장 검사와 최종 화면 확인을 마쳤다. 재현은 `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_CSV_REPORT=reports/android-csv-current-cancellation.json npx tsx scripts/device/android/eval-android-csv.ts`, 이어 같은 보고서 환경 변수로 `npx tsx scripts/device/android/verify-android-csv.ts`를 실행한다. 물리 S24와 카드사별 실제 자료 검증은 별도다.
 
 소스의 가져오기 미리보기에 카드사 일괄 수정이 추가됐다. PC·모바일 웹의 실제 초안 복원/저장 및 기존 표 회귀4개가 통과했다. 위8030668 APK에는 이 후속 UI가 포함되지 않는다. Android 후속 빌드는 아래와 같이 준비했으며, 실제 네이티브 UI 검증·설치는 남아 있다. S24 미보관60건을 먼저 보존해야 한다.
 

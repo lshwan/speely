@@ -16,4 +16,4 @@
 
 체크포인트93에서 손상된 가져오기 초안의 명시적 삭제/복구UI를 추가했다. PC/모바일에서 현재 원문 유지·재보관·다른 창의 정상초안 보존을 검증했다. 계정/가계부 또는 revision 메타데이터 자체 손상 및 저장소 접근 불가는 임의 초기화 없이 오류로 남긴다.
 
-2026-09-09 추가 네이티브 증거: iOS18.1 XCTest `SPEELY_IOS_SUITE=import-draft npx tsx scripts/eval-ios.ts` 및 `SPEELY_IOS_SUITE=import-draft npx tsx scripts/verify-ios-file.ts` 통과(98). 실제CSV/기본GGUF→9,100원수정 보관→프로세스재시작 복원→14,100원등록→재시작 초안없음. reports/ios-import-draft-eval.json, ios-import-draft-persistence.json. 최초94의91009000 자동입력 실패는 ios-import-draft-before98.json에 보존.
+2026-09-09 추가 네이티브 증거: iOS18.1 XCTest `SPEELY_IOS_SUITE=import-draft npx tsx scripts/device/ios/eval-ios.ts` 및 `SPEELY_IOS_SUITE=import-draft npx tsx scripts/device/ios/verify-ios-file.ts` 통과(98). 실제CSV/기본GGUF→9,100원수정 보관→프로세스재시작 복원→14,100원등록→재시작 초안없음. reports/ios-import-draft-eval.json, ios-import-draft-persistence.json. 최초94의91009000 자동입력 실패는 ios-import-draft-before98.json에 보존.

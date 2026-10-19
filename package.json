@@ -9,15 +9,15 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "dev:server": "tsx watch server/index.ts",
-    "build": "tsx scripts/prepare-assets.ts && tsc --noEmit && vite build",
-    "predev": "tsx scripts/prepare-assets.ts",
+    "build": "tsx scripts/build/prepare-assets.ts && tsc --noEmit && vite build",
+    "predev": "tsx scripts/build/prepare-assets.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "eval:local": "tsx scripts/eval-local.ts",
+    "eval:local": "tsx experiments/extraction/eval-local.ts",
     "check": "npm run typecheck && npm test && npm run build",
-    "postinstall": "node scripts/patch-native.mjs",
-    "beta:local": "npm run build && tsx scripts/local-beta.ts"
+    "postinstall": "node scripts/build/patch-native.mjs",
+    "beta:local": "npm run build && tsx scripts/operations/local-beta.ts"
   },
   "dependencies": {
     "@cantoo/capacitor-llama": "0.1.6",
