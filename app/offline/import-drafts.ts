@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {extractedTransactionSchema} from '../../domain/contracts';
+import {importTextLimit} from '../../domain/extraction/import-limits';
 import {createEncryptedDraftStore,draftLifetime,type EncryptedDraftState} from './encrypted-drafts';
 
 const person=z.uuid().nullable();
@@ -9,7 +10,7 @@ export const importReviewRowSchema=extractedTransactionSchema.extend({
   consumerId:person.optional(),
   groupCategoryId:person.optional(),
   refundOf:person,
-  sourceExcerpt:z.string().max(12000),
+  sourceExcerpt:z.string().max(importTextLimit),
   sectionIndex:z.number().int().min(1).max(5000),
   sectionCount:z.number().int().min(1).max(5000),
   clientId:z.uuid(),
@@ -18,7 +19,7 @@ export const importReviewRowSchema=extractedTransactionSchema.extend({
 }).strict();
 
 export const importDraftSchema=z.object({
-  raw:z.string().max(12000),
+  raw:z.string().max(importTextLimit),
   source:z.enum(['paste','file']),
   drafts:z.array(importReviewRowSchema).max(100),
   tableReview:z.boolean().optional(),

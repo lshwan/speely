@@ -1,7 +1,9 @@
 import {expect,it} from 'vitest';
+import {utils,write} from 'xlsx';
 import {chunkStatementText} from '../../domain/extraction/statement-chunks';
 import {importTextLimit,previewRowLimit} from '../../domain/extraction/import-limits';
 import {readImportTable,suggestTableHeader} from '../../domain/extraction/table-import';
+import {decodeWorkbookSheets} from '../../domain/extraction/workbook-text';
 
 const preamble='명세서,,\n결제정보,출금일,결제금액\n';
 const header='거래일자,가맹점명,이용금액,결제원금';
@@ -73,6 +75,19 @@ it('does not make a part of trailing blank lines',()=>{
   const parts=chunkStatementText([`${sheet(200,40)}\n\n\n`]);
   expect(parts).toHaveLength(2);
   expect(parts.flatMap(dataRows)).toEqual(dataRows(sheet(200,40)));
+});
+it('does not offer parts made only of a workbook\'s empty formatted rows',()=>{
+  const purchases=Array.from({length:200},(_,i)=>['2026.08.01',`합성가맹점${'가'.repeat(30)}${i}`,1000+i]);
+  const emptyRows=Array.from({length:120},()=>['','','']);
+  const book=utils.book_new();
+  utils.book_append_sheet(book,utils.aoa_to_sheet([['이용일','가맹점','금액'],...purchases,...emptyRows,['합계','',''],...emptyRows]),'명세서');
+  const sheets=decodeWorkbookSheets(write(book,{type:'array',bookType:'xlsx'}));
+
+  const parts=chunkStatementText(sheets);
+  const purchaseCounts=parts.map(part=>part.split('\n').filter(line=>line.includes('합성가맹점')).length);
+  expect(purchaseCounts).toEqual([100,100]);
+  expect(parts.at(-1)).toContain('"합계"');
+  expect(parts.at(-1)?.endsWith('"합계","",""')).toBe(true);
 });
 it('refuses text it cannot split rather than dropping rows',()=>{
   expect(()=>chunkStatementText([`${header}\n2026.08.01,${'가'.repeat(importTextLimit)},1,1`])).toThrow('나눌 수 없어요');

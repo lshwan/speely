@@ -2,6 +2,7 @@ import {api} from '../api';
 import {Capacitor,registerPlugin,type PluginListenerHandle} from '@capacitor/core';
 import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../../domain/extraction/extraction';
 import {extractionOutputGrammar} from '../../domain/extraction/extraction-output-grammar';
+import {importTextLimit} from '../../domain/extraction/import-limits';
 import type {LlamaContext} from '@cantoo/capacitor-llama';
 
 const files=registerPlugin<{
@@ -81,7 +82,7 @@ export async function extractNative(raw:string,onProgress?:(message:string)=>voi
 
 /** One Android reservation/context per bounded import, released by the plugin on every exit. */
 export async function completeNativeBatch(raws:string[],prompt:string,outputGrammar:string,maxTokens:number,onProgress?:(message:string)=>void,signal?:AbortSignal){
-  if(!raws.length||raws.length>100||raws.some(raw=>!raw.length||raw.length>12000))throw new Error('읽을 묶음을 확인해 주세요.');
+  if(!raws.length||raws.length>100||raws.some(raw=>!raw.length||raw.length>importTextLimit))throw new Error('읽을 묶음을 확인해 주세요.');
   signal?.throwIfAborted();
 
   if(Capacitor.getPlatform()!=='android'){

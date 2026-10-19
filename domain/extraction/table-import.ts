@@ -4,9 +4,14 @@ import {dateSchema} from '../contracts';
 import {captureExtractionSchema} from './capture-reader';
 import {validateTableMapping,type TableMapping} from './table-mapping';
 
+/** A table copied from a spreadsheet is tab-separated when its first line has a tab; otherwise it is CSV. */
+export function tableDelimiter(raw:string):string{
+  return raw.split('\n')[0].includes('\t')?'\t':',';
+}
+
 export function readImportTable(raw:string){
   if(!raw.trim()||raw.length>importTextLimit)throw new Error('표는 12,000자 이하로 가져오세요.');
-  const parsed=records(raw,raw.split('\n')[0].includes('\t')?'\t':',');
+  const parsed=records(raw,tableDelimiter(raw));
 
   if(parsed.length<2||parsed.length>5000||Math.max(...parsed.map(r=>r.cells.length))>64)
     throw new Error('표의 행과 열을 확인해 주세요.');

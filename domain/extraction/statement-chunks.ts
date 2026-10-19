@@ -1,18 +1,29 @@
 import {records} from './csv-framing';
 import {importTextLimit,previewRowLimit} from './import-limits';
-import {isHeaderRow,suggestTableHeader} from './table-import';
-
-function delimiterOf(text:string):string{
-  return text.split('\n')[0].includes('\t')?'\t':',';
-}
+import {isHeaderRow,suggestTableHeader,tableDelimiter} from './table-import';
 
 const notATableMessage='표의 열 제목 행을 찾지 못해 나눌 수 없어요. 12,000자 이하로 나눠서 가져오세요.';
 
-/** The sheet's records without trailing blank lines, which hold no row and would otherwise fill a part of their own. */
-function tableRecords(sheet:string):ReturnType<typeof records>{
-  let rows:ReturnType<typeof records>;
+type TableRecord=ReturnType<typeof records>[number];
+
+/** A blank line, or a spreadsheet row whose cells are all empty (a workbook row arrives as `"",""`). */
+function isBlankRecord(row:TableRecord):boolean{
+  return row.cells.every(cell=>!cell.trim());
+}
+
+/**
+ * A row the preview could import needs a readable date and amount, so it has at least two cells holding a number.
+ * Counting only these keeps every part within one preview while totals and notes ride along with their part.
+ */
+function mayHoldTransaction(row:TableRecord):boolean{
+  return row.cells.filter(cell=>/\p{N}/u.test(cell)).length>=2;
+}
+
+/** The sheet's records without trailing blank rows, which hold no transaction and would otherwise fill a part of their own. */
+function tableRecords(sheet:string):TableRecord[]{
+  let rows:TableRecord[];
   try{
-    rows=records(sheet,delimiterOf(sheet));
+    rows=records(sheet,tableDelimiter(sheet));
   }
   catch(error){
     // Text that does not even parse as CSV (quotes inside card SMS) is not a table to split.
@@ -20,7 +31,7 @@ function tableRecords(sheet:string):ReturnType<typeof records>{
   }
 
   let end=rows.length;
-  while(end>0&&!rows[end-1].raw.trim())end--;
+  while(end>0&&isBlankRecord(rows[end-1]))end--;
   return rows.slice(0,end);
 }
 
@@ -47,6 +58,7 @@ function chunkSheet(sheet:string):string[]{
   let prefix=rows.slice(0,header+1).map(row=>withLineEnd(row.raw)).join('');
   let pending:string[]=[];
   let pendingLength=prefix.length;
+  let pendingTransactionRows=0;
 
   const flush=()=>{
     if(pending.length)chunks.push((prefix+pending.join('')).replace(/\r?\n$/,''));
@@ -54,15 +66,19 @@ function chunkSheet(sheet:string):string[]{
     prefix=labels;
     pending=[];
     pendingLength=prefix.length;
+    pendingTransactionRows=0;
   };
 
   for(const row of rows.slice(header+1)){
     const rowText=withLineEnd(row.raw);
-    if(pending.length&&(pending.length>=previewRowLimit||pendingLength+rowText.length>importTextLimit))flush();
+    const transaction=mayHoldTransaction(row);
+    const rowLimitReached=transaction&&pendingTransactionRows>=previewRowLimit;
+    if(pending.length&&(rowLimitReached||pendingLength+rowText.length>importTextLimit))flush();
     if(prefix.length+rowText.length>importTextLimit)throw new Error('제목 부분이나 한 행이 너무 길어 나눌 수 없어요. 필요한 범위를 복사해 가져오세요.');
 
     pending.push(rowText);
     pendingLength+=rowText.length;
+    if(transaction)pendingTransactionRows++;
   }
 
   flush();
