@@ -119,7 +119,9 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `common.ts`. `shared/` imports neither `src/` nor `server/`; `src/` and
   `server/` never import each other; nothing in `src/`, `server/` or `shared/`
   imports `scripts/`, `experiments/` or `tests/`; only `scripts/`,
-  `experiments/` and `tests/` may reach into the app layers.
+  `experiments/` and `tests/` may reach into the app layers. No circular
+  imports, and no dynamic `import()` to hide one (dynamic import for code
+  splitting or optional native modules is fine).
 - **One home per kind of file.** App code: `src/`, `server/`, `shared/`.
   Product tooling: `scripts/build/` (assets, web-build evidence, native
   patching/packaging), `scripts/operations/` (local beta, backup),
@@ -130,8 +132,7 @@ refactored as a drive-by — name it as a refactor candidate instead.
   synthetic corpus and prompt candidates in `experiments/corpus/` — unit tests
   and evals both read it from there. Scanners: `security/`. Tests: `tests/`
   (Playwright helpers and global setup in `tests/e2e/`). Local outputs stay in
-  ignored `.cache/` and `reports/`; `.data/` is for real ledgers only. No circular imports, and no dynamic `import()` to hide one (dynamic import
-  for code splitting or optional native modules is fine).
+  ignored `.cache/` and `reports/`; `.data/` is for real ledgers only.
 - **Restraint before abstraction.** Wait for the third copy before abstracting —
   two similar blocks are often coincidence. Prefer functions to classes; a class
   with no state, or only a constructor plus one method, is a function. No base
@@ -199,7 +200,8 @@ Check your own diff for: off-by-one, unhandled `undefined`/`null`/empty arrays,
 leaked listeners, timers or database handles, missing cleanup on abort, races
 with late responses, ownership checks on every `userId`/`groupId` path, and
 imports that are missing or now unused. Then run `npx tsc --noEmit` and the
-relevant existing Vitest files. If you could not run them, say which and why.
+relevant Vitest files, including the tests you added for the change. If you could
+not run them, say which and why.
 
 **Be explicit about assumptions.** If a design choice could go either way, state
 the one you made rather than leaving it implicit in the code.

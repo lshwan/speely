@@ -68,10 +68,24 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
 
 ## Verification
 
-- **No test files land in the repo** — no new `tests/*.test.ts`, no
-  `tests/e2e/*.spec.ts`, no case bolted onto an existing suite, no corpus case under
-  `experiments/corpus/`, no `eval-*`/`verify-*` harness under `scripts/` or
-  `experiments/`, unless tests were asked for.
+- **Tests are part of the change.** This project keeps its tests in the repo:
+  Vitest unit/integration in `tests/*.test.ts` (shared logic, `Store`, Fastify
+  routes via `createApp`, client modules) and Playwright in
+  `tests/e2e/*.spec.ts` (desktop and mobile projects). A behaviour change or bug
+  fix lands with a test that fails without it and passes with it:
+  - Extend the existing file for that module before creating a new one, and
+    match its style (helpers like `submitRegistration`, in-memory `Store`,
+    synthetic accounts and amounts).
+  - Test behaviour at the boundary a user or caller sees — exact won sums,
+    ownership refusals, retries and duplicates, Korean UI text — not private
+    implementation details.
+  - Synthetic data only — never private card samples, real model files,
+    network, the live beta, or timing the test does not control.
+  - No test for pure relocations, config-value edits or docs.
+  - Prefer a Vitest test; add a Playwright spec only when the behaviour lives in
+    the UI flow, and keep it runnable in both projects.
+  - Device harnesses (`scripts/device/`) and model evals (`experiments/`) are not
+    tests — add one only when asked.
 - **The session scratchpad is fair game.** Write and run whatever throwaway
   scripts exercise the change on small synthetic input
   (`npx tsx <scratchpad>/check.ts`, importing the real module by absolute path).
@@ -79,9 +93,13 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
 - **Cheap and expected:**
   - `npx tsc --noEmit` — the whole project typechecks in about a second; run it
     after every TypeScript change.
-  - The existing Vitest files that cover what you touched:
-    `npx vitest run tests/<name>.test.ts`. Find them with
-    `trail grep "<module path>"` over `tests/`.
+  - The Vitest files that cover what you touched, including the ones you added
+    or changed: `npx vitest run tests/<name>.test.ts`. Find them with
+    `trail grep "<module path>"` over `tests/`. Confirm a new test fails
+    without the fix (revert the fix locally, run, restore) before you count it.
+  - A new or changed Playwright spec, alone:
+    `npx playwright test tests/e2e/<name>.spec.ts --project=desktop` — it starts
+    its own API and Vite servers on test ports; never the whole suite.
   - `trail callers <symbol>` on what you changed, and read the callers.
 - **Run nothing long** — say so and let the user start it:
   - `npm run check` / `npm run build` (asset preparation + Vite build)

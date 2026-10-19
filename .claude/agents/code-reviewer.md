@@ -121,8 +121,12 @@ a plausible wrong answer.
   narrating or historical comments ("changed from X", checkpoint numbers, dates),
   whitespace or formatting churn on untouched lines, an invented API, a missing
   return type on a new exported function whose shape is not obvious.
-- A test file, fixture, `scripts/eval-*` harness or demo added to the repo when
-  tests were not asked for.
+- Test coverage: a behaviour change or bug fix with no test that would fail
+  without it; a test that asserts too little to catch the defect it is meant
+  for, tests implementation details instead of the caller-visible behaviour, or
+  depends on real card data, model files, the network, the live beta or
+  uncontrolled timing; a new test file where the module's existing test file
+  was the natural home. A new device harness or eval that was not asked for.
 
 **Structure** — against the Structure section of `coding-style.md`, judged across
 files, not per hunk. Hunk-by-hunk reading cannot see these; look for them on purpose.
@@ -182,9 +186,12 @@ report the ten that matter and say how many you dropped.
 - **Do not run the codebase** — no `npm test`, no Playwright, no `npm run check`
   or build, no evals or model loads, no emulator, simulator or device, nothing
   touching port 4183, the user's phone or `.data/`. trail, reading, and
-  `npx tsc --noEmit` (a one-second static check) are enough. A few seconds of
-  throwaway execution in a temporary directory outside the repo, on synthetic
-  input, to confirm one specific failing case is fine.
+  `npx tsc --noEmit` (a one-second static check) are enough. You may run the
+  specific Vitest files the change adds or touches
+  (`npx vitest run tests/<name>.test.ts`, seconds) to check they pass and
+  actually exercise the change. A few seconds of throwaway execution in a
+  temporary directory outside the repo, on synthetic input, to confirm one
+  specific failing case is fine.
 - **Do not redesign.** "I would have structured it differently" is not a defect.
   Propose a different design only when the current one cannot be made correct. A
   violation of the Structure rules in `coding-style.md` is a rule violation, not
