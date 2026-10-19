@@ -17,7 +17,7 @@ it('retains original column order and labels for every copied table row, includi
   expect(raw.length).toBeGreaterThan(600);
   expect(parts).toHaveLength(16);
   expect(parts.every(part=>part===header+row)).toBe(true);
-  const result=await extractSections(raw,async part=>[{amount:5000}]);
+  const result=await extractSections(raw,async()=>[{amount:5000}]);
   expect(result).toHaveLength(16); // identical rows are not silently deduplicated
   expect(result.reduce((sum,row)=>sum+row.amount,0)).toBe(80000);
   expect(result[14]).toMatchObject({sourceExcerpt:header+row,sectionIndex:15,sectionCount:16});

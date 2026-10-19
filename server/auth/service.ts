@@ -7,11 +7,11 @@ import { hasLiveSession, issueSession, revokeSession, revokeUserSessions, type I
 
 export type Registration = { email: string; name: string; password: string };
 
-export type Credentials = { email: string; password: string };
+type Credentials = { email: string; password: string };
 
-export type PasswordChange = { currentPassword: string; newPassword: string };
+type PasswordChange = { currentPassword: string; newPassword: string };
 
-export type SignedIn = { user: { id: string; name: string }; session: IssuedSession };
+type SignedIn = { user: { id: string; name: string }; session: IssuedSession };
 
 export type AuthService = Awaited<ReturnType<typeof createAuthService>>;
 

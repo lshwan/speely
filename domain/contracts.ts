@@ -22,11 +22,11 @@ export const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value =
   return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
 }, '실제 존재하는 날짜가 필요합니다.');
 
-export const timeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+const timeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 
-export const moneySchema = z.number().int().min(1).max(1_000_000_000);
+const moneySchema = z.number().int().min(1).max(1_000_000_000);
 
-export const eventSchema = z.enum(['purchase', 'refund']);
+const eventSchema = z.enum(['purchase', 'refund']);
 
 // This payload deliberately has no raw SMS, account number, approval number or free-form memo.
 export const transactionInputSchema = z.object({
@@ -143,9 +143,9 @@ export type ExtractedTransaction = z.infer<typeof extractedTransactionSchema>;
 
 export const memberSchema = z.object({ id: z.string(), name: z.string() });
 
-export const groupSummarySchema = z.object({ id: z.string(), name: z.string(), ownerId: z.string() });
+const groupSummarySchema = z.object({ id: z.string(), name: z.string(), ownerId: z.string() });
 
-export const consentStateSchema = z.object({ enabled: z.boolean(), version: z.string(), updatedAt: z.string().nullable() });
+const consentStateSchema = z.object({ enabled: z.boolean(), version: z.string(), updatedAt: z.string().nullable() });
 
 export const accountSummarySchema = z.object({
   user: memberSchema,

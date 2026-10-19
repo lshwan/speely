@@ -1,6 +1,6 @@
 // Paired semantic-boundary diagnostic through the app's existing text framing.
 import {getLlama,LlamaChatSession,QwenChatWrapper} from 'node-llama-cpp';
-import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
+import {writeFile,rename,mkdir} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';

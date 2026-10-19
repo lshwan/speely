@@ -5,7 +5,7 @@ export const jevModel='jev-1.13.0';
 
 export const categoryRequestSchema=z.object({merchants:z.array(z.string().trim().min(1).max(120)).min(1).max(10)}).strict();
 
-export const categoryResultSchema=z.object({category:categorySchema,confidence:z.number().min(0).max(1)}).strict();
+const categoryResultSchema=z.object({category:categorySchema,confidence:z.number().min(0).max(1)}).strict();
 
 export const categoryResponseSchema=z.object({model:z.literal(jevModel),categories:z.array(categoryResultSchema).min(1).max(10)}).strict();
 

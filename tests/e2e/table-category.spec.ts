@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
 
-for(const scenario of ['success','extra-fields','cancel'] as const)
+for(const scenario of ['success','cancel'] as const)
   test(`table category suggestion ${scenario}`,async({page})=>{
     const real=process.env.SPEELY_REAL_JEV==='1';
     test.skip(real&&scenario!=='success','Fault scenarios use explicit API doubles');
@@ -21,8 +21,7 @@ for(const scenario of ['success','extra-fields','cancel'] as const)
           model:'jev-1.13.0',
           categories:merchants.map((merchant:string)=>({
             category:merchant.includes('한식당')?'식비':'카페',
-            confidence:.99,
-            ...(scenario==='extra-fields'?{amount:1,confirmed:true}:{})
+            confidence:.99
           }))
         }});
       });

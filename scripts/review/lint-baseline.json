@@ -129,8 +129,7 @@
   },
   "app/offline/design-save-queue.ts": {
     "eslint(id-length)": 4,
-    "eslint(max-params)": 1,
-    "eslint(no-unused-vars)": 1
+    "eslint(max-params)": 1
   },
   "app/offline/encrypted-drafts.ts": {
     "eslint(id-length)": 2,
@@ -228,7 +227,6 @@
   },
   "experiments/extraction/eval-extraction-boundaries.ts": {
     "eslint(id-length)": 2,
-    "eslint(no-unused-vars)": 1,
     "layout(one-declaration-per-line)": 7,
     "layout(one-statement-per-line)": 14,
     "module-state(no-module-let)": 1,
@@ -296,7 +294,6 @@
   },
   "experiments/extraction/eval-table-json-cells.ts": {
     "eslint(no-unassigned-vars)": 1,
-    "eslint(no-unused-vars)": 5,
     "eslint(prefer-const)": 1,
     "layout(one-statement-per-line)": 11
   },
@@ -316,7 +313,6 @@
   },
   "experiments/extraction/eval-transaction-detection.ts": {
     "eslint(id-length)": 6,
-    "eslint(no-unused-vars)": 1,
     "layout(one-declaration-per-line)": 2,
     "layout(one-statement-per-line)": 16,
     "module-state(no-module-let)": 1,
@@ -517,8 +513,7 @@
   },
   "scripts/device/android/eval-android-csv.ts": {
     "eslint(id-length)": 5,
-    "eslint(no-unassigned-vars)": 1,
-    "module-state(no-module-let)": 8,
+    "module-state(no-module-let)": 7,
     "typescript(no-non-null-assertion)": 7
   },
   "scripts/device/android/eval-android-deletion.ts": {
@@ -565,8 +560,7 @@
   },
   "scripts/device/android/eval-android-import-draft.ts": {
     "eslint(id-length)": 5,
-    "eslint(no-unassigned-vars)": 1,
-    "module-state(no-module-let)": 7,
+    "module-state(no-module-let)": 6,
     "typescript(no-non-null-assertion)": 2
   },
   "scripts/device/android/eval-android-jev-cancel-ui.ts": {
@@ -583,9 +577,7 @@
   "scripts/device/android/eval-android-notification.ts": {
     "eslint(id-length)": 5,
     "eslint(no-empty)": 1,
-    "eslint(no-unassigned-vars)": 1,
-    "module-state(no-module-let)": 3,
-    "typescript(consistent-type-imports)": 1
+    "module-state(no-module-let)": 2
   },
   "scripts/device/android/eval-android-outbox.ts": {
     "eslint(id-length)": 4,
@@ -604,9 +596,7 @@
   "scripts/device/android/eval-android-permission.ts": {
     "eslint(id-length)": 4,
     "eslint(no-empty)": 1,
-    "eslint(no-unassigned-vars)": 1,
-    "module-state(no-module-let)": 3,
-    "typescript(consistent-type-imports)": 1
+    "module-state(no-module-let)": 2
   },
   "scripts/device/android/eval-android-private-mapping.ts": {
     "eslint(id-length)": 9,
@@ -618,8 +608,7 @@
   },
   "scripts/device/android/eval-android-table.ts": {
     "eslint(id-length)": 7,
-    "eslint(no-unassigned-vars)": 1,
-    "module-state(no-module-let)": 11,
+    "module-state(no-module-let)": 10,
     "typescript(no-non-null-assertion)": 7
   },
   "scripts/device/android/eval-android-transaction-conflict.ts": {
@@ -877,8 +866,7 @@
     "eslint(max-params)": 1
   },
   "tests/domain/extraction-batch.test.ts": {
-    "eslint(id-length)": 3,
-    "eslint(no-unused-vars)": 1
+    "eslint(id-length)": 3
   },
   "tests/domain/extraction-year.test.ts": {
     "eslint(id-length)": 1

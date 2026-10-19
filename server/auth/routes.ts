@@ -10,7 +10,7 @@ const registrationSchema = credentialsSchema.extend({ name: z.string().trim().mi
 
 const passwordChangeSchema = z.object({ currentPassword: passwordInput, newPassword: passwordInput }).strict();
 
-export type AuthRouteOptions = { auth: AuthService; secureCookies: boolean };
+type AuthRouteOptions = { auth: AuthService; secureCookies: boolean };
 
 /** Hash of the request's session cookie; only valid on routes behind the session hook. */
 export function requestSessionHash(request: FastifyRequest): string {

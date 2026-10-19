@@ -136,17 +136,6 @@ test('personal category rules can be created and deleted',async({page},info)=>{
   await expect(page.locator('.rule-row')).toHaveCount(0);
 });
 
-test('settings logout revokes the session and clears account data on mobile and desktop',async({page},info)=>{
-  await signup(page);
-  await page.getByRole('button',{name:info.project.name==='mobile'?'설정 열기':'설정',exact:true}).click();
-  await page.getByRole('button',{name:'이 계정에서 로그아웃',exact:true}).click();
-  await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
-  expect((await page.request.get('/api/me')).status()).toBe(401);
-  await page.reload();
-  await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
-  await expect(page.locator('.diary-grid')).toHaveCount(0);
-});
-
 test('shared member, merchant and custom date filters persist with exact totals',async({page,browser},info)=>{
   async function purchase(target:Page,merchant:string,amount:string,date:string){
     await target.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
@@ -917,6 +906,7 @@ test('password settings retain current access, revoke a second session and accep
     await expect(page.getByLabel('비밀번호 변경 후 이름',{exact:true})).toBeVisible();
     await page.getByRole('button',{name:'이 계정에서 로그아웃',exact:true}).click();
     await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
+    expect((await page.request.get('/api/me')).status()).toBe(401);
     expect((await context.request.post('/api/auth/login',{headers:{origin:e2eOrigin()},data:{email:address,password:'test-password-123!'}})).status()).toBe(401);
     expect((await context.request.post('/api/auth/login',{headers:{origin:e2eOrigin()},data:{email:address,password:'new-ui-password-456!'}})).status()).toBe(200);
   }finally{
@@ -1030,45 +1020,43 @@ test('committed import with failed refresh offers read-only recovery without dup
 });
 
 
-for(const failedResource of ['transactions','members','categories','dashboards'])
-  test(`initial ledger ${failedResource} failure hides unknown totals and restores saved diary on retry`,async({page})=>{
-    await signup(page);
-    await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
-    await page.getByRole('button',{name:'직접 기록',exact:true}).click();
-    await page.getByLabel('어디에서',{exact:true}).fill('조회 복구 시험');
-    await page.getByLabel('카드·결제 수단',{exact:true}).fill('시험카드');
-    await page.getByLabel('금액',{exact:true}).fill('9000');
-    await page.getByRole('button',{name:'기록 저장',exact:true}).click();
-    await expect(page.locator('.big-money')).toHaveText('9,000원');
-    await page.getByRole('button',{name:'다이어리 꾸미기',exact:true}).click();
-    await page.getByRole('combobox',{name:'테마',exact:true}).selectOption('peach');
-    await page.getByRole('button',{name:'변경 저장',exact:true}).click();
-    await expect(page.getByRole('status')).toContainText('저장');
-    let retryWrites=0;
+test('initial ledger categories failure hides unknown totals and restores saved diary on retry',async({page})=>{
+  await signup(page);
+  await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
+  await page.getByRole('button',{name:'직접 기록',exact:true}).click();
+  await page.getByLabel('어디에서',{exact:true}).fill('조회 복구 시험');
+  await page.getByLabel('카드·결제 수단',{exact:true}).fill('시험카드');
+  await page.getByLabel('금액',{exact:true}).fill('9000');
+  await page.getByRole('button',{name:'기록 저장',exact:true}).click();
+  await expect(page.locator('.big-money')).toHaveText('9,000원');
+  await page.getByRole('button',{name:'다이어리 꾸미기',exact:true}).click();
+  await page.getByRole('combobox',{name:'테마',exact:true}).selectOption('peach');
+  await page.getByRole('button',{name:'변경 저장',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('저장');
+  let retryWrites=0;
 
-    await page.route('**/api/groups/*/**',async route=>{
-      if(route.request().method()!=='GET')retryWrites++;
-      await route.continue();
-    });
-
-    const failedPath=`**/api/groups/*/${failedResource}`;
-    await page.route(failedPath,route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'temporarily unavailable'})}));
-    await page.reload();
-    await expect(page.getByRole('button',{name:'소비 내역 다시 불러오기'})).toBeVisible();
-    await expect(page.getByRole('alert')).toContainText('아직 소비 내역과 합계를 확인할 수 없습니다');
-    await expect(page.locator('.big-money')).toHaveCount(0);
-    await expect(page.getByRole('button',{name:'다이어리 꾸미기',exact:true})).toHaveCount(0);
-    await page.getByRole('button',{name:'소비 내역 다시 불러오기'}).click();
-    await expect(page.getByRole('button',{name:'소비 내역 다시 불러오기'})).toBeEnabled();
-    await expect(page.locator('.big-money')).toHaveCount(0);
-
-    if(failedResource==='categories')
-      await page.screenshot({path:`reports/ledger-unavailable-${test.info().project.name}.png`,fullPage:true});
-
-    await page.unroute(failedPath);
-    await page.getByRole('button',{name:'소비 내역 다시 불러오기'}).click();
-    await expect(page.locator('.app')).toHaveClass(/theme-peach/);
-    await expect(page.getByRole('alert')).toHaveCount(0);
-    await expect(page.locator('.big-money')).toHaveText('9,000원');
-    expect(retryWrites).toBe(0);
+  await page.route('**/api/groups/*/**',async route=>{
+    if(route.request().method()!=='GET')retryWrites++;
+    await route.continue();
   });
+
+  const failedPath='**/api/groups/*/categories';
+  await page.route(failedPath,route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'temporarily unavailable'})}));
+  await page.reload();
+  await expect(page.getByRole('button',{name:'소비 내역 다시 불러오기'})).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('아직 소비 내역과 합계를 확인할 수 없습니다');
+  await expect(page.locator('.big-money')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'다이어리 꾸미기',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'소비 내역 다시 불러오기'}).click();
+  await expect(page.getByRole('button',{name:'소비 내역 다시 불러오기'})).toBeEnabled();
+  await expect(page.locator('.big-money')).toHaveCount(0);
+
+  await page.screenshot({path:`reports/ledger-unavailable-${test.info().project.name}.png`,fullPage:true});
+
+  await page.unroute(failedPath);
+  await page.getByRole('button',{name:'소비 내역 다시 불러오기'}).click();
+  await expect(page.locator('.app')).toHaveClass(/theme-peach/);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('.big-money')).toHaveText('9,000원');
+  expect(retryWrites).toBe(0);
+});

@@ -1,6 +1,6 @@
 import {z} from 'zod';
 
-export const deletedOwnerKey=(ownerId:string)=>`deleted:${z.uuid().parse(ownerId)}`;
+const deletedOwnerKey=(ownerId:string)=>`deleted:${z.uuid().parse(ownerId)}`;
 
 export function assertOwnerWritable(tx:IDBTransaction,ownerId:string){
   return new Promise<void>((resolve,reject)=>{

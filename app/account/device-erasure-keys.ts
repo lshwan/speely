@@ -4,7 +4,7 @@ const schema=z.object({ownerId:z.uuid(),receiptToken:z.string().regex(/^[a-f0-9]
 
 const prefix='speely-device-erasure:';
 
-export type DeviceErasureKey=z.infer<typeof schema>;
+type DeviceErasureKey=z.infer<typeof schema>;
 
 export function deviceErasureKeys():DeviceErasureKey[]{
   const result:DeviceErasureKey[]=[];

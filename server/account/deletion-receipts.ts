@@ -4,7 +4,7 @@ import {hash} from '../hashing';
 
 // A receipt can only report completion. It grants no account or ledger access.
 // Store neither the capability itself nor any account identity or spending data.
-export const deletionReceiptLifetime=7*86400_000;
+const deletionReceiptLifetime=7*86400_000;
 
 export function initializeDeletionReceipts(store:Store){
   store.db.exec(`CREATE TABLE IF NOT EXISTS deletion_receipts(token_hash TEXT PRIMARY KEY,expires INTEGER NOT NULL);

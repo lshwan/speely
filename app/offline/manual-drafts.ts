@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {categorySchema} from '../../domain/contracts';
 import {createEncryptedDraftStore,draftLifetime,type EncryptedDraftState} from './encrypted-drafts';
 
-export const manualDraftSchema=z.object({
+const manualDraftSchema=z.object({
   clientId:z.uuid(),
   merchant:z.string().max(120),
   issuer:z.string().max(40),

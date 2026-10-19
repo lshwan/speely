@@ -8,9 +8,9 @@ export const sessionCookieName = 'speely_session';
 
 export type IssuedSession = { token: string; csrf: string };
 
-export type ActiveSession = { userId: string; csrf: string };
+type ActiveSession = { userId: string; csrf: string };
 
-export type LiveSessionCheck = { tokenHash: string; userId: string; csrf?: string };
+type LiveSessionCheck = { tokenHash: string; userId: string; csrf?: string };
 
 export function sessionTokenHash(token: string): string {
   return hash(token);
