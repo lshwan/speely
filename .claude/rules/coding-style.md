@@ -1,0 +1,191 @@
+# Coding style
+
+Applies to any code you write or edit in this repo. Most of it is TypeScript
+(`src/` React 19, `server/` Fastify + SQLite, `shared/`, `scripts/`, `tests/`);
+the native shells are Java (`android/`) and Swift (`ios/`).
+
+## Naming
+
+Names carry the description, so the comment doesn't have to. Spell them out.
+
+- **Case conventions**: `camelCase` for variables, functions, methods and object
+  keys, and for module-level constants too — the repo's established convention
+  (`extractionMaxTokens`, `workbookByteLimit`, `mailDailyLimit`), so do not
+  introduce `UPPER_SNAKE_CASE`; `PascalCase` for types, interfaces, classes and
+  React components (and the `.tsx` file that holds a component —
+  `ImportDialog.tsx`); kebab-case for non-component module files
+  (`table-mapping.ts`). Zod schemas end in `Schema` and their inferred type drops
+  it (`transactionInputSchema` → `TransactionInput`).
+- **No abbreviations, no single letters.** Write `transaction`, not `t` or `tx`;
+  `response`, not `res`; `request`, not `req`; `error`, not `e` or `err`;
+  `element`, not `el`; `index`, not `idx`; `previous`, not `prev`; `message`, not
+  `msg`; `button`, not `btn`. A short scope is not a licence —
+  `rows.map(row => …)`, never `rows.map(r => …)`.
+- **The exceptions, and only these**: loop counters `i`/`j` over plain integer
+  ranges; `x`/`y` for literal coordinates; the domain's own established words —
+  `id`, `url`, `api`, `json`, `csv`, `tsv`, `xlsx`, `sms`, `db`, `sql`, `csrf`,
+  `ui`, `gguf`, `jni`, `wasm`, and project names like `Jev`. Treat these as words
+  in camelCase (`groupId`, `parseCsv`, `jevCategory`).
+- **Match the surrounding code.** Much of this codebase is dense and uses short
+  names (`t`, `a`/`b`, `fn`, no spaces around `=`). Lines you touch keep the
+  file's existing names and formatting; do not rename or reformat as a drive-by.
+  New functions and new variables are spelled out. If both readings are open,
+  spell it out.
+- **Say what it is, not what type it is.** `pendingImports` beats `importArray`;
+  `selectedGroupId` beats `groupIdString`. Put the unit in the name when a wrong
+  unit would be silently wrong: `timeoutMs`, `retryAfterSeconds`, `sizeBytes`,
+  `amountWon`.
+- **Functions are verb phrases** (`parseExtraction`, `redactIdentifiers`),
+  **predicates read as questions** (`isArchived`, `hasConsent`, `canEdit`),
+  **classes and types are nouns**. React hooks start with `use`; callback props
+  start with `on` (`onConfirm`) and the component's own handlers with `handle`.
+  Avoid `data`, `info`, `result`, `temp`, `obj`, `value`, `item`, `doThing` as
+  final names.
+
+## Types
+
+- `strict` is on; keep it meaningful. No `any` — use `unknown` and narrow it.
+  Untrusted input (request bodies, stored JSON, native-bridge payloads, model
+  output) is parsed with a zod schema at the boundary, as the existing code does,
+  then typed from there.
+- No non-null `!` and no `as` casts to silence the checker. A cast is acceptable
+  only right after a check the compiler cannot follow, and gets a one-line reason.
+- Model alternatives as discriminated unions (`{type:'existing'} | {type:'incoming'}`)
+  and handle them with an exhaustive `switch` ending in a `never` check — not a
+  boolean pair or optional fields that are only valid together.
+- Explicit return types on exported functions and `Store` methods whose return
+  shape is not obvious from one line. `import type` for type-only imports.
+- Shared contracts between client and server live in `shared/` (zod schema +
+  inferred type) — one definition, never a hand-copied interface on each side.
+
+## Structure
+
+Keep every function and module as short as readability allows — readability wins
+when the two conflict. Applies to new code and code you are substantively
+rewriting; an existing long function or component you touch for one fix is not
+refactored as a drive-by — name it as a refactor candidate instead.
+
+- **One function, one job, one level of abstraction.** A block that needs a header
+  comment is a function whose name is that comment. A React component that has
+  grown several independent concerns gets child components or a custom hook,
+  named for the concern. Never split into call chains a reader must hop through
+  to follow one computation — a linear pipeline that reads top to bottom can
+  stay whole.
+- **Flat control flow.** Guard clauses and early returns over nested `if`s. A long
+  `if/else` on a mode string wants a discriminated union + `switch`, or a
+  `Record<Mode, Handler>` lookup. No nested ternaries.
+- **Small, honest signatures.** Past three or so parameters, take a single typed
+  options object. No boolean flags that switch behavior (`load(id, true)`) — two
+  functions, or a named option with a union type. One return shape: several
+  values go in a named object type, never a positional tuple, and never
+  `undefined` on one path and an object on another unless the type says
+  `T | undefined` and callers must handle it.
+- **Pure core, side effects at the edges.** Parsing, validation, ledger math,
+  duplicate detection and table mapping stay pure (mostly `shared/`), runnable on
+  synthetic input with no database, network, model, DOM or native bridge. I/O
+  lives in `Store`, Fastify routes, `src/api.ts`, the native plugins and workers.
+- **Money is integer won.** Never floating-point arithmetic on amounts; never
+  silently round. Sums stay exact.
+- **No surprise mutation.** Do not mutate arguments, props or React state. Return
+  new arrays/objects; use `readonly` / `ReadonlyArray` on parameters that must not
+  change.
+- **No global mutable state.** Module scope holds imports, constants, types and
+  definitions. Constants are `const`, never reassigned, and immutable (`as const`,
+  `ReadonlySet`, `Object.freeze`), never a module-level array or map that code
+  pushes into. No module-level `let`, caches or counters — put state in an
+  explicit object (a class instance, a closure created by a factory, React state
+  or context). Existing module-level state is not refactored as a drive-by.
+- **Async discipline.** No floating promises: `await` them, return them, or
+  `void` them with a reason. Cancellation threads an `AbortSignal` through; use
+  `src/abort-scope.ts` to combine signals — `AbortSignal.any` does not exist on
+  older Android WebViews. Clear timers and listeners in `finally` or the effect
+  cleanup.
+- **React.** Function components and hooks only. Effects are for synchronising
+  with outside systems, not for deriving state — compute derived values during
+  render. Every effect that subscribes, fetches or starts a timer returns a
+  cleanup, and ignores late responses after unmount or a newer request.
+- **Scripts run through `main()`.** Each `scripts/*.ts` entry defines
+  `async function main(): Promise<void>` and ends with a single top-level call
+  that reports failure with a non-zero exit. Parse `process.argv` / environment
+  inside `main()` and pass values down explicitly. Nothing heavy at import time —
+  no model loading, file reads, database opens or server starts in module scope.
+- **One source of truth per setting.** A default path, port, limit or model file
+  is defined once and read from there. Output paths encode every parameter that
+  distinguishes two runs, so they cannot overwrite each other.
+- **Cohesive modules, one-way dependencies.** Name a module by what it holds
+  (`retry-after.ts`, `csv-framing.ts`) — no `utils.ts` / `helpers.ts` /
+  `common.ts`. `shared/` imports neither `src/` nor `server/`; `src/` and
+  `server/` never import each other; only `scripts/` and `tests/` may reach into
+  both. No circular imports, and no dynamic `import()` to hide one (dynamic import
+  for code splitting or optional native modules is fine).
+- **Restraint before abstraction.** Wait for the third copy before abstracting —
+  two similar blocks are often coincidence. Prefer functions to classes; a class
+  with no state, or only a constructor plus one method, is a function. No base
+  class with a single subclass.
+- **No magic values, no dead code.** Meaningful literals become named constants,
+  unit in the name (`workbookByteLimit`, `emailVerificationLifetimeMs`). No commented-out code,
+  unused parameters, exports nobody imports, or unreachable branches — delete
+  them.
+
+## User-facing text
+
+UI copy and user-visible error messages are Korean, matching the existing screens.
+Identifiers, logs and code comments are English. Never log or persist raw card
+text, statement rows or other personal data beyond what the feature stores by
+design — follow the existing redaction (`redactIdentifiers`) and raw-text rules.
+
+## Comments
+
+Minimal by default — prefer self-documenting code (clear names + types) over any
+comment.
+
+- **JSDoc**: one-line summary, and only when the name and signature don't already
+  make the purpose obvious. No `@param`/`@returns` that restate the types.
+- **Inline comments**: avoid. The only ones worth keeping are single-line
+  warnings about a genuine footgun — a constraint invisible from the code whose
+  removal would cause a silent regression (a WebView API gap, a SQLite
+  transaction boundary, a race with a late response, a privacy invariant). One
+  line each; if in doubt, delete it.
+- **No history in comments**: never "changed from X", "previously Y", checkpoint
+  numbers, dates, or ticket refs. Git and `docs/implementation-progress.md`
+  record the past.
+- Remove stale, redundant, or narrating comments on lines you are already editing.
+
+## Edits
+
+- **Minimal and targeted.** Preserve existing behavior unless changing it is the
+  point. Match the surrounding code's naming, error handling, and idiom.
+- **No formatter is configured; do not introduce one.** Never touch whitespace on
+  unrelated lines — no re-indenting, re-wrapping, semicolon or quote changes, or
+  line-ending normalization on lines you are not substantively editing. New code
+  follows the formatting of the file it lands in.
+- **Use the existing API.** Read what actually exists (`trail skeleton`,
+  `trail grep`) before calling it, and prefer it over writing a near-duplicate —
+  `ApiError` / `ApiClientError`, `Store.atomic`, the zod contracts in `shared/`,
+  `abortScope`. A plausible function name is not a function.
+
+## Errors
+
+- Throw specific errors with actionable messages: server code uses `ApiError`
+  (with its status code) or a subclass; the client surfaces `ApiClientError`.
+  Never `throw new Error('failed')`, never throw strings.
+- `catch (error)` treats `error` as `unknown` and narrows it. No empty catch
+  blocks; a deliberately ignored failure gets a one-line reason.
+- Database writes that must succeed or fail together go through `Store.atomic`.
+
+## Java and Swift
+
+Follow each platform's conventions (`camelCase` members, `PascalCase` types) with
+the same naming, structure and comment rules. Keep bridge payloads in step with
+the TypeScript side that parses them, and validate them there with zod.
+
+## Before finishing
+
+Check your own diff for: off-by-one, unhandled `undefined`/`null`/empty arrays,
+leaked listeners, timers or database handles, missing cleanup on abort, races
+with late responses, ownership checks on every `userId`/`groupId` path, and
+imports that are missing or now unused. Then run `npx tsc --noEmit` and the
+relevant existing Vitest files. If you could not run them, say which and why.
+
+**Be explicit about assumptions.** If a design choice could go either way, state
+the one you made rather than leaving it implicit in the code.

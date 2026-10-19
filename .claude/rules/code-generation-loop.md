@@ -1,0 +1,118 @@
+# Code generation loop
+
+You write the code; a fresh reviewer decides when it is done.
+
+```
+implement → code-reviewer → fix what it confirms → re-review → … → VERDICT: PASS → commit
+```
+
+`VERDICT: PASS` from the `code-reviewer` agent (`.claude/agents/code-reviewer.md`)
+is the only clean exit. Your own read of the diff is not one, and neither is
+handing findings to the user to adjudicate.
+
+## Decide before you implement
+
+Commit to loop-or-skip **before writing a line, and say which**. Decided
+afterwards it is always a skip: by then the reviewer feels like overhead and you
+are the worst available judge of your own fresh diff.
+
+Skip only for: config-value edits (a port, a timeout, a model path, a limit
+constant); single-line fixes correct on sight; non-code edits (`docs/`, rules,
+memory, trail learnings, report pages); throwaway exploration in the scratchpad.
+Everything else runs — new modules, functions, React components, zod schemas,
+Fastify routes, `Store` methods, native bridge code (Java/Swift), bug fixes, any
+refactor crossing files, and anything whose being wrong is expensive to find
+later (ledger amounts, ownership/permission checks, deletion, backup, encryption,
+model-output validation). In doubt, run it; a wasted reviewer costs seconds.
+
+Having committed, you cannot quietly downgrade because the change came out
+smaller or the answer is wanted sooner. Changing your mind is allowed out loud,
+with the reason.
+
+## The loop
+
+1. **Implement.** Read the surrounding code and match it — naming, error handling,
+   formatting density, idiom. Extend what exists over adding a parallel path.
+   Follow `.claude/rules/coding-style.md` and `.claude/rules/code-exploration.md`;
+   `AGENTS.md` wins on conflict.
+2. **Static-check it yourself** before spending a reviewer — see *Verification*. A
+   failing check is something to fix now, not a finding to report.
+3. **Review.** Launch `code-reviewer` with the diff (or the commit range / file
+   list to diff), what the change was meant to accomplish, and the constraints it
+   had to respect. One reviewer per round, regardless of how the implementation
+   felt. Brief any delegated implementer or reviewer at intent altitude — why,
+   what done means, constraints, the acceptance signal — never names, signatures
+   or line edits, except user-specified details passed verbatim.
+4. **Fix what it confirms.** You still judge severity — but a finding you reject
+   gets argued to the next reviewer, not silently dropped.
+5. **Re-review until `PASS`**, capped at **3 rounds**.
+6. **Commit** per `AGENTS.md`: inspect the staged diff, run `trail check`, use a
+   focused message. Never push.
+
+No `PASS` after three rounds is the one thing that comes back to the user: state
+what the reviewer keeps flagging, why you disagree, what you need. A deadlock,
+not a routine handoff.
+
+## What is not a pass
+
+- A round that returned findings you chose not to fix.
+- A reviewer never launched because the diff was small, you had already read it
+  twice, `tsc` was green, or it followed an existing pattern. None of those test
+  logic; the last one propagates the pattern's bugs.
+- "I'll review everything at the end" on a multi-part change. That end does not
+  arrive, and one giant diff reviews worse than three small ones — loop per
+  independent change as it lands (and commit per change, per `AGENTS.md`).
+
+Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
+*ready*. Do not use those words — in replies, commit messages, or `docs/`.
+
+## Verification
+
+- **No test files land in the repo** — no new `tests/*.test.ts`, no
+  `tests/e2e/*.spec.ts`, no case bolted onto an existing suite, no fixture under
+  `tests/fixtures/`, no `scripts/eval-*` harness, unless tests were asked for.
+- **The session scratchpad is fair game.** Write and run whatever throwaway
+  scripts exercise the change on small synthetic input
+  (`npx tsx <scratchpad>/check.ts`, importing the real module by absolute path).
+  Never copy one into the tree. Synthetic data only — never private card samples.
+- **Cheap and expected:**
+  - `npx tsc --noEmit` — the whole project typechecks in about a second; run it
+    after every TypeScript change.
+  - The existing Vitest files that cover what you touched:
+    `npx vitest run tests/<name>.test.ts`. Find them with
+    `trail grep "<module path>"` over `tests/`.
+  - `trail callers <symbol>` on what you changed, and read the callers.
+- **Run nothing long** — say so and let the user start it:
+  - `npm run check` / `npm run build` (asset preparation + Vite build)
+  - `npm test` (full Vitest suite) and `npm run test:e2e` (~31 minutes)
+  - `SPEELY_REAL_MODEL=1` Playwright runs, `npm run eval:local`, any
+    `scripts/eval-*` that loads a GGUF model
+  - Gradle / `xcodebuild` builds, emulator or simulator runs, `npm run beta:local`
+- **Never touch the user's live beta**: the S24 install, the port-4183 server, its
+  ledger (`.data/local-beta.sqlite`) or its preview drafts. Verification uses
+  temporary databases and ports.
+- **Never claim something passed without running it.** A scratchpad check is
+  evidence, not a green suite. Unverified is a fine answer; a false "verified" is
+  not. This matches the project's practice in `docs/`: state the exact scope of
+  what ran, and what it does not prove.
+
+## Scope
+
+- Stay inside what was asked. An unrelated bug gets mentioned, not fixed.
+- Ambiguity that changes the implementation: take the reading a careful colleague
+  would take, state the assumption, keep going. Product or privacy-policy choices
+  the user has not made (e.g. data retention) are not yours to assume — ask.
+- No new dependency, config file, or abstraction layer unless the task needs it.
+
+## What to report
+
+One **`Review:` line, always** — the flag, not a digest:
+
+- `Review: PASS after N round(s)`
+- `Review: skipped — <which skip case>`
+- `Review: NO PASS after 3 rounds — <what is contested>`
+
+Never paste the reviewer's report, list fixes round by round, or ask the user to
+weigh in on something you already resolved. Then: what now works that did not
+before, the files touched, the commit, what you verified and how, and what still
+needs a real run — with the command.
