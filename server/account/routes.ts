@@ -6,7 +6,7 @@ import {id} from '../route-params';
 import {passwordMatches,passwordInput} from './passwords';
 import {requestSessionHash,clearSessionCookie} from '../auth/routes';
 import {findActiveSession,hasLiveSession} from '../auth/sessions';
-import {storedPasswordHash} from '../auth/credentials';
+import {findAccountProfile,storedPasswordHash} from '../auth/credentials';
 import {accountDeletionImpact} from './account-deletion-impact';
 import {deleteAccount} from './account-deletion';
 import {recordDeletionReceipt,deletionReceiptCompleted,registerDeviceErasureKey} from './deletion-receipts';
@@ -48,9 +48,9 @@ export function registerAccountRoutes(app:FastifyInstance,store:Store):void{
     // Middleware may have authenticated before a concurrent logout or deletion.
     // Read the live session and account summary under one database transaction.
     const session = findActiveSession(store.db, requestSessionHash(req));
-    const user = store.db.prepare('SELECT id,name FROM users WHERE id=?').get(req.userId);
+    const user = findAccountProfile(store.db, req.userId);
     if(!session||session.userId!==req.userId||!user)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
-    return { user: { id: String(user.id), name: String(user.name) }, csrf: session.csrf, groups: store.groups(req.userId), consent: store.consent(req.userId) } satisfies AccountSummary;
+    return { user, csrf: session.csrf, groups: store.groups(req.userId), consent: store.consent(req.userId) } satisfies AccountSummary;
   }));
   app.put('/api/consent', async req => {
     const body = z.object({ enabled: z.boolean(), version: z.literal('patterns-v1') }).strict().parse(req.body);

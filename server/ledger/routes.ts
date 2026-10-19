@@ -1,7 +1,6 @@
 import type {FastifyInstance} from 'fastify';
 import {z} from 'zod';
 import {type Store} from '../store';
-import {ApiError} from '../api-errors';
 import {id} from '../route-params';
 import {requestSessionHash} from '../auth/routes';
 import {hasLiveSession} from '../auth/sessions';
@@ -29,8 +28,7 @@ export function registerLedgerRoutes(app:FastifyInstance,store:Store,categories:
   app.post<{ Params: { groupId: string } }>('/api/groups/:groupId/rules', async req => store.addRule(req.userId, id.parse(req.params.groupId), req.body));
   app.delete<{Params:{groupId:string;ruleId:string}}>('/api/groups/:groupId/rules/:ruleId',async req=>{
     const groupId=id.parse(req.params.groupId);store.member(req.userId,groupId);
-    const result=store.db.prepare('DELETE FROM rules WHERE id=? AND owner_id=? AND group_id=?').run(id.parse(req.params.ruleId),req.userId,groupId);
-    if(!result.changes)throw new ApiError(404,'규칙을 찾을 수 없습니다.');
+    store.deleteRule(req.userId,groupId,id.parse(req.params.ruleId));
     return {ok:true};
   });
   app.post<{ Params: { groupId: string } }>('/api/groups/:groupId/query', async req => {

@@ -272,6 +272,11 @@ export class Store {
       return { id, rule, ownerId: userId };
     });
   }
+  deleteRule(userId:string,groupId:string,ruleId:string):void{
+    this.member(userId,groupId);
+    const result=this.db.prepare('DELETE FROM rules WHERE id=? AND owner_id=? AND group_id=?').run(ruleId,userId,groupId);
+    if(!result.changes)throw new ApiError(404,'규칙을 찾을 수 없습니다.');
+  }
   saveDashboard(userId: string, groupId: string, id: string, revision: number, raw: unknown) {
     this.member(userId, groupId); const document = dashboardSchema.parse(raw);
     for (const widget of document.widgets) for(const person of [widget.query.ownerId,widget.query.payerId,widget.query.consumerId])if(person)this.member(person,groupId);

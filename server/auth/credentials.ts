@@ -1,10 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 export type StoredAccount = { id: string; name: string; passwordHash: string };
+export type AccountProfile = { id: string; name: string };
 
 export function findAccountByEmail(database: DatabaseSync, email: string): StoredAccount | undefined {
   const row = database.prepare('SELECT id,name,password FROM users WHERE email=?').get(email);
   return row ? { id: String(row.id), name: String(row.name), passwordHash: String(row.password) } : undefined;
+}
+
+export function findAccountProfile(database: DatabaseSync, userId: string): AccountProfile | undefined {
+  const row = database.prepare('SELECT id,name FROM users WHERE id=?').get(userId);
+  return row ? { id: String(row.id), name: String(row.name) } : undefined;
 }
 
 export function storedPasswordHash(database: DatabaseSync, userId: string): string | undefined {

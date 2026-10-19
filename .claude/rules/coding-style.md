@@ -155,8 +155,11 @@ refactored as a drive-by — name it as a refactor candidate instead.
   routes from `server/<feature>/routes.ts` (`account`, `groups`, `ledger`,
   `diary`), except the account email-verification and password-recovery
   registrars in `server/account/*-api.ts`; `createApp` holds only platform
-  setup. Pending split: those routes still call `Store` for rules and SQL, and
-  two run SQL through `store.db` directly (`/api/me`, rule deletion) — move a
+  setup. The `routes.ts` files run no
+  SQL themselves. Pending split: groups, ledger, diary and consent routes still
+  call `Store` for both rules and SQL, and the `server/account/*-api.ts`
+  registrars still run SQL inline (cooldowns, grant cleanup, and a direct
+  `users` read in password recovery instead of `auth/credentials.ts`). Move a
   feature's `Store` methods and inline SQL into its own service and repository
   modules the next time that feature changes. Never
   query a table another feature's repository owns — import its function.
