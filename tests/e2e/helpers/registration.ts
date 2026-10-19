@@ -1,9 +1,13 @@
 import {test,expect,type Page} from '@playwright/test';
+import {waitForGlobalBudget} from './route-budget';
 
 // Synthetic accounts share one test-server IP. Do not disable server limits.
 type RegistrationResponse={status():number;headers():Record<string,string>};
 
 export async function registerWithRetry<T extends RegistrationResponse>(send:()=>Promise<T>):Promise<T>{
+  // Each scenario signs up first; start it with enough of its slot's request budget.
+  await waitForGlobalBudget();
+
   for(let attempt=0;attempt<3;attempt++){
     const response=await send();
 
