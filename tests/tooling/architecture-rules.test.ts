@@ -84,21 +84,18 @@ it('keeps routes thin, services free of HTTP, and route modules registered only 
   ]);
 });
 
-it('names files by role and keeps state out of module scope', () => {
+it('names files by role', () => {
   const files: SourceFile[] = [
     { path: 'app/ledger/rulesPanel.tsx', source: '' },
     { path: 'app/ledger/RuleText.ts', source: '' },
     { path: 'app/ledger/useRules.ts', source: '' },
     { path: 'app/import/workbook.worker.ts', source: '' },
-    { path: 'server/ledger/helpers.ts', source: 'let cache=new Map();\nfunction read(){\n  let hits=0;\n}' },
-    { path: 'scripts/review/run.ts', source: 'let attempts=0;' },
+    { path: 'server/ledger/helpers.ts', source: '' },
   ];
   expect(rulesBroken(files)).toEqual([
     'app/ledger/rulesPanel.tsx:1 architecture(file-naming)',
     'app/ledger/RuleText.ts:1 architecture(file-naming)',
-    'server/ledger/helpers.ts:1 architecture(module-state)',
     'server/ledger/helpers.ts:1 architecture(file-naming)',
-    'scripts/review/run.ts:1 architecture(module-state)',
   ]);
 });
 

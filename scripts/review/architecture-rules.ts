@@ -285,9 +285,6 @@ function sourceViolations(file: SourceFile, role: FileRole, code: string): Viola
   const violations: Violation[] = forbiddenPatternViolations(file, code);
   const lines = code.split('\n');
   for (const [index, line] of lines.entries()) {
-    if (/^(export\s+)?let\s/.test(line)) {
-      violations.push({ file: file.path, rule: 'architecture(module-state)', line: index + 1, message: 'module-level let; keep state in an explicit object' });
-    }
     if ((role === 'server-routes' || role === 'server-service') && sqlCall.test(line)) {
       violations.push({ file: file.path, rule: 'architecture(sql-in-repository)', line: index + 1, message: 'SQL belongs in the feature repository' });
     }

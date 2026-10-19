@@ -1,13 +1,14 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["eslint", "typescript", "react", "import", "oxc"],
-  "jsPlugins": ["./scripts/review/layout-lint-plugin.mjs"],
+  "jsPlugins": ["./scripts/review/layout-lint-plugin.mjs", "./scripts/review/module-state-lint-plugin.mjs"],
   "categories": {
     "correctness": "error"
   },
   "rules": {
     "layout/one-statement-per-line": "error",
     "layout/one-declaration-per-line": "error",
+    "module-state/no-module-let": "error",
     "eslint/id-length": ["error", { "min": 2, "exceptions": ["i", "j", "x", "y", "_"] }],
     "eslint/max-params": ["error", { "max": 3 }],
     "eslint/no-nested-ternary": "error",

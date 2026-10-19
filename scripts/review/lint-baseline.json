@@ -66,7 +66,8 @@
     "eslint(id-length)": 1,
     "eslint(max-params)": 1,
     "eslint(no-nested-ternary)": 2,
-    "layout(one-statement-per-line)": 2
+    "layout(one-statement-per-line)": 2,
+    "module-state(no-module-let)": 1
   },
   "app/App.tsx": {
     "eslint(id-length)": 66,
@@ -153,12 +154,14 @@
   "app/model/local-model.ts": {
     "eslint(id-length)": 1,
     "layout(one-statement-per-line)": 38,
+    "module-state(no-module-let)": 3,
     "typescript(no-non-null-assertion)": 2
   },
   "app/model/native-model.ts": {
     "eslint(max-params)": 2,
     "layout(one-declaration-per-line)": 3,
     "layout(one-statement-per-line)": 32,
+    "module-state(no-module-let)": 4,
     "typescript(no-non-null-assertion)": 2
   },
   "app/native/CapturePanel.tsx": {
@@ -180,6 +183,7 @@
   "app/native/useCaptureReader.ts": {
     "layout(one-declaration-per-line)": 1,
     "layout(one-statement-per-line)": 13,
+    "module-state(no-module-let)": 1,
     "react(set-state-in-effect)": 1,
     "typescript(no-non-null-assertion)": 3
   },
@@ -301,6 +305,7 @@
     "eslint(no-nested-ternary)": 7,
     "layout(one-declaration-per-line)": 2,
     "layout(one-statement-per-line)": 27,
+    "module-state(no-module-let)": 3,
     "typescript(no-explicit-any)": 1,
     "typescript(no-non-null-assertion)": 2
   },
@@ -314,6 +319,7 @@
     "eslint(no-unused-vars)": 1,
     "layout(one-declaration-per-line)": 7,
     "layout(one-statement-per-line)": 14,
+    "module-state(no-module-let)": 1,
     "typescript(no-non-null-assertion)": 2
   },
   "experiments/extraction/eval-extraction-layout.ts": {
@@ -321,6 +327,7 @@
     "eslint(no-nested-ternary)": 4,
     "layout(one-declaration-per-line)": 5,
     "layout(one-statement-per-line)": 17,
+    "module-state(no-module-let)": 2,
     "typescript(no-non-null-assertion)": 2
   },
   "experiments/extraction/eval-local-auxiliary.ts": {
@@ -334,16 +341,19 @@
     "eslint(no-nested-ternary)": 6,
     "layout(one-declaration-per-line)": 1,
     "layout(one-statement-per-line)": 15,
+    "module-state(no-module-let)": 1,
     "typescript(no-non-null-assertion)": 3
   },
   "experiments/extraction/eval-merchant-names.ts": {
     "eslint(id-length)": 3,
     "layout(one-statement-per-line)": 28,
+    "module-state(no-module-let)": 3,
     "typescript(no-explicit-any)": 1
   },
   "experiments/extraction/eval-merchant-spans.ts": {
     "eslint(id-length)": 3,
     "layout(one-statement-per-line)": 27,
+    "module-state(no-module-let)": 3,
     "typescript(no-explicit-any)": 1,
     "typescript(no-non-null-assertion)": 2
   },
@@ -389,13 +399,15 @@
   "experiments/extraction/eval-table.ts": {
     "eslint(id-length)": 1,
     "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 3
+    "layout(one-statement-per-line)": 3,
+    "module-state(no-module-let)": 2
   },
   "experiments/extraction/eval-transaction-detection.ts": {
     "eslint(id-length)": 6,
     "eslint(no-unused-vars)": 1,
     "layout(one-declaration-per-line)": 2,
     "layout(one-statement-per-line)": 16,
+    "module-state(no-module-let)": 1,
     "typescript(no-non-null-assertion)": 2
   },
   "experiments/extraction/replay-amount-evidence.ts": {
@@ -423,10 +435,12 @@
   "experiments/extraction/verify-local-extraction.ts": {
     "eslint(id-length)": 4,
     "layout(one-declaration-per-line)": 2,
-    "layout(one-statement-per-line)": 13
+    "layout(one-statement-per-line)": 13,
+    "module-state(no-module-let)": 1
   },
   "experiments/extraction/verify-strict-extraction-grammar.ts": {
     "layout(one-statement-per-line)": 7,
+    "module-state(no-module-let)": 1,
     "typescript(restrict-template-expressions)": 1
   },
   "experiments/native-probes/prepare-native-candidate-suite.ts": {
@@ -459,16 +473,19 @@
     "eslint(id-length)": 2,
     "eslint(max-params)": 1,
     "layout(one-declaration-per-line)": 4,
-    "layout(one-statement-per-line)": 24
+    "layout(one-statement-per-line)": 24,
+    "module-state(no-module-let)": 2
   },
   "experiments/server-model/eval-server-people.ts": {
     "eslint(id-length)": 1,
     "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 8
+    "layout(one-statement-per-line)": 8,
+    "module-state(no-module-let)": 1
   },
   "experiments/server-model/eval-server.ts": {
     "eslint(id-length)": 1,
     "layout(one-statement-per-line)": 18,
+    "module-state(no-module-let)": 2,
     "typescript(no-base-to-string)": 1
   },
   "experiments/table-category/evaluate.ts": {
@@ -496,24 +513,28 @@
     "eslint(id-length)": 7,
     "layout(one-declaration-per-line)": 3,
     "layout(one-statement-per-line)": 15,
+    "module-state(no-module-let)": 1,
     "typescript(no-non-null-assertion)": 2
   },
   "experiments/training/eval-training-corpus.ts": {
     "eslint(id-length)": 7,
     "layout(one-declaration-per-line)": 1,
     "layout(one-statement-per-line)": 16,
+    "module-state(no-module-let)": 1,
     "typescript(no-non-null-assertion)": 2
   },
   "experiments/training/prepare-extraction-training-v4.ts": {
     "eslint(id-length)": 1,
     "eslint(no-nested-ternary)": 3,
     "layout(one-declaration-per-line)": 11,
-    "layout(one-statement-per-line)": 12
+    "layout(one-statement-per-line)": 12,
+    "module-state(no-module-let)": 1
   },
   "experiments/training/prepare-multitask-training.ts": {
     "eslint(id-length)": 10,
     "layout(one-declaration-per-line)": 1,
     "layout(one-statement-per-line)": 15,
+    "module-state(no-module-let)": 1,
     "typescript(no-non-null-assertion)": 1
   },
   "experiments/training/verify-multitask-result.ts": {
@@ -541,11 +562,13 @@
   "scripts/build/build-private-native-android.ts": {
     "eslint(id-length)": 1,
     "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 4
+    "layout(one-statement-per-line)": 4,
+    "module-state(no-module-let)": 2
   },
   "scripts/build/build-private-native-ios.ts": {
     "layout(one-declaration-per-line)": 3,
-    "layout(one-statement-per-line)": 2
+    "layout(one-statement-per-line)": 2,
+    "module-state(no-module-let)": 1
   },
   "scripts/build/native-debug.ts": {
     "layout(one-statement-per-line)": 1
@@ -558,7 +581,8 @@
     "layout(one-statement-per-line)": 1
   },
   "scripts/build/patch-native.mjs": {
-    "layout(one-statement-per-line)": 2
+    "layout(one-statement-per-line)": 2,
+    "module-state(no-module-let)": 1
   },
   "scripts/build/verify-web-build.ts": {
     "layout(one-statement-per-line)": 1
@@ -582,7 +606,8 @@
     "eslint(id-length)": 3,
     "eslint(no-empty)": 1,
     "eslint(no-nested-ternary)": 4,
-    "layout(one-statement-per-line)": 17
+    "layout(one-statement-per-line)": 17,
+    "module-state(no-module-let)": 1
   },
   "scripts/device/android/eval-android-auto.ts": {
     "eslint(id-length)": 1,
@@ -591,7 +616,8 @@
   "scripts/device/android/eval-android-background.ts": {
     "eslint(id-length)": 1,
     "eslint(no-nested-ternary)": 3,
-    "layout(one-statement-per-line)": 10
+    "layout(one-statement-per-line)": 10,
+    "module-state(no-module-let)": 1
   },
   "scripts/device/android/eval-android-capture.ts": {
     "eslint(id-length)": 2,
@@ -600,11 +626,13 @@
   "scripts/device/android/eval-android-categories.ts": {
     "eslint(id-length)": 4,
     "layout(one-statement-per-line)": 15,
+    "module-state(no-module-let)": 3,
     "typescript(no-non-null-assertion)": 1
   },
   "scripts/device/android/eval-android-chat.ts": {
     "eslint(id-length)": 4,
     "layout(one-statement-per-line)": 21,
+    "module-state(no-module-let)": 4,
     "typescript(no-non-null-assertion)": 3
   },
   "scripts/device/android/eval-android-csv.ts": {
@@ -612,12 +640,14 @@
     "eslint(no-unassigned-vars)": 1,
     "layout(one-declaration-per-line)": 2,
     "layout(one-statement-per-line)": 26,
+    "module-state(no-module-let)": 8,
     "typescript(no-non-null-assertion)": 7
   },
   "scripts/device/android/eval-android-deletion.ts": {
     "eslint(id-length)": 5,
     "layout(one-declaration-per-line)": 2,
     "layout(one-statement-per-line)": 72,
+    "module-state(no-module-let)": 7,
     "typescript(no-non-null-assertion)": 3
   },
   "scripts/device/android/eval-android-design-conflict.ts": {
@@ -625,34 +655,40 @@
     "eslint(max-params)": 1,
     "layout(one-declaration-per-line)": 3,
     "layout(one-statement-per-line)": 31,
+    "module-state(no-module-let)": 6,
     "typescript(no-non-null-assertion)": 3
   },
   "scripts/device/android/eval-android-design-draft.ts": {
     "eslint(id-length)": 5,
     "layout(one-statement-per-line)": 19,
+    "module-state(no-module-let)": 6,
     "typescript(no-non-null-assertion)": 2
   },
   "scripts/device/android/eval-android-design-save.ts": {
     "eslint(id-length)": 7,
     "layout(one-declaration-per-line)": 1,
     "layout(one-statement-per-line)": 32,
+    "module-state(no-module-let)": 11,
     "typescript(consistent-type-imports)": 1,
     "typescript(no-non-null-assertion)": 3
   },
   "scripts/device/android/eval-android-download.ts": {
     "eslint(id-length)": 4,
     "eslint(prefer-const)": 1,
-    "layout(one-statement-per-line)": 14
+    "layout(one-statement-per-line)": 14,
+    "module-state(no-module-let)": 3
   },
   "scripts/device/android/eval-android-draft.ts": {
     "eslint(id-length)": 5,
     "layout(one-statement-per-line)": 20,
+    "module-state(no-module-let)": 5,
     "typescript(no-non-null-assertion)": 1
   },
   "scripts/device/android/eval-android-extraction-failure.ts": {
     "eslint(id-length)": 5,
     "eslint(prefer-const)": 1,
     "layout(one-statement-per-line)": 16,
+    "module-state(no-module-let)": 8,
     "typescript(no-non-null-assertion)": 3
   },
   "scripts/device/android/eval-android-extraction.ts": {
@@ -665,6 +701,7 @@
     "eslint(no-unassigned-vars)": 1,
     "layout(one-declaration-per-line)": 1,
     "layout(one-statement-per-line)": 24,
+    "module-state(no-module-let)": 7,
     "typescript(no-non-null-assertion)": 2
   },
   "scripts/device/android/eval-android-jev-cancel-ui.ts": {
@@ -686,20 +723,24 @@
     "eslint(no-empty)": 1,
     "eslint(no-unassigned-vars)": 1,
     "layout(one-statement-per-line)": 19,
+    "module-state(no-module-let)": 3,
     "typescript(consistent-type-imports)": 1
   },
   "scripts/device/android/eval-android-outbox.ts": {
     "eslint(id-length)": 4,
-    "layout(one-statement-per-line)": 19
+    "layout(one-statement-per-line)": 19,
+    "module-state(no-module-let)": 3
   },
   "scripts/device/android/eval-android-password.ts": {
     "eslint(id-length)": 4,
     "layout(one-statement-per-line)": 19,
+    "module-state(no-module-let)": 3,
     "typescript(no-non-null-assertion)": 2
   },
   "scripts/device/android/eval-android-people.ts": {
     "eslint(id-length)": 4,
     "layout(one-statement-per-line)": 15,
+    "module-state(no-module-let)": 3,
     "typescript(no-non-null-assertion)": 1
   },
   "scripts/device/android/eval-android-permission.ts": {
@@ -707,6 +748,7 @@
     "eslint(no-empty)": 1,
     "eslint(no-unassigned-vars)": 1,
     "layout(one-statement-per-line)": 17,
+    "module-state(no-module-let)": 3,
     "typescript(consistent-type-imports)": 1
   },
   "scripts/device/android/eval-android-private-mapping.ts": {
@@ -725,6 +767,7 @@
     "eslint(no-unassigned-vars)": 1,
     "layout(one-declaration-per-line)": 5,
     "layout(one-statement-per-line)": 38,
+    "module-state(no-module-let)": 11,
     "typescript(no-non-null-assertion)": 7
   },
   "scripts/device/android/eval-android-transaction-conflict.ts": {
@@ -733,6 +776,7 @@
     "eslint(no-nested-ternary)": 1,
     "layout(one-declaration-per-line)": 10,
     "layout(one-statement-per-line)": 21,
+    "module-state(no-module-let)": 6,
     "typescript(no-explicit-any)": 4,
     "typescript(no-non-null-assertion)": 2
   },
@@ -785,12 +829,14 @@
     "eslint(id-length)": 3,
     "layout(one-declaration-per-line)": 5,
     "layout(one-statement-per-line)": 16,
+    "module-state(no-module-let)": 3,
     "typescript(only-throw-error)": 1
   },
   "scripts/device/ios/eval-ios.ts": {
     "eslint(id-length)": 1,
     "eslint(no-nested-ternary)": 59,
     "layout(one-statement-per-line)": 26,
+    "module-state(no-module-let)": 9,
     "typescript(no-explicit-any)": 1,
     "typescript(only-throw-error)": 1
   },
@@ -939,6 +985,7 @@
   },
   "scripts/regression/eval-local-beta.ts": {
     "layout(one-statement-per-line)": 19,
+    "module-state(no-module-let)": 1,
     "typescript(no-non-null-assertion)": 1
   },
   "scripts/regression/eval-offline-shell.ts": {
@@ -956,6 +1003,7 @@
     "eslint(id-length)": 10,
     "layout(one-declaration-per-line)": 3,
     "layout(one-statement-per-line)": 29,
+    "module-state(no-module-let)": 3,
     "typescript(no-misused-promises)": 1,
     "typescript(no-non-null-assertion)": 3
   },
@@ -963,6 +1011,7 @@
     "eslint(id-length)": 3,
     "layout(one-declaration-per-line)": 1,
     "layout(one-statement-per-line)": 21,
+    "module-state(no-module-let)": 1,
     "typescript(no-non-null-assertion)": 1
   },
   "scripts/regression/full-regression.ts": {
@@ -1446,6 +1495,7 @@
     "eslint(id-length)": 17,
     "layout(one-declaration-per-line)": 7,
     "layout(one-statement-per-line)": 4,
+    "module-state(no-module-let)": 1,
     "typescript(no-explicit-any)": 2
   },
   "tests/server/account-deletion-impact.test.ts": {
@@ -1463,16 +1513,19 @@
     "eslint(id-length)": 4,
     "layout(one-declaration-per-line)": 2,
     "layout(one-statement-per-line)": 50,
+    "module-state(no-module-let)": 5,
     "typescript(no-explicit-any)": 4
   },
   "tests/server/api-encoded-paths.test.ts": {
     "eslint(id-length)": 6,
-    "layout(one-statement-per-line)": 7
+    "layout(one-statement-per-line)": 7,
+    "module-state(no-module-let)": 1
   },
   "tests/server/api.test.ts": {
     "eslint(id-length)": 19,
     "layout(one-declaration-per-line)": 5,
     "layout(one-statement-per-line)": 10,
+    "module-state(no-module-let)": 1,
     "typescript(no-non-null-assertion)": 1
   },
   "tests/server/auth-sessions.test.ts": {
@@ -1486,12 +1539,14 @@
   "tests/server/backup.test.ts": {
     "eslint(id-length)": 4,
     "layout(one-declaration-per-line)": 14,
-    "layout(one-statement-per-line)": 22
+    "layout(one-statement-per-line)": 22,
+    "module-state(no-module-let)": 1
   },
   "tests/server/deletion-receipts.test.ts": {
     "eslint(id-length)": 6,
     "layout(one-declaration-per-line)": 5,
-    "layout(one-statement-per-line)": 7
+    "layout(one-statement-per-line)": 7,
+    "module-state(no-module-let)": 1
   },
   "tests/server/device-erasure-api.test.ts": {
     "eslint(id-length)": 12,
@@ -1512,11 +1567,13 @@
     "eslint(id-length)": 5,
     "layout(one-declaration-per-line)": 5,
     "layout(one-statement-per-line)": 9,
+    "module-state(no-module-let)": 6,
     "typescript(no-non-null-assertion)": 1
   },
   "tests/server/jev-category.test.ts": {
     "eslint(id-length)": 3,
     "layout(one-statement-per-line)": 15,
+    "module-state(no-module-let)": 1,
     "typescript(no-base-to-string)": 1,
     "typescript(no-non-null-assertion)": 10
   },
@@ -1542,6 +1599,7 @@
     "eslint(id-length)": 22,
     "layout(one-declaration-per-line)": 8,
     "layout(one-statement-per-line)": 14,
+    "module-state(no-module-let)": 1,
     "typescript(no-non-null-assertion)": 3,
     "typescript(require-array-sort-compare)": 1
   },
@@ -1560,6 +1618,7 @@
     "eslint(id-length)": 10,
     "layout(one-declaration-per-line)": 5,
     "layout(one-statement-per-line)": 14,
+    "module-state(no-module-let)": 1,
     "typescript(no-explicit-any)": 2,
     "typescript(no-non-null-assertion)": 4
   },
@@ -1585,6 +1644,7 @@
     "eslint(id-length)": 8,
     "layout(one-declaration-per-line)": 2,
     "layout(one-statement-per-line)": 21,
+    "module-state(no-module-let)": 5,
     "typescript(no-non-null-assertion)": 1
   },
   "tests/server/transactional-mail.test.ts": {

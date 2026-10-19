@@ -7,10 +7,10 @@ import { expect, it } from 'vitest';
 import { violationsFromOxlintReport } from '../../scripts/review/oxlint-report';
 
 const repositoryRoot = join(import.meta.dirname, '..', '..');
-const layoutConfig = {
-  jsPlugins: [join(repositoryRoot, 'scripts', 'review', 'layout-lint-plugin.mjs')],
+const pluginConfig = {
+  jsPlugins: ['layout-lint-plugin.mjs', 'module-state-lint-plugin.mjs'].map(name => join(repositoryRoot, 'scripts', 'review', name)),
   categories: { correctness: 'off' },
-  rules: { 'layout/one-statement-per-line': 'error', 'layout/one-declaration-per-line': 'error' },
+  rules: { 'layout/one-statement-per-line': 'error', 'layout/one-declaration-per-line': 'error', 'module-state/no-module-let': 'error' },
 };
 
 async function runOxlint(argumentList: readonly string[]): Promise<string> {
@@ -22,12 +22,12 @@ async function runOxlint(argumentList: readonly string[]): Promise<string> {
   }
 }
 
-async function layoutFindings(source: string): Promise<string[]> {
-  const workDirectory = await mkdtemp(join(tmpdir(), 'layout-lint-'));
+async function pluginFindings(source: string): Promise<string[]> {
+  const workDirectory = await mkdtemp(join(tmpdir(), 'lint-plugins-'));
   try {
     const configPath = join(workDirectory, 'oxlintrc.json');
     const sourcePath = join(workDirectory, 'sample.ts');
-    await writeFile(configPath, JSON.stringify(layoutConfig));
+    await writeFile(configPath, JSON.stringify(pluginConfig));
     await writeFile(sourcePath, source);
     const output = await runOxlint(['-c', configPath, '--format', 'json', sourcePath]);
     return violationsFromOxlintReport(output).map(violation => `${violation.line} ${violation.rule}`).sort();
@@ -43,7 +43,7 @@ it('flags statements and declarations that share a line', async () => {
     'function run(){if(first)return;console.log(second);}',
     'switch(third){case 3:console.log(1);break;}',
   ].join('\n');
-  expect(await layoutFindings(source)).toEqual([
+  expect(await pluginFindings(source)).toEqual([
     '1 layout(one-statement-per-line)',
     '2 layout(one-declaration-per-line)',
     '3 layout(one-statement-per-line)',
@@ -61,5 +61,23 @@ it('accepts one statement per line, a lone statement in a short block, and for-l
     '}',
     'const double=(value:number)=>{return value*2;};',
   ].join('\n');
-  expect(await layoutFindings(source)).toEqual([]);
+  expect(await pluginFindings(source)).toEqual([]);
+});
+
+it('counts every module-level let, however the declarations are laid out', async () => {
+  const source = [
+    "let first=1,second=2;",
+    "const kept=0;let third=3;",
+    "export let fourth=4;",
+    'function run(){',
+    '  let local=0;',
+    '  return local;',
+    '}',
+  ].join('\n');
+  expect((await pluginFindings(source)).filter(finding => finding.includes('module-state'))).toEqual([
+    '1 module-state(no-module-let)',
+    '1 module-state(no-module-let)',
+    '2 module-state(no-module-let)',
+    '3 module-state(no-module-let)',
+  ]);
 });

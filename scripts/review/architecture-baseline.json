@@ -26,9 +26,6 @@
     "architecture(hook-imports)": 1,
     "architecture(web-storage)": 1
   },
-  "app/api.ts": {
-    "architecture(module-state)": 1
-  },
   "app/App.tsx": {
     "architecture(component-imports)": 5,
     "architecture(component-packages)": 2,
@@ -55,141 +52,14 @@
   "app/model/DeviceModelSetup.tsx": {
     "architecture(component-imports)": 1
   },
-  "app/model/local-model.ts": {
-    "architecture(module-state)": 3
-  },
-  "app/model/native-model.ts": {
-    "architecture(module-state)": 4
-  },
   "app/native/CapturePanel.tsx": {
     "architecture(component-imports)": 2
   },
   "app/native/useCaptureReader.ts": {
-    "architecture(hook-imports)": 1,
-    "architecture(module-state)": 1
+    "architecture(hook-imports)": 1
   },
   "db/migrate.ts": {
     "architecture(sql-interpolation)": 2
-  },
-  "experiments/extraction/eval-browser-q4.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/extraction/eval-extraction-boundaries.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/extraction/eval-extraction-layout.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/extraction/eval-local.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/extraction/eval-merchant-names.ts": {
-    "architecture(module-state)": 3
-  },
-  "experiments/extraction/eval-merchant-spans.ts": {
-    "architecture(module-state)": 3
-  },
-  "experiments/extraction/eval-table.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/extraction/eval-transaction-detection.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/extraction/verify-local-extraction.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/server-model/eval-server.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/training/eval-training-categories.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/training/eval-training-corpus.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/training/prepare-extraction-training-v4.ts": {
-    "architecture(module-state)": 1
-  },
-  "experiments/training/prepare-multitask-training.ts": {
-    "architecture(module-state)": 1
-  },
-  "scripts/build/build-private-native-ios.ts": {
-    "architecture(module-state)": 1
-  },
-  "scripts/build/patch-native.mjs": {
-    "architecture(module-state)": 1
-  },
-  "scripts/device/android/eval-android-auto-isolated.ts": {
-    "architecture(module-state)": 1
-  },
-  "scripts/device/android/eval-android-background.ts": {
-    "architecture(module-state)": 1
-  },
-  "scripts/device/android/eval-android-categories.ts": {
-    "architecture(module-state)": 2
-  },
-  "scripts/device/android/eval-android-chat.ts": {
-    "architecture(module-state)": 2
-  },
-  "scripts/device/android/eval-android-csv.ts": {
-    "architecture(module-state)": 6
-  },
-  "scripts/device/android/eval-android-deletion.ts": {
-    "architecture(module-state)": 3
-  },
-  "scripts/device/android/eval-android-design-conflict.ts": {
-    "architecture(module-state)": 5
-  },
-  "scripts/device/android/eval-android-design-draft.ts": {
-    "architecture(module-state)": 5
-  },
-  "scripts/device/android/eval-android-design-save.ts": {
-    "architecture(module-state)": 9
-  },
-  "scripts/device/android/eval-android-download.ts": {
-    "architecture(module-state)": 2
-  },
-  "scripts/device/android/eval-android-draft.ts": {
-    "architecture(module-state)": 4
-  },
-  "scripts/device/android/eval-android-extraction-failure.ts": {
-    "architecture(module-state)": 7
-  },
-  "scripts/device/android/eval-android-import-draft.ts": {
-    "architecture(module-state)": 5
-  },
-  "scripts/device/android/eval-android-notification.ts": {
-    "architecture(module-state)": 2
-  },
-  "scripts/device/android/eval-android-outbox.ts": {
-    "architecture(module-state)": 2
-  },
-  "scripts/device/android/eval-android-password.ts": {
-    "architecture(module-state)": 2
-  },
-  "scripts/device/android/eval-android-people.ts": {
-    "architecture(module-state)": 2
-  },
-  "scripts/device/android/eval-android-permission.ts": {
-    "architecture(module-state)": 2
-  },
-  "scripts/device/android/eval-android-table.ts": {
-    "architecture(module-state)": 7
-  },
-  "scripts/device/android/eval-android-transaction-conflict.ts": {
-    "architecture(module-state)": 5
-  },
-  "scripts/device/ios/eval-ios-crypto.ts": {
-    "architecture(module-state)": 1
-  },
-  "scripts/device/ios/eval-ios.ts": {
-    "architecture(module-state)": 9
-  },
-  "scripts/regression/eval-shell-update.ts": {
-    "architecture(module-state)": 1
-  },
-  "scripts/regression/eval-webkit-server-outage.ts": {
-    "architecture(module-state)": 1
   },
   "server/account/account-deletion-impact.ts": {
     "architecture(sql-interpolation)": 1
@@ -208,38 +78,5 @@
   },
   "server/ledger/routes.ts": {
     "architecture(routes-registered-by-app)": 1
-  },
-  "tests/server/account-deletion-api.test.ts": {
-    "architecture(module-state)": 1
-  },
-  "tests/server/ai.test.ts": {
-    "architecture(module-state)": 1
-  },
-  "tests/server/api-encoded-paths.test.ts": {
-    "architecture(module-state)": 1
-  },
-  "tests/server/api.test.ts": {
-    "architecture(module-state)": 1
-  },
-  "tests/server/backup.test.ts": {
-    "architecture(module-state)": 1
-  },
-  "tests/server/deletion-receipts.test.ts": {
-    "architecture(module-state)": 1
-  },
-  "tests/server/group-categories.test.ts": {
-    "architecture(module-state)": 1
-  },
-  "tests/server/jev-category.test.ts": {
-    "architecture(module-state)": 1
-  },
-  "tests/server/model-downloads.test.ts": {
-    "architecture(module-state)": 1
-  },
-  "tests/server/password.test.ts": {
-    "architecture(module-state)": 1
-  },
-  "tests/server/store.test.ts": {
-    "architecture(module-state)": 1
   }
 }

@@ -17,10 +17,13 @@ async function runOxlint(): Promise<string> {
   }
 }
 
+const report = await runOxlint();
+if (!report.trimStart().startsWith('{')) throw new Error(`oxlint did not produce a report (run npm ci?): ${report.trim().split('\n')[0]}`);
+
 const passed = await enforceBaseline({
   checkName: 'lint',
   baselinePath: 'scripts/review/lint-baseline.json',
-  violations: violationsFromOxlintReport(await runOxlint()),
+  violations: violationsFromOxlintReport(report),
   mode: baselineMode(process.argv.slice(2)),
 });
 process.exitCode = passed ? 0 : 1;
