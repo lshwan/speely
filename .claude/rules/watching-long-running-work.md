@@ -26,9 +26,11 @@ not that gate.
 - **Interval**: when the answer could differ — 3–5m while workers are starting
   or a PR is about to land, 15m once steady. Not below ~2m. Stagger concurrent
   loops (`:07/:37`, `:13/:43`).
-- **Failure signatures, not just progress**: an agent that exited or is waiting
-  on input, a failing CI check, a worker idle with no commits or PR, no change in
-  commits or agent state for 3 ticks.
+- **Failure signatures, not just progress**: an agent that exited, failed, is
+  blocked or waits on input; a failing CI check, or one pending past the
+  longest job timeout; a detached or unreadable worktree; no change in a
+  target's stable fields for 3 ticks (an open PR with CI still pending is
+  covered by the stuck-CI check instead).
 - **Read-only**: the loop and the monitor never kill, stop, restart or resubmit
   anything; they report and the main session decides.
 - **Lifetime**: the loop dies with the session — say so if the work may outlive

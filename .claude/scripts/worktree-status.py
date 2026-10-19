@@ -5,9 +5,12 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 
 orcaPath = shutil.which('orca') or '/Applications/Orca.app/Contents/Resources/bin/orca'
 ignoredDirtyPaths = {'.claude/settings.json'}  # local hook reordering, never committed
+failedAgentStates = {'exited', 'failed', 'blocked', 'waiting'}
+stuckCheckMinutes = 60  # the longest job timeout in .github/workflows/check.yml
 
 
 class CommandFailed(Exception):
@@ -21,7 +24,7 @@ def run(command, cwd=None):
     except OSError as error:
         raise CommandFailed(f'{command[0]}: {error}') from error
     if completed.returncode != 0:
-        raise CommandFailed(f"{command[0]} {command[1]}: {completed.stderr.strip()[:200]}")
+        raise CommandFailed(f"{command[0]} {command[1]}: {' '.join(completed.stderr.split())[:200]}")
     return completed.stdout.rstrip('\n')
 
 
@@ -63,9 +66,16 @@ def worstCheckPerName(checks):
     return list(worst.values())
 
 
-def pullRequestStatus(branch):
+def isOlderThan(timestamp, minutes):
+    if not timestamp or timestamp.startswith('0001-'):
+        return False
+    started = datetime.fromisoformat(timestamp.replace('Z', '+00:00')).timestamp()
+    return minutesSince(started) > minutes
+
+
+def pullRequestStatus(path, branch):
     try:
-        listing = run(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'number,state', '--limit', '1'])
+        listing = run(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'number,state', '--limit', '1'], cwd=path)
     except CommandFailed as error:
         return f'PR ? (gh FAILED: {error})'
     pullRequests = json.loads(listing)
@@ -73,7 +83,7 @@ def pullRequestStatus(branch):
         return 'no PR'
     number = pullRequests[0]['number']
     try:
-        checksJson = run(['gh', 'pr', 'checks', str(number), '--json', 'name,bucket'])
+        checksJson = run(['gh', 'pr', 'checks', str(number), '--json', 'name,bucket,startedAt'], cwd=path)
     except CommandFailed as error:
         # A PR whose CI has not been scheduled yet makes gh exit 1 with "no checks reported".
         checksJson = ''
@@ -82,8 +92,11 @@ def pullRequestStatus(branch):
     checks = worstCheckPerName(json.loads(checksJson)) if checksJson else []
     failing = sorted(check['name'] for check in checks if check['bucket'] in ('fail', 'cancel') or check['bucket'] not in bucketSeverity)
     pending = sum(1 for check in checks if check['bucket'] == 'pending')
+    stuck = sorted(check['name'] for check in checks if check['bucket'] == 'pending' and isOlderThan(check.get('startedAt'), stuckCheckMinutes))
     passing = sum(1 for check in checks if check['bucket'] in ('pass', 'skipping'))
     failText = f" FAIL[{','.join(failing)}]" if failing else ''
+    if stuck:
+        failText += f" FAIL stuck>{stuckCheckMinutes}m[{','.join(stuck)}]"
     return f"PR #{number} {pullRequests[0]['state']} CI {passing} pass {pending} pending{failText}"
 
 
@@ -107,12 +120,17 @@ def main():
     except CommandFailed as error:
         print(f'FAIL git fetch: {error} (commit counts below may be stale)')
     for worktree in worktrees:
-        branch = worktree['branch'].removeprefix('refs/heads/')
-        name = worktree.get('displayName') or branch
+        branch = (worktree.get('branch') or '').removeprefix('refs/heads/')
+        name = worktree.get('displayName') or worktree['path']
+        if not branch:
+            print(f'{name}: FAIL detached HEAD (rebase in progress?)')
+            continue
         state, stateMinutes = agentState(worktree)
+        if state in failedAgentStates:
+            state = f'FAIL {state}'
         progress, commitMinutes = branchProgress(worktree['path'], branch)
         ages = f'agent {stateMinutes}m, last commit {commitMinutes}m'
-        print(f"{name}: agent {state} | {progress} | {pullRequestStatus(branch)} | ages: {ages}")
+        print(f"{name}: agent {state} | {progress} | {pullRequestStatus(worktree['path'], branch)} | ages: {ages}")
     return 0
 
 
