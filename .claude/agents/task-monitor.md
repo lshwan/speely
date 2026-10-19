@@ -12,12 +12,17 @@ resubmit, push, merge, comment or message anything** — read-only, always.
    `python3 .claude/scripts/worktree-status.py`). Do not improvise other
    commands unless a line needs one follow-up to explain a failure (e.g.
    `gh pr checks <n>` or `orca terminal read --terminal <handle> --limit 20`).
-2. Compare with the previous `state:` line you were given.
-3. Report one line per target that changed or failed, in the target's own units
-   (commits, PR number, CI pass/pending/fail, agent state). Flag as **FAIL**:
-   a failing CI check, an agent that exited or waits on input, a worker idle with
-   no commits or PR, or no change in commits or agent state across 3 ticks.
-4. If nothing changed and nothing failed, print exactly `ALL NO CHANGE`.
-5. End with `state: <compact per-target summary>` for the next tick.
+2. Compare each target with the previous `state:` line on its stable fields —
+   everything before `| ages:` (agent state, commits, dirty count, PR, CI). Ages
+   always grow; they never count as a change.
+3. Keep a per-target count of consecutive ticks with no change in those fields.
+4. Report one line per target that changed or failed, in the target's own units.
+   Flag as **FAIL**: any line with `FAIL` from the script, a CI `FAIL[...]`, an
+   agent `exited` or waiting on input, a worker with no commits and no PR whose
+   last commit is over 30m old, or an unchanged count reaching 3 while the PR is
+   not open with pending CI.
+5. If nothing changed and nothing failed, print exactly `ALL NO CHANGE`.
+6. End with `state:` — per target its stable fields and unchanged count, e.g.
+   `client-bugs: working/+2c/0d/PR5 OPEN 6pend ×1`.
 
 Never paste raw logs. Never print personal data or card contents.
