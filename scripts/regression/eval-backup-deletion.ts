@@ -8,42 +8,98 @@ import {createApp} from '../../server/app';
 import {deleteAccount} from '../../server/account/account-deletion';
 import {createEncryptedBackup,restoreEncryptedBackup} from '../../server/backup/backup';
 import type {TransactionInput} from '../../domain/contracts';
+
 const directory=await mkdtemp(join(tmpdir(),'speely-deletion-backup-'));
-const opened:Store[]=[],key=randomBytes(32);
-const open=(path:string)=>{const store=new Store(path);opened.push(store);return store;};
-const report:{passed:boolean;checks:string[];error?:string;scope:string}={passed:false,checks:[],scope:'Synthetic actual file SQLite/encrypted backup/restore and production app startup rejection. Reproduces historical data resurrection inside quarantine; does not implement reconciliation, retention, deployment or remote storage.'};
+
+const opened:Store[]=[],
+  key=randomBytes(32);
+
+const open=(path:string)=>{
+  const store=new Store(path);
+  opened.push(store);
+  return store;
+};
+
+const report:{passed:boolean;checks:string[];error?:string;scope:string}={
+  passed:false,
+  checks:[],
+  scope:'Synthetic actual file SQLite/encrypted backup/restore and production app startup rejection. Reproduces historical data resurrection inside quarantine; does not implement reconciliation, retention, deployment or remote storage.'
+};
+
 try{
- const livePath=join(directory,'live.sqlite'),live=open(livePath);
- const owner=randomUUID(),family=randomUUID();
- for(const id of [owner,family])live.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(id,`${id}@example.test`,'SYNTHETIC','unused');
- const group=live.createGroup(owner,'SYNTHETIC').id;
- live.join(family,live.invite(owner,group).token);live.setConsent(owner,true);
- const row=(amount:number):TransactionInput=>({clientId:randomUUID(),merchant:'SYNTHETIC',issuer:'시험카드',amount,currency:'KRW',date:'2026-09-09',time:'12:00',kind:'purchase',installments:1,category:'카페',classification:'confirmed',source:'manual',sourceKey:null,refundOf:null});
- live.import(owner,group,[row(3000)]);live.import(family,group,[{...row(5000),payerId:owner,consumerId:owner}]);
- const archive=join(directory,'before.speely');await createEncryptedBackup(livePath,archive,key);
- assert.equal(deleteAccount(live,owner,{[group]:family}).deletedTransactions,1);
- assert.equal(live.db.prepare('SELECT COUNT(*) AS n FROM users WHERE id=?').get(owner)?.n,0);
- assert.equal(live.transactions(family,group).reduce((sum,t)=>sum+t.amount,0),5000);
- assert.equal(live.transactions(family,group)[0].payerId,null);
- assert.equal(live.db.prepare('SELECT COUNT(*) AS n FROM pattern_contributions WHERE user_id=?').get(owner)?.n,0);
- report.checks.push('Live deletion removes own purchase/contribution/account and preserves family 5000 KRW with cleared person references');
- const restoredPath=join(directory,'restored.sqlite');await restoreEncryptedBackup(archive,restoredPath,key);
- const restored=open(restoredPath);
- assert.equal(restored.db.prepare('SELECT COUNT(*) AS n FROM users WHERE id=?').get(owner)?.n,1);
- assert.equal(restored.transactions(family,group).reduce((sum,t)=>sum+t.amount,0),8000);
- assert.equal(restored.transactions(family,group).find(t=>t.ownerId===family)?.payerId,owner);
- assert.equal(restored.consent(owner).enabled,true);
- assert.equal(restored.groups(family)[0].ownerId,owner);
- assert.equal(restored.db.prepare('SELECT COUNT(*) AS n FROM pattern_contributions WHERE user_id=?').get(owner)?.n,1);
- report.checks.push('Old snapshot resurrects account, own spending, consent/contribution, ownership and family person reference inside quarantine');
- await assert.rejects(createApp({store:restored,production:true}),/quarantined/);
- assert.equal(restored.db.prepare('SELECT COUNT(*) AS n FROM sessions').get()?.n,0);
- assert.equal(restored.db.prepare('SELECT COUNT(*) AS n FROM invites').get()?.n,0);
- restored.db.exec('DELETE FROM recovery_quarantine');
- await assert.rejects(createApp({store:restored,production:true}),/quarantined/);
- report.checks.push('Production startup rejects restored snapshot even if quarantine rows are removed; old sessions and invites are absent');
- assert.deepEqual(restored.db.prepare('PRAGMA foreign_key_check').all(),[]);
- report.passed=true;
-}catch(error){report.error=String(error);process.exitCode=1;}
-finally{for(const store of opened)store.close();key.fill(0);await rm(directory,{recursive:true,force:true});await mkdir('reports',{recursive:true});await writeFile('reports/backup-deletion-quarantine-eval.json',JSON.stringify(report,null,2)+'\n');}
+  const livePath=join(directory,'live.sqlite'),
+    live=open(livePath);
+
+  const owner=randomUUID(),
+    family=randomUUID();
+
+  for(const id of [owner,family])
+    live.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(id,`${id}@example.test`,'SYNTHETIC','unused');
+
+  const group=live.createGroup(owner,'SYNTHETIC').id;
+
+  live.join(family,live.invite(owner,group).token);
+  live.setConsent(owner,true);
+
+  const row=(amount:number):TransactionInput=>({
+    clientId:randomUUID(),
+    merchant:'SYNTHETIC',
+    issuer:'시험카드',
+    amount,
+    currency:'KRW',
+    date:'2026-09-09',
+    time:'12:00',
+    kind:'purchase',
+    installments:1,
+    category:'카페',
+    classification:'confirmed',
+    source:'manual',
+    sourceKey:null,
+    refundOf:null
+  });
+
+  live.import(owner,group,[row(3000)]);
+  live.import(family,group,[{...row(5000),payerId:owner,consumerId:owner}]);
+
+  const archive=join(directory,'before.speely');
+  await createEncryptedBackup(livePath,archive,key);
+
+  assert.equal(deleteAccount(live,owner,{[group]:family}).deletedTransactions,1);
+  assert.equal(live.db.prepare('SELECT COUNT(*) AS n FROM users WHERE id=?').get(owner)?.n,0);
+  assert.equal(live.transactions(family,group).reduce((sum,t)=>sum+t.amount,0),5000);
+  assert.equal(live.transactions(family,group)[0].payerId,null);
+  assert.equal(live.db.prepare('SELECT COUNT(*) AS n FROM pattern_contributions WHERE user_id=?').get(owner)?.n,0);
+  report.checks.push('Live deletion removes own purchase/contribution/account and preserves family 5000 KRW with cleared person references');
+
+  const restoredPath=join(directory,'restored.sqlite');
+  await restoreEncryptedBackup(archive,restoredPath,key);
+
+  const restored=open(restoredPath);
+  assert.equal(restored.db.prepare('SELECT COUNT(*) AS n FROM users WHERE id=?').get(owner)?.n,1);
+  assert.equal(restored.transactions(family,group).reduce((sum,t)=>sum+t.amount,0),8000);
+  assert.equal(restored.transactions(family,group).find(t=>t.ownerId===family)?.payerId,owner);
+  assert.equal(restored.consent(owner).enabled,true);
+  assert.equal(restored.groups(family)[0].ownerId,owner);
+  assert.equal(restored.db.prepare('SELECT COUNT(*) AS n FROM pattern_contributions WHERE user_id=?').get(owner)?.n,1);
+  report.checks.push('Old snapshot resurrects account, own spending, consent/contribution, ownership and family person reference inside quarantine');
+  await assert.rejects(createApp({store:restored,production:true}),/quarantined/);
+  assert.equal(restored.db.prepare('SELECT COUNT(*) AS n FROM sessions').get()?.n,0);
+  assert.equal(restored.db.prepare('SELECT COUNT(*) AS n FROM invites').get()?.n,0);
+  restored.db.exec('DELETE FROM recovery_quarantine');
+  await assert.rejects(createApp({store:restored,production:true}),/quarantined/);
+  report.checks.push('Production startup rejects restored snapshot even if quarantine rows are removed; old sessions and invites are absent');
+  assert.deepEqual(restored.db.prepare('PRAGMA foreign_key_check').all(),[]);
+  report.passed=true;
+}catch(error){
+  report.error=String(error);
+  process.exitCode=1;
+}
+finally{
+  for(const store of opened)store.close();
+  key.fill(0);
+  await rm(directory,{recursive:true,force:true});
+  await mkdir('reports',{recursive:true});
+  await writeFile('reports/backup-deletion-quarantine-eval.json',JSON.stringify(report,null,2)+'\n');
+}
+
 console.log(report);
