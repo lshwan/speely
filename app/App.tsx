@@ -1054,7 +1054,7 @@ function App() {
           </div>}
         </div>
       </section>}
-      {page==='share'&&<Sharing key={group} group={group} me={me} onChange={loadMe} run={run} setNotice={setNotice}/>}
+      {page==='share'&&<Sharing key={group} group={group} me={me} onChange={loadMe} onError={setError} run={run} setNotice={setNotice}/>}
       {page==='settings'&&<section className="panel settings-panel">
         <h2>내 계정</h2>
         <p>{me.user.name}님으로 로그인했어요.</p>
@@ -1214,10 +1214,13 @@ function App() {
   </div>;
 }
 
-function Sharing({group,me,onChange,run,setNotice}:{
+const memberLoadFailedMessage='함께 쓰는 사람을 불러오지 못했어요. 잠시 후 다시 시도하세요.';
+
+function Sharing({group,me,onChange,onError,run,setNotice}:{
   group:string;
   me:Me;
   onChange:()=>Promise<void>;
+  onError:(message:string)=>void;
   run:(f:()=>Promise<void>)=>Promise<void>;
   setNotice:(s:string)=>void
 }) {
@@ -1241,8 +1244,16 @@ function Sharing({group,me,onChange,run,setNotice}:{
   }
 
   useEffect(()=>{
-    void apiGet(z.array(memberSchema),`/groups/${group}/members`).then(setMembers);
-  },[group]);
+    let active=true;
+
+    void apiGet(z.array(memberSchema),`/groups/${group}/members`).then(loadedMembers=>{
+      if(active)setMembers(loadedMembers);
+    }).catch((error:unknown)=>{
+      if(active)onError(error instanceof Error?error.message:memberLoadFailedMessage);
+    });
+
+    return()=>{active=false;};
+  },[group,onError]);
 
   return <div className="two-panels">
     <section className="panel">

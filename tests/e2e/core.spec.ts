@@ -87,6 +87,28 @@ test('sharing invite joins a second account without exposing the first personal 
   await secondContext.close();
 });
 
+test('sharing shows a member list failure instead of an unhandled rejection',async({page})=>{
+  const pageErrors:string[]=[];
+  page.on('pageerror',error=>pageErrors.push(error.message));
+
+  let failMembers=false;
+
+  await page.route('**/api/groups/*/members',async route=>{
+    if(!failMembers)return route.continue();
+    await route.fulfill({status:500,json:{error:'멤버 목록 시험 실패'}});
+  });
+
+  await signup(page);
+  failMembers=true;
+
+  const membersFailed=page.waitForResponse(response=>response.url().endsWith('/members')&&response.status()===500);
+  await page.getByRole('button',{name:'함께 쓰기',exact:true}).click();
+  await membersFailed;
+
+  await expect(page.locator('.banner.error')).toContainText('멤버 목록 시험 실패');
+  expect(pageErrors).toEqual([]);
+});
+
 test('importing a purchase preserves unsaved diary edits',async({page})=>{
   await signup(page);
   await page.getByRole('button',{name:'다이어리 꾸미기',exact:true}).click();
