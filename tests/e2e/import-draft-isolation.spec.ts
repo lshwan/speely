@@ -1,5 +1,6 @@
 import {submitRegistration} from './helpers/registration';
 import {test,expect} from '@playwright/test';
+import {e2eOrigin} from './helpers/e2e-servers';
 
 test('saved import draft stays private across groups and another member of the same shared group',async({page},info)=>{
   const signup=async()=>{
@@ -18,7 +19,7 @@ test('saved import draft stays private across groups and another member of the s
   await signup();
 
   const me=await(await page.request.get('/api/me')).json();
-  const created=await page.request.post('/api/groups',{headers:{origin:'http://127.0.0.1:4173','x-csrf-token':me.csrf},data:{name:'다른 원장'}});
+  const created=await page.request.post('/api/groups',{headers:{origin:e2eOrigin(),'x-csrf-token':me.csrf},data:{name:'다른 원장'}});
 
   expect(created.status()).toBe(200);
   const other=(await created.json()).id;
@@ -57,7 +58,7 @@ test('saved import draft stays private across groups and another member of the s
   await expect(raw()).toHaveValue('PRIVATE FIRST GROUP SOURCE');
   await close();
 
-  const invite=await page.request.post(`/api/groups/${me.groups[0].id}/invites`,{headers:{origin:'http://127.0.0.1:4173','x-csrf-token':me.csrf}});
+  const invite=await page.request.post(`/api/groups/${me.groups[0].id}/invites`,{headers:{origin:e2eOrigin(),'x-csrf-token':me.csrf}});
 
   expect(invite.status()).toBe(200);
   const token=(await invite.json()).token;
@@ -69,7 +70,7 @@ test('saved import draft stays private across groups and another member of the s
   await signup();
   const second=await(await page.request.get('/api/me')).json();
 
-  const joined=await page.request.post('/api/invites/join',{headers:{origin:'http://127.0.0.1:4173','x-csrf-token':second.csrf},data:{token}});
+  const joined=await page.request.post('/api/invites/join',{headers:{origin:e2eOrigin(),'x-csrf-token':second.csrf},data:{token}});
   expect(joined.status()).toBe(200);
 
   await page.reload();

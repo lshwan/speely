@@ -1,5 +1,6 @@
 import {submitRegistration} from './helpers/registration';
 import {test,expect} from '@playwright/test';
+import {e2eOrigin} from './helpers/e2e-servers';
 
 test('draft source survives reopening but is discarded across group and account changes',async({page},info)=>{
   // Deterministic extraction double: tests UI state isolation, not model quality.
@@ -47,7 +48,7 @@ test('draft source survives reopening but is discarded across group and account 
   await signup();
 
   const me=await(await page.request.get('/api/me')).json();
-  const created=await page.request.post('/api/groups',{headers:{origin:'http://127.0.0.1:4173','x-csrf-token':me.csrf},data:{name:'다른 원장'}});
+  const created=await page.request.post('/api/groups',{headers:{origin:e2eOrigin(),'x-csrf-token':me.csrf},data:{name:'다른 원장'}});
 
   expect(created.status()).toBe(200);
   const other=(await created.json()).id;

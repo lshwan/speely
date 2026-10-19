@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {e2eDatabasePath} from './helpers/e2e-database';
+import {e2eDatabasePath} from './helpers/e2e-servers';
 
 test('real server model edits a diary and answers an authorized expense question',async({page})=>{
   test.skip(!process.env.SPEELY_SERVER_MODEL,'Requires a configured real server GGUF model.');

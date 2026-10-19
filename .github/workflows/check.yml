@@ -87,9 +87,32 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run build
       - run: npx playwright install chromium
-      - run: npm run test:e2e
       - name: Verify compiled account recovery through the mail adapter and budget (HTTP stub)
         run: npx tsx scripts/regression/eval-account-recovery.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: account-recovery-browser
+          path: reports/account-recovery-browser.json
+  browser-e2e:
+    timeout-minutes: 20
+    runs-on: [self-hosted, speely]
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-hosted-isolation
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx tsx scripts/build/prepare-assets.ts
+      - run: npx playwright install chromium
+      - name: Run browser tests (one API and dev server per worker)
+        run: npm run test:e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
       - name: Stop browser-suite servers left on the CI ports
         if: always()
         # Covers up to eight server slots above each base port.
@@ -108,10 +131,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-test-results
+          name: browser-test-results-${{ matrix.project }}-${{ matrix.shard }}
           path: |
             reports/browser-results.json
-            reports/account-recovery-browser.json
             test-results/
   offline-shell:
     timeout-minutes: 15

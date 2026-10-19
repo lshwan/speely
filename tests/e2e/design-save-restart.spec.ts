@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
+import {e2eOrigin} from './helpers/e2e-servers';
 
 test.beforeEach(async({request},info)=>{
   const r=await request.get('/api/health'),
@@ -50,7 +51,7 @@ for(const scenario of ['before-commit','after-commit','conflict-local','conflict
 
     if(scenario.startsWith('conflict')){
       const response=await page.request.put(requestUrl,{
-        headers:{'x-csrf-token':me.csrf,origin:'http://127.0.0.1:4173'},
+        headers:{'x-csrf-token':me.csrf,origin:e2eOrigin()},
         data:{revision:1,document:{...request.document,theme:'sage'}}
       });
 

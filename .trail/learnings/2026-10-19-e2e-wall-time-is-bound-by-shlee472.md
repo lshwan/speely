@@ -1,0 +1,31 @@
+---
+title: E2E wall time is bound by the registration rate limit
+author: Shlee472
+date: 2026-10-19
+branch: lshwan/e2e-speed
+cost: { minutes: 8, tokens: 148182 }
+touches:
+  - ".github/workflows/check.yml"
+  - playwright.config.ts
+  - tests/e2e/account-deletion.spec.ts
+  - tests/e2e/core.spec.ts
+  - tests/e2e/deletion-restart.spec.ts
+  - tests/e2e/design-save-restart.spec.ts
+  - tests/e2e/device-erasure.spec.ts
+  - tests/e2e/helpers/e2e-database.ts
+  - tests/e2e/helpers/local-only-requests.ts
+  - tests/e2e/import-draft-isolation.spec.ts
+---
+
+## Decided
+- CI e2e (~33 min) was dominated by `/api/auth/register` being limited to 10/min per IP: with one shared server, ~29 tests each sat 17-39s honoring Retry-After (about half the run). Parallelism only helps with more server instances, so each Playwright worker now owns a slot (tests/e2e/helpers/e2e-servers.ts): its own API port, Vite dev port, SQLite DB and rate-limit budget. Config maps TEST_PARALLEL_INDEX to the slot; specs use e2eOrigin()/e2eDatabasePath() instead of literal 127.0.0.1:4173.
+- CI runs e2e as a separate matrix job (desktop/mobile x 2 shards, 4 workers each).
+## Tried and ruled out
+- A per-slot Vite cacheDir (see Watch out).
+- Serving the built bundle instead of Vite dev: 25 specs `import('/app/...ts')` source modules in the page, which only Vite dev can serve.
+- Raising or disabling the server rate limit for tests: the team keeps production limits on in e2e (tests/e2e/helpers/registration.ts).
+## Watch out
+- Use SPEELY_E2E_WORKERS, not `--workers`: a worker index beyond the started slots throws. SPEELY_E2E_PORT / SPEELY_E2E_API_PORT move the port ranges when another worktree holds 4173/8788.
+- Keep Vite's default cacheDir: stored-model-output.spec.ts imports `/node_modules/.vite/deps/react.js` by URL, so a per-slot cacheDir breaks it. Slots share the cache; it passed from a cold cache.
+- fullyParallel is on: core.spec.ts (27 tests) run file-serially was the long pole, throttled inside its one slot.
+- transaction-conflict and transaction-response-loss still send origin 127.0.0.1:4173 literally; every slot accepts it via fixedSpecOrigin.
