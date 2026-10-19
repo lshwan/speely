@@ -1,9 +1,14 @@
 import {registerWithRetry} from './helpers/registration';
 import {test,expect} from '@playwright/test';
 import {e2eOrigin} from './helpers/e2e-servers';
+import {waitForDeletionResultBudget} from './helpers/route-budget';
 
 const origin=e2eOrigin(),
   password='test-password-123!';
+
+test.beforeEach(async({request})=>{
+  await waitForDeletionResultBudget(request);
+});
 
 test('deletes from settings, removes local drafts and leaves the family ledger accessible',async({page,browser})=>{
   const email=`delete-${crypto.randomUUID()}@example.test`;

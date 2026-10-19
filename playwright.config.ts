@@ -27,7 +27,8 @@ function apiServer(slot:number){
 function webServer(slot:number){
   return {
     command:`npx vite --host 127.0.0.1 --port ${e2eSlotPort(slot)} --strictPort`,
-    url:e2eSlotOrigin(slot),
+    // Slots share Vite's dependency cache; waiting for an optimized dependency lets slot 0 write it before the next slot starts.
+    url:`${e2eSlotOrigin(slot)}/node_modules/.vite/deps/react.js`,
     reuseExistingServer:false,
     env:{SPEELY_API_PROXY:`http://127.0.0.1:${e2eSlotApiPort(slot)}`}
   };

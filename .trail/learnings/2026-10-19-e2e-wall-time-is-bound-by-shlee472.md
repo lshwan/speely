@@ -29,3 +29,4 @@ touches:
 - Keep Vite's default cacheDir: stored-model-output.spec.ts imports `/node_modules/.vite/deps/react.js` by URL, so a per-slot cacheDir breaks it. Slots share the cache; it passed from a cold cache.
 - fullyParallel is on: core.spec.ts (27 tests) run file-serially was the long pole, throttled inside its one slot.
 - transaction-conflict and transaction-response-loss still send origin 127.0.0.1:4173 literally; every slot accepts it via fixedSpecOrigin.
+- Faster parallel slots can drain per-route budgets too: /api/account/deletion-result (20/min) is waited for in a beforeEach (helpers/route-budget.ts) in the erasure specs. A new spec that leans on a tight per-route limit needs the same.

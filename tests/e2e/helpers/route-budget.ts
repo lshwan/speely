@@ -1,0 +1,21 @@
+import {test,type APIRequestContext} from '@playwright/test';
+import {e2eOrigin} from './e2e-servers';
+
+const deletionResultPath='/api/account/deletion-result';
+// About half of the route's 20/min per-IP limit; one erasure scenario makes a few checks.
+const deletionResultRequiredBudget=10;
+
+/** Waits for a fresh rate-limit window when earlier tests on this server slot used up the erasure-check budget. */
+export async function waitForDeletionResultBudget(request:APIRequestContext):Promise<void>{
+  // An empty body fails validation, so the probe only spends one request of the budget.
+  const response=await request.post(deletionResultPath,{headers:{origin:e2eOrigin()},data:{}});
+  const remaining=Number(response.headers()['x-ratelimit-remaining']);
+
+  if(!Number.isFinite(remaining))throw new Error(`No rate-limit budget header on ${deletionResultPath}`);
+  if(remaining>=deletionResultRequiredBudget)return;
+
+  const seconds=Number(response.headers()['x-ratelimit-reset']);
+  if(!Number.isFinite(seconds)||seconds<0||seconds>60)throw new Error('Unexpected rate-limit reset header');
+  test.info().setTimeout(test.info().timeout+(seconds+1)*1000);
+  await new Promise(resolve=>setTimeout(resolve,(seconds+1)*1000));
+}

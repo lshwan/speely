@@ -1,6 +1,7 @@
 import {test,expect,type Page} from '@playwright/test';
 import {registerWithRetry} from './helpers/registration';
 import {e2eOrigin} from './helpers/e2e-servers';
+import {waitForDeletionResultBudget} from './helpers/route-budget';
 
 const origin=e2eOrigin(),
   password='test-password-123!';
@@ -76,6 +77,10 @@ async function removeRemotely(page:Page,email:string){
   const removed=await page.request.post('/api/account/delete',{headers:{origin,'x-csrf-token':csrf},data:{currentPassword:password,confirmation:'계정과 데이터 삭제'}});
   expect(removed.status()).toBe(200);
 }
+
+test.beforeEach(async({request})=>{
+  await waitForDeletionResultBudget(request);
+});
 
 test('another device deletion clears linked local drafts after unavailable proof recovers, without treating failure as deletion',async({page,browser})=>{
   const a=await register(page);
