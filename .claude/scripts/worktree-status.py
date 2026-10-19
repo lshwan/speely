@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One line per Orca worker worktree: agent state, branch progress, PR and CI. Read-only."""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -57,7 +58,7 @@ bucketSeverity = {'fail': 4, 'cancel': 4, 'pending': 3, 'pass': 2, 'skipping': 1
 
 
 def worstCheckPerName(checks):
-    """A job runs once per push and once per pull_request event; the worse of its runs counts."""
+    """A check can have several runs (re-runs, or push and pull_request events); the worse one counts."""
     worst = {}
     for check in checks:
         known = worst.get(check['name'])
@@ -66,14 +67,18 @@ def worstCheckPerName(checks):
     return list(worst.values())
 
 
+def hasStarted(timestamp):
+    return bool(timestamp) and not timestamp.startswith('0001-')
+
+
 def isOlderThan(timestamp, minutes):
-    if not timestamp or timestamp.startswith('0001-'):
+    if not hasStarted(timestamp):
         return False
     started = datetime.fromisoformat(timestamp.replace('Z', '+00:00')).timestamp()
     return minutesSince(started) > minutes
 
 
-def pullRequestStatus(path, branch):
+def pullRequestStatus(path, branch, commitMinutes):
     try:
         listing = run(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'number,state', '--limit', '1'], cwd=path)
     except CommandFailed as error:
@@ -92,12 +97,20 @@ def pullRequestStatus(path, branch):
     checks = worstCheckPerName(json.loads(checksJson)) if checksJson else []
     failing = sorted(check['name'] for check in checks if check['bucket'] in ('fail', 'cancel') or check['bucket'] not in bucketSeverity)
     pending = sum(1 for check in checks if check['bucket'] == 'pending')
-    stuck = sorted(check['name'] for check in checks if check['bucket'] == 'pending' and isOlderThan(check.get('startedAt'), stuckCheckMinutes))
+    # A queued check has no start time; its age is then at least the branch's last commit age.
+    stuck = sorted(check['name'] for check in checks if check['bucket'] == 'pending' and (isOlderThan(check.get('startedAt'), stuckCheckMinutes) or (not hasStarted(check.get('startedAt')) and commitMinutes is not None and commitMinutes > stuckCheckMinutes)))
     passing = sum(1 for check in checks if check['bucket'] in ('pass', 'skipping'))
     failText = f" FAIL[{','.join(failing)}]" if failing else ''
     if stuck:
         failText += f" FAIL stuck>{stuckCheckMinutes}m[{','.join(stuck)}]"
     return f"PR #{number} {pullRequests[0]['state']} CI {passing} pass {pending} pending{failText}"
+
+
+def thisRepoId(worktrees):
+    """Orca lists every repo it manages; keep the one whose main checkout owns this script's git directory."""
+    commonDir = run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=os.path.dirname(os.path.abspath(__file__)))
+    mainPath = os.path.dirname(commonDir)
+    return next((worktree.get('repoId') for worktree in worktrees if worktree.get('isMainWorktree') and worktree.get('path') == mainPath), None)
 
 
 def main():
@@ -111,7 +124,8 @@ def main():
     if result is None or result.get('truncated') or (result.get('hostScope') or {}).get('omittedHostIds'):
         print('FAIL orca listing incomplete (missing result, truncated, or hosts omitted)')
         return 1
-    worktrees = [worktree for worktree in result.get('worktrees', []) if not worktree.get('isMainWorktree')]
+    repoId = thisRepoId(result.get('worktrees', []))
+    worktrees = [worktree for worktree in result.get('worktrees', []) if worktree.get('repoId') == repoId and not worktree.get('isMainWorktree')]
     if not worktrees:
         print('no worker worktrees')
         return 0
@@ -130,7 +144,7 @@ def main():
             state = f'FAIL {state}'
         progress, commitMinutes = branchProgress(worktree['path'], branch)
         ages = f'agent {stateMinutes}m, last commit {commitMinutes}m'
-        print(f"{name}: agent {state} | {progress} | {pullRequestStatus(worktree['path'], branch)} | ages: {ages}")
+        print(f"{name}: agent {state} | {progress} | {pullRequestStatus(worktree['path'], branch, commitMinutes)} | ages: {ages}")
     return 0
 
 
