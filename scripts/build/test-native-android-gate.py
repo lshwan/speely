@@ -40,5 +40,6 @@ for case in ['valid', 'missing-library', 'modified-library', 'extra-library', 'm
         if not expected:
             raise RuntimeError('Unexpected guard result for ' + case + ': ' + result.stdout + result.stderr)
         results.append({'case': case, 'passed': True, 'exitCode': result.returncode})
+Path('reports').mkdir(exist_ok=True)
 Path('reports/native-android-gate-tests.json').write_text(json.dumps({'results': results, 'scope': 'Actual guard CLI against isolated artifact copies; no device or inference claim'}, indent=2) + '\n')
 print('Real native packaging guard: valid control plus five tamper/missing-input cases passed')
