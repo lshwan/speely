@@ -66,7 +66,7 @@
     "eslint(id-length)": 31,
     "eslint(no-nested-ternary)": 3,
     "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 151,
+    "layout(one-statement-per-line)": 150,
     "react-hooks(exhaustive-deps)": 2,
     "react(immutability)": 1,
     "react(purity)": 1,
@@ -76,10 +76,6 @@
     "typescript(no-base-to-string)": 12,
     "typescript(no-misused-promises)": 6,
     "typescript(no-non-null-assertion)": 3
-  },
-  "app/import/read-statement-file.ts": {
-    "layout(one-statement-per-line)": 2,
-    "typescript(no-non-null-assertion)": 1
   },
   "app/import/TableImportReview.tsx": {
     "eslint(id-length)": 11,

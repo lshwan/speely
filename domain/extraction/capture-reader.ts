@@ -1,11 +1,12 @@
 import {z} from 'zod';
 import {extractedTransactionSchema} from '../contracts';
 import {extractionSections} from './extraction-batch';
+import {importTextLimit} from './import-limits';
 import {parseExtraction,prepareExtractionReview} from './extraction';
 
 export const captureExtractionSchema=z.array(extractedTransactionSchema.extend({
   issues:z.array(z.string()),
-  sourceExcerpt:z.string().max(12000),
+  sourceExcerpt:z.string().max(importTextLimit),
   sectionIndex:z.number().int().positive(),
   sectionCount:z.number().int().positive()
 }).strict()).min(1).max(100);
@@ -15,7 +16,7 @@ export type CaptureExtraction=z.infer<typeof captureExtractionSchema>;
 export function storedCaptureExtraction(record:{raw:string;extraction?:unknown;modelOutput?:unknown}):CaptureExtraction{
   if(record.modelOutput===undefined)return captureExtractionSchema.parse(record.extraction);
   const output=z.string().max(50000).parse(record.modelOutput);
-  const raw=z.string().min(1).max(12000).parse(record.raw);
+  const raw=z.string().min(1).max(importTextLimit).parse(record.raw);
 
   let envelope:unknown;
 

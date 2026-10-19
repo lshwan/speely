@@ -1,6 +1,7 @@
 import {abortScope} from '../abort-scope';
 import {cancelCategoryRequests} from './category-client';
 import {extractSections,extractionInputs} from '../../domain/extraction/extraction-batch';
+import {importTextLimit} from '../../domain/extraction/import-limits';
 import { Capacitor } from '@capacitor/core';
 import { extractionPrompt, extractionMaxTokens, extractionUserMessage, parseExtraction, prepareExtractionReview } from '../../domain/extraction/extraction';
 import type { Wllama } from '@wllama/wllama';
@@ -107,7 +108,7 @@ export async function releaseLocalModels(){
 
 export async function extractLocally(raw: string,onProgress?:(message:string)=>void,signal?:AbortSignal) {
   signal?.throwIfAborted();
-  if (!raw.trim() || raw.length > 12000) throw new Error('원문은 1~12,000자로 입력하세요.');
+  if (!raw.trim() || raw.length > importTextLimit) throw new Error('원문은 1~12,000자로 입력하세요.');
   if (running) throw new Error('다른 내역을 읽고 있어요. 잠시 후 다시 시도하세요.');
   extractionInputs(raw);
 

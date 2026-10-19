@@ -1,6 +1,9 @@
 import {read,utils} from 'xlsx';
+import {importTextLimit} from './import-limits';
 
 export const workbookByteLimit=2_000_000;
+// Bounds the decoded text held in memory; a statement over one import's limit is chunked afterwards.
+const workbookTextLimit=1_000_000;
 function checkZipDirectory(bytes:Uint8Array){
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const reject=()=>{throw new Error('엑셀 압축 구조가 너무 크거나 지원되지 않아요. 새 XLSX 사본을 사용해 주세요.');};
@@ -24,6 +27,13 @@ function checkZipDirectory(bytes:Uint8Array){
 // This decodes a container, not card transactions. All cells remain source
 // material for the local model and review; no issuer-specific fields are mapped.
 export function decodeWorkbookText(buffer:ArrayBuffer):string{
+  const text=decodeWorkbookSheets(buffer).join('\n\n');
+  if(!text||text.length>importTextLimit)throw new Error('엑셀 내용이 12,000자를 넘거나 비어 있어요. 필요한 범위를 나눠서 가져오세요.');
+  return text;
+}
+
+/** Each non-empty sheet as CSV text, in workbook order, without the single-import length limit. */
+export function decodeWorkbookSheets(buffer:ArrayBuffer):string[]{
   if(buffer.byteLength>workbookByteLimit)throw new Error('2MB 이하의 엑셀 파일을 선택하세요.');
   const bytes=new Uint8Array(buffer);
   const zip=bytes[0]===0x50&&bytes[1]===0x4b&&bytes[2]===3&&bytes[3]===4;
@@ -50,12 +60,11 @@ export function decodeWorkbookText(buffer:ArrayBuffer):string{
         values.push('"'+value.replaceAll('"','""')+'"');
       }
       const line=values.join(',');length+=line.length+1;
-      if(length>12000)throw new Error('엑셀 내용이 12,000자를 넘어요. 필요한 범위를 나눠서 가져오세요.');
+      if(length>workbookTextLimit)throw new Error('엑셀 내용이 너무 커요. 필요한 범위를 나눠서 가져오세요.');
       lines.push(line);
     }
     sheets.push(lines.join('\n'));
   }
-  const text=sheets.join('\n\n');
-  if(!text||text.length>12000)throw new Error('내용이 비어 있거나 너무 커요. 필요한 표를 복사해 주세요.');
-  return text;
+  if(!sheets.length)throw new Error('엑셀에 읽을 내용이 없어요. 필요한 표를 복사해 주세요.');
+  return sheets;
 }

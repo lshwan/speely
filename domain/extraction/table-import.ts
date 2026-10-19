@@ -1,16 +1,34 @@
 import {records} from './csv-framing';
+import {importTextLimit} from './import-limits';
 import {dateSchema} from '../contracts';
 import {captureExtractionSchema} from './capture-reader';
 import {validateTableMapping,type TableMapping} from './table-mapping';
 
+/** A table copied from a spreadsheet is tab-separated when its first line has a tab; otherwise it is CSV. */
+export function tableDelimiter(raw:string):string{
+  return raw.split('\n')[0].includes('\t')?'\t':',';
+}
+
 export function readImportTable(raw:string){
-  if(!raw.trim()||raw.length>12000)throw new Error('표는 12,000자 이하로 가져오세요.');
-  const parsed=records(raw,raw.split('\n')[0].includes('\t')?'\t':',');
+  if(!raw.trim()||raw.length>importTextLimit)throw new Error('표는 12,000자 이하로 가져오세요.');
+  const parsed=records(raw,tableDelimiter(raw));
 
   if(parsed.length<2||parsed.length>5000||Math.max(...parsed.map(r=>r.cells.length))>64)
     throw new Error('표의 행과 열을 확인해 주세요.');
 
   return parsed;
+}
+
+/** The row's non-empty cells when they read as column labels: at least three, none holding a number. */
+function headerLabels(cells:readonly string[]):string[]|undefined{
+  const labels=cells.map(cell=>cell.trim()).filter(Boolean);
+  if(labels.length<3||labels.some(cell=>/\p{N}/u.test(cell)))return undefined;
+
+  return labels;
+}
+
+export function isHeaderRow(cells:readonly string[]):boolean{
+  return headerLabels(cells)!==undefined;
 }
 
 // Suggest only a structural starting row, never transaction fields. Keep all
@@ -20,8 +38,8 @@ export function suggestTableHeader(table:ReturnType<typeof readImportTable>):num
     score=0;
 
   for(const [index,row] of table.entries()){
-    const labels=row.cells.map(cell=>cell.trim()).filter(Boolean);
-    if(labels.length<3||labels.some(cell=>/\p{N}/u.test(cell)))continue;
+    const labels=headerLabels(row.cells);
+    if(!labels)continue;
 
     if(labels.length>score){
       candidate=index;
