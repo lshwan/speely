@@ -58,13 +58,16 @@ bucketSeverity = {'fail': 4, 'cancel': 4, 'pending': 3, 'pass': 2, 'skipping': 1
 
 
 def worstCheckPerName(checks):
-    """A check can have several runs (re-runs, or push and pull_request events); the worse one counts."""
-    worst = {}
+    """A check can have several runs (re-runs, push and pull_request events); the worse one counts.
+    A cancelled run beside another run of the same check was superseded, not failed."""
+    runsByName = {}
     for check in checks:
-        known = worst.get(check['name'])
-        if known is None or bucketSeverity.get(check['bucket'], 4) > bucketSeverity.get(known['bucket'], 4):
-            worst[check['name']] = check
-    return list(worst.values())
+        runsByName.setdefault(check['name'], []).append(check)
+    worst = []
+    for runs in runsByName.values():
+        live = [run for run in runs if run['bucket'] != 'cancel'] or runs
+        worst.append(max(live, key=lambda run: bucketSeverity.get(run['bucket'], 4)))
+    return worst
 
 
 def hasStarted(timestamp):
