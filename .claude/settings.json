@@ -4,6 +4,7 @@
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "100",
     "CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION": "100000"
   },
+  "outputStyle": "Concise",
   "hooks": {
     "SessionStart": [
       {
