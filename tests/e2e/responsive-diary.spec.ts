@@ -13,6 +13,7 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
   await page.getByLabel('어디에서',{exact:true}).fill('화면전환 테스트');
   await page.getByLabel('카드·결제 수단',{exact:true}).fill('삼성');
   await page.getByLabel('금액',{exact:true}).fill('1234567');
+
   for(const width of [744,980,320]){
     await page.setViewportSize({width,height:800});
     await expect(page.getByLabel('어디에서',{exact:true})).toHaveValue('화면전환 테스트');
@@ -20,13 +21,16 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
     const bounds=await page.getByRole('dialog').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth}));
     expect(bounds.scroll).toBeLessThanOrEqual(bounds.width+1);
   }
+
   await page.screenshot({path:`reports/responsive-form-${test.info().project.name}.png`});
+
   // Resize rendered text without changing OS settings or user data.
   await page.getByRole('dialog').evaluate(dialog=>{
     const elements=[dialog,...dialog.querySelectorAll<HTMLElement>('*')].filter((e):e is HTMLElement=>e instanceof HTMLElement);
     const sizes=elements.map(e=>parseFloat(getComputedStyle(e).fontSize));
     elements.forEach((e,i)=>{e.style.fontSize=`${sizes[i]*2}px`;});
   });
+
   const enlargedForm=await page.getByRole('dialog').evaluate(dialog=>({width:dialog.clientWidth,scroll:dialog.scrollWidth}));
   expect(enlargedForm.scroll,'Large text must not push import controls outside the dialog').toBeLessThanOrEqual(enlargedForm.width+1);
   await expect(page.getByLabel('어디에서',{exact:true})).toHaveValue('화면전환 테스트');
@@ -36,17 +40,32 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
   await page.getByRole('button',{name:'기록 저장',exact:true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.big-money')).toContainText('1,234,567');
+
   for(const width of [320,744,980]){
     await page.setViewportSize({width,height:800});
+
     const layout=await page.locator('.big-money').evaluate(e=>{
-      const range=document.createRange();range.selectNodeContents(e);
-      const text=range.getBoundingClientRect(),box=e.getBoundingClientRect();
-      return {textLeft:text.left,textRight:text.right,left:box.left,right:box.right,page:document.documentElement.scrollWidth,viewport:innerWidth};
+      const range=document.createRange();
+      range.selectNodeContents(e);
+
+      const text=range.getBoundingClientRect(),
+        box=e.getBoundingClientRect();
+
+      return {
+        textLeft:text.left,
+        textRight:text.right,
+        left:box.left,
+        right:box.right,
+        page:document.documentElement.scrollWidth,
+        viewport:innerWidth
+      };
     });
+
     expect(layout.page).toBeLessThanOrEqual(layout.viewport+1);
     expect(layout.textLeft).toBeGreaterThanOrEqual(layout.left-1);
     expect(layout.textRight).toBeLessThanOrEqual(layout.right+1);
   }
+
   await page.setViewportSize({width:320,height:800});
   await page.getByRole('button',{name:'다이어리 꾸미기',exact:true}).click();
   await page.getByRole('combobox',{name:'테마',exact:true}).selectOption('peach');
@@ -55,13 +74,23 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
   await page.reload();
   await expect(page.locator('.app')).toHaveClass(/theme-peach/);
   await expect(page.locator('.big-money')).toContainText('1,234,567');
+
   // Controlled text-resize probe, not an OS accessibility/font-scaling claim.
-  await page.locator('.big-money').evaluate(e=>{(e as HTMLElement).style.fontSize=`${parseFloat(getComputedStyle(e).fontSize)*2}px`;});
+  await page.locator('.big-money').evaluate(e=>{
+    (e as HTMLElement).style.fontSize=`${parseFloat(getComputedStyle(e).fontSize)*2}px`;
+  });
+
   const enlarged=await page.locator('.big-money').evaluate(e=>{
-    const range=document.createRange();range.selectNodeContents(e);
-    const text=range.getBoundingClientRect(),box=e.getBoundingClientRect(),card=e.closest('.widget')!.getBoundingClientRect();
+    const range=document.createRange();
+    range.selectNodeContents(e);
+
+    const text=range.getBoundingClientRect(),
+      box=e.getBoundingClientRect(),
+      card=e.closest('.widget')!.getBoundingClientRect();
+
     return {textRight:text.right,right:box.right,textBottom:text.bottom,cardBottom:card.bottom};
   });
+
   expect(enlarged.textRight).toBeLessThanOrEqual(enlarged.right+1);
   expect(enlarged.textBottom).toBeLessThanOrEqual(enlarged.cardBottom);
   await page.screenshot({path:`reports/responsive-diary-${test.info().project.name}.png`,fullPage:true});

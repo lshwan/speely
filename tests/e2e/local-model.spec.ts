@@ -5,21 +5,36 @@ test('real browser model extracts on device, supports corrections and idempotent
   test.setTimeout(300000);
   const raw='삼성카드 승인 9,000원 KRW 테스트식당 2026-09-08 12:30 일시불';
   const downloads:number[]=[];
-  page.on('response',response=>{if(response.url().endsWith('/models/extractor.gguf')&&response.request().method()==='GET')downloads.push(response.status());});
+
+  page.on('response',response=>{
+    if(response.url().endsWith('/models/extractor.gguf')&&response.request().method()==='GET')
+      downloads.push(response.status());
+  });
+
   const requests:string[]=[];
-  page.on('request',request=>{if(request.postData())requests.push(request.postData()!);});
+
+  page.on('request',request=>{
+    if(request.postData())requests.push(request.postData()!);
+  });
+
   await page.goto('/');
   await page.getByLabel('이름',{exact:true}).fill('모델테스터');
   await page.getByLabel('이메일',{exact:true}).fill(`model-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');
   await page.getByRole('button',{name:'내 가계부 만들기'}).click();
   await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
+
   for(let attempt=0;attempt<2;attempt++){
     await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
     await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill(raw);
     await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
     await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:240000});
-    const diagnostics=await page.evaluate(async()=>{const module=await import('/app/model/local-model.ts' as string);return module.localModelDiagnostics;});
+
+    const diagnostics=await page.evaluate(async()=>{
+      const module=await import('/app/model/local-model.ts' as string);
+      return module.localModelDiagnostics;
+    });
+
     await test.info().attach('local-runtime',{body:JSON.stringify(diagnostics),contentType:'application/json'});
     await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('heading',{name:'가져오기 전에 확인하세요'})).toBeVisible();
@@ -29,6 +44,7 @@ test('real browser model extracts on device, supports corrections and idempotent
     await page.getByRole('button',{name:'확인한 내역 1건 등록',exact:true}).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
+
   expect(downloads).toContain(200);
   expect(downloads.every(status=>status===200||status===206)).toBe(true);
   expect(requests.some(body=>body.includes(raw))).toBe(false);
@@ -88,7 +104,13 @@ test('real model reads separate file sections and imports every reviewed transac
   await page.getByRole('button',{name:'내 가계부 만들기'}).click();
   await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
   const raw='삼성카드 승인 9,000원 KRW 테스트식당 2026-09-08 12:30 일시불\n\n삼성카드 승인 5,000원 KRW 다정카페 2026-09-08 10:20 일시불';
-  const sent:string[]=[];page.on('request',request=>{if(request.postData())sent.push(request.postData()!);});
+
+  const sent:string[]=[];
+
+  page.on('request',request=>{
+    if(request.postData())sent.push(request.postData()!);
+  });
+
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await page.locator('input[type=file]').setInputFiles({name:'synthetic-card-sections.txt',mimeType:'text/plain',buffer:Buffer.from(raw)});
   await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(raw);
@@ -109,6 +131,9 @@ test('real model reads separate file sections and imports every reviewed transac
   expect(rows.reduce((sum:number,row:{amount:number})=>sum+row.amount,0)).toBe(14000);
   expect(rows.every((row:{source:string})=>row.source==='file')).toBe(true);
   expect(sent.some(body=>body.includes(raw)||body.includes('sourceExcerpt'))).toBe(false);
-  await page.reload();await page.getByRole('button',{name:'소비 내역',exact:true}).click();
+
+  await page.reload();
+  await page.getByRole('button',{name:'소비 내역',exact:true}).click();
+
   await expect(page.locator('.transaction-detail strong')).toHaveCount(2);
 });

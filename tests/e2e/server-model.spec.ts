@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {e2eDatabasePath} from './helpers/e2e-database';
+
 test('real server model edits a diary and answers an authorized expense question',async({page})=>{
   test.skip(!process.env.SPEELY_SERVER_MODEL,'Requires a configured real server GGUF model.');
   test.setTimeout(600000);
@@ -24,7 +25,10 @@ test('real server model edits a diary and answers an authorized expense question
   await page.getByRole('button',{name:'다이어리 꾸미기',exact:true}).click();
   await page.getByRole('button',{name:'변경 저장',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('저장');
-  await page.reload();await expect(page.locator('.app')).toHaveClass(/theme-peach/);
+
+  await page.reload();
+  await expect(page.locator('.app')).toHaveClass(/theme-peach/);
+
   await page.getByRole('button',{name:'소비 이야기',exact:true}).click();
   await page.getByRole('textbox',{name:'소비 질문',exact:true}).fill('이번 달 내가 카페에서 쓴 돈은 얼마야?');
   await page.getByRole('button',{name:'질문 보내기',exact:true}).click();
@@ -45,23 +49,57 @@ test('real server model edits a diary and answers an authorized expense question
   const saved=await (await page.request.get(`/api/groups/${me.groups[0].id}/dashboards`)).json();
   expect(saved[0].document.widgets.at(-1).query).toMatchObject({period:'this-month',ownerId:null,consumerId:me.user.id,category:'카페',merchant:null});
   expect(saved[0].document.widgets.at(-1).query.payerId??null).toBeNull();
-  const {Store}=await import('../../server/store');const store=new Store(e2eDatabasePath());
+
+  const {Store}=await import('../../server/store');
+  const store=new Store(e2eDatabasePath());
+
   const spouse=crypto.randomUUID();
+
   try{
     store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(spouse,`${spouse}@example.test`,'배우자','unused');
     store.join(spouse,store.invite(me.user.id,me.groups[0].id).token);
     const {seoulDate}=await import('../../domain/ledger');
-    const row={clientId:crypto.randomUUID(),merchant:'가족카페',issuer:'삼성',amount:9000,currency:'KRW',date:seoulDate(new Date()),time:'12:00',kind:'purchase',installments:1,category:'카페',classification:'confirmed',source:'paste',sourceKey:null,refundOf:null,payerId:me.user.id,consumerId:spouse};
+
+    const row={
+      clientId:crypto.randomUUID(),
+      merchant:'가족카페',
+      issuer:'삼성',
+      amount:9000,
+      currency:'KRW',
+      date:seoulDate(new Date()),
+      time:'12:00',
+      kind:'purchase',
+      installments:1,
+      category:'카페',
+      classification:'confirmed',
+      source:'paste',
+      sourceKey:null,
+      refundOf:null,
+      payerId:me.user.id,
+      consumerId:spouse
+    };
+
     store.import(me.user.id,me.groups[0].id,[row,{...row,clientId:crypto.randomUUID(),amount:3000,consumerId:null}]);
     const own=store.transactions(me.user.id,me.groups[0].id).find(t=>t.amount===5500)!;
     store.updatePeople(me.user.id,me.groups[0].id,own.id,own.revision,{payerId:spouse,consumerId:me.user.id});
-  }finally{store.close();}
-  await page.reload();await page.getByRole('button',{name:'소비 이야기',exact:true}).click();
+  }finally{
+    store.close();
+  }
+
+  await page.reload();
+  await page.getByRole('button',{name:'소비 이야기',exact:true}).click();
+
   await page.getByRole('textbox',{name:'소비 질문',exact:true}).fill('이번 달 배우자가 카페에서 쓴 돈은 얼마야?');
   const answer=page.waitForResponse(response=>response.url().endsWith('/chat')&&response.request().method()==='POST',{timeout:120000});
   await page.getByRole('button',{name:'질문 보내기',exact:true}).click();
-  const result=await(await answer).json();expect(result.query.consumerId).toBe(spouse);expect(result.summary.total).toBe(9000);
-  expect(result.query.ownerId).toBeNull();expect(result.query.payerId??null).toBeNull();
+
+  const result=await(await answer).json();
+  expect(result.query.consumerId).toBe(spouse);
+  expect(result.summary.total).toBe(9000);
+
+  expect(result.query.ownerId).toBeNull();
+  expect(result.query.payerId??null).toBeNull();
+
   await expect(page.locator('.message.assistant')).toContainText('9,000원');
   await expect(page.locator('.message.assistant')).toContainText('소비자 미확인 1건');
 
@@ -70,7 +108,10 @@ test('real server model edits a diary and answers an authorized expense question
   await page.getByRole('button',{name:'질문 보내기',exact:true}).click();
   const ownResult=await(await ownAnswer).json();
   expect(ownResult.query).toMatchObject({ownerId:null,consumerId:me.user.id,category:null,merchant:null});
-  expect(ownResult.query.payerId??null).toBeNull();expect(ownResult.summary.total).toBe(5500);
+
+  expect(ownResult.query.payerId??null).toBeNull();
+  expect(ownResult.summary.total).toBe(5500);
+
   await expect(page.locator('.message.assistant').last()).toContainText('5,500원');
 
   await page.getByRole('textbox',{name:'소비 질문',exact:true}).fill('이번 달 내 카드로 쓴 돈은 얼마야?');
@@ -78,7 +119,10 @@ test('real server model edits a diary and answers an authorized expense question
   await page.getByRole('button',{name:'질문 보내기',exact:true}).click();
   const cardResult=await(await cardAnswer).json();
   expect(cardResult.query).toMatchObject({ownerId:null,payerId:me.user.id,category:null,merchant:null});
-  expect(cardResult.query.consumerId??null).toBeNull();expect(cardResult.summary.total).toBe(12000);
+
+  expect(cardResult.query.consumerId??null).toBeNull();
+  expect(cardResult.summary.total).toBe(12000);
+
   await expect(page.locator('.message.assistant').last()).toContainText('12,000원');
 
 });

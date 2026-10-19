@@ -1,7 +1,10 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
+
 const encoding=process.env.SPEELY_CSV_ENCODING??'utf8';
+
 if(!['utf8','utf16le'].includes(encoding))throw new Error('Unknown CSV test encoding');
+
 test(`actual model import draft preserves source and corrected review after reload`,async({page})=>{
   test.skip(process.env.SPEELY_REAL_MODEL!=='1','Requires actual browser GGUF; no model replacement.');
   test.setTimeout(420000);
@@ -11,21 +14,40 @@ test(`actual model import draft preserves source and corrected review after relo
   await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');
   await submitRegistration(page);
   const raw='카드사,가맹점,금액,날짜,시간,구분,할부,통화\r\n삼성카드,다정카페,"5,000원",2026-09-09,12:30,승인,일시불,KRW\r\n삼성카드,다정카페,"2,000원",2026-09-09,13:00,부분취소,일시불,KRW';
-  const bodies:string[]=[];page.on('request',request=>{if(request.postData())bodies.push(request.postData()!);});
+
+  const bodies:string[]=[];
+
+  page.on('request',request=>{
+    if(request.postData())bodies.push(request.postData()!);
+  });
+
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
-  await page.locator('input[type=file]').setInputFiles({name:'synthetic-payments.csv',mimeType:'text/csv',buffer:encoding==='utf16le'?Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from(raw,'utf16le')]):Buffer.from(raw)});
+
+  await page.locator('input[type=file]').setInputFiles({
+    name:'synthetic-payments.csv',
+    mimeType:'text/csv',
+    buffer:encoding==='utf16le'?Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from(raw,'utf16le')]):Buffer.from(raw)
+  });
+
   await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:360000});
-  const diagnostics=await page.evaluate(async()=>{const m=await import('/app/model/local-model.ts' as string);return m.localModelDiagnostics;});
+
+  const diagnostics=await page.evaluate(async()=>{
+    const m=await import('/app/model/local-model.ts' as string);
+    return m.localModelDiagnostics;
+  });
+
   await test.info().attach('real-csv-model-runtime',{body:JSON.stringify(diagnostics),contentType:'application/json'});
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.draft')).toHaveCount(2);
+
   for(const [index,amount,kind] of [[0,'5000','purchase'],[1,'2000','refund']] as const){
     const row=page.locator('.draft').nth(index);
     await expect(row.getByLabel('가맹점',{exact:true})).toHaveValue('다정카페');
     await expect(row.getByLabel('금액',{exact:true})).toHaveValue(amount);
     await expect(row.getByRole('combobox',{name:'거래 종류',exact:true})).toHaveValue(kind);
   }
+
   await page.locator('.draft').nth(0).getByLabel('금액',{exact:true}).fill('5100');
   await page.getByRole('button',{name:'원문과 확인 내역 보관',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('암호화해 보관했어요');
@@ -43,14 +65,28 @@ test(`actual model import draft preserves source and corrected review after relo
   expect(rows).toHaveLength(2);
   expect(rows.every((r:{source:string})=>r.source==='file')).toBe(true);
   expect(rows.reduce((sum:number,r:{amount:number;kind:string})=>sum+(r.kind==='refund'?-r.amount:r.amount),0)).toBe(3100);
+
   const containsSource=(value:unknown):boolean=>{
     if(typeof value==='string')return value.includes('카드사,가맹점,금액')||value.includes(raw);
     if(Array.isArray(value))return value.some(containsSource);
-    if(value&&typeof value==='object')return Object.entries(value).some(([key,item])=>key==='sourceExcerpt'||containsSource(item));
+
+    if(value&&typeof value==='object')
+      return Object.entries(value).some(([key,item])=>key==='sourceExcerpt'||containsSource(item));
+
     return false;
   };
-  expect(bodies.some(body=>{try{return containsSource(JSON.parse(body));}catch{return containsSource(body);}})).toBe(false);
-  await page.reload();await expect(page.locator('.big-money')).toContainText('3,100');
+
+  expect(bodies.some(body=>{
+    try{
+      return containsSource(JSON.parse(body));
+    }catch{
+      return containsSource(body);
+    }
+  })).toBe(false);
+
+  await page.reload();
+  await expect(page.locator('.big-money')).toContainText('3,100');
+
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await expect(page.getByRole('button',{name:'가져오기 초안 이어 쓰기',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'가져오기 닫기',exact:true}).click();

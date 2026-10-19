@@ -1,30 +1,92 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
-for(const scenario of ['success','extra-fields','cancel'] as const)test(`table category suggestion ${scenario}`,async({page})=>{
- const real=process.env.SPEELY_REAL_JEV==='1';test.skip(real&&scenario!=='success','Fault scenarios use explicit API doubles');
- if(!real)await page.route('**/api/categories/suggest',async route=>{
-  const {merchants}=route.request().postDataJSON();
-  if(scenario==='cancel')await new Promise(resolve=>setTimeout(resolve,2000));
-  await route.fulfill({json:{model:'jev-1.13.0',categories:merchants.map((merchant:string)=>({category:merchant.includes('한식당')?'식비':'카페',confidence:.99,...(scenario==='extra-fields'?{amount:1,confirmed:true}:{})}))}});
- });
- await page.goto('/');await page.getByLabel('이름',{exact:true}).fill('표 분류 시험');await page.getByLabel('이메일',{exact:true}).fill(`category-${crypto.randomUUID()}@example.test`);await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
- const me=await(await page.request.get('/api/me')).json();
- await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
- await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill('가맹점,거래일자,이용금액\n다정 커피전문점,2026-09-09,3000\n다정 커피전문점,2026-09-09,5000\n테스트 한식당,2026-09-09,9000');
- await page.getByRole('button',{name:'표 구조 확인',exact:true}).click();
- await page.getByRole('combobox',{name:'가맹점 열',exact:true}).selectOption('1');await page.getByRole('combobox',{name:'거래 날짜 열',exact:true}).selectOption('2');await page.getByRole('combobox',{name:'이용금액 열',exact:true}).selectOption('3');await page.getByRole('textbox',{name:'이 표의 카드사',exact:true}).fill('시험카드');await page.getByRole('combobox',{name:'선택한 행의 거래 종류',exact:true}).selectOption('purchase');
- await expect(page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true})).toBeChecked();await page.getByRole('button',{name:'날짜·금액을 읽을 수 있는 행 선택',exact:true}).click();await page.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}).check();
- const bodies:string[]=[];page.on('request',request=>{if(request.postData())bodies.push(request.postData()!);});
- await page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true}).click();
- if(scenario==='cancel'){const stop=page.getByRole('button',{name:'분류 제안 중지',exact:true});await expect(stop).toBeInViewport();await page.screenshot({path:`reports/table-category-sticky-${test.info().project.name}.png`});await stop.click();}
- if(scenario!=='success'){
-  await expect(page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true})).toBeEnabled();await expect(page.locator('.draft')).toHaveCount(0);await expect(page.getByLabel('2행 포함',{exact:true})).toBeChecked();
-  expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toHaveLength(0);return;
- }
- await expect(page.locator('.draft')).toHaveCount(3,{timeout:360000});
- if(real){const d=await page.evaluate(async()=>(await import('/app/model/category-client.ts' as string)).tableCategoryDiagnostics);expect(d.completed).toBe(true);expect(d.uniqueMerchants).toBe(2);expect(d.chunks).toBeGreaterThan(0);await test.info().attach('actual-jev-category-runtime',{body:JSON.stringify(d),contentType:'application/json'});}
- expect(bodies.map(body=>JSON.parse(body))).toEqual([{merchants:['다정 커피전문점','테스트 한식당']}]);
- const drafts=page.locator('.draft');await expect(drafts.nth(0).getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('카페');await expect(drafts.nth(2).getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('식비');
- await page.getByRole('button',{name:'확인한 내역 3건 등록',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
- const rows=await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json();expect(rows).toHaveLength(3);expect(rows.reduce((sum:number,row:{amount:number})=>sum+row.amount,0)).toBe(17000);expect(rows.every((row:{classification:string})=>row.classification==='suggested')).toBe(true);
-});
+
+for(const scenario of ['success','extra-fields','cancel'] as const)
+  test(`table category suggestion ${scenario}`,async({page})=>{
+    const real=process.env.SPEELY_REAL_JEV==='1';
+    test.skip(real&&scenario!=='success','Fault scenarios use explicit API doubles');
+
+    if(!real)
+      await page.route('**/api/categories/suggest',async route=>{
+        const {merchants}=route.request().postDataJSON();
+        if(scenario==='cancel')await new Promise(resolve=>setTimeout(resolve,2000));
+
+        await route.fulfill({json:{
+          model:'jev-1.13.0',
+          categories:merchants.map((merchant:string)=>({
+            category:merchant.includes('한식당')?'식비':'카페',
+            confidence:.99,
+            ...(scenario==='extra-fields'?{amount:1,confirmed:true}:{})
+          }))
+        }});
+      });
+
+    await page.goto('/');
+    await page.getByLabel('이름',{exact:true}).fill('표 분류 시험');
+    await page.getByLabel('이메일',{exact:true}).fill(`category-${crypto.randomUUID()}@example.test`);
+    await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');
+    await submitRegistration(page);
+
+    const me=await(await page.request.get('/api/me')).json();
+    await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
+    await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill('가맹점,거래일자,이용금액\n다정 커피전문점,2026-09-09,3000\n다정 커피전문점,2026-09-09,5000\n테스트 한식당,2026-09-09,9000');
+    await page.getByRole('button',{name:'표 구조 확인',exact:true}).click();
+
+    await page.getByRole('combobox',{name:'가맹점 열',exact:true}).selectOption('1');
+    await page.getByRole('combobox',{name:'거래 날짜 열',exact:true}).selectOption('2');
+    await page.getByRole('combobox',{name:'이용금액 열',exact:true}).selectOption('3');
+    await page.getByRole('textbox',{name:'이 표의 카드사',exact:true}).fill('시험카드');
+    await page.getByRole('combobox',{name:'선택한 행의 거래 종류',exact:true}).selectOption('purchase');
+
+    await expect(page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true})).toBeChecked();
+    await page.getByRole('button',{name:'날짜·금액을 읽을 수 있는 행 선택',exact:true}).click();
+    await page.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}).check();
+
+    const bodies:string[]=[];
+
+    page.on('request',request=>{
+      if(request.postData())bodies.push(request.postData()!);
+    });
+
+    await page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true}).click();
+
+    if(scenario==='cancel'){
+      const stop=page.getByRole('button',{name:'분류 제안 중지',exact:true});
+      await expect(stop).toBeInViewport();
+      await page.screenshot({path:`reports/table-category-sticky-${test.info().project.name}.png`});
+      await stop.click();
+    }
+
+    if(scenario!=='success'){
+      await expect(page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true})).toBeEnabled();
+      await expect(page.locator('.draft')).toHaveCount(0);
+      await expect(page.getByLabel('2행 포함',{exact:true})).toBeChecked();
+
+      expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toHaveLength(0);
+      return;
+    }
+
+    await expect(page.locator('.draft')).toHaveCount(3,{timeout:360000});
+
+    if(real){
+      const d=await page.evaluate(async()=>(await import('/app/model/category-client.ts' as string)).tableCategoryDiagnostics);
+      expect(d.completed).toBe(true);
+      expect(d.uniqueMerchants).toBe(2);
+      expect(d.chunks).toBeGreaterThan(0);
+      await test.info().attach('actual-jev-category-runtime',{body:JSON.stringify(d),contentType:'application/json'});
+    }
+
+    expect(bodies.map(body=>JSON.parse(body))).toEqual([{merchants:['다정 커피전문점','테스트 한식당']}]);
+
+    const drafts=page.locator('.draft');
+    await expect(drafts.nth(0).getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('카페');
+    await expect(drafts.nth(2).getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('식비');
+
+    await page.getByRole('button',{name:'확인한 내역 3건 등록',exact:true}).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    const rows=await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json();
+    expect(rows).toHaveLength(3);
+    expect(rows.reduce((sum:number,row:{amount:number})=>sum+row.amount,0)).toBe(17000);
+    expect(rows.every((row:{classification:string})=>row.classification==='suggested')).toBe(true);
+  });
