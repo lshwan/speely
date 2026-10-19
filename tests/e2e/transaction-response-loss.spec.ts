@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
+import {seoulDate} from '../../domain/ledger';
 
 // Keep the server's request limits enabled during combined suites.
 test.beforeEach(async({request},info)=>{
@@ -35,7 +36,7 @@ for(const mode of ['confirm','people'] as const)
       merchant:'응답유실카페',
       amount:7000,
       currency:'KRW',
-      date:'2026-09-09',
+      date:seoulDate(new Date()),
       time:null,
       kind:'purchase',
       installments:1,

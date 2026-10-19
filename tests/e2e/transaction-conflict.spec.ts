@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
+import {seoulDate} from '../../domain/ledger';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -35,7 +36,7 @@ for(const mode of ['confirm','people'] as const)
       issuer:'삼성',
       amount:9000,
       currency:'KRW',
-      date:'2026-09-09',
+      date:seoulDate(new Date()),
       time:'12:30',
       kind:'purchase',
       installments:1,
