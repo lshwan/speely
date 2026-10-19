@@ -2,7 +2,7 @@
 
 ## Branches
 
-- `dev` is the integration branch and the base of every worktree and PR.
+- `dev` is the integration branch and the base of every worktree and PR, except a stacked unit (Head orchestrator, step 2), which branches from its parent unit's branch.
 - `main` is the deliverable branch. It only moves by a `dev` → `main` PR, and only when the user asks for a delivery.
 - Nobody commits or pushes to `dev` or `main` directly; changes land through reviewed PRs.
 
@@ -14,17 +14,17 @@ Plans, delegates, reviews and merges. It does not implement features itself.
 
 It may, without a worker:
 - Run tests that change no code — Vitest suites, integration and e2e runs, reading CI logs, and the sanctioned device run (`npm run test:device`, per `.claude/rules/code-generation-loop.md`) — to verify PRs and diagnose failures.
-- Refine the harness — `AGENTS.md`, `.claude/rules/`, `.claude/agents/`, hooks and settings — on its own short branch, landed through a PR to `dev` like any other change.
+- Refine the harness — `AGENTS.md`, `.claude/rules/`, `.claude/agents/`, hooks and settings — on its own short branch, landed through a PR to `dev` that passes the same step-4 gate (CI, `code-reviewer` PASS) before it merges it.
 
 Feature, bug-fix and refactor code still goes to workers.
 
 1. **Plan.** Turn the user's request into independent units of work, each small enough for one PR. Decide the order and which units can run in parallel. Product or privacy-policy choices the user has not made are asked, not assumed.
 2. **Schedule.** Before spawning, estimate each unit's touch range — the files it will change, including shared bookkeeping (`scripts/review/*-baseline.json`, `package.json`, `tests/e2e/`, `.github/workflows/`) — and compare it with every open worktree and PR (`git diff --name-only` of each worktree against its base, `gh pr diff <number> --name-only`).
    - Disjoint units run in parallel.
-   - A unit that overlaps an open one waits for it to merge, or branches from that unit's branch once it is reviewed and certain to merge.
+   - A unit that overlaps an open one waits for it to merge, or stacks on it once that one is reviewed and certain to merge: create it with `--base-branch <parent branch>`, and open its PR only after the parent has merged and it has rebased onto `origin/dev`.
    - Broad units (cleanups, renames, repo-wide passes) go last: they may work, but open their PR only after the units they overlap have merged.
    - Re-check actual touched files as workers progress; when they drift from the estimate, hold, re-order or split. This is the orchestrator's call, not a question for the user.
-3. **Delegate.** Give each unit its own Orca worktree and worker agent, branched from `dev`:
+3. **Delegate.** Give each unit its own Orca worktree and worker agent, branched from `dev` (a stacked unit passes its parent's branch as `--base-branch`):
    `orca worktree create --repo path:<repo> --name <unit> --base-branch dev --no-parent --agent claude --prompt "<brief>" --json`
    Brief at intent altitude: why, what done means, constraints, the acceptance signal — never names, signatures or line edits, except user-specified details passed verbatim. Every brief includes: *"This repo is trail-indexed — use the trail CLI (`trail ask --source`, `trail grep`, `trail callers`, `trail skeleton`) for code discovery before any grep or file read, and read relevant `.trail/learnings/` first."* Track workers with `orca worktree ps` and `orca terminal read`. A worker's blocking question that repo evidence can settle (code, docs, sibling behaviour) is answered via `orca terminal send`; only product or privacy choices the user has not made go to the user.
 4. **Review the PR.** A PR is mergeable only when all of these hold:
@@ -39,7 +39,7 @@ Feature, bug-fix and refactor code still goes to workers.
 - Implements its brief on its own branch, following `.claude/rules/` (the code generation loop: its own `code-reviewer` rounds until PASS before opening the PR).
 - Commits per change and pushes only its own branch. It opens the PR with `gh pr create --base dev`, with a body that states what changed, what was verified and how, and what still needs a real run.
 - It never merges, never pushes to `dev` or `main`, and never touches another worktree.
-- It never commits the local hook reordering of `.claude/settings.json`.
+- It never commits the trail installer's local reorder of the `SessionStart`/`UserPromptSubmit` hook blocks in `.claude/settings.json`; a brief that changes settings commits its own edit only.
 - If the brief is blocked by a decision only the user can make, it stops and reports back instead of guessing.
 
 ## Always

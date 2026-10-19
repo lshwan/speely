@@ -113,7 +113,8 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
   - `npm test` — the full Vitest suite; run it when a change touches shared
     code, many modules, or file locations.
   - `trail callers <symbol>` on what you changed, and read the callers.
-- **Run nothing long** — say so and let the user start it:
+- **Run nothing long** — say so and let the user start it. The head orchestrator
+  may run these itself to verify a PR (`AGENTS.md`); workers never do:
   - `npm run check` / `npm run build` (asset preparation + Vite build)
   - `npm run test:e2e` (the whole browser suite)
   - `SPEELY_REAL_MODEL=1` Playwright runs, `npm run eval:local`, anything under

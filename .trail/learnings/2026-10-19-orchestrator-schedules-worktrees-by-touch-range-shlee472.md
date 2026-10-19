@@ -6,7 +6,6 @@ branch: lshwan/orchestration-rules
 cost: { minutes: 1, tokens: 45789 }
 touches:
   - AGENTS.md
-  - package.json
 ---
 
 ## Decided
@@ -17,4 +16,4 @@ Nothing; the rule content was specified by the user.
 
 ## Watch out
 `trail check` on AGENTS.md edits reports keyword-match conflicts against unrelated code learnings (test helpers, useSession hook, "pass code"). Justify them in the commit message instead of rewording the docs.
-Workers' worktrees carry a local .claude/settings.json hook reordering; never stage it.
+Worktrees carry the trail installer's local reorder of the SessionStart/UserPromptSubmit hook blocks in .claude/settings.json; never stage that reorder.
