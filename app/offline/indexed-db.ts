@@ -1,5 +1,8 @@
 export function requestResult<T>(request:IDBRequest<T>):Promise<T>{
-  return new Promise<T>((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+  return new Promise<T>((resolve,reject)=>{
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
 }
 
 export function transactionDone(transaction:IDBTransaction,abortMessage:string):Promise<void>{

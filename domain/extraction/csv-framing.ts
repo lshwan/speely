@@ -1,42 +1,103 @@
 // CSV structure only. Keep original record text for model evidence; no financial
 // column names, issuers, amounts, dates or merchant meanings are interpreted.
 type RecordText={raw:string;cells:string[]};
+
 export function records(text:string,delimiter=',' ):RecordText[]{
-  const output:RecordText[]=[];let start=0,value='',cells:string[]=[],quoted=false,closed=false;
+  const output:RecordText[]=[];
+
+  let start=0,
+    value='',
+    cells:string[]=[],
+    quoted=false,
+    closed=false;
+
   let index=text.startsWith('\uFEFF')?1:0;
-  const field=()=>{cells.push(value);value='';closed=false;};
-  const row=(end:number)=>{field();output.push({raw:text.slice(start,end),cells});cells=[];start=end;};
+
+  const field=()=>{
+    cells.push(value);
+    value='';
+    closed=false;
+  };
+
+  const row=(end:number)=>{
+    field();
+    output.push({raw:text.slice(start,end),cells});
+    cells=[];
+    start=end;
+  };
+
   for(;index<text.length;index++){
     const char=text[index];
+
     if(quoted){
-      if(char==='"'){if(text[index+1]==='"'){value+='"';index++;}else{quoted=false;closed=true;}}
+      if(char==='"'){
+        if(text[index+1]==='"'){
+          value+='"';
+          index++;
+        }else{
+          quoted=false;
+          closed=true;
+        }
+      }
       else value+=char;
+
       continue;
     }
-    if(char===delimiter){field();continue;}
+
+    if(char===delimiter){
+      field();
+      continue;
+    }
+
     if(char==='\n'||char==='\r'){
       if(char==='\r'&&text[index+1]==='\n')index++;
-      row(index+1);continue;
+
+      row(index+1);
+      continue;
     }
+
     if(closed)throw new Error('CSV 닫는 따옴표 뒤의 구분자를 확인해 주세요.');
-    if(char==='"'){if(value)throw new Error('CSV 필드의 따옴표 위치를 확인해 주세요.');quoted=true;}
+
+    if(char==='"'){
+      if(value)throw new Error('CSV 필드의 따옴표 위치를 확인해 주세요.');
+      quoted=true;
+    }
     else value+=char;
   }
+
   if(quoted)throw new Error('CSV의 닫히지 않은 따옴표를 확인해 주세요.');
   if(start<text.length)row(text.length);
   return output;
 }
+
 export function csvInputs(raw:string):string[]|undefined{
-  const firstEnd=raw.indexOf('\n');if(firstEnd<0)return;
-  const first=raw.slice(0,firstEnd+1);if(first.includes('\t')||!first.includes(','))return;
+  const firstEnd=raw.indexOf('\n');
+  if(firstEnd<0)return;
+
+  const first=raw.slice(0,firstEnd+1);
+  if(first.includes('\t')||!first.includes(','))return;
+
   let head:RecordText[];
-  try{head=records(first);}catch{return;}
+
+  try{
+    head=records(first);
+  }catch{
+    return;
+  }
+
   const labels=head[0]?.cells??[];
   if(head.length!==1||labels.length<3||labels.some(label=>!label.trim()||/\d/.test(label)))return;
-  const parsed=records(raw),header=parsed[0].raw;
+
+  const parsed=records(raw),
+    header=parsed[0].raw;
+
   if(parsed.length<2)return;
-  if(parsed.slice(1).some(row=>row.cells.length!==labels.length))throw new Error('CSV 열 제목과 각 행의 열 개수가 달라요. 파일을 확인해 주세요.');
+
+  if(parsed.slice(1).some(row=>row.cells.length!==labels.length))
+    throw new Error('CSV 열 제목과 각 행의 열 개수가 달라요. 파일을 확인해 주세요.');
+
   if(parsed.length-1>40)throw new Error('한 번에 40묶음까지 읽을 수 있어요. 나눠서 가져와 주세요.');
+
   return parsed.slice(1).map(row=>{
     const input=header+row.raw;
     if(input.length>600)throw new Error('CSV 열 제목과 한 행이 600자를 넘어요. 불필요한 열을 제외하고 다시 가져와 주세요.');

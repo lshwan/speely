@@ -1,16 +1,33 @@
 import {z} from 'zod';
 import {extractedTransactionSchema} from '../../domain/contracts';
 import {createEncryptedDraftStore,draftLifetime,type EncryptedDraftState} from './encrypted-drafts';
+
 const person=z.uuid().nullable();
+
 export const importReviewRowSchema=extractedTransactionSchema.extend({
- payerId:person.optional(),consumerId:person.optional(),groupCategoryId:person.optional(),refundOf:person,
- sourceExcerpt:z.string().max(12000),sectionIndex:z.number().int().min(1).max(5000),sectionCount:z.number().int().min(1).max(5000),
- clientId:z.uuid(),sourceKey:z.string().regex(/^[a-f0-9]{64}$/),issues:z.array(z.string().max(1000)).max(50),
+  payerId:person.optional(),
+  consumerId:person.optional(),
+  groupCategoryId:person.optional(),
+  refundOf:person,
+  sourceExcerpt:z.string().max(12000),
+  sectionIndex:z.number().int().min(1).max(5000),
+  sectionCount:z.number().int().min(1).max(5000),
+  clientId:z.uuid(),
+  sourceKey:z.string().regex(/^[a-f0-9]{64}$/),
+  issues:z.array(z.string().max(1000)).max(50),
 }).strict();
+
 export const importDraftSchema=z.object({
- raw:z.string().max(12000),source:z.enum(['paste','file']),drafts:z.array(importReviewRowSchema).max(100),tableReview:z.boolean().optional(),
+  raw:z.string().max(12000),
+  source:z.enum(['paste','file']),
+  drafts:z.array(importReviewRowSchema).max(100),
+  tableReview:z.boolean().optional(),
 }).strict();
+
 export type ImportDraft=z.infer<typeof importDraftSchema>;
+
 export type ImportDraftState=EncryptedDraftState<ImportDraft>;
+
 export const importDraftLifetime=draftLifetime;
+
 export const {save:saveImportDraft,load:loadImportDraft,discardUnreadable:discardUnreadableImportDraft}=createEncryptedDraftStore(importDraftSchema,'speely-import-drafts','speely-import-draft-v1');

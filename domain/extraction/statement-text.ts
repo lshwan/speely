@@ -3,6 +3,7 @@
 export function decodeStatementText(buffer:ArrayBuffer):string{
   const bytes=new Uint8Array(buffer);
   const encoding=bytes[0]===0xff&&bytes[1]===0xfe?'utf-16le':bytes[0]===0xfe&&bytes[1]===0xff?'utf-16be':'utf-8';
+
   try{
     const text=new TextDecoder(encoding,{fatal:true}).decode(bytes);
     if(text.includes('\0'))throw new Error('Unexpected null character');

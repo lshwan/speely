@@ -4,20 +4,33 @@ import {_android,expect} from '@playwright/test';
 import {writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {seoulDate} from '../../../domain/ledger';
+
 const adb='/Users/iseunghwan/Library/Android/sdk/platform-tools/adb';
+
 const run=(...args:string[])=>execFileSync(adb,['-s','emulator-5556',...args],{encoding:'utf8'});
+
 const environment=await androidTestDevice(async(...args)=>({stdout:run(...args)}));
+
 const device=(await _android.devices()).find(d=>d.serial()==='emulator-5556');
+
 if(!device)throw new Error('Isolated emulator unavailable');
-const page=await(await device.webView({pkg:'app.speely.diary'})).page();page.setDefaultTimeout(20000);
+
+const page=await(await device.webView({pkg:'app.speely.diary'})).page();
+
+page.setDefaultTimeout(20000);
+
 const results:{flow:string;passed:boolean;error?:string;elapsedMs?:number}[]=[];
+
 const marker='AUTOCAPTURECAFE';
+
 try{
   await expect(page.getByLabel('이름',{exact:true}).or(page.getByRole('button',{name:/^(설정|설정 열기)$/}))).toBeVisible();
+
   if(await page.getByRole('button',{name:/^(설정|설정 열기)$/}).isVisible()){
     await page.getByRole('button',{name:/^(설정|설정 열기)$/}).click();
     await page.getByRole('button',{name:'이 계정에서 로그아웃',exact:true}).last().click();
   }
+
   await page.getByLabel('이름',{exact:true}).fill('자동읽기테스터');
   await page.getByLabel('이메일',{exact:true}).fill(`auto-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호',{exact:true}).fill('auto-password-123!');
@@ -50,7 +63,13 @@ try{
   await page.getByRole('button',{name:'읽은 결과 확인',exact:true}).click();
   await expect(page.getByRole('heading',{name:'가져오기 전에 확인하세요',exact:true})).toBeVisible({timeout:30000});
   await expect(page.getByRole('textbox',{name:'가맹점',exact:true})).toHaveValue(marker,{timeout:30000});
-  results.push({flow:'persisted review becomes ready after native page reload',passed:true,elapsedMs:Date.now()-reviewStarted});
+
+  results.push({
+    flow:'persisted review becomes ready after native page reload',
+    passed:true,
+    elapsedMs:Date.now()-reviewStarted
+  });
+
   await expect(page.getByRole('spinbutton',{name:'금액',exact:true})).toHaveValue('9000');
   await page.getByRole('button',{name:'확인한 내역 1건 등록',exact:true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -67,6 +86,20 @@ try{
   await page.getByRole('button',{name:'이 계정에서 로그아웃',exact:true}).click();
   await expect(page.getByLabel('이름',{exact:true})).toBeVisible();
   results.push({flow:'native no-argument logout succeeds and leaves authenticated UI',passed:true});
-}catch(error){results.push({flow:'automatic capture',passed:false,error:String(error)});await page.screenshot({path:(process.env.SPEELY_ANDROID_AUTO_REPORT??'reports/android-auto-eval.json').replace(/\.json$/,'.png')}).catch(()=>{});process.exitCode=1;}
-finally{await writeFile(process.env.SPEELY_ANDROID_AUTO_REPORT??'reports/android-auto-eval.json',JSON.stringify({createdAt:new Date().toISOString(),provenance:'synthetic SMS, verified dedicated Android emulator, actual native model; OS permission granted by fixture',device:environment,results},null,2)+'\n');await device.close();}
+}catch(error){
+  results.push({flow:'automatic capture',passed:false,error:String(error)});
+  await page.screenshot({path:(process.env.SPEELY_ANDROID_AUTO_REPORT??'reports/android-auto-eval.json').replace(/\.json$/,'.png')}).catch(()=>{});
+  process.exitCode=1;
+}
+finally{
+  await writeFile(process.env.SPEELY_ANDROID_AUTO_REPORT??'reports/android-auto-eval.json',JSON.stringify({
+    createdAt:new Date().toISOString(),
+    provenance:'synthetic SMS, verified dedicated Android emulator, actual native model; OS permission granted by fixture',
+    device:environment,
+    results
+  },null,2)+'\n');
+
+  await device.close();
+}
+
 console.log(results);

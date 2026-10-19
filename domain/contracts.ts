@@ -1,21 +1,31 @@
 import { z } from 'zod';
 
 export const categorySchema = z.enum(['식비', '카페', '장보기', '쇼핑', '교통', '주거', '의료', '문화', '여행', '기타']);
+
 export const groupCategoryInputSchema = z.object({
   name:z.string().trim().min(1).max(40).regex(/^[^\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+$/).transform(value=>value.normalize('NFC')),
   baseCategory:categorySchema,
 }).strict();
+
 export const groupCategoryUpdateSchema=z.object({name:groupCategoryInputSchema.shape.name,archived:z.boolean(),revision:z.number().int().positive()}).strict();
+
 export type GroupCategory={id:string;name:string;baseCategory:z.infer<typeof categorySchema>;archived:boolean;revision:number};
+
 export const cardIssuers = ['신한', '삼성', '현대', 'KB국민', '롯데', '우리', '하나', 'NH농협', 'BC'] as const;
+
 export const sourceSchema = z.enum(['sms', 'notification', 'file', 'paste', 'manual']);
+
 const text = (max: number) => z.string().trim().min(1).max(max);
+
 export const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
 }, '실제 존재하는 날짜가 필요합니다.');
+
 export const timeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+
 export const moneySchema = z.number().int().min(1).max(1_000_000_000);
+
 export const eventSchema = z.enum(['purchase', 'refund']);
 
 // This payload deliberately has no raw SMS, account number, approval number or free-form memo.
@@ -38,8 +48,17 @@ export const transactionInputSchema = z.object({
   payerId: z.uuid().nullable().optional(),
   consumerId: z.uuid().nullable().optional(),
 }).strict();
+
 export type TransactionInput = z.infer<typeof transactionInputSchema>;
-export type Transaction = TransactionInput & { id: string; ownerId: string; groupId: string; revision: number; createdAt: string; patternSuggestion?: {category: z.infer<typeof categorySchema>} };
+
+export type Transaction = TransactionInput & {
+  id: string;
+  ownerId: string;
+  groupId: string;
+  revision: number;
+  createdAt: string;
+  patternSuggestion?: {category: z.infer<typeof categorySchema>}
+};
 
 export const querySchema = z.object({
   period: z.enum(['this-month', 'last-month', 'this-week', 'all', 'custom']),
@@ -56,9 +75,11 @@ export const querySchema = z.object({
     ctx.addIssue({ code: 'custom', message: '기간의 시작일과 종료일을 확인하세요.' });
   }
 });
+
 export type LedgerQuery = z.infer<typeof querySchema>;
 
 const colorSchema = z.string().regex(/^#[a-fA-F0-9]{6}$/);
+
 export const widgetSchema = z.object({
   id: z.uuid(),
   kind: z.enum(['total', 'bars', 'calendar', 'receipt', 'gauge', 'note', 'sticker']),
@@ -70,6 +91,7 @@ export const widgetSchema = z.object({
   content: z.string().max(500),
   budget: moneySchema.nullable(),
 }).strict();
+
 export const dashboardSchema = z.object({
   version: z.literal(1),
   title: text(60),
@@ -77,7 +99,9 @@ export const dashboardSchema = z.object({
   font: z.enum(['sans', 'serif', 'hand']),
   widgets: z.array(widgetSchema).min(1).max(24),
 }).strict().refine(doc => new Set(doc.widgets.map(w => w.id)).size === doc.widgets.length, '중복된 요소 ID');
+
 export type Dashboard = z.infer<typeof dashboardSchema>;
+
 export type Widget = z.infer<typeof widgetSchema>;
 
 export const ruleSchema = z.object({
@@ -89,6 +113,7 @@ export const ruleSchema = z.object({
   groupCategoryId:z.uuid().nullable().optional(),
 }).strict().refine(r => (r.startHour === null && r.endHour === null) ||
   (r.startHour !== null && r.endHour !== null && r.startHour <= r.endHour), '시간 범위를 확인하세요.');
+
 export type ClassificationRule = z.infer<typeof ruleSchema>;
 
 // Evidence is kept on the device. Each field is paired with its exact source substring.
@@ -111,14 +136,28 @@ export const extractedTransactionSchema = z.object({
     kind: z.string().max(60).nullable(),
   }).strict(),
 }).strict();
+
 export const extractionSchema = z.object({ transactions: z.array(extractedTransactionSchema).max(100) }).strict();
+
 export type ExtractedTransaction = z.infer<typeof extractedTransactionSchema>;
 
 export const memberSchema = z.object({ id: z.string(), name: z.string() });
+
 export const groupSummarySchema = z.object({ id: z.string(), name: z.string(), ownerId: z.string() });
+
 export const consentStateSchema = z.object({ enabled: z.boolean(), version: z.string(), updatedAt: z.string().nullable() });
-export const accountSummarySchema = z.object({ user: memberSchema, csrf: z.string(), groups: z.array(groupSummarySchema), consent: consentStateSchema });
+
+export const accountSummarySchema = z.object({
+  user: memberSchema,
+  csrf: z.string(),
+  groups: z.array(groupSummarySchema),
+  consent: consentStateSchema
+});
+
 export type Member = z.infer<typeof memberSchema>;
+
 export type GroupSummary = z.infer<typeof groupSummarySchema>;
+
 export type ConsentState = z.infer<typeof consentStateSchema>;
+
 export type AccountSummary = z.infer<typeof accountSummarySchema>;

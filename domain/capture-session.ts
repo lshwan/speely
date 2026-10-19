@@ -7,12 +7,16 @@ export async function checkCaptureSession(options:{
   active:()=>boolean;
 }):Promise<'valid'|'suspended'|'unavailable'|'stale'>{
   let valid:boolean;
-  try{valid=(await options.currentUser())===options.ownerId;}
+
+  try{
+    valid=(await options.currentUser())===options.ownerId;
+  }
   catch(error){
     if(!options.active())return 'stale';
     if(!error||typeof error!=='object'||!('status' in error)||error.status!==401)return 'unavailable';
     valid=false;
   }
+
   if(!options.active())return 'stale';
   if(valid)return 'valid';
   await options.suspend(options.ownerId);

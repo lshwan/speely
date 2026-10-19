@@ -20,14 +20,24 @@ import { AiService } from './model/ai';
 import {initializeDeletionReceipts} from './account/deletion-receipts';
 import type { ServerModel } from './model/model';
 
-export async function createApp(options: { store?: Store; production?: boolean; origins?: string[]; model?: ServerModel; verificationMail?: VerificationMailDelivery; recoveryMail?: RecoveryMailDelivery; categoryFetch?: typeof fetch } = {}) {
+export async function createApp(options: {
+  store?: Store;
+  production?: boolean;
+  origins?: string[];
+  model?: ServerModel;
+  verificationMail?: VerificationMailDelivery;
+  recoveryMail?: RecoveryMailDelivery;
+  categoryFetch?: typeof fetch
+} = {}) {
   const store = options.store ?? new Store();
+
   // An old snapshot may restore withdrawn consent or removed memberships.
   // Keep recovery inspection possible locally, but never serve it in production.
   if (options.production && store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'").get()) {
     if (!options.store) store.close();
     throw new Error('Restored database is quarantined: reconcile post-backup privacy and access changes before production startup.');
   }
+
   const ai = new AiService(store,options.model);
   const auth = await createAuthService(store);
   const categories = new JevCategories(store,options.categoryFetch);
@@ -35,42 +45,63 @@ export async function createApp(options: { store?: Store; production?: boolean; 
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: false });
   const origins = options.origins ?? ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8787', 'capacitor://localhost', 'https://localhost'];
   await app.register(cookie);
+
   await app.register(helmet, { contentSecurityPolicy: { directives: {
     upgradeInsecureRequests: options.production ? [] : null,
-    defaultSrc: ["'self'"], scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
-    styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:'],
-    connectSrc: ["'self'"], workerSrc: ["'self'", 'blob:'], objectSrc: ["'none'"], frameAncestors: ["'none'"],
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    imgSrc: ["'self'", 'data:'],
+    connectSrc: ["'self'"],
+    workerSrc: ["'self'", 'blob:'],
+    objectSrc: ["'none'"],
+    frameAncestors: ["'none'"],
   } } });
+
   await app.register(cors, { origin: origins, credentials: true });
   await app.register(rateLimit, { max: 180, timeWindow: '1 minute' });
   app.decorateRequest('userId', '');
+
   app.addHook('onRequest', async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
+
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const origin = req.headers.origin;
       if (!origin || !origins.includes(origin)) throw new ApiError(403, '허용되지 않은 요청 출처입니다.');
     }
+
     // The router accepts percent-encoded static path characters. Use its
     // matched API route so aliases receive identical authentication and CSRF.
     // Preserve raw unknown-API handling for the static-file fallback.
     const matchedPath=req.routeOptions.url;
     const path=matchedPath?.startsWith('/api/')?matchedPath:req.url.split('?')[0];
-    if (path === '/api/health' || path === '/api/auth/register' || path === '/api/auth/login' || path === '/api/account/deletion-result' || path === recoveryRequestPath || path === recoveryConfirmPath || req.method === 'OPTIONS') return;
+
+    if (path === '/api/health' || path === '/api/auth/register' || path === '/api/auth/login' || path === '/api/account/deletion-result' || path === recoveryRequestPath || path === recoveryConfirmPath || req.method === 'OPTIONS')
+      return;
+
     if (!path.startsWith('/api/')) return;
     const token = req.cookies[sessionCookieName];
     if (!token) throw new ApiError(401, '로그인이 필요합니다.');
     const session = findActiveSession(store.db, sessionTokenHash(token));
     if (!session) throw new ApiError(401, '로그인이 만료되었습니다.');
     req.userId = session.userId;
-    if (!['GET', 'HEAD'].includes(req.method) && req.headers['x-csrf-token'] !== session.csrf) throw new ApiError(403, '요청을 확인할 수 없습니다.');
+
+    if (!['GET', 'HEAD'].includes(req.method) && req.headers['x-csrf-token'] !== session.csrf)
+      throw new ApiError(403, '요청을 확인할 수 없습니다.');
   });
+
   app.setErrorHandler((error, _req, reply) => {
-    if (error instanceof z.ZodError) return reply.code(400).send({ error: '입력 형식을 확인하세요.', fields: error.issues.map(i => i.path.join('.')) });
-    if(error instanceof DuplicateReviewError)return reply.code(409).send({error:error.message,duplicateReviews:error.reviews});
+    if (error instanceof z.ZodError)
+      return reply.code(400).send({ error: '입력 형식을 확인하세요.', fields: error.issues.map(i => i.path.join('.')) });
+
+    if(error instanceof DuplicateReviewError)
+      return reply.code(409).send({error:error.message,duplicateReviews:error.reviews});
+
     if (error instanceof ApiError) return reply.code(error.statusCode).send({ error: error.message });
     const status = typeof error === 'object' && error !== null && 'statusCode' in error ? Number(error.statusCode) : 500;
     return reply.code(status >= 400 && status < 500 ? status : 500).send({ error: status === 429 ? '잠시 후 다시 시도하세요.' : '요청을 처리하지 못했습니다.' });
   });
+
   app.get('/api/health', async () => ({ ok: true }));
   registerLedgerRoutes(app,store,categories);
   registerAuthRoutes(app, { auth, secureCookies: options.production ?? false });
