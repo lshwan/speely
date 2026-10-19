@@ -102,12 +102,12 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
   - A new or changed Playwright spec, alone:
     `npx playwright test tests/e2e/<name>.spec.ts --project=desktop` — it starts
     its own API and Vite servers on test ports; never the whole suite.
-  - `npm test` — the full Vitest suite (335 tests) runs in about 15 seconds;
-    run it when a change touches shared code, many modules, or file locations.
+  - `npm test` — the full Vitest suite; run it when a change touches shared
+    code, many modules, or file locations.
   - `trail callers <symbol>` on what you changed, and read the callers.
 - **Run nothing long** — say so and let the user start it:
   - `npm run check` / `npm run build` (asset preparation + Vite build)
-  - `npm run test:e2e` (the whole browser suite, ~31 minutes)
+  - `npm run test:e2e` (the whole browser suite)
   - `SPEELY_REAL_MODEL=1` Playwright runs, `npm run eval:local`, anything under
     `experiments/` that loads a GGUF model, and the device harnesses in
     `scripts/device/`

@@ -145,24 +145,15 @@ refactored as a drive-by — name it as a refactor candidate instead.
   the layer under test — `client/`, `server/`, `domain/`, `db/`, `tooling/` — and
   Playwright in `tests/e2e/` (helpers and global setup alongside). Local outputs stay in
   ignored `.cache/` and `reports/`; `.data/` is for real ledgers only.
-- **Server features are three kinds of file.** `routes.ts` is the HTTP
-  adapter: parse with zod, call the service, shape the response and cookies — no
-  SQL, no business rules. `service.ts` holds the use cases: authorization
-  (session, ownership, membership, revision), transaction boundaries
-  (`Store.atomic`), and calls into `domain/` rules and repositories. Repository
-  modules (`sessions.ts`, `credentials.ts`) are SQL only: typed rows in and
-  out, no decisions. `server/auth/` is the reference slice. Features register their
-  routes from `server/<feature>/routes.ts` (`account`, `groups`, `ledger`,
-  `diary`), except the account email-verification and password-recovery
-  registrars in `server/account/*-api.ts`; `createApp` holds only platform
-  setup. The `routes.ts` files run no
-  SQL themselves. Pending split: groups, ledger, diary and consent routes still
-  call `Store` for both rules and SQL, and the `server/account/*-api.ts`
-  registrars still run SQL inline (cooldowns, grant cleanup, and a direct
-  `users` read in password recovery instead of `auth/credentials.ts`). Move a
-  feature's `Store` methods and inline SQL into its own service and repository
-  modules the next time that feature changes. Never
-  query a table another feature's repository owns — import its function.
+- **Server features are three kinds of file**, in `server/<feature>/`.
+  `routes.ts` is the HTTP adapter: parse with zod, call the service, shape the
+  response and cookies — no SQL, no business rules. `service.ts` holds the use
+  cases: authorization (session, ownership, membership, revision), transaction
+  boundaries (`Store.atomic`), and calls into `domain/` and repositories.
+  Repository modules are SQL only: typed rows in and out, no decisions.
+  `createApp` holds only platform setup. Never query a table another feature's
+  repository owns — import its function. Code that predates this shape moves
+  into it when its feature next changes.
 - **Restraint before abstraction.** Wait for the third copy before abstracting —
   two similar blocks are often coincidence. Prefer functions to classes; a class
   with no state, or only a constructor plus one method, is a function. No base
@@ -223,9 +214,7 @@ comment.
   the live ledger's existing rows; its test runs it on a database populated
   with the previous version's schema. Feature tables whose presence carries
   meaning (`recovery_quarantine`) or that exist only when a feature is
-  configured still create themselves where they are used, as do the
-  unconditional feature tables not yet carried over (`deletion_receipts`,
-  `device_erasure_keys`, `ai_usage`, `category_usage`). To change the shape of
+  configured create themselves where they are used. To change the shape of
   any lazily created table, first move its `CREATE TABLE IF NOT EXISTS` into a
   migration (so ledgers that already have it are adopted), then add the
   `ALTER` as a later migration — never widen the lazy `CREATE` or `ALTER` a
