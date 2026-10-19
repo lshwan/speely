@@ -15,11 +15,13 @@ For the Orca worktrees the target is `python3 .claude/scripts/worktree-status.py
 (one line per worker: agent state, commits, PR, CI). Each tick runs that script,
 not commands re-derived per tick; when a check needs more, change the script.
 
-Per tick the main session does four things and nothing else: name the targets
-and signals, dispatch `task-monitor`, relay its output (failures and changes
-always; routine lines only when something changed), carry `state:` forward.
-Reading logs inline defeats the point. Act on what it reports — review a PR that
-opened, message a blocked worker, merge — in that same turn.
+Per tick the main session names the targets and signals, dispatches
+`task-monitor`, relays its output (failures and changes always; routine lines
+only when something changed) and carries `state:` forward. Reading logs inline
+defeats the point. Then it acts on what the tick reported, in the same turn, as
+`AGENTS.md` directs: review a PR that opened, message a blocked worker, and
+merge only once the `AGENTS.md` review gate holds — a green CI line alone is
+not that gate.
 
 - **Interval**: when the answer could differ — 3–5m while workers are starting
   or a PR is about to land, 15m once steady. Not below ~2m. Stagger concurrent
