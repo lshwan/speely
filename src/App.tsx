@@ -1,7 +1,7 @@
 import {EmailVerificationPanel} from './account/EmailVerificationPanel';
 import {RecoveryPanel} from './account/RecoveryPanel';
 import {Capacitor} from '@capacitor/core';
-import {watchNativeAccountLinks} from './native/native-account-links';
+import {useAccountLinks} from './account/useAccountLinks';
 import {useDeviceErasure} from './account/useDeviceErasure';
 import {selectedGroup,rememberSelectedGroup,forgetSelectedGroup} from './selected-group';
 import {useCaptureSession} from './native/useCaptureSession';
@@ -67,36 +67,12 @@ function WidgetBody({ widget, rows, groupCategories }: { widget: Widget; rows: T
 }
 
 function App() {
-  useEffect(()=>{
-    if(!Capacitor.isNativePlatform()||!import.meta.env.VITE_PUBLIC_WEB_ORIGIN)return;
-    let active=true,stop:(()=>void)|undefined;
-    void import('@capacitor/app').then(({App:NativeApp})=>{
-      if(!active)return;
-      stop=watchNativeAccountLinks(NativeApp,import.meta.env.VITE_PUBLIC_WEB_ORIGIN,link=>{
-        setVerificationToken(link.kind==='verify'?link.token:undefined);
-        setRecoveryToken(link.kind==='recover'?link.token:undefined);
-      },()=>setError('메일 링크를 열지 못했어요. 메일에서 링크를 다시 눌러 주세요.'));
-    }).catch(()=>{if(active)setError('메일 링크를 열지 못했어요. 메일에서 링크를 다시 눌러 주세요.');});
-    return()=>{active=false;stop?.();};
-  },[]);
-  const [verificationToken,setVerificationToken]=useState<string|undefined>(()=>location.hash.startsWith('#verify=')?location.hash.slice(8):undefined);
-  useEffect(()=>{if(verificationToken!==undefined)history.replaceState(null,'',location.pathname+location.search);},[verificationToken]);
-  const [recoveryToken,setRecoveryToken]=useState<string|undefined>(()=>location.hash.startsWith('#recover=')?location.hash.slice(9):undefined);
-  useEffect(()=>{if(recoveryToken!==undefined)history.replaceState(null,'',location.pathname+location.search);},[recoveryToken]);
-  useEffect(()=>{
-    const receiveLink=()=>{
-      if(location.hash.startsWith('#verify=')){setVerificationToken(location.hash.slice(8));setRecoveryToken(undefined);}
-      else if(location.hash.startsWith('#recover=')){setRecoveryToken(location.hash.slice(9));setVerificationToken(undefined);}
-      else return;
-      history.replaceState(null,'',location.pathname+location.search);
-    };
-    addEventListener('hashchange',receiveLink);return()=>removeEventListener('hashchange',receiveLink);
-  },[]);
   const [erasingOwner,setErasingOwner]=useState<string|null>(()=>localStorage.getItem(erasureMarker));
   const [me,setMe]=useState<Me|null>(null); const [loading,setLoading]=useState(true); const [sessionUnavailable,setSessionUnavailable]=useState(false); const [page,setPage]=useState<Page>('dashboard');
   const [members,setMembers]=useState<Member[]>([]);const [groupCategories,setGroupCategories]=useState<GroupCategory[]>([]);const [ledgerLoading,setLedgerLoading]=useState(true);
   const [group,setGroup]=useState(''); const [rows,setRows]=useState<Transaction[]>([]); const [saved,setSaved]=useState<Saved|null>(null);
   const [doc,setDoc]=useState<Dashboard>(()=>template('paper')); const [dirty,setDirty]=useState(false); const [error,setError]=useState(''); const [notice,setNotice]=useState('');
+  const {verificationToken,recoveryToken,clearVerificationToken}=useAccountLinks(setError);
   const [refreshFailed,setRefreshFailed]=useState(false);
   const [loadedLedgerScope,setLoadedLedgerScope]=useState<string|null>(null);
   const refreshVersion=useRef(0);
@@ -221,7 +197,7 @@ function App() {
   if(loading)return <main className="loading">speely<span>우리의 기록을 펼치는 중…</span></main>;
   if(!me&&sessionUnavailable)return <main className="loading"><strong>speely</strong><span role="alert">서버에 연결하지 못해 로그인 상태를 확인할 수 없어요.</span><span>연결을 확인한 뒤 다시 시도해 주세요.</span><button className="secondary" onClick={()=>{setError('');setLoading(true);void loadMe();}}>연결 다시 시도</button></main>;
   if(!me)return <Auth key={verificationToken!==undefined?'verify-login':'auth'} verifyEmail={verificationToken!==undefined} onLogin={()=>void loadMe()}/>;
-  if(verificationToken!==undefined)return <main className="loading"><EmailVerificationPanel key={verificationToken} token={verificationToken} onClose={()=>setVerificationToken(undefined)}/></main>;
+  if(verificationToken!==undefined)return <main className="loading"><EmailVerificationPanel key={verificationToken} token={verificationToken} onClose={clearVerificationToken}/></main>;
   if(ledgerLoading)return <main className="loading">speely<span>가계부를 불러오고 있어요…</span></main>;
   if(loadedLedgerScope!==scope.current)return <main className="loading ledger-unavailable"><strong>speely</strong><span role="alert">가계부를 불러오지 못했어요. 아직 소비 내역과 합계를 확인할 수 없습니다.</span><span>연결을 확인한 뒤 다시 시도하거나 다른 가계부를 선택하세요.</span><label>가계부 선택<select aria-label="가계부 선택" disabled={busy} value={group} onChange={e=>setGroup(e.target.value)}>{me.groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>{error&&<span>{error}</span>}<button className="secondary" disabled={busy} onClick={()=>void run(()=>refresh(group,true))}>{busy?'다시 불러오는 중…':'소비 내역 다시 불러오기'}</button><button disabled={busy} onClick={()=>void run(logout)}>로그아웃</button></main>;
   const nav: [Page, React.ReactNode, string][]=[['dashboard',<LayoutDashboard size={19}/>,'나의 다이어리'],['transactions',<CreditCard size={19}/>,'소비 내역'],['review',<CheckCheck size={19}/>,'분류 확인'],['share',<Users size={19}/>,'함께 쓰기'],['chat',<MessageCircle size={19}/>,'소비 이야기']];
