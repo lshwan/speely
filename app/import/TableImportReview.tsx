@@ -3,6 +3,7 @@ import {applyTableCategories} from '../../domain/extraction/table-category';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {readImportTable,previewTableRows,confirmedTableExtraction,suggestTableHeader} from '../../domain/extraction/table-import';
 import type {TableMapping} from '../../domain/extraction/table-mapping';
+import {previewRowLimit} from '../../domain/extraction/import-limits';
 import type {CaptureExtraction} from '../../domain/extraction/capture-reader';
 
 export function TableImportReview({raw,busy,onBusy,onApply}:{
@@ -61,7 +62,7 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{
     negative=readable.filter(row=>row.negative);
 
   const eligible=amountSign==='positive'?positive:amountSign==='negative'?negative:readable;
-  const selectionLimit=100;
+  const selectionLimit=previewRowLimit;
 
   async function suggest(){
     onBusy(true);

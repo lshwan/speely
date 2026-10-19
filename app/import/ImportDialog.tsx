@@ -4,6 +4,9 @@ import {readImportTable} from '../../domain/extraction/table-import';
 import {ExtractionSectionError,extractionInputs} from '../../domain/extraction/extraction-batch';
 import {loadImportDraft,saveImportDraft,discardUnreadableImportDraft,type ImportDraft,type ImportDraftState} from '../offline/import-drafts';
 import {readStatementFile} from './read-statement-file';
+import {chunkStatementText} from '../../domain/extraction/statement-chunks';
+import {importTextLimit} from '../../domain/extraction/import-limits';
+import {StatementPartPicker,type StatementPart} from './StatementPartPicker';
 import {TableImportReview} from './TableImportReview';
 import {loadManualDraft,saveManualDraft,discardUnreadableManualDraft,type ManualDraft,type DraftState} from '../offline/manual-drafts';
 import {CategorySelect} from '../ledger/CategorySelect';
@@ -60,6 +63,7 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
   const [showTable,setShowTable]=useState(false);
   const [failedSection,setFailedSection]=useState<{raw:string;excerpt:string;index:number;count:number}|null>(null);
   const fileReadVersion=useRef(0);const [fileReading,setFileReading]=useState(false);
+  const [fileParts,setFileParts]=useState<{parts:readonly StatementPart[];table:boolean;selectedIndex:number}|null>(null);
   const [drafts,setDrafts]=useState<Draft[]>([]);const manualId=useRef<string>(crypto.randomUUID());
   const dialog=useRef<HTMLElement>(null);
   useEffect(()=>{
@@ -170,9 +174,18 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
     try{importDraftState.current=await saveImportDraft(userId,group,importDraftState.current.revision,remove?null:{raw,source,drafts,tableReview:showTable});setSavedImportDraft(importDraftState.current.payload);setImportDraftNotice(remove?'기기의 가져오기 초안을 삭제했어요.':'원문과 확인 내역을 이 기기에 암호화해 보관했어요.');}
     catch(error){setError((error as Error).message);}finally{setBusy(false);}
   }
+  function handleFilePartSelect(index:number){
+    const part=fileParts?.parts[index];
+    if(!fileParts||!part)return;
+
+    changeRaw(part.text,'file');
+    setFileParts({...fileParts,selectedIndex:index});
+    setShowTable(fileParts.table);
+  }
   function restoreImportDraft(){
     if(busy||fileReading||initialCapture||!savedImportDraft)return;
     if(raw.trim()&&!confirm('현재 입력과 미리보기를 보관한 초안으로 바꿀까요? 아직 보관하지 않은 수정 내용과 표의 행 선택은 사라집니다.'))return;
+    setFileParts(null);
     changeRaw(savedImportDraft.raw,savedImportDraft.source);setShowTable(savedImportDraft.tableReview??false);setDrafts(savedImportDraft.drafts);setImportDraftNotice('보관한 원문과 확인 내역을 불러왔어요. 등록 전에 확인하세요.');
   }
   async function submitManual(e:FormEvent<HTMLFormElement>){
@@ -234,18 +247,26 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
           <button disabled={busy||fileReading||!importDraftReady||!raw.trim()} onClick={()=>void keepImportDraft()}>원문과 확인 내역 보관</button>
           <p className="muted">선택하면 원문과 수정 내역을 이 기기에 암호화해 7일간 보관합니다. 서버로 보내지 않으며, 만료 후 다음 확인 때 삭제됩니다.</p>
         </section>}
-        <label>카드 사용 원문<textarea aria-label="카드 사용 원문" value={raw} readOnly={!!initialCapture} disabled={busy} maxLength={12000} rows={7} onChange={e=>changeRaw(e.target.value,'paste')} placeholder="카드사에서 복사한 사용 내역을 붙여넣으세요"/></label>
+        <label>카드 사용 원문<textarea aria-label="카드 사용 원문" value={raw} readOnly={!!initialCapture} disabled={busy} maxLength={importTextLimit} rows={7} onChange={e=>{
+          changeRaw(e.target.value,'paste');
+          setFileParts(null);
+        }} placeholder="카드사에서 복사한 사용 내역을 붙여넣으세요"/></label>
         {!initialCapture&&<label>내역 파일<input type="file" accept=".txt,.csv,.tsv,.xls,.xlsx" disabled={busy} onChange={async e=>{
           const file=e.target.files?.[0];if(!file)return;
           const version=++fileReadVersion.current;setFileReading(true);setError('');
           try{
-            const text=await readStatementFile(file);if(version!==fileReadVersion.current)return;
-            if(text.length>12000)throw new Error('12,000자 이하로 나눠서 가져오세요.');
-            changeRaw(text,'file');
-            setShowTable(/\.(xlsx|xls)$/i.test(file.name));
+            const sheets=await readStatementFile(file);
+            if(version!==fileReadVersion.current)return;
+
+            const parts=chunkStatementText(sheets).map(text=>({id:crypto.randomUUID(),text}));
+            const table=/\.(xlsx|xls)$/i.test(file.name);
+            changeRaw(parts[0].text,'file');
+            setFileParts(parts.length>1?{parts,table,selectedIndex:0}:null);
+            setShowTable(table);
           }catch(error){if(version===fileReadVersion.current)setError((error as Error).message);}
           finally{if(version===fileReadVersion.current)setFileReading(false);}
         }}/></label>}
+        {fileParts&&<StatementPartPicker parts={fileParts.parts} selectedIndex={fileParts.selectedIndex} disabled={busy||fileReading} onSelect={handleFilePartSelect}/>}
         {!initialCapture&&<button disabled={busy||fileReading||!raw.trim()} onClick={()=>setShowTable(value=>!value)}>{showTable?'표 확인 닫기':'표 구조 확인'}</button>}
         {showTable&&!initialCapture&&<TableImportReview key={raw} raw={raw} busy={busy||fileReading} onBusy={setBusy} onApply={async rows=>{await applyExtraction(rows,true);setShowTable(false);}}/>}
         {!showTable&&<><p className="muted">{categoryDisclosure}</p><label><input type="checkbox" disabled={busy} checked={useJev} onChange={e=>setUseJev(e.target.checked)}/>읽은 뒤 Jev로 분류 제안 받기</label></>}

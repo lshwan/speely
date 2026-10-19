@@ -1,9 +1,10 @@
 import {csvInputs} from './csv-framing';
+import {importTextLimit} from './import-limits';
 
 // Text boundaries only: no issuer, amount, merchant, or transaction parsing.
 // Preserve every character so a partition never silently discards source text.
 export function extractionSections(raw:string):string[]{
-  if(!raw.trim()||raw.length>12000)throw new Error('원문은 1~12,000자로 입력하세요.');
+  if(!raw.trim()||raw.length>importTextLimit)throw new Error('원문은 1~12,000자로 입력하세요.');
   const paragraphs=raw.match(/[^]*?(?:\r?\n[ \t]*\r?\n|$)/g)?.filter(Boolean)??[];
   const sections:string[]=[];
 
@@ -50,7 +51,7 @@ export function extractionSections(raw:string):string[]{
 // A copied TSV table needs its column labels in every model request. Only
 // recognize structure here; the model still interprets all transaction fields.
 export function extractionInputs(raw:string):string[]{
-  if(!raw.trim()||raw.length>12000)throw new Error('원문은 1~12,000자로 입력하세요.');
+  if(!raw.trim()||raw.length>importTextLimit)throw new Error('원문은 1~12,000자로 입력하세요.');
 
   const csv=csvInputs(raw);
   if(csv)return csv;

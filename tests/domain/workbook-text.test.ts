@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {utils,write} from 'xlsx';
-import {decodeWorkbookText,workbookByteLimit} from '../../domain/extraction/workbook-text';
+import {decodeWorkbookSheets,decodeWorkbookText,workbookByteLimit} from '../../domain/extraction/workbook-text';
 function fixture(rows:unknown[][],type:'xlsx'|'xls'='xlsx'){
  const book=utils.book_new();utils.book_append_sheet(book,utils.aoa_to_sheet(rows),'거래');
  return write(book,{type:'array',bookType:type}) as ArrayBuffer;
@@ -27,6 +27,15 @@ describe('local spreadsheet container decoding',()=>{
   const bytes=new Uint8Array(fixture([['small']]));const view=new DataView(bytes.buffer);
   for(let i=0;i<bytes.length-46;i++)if(view.getUint32(i,true)===0x02014b50){view.setUint32(i+24,30_000_000,true);break;}
   expect(()=>decodeWorkbookText(bytes.buffer)).toThrow('압축 구조');
+ });
+ it('returns each sheet separately and beyond one import\'s length, for chunking',()=>{
+  const book=utils.book_new();
+  utils.book_append_sheet(book,utils.aoa_to_sheet(Array.from({length:400},(_,i)=>[`row ${i}`,'가'.repeat(30)])),'A');
+  utils.book_append_sheet(book,utils.aoa_to_sheet([['second',200]]),'B');
+  const sheets=decodeWorkbookSheets(write(book,{type:'array',bookType:'xlsx'}));
+  expect(sheets).toHaveLength(2);
+  expect(sheets[0].length).toBeGreaterThan(12000);
+  expect(sheets[1]).toBe('"second","200"');
  });
  it('retains every sheet instead of silently taking the first',()=>{
   const book=utils.book_new();utils.book_append_sheet(book,utils.aoa_to_sheet([['first',100]]),'A');utils.book_append_sheet(book,utils.aoa_to_sheet([['second',200]]),'B');
