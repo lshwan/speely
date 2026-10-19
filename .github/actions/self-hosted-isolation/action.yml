@@ -1,8 +1,12 @@
 name: Self-hosted isolation
 description: >-
-  Keep a job on the shared Mac away from the user's phone, Android SDK and
-  global caches: adb is unreachable, tool caches live under the runner, and the
-  Android SDK is a read-only view of only the components a build names.
+  Keep a job on the shared Mac away from the user's Android SDK and global
+  caches: adb/emulator/fastboot looked up by name (PATH or $ANDROID_HOME) are
+  failing shims, tool caches live under the runner, and the Android SDK is a
+  view of only the components a build names. It cannot stop a process that
+  runs the host adb by absolute path or connects to the host adb server on
+  127.0.0.1:5037 (Playwright _android): no CI job may run a device script or
+  anything using _android.
 inputs:
   android-components:
     description: Host SDK component paths the job may see (space-separated); empty hides the SDK.
@@ -37,6 +41,15 @@ runs:
           mkdir -p "$sdk/$(dirname "$component")"
           ln -s "$host_sdk/$component" "$sdk/$component"
         done
+
+        # AGP downloads platform-tools (a real adb) into an SDK that lacks it; give it the host's metadata and the shim instead.
+        if [ -n "$ANDROID_COMPONENTS" ]; then
+          mkdir -p "$sdk/platform-tools"
+          cp "$host_sdk/platform-tools/package.xml" "$host_sdk/platform-tools/source.properties" "$sdk/platform-tools/"
+          for tool in adb fastboot; do
+            cp "$blocked/$tool" "$sdk/platform-tools/$tool"
+          done
+        fi
 
         cache="$RUNNER_TOOL_CACHE/speely"
         {
