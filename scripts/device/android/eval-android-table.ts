@@ -1,6 +1,6 @@
 import {verifyRecordedWebBuildEvidence} from '../../build/web-build-evidence';
 import {utils,write} from 'xlsx';
-import {decodeWorkbookText} from '../../../shared/workbook-text';
+import {decodeWorkbookText} from '../../../shared/extraction/workbook-text';
 import {_android,expect,type AndroidDevice,type AndroidSelector} from '@playwright/test';
 import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';

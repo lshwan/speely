@@ -1,0 +1,115 @@
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {randomUUID} from 'node:crypto';
+import {Store} from '../../server/store';
+import {AiService} from '../../server/model/ai';
+import {selectTransactions,summarize,seoulDate} from '../../shared/ledger';
+import {template} from '../../shared/templates';
+import type {TransactionInput} from '../../shared/contracts';
+
+let store:Store,a:string,b:string,c:string,group:string,other:string;
+beforeEach(()=>{
+  store=new Store();[a,b,c]=[randomUUID(),randomUUID(),randomUUID()];
+  for(const id of [a,b,c])store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(id,`${id}@example.test`,'테스터','unused');
+  group=store.createGroup(a,'함께').id;store.join(b,store.invite(a,group).token);other=store.createGroup(c,'밖').id;
+});
+afterEach(()=>store.close());
+const input=(changes:Partial<TransactionInput>={}):TransactionInput=>({clientId:randomUUID(),merchant:'간식가게',issuer:'삼성',amount:5000,currency:'KRW',date:seoulDate(new Date()),time:'12:00',kind:'purchase',installments:1,category:'카페',classification:'suggested',source:'paste',sourceKey:null,refundOf:null,...changes});
+
+it('shares category identity, serializes rename/archive and rejects other groups',()=>{
+  const category=store.addGroupCategory(a,group,{name:' 아이 간식 ',baseCategory:'식비'});
+  expect(store.addGroupCategory(b,group,{name:'아이 간식',baseCategory:'식비'})).toEqual(category);
+  expect(store.groupCategories(b,group)).toEqual([category]);
+  expect(()=>store.groupCategories(c,group)).toThrow();
+  expect(()=>store.updateGroupCategory(c,other,category.id,{name:'가로채기',archived:false,revision:1})).toThrow();
+  const changed=store.updateGroupCategory(b,group,category.id,{name:'학교 간식',archived:false,revision:1});
+  expect(changed).toMatchObject({id:category.id,name:'학교 간식',revision:2,baseCategory:'식비'});
+  expect(store.updateGroupCategory(b,group,category.id,{name:'학교 간식',archived:false,revision:1})).toEqual(changed);
+  expect(()=>store.updateGroupCategory(a,group,category.id,{name:'다른 이름',archived:false,revision:1})).toThrow('다른 기기');
+  expect(()=>store.updateGroupCategory(a,group,category.id,{name:'학교 간식',archived:false,revision:2,baseCategory:'쇼핑'})).toThrow();
+  expect(()=>store.addGroupCategory(a,group,{name:'학교 간식',baseCategory:'쇼핑'})).toThrow('같은 이름');
+  expect(()=>store.addGroupCategory(a,group,{name:'숨김\u202e분류',baseCategory:'식비'})).toThrow();
+});
+
+it('preserves category IDs through rename, refunds and archival without exporting names to patterns',()=>{
+  const cat=store.addGroupCategory(a,group,{name:'아이 간식',baseCategory:'식비'});
+  store.setConsent(a,true);
+  const source=input({groupCategoryId:cat.id,classification:'confirmed'});
+  let purchase=store.import(a,group,[source])[0].transaction;
+  expect(purchase.category).toBe('식비');
+  const refund=store.import(a,group,[input({amount:1000,kind:'refund',refundOf:purchase.id})])[0].transaction;
+  expect(refund).toMatchObject({category:'식비',groupCategoryId:cat.id});
+  const q={period:'all' as const,ownerId:null,category:null,merchant:null,groupCategoryId:cat.id};
+  expect(summarize(selectTransactions(store.transactions(a,group),q)).total).toBe(4000);
+  const bucket=JSON.parse(String(store.db.prepare('SELECT bucket FROM pattern_contributions WHERE transaction_id=?').get(purchase.id)!.bucket));
+  expect(bucket).toEqual({category:'식비',amountBand:0,hourBand:3});
+  const archived=store.updateGroupCategory(b,group,cat.id,{name:'옛 간식',archived:true,revision:1});
+  expect(store.import(a,group,[source])[0].duplicate).toBe(true);
+  expect(()=>store.import(a,group,[input({amount:7000,groupCategoryId:cat.id})])).toThrow('보관');
+  expect(summarize(selectTransactions(store.transactions(a,group),q)).total).toBe(4000);
+  const doc=template('paper');doc.widgets[0].query=q;
+  store.saveDashboard(a,group,randomUUID(),0,doc);
+  purchase=store.confirm(a,group,purchase.id,purchase.revision,'쇼핑',{groupCategoryId:null});
+  expect(store.transactions(a,group).find(t=>t.id===refund.id)).toMatchObject({category:'쇼핑',groupCategoryId:null});
+  expect(summarize(selectTransactions(store.transactions(a,group),q)).total).toBe(0);
+  expect(store.import(a,group,[source])[0].transaction.groupCategoryId).toBeNull();
+  store.updateGroupCategory(a,group,cat.id,{name:archived.name,archived:false,revision:archived.revision});
+  expect(store.import(a,group,[input({amount:7000,groupCategoryId:cat.id})])[0].transaction.groupCategoryId).toBe(cat.id);
+});
+
+it('validates category references before mutations and leaves a rejected batch unchanged',()=>{
+  const foreign=store.addGroupCategory(c,other,{name:'외부 분류',baseCategory:'식비'});
+  expect(()=>store.import(a,group,[input(),input({amount:8000,groupCategoryId:foreign.id})])).toThrow();
+  expect(store.transactions(a,group)).toHaveLength(0);
+  const own=store.import(a,group,[input()])[0].transaction;
+  expect(()=>store.confirm(a,group,own.id,own.revision,'식비',{groupCategoryId:foreign.id})).toThrow();
+  expect(store.transactions(a,group)[0]).toEqual(own);
+  expect(()=>store.addRule(a,group,{merchantContains:'가게',maxAmount:null,startHour:null,endHour:null,category:'식비',groupCategoryId:foreign.id})).toThrow();
+  const doc=template('paper');doc.widgets[0].query.groupCategoryId=foreign.id;
+  expect(()=>store.saveDashboard(a,group,randomUUID(),0,doc)).toThrow();
+});
+
+it('applies group-category rules, reviews conflicts, skips archived rules and respects explicit confirmation',()=>{
+  const first=store.addGroupCategory(a,group,{name:'간식',baseCategory:'식비'});
+  const second=store.addGroupCategory(a,group,{name:'외식',baseCategory:'식비'});
+  const rule={merchantContains:'가게',maxAmount:null,startHour:null,endHour:null,category:'기타',groupCategoryId:first.id};
+  store.addRule(a,group,rule);
+  expect(store.import(a,group,[input()])[0].transaction).toMatchObject({category:'식비',groupCategoryId:first.id,classification:'confirmed'});
+  expect(store.import(a,group,[input({amount:6000,classification:'confirmed',category:'쇼핑'})])[0].transaction.category).toBe('쇼핑');
+  store.addRule(a,group,{...rule,groupCategoryId:second.id});
+  expect(store.import(a,group,[input({amount:7000})])[0].transaction.classification).toBe('suggested');
+  store.updateGroupCategory(a,group,second.id,{name:second.name,archived:true,revision:1});
+  expect(store.import(a,group,[input({amount:8000})])[0].transaction.groupCategoryId).toBe(first.id);
+});
+
+it('uses scoped category aliases in model plans without leaking IDs or accepting invented categories',async()=>{
+  const cat=store.addGroupCategory(a,group,{name:'아이 간식',baseCategory:'식비'});
+  store.import(a,group,[input({groupCategoryId:cat.id,classification:'confirmed'}),input({amount:9000,category:'식비'})]);
+  const plan={answerable:true,clarification:'',title:'아이 간식',query:{period:'all',from:null,to:null,recorder:'all',category:null,merchant:null,groupCategory:'group0'},kind:'total'};
+  const generate=vi.fn().mockResolvedValue(plan);const ai=new AiService(store,{generate});
+  const result=await ai.chat(a,group,'아이 간식 합계');
+  expect(result.summary?.total).toBe(5000);expect(result.query?.groupCategoryId).toBe(cat.id);expect(result.text).toContain('아이 간식');
+  expect(JSON.stringify(generate.mock.calls)).not.toContain(cat.id);
+  generate.mockResolvedValue({...plan,query:{...plan.query,groupCategory:'unknown'}});
+  await expect(ai.chat(a,group,'간식')).rejects.toThrow('카테고리');
+  const doc=template('paper');doc.widgets[0].query.groupCategoryId=cat.id;
+  generate.mockResolvedValue({actions:[{op:'setTheme',index:null,value:'peach',widget:null}]});
+  expect((await ai.design(a,group,'복숭아',doc)).document.widgets[0].query.groupCategoryId).toBe(cat.id);
+  expect(JSON.stringify(generate.mock.calls)).not.toContain(cat.id);
+});
+
+it('keeps the original category identity and uses its latest name after changes during inference',async()=>{
+  const cat=store.addGroupCategory(a,group,{name:'간식',baseCategory:'식비'});
+  store.addGroupCategory(a,group,{name:'외식',baseCategory:'식비'});
+  store.import(a,group,[input({groupCategoryId:cat.id}),input({amount:9000,category:'식비'})]);
+  const generate=vi.fn(async()=>{
+    // Archiving reorders the category list while the model still holds group0.
+    store.updateGroupCategory(b,group,cat.id,{name:'옛 간식',archived:true,revision:1});
+    expect(store.groupCategories(a,group)[0].id).not.toBe(cat.id);
+    return {answerable:true,clarification:'',title:'간식',query:{period:'all',from:null,to:null,recorder:'all',category:null,merchant:null,groupCategory:'group0'},kind:'total'};
+  });
+  const result=await new AiService(store,{generate}).chat(a,group,'간식 합계');
+  expect(result.query?.groupCategoryId).toBe(cat.id);
+  expect(result.summary?.total).toBe(5000);
+  expect(result.text).toContain(' · 옛 간식\n');
+  expect(result.transactions).toHaveLength(1);
+});

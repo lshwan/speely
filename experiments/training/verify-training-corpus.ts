@@ -3,7 +3,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
-import {extractionPrompt,parseExtraction,validateEvidence} from '../../shared/extraction';
+import {extractionPrompt,parseExtraction,validateEvidence} from '../../shared/extraction/extraction';
 const reportPath=process.argv[2]??'reports/training-v4-corpus-eval.json';
 const destination=process.argv[3]??'reports/training-v4-corpus-verification.json';
 if(resolve(reportPath)===resolve(destination))throw Error('Verification must not overwrite evaluation evidence');
@@ -14,7 +14,7 @@ try{
  if(report.status!=='completed'||!Array.isArray(report.results)||report.results.length!==240||report.total!==240||report.expectedTotal!==240)throw Error('Require a completed 240-case evaluation');
  if(!Array.isArray(report.changed)||report.changed.length)throw Error('Evaluation inputs changed');
  const corpus='.cache/extraction-training-v4/test.jsonl';
- const required=[corpus,'experiments/training/eval-training-corpus.ts','shared/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
+ const required=[corpus,'experiments/training/eval-training-corpus.ts','shared/extraction/extraction-grammar.ts','shared/extraction/extraction.ts','shared/extraction/extraction-year.ts','shared/contracts.ts','package-lock.json'];
  if(report.promptPath!==undefined&&report.promptPath!==null){
   if(typeof report.promptPath!=='string'||!report.promptPath||required.includes(report.promptPath))throw Error('Invalid candidate prompt path');
   required.push(report.promptPath);

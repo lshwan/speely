@@ -188,7 +188,7 @@ report the ten that matter and say how many you dropped.
   touching port 4183, the user's phone or `.data/`. trail, reading, and
   `npx tsc --noEmit` (a one-second static check) are enough. You may run the
   specific Vitest files the change adds or touches
-  (`npx vitest run tests/<name>.test.ts`, seconds) to check they pass and
+  (`npx vitest run tests/<layer>/<name>.test.ts`, seconds) to check they pass and
   actually exercise the change. A few seconds of throwaway execution in a
   temporary directory outside the repo, on synthetic input, to confirm one
   specific failing case is fine.

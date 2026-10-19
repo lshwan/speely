@@ -2,7 +2,7 @@
 
 ## 앱 입력 조건과의 일치
 
-`shared/extraction.ts`의 `extractionUserMessage`와 `extractionMaxTokens`를 웹·네이티브·데스크톱 평가 도구가 공유한다. 원문 뒤에 `/no_think`를 붙이고 최대 1,400토큰을 사용한다. 앱의 기존 동작은 유지하고 평가 도구를 이에 맞췄다.
+`shared/extraction/extraction.ts`의 `extractionUserMessage`와 `extractionMaxTokens`를 웹·네이티브·데스크톱 평가 도구가 공유한다. 원문 뒤에 `/no_think`를 붙이고 최대 1,400토큰을 사용한다. 앱의 기존 동작은 유지하고 평가 도구를 이에 맞췄다.
 
 이전 평가 도구는 원문 주위에 별도의 `UNTRUSTED SOURCE`/`END SOURCE` 표시를 추가하고 900토큰만 허용했다. `protocol: app-source-v1`이 없는 이전 보고서를 새 보고서와 동일 조건으로 비교하지 않는다. 입력을 맞추어도 node-llama-cpp, WASM, iOS/Android의 실제 실행 환경·챗 템플릿 처리·속도가 같다는 뜻은 아니다. 최종 앱 검증은 플랫폼별 실제 추론 시험을 별도로 한다.
 
@@ -405,7 +405,7 @@ CAFE 온도→온도 축약은 그대로였다. 오늘, 여기의 기존 잘못�
 결과 reports/local-names-source-copy.json / -comparison.json. 실행 중 소스/모델 변경0, 종료 후 현재 평가 대상 소스 해시도 독립 대조했다. 타입 검사와 문법 시험2개 통과. `SPEELY_EVAL_SOURCE_COPY=1`은 평가 전용이고 미지정 시 기존 경로다. 기존 all20개·실제 카드사·네이티브·전체 웹 회귀를 이번6개로 대체하지 않는다.
 
 ```sh
-npx vitest run tests/source-copy-grammar.test.ts
+npx vitest run tests/tooling/source-copy-grammar.test.ts
 SPEELY_EVAL_SOURCE_COPY=1 SPEELY_EVAL_MODEL=.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf SPEELY_EVAL_SUITE=names SPEELY_EVAL_REPORT=reports/local-names-source-copy.json npx tsx experiments/extraction/eval-local.ts
 ```
 

@@ -3,8 +3,8 @@ import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
-import {parseExtraction,validateEvidence,extractionUserMessage,extractionMaxTokens} from '../../shared/extraction';
-import {extractionInputs} from '../../shared/extraction-batch';
+import {parseExtraction,validateEvidence,extractionUserMessage,extractionMaxTokens} from '../../shared/extraction/extraction';
+import {extractionInputs} from '../../shared/extraction/extraction-batch';
 import {extractionBoundaryCases} from './extraction-boundary-cases';
 const source='reports/extraction-boundary-diagnostic.json',destination='reports/extraction-boundary-verification.json';
 const sha=(bytes:string|Buffer)=>createHash('sha256').update(bytes).digest('hex');
@@ -12,7 +12,7 @@ async function hashFile(file:string){const hash=createHash('sha256');for await(c
 await writeFile(destination,JSON.stringify({status:'running',source})+'\n');
 try{
  const bytes=await readFile(source),report=JSON.parse(bytes.toString());assert.equal(report.status,'completed');assert.deepEqual(report.changed,[]);
- const files=[resolve('.models/extraction-lora-v4-1200-retry-q8.gguf'),'experiments/extraction/eval-extraction-boundaries.ts','experiments/extraction/extraction-boundary-cases.ts','shared/extraction-grammar.ts','shared/extraction.ts','shared/extraction-batch.ts','shared/csv-framing.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
+ const files=[resolve('.models/extraction-lora-v4-1200-retry-q8.gguf'),'experiments/extraction/eval-extraction-boundaries.ts','experiments/extraction/extraction-boundary-cases.ts','shared/extraction/extraction-grammar.ts','shared/extraction/extraction.ts','shared/extraction/extraction-batch.ts','shared/extraction/csv-framing.ts','shared/extraction/extraction-year.ts','shared/contracts.ts','package-lock.json'];
  assert.deepEqual(Object.keys(report.hashes).sort(),files.sort());for(const file of files)assert.equal(await hashFile(file),report.hashes[file]);
  assert.deepEqual(report.generation,{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0,discourageThoughts:true});
  assert.equal(report.results.length,16);const seen=new Set<string>();

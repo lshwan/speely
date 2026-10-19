@@ -1,8 +1,8 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {utils,write,read} from 'xlsx';
 import assert from 'node:assert/strict';
-import {decodeWorkbookText} from '../../shared/workbook-text';
-import {confirmedTableExtraction} from '../../shared/table-import';
+import {decodeWorkbookText} from '../../shared/extraction/workbook-text';
+import {confirmedTableExtraction} from '../../shared/extraction/table-import';
 
 // Only synthetic merchants and amounts. No account, model or network access.
 const date=process.argv[2]??new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());

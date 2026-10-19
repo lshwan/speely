@@ -1,12 +1,12 @@
-import {budgetedMail,mailDailyLimit} from './mail-budget';
-import {transactionalMail} from './transactional-mail';
+import {budgetedMail,mailDailyLimit} from './mail/mail-budget';
+import {transactionalMail} from './mail/transactional-mail';
 import {registerStaticWeb} from './static-web';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {registerModelDownloads,modelMonthlyLimit,modelUserMonthlyLimit} from './model-downloads';
+import {registerModelDownloads,modelMonthlyLimit,modelUserMonthlyLimit} from './model/model-downloads';
 import { createApp } from './app';
 import { Store } from './store';
-import { LocalServerModel } from './model';
+import { LocalServerModel } from './model/model';
 const provider=transactionalMail(process.env);
 const mailLimit=mailDailyLimit(process.env.SPEELY_MAIL_DAILY_LIMIT);
 mkdirSync('.data', { recursive: true, mode: 0o700 });

@@ -12,9 +12,9 @@ async function openAndLink(page:Page){
  await page.goto('/');await linked;await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
 }
 async function seed(page:Page,scope:{owner:string;group:string},raw:string){
- await page.evaluate(async({scope,raw})=>{const m=await import('/src/import-drafts.ts' as string);await m.saveImportDraft(scope.owner,scope.group,0,{raw,source:'paste',drafts:[]});},{scope,raw});
+ await page.evaluate(async({scope,raw})=>{const m=await import('/src/offline/import-drafts.ts' as string);await m.saveImportDraft(scope.owner,scope.group,0,{raw,source:'paste',drafts:[]});},{scope,raw});
 }
-const draft=(page:Page,scope:{owner:string;group:string})=>page.evaluate(async scope=>{const m=await import('/src/import-drafts.ts' as string);return (await m.loadImportDraft(scope.owner,scope.group)).payload;},scope);
+const draft=(page:Page,scope:{owner:string;group:string})=>page.evaluate(async scope=>{const m=await import('/src/offline/import-drafts.ts' as string);return (await m.loadImportDraft(scope.owner,scope.group)).payload;},scope);
 // Inspect committed storage directly: loading a draft can try to recreate its
 // encryption key while erasure is committing, and is correctly refused.
 const erasedDraftState=(page:Page,owner:string)=>page.evaluate(async owner=>{

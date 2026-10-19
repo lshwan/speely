@@ -1,5 +1,5 @@
-import {backupKey} from '../../server/backup';
-import {createManagedBackup,pruneManagedBackups} from '../../server/backup-retention';
+import {backupKey} from '../../server/backup/backup';
+import {createManagedBackup,pruneManagedBackups} from '../../server/backup/backup-retention';
 const [operation,source,directory,...extra]=process.argv.slice(2);
 try{
  const key=backupKey(process.env.SPEELY_BACKUP_KEY);

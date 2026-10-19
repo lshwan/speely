@@ -1,16 +1,16 @@
 import {isDeepStrictEqual} from 'node:util';
 import {randomUUID,createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
-import {AiService} from '../../server/ai';
+import {AiService} from '../../server/model/ai';
 import {Store} from '../../server/store';
-import {LocalServerModel} from '../../server/model';
+import {LocalServerModel} from '../../server/model/model';
 import {seoulDate,selectTransactions,summarize} from '../../shared/ledger';
 import {template} from '../../shared/templates';
 
 const modelPath=process.env.SPEELY_SERVER_MODEL;
 if(!modelPath)throw new Error('SPEELY_SERVER_MODEL must point to an actual GGUF');
 const reportPath=process.env.SPEELY_CATEGORIES_REPORT??'reports/server-categories-eval.json';
-const hashes=Object.fromEntries(await Promise.all(['server/ai.ts','server/model.ts','shared/ledger.ts','shared/contracts.ts','experiments/server-model/eval-server-categories.ts'].map(async file=>[file,createHash('sha256').update(await readFile(file)).digest('hex')])));
+const hashes=Object.fromEntries(await Promise.all(['server/model/ai.ts','server/model/model.ts','shared/ledger.ts','shared/contracts.ts','experiments/server-model/eval-server-categories.ts'].map(async file=>[file,createHash('sha256').update(await readFile(file)).digest('hex')])));
 const model=new LocalServerModel(modelPath),store=new Store();
 const me=randomUUID(),spouse=randomUUID();
 for(const [id,name] of [[me,'테스터'],[spouse,'배우자']])store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(id,`${id}@example.test`,name,'unused');

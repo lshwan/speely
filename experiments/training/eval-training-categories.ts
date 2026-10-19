@@ -4,13 +4,13 @@ import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
-import {extractionPrompt,extractionMaxTokens,parseExtraction,validateEvidence} from '../../shared/extraction';
-import {hasYearPrefix} from '../../shared/extraction-year';
-import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from '../../shared/extraction-grammar';
+import {extractionPrompt,extractionMaxTokens,parseExtraction,validateEvidence} from '../../shared/extraction/extraction';
+import {hasYearPrefix} from '../../shared/extraction/extraction-year';
+import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from '../../shared/extraction/extraction-grammar';
 const reportPath=process.env.SPEELY_EVAL_REPORT??'reports/training-categories.json';
 const modelPath=resolve(process.env.SPEELY_EVAL_MODEL??'.models/extraction-training-base-q8.gguf');
 const corpus='.cache/extraction-training-v2/test.jsonl';
-const files=[modelPath,corpus,'experiments/training/eval-training-categories.ts','shared/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
+const files=[modelPath,corpus,'experiments/training/eval-training-categories.ts','shared/extraction/extraction-grammar.ts','shared/extraction/extraction.ts','shared/extraction/extraction-year.ts','shared/contracts.ts','package-lock.json'];
 async function digest(path:string){const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');}
 const fingerprints=()=>Promise.all(files.map(async f=>[f,await digest(f)] as const)).then(Object.fromEntries);
 let report:Record<string,unknown>={startedAt:new Date().toISOString(),status:'running',successful:false,scope:'Ten synthetic category probes from v2 test split; shared training layout families; no mobile or issuer qualification'};

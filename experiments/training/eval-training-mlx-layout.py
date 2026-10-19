@@ -27,7 +27,7 @@ def sha(path):
     return h.hexdigest()
 
 files = [str(p) for p in sorted(model_path.rglob('*')) if p.is_file()]
-files += [str(corpus_path), str(baseline_path), __file__, 'shared/extraction.ts', 'shared/contracts.ts']
+files += [str(corpus_path), str(baseline_path), __file__, 'shared/extraction/extraction.ts', 'shared/contracts.ts']
 before = {p: sha(p) for p in files}
 corpus = [json.loads(line) for line in corpus_path.read_text().splitlines()]
 baseline = json.loads(baseline_path.read_text())

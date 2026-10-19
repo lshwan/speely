@@ -7,7 +7,7 @@ for(const newer of [false,true])test(newer?'repair preserves a readable draft wr
  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
  const me=await(await page.request.get('/api/me')).json(),scope={owner:me.user.id,group:me.groups[0].id};
  await page.evaluate(async({owner,group})=>{
-  const m=await import('/src/manual-drafts.ts' as string);
+  const m=await import('/src/offline/manual-drafts.ts' as string);
   await m.saveManualDraft(owner,group,0,{clientId:crypto.randomUUID(),merchant:'ORIGINAL DRAFT',issuer:'',amount:'',date:'',time:'',installments:'1',kind:'purchase',category:'기타',groupCategoryId:null,refundOf:null,payerId:null,consumerId:null});
   await new Promise<void>((resolve,reject)=>{
    const request=indexedDB.open('speely-manual-drafts',1);request.onerror=()=>reject(request.error);
@@ -22,7 +22,7 @@ for(const newer of [false,true])test(newer?'repair preserves a readable draft wr
  await page.getByLabel('어디에서',{exact:true}).fill('CURRENT INPUT');
  await page.getByRole('button',{name:'읽을 수 없는 초안 삭제',exact:true}).click();
  if(newer)await page.evaluate(async({owner,group})=>{
-  const m=await import('/src/manual-drafts.ts' as string);
+  const m=await import('/src/offline/manual-drafts.ts' as string);
   await m.saveManualDraft(owner,group,1,{clientId:crypto.randomUUID(),merchant:'NEW READABLE DRAFT',issuer:'',amount:'',date:'',time:'',installments:'1',kind:'purchase',category:'기타',groupCategoryId:null,refundOf:null,payerId:null,consumerId:null});
  },scope);
  await page.getByRole('button',{name:'읽을 수 없는 초안 삭제 확인',exact:true}).click();
@@ -32,15 +32,15 @@ for(const newer of [false,true])test(newer?'repair preserves a readable draft wr
   await expect(page.getByRole('button',{name:'보관한 초안 이어 쓰기',exact:true})).toBeVisible();
  }else{
   await expect(page.getByRole('button',{name:'작성 중인 기록 보관',exact:true})).toBeEnabled();
-  const cleared=await page.evaluate(async({owner,group})=>(await import('/src/manual-drafts.ts' as string)).loadManualDraft(owner,group),scope);
+  const cleared=await page.evaluate(async({owner,group})=>(await import('/src/offline/manual-drafts.ts' as string)).loadManualDraft(owner,group),scope);
   expect(cleared).toEqual({revision:2,payload:null});
-  const stale=await page.evaluate(async({owner,group})=>{try{await(await import('/src/manual-drafts.ts' as string)).saveManualDraft(owner,group,1,null);return false;}catch{return true;}},scope);
+  const stale=await page.evaluate(async({owner,group})=>{try{await(await import('/src/offline/manual-drafts.ts' as string)).saveManualDraft(owner,group,1,null);return false;}catch{return true;}},scope);
   expect(stale).toBe(true);
   await page.getByRole('button',{name:'작성 중인 기록 보관',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('초안을 보관했어요');
  }
  await expect(page.getByLabel('어디에서',{exact:true})).toHaveValue('CURRENT INPUT');
- const saved=await page.evaluate(async({owner,group})=>(await(await import('/src/manual-drafts.ts' as string)).loadManualDraft(owner,group)).payload.merchant,scope);
+ const saved=await page.evaluate(async({owner,group})=>(await(await import('/src/offline/manual-drafts.ts' as string)).loadManualDraft(owner,group)).payload.merchant,scope);
  expect(saved).toBe(newer?'NEW READABLE DRAFT':'CURRENT INPUT');
  expect(await(await page.request.get(`/api/groups/${scope.group}/transactions`)).json()).toHaveLength(0);
 });

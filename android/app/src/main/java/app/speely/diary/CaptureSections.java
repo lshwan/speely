@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Text framing only, matching shared/extraction-batch.ts extractionSections. */
+/** Text framing only, matching shared/extraction/extraction-batch.ts extractionSections. */
 final class CaptureSections {
     private static boolean blank(String value){return value.matches("[\\s\\p{Z}\\uFEFF]*");}
     static List<String> split(String raw){

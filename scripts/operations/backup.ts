@@ -1,4 +1,4 @@
-import {backupKey,createEncryptedBackup,restoreEncryptedBackup} from '../../server/backup';
+import {backupKey,createEncryptedBackup,restoreEncryptedBackup} from '../../server/backup/backup';
 const [operation,source,destination,...extra]=process.argv.slice(2);
 try{
   if(!['create','restore'].includes(operation)||!source||!destination||extra.length)throw new Error('Usage: npx tsx scripts/operations/backup.ts create|restore SOURCE DESTINATION');

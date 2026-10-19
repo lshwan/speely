@@ -1,4 +1,4 @@
-import {ExtractionSectionError} from './extraction-batch';
+import {ExtractionSectionError} from './extraction/extraction-batch';
 export function modelFailureMessage(error:unknown):string|undefined {
   if(!(error instanceof Error))return;
   const name=error instanceof ExtractionSectionError?error.sourceErrorName??error.name:error.name;

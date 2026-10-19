@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {extractionPrompt,parseExtraction,validateEvidence,prepareExtractionReview} from '../../shared/extraction';
+import {extractionPrompt,parseExtraction,validateEvidence,prepareExtractionReview} from '../../shared/extraction/extraction';
 import {extractionNameCases} from '../corpus/extraction-names';
 const promptPath='experiments/corpus/prompts/extraction-verbatim-candidate.txt';
 const args=process.argv.slice(2);

@@ -1,4 +1,4 @@
-import {DeletionRecoveryNotice} from './DeletionRecoveryNotice';
+import {DeletionRecoveryNotice} from './account/DeletionRecoveryNotice';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';

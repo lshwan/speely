@@ -91,7 +91,7 @@ test('current read failures preserve the original and a later valid file recover
 test('a failed replacement preserves edited review drafts (explicit model stub)',async({page})=>{
   // This case isolates review state; it does not qualify real model extraction.
   const draft={issuer:'삼성카드',merchant:'REVIEW CAFE',amount:9000,currency:'KRW',date:'2026-09-09',time:'12:30',kind:'purchase',installments:1,category:'카페',evidence:{issuer:'삼성카드',merchant:'REVIEW CAFE',amount:'9,000원',date:'2026-09-09',time:'12:30',kind:'승인'},issues:[],sourceExcerpt:'REVIEW SOURCE',sectionIndex:0,sectionCount:1};
-  await page.route('**/src/local-model.ts*',route=>route.fulfill({contentType:'application/javascript',body:`export async function extractLocally(){return ${JSON.stringify([draft])}}`}));
+  await page.route('**/src/model/local-model.ts*',route=>route.fulfill({contentType:'application/javascript',body:`export async function extractLocally(){return ${JSON.stringify([draft])}}`}));
   await setup(page);
   await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill('REVIEW SOURCE');
   await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();

@@ -1,6 +1,6 @@
 import {getLlama} from 'node-llama-cpp';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
-import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from '../../shared/extraction-grammar';
+import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from '../../shared/extraction/extraction-grammar';
 export async function writeExtractionGrammar(){
   const llama=await getLlama();
   try{

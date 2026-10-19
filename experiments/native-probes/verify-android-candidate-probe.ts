@@ -1,7 +1,7 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {parseExtraction,validateEvidence} from '../../shared/extraction';
+import {parseExtraction,validateEvidence} from '../../shared/extraction/extraction';
 const reportPath='reports/android-4b-native-probe.json';
 const fixturePath='.cache/android-headless-fixture.json';
 const report=JSON.parse(await readFile(reportPath,'utf8'));
@@ -17,7 +17,7 @@ assert.deepEqual(validateEvidence(rows[0],fixture.raw),[]);
 for(const key of ['openMs','inferenceMs','totalMs']) assert.ok(Number.isFinite(report[key])&&report[key]>0);
 assert.ok((await readFile('.cache/android-4b-native-probe.log','utf8')).includes('OK (1 test)'));
 const hashes:Record<string,string>={};
-for(const path of [reportPath,fixturePath,'.cache/android-4b-native-probe.log','.cache/candidate-probe-app-build.log','android/app/build/outputs/apk/debug/app-debug.apk','.cache/android-4b-probe-installed.apk','android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk','android/app/src/androidTest/java/app/speely/diary/NativeCandidateModelTest.java','shared/extraction.ts','experiments/native-probes/prepare-android-headless-probe.ts','experiments/native-probes/verify-android-candidate-probe.ts']) {
+for(const path of [reportPath,fixturePath,'.cache/android-4b-native-probe.log','.cache/candidate-probe-app-build.log','android/app/build/outputs/apk/debug/app-debug.apk','.cache/android-4b-probe-installed.apk','android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk','android/app/src/androidTest/java/app/speely/diary/NativeCandidateModelTest.java','shared/extraction/extraction.ts','experiments/native-probes/prepare-android-headless-probe.ts','experiments/native-probes/verify-android-candidate-probe.ts']) {
  hashes[path]=createHash('sha256').update(await readFile(path)).digest('hex');
 }
 assert.equal(hashes['android/app/build/outputs/apk/debug/app-debug.apk'],hashes['.cache/android-4b-probe-installed.apk']);

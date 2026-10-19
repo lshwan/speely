@@ -1,5 +1,5 @@
 import {verifyRecordedWebBuildEvidence} from '../../build/web-build-evidence';
-import {decodeWorkbookText} from '../../../shared/workbook-text';
+import {decodeWorkbookText} from '../../../shared/extraction/workbook-text';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';

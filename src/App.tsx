@@ -1,22 +1,22 @@
-import {EmailVerificationPanel} from './EmailVerificationPanel';
-import {RecoveryPanel} from './RecoveryPanel';
+import {EmailVerificationPanel} from './account/EmailVerificationPanel';
+import {RecoveryPanel} from './account/RecoveryPanel';
 import {Capacitor} from '@capacitor/core';
-import {watchNativeAccountLinks} from './native-account-links';
-import {useDeviceErasure} from './useDeviceErasure';
+import {watchNativeAccountLinks} from './native/native-account-links';
+import {useDeviceErasure} from './account/useDeviceErasure';
 import {selectedGroup,rememberSelectedGroup,forgetSelectedGroup} from './selected-group';
-import {useCaptureSession} from './useCaptureSession';
-import {AccountDeletionPanel} from './AccountDeletionPanel';
-import {AccountErasureGate,erasureMarker} from './AccountErasureGate';
-import {DesignSaveRecovery} from './DesignSaveRecovery';
-import {prepareDesignSave,finishDesignSave,loadDesignSaves,sameDesignRequest} from './design-save-queue';
-import type {DesignDraft} from './design-drafts';
-import {ConflictPanel} from './ConflictPanel';
-import {DesignDraftPanel} from './DesignDraftPanel';
-import {CategorySelect,categoryLabel} from './CategorySelect';
-import {PasswordPanel} from './PasswordPanel';
-import {GroupCategoriesPanel} from './GroupCategoriesPanel';
-import {PeopleFields} from './PeopleFields';
-import {useCaptureReader} from './useCaptureReader';
+import {useCaptureSession} from './native/useCaptureSession';
+import {AccountDeletionPanel} from './account/AccountDeletionPanel';
+import {AccountErasureGate,erasureMarker} from './account/AccountErasureGate';
+import {DesignSaveRecovery} from './design/DesignSaveRecovery';
+import {prepareDesignSave,finishDesignSave,loadDesignSaves,sameDesignRequest} from './offline/design-save-queue';
+import type {DesignDraft} from './offline/design-drafts';
+import {ConflictPanel} from './ledger/ConflictPanel';
+import {DesignDraftPanel} from './design/DesignDraftPanel';
+import {CategorySelect,categoryLabel} from './ledger/CategorySelect';
+import {PasswordPanel} from './account/PasswordPanel';
+import {GroupCategoriesPanel} from './ledger/GroupCategoriesPanel';
+import {PeopleFields} from './ledger/PeopleFields';
+import {useCaptureReader} from './native/useCaptureReader';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, CreditCard, LayoutDashboard, LogOut, MessageCircle, Palette, Plus, Settings, ShieldCheck, Sparkles, Users, X } from 'lucide-react';
 import { api, ApiClientError, setCsrf } from './api';
@@ -24,11 +24,11 @@ import { transactionInputSchema, widgetSchema, type Dashboard, type Transaction,
 import { newWidget, template } from '../shared/templates';
 import { bounds, selectTransactions, summarize, seoulDate } from '../shared/ledger';
 import './style.css';
-import {ImportDialog} from './ImportDialog';
-import {RulesPanel} from './RulesPanel';
-import {CapturePanel} from './CapturePanel';
-import {DeviceModelSetup} from './DeviceModelSetup';
-import {capture,isAndroid,type CapturedRecord} from './capture';
+import {ImportDialog} from './import/ImportDialog';
+import {RulesPanel} from './ledger/RulesPanel';
+import {CapturePanel} from './native/CapturePanel';
+import {DeviceModelSetup} from './model/DeviceModelSetup';
+import {capture,isAndroid,type CapturedRecord} from './native/capture';
 
 type Me = { user: { id: string; name: string }; groups: { id: string; name: string; ownerId: string }[]; csrf: string; consent: { enabled: boolean } };
 type Member = {id:string;name:string};
@@ -136,7 +136,7 @@ function App() {
     await api('/auth/logout','POST');
     forgetSelectedGroup(me.user.id);
     scope.current='';setCsrf('');setSessionUnavailable(false);setMe(null);setRows([]);setMembers([]);setGroup('');setPage('dashboard');setNotice('');setImportRetained(false);setImportOpen(false);setImportCapture(undefined);
-    const {releaseLocalModels}=await import('./local-model');await releaseLocalModels();
+    const {releaseLocalModels}=await import('./model/local-model');await releaseLocalModels();
   }
   function update(next:Dashboard) {latestDoc.current=next;setDoc(next);setDirty(true);}
   function updateWidget(id:string,patch:Partial<Widget>){update({...doc,widgets:doc.widgets.map(w=>w.id===id?{...w,...patch}:w)});}

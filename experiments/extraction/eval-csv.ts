@@ -1,8 +1,8 @@
 import {getLlama,LlamaChatSession} from 'node-llama-cpp';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {extractionInputs} from '../../shared/extraction-batch';
-import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,prepareExtractionReview} from '../../shared/extraction';
+import {extractionInputs} from '../../shared/extraction/extraction-batch';
+import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,prepareExtractionReview} from '../../shared/extraction/extraction';
 import {grammar as gbnf} from '../../shared/generated/extraction-grammar.json';
 const raw='카드사,가맹점,금액,날짜,시간,구분,할부,통화\r\n삼성카드,다정카페,"5,000원",2026-09-09,12:30,승인,일시불,KRW\r\n삼성카드,다정카페,"2,000원",2026-09-09,13:00,부분취소,일시불,KRW';
 const expected=[{merchant:'다정카페',amount:5000,kind:'purchase',date:'2026-09-09',time:'12:30'},{merchant:'다정카페',amount:2000,kind:'refund',date:'2026-09-09',time:'13:00'}];

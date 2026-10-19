@@ -1,14 +1,14 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
-import {AiService} from '../../server/ai';
+import {AiService} from '../../server/model/ai';
 import {Store} from '../../server/store';
-import {LocalServerModel} from '../../server/model';
+import {LocalServerModel} from '../../server/model/model';
 import {seoulDate} from '../../shared/ledger';
 
 const modelPath=process.env.SPEELY_SERVER_MODEL;
 if(!modelPath)throw new Error('SPEELY_SERVER_MODEL must point to an actual GGUF');
 const reportPath=process.env.SPEELY_PEOPLE_REPORT??'reports/server-people-eval.json';
-const sourceSha256=createHash('sha256').update(await readFile('server/ai.ts')).digest('hex');
+const sourceSha256=createHash('sha256').update(await readFile('server/model/ai.ts')).digest('hex');
 const model=new LocalServerModel(modelPath);const store=new Store();
 const me='00000000-0000-4000-8000-000000000001',spouse='00000000-0000-4000-8000-000000000002';
 for(const [id,name] of [[me,'테스터'],[spouse,'배우자']])store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(id,`${id}@example.test`,name,'unused');

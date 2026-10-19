@@ -14,7 +14,7 @@ test('confirmed table columns preserve original amount, exclude summary and pers
  if(real){
   await page.getByRole('button',{name:'이 기기에서 열 제안',exact:true}).click();
   await expect(page.getByRole('button',{name:'이 기기에서 열 제안',exact:true})).toBeEnabled({timeout:360000});
-  const diagnostics=await page.evaluate(async()=>{const m=await import('/src/local-model.ts' as string);return m.tableMappingDiagnostics;});
+  const diagnostics=await page.evaluate(async()=>{const m=await import('/src/model/local-model.ts' as string);return m.tableMappingDiagnostics;});
   expect(diagnostics.completed).toBe(true);expect(diagnostics.chunks).toBeGreaterThan(0);
   await test.info().attach('actual-table-model-runtime',{body:JSON.stringify({scope:'Actual inference plus explicit user correction, not autonomous mapping accuracy',...diagnostics}),contentType:'application/json'});
  }

@@ -1,5 +1,5 @@
-import {transactionalMail} from '../../server/transactional-mail';
-import {budgetedMail} from '../../server/mail-budget';
+import {transactionalMail} from '../../server/mail/transactional-mail';
+import {budgetedMail} from '../../server/mail/mail-budget';
 import {chromium,devices,expect} from '@playwright/test';
 import {writeFile,mkdir} from 'node:fs/promises';
 import {createApp} from '../../server/app';

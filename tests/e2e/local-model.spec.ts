@@ -19,7 +19,7 @@ test('real browser model extracts on device, supports corrections and idempotent
     await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill(raw);
     await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
     await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:240000});
-    const diagnostics=await page.evaluate(async()=>{const module=await import('/src/local-model.ts' as string);return module.localModelDiagnostics;});
+    const diagnostics=await page.evaluate(async()=>{const module=await import('/src/model/local-model.ts' as string);return module.localModelDiagnostics;});
     await test.info().attach('local-runtime',{body:JSON.stringify(diagnostics),contentType:'application/json'});
     await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('heading',{name:'가져오기 전에 확인하세요'})).toBeVisible();

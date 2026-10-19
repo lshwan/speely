@@ -1,17 +1,17 @@
 import {sourceEvidenceGrammar} from './source-evidence-grammar';
 import {sourceCopyMerchantGrammar} from './source-copy-grammar';
-import {hasYearPrefix} from '../../shared/extraction-year';
+import {hasYearPrefix} from '../../shared/extraction/extraction-year';
 import { getLlama, LlamaChatSession, QwenChatWrapper, resolveModelFile } from 'node-llama-cpp';
 import { mkdir, writeFile, stat, readFile, rename } from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { extractionPrompt, extractionMaxTokens, extractionUserMessage, parseExtraction, validateEvidence } from '../../shared/extraction';
+import { extractionPrompt, extractionMaxTokens, extractionUserMessage, parseExtraction, validateEvidence } from '../../shared/extraction/extraction';
 import { extractionCases } from '../corpus/extraction';
 import {extractionDateCases} from '../corpus/extraction-dates';
 import {extractionNameCases} from '../corpus/extraction-names';
 import {extractionHoldoutCases} from '../corpus/extraction-holdout';
-import { extractionGrammarSchema,compactGbnf,withoutDateSchema } from '../../shared/extraction-grammar';
+import { extractionGrammarSchema,compactGbnf,withoutDateSchema } from '../../shared/extraction/extraction-grammar';
 
 await mkdir('.models', { recursive: true });
 await mkdir('reports', { recursive: true });
@@ -21,7 +21,7 @@ const cleanup:Array<()=>Promise<void>>=[];
 let progress:Record<string,unknown>={protocol:'app-source-v2',startedAt,status:'running',successful:false,results:[]};
 async function publish(){const temp=reportPath+`.${process.pid}.tmp`;await writeFile(temp,JSON.stringify(progress,null,2)+'\n');await rename(temp,reportPath);}
 async function digest(path:string){const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk);return hash.digest('hex');}
-const selectedSources=['experiments/extraction/eval-local.ts','shared/extraction-grammar.ts','experiments/extraction/source-copy-grammar.ts','experiments/extraction/source-evidence-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','experiments/corpus/extraction.ts','experiments/corpus/extraction-holdout.ts','experiments/corpus/extraction-dates.ts','experiments/corpus/extraction-names.ts','package.json','package-lock.json',...(process.env.SPEELY_EVAL_PROMPT?[process.env.SPEELY_EVAL_PROMPT]:[])];
+const selectedSources=['experiments/extraction/eval-local.ts','shared/extraction/extraction-grammar.ts','experiments/extraction/source-copy-grammar.ts','experiments/extraction/source-evidence-grammar.ts','shared/extraction/extraction.ts','shared/extraction/extraction-year.ts','shared/contracts.ts','experiments/corpus/extraction.ts','experiments/corpus/extraction-holdout.ts','experiments/corpus/extraction-dates.ts','experiments/corpus/extraction-names.ts','package.json','package-lock.json',...(process.env.SPEELY_EVAL_PROMPT?[process.env.SPEELY_EVAL_PROMPT]:[])];
 async function sources(){return Object.fromEntries(await Promise.all(selectedSources.map(async path=>[path,await digest(path)])));}
 // Publish before reading model/prompt inputs so startup failures replace old success.
 await publish();

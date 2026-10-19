@@ -2,8 +2,8 @@ import {getLlama} from 'node-llama-cpp';
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {strictExtractionGrammar} from './strict-extraction-grammar';
-import {compactGbnf,extractionGrammarSchema,withoutDateSchema} from '../../shared/extraction-grammar';
-import {parseExtraction} from '../../shared/extraction';
+import {compactGbnf,extractionGrammarSchema,withoutDateSchema} from '../../shared/extraction/extraction-grammar';
+import {parseExtraction} from '../../shared/extraction/extraction';
 const llama=await getLlama();let checks=0;
 try{
  for(const schema of [extractionGrammarSchema,withoutDateSchema()]){

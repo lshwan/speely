@@ -18,7 +18,7 @@ for(const source of ['file','paste'] as const)test(`${source} raw draft restores
  await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(raw);
  await expect(page.locator('.draft')).toHaveCount(0);
  const me=await(await page.request.get('/api/me')).json();
- const stored=await page.evaluate(async({owner,group})=>(await(await import('/src/import-drafts.ts' as string)).loadImportDraft(owner,group)).payload,{owner:me.user.id,group:me.groups[0].id});
+ const stored=await page.evaluate(async({owner,group})=>(await(await import('/src/offline/import-drafts.ts' as string)).loadImportDraft(owner,group)).payload,{owner:me.user.id,group:me.groups[0].id});
  expect(stored).toMatchObject({source,raw,drafts:[]});
  await page.reload();await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
  await page.getByRole('button',{name:'가져오기 초안 삭제',exact:true}).click();

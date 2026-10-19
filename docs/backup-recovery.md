@@ -44,7 +44,7 @@ PORT=8790 SPEELY_DB=.data/restored-2026-09-08.sqlite npm run dev:server
 ## 자동 검증
 
 ```sh
-npx vitest run tests/backup.test.ts
+npx vitest run tests/server/backup.test.ts
 ```
 
 실제 파일 SQLite를 열어 둔 상태에서 백업하며, 백업 뒤 추가한 거래가 복원 시점에 섞이지 않는지 검사한다. 복원 후 권한·출처 별칭·동의 기여·옛 토큰 폐기를 검사한다. 별도 프로세스로 CLI를 실행하고 복원 DB의 실제 API에 새 로그인도 수행한다. 잘못된 키·변조·기존 파일 덮어쓰기 거부와 임시 파일 정리도 포함한다. 웹 화면 또는 실제 운영 서버 장애를 재현한 시험은 아니다.
@@ -81,4 +81,4 @@ inspect는 삭제 후보를 보여주며 삭제하지 않는다. rotate는 새 A
 
 기존 `backup.ts create`로 만든 파일은 관리 기록이 없으므로 자동 삭제하지 않는다. 키 교체 후 이전 키의 기록도 자동 삭제하지 않는다. sidecar 생성 전에 프로세스가 중단되면 백업이 남지만 삭제 대상에 포함하지 않는다. 이 도구는 신뢰하는 운영자의 전용 디렉터리에서 실행해야 하며 동일 디렉터리를 동시에 수정하는 공격자에 대한 보안 경계가 아니다. 삭제는 파일 unlink이며 저장장치의 물리적 소거를 뜻하지 않는다. 정기 실행 스케줄/실제 저장 위치/키 보관과 최신 탈퇴·동의 철회 기록의 복원 재적용은 별도 미완료다. 이 명령만으로 복원 격리가 해제되지 않는다.
 
-합성 임시 DB로7일 경계,미리보기,일반 파일 보존,잘못된 키/변조/심볼릭 링크 거부,실제CLI rotate/inspect 및 원본DB 불변을 검증했다. 기존 백업·복원 시험 포함9개/2파일과 타입 검사 통과(84851 종료0). 재현 `npx vitest run tests/backup-retention.test.ts tests/backup.test.ts` 및 `npm run typecheck`. 실제 사용자 백업은 생성하거나 삭제하지 않았다.
+합성 임시 DB로7일 경계,미리보기,일반 파일 보존,잘못된 키/변조/심볼릭 링크 거부,실제CLI rotate/inspect 및 원본DB 불변을 검증했다. 기존 백업·복원 시험 포함9개/2파일과 타입 검사 통과(84851 종료0). 재현 `npx vitest run tests/server/backup-retention.test.ts tests/server/backup.test.ts` 및 `npm run typecheck`. 실제 사용자 백업은 생성하거나 삭제하지 않았다.

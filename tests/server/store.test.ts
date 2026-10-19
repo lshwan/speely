@@ -1,0 +1,217 @@
+import { randomUUID } from 'node:crypto';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { Store, DuplicateReviewError } from '../../server/store';
+import type { TransactionInput } from '../../shared/contracts';
+
+let store: Store; let a: string; let b: string; let c: string; let group: string;
+beforeEach(() => {
+  store = new Store(); [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+  for (const id of [a, b, c]) store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(id, `${id}@example.test`, '테스트', 'unused');
+  group = store.createGroup(a, '우리집').id;
+  store.join(b, store.invite(a, group).token);
+});
+afterEach(() => store.close());
+const input = (changes: Partial<TransactionInput> = {}): TransactionInput => ({
+  clientId: randomUUID(), merchant: '테스트카페', issuer: '삼성', amount: 5000, currency: 'KRW', date: '2026-09-08', time: '12:00',
+  kind: 'purchase', installments: 1, category: '카페', classification: 'suggested', source: 'paste', sourceKey: null, refundOf: null, ...changes,
+});
+it('isolates groups from unauthorized reads, imports, invites and rules', () => {
+  expect(() => store.transactions(c, group)).toThrow();
+  expect(() => store.import(c, group, [input()])).toThrow();
+  expect(() => store.invite(c, group)).toThrow();
+  expect(() => store.rules(c, group)).toThrow();
+});
+it('shares authorized data but allows only the owner to confirm a transaction', () => {
+  const t = store.import(a, group, [input()])[0].transaction;
+  expect(store.transactions(b, group)).toHaveLength(1);
+  expect(() => store.confirm(b, group, t.id, 1, '식비')).toThrow();
+  expect(store.confirm(a, group, t.id, 1, '식비').revision).toBe(2);
+  expect(() => store.confirm(a, group, t.id, 1, '쇼핑')).toThrow();
+});
+it('replays idempotently and preserves separate identical purchases', () => {
+  const t = input(); store.import(a, group, [t]);
+  expect(store.import(a, group, [t])[0].duplicate).toBe(true);
+  const separate={...t,clientId:randomUUID()};
+  expect(()=>store.import(a,group,[separate])).toThrow(DuplicateReviewError);
+  store.import(a,group,[separate],[{clientId:separate.clientId,action:'separate'}]);
+  expect(store.transactions(a, group)).toHaveLength(2);
+});
+it('deduplicates stable source IDs only within the correct owner and group', () => {
+  store.import(a, group, [input({ sourceKey: 'a'.repeat(64) })]);
+  expect(store.import(a, group, [input({ sourceKey: 'a'.repeat(64) })])[0].duplicate).toBe(true);
+  expect(store.import(b, group, [input({ sourceKey: 'a'.repeat(64) })])[0].duplicate).toBe(false);
+});
+it('rejects reused request identifiers with changed amounts without losing a batch', () => {
+  const row=input(); const saved=store.import(a,group,[row])[0].transaction;
+  expect(()=>store.import(a,group,[input({amount:9000}),{...row,amount:7000}])).toThrow();
+  expect(store.transactions(a,group)).toHaveLength(1);
+  store.confirm(a,group,saved.id,1,'식비');
+  expect(store.import(a,group,[row])[0].transaction.category).toBe('식비');
+});
+it('rejects over-refunds and rolls back a whole failed import', () => {
+  const original = store.import(a, group, [input()])[0].transaction;
+  store.import(a, group, [input({ amount: 2000, kind: 'refund', refundOf: original.id })]);
+  expect(() => store.import(a, group, [input({amount:9000}), input({ amount: 4000, kind: 'refund', refundOf: original.id })])).toThrow();
+  expect(store.transactions(a, group)).toHaveLength(2);
+});
+it('rejects single-use invite replay and revokes departing member access', () => {
+  const token = store.invite(b, group).token;
+  store.leave(b, group);
+  expect(() => store.join(c, token)).toThrow();
+  expect(() => store.transactions(b, group)).toThrow();
+  const second = store.invite(a, group).token;
+  store.join(c, second);
+  expect(() => store.join(b, second)).toThrow();
+});
+it.each([{offset:-1,allowed:true},{offset:0,allowed:false},{offset:1,allowed:false}])('enforces invitation expiry at the 24-hour boundary ($offset ms)',({offset,allowed})=>{
+  const now=Date.UTC(2026,8,8,12);
+  const clock=vi.spyOn(Date,'now').mockReturnValue(now);
+  try{
+    const invite=store.invite(a,group);
+    expect(invite.expiresInHours).toBe(24);
+    expect(JSON.stringify(store.db.prepare('SELECT * FROM invites').all())).not.toContain(invite.token);
+    clock.mockReturnValue(now+24*60*60*1000+offset);
+    if(allowed){store.join(c,invite.token);expect(store.members(a,group)).toHaveLength(3);}
+    else{expect(()=>store.join(c,invite.token)).toThrow('만료');expect(store.members(a,group)).toHaveLength(2);}
+  }finally{clock.mockRestore();}
+});
+it('contributes only consented, confirmed records and purges on withdrawal', () => {
+  store.import(a, group, [input({ classification: 'confirmed' })]);
+  expect(store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(0);
+  store.setConsent(a, true);
+  const pending = store.import(a, group, [input({amount:6000})])[0].transaction;
+  expect(store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(0);
+  store.confirm(a, group, pending.id, 1, '카페');
+  const rows = store.db.prepare('SELECT * FROM pattern_contributions').all();
+  expect(rows).toHaveLength(1);
+  expect(String(rows[0].bucket)).not.toContain('테스트카페');
+  store.setConsent(a, false);
+  expect(store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(0);
+  expect(store.transactions(a, group)).toHaveLength(2);
+});
+it('keeps personal dashboards private and checks optimistic revisions', () => {
+  const doc = { version: 1, title: '나의 가계부', theme: 'paper', font: 'sans', widgets: [{ id: randomUUID(), kind: 'total', title: '이번 달',
+    query: { period: 'this-month', ownerId: null, category: null, merchant: null }, width: 'full', color: '#ffffff', rotation: 0, content: '', budget: null }] };
+  const id = randomUUID();
+  store.saveDashboard(a, group, id, 0, doc);
+  expect(store.dashboards(b, group)).toHaveLength(0);
+  expect(() => store.saveDashboard(b, group, id, 1, doc)).toThrow();
+  expect(store.saveDashboard(a, group, id, 0, doc).revision).toBe(1);
+  expect(store.dashboards(a,group)).toHaveLength(1);
+  expect(() => store.saveDashboard(a,group,id,0,{...doc,title:'다른 변경'})).toThrow();
+  expect(store.saveDashboard(a,group,id,1,{...doc,title:'다음 변경'}).revision).toBe(2);
+  expect(() => store.saveDashboard(a,group,id,0,doc)).toThrow();
+  doc.widgets[0].query.ownerId = c as never;
+  expect(() => store.saveDashboard(a, group, id, 1, doc)).toThrow();
+});
+it('rejects linking a refund to another member purchase or linking a purchase as a refund',()=>{
+  const original=store.import(a,group,[input()])[0].transaction;
+  expect(()=>store.import(b,group,[input({kind:'refund',refundOf:original.id})])).toThrow();
+  expect(()=>store.import(a,group,[input({kind:'purchase',refundOf:original.id})])).toThrow();
+  expect(store.transactions(a,group)).toHaveLength(1);
+});
+
+it('links cross-source aliases without double counting, and validates retry contents',()=>{
+  store.setConsent(a,true);
+  const original=store.import(a,group,[input({source:'sms',classification:'confirmed'})])[0].transaction;
+  const file=input({source:'file',sourceKey:'f'.repeat(64),merchant:'카페 카드사 표',time:null});
+  expect(()=>store.import(a,group,[file])).toThrow(DuplicateReviewError);
+  const resolution={clientId:file.clientId,action:'same',target:{type:'existing',id:original.id}};
+  expect(store.import(a,group,[file],[resolution])[0]).toMatchObject({duplicate:true,transaction:{id:original.id}});
+  expect(store.import(a,group,[{...file,clientId:randomUUID()}])[0].transaction.id).toBe(original.id);
+  expect(()=>store.import(a,group,[{...file,amount:7000}])).toThrow();
+  expect(store.transactions(a,group)).toHaveLength(1);
+  expect(store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(1);
+});
+it('reviews a whole batch before writing and links earlier incoming records',()=>{
+  const first=input({source:'sms'}),second=input({source:'file',merchant:'다른 표기'});
+  expect(()=>store.import(a,group,[first,second])).toThrow(DuplicateReviewError);
+  expect(store.transactions(a,group)).toHaveLength(0);
+  const result=store.import(a,group,[first,second],[{clientId:second.clientId,action:'same',target:{type:'incoming',id:first.clientId}}]);
+  expect(result.map(r=>r.duplicate)).toEqual([false,true]);
+  expect(result[0].transaction.id).toBe(result[1].transaction.id);
+  expect(store.import(a,group,[second])[0].duplicate).toBe(true);
+});
+it('never offers another owner as a duplicate and rejects forged merge targets',()=>{
+  const other=store.import(b,group,[input()])[0].transaction;
+  const own=input();
+  expect(()=>store.import(a,group,[own],[{clientId:own.clientId,action:'same',target:{type:'existing',id:other.id}}])).toThrow();
+  expect(store.import(a,group,[own])[0].duplicate).toBe(false);
+  const otherGroup=store.createGroup(a,'별도').id;
+  const next=input();
+  expect(()=>store.import(a,otherGroup,[next],[{clientId:next.clientId,action:'same',target:{type:'existing',id:other.id}}])).toThrow();
+});
+it('rolls back an alias if a later refund fails validation',()=>{
+  const original=store.import(a,group,[input()])[0].transaction;
+  const alias=input({source:'file'});
+  expect(()=>store.import(a,group,[alias,input({kind:'refund',amount:6000,refundOf:original.id})],[{clientId:alias.clientId,action:'same',target:{type:'existing',id:original.id}}])).toThrow('환불액');
+  expect(store.db.prepare('SELECT * FROM transaction_aliases').all()).toHaveLength(0);
+  expect(store.transactions(a,group)).toHaveLength(1);
+});
+it('deduplicates identical source keys within a batch but rejects changed source payloads',()=>{
+  const first=input({sourceKey:'c'.repeat(64)}),second={...first,clientId:randomUUID()};
+  expect(store.import(a,group,[first,second]).map(r=>r.duplicate)).toEqual([false,true]);
+  expect(()=>store.import(a,group,[{...first,sourceKey:'d'.repeat(64),clientId:randomUUID()}, {...second,sourceKey:'d'.repeat(64),amount:6000}])).toThrow();
+  expect(store.transactions(a,group)).toHaveLength(1);
+});
+
+function patternDonor(category:TransactionInput['category']='카페',enabled=true){
+  const id=randomUUID();store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(id,`${id}@example.test`,'기여자','unused');
+  const own=store.createGroup(id,'별도 원장').id;if(enabled)store.setConsent(id,true);
+  const row=store.import(id,own,[input({category,classification:'confirmed'})])[0].transaction;
+  return {id,group:own,row};
+}
+it('offers only a suppressed community hint, without changing ledger classification, and removes it after withdrawal',()=>{
+  const target=store.import(a,group,[input({category:'기타'})])[0].transaction;
+  const donors=Array.from({length:9},()=>patternDonor());
+  expect(store.transactions(a,group)[0].patternSuggestion).toBeUndefined();
+  const tenth=patternDonor();donors.push(tenth);
+  const hinted=store.transactions(a,group)[0];
+  expect(hinted.patternSuggestion).toEqual({category:'카페'});
+  expect(hinted.category).toBe('기타');expect(hinted.classification).toBe('suggested');
+  expect(store.transactions(b,group)[0].patternSuggestion).toBeUndefined();
+  expect(()=>store.transactions(c,group)).toThrow();
+  const persisted=JSON.parse(String(store.db.prepare('SELECT payload FROM transactions WHERE id=?').get(target.id)!.payload));
+  expect(persisted.patternSuggestion).toBeUndefined();
+  store.setConsent(tenth.id,false);
+  expect(store.transactions(a,group)[0].patternSuggestion).toBeUndefined();
+  store.setConsent(tenth.id,true); // No historical backfill.
+  expect(store.transactions(a,group)[0].patternSuggestion).toBeUndefined();
+  const confirmed=store.confirm(a,group,target.id,1,'쇼핑');expect(confirmed.category).toBe('쇼핑');
+});
+it('community hints reject one-account volume, household contributions, unconfirmed rows and conflicting cohorts',()=>{
+  store.import(a,group,[input({category:'기타'})]);
+  const prolific=patternDonor();
+  for(let i=0;i<12;i++)store.import(prolific.id,prolific.group,[input({date:`2026-08-${String(i+1).padStart(2,'0')}`,classification:'confirmed'})]);
+  expect(store.transactions(a,group)[0].patternSuggestion).toBeUndefined();
+  for(let i=0;i<8;i++)patternDonor();
+  const household=patternDonor();store.join(household.id,store.invite(a,group).token);
+  patternDonor('카페',false);
+  const pending=patternDonor('카페',false);store.setConsent(pending.id,true);
+  store.import(pending.id,pending.group,[input({date:'2026-08-01'})]);
+  expect(store.transactions(a,group)[0].patternSuggestion).toBeUndefined();
+  patternDonor();expect(store.transactions(a,group)[0].patternSuggestion).toEqual({category:'카페'});
+  for(let i=0;i<3;i++)patternDonor('식비');
+  expect(store.transactions(a,group)[0].patternSuggestion).toBeUndefined();
+});
+
+it('keeps recorder distinct from payer and consumer and protects person edits',()=>{
+  const row=input({payerId:b,consumerId:b});const saved=store.import(a,group,[row])[0].transaction;
+  expect(saved.ownerId).toBe(a);expect(saved.consumerId).toBe(b);
+  expect(()=>store.import(a,group,[input({amount:5700,consumerId:c})])).toThrow();
+  expect(()=>store.updatePeople(b,group,saved.id,1,{consumerId:a})).toThrow();
+  const changed=store.updatePeople(a,group,saved.id,1,{payerId:a,consumerId:null});
+  expect(changed.classification).toBe('suggested');expect(changed.consumerId).toBeNull();
+  expect(()=>store.updatePeople(a,group,saved.id,1,{consumerId:b})).toThrow();
+  expect(()=>store.updatePeople(a,group,saved.id,2,{consumerId:c})).toThrow();
+  expect(store.import(a,group,[row])[0].transaction.consumerId).toBeNull();
+  expect(store.transactions(a,group)).toHaveLength(1);
+});
+it('linked refunds follow original person corrections without changing refund amounts',()=>{
+  const purchase=store.import(a,group,[input({payerId:a,consumerId:b})])[0].transaction;
+  const refund=store.import(a,group,[input({kind:'refund',amount:1000,refundOf:purchase.id,payerId:b,consumerId:a})])[0].transaction;
+  expect(refund.consumerId).toBe(b);
+  expect(()=>store.updatePeople(a,group,refund.id,1,{consumerId:a})).toThrow('원 결제');
+  store.updatePeople(a,group,purchase.id,1,{consumerId:a,payerId:b});
+  const rows=store.transactions(a,group);expect(rows.find(t=>t.id===refund.id)).toMatchObject({consumerId:a,payerId:b,amount:1000});
+});

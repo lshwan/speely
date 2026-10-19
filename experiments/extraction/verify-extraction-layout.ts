@@ -3,7 +3,7 @@ import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
-import {parseExtraction,validateEvidence,extractionUserMessage,extractionMaxTokens} from '../../shared/extraction';
+import {parseExtraction,validateEvidence,extractionUserMessage,extractionMaxTokens} from '../../shared/extraction/extraction';
 const source='reports/extraction-layout-diagnostic.json',destination='reports/extraction-layout-verification.json';
 const sha=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 async function fileHash(path:string){const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk);return hash.digest('hex');}
@@ -12,7 +12,7 @@ try{
  const bytes=await readFile(source),report=JSON.parse(bytes.toString());
  assert.equal(report.status,'completed');assert.deepEqual(report.changed,[]);
  const corpus='.cache/extraction-training-v4/valid.jsonl';
- const files=[resolve('.models/extraction-lora-v4-1200-retry-q8.gguf'),corpus,'experiments/extraction/eval-extraction-layout.ts','shared/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
+ const files=[resolve('.models/extraction-lora-v4-1200-retry-q8.gguf'),corpus,'experiments/extraction/eval-extraction-layout.ts','shared/extraction/extraction-grammar.ts','shared/extraction/extraction.ts','shared/extraction/extraction-year.ts','shared/contracts.ts','package-lock.json'];
  assert.deepEqual(Object.keys(report.hashes).sort(),files.sort());for(const file of files)assert.equal(await fileHash(file),report.hashes[file]);
  assert.deepEqual(report.generation,{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0,discourageThoughts:true});
  const cases=(await readFile(corpus,'utf8')).trim().split('\n').map(line=>JSON.parse(line));assert.equal(cases.length,240);

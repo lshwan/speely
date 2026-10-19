@@ -24,7 +24,7 @@ for(const newer of [false,true])test(newer?'design repair preserves a newly read
  await panel.getByRole('button',{name:'디자인 초안 삭제 취소',exact:true}).click();
  await expect(panel.getByRole('button',{name:'읽을 수 없는 디자인 초안 삭제',exact:true})).toBeVisible();
  await panel.getByRole('button',{name:'읽을 수 없는 디자인 초안 삭제',exact:true}).click();
- if(newer)await page.evaluate(async({owner,group,document})=>(await import('/src/design-drafts.ts' as string)).saveDesignDraft(owner,group,1,{id:document.id,revision:document.revision,document:{...document.document,theme:'sage'}}),{...scope,document:documents[0]});
+ if(newer)await page.evaluate(async({owner,group,document})=>(await import('/src/offline/design-drafts.ts' as string)).saveDesignDraft(owner,group,1,{id:document.id,revision:document.revision,document:{...document.document,theme:'sage'}}),{...scope,document:documents[0]});
  await panel.getByRole('button',{name:'손상된 디자인 초안 삭제 확인',exact:true}).click();
  if(newer){
   await expect(panel.getByRole('alert')).toContainText('지금은 초안을 읽을 수 있어요. 삭제하지 않았어요.');
@@ -37,7 +37,7 @@ for(const newer of [false,true])test(newer?'design repair preserves a newly read
  }
  await expect(page.getByRole('combobox',{name:'테마',exact:true})).toHaveValue('peach');
  await expect(page.getByRole('combobox',{name:'글꼴',exact:true})).toHaveValue('hand');
- const value=await page.evaluate(async({owner,group})=>(await(await import('/src/design-drafts.ts' as string)).loadDesignDraft(owner,group)).payload,scope);
+ const value=await page.evaluate(async({owner,group})=>(await(await import('/src/offline/design-drafts.ts' as string)).loadDesignDraft(owner,group)).payload,scope);
  expect(value.document.theme).toBe(newer?'sage':'peach');expect(value.document.font).toBe(newer?documents[0].document.font:'hand');
  expect(await(await page.request.get(`/api/groups/${scope.group}/dashboards`)).json()).toEqual(documents);
 });

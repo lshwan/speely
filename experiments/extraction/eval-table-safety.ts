@@ -1,7 +1,7 @@
 import {getLlama,LlamaChatSession} from 'node-llama-cpp';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../../shared/extraction';
+import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../../shared/extraction/extraction';
 import {grammar as gbnf} from '../../shared/generated/extraction-grammar.json';
 import {tableSafetyCases} from '../corpus/extraction-table-safety';
 const prompt=process.env.SPEELY_EVAL_PROMPT?await readFile(process.env.SPEELY_EVAL_PROMPT,'utf8'):extractionPrompt;

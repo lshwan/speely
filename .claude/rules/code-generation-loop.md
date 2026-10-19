@@ -69,7 +69,8 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
 ## Verification
 
 - **Tests are part of the change.** This project keeps its tests in the repo:
-  Vitest unit/integration in `tests/*.test.ts` (shared logic, `Store`, Fastify
+  Vitest unit/integration in `tests/<layer>/*.test.ts` — `client/`, `server/`,
+  `shared/`, `tooling/`, by the layer the test imports (shared logic, `Store`, Fastify
   routes via `createApp`, client modules) and Playwright in
   `tests/e2e/*.spec.ts` (desktop and mobile projects). A behaviour change or bug
   fix lands with a test that fails without it and passes with it:
@@ -94,16 +95,18 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
   - `npx tsc --noEmit` — the whole project typechecks in about a second; run it
     after every TypeScript change.
   - The Vitest files that cover what you touched, including the ones you added
-    or changed: `npx vitest run tests/<name>.test.ts`. Find them with
+    or changed: `npx vitest run tests/<layer>/<name>.test.ts`. Find them with
     `trail grep "<module path>"` over `tests/`. Confirm a new test fails
     without the fix (revert the fix locally, run, restore) before you count it.
   - A new or changed Playwright spec, alone:
     `npx playwright test tests/e2e/<name>.spec.ts --project=desktop` — it starts
     its own API and Vite servers on test ports; never the whole suite.
+  - `npm test` — the full Vitest suite (335 tests) runs in about 15 seconds;
+    run it when a change touches shared code, many modules, or file locations.
   - `trail callers <symbol>` on what you changed, and read the callers.
 - **Run nothing long** — say so and let the user start it:
   - `npm run check` / `npm run build` (asset preparation + Vite build)
-  - `npm test` (full Vitest suite) and `npm run test:e2e` (~31 minutes)
+  - `npm run test:e2e` (the whole browser suite, ~31 minutes)
   - `SPEELY_REAL_MODEL=1` Playwright runs, `npm run eval:local`, anything under
     `experiments/` that loads a GGUF model, and the device harnesses in
     `scripts/device/`

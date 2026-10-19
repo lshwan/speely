@@ -451,7 +451,7 @@ Android 실제 OS 문자 권한 거절/허용과 암호화 수집 2개 흐름이
 
 ## 2026-09-09 체크포인트 44: 여러 행 표의 열 제목 보존과 실모델 실패 평가
 
-이전 진행상황 응답은 실행 상태 확인에 그쳤으므로 이번에는 미해결 표 입력 경로를 구현·평가했다. `shared/extraction-batch.ts`는 첫 줄이 숫자 없는 열 제목이고 뒤 행들이 같은 수의 탭 열을 갖는 표를 구조적으로 인식해 행마다 원래 열 제목을 전달한다. 필드 의미·금액·가맹점 해석은 LLM이 맡는다. 동일한 행도 제거하지 않고 빈 마지막 셀을 유지하며, 한 요청은 제목과 행을 합해 600자 이내이고 40묶음 제한을 추론 전에 검사한다. 확인 화면에는 해당 제목과 행을 보여 준다. 일반 문자 문단의 기존 분할은 유지했다. CSV 인용부호·여러 줄 셀·앞쪽 설명문이 있는 표는 이번 구조 인식의 검증 범위가 아니다.
+이전 진행상황 응답은 실행 상태 확인에 그쳤으므로 이번에는 미해결 표 입력 경로를 구현·평가했다. `shared/extraction/extraction-batch.ts`는 첫 줄이 숫자 없는 열 제목이고 뒤 행들이 같은 수의 탭 열을 갖는 표를 구조적으로 인식해 행마다 원래 열 제목을 전달한다. 필드 의미·금액·가맹점 해석은 LLM이 맡는다. 동일한 행도 제거하지 않고 빈 마지막 셀을 유지하며, 한 요청은 제목과 행을 합해 600자 이내이고 40묶음 제한을 추론 전에 검사한다. 확인 화면에는 해당 제목과 행을 보여 준다. 일반 문자 문단의 기존 분할은 유지했다. CSV 인용부호·여러 줄 셀·앞쪽 설명문이 있는 표는 이번 구조 인식의 검증 범위가 아니다.
 
 분할·출처·중복 행 유지·빈 셀·혼합 문단·사전 한도 검사 6개 테스트 통과. 첫 전체 검사에서는 기존 복구 하네스가 최근 추가한 `failedReads/importWrites` 증거 필드를 테스트 기대값에 반영하지 않은 실패가 드러났다. 실제 응답 유실 횟수·쓰기 횟수를 모두 정확히 비교하도록 기대값을 갱신했다. 최종 타입 검사·83개 단위/통합 테스트·프로덕션 빌드 통과(`.cache/checkpoint44-check-final.log`).
 
@@ -799,7 +799,7 @@ xcresult .cache/ios-1788915461785.xcresult의 실제 XCTest 첨부 화면을 추
 
 ## 2026-09-09 체크포인트 78: CSV 행의 열 제목·따옴표 구조 보존
 
-기존 추출 입력 구분은 TSV만 표로 인식해 긴 CSV가 일반 문장처럼 나뉘고 후속 행이 열 제목을 잃을 수 있었다. 정확한 CSV header+record 반복과 잘못된 CSV의 모델 호출 전 거부 시험이 수정 전에 실패함을 확인했다. shared/csv-framing.ts로 쉼표/따옴표/따옴표 안의 줄바꿈·겹따옴표를 구조적으로 읽되 모델에는 원래 header+record 문자열을 그대로 전달한다. 가맹점·금액·카드사 의미를 코드로 매핑하거나 열을 버리지 않는다. 전체 길이·행당 길이·40묶음 제한을 추론 전에 검사한다.
+기존 추출 입력 구분은 TSV만 표로 인식해 긴 CSV가 일반 문장처럼 나뉘고 후속 행이 열 제목을 잃을 수 있었다. 정확한 CSV header+record 반복과 잘못된 CSV의 모델 호출 전 거부 시험이 수정 전에 실패함을 확인했다. shared/extraction/csv-framing.ts로 쉼표/따옴표/따옴표 안의 줄바꿈·겹따옴표를 구조적으로 읽되 모델에는 원래 header+record 문자열을 그대로 전달한다. 가맹점·금액·카드사 의미를 코드로 매핑하거나 열을 버리지 않는다. 전체 길이·행당 길이·40묶음 제한을 추론 전에 검사한다.
 
 관련 단위 8개와 전체 단위/서버 96개 통과, 타입 검사 통과. PC/모바일 실제 CSV 파일 선택→닫히지 않은 따옴표 오류→원문 편집 가능·모델 다운로드/거래 쓰기 0회 시험 2개 통과. 실제 기본 Qwen3-0.6B Q8 데스크톱 GGUF 모델은 합성 CSV 승인5,000원·부분취소2,000원 2/2에서 필드/원문 근거 검사를 통과했다. reports/csv-model-eval.json 및 checkpoint78-validation.json. 재현: npx tsx experiments/extraction/eval-csv.ts, npx playwright test tests/e2e/csv-import.spec.ts.
 
@@ -1243,7 +1243,7 @@ SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/verify-ios-file.t
 
 ## 체크포인트 137 — 디자인 저장 요청의 재시작 복구
 
-- `src/design-save-queue.ts`의 요청별 암호화 저장소를 추가했다. 서버로 보내기 전에 원 요청을 보관하고, 동일 요청 재시도 및 선택한 충돌 요청만 CAS로 교체/정리한다. 계정·가계부·요청·버전과 암호화 영역을 AAD로 구분한다. 원격 결과가 불확실하므로 자동 만료시키지 않으며, 이 원칙은 기존 거래 송신 대기함과 같다. 401/403/429 재시도 거절은 이전 요청이 반영됐는지 증명하지 않으므로 보관을 유지한다. 일반 디자인 초안의7일 보관은 유지했다.
+- `src/offline/design-save-queue.ts`의 요청별 암호화 저장소를 추가했다. 서버로 보내기 전에 원 요청을 보관하고, 동일 요청 재시도 및 선택한 충돌 요청만 CAS로 교체/정리한다. 계정·가계부·요청·버전과 암호화 영역을 AAD로 구분한다. 원격 결과가 불확실하므로 자동 만료시키지 않으며, 이 원칙은 기존 거래 송신 대기함과 같다. 401/403/429 재시도 거절은 이전 요청이 반영됐는지 증명하지 않으므로 보관을 유지한다. 일반 디자인 초안의7일 보관은 유지했다.
 - `DesignSaveRecovery`에서 재시작 후 보관 요청을 확인하고 현재 편집 대체를 안내한 뒤 실제 API로 확인한다. 이미 반영된 요청은 같은 문서/버전으로 확인하고, 다른 기기가 수정했다면 기존 최신/현재 편집 선택으로 연결한다. 저장 버튼 이후에 추가로 편집한 미저장 변경을 자동 보관하는 기능은 아니다.
 - 최초 단일 슬롯 설계는 같은 계정·가계부의 다중 창 저장을 막았다. 기존 시험을 약화하지 않고 요청별 저장소로 수정한 뒤 원래 다중 창 반복 충돌 시나리오를 재검증했다. 초기 요청 제한 실패는 실제 서버 제한을 존중하는 시험 간 대기로 해결했다. 실패 로그를 `.cache/checkpoint137-regression.log` 및 `.cache/checkpoint137-design-save.log`에 보존했다.
 - 최종 소스: 단위·서버103개, 재시작/거절/암호화/다중 창20개, 기존 디자인 초안·저장 응답 유실·수정 호환14개 통과. typecheck/build 통과. Semgrep5규칙43파일0건, Gitleaks798파일0건 및 양성 대조군2개 통과. 실제 원장 API를 사용했으며 응답 유실과 재시도 거절은 시험에서 주입했다.
@@ -1660,7 +1660,7 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf SPEELY
 
 ## 2026-09-09 탈퇴 거래 삭제 정책 답변 재확인
 
-사용자가 본인 등록 거래 삭제와 공유 합계 반영을 선택했다. 현재 구현이 작성자를 기준으로 삭제하고 다른 작성자의 금액을 보존함을 확인했다. `npx vitest run tests/account-deletion.test.ts tests/account-deletion-api.test.ts tests/account-deletion-impact.test.ts` 재실행: 3파일12개 통과, 세션34202 종료0. 공유 합계14,000→5,000원, 기존 세션 재등록 거절, 타 작성자 보존과 실패 시 롤백을 포함한다. 제품 코드 변경은 없으며 새 전체 웹/네이티브 회귀 실행을 의미하지 않는다. 탈퇴 검토 문서에 최신 답변과 역사 기록 구분을 추가하고 현재 베타 문서의 이미 완료된 전체 재실행을 여전히 필요하다고 표시하던 문장을 바로잡았다. 백업 보관 기간 결정과 복구 후 삭제 재적용 등 남은 목표는 유지한다.
+사용자가 본인 등록 거래 삭제와 공유 합계 반영을 선택했다. 현재 구현이 작성자를 기준으로 삭제하고 다른 작성자의 금액을 보존함을 확인했다. `npx vitest run tests/server/account-deletion.test.ts tests/server/account-deletion-api.test.ts tests/server/account-deletion-impact.test.ts` 재실행: 3파일12개 통과, 세션34202 종료0. 공유 합계14,000→5,000원, 기존 세션 재등록 거절, 타 작성자 보존과 실패 시 롤백을 포함한다. 제품 코드 변경은 없으며 새 전체 웹/네이티브 회귀 실행을 의미하지 않는다. 탈퇴 검토 문서에 최신 답변과 역사 기록 구분을 추가하고 현재 베타 문서의 이미 완료된 전체 재실행을 여전히 필요하다고 표시하던 문장을 바로잡았다. 백업 보관 기간 결정과 복구 후 삭제 재적용 등 남은 목표는 유지한다.
 
 
 ## 2026-09-09 최초 조회 실패 시 알 수 없는 합계 숨김
@@ -1877,7 +1877,7 @@ npm run check:30파일159개 단위·서버, 타입·빌드 통과(세션99741).
 ### 2026-09-10 계정 조회와 세션 종료 경합 수정
 
 - 직전 iOS 직접 탈퇴 검증 b9dccd2는 실제 실행과 커밋으로 진전했다. 이번에는 현재 /api/me가 미들웨어 인증 뒤의 세션 종료를 다시 검사하지 않는 것을 확인했다.
-- tests/session-read-race.test.ts는 preHandler에서 조회를 대기시킨 뒤 실제 로그아웃 API, 실제 탈퇴 API, DB 만료 각각을 진행한다. 수정 전 세 경우 모두401 대신200을 반환해 실패했다(.cache/session-read-race-before.log). 이를 다른 계정 자료 노출로 확대 해석하지 않는다.
+- tests/server/session-read-race.test.ts는 preHandler에서 조회를 대기시킨 뒤 실제 로그아웃 API, 실제 탈퇴 API, DB 만료 각각을 진행한다. 수정 전 세 경우 모두401 대신200을 반환해 실패했다(.cache/session-read-race-before.log). 이를 다른 계정 자료 노출로 확대 해석하지 않는다.
 - /api/me는 같은 DB 트랜잭션에서 현재 세션 소유자·만료·계정 존재를 다시 확인하고 그룹·동의 정보를 읽는다. 세션 종료 후에는 정상 사용자 요약 대신401을 반환한다. 기존 store.atomic의 쓰기 예약 잠금을 사용하므로 다중 프로세스에서도 읽기 묶음 중간의 변경을 방지하지만 읽기 경로의 잠금 경합 비용은 부하 검증 대상으로 남는다.
 - npm run check 세션45687 종료0: 단위·서버181개/36파일, 타입·빌드 통과. 실제 PC/모바일 device-erasure.spec.ts10개 통과/실패0/생략0/flaky0(1923 종료0, reports/session-read-race-browser.json). 등록 제한 Retry-After51초는 같은 실행에서 기다렸으며 재시작하지 않았다.
 - 로컬 베타4182는 기존 원장으로 재시작했다. 이전93540/PID21815 종료0 확인 후 새43548을 시작했고 health와 현재 index 바이트, 계정/원장9개 테이블의 재시작 전후 해시 일치를 확인했다. .cache/beta-session-read-fix.log. 사용자 원장을 초기화하지 않았다.
@@ -2225,7 +2225,7 @@ reports/local-beta-compiled-webkit-eval.json과 화면을 확인했다. 서버 �
 
 ### 2026-09-10 소수 금액 일부를 근거로 인정하는 오류 수정
 
-shared/extraction.ts의 숫자 근거 검사는12.50원의12/50,1,234.50원의1234를 허용했고5,,000원을5000으로 인정했다. 단위4개를 추가해 수정 전 모두 실패함을 재현했다. 숫자 토큰에 소수점을 포함하고 정상 천 단위 쉼표/소수 형식을 검사한 뒤 전체 숫자값을 비교하도록 수정했다. 카드사 파서를 추가한 것이 아니라 모델이 반환한 금액 근거의 검증이다. 잘못된 값은 prepareExtractionReview에서null로 바뀌며 사용자 확인 대상이 된다. 거래의 의미·통화·금액 열 선택 정확도를 이 검사만으로 보장하지 않는다.
+shared/extraction/extraction.ts의 숫자 근거 검사는12.50원의12/50,1,234.50원의1234를 허용했고5,,000원을5000으로 인정했다. 단위4개를 추가해 수정 전 모두 실패함을 재현했다. 숫자 토큰에 소수점을 포함하고 정상 천 단위 쉼표/소수 형식을 검사한 뒤 전체 숫자값을 비교하도록 수정했다. 카드사 파서를 추가한 것이 아니라 모델이 반환한 금액 근거의 검증이다. 잘못된 값은 prepareExtractionReview에서null로 바뀌며 사용자 확인 대상이 된다. 거래의 의미·통화·금액 열 선택 정확도를 이 검사만으로 보장하지 않는다.
 
 npm run check89462 종료0으로185개/36파일 단위·서버·타입·빌드 통과. 새 E2E는 고의로 잘못된 모델 출력을 공급하되 실제 validator/UI/API를 사용한다. 빈 금액·저장 요청0회·원장0건을 확인하고 사용자가1250을 입력한 후 POST1회·재로딩/조회1건1250원을 검증했다.14354 종료0,PC/모바일2개 통과이며 reports/amount-evidence-browser.json에 보존했다. 이후 타입 검사도 통과했다. 실제 모델 정확도 검증으로 집계하지 않는다.
 
@@ -2263,7 +2263,7 @@ experiments/extraction/replay-amount-evidence.ts로 reports/local-model-year-gat
 
 사용자의 이메일 인증/재설정 링크 선택에 따라 EmailVerification을 구현했다.256비트 토큰 해시·30분 만료·계정/이메일/비밀번호 바인딩·원자적 확인/소비·탈퇴FK정리·복원격리 거부를 포함한다. 기존재설정 코어와 인증 상태 콜백을 연결한 실제 scrypt 시험이 통과했다. 실행56930은신규7개+기존8개=15개/2파일과 타입 검사 모두종료0이다.
 
-이 단계는 서버 내부 코어이며 앱 초기화/API/화면/실제 발송은 아직 미연결이다. 사용자 원장은 변경하지 않았다. 재현 npx vitest run tests/email-verification.test.ts tests/password-reset-grants.test.ts 및 npm run typecheck. 외부 메일은 전송하지 않았다. 후속으로 해당 코어에 인증 API·전달 어댑터·화면과 E2E를 연결한다.
+이 단계는 서버 내부 코어이며 앱 초기화/API/화면/실제 발송은 아직 미연결이다. 사용자 원장은 변경하지 않았다. 재현 npx vitest run tests/server/email-verification.test.ts tests/server/password-reset-grants.test.ts 및 npm run typecheck. 외부 메일은 전송하지 않았다. 후속으로 해당 코어에 인증 API·전달 어댑터·화면과 E2E를 연결한다.
 
 ### 2026-09-12 이메일 인증·비밀번호 복구 API 체크포인트
 
@@ -2466,7 +2466,7 @@ XLS/XLSX 읽기가 성공하면 표 확인 화면을 자동으로 연다. 모든
 
 독립적으로 기존 백업 보관 점검의 누락을 수정했다. 백업 파일을 게시한 뒤 sidecar를 쓰기 전에 중단되면 해당 파일이 점검 목록에도 나타나지 않았다. 관리형 이름의 파일에 인증 기록이 없으면 skipped에 포함하고 자동 삭제하지 않는다. CLI inspect/rotate는 skipped가 있으면 JSON을 남기고 종료 코드2로 운영 확인을 요구한다. 원래 실행 오류는1이며 rotate가 새 백업을 만든 후에도 확인 필요 상태가 될 수 있음을 문서화했다.
 
-합성 임시DB로 암호화 백업 생성 후 sidecar 유실을 재현하고, dry-run/적용 양쪽에서 파일 바이트 보존·삭제0·skipped 표시 및 실제CLI 종료2를 검증했다. 기존 변조/잘못된 키/심볼릭 링크/원본 불변/복원 격리 포함11개/2파일과 타입 검사가 통과했다. 재현 npx vitest run tests/backup.test.ts tests/backup-retention.test.ts 및 npm run typecheck, 로그는 .cache/backup-orphan-tests.log와 backup-orphan-typecheck.log다. 실제 사용자 백업·원장은 변경하지 않았다. 별도 최신 이력·복원 재적용·운영 자동 실행과 전체 목표의 다른 미완료 조건은 유지한다.
+합성 임시DB로 암호화 백업 생성 후 sidecar 유실을 재현하고, dry-run/적용 양쪽에서 파일 바이트 보존·삭제0·skipped 표시 및 실제CLI 종료2를 검증했다. 기존 변조/잘못된 키/심볼릭 링크/원본 불변/복원 격리 포함11개/2파일과 타입 검사가 통과했다. 재현 npx vitest run tests/server/backup.test.ts tests/server/backup-retention.test.ts 및 npm run typecheck, 로그는 .cache/backup-orphan-tests.log와 backup-orphan-typecheck.log다. 실제 사용자 백업·원장은 변경하지 않았다. 별도 최신 이력·복원 재적용·운영 자동 실행과 전체 목표의 다른 미완료 조건은 유지한다.
 ### 2026-09-12 iOS 설정 모델 준비·진행률 구현 (전체 XCTest 진행 중)
 
 직전cf36118 다음으로 iOS 설정에서도 기존 DeviceModelSetup을 노출했다. 약640MB 안내/명시적 다운로드/준비 완료와 실패 재시도를 공통 UI로 제공한다. iOS URLSession delegate의 실제 수신 바이트를 NSLock으로 보호해 status에 내려주며 기기 원문이나 인증 토큰을 진행률에 포함하지 않는다. Android 설명도 카드 내역으로 일반화했다. 전체254개/48파일 검사·타입·웹 빌드 및 iOS 네이티브 빌드 통과. .cache/ios-model-setup-check.log와 ios-model-setup-final-typecheck.log가 증거다.
@@ -2657,7 +2657,7 @@ NativeModelLoadTimingTest는 synthetic 인수와 에뮬레이터 하드웨어를
 
 타입 검사23562 종료0, 관련3파일11개 Vitest 통과. Android 앱/테스트 APK 빌드78751 종료0(16초). 전용 API34 에뮬레이터 기본 모델 SHA9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031을 확인하고 실제 NativeBatchReuseTest75284 종료0/105.864초/OK (1 test)를 확인했다. 합성 프롬프트 예제3개의 카페→교통→식비 출력, 동일 모델 객체, 중복 예약 거절, 취소 뒤 연속 호출 거절, 모델 해제, 다음 예약에 이전 취소가 영향 없는 것을 검사했다. reports/android-native-batch-reuse.json에 원시 출력과 관련 소스/입력/로그 SHA를 기록하고 독립 JSON 대조를 했다. 첫 추론100,939ms/다음1,993ms/2,532ms지만 호스트 평가가 동시 실행 중이므로 S24 속도 개선 수치로 해석하지 않는다. 이 시험은 분류 정확도 평가가 아니라 예제로 구성한 실제 JNI 재사용 검증이다.
 
-재현: `npx tsx experiments/native-probes/prepare-native-batch-probe.ts`로 합성 입력을 만들고 전용 에뮬레이터 앱 cache/native-batch-fixture.json에 복사한 뒤 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeBatchReuseTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`를 실행한다. 실제 기본 모델은 별도 준비해야 한다. 단위 검증 명령은 `npx vitest run tests/native-model-batch.test.ts tests/local-model-native-categories.test.ts tests/table-category.test.ts`이다.
+재현: `npx tsx experiments/native-probes/prepare-native-batch-probe.ts`로 합성 입력을 만들고 전용 에뮬레이터 앱 cache/native-batch-fixture.json에 복사한 뒤 `adb -s emulator-5556 shell am instrument -w -r -e speelyCaptureTest synthetic -e class app.speely.diary.NativeBatchReuseTest app.speely.diary.test/androidx.test.runner.AndroidJUnitRunner`를 실행한다. 실제 기본 모델은 별도 준비해야 한다. 단위 검증 명령은 `npx vitest run tests/client/native-model-batch.test.ts tests/local-model-native-categories.test.ts tests/shared/table-category.test.ts`이다.
 
 실제 화면의 중지·재시도 회귀52150은 XLSX 선택까지 성공했으나 진행 문구가 '기기용 모델을 여는 중…'에 머물러30초 후 실패했다. reports/android-table-native-batch-cancel-first-failure.json 및 같은 이름의 .cache 로그에 보존했다. 묶음 호출 직전에 기존 읽기 진행 문구를 보내도록 수정하고 단위 회귀를 추가했다. 새 전체 빌드/UI 시험80852를 실행 중이며 아직 성공으로 보고하지 않는다. 재현: `SPEELY_ANDROID_AVD=Speely_Test_API34 SPEELY_ANDROID_TABLE_CANCEL=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-native-batch-cancel.json npx tsx scripts/device/android/eval-android-table.ts`. 완료 후 같은 환경 변수로 verify-android-table.ts를 실행해야 한다.
 
@@ -2787,9 +2787,9 @@ verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경�
 
 ### 2026-09-20 iOS 모델 작업의 로그아웃·취소 경계
 
-`src/native-model.ts`의 iOS 경로에는 Android와 달리 작업 세대 검사가 없었다. 모델 생성 대기 중 release가 호출되면 뒤늦게 생성된 context가 캐시에 남고, 추론 중 release 후 반환된 결과도 성공으로 전달될 수 있었다. 공통 세대 검사로 초기화 전후·추론 결과·묶음 경계를 검사하고, 취소 후 만들어진 context는 즉시 release한다. iOS 동시 작업을 거절하되 순차 작업의 기존 context 재사용은 유지한다. 타임아웃은 전역 캐시가 아닌 해당 작업 context를 중지한다.
+`src/model/native-model.ts`의 iOS 경로에는 Android와 달리 작업 세대 검사가 없었다. 모델 생성 대기 중 release가 호출되면 뒤늦게 생성된 context가 캐시에 남고, 추론 중 release 후 반환된 결과도 성공으로 전달될 수 있었다. 공통 세대 검사로 초기화 전후·추론 결과·묶음 경계를 검사하고, 취소 후 만들어진 context는 즉시 release한다. iOS 동시 작업을 거절하되 순차 작업의 기존 context 재사용은 유지한다. 타임아웃은 전역 캐시가 아닌 해당 작업 context를 중지한다.
 
-검증: 새 `tests/native-model-ios-lifecycle.test.ts` 8건을 수정 전 HEAD 소스에 실행했을 때 6건 실패/2건 통과(exit 1), 수정 후 기존 Android lifecycle/batch 및 native category 테스트와 함께 24건 통과(exit 0). 초기화 중 로그아웃/abort, 늦은 결과 폐기, context 재사용/중복 방지, 묶음 중단, 타임아웃을 제어된 Promise 및 플러그인 대역으로 재현했다. `npm run typecheck`, `npm run build` 통과. 빌드에는 기존 Vite configLoader/동적 import 경고가 남아 있다. 이는 JavaScript 경계의 검증이며 실제 iPhone의 메모리 해제·경쟁 상황 검증으로 확대하지 않는다.
+검증: 새 `tests/client/native-model-ios-lifecycle.test.ts` 8건을 수정 전 HEAD 소스에 실행했을 때 6건 실패/2건 통과(exit 1), 수정 후 기존 Android lifecycle/batch 및 native category 테스트와 함께 24건 통과(exit 0). 초기화 중 로그아웃/abort, 늦은 결과 폐기, context 재사용/중복 방지, 묶음 중단, 타임아웃을 제어된 Promise 및 플러그인 대역으로 재현했다. `npm run typecheck`, `npm run build` 통과. 빌드에는 기존 Vite configLoader/동적 import 경고가 남아 있다. 이는 JavaScript 경계의 검증이며 실제 iPhone의 메모리 해제·경쟁 상황 검증으로 확대하지 않는다.
 
 실제 모델을 사용하는 iOS 시뮬레이터 `SPEELY_IOS_SUITE=table-cancel npx tsx scripts/device/ios/eval-ios.ts`를 시작했다(session 53393, `.cache/ios-lifecycle-cancel-ui.log`). 이 체크포인트에서는 아직 실행 중이며 성공으로 집계하지 않는다. 추출 프롬프트 전체 240건 평가(session 64910)도 계속 실행 중이다. 실제 S24의 60건 미리보기는 보존을 위해 업데이트하지 않았다.
 
@@ -2803,9 +2803,9 @@ verify-native-ios-ready.py 및 prepare/package-private-native-ios의 배포 경�
 
 ### 2026-09-20 PC 웹 모델의 로그아웃 경계 수정
 
-앞선 턴은 iOS 실제 취소·재시도/저장 검증과e6381e5 커밋으로 진행했다. 이번에는 PC 웹의 `ensureEngine`에서 로그아웃 중 로드된 엔진이 다시 캐시에 등록되고, 해제 뒤 도착한 추출·열 매핑·분류 응답이 성공 처리될 수 있는 동일 계열 문제를 확인했다. `src/local-model.ts`에 작업 세대 검사를 추가해 오래된 엔진과 결과를 거절하고, 진행률/스트리밍 콜백도 무시한다. 초기화 실패·로그아웃 후 로드 완료 시 부분 엔진의 exit를 시도하며 순차 정상 요청은 기존 엔진을 재사용한다. 실패한 exit를 성공적인 메모리 정리로 간주하지 않는다.
+앞선 턴은 iOS 실제 취소·재시도/저장 검증과e6381e5 커밋으로 진행했다. 이번에는 PC 웹의 `ensureEngine`에서 로그아웃 중 로드된 엔진이 다시 캐시에 등록되고, 해제 뒤 도착한 추출·열 매핑·분류 응답이 성공 처리될 수 있는 동일 계열 문제를 확인했다. `src/model/local-model.ts`에 작업 세대 검사를 추가해 오래된 엔진과 결과를 거절하고, 진행률/스트리밍 콜백도 무시한다. 초기화 실패·로그아웃 후 로드 완료 시 부분 엔진의 exit를 시도하며 순차 정상 요청은 기존 엔진을 재사용한다. 실패한 exit를 성공적인 메모리 정리로 간주하지 않는다.
 
-신규 `tests/local-model-lifecycle.test.ts`6건은 수정 전 소스에서5건 실패/1건 통과, 수정 후 Android/iOS/model category 관련 회귀를 포함한30건 통과(48745 종료0). 타입 검사 및 `npm run build`(46384) 통과. 초기화·응답 타이밍을 Promise와 Wllama 대역으로 제어한 검증으로 실제 브라우저의 로그아웃 도중 메모리 해제 측정까지 증명하지는 않는다.
+신규 `tests/client/local-model-lifecycle.test.ts`6건은 수정 전 소스에서5건 실패/1건 통과, 수정 후 Android/iOS/model category 관련 회귀를 포함한30건 통과(48745 종료0). 타입 검사 및 `npm run build`(46384) 통과. 초기화·응답 타이밍을 Promise와 Wllama 대역으로 제어한 검증으로 실제 브라우저의 로그아웃 도중 메모리 해제 측정까지 증명하지는 않는다.
 
 정상 흐름은 실제 모델로 `SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/table-category.spec.ts --project=desktop --grep 'suggestion success'`를 실행해8971 종료0,1건 통과/건너뜀0을 확인했다. 실제 Chromium/WASM 모델에서 두 합성 가맹점에16개 출력 청크가 있었고, 세 거래의 미리보기 분류·원문 비전송·저장3건/17,000원·미확정 분류 상태를 확인했다. 결과를 `reports/web-lifecycle-category-ui.json`으로 보관했다. 실제 카드사 정확도나 로그아웃 경쟁 상황의 실제 브라우저 재현 성공으로 확대하지 않는다. 전체240건 후보 평가는 계속 실행 중이며 기본 모델·추출 프롬프트는 바꾸지 않았다.
 
@@ -2975,7 +2975,7 @@ iOS 일괄 카드사 수정 실제 실행 완료:90007의 전체 선택 메뉴 �
 
 직전 턴은 실제 S24 업데이트/암호화60건 복원으로 진전했다. 후속 서버 검토에서 모델 다운로드가 인증 직후 await stat으로 양보한 사이 로그아웃·만료·탈퇴하면 오래된 인증 결과를 사용하는 경합을 찾았다. 파일 조회를 제어하고 실제 Fastify/SQLite 및 로그아웃·탈퇴 API를 사용하는 새 model-download-session-race.test.ts로 재현했다. 최초 삭제 대조는 직접 DB 삭제의 FK 실패라 제품 실패로 세지 않고 실제 탈퇴 API로 수정했다. 수정 전 재검사22564에서 쿠키GET/티켓GET 로그아웃·쿠키HEAD 만료 세 건은200, 티켓GET 탈퇴 한 건은500으로 네 건 실패했다.
 
-server/model-downloads.ts가 파일 조회 후 예산 예약/응답 시작 전에 세션의 현재 유효성과 사용자 일치를 다시 확인한다. 새 경합4개와 기존 다운로드/탈퇴까지3파일18개가 통과했다. 최초 타입 검사에서 하네스의 inject 오버로드 타입 문제가 있어 수정한 뒤66745의 타입 검사·같은18개 재검사 모두 종료0이다. 로그 .cache/model-download-session-race-before-recheck.log와 -final.log에 증거를 보존한다.
+server/model/model-downloads.ts가 파일 조회 후 예산 예약/응답 시작 전에 세션의 현재 유효성과 사용자 일치를 다시 확인한다. 새 경합4개와 기존 다운로드/탈퇴까지3파일18개가 통과했다. 최초 타입 검사에서 하네스의 inject 오버로드 타입 문제가 있어 수정한 뒤66745의 타입 검사·같은18개 재검사 모두 종료0이다. 로그 .cache/model-download-session-race-before-recheck.log와 -final.log에 증거를 보존한다.
 
 이는128바이트 시험 파일에 대한 서버 인증·예산 경계 검증이며 모델 추론이나 실제 다운로드 성능 검사가 아니다. 이미 시작한 전송의 소급 중단은 구현하지 않았다. 실행 중인 로컬 베타 서버는 아직 재시작하지 않아 변경 반영을 별도로 확인해야 한다. 앱 코드/설치본/사용자 초안은 변경하지 않았다. 전체240건 모델 비교49030은 별도로 진행 중이다.
 
@@ -2991,7 +2991,7 @@ server/model-downloads.ts가 파일 조회 후 예산 예약/응답 시작 전�
 
 직전 턴은 두 베타 서버의 새 코드 반영과 원장/세션 보존 검증으로 진전했다. 서버 공통 인증·사용량 변경의 영향 확인을 위해 npm test31121을 실행해55파일297개 모두 통과했다(21.84초, .cache/download-fix-full-unit.log). 모델 대역을 포함하는 단위/서버 검사이며 실제 모델 정확도는 별도 실행 중이다.
 
-고정 Semgrep1.176.1의 로컬5규칙 검사20143도 종료0. 규칙 대조5/5, 앱·공통·서버81파일에서 탐지0/분석 오류0이었다. server/model-downloads.ts가 검사 대상에 포함됐고 모든 소스SHA를 종료 후 별도로 재확인했다. 원본 보고서가 다음 검사에 덮이지 않도록 reports/download-fix-static-summary.json에 보존했다. 체크포인트는 reports/download-fix-regression-checkpoint.json이다. 네이티브·의존성·함수 간 데이터 흐름을 포함한 전체 보안 보장은 아니다.
+고정 Semgrep1.176.1의 로컬5규칙 검사20143도 종료0. 규칙 대조5/5, 앱·공통·서버81파일에서 탐지0/분석 오류0이었다. server/model/model-downloads.ts가 검사 대상에 포함됐고 모든 소스SHA를 종료 후 별도로 재확인했다. 원본 보고서가 다음 검사에 덮이지 않도록 reports/download-fix-static-summary.json에 보존했다. 체크포인트는 reports/download-fix-regression-checkpoint.json이다. 네이티브·의존성·함수 간 데이터 흐름을 포함한 전체 보안 보장은 아니다.
 
 이번에는 앱/모델을 수정하지 않았으므로 브라우저·기기 전체 흐름을 반복하지 않았다. 실제 카드사·기기·운영 필수 검증과 전체240건 모델 비교는 계속 남아 있다.
 
@@ -3001,7 +3001,7 @@ server/model-downloads.ts가 파일 조회 후 예산 예약/응답 시작 전�
 
 격리된 실제 Fastify/SQLite 시험81529에서 /%61pi,/a%70i,/ap%69의 익명 me 요청3건과 유효 쿠키·허용 Origin·CSRF 없음의 logout3건을 재현했다. 수정 전6개 실패/공개 경계1개 통과였으며, logout은 CSRF 없이200으로 수행됐다. 사용자 베타 계정으로 로그아웃 공격을 수행하지 않았다.
 
-server/app.ts의 공통 인증 훅은 매칭된 API routeOptions.url을 기준으로 공개 예외/인증/CSRF를 적용한다. 매칭되지 않은 일반 /api/ 경로는 기존 raw 경로 처리로 비로그인401/로그인404를 유지한다. tests/api-encoded-paths.test.ts는 익명 거절, 정상 로그인 조회, CSRF 거절 후 세션 보존, CSRF 포함 정상 로그아웃 및 공개 로그인/알 수 없는 API 경계를 확인한다. 타입 검사와 새7개+기존API/정적/다운로드까지27개가60135 종료0으로 통과했다.
+server/app.ts의 공통 인증 훅은 매칭된 API routeOptions.url을 기준으로 공개 예외/인증/CSRF를 적용한다. 매칭되지 않은 일반 /api/ 경로는 기존 raw 경로 처리로 비로그인401/로그인404를 유지한다. tests/server/api-encoded-paths.test.ts는 익명 거절, 정상 로그인 조회, CSRF 거절 후 세션 보존, CSRF 포함 정상 로그아웃 및 공개 로그인/알 수 없는 API 경계를 확인한다. 타입 검사와 새7개+기존API/정적/다운로드까지27개가60135 종료0으로 통과했다.
 
 수정 전 .cache/api-encoded-paths-before.log, 수정 후 -after.log에 기록했다. 전체 단위·서버 회귀48420도56파일304개 통과/종료0(19.28초, -full.log)이다. 실행 중인 베타 서버의 재시작/실제 경로 재검증은 아직 남아 있다. 전체240건 모델 평가는49030의 같은 실행을 유지한다.
 
@@ -3152,13 +3152,13 @@ S24에서 다른 합성 명세서를 확인한 뒤 보관한 원래 초안의 �
 
 직전 목표 턴은61bda8d 공유 분류 E2E 추가로 진전했다. 이번에는 기존 실제 서버 모델 시험이 테마 변경/소비 조회 중심임을 확인하고, 다이어리 표현 요구에 맞춰 메모 생성→지정 요소만 자연어 수정→저장/재로드 시험을 추가했다. 새 tests/e2e/server-diary-decoration.spec.ts는 모델 경로가 설정될 때만 실제 추론을 실행하며 대역을 사용하지 않는다. 사용자가 지정한 제목/본문/색/크기/기울기/글꼴, 기존5요소 보존과 후속 편집의 전체 문서 보존을 검사한다.
 
-현재4B 모델을 실제 서버·브라우저로 실행한60030은 PC/모바일 모두 첫 생성에서 실패했다. 요청 제목 ‘작은 약속’ 대신 ‘이번 주는 집밥 두 번’을 제목으로 썼고 본문에는 ‘이에요.’를 추가했다. 영어 원문 보존 지침을 더한97742도2개 모두 같은 실패였다. 한국어 구분 예시를 추가한1227(PC만)에서는 본문은 정확해졌으나 제목 오류는 남았다. 실패한 기대값을 완화하지 않았다. 따라서 후속 색/기울기 수정·저장/재로드 단계는 도달하지 못했으며 완료로 세지 않는다. 지침 실험은 생산 코드에 채택하지 않고 server/ai.ts를 기존 HEAD 내용으로 복원했다. 실패 재현 테스트만 유지한다.
+현재4B 모델을 실제 서버·브라우저로 실행한60030은 PC/모바일 모두 첫 생성에서 실패했다. 요청 제목 ‘작은 약속’ 대신 ‘이번 주는 집밥 두 번’을 제목으로 썼고 본문에는 ‘이에요.’를 추가했다. 영어 원문 보존 지침을 더한97742도2개 모두 같은 실패였다. 한국어 구분 예시를 추가한1227(PC만)에서는 본문은 정확해졌으나 제목 오류는 남았다. 실패한 기대값을 완화하지 않았다. 따라서 후속 색/기울기 수정·저장/재로드 단계는 도달하지 못했으며 완료로 세지 않는다. 지침 실험은 생산 코드에 채택하지 않고 server/model/ai.ts를 기존 HEAD 내용으로 복원했다. 실패 재현 테스트만 유지한다.
 
 근거: reports/server-diary-decoration-{initial,first-revision,korean}.json 및 reports/server-diary-prompt-experiment.patch, .cache/server-diary-decoration{,-revised,-korean}.log. 실제 실행 명령은 SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx playwright test tests/e2e/server-diary-decoration.spec.ts 이며 현재 실패하는 회귀다. 최종 타입 검사 통과, 모델 미설정 실행은2개를 명시적으로 생략했다(통과가 아님). 첫 지침 실험 중 check의309개/빌드는 통과했지만 의미 정확도는 위 실제 시험에서 실패했다. 현재 베타 서버/기기에는 지침 실험을 배포하지 않았다. 모델 문맥·요청 처리 개선 후 이 회귀와 기존 실제 조회/디자인 시험을 함께 재검증해야 한다.
 
 ## 2026-09-23 디자인 문구 추출 방식 비교
 
-직전 턴은1d1838d 실제 모델 실패 재현으로 진전했다. 이번에는 긴 기존 화면 JSON과 사용자 변경 요청을 분리하는 가설을 실제 PC 브라우저에서 검증했다.40483은 본문을 정확히 보존했으나 제목에 ‘이번 주의’를 추가해 실패했고, 복사 지침을 더 강하게 한66280은 제목 오류와 본문 ‘이번 주는’ 누락으로 실패했다. 생산 server/ai.ts는 기존 내용으로 복원했으며 베타에 배포하지 않았다. 근거는 reports/server-diary-{separated,verbatim}.json와 server-diary-separated-experiment.patch, .cache/server-diary-{separated,verbatim}.log이다.
+직전 턴은1d1838d 실제 모델 실패 재현으로 진전했다. 이번에는 긴 기존 화면 JSON과 사용자 변경 요청을 분리하는 가설을 실제 PC 브라우저에서 검증했다.40483은 본문을 정확히 보존했으나 제목에 ‘이번 주의’를 추가해 실패했고, 복사 지침을 더 강하게 한66280은 제목 오류와 본문 ‘이번 주는’ 누락으로 실패했다. 생산 server/model/ai.ts는 기존 내용으로 복원했으며 베타에 배포하지 않았다. 근거는 reports/server-diary-{separated,verbatim}.json와 server-diary-separated-experiment.patch, .cache/server-diary-{separated,verbatim}.log이다.
 
 원인을 좁히기 위해 experiments/server-model/eval-design-copy.ts를 추가했다. 기존 화면 없이 짧은 합성 요청4개에서 명시된 제목/본문만 추출하고, 요청 내 정확한 문자열인지 및 사람이 정한 기대값과 같은지 별도로 검사한다. 실제 같은4B 서버 모델을 사용한다. nullable 응답 형식90310은 모든 값을null로 반환해1/4, 빈 문자열 형식76746과 최종24505는2/4였다. 빈 문자열 방식은 최초 문제 문장과 따옴표 제목을 정확히 추출했지만 다른 요청 및 미지정 요청에서 ', '를 제목으로 반환했다. 단순 부분문자열 검사만으로 정확성을 보장할 수 없다는 증거이며, 이 전처리를 제품에 연결하지 않는다.
 
@@ -3168,7 +3168,7 @@ S24에서 다른 합성 명세서를 확인한 뒤 보관한 원래 초안의 �
 
 직전 목표 턴은 f48cb2b의 실제 추론 비교 하네스와 실패 증거로 진전했다. 쉼표만 제목으로 반환한 결과의 원인을 구분하기 위해 같은4B 모델·짧은4개 합성 요청에서 compactGbnf를 적용한 문법과 node-llama-cpp 표준 JSON 문법을 비교했다. 표준 문법은 JSON 스키마 제약을 유지하고 공백을 허용한다(무제약 생성이 아니다). 임시 비교37411은4/4 통과했으나 전체 다이어리 생성46838은 원래 제목/본문 오류로 실패했다. 표준 문법과 요청 분리를 함께 쓴76731도 제목 ‘이번 주의 작은 약속’으로 실패했다. 따라서 공백 제약은 짧은 문구 추출 정확도에 영향을 주지만 전체 생성 실패의 충분한 해결책은 아니다.
 
-server/ai.ts의 요청 분리 실험은 복원했다. LocalServerModel 생성자에는 기본 compact를 그대로 둔 명시적 standard 평가 옵션만 추가했다. 기존 서비스 호출은 옵션을 넘기지 않으므로 운영 의미는 바뀌지 않는다. eval-design-copy.ts에서 SPEELY_DESIGN_COPY_GRAMMAR=standard 또는 compact를 지정하면 코드 수정 없이 비교할 수 있다. 최종 같은 소스에서 standard15073은4/4, compact76573은2/4로 재현됐고 두 보고서의 소스 지문이 실행 중 변하지 않았다. 보고서는 reports/design-copy-1790165454030.json(standard),1790165473145.json(compact). 전체 화면 실패 보고서는 reports/server-diary-{standard-grammar,standard-separated}.json이다.
+server/model/ai.ts의 요청 분리 실험은 복원했다. LocalServerModel 생성자에는 기본 compact를 그대로 둔 명시적 standard 평가 옵션만 추가했다. 기존 서비스 호출은 옵션을 넘기지 않으므로 운영 의미는 바뀌지 않는다. eval-design-copy.ts에서 SPEELY_DESIGN_COPY_GRAMMAR=standard 또는 compact를 지정하면 코드 수정 없이 비교할 수 있다. 최종 같은 소스에서 standard15073은4/4, compact76573은2/4로 재현됐고 두 보고서의 소스 지문이 실행 중 변하지 않았다. 보고서는 reports/design-copy-1790165454030.json(standard),1790165473145.json(compact). 전체 화면 실패 보고서는 reports/server-diary-{standard-grammar,standard-separated}.json이다.
 
 npm run check의 타입 검사·309개 단위/통합·빌드가 통과했다(.cache/design-copy-grammar-check.log). 실제 추론 비교 로그는 .cache/design-copy-{standard,compact}-final.log. 다음 개선 후보는 표준 문법의 짧은 요청 추출을 전체 디자인 계획과 결합하되 여러 요소 수정/미지정 문구/잘못된 대상에 대한 실패를 검증하는 것이다. 아직 제품에 문구 추출 전처리를 연결하지 않았고, 실제 꾸미기 E2E는 미해결이다. 베타 서버/기기 교체나 공개 배포를 하지 않았다.
 

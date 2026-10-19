@@ -49,7 +49,7 @@ SPEELY_MODEL_MONTHLY_BYTES=107374182400 npm run dev:server
 
 이 기능은 모델 응답 본문의 예약량만 제한한다. API 응답·TLS/HTTP 오버헤드·다른 파일·백업·서버 비용을 포함한 청구액 상한은 아니다. 공급자 한도와 실제 청구량 모니터링을 함께 설정해야 월 10만 원 목표를 확정할 수 있다.
 
-검증: `npx vitest run tests/model-downloads.test.ts`. 실제 Fastify 파일 응답에서 부분 요청·동시 요청·HEAD·미준비 파일·0 한도·DB 재접속·월 경계를 시험한다. 시험 파일은 128바이트이며 모델 품질이나 실제 VPS 전송 비용을 검증한 시험이 아니다.
+검증: `npx vitest run tests/server/model-downloads.test.ts`. 실제 Fastify 파일 응답에서 부분 요청·동시 요청·HEAD·미준비 파일·0 한도·DB 재접속·월 경계를 시험한다. 시험 파일은 128바이트이며 모델 품질이나 실제 VPS 전송 비용을 검증한 시험이 아니다.
 
 
 계정별 한도는 `SPEELY_MODEL_USER_MONTHLY_BYTES=5368709120`(기본 5GiB)로 설정한다. 같은 계정의 다른 휴대폰·브라우저·재로그인도 합산한다. 전체 및 개인 한도 모두 UTC 달 경계로 새 집계를 사용하며 DB에 보존한다. 사용자별 거절이 전체 예산까지 소모하지 않는 것을 동시 세션/토큰 요청으로 확인했다. 여러 계정으로 전체 한도에 도달할 가능성을 없앤 것은 아니다.

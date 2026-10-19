@@ -2,12 +2,12 @@
 import {getLlama,LlamaChatSession} from 'node-llama-cpp';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../../shared/extraction';
+import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../../shared/extraction/extraction';
 import {z} from 'zod';
 import type {GbnfJsonSchema} from 'node-llama-cpp';
 import {extractedTransactionSchema} from '../../shared/contracts';
-import {adaptNullableSchema,compactGbnf} from '../../shared/extraction-grammar';
-import {extractionInputs} from '../../shared/extraction-batch';
+import {adaptNullableSchema,compactGbnf} from '../../shared/extraction/extraction-grammar';
+import {extractionInputs} from '../../shared/extraction/extraction-batch';
 import {tableRaw,tableExpected} from '../corpus/extraction-table';
 import {tableSafetyCases} from '../corpus/extraction-table-safety';
 const format=process.env.SPEELY_TABLE_FORMAT??'original';

@@ -10,8 +10,8 @@
 
 검증:
 
-- `npx vitest run tests/api.test.ts`: 발급자·그룹·CSRF 경계, 거절 후 코드 사용 가능, 취소 재전송, 취소 후 참여 거절, 이미 참여한 멤버 유지.
-- `npx vitest run tests/store.test.ts`: 만료 1ms 전에는 참여 가능하고 만료 정각/1ms 후에는 거절하며, 거절된 참여가 멤버를 추가하지 않는지 확인한다. 서버에 토큰 원문을 저장하지 않는 것도 검사한다.
+- `npx vitest run tests/server/api.test.ts`: 발급자·그룹·CSRF 경계, 거절 후 코드 사용 가능, 취소 재전송, 취소 후 참여 거절, 이미 참여한 멤버 유지.
+- `npx vitest run tests/server/store.test.ts`: 만료 1ms 전에는 참여 가능하고 만료 정각/1ms 후에는 거절하며, 거절된 참여가 멤버를 추가하지 않는지 확인한다. 서버에 토큰 원문을 저장하지 않는 것도 검사한다.
 - `npx playwright test tests/e2e/core.spec.ts --grep 'cancelled sharing'`: 실제 API/SQLite와 PC·모바일 브라우저에서 생성 → 취소 → 다른 계정 참여 거절 → 새 코드 참여 성공.
 
 네이티브 취소 버튼 조작과 운영 환경 검증은 별도로 남아 있다.

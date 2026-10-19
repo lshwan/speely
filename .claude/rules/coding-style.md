@@ -122,7 +122,12 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `experiments/` and `tests/` may reach into the app layers. No circular
   imports, and no dynamic `import()` to hide one (dynamic import for code
   splitting or optional native modules is fine).
-- **One home per kind of file.** App code: `src/`, `server/`, `shared/`.
+- **One home per kind of file.** App code: `src/` (shell at the root: `App.tsx`,
+  `main.tsx`, `api.ts`; features in `account/`, `offline/`, `import/`,
+  `design/`, `ledger/`, `model/`, `native/`), `server/` (`app`, `index`,
+  `store`, `static-web` at the root; `account/`, `mail/`, `backup/`, `model/`),
+  `shared/` (ledger contracts at the root; `extraction/`). A new module goes in
+  the feature folder it serves.
   Product tooling: `scripts/build/` (assets, web-build evidence, native
   patching/packaging), `scripts/operations/` (local beta, backup),
   `scripts/regression/` (browser/server regression runners),
@@ -130,8 +135,9 @@ refactored as a drive-by — name it as a refactor candidate instead.
   proxies at `scripts/device/`). Model research: `experiments/` (`extraction/`,
   `training/`, `server-model/`, `native-probes/`, `table-category/`), with the
   synthetic corpus and prompt candidates in `experiments/corpus/` — unit tests
-  and evals both read it from there. Scanners: `security/`. Tests: `tests/`
-  (Playwright helpers and global setup in `tests/e2e/`). Local outputs stay in
+  and evals both read it from there. Scanners: `security/`. Tests: `tests/` by
+  the layer under test — `client/`, `server/`, `shared/`, `tooling/` — and
+  Playwright in `tests/e2e/` (helpers and global setup alongside). Local outputs stay in
   ignored `.cache/` and `reports/`; `.data/` is for real ledgers only.
 - **Restraint before abstraction.** Wait for the third copy before abstracting —
   two similar blocks are often coincidence. Prefer functions to classes; a class

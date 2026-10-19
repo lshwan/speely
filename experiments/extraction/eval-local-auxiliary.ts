@@ -5,9 +5,9 @@ import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
-import {tableMappingPrompt,tableMappingGrammar,tableMappingSchema,validateTableMapping} from '../../shared/table-mapping';
-import {tableCategoryPrompt,tableCategoryGrammar,tableCategorySchema} from '../../shared/table-category';
-import {extractionUserMessage} from '../../shared/extraction';
+import {tableMappingPrompt,tableMappingGrammar,tableMappingSchema,validateTableMapping} from '../../shared/extraction/table-mapping';
+import {tableCategoryPrompt,tableCategoryGrammar,tableCategorySchema} from '../../shared/extraction/table-category';
+import {extractionUserMessage} from '../../shared/extraction/extraction';
 import {auxiliaryMappings,auxiliaryCategories} from '../corpus/local-auxiliary';
 const probes=[
  ...auxiliaryMappings.map(p=>({...p,task:'mapping' as const,input:p.headers.map((label,index)=>label?`${index+1}: ${label.replace(/\s+/g,' ')}`:'').filter(Boolean).join('\n')})),
@@ -23,7 +23,7 @@ if(process.argv.includes('--validate-fixtures')){
  const modelReference=process.env.SPEELY_EVAL_MODEL;
  if(!reportPath||!modelReference)throw Error('Explicit SPEELY_EVAL_REPORT and local SPEELY_EVAL_MODEL required');
  const modelPath=resolve(modelReference);
- const files=[modelPath,'experiments/extraction/eval-local-auxiliary.ts','experiments/corpus/local-auxiliary.ts','shared/table-mapping.ts','shared/table-category.ts','shared/extraction.ts','shared/contracts.ts','src/local-model.ts','package-lock.json'];
+ const files=[modelPath,'experiments/extraction/eval-local-auxiliary.ts','experiments/corpus/local-auxiliary.ts','shared/extraction/table-mapping.ts','shared/extraction/table-category.ts','shared/extraction/extraction.ts','shared/contracts.ts','src/model/local-model.ts','package-lock.json'];
  const digest=async(path:string)=>{const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return h.digest('hex');};
  const fingerprints=async()=>Object.fromEntries(await Promise.all(files.map(async f=>[f,await digest(f)])));
  const results:Record<string,unknown>[]=[];

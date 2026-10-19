@@ -3,8 +3,8 @@ import {chromium} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
-import {tableMappingPrompt,tableMappingGrammar,tableMappingSchema,validateTableMapping} from '../../../shared/table-mapping';
-import {extractionUserMessage} from '../../../shared/extraction';
+import {tableMappingPrompt,tableMappingGrammar,tableMappingSchema,validateTableMapping} from '../../../shared/extraction/table-mapping';
+import {extractionUserMessage} from '../../../shared/extraction/extraction';
 
 const format=process.env.SPEELY_ANDROID_MAPPING_FORMAT??'production';
 if(!['production','plain','empty-think'].includes(format))throw Error('Unknown native mapping format');
@@ -18,7 +18,7 @@ const cases=await Promise.all(definitions.map(async definition=>({
  ...definition,headers:JSON.parse(await readFile(`.cache/private-card-samples/${definition.id}-cells.json`,'utf8'))[definition.header] as string[],
 })));
 cases.push({id:'billing-only',header:0,headers:['청구금액','납부일','계좌번호'],expected:{merchantColumn:0,amountColumn:0,dateColumn:0}},{id:'duplicate-amount',header:0,headers:['가맹점명','이용금액','이용금액','거래일자'],expected:{merchantColumn:1,amountColumn:0,dateColumn:4}});
-const sources=['scripts/device/android/eval-android-private-mapping.ts','shared/table-mapping.ts','shared/extraction.ts',...definitions.map(d=>`.cache/private-card-samples/${d.id}-cells.json`)];
+const sources=['scripts/device/android/eval-android-private-mapping.ts','shared/extraction/table-mapping.ts','shared/extraction/extraction.ts',...definitions.map(d=>`.cache/private-card-samples/${d.id}-cells.json`)];
 const fingerprint=async()=>Object.fromEntries(await Promise.all(sources.map(async p=>[p,sha(await readFile(p,'utf8'))])));
 const before=await fingerprint();
 const report={status:'running',format,startedAt:new Date().toISOString(),device:adb('shell','getprop','ro.product.model'),modelSha256:modelHash(),sourceSha256:before,results:[] as Record<string,unknown>[],previewUnchanged:false,changed:[] as string[],scope:'Physical Android native model with production prompt/grammar and private header labels only. format=production uses NativeInference; plain/empty-think use the evaluation-only CapacitorLlama interface with fresh contexts. No UI button flow, whole-file import, account writes or external model API.'};

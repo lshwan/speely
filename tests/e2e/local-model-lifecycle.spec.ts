@@ -10,7 +10,7 @@ test('real web model releases a load invalidated by logout and can initialize ag
  await page.getByLabel('이메일',{exact:true}).fill(`lifecycle-${crypto.randomUUID()}@example.test`);
  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');await submitRegistration(page);
  const first=await page.evaluate(async()=>{
-  const model=await import('/src/local-model.ts' as string);
+  const model=await import('/src/model/local-model.ts' as string);
   let released=false,release:Promise<void>|undefined,lateProgress=0;
   let outcome='resolved';
   try{
@@ -28,7 +28,7 @@ test('real web model releases a load invalidated by logout and can initialize ag
  expect(created).toBeGreaterThan(0);await expect.poll(()=>closed).toBe(created);
  const cancelledWorkers={created,closed};
  const retry=await page.evaluate(async()=>{
-  const model=await import('/src/local-model.ts' as string);
+  const model=await import('/src/model/local-model.ts' as string);
   const categories=await model.suggestTableColumns(['가맹점','이용금액','이용일']);
   const diagnostics={...model.tableMappingDiagnostics};await model.releaseLocalModels();return {categories,diagnostics};
  });

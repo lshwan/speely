@@ -1,7 +1,7 @@
 // Synthetic-only randomized training experiment v3. Never reads private card files.
 import {mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {extractionPrompt,extractionUserMessage,parseExtraction,validateEvidence} from '../../shared/extraction';
+import {extractionPrompt,extractionUserMessage,parseExtraction,validateEvidence} from '../../shared/extraction/extraction';
 import {extractionCases} from '../corpus/extraction';
 import {extractionHoldoutCases} from '../corpus/extraction-holdout';
 import {extractionNameCases} from '../corpus/extraction-names';

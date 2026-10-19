@@ -10,8 +10,8 @@
 
 검증 경로:
 
-- `tests/group-categories.test.ts`: 공유 권한, 수정 충돌, 보관/복구, 원본 재전송, 환불, 규칙 충돌, 외부 ID로 배치 변경 차단, 패턴 데이터 최소화, 모델 별칭(대역).
-- `tests/api.test.ts`: 실제 HTTP 처리 계층의 CSRF, 그룹 경계, 엄격한 입력과 수정 충돌.
+- `tests/server/group-categories.test.ts`: 공유 권한, 수정 충돌, 보관/복구, 원본 재전송, 환불, 규칙 충돌, 외부 ID로 배치 변경 차단, 패턴 데이터 최소화, 모델 별칭(대역).
+- `tests/server/api.test.ts`: 실제 HTTP 처리 계층의 CSRF, 그룹 경계, 엄격한 입력과 수정 충돌.
 - `tests/e2e/core.spec.ts`의 `shared categories`: 두 계정으로 생성·가입·입력·이름 변경·조회 저장·보관·재접속 후 합계 보존. PC/모바일 Chromium 통과. 초기 시험의 선택 상자 locator 실패는 역할 기반 선택으로 고쳤다.
 - `SPEELY_SERVER_MODEL=<GGUF 경로> npx tsx experiments/server-model/eval-server-categories.ts`: 실제 서버 모델 개발 질문과 디자인 변경 평가. 결과 `reports/server-categories-eval.json`의 완료 여부 및 각 passed를 확인한다. 합성 입력이며 실제 카드사나 실기기 검증을 대신하지 않는다.
 

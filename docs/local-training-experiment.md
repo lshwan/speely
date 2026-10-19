@@ -478,7 +478,7 @@ SPEELY_EVAL_MODEL=.models/extraction-lora-v4-all28-200-q8.gguf SPEELY_EVAL_DISCO
 
 ## 앱의 표 열 선택·분류 회귀 하네스 준비
 
-추출용 LoRA가 같은 모델의 다른 작업을 손상시키는지 검사하기 위해 `experiments/extraction/eval-local-auxiliary.ts`를 추가했다. 기존 실험용 두 단계 열 선택 프롬프트 대신 `shared/table-mapping.ts`와 `shared/table-category.ts`의 실제 앱 프롬프트·문법·출력 토큰 제한(150/40)을 그대로 사용한다. 입력 포맷도 현재 웹 구현과 맞췄다. 실행 엔진은 desktop node-llama-cpp/Qwen thoughts discouraged이므로 네이티브·WASM 검증을 대신하지 않는다.
+추출용 LoRA가 같은 모델의 다른 작업을 손상시키는지 검사하기 위해 `experiments/extraction/eval-local-auxiliary.ts`를 추가했다. 기존 실험용 두 단계 열 선택 프롬프트 대신 `shared/extraction/table-mapping.ts`와 `shared/extraction/table-category.ts`의 실제 앱 프롬프트·문법·출력 토큰 제한(150/40)을 그대로 사용한다. 입력 포맷도 현재 웹 구현과 맞췄다. 실행 엔진은 desktop node-llama-cpp/Qwen thoughts discouraged이므로 네이티브·WASM 검증을 대신하지 않는다.
 
 `experiments/corpus/local-auxiliary.ts`의 새 합성22건은 열8건(원금/청구액 구분, 열 순서, 날짜 없음, 비거래 표, 악성 열 제목 등)과 분류14건(기본10분류, 백화점/결제대행/일반회사 불확실성, 명령 삽입 등)이다. 정확한 출력값과 앱 검증기를 함께 대조하고 모델·소스·fixture 전후 해시를 기록한다. 학습에 넣지 않았지만 소규모 진단이며 실제 카드사 지원 근거는 아니다.
 
