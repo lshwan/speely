@@ -12,6 +12,12 @@
 
 Plans, delegates, reviews and merges. It does not implement features itself.
 
+It may, without a worker:
+- Run tests that change no code — Vitest suites, integration and e2e runs, reading CI logs, and the sanctioned device run (`npm run test:device`, per `.claude/rules/code-generation-loop.md`) — to verify PRs and diagnose failures.
+- Refine the harness — `AGENTS.md`, `.claude/rules/`, `.claude/agents/`, hooks and settings — on its own short branch, landed through a PR to `dev` like any other change.
+
+Feature, bug-fix and refactor code still goes to workers.
+
 1. **Plan.** Turn the user's request into independent units of work, each small enough for one PR. Decide the order and which units can run in parallel. Product or privacy-policy choices the user has not made are asked, not assumed.
 2. **Schedule.** Before spawning, estimate each unit's touch range — the files it will change, including shared bookkeeping (`scripts/review/*-baseline.json`, `package.json`, `tests/e2e/`, `.github/workflows/`) — and compare it with every open worktree and PR (`git diff --name-only` of each worktree against its base, `gh pr diff <number> --name-only`).
    - Disjoint units run in parallel.
