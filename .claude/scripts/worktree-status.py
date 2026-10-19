@@ -97,8 +97,7 @@ def pullRequestStatus(path, branch, commitMinutes):
     checks = worstCheckPerName(json.loads(checksJson)) if checksJson else []
     failing = sorted(check['name'] for check in checks if check['bucket'] in ('fail', 'cancel') or check['bucket'] not in bucketSeverity)
     pending = sum(1 for check in checks if check['bucket'] == 'pending')
-    # A queued check has no start time; its age is then at least the branch's last commit age.
-    stuck = sorted(check['name'] for check in checks if check['bucket'] == 'pending' and (isOlderThan(check.get('startedAt'), stuckCheckMinutes) or (not hasStarted(check.get('startedAt')) and commitMinutes is not None and commitMinutes > stuckCheckMinutes)))
+    stuck = sorted(check['name'] for check in checks if isPendingTooLong(check, commitMinutes))
     passing = sum(1 for check in checks if check['bucket'] in ('pass', 'skipping'))
     failText = f" FAIL[{','.join(failing)}]" if failing else ''
     if stuck:
@@ -109,8 +108,17 @@ def pullRequestStatus(path, branch, commitMinutes):
 def thisRepoId(worktrees):
     """Orca lists every repo it manages; keep the one whose main checkout owns this script's git directory."""
     commonDir = run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=os.path.dirname(os.path.abspath(__file__)))
-    mainPath = os.path.dirname(commonDir)
-    return next((worktree.get('repoId') for worktree in worktrees if worktree.get('isMainWorktree') and worktree.get('path') == mainPath), None)
+    mainPath = os.path.realpath(os.path.dirname(commonDir))
+    return next((worktree.get('repoId') for worktree in worktrees if worktree.get('isMainWorktree') and worktree.get('repoId') and os.path.realpath(worktree.get('path', '')) == mainPath), None)
+
+
+def isPendingTooLong(check, commitMinutes):
+    """Pending past the longest job timeout; a queued check has no start time, so the last commit's age bounds it."""
+    if check['bucket'] != 'pending':
+        return False
+    if hasStarted(check.get('startedAt')):
+        return isOlderThan(check.get('startedAt'), stuckCheckMinutes)
+    return commitMinutes is not None and commitMinutes > stuckCheckMinutes
 
 
 def main():
@@ -124,7 +132,14 @@ def main():
     if result is None or result.get('truncated') or (result.get('hostScope') or {}).get('omittedHostIds'):
         print('FAIL orca listing incomplete (missing result, truncated, or hosts omitted)')
         return 1
-    repoId = thisRepoId(result.get('worktrees', []))
+    try:
+        repoId = thisRepoId(result.get('worktrees', []))
+    except CommandFailed as error:
+        print(f'FAIL git: {error}')
+        return 1
+    if repoId is None:
+        print("FAIL orca: this repo's main worktree not found in the listing")
+        return 1
     worktrees = [worktree for worktree in result.get('worktrees', []) if worktree.get('repoId') == repoId and not worktree.get('isMainWorktree')]
     if not worktrees:
         print('no worker worktrees')
