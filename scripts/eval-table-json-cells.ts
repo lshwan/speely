@@ -3,7 +3,7 @@ import {getLlama,LlamaChatSession} from 'node-llama-cpp';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
-import {adaptNullableSchema,compactGbnf} from './extraction-grammar';
+import {adaptNullableSchema,compactGbnf} from '../shared/extraction-grammar';
 import type {GbnfJsonSchema} from 'node-llama-cpp';
 import {extractionInputs} from '../shared/extraction-batch';
 import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../shared/extraction';

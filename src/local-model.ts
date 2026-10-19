@@ -4,7 +4,7 @@ import {extractSections,extractionInputs} from '../shared/extraction-batch';
 import { Capacitor } from '@capacitor/core';
 import { extractionPrompt, extractionMaxTokens, extractionUserMessage, parseExtraction, prepareExtractionReview } from '../shared/extraction';
 import type { Wllama } from '@wllama/wllama';
-import {extractionOutputGrammar} from './extraction-output-grammar';
+import {extractionOutputGrammar} from '../shared/extraction-output-grammar';
 import {presentModelError} from '../shared/model-errors';
 import {tableMappingPrompt,tableMappingGrammar,validateTableMapping} from '../shared/table-mapping';
 

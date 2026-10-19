@@ -6,7 +6,7 @@ import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtracti
 import {z} from 'zod';
 import type {GbnfJsonSchema} from 'node-llama-cpp';
 import {extractedTransactionSchema} from '../shared/contracts';
-import {adaptNullableSchema,compactGbnf} from './extraction-grammar';
+import {adaptNullableSchema,compactGbnf} from '../shared/extraction-grammar';
 import {extractionInputs} from '../shared/extraction-batch';
 import {tableRaw,tableExpected} from '../tests/fixtures/extraction-table';
 import {tableSafetyCases} from '../tests/fixtures/extraction-table-safety';

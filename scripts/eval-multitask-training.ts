@@ -9,7 +9,7 @@ import {extractionPrompt,parseExtraction,validateEvidence,extractionMaxTokens} f
 import {hasYearPrefix} from '../shared/extraction-year';
 import {tableMappingPrompt,tableMappingGrammar,tableMappingSchema,validateTableMapping} from '../shared/table-mapping';
 import {tableCategoryPrompt,tableCategoryGrammar,tableCategorySchema} from '../shared/table-category';
-import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from './extraction-grammar';
+import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from '../shared/extraction-grammar';
 
 const corpus='.cache/multitask-training-v1/test.jsonl';
 const manifestPath='.cache/multitask-training-v1/manifest.json';
@@ -39,7 +39,7 @@ if(process.argv.includes('--validate-fixtures')){
  const reportPath=process.env.SPEELY_EVAL_REPORT;
  assert(reportPath&&process.env.SPEELY_EVAL_MODEL,'Explicit report and model required');
  const modelPath=resolve(process.env.SPEELY_EVAL_MODEL);
- const files=[modelPath,corpus,manifestPath,'scripts/eval-multitask-training.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/table-mapping.ts','shared/table-category.ts','shared/contracts.ts','package-lock.json'];
+ const files=[modelPath,corpus,manifestPath,'scripts/eval-multitask-training.ts','shared/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/table-mapping.ts','shared/table-category.ts','shared/contracts.ts','package-lock.json'];
  const fingerprints=async()=>Object.fromEntries(await Promise.all(files.map(async path=>{const h=createHash('sha256');for await(const b of createReadStream(path))h.update(b);return [path,h.digest('hex')];})));
  const results:Record<string,unknown>[]=[];
  let report:Record<string,unknown>={status:'running',startedAt:new Date().toISOString(),modelPath,corpus,expectedTotal:cases.length,counts,results,scope:'468 synthetic test-split examples including retained v4 cases; current app user messages including /no_think, desktop Qwen thoughts discouraged plus grammar. Not WASM, native, physical phone or real issuer accuracy.',settings:{contextSize:4096,temperature:0,thoughtTokens:0,extractionMaxTokens,mappingMaxTokens:150,categoryMaxTokens:40}};

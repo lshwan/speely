@@ -1,6 +1,6 @@
 import {getLlama,LlamaChatSession,LlamaCompletion,LlamaText} from 'node-llama-cpp';
 import {extractionPrompt} from '../shared/extraction';
-import {extractionGrammarSchema} from './extraction-grammar';
+import {extractionGrammarSchema} from '../shared/extraction-grammar';
 import {extractionCases} from '../tests/fixtures/extraction';
 import {writeFile} from 'node:fs/promises';
 const llama=await getLlama();

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import {e2eDatabasePath} from './helpers/e2e-database';
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
 test.beforeEach(async({request},info)=>{
@@ -418,7 +419,7 @@ test('encrypted outbox binds owner and group, rejects stale writers and detects 
 test('community pattern hint comes from consented DB contributions and needs explicit review',async({page})=>{
   await signup(page);
   const {Store}=await import('../../server/store');
-  const store=new Store('.data/e2e.sqlite');const donors:string[]=[];
+  const store=new Store(e2eDatabasePath());const donors:string[]=[];
   try{
     const me=await page.evaluate(async()=>await(await fetch('/api/me')).json());
     const base={merchant:'공통패턴시험점',issuer:'삼성',amount:345600,currency:'KRW' as const,date:'2026-09-08',time:'12:00',kind:'purchase' as const,installments:1,category:'카페' as const,classification:'confirmed' as const,source:'paste' as const,sourceKey:null,refundOf:null};
@@ -445,7 +446,7 @@ test('community pattern hint comes from consented DB contributions and needs exp
 
 test('card holder and spender can differ from recorder and their dashboard filters persist',async({page})=>{
   await signup(page);
-  const {Store}=await import('../../server/store');const store=new Store('.data/e2e.sqlite');
+  const {Store}=await import('../../server/store');const store=new Store(e2eDatabasePath());
   try{
     const me=await page.evaluate(async()=>await(await fetch('/api/me')).json());
     const spouse=crypto.randomUUID();store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(spouse,`${spouse}@example.test`,'배우자','unused');
@@ -572,7 +573,7 @@ test('shared categories rename across accounts and archived filters keep histori
 test('password settings retain current access, revoke a second session and accept only the new password',async({page,browser},info)=>{
   await signup(page);
   const email=await page.evaluate(async()=>{const me=await(await fetch('/api/me')).json();return me.user.id;});
-  const {Store}=await import('../../server/store');const store=new Store('.data/e2e.sqlite');
+  const {Store}=await import('../../server/store');const store=new Store(e2eDatabasePath());
   const address=String(store.db.prepare('SELECT email FROM users WHERE id=?').get(email)!.email);store.close();
   const context=await browser.newContext({baseURL:'http://127.0.0.1:4173'});
   try{

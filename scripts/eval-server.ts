@@ -11,7 +11,7 @@ const modelPath=process.env.SPEELY_SERVER_MODEL??'.models/hf_unsloth_Qwen3-4B-In
 const reportPath=process.env.SPEELY_SERVER_REPORT??'reports/server-model-eval.json';
 await mkdir('reports',{recursive:true});await rm(reportPath,{force:true});
 async function digest(path:string){const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk);return hash.digest('hex');}
-const selectedSources=['scripts/eval-server.ts','scripts/extraction-grammar.ts','server/model.ts','server/ai.ts','server/store.ts','shared/contracts.ts','shared/ledger.ts','shared/templates.ts','package.json','package-lock.json'];
+const selectedSources=['scripts/eval-server.ts','shared/extraction-grammar.ts','server/model.ts','server/ai.ts','server/store.ts','shared/contracts.ts','shared/ledger.ts','shared/templates.ts','package.json','package-lock.json'];
 async function fingerprint(){return Object.fromEntries(await Promise.all(selectedSources.map(async path=>[path,await digest(path)])));}
 const sourceBefore=await fingerprint();const modelBefore=await digest(modelPath);const modelBytes=(await stat(modelPath)).size;
 let generated='';

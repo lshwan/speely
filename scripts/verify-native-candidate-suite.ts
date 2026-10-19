@@ -3,7 +3,7 @@ import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,validateEvidence} from '../shared/extraction';
-import {extractionOutputGrammar} from '../src/extraction-output-grammar';
+import {extractionOutputGrammar} from '../shared/extraction-output-grammar';
 import {extractionCases} from '../tests/fixtures/extraction';
 import {extractionHoldoutCases} from '../tests/fixtures/extraction-holdout';
 const [reportPath,fixturePath,modelPath,destination]=process.argv.slice(2);
@@ -16,7 +16,7 @@ try{
  assert.equal(report.protocol,'android-candidate-suite-v1');assert.equal(fixture.protocol,report.protocol);
  assert.equal(report.status,'completed');assert.ok(['ranchu','goldfish'].includes(report.hardware));
  assert.equal(report.modelSha256,await digest(modelPath));assert.equal(report.fixtureSha256,await digest(fixturePath));
- const expectedPaths=['scripts/prepare-native-candidate-suite.ts','android/app/src/androidTest/java/app/speely/diary/NativeCandidateSuiteTest.java','android/app/src/main/java/app/speely/diary/NativeInference.java','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','src/extraction-output-grammar.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','package-lock.json'];
+ const expectedPaths=['scripts/prepare-native-candidate-suite.ts','android/app/src/androidTest/java/app/speely/diary/NativeCandidateSuiteTest.java','android/app/src/main/java/app/speely/diary/NativeInference.java','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','shared/extraction-output-grammar.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','package-lock.json'];
  assert.deepEqual(Object.keys(fixture.hashes).sort(),expectedPaths.sort());
  for(const [path,hash] of Object.entries(fixture.hashes))assert.equal(await digest(path),hash,`Source changed: ${path}`);
  const cases=[...extractionCases,...extractionHoldoutCases];assert.equal(cases.length,20);assert.equal(report.expectedTotal,20);

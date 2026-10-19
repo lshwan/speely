@@ -12,7 +12,7 @@ try{
  const bytes=await readFile(source),report=JSON.parse(bytes.toString());
  assert.equal(report.status,'completed');assert.deepEqual(report.changed,[]);
  const corpus='.cache/extraction-training-v4/valid.jsonl';
- const files=[resolve('.models/extraction-lora-v4-1200-retry-q8.gguf'),corpus,'scripts/eval-extraction-layout.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
+ const files=[resolve('.models/extraction-lora-v4-1200-retry-q8.gguf'),corpus,'scripts/eval-extraction-layout.ts','shared/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
  assert.deepEqual(Object.keys(report.hashes).sort(),files.sort());for(const file of files)assert.equal(await fileHash(file),report.hashes[file]);
  assert.deepEqual(report.generation,{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0,discourageThoughts:true});
  const cases=(await readFile(corpus,'utf8')).trim().split('\n').map(line=>JSON.parse(line));assert.equal(cases.length,240);

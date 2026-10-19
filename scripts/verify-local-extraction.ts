@@ -20,7 +20,7 @@ for(const flag of ['sourceCopy','unconstrained','dateFormat','freshContext','evi
 assert.equal(typeof r.discourageThoughts,'boolean');
 assert.deepEqual(r.generation,{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0});
 assert.equal(r.promptSha256,sha(extractionPrompt));
-const files=['scripts/eval-local.ts','scripts/extraction-grammar.ts','scripts/source-copy-grammar.ts','scripts/source-evidence-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','tests/fixtures/extraction-dates.ts','tests/fixtures/extraction-names.ts','package.json','package-lock.json'];
+const files=['scripts/eval-local.ts','shared/extraction-grammar.ts','scripts/source-copy-grammar.ts','scripts/source-evidence-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','tests/fixtures/extraction-dates.ts','tests/fixtures/extraction-names.ts','package.json','package-lock.json'];
 assert.deepEqual(Object.keys(r.selectedSourceHashes).sort(),files.slice().sort());
 for(const file of files)assert.equal(await hashFile(file),r.selectedSourceHashes[file],file);
 assert.equal(await hashFile(r.model.path),r.model.sha256);

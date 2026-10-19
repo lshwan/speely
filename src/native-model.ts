@@ -1,7 +1,7 @@
 import {api} from './api';
 import {Capacitor,registerPlugin,type PluginListenerHandle} from '@capacitor/core';
 import {extractionPrompt,extractionMaxTokens,extractionUserMessage,parseExtraction,prepareExtractionReview} from '../shared/extraction';
-import {extractionOutputGrammar} from './extraction-output-grammar';
+import {extractionOutputGrammar} from '../shared/extraction-output-grammar';
 import type {LlamaContext} from '@cantoo/capacitor-llama';
 
 const files=registerPlugin<{

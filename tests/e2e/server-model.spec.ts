@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {e2eDatabasePath} from './helpers/e2e-database';
 test('real server model edits a diary and answers an authorized expense question',async({page})=>{
   test.skip(!process.env.SPEELY_SERVER_MODEL,'Requires a configured real server GGUF model.');
   test.setTimeout(600000);
@@ -44,7 +45,7 @@ test('real server model edits a diary and answers an authorized expense question
   const saved=await (await page.request.get(`/api/groups/${me.groups[0].id}/dashboards`)).json();
   expect(saved[0].document.widgets.at(-1).query).toMatchObject({period:'this-month',ownerId:null,consumerId:me.user.id,category:'카페',merchant:null});
   expect(saved[0].document.widgets.at(-1).query.payerId??null).toBeNull();
-  const {Store}=await import('../../server/store');const store=new Store('.data/e2e.sqlite');
+  const {Store}=await import('../../server/store');const store=new Store(e2eDatabasePath());
   const spouse=crypto.randomUUID();
   try{
     store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(spouse,`${spouse}@example.test`,'배우자','unused');

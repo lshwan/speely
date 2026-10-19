@@ -11,7 +11,7 @@ import { extractionCases } from '../tests/fixtures/extraction';
 import {extractionDateCases} from '../tests/fixtures/extraction-dates';
 import {extractionNameCases} from '../tests/fixtures/extraction-names';
 import {extractionHoldoutCases} from '../tests/fixtures/extraction-holdout';
-import { extractionGrammarSchema,compactGbnf,withoutDateSchema } from './extraction-grammar';
+import { extractionGrammarSchema,compactGbnf,withoutDateSchema } from '../shared/extraction-grammar';
 
 await mkdir('.models', { recursive: true });
 await mkdir('reports', { recursive: true });
@@ -21,7 +21,7 @@ const cleanup:Array<()=>Promise<void>>=[];
 let progress:Record<string,unknown>={protocol:'app-source-v2',startedAt,status:'running',successful:false,results:[]};
 async function publish(){const temp=reportPath+`.${process.pid}.tmp`;await writeFile(temp,JSON.stringify(progress,null,2)+'\n');await rename(temp,reportPath);}
 async function digest(path:string){const hash=createHash('sha256');for await(const chunk of createReadStream(path))hash.update(chunk);return hash.digest('hex');}
-const selectedSources=['scripts/eval-local.ts','scripts/extraction-grammar.ts','scripts/source-copy-grammar.ts','scripts/source-evidence-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','tests/fixtures/extraction-dates.ts','tests/fixtures/extraction-names.ts','package.json','package-lock.json',...(process.env.SPEELY_EVAL_PROMPT?[process.env.SPEELY_EVAL_PROMPT]:[])];
+const selectedSources=['scripts/eval-local.ts','shared/extraction-grammar.ts','scripts/source-copy-grammar.ts','scripts/source-evidence-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','tests/fixtures/extraction-dates.ts','tests/fixtures/extraction-names.ts','package.json','package-lock.json',...(process.env.SPEELY_EVAL_PROMPT?[process.env.SPEELY_EVAL_PROMPT]:[])];
 async function sources(){return Object.fromEntries(await Promise.all(selectedSources.map(async path=>[path,await digest(path)])));}
 // Publish before reading model/prompt inputs so startup failures replace old success.
 await publish();

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { GbnfJsonSchema } from 'node-llama-cpp';
-import { extractionSchema } from '../shared/contracts';
+import { extractionSchema } from './contracts';
 
 // llama.cpp's schema adapter supports oneOf, but silently treats anyOf as null.
 // Zod emits anyOf for nullable values. Only convert disjoint nullable unions;

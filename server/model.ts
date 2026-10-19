@@ -1,6 +1,6 @@
 import { getLlama, LlamaChatSession, ChatMLChatWrapper, type Llama, type LlamaModel } from 'node-llama-cpp';
 import type { GbnfJsonSchema } from 'node-llama-cpp';
-import { adaptNullableSchema,compactGbnf } from '../scripts/extraction-grammar';
+import { adaptNullableSchema,compactGbnf } from '../shared/extraction-grammar';
 import { ApiError } from './store';
 
 export type GenerationOptions={grammarMode?:'compact'|'standard';timeoutMs?:number};

@@ -14,7 +14,7 @@ try{
  if(report.status!=='completed'||!Array.isArray(report.results)||report.results.length!==240||report.total!==240||report.expectedTotal!==240)throw Error('Require a completed 240-case evaluation');
  if(!Array.isArray(report.changed)||report.changed.length)throw Error('Evaluation inputs changed');
  const corpus='.cache/extraction-training-v4/test.jsonl';
- const required=[corpus,'scripts/eval-training-corpus.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
+ const required=[corpus,'scripts/eval-training-corpus.ts','shared/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
  if(report.promptPath!==undefined&&report.promptPath!==null){
   if(typeof report.promptPath!=='string'||!report.promptPath||required.includes(report.promptPath))throw Error('Invalid candidate prompt path');
   required.push(report.promptPath);

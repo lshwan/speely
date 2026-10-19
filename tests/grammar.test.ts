@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { adaptNullableSchema, extractionGrammarSchema,compactGbnf } from '../scripts/extraction-grammar';
+import { adaptNullableSchema, extractionGrammarSchema,compactGbnf } from '../shared/extraction-grammar';
 import { getLlama } from 'node-llama-cpp';
 
 describe('extraction grammar regression', () => {

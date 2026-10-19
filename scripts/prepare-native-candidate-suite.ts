@@ -2,11 +2,11 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {extractionPrompt,extractionUserMessage,extractionMaxTokens} from '../shared/extraction';
-import {extractionOutputGrammar} from '../src/extraction-output-grammar';
+import {extractionOutputGrammar} from '../shared/extraction-output-grammar';
 import {extractionCases} from '../tests/fixtures/extraction';
 import {extractionHoldoutCases} from '../tests/fixtures/extraction-holdout';
 const destination=process.argv[2];if(!destination)throw Error('Provide a new fixture output path');
-const paths=['scripts/prepare-native-candidate-suite.ts','android/app/src/androidTest/java/app/speely/diary/NativeCandidateSuiteTest.java','android/app/src/main/java/app/speely/diary/NativeInference.java','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','src/extraction-output-grammar.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','package-lock.json'];
+const paths=['scripts/prepare-native-candidate-suite.ts','android/app/src/androidTest/java/app/speely/diary/NativeCandidateSuiteTest.java','android/app/src/main/java/app/speely/diary/NativeInference.java','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','shared/extraction-output-grammar.ts','tests/fixtures/extraction.ts','tests/fixtures/extraction-holdout.ts','package-lock.json'];
 const hashes=Object.fromEntries(await Promise.all(paths.map(async path=>[path,createHash('sha256').update(await readFile(path)).digest('hex')])));
 const cases=[...extractionCases,...extractionHoldoutCases].map(test=>({id:test.id,raw:test.raw,expected:test.expected,messages:[{role:'system',content:extractionPrompt},{role:'user',content:extractionUserMessage(test.raw)}],grammar:extractionOutputGrammar(test.raw),maxTokens:extractionMaxTokens}));
 await writeFile(destination,JSON.stringify({protocol:'android-candidate-suite-v1',hashes,cases,scope:'Existing synthetic diagnostic cases using app messages/grammar. No real issuer qualification.'},null,2)+'\n',{flag:'wx'});

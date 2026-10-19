@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {validateTableMapping} from '../scripts/table-mapping-contract';
+import {validateTableMapping} from '../shared/table-mapping';
 it('does not accept a partial billing mapping as a transaction table',()=>{
  expect(validateTableMapping({merchantColumn:0,amountColumn:1,dateColumn:2},['청구금액','납부일'])).toBeNull();
 });

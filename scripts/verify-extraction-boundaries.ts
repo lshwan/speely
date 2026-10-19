@@ -12,7 +12,7 @@ async function hashFile(file:string){const hash=createHash('sha256');for await(c
 await writeFile(destination,JSON.stringify({status:'running',source})+'\n');
 try{
  const bytes=await readFile(source),report=JSON.parse(bytes.toString());assert.equal(report.status,'completed');assert.deepEqual(report.changed,[]);
- const files=[resolve('.models/extraction-lora-v4-1200-retry-q8.gguf'),'scripts/eval-extraction-boundaries.ts','scripts/extraction-boundary-cases.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/extraction-batch.ts','shared/csv-framing.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
+ const files=[resolve('.models/extraction-lora-v4-1200-retry-q8.gguf'),'scripts/eval-extraction-boundaries.ts','scripts/extraction-boundary-cases.ts','shared/extraction-grammar.ts','shared/extraction.ts','shared/extraction-batch.ts','shared/csv-framing.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
  assert.deepEqual(Object.keys(report.hashes).sort(),files.sort());for(const file of files)assert.equal(await hashFile(file),report.hashes[file]);
  assert.deepEqual(report.generation,{temperature:0,maxTokens:extractionMaxTokens,contextSize:4096,thoughtTokens:0,discourageThoughts:true});
  assert.equal(report.results.length,16);const seen=new Set<string>();

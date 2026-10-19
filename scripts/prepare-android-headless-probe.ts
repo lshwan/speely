@@ -2,7 +2,7 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {extractionPrompt,extractionUserMessage,extractionMaxTokens} from '../shared/extraction';
-import {extractionOutputGrammar} from '../src/extraction-output-grammar';
+import {extractionOutputGrammar} from '../shared/extraction-output-grammar';
 const raw='삼성카드 승인 5,000원 KRW 다정카페 2026-08-01 10:20 일시불';
 const fixture={raw,messages:[{role:'system',content:extractionPrompt},{role:'user',content:extractionUserMessage(raw)}],grammar:extractionOutputGrammar(raw),maxTokens:extractionMaxTokens,expected:{merchant:'다정카페',amount:5000,date:'2026-08-01'},scope:'Single synthetic development example; native headless runtime proof, not model accuracy qualification'};
 await mkdir('.cache',{recursive:true});

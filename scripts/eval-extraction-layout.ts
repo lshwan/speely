@@ -7,10 +7,10 @@ import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {extractionPrompt,extractionUserMessage,extractionMaxTokens,parseExtraction,validateEvidence} from '../shared/extraction';
 import {hasYearPrefix} from '../shared/extraction-year';
-import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from './extraction-grammar';
+import {extractionGrammarSchema,compactGbnf,withoutDateSchema} from '../shared/extraction-grammar';
 const modelPath=resolve('.models/extraction-lora-v4-1200-retry-q8.gguf');
 const corpus='.cache/extraction-training-v4/valid.jsonl',output='reports/extraction-layout-diagnostic.json';
-const files=[modelPath,corpus,'scripts/eval-extraction-layout.ts','scripts/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
+const files=[modelPath,corpus,'scripts/eval-extraction-layout.ts','shared/extraction-grammar.ts','shared/extraction.ts','shared/extraction-year.ts','shared/contracts.ts','package-lock.json'];
 async function digest(file:string){const h=createHash('sha256');for await(const chunk of createReadStream(file))h.update(chunk);return h.digest('hex');}
 const fingerprints=async()=>Object.fromEntries(await Promise.all(files.map(async file=>[file,await digest(file)])));
 const fields=['issuer','merchant','amount','currency','date','time','kind','installments','category'] as const;

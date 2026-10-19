@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
 import {getLlama} from 'node-llama-cpp';
-import {extractionOutputGrammar} from '../src/extraction-output-grammar';
+import {extractionOutputGrammar} from '../shared/extraction-output-grammar';
 import {grammar,noYearGrammar} from '../shared/generated/extraction-grammar.json';
 it('selects missing-date grammar for short dates and amounts, retaining explicit year formats',()=>{
  for(const raw of ['09/02 7,300원','09/02 2026원','승인 7300원','20260902'])expect(extractionOutputGrammar(raw)).toBe(noYearGrammar);
