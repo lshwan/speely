@@ -13,8 +13,8 @@ import {tableMappingPrompt} from '../../domain/extraction/table-mapping';
 import {auxiliaryMappings} from '../corpus/local-auxiliary';
 
 const realJev=process.env.SPEELY_REAL_JEV==='1';
-if(realJev&&!process.env.JEV_KEY)throw new Error('Explicit Jev evaluation requires JEV_KEY');
-if(!realJev)process.env.JEV_KEY='';
+if(realJev&&!process.env.TYPESAFE_API_KEY)throw new Error('Explicit Jev evaluation requires TYPESAFE_API_KEY');
+if(!realJev)process.env.TYPESAFE_API_KEY='';
 const yearless=process.env.SPEELY_BROWSER_CASE==='missing-year';
 const tableColumns=process.env.SPEELY_BROWSER_CASE==='table-columns';
 const mappingMode=process.env.SPEELY_BROWSER_MAPPING??'app-default';

@@ -1,3 +1,7 @@
+---
+description: "Encrypted manual-entry drafts: explicit save, resume and delete per account/ledger, revision checks, cleared after the transaction is saved."
+---
+
 # 수동 기록 초안
 
 직접 기록의 **작성 중인 기록 보관**을 누른 경우에만 입력한 수동 필드를 기기에 보관한다. 미완성 금액·날짜도 초안으로 저장할 수 있다. 같은 계정과 가계부에서 가져오기 → 직접 기록 → **보관한 초안 이어 쓰기**로 복원하고, **보관한 초안 삭제**로 제거한다. 초안을 이어서 거래로 저장하면 해당 초안도 제거한다. 다른 초안을 덮어쓰는 동시 요청은 revision 비교로 거부한다.

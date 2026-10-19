@@ -1,3 +1,7 @@
+---
+description: "How to run the Android diary design save-conflict verification on the dedicated emulator."
+---
+
 # Android 디자인 충돌 검증
 
 전용 Speely_Test_API36_16K 에뮬레이터가 포트 5556에서 실행된 상태에서:

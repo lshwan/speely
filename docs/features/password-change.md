@@ -1,3 +1,7 @@
+---
+description: "Password change flow: current-password check, 12–128 character rule, revoking other sessions and issuing a new session and CSRF token."
+---
+
 # 비밀번호 변경
 
 설정에서 현재 비밀번호, 새 비밀번호, 새 비밀번호 확인을 입력한다. 기존 가입 규칙과 같은 12~128자를 적용한다. 변경 시 같은 계정의 모든 이전 로그인 세션을 삭제하고 요청한 기기에만 새로운 세션 쿠키와 CSRF 토큰을 발급한다. 거래·공유 멤버·기기 송신 대기함은 삭제하지 않는다.

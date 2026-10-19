@@ -1,3 +1,7 @@
+---
+description: "How to run the Android transaction edit-conflict verification on the dedicated emulator."
+---
+
 # Android 거래 충돌 검증
 
 프로젝트 전용 `Speely_Test_API36_16K` 에뮬레이터를 포트 5556으로 실행한 뒤:

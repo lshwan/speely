@@ -1,3 +1,7 @@
+---
+description: "On-device model file download: authentication, native download tickets, monthly global and per-account transfer budgets, model replacement compatibility."
+---
+
 # 기기 모델 다운로드 권한과 예산
 
 모델 파일은 `/models/extractor.gguf` 하나로 제공한다. 로그인하지 않은 GET/HEAD는 파일 확인·전송량 예약 전에 401로 거절한다. 웹 Wllama는 동일 출처 요청에 기존 HttpOnly 세션 쿠키를 사용한다. 모델 캐시 URL은 바꾸지 않는다.

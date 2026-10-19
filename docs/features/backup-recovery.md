@@ -1,3 +1,7 @@
+---
+description: "Encrypted SQLite backup and restore procedure (AES-256-GCM, SPEELYB1 format), restore drills, automated checks, and the quarantine that blocks production start after a restore."
+---
+
 # 암호화 백업·복원 절차
 
 로컬 운영 도구와 자동 복원 시험을 구현했다. 아직 운영 서버의 정기 실행, 별도 저장소 보관, 삭제/동의 철회 이력의 복구 이후 재적용까지 갖춘 상태는 아니다. 이 절차의 성공만으로 운영 복구 준비 완료를 선언하지 않는다.

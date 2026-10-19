@@ -11,7 +11,7 @@ export class JevCategories {
  }
  async classify(userId:string,input:unknown,stillAuthorized:()=>boolean){
   const {merchants}=categoryRequestSchema.parse(input),unique=[...new Set(merchants)];
-  const key=process.env.JEV_KEY;
+  const key=process.env.TYPESAFE_API_KEY;
   if(!key)throw new ApiError(503,'Jev 분류 서버를 준비 중이에요. 직접 분류하거나 나중에 다시 시도하세요.');
   const day=new Date().toISOString().slice(0,10);
   this.store.atomic(()=>{

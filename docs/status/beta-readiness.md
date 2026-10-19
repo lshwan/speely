@@ -1,3 +1,7 @@
+---
+description: "Beta completion criteria checked against current evidence: what each requirement still needs before the beta counts as done."
+---
+
 # 베타 완료 조건 점검
 
 ## 2026-09-23 현재 완료 조건 재대조

@@ -1,3 +1,7 @@
+---
+description: "Chronological implementation log with checkpoints, verification evidence and known failures for the whole project."
+---
+
 # 구현 진행 기록
 
 ## 2026-09-08 · 체크포인트 17

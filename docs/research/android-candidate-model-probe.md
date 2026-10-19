@@ -1,3 +1,7 @@
+---
+description: "Emulator probe for candidate on-device models on Android JNI before changing the default model: compatibility, resource use and results."
+---
+
 # Android 후보 모델 실행 시험
 
 기본 모델 변경 전에 JNI 호환성과 자원 부담을 확인하는 전용 에뮬레이터 시험이다. 실제 휴대폰 성능, 정확도, 배터리, 백그라운드 수집 또는 전체 앱 연동을 입증하지 않는다. 프롬프트 예제와 겹치는 합성 거래 한 건만 사용한다.

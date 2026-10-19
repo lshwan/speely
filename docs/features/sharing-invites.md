@@ -1,3 +1,7 @@
+---
+description: "Ledger sharing invites: 24-hour single-use hashed tokens, join, and revocation by the creating member only."
+---
+
 # 공유 초대와 취소
 
 초대 코드는 생성한 가계부에 24시간 동안 한 번 참여할 수 있는 토큰이다. 서버는 원문 대신 해시를 저장한다. 초대 만들기·참여·취소는 로그인 및 CSRF 검사를 거친다.

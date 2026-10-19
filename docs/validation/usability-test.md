@@ -1,3 +1,7 @@
+---
+description: "Full usability test guide for the local development build: setup, recording and sharing, categories, diary decoration, capture and refunds, feedback."
+---
+
 # 사용성 테스트 안내 — 개발 중인 로컬 버전
 
 이 안내는 현재 로컬 미리보기용이다. 공개 베타나 스토어 설치판이 아니며 실제 카드사 지원·기기 성능 검증은 아직 남아 있다. 처음에는 아래 합성 내역으로 사용감을 확인한다. 현재 연결된 S24 설치판과 PC의 공유 시험이 가능하다. iPhone 검증은 후순위이며 실제 SMS 샘플은 사용자가 준비 중이다.

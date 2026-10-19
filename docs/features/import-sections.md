@@ -1,3 +1,7 @@
+---
+description: "How pasted or file text is split into sections for on-device extraction: 12,000-char input, 600-char paragraphs, 40 sections, 100 results, file read ordering."
+---
+
 # 여러 묶음의 기기 내 추출
 
 입력 전체는 최대 12,000자다. 빈 줄로 구분된 문단을 우선 읽으며, 600자를 넘는 문단은 줄바꿈 경계에서 나눈다. 600자를 넘는 단일 행은 사용자가 거래 사이에 줄바꿈을 넣도록 안내한다. 최대 40묶음, 결과 최대 100건이다. 이 분할은 문자열 경계만 사용하며 카드사별 필드 파서를 쓰지 않는다.

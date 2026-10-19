@@ -1,3 +1,7 @@
+---
+description: "Android notification access for capturing card-payment notifications: how the app detects whether its notification listener is allowed, what the settings screen shows when access is off, bulk-notification limits, and delivery tests."
+---
+
 # Android 알림 접근 상태
 
 수집 설정과 실제 알림 접근 허용을 구분한다. 네이티브 `FinancialCapture.status()`는 이 앱의 `FinancialNotificationListener` 접근 허용 여부만 반환한다. 다른 앱의 접근 허용 목록을 JS나 서버로 전달하지 않는다.

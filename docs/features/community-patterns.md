@@ -1,3 +1,7 @@
+---
+description: "Opt-in community pattern hints for categorizing spending from amount band and time band only (patterns-v1 consent), withdrawal and limits."
+---
+
 # 공통 패턴의 분류 참고 제안
 
 기존 `patterns-v1` 선택 동의 범위에 있는 금액 구간(1만 원), 시간대(4시간), 사용자가 확정한 분류를 사용한다. 가맹점·정확한 시각·이름 등 새 필드를 수집하지 않는다. 참여를 거절한 사람도 제안을 받을 수 있다.

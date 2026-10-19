@@ -1,3 +1,7 @@
+---
+description: "Android RECEIVE_SMS permission handling: capture settings vs OS permission, the permission-status check in settings, and real-device denial behaviour."
+---
+
 # Android 문자 권한 검증
 
 수집 설정과 OS 권한은 별개다. 설정을 켰더라도 RECEIVE_SMS가 허용되지 않았다면 새 SMS를 받을 수 없다. 설정 화면은 네이티브 권한 상태를 표시하고, 수집을 원하지만 권한이 없으면 조치 안내를 제공한다. `문자 권한 상태 확인`은 OS 상태만 새로 읽으며 미저장 발신자/앱 선택을 초기화하지 않는다.

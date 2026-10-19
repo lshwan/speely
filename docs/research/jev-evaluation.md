@@ -1,3 +1,7 @@
+---
+description: "Evaluation and adoption of TypeSafe Jev for merchant category suggestions: synthetic evaluation, real API results, and how the server calls it."
+---
+
 # Jev 소비 분류 평가
 
 ## 이전 검토 이력
@@ -32,7 +36,7 @@ Jev 총74/74. 기존14건의 기본 모델은 이름에 포함된 명령, 이전
 실행 세션99727 종료0. 타입 검사12517 종료0, fixture 검증74건/네트워크0회 통과. 보고서 `reports/jev-category-v1.json` 및 재채점/해시 대조 `reports/jev-category-v1-verification.json`에 기록했다. 결과 SHA256은4bcff87e3abf3d1eb5229de86e3a3886f0b544db18c0a2ba2a87c65b5e244e9f이며 평가 전후 소스 변경은 없다. 키와 보고서는 Git에 넣지 않는다.
 
 ```sh
-# JEV_KEY는 환경변수에 별도로 설정한다. 매번 새로운 보고서 경로 필요.
+# TYPESAFE_API_KEY는 환경변수에 별도로 설정한다. 매번 새로운 보고서 경로 필요.
 npx tsx experiments/server-model/eval-jev-category.ts --validate-fixtures
 SPEELY_JEV_REPORT=reports/jev-category-new.json npx tsx experiments/server-model/eval-jev-category.ts
 ```

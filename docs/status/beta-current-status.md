@@ -1,3 +1,7 @@
+---
+description: "Latest beta status log: newest regression results, what is installed on the S24 and the local beta server, and what remains unverified."
+---
+
 # 현재 베타 확인 안내
 
 ## 2026-09-24 최신 기본 전체 회귀 완료

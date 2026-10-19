@@ -9,7 +9,7 @@ function answer(category='교통'){
  return new Response(JSON.stringify({model:jevModel,answers:{category:{type:'choice',choice:category,confidence:.99,probabilities:Object.fromEntries(categorySchema.options.map(c=>[c,c===category?1:0]))}}}));
 }
 async function setup(request:typeof fetch){
- vi.stubEnv('JEV_KEY','test-secret-never-in-client');
+ vi.stubEnv('TYPESAFE_API_KEY','test-secret-never-in-client');
  server=await createApp({categoryFetch:request});
  const response=await server.app.inject({method:'POST',url:'/api/auth/register',headers:{origin},payload:{name:'테스트',email:'jev@example.test',password:'test-password-123!'}});
  return {origin,cookie:response.cookies.map(c=>`${c.name}=${c.value}`).join('; '),'x-csrf-token':response.json().csrf};
@@ -38,7 +38,7 @@ it('does not fall back or expose provider errors, and rejects wrong model/distri
  expect((await post()).statusCode).toBe(503);
  request.mockImplementation(async()=>answer('not-a-category'));
  expect((await post()).statusCode).toBe(503);
- vi.stubEnv('JEV_KEY','');request.mockClear();expect((await post()).statusCode).toBe(503);expect(request).not.toHaveBeenCalled();
+ vi.stubEnv('TYPESAFE_API_KEY','');request.mockClear();expect((await post()).statusCode).toBe(503);expect(request).not.toHaveBeenCalled();
 });
 it('reserves durable per-user and global limits before spending',async()=>{
  const request=vi.fn<typeof fetch>(async()=>answer());const headers=await setup(request);

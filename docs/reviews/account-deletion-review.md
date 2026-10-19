@@ -1,3 +1,7 @@
+---
+description: "Account deletion policy (delete the user's own transactions and update shared totals), deletion scope in the schema, and implementation checks."
+---
+
 # 계정 탈퇴: 확정 정책과 구현 현황
 
 2026-09-09. 사용자 답변으로 본인이 등록한 거래도 삭제하고 공유 합계에 반영하는 정책 A를 확정했다. 실제 탈퇴 기능 전체의 구현 완료를 의미하지 않는다.

@@ -19,7 +19,7 @@ if(process.platform!=='darwin')throw new Error('iOS validation needs macOS with 
 await mkdir('.cache',{recursive:true});await mkdir('reports',{recursive:true});
 const suite=process.env.SPEELY_IOS_SUITE??'local';
 const jevSuite=suite==='jev';
-if((jevSuite||suite==='table-cancel')&&!process.env.JEV_KEY)throw new Error('Jev suite requires JEV_KEY for actual provider calls');
+if((jevSuite||suite==='table-cancel')&&!process.env.TYPESAFE_API_KEY)throw new Error('Jev suite requires TYPESAFE_API_KEY for actual provider calls');
 const freshModel=process.env.SPEELY_IOS_FRESH_MODEL==='1';
 if(process.env.SPEELY_IOS_FRESH_MODEL&&!freshModel)throw new Error('SPEELY_IOS_FRESH_MODEL must be 1 or unset');
 if(freshModel&&!['csv','table','table-draft','model-setup'].includes(suite))throw new Error('Fresh model verification requires csv, table or table-draft suite');

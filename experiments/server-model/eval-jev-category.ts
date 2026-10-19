@@ -17,7 +17,7 @@ const criteria=Object.fromEntries(categorySchema.options.map(c=>[c,null]));
 const probability=z.number().min(0).max(1);
 const schema=z.object({model:z.string(),answers:z.object({category:z.object({type:z.literal('choice'),choice:categorySchema,confidence:probability,probabilities:z.record(z.string(),probability)})}),usage:z.object({input_tokens:z.number().int().nonnegative(),output_tokens:z.number().int().nonnegative()})});
 if(process.argv.includes('--validate-fixtures')){console.log(JSON.stringify({total:74,auxiliary:14,heldout:60,requests:0}));process.exit(0);}
-const key=process.env.JEV_KEY;assert(key,'JEV_KEY is required');
+const key=process.env.TYPESAFE_API_KEY;assert(key,'TYPESAFE_API_KEY is required');
 const path=process.env.SPEELY_JEV_REPORT;assert(path,'Explicit SPEELY_JEV_REPORT required');
 const files=['experiments/server-model/eval-jev-category.ts','experiments/corpus/local-auxiliary.ts','domain/extraction/table-category.ts','domain/contracts.ts',corpus];
 const fingerprints=async()=>Object.fromEntries(await Promise.all(files.map(async p=>[p,sha(await readFile(p,'utf8'))])));

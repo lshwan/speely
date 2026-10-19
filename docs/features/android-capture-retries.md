@@ -1,3 +1,7 @@
+---
+description: "Android automatic reading of captured items: encrypted retry counters, 5/15-minute backoff, three-attempt budget, and what blocks a retry (account switch, import open, app hidden)."
+---
+
 # Android 자동 읽기 재시도
 
 자동 읽기 설정을 켜고 앱을 보고 있을 때, 아직 추출 결과가 없는 수집 항목을 차례로 읽는다. 원문은 기존의 7일/최대 500건 암호화 대기함에 그대로 남고, 자동 추론 결과만으로 서버 거래를 등록하거나 원문을 삭제하지 않는다.

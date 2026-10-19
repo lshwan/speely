@@ -1,3 +1,7 @@
+---
+description: "iOS session cookie persistence fix in the Capacitor HTTP handler after password change and app restart."
+---
+
 # iOS 세션 쿠키 저장
 
 2026-09-09 비밀번호 변경 XCTest에서 변경·후속 쓰기까지 성공했지만 앱 terminate/launch 후 로그인이 풀리는 실패를 관측했다. `reports/ios-password-first-failure.json`에 원본 실패를 보존했다. 웹 API 단위/화면 통과로 이 네이티브 동작을 대신 검증할 수 없다.

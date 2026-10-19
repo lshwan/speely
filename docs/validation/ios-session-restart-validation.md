@@ -1,3 +1,7 @@
+---
+description: "How to run the iOS simulator repeated app-restart session verification (eval-ios session-restart suite plus verifier)."
+---
+
 # iOS 인증 반복 재시작 검증
 
 ```sh

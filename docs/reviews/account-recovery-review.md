@@ -1,3 +1,7 @@
+---
+description: "Forgotten-password recovery via email verification and one-time reset links: decisions, API/UI implementation and remaining mail operations."
+---
+
 # 비밀번호 분실 복구: 이메일 방식 구현과 운영 연결
 
 2026-09-21 현재: 이메일 인증 후 일회용 재설정 링크 방식은 사용자 확정 사항이다. API·화면·발송 어댑터와 자동 시험은 구현했으며 실제 발송 서비스/도메인·휴대폰 링크의 운영 연결과 수신 검증은 남아 있다. 아래는2026-09-09부터의 구현 경과이며, 초기의 “결정 대기”·“미연결”은 해당 시점의 상태다.

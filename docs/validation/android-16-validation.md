@@ -1,3 +1,7 @@
+---
+description: "Running and verifying the app on Android 16 with 16KB page size (dedicated API 36 AVD): reproduction steps and results."
+---
+
 # Android 16 / 16KB 실제 실행 검증
 
 API 36으로 컴파일했다는 사실과 Android 16에서 실행했다는 사실을 분리한다. 이 환경은 전용 AVD `Speely_Test_API36_16K`이며 공식 SDK 패키지 `system-images;android-36;google_apis_ps16k;arm64-v8a` revision 7을 사용한다. 실제 `ro.build.version.sdk=36`, `getconf PAGE_SIZE=16384`를 확인했다. 호스트는 macOS이며 가상 기기에 RAM 4096MB/CPU 4개를 배정했다. 실물 휴대폰의 최소 메모리나 성능 보장은 아니다.

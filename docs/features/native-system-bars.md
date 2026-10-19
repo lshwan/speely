@@ -1,3 +1,7 @@
+---
+description: "Android status bar icon contrast on the app's light themes and the window theme setting that fixes it."
+---
+
 # Android 시스템 표시줄 대비
 
 Android 35 에뮬레이터 화면(`reports/android-people-screen.png`)에서 밝은 앱 배경 위 흰 상태 표시줄 아이콘의 낮은 대비를 관측했다. 현재 `paper`, `peach`, `sage`, `midnight`의 앱 캔버스와 로그인 화면은 모두 밝은 배경이다.

@@ -1,3 +1,7 @@
+---
+description: "iOS simulator validation guide: prerequisites, the integrated eval-ios harness, manual reproduction commands, scope and server-model tests."
+---
+
 # iOS 실행 검증
 
 상태: 실제 iOS 18.1 시뮬레이터에서 회원가입·수동 등록·재실행·기기 모델 추출·확인 후 합계 검증 1개 통과(77.4초). 웹의 모바일 화면 시험과 구분한다. 시뮬레이터 통과는 iPhone 실기기 성능·메모리·배터리 검증을 대신하지 않는다.

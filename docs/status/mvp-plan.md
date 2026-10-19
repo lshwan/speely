@@ -1,3 +1,7 @@
+---
+description: "Speely MVP plan: product scope, data handling and consent, technical stack, development harness, security and release criteria."
+---
+
 # Speely MVP 계획
 
 작성: 2026-09-08. 상태: 구현·검증 진행 중. 최신 증거와 미완료 항목은 implementation-progress.md에 기록한다.

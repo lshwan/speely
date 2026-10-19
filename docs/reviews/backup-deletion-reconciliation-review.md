@@ -1,3 +1,7 @@
+---
+description: "Risks of restoring a backup taken before deletions or consent withdrawals, and requirements for reapplying them after restore."
+---
+
 # 백업 복원 후 삭제·철회 재적용 검토
 
 2026-09-09 작성,2026-09-12 갱신. 삭제·철회 재적용 기능이나 운영 복구 완료 보고가 아니다. 사용자가 백업7일 보관을 선택했고 관리형 백업 생성/정리 CLI를 구현했다. 별도 최신 이력의 저장·보호·폐기와 복원 재적용은 아직 미구현이며,백업 보관 기간의 확정만으로 이력 재적용이 완성된 것은 아니다.

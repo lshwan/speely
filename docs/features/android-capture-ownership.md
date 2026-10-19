@@ -1,3 +1,7 @@
+---
+description: "Android capture inbox: acknowledging or clearing captured SMS/notification items is scoped to the capturing account under the CaptureStore lock; account-switch and late-stop isolation rules."
+---
+
 # Android 확인 대기함의 계정별 삭제
 
 수집된 원문과 추출 결과는 기기의 암호화 대기함에 보관한다. 서버에 거래를 등록한 후, 등록 요청을 시작한 계정 ID와 수집 항목 ID를 함께 네이티브 `acknowledge`에 전달한다. 네이티브 저장소는 현재 수집 계정과 요청 계정이 일치하는지 확인한 뒤 해당 항목만 제거한다. 같은 항목을 다시 확인 처리하는 것은 허용하지만 다른 계정이나 누락된 계정의 요청은 저장소를 변경하지 않는다.

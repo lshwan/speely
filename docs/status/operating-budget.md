@@ -1,3 +1,7 @@
+---
+description: "Operating cost estimate against the monthly 100,000 KRW target: hosting price assumptions, usage, model download limits."
+---
+
 # 초기 운영비 검토 초안
 
 2026-09-08 확인. 월 10만 원 이내 구성을 찾기 위한 계산이며 공급자 선정·구매·배포 완료가 아니다. 실제 데이터의 보관 지역 및 운영 계정은 배포 전에 사용자와 결정한다.

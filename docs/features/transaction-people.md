@@ -1,3 +1,7 @@
+---
+description: "Transaction people fields: ownerId (recorder), payerId (card owner) and consumerId (actual spender), refunds, queries and iOS verification."
+---
+
 # 기록자·카드 소유자·실제 소비자
 
 - `ownerId`: 거래를 가져오거나 기록한 계정. 기존 수정 권한과 중복 키의 소유자이며 다른 사람으로 바꾸지 않는다.

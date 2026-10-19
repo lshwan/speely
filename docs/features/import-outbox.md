@@ -1,3 +1,7 @@
+---
+description: "Encrypted transaction submission outbox (IndexedDB AES-GCM): retries after lost responses without duplicates, stale-writer protection, iOS Keychain and Android process-kill checks."
+---
+
 # 암호화된 거래 등록 대기함
 
 검증한 거래를 서버로 보내기 전에 IndexedDB에 AES-GCM으로 암호화해 보관한다. 원문 대신 검증된 거래, 중복 판정 선택, 수집 항목 ID를 저장한다. 배치 ID와 거래 ID는 재전송 시 유지한다. 서버 저장 뒤 응답이 유실되어도 새로고침 후 가져오기 창에서 보관 요청을 확인하고 다시 보낼 수 있다.

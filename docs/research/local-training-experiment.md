@@ -1,3 +1,7 @@
+---
+description: "Training or fine-tuning the small on-device extraction model locally: LoRA training with MLX on synthetic data, how to run it again, merged-model results and what did not improve."
+---
+
 # 작은 추출 모델의 로컬 학습 실험
 
 2026-09-10. 제품 모델을 교체하지 않았다. 공개 기본 모델과 새 합성 자료로 실제 LoRA 학습1회를 실행해 학습 경로가 동작함을 확인했다. 추출 정확도 개선·모바일 실행·배포 가능한 모델 완료를 뜻하지 않는다.

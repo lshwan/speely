@@ -1,3 +1,7 @@
+---
+description: "Android emulator verification of the real server model: diary design generation, analysis chat, widget save, reconnect and logout."
+---
+
 # Android 실제 서버 모델 검증
 
 2026-09-08, 전용 Android 35 에뮬레이터에서 실제 서버 Qwen3-4B 모델로 디자인 생성·분석 채팅·위젯 담기/저장·재접속·로그아웃을 검증했다. 결과는 `reports/android-chat-eval.json`이다. 합성 수동 소비 한 건을 사용했으며 카드사 추출 품질 시험과 구분한다.

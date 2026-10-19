@@ -1,3 +1,7 @@
+---
+description: "How to run the iOS simulator transaction conflict verification (eval-ios conflict suite plus verifier)."
+---
+
 # iOS 거래 충돌 검증
 
 ```sh

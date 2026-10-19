@@ -1,3 +1,7 @@
+---
+description: "Shared ledger categories: members create, rename and archive subcategories under fixed base categories, 40-category limit, revision conflicts."
+---
+
 # 함께 쓰는 카테고리
 
 가계부 설정에서 모든 현재 멤버가 공통 카테고리를 만들고 이름을 바꾸거나 보관할 수 있다. 예: 기본 분류 `식비` 안에 `아이 간식`, `주말 외식`. 기본 분류는 생성 후 고정하며 이름 변경은 같은 UUID의 표시 이름만 갱신한다. 총 40개(보관 포함) 한도다. 서로 다른 변경이 겹치면 revision으로 충돌을 알리고 최신 목록을 읽는다.

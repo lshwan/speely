@@ -1,3 +1,7 @@
+---
+description: "Candidate next small local extraction models (e.g. Qwen3.5-0.8B): compatibility evidence, desktop inference and copy/decision experiments."
+---
+
 # 다음 작은 로컬 모델 후보
 
 2026-09-10. 현재 제품 모델을 변경하지 않았다. Qwen3-0.6B의 합성 학습/문법 실험은 가맹점과 원문 근거 오류를 충분히 줄이지 못했다. 이전 결과는 local-training-experiment.md에 보존한다.

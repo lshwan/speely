@@ -1,3 +1,7 @@
+---
+description: "Initial validation with the user's real card statement files: file structure, local model results, Excel reading and column selection."
+---
+
 # 실제 카드 파일 초기 검증
 
 2026-09-09 사용자 제공 Google Sheets 링크 두 개에서 읽기 전용 검증 사본을 받았다. 원본은 XLS로 표시되며, 확보한 파일은 Google에서 XLSX로 변환한 사본이다. 원본 XLS 바이너리 호환성은 아직 검증하지 않았다. 원본 파일이나 공유 권한은 변경하지 않았다.

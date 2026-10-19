@@ -1,3 +1,7 @@
+---
+description: "Cleaning up local data on this device after the account was deleted from another device: erasure keys, receipts, and web/Android/iOS verification."
+---
+
 # 다른 기기 탈퇴 후 현재 기기 정리
 
 2026-09-10. 서버와 웹에 구현했고, 별도 브라우저 컨텍스트의 실제 로그인/탈퇴 API로 검증했다. 아래 추가 검증에서 Android 네이티브 앱의 전용 에뮬레이터 실행을 확인했다. iOS 직접 탈퇴도 아래 추가 검증에서 재실행했다. iOS 원격 탈퇴도 아래 추가 검증에서 확인했다.

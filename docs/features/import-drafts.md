@@ -1,3 +1,7 @@
+---
+description: "Encrypted file/paste import drafts per account and ledger: what is stored (raw text, edited rows, dedupe keys), explicit save only, resume after reload."
+---
+
 # 파일·붙여넣기 초안
 
 `원문과 확인 내역 보관`을 누르면 현재 계정·가계부별로 한 초안을 이 기기에 암호화해 보관한다. 원문, 파일/붙여넣기 출처, 추출 근거, 사용자가 수정한 거래 필드·사람·카테고리·환불 연결·클라이언트 ID·중복 방지 키를 포함한다. 실제 파일 핸들이나 카드사 로그인 정보는 저장하지 않는다. 원문 없이 거래가 생성된 것처럼 복원하지 않는다.

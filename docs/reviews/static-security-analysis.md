@@ -1,3 +1,7 @@
+---
+description: "How to run the Semgrep static security policy scan (security/scan-static.py, security/semgrep.yml): scope and checks."
+---
+
 # 정적 보안 패턴 검사
 
 Semgrep 1.176.1과 저장소의 `security/semgrep.yml`을 사용한다. [공식 CLI 설명](https://github.com/semgrep/semgrep) 및 [메트릭 정책](https://github.com/semgrep/semgrep/blob/develop/metrics.md)을 확인했다. 로컬 규칙만 사용하고 메트릭·버전 확인을 끄며 로그인 토큰을 전달하지 않는다. 소스를 외부 분석 서비스로 업로드하지 않는다.

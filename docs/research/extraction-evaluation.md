@@ -1,3 +1,7 @@
+---
+description: "How to reproduce and interpret on-device extraction evaluations: shared prompt settings, commands, results and table-extraction candidates."
+---
+
 # 기기 추출 평가 재현과 해석
 
 ## 앱 입력 조건과의 일치

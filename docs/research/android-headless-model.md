@@ -1,3 +1,7 @@
+---
+description: "Android model inference without UI: headless JNI test, shared foreground path, background output storage and WorkManager scheduling."
+---
+
 # Android 화면 없는 모델 실행 검증
 
 2026-09-12. 앱 화면/WebView 없이 실제 JNI 엔진을 호출하는 기술 검증1건을 완료했다. WorkManager 예약, 앱 종료 후 SMS→추론 자동 연결, 배터리/재부팅/제조사 정책 검증은 아직 아니다.

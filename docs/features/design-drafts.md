@@ -1,3 +1,7 @@
+---
+description: "Device-only encrypted diary design drafts: explicit save, 7-day restore on the same device/account/ledger, separate from server saves."
+---
+
 # 기기에 보관하는 디자인 초안
 
 편집 화면의 `디자인 기기에 보관`은 현재 다이어리 문서와 해당 문서를 편집하기 시작한 서버 ID·버전을 저장한다. 서버 저장과 별도이며 자동 저장이 아니다. 같은 기기·계정·가계부에서 7일 안에 복원할 수 있다. 복원 전 현재 편집을 바꾼다는 확인을 받는다.

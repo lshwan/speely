@@ -1,3 +1,7 @@
+---
+description: "How to run the Gitleaks-based source secret scan (security/scan-secrets.py) locally and in CI."
+---
+
 # 비밀키 소스 검사
 
 `python3 security/scan-secrets.py`를 프로젝트에서 실행한다. CI의 `source-secrets` 작업도 같은 명령을 사용한다. 현재 지원 실행 환경은 macOS arm64와 Linux x86_64이며 Python 3.12 이상을 권장한다.
