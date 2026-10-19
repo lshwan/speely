@@ -1,10 +1,30 @@
+import {defaultAppApiPort,deviceServerPort} from '../../device/helpers/device-settings';
+
 // Each Playwright worker owns one server slot: its own web and API ports,
 // database and per-IP rate-limit budget. playwright.config.ts starts them.
 const defaultWorkerCount=4;
-const defaultFirstPort=4173;
-const defaultFirstApiPort=8788;
-// Keeps the default web ports below the live local beta on 4183.
 const maximumWorkerCount=8;
+const highestPort=65535;
+// All eight slots above each default stay clear of reservedPortRanges.
+const defaultFirstPort=4273;
+const defaultFirstApiPort=8888;
+
+// Ports other tools on this Mac use. A slot on the live beta's port would answer the S24 through adb reverse.
+const reservedPortRanges:ReadonlyArray<{first:number;last:number;owner:string}>=[
+  {first:4175,last:4175,owner:'experiments/extraction/eval-browser-q4.ts'},
+  {first:4180,last:4182,owner:'npm run beta:local and the local beta ports'},
+  {first:defaultAppApiPort,last:defaultAppApiPort,owner:'the live beta the S24 reaches over adb reverse'},
+  {first:4186,last:4186,owner:'playwright.compiled.config.ts'},
+  {first:4191,last:4194,owner:'the compiled-beta and regression eval servers'},
+  {first:5037,last:5037,owner:'the adb server'},
+  {first:5173,last:5173,owner:'npm run dev'},
+  {first:5554,last:5585,owner:'the Android emulator ports adb scans (emulator-5556)'},
+  {first:8787,last:8787,owner:'the development API'},
+  {first:8789,last:8790,owner:'the iOS and backup validation servers'},
+  {first:deviceServerPort,last:deviceServerPort,owner:'npm run test:device'},
+  {first:9227,last:9227,owner:'the Android WebView DevTools forward'},
+  {first:18791,last:18791,owner:'experiments/extraction/eval-table-http.ts'},
+];
 
 function positiveInteger(name:string,fallback:number):number{
   const raw=process.env[name];
@@ -19,8 +39,23 @@ export function e2eWorkerCount():number{
   return count;
 }
 
+/** Checks every slot's port, so a base that puts any slot on a reserved port fails before a server starts. */
+function slotPort(name:string,fallback:number,slot:number):number{
+  const firstPort=positiveInteger(name,fallback);
+
+  for(let i=0;i<e2eWorkerCount();i++){
+    const port=firstPort+i;
+    const owner=reservedPortRanges.find(range=>port>=range.first&&port<=range.last)?.owner;
+
+    if(port>highestPort)throw new Error(`${name}=${firstPort} puts slot ${i} past port ${highestPort}.`);
+    if(owner)throw new Error(`${name}=${firstPort} puts slot ${i} on port ${port}, which belongs to ${owner}; choose another base.`);
+  }
+
+  return firstPort+slot;
+}
+
 export function e2eSlotPort(slot:number):number{
-  return positiveInteger('SPEELY_E2E_PORT',defaultFirstPort)+slot;
+  return slotPort('SPEELY_E2E_PORT',defaultFirstPort,slot);
 }
 
 export function e2eSlotOrigin(slot:number):string{
@@ -28,11 +63,11 @@ export function e2eSlotOrigin(slot:number):string{
 }
 
 export function e2eSlotApiPort(slot:number):number{
-  return positiveInteger('SPEELY_E2E_API_PORT',defaultFirstApiPort)+slot;
+  return slotPort('SPEELY_E2E_API_PORT',defaultFirstApiPort,slot);
 }
 
 /** Some specs send this literal origin header; every slot accepts it. */
-export const fixedSpecOrigin=`http://127.0.0.1:${defaultFirstPort}`;
+export const fixedSpecOrigin='http://127.0.0.1:4173';
 
 export function e2eRunDirectory():string{
   const directory=process.env.SPEELY_E2E_RUN;
