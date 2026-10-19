@@ -119,9 +119,13 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `common.ts`. `domain/` imports neither `app/` nor `server/`; `app/` and
   `server/` never import each other; nothing in `app/`, `server/` or `domain/`
   imports `scripts/`, `experiments/` or `tests/`; only `scripts/`,
-  `experiments/` and `tests/` may reach into the app layers. No circular
-  imports, and no dynamic `import()` to hide one (dynamic import for code
-  splitting or optional native modules is fine).
+  `experiments/` and `tests/` may reach into the app layers. `domain/` imports
+  no `db/` either, and `db/` imports no other layer (not even `domain/`).
+  `tests/tooling/layer-boundaries.test.ts` enforces these directions; change
+  the rule there and here together. It does not check template-literal
+  `import()` paths, so don't use them across layers. No circular imports, and
+  no dynamic `import()` to hide one (dynamic import for code splitting or
+  optional native modules is fine).
 - **One home per kind of file.** App code: `app/` (shell at the root: `App.tsx`,
   `main.tsx`, `api.ts`; features in `account/`, `offline/`, `import/`,
   `design/`, `ledger/`, `model/`, `native/`), `server/` (`app`, `index`,
