@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
+import {seoulDate} from '../../domain/ledger';
 
 for(const newer of [false,true])
   test(newer?'import retry preserves a newer unrelated draft':'lost import response retry clears its matching draft once',async({page})=>{
@@ -14,8 +15,10 @@ for(const newer of [false,true])
     const me=await(await page.request.get('/api/me')).json(),
       scope={owner:me.user.id,group:me.groups[0].id};
 
+    const purchaseDate=seoulDate(new Date());
+
     // Reviewed extraction fixture only: this test isolates persistence, not model inference.
-    await page.evaluate(async({owner,group})=>{
+    await page.evaluate(async({owner,group,purchaseDate})=>{
       const hash=async(text:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))).map(n=>n.toString(16).padStart(2,'0')).join('');
 
       const raw='PRIVATE IMPORT RAW 4,800원',
@@ -26,12 +29,12 @@ for(const newer of [false,true])
         merchant:'응답유실가맹점',
         amount:4800,
         currency:'KRW',
-        date:'2026-09-09',
+        date:purchaseDate,
         time:'12:30',
         kind:'purchase',
         installments:1,
         category:'카페',
-        evidence:{issuer:'삼성',merchant:'응답유실가맹점',amount:'4,800원',date:'2026-09-09',time:'12:30',kind:'승인'},
+        evidence:{issuer:'삼성',merchant:'응답유실가맹점',amount:'4,800원',date:purchaseDate,time:'12:30',kind:'승인'},
         payerId:null,
         consumerId:null,
         groupCategoryId:null,
@@ -45,7 +48,7 @@ for(const newer of [false,true])
       };
 
       await(await import('/app/offline/import-drafts.ts' as string)).saveImportDraft(owner,group,0,{raw,source:'paste',drafts:[row]});
-    },scope);
+    },{...scope,purchaseDate});
 
     let dropped=false;
 
