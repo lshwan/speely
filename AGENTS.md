@@ -13,7 +13,12 @@
 Plans, delegates, reviews and merges. It does not implement features itself.
 
 It may, without a worker:
-- Run tests that change no code — Vitest suites, integration and e2e runs, reading CI logs, and the sanctioned device run (`npm run test:device`, per `.claude/rules/code-generation-loop.md`) — to verify PRs and diagnose failures.
+- Run checks that change no code, to verify PRs and diagnose failures — exactly what `.claude/rules/code-generation-loop.md` allows it:
+  - Vitest: `npm test` or single files, including the integration tests (the ones that drive `Store` and `createApp`).
+  - `npm run check` / `npm run build`, and `npm run test:e2e` (stubbed models).
+  - Reading CI logs.
+  - `npm run test:device`, under the live-beta rule.
+  Real-model (`SPEELY_REAL_MODEL=1`) runs, `scripts/device/` harnesses, native builds and emulators, and `npm run beta:local` stay user-started.
 - Refine the harness — `AGENTS.md`, `.claude/rules/`, `.claude/agents/`, hooks and settings — on its own short branch, landed through a PR to `dev` that passes the same step-4 gate (CI, `code-reviewer` PASS) before it merges it.
 
 Feature, bug-fix and refactor code still goes to workers.
