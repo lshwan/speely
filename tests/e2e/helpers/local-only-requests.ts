@@ -1,4 +1,5 @@
 import {expect,type Request} from '@playwright/test';
+import {e2eOrigin} from './e2e-servers';
 
 // Account-erasure housekeeping is allowed, but must carry only its capability
 // and owner identifier. Every other request body remains forbidden here.
@@ -7,7 +8,7 @@ export function expectOnlyErasureMetadata(requests:Request[]){
     const url=new URL(request.url()),
       path=url.pathname;
 
-    expect(url.origin).toBe('http://127.0.0.1:4173');
+    expect(url.origin).toBe(e2eOrigin());
     expect(request.method()).toBe('POST');
     expect(['/api/account/device-erasure-key','/api/account/deletion-result']).toContain(path);
     const body=request.postDataJSON();

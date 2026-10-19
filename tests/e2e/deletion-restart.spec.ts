@@ -1,6 +1,7 @@
 import {test,expect,type Page} from '@playwright/test';
+import {e2eOrigin} from './helpers/e2e-servers';
 
-const origin='http://127.0.0.1:4173',
+const origin=e2eOrigin(),
   password='test-password-123!';
 
 async function register(page:Page,name:string){

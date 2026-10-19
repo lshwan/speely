@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import {e2eDatabasePath} from './helpers/e2e-database';
+import {e2eOrigin} from './helpers/e2e-servers';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -74,7 +75,7 @@ test('sharing invite joins a second account without exposing the first personal 
   await page.getByRole('button',{name:'초대 코드 만들기'}).click();
   const token=await page.locator('input[readonly]').inputValue();
 
-  const secondContext=await browser.newContext({baseURL:'http://127.0.0.1:4173'});
+  const secondContext=await browser.newContext({baseURL:e2eOrigin()});
   const second=await secondContext.newPage();
 
   await signup(second);
@@ -165,7 +166,7 @@ test('shared member, merchant and custom date filters persist with exact totals'
   await page.getByRole('button',{name:'함께 쓰기',exact:true}).click();
   await page.getByRole('button',{name:'초대 코드 만들기'}).click();
   const token=await page.locator('input[readonly]').inputValue();
-  const secondContext=await browser.newContext({baseURL:'http://127.0.0.1:4173'});
+  const secondContext=await browser.newContext({baseURL:e2eOrigin()});
 
   try{
     const second=await secondContext.newPage();
@@ -776,7 +777,7 @@ test('cancelled sharing code cannot join and a replacement code still works',asy
   await page.getByRole('button',{name:'초대 코드 취소',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('초대 코드를 취소');
   await expect(page.locator('input[readonly]')).toHaveCount(0);
-  const context=await browser.newContext({baseURL:'http://127.0.0.1:4173'});
+  const context=await browser.newContext({baseURL:e2eOrigin()});
 
   try{
     const guest=await context.newPage();
@@ -822,7 +823,7 @@ test('shared categories rename across accounts and archived filters keep histori
   await page.getByRole('button',{name:'함께 쓰기',exact:true}).click();
   await page.getByRole('button',{name:'초대 코드 만들기',exact:true}).click();
   const token=await page.locator('input[readonly]').inputValue();
-  const context=await browser.newContext({baseURL:'http://127.0.0.1:4173',viewport:page.viewportSize()??undefined});
+  const context=await browser.newContext({baseURL:e2eOrigin(),viewport:page.viewportSize()??undefined});
 
   try{
     const second=await context.newPage();
@@ -893,10 +894,10 @@ test('password settings retain current access, revoke a second session and accep
   const address=String(store.db.prepare('SELECT email FROM users WHERE id=?').get(email)!.email);
   store.close();
 
-  const context=await browser.newContext({baseURL:'http://127.0.0.1:4173'});
+  const context=await browser.newContext({baseURL:e2eOrigin()});
 
   try{
-    const response=await context.request.post('/api/auth/login',{headers:{origin:'http://127.0.0.1:4173'},data:{email:address,password:'test-password-123!'}});
+    const response=await context.request.post('/api/auth/login',{headers:{origin:e2eOrigin()},data:{email:address,password:'test-password-123!'}});
     expect(response.status()).toBe(200);
 
     await page.getByRole('button',{name:info.project.name==='mobile'?'설정 열기':'설정',exact:true}).click();
@@ -917,8 +918,8 @@ test('password settings retain current access, revoke a second session and accep
     await expect(page.getByLabel('비밀번호 변경 후 이름',{exact:true})).toBeVisible();
     await page.getByRole('button',{name:'이 계정에서 로그아웃',exact:true}).click();
     await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
-    expect((await context.request.post('/api/auth/login',{headers:{origin:'http://127.0.0.1:4173'},data:{email:address,password:'test-password-123!'}})).status()).toBe(401);
-    expect((await context.request.post('/api/auth/login',{headers:{origin:'http://127.0.0.1:4173'},data:{email:address,password:'new-ui-password-456!'}})).status()).toBe(200);
+    expect((await context.request.post('/api/auth/login',{headers:{origin:e2eOrigin()},data:{email:address,password:'test-password-123!'}})).status()).toBe(401);
+    expect((await context.request.post('/api/auth/login',{headers:{origin:e2eOrigin()},data:{email:address,password:'new-ui-password-456!'}})).status()).toBe(200);
   }finally{
     await context.close();
   }

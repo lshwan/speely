@@ -1,0 +1,50 @@
+name: Self-hosted isolation
+description: >-
+  Keep a job on the shared Mac away from the user's phone, Android SDK and
+  global caches: adb is unreachable, tool caches live under the runner, and the
+  Android SDK is a read-only view of only the components a build names.
+inputs:
+  android-components:
+    description: Host SDK component paths the job may see (space-separated); empty hides the SDK.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Isolate the job from devices, the host SDK and global caches
+      shell: bash
+      env:
+        ANDROID_COMPONENTS: ${{ inputs.android-components }}
+      run: |
+        set -euo pipefail
+        host_sdk="${ANDROID_HOME:-}"
+
+        blocked="$RUNNER_TEMP/no-device-bin"
+        mkdir -p "$blocked"
+        for tool in adb emulator fastboot; do
+          printf '#!/bin/sh\necho "%s is disabled in CI: jobs must not reach a phone or emulator." >&2\nexit 1\n' "$tool" >"$blocked/$tool"
+          chmod +x "$blocked/$tool"
+        done
+        echo "$blocked" >>"$GITHUB_PATH"
+
+        sdk="$RUNNER_TEMP/android-sdk-view"
+        rm -rf "$sdk"
+        mkdir -p "$sdk"
+        for component in $ANDROID_COMPONENTS; do
+          if [ ! -e "$host_sdk/$component" ]; then
+            echo "::error::Android SDK component $component is missing from ${host_sdk:-the runner (ANDROID_HOME is unset)}; install it on the runner host (CI never runs sdkmanager)."
+            exit 1
+          fi
+          mkdir -p "$sdk/$(dirname "$component")"
+          ln -s "$host_sdk/$component" "$sdk/$component"
+        done
+
+        cache="$RUNNER_TOOL_CACHE/speely"
+        {
+          echo "ANDROID_HOME=$sdk"
+          echo "ANDROID_SDK_ROOT=$sdk"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/android-user-home"
+          echo "npm_config_cache=$cache/npm"
+          echo "PIP_CACHE_DIR=$cache/pip"
+          echo "PLAYWRIGHT_BROWSERS_PATH=$cache/ms-playwright"
+          echo "GRADLE_USER_HOME=$cache/gradle"
+        } >>"$GITHUB_ENV"
