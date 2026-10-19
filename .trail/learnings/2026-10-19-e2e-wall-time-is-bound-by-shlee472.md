@@ -26,7 +26,8 @@ touches:
 - Raising or disabling the server rate limit for tests: the team keeps production limits on in e2e (tests/e2e/helpers/registration.ts).
 ## Watch out
 - Use SPEELY_E2E_WORKERS, not `--workers`: a worker index beyond the started slots throws. SPEELY_E2E_PORT / SPEELY_E2E_API_PORT move the port ranges when another worktree holds 4173/8788.
-- Keep Vite's default cacheDir: stored-model-output.spec.ts imports `/node_modules/.vite/deps/react.js` by URL, so a per-slot cacheDir breaks it. Slots share the cache; it passed from a cold cache.
+- Keep Vite's default cacheDir: stored-model-output.spec.ts imports `/node_modules/.vite/deps/react.js` by URL, so a per-slot cacheDir breaks it. The shared cache only stays safe while start-up optimization is complete: any dependency Vite discovers at runtime is re-optimized into the shared deps directory while the other slots serve from it. That bit in CI: `xlsx`, imported only from app/import/workbook.worker.ts (the scanner does not follow `new Worker(new URL(...))`), left a worker on a different `?v=` hash than its page. vite.config.ts lists `app/**/*.worker.ts` in optimizeDeps.entries; a run that logs "dependency optimized" has a new runtime-discovered dependency to add.
+- Slot readiness waits for `/node_modules/.vite/deps/react.js`, so slot 0 finishes the start-up optimization before the next slot starts.
 - fullyParallel is on: core.spec.ts (27 tests) run file-serially was the long pole, throttled inside its one slot.
 - transaction-conflict and transaction-response-loss still send origin 127.0.0.1:4173 literally; every slot accepts it via fixedSpecOrigin.
 - Faster parallel slots can drain per-route budgets too: /api/account/deletion-result (20/min) is waited for in a beforeEach (helpers/route-budget.ts) in the erasure specs. A new spec that leans on a tight per-route limit needs the same.
