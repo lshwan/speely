@@ -1,0 +1,58 @@
+import type {FastifyInstance} from 'fastify';
+import {z} from 'zod';
+import {ApiError,type Store} from '../store';
+import {id} from '../route-params';
+import {passwordMatches,passwordInput} from './passwords';
+import {requestSessionHash,clearSessionCookie} from '../auth/routes';
+import {findActiveSession,hasLiveSession} from '../auth/sessions';
+import {storedPasswordHash} from '../auth/credentials';
+import {accountDeletionImpact} from './account-deletion-impact';
+import {deleteAccount} from './account-deletion';
+import {recordDeletionReceipt,deletionReceiptCompleted,registerDeviceErasureKey} from './deletion-receipts';
+import type {AccountSummary} from '../../domain/contracts';
+
+export function registerAccountRoutes(app:FastifyInstance,store:Store):void{
+  app.get('/api/account/deletion-impact', async req => ({
+    ...accountDeletionImpact(store,req.userId),
+    groups:store.groups(req.userId).filter(group=>group.ownerId===req.userId).map(group=>({
+      id:group.id,name:group.name,successors:store.members(req.userId,String(group.id)).filter(member=>member.id!==req.userId),
+    })),
+  }));
+  const deletionToken=z.string().regex(/^[a-f0-9]{64}$/);
+  app.post('/api/account/device-erasure-key',{config:{rateLimit:{max:20,timeWindow:'1 minute'}}},async req=>{
+    const {ownerId,receiptToken}=z.object({ownerId:id,receiptToken:deletionToken}).strict().parse(req.body);
+    if(ownerId!==req.userId)throw new ApiError(409,'로그인 계정이 바뀌었습니다. 다시 확인하세요.');
+    return registerDeviceErasureKey(store,req.userId,receiptToken,()=>{
+      if(!hasLiveSession(store.db,{tokenHash:requestSessionHash(req),userId:req.userId,csrf:String(req.headers['x-csrf-token'])}))throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
+    });
+  });
+  app.post('/api/account/deletion-result',{config:{rateLimit:{max:20,timeWindow:'1 minute'}}},async req=>{
+    const {receiptToken}=z.object({receiptToken:deletionToken}).strict().parse(req.body);
+    return {completed:deletionReceiptCompleted(store,receiptToken)};
+  });
+  app.post('/api/account/delete', {config:{rateLimit:{max:5,timeWindow:'1 minute'}}}, async(req,reply)=>{
+    const body=z.object({currentPassword:passwordInput,confirmation:z.literal('계정과 데이터 삭제'),successors:z.record(id,id).default({}),receiptToken:deletionToken.optional()}).strict().parse(req.body);
+    const currentHash=storedPasswordHash(store.db,req.userId);
+    if(!currentHash||!await passwordMatches(body.currentPassword,currentHash))throw new ApiError(400,'현재 비밀번호를 확인하세요.');
+    const result=deleteAccount(store,req.userId,body.successors,()=>{
+      // Password hashing yields: check the live session and credentials again
+      // under the same write lock used by deletion, including other processes.
+      if(!hasLiveSession(store.db,{tokenHash:requestSessionHash(req),userId:req.userId,csrf:String(req.headers['x-csrf-token'])}))throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
+      if(storedPasswordHash(store.db,req.userId)!==currentHash)throw new ApiError(409,'비밀번호가 변경되었습니다. 다시 로그인하세요.');
+    },()=>{if(body.receiptToken)recordDeletionReceipt(store,body.receiptToken);});
+    clearSessionCookie(reply);
+    return {ok:true,...result};
+  });
+  app.get('/api/me', async req => store.atomic(() => {
+    // Middleware may have authenticated before a concurrent logout or deletion.
+    // Read the live session and account summary under one database transaction.
+    const session = findActiveSession(store.db, requestSessionHash(req));
+    const user = store.db.prepare('SELECT id,name FROM users WHERE id=?').get(req.userId);
+    if(!session||session.userId!==req.userId||!user)throw new ApiError(401,'로그인이 만료되었습니다. 다시 로그인하세요.');
+    return { user: { id: String(user.id), name: String(user.name) }, csrf: session.csrf, groups: store.groups(req.userId), consent: store.consent(req.userId) } satisfies AccountSummary;
+  }));
+  app.put('/api/consent', async req => {
+    const body = z.object({ enabled: z.boolean(), version: z.literal('patterns-v1') }).strict().parse(req.body);
+    return store.setConsent(req.userId, body.enabled);
+  });
+}

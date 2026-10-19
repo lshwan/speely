@@ -129,7 +129,8 @@ refactored as a drive-by — name it as a refactor candidate instead.
 - **One home per kind of file.** App code: `app/` (shell at the root: `App.tsx`,
   `main.tsx`, `api.ts`; features in `account/`, `offline/`, `import/`,
   `design/`, `ledger/`, `model/`, `native/`), `server/` (`app`, `index`,
-  `store`, `static-web` at the root; `account/`, `mail/`, `backup/`, `model/`),
+  `store`, `static-web` at the root; `auth/`, `account/`, `groups/`, `ledger/`, `diary/`, `mail/`,
+  `backup/`, `model/`),
   `domain/` (ledger contracts at the root; `extraction/`). A new module goes in
   the feature folder it serves. Database schema: `db/` (`migrations.ts` holds
   the numbered migrations, `migrate.ts` the runner `Store` calls on open).
@@ -150,8 +151,14 @@ refactored as a drive-by — name it as a refactor candidate instead.
   (session, ownership, membership, revision), transaction boundaries
   (`Store.atomic`), and calls into `domain/` rules and repositories. Repository
   modules (`sessions.ts`, `credentials.ts`) are SQL only: typed rows in and
-  out, no decisions. `server/auth/` is the reference slice; routes still inline
-  in `createApp` move to their feature folder the next time they change. Never
+  out, no decisions. `server/auth/` is the reference slice. Features register their
+  routes from `server/<feature>/routes.ts` (`account`, `groups`, `ledger`,
+  `diary`), except the account email-verification and password-recovery
+  registrars in `server/account/*-api.ts`; `createApp` holds only platform
+  setup. Pending split: those routes still call `Store` for rules and SQL, and
+  two run SQL through `store.db` directly (`/api/me`, rule deletion) — move a
+  feature's `Store` methods and inline SQL into its own service and repository
+  modules the next time that feature changes. Never
   query a table another feature's repository owns — import its function.
 - **Restraint before abstraction.** Wait for the third copy before abstracting —
   two similar blocks are often coincidence. Prefer functions to classes; a class
