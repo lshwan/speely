@@ -471,14 +471,6 @@ export class Store {
       const existing = this.db.prepare('SELECT * FROM dashboards WHERE id=?').get(id);
       this.member(userId,groupId);
 
-      // Check referenced members under the write lock, so one who leaves meanwhile is not saved back.
-      for (const widget of document.widgets)
-        for(const person of [widget.query.ownerId,widget.query.payerId,widget.query.consumerId])
-          if(person)this.member(person,groupId);
-
-      for(const widget of document.widgets)
-        if(widget.query.groupCategoryId)this.groupCategory(userId,groupId,widget.query.groupCategoryId);
-
       if (existing && (existing.user_id !== userId || existing.group_id !== groupId))
         throw new ApiError(404, '화면을 찾을 수 없습니다.');
 
@@ -488,6 +480,15 @@ export class Store {
         return {id,revision:Number(existing.revision),document};
 
       if ((existing ? Number(existing.revision) : 0) !== revision) throw new ApiError(409, '화면이 다른 기기에서 변경되었습니다.');
+
+      // After the revision check: a stale copy naming a departed member must reach the conflict flow, not a 404.
+      for (const widget of document.widgets)
+        for(const person of [widget.query.ownerId,widget.query.payerId,widget.query.consumerId])
+          if(person)this.member(person,groupId);
+
+      for(const widget of document.widgets)
+        if(widget.query.groupCategoryId)this.groupCategory(userId,groupId,widget.query.groupCategoryId);
+
       this.db.prepare('INSERT INTO dashboards VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload').run(id, userId, groupId, revision + 1, JSON.stringify(document));
       return { id, revision: revision + 1, document };
     });

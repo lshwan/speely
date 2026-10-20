@@ -1,3 +1,4 @@
+import {stat} from 'node:fs/promises';
 import {Store} from '../store';
 import {deleteAccount} from '../account/account-deletion';
 import {readPrivacyLog} from './privacy-log-files';
@@ -49,6 +50,13 @@ function isLaterOrSame(updatedAt:string|null,withdrawnAt:string):boolean{
 /** Re-applies the logged deletions and withdrawals to a restored ledger, then lifts its recovery quarantine. */
 export async function reconcileRestoredDatabase(databasePath:string,logDirectory:string):Promise<{entriesRead:number;deletedAccounts:number;withdrawnConsents:number}>{
   const entries=await readPrivacyLog(logDirectory);
+
+  // Opening a mistyped path would create and migrate an empty ledger instead.
+  const database=await stat(databasePath).catch((error:unknown)=>{
+    throw new Error(`Restored database ${databasePath} does not exist; pass the file backup.ts restore wrote.`,{cause:error});
+  });
+
+  if(!database.isFile())throw new Error(`Restored database ${databasePath} is not a file.`);
   const store=new Store(databasePath);
 
   try{

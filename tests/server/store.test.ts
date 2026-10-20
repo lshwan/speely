@@ -430,3 +430,13 @@ it('refuses a dashboard naming a member who left while it was being saved', () =
   expect(() => store.saveDashboard(a, group, randomUUID(), 0, dashboardFiltering({ ...periodAll, ownerId: b }))).toThrow('가계부를 찾을 수 없습니다.');
   expect(store.dashboards(a, group)).toEqual([]);
 });
+
+it('answers a stale save naming a member who has since left with a revision conflict', () => {
+  const dashboardId = randomUUID();
+  const stale = dashboardFiltering({ ...periodAll, ownerId: b });
+  store.saveDashboard(a, group, dashboardId, 0, stale);
+  store.leave(b, group);
+
+  expect(() => store.saveDashboard(a, group, dashboardId, 1, { ...stale, title: '다른 변경' })).toThrow('화면이 다른 기기에서 변경되었습니다.');
+  expect(store.dashboards(a, group)[0].revision).toBe(2);
+});

@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {mkdtemp,mkdir,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,rm,stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes,randomUUID} from 'node:crypto';
@@ -143,6 +143,8 @@ it('refuses to reconcile without a log directory or on a ledger that was not res
     const {restored}=await restoredAfterChanges(directory,()=>{});
     await expect(reconcileRestoredDatabase(restored,join(directory,'missing'))).rejects.toThrow('cannot be read');
     await mkdir(join(directory,'empty'));
+    await expect(reconcileRestoredDatabase(join(directory,'mistyped.sqlite'),join(directory,'empty'))).rejects.toThrow('does not exist');
+    await expect(stat(join(directory,'mistyped.sqlite'))).rejects.toThrow();
     await expect(reconcileRestoredDatabase(join(directory,'live.sqlite'),join(directory,'empty'))).rejects.toThrow('not a quarantined restore');
   });
 });
