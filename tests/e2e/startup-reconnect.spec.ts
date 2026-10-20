@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
 import {e2eOrigin} from './helpers/e2e-servers';
+import {expectLedgerViews} from './helpers/ledger-views';
 
 for(const revoked of [false,true])
   test(`startup reconnect revalidates the actual session (revoked=${revoked})`,async({page})=>{
@@ -44,7 +45,10 @@ for(const revoked of [false,true])
     release();
 
     if(revoked)await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toBeVisible();
-    else await expect(page.locator('.big-money')).toHaveText('0원');
+    else{
+      await expect(page.locator('.big-money')).toHaveText('0원');
+      await expectLedgerViews(page,{state:{rows:[]},viewer:'연결 복구 시험'});
+    }
 
     expect(recoveryRequests).toBe(1);
   });

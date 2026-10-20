@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import {e2eDatabasePath,e2eOrigin} from './helpers/e2e-servers';
 import {routeDesignGuard,stubDesignModel} from './helpers/design-model';
-import {expectLedgerViews,newDiaryWidgets,recordedRow,refundRow} from './helpers/ledger-views';
+import {expectLedgerViews,newDiaryWidgets,recordedRow,refundRow,seoulToday} from './helpers/ledger-views';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -712,7 +712,8 @@ test('community pattern hint comes from consented DB contributions and needs exp
       store.import(id,group,[{...base,clientId:crypto.randomUUID()}]);
     }
 
-    const target=store.import(me.user.id,me.groups[0].id,[{...base,clientId:crypto.randomUUID(),category:'기타',classification:'suggested'}])[0].transaction;
+    // Hints depend only on amount and hour bands; today's date puts the confirmed row in this month's diary.
+    const target=store.import(me.user.id,me.groups[0].id,[{...base,clientId:crypto.randomUUID(),date:seoulToday(),category:'기타',classification:'suggested'}])[0].transaction;
     await page.reload();
     await page.getByRole('button',{name:/^분류 확인(?: \d+)?$/}).click();
     await expect(page.getByText('비슷한 금액·시간대의 공통 패턴 제안:',{exact:false})).toBeVisible();
@@ -724,7 +725,7 @@ test('community pattern hint comes from consented DB contributions and needs exp
     await expect(page.getByRole('heading',{name:'모두 확인했어요'})).toBeVisible();
     expect(store.transactions(me.user.id,me.groups[0].id).find(t=>t.id===target.id)?.classification).toBe('confirmed');
     expect(store.transactions(me.user.id,me.groups[0].id).find(t=>t.id===target.id)?.category).toBe('카페');
-    await expectLedgerViews(page,{state:{rows:[{...recordedRow('테스터',{merchant:'공통패턴시험점',amountWon:345600,category:'카페',date:'2026-09-08'}),cardHolder:'미확인',spender:'미확인'}]},viewer:'테스터'});
+    await expectLedgerViews(page,{state:{rows:[{...recordedRow('테스터',{merchant:'공통패턴시험점',amountWon:345600,category:'카페'}),cardHolder:'미확인',spender:'미확인'}]},viewer:'테스터'});
   }finally{
     for(const donor of donors)store.setConsent(donor,false);
     store.close();

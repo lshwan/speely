@@ -1,11 +1,14 @@
 import {test,expect,type Page} from '@playwright/test';
 import {utils,write} from 'xlsx';
+import {z} from 'zod';
 import {extractedRow,routeJevExtraction} from './helpers/jev-extraction';
 import {confirmReview} from './helpers/ledger-actions';
 import {joinLedger,multiContextTimeoutMs,newProjectContext,openLedger,registerSyntheticAccount} from './helpers/ledger-accounts';
 import {expectLedgerViews,importedRow,openAppPage,seoulToday,type Category,type LedgerRow} from './helpers/ledger-views';
 
 const today=seoulToday();
+
+const suggestionRequestSchema=z.object({merchants:z.array(z.string())});
 
 type CardLine={merchant:string;amountWon:number;time:string;category:Category};
 
@@ -30,12 +33,16 @@ async function routeJev(page:Page,lines:ReadonlyArray<CardLine>):Promise<void>{
     time:line.time
   }))}));
 
+  await routeCategorySuggestions(page,lines);
+}
+
+/** Stubs Jev category suggestions: each merchant the app sends gets its listed category, others 기타. */
+async function routeCategorySuggestions(page:Page,known:ReadonlyArray<{merchant:string;category:Category}>):Promise<void>{
   await page.route('**/api/categories/suggest',async route=>{
-    const sent:unknown=route.request().postDataJSON();
-    const merchants=typeof sent==='object'&&sent!==null&&'merchants' in sent&&Array.isArray(sent.merchants)?sent.merchants:[];
+    const {merchants}=suggestionRequestSchema.parse(route.request().postDataJSON());
 
     await route.fulfill({json:{model:'jev-1.14.0',categories:merchants.map(merchant=>({
-      category:lines.find(line=>line.merchant===merchant)?.category??'기타',
+      category:known.find(row=>row.merchant===merchant)?.category??'기타',
       confidence:.95
     }))}});
   });
@@ -141,9 +148,7 @@ for(const {format,useJevCategories} of [{format:'csv',useJevCategories:true},{fo
       await route.fulfill({json:{model:'jev-1.14.0',mapping:{merchantColumn:1,dateColumn:2,amountColumn:3}}});
     });
 
-    await page.route('**/api/categories/suggest',async route=>{
-      await route.fulfill({json:{model:'jev-1.14.0',categories:tableRows.map(row=>({category:row.category,confidence:.9}))}});
-    });
+    await routeCategorySuggestions(page,tableRows);
 
     await openLedger(page,group);
     await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();

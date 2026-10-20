@@ -2,7 +2,7 @@ import {test,expect,type Page} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
 import {z} from 'zod';
 import {e2eDatabasePath,e2eOrigin} from './helpers/e2e-servers';
-import {addWidget,confirmReview,editPeople,editWidget,openSettings,recordManually,recordRefund,removeWidget,renameSharedCategory,saveDiary,setSharedCategoryArchived} from './helpers/ledger-actions';
+import {addWidget,confirmReview,editPeople,editWidget,openSettings,recordManually,recordRefund,removeWidget,renameSharedCategory,saveDiary,archiveSharedCategory,restoreSharedCategory} from './helpers/ledger-actions';
 import {createSharedCategory,deleteAccount,joinLedger,leaveLedger,multiContextTimeoutMs,newProjectContext,openLedger,registerSyntheticAccount,reloadLedger,seedTransactions,selectLedger,signInAgain,syntheticPassword,type SyntheticAccount} from './helpers/ledger-accounts';
 import {expectLedgerViews,importedRow,newDiaryWidgets,recordedRow,refundRow,seoulToday,type DiaryWidget,type LedgerRow} from './helpers/ledger-views';
 
@@ -167,12 +167,12 @@ test('archiving and restoring a shared category keeps its rows and bar, and conf
   const rows=sharedCategoryRows(owner.name,'아이 간식');
 
   // Archiving keeps history under its name; only the review selector marks it.
-  await setSharedCategoryArchived(page,'아이 간식',true);
+  await archiveSharedCategory(page,'아이 간식');
   await expectLedgerViews(page,{state:{rows,archivedSharedCategories:['아이 간식']},viewer:owner.name});
   await reloadLedger(page);
   await expectLedgerViews(page,{state:{rows,archivedSharedCategories:['아이 간식']},viewer:owner.name});
 
-  await setSharedCategoryArchived(page,'아이 간식',false);
+  await restoreSharedCategory(page,'아이 간식');
   await expectLedgerViews(page,{state:{rows},viewer:owner.name});
 
   await confirmReview(page,'문구점','식비');

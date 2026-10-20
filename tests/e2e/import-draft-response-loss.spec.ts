@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
 import {seoulDate} from '../../domain/ledger';
+import {expectLedgerViews,importedRow} from './helpers/ledger-views';
 
 for(const newer of [false,true])
   test(newer?'import retry preserves a newer unrelated draft':'lost import response retry clears its matching draft once',async({page})=>{
@@ -77,6 +78,7 @@ for(const newer of [false,true])
 
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('.big-money')).toContainText('4,800');
+    await expectLedgerViews(page,{state:{rows:[importedRow('가져오기응답시험',{merchant:'응답유실가맹점',amountWon:4800,category:'카페'})]},viewer:'가져오기응답시험'});
 
     const rows=await(await page.request.get(`/api/groups/${scope.group}/transactions`)).json();
     expect(rows).toHaveLength(1);

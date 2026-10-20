@@ -77,11 +77,19 @@ export async function renameSharedCategory(page:Page,from:string,to:string):Prom
   await expect(page.getByLabel(`${to} 이름`,{exact:true})).toBeVisible();
 }
 
-export async function setSharedCategoryArchived(page:Page,name:string,archived:boolean):Promise<void>{
+async function toggleSharedCategory(page:Page,name:string,{press,then}:{press:'보관'|'다시 사용';then:'보관'|'다시 사용'}):Promise<void>{
   await openSettings(page);
   const row=sharedCategoryRow(page,name);
-  await row.getByRole('button',{name:archived?'보관':'다시 사용',exact:true}).click();
-  await expect(row.getByRole('button',{name:archived?'다시 사용':'보관',exact:true})).toBeVisible();
+  await row.getByRole('button',{name:press,exact:true}).click();
+  await expect(row.getByRole('button',{name:then,exact:true})).toBeVisible();
+}
+
+export async function archiveSharedCategory(page:Page,name:string):Promise<void>{
+  await toggleSharedCategory(page,name,{press:'보관',then:'다시 사용'});
+}
+
+export async function restoreSharedCategory(page:Page,name:string):Promise<void>{
+  await toggleSharedCategory(page,name,{press:'다시 사용',then:'보관'});
 }
 
 export type WidgetEdit={
