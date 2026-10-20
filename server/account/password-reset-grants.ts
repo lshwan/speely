@@ -31,9 +31,12 @@ export class PasswordResetGrants{
       // Authorization must recheck the selected proof here; accepting a user ID or
       // the fact that a reset was requested is not proof of account ownership.
       if(authorize()!==true)throw invalid();
+
       const user=this.store.db.prepare('SELECT password,email FROM users WHERE id=?').get(userId);
       if(!user)throw invalid();
+
       const token=randomBytes(32).toString('hex');
+
       this.store.db.prepare('DELETE FROM password_reset_grants WHERE user_id=? OR expires<=?').run(userId,this.now());
       this.store.db.prepare('INSERT INTO password_reset_grants VALUES(?,?,?,?)').run(hash(token),userId,binding(user as {password:unknown;email:unknown}),expiresAt);
       return {token,expiresAt};
@@ -62,6 +65,7 @@ export class PasswordResetGrants{
       // all have changed the grant or credentials, including on another connection.
       const current=this.find(token);
       if(current.user_id!==initial.user_id||current.credential_binding!==initial.credential_binding)throw invalid();
+
       overwritePasswordHash(this.store.db,String(current.user_id),next);
       revokeUserSessions(this.store.db,String(current.user_id));
       this.store.db.prepare('DELETE FROM password_reset_grants WHERE user_id=?').run(String(current.user_id));

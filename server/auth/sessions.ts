@@ -20,6 +20,7 @@ export function issueSession(database: DatabaseSync, userId: string): IssuedSess
   const token = randomBytes(32).toString('base64url');
   const csrf = randomBytes(32).toString('base64url');
   const now = Date.now();
+
   database.prepare('DELETE FROM sessions WHERE expires<=?').run(now);
   database.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(token), userId, csrf, now + sessionLifetimeMs);
   return { token, csrf };
