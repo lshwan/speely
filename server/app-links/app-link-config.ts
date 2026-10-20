@@ -4,7 +4,12 @@ export const appBundleId='app.speely.diary';
 
 const certificateFingerprintSchema=z.string().regex(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
 
-const iosAppIdSchema=z.string().regex(/^[A-Z0-9]{10}\.app\.speely\.diary$/);
+const appleTeamIdPattern=/^[A-Z0-9]{10}$/;
+
+const iosAppIdSchema=z.string().refine(appId=>{
+  const [teamId,...bundleParts]=appId.split('.');
+  return appleTeamIdPattern.test(teamId)&&bundleParts.join('.')===appBundleId;
+});
 
 export type AppLinkConfig={
   androidCertificateFingerprints:readonly string[];

@@ -2,14 +2,14 @@ import {normalizeIP} from '@fastify/rate-limit';
 import type {FastifyRequest} from 'fastify';
 
 /** One account across all its devices: two devices polling every 30 s use about 16 of these a minute. */
-export const accountRequestsPerMinute=300;
+const accountRequestsPerMinute=300;
 
 /** Requests without a session, per client address (one NAT can hold several households). */
-export const addressRequestsPerMinute=180;
+const addressRequestsPerMinute=180;
 
 const accountKeyPrefix='account:';
 
-export function clientAddressKey(request:FastifyRequest):string{
+function clientAddressKey(request:FastifyRequest):string{
   return `address:${normalizeIP(request.ip)}`;
 }
 

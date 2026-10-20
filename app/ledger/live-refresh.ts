@@ -3,7 +3,7 @@ export const liveRefreshIntervalMs=30_000;
 /** A visible-again event this soon after the last refresh (startup, a quick app switch) adds nothing. */
 export const visibleAgainQuietMs=2_000;
 
-export type LiveRefreshOptions={
+type LiveRefreshOptions={
   refresh:(signal:AbortSignal)=>Promise<void>;
   watchVisibility:(receive:(visible:boolean)=>void)=>()=>void;
   now?:()=>number;
