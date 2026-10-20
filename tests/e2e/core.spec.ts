@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import {e2eDatabasePath,e2eOrigin} from './helpers/e2e-servers';
 import {routeDesignGuard,stubDesignModel} from './helpers/design-model';
+import {expectLedgerViews,newDiaryWidgets,recordedRow,refundRow} from './helpers/ledger-views';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -18,9 +19,9 @@ test.beforeEach(async({request},info)=>{
   }
 });
 
-async function signup(page: Page) {
+async function signup(page: Page,name='테스터') {
   await page.goto('/');
-  await page.getByLabel('이름',{exact:true}).fill('테스터');
+  await page.getByLabel('이름',{exact:true}).fill(name);
   await page.getByLabel('이메일',{exact:true}).fill(`test-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');
   const registration=page.waitForResponse(response=>response.url().endsWith('/api/auth/register')&&response.request().method()==='POST');
@@ -50,6 +51,8 @@ test('manual purchase persists, totals match, and dashboard style round-trips',a
   await page.getByRole('button',{name:'기록 저장',exact:true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.big-money')).toContainText('5,500');
+  const cafe=[recordedRow('테스터',{merchant:'테스트카페',amountWon:5500,category:'카페'})];
+  await expectLedgerViews(page,{state:{rows:cafe},viewer:'테스터'});
   await page.getByRole('button',{name:'다이어리 꾸미기',exact:true}).click();
   await page.getByRole('combobox',{name:'테마',exact:true}).selectOption('peach');
   await page.getByRole('combobox',{name:'글꼴',exact:true}).selectOption('hand');
@@ -59,6 +62,7 @@ test('manual purchase persists, totals match, and dashboard style round-trips',a
   await expect(page.locator('.app')).toHaveClass(/theme-peach/);
   await expect(page.locator('.diary-grid')).toHaveClass(/font-hand/);
   await expect(page.locator('.big-money')).toContainText('5,500');
+  await expectLedgerViews(page,{state:{rows:cafe},viewer:'테스터'});
   await page.screenshot({path:`reports/dashboard-${test.info().project.name}.png`,fullPage:true});
   await page.getByRole('button',{name:'소비 내역',exact:true}).click();
   await expect(page.locator('.transaction-detail strong')).toHaveText('테스트카페');
@@ -124,6 +128,9 @@ test('importing a purchase preserves unsaved diary edits',async({page})=>{
   await expect(page.locator('.app')).toHaveClass(/theme-sage/);
   await expect(page.getByRole('button',{name:'변경 저장',exact:true})).toBeVisible();
   await expect(page.locator('.big-money')).toContainText('3,000');
+  await expectLedgerViews(page,{state:{rows:[recordedRow('테스터',{merchant:'편집중카페',amountWon:3000,category:'식비'})]},viewer:'테스터'});
+  await expect(page.locator('.app')).toHaveClass(/theme-sage/);
+  await expect(page.getByRole('button',{name:'변경 저장',exact:true})).toBeVisible();
 });
 
 test('personal category rules can be created and deleted',async({page},info)=>{
@@ -159,7 +166,7 @@ test('shared member, merchant and custom date filters persist with exact totals'
 
   try{
     const second=await secondContext.newPage();
-    await signup(second);
+    await signup(second,'공유 테스터');
     const secondId=(await (await second.request.get('/api/me')).json()).user.id;
     await second.getByRole('button',{name:'함께 쓰기',exact:true}).click();
     await second.getByLabel('초대 코드',{exact:true}).fill(token);
@@ -170,6 +177,15 @@ test('shared member, merchant and custom date filters persist with exact totals'
     await purchase(second,'공유카페','9000','2026-09-08');
     await purchase(second,'공유마트','12000','2026-09-08');
     await purchase(second,'공유카페','5000','2026-09-07');
+
+    const sharedRows=[
+      recordedRow('테스터',{merchant:'내카페',amountWon:3000,category:'식비',date:'2026-09-08'}),
+      recordedRow('공유 테스터',{merchant:'공유카페',amountWon:9000,category:'식비',date:'2026-09-08'}),
+      recordedRow('공유 테스터',{merchant:'공유마트',amountWon:12000,category:'식비',date:'2026-09-08'}),
+      recordedRow('공유 테스터',{merchant:'공유카페',amountWon:5000,category:'식비',date:'2026-09-07'})
+    ];
+
+    await expectLedgerViews(second,{state:{rows:sharedRows},viewer:'공유 테스터'});
     await page.reload();
     await page.getByRole('button',{name:'다이어리 꾸미기',exact:true}).click();
     await page.locator('.widget-total').getByRole('button',{name:'이번 달, 우리의 소비 편집',exact:true}).click();
@@ -191,6 +207,12 @@ test('shared member, merchant and custom date filters persist with exact totals'
     await expect(page.getByRole('status')).toContainText('저장');
     await page.reload();
     await expect(page.locator('.big-money')).toContainText('9,000');
+
+    await expectLedgerViews(page,{state:{rows:sharedRows,widgets:[
+      {kind:'total',title:'이번 달, 우리의 소비',filter:{period:{from:'2026-09-08',to:'2026-09-08'},recorder:'공유 테스터',merchant:'공유카페'}},
+      ...newDiaryWidgets.slice(1)
+    ]},viewer:'테스터'});
+
     await page.getByRole('button',{name:'다이어리 꾸미기',exact:true}).click();
     await page.locator('.widget-total').getByRole('button',{name:'이번 달, 우리의 소비 편집',exact:true}).click();
     await expect(editor.getByRole('combobox',{name:'기록한 사람',exact:true})).toHaveValue(secondId);
@@ -313,9 +335,12 @@ test('transaction response lost after commit can be retried without double count
   await page.getByRole('button',{name:'보관한 요청 다시 보내기',exact:true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.big-money')).toContainText('7,300');
+  const retried=[recordedRow('테스터',{merchant:'응답유실카페',amountWon:7300,category:'식비'})];
+  await expectLedgerViews(page,{state:{rows:retried},viewer:'테스터'});
 
   await page.reload();
   await expect(page.locator('.big-money')).toContainText('7,300');
+  await expectLedgerViews(page,{state:{rows:retried},viewer:'테스터'});
 
   await page.getByRole('button',{name:'소비 내역',exact:true}).click();
   await expect(page.locator('.transaction')).toHaveCount(1);
@@ -384,6 +409,8 @@ test('linked partial refunds use the purchase category and reject excess without
 
   await page.reload();
   await expect(page.locator('.big-money')).toHaveText('0원');
+  const purchase=recordedRow('테스터',{merchant:'환불시험카페',amountWon:10000,category:'카페'});
+  await expectLedgerViews(page,{state:{rows:[purchase,refundRow(purchase,{amountWon:3000}),refundRow(purchase,{amountWon:7000})]},viewer:'테스터'});
 });
 
 test('late generated design preserves manual edits until the user reviews and applies it',async({page})=>{
@@ -473,6 +500,8 @@ test('duplicate review preserves input and distinguishes same from separate paym
   await expect(page.locator('.big-money')).toContainText('10,200');
   await page.reload();
   await expect(page.locator('.big-money')).toContainText('10,200');
+  const payment=recordedRow('테스터',{merchant:'중복확인카페',amountWon:5100,category:'식비'});
+  await expectLedgerViews(page,{state:{rows:[payment,payment]},viewer:'테스터'});
   await page.getByRole('button',{name:'소비 내역',exact:true}).click();
   await expect(page.locator('.transaction-detail strong')).toHaveCount(2);
 });
@@ -695,6 +724,7 @@ test('community pattern hint comes from consented DB contributions and needs exp
     await expect(page.getByRole('heading',{name:'모두 확인했어요'})).toBeVisible();
     expect(store.transactions(me.user.id,me.groups[0].id).find(t=>t.id===target.id)?.classification).toBe('confirmed');
     expect(store.transactions(me.user.id,me.groups[0].id).find(t=>t.id===target.id)?.category).toBe('카페');
+    await expectLedgerViews(page,{state:{rows:[{...recordedRow('테스터',{merchant:'공통패턴시험점',amountWon:345600,category:'카페',date:'2026-09-08'}),cardHolder:'미확인',spender:'미확인'}]},viewer:'테스터'});
   }finally{
     for(const donor of donors)store.setConsent(donor,false);
     store.close();
@@ -727,6 +757,8 @@ test('card holder and spender can differ from recorder and their dashboard filte
 
     let saved=store.transactions(me.user.id,me.groups[0].id)[0];
     expect(saved).toMatchObject({ownerId:me.user.id,payerId:me.user.id,consumerId:spouse,amount:9000});
+    const spent=recordedRow('테스터',{merchant:'소비자구분카페',amountWon:9000,category:'식비'});
+    await expectLedgerViews(page,{state:{rows:[{...spent,spender:'배우자'}]},viewer:'테스터'});
 
     await page.getByRole('button',{name:'소비 내역',exact:true}).click();
     await page.getByText('사람 정보 수정',{exact:true}).click();
@@ -753,6 +785,7 @@ test('card holder and spender can differ from recorder and their dashboard filte
 
     await page.reload();
     await expect(page.locator('.big-money')).toContainText('9,000');
+    await expectLedgerViews(page,{state:{rows:[spent],widgets:[{kind:'total',title:'이번 달, 우리의 소비',filter:{cardHolder:'테스터',spender:'테스터'}},...newDiaryWidgets.slice(1)]},viewer:'테스터'});
 
     const doc=store.dashboards(me.user.id,me.groups[0].id)[0].document;
     expect(doc.widgets.find((widget:{kind:string})=>widget.kind==='total').query).toMatchObject({payerId:me.user.id,consumerId:me.user.id});
@@ -819,7 +852,7 @@ test('shared categories rename across accounts and archived filters keep histori
 
   try{
     const second=await context.newPage();
-    await signup(second);
+    await signup(second,'공유 테스터');
 
     await second.getByRole('button',{name:settingsName,exact:true}).click();
     await expect(second.locator('.group-category-row')).toHaveCount(0);
@@ -861,6 +894,12 @@ test('shared categories rename across accounts and archived filters keep histori
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({amount:5500,category:'식비',groupCategoryId:category.id});
+
+    // Archived, the category still names the row and its bar, and the saved filter keeps counting it.
+    const archivedRows=[recordedRow('테스터',{merchant:'학교앞 가게',amountWon:5500,category:'식비',sharedCategory:'학교 간식'})];
+    await expectLedgerViews(page,{state:{rows:archivedRows,widgets:[{kind:'total',title:'이번 달, 우리의 소비',filter:{sharedCategory:'학교 간식'}},...newDiaryWidgets.slice(1)]},viewer:'테스터'});
+    await second.reload();
+    await expectLedgerViews(second,{state:{rows:archivedRows},viewer:'공유 테스터'});
 
     await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
     await page.getByRole('button',{name:'직접 기록',exact:true}).click();

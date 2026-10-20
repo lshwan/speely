@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
+import {expectLedgerViews,recordedRow} from './helpers/ledger-views';
 
 test('offline manual input is encrypted, survives reconnect reload and commits once',async({page,context})=>{
   await page.goto('/');
@@ -36,9 +37,13 @@ test('offline manual input is encrypted, survives reconnect reload and commits o
 
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({merchant:'OFFLINE PRIVATE CAFE',amount:7300});
+  // The resent record appears exactly once in every view, before and after a reload.
+  const resent=[recordedRow('오프라인시험',{merchant:'OFFLINE PRIVATE CAFE',amountWon:7300,category:'식비'})];
+  await expectLedgerViews(page,{state:{rows:resent},viewer:'오프라인시험'});
 
   await page.reload();
   await expect(page.locator('.big-money')).toContainText('7,300');
+  await expectLedgerViews(page,{state:{rows:resent},viewer:'오프라인시험'});
 
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await expect(page.getByRole('button',{name:'보관한 요청 다시 보내기',exact:true})).toHaveCount(0);

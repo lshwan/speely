@@ -18,7 +18,7 @@ export type SeededTransaction=z.infer<typeof importResultSchema>[number]['transa
 /** What a test states about a seeded row; everything else takes an import's defaults for today. */
 export type SeedRow=Pick<TransactionInput,'merchant'|'amount'>&Partial<TransactionInput>;
 
-function writeHeaders(account:SyntheticAccount){
+function writeHeaders(account:Pick<SyntheticAccount,'csrf'>){
   return {origin:e2eOrigin(),'x-csrf-token':account.csrf};
 }
 
@@ -48,7 +48,7 @@ export async function joinLedger(owner:{request:APIRequestContext;account:Synthe
 }
 
 /** Writes rows the way an import does: suggested, from pasted text, dated today in Seoul unless stated. */
-export async function seedTransactions(request:APIRequestContext,account:SyntheticAccount,groupId:string,rows:ReadonlyArray<SeedRow>):Promise<SeededTransaction[]>{
+export async function seedTransactions(request:APIRequestContext,account:Pick<SyntheticAccount,'csrf'>,groupId:string,rows:ReadonlyArray<SeedRow>):Promise<SeededTransaction[]>{
   const transactions=rows.map(row=>({
     clientId:crypto.randomUUID(),
     issuer:'시험카드',

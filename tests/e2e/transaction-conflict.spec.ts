@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
 import {seoulDate} from '../../domain/ledger';
+import {expectLedgerViews,importedRow,type LedgerRow} from './helpers/ledger-views';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -140,4 +141,19 @@ for(const mode of ['confirm','people'] as const)
 
     await page.getByRole('button',{name:'나의 다이어리',exact:true}).click();
     await expect(page.locator('.big-money')).toContainText('11,000');
+
+    // The unconfirmed 교통 edit lived only on this screen; after a reload the server's rows are every view's truth.
+    const resolved:LedgerRow={
+      ...importedRow('내역충돌시험',{merchant:'충돌카페',amountWon:9000,category}),
+      status:mode==='confirm'?'confirmed':'suggested',
+      cardHolder:mode==='people'&&choice==='local'?'내역충돌시험':'미확인',
+      spender:choice==='server'?'내역충돌시험':'미확인'
+    };
+
+    await page.reload();
+    await expectLedgerViews(page,{state:{rows:[
+      resolved,
+      importedRow('내역충돌시험',{merchant:'편집유지카페',amountWon:3000,category:'카페'}),
+      {...resolved,merchant:'연결환불',amountWon:1000,status:'suggested',refund:true}
+    ]},viewer:'내역충돌시험'});
   });
