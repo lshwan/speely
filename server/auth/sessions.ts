@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
-import {hash} from '../hashing';
+import { hash } from '../hashing';
 
 export const sessionLifetimeMs = 7 * 86_400_000;
 
@@ -22,12 +22,19 @@ export function issueSession(database: DatabaseSync, userId: string): IssuedSess
   const now = Date.now();
 
   database.prepare('DELETE FROM sessions WHERE expires<=?').run(now);
-  database.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(token), userId, csrf, now + sessionLifetimeMs);
+  database
+    .prepare('INSERT INTO sessions VALUES(?,?,?,?)')
+    .run(hash(token), userId, csrf, now + sessionLifetimeMs);
   return { token, csrf };
 }
 
-export function findActiveSession(database: DatabaseSync, tokenHash: string): ActiveSession | undefined {
-  const row = database.prepare('SELECT user_id,csrf FROM sessions WHERE token_hash=? AND expires>?').get(tokenHash, Date.now());
+export function findActiveSession(
+  database: DatabaseSync,
+  tokenHash: string,
+): ActiveSession | undefined {
+  const row = database
+    .prepare('SELECT user_id,csrf FROM sessions WHERE token_hash=? AND expires>?')
+    .get(tokenHash, Date.now());
   return row ? { userId: String(row.user_id), csrf: String(row.csrf) } : undefined;
 }
 
