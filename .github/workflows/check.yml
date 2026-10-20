@@ -88,7 +88,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/ruff"
           "$RUNNER_TEMP/ruff/bin/python" -m pip install -r scripts/review/format-requirements.txt
           echo "SPEELY_RUFF_BIN=$RUNNER_TEMP/ruff/bin/ruff" >>"$GITHUB_ENV"
-      - name: Check formatting (Prettier, ruff, Xcode swift-format) of scripts/review/formatted-paths.json
+      - name: Check formatting (Prettier, ruff, Xcode swift-format) of every TS/JS, Python and Swift file
         run: npm run format:check
   terraform:
     timeout-minutes: 10

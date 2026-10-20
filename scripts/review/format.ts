@@ -3,14 +3,12 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import {
   groupByFormatter,
-  parseFormattedPaths,
   pinnedRuffVersion,
+  repositoryFormatTargets,
   type Formatter,
 } from './format-targets';
 
 type FormatMode = 'write' | 'check';
-
-const formattedPathsFile = 'scripts/review/formatted-paths.json';
 
 const ruffRequirementsFile = 'scripts/review/format-requirements.txt';
 
@@ -37,6 +35,19 @@ function commandOutput(command: string, commandArguments: readonly string[]): st
   }
 
   return run.stdout;
+}
+
+/** Tracked and new unignored files, minus the ones deleted from the working tree. */
+function repositoryFiles(): string[] {
+  const listed = commandOutput('git', [
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+  ]);
+  const present = listed.split('\0').filter(path => path !== '' && existsSync(path));
+  return repositoryFormatTargets([...new Set(present)]);
 }
 
 async function runPrettier(mode: FormatMode, files: readonly string[]): Promise<boolean> {
@@ -122,10 +133,7 @@ const formatterRuns: Readonly<
 const commandLine = process.argv.slice(2);
 const mode: FormatMode = commandLine.includes('--check') ? 'check' : 'write';
 const requestedPaths = commandLine.filter(argument => argument !== '--check');
-const paths =
-  requestedPaths.length > 0
-    ? requestedPaths
-    : parseFormattedPaths(await readFile(formattedPathsFile, 'utf8'));
+const paths = requestedPaths.length > 0 ? requestedPaths : repositoryFiles();
 
 const missingPaths = paths.filter(path => !existsSync(path));
 if (missingPaths.length > 0) throw new Error(`No such files: ${missingPaths.join(', ')}`);

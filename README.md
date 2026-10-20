@@ -47,7 +47,7 @@ npm run build
 npm run test:e2e
 ```
 
-코드 서식은 Prettier(TS/JS), ruff(Python), Xcode의 swift-format(Swift)이 맡습니다. `scripts/review/formatted-paths.json`에 있는 파일이 대상이며, CI가 `npm run format:check`로 확인합니다. ruff는 고정 버전을 로컬 가상환경에 설치합니다.
+코드 서식은 Prettier(TS/JS), ruff(Python), Xcode의 swift-format(Swift)이 맡습니다. 저장소의 모든 TS/JS, Python, Swift 파일이 대상이며, CI가 `npm run format:check`로 확인합니다. ruff는 고정 버전을 로컬 가상환경에 설치합니다.
 
 ```sh
 python3 -m venv .cache/format-tools && .cache/format-tools/bin/pip install -r scripts/review/format-requirements.txt
