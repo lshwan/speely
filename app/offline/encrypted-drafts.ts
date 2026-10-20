@@ -110,7 +110,9 @@ export function createEncryptedDraftStore<T>(schema:z.ZodType<T>,databaseName:st
   }
 
   async function decodeDraft(db:IDBDatabase,ownerId:string,row:Sealed){
-    const plaintext=row.storage==='ios-keychain'?await openNativeOutbox(ownerId,row.iv,row.ciphertext,aad(row)):new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv,additionalData:aad(row)},await keyFor(db,ownerId),row.ciphertext));
+    const plaintext=row.storage==='ios-keychain'
+      ?await openNativeOutbox(ownerId,row.iv,row.ciphertext,aad(row))
+      :new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv,additionalData:aad(row)},await keyFor(db,ownerId),row.ciphertext));
     return schema.nullable().parse(JSON.parse(plaintext));
   }
 

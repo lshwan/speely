@@ -374,7 +374,12 @@ function App() {
     const isCurrent=()=>scope.current===startedScope&&refreshVersion.current===version;
 
     try{
-      const [transactions,dashboards,groupMembers,categories]=await Promise.all([api<Transaction[]>(`/groups/${g}/transactions`),loadDashboard?api<Saved[]>(`/groups/${g}/dashboards`):Promise.resolve(null),apiGet(z.array(memberSchema),`/groups/${g}/members`),api<GroupCategory[]>(`/groups/${g}/categories`)]);
+      const [transactions,dashboards,groupMembers,categories]=await Promise.all([
+        api<Transaction[]>(`/groups/${g}/transactions`),
+        loadDashboard?api<Saved[]>(`/groups/${g}/dashboards`):Promise.resolve(null),
+        apiGet(z.array(memberSchema),`/groups/${g}/members`),
+        api<GroupCategory[]>(`/groups/${g}/categories`)
+      ]);
       if(!isCurrent())return;
       setRefreshFailed(false);
       setLoadedLedgerScope(startedScope);
@@ -505,7 +510,11 @@ function App() {
         consumerId:transaction.consumerId??null
       };
 
-      const result=await api<Transaction>(`/groups/${group}/transactions/${transaction.id}${mode==='people'?'/people':''}`,mode==='people'?'PUT':'PATCH',mode==='people'?people:{...people,category:transaction.category,groupCategoryId:transaction.groupCategoryId??null});
+      const result=await api<Transaction>(
+        `/groups/${group}/transactions/${transaction.id}${mode==='people'?'/people':''}`,
+        mode==='people'?'PUT':'PATCH',
+        mode==='people'?people:{...people,category:transaction.category,groupCategoryId:transaction.groupCategoryId??null}
+      );
       if(scope.current!==startedScope)return;
 
       applyTransaction(result);
@@ -855,7 +864,9 @@ function App() {
           <span className="eyebrow">{page==='dashboard'?'MY SPENDING DIARY':'OUR EVERYDAY RECORDS'}</span>
           <h1>{page==='dashboard'?doc.title:nav.find(n=>n[0]===page)?.[2]??'설정'}</h1>
           <p>
-            {page==='dashboard'?'취향을 담아 꾸미고, 우리의 일상을 차곡차곡.':page==='review'?'AI가 제안한 분류를 확인하면 다음 기록이 더 편해져요.':'작은 기록이 모여 우리의 소비를 보여줘요.'}
+            {page==='dashboard'?'취향을 담아 꾸미고, 우리의 일상을 차곡차곡.'
+              :page==='review'?'AI가 제안한 분류를 확인하면 다음 기록이 더 편해져요.'
+              :'작은 기록이 모여 우리의 소비를 보여줘요.'}
           </p>
         </div>
         <div className="heading-actions">
