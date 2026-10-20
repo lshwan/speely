@@ -39,5 +39,5 @@
       }
     }
   ],
-  "ignorePatterns": ["domain/generated/**", "dist/**", "android/**", "ios/**", ".cache/**", "reports/**", "test-results/**"]
+  "ignorePatterns": ["dist/**", "android/**", "ios/**", ".cache/**", "reports/**", "test-results/**"]
 }

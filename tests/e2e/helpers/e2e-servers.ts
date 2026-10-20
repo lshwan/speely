@@ -22,7 +22,6 @@ const reservedPortRanges:ReadonlyArray<{first:number;last:number;owner:string}>=
   {first:8789,last:8790,owner:'the iOS and backup validation servers'},
   {first:deviceServerPort,last:offlineRelayPort,owner:'npm run test:device: its server, web device, isolated server and offline relay'},
   {first:9227,last:9227,owner:'the Android WebView DevTools forward'},
-  {first:18791,last:18791,owner:'experiments/extraction/eval-table-http.ts'},
 ];
 
 function positiveInteger(name:string,fallback:number):number{
