@@ -219,24 +219,6 @@ export function ImportDialog({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (
-      !initialCapture ||
-      (!initialCapture.extraction && initialCapture.modelOutput === undefined)
-    ) {
-      return;
-    }
-
-    void Promise.resolve()
-      .then(() =>
-        applyExtraction(
-          storedCaptureExtraction(initialCapture).map(row => ({ ...row, category: '기타' })),
-          'position',
-        ),
-      )
-      .catch(() => setError('저장된 읽기 결과를 열지 못했어요. 다시 읽어 주세요.'));
-  }, []);
-
   async function runBusy(
     task: () => Promise<void>,
     describeError: (error: unknown) => string = errorMessage,
@@ -285,6 +267,25 @@ export function ImportDialog({
     );
     setPreviewRows(keyedRows);
   }
+
+  // Keep below applyExtraction: a call to a later-declared function stops the React lint rules analysing this component.
+  useEffect(() => {
+    if (
+      !initialCapture ||
+      (!initialCapture.extraction && initialCapture.modelOutput === undefined)
+    ) {
+      return;
+    }
+
+    void Promise.resolve()
+      .then(() =>
+        applyExtraction(
+          storedCaptureExtraction(initialCapture).map(row => ({ ...row, category: '기타' })),
+          'position',
+        ),
+      )
+      .catch(() => setError('저장된 읽기 결과를 열지 못했어요. 다시 읽어 주세요.'));
+  }, []);
 
   function endModelWork() {
     setBusy(false);

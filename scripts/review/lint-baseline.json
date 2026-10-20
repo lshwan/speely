@@ -63,7 +63,8 @@
     "react(set-state-in-effect)": 1
   },
   "app/import/ImportDialog.tsx": {
-    "react-hooks(exhaustive-deps)": 1
+    "react-hooks(exhaustive-deps)": 1,
+    "react(purity)": 1
   },
   "app/import/TableImportReview.tsx": {
     "eslint(id-length)": 11,
