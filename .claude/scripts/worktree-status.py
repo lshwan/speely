@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """One line per Orca worker worktree: agent state, branch progress, PR and CI. Read-only."""
+
 import json
 import os
 import shutil
@@ -25,7 +26,9 @@ def run(command, cwd=None):
     except OSError as error:
         raise CommandFailed(f'{command[0]}: {error}') from error
     if completed.returncode != 0:
-        raise CommandFailed(f"{command[0]} {command[1]}: {' '.join(completed.stderr.split())[:200]}")
+        raise CommandFailed(
+            f'{command[0]} {command[1]}: {" ".join(completed.stderr.split())[:200]}'
+        )
     return completed.stdout.rstrip('\n')
 
 
@@ -83,7 +86,22 @@ def isOlderThan(timestamp, minutes):
 
 def pullRequestStatus(path, branch, commitMinutes):
     try:
-        listing = run(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'number,state', '--limit', '1'], cwd=path)
+        listing = run(
+            [
+                'gh',
+                'pr',
+                'list',
+                '--head',
+                branch,
+                '--state',
+                'all',
+                '--json',
+                'number,state',
+                '--limit',
+                '1',
+            ],
+            cwd=path,
+        )
     except CommandFailed as error:
         return f'PR ? (gh FAILED: {error})'
     pullRequests = json.loads(listing)
@@ -91,28 +109,46 @@ def pullRequestStatus(path, branch, commitMinutes):
         return 'no PR'
     number = pullRequests[0]['number']
     try:
-        checksJson = run(['gh', 'pr', 'checks', str(number), '--json', 'name,bucket,startedAt'], cwd=path)
+        checksJson = run(
+            ['gh', 'pr', 'checks', str(number), '--json', 'name,bucket,startedAt'], cwd=path
+        )
     except CommandFailed as error:
         # A PR whose CI has not been scheduled yet makes gh exit 1 with "no checks reported".
         checksJson = ''
         if 'no checks' not in str(error):
-            return f"PR #{number} {pullRequests[0]['state']} CI ? (gh FAILED: {error})"
+            return f'PR #{number} {pullRequests[0]["state"]} CI ? (gh FAILED: {error})'
     checks = worstCheckPerName(json.loads(checksJson)) if checksJson else []
-    failing = sorted(check['name'] for check in checks if check['bucket'] in ('fail', 'cancel') or check['bucket'] not in bucketSeverity)
+    failing = sorted(
+        check['name']
+        for check in checks
+        if check['bucket'] in ('fail', 'cancel') or check['bucket'] not in bucketSeverity
+    )
     pending = sum(1 for check in checks if check['bucket'] == 'pending')
     stuck = sorted(check['name'] for check in checks if isPendingTooLong(check, commitMinutes))
     passing = sum(1 for check in checks if check['bucket'] in ('pass', 'skipping'))
-    failText = f" FAIL[{','.join(failing)}]" if failing else ''
+    failText = f' FAIL[{",".join(failing)}]' if failing else ''
     if stuck:
-        failText += f" FAIL stuck>{stuckCheckMinutes}m[{','.join(stuck)}]"
-    return f"PR #{number} {pullRequests[0]['state']} CI {passing} pass {pending} pending{failText}"
+        failText += f' FAIL stuck>{stuckCheckMinutes}m[{",".join(stuck)}]'
+    return f'PR #{number} {pullRequests[0]["state"]} CI {passing} pass {pending} pending{failText}'
 
 
 def thisRepoId(worktrees):
     """Orca lists every repo it manages; keep the one whose main checkout owns this script's git directory."""
-    commonDir = run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=os.path.dirname(os.path.abspath(__file__)))
+    commonDir = run(
+        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+        cwd=os.path.dirname(os.path.abspath(__file__)),
+    )
     mainPath = os.path.realpath(os.path.dirname(commonDir))
-    return next((worktree.get('repoId') for worktree in worktrees if worktree.get('isMainWorktree') and worktree.get('repoId') and os.path.realpath(worktree.get('path', '')) == mainPath), None)
+    return next(
+        (
+            worktree.get('repoId')
+            for worktree in worktrees
+            if worktree.get('isMainWorktree')
+            and worktree.get('repoId')
+            and os.path.realpath(worktree.get('path', '')) == mainPath
+        ),
+        None,
+    )
 
 
 def isPendingTooLong(check, commitMinutes):
@@ -132,7 +168,11 @@ def main():
         print(f'FAIL orca unavailable: {error}')
         return 1
     result = listing.get('result')
-    if result is None or result.get('truncated') or (result.get('hostScope') or {}).get('omittedHostIds'):
+    if (
+        result is None
+        or result.get('truncated')
+        or (result.get('hostScope') or {}).get('omittedHostIds')
+    ):
         print('FAIL orca listing incomplete (missing result, truncated, or hosts omitted)')
         return 1
     try:
@@ -143,7 +183,11 @@ def main():
     if repoId is None:
         print("FAIL orca: this repo's main worktree not found in the listing")
         return 1
-    worktrees = [worktree for worktree in result.get('worktrees', []) if worktree.get('repoId') == repoId and not worktree.get('isMainWorktree')]
+    worktrees = [
+        worktree
+        for worktree in result.get('worktrees', [])
+        if worktree.get('repoId') == repoId and not worktree.get('isMainWorktree')
+    ]
     if not worktrees:
         print('no worker worktrees')
         return 0
@@ -162,7 +206,9 @@ def main():
             state = f'FAIL {state}'
         progress, commitMinutes = branchProgress(worktree['path'], branch)
         ages = f'agent {stateMinutes}m, last commit {commitMinutes}m'
-        print(f"{name}: agent {state} | {progress} | {pullRequestStatus(worktree['path'], branch, commitMinutes)} | ages: {ages}")
+        print(
+            f'{name}: agent {state} | {progress} | {pullRequestStatus(worktree["path"], branch, commitMinutes)} | ages: {ages}'
+        )
     return 0
 
 

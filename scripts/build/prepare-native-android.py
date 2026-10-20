@@ -1,4 +1,5 @@
 """Prepare all supported Android JNI variants without using upstream prebuilt logging code."""
+
 from pathlib import Path
 import json
 import os
@@ -21,7 +22,9 @@ lock = root / 'prepare.lock'
 try:
     descriptor = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
 except FileExistsError:
-    raise SystemExit('A native preparation lock exists; verify the recorded process before removing it or restarting')
+    raise SystemExit(
+        'A native preparation lock exists; verify the recorded process before removing it or restarting'
+    )
 try:
     with os.fdopen(descriptor, 'w') as output:
         output.write(str(os.getpid()))
@@ -33,13 +36,27 @@ try:
     libraries = {}
     builds = {}
     for abi, folder, report_name, machine, targets in [
-        ('arm64-v8a', 'arm64', 'build-evidence.json', 183, ['libcapllama_jni_v8.so', 'libcapllama_jni_v8_2_dotprod_i8mm.so']),
+        (
+            'arm64-v8a',
+            'arm64',
+            'build-evidence.json',
+            183,
+            ['libcapllama_jni_v8.so', 'libcapllama_jni_v8_2_dotprod_i8mm.so'],
+        ),
         ('x86_64', 'x86_64', 'build-evidence-x86_64.json', 62, ['libcapllama_jni_x86_64.so']),
     ]:
-        subprocess.run(['npx', 'tsx', 'scripts/build/build-private-native-android.ts'], env={**os.environ, 'SPEELY_NATIVE_ABI': abi}, check=True)
+        subprocess.run(
+            ['npx', 'tsx', 'scripts/build/build-private-native-android.ts'],
+            env={**os.environ, 'SPEELY_NATIVE_ABI': abi},
+            check=True,
+        )
         build_root = Path('.cache/private-native-android')
         evidence = json.loads((build_root / report_name).read_text())
-        if evidence['revision'] != '7e356802875add2a88a86c620293ccfe2d2e537d' or evidence['abi'] != abi or set(evidence['artifacts']) != set(targets):
+        if (
+            evidence['revision'] != '7e356802875add2a88a86c620293ccfe2d2e537d'
+            or evidence['abi'] != abi
+            or set(evidence['artifacts']) != set(targets)
+        ):
             raise ValueError('Unexpected native build evidence')
         for key, path in [('logger', 'cpp/rn-llama.cpp'), ('jni', 'android/src/main/jni.cpp')]:
             if ready['sha'](build_root / 'source' / path) != evidence['patchedSource'][key]:
@@ -48,14 +65,26 @@ try:
         if len(tools) != 1:
             raise ValueError('Select an unambiguous native toolchain')
         nm = tools[0].with_name('llvm-nm')
+
         def bindings(path):
-            output = subprocess.check_output([str(nm), '-D', '--defined-only', str(path)], text=True)
-            return sorted({line.split()[-1] for line in output.splitlines() if line.split() and line.split()[-1].startswith('Java_com_capllama_')})
+            output = subprocess.check_output(
+                [str(nm), '-D', '--defined-only', str(path)], text=True
+            )
+            return sorted(
+                {
+                    line.split()[-1]
+                    for line in output.splitlines()
+                    if line.split() and line.split()[-1].startswith('Java_com_capllama_')
+                }
+            )
+
         for name in targets:
             source = build_root / folder / name
             if ready['sha'](source) != evidence['artifacts'][name]:
                 raise ValueError('Compiled library hash mismatch')
-            baseline = Path('node_modules/@cantoo/capacitor-llama/android/src/main/jniLibs') / abi / name
+            baseline = (
+                Path('node_modules/@cantoo/capacitor-llama/android/src/main/jniLibs') / abi / name
+            )
             exports = bindings(source)
             if not exports or exports != bindings(baseline):
                 raise ValueError('JNI export parity failed')
@@ -68,9 +97,13 @@ try:
         builds[abi] = ready['sha'](build_root / report_name)
     if input_hashes != {p: ready['sha'](p) for p in ready['INPUTS']}:
         raise ValueError('Native preparation inputs changed during compilation')
-    manifest = {'revision': '7e356802875add2a88a86c620293ccfe2d2e537d', 'libraries': libraries,
-                'inputSha256': input_hashes, 'buildEvidenceSha256': builds,
-                'scope': 'Reproducible patched libraries, ELF alignment and JNI exports; runtime coverage is documented separately'}
+    manifest = {
+        'revision': '7e356802875add2a88a86c620293ccfe2d2e537d',
+        'libraries': libraries,
+        'inputSha256': input_hashes,
+        'buildEvidenceSha256': builds,
+        'scope': 'Reproducible patched libraries, ELF alignment and JNI exports; runtime coverage is documented separately',
+    }
     temporary = root / 'manifest.pending.json'
     temporary.write_text(json.dumps(manifest, indent=2) + '\n')
     temporary.replace(manifest_path)

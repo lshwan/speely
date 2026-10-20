@@ -1,4 +1,5 @@
 """Exercise the real packaging guard against isolated copies of prepared artifacts."""
+
 from pathlib import Path
 import json
 import runpy
@@ -11,7 +12,14 @@ project = Path.cwd()
 guard = runpy.run_path('scripts/build/verify-native-android-ready.py')
 guard['verify']()
 results = []
-for case in ['valid', 'missing-library', 'modified-library', 'extra-library', 'missing-abi-manifest', 'changed-input']:
+for case in [
+    'valid',
+    'missing-library',
+    'modified-library',
+    'extra-library',
+    'missing-abi-manifest',
+    'changed-input',
+]:
     with tempfile.TemporaryDirectory(prefix='native-gate-', dir='.cache') as temporary:
         root = Path(temporary).resolve()
         for name in guard['INPUTS']:
@@ -35,11 +43,27 @@ for case in ['valid', 'missing-library', 'modified-library', 'extra-library', 'm
         elif case == 'changed-input':
             with (root / guard['INPUTS'][0]).open('a') as output:
                 output.write('\n// SYNTHETIC_INPUT_CHANGE\n')
-        result = subprocess.run([sys.executable, str(project / 'scripts/build/verify-native-android-ready.py')], cwd=root, capture_output=True, text=True)
+        result = subprocess.run(
+            [sys.executable, str(project / 'scripts/build/verify-native-android-ready.py')],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
         expected = result.returncode == 0 if case == 'valid' else result.returncode != 0
         if not expected:
-            raise RuntimeError('Unexpected guard result for ' + case + ': ' + result.stdout + result.stderr)
+            raise RuntimeError(
+                'Unexpected guard result for ' + case + ': ' + result.stdout + result.stderr
+            )
         results.append({'case': case, 'passed': True, 'exitCode': result.returncode})
 Path('reports').mkdir(exist_ok=True)
-Path('reports/native-android-gate-tests.json').write_text(json.dumps({'results': results, 'scope': 'Actual guard CLI against isolated artifact copies; no device or inference claim'}, indent=2) + '\n')
+Path('reports/native-android-gate-tests.json').write_text(
+    json.dumps(
+        {
+            'results': results,
+            'scope': 'Actual guard CLI against isolated artifact copies; no device or inference claim',
+        },
+        indent=2,
+    )
+    + '\n'
+)
 print('Real native packaging guard: valid control plus five tamper/missing-input cases passed')

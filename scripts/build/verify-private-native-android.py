@@ -1,4 +1,5 @@
 """Check completed experimental binaries; no installation or runtime/privacy claim."""
+
 from pathlib import Path
 import hashlib
 import json
@@ -50,13 +51,23 @@ def main():
     if len(nm_candidates) != 1:
         raise ValueError('Select an unambiguous NDK symbol inspector')
     nm = nm_candidates[0]
+
     def bindings(path):
         output = subprocess.check_output([str(nm), '-D', '--defined-only', str(path)], text=True)
-        return sorted({line.split()[-1] for line in output.splitlines() if line.split() and line.split()[-1].startswith('Java_com_capllama_')})
+        return sorted(
+            {
+                line.split()[-1]
+                for line in output.splitlines()
+                if line.split() and line.split()[-1].startswith('Java_com_capllama_')
+            }
+        )
+
     libraries = []
     for name in NAMES:
         candidate = ROOT / 'arm64' / name
-        baseline = Path('node_modules/@cantoo/capacitor-llama/android/src/main/jniLibs/arm64-v8a') / name
+        baseline = (
+            Path('node_modules/@cantoo/capacitor-llama/android/src/main/jniLibs/arm64-v8a') / name
+        )
         actual = digest(candidate)
         if actual != evidence['artifacts'][name]:
             raise ValueError('Library differs from recorded build: ' + name)
@@ -64,11 +75,26 @@ def main():
         expected_bindings, actual_bindings = bindings(baseline), bindings(candidate)
         if not expected_bindings or expected_bindings != actual_bindings:
             raise ValueError('JNI export surface changed: ' + name)
-        libraries.append({'name': name, 'sha256': actual, 'baselineSha256': digest(baseline), 'loadSegments': segments, 'jniBindings': actual_bindings})
-    report = {'verified': True, 'buildEvidenceSha256': digest(evidence_path), 'revision': REVISION, 'libraries': libraries,
-              'scope': 'ELF alignment, recorded hashes and JNI export parity only; no runtime, log privacy, model accuracy or app installation qualification'}
+        libraries.append(
+            {
+                'name': name,
+                'sha256': actual,
+                'baselineSha256': digest(baseline),
+                'loadSegments': segments,
+                'jniBindings': actual_bindings,
+            }
+        )
+    report = {
+        'verified': True,
+        'buildEvidenceSha256': digest(evidence_path),
+        'revision': REVISION,
+        'libraries': libraries,
+        'scope': 'ELF alignment, recorded hashes and JNI export parity only; no runtime, log privacy, model accuracy or app installation qualification',
+    }
     Path('reports').mkdir(exist_ok=True)
-    Path('reports/private-native-android-binary-verification.json').write_text(json.dumps(report, indent=2) + '\n')
+    Path('reports/private-native-android-binary-verification.json').write_text(
+        json.dumps(report, indent=2) + '\n'
+    )
     print('Verified both ARM64 artifacts, 16 KiB alignment and JNI export parity')
 
 
@@ -79,5 +105,7 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        destination.write_text(json.dumps({'verified': False, 'status': 'failed', 'error': str(error)}) + '\n')
+        destination.write_text(
+            json.dumps({'verified': False, 'status': 'failed', 'error': str(error)}) + '\n'
+        )
         raise
