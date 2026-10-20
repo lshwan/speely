@@ -41,7 +41,7 @@ public class FinancialCapturePlugin extends Plugin {
             if(!config.edit().putBoolean("enabled",enabled)
                 .putString("notificationSince",since.toString())
                 .putBoolean("notificationContentHidden",continuing&&config.getStringSet("packages",java.util.Collections.emptySet()).equals(packageSet)&&config.getBoolean("notificationContentHidden",false))
-                .putBoolean("backgroundRead",enabled&&Boolean.TRUE.equals(call.getBoolean("autoRead",false))&&Boolean.TRUE.equals(call.getBoolean("backgroundRead",false)))
+                .putBoolean("backgroundRead",false)
                 .putString("backgroundEpoch",java.util.UUID.randomUUID().toString())
                 .putBoolean("autoRead",enabled&&Boolean.TRUE.equals(call.getBoolean("autoRead",false))).putStringSet("packages",packageSet).putStringSet("senders",senderSet).putString("ownerId",owner).commit())throw new Exception("Unable to store capture configuration");
             if(!enabled)CaptureStore.clear(getContext());

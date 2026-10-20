@@ -52,7 +52,7 @@ try{
       setTimeout(()=>observer.disconnect(),180000);
     });
 
-    await p.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+    await p.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
     await expect(p.getByRole('alert')).toContainText('분류 제안을 중지했어요',{timeout:180000});
     expect(await p.evaluate(()=>(window as unknown as {speelyStopClicked:boolean}).speelyStopClicked)).toBe(true);
     await expect(p.locator('.draft').getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('기타');

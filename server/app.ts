@@ -14,6 +14,7 @@ import {registerAccountRoutes} from './account/routes';
 import {registerGroupRoutes} from './groups/routes';
 import {registerLedgerRoutes} from './ledger/routes';
 import {registerDiaryRoutes} from './diary/routes';
+import {registerExtractionRoutes} from './extraction/routes';
 import { z } from 'zod';
 import {Store} from './store';
 import {ApiError,DuplicateReviewError} from './api-errors';
@@ -107,6 +108,7 @@ export async function createApp(options: {
 
   app.get('/api/health', async () => ({ ok: true }));
   registerLedgerRoutes(app,store,categories);
+  registerExtractionRoutes(app,store,jev);
   registerAuthRoutes(app, { auth, secureCookies: options.production ?? false });
   registerAccountRoutes(app,store);
   registerGroupRoutes(app,store);

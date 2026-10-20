@@ -108,7 +108,7 @@ try{
   store=new Store(dbPath);
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill('삼성카드 승인 9,000원 KRW 테스트식당 2026-09-08 12:30 일시불');
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:240000});
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.draft')).toHaveCount(1);

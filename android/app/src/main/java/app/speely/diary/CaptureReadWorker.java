@@ -32,7 +32,8 @@ public final class CaptureReadWorker extends Worker {
     }
     @NonNull @Override public Result doWork(){
         Context app=getApplicationContext();
-        if(!CaptureReadScheduler.enabled(app))return Result.success();
+        // Work scheduled by an earlier version: cancel it rather than waking every 15 minutes.
+        if(!CaptureReadScheduler.enabled(app)){CaptureReadScheduler.configure(app);return Result.success();}
         File model=new File(app.getFilesDir(),"speely-models/extractor-v1.gguf");
         if(!model.isFile()||model.length()!=639446688L)return Result.success();
         NativeInference.Job job=null;ScheduledExecutorService timer=null;

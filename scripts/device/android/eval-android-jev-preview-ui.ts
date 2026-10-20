@@ -34,7 +34,7 @@ try{
     await input.fill('삼성카드 승인 5,500원 KRW 스타벅스 2026-09-08 12:30 일시불');
     await input.blur();
 
-    await p.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+    await p.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
     await expect(p.locator('.draft')).toHaveCount(1,{timeout:180000});
     await expect(p.getByRole('textbox',{name:'가맹점',exact:true})).toHaveValue('스타벅스');
     await expect(p.getByRole('spinbutton',{name:'금액',exact:true})).toHaveValue('5500');

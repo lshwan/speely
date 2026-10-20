@@ -93,7 +93,6 @@ final class CaptureStore {
             JSONObject record=records.getJSONObject(i);
             if(!record.getString("id").equals(id))continue;
             int attempts=record.optInt("readAttempts",0);
-            if(!background&&config.getBoolean("backgroundRead",false)&&record.optBoolean("backgroundResume",false))return null;
             boolean resume=background&&record.optBoolean("backgroundResume",false);
             if(record.has("extraction")||record.has("modelOutput")||(!resume&&attempts>=3)||record.optLong("nextReadAt",0)>now)return null;
             int count=resume?attempts:attempts+1;

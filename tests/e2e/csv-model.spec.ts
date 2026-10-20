@@ -29,7 +29,7 @@ test(`actual browser model reads ${encoding} CSV purchase and refund then persis
     buffer:encoding==='utf16le'?Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from(raw,'utf16le')]):Buffer.from(raw)
   });
 
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:360000});
 
   const diagnostics=await page.evaluate(async()=>{

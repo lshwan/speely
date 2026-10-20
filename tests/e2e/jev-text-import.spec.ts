@@ -1,28 +1,11 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
+import {extractedRow,routeJevExtraction} from './helpers/jev-extraction';
+
+const syntheticSource='합성카드 승인 9,000원 2026-09-09 12:30 합성택시';
 
 test('failed Jev classification retains extracted rows and retry changes category only',async({page})=>{
-  const draft={
-    issuer:'합성카드',
-    merchant:'합성택시',
-    amount:9000,
-    currency:'KRW',
-    date:'2026-09-09',
-    time:'12:30',
-    kind:'purchase',
-    installments:1,
-    category:'카페',
-    evidence:{issuer:null,merchant:null,amount:null,date:null,time:null,kind:null},
-    issues:[],
-    sourceExcerpt:'PRIVATE SOURCE',
-    sectionIndex:1,
-    sectionCount:1
-  };
-
-  await page.route('**/app/model/local-model.ts',route=>route.fulfill({
-    contentType:'text/javascript',
-    body:`export async function extractLocally(){return ${JSON.stringify([draft])}}`
-  }));
+  await routeJevExtraction(page,()=>({status:200,transactions:[extractedRow({issuer:'합성카드',merchant:'합성택시',amount:9000,amountText:'9,000원',date:'2026-09-09',time:'12:30'})]}));
 
   let calls=0;
 
@@ -42,8 +25,8 @@ test('failed Jev classification retains extracted rows and retry changes categor
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await expect(page.getByText('Jev 분류를 사용하면',{exact:false})).toBeVisible();
 
-  await page.getByLabel('카드 사용 원문',{exact:true}).fill('PRIVATE SOURCE');
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByLabel('카드 사용 원문',{exact:true}).fill(syntheticSource);
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
 
   await expect(page.getByRole('alert')).toHaveText('시험 Jev 연결 실패');
 
@@ -55,7 +38,7 @@ test('failed Jev classification retains extracted rows and retry changes categor
   await expect(row.getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('교통');
 
   await expect(row.getByLabel('금액',{exact:true})).toHaveValue('9000');
-  await expect(page.getByLabel('카드 사용 원문',{exact:true})).toHaveValue('PRIVATE SOURCE');
+  await expect(page.getByLabel('카드 사용 원문',{exact:true})).toHaveValue(syntheticSource);
 
   const me=await(await page.request.get('/api/me')).json();
   expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toHaveLength(0);
@@ -63,27 +46,7 @@ test('failed Jev classification retains extracted rows and retry changes categor
 });
 
 test('cancelled preview classification preserves edits and permits a clean retry',async({page})=>{
-  const draft={
-    issuer:'합성카드',
-    merchant:'합성택시',
-    amount:9000,
-    currency:'KRW',
-    date:'2026-09-09',
-    time:'12:30',
-    kind:'purchase',
-    installments:1,
-    category:'기타',
-    evidence:{issuer:null,merchant:null,amount:null,date:null,time:null,kind:null},
-    issues:[],
-    sourceExcerpt:'PRIVATE SOURCE',
-    sectionIndex:1,
-    sectionCount:1
-  };
-
-  await page.route('**/app/model/local-model.ts',route=>route.fulfill({
-    contentType:'text/javascript',
-    body:`export async function extractLocally(){return ${JSON.stringify([draft])}}`
-  }));
+  await routeJevExtraction(page,()=>({status:200,transactions:[extractedRow({issuer:'합성카드',merchant:'합성택시',amount:9000,amountText:'9,000원',date:'2026-09-09',time:'12:30'})]}));
 
   let release!:()=>void;
   const delayed=new Promise<void>(resolve=>{release=resolve;});
@@ -102,10 +65,10 @@ test('cancelled preview classification preserves edits and permits a clean retry
 
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
 
-  await page.getByLabel('카드 사용 원문',{exact:true}).fill('PRIVATE SOURCE');
+  await page.getByLabel('카드 사용 원문',{exact:true}).fill(syntheticSource);
   await page.getByLabel('읽은 뒤 Jev로 분류 제안 받기',{exact:true}).uncheck();
 
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
 
   const row=page.locator('.draft');
   await expect(row).toHaveCount(1);

@@ -1,0 +1,51 @@
+import {beforeEach,expect,test,vi} from 'vitest';
+
+const mock=vi.hoisted(()=>({api:vi.fn()}));
+
+vi.mock('../../app/api',()=>({api:mock.api}));
+
+import {extractWithJev} from '../../app/model/extraction-client';
+import {ExtractionSectionError} from '../../domain/extraction/extraction-batch';
+
+const row=(merchant:string,amount:number,amountText:string)=>({
+  issuer:null,merchant,amount,currency:'KRW',date:'2026-10-18',time:null,kind:'purchase',installments:1,category:'기타',
+  evidence:{issuer:null,merchant,amount:amountText,date:'2026-10-18',time:null,kind:'승인'},
+  issues:[]
+});
+
+beforeEach(()=>vi.resetAllMocks());
+
+test('sends each section redacted, in order, and re-checks rows against the original text',async()=>{
+  mock.api
+    .mockResolvedValueOnce({model:'jev-1.14.0',transactions:[row('가나다커피',6800,'6,800원')]})
+    .mockResolvedValueOnce({model:'jev-1.15.0',transactions:[row('사과택시',9999,'9,999원')]});
+
+  const progress:string[]=[];
+  const rows=await extractWithJev('승인 6,800원 2026-10-18 가나다커피 010-1234-5678\n\n승인 12,000원 2026-10-18 사과택시',message=>progress.push(message));
+
+  expect(mock.api.mock.calls.map(call=>call.slice(0,3))).toEqual([
+    ['/extraction/read','POST',{text:'승인 6,800원 2026-10-18 가나다커피 [전화번호]\n\n'}],
+    ['/extraction/read','POST',{text:'승인 12,000원 2026-10-18 사과택시'}]
+  ]);
+
+  expect(rows.map(value=>[value.merchant,value.amount,value.sectionIndex])).toEqual([['가나다커피',6800,1],['사과택시',null,2]]);
+  expect(rows[1].issues).toContain('amount:unsupported');
+  expect(progress).toEqual(['원문 1/2묶음을 Jev로 읽고 있어요.','원문 2/2묶음을 Jev로 읽고 있어요.']);
+});
+
+test('a failed or empty section names its position and keeps nothing',async()=>{
+  mock.api.mockRejectedValueOnce(new Error('Jev로 내역을 읽지 못했어요. 원문은 유지됩니다.'));
+  await expect(extractWithJev('승인 6,800원 가나다커피')).rejects.toBeInstanceOf(ExtractionSectionError);
+
+  mock.api.mockResolvedValueOnce({model:'jev-1.14.0',transactions:[]});
+  await expect(extractWithJev('현대카드 청구대금 안내')).rejects.toThrow('결제 내역을 찾지 못했어요');
+
+  mock.api.mockResolvedValueOnce({model:'jev-1.14.0',transactions:[{...row('가나다커피',6800,'6,800원'),rawText:'x'}]});
+  await expect(extractWithJev('승인 6,800원 가나다커피')).rejects.toBeInstanceOf(ExtractionSectionError);
+});
+
+test('refuses empty or oversized input without a request',async()=>{
+  await expect(extractWithJev('  ')).rejects.toThrow('1~12,000자');
+  await expect(extractWithJev('x'.repeat(12001))).rejects.toThrow('1~12,000자');
+  expect(mock.api).not.toHaveBeenCalled();
+});

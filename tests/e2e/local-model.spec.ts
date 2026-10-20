@@ -27,7 +27,7 @@ test('real browser model extracts on device, supports corrections and idempotent
   for(let attempt=0;attempt<2;attempt++){
     await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
     await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill(raw);
-    await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+    await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
     await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:240000});
 
     const diagnostics=await page.evaluate(async()=>{
@@ -77,7 +77,7 @@ test('real model refund extraction links to the original purchase and reduces th
   const raw='삼성카드 부분취소 3,000원 KRW\n테스트식당 2026-09-09 10:00 일시불';
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill(raw);
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:240000});
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('combobox',{name:'거래 종류',exact:true})).toHaveValue('refund');
@@ -114,7 +114,7 @@ test('real model reads separate file sections and imports every reviewed transac
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await page.locator('input[type=file]').setInputFiles({name:'synthetic-card-sections.txt',mimeType:'text/plain',buffer:Buffer.from(raw)});
   await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(raw);
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:360000});
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.draft')).toHaveCount(2);

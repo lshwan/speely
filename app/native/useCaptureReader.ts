@@ -3,6 +3,7 @@ import {watchNativeActivity} from './native-activity';
 import {useEffect,useState} from 'react';
 import {capture,isAndroid} from './capture';
 import {readCapturedRecord,captureReadState} from '../../domain/extraction/capture-reader';
+import {extractWithJev} from '../model/extraction-client';
 
 let occupied=false;
 
@@ -44,7 +45,7 @@ export function useCaptureReader(ownerId:string|undefined,paused:boolean){
         const inbox=await capture.pending({ownerId:ownerId!});
         if(!active())return;
         window.dispatchEvent(new Event('speely-capture-updated'));
-        const record=inbox.records.find(row=>captureReadState(row)==='ready'&&!(status.backgroundRead&&row.backgroundResume));
+        const record=inbox.records.find(row=>captureReadState(row)==='ready');
         if(!record)return;
         if(!active())return;
         const {attempt}=await capture.beginRead({ownerId:ownerId!,id:record.id});
@@ -53,16 +54,13 @@ export function useCaptureReader(ownerId:string|undefined,paused:boolean){
 
         try{
           readController=new AbortController();
-          setMessage('수집한 결제 알림을 기기에서 읽고 있어요.');
+          setMessage('수집한 결제 알림을 Jev로 읽고 있어요.');
 
           const saved=await readCapturedRecord({
             ownerId:ownerId!,
             record,
             stillActive:active,
-            read:async raw=>{
-              const {extractLocally}=await import('../model/local-model');
-              return extractLocally(raw,undefined,readController?.signal);
-            },
+            read:raw=>extractWithJev(raw,undefined,readController?.signal),
             save:async(ownerId,id,result)=>{
               await capture.saveExtraction({ownerId,id,attemptId:attempt.attemptId,extraction:JSON.stringify(result)});
             }

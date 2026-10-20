@@ -28,7 +28,7 @@
   },
   "app/App.tsx": {
     "architecture(component-imports)": 5,
-    "architecture(component-packages)": 2,
+    "architecture(component-packages)": 1,
     "architecture(web-storage)": 1
   },
   "app/design/DesignDraftPanel.tsx": {

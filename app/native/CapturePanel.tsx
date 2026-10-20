@@ -1,4 +1,3 @@
-import {DeviceModelSetup} from '../model/DeviceModelSetup';
 import {captureReadState} from '../../domain/extraction/capture-reader';
 import {useEffect,useState,useRef} from 'react';
 import {apiGet} from '../api';
@@ -19,7 +18,6 @@ export function CapturePanel({userId,onReview}:{userId:string;onReview:(record:C
   const [notificationAccess,setNotificationAccess]=useState(false);
   const [notificationConnected,setNotificationConnected]=useState(false);
 
-  const [backgroundRead,setBackgroundRead]=useState(false);
   const [autoRead,setAutoRead]=useState(false);
   const [enabled,setEnabled]=useState(false);
   const [apps,setApps]=useState<{package:string;label:string}[]>([]);
@@ -43,7 +41,6 @@ export function CapturePanel({userId,onReview}:{userId:string;onReview:(record:C
     if(sources.ownerId===userId){
       setEnabled(status.enabled);
       setAutoRead(status.autoRead);
-      setBackgroundRead(status.backgroundRead===true);
       setSelected(sources.packages);
       setSenders(sources.senders.join(', '));
     }
@@ -91,8 +88,7 @@ export function CapturePanel({userId,onReview}:{userId:string;onReview:(record:C
 
   return <section className="panel settings-panel">
     <h2>문자·앱 알림 가져오기</h2>
-    <p>선택한 발신자와 앱의 새 알림에서 결제 내역을 찾습니다. 원문은 이 기기에 암호화해 7일 동안 최대 500건 보관하며 서버로 보내지 않아요. 직접 확인해 등록한 결제 정보는 서버에 저장되고, 공유 가계부에 등록하면 참여한 사람에게 보입니다.</p>
-    <DeviceModelSetup/>
+    <p>선택한 발신자와 앱의 새 알림에서 결제 내역을 찾습니다. 원문은 이 기기에 암호화해 7일 동안 최대 500건 보관해요. 읽을 때는 전화번호·주민등록번호·카드번호·이메일을 가린 원문을 Speely 서버를 거쳐 외부 TypeSafe Jev API로 보내며, 서버는 원문을 저장하지 않아요. 직접 확인해 등록한 결제 정보는 서버에 저장되고, 공유 가계부에 등록하면 참여한 사람에게 보입니다.</p>
     {error&&<p role="alert" className="error">{error}</p>}
     <label className="toggle-row">
       <span>새 결제 알림 모으기</span>
@@ -100,20 +96,9 @@ export function CapturePanel({userId,onReview}:{userId:string;onReview:(record:C
     </label>
     <label className="toggle-row">
       <span>앱을 보고 있을 때 자동으로 읽기</span>
-      <input type="checkbox" checked={autoRead} onChange={e=>{
-        setAutoRead(e.target.checked);
-        if(!e.target.checked)setBackgroundRead(false);
-      }}/>
+      <input type="checkbox" checked={autoRead} onChange={e=>setAutoRead(e.target.checked)}/>
     </label>
-    <p className="muted">기기 모델을 준비한 뒤 순서대로 읽습니다. 최초 모델 다운로드와 배터리를 사용하며, 읽은 결과는 등록 전에 직접 확인합니다. 자동 읽기는 알림당 최대 3회 시도하며, 첫 시도 시작 5분 뒤·두 번째 시도 시작 15분 뒤부터 앱을 보고 있을 때 재시도합니다. 앱을 껐다 켜도 횟수는 유지돼요.</p>
-    <label className="toggle-row">
-      <span>앱을 닫아도 자동으로 읽기</span>
-      <input type="checkbox" checked={backgroundRead} onChange={e=>{
-        setBackgroundRead(e.target.checked);
-        if(e.target.checked)setAutoRead(true);
-      }}/>
-    </label>
-    <p className="muted">이미 다운로드한 모델로 기기에서 읽습니다. 배터리가 부족하면 기다리며 휴대폰 절전 설정에 따라 늦어질 수 있어요. 강제 종료한 뒤에는 앱을 다시 열어 주세요. 결과는 대기함에서 직접 확인해 등록합니다.</p>
+    <p className="muted">앱을 보고 있을 때 모은 알림을 순서대로 Jev로 읽습니다. 전화번호·주민등록번호·카드번호·이메일을 가린 알림 원문을 Speely 서버와 외부 TypeSafe Jev API로 보내며, 읽은 결과는 등록 전에 직접 확인합니다. 자동 읽기는 알림당 최대 3회 시도하며, 첫 시도 시작 5분 뒤·두 번째 시도 시작 15분 뒤부터 앱을 보고 있을 때 재시도합니다. 앱을 껐다 켜도 횟수는 유지돼요. 읽지 못한 알림은 원문 그대로 남아 직접 입력할 수 있어요.</p>
     <p aria-live="polite">문자 권한: {smsPermission==='granted'?'허용됨':'허용 필요'}</p>
     {enabled&&senders.trim()&&smsPermission!=='granted'&&<p className="muted">문자 권한이 없어 새 문자를 가져올 수 없어요. 수집 설정을 저장할 때 권한을 허용하거나, 휴대폰 설정에서 Speely의 문자 권한을 확인해 주세요.</p>}
     <button className="secondary" disabled={busy} onClick={()=>void refreshPermission()}>문자 권한 상태 확인</button>
@@ -142,7 +127,6 @@ export function CapturePanel({userId,onReview}:{userId:string;onReview:(record:C
         await capture.suspend({ownerId:userId});
         setEnabled(false);
         setAutoRead(false);
-        setBackgroundRead(false);
       }catch(e){
         setError((e as Error).message);
       }finally{
@@ -166,7 +150,6 @@ export function CapturePanel({userId,onReview}:{userId:string;onReview:(record:C
               ownerId:userId,
               enabled,
               autoRead,
-              backgroundRead,
               packages:selected,
               senders:senders.split(',').map(x=>x.trim()).filter(Boolean)
             });

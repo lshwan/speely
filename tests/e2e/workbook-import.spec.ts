@@ -95,7 +95,7 @@ test('statement workbook draft restores table review and never restores unchecke
   await expect(page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true})).toBeDisabled();
   await expect(page.locator('.draft')).toHaveCount(0);
   await page.getByLabel('카드 사용 원문',{exact:true}).fill('새로운 문자 원문');
-  await expect(page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Jev로 내역 읽기',exact:true})).toBeVisible();
   const me=await(await page.request.get('/api/me')).json();
   expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toEqual([]);
 });

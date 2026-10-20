@@ -110,7 +110,7 @@
     "typescript(no-non-null-assertion)": 2
   },
   "app/native/CapturePanel.tsx": {
-    "eslint(id-length)": 10,
+    "eslint(id-length)": 9,
     "react-hooks(exhaustive-deps)": 2,
     "react(set-state-in-effect)": 1,
     "typescript(no-misused-promises)": 2

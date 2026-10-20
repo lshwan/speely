@@ -168,7 +168,7 @@ try{
   await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await page.getByLabel('카드 사용 원문',{exact:true}).fill(raw);
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
 
   if(missingYear){
     await expect(page.locator('.draft')).toHaveCount(1,{timeout:360000});

@@ -28,7 +28,7 @@ test('actual browser model table failure exposes exact local section without par
 
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await page.getByLabel('카드 사용 원문').fill(tableRaw);
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
   const context=page.getByRole('region',{name:'읽지 못한 원문 확인'});
   await expect(context).toBeVisible({timeout:360000});
 

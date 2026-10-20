@@ -1,6 +1,5 @@
 import {EmailVerificationPanel} from './account/EmailVerificationPanel';
 import {RecoveryPanel} from './account/RecoveryPanel';
-import {Capacitor} from '@capacitor/core';
 import {useAccountLinks} from './account/useAccountLinks';
 import {useDeviceErasure} from './account/useDeviceErasure';
 import {selectedGroup,rememberSelectedGroup,forgetSelectedGroup} from './selected-group';
@@ -28,7 +27,6 @@ import './style.css';
 import {ImportDialog} from './import/ImportDialog';
 import {RulesPanel} from './ledger/RulesPanel';
 import {CapturePanel} from './native/CapturePanel';
-import {DeviceModelSetup} from './model/DeviceModelSetup';
 import {capture,isAndroid,type CapturedRecord} from './native/capture';
 
 type Saved = { id: string; revision: number; document: Dashboard };
@@ -1075,7 +1073,6 @@ function App() {
         </button>
       </section>}
       {page==='settings'&&deviceErasureMessage&&<p role="status">{deviceErasureMessage}</p>}
-      {page==='settings'&&Capacitor.getPlatform()==='ios'&&<section className="panel settings-panel"><DeviceModelSetup/></section>}
       {page==='settings'&&<AccountDeletionPanel ownerId={me.user.id} onBusyChange={setBusy} onDeleted={()=>{
         const owner=me.user.id;
         scope.current='';

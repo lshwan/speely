@@ -44,7 +44,7 @@ try{
 
   results.push({flow:'SMS source is encrypted at rest',passed:true});
   await page.getByRole('button',{name:'읽고 확인',exact:true}).first().click();
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:240000});
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('textbox',{name:'가맹점',exact:true})).toHaveValue(marker);

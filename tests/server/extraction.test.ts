@@ -1,0 +1,147 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {z} from 'zod';
+import {createApp} from '../../server/app';
+import {jevModel} from '../../domain/jev-model';
+import {extractionReadResponseSchema} from '../../domain/extraction/jev-extraction';
+
+const running:{server?:Awaited<ReturnType<typeof createApp>>}={};
+
+afterEach(async()=>{
+  await running.server?.app.close();
+  running.server?.store.close();
+  running.server=undefined;
+  vi.unstubAllEnvs();
+});
+
+const origin='http://127.0.0.1:5173';
+
+const sentSchema=z.object({
+  model:z.string(),
+  state:z.object({text:z.string(),segments:z.array(z.string())}),
+  questions:z.record(z.string(),z.object({type:z.enum(['noul','choice']),instructions:z.string(),criteria:z.record(z.string(),z.string().nullable()).optional()}))
+});
+
+/** A synthetic Jev: segment roles come from the segment's own text, so answers follow whatever was sent. */
+function fieldOf(segment:string):string|null{
+  if(/^(?:가나다커피|사과택시|역삼점)$/.test(segment))return 'merchant';
+  if(/^\d[\d,]*원$/.test(segment))return 'amount';
+  if(/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(segment))return 'date';
+  if(/^\d{1,2}:\d{2}$/.test(segment))return 'time';
+  return null;
+}
+
+function syntheticJev(options:{multiple:number}){
+  return vi.fn<typeof fetch>(async(_url,init)=>{
+    if(typeof init?.body!=='string')throw new Error('Jev request body must be a JSON string');
+    const sent=sentSchema.parse(JSON.parse(init.body));
+
+    const answers=Object.fromEntries(Object.entries(sent.questions).map(([name,question])=>{
+      if(question.type==='choice'){
+        const options=Object.keys(question.criteria??{});
+        const fixedChoices:Record<string,string>={kind:'purchase',currency:'KRW'};
+        const choice=fixedChoices[name.split('_').at(-1)??'']??options[0];
+        return [name,{type:'choice',choice,confidence:.9,probabilities:Object.fromEntries(options.map(option=>[option,option===choice?1:0]))}];
+      }
+
+      if(name==='multiplePayments')return [name,{type:'noul',noul:options.multiple}];
+      if(name.endsWith('_payment'))return [name,{type:'noul',noul:.95}];
+      const match=/segment(\d+)_(\w+)$/.exec(name);
+      const segment=sent.state.segments[Number(match?.[1])]?.replace(/^#\d+ /,'')??'';
+      return [name,{type:'noul',noul:fieldOf(segment)===match?.[2]?.9:.03}];
+    }));
+
+    return new Response(JSON.stringify({model:jevModel,answers,usage:{input_tokens:1000,output_tokens:10}}));
+  });
+}
+
+async function setup(request:typeof fetch){
+  vi.stubEnv('TYPESAFE_API_KEY','test-secret-never-in-client');
+  const server=await createApp({jevFetch:request});
+  running.server=server;
+  const response=await server.app.inject({method:'POST',url:'/api/auth/register',headers:{origin},payload:{name:'테스트',email:'extract@example.test',password:'test-password-123!'}});
+  return {origin,cookie:response.cookies.map(cookie=>`${cookie.name}=${cookie.value}`).join('; '),'x-csrf-token':response.json().csrf};
+}
+
+function read(headers:Record<string,string>,payload:Record<string,unknown>){
+  if(!running.server)throw new Error('server not started');
+  return running.server.app.inject({method:'POST',url:'/api/extraction/read',headers,payload});
+}
+const usage=()=>running.server?.store.db.prepare('SELECT SUM(requests) AS n FROM category_usage').get()?.n;
+
+it('requires a session, CSRF and strict input before calling Jev',async()=>{
+  const request=syntheticJev({multiple:.02});
+  const headers=await setup(request);
+
+  expect((await read({origin},{text:'승인'})).statusCode).toBe(401);
+  expect((await read({origin,cookie:headers.cookie},{text:'승인'})).statusCode).toBe(403);
+  expect((await read(headers,{text:'승인',merchant:'x'})).statusCode).toBe(400);
+  expect((await read(headers,{text:'   '})).statusCode).toBe(400);
+  expect((await read(headers,{text:'x'.repeat(601)})).statusCode).toBe(400);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('reads one payment in one request from redacted text and returns validated integer won',async()=>{
+  const request=syntheticJev({multiple:.02});
+  const headers=await setup(request);
+  const response=await read(headers,{text:'신한카드 승인 010-1234-5678 6,800원 2026/10/18 12:31 가나다커피 역삼점 누적1,234,500원'});
+
+  expect(response.statusCode).toBe(200);
+  const result=extractionReadResponseSchema.parse(response.json());
+  expect(result.model).toBe(jevModel);
+  expect(result.transactions).toEqual([expect.objectContaining({merchant:'가나다커피 역삼점',amount:6800,date:'2026-10-18',time:'12:31',issuer:'신한카드',kind:'purchase',issues:[]})]);
+
+  expect(request).toHaveBeenCalledTimes(1);
+  const body=request.mock.calls[0][1]?.body;
+  if(typeof body!=='string')throw new Error('Jev request body must be a JSON string');
+  const sent=sentSchema.parse(JSON.parse(body));
+  expect(sent.model).toBe(jevModel);
+  expect(sent.state.text).toContain('[전화번호]');
+  expect(JSON.stringify(sent)).not.toContain('010-1234-5678');
+  expect(usage()).toBe(1);
+});
+
+it('re-reads a section holding several payments line by line and returns unused reservations',async()=>{
+  const answers={multiple:.98};
+  const request=syntheticJev(answers);
+  const headers=await setup(request);
+  const response=await read(headers,{text:'2026-10-01 하나카드 승인 4,500원 가나다커피\n2026-10-02 하나카드 승인 12,000원 사과택시'});
+
+  expect(response.statusCode).toBe(200);
+  expect(extractionReadResponseSchema.parse(response.json()).transactions.map(row=>[row.merchant,row.amount,row.date])).toEqual([['가나다커피',4500,'2026-10-01'],['사과택시',12000,'2026-10-02']]);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(usage()).toBe(2);
+
+  answers.multiple=.02;
+  request.mockClear();
+  await read(headers,{text:'하나카드 승인 4,500원 2026-10-01 가나다커피'});
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(usage()).toBe(3);
+});
+
+it('refuses a line too long to ask about without calling Jev',async()=>{
+  const request=syntheticJev({multiple:.02});
+  const headers=await setup(request);
+  const response=await read(headers,{text:Array.from({length:70},(_,index)=>`w${index}`).join(' ')});
+
+  expect(response.statusCode).toBe(422);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('fails closed with a fixed message on provider errors, invalid answers or a missing key',async()=>{
+  const request=vi.fn<typeof fetch>(async()=>new Response('test-secret-never-in-client 가나다커피',{status:500}));
+  const headers=await setup(request);
+  const text='신한카드 승인 6,800원 2026/10/18 12:31 가나다커피';
+
+  const failed=await read(headers,{text});
+  expect(failed.statusCode).toBe(503);
+  expect(failed.body).not.toContain('test-secret');
+  expect(failed.body).not.toContain('가나다커피');
+
+  request.mockImplementation(async()=>new Response(JSON.stringify({model:jevModel,answers:{},usage:{input_tokens:1,output_tokens:1}})));
+  expect((await read(headers,{text})).statusCode).toBe(503);
+
+  vi.stubEnv('TYPESAFE_API_KEY','');
+  request.mockClear();
+  expect((await read(headers,{text})).statusCode).toBe(503);
+  expect(request).not.toHaveBeenCalled();
+});
