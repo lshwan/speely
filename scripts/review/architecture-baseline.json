@@ -58,9 +58,6 @@
   "db/migrate.ts": {
     "architecture(sql-interpolation)": 2
   },
-  "server/account/account-deletion-impact.ts": {
-    "architecture(sql-interpolation)": 1
-  },
   "server/account/account-deletion.ts": {
     "architecture(sql-interpolation)": 1
   },

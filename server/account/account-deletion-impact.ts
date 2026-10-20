@@ -1,35 +1,79 @@
+import type { SQLOutputValue } from 'node:sqlite';
 import { type Store } from '../store';
 import { ApiError } from '../api-errors';
 
-// Read-only preparation for the deletion confirmation flow. This does not choose
-// a retention policy or authorize deletion; the caller must authenticate userId.
-export function accountDeletionImpact(store: Store, userId: string) {
-  if (!store.db.prepare('SELECT 1 FROM users WHERE id=?').get(userId))
+export type AccountDeletionImpact = {
+  ownedTransactions: number;
+  ownedSharedTransactions: number;
+  ownedGroupsWithOtherMembers: number;
+  ownedGroupsWithoutOtherMembers: number;
+  otherAuthorsLinkedRefunds: number;
+  otherAuthorsPeopleReferences: number;
+  personalDashboards: number;
+  patternContributions: number;
+};
+
+type CountRow = Record<string, SQLOutputValue> | undefined;
+
+function totalOf(row: CountRow): number {
+  return Number(row?.total ?? 0);
+}
+
+/**
+ * Read-only counts for the deletion confirmation flow. It neither chooses a retention policy nor
+ * authorizes deletion: the caller must have authenticated userId.
+ */
+export function accountDeletionImpact(store: Store, userId: string): AccountDeletionImpact {
+  if (!store.db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) {
     throw new ApiError(404, '계정을 찾을 수 없습니다.');
-  const count = (sql: string) => Number(store.db.prepare(sql).get(userId)?.n ?? 0);
+  }
 
   return {
-    ownedTransactions: count('SELECT COUNT(*) AS n FROM transactions WHERE owner_id=?'),
-    ownedSharedTransactions: count(
-      'SELECT COUNT(*) AS n FROM transactions t WHERE t.owner_id=? AND EXISTS(SELECT 1 FROM members m WHERE m.group_id=t.group_id AND m.user_id<>t.owner_id)',
+    ownedTransactions: totalOf(
+      store.db.prepare('SELECT COUNT(*) AS total FROM transactions WHERE owner_id = ?').get(userId),
     ),
-    ownedGroupsWithOtherMembers: count(
-      'SELECT COUNT(*) AS n FROM groups g WHERE g.owner_id=? AND EXISTS(SELECT 1 FROM members m WHERE m.group_id=g.id AND m.user_id<>g.owner_id)',
-    ),
-    ownedGroupsWithoutOtherMembers: count(
-      'SELECT COUNT(*) AS n FROM groups g WHERE g.owner_id=? AND NOT EXISTS(SELECT 1 FROM members m WHERE m.group_id=g.id AND m.user_id<>g.owner_id)',
-    ),
-    otherAuthorsLinkedRefunds: count(
-      "SELECT COUNT(*) AS n FROM transactions r JOIN transactions p ON json_extract(r.payload,'$.refundOf')=p.id WHERE p.owner_id=? AND r.owner_id<>p.owner_id",
-    ),
-    otherAuthorsPeopleReferences: Number(
+    ownedSharedTransactions: totalOf(
       store.db
         .prepare(
-          "SELECT COUNT(*) AS n FROM transactions WHERE owner_id<>? AND (json_extract(payload,'$.payerId')=? OR json_extract(payload,'$.consumerId')=?)",
+          'SELECT COUNT(*) AS total FROM transactions WHERE owner_id = ? AND EXISTS (SELECT 1 FROM members WHERE members.group_id = transactions.group_id AND members.user_id <> transactions.owner_id)',
         )
-        .get(userId, userId, userId)?.n ?? 0,
+        .get(userId),
     ),
-    personalDashboards: count('SELECT COUNT(*) AS n FROM dashboards WHERE user_id=?'),
-    patternContributions: count('SELECT COUNT(*) AS n FROM pattern_contributions WHERE user_id=?'),
+    ownedGroupsWithOtherMembers: totalOf(
+      store.db
+        .prepare(
+          'SELECT COUNT(*) AS total FROM groups WHERE owner_id = ? AND EXISTS (SELECT 1 FROM members WHERE members.group_id = groups.id AND members.user_id <> groups.owner_id)',
+        )
+        .get(userId),
+    ),
+    ownedGroupsWithoutOtherMembers: totalOf(
+      store.db
+        .prepare(
+          'SELECT COUNT(*) AS total FROM groups WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM members WHERE members.group_id = groups.id AND members.user_id <> groups.owner_id)',
+        )
+        .get(userId),
+    ),
+    otherAuthorsLinkedRefunds: totalOf(
+      store.db
+        .prepare(
+          "SELECT COUNT(*) AS total FROM transactions AS refund JOIN transactions AS original ON json_extract(refund.payload, '$.refundOf') = original.id WHERE original.owner_id = ? AND refund.owner_id <> original.owner_id",
+        )
+        .get(userId),
+    ),
+    otherAuthorsPeopleReferences: totalOf(
+      store.db
+        .prepare(
+          "SELECT COUNT(*) AS total FROM transactions WHERE owner_id <> ? AND (json_extract(payload, '$.payerId') = ? OR json_extract(payload, '$.consumerId') = ?)",
+        )
+        .get(userId, userId, userId),
+    ),
+    personalDashboards: totalOf(
+      store.db.prepare('SELECT COUNT(*) AS total FROM dashboards WHERE user_id = ?').get(userId),
+    ),
+    patternContributions: totalOf(
+      store.db
+        .prepare('SELECT COUNT(*) AS total FROM pattern_contributions WHERE user_id = ?')
+        .get(userId),
+    ),
   };
 }
