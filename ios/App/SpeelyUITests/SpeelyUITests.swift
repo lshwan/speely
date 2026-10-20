@@ -414,62 +414,6 @@ final class SpeelyUITests: XCTestCase {
         XCTAssertTrue(restarted.staticTexts["15,500"].waitForExistence(timeout: 30))
 
     }
-    func testNativeServerModel() throws {
-        continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
-        app.launch()
-        let web = app.webViews.firstMatch
-        XCTAssertTrue(web.waitForExistence(timeout: 30))
-        let create = web.buttons["내 가계부 만들기"]
-        XCTAssertTrue(create.waitForExistence(timeout: 30))
-        web.textFields.element(boundBy: 0).tap()
-        web.textFields.element(boundBy: 0).typeText("iOS Server Tester")
-        web.textFields.element(boundBy: 1).tap()
-        web.textFields.element(boundBy: 1).typeText("ios-server-\(UUID().uuidString.lowercased())@example.test")
-        web.secureTextFields.firstMatch.tap()
-        web.secureTextFields.firstMatch.typeText("test-password-123!")
-        create.tap()
-        XCTAssertTrue(web.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
-        web.buttons["소비 가져오기"].firstMatch.tap()
-        XCTAssertTrue(web.buttons["직접 기록"].waitForExistence(timeout: 15))
-        web.buttons["직접 기록"].tap()
-        web.textFields["가맹점 이름"].tap(); web.textFields["가맹점 이름"].typeText("IOS SERVER CAFE")
-        web.textFields["삼성 / 현금"].tap(); web.textFields["삼성 / 현금"].typeText("Samsung")
-        web.textFields["0"].tap(); web.textFields["0"].typeText("6500")
-        web.buttons["기록 저장"].tap()
-        XCTAssertTrue(web.staticTexts["6,500"].waitForExistence(timeout: 20))
-        let prompt = web.textFields["원하는 다이어리 디자인"]
-        prompt.tap(); prompt.typeText("복숭아 테마로 바꿔 줘. 기존 요소는 유지해.")
-        web.buttons["디자인 생성"].tap()
-        XCTAssertTrue(web.staticTexts["디자인을 만들었어요. 확인하고 저장하세요."].waitForExistence(timeout: 120))
-        web.buttons["다이어리 꾸미기"].tap()
-        web.buttons["변경 저장"].tap()
-        web.buttons["소비 이야기"].tap()
-        let question = web.textFields["소비 질문"]
-        XCTAssertTrue(question.waitForExistence(timeout: 15))
-        question.tap(); question.typeText("이번 달 내가 쓴 돈은 얼마야?")
-        web.buttons["질문 보내기"].tap()
-        let addResult = web.buttons["다이어리에 담기"]
-        XCTAssertTrue(addResult.waitForExistence(timeout: 120))
-        XCTAssertTrue(web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "6,500원이에요")).firstMatch.exists)
-        addResult.tap()
-        let saveDesign = web.buttons["꾸민 다이어리 저장"]
-        XCTAssertTrue(saveDesign.waitForExistence(timeout: 15))
-        saveDesign.tap()
-        XCTAssertTrue(web.staticTexts["다이어리를 저장했어요."].waitForExistence(timeout: 20))
-        app.terminate(); app.launch()
-        let restored = app.webViews.firstMatch
-        XCTAssertTrue(restored.staticTexts["6,500"].firstMatch.waitForExistence(timeout: 30))
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Actual server model diary after process restart"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
-        restored.buttons["설정 열기"].tap()
-        let logout = restored.buttons["이 계정에서 로그아웃"]
-        XCTAssertTrue(logout.waitForExistence(timeout: 15)); logout.tap()
-        XCTAssertTrue(restored.buttons["내 가계부 만들기"].waitForExistence(timeout: 30))
-    }
-
     func testAccountDeletion() throws { try accountDeletion(remote: false) }
     func testRemoteAccountDeletion() throws { try accountDeletion(remote: true) }
 

@@ -53,7 +53,7 @@ public class FinancialCapturePlugin extends Plugin {
     @PluginMethod public void suspend(PluginCall call) {
         String owner=call.getString("ownerId","");
         if(!owner.matches("[a-fA-F0-9-]{36}")){call.reject("Invalid capture owner");return;}
-        try {CaptureStore.suspendForOwner(getContext(),owner);if(!CaptureReadScheduler.enabled(getContext()))CaptureReadScheduler.configure(getContext());}
+        try {CaptureStore.suspendForOwner(getContext(),owner);CaptureReadScheduler.configure(getContext());}
         catch(Exception e){call.reject("Unable to suspend capture");return;}
         call.resolve();
     }

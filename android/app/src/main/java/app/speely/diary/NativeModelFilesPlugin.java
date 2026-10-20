@@ -54,8 +54,6 @@ public class NativeModelFilesPlugin extends Plugin {
                 StringBuilder checksum=new StringBuilder();for(byte b:digest.digest())checksum.append(String.format("%02x",b&255));
                 if(bytes!=SIZE||!SHA.contentEquals(checksum))throw new IOException("Integrity check failed");
                 if(!part.renameTo(target()))throw new IOException("Cannot commit model");
-                // Download success remains success if scheduling is temporarily unavailable.
-                try{CaptureReadScheduler.kick(getContext());}catch(RuntimeException ignored){}
                 JSObject result=new JSObject();result.put("installed",true);result.put("path",target().getAbsolutePath());call.resolve(result);
             }catch(Exception error){part.delete();call.reject("모델을 설치하지 못했어요. 연결과 저장 공간을 확인해 주세요.");}
             finally{if(connection!=null)connection.disconnect();busy.set(false);}

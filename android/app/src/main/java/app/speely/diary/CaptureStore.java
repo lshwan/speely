@@ -79,17 +79,10 @@ final class CaptureStore {
         records.put(new JSONObject().put("id",UUID.randomUUID().toString()).put("source",source).put("sourceId",sourceId)
             .put("raw",raw).put("receivedAt",System.currentTimeMillis()));
         write(context,records);
-        CaptureReadScheduler.kick(context);
     }
     // Reserve before inference, so process death cannot reset the retry budget.
     // The clock parameter is internal; the public bridge always supplies wall time.
     static synchronized JSONObject beginRead(Context context,String owner,String id,long now) throws Exception {
-        return reserveRead(context,owner,id,now,false);
-    }
-    static synchronized JSONObject beginBackgroundRead(Context context,String owner,String id,long now) throws Exception {
-        return reserveRead(context,owner,id,now,true);
-    }
-    private static JSONObject reserveRead(Context context,String owner,String id,long now,boolean background) throws Exception {
         requireOwner(context,owner);
         android.content.SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
         if(!config.getBoolean("enabled",false)||!autoReadAuthorized(config))return null;
@@ -98,9 +91,8 @@ final class CaptureStore {
             JSONObject record=records.getJSONObject(i);
             if(!record.getString("id").equals(id))continue;
             int attempts=record.optInt("readAttempts",0);
-            boolean resume=background&&record.optBoolean("backgroundResume",false);
-            if(record.has("extraction")||record.has("modelOutput")||(!resume&&attempts>=3)||record.optLong("nextReadAt",0)>now)return null;
-            int count=resume?attempts:attempts+1;
+            if(record.has("extraction")||record.has("modelOutput")||attempts>=3||record.optLong("nextReadAt",0)>now)return null;
+            int count=attempts+1;
             String attemptId=UUID.randomUUID().toString();
             long nextReadAt=now+(count==1?5L:15L)*60*1000;
             record.put("readAttempts",count).put("nextReadAt",nextReadAt).put("readAttemptId",attemptId).put("backgroundResume",false);
@@ -114,42 +106,6 @@ final class CaptureStore {
         JSONArray result=new JSONArray(extraction);
         if(result.length()<1||result.length()>100)throw new Exception("Invalid result count");
         saveReadResult(context,owner,id,attemptId,"extraction",result);
-    }
-    // Kept separate from validated review rows; JS must validate before showing a draft.
-    static synchronized void saveModelOutput(Context context,String owner,String id,String attemptId,String output) throws Exception {
-        if(output==null||output.length()>50000)throw new Exception("Invalid result");
-        JSONArray rows=new JSONObject(output).getJSONArray("transactions");
-        if(rows.length()<1||rows.length()>100)throw new Exception("Invalid result count");
-        saveReadResult(context,owner,id,attemptId,"modelOutput",output);
-    }
-    static synchronized void saveModelSection(Context context,String owner,String epoch,String id,String attemptId,int index,String output) throws Exception {
-        requireOwner(context,owner);
-        SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
-        if(!CaptureReadScheduler.enabled(context)||!epoch.equals(config.getString("backgroundEpoch","")))throw new Exception("Capture changed");
-        if(output==null||output.length()>50000)throw new Exception("Invalid output");
-        new JSONObject(output).getJSONArray("transactions");
-        JSONArray records=read(context);
-        for(int i=0;i<records.length();i++){
-            JSONObject record=records.getJSONObject(i);if(!id.equals(record.getString("id")))continue;
-            if(attemptId==null||attemptId.isEmpty()||!attemptId.equals(record.optString("readAttemptId","")))throw new Exception("Read attempt changed");
-            if(record.has("extraction")||record.has("modelOutput"))return;
-            int total=CaptureSections.split(record.getString("raw")).size();
-            JSONArray outputs=record.optJSONArray("modelProgress");if(outputs==null)outputs=new JSONArray();
-            if(index!=outputs.length()||index>=total)throw new Exception("Section changed");
-            outputs.put(output);
-            JSONObject envelope=new JSONObject().put("format","sections-v1").put("outputs",outputs);
-            if(envelope.toString().length()>50000)throw new Exception("Result too large");
-            int count=0;for(int j=0;j<outputs.length();j++)count+=new JSONObject(outputs.getString(j)).getJSONArray("transactions").length();
-            if(count>100)throw new Exception("Too many transactions");
-            if(outputs.length()==total){
-                if(count==0)throw new Exception("No transactions");
-                record.put("modelOutput",envelope.toString());record.remove("modelProgress");record.remove("backgroundResume");
-            }else{
-                record.put("modelProgress",outputs).put("backgroundResume",true).put("nextReadAt",0);
-            }
-            write(context,records);return;
-        }
-        throw new Exception("Record no longer exists");
     }
     private static void saveReadResult(Context context,String owner,String id,String attemptId,String field,Object result) throws Exception {
         android.content.SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
