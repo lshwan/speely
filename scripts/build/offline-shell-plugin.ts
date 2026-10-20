@@ -1,36 +1,40 @@
-import {createHash} from 'node:crypto';
-import type {Plugin} from 'vite';
-import {readFile,writeFile} from 'node:fs/promises';
-import {resolve} from 'node:path';
+import { createHash } from 'node:crypto';
+import type { Plugin } from 'vite';
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 // Only build output is eligible: never runtime URLs, API responses or models.
-export function offlineShellPlugin():Plugin {
+export function offlineShellPlugin(): Plugin {
   return {
-    name:'speely-offline-shell',
-    apply:'build',
-    enforce:'post',
-    async writeBundle(options,bundle){
-      const files=Object.keys(bundle).filter(name=>name==='index.html'||name.startsWith('assets/')).sort();
-      if(!files.includes('index.html'))throw new Error('Offline shell requires index.html');
-      const root=resolve(options.dir??'dist');
+    name: 'speely-offline-shell',
+    apply: 'build',
+    enforce: 'post',
+    async writeBundle(options, bundle) {
+      const files = Object.keys(bundle)
+        .filter(name => name === 'index.html' || name.startsWith('assets/'))
+        .sort();
+      if (!files.includes('index.html')) throw new Error('Offline shell requires index.html');
+      const root = resolve(options.dir ?? 'dist');
 
-      const hash=createHash('sha256'),
-        integrity:Record<string,string>={};
+      const hash = createHash('sha256'),
+        integrity: Record<string, string> = {};
 
-      for(const name of files){
+      for (const name of files) {
         // Vite can finalize import references after generateBundle.
-        const bytes=await readFile(resolve(root,name));
+        const bytes = await readFile(resolve(root, name));
 
         hash.update(name);
         hash.update(bytes);
 
-        integrity['/'+name]='sha256-'+createHash('sha256').update(bytes).digest('base64');
+        integrity['/' + name] = 'sha256-' + createHash('sha256').update(bytes).digest('base64');
       }
 
-      const urls=files.map(name=>'/'+name);
-      const cache='speely-shell-'+hash.digest('hex').slice(0,24);
+      const urls = files.map(name => '/' + name);
+      const cache = 'speely-shell-' + hash.digest('hex').slice(0, 24);
 
-      await writeFile(resolve(root,'speely-sw.js'),`
+      await writeFile(
+        resolve(root, 'speely-sw.js'),
+        `
 const CACHE=${JSON.stringify(cache)};
 const URLS=${JSON.stringify(urls)};
 const INTEGRITY=${JSON.stringify(integrity)};
@@ -54,7 +58,8 @@ self.addEventListener('fetch',event=>{
     return (await cache.match(path))||fetch(request);
   })());
 });
-`);
-    }
+`,
+      );
+    },
   };
 }

@@ -1,124 +1,148 @@
-import {webkit,expect} from '@playwright/test';
-import {spawn,type ChildProcess} from 'node:child_process';
-import {once} from 'node:events';
-import {readFile,writeFile,mkdir} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
+import { webkit, expect } from '@playwright/test';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 
-const port=4192,
-  target=`http://127.0.0.1:${port}`;
+const port = 4192,
+  target = `http://127.0.0.1:${port}`;
 
-const db=`.cache/webkit-outage-${Date.now()}.sqlite`;
+const db = `.cache/webkit-outage-${Date.now()}.sqlite`;
 
-await mkdir('reports',{recursive:true});
+await mkdir('reports', { recursive: true });
 
-if(await fetch(`${target}/api/health`).then(()=>true,()=>false))throw Error('Dedicated test port is already occupied');
+if (
+  await fetch(`${target}/api/health`).then(
+    () => true,
+    () => false,
+  )
+)
+  throw Error('Dedicated test port is already occupied');
 
-let server:ChildProcess|undefined;
+let server: ChildProcess | undefined;
 
-async function start(){
-  server=spawn(process.execPath,['--import','tsx','scripts/operations/local-beta.ts'],{
-    env:{...process.env,SPEELY_LOCAL_PORT:String(port),SPEELY_LOCAL_DB:db},
-    stdio:['ignore','ignore','pipe']
+async function start() {
+  server = spawn(process.execPath, ['--import', 'tsx', 'scripts/operations/local-beta.ts'], {
+    env: { ...process.env, SPEELY_LOCAL_PORT: String(port), SPEELY_LOCAL_DB: db },
+    stdio: ['ignore', 'ignore', 'pipe'],
   });
 
   server.stderr?.resume();
 
-  await expect.poll(async()=>{
-    if(server?.exitCode!==null)throw Error('Test server exited');
-    return fetch(`${target}/api/health`).then(r=>r.ok,()=>false);
-  },{timeout:20000}).toBe(true);
+  await expect
+    .poll(
+      async () => {
+        if (server?.exitCode !== null) throw Error('Test server exited');
+        return fetch(`${target}/api/health`).then(
+          r => r.ok,
+          () => false,
+        );
+      },
+      { timeout: 20000 },
+    )
+    .toBe(true);
 }
 
-async function stop(){
-  if(!server||server.exitCode!==null)return;
+async function stop() {
+  if (!server || server.exitCode !== null) return;
 
-  const exited=once(server,'exit');
+  const exited = once(server, 'exit');
   server.kill('SIGTERM');
   await exited;
 }
 
-const worker=await readFile('dist/speely-sw.js','utf8');
+const worker = await readFile('dist/speely-sw.js', 'utf8');
 
-const allowed=JSON.parse(worker.match(/const URLS=(\[.*\]);/)![1]) as string[];
+const allowed = JSON.parse(worker.match(/const URLS=(\[.*\]);/)![1]) as string[];
 
-const report:Record<string,unknown>={
-  passed:false,
-  engine:'webkit',
+const report: Record<string, unknown> = {
+  passed: false,
+  engine: 'webkit',
   target,
-  workerSha256:createHash('sha256').update(worker).digest('hex'),
-  scope:'Actual compiled WebKit app and API; server process terminated and restarted with same SQLite, user retries. No simulated offline switch, automatic online event, model inference, Safari app or physical phone proof.'
+  workerSha256: createHash('sha256').update(worker).digest('hex'),
+  scope:
+    'Actual compiled WebKit app and API; server process terminated and restarted with same SQLite, user retries. No simulated offline switch, automatic online event, model inference, Safari app or physical phone proof.',
 };
 
-const browser=await webkit.launch();
+const browser = await webkit.launch();
 
-const context=await browser.newContext();
+const context = await browser.newContext();
 
-const page=await context.newPage();
+const page = await context.newPage();
 
-try{
+try {
   await start();
   await page.goto(target);
 
-  await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:20000});
-  await page.getByLabel('이름',{exact:true}).fill('WebKit 복구 시험');
-  await page.getByLabel('이메일',{exact:true}).fill(`webkit-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');
-  await page.getByRole('button',{name:'내 가계부 만들기',exact:true}).click();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, {}, { timeout: 20000 });
+  await page.getByLabel('이름', { exact: true }).fill('WebKit 복구 시험');
+  await page
+    .getByLabel('이메일', { exact: true })
+    .fill(`webkit-${crypto.randomUUID()}@example.test`);
+  await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+  await page.getByRole('button', { name: '내 가계부 만들기', exact: true }).click();
   await expect(page.locator('.big-money')).toHaveText('0원');
 
-  const before=await page.evaluate(async()=>{
-    const r=await fetch('/api/me');
-    if(!r.ok)throw Error('me failed');
+  const before = await page.evaluate(async () => {
+    const r = await fetch('/api/me');
+    if (!r.ok) throw Error('me failed');
     return (await r.json()).user.id;
   });
 
   await stop();
-  expect(await fetch(`${target}/api/health`).then(()=>true,()=>false)).toBe(false);
-  report.serverStopped=true;
+  expect(
+    await fetch(`${target}/api/health`).then(
+      () => true,
+      () => false,
+    ),
+  ).toBe(false);
+  report.serverStopped = true;
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
   await expect(page.locator('.big-money')).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'내 가계부 만들기',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '내 가계부 만들기', exact: true })).toHaveCount(0);
 
-  const cached=await page.evaluate(async()=>{
-    const paths:string[]=[];
+  const cached = await page.evaluate(async () => {
+    const paths: string[] = [];
 
-    for(const name of await caches.keys())
-      if(name.startsWith('speely-shell-'))
-      for(const request of await(await caches.open(name)).keys())paths.push(new URL(request.url).pathname);
+    for (const name of await caches.keys())
+      if (name.startsWith('speely-shell-'))
+        for (const request of await (await caches.open(name)).keys())
+          paths.push(new URL(request.url).pathname);
 
     return paths.sort();
   });
 
   expect(cached).toEqual([...allowed].sort());
-  report.cached=cached;
-  report.unavailableReload=true;
+  report.cached = cached;
+  report.unavailableReload = true;
 
   await start();
-  await page.getByRole('button',{name:'연결 다시 시도',exact:true}).click();
+  await page.getByRole('button', { name: '연결 다시 시도', exact: true }).click();
 
   await expect(page.locator('.big-money')).toHaveText('0원');
 
-  const after=await page.evaluate(async()=>{
-    const r=await fetch('/api/me');
-    if(!r.ok)throw Error('me failed');
+  const after = await page.evaluate(async () => {
+    const r = await fetch('/api/me');
+    if (!r.ok) throw Error('me failed');
     return (await r.json()).user.id;
   });
 
   expect(after).toBe(before);
-  expect(await page.evaluate(()=>crossOriginIsolated)).toBe(true);
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 
-  report.sameAccountRecovered=true;
-  report.passed=true;
-}catch(error){
-  report.error=String(error);
-  process.exitCode=1;
-}
-finally{
-  await page.screenshot({path:'reports/webkit-server-outage.png',fullPage:true}).catch(()=>{});
+  report.sameAccountRecovered = true;
+  report.passed = true;
+} catch (error) {
+  report.error = String(error);
+  process.exitCode = 1;
+} finally {
+  await page
+    .screenshot({ path: 'reports/webkit-server-outage.png', fullPage: true })
+    .catch(() => {});
   await browser.close();
   await stop();
-  await writeFile('reports/webkit-server-outage-eval.json',JSON.stringify(report,null,2)+'\n');
+  await writeFile('reports/webkit-server-outage-eval.json', JSON.stringify(report, null, 2) + '\n');
 }
 
 console.log(report);

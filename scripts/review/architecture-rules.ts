@@ -8,7 +8,10 @@ type ImportKind = 'value' | 'type';
 
 type ImportReference = { specifier: string; kind: ImportKind; line: number };
 
-type ImportTarget = { type: 'source'; path: string } | { type: 'package'; name: string } | { type: 'asset'; path: string };
+type ImportTarget =
+  | { type: 'source'; path: string }
+  | { type: 'package'; name: string }
+  | { type: 'asset'; path: string };
 
 type FileRole =
   | 'app-component'
@@ -36,7 +39,14 @@ const componentRuntimePackages: ReadonlySet<string> = new Set(['react', 'lucide-
 
 const platformPackagePrefixes = ['@capacitor/', '@cantoo/', '@wllama/'] as const;
 
-const vagueModuleNames: ReadonlySet<string> = new Set(['utils', 'util', 'helpers', 'helper', 'common', 'misc']);
+const vagueModuleNames: ReadonlySet<string> = new Set([
+  'utils',
+  'util',
+  'helpers',
+  'helper',
+  'common',
+  'misc',
+]);
 
 const sourceExtensions = ['.ts', '.tsx', '.mts', '.js', '.mjs'] as const;
 
@@ -50,7 +60,8 @@ const sqlCall = /\b(db|database)\s*\.\s*(prepare|exec)\s*\(/g;
 
 // The clause allows only what an import or export clause can hold, so a match cannot run on into the next statement.
 // Keywords must not follow a name character or quote (`table-import'`), and specifiers hold no whitespace.
-const importStatement = /(?<![\w$.'"/-])(import|export)\s+(type\s+)?([\w\s{},*$]*?)\s*from\s*['"]([^'"\s]+)['"]/g;
+const importStatement =
+  /(?<![\w$.'"/-])(import|export)\s+(type\s+)?([\w\s{},*$]*?)\s*from\s*['"]([^'"\s]+)['"]/g;
 
 const sideEffectImport = /(?<![\w$.'"/-])import\s*['"]([^'"\s]+)['"]/g;
 
@@ -66,7 +77,10 @@ function lineAt(source: string, offset: number): number {
 function isTypeOnlyClause(clause: string): boolean {
   const named = clause.match(/^\{([\s\S]*)\}$/);
   if (!named) return false;
-  const names = named[1].split(',').map(name => name.trim()).filter(Boolean);
+  const names = named[1]
+    .split(',')
+    .map(name => name.trim())
+    .filter(Boolean);
   return names.length > 0 && names.every(name => name.startsWith('type '));
 }
 
@@ -78,7 +92,8 @@ export function importReferences(source: string): ImportReference[] {
     references.push({ specifier, kind, line: lineAt(source, match.index) });
   }
   for (const pattern of [sideEffectImport, dynamicImport, workerUrl]) {
-    for (const match of source.matchAll(pattern)) references.push({ specifier: match[1], kind: 'value', line: lineAt(source, match.index) });
+    for (const match of source.matchAll(pattern))
+      references.push({ specifier: match[1], kind: 'value', line: lineAt(source, match.index) });
   }
   return references.sort((left, right) => left.line - right.line);
 }
@@ -88,13 +103,23 @@ function packageName(specifier: string): string {
   return specifier.startsWith('@') ? segments.slice(0, 2).join('/') : segments[0];
 }
 
-function resolveImport(fromPath: string, specifier: string, knownPaths: ReadonlySet<string>): ImportTarget {
+function resolveImport(
+  fromPath: string,
+  specifier: string,
+  knownPaths: ReadonlySet<string>,
+): ImportTarget {
   if (!specifier.startsWith('.')) return { type: 'package', name: packageName(specifier) };
   const joined = posix.normalize(posix.join(posix.dirname(fromPath), specifier));
-  const candidates = [joined, ...sourceExtensions.map(extension => `${joined}${extension}`), `${joined}/index.ts`];
+  const candidates = [
+    joined,
+    ...sourceExtensions.map(extension => `${joined}${extension}`),
+    `${joined}/index.ts`,
+  ];
   const resolved = candidates.find(candidate => knownPaths.has(candidate));
   if (resolved) return { type: 'source', path: resolved };
-  return sourceExtensions.some(extension => joined.endsWith(extension)) || !posix.extname(joined) ? { type: 'source', path: joined } : { type: 'asset', path: joined };
+  return sourceExtensions.some(extension => joined.endsWith(extension)) || !posix.extname(joined)
+    ? { type: 'source', path: joined }
+    : { type: 'asset', path: joined };
 }
 
 function layerOf(path: string): string {
@@ -126,62 +151,89 @@ function isPlatformPackage(name: string): boolean {
   return platformPackagePrefixes.some(prefix => name.startsWith(prefix));
 }
 
-type ImportContext = { file: SourceFile; role: FileRole; reference: ImportReference; target: ImportTarget };
+type ImportContext = {
+  file: SourceFile;
+  role: FileRole;
+  reference: ImportReference;
+  target: ImportTarget;
+};
 
 type ImportRule = (context: ImportContext) => string | undefined;
 
 const layerDirection: ImportRule = ({ file, target }) => {
   if (target.type === 'package') return undefined;
   const targetLayer = layerOf(target.path);
-  return forbiddenLayers[layerOf(file.path)]?.includes(targetLayer) ? `imports ${target.path} from the ${targetLayer} layer` : undefined;
+  return forbiddenLayers[layerOf(file.path)]?.includes(targetLayer)
+    ? `imports ${target.path} from the ${targetLayer} layer`
+    : undefined;
 };
 
 const domainPurity: ImportRule = ({ role, reference, target }) => {
   if (role !== 'domain' || reference.kind === 'type' || target.type !== 'package') return undefined;
-  return domainRuntimePackages.has(target.name) ? undefined : `domain stays pure; it may not load ${target.name} at runtime`;
+  return domainRuntimePackages.has(target.name)
+    ? undefined
+    : `domain stays pure; it may not load ${target.name} at runtime`;
 };
 
 /** Components render and hold UI state; storage, network, native bridges and model clients are reached through hooks. */
 const componentImports: ImportRule = ({ role, reference, target }) => {
-  if (role !== 'app-component' || reference.kind === 'type' || target.type !== 'source') return undefined;
+  if (role !== 'app-component' || reference.kind === 'type' || target.type !== 'source')
+    return undefined;
   const targetRole = roleOf(target.path);
-  if (targetRole === 'app-component' || targetRole === 'app-hook' || targetRole === 'domain') return undefined;
+  if (targetRole === 'app-component' || targetRole === 'app-hook' || targetRole === 'domain')
+    return undefined;
   return `a component may import components, hooks and domain; move the use of ${target.path} into a hook`;
 };
 
 const componentPackages: ImportRule = ({ role, reference, target }) => {
-  if (role !== 'app-component' || reference.kind === 'type' || target.type !== 'package') return undefined;
+  if (role !== 'app-component' || reference.kind === 'type' || target.type !== 'package')
+    return undefined;
   if (componentRuntimePackages.has(target.name)) return undefined;
   return `a component may not load ${target.name}; wrap it in an app module and reach it through a hook`;
 };
 
 const hookImports: ImportRule = ({ role, reference, target }) => {
   if (role !== 'app-hook' || reference.kind === 'type') return undefined;
-  if (target.type === 'package' && isPlatformPackage(target.name)) return `a hook may not load ${target.name}; wrap it in an app module`;
-  if (target.type === 'source' && roleOf(target.path) === 'app-component') return `a hook may not import the component ${target.path}`;
+  if (target.type === 'package' && isPlatformPackage(target.name))
+    return `a hook may not load ${target.name}; wrap it in an app module`;
+  if (target.type === 'source' && roleOf(target.path) === 'app-component')
+    return `a hook may not import the component ${target.path}`;
   return undefined;
 };
 
 const moduleImports: ImportRule = ({ role, reference, target }) => {
-  if (role !== 'app-module' || reference.kind === 'type' || target.type !== 'source') return undefined;
+  if (role !== 'app-module' || reference.kind === 'type' || target.type !== 'source')
+    return undefined;
   const targetRole = roleOf(target.path);
-  return targetRole === 'app-component' || targetRole === 'app-hook' ? `an app module may not import the ${targetRole === 'app-hook' ? 'hook' : 'component'} ${target.path}` : undefined;
+  return targetRole === 'app-component' || targetRole === 'app-hook'
+    ? `an app module may not import the ${targetRole === 'app-hook' ? 'hook' : 'component'} ${target.path}`
+    : undefined;
 };
 
 const routesBoundary: ImportRule = ({ role, reference, target }) => {
   if (role !== 'server-routes' || reference.kind === 'type') return undefined;
-  if (target.type === 'source' && target.path === 'server/store.ts') return 'routes take the Store as a type; data access goes through the service';
-  if (target.type === 'package' && target.name === 'node:sqlite') return 'routes may not open the database';
+  if (target.type === 'source' && target.path === 'server/store.ts')
+    return 'routes take the Store as a type; data access goes through the service';
+  if (target.type === 'package' && target.name === 'node:sqlite')
+    return 'routes may not open the database';
   return undefined;
 };
 
 const serviceHttpFree: ImportRule = ({ role, target }) => {
   if (role !== 'server-service' || target.type !== 'package') return undefined;
-  return target.name === 'fastify' || target.name.startsWith('@fastify/') ? `a service stays free of HTTP; ${target.name} belongs in routes.ts` : undefined;
+  return target.name === 'fastify' || target.name.startsWith('@fastify/')
+    ? `a service stays free of HTTP; ${target.name} belongs in routes.ts`
+    : undefined;
 };
 
 const routesRegisteredByApp: ImportRule = ({ file, target }) => {
-  if (target.type !== 'source' || roleOf(target.path) !== 'server-routes' || file.path === 'server/app.ts' || layerOf(file.path) !== 'server') return undefined;
+  if (
+    target.type !== 'source' ||
+    roleOf(target.path) !== 'server-routes' ||
+    file.path === 'server/app.ts' ||
+    layerOf(file.path) !== 'server'
+  )
+    return undefined;
   return `only server/app.ts imports routes; share ${target.path}'s logic through its service or a module`;
 };
 
@@ -202,11 +254,20 @@ function fileNamingViolation(path: string): string | undefined {
   const stem = name.split('.')[0];
   if (vagueModuleNames.has(stem)) return `name the module for what it holds, not ${stem}`;
   if (layerOf(path) === 'app') {
-    if (name.endsWith('.tsx') && name !== 'main.tsx' && !pascalCaseComponentFile.test(name) && !hookFile.test(name)) return 'a component file is PascalCase';
-    if (!name.endsWith('.tsx') && !kebabCaseFile.test(name) && !hookFile.test(name)) return 'a module file is kebab-case; a hook file is useName';
+    if (
+      name.endsWith('.tsx') &&
+      name !== 'main.tsx' &&
+      !pascalCaseComponentFile.test(name) &&
+      !hookFile.test(name)
+    )
+      return 'a component file is PascalCase';
+    if (!name.endsWith('.tsx') && !kebabCaseFile.test(name) && !hookFile.test(name))
+      return 'a module file is kebab-case; a hook file is useName';
     return undefined;
   }
-  return name.endsWith('.tsx') || kebabCaseFile.test(name) ? undefined : 'a module file is kebab-case';
+  return name.endsWith('.tsx') || kebabCaseFile.test(name)
+    ? undefined
+    : 'a module file is kebab-case';
 }
 
 type ForbiddenPattern = {
@@ -223,9 +284,11 @@ type ForbiddenPattern = {
 const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
   {
     rule: 'sql-interpolation',
-    pattern: /\b(db|database)\s*\.\s*(prepare|exec)\s*\(\s*(`[^`]*\$\{|(['"])(?:(?!\4)[^\\\n]|\\.)*\4\s*\+|(?![\s`'"]))/g,
+    pattern:
+      /\b(db|database)\s*\.\s*(prepare|exec)\s*\(\s*(`[^`]*\$\{|(['"])(?:(?!\4)[^\\\n]|\\.)*\4\s*\+|(?![\s`'"]))/g,
     layers: ['server', 'db'],
-    message: 'write the SQL as a literal in the call and bind values with ?; never interpolate, concatenate or pass it in a variable',
+    message:
+      'write the SQL as a literal in the call and bind values with ?; never interpolate, concatenate or pass it in a variable',
   },
   {
     rule: 'lint-suppression',
@@ -236,7 +299,8 @@ const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
   },
   {
     rule: 'html-injection',
-    pattern: /\.(innerHTML|outerHTML)\s*\+?=(?!=)|\binsertAdjacentHTML\s*\(|\bdocument\.write(ln)?\s*\(/g,
+    pattern:
+      /\.(innerHTML|outerHTML)\s*\+?=(?!=)|\binsertAdjacentHTML\s*\(|\bdocument\.write(ln)?\s*\(/g,
     layers: ['app', 'server', 'domain'],
     message: 'render text through React; never write HTML strings into the DOM',
   },
@@ -256,13 +320,15 @@ const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
   {
     rule: 'dynamic-regexp',
     // Allowed: one complete string literal, or the .source of an existing regular expression.
-    pattern: /\b(new\s+)?RegExp\s*\(\s*(?!(['"])(?:(?!\2)[^\\\n]|\\.)*\2\s*[,)]|[\w$.]+\.source\s*[,)])/g,
+    pattern:
+      /\b(new\s+)?RegExp\s*\(\s*(?!(['"])(?:(?!\2)[^\\\n]|\\.)*\2\s*[,)]|[\w$.]+\.source\s*[,)])/g,
     layers: ['app', 'server', 'domain'],
     message: 'build regular expressions from literals; a pattern from data can hang the thread',
   },
   {
     rule: 'wildcard-post-message',
-    pattern: /\bpostMessage\s*\((?:[^()]|\([^()]*\))*?,\s*['"]\*['"]\s*[,)]|\btargetOrigin\s*:\s*['"]\*['"]/g,
+    pattern:
+      /\bpostMessage\s*\((?:[^()]|\([^()]*\))*?,\s*['"]\*['"]\s*[,)]|\btargetOrigin\s*:\s*['"]\*['"]/g,
     layers: ['app'],
     message: 'name the target origin; * hands the message to any page',
   },
@@ -270,21 +336,29 @@ const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
     rule: 'web-storage',
     pattern: /\b(localStorage|sessionStorage)\b/g,
     layers: ['app'],
-    allowedFiles: new Set(['app/selected-group.ts', 'app/account/device-erasure-keys.ts', 'app/account/deletion-attempts.ts']),
-    message: 'web storage is plaintext on the device; only the named storage modules may touch it, and never with ledger data',
+    allowedFiles: new Set([
+      'app/selected-group.ts',
+      'app/account/device-erasure-keys.ts',
+      'app/account/deletion-attempts.ts',
+    ]),
+    message:
+      'web storage is plaintext on the device; only the named storage modules may touch it, and never with ledger data',
   },
   {
     rule: 'server-sync-io',
-    pattern: /\b(readFileSync|writeFileSync|appendFileSync|existsSync|readdirSync|statSync|lstatSync|mkdirSync|rmSync|unlinkSync|renameSync|copyFileSync|openSync|execSync|execFileSync|spawnSync|gzipSync|gunzipSync|deflateSync|inflateSync|brotliCompressSync|brotliDecompressSync|scryptSync|pbkdf2Sync|generateKeyPairSync|randomFillSync)\s*\(/g,
+    pattern:
+      /\b(readFileSync|writeFileSync|appendFileSync|existsSync|readdirSync|statSync|lstatSync|mkdirSync|rmSync|unlinkSync|renameSync|copyFileSync|openSync|execSync|execFileSync|spawnSync|gzipSync|gunzipSync|deflateSync|inflateSync|brotliCompressSync|brotliDecompressSync|scryptSync|pbkdf2Sync|generateKeyPairSync|randomFillSync)\s*\(/g,
     layers: ['server'],
     allowedFiles: new Set(['server/index.ts']),
-    message: 'synchronous file, process, compression or crypto calls block every request; use the async API',
+    message:
+      'synchronous file, process, compression or crypto calls block every request; use the async API',
   },
 ]);
 
 function forbiddenPatternViolations(file: SourceFile, code: string): Violation[] {
   return forbiddenPatterns.flatMap(forbidden => {
-    if (!forbidden.layers.includes(layerOf(file.path)) || forbidden.allowedFiles?.has(file.path)) return [];
+    if (!forbidden.layers.includes(layerOf(file.path)) || forbidden.allowedFiles?.has(file.path))
+      return [];
     const searched = forbidden.searchesComments ? file.source : code;
     return [...searched.matchAll(forbidden.pattern)].map(match => ({
       file: file.path,
@@ -299,7 +373,12 @@ function sourceViolations(file: SourceFile, role: FileRole, code: string): Viola
   const violations: Violation[] = forbiddenPatternViolations(file, code);
   if (role === 'server-routes' || role === 'server-service') {
     for (const match of code.matchAll(sqlCall)) {
-      violations.push({ file: file.path, rule: 'architecture(sql-in-repository)', line: lineAt(file.source, match.index), message: 'SQL belongs in the feature repository' });
+      violations.push({
+        file: file.path,
+        rule: 'architecture(sql-in-repository)',
+        line: lineAt(file.source, match.index),
+        message: 'SQL belongs in the feature repository',
+      });
     }
   }
   return violations;
@@ -312,12 +391,29 @@ export function architectureViolations(files: readonly SourceFile[]): Violation[
     const code = blankComments(file.source);
     const violations = sourceViolations(file, role, code);
     const naming = fileNamingViolation(file.path);
-    if (naming) violations.push({ file: file.path, rule: 'architecture(file-naming)', line: 1, message: naming });
+    if (naming)
+      violations.push({
+        file: file.path,
+        rule: 'architecture(file-naming)',
+        line: 1,
+        message: naming,
+      });
     for (const reference of importReferences(code)) {
-      const context: ImportContext = { file, role, reference, target: resolveImport(file.path, reference.specifier, knownPaths) };
+      const context: ImportContext = {
+        file,
+        role,
+        reference,
+        target: resolveImport(file.path, reference.specifier, knownPaths),
+      };
       for (const [ruleName, rule] of Object.entries(importRules)) {
         const message = rule(context);
-        if (message) violations.push({ file: file.path, rule: `architecture(${ruleName})`, line: reference.line, message });
+        if (message)
+          violations.push({
+            file: file.path,
+            rule: `architecture(${ruleName})`,
+            line: reference.line,
+            message,
+          });
       }
     }
     return violations;

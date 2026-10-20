@@ -1,7 +1,8 @@
 /** oxlint plugin for "No global mutable state" in .claude/rules/coding-style.md: one finding per module-level `let`. */
 
 function moduleLetDeclarators(statement) {
-  const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+  const declaration =
+    statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
   if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'let') return [];
   return declaration.declarations;
 }
@@ -12,7 +13,10 @@ const noModuleLet = {
       Program(program) {
         for (const statement of program.body) {
           for (const declarator of moduleLetDeclarators(statement)) {
-            context.report({ node: declarator, message: 'Keep state in an explicit object, not a module-level let.' });
+            context.report({
+              node: declarator,
+              message: 'Keep state in an explicit object, not a module-level let.',
+            });
           }
         }
       },

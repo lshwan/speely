@@ -9,17 +9,21 @@ const sourceFile = /\.(ts|tsx|mts|js|mjs)$/;
 
 async function sourcePaths(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
-  const nested = await Promise.all(entries.map(async entry => {
-    const path = posix.join(directory, entry.name);
-    if (entry.isDirectory()) return entry.name === 'generated' ? [] : sourcePaths(path);
-    return sourceFile.test(entry.name) ? [path] : [];
-  }));
+  const nested = await Promise.all(
+    entries.map(async entry => {
+      const path = posix.join(directory, entry.name);
+      if (entry.isDirectory()) return entry.name === 'generated' ? [] : sourcePaths(path);
+      return sourceFile.test(entry.name) ? [path] : [];
+    }),
+  );
   return nested.flat();
 }
 
 const paths = (await Promise.all(checkedDirectories.map(sourcePaths))).flat().sort();
 
-const files: SourceFile[] = await Promise.all(paths.map(async path => ({ path, source: await readFile(path, 'utf8') })));
+const files: SourceFile[] = await Promise.all(
+  paths.map(async path => ({ path, source: await readFile(path, 'utf8') })),
+);
 
 const passed = await enforceBaseline({
   checkName: 'check:architecture',
