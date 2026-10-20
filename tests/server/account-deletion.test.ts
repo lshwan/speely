@@ -129,3 +129,29 @@ it('records device-erasure completion on a store opened without the HTTP app',()
     store.close();
   }
 });
+
+it('clears a deleted member from the remaining members’ dashboards, so they can still save them',()=>{
+  const {store,a:departing,b:remaining,group}=fixture();
+
+  try{
+    const dashboardId=randomUUID();
+
+    const query={period:'all' as const,ownerId:departing,payerId:departing,consumerId:departing,category:null,merchant:null};
+
+    store.saveDashboard(remaining,group,dashboardId,0,{
+      version:1,
+      title:'함께 보는 화면',
+      theme:'paper',
+      font:'sans',
+      widgets:[{id:randomUUID(),kind:'total',title:'이번 달',query,width:'full',color:'#ffffff',rotation:0,content:'',budget:null}]
+    });
+
+    deleteAccount(store,departing,{[group]:remaining});
+    const [saved]=store.dashboards(remaining,group);
+    expect(saved.revision).toBe(2);
+    expect(saved.document.widgets[0].query).toEqual({...query,ownerId:null,payerId:null,consumerId:null});
+    expect(store.saveDashboard(remaining,group,dashboardId,saved.revision,saved.document).revision).toBe(3);
+  }finally{
+    store.close();
+  }
+});

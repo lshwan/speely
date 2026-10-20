@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import {Store} from '../../server/store';
 import {DuplicateReviewError} from '../../server/api-errors';
-import type { TransactionInput } from '../../domain/contracts';
+import {selectTransactions} from '../../domain/ledger';
+import type { Dashboard, LedgerQuery, TransactionInput } from '../../domain/contracts';
 
 let store: Store;
 
@@ -359,4 +360,73 @@ it('linked refunds follow original person corrections without changing refund am
 
   const rows=store.transactions(a,group);
   expect(rows.find(t=>t.id===refund.id)).toMatchObject({consumerId:a,payerId:b,amount:1000});
+});
+
+const dashboardFiltering = (...queries: LedgerQuery[]): Dashboard => ({
+  version: 1,
+  title: '함께 보는 화면',
+  theme: 'paper',
+  font: 'sans',
+  widgets: queries.map(query => ({
+    id: randomUUID(),
+    kind: 'total',
+    title: '이번 달',
+    query,
+    width: 'full',
+    color: '#ffffff',
+    rotation: 0,
+    content: '',
+    budget: null
+  }))
+});
+
+const periodAll: LedgerQuery = { period: 'all', ownerId: null, category: null, merchant: null };
+
+it('clears a member who leaves from the others’ dashboards and transactions, so saving and querying keep working', () => {
+  const dashboardId = randomUUID();
+
+  store.saveDashboard(a, group, dashboardId, 0, dashboardFiltering(
+    { ...periodAll, ownerId: b },
+    { ...periodAll, payerId: b, consumerId: b },
+    { ...periodAll, ownerId: a, payerId: a }
+  ));
+
+  const shared = store.import(a, group, [input({ amount: 12000, payerId: b, consumerId: b })])[0].transaction;
+  const departing = store.import(b, group, [input({ amount: 3000, payerId: b })])[0].transaction;
+
+  store.leave(b, group);
+
+  const [saved] = store.dashboards(a, group);
+  expect(saved.revision).toBe(2);
+  expect(saved.document.widgets.map((widget: Dashboard['widgets'][number]) => widget.query)).toEqual([
+    periodAll,
+    { ...periodAll, payerId: null, consumerId: null },
+    { ...periodAll, ownerId: a, payerId: a }
+  ]);
+
+  expect(store.saveDashboard(a, group, dashboardId, saved.revision, saved.document).revision).toBe(3);
+  const rows = store.transactions(a, group);
+  expect(rows.find(row => row.id === shared.id)).toMatchObject({ amount: 12000, payerId: null, consumerId: null, revision: shared.revision + 1 });
+  expect(rows.find(row => row.id === departing.id)).toMatchObject({ payerId: b, revision: departing.revision });
+  expect(selectTransactions(rows, saved.document.widgets[1].query).map(row => row.amount).sort((left, right) => left - right)).toEqual([3000, 12000]);
+});
+
+it('leaves dashboards and transactions in other groups untouched when a member leaves one group', () => {
+  const other = store.createGroup(a, '다른 가계부').id;
+  store.join(b, store.invite(a, other).token);
+  const dashboardId = randomUUID();
+  store.saveDashboard(a, other, dashboardId, 0, dashboardFiltering({ ...periodAll, ownerId: b }));
+  const kept = store.import(a, other, [input({ payerId: b })])[0].transaction;
+
+  store.leave(b, group);
+
+  expect(store.dashboards(a, other)[0]).toMatchObject({ revision: 1, document: { widgets: [{ query: { ownerId: b } }] } });
+  expect(store.transactions(a, other).find(row => row.id === kept.id)).toMatchObject({ payerId: b, revision: kept.revision });
+});
+
+it('refuses a dashboard naming a member who left while it was being saved', () => {
+  commitBeforeNextTransaction(() => store.db.prepare('DELETE FROM members WHERE user_id=? AND group_id=?').run(b, group));
+
+  expect(() => store.saveDashboard(a, group, randomUUID(), 0, dashboardFiltering({ ...periodAll, ownerId: b }))).toThrow('가계부를 찾을 수 없습니다.');
+  expect(store.dashboards(a, group)).toEqual([]);
 });

@@ -8,6 +8,7 @@ import {duplicateResolutionsSchema,possibleDuplicate,immutableInput,type Duplica
 import type {TransactionInput} from '../domain/contracts';
 import { migrateDatabase } from '../db/migrate';
 import { schemaMigrations } from '../db/migrations';
+import { clearDepartedMemberReferences } from './groups/service';
 
 export class Store {
   readonly db: DatabaseSync;
@@ -157,6 +158,7 @@ export class Store {
       this.db.prepare('DELETE FROM members WHERE user_id=? AND group_id=?').run(userId, groupId);
       this.db.prepare('UPDATE invites SET used=1 WHERE created_by=? AND group_id=?').run(userId, groupId);
       this.db.prepare('DELETE FROM dashboards WHERE user_id=? AND group_id=?').run(userId, groupId);
+      clearDepartedMemberReferences(this.db, userId, {type:'group', groupId});
     });
   }
 
@@ -464,16 +466,17 @@ export class Store {
     this.member(userId, groupId);
     const document = dashboardSchema.parse(raw);
 
-    for (const widget of document.widgets)
-      for(const person of [widget.query.ownerId,widget.query.payerId,widget.query.consumerId])
-        if(person)this.member(person,groupId);
-
-    for(const widget of document.widgets)
-      if(widget.query.groupCategoryId)this.groupCategory(userId,groupId,widget.query.groupCategoryId);
-
     return this.atomic(() => {
       const existing = this.db.prepare('SELECT * FROM dashboards WHERE id=?').get(id);
       this.member(userId,groupId);
+
+      // Check referenced members under the write lock, so one who leaves meanwhile is not saved back.
+      for (const widget of document.widgets)
+        for(const person of [widget.query.ownerId,widget.query.payerId,widget.query.consumerId])
+          if(person)this.member(person,groupId);
+
+      for(const widget of document.widgets)
+        if(widget.query.groupCategoryId)this.groupCategory(userId,groupId,widget.query.groupCategoryId);
 
       if (existing && (existing.user_id !== userId || existing.group_id !== groupId))
         throw new ApiError(404, '화면을 찾을 수 없습니다.');

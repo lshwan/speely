@@ -2,6 +2,7 @@ import {type Store} from '../store';
 import {ApiError} from '../api-errors';
 import {recordDeviceErasureCompletion} from './deletion-receipts';
 import {accountDeletionImpact} from './account-deletion-impact';
+import {clearDepartedMemberReferences} from '../groups/service';
 
 // Internal operation: callers must authenticate and recheck credentials before
 // invoking this synchronous transaction. Never accept userId from request input.
@@ -30,10 +31,7 @@ export function deleteAccount(store:Store,userId:string,successors:Record<string
       }
     }
 
-    store.db.prepare(`UPDATE transactions SET payload=json_set(payload,
-   '$.payerId',CASE WHEN json_extract(payload,'$.payerId')=? THEN NULL ELSE json_extract(payload,'$.payerId') END,
-   '$.consumerId',CASE WHEN json_extract(payload,'$.consumerId')=? THEN NULL ELSE json_extract(payload,'$.consumerId') END), revision=revision+1
-   WHERE owner_id<>? AND (json_extract(payload,'$.payerId')=? OR json_extract(payload,'$.consumerId')=?)`).run(userId,userId,userId,userId,userId);
+    clearDepartedMemberReferences(store.db,userId,{type:'everyGroup'});
 
     for(const [table,column] of [
       ['pattern_contributions','user_id'],['transaction_aliases','owner_id'],['transactions','owner_id'],

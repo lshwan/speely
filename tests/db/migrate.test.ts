@@ -92,6 +92,50 @@ it('creates the feature tables on a version-1 ledger that never used them',()=>{
   expect(database.prepare('SELECT name FROM users').all()).toEqual([{name:'기존 사용자'}]);
 });
 
+it('clears people who left before version 3 from the remaining members’ dashboards and transactions',()=>{
+  const database=new DatabaseSync(':memory:');
+  migrateDatabase(database,schemaMigrations.slice(0,2));
+
+  for(const id of ['stays','left','gone'])
+    database.prepare('INSERT INTO users VALUES(?,?,?,?)').run(id,`${id}@example.test`,id,'hash');
+
+  database.prepare('INSERT INTO groups VALUES(?,?,?)').run('family','가족','stays');
+  database.prepare('INSERT INTO members VALUES(?,?)').run('family','stays');
+
+  const transaction=(id:string,ownerId:string,people:Record<string,string>)=>
+    database.prepare('INSERT INTO transactions VALUES(?,?,?,?,?,?,?,?)').run(id,'family',ownerId,id,null,1,JSON.stringify({amount:4500,...people}),'2026-10-01T00:00:00.000Z');
+
+  transaction('shared','stays',{payerId:'left',consumerId:'stays'});
+  transaction('own','left',{payerId:'left',consumerId:'gone'});
+  transaction('untouched','stays',{payerId:'stays'});
+
+  const widget=(query:Record<string,unknown>)=>({id:`widget-${JSON.stringify(query)}`,title:'이번 달',query:{period:'all',category:null,merchant:null,...query}});
+
+  database.prepare('INSERT INTO dashboards VALUES(?,?,?,?,?)').run('stale','stays','family',4,JSON.stringify({title:'함께',widgets:[
+    widget({ownerId:'left',payerId:'gone'}),
+    widget({ownerId:'stays',consumerId:'left'}),
+    widget({ownerId:null})
+  ]}));
+
+  database.prepare('INSERT INTO dashboards VALUES(?,?,?,?,?)').run('current','stays','family',2,JSON.stringify({title:'나',widgets:[widget({ownerId:'stays',payerId:'stays'})]}));
+  migrateDatabase(database,schemaMigrations);
+
+  const transactions=database.prepare('SELECT id,revision,payload FROM transactions ORDER BY id').all().map(row=>({id:row.id,revision:row.revision,payload:JSON.parse(String(row.payload))}));
+
+  expect(transactions).toEqual([
+    {id:'own',revision:2,payload:{amount:4500,payerId:'left',consumerId:null}},
+    {id:'shared',revision:2,payload:{amount:4500,payerId:null,consumerId:'stays'}},
+    {id:'untouched',revision:1,payload:{amount:4500,payerId:'stays'}}
+  ]);
+
+  const dashboards=database.prepare('SELECT id,revision,payload FROM dashboards ORDER BY id').all().map(row=>({id:row.id,revision:row.revision,queries:JSON.parse(String(row.payload)).widgets.map((stored:{query:unknown})=>stored.query)}));
+
+  expect(dashboards).toEqual([
+    {id:'current',revision:2,queries:[widget({ownerId:'stays',payerId:'stays'}).query]},
+    {id:'stale',revision:5,queries:[widget({ownerId:null,payerId:null}).query,widget({ownerId:'stays',consumerId:null}).query,widget({ownerId:null}).query]}
+  ]);
+});
+
 it('refuses a database written by a newer schema and leaves it untouched',()=>{
   const database=new DatabaseSync(':memory:');
   database.exec(`PRAGMA user_version=${schemaMigrations.length+1}`);
