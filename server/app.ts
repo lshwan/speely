@@ -24,6 +24,7 @@ export async function createApp(options: {
   store?: Store;
   production?: boolean;
   origins?: string[];
+  trustProxy?: string;
   model?: ServerModel;
   verificationMail?: VerificationMailDelivery;
   recoveryMail?: RecoveryMailDelivery;
@@ -42,7 +43,7 @@ export async function createApp(options: {
   const auth = await createAuthService(store);
   const categories = new JevCategories(store,options.categoryFetch);
   initializeDeletionReceipts(store);
-  const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: false });
+  const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: options.trustProxy ?? false });
   const origins = options.origins ?? ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8787', 'capacitor://localhost', 'https://localhost'];
   await app.register(cookie);
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createApp } from '../../server/app';
 import { accountSummarySchema, memberSchema } from '../../domain/contracts';
+import { recoveryRequestPath } from '../../server/account/password-recovery-api';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -342,4 +343,48 @@ it('enforces category write CSRF, group scope and revision conflicts at the HTTP
 
   const rows=await server.app.inject({url,headers:a.headers});
   expect(rows.json()).toEqual([changed.json()]);
+});
+
+it('keys rate limits by the forwarded client only behind a trusted proxy', async () => {
+  type ProxyHop = { remoteAddress: string; forwardedFor: string };
+
+  async function recoveryStatuses(app: Awaited<ReturnType<typeof createApp>>['app'], hops: readonly ProxyHop[]) {
+    const statuses: number[] = [];
+
+    for (const hop of hops) {
+      const response = await app.inject({
+        method: 'POST',
+        url: recoveryRequestPath,
+        remoteAddress: hop.remoteAddress,
+        headers: { origin, 'x-forwarded-for': hop.forwardedFor },
+        payload: {}
+      });
+
+      statuses.push(response.statusCode);
+    }
+
+    return statuses;
+  }
+
+  const viaCaddy = (client: string, attempts: number) => Array.from({ length: attempts }, () => ({ remoteAddress: '127.0.0.1', forwardedFor: client }));
+  const proxied = await createApp({ trustProxy: '127.0.0.1' });
+
+  try {
+    expect((await recoveryStatuses(proxied.app, viaCaddy('203.0.113.1', 4))).at(-1)).toBe(429);
+    expect(await recoveryStatuses(proxied.app, viaCaddy('203.0.113.2', 1))).not.toContain(429);
+
+    // A direct, untrusted peer cannot pick its own bucket by rotating X-Forwarded-For.
+    const spoofedDirect = ['198.18.0.1', '198.18.0.2', '198.18.0.3', '198.18.0.4'].map(forwardedFor => ({ remoteAddress: '198.51.100.7', forwardedFor }));
+    expect((await recoveryStatuses(proxied.app, spoofedDirect)).at(-1)).toBe(429);
+
+    // Through Caddy, only the right-most entry (the address Caddy saw) counts; client-supplied entries do not.
+    const spoofedChain = ['198.18.1.1', '198.18.1.2', '198.18.1.3', '198.18.1.4'].map(spoofed => ({ remoteAddress: '127.0.0.1', forwardedFor: `${spoofed}, 203.0.113.9` }));
+    expect((await recoveryStatuses(proxied.app, spoofedChain)).at(-1)).toBe(429);
+  } finally {
+    await proxied.app.close();
+    proxied.store.close();
+  }
+
+  expect((await recoveryStatuses(server.app, viaCaddy('203.0.113.1', 4))).at(-1)).toBe(429);
+  expect(await recoveryStatuses(server.app, viaCaddy('203.0.113.2', 1))).toEqual([429]);
 });

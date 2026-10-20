@@ -1,0 +1,26 @@
+# Keep the build context to sources the image needs; never ship ledgers, models, secrets or reports.
+.git
+.github
+.claude
+.trail
+.orca
+.env
+.env.*
+.data
+.cache
+.models
+node_modules
+dist
+coverage
+reports
+test-results
+playwright-report
+public/wasm
+public/native
+android
+ios
+docs
+infra
+security
+*.log
+.DS_Store

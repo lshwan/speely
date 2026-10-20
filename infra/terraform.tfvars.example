@@ -1,0 +1,21 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. No secret values belong here.
+project_id         = "speely" # project number 319912985421
+region             = "asia-northeast3"
+domain             = "speely.app"
+billing_account_id = "XXXXXX-XXXXXX-XXXXXX" # the billing account linked to speely (KRW): gcloud billing projects describe speely
+
+monthly_budget_amount = 40000
+budget_currency       = "KRW"
+
+# machine_type = "e2-micro"   # about half the VM cost; 1 GB RAM
+# alert_email  = "you@example.com"
+
+# Fill after adding the domain in Resend (Domains > speely.app > DNS records).
+resend_records_subdomain = "send"
+resend_dkim_public_key   = ""
+resend_spf_value         = ""
+resend_bounce_mx_value   = ""
+
+enable_github_deploy = false
+# github_repository  = "owner/speely"
+# github_deploy_ref  = "refs/heads/main"

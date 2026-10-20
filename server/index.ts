@@ -24,7 +24,8 @@ const { app } = await createApp({
   recoveryMail:mail,
   production: process.env.NODE_ENV === 'production',
   model: process.env.SPEELY_SERVER_MODEL ? new LocalServerModel(resolve(process.env.SPEELY_SERVER_MODEL)) : undefined,
-  origins: process.env.SPEELY_ORIGINS?.split(',')
+  origins: process.env.SPEELY_ORIGINS?.split(','),
+  trustProxy: process.env.SPEELY_TRUST_PROXY
 });
 
 await registerModelDownloads(app,store,{
