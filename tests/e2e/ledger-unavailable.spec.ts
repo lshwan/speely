@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
 import {e2eOrigin} from './helpers/e2e-servers';
+import {expectLedgerViews,recordedRow} from './helpers/ledger-views';
 
 test('failed new ledger hides prior totals and allows switching back without mutation',async({page},info)=>{
   await page.goto('/');
@@ -30,16 +31,20 @@ test('failed new ledger hides prior totals and allows switching back without mut
   await expect(page.getByRole('combobox',{name:'가계부 선택',exact:true})).toHaveValue(other);
   await page.getByRole('combobox',{name:'가계부 선택',exact:true}).selectOption(original);
   await expect(page.locator('.big-money')).toHaveText('6,500원');
+  const originalRows=[recordedRow('가계부 연결 시험',{merchant:'기존 가계부 거래',amountWon:6500,category:'식비'})];
+  await expectLedgerViews(page,{state:{rows:originalRows},viewer:'가계부 연결 시험'});
   await page.unroute(`**/api/groups/${other}/transactions`);
   await page.getByRole('combobox',{name:info.project.name==='mobile'?'모바일 가계부 선택':'가계부 선택',exact:true}).selectOption(other);
   await expect(page.locator('.big-money')).toHaveText('0원');
   await page.reload();
   await expect(page.getByRole('combobox',{name:info.project.name==='mobile'?'모바일 가계부 선택':'가계부 선택',exact:true})).toHaveValue(other);
   await expect(page.locator('.big-money')).toHaveText('0원');
+  await expectLedgerViews(page,{state:{rows:[]},viewer:'가계부 연결 시험'});
   await page.evaluate(owner=>sessionStorage.setItem(`speely-selected-group:${owner}`,crypto.randomUUID()),me.user.id);
   await page.reload();
   await expect(page.getByRole('combobox',{name:info.project.name==='mobile'?'모바일 가계부 선택':'가계부 선택',exact:true})).toHaveValue(original);
   await expect(page.locator('.big-money')).toHaveText('6,500원');
+  await expectLedgerViews(page,{state:{rows:originalRows},viewer:'가계부 연결 시험'});
   const rows=await(await page.request.get(`/api/groups/${original}/transactions`)).json();
 
   expect(rows).toHaveLength(1);

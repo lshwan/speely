@@ -1,5 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
+import {expectLedgerViews,recordedRow} from './helpers/ledger-views';
 
 async function record(page:Page,merchant:string,amount:string){
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
@@ -60,6 +61,10 @@ for(const staleFails of [false,true])
       await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
       await expect(page.locator('.big-money')).toHaveText('15,000원');
       await expect(page.getByRole('button',{name:'소비 내역 다시 불러오기'})).toHaveCount(0);
+      await expectLedgerViews(page,{state:{rows:[
+        recordedRow('조회 순서 시험',{merchant:'FIRST REFRESH CAFE',amountWon:9000,category:'식비'}),
+        recordedRow('조회 순서 시험',{merchant:'SECOND REFRESH SHOP',amountWon:6000,category:'식비'})
+      ]},viewer:'조회 순서 시험'});
       const me=await(await page.request.get('/api/me')).json();
       const rows=await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json();
 

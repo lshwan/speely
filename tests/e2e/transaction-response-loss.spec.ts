@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
 import {seoulDate} from '../../domain/ledger';
+import {expectLedgerViews,importedRow} from './helpers/ledger-views';
 
 // Keep the server's request limits enabled during combined suites.
 test.beforeEach(async({request},info)=>{
@@ -117,4 +118,6 @@ for(const mode of ['confirm','people'] as const)
 
     await page.reload();
     await expect(page.locator('.big-money')).toContainText('7,000');
+    // The other device's 쇼핑 confirmation is what every view shows, counted once.
+    await expectLedgerViews(page,{state:{rows:[{...importedRow('수정응답시험',{merchant:'응답유실카페',amountWon:7000,category:'쇼핑'}),status:'confirmed',cardHolder:'수정응답시험'}]},viewer:'수정응답시험'});
   });

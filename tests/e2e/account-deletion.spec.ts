@@ -2,6 +2,8 @@ import {registerWithRetry} from './helpers/registration';
 import {test,expect} from '@playwright/test';
 import {e2eOrigin} from './helpers/e2e-servers';
 import {waitForDeletionResultBudget} from './helpers/route-budget';
+import {seedTransactions,selectLedger} from './helpers/ledger-accounts';
+import {expectLedgerViews,importedRow} from './helpers/ledger-views';
 
 const origin=e2eOrigin(),
   password='test-password-123!';
@@ -26,6 +28,8 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
     const b=await (await registerWithRetry(()=>family.request.post(`${origin}/api/auth/register`,{headers:{origin},data:{name:'남은 가족',email:`family-${crypto.randomUUID()}@example.test`,password}}))).json();
     const invite=await (await page.request.post(`/api/groups/${group}/invites`,{headers:{origin,'x-csrf-token':a.csrf}})).json();
     expect((await family.request.post(`${origin}/api/invites/join`,{headers:{origin,'x-csrf-token':b.csrf},data:{token:invite.token}})).status()).toBe(200);
+    await seedTransactions(page.request,{writer:a,groupId:group,rows:[{merchant:'탈퇴자 기록',amount:5000}]});
+    await seedTransactions(family.request,{writer:b,groupId:group,rows:[{merchant:'가족 기록',amount:3000,consumerId:a.user.id}]});
     await page.goto('/');
     await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
 
@@ -46,6 +50,13 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
     expect((await page.request.get('/api/me')).status()).toBe(401);
     const remaining=await (await family.request.get(`${origin}/api/me`)).json();
     expect(remaining.groups.find((g:any)=>g.id===group).ownerId).toBe(b.user.id);
+
+    // The new owner's ledger keeps only their own row, no longer naming the deleted member as its spender.
+    const familyPage=await family.newPage();
+    await familyPage.goto(`${origin}/`);
+    await familyPage.locator('.app').waitFor();
+    await selectLedger(familyPage,group);
+    await expectLedgerViews(familyPage,{state:{rows:[importedRow('남은 가족',{merchant:'가족 기록',amountWon:3000})]},viewer:'남은 가족'});
 
     const cleaned=await page.evaluate(async({owner,group})=>{
       const m=await import('/app/offline/import-drafts.ts' as string);

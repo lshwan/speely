@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {expectLedgerViews,recordedRow} from './helpers/ledger-views';
 import {registerWithRetry} from './helpers/registration';
 import {e2eOrigin} from './helpers/e2e-servers';
 
@@ -89,6 +90,12 @@ test('pending payment cannot write after leaving a group and recovers once after
 
     await page.reload();
     await expect(page.locator('.big-money')).toHaveText('9,100원');
+    const recovered=[recordedRow('대기함 참여자',{merchant:'MEMBERSHIP RECOVERY CAFE',amountWon:9100,category:'식비'})];
+    await expectLedgerViews(page,{state:{rows:recovered},viewer:'대기함 참여자'});
+    const ownerPage=await family.newPage();
+    await ownerPage.goto(`${origin}/`);
+    await ownerPage.locator('.app').waitFor();
+    await expectLedgerViews(ownerPage,{state:{rows:recovered},viewer:'공유 소유자'});
 
     const rows=await(await ledger()).json();
 

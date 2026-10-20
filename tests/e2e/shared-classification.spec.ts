@@ -2,6 +2,7 @@ import {test,expect,type APIRequestContext} from '@playwright/test';
 import {registerWithRetry} from './helpers/registration';
 import {seoulDate} from '../../domain/ledger';
 import {e2eOrigin} from './helpers/e2e-servers';
+import {expectLedgerViews,importedRow,refundRow} from './helpers/ledger-views';
 
 const origin=e2eOrigin();
 
@@ -74,6 +75,10 @@ test('family sees confirmed purchase and linked refund without gaining edit auth
     await family.getByRole('button',{name:/^분류 확인(?: \d+)?$/}).click();
     await expect(family.getByRole('heading',{name:'모두 확인했어요',exact:true})).toBeVisible();
 
+    // The writer's suggestions count in the family's totals while the family's own inbox stays empty.
+    const suggestedPurchase=importedRow('작성자',{merchant:'공유식당',amountWon:9000});
+    await expectLedgerViews(family,{state:{rows:[suggestedPurchase,{...refundRow(suggestedPurchase,{amountWon:2000}),merchant:'부분환불',status:'suggested'}]},viewer:'함께 보는 가족'});
+
     const denied=await context.request.patch(`/api/groups/${group}/transactions/${original.id}`,{
       headers:{origin,'x-csrf-token':b.csrf},
       data:{revision:original.revision,category:'쇼핑',payerId:null,consumerId:null,groupCategoryId:null}
@@ -103,6 +108,11 @@ test('family sees confirmed purchase and linked refund without gaining edit auth
 
     await family.getByRole('button',{name:'나의 다이어리',exact:true}).click();
     await expect(family.locator('.big-money')).toContainText('7,000');
+
+    const confirmedPurchase={...importedRow('작성자',{merchant:'공유식당',amountWon:9000,category:'식비'}),status:'confirmed' as const,spender:'함께 보는 가족'};
+    const familyRows=[confirmedPurchase,{...refundRow(confirmedPurchase,{amountWon:2000}),merchant:'부분환불'}];
+    await expectLedgerViews(family,{state:{rows:familyRows},viewer:'함께 보는 가족'});
+    await expectLedgerViews(page,{state:{rows:familyRows},viewer:'작성자'});
 
     const stored=await(await context.request.get(`/api/groups/${group}/transactions`)).json();
     expect(stored).toHaveLength(2);
