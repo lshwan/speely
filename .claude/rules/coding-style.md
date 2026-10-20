@@ -235,16 +235,21 @@ comment.
 
 - **Minimal and targeted.** Preserve existing behavior unless changing it is the
   point. Match the surrounding code's naming, error handling, and idiom.
-- **Layout.** One statement per line. A block body — function, `if`, loop,
-  `try`, callback, JSX children — goes on its own lines, indented two spaces per
-  level; only a single short statement may share the line (`if(!user)return;`).
-  One declaration per line. A blank line between top-level declarations and
-  between the logical steps of a function body. Spacing inside a line follows
-  the file (the compact `a=b`, `{x,y}` is fine). Code you write or substantively
-  rewrite follows this even where the file around it is denser.
-- **Layout changes are their own commits.** No formatter is configured; do not
-  add one without asking. Do not re-lay-out lines unrelated to a behaviour
-  change; a readability pass is a separate commit that changes no behaviour.
+- **Layout.** Spacing, indentation and line breaking come from the formatters:
+  Prettier for TS/TSX/JS (`.prettierrc.json`), ruff format for Python
+  (`ruff.toml`, pinned in `scripts/review/format-requirements.txt`) and Xcode's
+  swift-format for Swift (`.swift-format`). Standard spacing (`a = b`,
+  `{ x, y }`), width 100. The files in `scripts/review/formatted-paths.json`
+  are formatted; after editing, run `npm run format` (it rewrites the listed files) and
+  the CI `format` job (`npm run format:check`) fails on any listed file that
+  drifts. Formatters do not decide what they cannot: one statement and one
+  declaration per line, and a blank line between top-level declarations and
+  between the logical steps of a function body — keep those by hand.
+- **Layout changes are their own commits.** Do not re-lay-out lines unrelated
+  to a behaviour change. To bring a file under the formatters, run
+  `npm run format -- <path>` and add it to `formatted-paths.json` in a separate
+  commit that changes no behaviour; a readability pass is likewise its own
+  commit.
 - **Use the existing API.** Read what actually exists (`trail skeleton`,
   `trail grep`) before calling it, and prefer it over writing a near-duplicate —
   `ApiError` / `ApiClientError`, `Store.atomic`, the zod contracts in `domain/`,
@@ -270,11 +275,13 @@ comment.
   `ALTER` as a later migration — never widen the lazy `CREATE` or `ALTER` a
   table a migration does not own.
 
-## Java and Swift
+## Java, Swift and Python
 
-Follow each platform's conventions (`camelCase` members, `PascalCase` types) with
-the same naming, structure and comment rules. Keep bridge payloads in step with
-the TypeScript side that parses them, and validate them there with zod.
+Follow each platform's conventions (`camelCase` members, `PascalCase` types;
+`snake_case` functions and variables and `UPPER_SNAKE_CASE` constants in
+Python) with the same naming, structure and comment rules. Keep bridge payloads
+in step with the TypeScript side that parses them, and validate them there with
+zod.
 
 ## Before finishing
 
@@ -282,7 +289,7 @@ Check your own diff for: off-by-one, unhandled `undefined`/`null`/empty arrays,
 leaked listeners, timers or database handles, missing cleanup on abort, races
 with late responses, ownership checks on every `userId`/`groupId` path, and
 imports that are missing or now unused. Then run `npx tsc --noEmit`,
-`npm run lint`, `npm run check:architecture` and the relevant Vitest files, including the tests you added for the change. If you could
+`npm run lint`, `npm run check:architecture`, `npm run format:check` and the relevant Vitest files, including the tests you added for the change. If you could
 not run them, say which and why.
 
 **Be explicit about assumptions.** If a design choice could go either way, state

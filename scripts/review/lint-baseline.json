@@ -63,19 +63,8 @@
     "react(set-state-in-effect)": 1
   },
   "app/import/ImportDialog.tsx": {
-    "eslint(id-length)": 31,
-    "eslint(no-nested-ternary)": 3,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 150,
-    "react-hooks(exhaustive-deps)": 2,
-    "react(immutability)": 1,
-    "react(purity)": 1,
-    "react(refs)": 12,
-    "react(set-state-in-effect)": 1,
-    "typescript(consistent-type-imports)": 1,
-    "typescript(no-base-to-string)": 12,
-    "typescript(no-misused-promises)": 6,
-    "typescript(no-non-null-assertion)": 3
+    "react-hooks(exhaustive-deps)": 1,
+    "react(purity)": 1
   },
   "app/import/TableImportReview.tsx": {
     "eslint(id-length)": 11,
@@ -172,11 +161,6 @@
     "eslint(max-params)": 2,
     "eslint(no-nested-ternary)": 3,
     "eslint(no-useless-escape)": 3
-  },
-  "domain/extraction/workbook-text.ts": {
-    "eslint(id-length)": 5,
-    "layout(one-declaration-per-line)": 4,
-    "layout(one-statement-per-line)": 5
   },
   "domain/ledger.ts": {
     "eslint(id-length)": 7
@@ -528,9 +512,6 @@
   },
   "tests/domain/domain.test.ts": {
     "eslint(max-params)": 1
-  },
-  "tests/domain/extraction-batch.test.ts": {
-    "eslint(id-length)": 3
   },
   "tests/domain/statement-text.test.ts": {
     "eslint(id-length)": 2

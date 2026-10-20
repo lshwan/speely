@@ -47,6 +47,14 @@ npm run build
 npm run test:e2e
 ```
 
+코드 서식은 Prettier(TS/JS), ruff(Python), Xcode의 swift-format(Swift)이 맡습니다. `scripts/review/formatted-paths.json`에 있는 파일이 대상이며, CI가 `npm run format:check`로 확인합니다. ruff는 고정 버전을 로컬 가상환경에 설치합니다.
+
+```sh
+python3 -m venv .cache/format-tools && .cache/format-tools/bin/pip install -r scripts/review/format-requirements.txt
+npm run format
+npm run format:check
+```
+
 웹 기본 E2E는 실제 테스트 DB/API에 연결하고 Jev 응답은 대역으로 바꿉니다. 실제 Jev E2E는 합성 원문으로만, 키를 넣고 별도로 실행합니다.
 
 ```sh
