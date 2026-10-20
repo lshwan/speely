@@ -383,6 +383,8 @@ SPEELY_ANDROID_AVD=Speely_Test_API36_16K_Table SPEELY_ANDROID_CASE=missing-year 
 
 기본 옵션은 기존 긴 표 실패 시험을 유지한다. 이번 결과를 기본 긴 표 정확도 통과로 세지 않는다.
 
+`eval-android-extraction-failure.ts`는 원문 읽기를 Jev로 옮기면서 삭제했다. 연도 없는 날짜의 검토 흐름은 `SPEELY_IOS_SUITE=missing-year`의 iOS 시험과 `parseFullDate` 단위 시험이 다룬다.
+
 ### 2026-09-10 한국어 복사 지시 후보와 가맹점 이름 검증
 
 한국어 지시·슬래시 날짜/원문 근거 예시를 추가한 `experiments/corpus/prompts/extraction-korean-copy-candidate.txt`를 실제 기본0.6B에 실행했다. 날짜6개는 기존 연도 제약 기준2/6에서 후보0/6으로 악화됐다. 모든 이름을 small restaurant로 번역했다. 모델·입력·일반/연도미표시 문법·생성 설정이 동일함을 독립 대조했고 기존 성공2개 회귀를 확인했다. 앱에는 적용하지 않는다. 결과 reports/local-date-korean-copy.json 및 -comparison.json, 세션15151 종료1. 실패 때문에 종료1이며 프로세스 중단은 아니다.

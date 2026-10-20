@@ -57,6 +57,8 @@ let fixturePushed=false;
 
 const sourceSentElsewhere:string[]=[];
 
+const sourceMarkers=raw.split('\n').map(line=>line.split('"')[0]);
+
 async function connectionDeadline<T>(label:string,work:Promise<T>,milliseconds=60000):Promise<T>{
   console.log(label);
   let timer:ReturnType<typeof setTimeout>|undefined;
@@ -170,10 +172,10 @@ try{
 
     const connected=await(await device!.webView({socketName:`webview_devtools_remote_${pid}`})).page();
 
-    // The CSV may leave the device only to be read by Jev; any other request carrying it is a leak.
+    // The CSV may leave the device only to be read by Jev; any other request carrying its header or a row is a leak.
     connected.on('request',request=>{
       const path=new URL(request.url()).pathname;
-      if(path!=='/api/extraction/read'&&request.postData()?.includes('카드사,가맹점,금액'))sourceSentElsewhere.push(path);
+      if(path!=='/api/extraction/read'&&sourceMarkers.some(marker=>request.postData()?.includes(marker)))sourceSentElsewhere.push(path);
     });
 
     return connected;

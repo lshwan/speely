@@ -581,7 +581,7 @@
   },
   "scripts/device/android/eval-android-table.ts": {
     "eslint(id-length)": 7,
-    "module-state(no-module-let)": 10,
+    "module-state(no-module-let)": 9,
     "typescript(no-non-null-assertion)": 7
   },
   "scripts/device/android/eval-android-transaction-conflict.ts": {

@@ -20,6 +20,8 @@ iOS 18.1 시뮬레이터에서도 신규 설치→실제 기기 추론→저장�
 
 웹 실제 인증 다운로드 회귀도 통과했다. `SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/local-model.spec.ts --project=desktop -g 'real browser model extracts'`는 새로운 브라우저 컨텍스트의 실제 다운로드 200과 추론, 재가져오기 중복 방지를 확인한다. `.cache/checkpoint40-web-model.log`, 1개/3.0분 통과.
 
+위 기록의 `eval-android-download.ts`와 `local-model.spec.ts`는 원문 읽기를 Jev로 옮기면서 삭제했다. 지금 원문 읽기의 실제 회귀는 `SPEELY_REAL_JEV=1`의 `tests/e2e/csv-model.spec.ts`와 `scripts/device/android/eval-android-csv.ts`다.
+
 
 ## 계정별 한도 (체크포인트 49)
 
