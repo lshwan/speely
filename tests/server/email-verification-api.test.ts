@@ -110,8 +110,8 @@ it('redacts provider errors and retires a possibly sent failed link',async()=>{
 });
 
 it('a failed older delivery does not erase the newer verification link',async()=>{
-  let rejectOld!:(reason:Error)=>void,
-    started!:()=>void;
+  let rejectOld!:(reason:Error)=>void;
+  let started!:()=>void;
 
   const began=new Promise<void>(r=>{started=r;});
 

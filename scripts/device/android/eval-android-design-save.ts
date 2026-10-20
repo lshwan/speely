@@ -15,8 +15,8 @@ let activePage:import('@playwright/test').Page|undefined;
 
 let firstErrorText:string|undefined;
 
-let queueBefore:number|undefined,
-  queueAfter:number|undefined;
+let queueBefore:number|undefined;
+let queueAfter:number|undefined;
 
 const adb='/Users/iseunghwan/Library/Android/sdk/platform-tools/adb';
 

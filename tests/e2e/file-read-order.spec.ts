@@ -13,8 +13,8 @@ async function setup(page:Page){
       const text=await original.call(this);
       if(!this.name.startsWith('slow-'))return text;
 
-      let release!:()=>void,
-        finish!:()=>void;
+      let release!:()=>void;
+      let finish!:()=>void;
 
       const gate=new Promise<void>(resolve=>{release=resolve;});
       const done=new Promise<void>(resolve=>{finish=resolve;});

@@ -18,8 +18,8 @@ it('shares a persistent budget across verification, recovery, connections and de
   const dir=await mkdtemp(join(tmpdir(),'speely-mail-budget-')),
     path=join(dir,'db.sqlite');
 
-  let a:Store|undefined,
-    b:Store|undefined;
+  let a:Store|undefined;
+  let b:Store|undefined;
 
   try{
     a=new Store(path);

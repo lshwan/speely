@@ -164,8 +164,8 @@ it('bounds stored capabilities per account while allowing an idempotent retry at
 });
 
 it('rejects registration when its session is revoked after initial middleware authorization',async()=>{
-  let release!:()=>void,
-    entered!:()=>void;
+  let release!:()=>void;
+  let entered!:()=>void;
 
   const wait=new Promise<void>(resolve=>{
     release=resolve;

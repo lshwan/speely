@@ -65,8 +65,8 @@ for(const mode of ['confirm','people'] as const)
     const selected=mode==='confirm'?'식비':me.user.id;
     await field.selectOption(selected);
 
-    let committed!:()=>void,
-      release!:()=>void;
+    let committed!:()=>void;
+    let release!:()=>void;
 
     const committedPromise=new Promise<void>(resolve=>committed=resolve),
       releasePromise=new Promise<void>(resolve=>release=resolve);

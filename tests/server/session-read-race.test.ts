@@ -5,8 +5,8 @@ for(const change of ['logout','delete','expire'] as const){
   it(`rejects an account read when ${change} happens after middleware authentication`,async()=>{
     const {app,store}=await createApp();
 
-    let entered!:()=>void,
-      release!:()=>void;
+    let entered!:()=>void;
+    let release!:()=>void;
 
     const started=new Promise<void>(resolve=>{entered=resolve;});
     const barrier=new Promise<void>(resolve=>{release=resolve;});

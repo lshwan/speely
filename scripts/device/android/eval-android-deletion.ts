@@ -42,8 +42,8 @@ const results:{flow:string;passed:boolean;error?:string;commandTimedOut?:boolean
 
 let port:string|undefined;
 
-let testedDevice:unknown,
-  webBuildEvidence:unknown;
+let testedDevice:unknown;
+let webBuildEvidence:unknown;
 
 const pids:string[]=[];
 

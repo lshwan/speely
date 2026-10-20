@@ -8,12 +8,12 @@ import type {TransactionInput} from '../../domain/contracts';
 import {JevClient} from '../../server/model/jev-client';
 import {chatJevDouble} from './jev-double';
 
-let store:Store,
-  a:string,
-  b:string,
-  c:string,
-  group:string,
-  other:string;
+let store:Store;
+let a:string;
+let b:string;
+let c:string;
+let group:string;
+let other:string;
 
 beforeEach(()=>{
   store=new Store();
