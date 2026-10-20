@@ -51,7 +51,7 @@ if(tableDraft){
 }
 
 if(cancellation)
-  assert.equal(report.results.filter((row:{flow:string})=>row.flow.startsWith('actual native category cancellation')).length,1);
+  assert.equal(report.results.filter((row:{flow:string})=>row.flow.startsWith('actual Jev category cancellation')).length,1);
 
 assert.ok(report.results.every((row:{passed:boolean})=>row.passed));
 
