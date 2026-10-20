@@ -53,7 +53,9 @@ export async function listPendingImports(ownerId:string,groupId:string){
     if(!records.length)return [];
 
     return await Promise.all(records.sort((a,b)=>a.createdAt-b.createdAt).map(async record=>{
-      const plaintext=record.storage==='ios-keychain'?await openNativeOutbox(ownerId,record.iv,record.ciphertext,aad(record)):new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:record.iv,additionalData:aad(record)},await keyFor(db,ownerId),record.ciphertext));
+      const plaintext=record.storage==='ios-keychain'
+        ?await openNativeOutbox(ownerId,record.iv,record.ciphertext,aad(record))
+        :new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:record.iv,additionalData:aad(record)},await keyFor(db,ownerId),record.ciphertext));
 
       return {
         id:record.id,
