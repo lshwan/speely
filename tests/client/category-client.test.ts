@@ -25,6 +25,13 @@ test('deduplicates merchants then restores order and sends no other transaction 
   expect(tableCategoryDiagnostics).toMatchObject({completed:true,uniqueMerchants:2});
 });
 
+test('strips identifiers from merchants before sending and maps categories back to the original rows',async()=>{
+  mock.api.mockResolvedValue(response(['기타','카페']));
+
+  expect(await suggestMerchantCategories(['김합성 010-1234-5678','산책 커피숍'])).toEqual([{category:'기타'},{category:'카페'}]);
+  expect(mock.api.mock.calls[0][2]).toEqual({merchants:['김합성 [전화번호]','산책 커피숍']});
+});
+
 test('invalid, incomplete or over-specified response rejects entire suggestion and allows retry',async()=>{
   const withExtraFields={...response(['카페','카페']),categories:[{category:'카페',confidence:.99,amount:1,confirmed:true},{category:'카페',confidence:.99}]};
 

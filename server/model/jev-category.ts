@@ -3,6 +3,7 @@ import {categorySchema} from '../../domain/contracts';
 import {seoulDate} from '../../domain/ledger';
 import {jevModel,categoryRequestSchema} from '../../domain/jev-category';
 import {tableCategoryPrompt} from '../../domain/extraction/table-category';
+import {redactIdentifiers} from '../../domain/extraction/extraction';
 import {Store} from '../store';
 import {ApiError} from '../api-errors';
 
@@ -55,7 +56,7 @@ export class JevCategories {
           headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},
           body:JSON.stringify({
             model:jevModel,
-            state:{merchant},
+            state:{merchant:redactIdentifiers(merchant)},
             questions:{category:{
               type:'choice',
               instructions:tableCategoryPrompt.replace('JSON 하나만 출력하세요. /no_think','제시된 선택지 중 카테고리 하나를 선택하세요.'),
