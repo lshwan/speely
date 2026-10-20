@@ -19,7 +19,7 @@ SPEELY_IOS_SUITE=password SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx ts
 npx tsx scripts/device/ios/verify-ios-password.ts
 ```
 
-결과는 `reports/ios-password-eval.json`의 해당 XCTest와 `reports/ios-password-persistence.json`을 함께 확인한다. 실제 서버 모델·기기 추출 모델을 사용하지 않는 합성 계정의 실제 네이티브 HTTP/SQLite 시험이다. 운영 HTTPS와 실기기, 로그아웃 직후 앱 종료의 별도 경계 검증은 남아 있다.
+결과는 `reports/ios-password-eval.json`의 해당 XCTest와 `reports/ios-password-persistence.json`을 함께 확인한다. 언어 모델을 사용하지 않는 합성 계정의 실제 네이티브 HTTP/SQLite 시험이다. 운영 HTTPS와 실기기, 로그아웃 직후 앱 종료의 별도 경계 검증은 남아 있다.
 
 
 추가 진단: 응답 주소/저장 완료 패치만 적용한 두 번째 시험도 앱 재실행에서 실패했다. 해당 시험 컨테이너의 쿠키 파일에서 토큰 후보를 SHA-256으로만 비교한 결과 WebKit `Cookies.binarycookies`에는 서버의 유효 세션에 맞는 쿠키가 있었지만 URLSession `app.speely.diary.binarycookies`에는 없었다. 원문 쿠키를 로그로 출력하지 않았다. 이에 HTTP 작업을 만들기 전에 WebKit 쿠키를 읽어 URLSession의 해당 요청 URL 쿠키를 갱신하도록 보완했다. 이 추가 수정 후 세 번째 실제 시험과 독립 DB 검증이 통과했다(`reports/ios-password-eval.json`, `reports/ios-password-persistence.json`, `.cache/ios-1788881608135.xcresult`). 비밀번호 변경·새 CSRF로 쓰기·앱 재실행·로그아웃·이전 비밀번호 거절·새 비밀번호 재로그인을 실제 네이티브 전송으로 확인했다. 첫 두 실패 보고서는 보존한다.

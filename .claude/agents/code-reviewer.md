@@ -56,7 +56,7 @@ zod schema, route, stored column, bridge payload or behavior moved —
 something integrates, read the file before writing the finding.
 
 This repo has parallel paths for the same feature — browser WASM, Android JNI,
-iOS, server model; web outbox and native outbox; desktop and mobile layouts. A
+iOS; web outbox and native outbox; desktop and mobile layouts. A
 change to one path usually has siblings; check them.
 
 ## 3. Lenses
@@ -82,7 +82,7 @@ change to one path usually has siblings; check them.
   checked.
 - Resource leaks — unclosed SQLite handles, timers, event listeners,
   `AbortController`s never aborted, Workers, model contexts (wllama /
-  node-llama-cpp / native) not released, effects without cleanup.
+  native) not released, effects without cleanup.
 
 **Data safety**
 - Every `userId`/`groupId` path enforces ownership or membership; personal views

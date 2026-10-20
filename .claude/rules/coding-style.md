@@ -139,10 +139,9 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `scripts/regression/` (browser/server regression runners),
   `scripts/review/` (lint and architecture checks with their baselines),
   `scripts/device/{android,ios}/` (emulator, simulator and phone harnesses; fault
-  proxies at `scripts/device/`). Model research: `experiments/` (`extraction/`,
-  `training/`, `server-model/`, `native-probes/`, `table-category/`), with the
-  synthetic corpus and prompt candidates in `experiments/corpus/` — unit tests
-  and evals both read it from there. Scanners: `security/`. Tests: `tests/` by
+  proxies at `scripts/device/`). Model research: `experiments/` (`server-model/` holds the Jev
+  evals), with the synthetic corpus in `experiments/corpus/` — unit tests and
+  evals both read it from there. Scanners: `security/`. Tests: `tests/` by
   the layer under test — `client/`, `server/`, `domain/`, `db/`, `tooling/` — and
   Playwright in `tests/e2e/` (helpers and global setup alongside); specs that drive
   the installed app on a physical phone in `tests/device/`

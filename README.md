@@ -12,21 +12,20 @@
 
 ## PC 사용성 테스트 한 번에 실행
 
-이 작업 환경에는 두 모델 파일이 준비되어 있습니다. 프로젝트 루트에서:
+이 작업 환경에는 기기 모델 파일이 준비되어 있습니다. 프로젝트 루트에서:
 
 ```sh
 npx tsx scripts/operations/prepare-usability-fixture.ts
 npm run beta:local
 ```
 
-빌드 후 `http://127.0.0.1:4180/`에서 화면·API·실제 서버 모델을 함께 실행합니다. 원장은 `.data/local-beta.sqlite`에 저장되고 종료 후에도 유지됩니다. 터미널에서 Ctrl+C로 종료하며 같은 명령으로 다시 시작합니다. 기존 5173 개발 화면과 데이터는 별개입니다. 이 주소는 해당 PC에서만 접속할 수 있으며 휴대폰 배포 주소가 아닙니다.
+빌드 후 `http://127.0.0.1:4180/`에서 화면과 API를 함께 실행합니다. 서버는 언어 모델을 실행하지 않습니다. 원장은 `.data/local-beta.sqlite`에 저장되고 종료 후에도 유지됩니다. 터미널에서 Ctrl+C로 종료하며 같은 명령으로 다시 시작합니다. 기존 5173 개발 화면과 데이터는 별개입니다. 이 주소는 해당 PC에서만 접속할 수 있으며 휴대폰 배포 주소가 아닙니다.
 
-처음 받은 프로젝트라면 Node 24 이상에서 `npm ci`를 실행하고 다음 두 GGUF 파일을 준비해야 합니다. 실행 명령은 모델을 몰래 다운로드하거나 대역으로 바꾸지 않으며 파일이 없으면 시작 전에 이유를 표시합니다.
+처음 받은 프로젝트라면 Node 24 이상에서 `npm ci`를 실행하고 다음 GGUF 파일을 준비해야 합니다. 실행 명령은 모델을 몰래 다운로드하거나 대역으로 바꾸지 않으며 파일이 없으면 시작 전에 이유를 표시합니다.
 
-- `.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf`: 기기 추출용, 639,446,688바이트
-- `.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf`: 서버 생성·채팅용, 2,497,281,120바이트
+- `.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf`: 기기 디자인 AI용, 639,446,688바이트
 
-`SPEELY_LOCAL_PORT`로 포트를, `SPEELY_LOCAL_DB`로 원장 파일을 지정할 수 있습니다. 서버 모델을 별도로 준비했다면 `SPEELY_SERVER_MODEL`로 경로를 지정합니다. 웹 브라우저는 처음 가져오기를 사용할 때 추출 모델을 이 로컬 서버에서 내려받습니다. 일반 브라우저 프로필을 사용하세요. 비공개 창에서는 모델 저장 공간 부족이 관측되었습니다.
+`SPEELY_LOCAL_PORT`로 포트를, `SPEELY_LOCAL_DB`로 원장 파일을 지정할 수 있습니다. 웹 브라우저는 처음 디자인 AI를 사용할 때 이 모델을 로컬 서버에서 내려받습니다. 일반 브라우저 프로필을 사용하세요. 비공개 창에서는 모델 저장 공간 부족이 관측되었습니다.
 
 [사용성 테스트 절차](docs/validation/usability-test.md)에 따라 기록·공유·꾸미기·질문을 확인할 수 있습니다. 이 실행 경로는 개발 중 기능의 사용성 시험용이며, [베타 완료 조건](docs/status/beta-readiness.md)을 모두 통과한 배포판은 아닙니다.
 
@@ -54,26 +53,21 @@ npm run test:e2e
 SPEELY_REAL_JEV=1 TYPESAFE_API_KEY=… npx playwright test tests/e2e/csv-model.spec.ts --project=desktop
 ```
 
-Android 에뮬레이터의 실제 SMS 수신·암호화 대기함·기기 모델 추출·등록 및 iOS 시뮬레이터의 회원가입·재실행·기기 모델 붙여넣기 추출·등록을 검증했습니다. [iOS 재현 방법](docs/validation/ios-validation.md)을 참고하세요. 실제 카드사 원문, 수집 권한 UX, 실기기와 운영 배포 검증은 남아 있으며 현재 빌드는 완성된 베타가 아닙니다.
+카드 원문 읽기는 Jev가 맡습니다. Android 에뮬레이터의 SMS 수신·암호화 대기함과 iOS 시뮬레이터의 회원가입·재실행 검증은 [iOS 재현 방법](docs/validation/ios-validation.md)을 참고하세요. 실제 카드사 원문, 수집 권한 UX, 실기기와 운영 배포 검증은 남아 있으며 현재 빌드는 완성된 베타가 아닙니다.
 
-## 실제 작은 모델 평가
+## 기기 디자인 AI
 
-```sh
-npm run eval:local
-```
+다이어리 꾸미기의 디자인 AI는 기기에서 실행합니다(웹은 wllama, Android·iOS는 기본 추론 플러그인). 모델은 내려받은 Qwen3-0.6B Q8_0이며 출력은 문법으로 제한되고, 서버는 저장할 때마다 대시보드 스키마로 다시 검증합니다. 서버는 언어 모델을 실행하지 않습니다.
 
-최초 실행 시 공개 Qwen3-0.6B Q8_0 모델 약 639MB를 `.models/`로 다운로드합니다. 입력은 합성 평가 사례이며 결과는 `reports/local-model-eval.json`에 저장합니다. 실제 스마트폰 성능이나 카드사 형식을 입증하는 테스트는 아닙니다.
+생성 전에 앱은 식별자를 가린 요청 문장을, 생성 후에는 새로 만든 제목·메모 문구를 Speely 서버를 거쳐 Jev에 보내 다이어리 꾸미기 요청인지 확인합니다. 서버도 다시 식별자를 가리고, 요청 문장을 기록하거나 저장하지 않습니다. 호출은 Jev의 사용자별·서울 기준 하루 한도를 함께 씁니다. Jev가 거절하거나 연결·한도·시간 초과로 확인할 수 없으면 디자인 AI를 쓸 수 없고 직접 편집은 계속 동작합니다. 이 확인은 앱이 수행하므로 변조된 앱은 건너뛸 수 있지만, 결과는 여전히 서버가 검증하는 대시보드 스키마 안으로 제한됩니다.
 
-## 서버 AI 개발 실행
-
-대시보드·채팅 서버 모델은 기기 추출 모델 및 Jev 소비 분류와 별개입니다. `SPEELY_SERVER_MODEL`에 로컬 GGUF 파일 경로를 지정하면 API 호스트에서 추론합니다. 지정하지 않으면 AI 요청은 준비 중 오류를 반환하며 직접 편집은 동작합니다. 대시보드·채팅 요청은 외부 AI 공급자로 자동 전송하지 않습니다.
+실제 기기 모델과 실제 Jev로 디자인 품질을 확인하려면(합성 입력만, 키는 환경 변수로만):
 
 ```sh
-SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npm run dev:server
-SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx tsx experiments/server-model/eval-server.ts
+SPEELY_REAL_MODEL=1 SPEELY_REAL_JEV=1 TYPESAFE_API_KEY=… npx playwright test tests/e2e/server-model.spec.ts --project=desktop
 ```
 
-이 서버 모델은 비교 평가 중입니다. 실제 모델 평가 결과는 `reports/server-model-eval.json`에 기록됩니다. 사용자별 하루 20회, 서버 전체 하루 200회 추론 시도로 제한하며 운영 비용 적합성은 아직 검증 중입니다.
+이전 서버 Qwen3-4B 모델과 비교한 0.6B의 디자인 품질은 아직 측정하지 않았습니다.
 
 ## Jev 소비 분류
 

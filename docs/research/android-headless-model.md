@@ -4,6 +4,8 @@ description: "Android model inference without UI: headless JNI test, shared fore
 
 # Android 화면 없는 모델 실행 검증
 
+> 이 기록의 경로와 재현 스크립트(Android 화면 없는 추출과 백그라운드 읽기 Worker)는 제거되었다. 원문 읽기·열 제안·분류는 Jev가 맡고, 기기 모델은 다이어리 디자인 AI에만 쓴다. 아래는 당시 기록이며 현재 저장소에서 재실행할 수 없다.
+
 2026-09-12. 앱 화면/WebView 없이 실제 JNI 엔진을 호출하는 기술 검증1건을 완료했다. WorkManager 예약, 앱 종료 후 SMS→추론 자동 연결, 배터리/재부팅/제조사 정책 검증은 아직 아니다.
 
 `HeadlessModelTest`는 실행 중인 resumed Activity가 없는지 확인하고 직접 com.capllama.LlamaContext를 만든다. 현재 앱 프롬프트/생성 문법/메시지 포맷을 `experiments/native-probes/prepare-android-headless-probe.ts`로 생성하며, 네이티브 플러그인과 같은 getFormattedChat 경로를 사용한다. context4096/batch128/threads4/GPU0/temperature0/maxTokens1400,추론120초 중단 요청 및 finally 해제를 적용했다. 로드 시간에는 이 추론 타이머가 적용되지 않으며 강제 프로세스 종료에서의 정리는 별도다.

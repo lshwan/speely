@@ -119,9 +119,8 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
   user-started, and `npm run test:device` stays under the live-beta bullet:
   - `npm run check` / `npm run build` (asset preparation + Vite build)
   - `npm run test:e2e` (the whole browser suite)
-  - `SPEELY_REAL_MODEL=1` Playwright runs, `npm run eval:local`, anything under
-    `experiments/` that loads a GGUF model, and the device harnesses in
-    `scripts/device/`
+  - `SPEELY_REAL_MODEL=1` / `SPEELY_REAL_JEV=1` Playwright runs, the Jev evals
+    under `experiments/`, and the device harnesses in `scripts/device/`
   - Gradle / `xcodebuild` builds, emulator or simulator runs, `npm run beta:local`
 - **Never touch the user's live beta**: the S24 install, the port-4183 server, its
   ledger (`.cache/physical-beta.sqlite`) or its preview drafts. Verification uses

@@ -4,6 +4,8 @@ description: "On-device model file download: authentication, native download tic
 
 # 기기 모델 다운로드 권한과 예산
 
+이 모델은 다이어리 디자인 AI에만 쓴다. 원문 읽기는 Jev가 맡으므로 모델이 없어도 가져오기는 동작한다. Qwen3-0.6B Q8_0은 현재 배포하는 가장 작은 모델이며 교체하지 않았다. 아래 기기 추론 검증 기록은 제거된 추출 경로에 대한 것이며 Android 백그라운드 작업은 더 이상 없다.
+
 모델 파일은 `/models/extractor.gguf` 하나로 제공한다. 로그인하지 않은 GET/HEAD는 파일 확인·전송량 예약 전에 401로 거절한다. 웹 Wllama는 동일 출처 요청에 기존 HttpOnly 세션 쿠키를 사용한다. 모델 캐시 URL은 바꾸지 않는다.
 
 네이티브 앱은 설치된 모델이 없을 때 인증·Origin·CSRF가 필요한 `POST /api/model-download-ticket`으로 60초 유효 토큰을 받는다. 토큰은 무작위 32바이트이며 서버 메모리에는 해시·세션 해시·만료 시각만 저장한다. 같은 세션에서 다시 발급하면 이전 토큰이 폐기된다. 요청 헤더 `x-speely-download-token`으로만 전달하며 URL에 넣지 않는다. 네이티브 다운로드 플러그인은 정해진 앱 서버 주소만 사용하고 리디렉션을 거절한다. 로그인 쿠키를 JS로 내보내지 않는다.

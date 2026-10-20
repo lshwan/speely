@@ -4,6 +4,12 @@ description: "Latest beta status log: newest regression results, what is install
 
 # 현재 베타 확인 안내
 
+## 2026-10-21 기기 디자인 AI와 Jev 요청 확인
+
+서버 GGUF 모델(`SPEELY_SERVER_MODEL`)과 서버 디자인 경로, 기기 모델의 원문 추출·열 제안·분류 경로, Android 백그라운드 기기 읽기 Worker와 그 평가·하네스를 제거했다. 원문 읽기·열 제안·분류·가계부 질문은 Jev가 맡고 서버는 언어 모델을 실행하지 않는다. 다이어리 디자인 AI는 기기 Qwen3-0.6B로 문법 제한 출력을 만들며, 생성 전에 식별자를 가린 요청 문장을, 생성 후 새 제목·메모 문구를 서버를 거쳐 Jev에 보내 다이어리 꾸미기 요청인지 확인한다. Jev 장애·한도·시간 초과에는 실패로 닫히고 직접 편집은 동작한다. 확인은 앱이 수행하므로 변조된 앱은 건너뛸 수 있으나 저장 결과는 서버 스키마 검증으로 제한된다. `ai_usage` 테이블은 마이그레이션 없이 남긴다.
+
+검증 범위: 단위·통합 전체, 대역 모델·대역 Jev 디자인 PC/모바일 E2E, Android 디버그 빌드. 실제 기기 모델과 실제 Jev의 디자인 품질, 이전 서버 4B 대비 비교, iOS 네이티브 빌드는 실행하지 않았다. 아래 기록의 서버 모델·기기 추출 근거는 제거 전 경로에 대한 것이며 해당 스크립트는 더 이상 저장소에 없다.
+
 ## 2026-09-24 최신 기본 전체 회귀 완료
 
 `3dadd1f` 코드 기준으로 `npm run check`(타입·335개 단위/통합·빌드)와 `npm run test:e2e`가 종료0이다. 브라우저 PC/모바일 총284항목 중262통과·22건너뜀·실패0·flaky0,31.1분이며 전역 오류도 없다. 실행 중 변경은 문서뿐이다. 근거 reports/browser-results-current-3dadd1f.json 및 .cache/checkpoint-current-{check,browser}.log.

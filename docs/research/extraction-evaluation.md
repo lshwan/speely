@@ -4,6 +4,8 @@ description: "How to reproduce and interpret on-device extraction evaluations: s
 
 # 기기 추출 평가 재현과 해석
 
+> 이 기록의 경로와 재현 스크립트(기기 추출 평가와 `npm run eval:local`)는 제거되었다. 원문 읽기·열 제안·분류는 Jev가 맡고, 기기 모델은 다이어리 디자인 AI에만 쓴다. 아래는 당시 기록이며 현재 저장소에서 재실행할 수 없다.
+
 ## 앱 입력 조건과의 일치
 
 `domain/extraction/extraction.ts`의 `extractionUserMessage`와 `extractionMaxTokens`를 웹·네이티브·데스크톱 평가 도구가 공유한다. 원문 뒤에 `/no_think`를 붙이고 최대 1,400토큰을 사용한다. 앱의 기존 동작은 유지하고 평가 도구를 이에 맞췄다.
