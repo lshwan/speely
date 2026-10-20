@@ -1,7 +1,6 @@
 import {z} from 'zod';
 import {categorySchema} from './contracts';
-
-export const jevModel='jev-1.13.0';
+import {jevModel} from './jev-model';
 
 export const categoryRequestSchema=z.object({merchants:z.array(z.string().trim().min(1).max(120)).min(1).max(10)}).strict();
 

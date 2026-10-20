@@ -1,4 +1,5 @@
 import {JevCategories} from './model/jev-category';
+import {JevClient} from './model/jev-client';
 import {registerEmailVerificationApi,type VerificationMailDelivery} from './account/email-verification-api';
 import {registerPasswordRecoveryApi,recoveryRequestPath,recoveryConfirmPath,type RecoveryMailDelivery} from './account/password-recovery-api';
 import Fastify from 'fastify';
@@ -28,7 +29,7 @@ export async function createApp(options: {
   model?: ServerModel;
   verificationMail?: VerificationMailDelivery;
   recoveryMail?: RecoveryMailDelivery;
-  categoryFetch?: typeof fetch
+  jevFetch?: typeof fetch
 } = {}) {
   const store = options.store ?? new Store();
 
@@ -41,7 +42,8 @@ export async function createApp(options: {
 
   const ai = new AiService(store,options.model);
   const auth = await createAuthService(store);
-  const categories = new JevCategories(store,options.categoryFetch);
+  const jev = new JevClient(store,options.jevFetch);
+  const categories = new JevCategories(jev);
   initializeDeletionReceipts(store);
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: options.trustProxy ?? false });
   const origins = options.origins ?? ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8787', 'capacitor://localhost', 'https://localhost'];

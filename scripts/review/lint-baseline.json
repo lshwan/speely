@@ -802,11 +802,6 @@
     "typescript(consistent-type-imports)": 1,
     "typescript(no-non-null-assertion)": 15
   },
-  "server/model/jev-category.ts": {
-    "eslint(id-length)": 4,
-    "typescript(consistent-type-imports)": 1,
-    "typescript(no-non-null-assertion)": 1
-  },
   "server/model/model-downloads.ts": {
     "typescript(consistent-type-imports)": 1
   },
