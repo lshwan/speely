@@ -1,8 +1,8 @@
-// Real HTTP/SQLite shutdown ordering; controlled model double, not inference quality.
+// Real HTTP/SQLite shutdown ordering with a controlled Jev double.
 // Connection: close isolates active request draining from idle keep-alive timeouts.
-import {it,expect} from 'vitest';
+import {afterEach,it,expect,vi} from 'vitest';
 import {createApp} from '../../server/app';
-import {template} from '../../domain/templates';
+import {jevDouble} from './jev-double';
 
 function gate(){
   let release!:()=>void;
@@ -10,29 +10,24 @@ function gate(){
   return {promise,release};
 }
 
-it('drains an in-flight analysis before closing the model and waits for model cleanup',async()=>{
+afterEach(()=>{
+  vi.unstubAllEnvs();
+});
+
+it('drains an in-flight design check before closing the database',async()=>{
   const entered=gate(),
-    inference=gate(),
-    cleanupStarted=gate(),
-    cleanup=gate();
+    upstream=gate();
 
-  let finished=false,
-    closes=0;
+  let finished=false;
+  vi.stubEnv('TYPESAFE_API_KEY','test-secret-never-in-client');
 
-  const {app,store}=await createApp({model:{
-    generate:async()=>{
-      entered.release();
-      await inference.promise;
-      finished=true;
+  const allow=jevDouble(name=>name==='diaryDesign'?.9:.1);
 
-      return {actions:[{op:'setTheme',index:null,value:'peach',widget:null}]};
-    },
-    close:async()=>{
-      closes++;
-      expect(finished).toBe(true);
-      cleanupStarted.release();
-      await cleanup.promise;
-    }
+  const {app,store}=await createApp({jevFetch:async(url,init)=>{
+    entered.release();
+    await upstream.promise;
+    finished=true;
+    return allow(url,init);
   }});
 
   let closing:Promise<void>|undefined;
@@ -53,10 +48,10 @@ it('drains an in-flight analysis before closing the model and waits for model cl
 
     const me=await(await fetch(address+'/api/me',{headers:{connection:'close',cookie}})).json() as {groups:{id:string}[]};
 
-    const response=fetch(address+`/api/groups/${me.groups[0].id}/design`,{
+    const response=fetch(address+`/api/groups/${me.groups[0].id}/design/guard`,{
       method:'POST',
       headers:{connection:'close',origin,cookie,'content-type':'application/json','x-csrf-token':auth.csrf},
-      body:JSON.stringify({prompt:'복숭아 테마',document:template('paper')})
+      body:JSON.stringify({request:'복숭아 테마로 바꿔 줘'})
     });
 
     const first=await Promise.race([
@@ -64,35 +59,25 @@ it('drains an in-flight analysis before closing the model and waits for model cl
       response.then(response=>({entered:false as const,response}))
     ]);
 
-    if(!first.entered)throw new Error(`Model was not entered: HTTP ${first.response.status}`);
+    if(!first.entered)throw new Error(`Jev was not asked: HTTP ${first.response.status}`);
 
     let closed=false;
     closing=app.close().then(()=>{closed=true;});
 
     await new Promise<void>(resolve=>setImmediate(resolve));
     expect(closed).toBe(false);
-    expect(closes).toBe(0);
 
-    inference.release();
+    upstream.release();
     const received=await response;
     expect(received.status).toBe(200);
-    expect((await received.json() as {document:{theme:string}}).document.theme).toBe('peach');
+    expect(await received.json()).toMatchObject({allowed:true});
+    expect(finished).toBe(true);
 
-    await cleanupStarted.promise;
-    expect(closed).toBe(false);
-    expect(closes).toBe(1);
-
-    cleanup.release();
     await closing;
     expect(closed).toBe(true);
-
-    await app.close();
-    expect(closes).toBe(1);
-
     expect(store.db.prepare('SELECT COUNT(*) AS n FROM users').get()?.n).toBe(1);
   }finally{
-    inference.release();
-    cleanup.release();
+    upstream.release();
     await (closing??app.close());
     store.close();
   }

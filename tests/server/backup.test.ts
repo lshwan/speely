@@ -188,7 +188,7 @@ it('runs the operator CLI and allows fresh login through the restored real API',
 
     try {
       await run(process.execPath,['--import','tsx','server/index.ts'],{
-        env:{...process.env,NODE_ENV:'production',SPEELY_DB:destination,PORT:'0',SPEELY_SERVER_MODEL:''},
+        env:{...process.env,NODE_ENV:'production',SPEELY_DB:destination,PORT:'0'},
         timeout:10000
       });
     }

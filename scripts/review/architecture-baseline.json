@@ -49,9 +49,6 @@
   "app/ledger/RulesPanel.tsx": {
     "architecture(component-imports)": 1
   },
-  "app/model/DeviceModelSetup.tsx": {
-    "architecture(component-imports)": 1
-  },
   "app/native/CapturePanel.tsx": {
     "architecture(component-imports)": 2
   },

@@ -102,8 +102,6 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - name: Fail when the committed extraction grammar is stale
-        run: npx tsx scripts/build/prepare-assets.ts && git diff --exit-code domain/generated/extraction-grammar.json
       - run: npm run typecheck
       - run: npm test
       - run: npm audit --audit-level=high

@@ -6,8 +6,6 @@ export const tableCategoryPrompt="당신은 한국 카드 소비의 분류 제�
 
 export const tableCategorySchema=z.object({category:categorySchema}).strict();
 
-export const tableCategoryGrammar='root ::= "{\\"category\\":" category "}"\ncategory ::= '+categorySchema.options.map(value=>JSON.stringify(JSON.stringify(value))).join(' | ');
-
 export function applyTableCategories(rows:CaptureExtraction,categories:unknown[]):CaptureExtraction{
   if(categories.length!==rows.length)throw new Error('분류 제안 개수가 내역과 맞지 않아요.');
   return rows.map((row,index)=>({...row,category:tableCategorySchema.parse(categories[index]).category}));

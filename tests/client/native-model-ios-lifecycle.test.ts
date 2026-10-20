@@ -28,12 +28,16 @@ beforeEach(()=>{
 
 afterEach(()=>vi.useRealTimers());
 
+const completion=(user:string)=>({system:'prompt',user,grammar:'grammar',maxTokens:40,timeoutMs:1000});
+
+const options=()=>({signal:new AbortController().signal});
+
 it('logout during status lookup prevents context creation',async()=>{
   const pending=deferred<unknown>();
   mocks.status.mockReturnValue(pending.promise);
 
   const model=await import('../../app/model/native-model');
-  const operation=model.completeNative('raw','prompt','grammar',40);
+  const operation=model.completeNative(completion('raw'),options());
   const rejected=expect(operation).rejects.toThrow('취소');
 
   await model.releaseNativeModel();
@@ -49,7 +53,7 @@ it.each(['logout','abort'])('%s during context creation releases it and never re
   const model=await import('../../app/model/native-model'),
     controller=new AbortController();
 
-  const operation=model.completeNative('raw','prompt','grammar',40,undefined,controller.signal);
+  const operation=model.completeNative(completion('raw'),{signal:controller.signal});
   const rejected=expect(operation).rejects.toThrow();
 
   await vi.waitFor(()=>expect(mocks.from).toHaveBeenCalledOnce());
@@ -62,7 +66,7 @@ it.each(['logout','abort'])('%s during context creation releases it and never re
   expect(mocks.release).toHaveBeenCalledOnce();
   expect(mocks.completion).not.toHaveBeenCalled();
 
-  await expect(model.completeNative('new','prompt','grammar',40)).resolves.toBe('result');
+  await expect(model.completeNative(completion('new'),options())).resolves.toBe('result');
   expect(mocks.from).toHaveBeenCalledTimes(2);
 });
 
@@ -71,7 +75,7 @@ it('logout discards a late completion and allows a fresh context afterwards',asy
   mocks.completion.mockReturnValueOnce(pending.promise);
 
   const model=await import('../../app/model/native-model');
-  const operation=model.completeNative('raw','prompt','grammar',40);
+  const operation=model.completeNative(completion('raw'),options());
   const rejected=expect(operation).rejects.toThrow('취소');
 
   await vi.waitFor(()=>expect(mocks.completion).toHaveBeenCalledOnce());
@@ -81,7 +85,7 @@ it('logout discards a late completion and allows a fresh context afterwards',asy
   pending.resolve({text:'stale'});
   await rejected;
 
-  await expect(model.completeNative('new','prompt','grammar',40)).resolves.toBe('result');
+  await expect(model.completeNative(completion('new'),options())).resolves.toBe('result');
   expect(mocks.from).toHaveBeenCalledTimes(2);
 });
 
@@ -90,15 +94,15 @@ it('rejects overlapping context creation but reuses the context for sequential j
   mocks.from.mockReturnValueOnce(pending.promise);
 
   const model=await import('../../app/model/native-model');
-  const first=model.completeNative('raw','prompt','grammar',40);
+  const first=model.completeNative(completion('raw'),options());
 
-  await expect(model.completeNative('other','prompt','grammar',40)).rejects.toThrow('다른 내역');
+  await expect(model.completeNative(completion('other'),options())).rejects.toThrow('다른 디자인');
 
   await vi.waitFor(()=>expect(mocks.from).toHaveBeenCalledOnce());
   pending.resolve(instance());
   await first;
 
-  await expect(model.completeNative('next','prompt','grammar',40)).resolves.toBe('result');
+  await expect(model.completeNative(completion('next'),options())).resolves.toBe('result');
   expect(mocks.from).toHaveBeenCalledOnce();
 });
 
@@ -109,7 +113,7 @@ it('aborting completion stops its context and discards its late output',async()=
   const model=await import('../../app/model/native-model'),
     controller=new AbortController();
 
-  const operation=model.completeNative('raw','prompt','grammar',40,undefined,controller.signal);
+  const operation=model.completeNative(completion('raw'),{signal:controller.signal});
   const rejected=expect(operation).rejects.toMatchObject({name:'AbortError'});
 
   await vi.waitFor(()=>expect(mocks.completion).toHaveBeenCalledOnce());
@@ -119,32 +123,18 @@ it('aborting completion stops its context and discards its late output',async()=
   await rejected;
 });
 
-it('release during a batch rejects the whole batch without dispatching remaining rows',async()=>{
+it('a timeout from the caller stops the original context and refuses the late result',async()=>{
   const pending=deferred<unknown>();
   mocks.completion.mockReturnValueOnce(pending.promise);
 
-  const model=await import('../../app/model/native-model');
-  const operation=model.completeNativeBatch(['first','second'],'prompt','grammar',40);
-  const rejected=expect(operation).rejects.toThrow('취소');
+  const model=await import('../../app/model/native-model'),
+    controller=new AbortController();
+
+  const operation=model.completeNative(completion('raw'),{signal:controller.signal});
+  const rejected=expect(operation).rejects.toMatchObject({name:'TimeoutError'});
 
   await vi.waitFor(()=>expect(mocks.completion).toHaveBeenCalledOnce());
-  await model.releaseNativeModel();
-  pending.resolve({text:'stale'});
-  await rejected;
-  expect(mocks.completion).toHaveBeenCalledOnce();
-});
-
-it('timeout stops the original context and refuses the late result',async()=>{
-  const pending=deferred<unknown>();
-  mocks.completion.mockReturnValueOnce(pending.promise);
-
-  const model=await import('../../app/model/native-model');
-  vi.useFakeTimers();
-  const operation=model.completeNative('raw','prompt','grammar',40);
-  const rejected=expect(operation).rejects.toThrow('시간이 오래');
-
-  await vi.waitFor(()=>expect(mocks.completion).toHaveBeenCalledOnce());
-  await vi.advanceTimersByTimeAsync(120000);
+  controller.abort(new DOMException('Operation timed out','TimeoutError'));
   expect(mocks.stop).toHaveBeenCalledOnce();
   pending.resolve({text:'late'});
   await rejected;

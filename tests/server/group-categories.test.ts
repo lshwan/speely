@@ -32,9 +32,9 @@ afterEach(()=>{
   vi.unstubAllEnvs();
 });
 
-function chatAi(request:typeof fetch,generate?:(...args:unknown[])=>Promise<unknown>){
+function chatAi(request:typeof fetch){
   vi.stubEnv('TYPESAFE_API_KEY','test-secret-never-in-client');
-  return new AiService(store,generate?{generate}:undefined,new JevClient(store,request));
+  return new AiService(store,new JevClient(store,request));
 }
 
 const input=(changes:Partial<TransactionInput>={}):TransactionInput=>({
@@ -149,8 +149,7 @@ it('uses scoped category aliases in Jev plans without leaking IDs or accepting i
   store.import(a,group,[input({groupCategoryId:cat.id,classification:'confirmed'}),input({amount:9000,category:'식비'})]);
 
   const request=chatJevDouble({groupCategory:'group0'});
-  const generate=vi.fn().mockResolvedValue({actions:[{op:'setTheme',index:null,value:'peach',widget:null}]});
-  const ai=chatAi(request,generate);
+  const ai=chatAi(request);
 
   const result=await ai.chat(a,group,'아이 간식 합계');
 
@@ -162,11 +161,6 @@ it('uses scoped category aliases in Jev plans without leaking IDs or accepting i
   expect(JSON.stringify(request.mock.calls)).not.toContain(cat.id);
   await expect(chatAi(chatJevDouble({groupCategory:'unknown'})).chat(a,group,'아이 간식')).rejects.toThrow('Jev 조회를 완료하지');
 
-  const doc=template('paper');
-  doc.widgets[0].query.groupCategoryId=cat.id;
-
-  expect((await ai.design(a,group,'복숭아',doc)).document.widgets[0].query.groupCategoryId).toBe(cat.id);
-  expect(JSON.stringify(generate.mock.calls)).not.toContain(cat.id);
 });
 
 it('keeps the original category identity and uses its latest name after changes during the Jev request',async()=>{

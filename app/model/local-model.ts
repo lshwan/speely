@@ -1,13 +1,9 @@
 import {abortScope} from '../abort-scope';
 import {cancelCategoryRequests} from './category-client';
-import {extractSections,extractionInputs} from '../../domain/extraction/extraction-batch';
-import {importTextLimit} from '../../domain/extraction/import-limits';
 import { Capacitor } from '@capacitor/core';
-import { extractionPrompt, extractionMaxTokens, extractionUserMessage, parseExtraction, prepareExtractionReview } from '../../domain/extraction/extraction';
 import type { Wllama } from '@wllama/wllama';
-import {extractionOutputGrammar} from '../../domain/extraction/extraction-output-grammar';
+import type {DesignCompletion} from '../../domain/design-generation';
 import {presentModelError} from '../../domain/model-errors';
-import {tableMappingPrompt,tableMappingGrammar,validateTableMapping} from '../../domain/extraction/table-mapping';
 
 let engine: Wllama | null = null;
 
@@ -16,80 +12,8 @@ let running = false;
 let modelGeneration=0;
 
 function checkGeneration(generation:number){
-  if(generation!==modelGeneration)throw new Error('읽기가 취소됐어요.');
+  if(generation!==modelGeneration)throw new Error('디자인 생성이 취소됐어요.');
 }
-
-export {suggestMerchantCategories,tableCategoryDiagnostics} from './category-client';
-
-export const tableMappingDiagnostics={completed:false,chunks:0,inferenceMs:0};
-
-export async function suggestTableColumns(headers:string[],onProgress?:(message:string)=>void){
-  if(headers.length>64)throw new Error('열이 너무 많아요. 필요한 표를 나눠서 가져오세요.');
-  const raw=headers.map((label,index)=>label?`${index+1}: ${label.replace(/\s+/g,' ')}`:'').filter(Boolean).join('\n');
-  if(!raw.trim()||raw.length>4000)throw new Error('열 제목을 확인해 주세요.');
-  if(running)throw new Error('다른 내역을 읽고 있어요. 잠시 후 다시 시도하세요.');
-
-  running=true;
-  const generation=modelGeneration;
-
-  Object.assign(tableMappingDiagnostics,{completed:false,chunks:0,inferenceMs:0});
-  const started=Date.now();
-
-  try{
-    let output='';
-
-    if(Capacitor.isNativePlatform()){
-      const {completeNative}=await import('./native-model');
-      checkGeneration(generation);
-      output=await completeNative(raw,tableMappingPrompt,tableMappingGrammar,150,onProgress);
-    }else{
-      await ensureEngine(generation,onProgress);
-      onProgress?.('이 기기에서 표의 열을 확인하고 있어요.');
-      checkGeneration(generation);
-
-      let truncated=false;
-      const scope=abortScope([],180000);
-
-      try{
-        await engine!.createChatCompletion({
-          messages:[{role:'system',content:tableMappingPrompt},{role:'user',content:extractionUserMessage(raw)}],
-          max_tokens:150,
-          temperature:0,
-          grammar:tableMappingGrammar,
-          chat_template_kwargs:{enable_thinking:false},
-          abortSignal:scope.signal,
-          stream:true,
-          onData:chunk=>{
-            if(generation!==modelGeneration)return;
-            output+=chunk.choices[0]?.delta.content??'';
-            tableMappingDiagnostics.chunks++;
-            if(chunk.choices[0]?.finish_reason==='length')truncated=true;
-          }
-        });
-      }finally{
-        scope.dispose();
-      }
-
-      if(truncated)throw new Error('표의 열 제안을 마치지 못했어요.');
-    }
-
-    checkGeneration(generation);
-    tableMappingDiagnostics.completed=true;
-    tableMappingDiagnostics.inferenceMs=Date.now()-started;
-
-    try{
-      return validateTableMapping(JSON.parse(output),headers);
-    }catch{
-      throw new Error('열 제안을 확인하지 못했어요. 원문을 보고 열을 선택해 주세요.');
-    }
-  }catch(error){
-    throw presentModelError(error);
-  }finally{
-    running=false;
-  }
-}
-
-export const localModelDiagnostics={loadMs:0,inferenceMs:0,chunks:0,threads:0,error:''};
 
 export async function releaseLocalModels(){
   cancelCategoryRequests();
@@ -106,121 +30,70 @@ export async function releaseLocalModels(){
   if(previous)await previous.exit();
 }
 
-export async function extractLocally(raw: string,onProgress?:(message:string)=>void,signal?:AbortSignal) {
-  signal?.throwIfAborted();
-  if (!raw.trim() || raw.length > importTextLimit) throw new Error('원문은 1~12,000자로 입력하세요.');
-  if (running) throw new Error('다른 내역을 읽고 있어요. 잠시 후 다시 시도하세요.');
-  extractionInputs(raw);
+/** One grammar-constrained completion on this device (WASM in the browser, the native plugin in the apps). Nothing it reads leaves the device. */
+export async function completeLocally(completion:DesignCompletion,options:{signal?:AbortSignal;onProgress?:(message:string)=>void}={}):Promise<string>{
+  options.signal?.throwIfAborted();
+  if(running)throw new Error('다른 디자인을 만들고 있어요. 잠시 후 다시 시도하세요.');
 
-  running = true;
+  running=true;
   const generation=modelGeneration;
+  const scope=abortScope([options.signal],completion.timeoutMs);
 
-  Object.assign(localModelDiagnostics,{inferenceMs:0,chunks:0,error:''});
-  let sectionLabel='';
-
-  const sectionProgress=(index:number,total:number)=>{
-    checkGeneration(generation);
-    signal?.throwIfAborted();
-    sectionLabel=`원문 ${index}/${total}묶음`;
-    onProgress?.(`${sectionLabel}을 읽고 있어요.`);
-  };
-
-  try {
-    if (Capacitor.isNativePlatform()) {
-      const {extractNative}=await import('./native-model');
+  try{
+    if(Capacitor.isNativePlatform()){
+      const {completeNative}=await import('./native-model');
       checkGeneration(generation);
-      signal?.throwIfAborted();
-
-      const result=await extractSections(raw,async part=>{
-        checkGeneration(generation);
-        signal?.throwIfAborted();
-
-        const rows=await extractNative(part,message=>{
-          if(generation===modelGeneration&&!signal?.aborted)onProgress?.(`${sectionLabel} · ${message}`);
-        },signal);
-
-        checkGeneration(generation);
-        signal?.throwIfAborted();
-        return rows;
-      },sectionProgress);
-
-      checkGeneration(generation);
-      signal?.throwIfAborted();
-      return result;
+      return await completeNative(completion,{signal:scope.signal,onProgress:options.onProgress});
     }
 
-    await ensureEngine(generation,onProgress);
-
+    const activeEngine=await ensureEngine(generation,options.onProgress);
     checkGeneration(generation);
-    signal?.throwIfAborted();
-
-    // Inference stays inside this browser. No source text is sent to an API.
-    const activeEngine=engine!;
-
-    return await extractSections(raw,async part=>{
-      checkGeneration(generation);
-      signal?.throwIfAborted();
-
-      const messages=[
-        {role:'system' as const,content:extractionPrompt},
-        {role:'user' as const,content:extractionUserMessage(part)}
-      ];
-
-      const started=Date.now();
-      let output='';
-      let truncated=false;
-
-      onProgress?.(`${sectionLabel} · 이 기기에서 결제 내역을 읽고 있어요.`);
-      checkGeneration(generation);
-
-      const scope=abortScope([signal],180000);
-
-      try{
-        await activeEngine.createChatCompletion({
-          messages,
-          max_tokens:extractionMaxTokens,
-          temperature:0,
-          grammar:extractionOutputGrammar(part),
-          chat_template_kwargs:{enable_thinking:false},
-          abortSignal:scope.signal,
-          stream:true,
-          onData:chunk=>{
-            if(generation!==modelGeneration)return;
-            output+=chunk.choices[0]?.delta.content??'';
-            localModelDiagnostics.chunks++;
-
-            localModelDiagnostics.inferenceMs=Date.now()-started;
-            if(chunk.choices[0]?.finish_reason==='length')truncated=true;
-          }
-        });
-      }finally{
-        scope.dispose();
-      }
-
-      checkGeneration(generation);
-      signal?.throwIfAborted();
-
-      if(truncated)throw new Error('한 번에 읽기에는 내역이 많아요. 더 짧게 나누어 가져와 주세요.');
-      const result = parseExtraction(output);
-      if (!result.transactions.length) throw new Error('결제 내역을 찾지 못했어요. 원문을 확인하거나 직접 기록하세요.');
-      return result.transactions.map(t => prepareExtractionReview(t,part));
-    },sectionProgress);
-  } catch(error){
-    localModelDiagnostics.error=error instanceof Error?error.name:'unknown';
+    scope.signal.throwIfAborted();
+    return await completeInBrowser({engine:activeEngine,completion,generation,signal:scope.signal,onProgress:options.onProgress});
+  }catch(error){
     throw presentModelError(error);
-  } finally {
+  }finally{
+    scope.dispose();
     running=false;
   }
 }
 
-async function ensureEngine(generation:number,onProgress?:(message:string)=>void){
-  checkGeneration(generation);
+async function completeInBrowser(options:{engine:Wllama;completion:DesignCompletion;generation:number;signal:AbortSignal;onProgress?:(message:string)=>void}):Promise<string>{
+  const {completion,generation}=options;
+  let output='';
+  let truncated=false;
 
-  if (!engine) {
+  options.onProgress?.('이 기기에서 디자인을 만들고 있어요.');
+
+  await options.engine.createChatCompletion({
+    messages:[{role:'system',content:completion.system},{role:'user',content:completion.user}],
+    max_tokens:completion.maxTokens,
+    temperature:0,
+    grammar:completion.grammar,
+    chat_template_kwargs:{enable_thinking:false},
+    abortSignal:options.signal,
+    stream:true,
+    onData:chunk=>{
+      if(generation!==modelGeneration)return;
+      output+=chunk.choices[0]?.delta.content??'';
+      if(chunk.choices[0]?.finish_reason==='length')truncated=true;
+    }
+  });
+
+  checkGeneration(generation);
+  options.signal.throwIfAborted();
+  if(truncated)throw new Error('디자인이 너무 길어요. 요청을 나눠 다시 시도하세요.');
+  return output;
+}
+
+async function ensureEngine(generation:number,onProgress?:(message:string)=>void):Promise<Wllama>{
+  checkGeneration(generation);
+  if(engine)return engine;
+
+  {
     const { Wllama } = await import('@wllama/wllama');
     checkGeneration(generation);
 
-    const loadingStarted=Date.now();
     onProgress?.('기기용 모델을 준비하고 있어요. 처음에는 파일을 내려받습니다.');
     checkGeneration(generation);
 
@@ -245,11 +118,8 @@ async function ensureEngine(generation:number,onProgress?:(message:string)=>void
       });
 
       checkGeneration(generation);
-
-      localModelDiagnostics.loadMs=Date.now()-loadingStarted;
-      localModelDiagnostics.threads=next.getNumThreads();
-
       engine = next;
+      return next;
     }catch(error){
       await next.exit().catch(()=>{});
       throw error;

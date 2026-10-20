@@ -11,6 +11,7 @@ import {prepareDesignSave,finishDesignSave,loadDesignSaves,sameDesignRequest} fr
 import type {DesignDraft} from './offline/design-drafts';
 import {ConflictPanel} from './ledger/ConflictPanel';
 import {DesignDraftPanel} from './design/DesignDraftPanel';
+import {useDesignGenerator} from './design/useDesignGenerator';
 import {CategorySelect,categoryLabel} from './ledger/CategorySelect';
 import {PasswordPanel} from './account/PasswordPanel';
 import {GroupCategoriesPanel} from './ledger/GroupCategoriesPanel';
@@ -24,6 +25,7 @@ import { transactionInputSchema, widgetSchema, accountSummarySchema, memberSchem
 import { newWidget, template } from '../domain/templates';
 import { bounds, selectTransactions, summarize, seoulDate } from '../domain/ledger';
 import {chatDisclosure} from '../domain/jev-chat';
+import {designDisclosure} from '../domain/jev-design-guard';
 import {redactIdentifiers} from '../domain/extraction/extraction';
 import './style.css';
 import {ImportDialog} from './import/ImportDialog';
@@ -254,6 +256,7 @@ function App() {
 
   const [members,setMembers]=useState<Member[]>([]);
   const [groupCategories,setGroupCategories]=useState<GroupCategory[]>([]);
+  const generateDesign=useDesignGenerator();
   const [ledgerLoading,setLedgerLoading]=useState(true);
 
   const [group,setGroup]=useState('');
@@ -919,14 +922,28 @@ function App() {
           void run(async()=>{
             const startedScope=scope.current;
             const base=latestDoc.current;
-            const generated=await api<{document:Dashboard}>(`/groups/${group}/design`,'POST',{prompt,document:base});
+            const generated=await generateDesign({
+              group,
+              userId:me.user.id,
+              request:prompt,
+              document:base,
+              members,
+              groupCategories,
+              onProgress:message=>{
+                if(scope.current===startedScope)setNotice(message);
+              }
+            }).catch((error:unknown)=>{
+              if(scope.current===startedScope)setNotice('');
+              throw error;
+            });
+
             if(scope.current!==startedScope)return;
 
             if(latestDoc.current!==base){
-              setPendingDesign(generated.document);
+              setPendingDesign(generated);
               setNotice('생성 중 직접 편집한 내용이 있어요. 미리보기를 보고 적용 여부를 선택하세요.');
             }else{
-              update(generated.document);
+              update(generated);
               setNotice('디자인을 만들었어요. 확인하고 저장하세요.');
             }
           });
@@ -935,6 +952,7 @@ function App() {
           <input name="prompt" aria-label="원하는 다이어리 디자인" required maxLength={1200} placeholder="“파스텔 다이어리처럼, 소비 달력과 카페 영수증을 넣어줘”"/>
           <button aria-label="디자인 생성" disabled={busy||!!pendingDesign}><ArrowRight size={19}/></button>
         </form>
+        <p className="muted design-disclosure">{designDisclosure}</p>
         {editing&&<div className="design-toolbar">
           <label>
             테마
