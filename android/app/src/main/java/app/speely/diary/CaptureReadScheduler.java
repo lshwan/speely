@@ -1,16 +1,15 @@
 package app.speely.diary;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import androidx.work.*;
 import java.util.concurrent.TimeUnit;
 
 /** Scheduler persists no source, model output, account ID or credentials. */
 final class CaptureReadScheduler {
     private static final String ONCE="speely-capture-read", PERIODIC="speely-capture-recovery";
+    /** Reading goes to the server's Jev, which needs the app's session; a closed-app worker has none, so in-app reading handles every record. */
     static boolean enabled(Context app){
-        SharedPreferences p=app.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
-        return p.getBoolean("enabled",false)&&p.getBoolean("autoRead",false)&&p.getBoolean("backgroundRead",false)&&!p.getString("ownerId","").isEmpty();
+        return false;
     }
     private static Constraints constraints(){return new Constraints.Builder().setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build();}
     static void configure(Context app){

@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 
 const report=JSON.parse(await readFile('reports/android-import-draft-eval.json','utf8'));
 
-assert.equal(report.results.length,4);
+assert.equal(report.results.length,5);
 
 assert.ok(report.results.every((row:{passed:boolean})=>row.passed));
 

@@ -32,6 +32,8 @@ public class CaptureRetryTest {
         CaptureStore.enqueue(context,owner,"sms","success-test","승인 5,000원 SYNTHETIC_SUCCESS");
         JSONArray rows=CaptureStore.readForOwner(context,owner);
         long now=System.currentTimeMillis();
+        assertNull(CaptureStore.beginRead(context,owner,rows.getJSONObject(0).getString("id"),now));
+        assertTrue(config.edit().putString("autoReadDisclosure",CaptureStore.AUTO_READ_DISCLOSURE).commit());
         for(int i=0;i<2;i++){
             String id=rows.getJSONObject(i).getString("id");
             JSONObject claim=CaptureStore.beginRead(context,owner,id,now);

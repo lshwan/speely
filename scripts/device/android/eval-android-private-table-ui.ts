@@ -42,12 +42,10 @@ try{
 
       await expect(p.getByRole('combobox',{name:'열 제목이 있는 행',exact:true})).toHaveValue(String(spec.header));
 
-      console.log({stage:'infer'});
-      await p.getByRole('button',{name:'이 기기에서 열 제안',exact:true}).click();
-
-      await expect(p.getByRole('combobox',{name:'가맹점 열',exact:true})).toHaveValue(String(spec.merchant+1),{timeout:120000});
-      await expect(p.getByRole('combobox',{name:'이용금액 열',exact:true})).toHaveValue(String(spec.amount+1));
-      await expect(p.getByRole('combobox',{name:'거래 날짜 열',exact:true})).toHaveValue('1');
+      // Private samples never go to Jev: choose the columns from the known layout.
+      await p.getByRole('combobox',{name:'가맹점 열',exact:true}).selectOption(String(spec.merchant+1));
+      await p.getByRole('combobox',{name:'이용금액 열',exact:true}).selectOption(String(spec.amount+1));
+      await p.getByRole('combobox',{name:'거래 날짜 열',exact:true}).selectOption('1');
 
       console.log({stage:'configure'});
       await p.getByLabel('연도가 없는 날짜에 적용할 연도',{exact:true}).fill('2026');
@@ -116,7 +114,7 @@ try{
       rows:60,
       sha256:before.sha256,
       ledgerSha256:before.ledgerSha256,
-      scope:'Physical S24 UI: pasted decoded private tables, real local column suggestion, positive/negative row confirmation and full preview equality. User-specified year, issuer placeholder and kind. No file picker, Jev or registration. Original 60-row draft restored.'
+      scope:'Physical S24 UI: pasted decoded private tables, columns chosen from the known layout, positive/negative row confirmation and full preview equality. User-specified year, issuer placeholder and kind. No file picker, Jev or registration. Original 60-row draft restored.'
     },null,2)+'\n');
 
     console.log('S24 private table previews passed; original 60-row preview restored.');

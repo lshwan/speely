@@ -1,7 +1,9 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {createApp} from '../../server/app';
 import {categorySchema} from '../../domain/contracts';
-import {jevModel} from '../../domain/jev-category';
+import {jevModel} from '../../domain/jev-model';
+import {categoryCriteria} from '../../domain/jev-category-examples';
+import {jevAccountDailyRequestLimit} from '../../server/model/jev-client';
 
 let server:Awaited<ReturnType<typeof createApp>>|undefined;
 
@@ -23,13 +25,14 @@ function answer(category='교통'){
       choice:category,
       confidence:.99,
       probabilities:Object.fromEntries(categorySchema.options.map(c=>[c,c===category?1:0]))
-    }}
+    }},
+    usage:{input_tokens:120,output_tokens:10}
   }));
 }
 
 async function setup(request:typeof fetch){
   vi.stubEnv('TYPESAFE_API_KEY','test-secret-never-in-client');
-  server=await createApp({categoryFetch:request});
+  server=await createApp({jevFetch:request});
 
   const response=await server.app.inject({
     method:'POST',
@@ -65,7 +68,9 @@ it('authenticates, enforces CSRF and strict minimal input before calling Jev',as
   const [url,options]=request.mock.calls[0];
   expect(url).toBe('https://api.typesafe.ai/v1/systemone');
 
-  expect(JSON.parse(String(options!.body)).state).toEqual({merchant:'서울택시요금'});
+  const sent=JSON.parse(String(options!.body));
+  expect(sent.state).toEqual({merchant:'서울택시요금'});
+  expect(sent.questions.category.criteria).toEqual(categoryCriteria);
   expect(response.body).not.toContain('test-secret');
   expect(server!.store.db.prepare('SELECT requests FROM category_usage').get()?.requests).toBe(1);
 });
@@ -83,6 +88,18 @@ it('strips phone and card numbers from merchants before they reach Jev',async()=
     return JSON.parse(options.body).state.merchant;
   });
   expect(sentMerchants).toEqual(['김합성 [전화번호]','합성상점 [카드번호]']);
+});
+
+it('sends two names that redact to the same text once and answers both',async()=>{
+  const request=vi.fn<typeof fetch>(async()=>answer('기타'));
+  const headers=await setup(request);
+  const {app}=server??expect.unreachable('createApp did not start');
+
+  const response=await app.inject({method:'POST',url:'/api/categories/suggest',headers,payload:{merchants:['합성상점 010-1111-2222','합성상점 010-3333-4444']}});
+
+  expect(response.statusCode).toBe(200);
+  expect(response.json().categories).toEqual([{category:'기타',confidence:.99},{category:'기타',confidence:.99}]);
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it('does not fall back or expose provider errors, and rejects wrong model/distributions',async()=>{
@@ -114,12 +131,12 @@ it('reserves durable per-user and global limits per Seoul day before spending',a
   const {app,store}=server??expect.unreachable('createApp did not start');
   const suggest=()=>app.inject({method:'POST',url:'/api/categories/suggest',headers,payload:{merchants:['택시']}});
 
-  store.db.prepare("INSERT INTO category_usage SELECT id,'2026-09-08',500 FROM users").run();
+  store.db.prepare("INSERT INTO category_usage SELECT id,'2026-09-08',? FROM users").run(jevAccountDailyRequestLimit);
   expect((await suggest()).statusCode).toBe(200);
   expect(store.db.prepare('SELECT day,requests FROM category_usage').all()).toEqual([{day:'2026-09-09',requests:1}]);
 
   request.mockClear();
-  store.db.prepare('UPDATE category_usage SET requests=500').run();
+  store.db.prepare('UPDATE category_usage SET requests=?').run(jevAccountDailyRequestLimit);
   expect((await suggest()).statusCode).toBe(429);
   expect(request).not.toHaveBeenCalled();
 });
@@ -138,4 +155,18 @@ it('discards results after logout and stops subsequent provider requests',async(
 
   expect(response.statusCode).toBe(401);
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('refuses a batch that would cross the account limit without calling Jev',async()=>{
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(new Date('2026-09-08T16:00:00Z'));
+  const request=vi.fn<typeof fetch>(async()=>answer());
+  const headers=await setup(request);
+  const {app,store}=server??expect.unreachable('createApp did not start');
+  store.db.prepare("INSERT INTO category_usage SELECT id,'2026-09-09',? FROM users").run(jevAccountDailyRequestLimit-1);
+
+  const response=await app.inject({method:'POST',url:'/api/categories/suggest',headers,payload:{merchants:['택시','카페']}});
+
+  expect(response.statusCode).toBe(429);
+  expect(request).not.toHaveBeenCalled();
 });

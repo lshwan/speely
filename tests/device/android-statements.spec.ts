@@ -106,10 +106,10 @@ async function importOpenPart(phone:PhoneSession,{dialog,statement,issuer,part}:
   const {headerRow,dateColumn,merchantColumn,amountColumn,shortDateYear}=statement.layout;
   // Only the first part keeps the rows above the labels; later parts start with the label row.
   await expect(dialog.getByRole('combobox',{name:'열 제목이 있는 행',exact:true})).toHaveValue(String(part?0:headerRow));
-  await tap(adb,dialog.getByRole('button',{name:'이 기기에서 열 제안',exact:true}));
-  await expect(dialog.getByRole('combobox',{name:'가맹점 열',exact:true})).toHaveValue(String(merchantColumn+1),{timeout:240000});
-  await expect(dialog.getByRole('combobox',{name:'이용금액 열',exact:true})).toHaveValue(String(amountColumn+1));
-  await expect(dialog.getByRole('combobox',{name:'거래 날짜 열',exact:true})).toHaveValue(String(dateColumn+1));
+  // Real statements never go to Jev: choose the columns from the known layout instead of asking for a suggestion.
+  await dialog.getByRole('combobox',{name:'가맹점 열',exact:true}).selectOption(String(merchantColumn+1));
+  await dialog.getByRole('combobox',{name:'이용금액 열',exact:true}).selectOption(String(amountColumn+1));
+  await dialog.getByRole('combobox',{name:'거래 날짜 열',exact:true}).selectOption(String(dateColumn+1));
 
   if(shortDateYear)await dialog.getByLabel('연도가 없는 날짜에 적용할 연도',{exact:true}).fill(String(shortDateYear));
   await dialog.getByLabel('이 표의 카드사',{exact:true}).fill(issuer);

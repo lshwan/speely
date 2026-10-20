@@ -11,7 +11,6 @@ const defaultFirstApiPort=8888;
 
 // Ports other tools on this Mac use. A slot on the live beta's port would answer the S24 through adb reverse.
 const reservedPortRanges:ReadonlyArray<{first:number;last:number;owner:string}>=[
-  {first:4175,last:4175,owner:'experiments/extraction/eval-browser-q4.ts'},
   {first:4180,last:4182,owner:'npm run beta:local and the local beta ports'},
   {first:defaultAppApiPort,last:defaultAppApiPort,owner:'the live beta the S24 reaches over adb reverse'},
   {first:4186,last:4186,owner:'playwright.compiled.config.ts'},

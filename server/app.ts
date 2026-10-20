@@ -1,4 +1,5 @@
 import {JevCategories} from './model/jev-category';
+import {JevClient} from './model/jev-client';
 import {registerEmailVerificationApi,type VerificationMailDelivery} from './account/email-verification-api';
 import {registerPasswordRecoveryApi,recoveryRequestPath,recoveryConfirmPath,type RecoveryMailDelivery} from './account/password-recovery-api';
 import Fastify from 'fastify';
@@ -13,6 +14,7 @@ import {registerAccountRoutes} from './account/routes';
 import {registerGroupRoutes} from './groups/routes';
 import {registerLedgerRoutes} from './ledger/routes';
 import {registerDiaryRoutes} from './diary/routes';
+import {registerExtractionRoutes} from './extraction/routes';
 import { z } from 'zod';
 import {Store} from './store';
 import {ApiError,DuplicateReviewError} from './api-errors';
@@ -28,7 +30,7 @@ export async function createApp(options: {
   model?: ServerModel;
   verificationMail?: VerificationMailDelivery;
   recoveryMail?: RecoveryMailDelivery;
-  categoryFetch?: typeof fetch
+  jevFetch?: typeof fetch
 } = {}) {
   const store = options.store ?? new Store();
 
@@ -39,9 +41,10 @@ export async function createApp(options: {
     throw new Error('Restored database is quarantined: reconcile post-backup privacy and access changes before production startup.');
   }
 
-  const ai = new AiService(store,options.model);
+  const jev = new JevClient(store,options.jevFetch);
+  const ai = new AiService(store,options.model,jev);
   const auth = await createAuthService(store);
-  const categories = new JevCategories(store,options.categoryFetch);
+  const categories = new JevCategories(jev);
   initializeDeletionReceipts(store);
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: options.trustProxy ?? false });
   const origins = options.origins ?? ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8787', 'capacitor://localhost', 'https://localhost'];
@@ -105,6 +108,7 @@ export async function createApp(options: {
 
   app.get('/api/health', async () => ({ ok: true }));
   registerLedgerRoutes(app,store,categories);
+  registerExtractionRoutes(app,store,jev);
   registerAuthRoutes(app, { auth, secureCookies: options.production ?? false });
   registerAccountRoutes(app,store);
   registerGroupRoutes(app,store);

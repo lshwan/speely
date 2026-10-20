@@ -51,7 +51,7 @@ if(tableDraft){
 }
 
 if(cancellation)
-  assert.equal(report.results.filter((row:{flow:string})=>row.flow.startsWith('actual native category cancellation')).length,1);
+  assert.equal(report.results.filter((row:{flow:string})=>row.flow.startsWith('actual Jev category cancellation')).length,1);
 
 assert.ok(report.results.every((row:{passed:boolean})=>row.passed));
 
@@ -87,8 +87,6 @@ const raw=decodeWorkbookText(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffse
 assert.equal(hash(raw),report.fixture.sourceTextSha256);
 
 const sourceDigest=hash(`file:${raw.replaceAll('\r\n','\n').trim()}`);
-
-assert.equal(report.modelHash,'9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031');
 
 const db=new DatabaseSync(report.dbPath,{readOnly:true});
 
@@ -143,7 +141,7 @@ await writeFile(bulkIssuerEdits?'reports/android-bulk-issuer-persistence.json':t
   ownerChecked:true,
   sourceKeysChecked:true,
   rawFieldsAbsent:true,
-  scope:'Independent fixture bytes, decoder and SQLite verification following actual Android native model plus explicit user correction. Installed model hash and app restart are recorded by the runner. Not autonomous extraction, real issuer or physical device qualification.'
+  scope:'Independent fixture bytes, decoder and SQLite verification following the Jev column suggestion and Jev categories through the isolated API plus explicit user correction. App restart is recorded by the runner. Not autonomous extraction, real issuer or physical device qualification.'
 },null,2)+'\n');
 
 console.log(`Android XLSX bytes, SQLite ownership, source keys and ${count} rows/${total} total verified.`);

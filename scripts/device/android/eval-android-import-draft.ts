@@ -6,6 +6,8 @@ import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {androidTestDevice} from './android-test-device';
 
+if(!process.env.TYPESAFE_API_KEY)throw new Error('TYPESAFE_API_KEY is required: the CSV is read with Jev through the isolated API');
+
 const exec=promisify(execFile);
 
 const adb='/Users/iseunghwan/Library/Android/sdk/platform-tools/adb';
@@ -50,7 +52,9 @@ const raw=`카드사,가맹점,금액,날짜,시간,구분,할부,통화\n삼성
 
 let fixturePushed=false;
 
-let modelHash:string|undefined;
+const sourceSentElsewhere:string[]=[];
+
+const sourceMarkers=raw.split('\n').map(line=>line.split('"')[0]);
 
 async function connectionDeadline<T>(label:string,work:Promise<T>,milliseconds=60000):Promise<T>{
   console.log(label);
@@ -161,7 +165,15 @@ try{
     console.log('Selecting current WebView process',pid);
     connectedPids.push(pid);
 
-    return await(await device!.webView({socketName:`webview_devtools_remote_${pid}`})).page();
+    const connected=await(await device!.webView({socketName:`webview_devtools_remote_${pid}`})).page();
+
+    // The CSV may leave the device only to be read by Jev; any other request carrying its header or a row is a leak.
+    connected.on('request',request=>{
+      const path=new URL(request.url()).pathname;
+      if(path!=='/api/extraction/read'&&sourceMarkers.some(marker=>request.postData()?.includes(marker)))sourceSentElsewhere.push(path);
+    });
+
+    return connected;
   })());
 
   let page=await connectPage();
@@ -193,7 +205,7 @@ try{
   await tap({text:fixtureName});
   await expect(page.getByRole('textbox',{name:'카드 사용 원문',exact:true})).toHaveValue(raw);
   results.push({flow:'actual Android document picker returns synthetic CSV without text changes',passed:true});
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:300000});
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.draft')).toHaveCount(2);
@@ -201,9 +213,7 @@ try{
   await expect(page.getByRole('spinbutton',{name:'금액',exact:true}).nth(0)).toHaveValue('9000');
   await expect(page.getByRole('textbox',{name:'가맹점',exact:true}).nth(1)).toHaveValue('다정카페');
   await expect(page.getByRole('spinbutton',{name:'금액',exact:true}).nth(1)).toHaveValue('5000');
-  modelHash=(await runAdb('shell','run-as','app.speely.diary','sha256sum','files/speely-models/extractor-v1.gguf')).stdout.trim().split(/\s+/)[0];
-  expect(modelHash).toBe('9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031');
-  results.push({flow:'actual native default model extracts two exact purchases',passed:true});
+  results.push({flow:'actual Jev read through the isolated API extracts two exact purchases',passed:true});
   await page.getByRole('spinbutton',{name:'금액',exact:true}).nth(0).fill('9100');
   await page.getByRole('button',{name:'원문과 확인 내역 보관',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('암호화해 보관했어요');
@@ -236,6 +246,8 @@ try{
   await expect(page.getByRole('button',{name:'가져오기 초안 이어 쓰기',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'가져오기 닫기',exact:true}).click();
   await page.screenshot({path:'reports/android-import-draft-restored.png'});
+  expect(sourceSentElsewhere).toEqual([]);
+  results.push({flow:'the CSV left the device only in Jev read requests',passed:true});
   const db=new DatabaseSync(dbPath,{readOnly:true});
 
   try{
@@ -284,9 +296,9 @@ finally{
     createdAt:new Date().toISOString(),
     dbPath,
     deviceConnected:!!device,
-    provenance:'synthetic CSV; actual Android system picker/native default model/API/SQLite for passed stages; not physical device or issuer qualification',
+    provenance:'synthetic CSV; actual Android system picker, Jev read through the isolated API, API and SQLite for passed stages; not physical device or issuer qualification',
     fixture:{name:fixtureName,date,sha256:createHash('sha256').update(raw).digest('hex')},
-    modelHash,
+    sourceSentElsewhere,
     testedDevice,
     connectedPids,
     results

@@ -44,14 +44,14 @@ try{
 
   results.push({flow:'SMS source is encrypted at rest',passed:true});
   await page.getByRole('button',{name:'읽고 확인',exact:true}).first().click();
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:240000});
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('textbox',{name:'가맹점',exact:true})).toHaveValue(marker);
   await expect(page.getByRole('spinbutton',{name:'금액',exact:true})).toHaveValue('9000');
   await page.getByRole('button',{name:'확인한 내역 1건 등록',exact:true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  results.push({flow:'native local LLM extraction, user confirmation and import',passed:true});
+  results.push({flow:'Jev reading through the API the installed app points at, user confirmation and import',passed:true});
 }catch(error){
   results.push({
     flow:'native capture flow',
@@ -70,7 +70,7 @@ finally{
 
   await writeFile('reports/android-capture-eval.json',JSON.stringify({
     createdAt:new Date().toISOString(),
-    provenance:'synthetic SMS on isolated Android 35 emulator; real native runtime',
+    provenance:'synthetic SMS on isolated Android 35 emulator; real native capture, Jev reading through the API the installed app points at (needs TYPESAFE_API_KEY there)',
     results
   },null,2));
 

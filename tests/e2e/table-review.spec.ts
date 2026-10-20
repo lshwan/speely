@@ -2,8 +2,7 @@ import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
 
 test('confirmed table columns preserve original amount, exclude summary and persist once',async({page},testInfo)=>{
-  const real=process.env.SPEELY_REAL_MODEL==='1';
-  if(real)test.setTimeout(420000);
+  const real=process.env.SPEELY_REAL_JEV==='1';
 
   await page.goto('/');
   await page.getByLabel('이름',{exact:true}).fill('표 확인 시험');
@@ -26,26 +25,15 @@ test('confirmed table columns preserve original amount, exclude summary and pers
   await page.getByRole('button',{name:'표 구조 확인',exact:true}).click();
   await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true}).uncheck();
 
-  if(real){
-    await page.getByRole('button',{name:'이 기기에서 열 제안',exact:true}).click();
-    await expect(page.getByRole('button',{name:'이 기기에서 열 제안',exact:true})).toBeEnabled({timeout:360000});
-
-    const diagnostics=await page.evaluate(async()=>{
-      const m=await import('/app/model/local-model.ts' as string);
-      return m.tableMappingDiagnostics;
+  if(!real)
+    await page.route('**/api/extraction/columns',async route=>{
+      expect(route.request().postDataJSON()).toEqual({headers:['가맹점','결제원금','이용일','이용금액']});
+      await route.fulfill({json:{model:'jev-1.14.0',mapping:{merchantColumn:1,amountColumn:4,dateColumn:3}}});
     });
 
-    expect(diagnostics.completed).toBe(true);
-    expect(diagnostics.chunks).toBeGreaterThan(0);
-
-    await test.info().attach('actual-table-model-runtime',{
-      body:JSON.stringify({
-        scope:'Actual inference plus explicit user correction, not autonomous mapping accuracy',
-        ...diagnostics
-      }),
-      contentType:'application/json'
-    });
-  }
+  await page.getByRole('button',{name:'Jev로 열 제안',exact:true}).click();
+  await expect(page.getByRole('combobox',{name:'이용금액 열',exact:true})).toHaveValue('4',{timeout:real?30000:5000});
+  await expect(page.getByRole('combobox',{name:'가맹점 열',exact:true})).toHaveValue('1');
 
   await page.getByRole('combobox',{name:'가맹점 열',exact:true}).selectOption('1');
   await page.getByRole('combobox',{name:'이용금액 열',exact:true}).selectOption('4');

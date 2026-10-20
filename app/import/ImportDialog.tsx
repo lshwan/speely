@@ -1,5 +1,7 @@
 import {categoryDisclosure} from '../../domain/jev-category';
+import {extractionDisclosure} from '../../domain/extraction/jev-extraction';
 import {classifyExtractedRows} from '../model/category-client';
+import {extractWithJev} from '../model/extraction-client';
 import {readImportTable} from '../../domain/extraction/table-import';
 import {ExtractionSectionError,extractionInputs} from '../../domain/extraction/extraction-batch';
 import {loadImportDraft,saveImportDraft,discardUnreadableImportDraft,type ImportDraft,type ImportDraftState} from '../offline/import-drafts';
@@ -60,6 +62,8 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
   const [categorizing,setCategorizing]=useState(false);
   const categoryController=useRef<AbortController|null>(null);
   useEffect(()=>()=>categoryController.current?.abort(),[]);
+  const extractionController=useRef<AbortController|null>(null);
+  useEffect(()=>()=>extractionController.current?.abort(),[]);
   const [showTable,setShowTable]=useState(false);
   const [failedSection,setFailedSection]=useState<{raw:string;excerpt:string;index:number;count:number}|null>(null);
   const fileReadVersion=useRef(0);const [fileReading,setFileReading]=useState(false);
@@ -91,8 +95,9 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
     if(busy||fileReading)return;
     setBusy(true);setError('');setDrafts([]);setFailedSection(null);
     try{
-      const {extractLocally}=await import('../model/local-model');
-      const result=await extractLocally(raw,setProgress);
+      const readController=new AbortController();
+      extractionController.current=readController;
+      const result=await extractWithJev(raw,setProgress,readController.signal);
       const pending=result.map(row=>({...row,category:'기타' as const}));
       await applyExtraction(pending);
       if(useJev){const controller=new AbortController();categoryController.current=controller;setCategorizing(true);await applyExtraction(await classifyExtractedRows(pending,setProgress,controller.signal));}
@@ -239,7 +244,7 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
         <PeopleFields members={members} disabled={manualKind==='refund'&&!!manualRefundOf} value={manualKind==='refund'&&manualRefundOf?(ownRows.find(row=>row.id===manualRefundOf)??manualPeople):manualPeople} onChange={people=>setManualPeople(current=>({...current,...people}))}/><label>카테고리<CategorySelect label="카테고리" groups={groupCategories} category={manualCategory} groupCategoryId={manualGroupCategoryId} disabled={manualKind==='refund'&&!!manualRefundOf} onChange={(category,id)=>{if(category)setManualCategory(category);setManualGroupCategoryId(id);}}/></label>
         <label>할부 개월 (일시불은 1)<input name="installments" type="number" min={1} max={60} required defaultValue={String(manualValues.current.installments??1)}/></label>
       </div>{manualKind==='refund'&&<RefundLink rows={ownRows} value={manualRefundOf} disabled={busy} onChange={id=>{setManualRefundOf(id);const original=ownRows.find(row=>row.id===id);if(original){setManualCategory(original.category);setManualGroupCategoryId(original.groupCategoryId??null);}}}/>}<button className="primary" disabled={busy}>기록 저장</button><button type="button" className="secondary" disabled={busy||!draftReady} onClick={e=>void keepManualDraft(e.currentTarget.form!)}>작성 중인 기록 보관</button><p className="muted">보관한 초안은 이 기기에 암호화해 저장합니다. 7일 뒤에는 복구되지 않으며, 다음 초안 확인 때 지워집니다.</p></form>:<>
-        <p className="muted">{initialCapture?'수집된 알림을 이 기기에서 읽습니다. 읽은 결과는 등록 전에 수정할 수 있어요.':'카드사 표를 복사하거나 엑셀·텍스트 파일을 선택하세요. 원문은 이 기기에서 읽습니다.'}</p>
+        <p className="muted">{initialCapture?'수집된 알림을 Jev로 읽습니다. 읽은 결과는 등록 전에 수정할 수 있어요.':'카드사 표를 복사하거나 엑셀·텍스트 파일을 선택하세요. 원문은 개인 식별 번호를 가린 뒤 Jev로 읽습니다.'}</p>
         {!initialCapture&&<section aria-label="가져오기 초안 보관">
           {importDraftFailed&&<><p role="alert">기기의 가져오기 초안을 읽지 못했어요. 현재 입력은 계속할 수 있어요.</p><button disabled={busy} onClick={()=>void reloadImportDraft()}>가져오기 초안 다시 확인</button>{importDiscardPrompt?<div><p>이 계정·가계부의 읽을 수 없는 원문과 확인 내역을 삭제합니다. 복구할 수 없으며 현재 입력과 등록된 거래는 유지됩니다.</p><button disabled={busy} onClick={()=>void repairImportDraft()}>손상된 가져오기 초안 삭제 확인</button><button disabled={busy} onClick={()=>setImportDiscardPrompt(false)}>가져오기 초안 삭제 취소</button></div>:<button disabled={busy} onClick={()=>setImportDiscardPrompt(true)}>읽을 수 없는 가져오기 초안 삭제</button>}</>}
           {savedImportDraft&&<><p>이 가계부에서 보관한 가져오기 초안이 있어요.</p><button disabled={busy||fileReading} onClick={restoreImportDraft}>가져오기 초안 이어 쓰기</button><button disabled={busy} onClick={()=>void keepImportDraft(true)}>가져오기 초안 삭제</button></>}
@@ -269,8 +274,8 @@ export function ImportDialog({open,group,onClose,onDone,initialCapture,rows,user
         {fileParts&&<StatementPartPicker parts={fileParts.parts} selectedIndex={fileParts.selectedIndex} disabled={busy||fileReading} onSelect={handleFilePartSelect}/>}
         {!initialCapture&&<button disabled={busy||fileReading||!raw.trim()} onClick={()=>setShowTable(value=>!value)}>{showTable?'표 확인 닫기':'표 구조 확인'}</button>}
         {showTable&&!initialCapture&&<TableImportReview key={raw} raw={raw} busy={busy||fileReading} onBusy={setBusy} onApply={async rows=>{await applyExtraction(rows,true);setShowTable(false);}}/>}
-        {!showTable&&<><p className="muted">{categoryDisclosure}</p><label><input type="checkbox" disabled={busy} checked={useJev} onChange={e=>setUseJev(e.target.checked)}/>읽은 뒤 Jev로 분류 제안 받기</label></>}
-        {!showTable&&<button className="primary" disabled={busy||fileReading||!raw.trim()} onClick={()=>void extract()}>{busy?'처리 중…':'이 기기에서 내역 읽기'}</button>}
+        {!showTable&&<><p className="muted">{extractionDisclosure}</p><p className="muted">{categoryDisclosure}</p><label><input type="checkbox" disabled={busy} checked={useJev} onChange={e=>setUseJev(e.target.checked)}/>읽은 뒤 Jev로 분류 제안 받기</label></>}
+        {!showTable&&<button className="primary" disabled={busy||fileReading||!raw.trim()} onClick={()=>void extract()}>{busy?'처리 중…':'Jev로 내역 읽기'}</button>}
         {drafts.length>0&&<fieldset className="drafts" disabled={busy||fileReading} aria-label="가져온 내역 확인"><h3>가져오기 전에 확인하세요</h3><button type="button" onClick={()=>void classifyPreview()}>Jev로 분류 다시 제안</button><p className="muted">읽은 건수가 원문과 같은지 확인하고, 원문과 다른 값은 수정하세요. 줄바꿈 경계에서 정보가 빠졌을 수 있어요. 애매한 카테고리는 등록 후 분류 확인함에서 확정할 수 있어요.</p>
           <fieldset><legend>사람 정보를 한 번에 지정</legend><div className="form-grid"><PeopleFields members={members} prefix="일괄 " value={bulkPeople} onChange={people=>setBulkPeople(current=>({...current,...people}))}/></div><button disabled={busy} onClick={()=>setDrafts(current=>current.map(row=>({...row,...bulkPeople})))}>전체 내역에 적용</button></fieldset>
           <fieldset><legend>카드사 한 번에 수정</legend><label>적용할 카드사<input maxLength={40} value={bulkIssuer} onChange={e=>setBulkIssuer(e.target.value)}/></label><p className="muted">아래 모든 내역의 카드사를 바꿉니다. 여러 카드사 내역이 섞여 있다면 각 내역에서 따로 수정하세요.</p><button disabled={busy||!bulkIssuer.trim()} onClick={()=>setDrafts(current=>current.map(row=>({...row,issuer:bulkIssuer.trim()})))}>미리보기 {drafts.length}건의 카드사 변경</button></fieldset>

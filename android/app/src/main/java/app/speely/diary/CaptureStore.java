@@ -15,9 +15,14 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** Device-only encrypted inbox. Never logs source text or transmits it to a server. */
+/** Device-only encrypted inbox. Never logs source text or transmits it itself; the in-app reader sends redacted text to the server's Jev. */
 final class CaptureStore {
     private static final String ALIAS = "speely.capture.v1";
+    /** The auto-read disclosure the user last saved under; an older one (on-device model, no upload) does not authorize Jev reading. */
+    static final String AUTO_READ_DISCLOSURE = "jev-1";
+    static boolean autoReadAuthorized(SharedPreferences config){
+        return config.getBoolean("autoRead",false)&&AUTO_READ_DISCLOSURE.equals(config.getString("autoReadDisclosure",""));
+    }
     private static final long TTL = 7L * 24 * 60 * 60 * 1000;
     private static SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore"); store.load(null);
@@ -87,13 +92,12 @@ final class CaptureStore {
     private static JSONObject reserveRead(Context context,String owner,String id,long now,boolean background) throws Exception {
         requireOwner(context,owner);
         android.content.SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
-        if(!config.getBoolean("enabled",false)||!config.getBoolean("autoRead",false))return null;
+        if(!config.getBoolean("enabled",false)||!autoReadAuthorized(config))return null;
         JSONArray records=read(context);
         for(int i=0;i<records.length();i++){
             JSONObject record=records.getJSONObject(i);
             if(!record.getString("id").equals(id))continue;
             int attempts=record.optInt("readAttempts",0);
-            if(!background&&config.getBoolean("backgroundRead",false)&&record.optBoolean("backgroundResume",false))return null;
             boolean resume=background&&record.optBoolean("backgroundResume",false);
             if(record.has("extraction")||record.has("modelOutput")||(!resume&&attempts>=3)||record.optLong("nextReadAt",0)>now)return null;
             int count=resume?attempts:attempts+1;
@@ -149,7 +153,7 @@ final class CaptureStore {
     }
     private static void saveReadResult(Context context,String owner,String id,String attemptId,String field,Object result) throws Exception {
         android.content.SharedPreferences config=context.getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
-        if(!config.getBoolean("enabled",false)||!config.getBoolean("autoRead",false)||!owner.equals(config.getString("ownerId","")))throw new Exception("Owner changed");
+        if(!config.getBoolean("enabled",false)||!autoReadAuthorized(config)||!owner.equals(config.getString("ownerId","")))throw new Exception("Owner changed");
         JSONArray records=read(context);
         for(int i=0;i<records.length();i++)if(records.getJSONObject(i).getString("id").equals(id)){
             JSONObject record=records.getJSONObject(i);

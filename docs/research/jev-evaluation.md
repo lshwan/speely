@@ -1,5 +1,5 @@
 ---
-description: "Evaluation and adoption of TypeSafe Jev for merchant category suggestions: synthetic evaluation, real API results, and how the server calls it."
+description: "Evaluation and adoption of TypeSafe Jev: merchant categories (with in-context examples), and since 2026-10 every former local-model job except diary design — extraction, column suggestion, ledger chat — with what leaves the device, quotas and measured results."
 ---
 
 # Jev 소비 분류 평가
@@ -68,3 +68,32 @@ Regression isolation: default Playwright servers now clear inherited `JEV_KEY`. 
 Full default regression completed 2026-09-23 20:09 KST: `npm run check` (309 unit/integration tests, typecheck, production build) and `npx playwright test` passed. Chromium desktop/mobile viewport:254 passed,18 opt-in tests skipped,0 failures/flaky/global errors;30.3min includes deliberate registration rate-limit waits. All223 fingerprinted source files were unchanged, independently rehashed after completion. Reports: `reports/full-regression-1790159917226-{validation,browser,source,independent}.json`. Default suite has no Jev key and uses explicit doubles where appropriate; actual Jev browser/native evidence remains separately identified above. This completes the previously pending regression, not physical iPhone, all-card-issuer or full MVP qualification.
 
 Native cancellation follow-up: the iOS18.1 `table-cancel` suite passed against real Jev with a test-only delayed first response. Cancelling26 selected synthetic rows discarded the late first batch, retained raw text/selection and sent no further automatic batches. An explicit two-row retry saved only14,000KRW and correct categories after app restart. Independent API/SQLite/source verification passed;12 provider reservations reflect10 already-accepted cancelled-batch merchants plus2 retried merchants. This is cancellation/result-discard evidence, not provider-side cancellation or physical iPhone qualification. Reproduction and limitations: `ios-validation.md`.
+
+## All local-model jobs on Jev — 2026-10-21
+
+The user moved every job a GGUF model did onto Jev, except diary design, which keeps the server GGUF model. Every call goes through the Speely server's one `JevClient` with server-only `TYPESAFE_API_KEY` (never `JEV_KEY`, never a client key). The model is pinned to `jev-1.14.0` in `domain/jev-model.ts`, and responses naming another model are rejected. Screenshot import stays out of scope: Jev can only choose among candidates it is given.
+
+Jev never writes text; it answers noul (yes-probability) and choice questions. Each job is built from those:
+
+| Job | Jev primitive | Validation kept |
+| --- | --- | --- |
+| Card text extraction (paste, file, SMS/notification capture) | Text split on whitespace; one noul per segment per field (merchant, amount, date, time), so a field is its yes-segments in order, copied from the source. Choices for purchase/refund, installments, currency, and issuer (only issuers named in the text). A multiple-payments noul re-reads a section line by line. | `prepareExtractionReview`: exact integer won, real dates, evidence present in the source; empty, non-contiguous or invalid fields are refused for manual entry |
+| Table column suggestion | One choice per field among the column numbers plus `none`; headers only, no rows | `validateTableMapping` |
+| Merchant categories | One choice among the 10 categories, with structured criteria `{what, not_for, examples}` | `categorySchema` |
+| Ledger chat | One request: an answerable noul, plus choices for period, result kind, category, one person and their role, and optional group category / shop | Aliases checked against the household; custom dates parsed from the request; fixed-form title and clarification |
+
+What leaves the device: raw card text, column headers, merchant names and chat questions now go to Jev after `redactIdentifiers` on the client and again on the server. The server does not store them. Ledger rows, amounts and household names the user did not type are not sent. Chat offers every word of the question as a possible shop without consulting the ledger. It offers a member or group category only when the question already names it, so the option's presence tells Jev that the typed word is a name in this household; nothing else about the household is sent. Android auto-read uploads only after the user saves the setting under the Jev disclosure (`AUTO_READ_DISCLOSURE = "jev-1"`); an older on-device consent does not authorize it. The closed-app WorkManager reader is retired, because it has no session to reach the server: capture is read in the app. This needs an APK rebuild.
+
+Quotas: one `category_usage` table counts every Jev request in Seoul days. The limits are 1,500 per account and 30,000 for the service (`server/model/jev-client.ts`). A job reserves its requests up front and returns the ones it did not send. A 100-row statement takes at most about 80 extraction and 100 category requests, so the account limit covers several full imports a day. At about 2k input tokens per request, the service limit is about $2.5/day at $0.042/Mtok.
+
+Measured on real Jev, synthetic data only:
+- Extraction: per-segment reads were correct on all 5 synthetic SMS cases (about 3k tokens and 200 ms each). A 100-segment, 500-question request took 52.8k tokens and 579 ms with no wrong answer.
+- Column suggestion: 4 of 4 correct.
+- Chat: 12 of 12 synthetic questions produced the exact expected query, roles included, on two runs. One explicit date became a one-day range. A prediction request and a prompt injection were both refused with the clarification. Rerun: `TYPESAFE_API_KEY=… npx tsx experiments/server-model/eval-jev-chat.ts`.
+- Categories with in-context examples (`domain/jev-category-examples.ts`, version `category-examples-1`): the 74-case synthetic eval scored 74/74 with and without examples, at 14.9% 기타 both ways, all expected 기타. That set is saturated. On 59 public brands outside the example set, 기타 fell from 30.5% to 20.3% and accuracy rose from 45/59 to 53/59, with no answer getting worse. Input tokens per request rose from about 750 to 2.2k.
+
+```sh
+SPEELY_JEV_REPORT=reports/jev-category-examples.json npx tsx experiments/server-model/eval-jev-category.ts --examples
+```
+
+Not yet verified: real statements and real merchants (the user runs those locally), the Android build, and the instrumented tests after the native change.

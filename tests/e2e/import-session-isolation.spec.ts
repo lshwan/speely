@@ -1,6 +1,7 @@
 import {submitRegistration} from './helpers/registration';
 import {test,expect} from '@playwright/test';
 import {e2eOrigin} from './helpers/e2e-servers';
+import {routeJevExtraction} from './helpers/jev-extraction';
 
 test('draft source survives reopening but is discarded across group and account changes',async({page},info)=>{
   // Deterministic extraction double: tests UI state isolation, not model quality.
@@ -15,18 +16,13 @@ test('draft source survives reopening but is discarded across group and account 
     installments:1,
     category:'기타',
     evidence:{issuer:null,merchant:null,amount:null,date:null,time:null,kind:null},
-    issues:[],
-    sectionIndex:1,
-    sectionCount:1
+    issues:[]
   };
 
-  await page.route('**/app/model/local-model.ts',route=>route.fulfill({
-    contentType:'text/javascript',
-    body:`export async function extractLocally(raw){return [{...${JSON.stringify(extracted)},sourceExcerpt:raw}]} export async function releaseLocalModels(){}`
-  }));
+  await routeJevExtraction(page,()=>({status:200,transactions:[extracted]}));
 
   const read=async()=>{
-    await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+    await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
     await expect(page.locator('.draft')).toHaveCount(1);
   };
 

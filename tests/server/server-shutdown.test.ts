@@ -2,6 +2,7 @@
 // Connection: close isolates active request draining from idle keep-alive timeouts.
 import {it,expect} from 'vitest';
 import {createApp} from '../../server/app';
+import {template} from '../../domain/templates';
 
 function gate(){
   let release!:()=>void;
@@ -24,22 +25,7 @@ it('drains an in-flight analysis before closing the model and waits for model cl
       await inference.promise;
       finished=true;
 
-      return {
-        answerable:true,
-        clarification:'',
-        title:'합계',
-        kind:'total',
-        query:{
-          period:'all',
-          from:null,
-          to:null,
-          recorder:'all',
-          cardHolder:'all',
-          spender:'all',
-          category:null,
-          merchant:null
-        }
-      };
+      return {actions:[{op:'setTheme',index:null,value:'peach',widget:null}]};
     },
     close:async()=>{
       closes++;
@@ -67,10 +53,10 @@ it('drains an in-flight analysis before closing the model and waits for model cl
 
     const me=await(await fetch(address+'/api/me',{headers:{connection:'close',cookie}})).json() as {groups:{id:string}[]};
 
-    const response=fetch(address+`/api/groups/${me.groups[0].id}/chat`,{
+    const response=fetch(address+`/api/groups/${me.groups[0].id}/design`,{
       method:'POST',
       headers:{connection:'close',origin,cookie,'content-type':'application/json','x-csrf-token':auth.csrf},
-      body:JSON.stringify({prompt:'전체 합계'})
+      body:JSON.stringify({prompt:'복숭아 테마',document:template('paper')})
     });
 
     const first=await Promise.race([
@@ -90,7 +76,7 @@ it('drains an in-flight analysis before closing the model and waits for model cl
     inference.release();
     const received=await response;
     expect(received.status).toBe(200);
-    expect((await received.json() as {summary:{total:number}}).summary.total).toBe(0);
+    expect((await received.json() as {document:{theme:string}}).document.theme).toBe('peach');
 
     await cleanupStarted.promise;
     expect(closed).toBe(false);

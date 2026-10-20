@@ -7,6 +7,9 @@ const b=await chromium.connectOverCDP('http://127.0.0.1:9227');
 
 const db=new DatabaseSync('.cache/physical-beta.sqlite',{readOnly:true});
 
+// category_usage counts every Jev request: one card-text read plus one category suggestion.
+const expectedJevRequests=2;
+
 try{
   const p=b.contexts().flatMap(c=>c.pages()).find(p=>p.url().startsWith('https://localhost'));
   if(!p)throw Error('App missing');
@@ -34,7 +37,7 @@ try{
     await input.fill('삼성카드 승인 5,500원 KRW 스타벅스 2026-09-08 12:30 일시불');
     await input.blur();
 
-    await p.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+    await p.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
     await expect(p.locator('.draft')).toHaveCount(1,{timeout:180000});
     await expect(p.getByRole('textbox',{name:'가맹점',exact:true})).toHaveValue('스타벅스');
     await expect(p.getByRole('spinbutton',{name:'금액',exact:true})).toHaveValue('5500');
@@ -42,7 +45,7 @@ try{
     await expect(p.locator('.draft').getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('카페');
 
     const callsAfter=Number(db.prepare('SELECT COALESCE(SUM(requests),0) AS n FROM category_usage').get()!.n);
-    expect(callsAfter-callsBefore).toBe(1);
+    expect(callsAfter-callsBefore).toBe(expectedJevRequests);
 
     if(!originalJev)await jev.uncheck();
 
@@ -58,15 +61,15 @@ try{
     await writeFile('reports/s24-local-jev-preview-ui.json',JSON.stringify({
       at:new Date().toISOString(),
       passed:true,
-      jevCalls:callsAfter-callsBefore,
+      jevRequests:callsAfter-callsBefore,
       category:"카페",
       rows:60,
       sha256:before.sha256,
       ledgerSha256:before.ledgerSha256,
-      scope:'Physical S24 UI: actual on-device extraction and live Jev classification of one synthetic purchase; merchant/amount/category checked, one category call reserved, original 60-row draft restored. No ledger registration.'
+      scope:'Physical S24 UI: live Jev reading and Jev classification of one synthetic purchase; merchant/amount/category checked, one read and one category request reserved, original 60-row draft restored. No ledger registration.'
     },null,2)+'\n');
 
-    console.log('S24 local extraction and live Jev preview passed; original 60 rows restored.');
+    console.log('S24 live Jev reading and category preview passed; original 60 rows restored.');
   }catch(error){
     if(!await restore.isVisible())await p.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
 

@@ -1,4 +1,5 @@
 import {submitRegistration} from './helpers/registration';
+import {extractedRow,routeJevExtraction} from './helpers/jev-extraction';
 import {test,expect,type Page} from '@playwright/test';
 
 async function setup(page:Page){
@@ -87,7 +88,7 @@ test('typing supersedes a pending file and stale read errors stay dismissed',asy
 test('old text cannot be sent to the model while a replacement file is reading',async({page})=>{
   await setup(page);
   const source=page.getByRole('textbox',{name:'카드 사용 원문',exact:true});
-  const read=page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true});
+  const read=page.getByRole('button',{name:'Jev로 내역 읽기',exact:true});
 
   await source.fill('PREVIOUS SOURCE');
   await expect(read).toBeEnabled();
@@ -104,7 +105,7 @@ test('old text cannot be sent to the model while a replacement file is reading',
 test('current read failures preserve the original and a later valid file recovers',async({page})=>{
   await setup(page);
   const source=page.getByRole('textbox',{name:'카드 사용 원문',exact:true});
-  const read=page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true});
+  const read=page.getByRole('button',{name:'Jev로 내역 읽기',exact:true});
   await source.fill('PRESERVE THIS SOURCE');
   await pendingFile(page,'slow-failed-current.txt','FAILED REPLACEMENT');
   await finishRead(page,'slow-failed-current.txt');
@@ -126,33 +127,14 @@ test('current read failures preserve the original and a later valid file recover
   await expect(read).toBeEnabled();
 });
 
-test('a failed replacement preserves edited review drafts (explicit model stub)',async({page})=>{
-  // This case isolates review state; it does not qualify real model extraction.
-  const draft={
-    issuer:'삼성카드',
-    merchant:'REVIEW CAFE',
-    amount:9000,
-    currency:'KRW',
-    date:'2026-09-09',
-    time:'12:30',
-    kind:'purchase',
-    installments:1,
-    category:'카페',
-    evidence:{issuer:'삼성카드',merchant:'REVIEW CAFE',amount:'9,000원',date:'2026-09-09',time:'12:30',kind:'승인'},
-    issues:[],
-    sourceExcerpt:'REVIEW SOURCE',
-    sectionIndex:0,
-    sectionCount:1
-  };
-
-  await page.route('**/app/model/local-model.ts*',route=>route.fulfill({
-    contentType:'application/javascript',
-    body:`export async function extractLocally(){return ${JSON.stringify([draft])}}`
-  }));
+test('a failed replacement preserves edited review drafts (explicit extraction stub)',async({page})=>{
+  // This case isolates review state; it does not qualify real extraction.
+  const reviewSource='삼성카드 승인 9,000원 2026-09-09 12:30 REVIEW CAFE';
+  await routeJevExtraction(page,()=>({status:200,transactions:[{...extractedRow({issuer:'삼성카드',merchant:'REVIEW CAFE',amount:9000,amountText:'9,000원',date:'2026-09-09',time:'12:30'}),category:'카페'}]}));
 
   await setup(page);
-  await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill('REVIEW SOURCE');
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill(reviewSource);
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
   const merchant=page.locator('.draft').getByRole('textbox',{name:'가맹점',exact:true});
   await merchant.fill('MY REVIEWED CAFE');
   await pendingFile(page,'slow-failed-review.txt','FAILED REPLACEMENT');
@@ -179,5 +161,5 @@ test('closing a pending file read keeps the prior source and discards the late r
   await finishRead(page,'slow-close.txt');
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await expect(page.getByLabel('카드 사용 원문',{exact:true})).toHaveValue('KEEP PRIOR SOURCE');
-  await expect(page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Jev로 내역 읽기',exact:true})).toBeEnabled();
 });

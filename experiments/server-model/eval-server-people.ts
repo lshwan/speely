@@ -1,9 +1,11 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {AiService} from '../../server/model/ai';
+import {JevClient} from '../../server/model/jev-client';
 import {Store} from '../../server/store';
 import {LocalServerModel} from '../../server/model/model';
 import {seoulDate} from '../../domain/ledger';
+if(!process.env.TYPESAFE_API_KEY)throw new Error('TYPESAFE_API_KEY is required: chat questions are answered by Jev, design by the server model');
 
 const modelPath=process.env.SPEELY_SERVER_MODEL;
 if(!modelPath)throw new Error('SPEELY_SERVER_MODEL must point to an actual GGUF');
@@ -25,7 +27,7 @@ const cases=[
   {prompt:'이번 달 모든 사람의 소비 합계는?',ownerId:null,payerId:null,consumerId:null,category:null,total:19500},
 ];
 const fixtureSha256=createHash('sha256').update(JSON.stringify(cases)).digest('hex');
-const ai=new AiService(store,model);const results:unknown[]=[];let failures=0;
+const ai=new AiService(store,model,new JevClient(store));const results:unknown[]=[];let failures=0;
 try{
   for(const expected of cases){
     const started=Date.now();

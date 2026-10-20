@@ -110,7 +110,7 @@
     "typescript(no-non-null-assertion)": 2
   },
   "app/native/CapturePanel.tsx": {
-    "eslint(id-length)": 10,
+    "eslint(id-length)": 9,
     "react-hooks(exhaustive-deps)": 2,
     "react(set-state-in-effect)": 1,
     "typescript(no-misused-promises)": 2
@@ -209,16 +209,6 @@
   "experiments/extraction/diagnose-local.ts": {
     "eslint(id-length)": 1,
     "layout(one-statement-per-line)": 5
-  },
-  "experiments/extraction/eval-browser-q4.ts": {
-    "eslint(id-length)": 2,
-    "eslint(no-empty)": 2,
-    "eslint(no-nested-ternary)": 7,
-    "layout(one-declaration-per-line)": 2,
-    "layout(one-statement-per-line)": 27,
-    "module-state(no-module-let)": 3,
-    "typescript(no-explicit-any)": 1,
-    "typescript(no-non-null-assertion)": 2
   },
   "experiments/extraction/eval-csv.ts": {
     "eslint(id-length)": 1,
@@ -487,16 +477,10 @@
   "scripts/device/android/eval-android-auto-isolated.ts": {
     "eslint(id-length)": 3,
     "eslint(no-empty)": 1,
-    "eslint(no-nested-ternary)": 4,
     "module-state(no-module-let)": 1
   },
   "scripts/device/android/eval-android-auto.ts": {
     "eslint(id-length)": 1
-  },
-  "scripts/device/android/eval-android-background.ts": {
-    "eslint(id-length)": 1,
-    "eslint(no-nested-ternary)": 3,
-    "module-state(no-module-let)": 1
   },
   "scripts/device/android/eval-android-capture.ts": {
     "eslint(id-length)": 2
@@ -513,7 +497,7 @@
   },
   "scripts/device/android/eval-android-csv.ts": {
     "eslint(id-length)": 5,
-    "module-state(no-module-let)": 7,
+    "module-state(no-module-let)": 6,
     "typescript(no-non-null-assertion)": 7
   },
   "scripts/device/android/eval-android-deletion.ts": {
@@ -538,21 +522,10 @@
     "typescript(consistent-type-imports)": 1,
     "typescript(no-non-null-assertion)": 3
   },
-  "scripts/device/android/eval-android-download.ts": {
-    "eslint(id-length)": 4,
-    "eslint(prefer-const)": 1,
-    "module-state(no-module-let)": 3
-  },
   "scripts/device/android/eval-android-draft.ts": {
     "eslint(id-length)": 5,
     "module-state(no-module-let)": 5,
     "typescript(no-non-null-assertion)": 1
-  },
-  "scripts/device/android/eval-android-extraction-failure.ts": {
-    "eslint(id-length)": 5,
-    "eslint(prefer-const)": 1,
-    "module-state(no-module-let)": 8,
-    "typescript(no-non-null-assertion)": 3
   },
   "scripts/device/android/eval-android-extraction.ts": {
     "eslint(id-length)": 5,
@@ -560,7 +533,7 @@
   },
   "scripts/device/android/eval-android-import-draft.ts": {
     "eslint(id-length)": 5,
-    "module-state(no-module-let)": 6,
+    "module-state(no-module-let)": 5,
     "typescript(no-non-null-assertion)": 2
   },
   "scripts/device/android/eval-android-jev-cancel-ui.ts": {
@@ -608,7 +581,7 @@
   },
   "scripts/device/android/eval-android-table.ts": {
     "eslint(id-length)": 7,
-    "module-state(no-module-let)": 10,
+    "module-state(no-module-let)": 9,
     "typescript(no-non-null-assertion)": 7
   },
   "scripts/device/android/eval-android-transaction-conflict.ts": {
@@ -640,8 +613,8 @@
   },
   "scripts/device/ios/eval-ios.ts": {
     "eslint(id-length)": 1,
-    "eslint(no-nested-ternary)": 59,
-    "module-state(no-module-let)": 9,
+    "eslint(no-nested-ternary)": 57,
+    "module-state(no-module-let)": 8,
     "typescript(no-explicit-any)": 1,
     "typescript(only-throw-error)": 1
   },
@@ -688,16 +661,12 @@
     "eslint(id-length)": 2,
     "typescript(no-non-null-assertion)": 1
   },
-  "scripts/device/ios/verify-ios-download.ts": {
-    "eslint(id-length)": 1,
-    "typescript(no-non-null-assertion)": 1
-  },
   "scripts/device/ios/verify-ios-draft.ts": {
     "eslint(id-length)": 1,
     "typescript(no-non-null-assertion)": 1
   },
   "scripts/device/ios/verify-ios-file.ts": {
-    "eslint(no-nested-ternary)": 25,
+    "eslint(no-nested-ternary)": 22,
     "typescript(no-explicit-any)": 1
   },
   "scripts/device/ios/verify-ios-missing-year.ts": {
@@ -800,12 +769,7 @@
     "eslint(id-length)": 4,
     "eslint(max-params)": 1,
     "typescript(consistent-type-imports)": 1,
-    "typescript(no-non-null-assertion)": 15
-  },
-  "server/model/jev-category.ts": {
-    "eslint(id-length)": 4,
-    "typescript(consistent-type-imports)": 1,
-    "typescript(no-non-null-assertion)": 1
+    "typescript(no-non-null-assertion)": 14
   },
   "server/model/model-downloads.ts": {
     "typescript(consistent-type-imports)": 1
@@ -888,8 +852,7 @@
     "typescript(no-non-null-assertion)": 5
   },
   "tests/e2e/csv-model.spec.ts": {
-    "eslint(id-length)": 3,
-    "typescript(no-non-null-assertion)": 1
+    "eslint(id-length)": 2
   },
   "tests/e2e/deletion-restart.spec.ts": {
     "eslint(id-length)": 14,
@@ -926,10 +889,6 @@
   "tests/e2e/extraction-failure-context.spec.ts": {
     "eslint(id-length)": 1
   },
-  "tests/e2e/extraction-failure-model.spec.ts": {
-    "eslint(id-length)": 2,
-    "typescript(no-non-null-assertion)": 3
-  },
   "tests/e2e/file-read-order.spec.ts": {
     "typescript(no-non-null-assertion)": 1,
     "typescript(unbound-method)": 1
@@ -942,8 +901,7 @@
     "typescript(no-non-null-assertion)": 1
   },
   "tests/e2e/import-draft-model.spec.ts": {
-    "eslint(id-length)": 3,
-    "typescript(no-non-null-assertion)": 1
+    "eslint(id-length)": 2
   },
   "tests/e2e/import-draft-repair.spec.ts": {
     "eslint(id-length)": 1
@@ -956,9 +914,6 @@
   },
   "tests/e2e/import-keyboard.spec.ts": {
     "eslint(id-length)": 1
-  },
-  "tests/e2e/local-model.spec.ts": {
-    "typescript(no-non-null-assertion)": 2
   },
   "tests/e2e/manual-draft-failure.spec.ts": {
     "eslint(id-length)": 1,
@@ -1012,7 +967,7 @@
     "eslint(id-length)": 1
   },
   "tests/e2e/table-review.spec.ts": {
-    "eslint(id-length)": 2,
+    "eslint(id-length)": 1,
     "typescript(no-non-null-assertion)": 1
   },
   "tests/e2e/transaction-conflict.spec.ts": {
@@ -1039,7 +994,7 @@
   "tests/server/ai.test.ts": {
     "eslint(id-length)": 4,
     "module-state(no-module-let)": 5,
-    "typescript(no-explicit-any)": 4
+    "typescript(no-explicit-any)": 3
   },
   "tests/server/api-encoded-paths.test.ts": {
     "eslint(id-length)": 6,

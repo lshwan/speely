@@ -9,6 +9,8 @@ import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {androidTestDevice} from './android-test-device';
 
+if(!process.env.TYPESAFE_API_KEY)throw new Error('TYPESAFE_API_KEY is required: column suggestions and categories come from Jev through the isolated API');
+
 const exec=promisify(execFile);
 
 const adb='/Users/iseunghwan/Library/Android/sdk/platform-tools/adb';
@@ -75,8 +77,6 @@ const fixturePath=`.cache/${fixtureName}`,
 const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 
 let fixturePushed=false;
-
-let modelHash:string|undefined;
 
 async function connectionDeadline<T>(label:string,work:Promise<T>,milliseconds=60000):Promise<T>{
   console.log(label);
@@ -261,11 +261,10 @@ try{
   });
 
   await expect(page.getByRole('heading',{name:'표를 한 번 확인하고 가져오기',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'이 기기에서 열 제안',exact:true}).click();
-  await expect(page.getByRole('button',{name:'이 기기에서 열 제안',exact:true})).toBeEnabled({timeout:300000});
+  await page.getByRole('button',{name:'Jev로 열 제안',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Jev로 열 제안',exact:true})).toBeEnabled({timeout:300000});
   proposalNotice=await page.getByRole('region',{name:'표 구조 확인',exact:true}).getByRole('status').filter({hasText:/열을 제안했어요|거래 열을 제안하지 못했어요|열 제안을 확인하지 못했어요/}).innerText();
-  // These messages are emitted only after completion has returned to the app.
-  // Download/loading/runtime failures must not count as an inference pass.
+  // These messages appear only after Jev answered; an unavailable or failed request shows other text.
   expect(proposalNotice).toMatch(/열을 제안했어요|거래 열을 제안하지 못했어요|열 제안을 확인하지 못했어요/);
   await page.getByRole('combobox',{name:'가맹점 열',exact:true}).selectOption('1');
   await page.getByRole('combobox',{name:'이용금액 열',exact:true}).selectOption('4');
@@ -291,9 +290,9 @@ try{
   if(process.env.SPEELY_ANDROID_TABLE_CANCEL==='1'){
     await page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true}).click();
     const status=page.getByRole('region',{name:'표 구조 확인',exact:true}).getByRole('status');
-    await expect(status).toContainText('이 기기에서 결제 내역을 읽고 있어요.',{timeout:30000});
+    await expect(status).toContainText('Jev 분류 제안 중',{timeout:30000});
     await page.getByRole('button',{name:'분류 제안 중지',exact:true}).click();
-    await expect(status).toHaveText('분류 제안을 중지했어요. 선택한 행은 유지됩니다.',{timeout:30000});
+    await expect(status).toHaveText('분류 제안을 중지했어요. 선택한 내역은 유지됩니다.',{timeout:30000});
     await expect(page.locator('.draft')).toHaveCount(0);
     await expect(page.getByLabel(`${transactionRow}행 포함`,{exact:true})).toBeChecked();
     await expect(page.getByRole('combobox',{name:'이용금액 열',exact:true})).toHaveValue('4');
@@ -310,7 +309,7 @@ try{
     await page.screenshot({path:'reports/android-table-category-cancelled.png'});
 
     results.push({
-      flow:'actual native category cancellation retains selected row, mapping and raw input without preview or database writes; retry follows',
+      flow:'actual Jev category cancellation retains selected row, mapping and raw input without preview or database writes; retry follows',
       passed:true
     });
   }
@@ -322,11 +321,8 @@ try{
   for(const draft of await page.locator('.draft').all())
     await expect(draft.getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('카페');
 
-  modelHash=(await runAdb('shell','run-as','app.speely.diary','sha256sum','files/speely-models/extractor-v1.gguf')).stdout.trim().split(/\s+/)[0];
-  expect(modelHash).toBe('9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031');
-
   results.push({
-    flow:'actual native default model completes a header proposal before explicit user correction',
+    flow:'actual Jev column suggestion answers before explicit user correction; Jev categories fill the preview',
     passed:true
   });
 
@@ -467,14 +463,13 @@ finally{
     createdAt:new Date().toISOString(),
     dbPath,
     deviceConnected:!!device,
-    provenance:'synthetic XLSX; actual Android system picker/native default model plus explicit user correction/API/SQLite for passed stages; not autonomous extraction, physical device or issuer qualification',
+    provenance:'synthetic XLSX; actual Android system picker, Jev column suggestion and categories through the isolated API plus explicit user correction, API and SQLite for passed stages; not autonomous extraction, physical device or issuer qualification',
     fixture:{
       name:fixtureName,
       date,
       sha256:fixtureSha,
       sourceTextSha256:createHash('sha256').update(expectedSource).digest('hex')
     },
-    modelHash,
     testedDevice,
     connectedPids,
     results

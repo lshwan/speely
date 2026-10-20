@@ -1,5 +1,5 @@
 import {csvInputs} from './csv-framing';
-import {importTextLimit} from './import-limits';
+import {extractionSectionCharacterLimit,importTextLimit} from './import-limits';
 
 // Text boundaries only: no issuer, amount, merchant, or transaction parsing.
 // Preserve every character so a partition never silently discards source text.
@@ -9,7 +9,7 @@ export function extractionSections(raw:string):string[]{
   const sections:string[]=[];
 
   for(const paragraph of paragraphs){
-    if(paragraph.length<=600){
+    if(paragraph.length<=extractionSectionCharacterLimit){
       sections.push(paragraph);
       continue;
     }
@@ -18,9 +18,9 @@ export function extractionSections(raw:string):string[]{
     let part='';
 
     for(const line of lines){
-      if(line.length>600)throw new Error('600자가 넘는 한 줄이 있어요. 거래 사이에 줄바꿈을 넣어 주세요.');
+      if(line.length>extractionSectionCharacterLimit)throw new Error('600자가 넘는 한 줄이 있어요. 거래 사이에 줄바꿈을 넣어 주세요.');
 
-      if(part&&part.length+line.length>600){
+      if(part&&part.length+line.length>extractionSectionCharacterLimit){
         sections.push(part);
         part='';
       }
@@ -87,7 +87,7 @@ export function extractionInputs(raw:string):string[]{
 
     for(const row of rows){
       const input=header+row;
-      if(input.length>600)throw new Error('표의 열 제목과 한 행이 600자를 넘어요. 불필요한 열을 제외하고 다시 가져와 주세요.');
+      if(input.length>extractionSectionCharacterLimit)throw new Error('표의 열 제목과 한 행이 600자를 넘어요. 불필요한 열을 제외하고 다시 가져와 주세요.');
       inputs.push(input);
     }
   }

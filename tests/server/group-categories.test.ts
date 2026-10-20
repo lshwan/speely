@@ -5,6 +5,8 @@ import {AiService} from '../../server/model/ai';
 import {selectTransactions,summarize,seoulDate} from '../../domain/ledger';
 import {template} from '../../domain/templates';
 import type {TransactionInput} from '../../domain/contracts';
+import {JevClient} from '../../server/model/jev-client';
+import {chatJevDouble} from './jev-double';
 
 let store:Store,
   a:string,
@@ -25,7 +27,15 @@ beforeEach(()=>{
   other=store.createGroup(c,'밖').id;
 });
 
-afterEach(()=>store.close());
+afterEach(()=>{
+  store.close();
+  vi.unstubAllEnvs();
+});
+
+function chatAi(request:typeof fetch,generate?:(...args:unknown[])=>Promise<unknown>){
+  vi.stubEnv('TYPESAFE_API_KEY','test-secret-never-in-client');
+  return new AiService(store,generate?{generate}:undefined,new JevClient(store,request));
+}
 
 const input=(changes:Partial<TransactionInput>={}):TransactionInput=>({
   clientId:randomUUID(),
@@ -134,59 +144,47 @@ it('applies group-category rules, reviews conflicts, skips archived rules and re
   expect(store.import(a,group,[input({amount:8000})])[0].transaction.groupCategoryId).toBe(first.id);
 });
 
-it('uses scoped category aliases in model plans without leaking IDs or accepting invented categories',async()=>{
+it('uses scoped category aliases in Jev plans without leaking IDs or accepting invented categories',async()=>{
   const cat=store.addGroupCategory(a,group,{name:'아이 간식',baseCategory:'식비'});
   store.import(a,group,[input({groupCategoryId:cat.id,classification:'confirmed'}),input({amount:9000,category:'식비'})]);
 
-  const plan={
-    answerable:true,
-    clarification:'',
-    title:'아이 간식',
-    query:{period:'all',from:null,to:null,recorder:'all',category:null,merchant:null,groupCategory:'group0'},
-    kind:'total'
-  };
-
-  const generate=vi.fn().mockResolvedValue(plan);
-  const ai=new AiService(store,{generate});
+  const request=chatJevDouble({groupCategory:'group0'});
+  const generate=vi.fn().mockResolvedValue({actions:[{op:'setTheme',index:null,value:'peach',widget:null}]});
+  const ai=chatAi(request,generate);
 
   const result=await ai.chat(a,group,'아이 간식 합계');
 
   expect(result.summary?.total).toBe(5000);
   expect(result.query?.groupCategoryId).toBe(cat.id);
   expect(result.text).toContain('아이 간식');
+  expect(result.widget?.title).toBe('전체 기간 아이 간식 합계');
 
-  expect(JSON.stringify(generate.mock.calls)).not.toContain(cat.id);
-  generate.mockResolvedValue({...plan,query:{...plan.query,groupCategory:'unknown'}});
-  await expect(ai.chat(a,group,'간식')).rejects.toThrow('카테고리');
+  expect(JSON.stringify(request.mock.calls)).not.toContain(cat.id);
+  await expect(chatAi(chatJevDouble({groupCategory:'unknown'})).chat(a,group,'아이 간식')).rejects.toThrow('Jev 조회를 완료하지');
 
   const doc=template('paper');
   doc.widgets[0].query.groupCategoryId=cat.id;
 
-  generate.mockResolvedValue({actions:[{op:'setTheme',index:null,value:'peach',widget:null}]});
   expect((await ai.design(a,group,'복숭아',doc)).document.widgets[0].query.groupCategoryId).toBe(cat.id);
   expect(JSON.stringify(generate.mock.calls)).not.toContain(cat.id);
 });
 
-it('keeps the original category identity and uses its latest name after changes during inference',async()=>{
+it('keeps the original category identity and uses its latest name after changes during the Jev request',async()=>{
   const cat=store.addGroupCategory(a,group,{name:'간식',baseCategory:'식비'});
   store.addGroupCategory(a,group,{name:'외식',baseCategory:'식비'});
   store.import(a,group,[input({groupCategoryId:cat.id}),input({amount:9000,category:'식비'})]);
 
-  const generate=vi.fn(async()=>{
-    // Archiving reorders the category list while the model still holds group0.
+  let archived=false;
+
+  const request=chatJevDouble({groupCategory:'group0'},()=>{
+    if(archived)return;
+    archived=true;
+    // Archiving reorders the category list while Jev still holds group0.
     store.updateGroupCategory(b,group,cat.id,{name:'옛 간식',archived:true,revision:1});
     expect(store.groupCategories(a,group)[0].id).not.toBe(cat.id);
-
-    return {
-      answerable:true,
-      clarification:'',
-      title:'간식',
-      query:{period:'all',from:null,to:null,recorder:'all',category:null,merchant:null,groupCategory:'group0'},
-      kind:'total'
-    };
   });
 
-  const result=await new AiService(store,{generate}).chat(a,group,'간식 합계');
+  const result=await chatAi(request).chat(a,group,'간식 합계');
   expect(result.query?.groupCategoryId).toBe(cat.id);
   expect(result.summary?.total).toBe(5000);
   expect(result.text).toContain(' · 옛 간식\n');

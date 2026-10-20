@@ -1,6 +1,5 @@
 import {EmailVerificationPanel} from './account/EmailVerificationPanel';
 import {RecoveryPanel} from './account/RecoveryPanel';
-import {Capacitor} from '@capacitor/core';
 import {useAccountLinks} from './account/useAccountLinks';
 import {useDeviceErasure} from './account/useDeviceErasure';
 import {selectedGroup,rememberSelectedGroup,forgetSelectedGroup} from './selected-group';
@@ -24,11 +23,12 @@ import { z } from 'zod';
 import { transactionInputSchema, widgetSchema, accountSummarySchema, memberSchema, type AccountSummary as Me, type Member, type Dashboard, type Transaction, type Widget,type GroupCategory } from '../domain/contracts';
 import { newWidget, template } from '../domain/templates';
 import { bounds, selectTransactions, summarize, seoulDate } from '../domain/ledger';
+import {chatDisclosure} from '../domain/jev-chat';
+import {redactIdentifiers} from '../domain/extraction/extraction';
 import './style.css';
 import {ImportDialog} from './import/ImportDialog';
 import {RulesPanel} from './ledger/RulesPanel';
 import {CapturePanel} from './native/CapturePanel';
-import {DeviceModelSetup} from './model/DeviceModelSetup';
 import {capture,isAndroid,type CapturedRecord} from './native/capture';
 
 type Saved = { id: string; revision: number; document: Dashboard };
@@ -1075,7 +1075,6 @@ function App() {
         </button>
       </section>}
       {page==='settings'&&deviceErasureMessage&&<p role="status">{deviceErasureMessage}</p>}
-      {page==='settings'&&Capacitor.getPlatform()==='ios'&&<section className="panel settings-panel"><DeviceModelSetup/></section>}
       {page==='settings'&&<AccountDeletionPanel ownerId={me.user.id} onBusyChange={setBusy} onDeleted={()=>{
         const owner=me.user.id;
         scope.current='';
@@ -1324,6 +1323,7 @@ function Chat({group,onWidget,canAdd}:{group:string;canAdd:boolean;onWidget:(w:W
       <Sparkles size={30}/>
       <h2>우리의 소비, 궁금한 게 있나요?</h2>
       <p>“이번 달 카페에 얼마나 썼어?”처럼 편하게 물어보세요.</p>
+      <p className="muted">{chatDisclosure}</p>
     </div>
     <div className="messages" aria-live="polite">
       {messages.map((m,i)=><div className={`message ${m.role}`} key={i}>
@@ -1342,7 +1342,7 @@ function Chat({group,onWidget,canAdd}:{group:string;canAdd:boolean;onWidget:(w:W
       setBusy(true);
 
       try{
-        const result=await api<{text:string;widget?:Widget}>(`/groups/${group}/chat`,'POST',{prompt});
+        const result=await api<{text:string;widget?:Widget}>(`/groups/${group}/chat`,'POST',{prompt:redactIdentifiers(prompt)});
         setMessages(m=>[...m,{role:'assistant',...result}]);
       }catch(err){
         setMessages(m=>[...m,{role:'assistant',text:(err as Error).message}]);

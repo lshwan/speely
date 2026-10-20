@@ -130,7 +130,7 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `main.tsx`, `api.ts`; features in `account/`, `offline/`, `import/`,
   `design/`, `ledger/`, `model/`, `native/`), `server/` (`app`, `index`,
   `store`, `static-web` at the root; `auth/`, `account/`, `groups/`, `ledger/`, `diary/`, `mail/`,
-  `backup/`, `model/`),
+  `backup/`, `extraction/`, `model/`),
   `domain/` (ledger contracts at the root; `extraction/`). A new module goes in
   the feature folder it serves. Database schema: `db/` (`migrations.ts` holds
   the numbered migrations, `migrate.ts` the runner `Store` calls on open).
@@ -200,14 +200,20 @@ and `npm run check:architecture` (`scripts/review/`):
 UI copy and user-visible error messages are Korean, matching the existing screens.
 Identifiers, logs and code comments are English. Never log or persist raw card
 text, statement rows or other personal data beyond what the feature stores by
-design. The rules in force: raw text stays on the device (encrypted drafts and
-capture queue, on-device extraction); server payloads are strict zod schemas with
-no raw text, and source identity travels only as a SHA-256 `sourceKey`; error
-responses carry fixed messages and zod field paths, never upstream bodies (the
-duplicate-review 409 returns the caller's own candidate rows by design); Fastify
-logging stays off and native code logs no input. Text that leaves the device
-before the user reviews it — merchant names for Jev — goes through
-`redactIdentifiers` first, on the client and again at the server.
+design. The rules in force: raw text is stored only on the device (encrypted
+drafts and capture queue). To be read it leaves the device only for Jev, through
+the Speely server and never stored there: card text for extraction, table
+column headers (no rows) for column suggestion, merchant names for categories,
+the user's question for ledger chat. Ledger rows, amounts and household names
+the user did not type are never sent. Everything sent to Jev goes through
+`redactIdentifiers` first, on the client and again at the server, and the screen
+that sends it shows the disclosure. Ledger history is never sent as examples.
+Transaction-save payloads are strict zod schemas with no raw text, and source
+identity travels only as a SHA-256 `sourceKey`; error responses carry fixed
+messages and zod field paths, never upstream bodies (the duplicate-review 409
+returns the caller's own candidate rows by design); Fastify logging stays off
+and native code logs no input. Android auto-read uploads only under the consent
+version the current disclosure was saved with (`AUTO_READ_DISCLOSURE`).
 
 ## Comments
 

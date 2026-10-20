@@ -20,7 +20,7 @@ public class CaptureModelOutputTest {
         String owner=UUID.randomUUID().toString();
         String output="{\"transactions\":[{\"merchant\":\"SYNTHETIC_UNTRUSTED_RESULT\"}]}";
         try{
-            synchronized(CaptureStore.class){CaptureStore.clear(app);assertTrue(config.edit().clear().putString("ownerId",owner).putBoolean("enabled",true).putBoolean("autoRead",true).commit());}
+            synchronized(CaptureStore.class){CaptureStore.clear(app);assertTrue(config.edit().clear().putString("ownerId",owner).putBoolean("enabled",true).putBoolean("autoRead",true).putString("autoReadDisclosure",CaptureStore.AUTO_READ_DISCLOSURE).commit());}
             CaptureStore.enqueue(app,owner,"sms","model-output-test","승인 5,000원 SYNTHETIC_OUTPUT_SOURCE");
             String id=CaptureStore.readForOwner(app,owner).getJSONObject(0).getString("id");
             String attempt=CaptureStore.beginRead(app,owner,id,System.currentTimeMillis()).getString("attemptId");

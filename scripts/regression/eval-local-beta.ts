@@ -38,14 +38,15 @@ const report:Record<string,unknown>={
   database,
   view,
   engine,
-  provenance:'Compiled web assets, actual browser WASM extractor, actual server model, real API/SQLite; synthetic input, no model or API substitution; not physical phone or Safari app qualification'
+  provenance:'Compiled web assets, actual Jev reading and chat through the API, actual server model for diary design, real API/SQLite; synthetic input, no model or API substitution; not physical phone or Safari app qualification'
 };
 
 const violations:string[]=[];
 
 const downloadStatuses:number[]=[];
 
-let sourceSent=false;
+// The source may leave only for Jev reading, which redacts it first; any other request carrying it is a leak.
+let sourceSentElsewhere=false;
 
 const raw=`삼성카드 승인 9,000원 KRW 테스트식당 ${seoulDate(new Date())} 12:30 일시불`;
 
@@ -66,12 +67,12 @@ function containsSource(value:unknown):boolean{
 
 page.on('request',request=>{
   const body=request.postData();
-  if(!body)return;
+  if(!body||new URL(request.url()).pathname==='/api/extraction/read')return;
 
   try{
-    if(containsSource(JSON.parse(body)))sourceSent=true;
+    if(containsSource(JSON.parse(body)))sourceSentElsewhere=true;
   }catch{
-    if(containsSource(body))sourceSent=true;
+    if(containsSource(body))sourceSentElsewhere=true;
   }
 });
 
@@ -97,8 +98,8 @@ try{
   await page.getByRole('button',{name:'내 가계부 만들기'}).click();
   await page.getByRole('button',{name:'소비 가져오기',exact:true}).first().click();
   await page.getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill(raw);
-  console.log('Compiled app: starting actual browser model extraction');
-  await page.getByRole('button',{name:'이 기기에서 내역 읽기',exact:true}).click();
+  console.log('Compiled app: starting actual Jev extraction');
+  await page.getByRole('button',{name:'Jev로 내역 읽기',exact:true}).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible({timeout:300000});
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('textbox',{name:'가맹점',exact:true})).toHaveValue('테스트식당');
@@ -113,7 +114,6 @@ try{
   await expect(page.getByRole('heading',{name:'모두 확인했어요'})).toBeVisible();
   report.classificationConfirmed=true;
   await page.getByRole('button',{name:'나의 다이어리',exact:true}).click();
-  // Release the browser model's worker before loading the separate server model.
   await page.reload();
   console.log('Compiled app: starting actual server-model diary generation');
   await page.getByRole('textbox',{name:'원하는 다이어리 디자인',exact:true}).fill('복숭아 테마로 바꿔 줘. 기존 요소는 유지해.');
@@ -127,7 +127,7 @@ try{
   await expect(page.locator('.app')).toHaveClass(/theme-peach/);
 
   await page.getByRole('button',{name:'소비 이야기',exact:true}).click();
-  console.log('Compiled app: starting actual server-model expense question');
+  console.log('Compiled app: starting actual Jev expense question');
   await page.getByRole('textbox',{name:'소비 질문',exact:true}).fill('이번 달 전체 소비 합계를 보여줘. 모든 사람의 소비를 포함해.');
   await page.getByRole('button',{name:'질문 보내기',exact:true}).click();
   await expect(page.locator('.message.assistant')).toContainText('9,000원',{timeout:110000});
@@ -145,12 +145,12 @@ try{
     db.close();
   }
 
-  expect(sourceSent).toBe(false);
-  expect(downloadStatuses).toContain(200);
+  expect(sourceSentElsewhere).toBe(false);
+  expect(downloadStatuses).toEqual([]);
   expect(violations).toEqual([]);
 
   report.downloadStatuses=downloadStatuses;
-  report.sourceSent=sourceSent;
+  report.sourceSentElsewhere=sourceSentElsewhere;
   report.cspViolations=violations;
   report.passed=true;
 
