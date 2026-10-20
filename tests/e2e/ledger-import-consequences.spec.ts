@@ -1,14 +1,11 @@
 import {test,expect,type Page} from '@playwright/test';
 import {utils,write} from 'xlsx';
-import {seoulDate} from '../../domain/ledger';
 import {extractedRow,routeJevExtraction} from './helpers/jev-extraction';
 import {confirmReview} from './helpers/ledger-actions';
-import {joinLedger,newProjectContext,openLedger,registerSyntheticAccount} from './helpers/ledger-accounts';
-import {expectLedgerViews,importedRow,openAppPage,type Category,type LedgerRow} from './helpers/ledger-views';
+import {joinLedger,multiContextTimeoutMs,newProjectContext,openLedger,registerSyntheticAccount} from './helpers/ledger-accounts';
+import {expectLedgerViews,importedRow,openAppPage,seoulToday,type Category,type LedgerRow} from './helpers/ledger-views';
 
-const multiContextTimeoutMs=150000;
-
-const today=seoulDate(new Date());
+const today=seoulToday();
 
 type CardLine={merchant:string;amountWon:number;time:string;category:Category};
 

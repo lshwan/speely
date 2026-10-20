@@ -1,15 +1,16 @@
 import {test,expect,type Page} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
-import {seoulDate} from '../../domain/ledger';
+import {z} from 'zod';
 import {e2eDatabasePath,e2eOrigin} from './helpers/e2e-servers';
 import {addSharedCategory,addWidget,confirmReview,editPeople,editWidget,openSettings,recordManually,recordRefund,removeWidget,renameSharedCategory,saveDiary,setSharedCategoryArchived} from './helpers/ledger-actions';
-import {deleteAccount,joinLedger,leaveLedger,newProjectContext,openLedger,registerSyntheticAccount,seedTransactions,selectLedger,signInAgain,syntheticPassword} from './helpers/ledger-accounts';
-import {expectLedgerViews,importedRow,newDiaryWidgets,openAppPage,recordedRow,refundRow,type DiaryWidget,type LedgerRow} from './helpers/ledger-views';
+import {deleteAccount,joinLedger,leaveLedger,multiContextTimeoutMs,newProjectContext,openLedger,registerSyntheticAccount,seedTransactions,selectLedger,signInAgain,syntheticPassword} from './helpers/ledger-accounts';
+import {expectLedgerViews,importedRow,newDiaryWidgets,openAppPage,recordedRow,refundRow,seoulToday,type DiaryWidget,type LedgerRow} from './helpers/ledger-views';
 
-// Multi-context scenarios open several pages on one server slot and check every view after each step.
-const multiContextTimeoutMs=150000;
+const today=seoulToday();
 
-const today=seoulDate(new Date());
+const storedRowsSchema=z.array(z.object({id:z.string(),merchant:z.string(),kind:z.string(),revision:z.number()}));
+
+const sharedCategoriesSchema=z.array(z.object({id:z.string()})).nonempty();
 
 function confirmed(row:LedgerRow,change:Partial<LedgerRow>={}):LedgerRow{
   return {...row,...change,status:'confirmed'};
@@ -106,8 +107,8 @@ test('a linked refund nets out of every view for the owner and a partner, and fo
     await expectLedgerViews(partnerPage,{state:{rows},viewer:partner.name});
 
     // Moving the purchase to 식비 carries both refunds with it, so neither bar is left with a stray negative.
-    const changed=await page.request.get(`/api/groups/${group}/transactions`);
-    const original=(await changed.json() as {id:string;merchant:string;kind:string;revision:number}[]).find(row=>row.merchant==='환불가게'&&row.kind==='purchase');
+    const stored=storedRowsSchema.parse(await(await page.request.get(`/api/groups/${group}/transactions`)).json());
+    const original=stored.find(row=>row.merchant==='환불가게'&&row.kind==='purchase');
     if(!original)throw new Error('The purchase to recategorize is missing');
     expect((await page.request.patch(`/api/groups/${group}/transactions/${original.id}`,{headers:{origin:e2eOrigin(),'x-csrf-token':owner.csrf},data:{revision:original.revision,payerId:owner.userId,consumerId:owner.userId,category:'식비',groupCategoryId:null}})).status()).toBe(200);
     rows=rows.map(row=>row.merchant==='환불가게'?{...row,category:'식비'}:row);
@@ -135,8 +136,8 @@ test('renaming, archiving and restoring a shared category relabels the diary wit
     await recordManually(page,{merchant:'학교앞 가게',amountWon:5500,category:{shared:'아이 간식'}});
     await recordManually(page,{merchant:'분식집',amountWon:3000,category:'식비'});
 
-    const categories=await(await page.request.get(`/api/groups/${group}/categories`)).json() as {id:string}[];
-    await seedTransactions(page.request,{writer:owner,groupId:group,rows:[{merchant:'문구점',amount:2000,category:'식비',groupCategoryId:categories[0].id}]});
+    const [sharedCategory]=sharedCategoriesSchema.parse(await(await page.request.get(`/api/groups/${group}/categories`)).json());
+    await seedTransactions(page.request,{writer:owner,groupId:group,rows:[{merchant:'문구점',amount:2000,category:'식비',groupCategoryId:sharedCategory.id}]});
     await reloadLedger(page);
 
     const filed=(name:string):LedgerRow[]=>[
@@ -452,6 +453,7 @@ test('a diary month follows Seoul time, not UTC, on both sides of midnight',asyn
   const afterMidnight=new Date('2026-11-30T15:30:00Z');
   await page.clock.setFixedTime(afterMidnight);
   await openLedger(page,group);
+  await expect(page.locator('.calendar-month')).toContainText('2026년 12월');
   await expectLedgerViews(page,{state:{rows},viewer:owner.name,now:afterMidnight});
 
   await editWidget(page,'어디에 썼을까?',{period:'last-month'});
@@ -463,6 +465,7 @@ test('a diary month follows Seoul time, not UTC, on both sides of midnight',asyn
   const beforeMidnight=new Date('2026-11-30T14:59:00Z');
   await page.clock.setFixedTime(beforeMidnight);
   await reloadLedger(page);
+  await expect(page.locator('.calendar-month')).toContainText('2026년 11월');
   await expectLedgerViews(page,{state:{rows,widgets},viewer:owner.name,now:beforeMidnight});
 });
 

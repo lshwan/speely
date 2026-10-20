@@ -1,6 +1,5 @@
 import {test,expect,type Page} from '@playwright/test';
 import type {GroupCategory} from '../../../domain/contracts';
-import {seoulDate} from '../../../domain/ledger';
 
 // Every view that depends on one ledger state, read off the screen and compared with what that state implies.
 // The app's rules this follows (app/App.tsx WidgetBody, domain/ledger.ts summarize and selectTransactions):
@@ -71,6 +70,9 @@ export const newDiaryWidgets:ReadonlyArray<DiaryWidget>=Object.freeze([
 ]);
 
 const receiptRowLimit=8;
+const newGaugeBudgetWon=1000000;
+const dayMs=86400000;
+const seoulCalendar=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
 const viewTimeoutMs=15000;
 
 type AppPage='dashboard'|'transactions'|'review'|'share'|'chat'|'settings';
@@ -86,14 +88,19 @@ const navigationNames:Record<AppPage,RegExp>={
 
 const appPages:ReadonlyArray<AppPage>=['dashboard','transactions','review','share','chat','settings'];
 
+/** The Seoul calendar date of `now`, worked out apart from the app's own date code so a time-zone bug in it shows. */
+export function seoulToday(now=new Date()):string{
+  return seoulCalendar.format(now);
+}
+
 /** A manual record: confirmed when saved, and the recorder holds the card and spent it. */
 export function recordedRow(recorder:string,record:{merchant:string;amountWon:number;category:Category;date?:string;sharedCategory?:string}):LedgerRow{
-  return {date:seoulDate(new Date()),...record,status:'confirmed',recorder,cardHolder:recorder,spender:recorder};
+  return {date:seoulToday(),...record,status:'confirmed',recorder,cardHolder:recorder,spender:recorder};
 }
 
 /** An imported or API-seeded row: waiting for review, with no card holder or spender yet. */
 export function importedRow(recorder:string,row:{merchant:string;amountWon:number;category?:Category;date?:string;sharedCategory?:string}):LedgerRow{
-  return {date:seoulDate(new Date()),category:'기타',...row,status:'suggested',recorder,cardHolder:'미확인',spender:'미확인'};
+  return {date:seoulToday(),category:'기타',...row,status:'suggested',recorder,cardHolder:'미확인',spender:'미확인'};
 }
 
 /** A refund linked to `original`: it carries the purchase's category and people. */
@@ -118,7 +125,7 @@ function label(row:LedgerRow):string{
 }
 
 function shiftDays(date:string,days:number):string{
-  return new Date(Date.parse(`${date}T00:00:00Z`)+days*86400000).toISOString().slice(0,10);
+  return new Date(Date.parse(`${date}T00:00:00Z`)+days*dayMs).toISOString().slice(0,10);
 }
 
 function monthStart(today:string,monthOffset:number):string{
@@ -211,7 +218,7 @@ function expectedWidget(widget:DiaryWidget,rows:ReadonlyArray<LedgerRow>,today:s
         receiptTotal:wonText(totalWon)
       };
     case 'gauge':{
-      const budgetWon=widget.budgetWon??1000000;
+      const budgetWon=widget.budgetWon??newGaugeBudgetWon;
       return {...view,gauge:`${wonText(totalWon)} / ${wonText(budgetWon)}`,gaugePercent:`${Math.round(Math.max(0,Math.min(100,totalWon/budgetWon*100)))}%`};
     }
     case 'calendar':{
@@ -333,7 +340,7 @@ export async function openAppPage(page:Page,target:AppPage):Promise<void>{
  * and the 분류 확인 badge and inbox — as `viewer` sees them, then returns to the page it started on.
  */
 export async function expectLedgerViews(page:Page,{state,viewer,now=new Date()}:ViewOptions):Promise<void>{
-  const today=seoulDate(now);
+  const today=seoulToday(now);
   const archived=new Set(state.archivedSharedCategories??[]);
   const pending=state.rows.filter(row=>row.status==='suggested'&&row.recorder===viewer);
 

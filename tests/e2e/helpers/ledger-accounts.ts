@@ -1,11 +1,14 @@
 import {test,expect,type APIRequestContext,type Browser,type BrowserContext,type Page} from '@playwright/test';
 import {z} from 'zod';
-import {seoulDate} from '../../../domain/ledger';
 import {accountSummarySchema,memberSchema,type TransactionInput} from '../../../domain/contracts';
 import {e2eOrigin} from './e2e-servers';
 import {registerWithRetry} from './registration';
+import {seoulToday} from './ledger-views';
 
 export const syntheticPassword='test-password-123!';
+
+/** Scenarios with a second browser context open several pages on one server slot and check every view after each step. */
+export const multiContextTimeoutMs=150000;
 
 export type SyntheticAccount={userId:string;name:string;email:string;csrf:string;personalGroupId:string};
 
@@ -53,7 +56,7 @@ export async function seedTransactions(request:APIRequestContext,{writer,groupId
     clientId:crypto.randomUUID(),
     issuer:'시험카드',
     currency:'KRW',
-    date:seoulDate(new Date()),
+    date:seoulToday(),
     time:'12:00',
     kind:'purchase',
     installments:1,
