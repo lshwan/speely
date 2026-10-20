@@ -16,17 +16,31 @@ mkdirSync('.data', { recursive: true, mode: 0o700 });
 
 const store = new Store(process.env.SPEELY_DB ?? '.data/speely.sqlite');
 
+const production = process.env.NODE_ENV === 'production';
+
+const privacyLogDirectory = process.env.SPEELY_PRIVACY_LOG_DIRECTORY ?? (production ? undefined : '.data/privacy-log');
+
 const mail=provider?budgetedMail(store,provider,mailLimit):undefined;
+
+// Fixed text and the error code only: entries stay queued in privacy_log_outbox and are retried hourly.
+function reportPrivacyLogFailure(error: unknown) {
+  const code = error instanceof Error && 'code' in error ? String(error.code) : 'unknown';
+  console.error(`Privacy log delivery failed (${code}); undelivered entries stay queued for the next attempt.`);
+}
 
 const { app } = await createApp({
   store,
   verificationMail:mail,
   recoveryMail:mail,
-  production: process.env.NODE_ENV === 'production',
+  production,
+  privacyLog: privacyLogDirectory ? { directory: resolve(privacyLogDirectory), onFailure: reportPrivacyLogFailure } : undefined,
   model: process.env.SPEELY_SERVER_MODEL ? new LocalServerModel(resolve(process.env.SPEELY_SERVER_MODEL)) : undefined,
   origins: process.env.SPEELY_ORIGINS?.split(','),
   trustProxy: process.env.SPEELY_TRUST_PROXY
 });
+
+// Checked after createApp, so a quarantined restore still reports the quarantine first.
+if (!privacyLogDirectory) throw new Error('Production needs SPEELY_PRIVACY_LOG_DIRECTORY: account deletions and consent withdrawals must be logged outside the ledger file.');
 
 await registerModelDownloads(app,store,{
   root:'.models',

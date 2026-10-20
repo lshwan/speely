@@ -105,9 +105,7 @@ function generationSchemas(context:Context){
 }
 
 export class AiService {
-  constructor(private store: Store, private model?: ServerModel, private jev?: JevClient) {
-    store.db.exec('CREATE TABLE IF NOT EXISTS ai_usage (user_id TEXT NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL, PRIMARY KEY(user_id,day))');
-  }
+  constructor(private store: Store, private model?: ServerModel, private jev?: JevClient) {}
 
   private context(userId: string, groupId: string): Context {
     const members = this.store.members(userId,groupId);

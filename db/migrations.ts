@@ -23,4 +23,63 @@ export const schemaMigrations: readonly Migration[] = [
       CREATE TABLE IF NOT EXISTS pattern_contributions(transaction_id TEXT PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id),bucket TEXT NOT NULL);
     `,
   },
+  {
+    version: 2,
+    name: 'adopt always-present feature tables',
+    // IF NOT EXISTS adopts the tables earlier builds created on first use.
+    sql: `
+      CREATE TABLE IF NOT EXISTS deletion_receipts(token_hash TEXT PRIMARY KEY,expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS device_erasure_keys(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE);
+      CREATE TABLE IF NOT EXISTS ai_usage (user_id TEXT NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL, PRIMARY KEY(user_id,day));
+      CREATE TABLE IF NOT EXISTS category_usage (user_id TEXT NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL, PRIMARY KEY(user_id,day));
+    `,
+  },
+  {
+    version: 3,
+    name: 'clear people who left a group from the remaining records',
+    sql: `
+      UPDATE transactions SET payload=json_replace(payload,
+        '$.payerId',CASE WHEN json_extract(payload,'$.payerId')<>owner_id AND NOT EXISTS(SELECT 1 FROM members m WHERE m.group_id=transactions.group_id AND m.user_id=json_extract(payload,'$.payerId')) THEN NULL ELSE json_extract(payload,'$.payerId') END,
+        '$.consumerId',CASE WHEN json_extract(payload,'$.consumerId')<>owner_id AND NOT EXISTS(SELECT 1 FROM members m WHERE m.group_id=transactions.group_id AND m.user_id=json_extract(payload,'$.consumerId')) THEN NULL ELSE json_extract(payload,'$.consumerId') END),
+        revision=revision+1
+      WHERE (json_extract(payload,'$.payerId')<>owner_id AND NOT EXISTS(SELECT 1 FROM members m WHERE m.group_id=transactions.group_id AND m.user_id=json_extract(payload,'$.payerId')))
+        OR (json_extract(payload,'$.consumerId')<>owner_id AND NOT EXISTS(SELECT 1 FROM members m WHERE m.group_id=transactions.group_id AND m.user_id=json_extract(payload,'$.consumerId')));
+
+      CREATE TEMP TABLE departed_filters AS
+        SELECT d.id AS dashboard_id,w.key AS widget_index,person.path AS field
+        FROM dashboards d,json_each(d.payload,'$.widgets') w,
+          (SELECT '$.query.ownerId' AS path UNION ALL SELECT '$.query.payerId' UNION ALL SELECT '$.query.consumerId') person
+        WHERE json_extract(w.value,person.path) IS NOT NULL
+          AND NOT EXISTS(SELECT 1 FROM members m WHERE m.group_id=d.group_id AND m.user_id=json_extract(w.value,person.path));
+
+      UPDATE dashboards SET payload=json_set(payload,'$.widgets',(
+          SELECT json_group_array(json(json_replace(w.value,
+            '$.query.ownerId',CASE WHEN EXISTS(SELECT 1 FROM departed_filters f WHERE f.dashboard_id=dashboards.id AND f.widget_index=w.key AND f.field='$.query.ownerId') THEN NULL ELSE json_extract(w.value,'$.query.ownerId') END,
+            '$.query.payerId',CASE WHEN EXISTS(SELECT 1 FROM departed_filters f WHERE f.dashboard_id=dashboards.id AND f.widget_index=w.key AND f.field='$.query.payerId') THEN NULL ELSE json_extract(w.value,'$.query.payerId') END,
+            '$.query.consumerId',CASE WHEN EXISTS(SELECT 1 FROM departed_filters f WHERE f.dashboard_id=dashboards.id AND f.widget_index=w.key AND f.field='$.query.consumerId') THEN NULL ELSE json_extract(w.value,'$.query.consumerId') END)) ORDER BY w.key)
+          FROM json_each(dashboards.payload,'$.widgets') w)),
+        revision=revision+1
+      WHERE id IN (SELECT dashboard_id FROM departed_filters);
+
+      DROP TABLE departed_filters;
+    `,
+  },
+  {
+    version: 4,
+    name: 'index lookups by group, member and owner',
+    sql: `
+      CREATE INDEX IF NOT EXISTS transactions_by_group_created ON transactions(group_id,created_at);
+      CREATE INDEX IF NOT EXISTS members_by_user ON members(user_id);
+      CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user_id);
+      CREATE INDEX IF NOT EXISTS dashboards_by_user_group ON dashboards(user_id,group_id);
+    `,
+  },
+  {
+    version: 5,
+    name: 'privacy log outbox',
+    // Ids and times only; rows leave once the entry is stored outside the ledger file.
+    sql: `
+      CREATE TABLE IF NOT EXISTS privacy_log_outbox(id TEXT PRIMARY KEY,entry TEXT NOT NULL);
+    `,
+  },
 ];

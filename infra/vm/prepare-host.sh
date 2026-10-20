@@ -36,6 +36,6 @@ fi
 mkdir -p "$DATA_MOUNT"
 mountpoint -q "$DATA_MOUNT" || mount -o discard,defaults,nosuid,nodev "$device" "$DATA_MOUNT"
 
-install -d -m 0700 -o "$APP_UID" -g "$APP_UID" "$DATA_MOUNT/ledger" "$DATA_MOUNT/backups"
+install -d -m 0700 -o "$APP_UID" -g "$APP_UID" "$DATA_MOUNT/ledger" "$DATA_MOUNT/backups" "$DATA_MOUNT/privacy-log"
 install -d -m 0755 -o "$APP_UID" -g "$APP_UID" "$DATA_MOUNT/models"
 install -d -m 0700 "$DATA_MOUNT/caddy"

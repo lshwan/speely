@@ -7,6 +7,15 @@ const magic=Buffer.from('SPEELYB1');
 
 const maxBytes=256*1024*1024;
 
+export function isRecoveryQuarantined(database:DatabaseSync):boolean{
+  return database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'").get()!==undefined;
+}
+
+/** The table's presence is the quarantine, so lifting it drops the table. */
+export function liftRecoveryQuarantine(database:DatabaseSync):void{
+  database.exec('DROP TABLE recovery_quarantine');
+}
+
 export function backupKey(value:string|undefined){
   if(!value||! /^[a-fA-F0-9]{64}$/.test(value))
     throw new Error('SPEELY_BACKUP_KEY must contain exactly 64 hexadecimal characters.');

@@ -19,8 +19,9 @@ import { z } from 'zod';
 import {Store} from './store';
 import {ApiError,DuplicateReviewError} from './api-errors';
 import { AiService } from './model/ai';
-import {initializeDeletionReceipts} from './account/deletion-receipts';
 import type { ServerModel } from './model/model';
+import {startPrivacyLogDelivery} from './backup/privacy-log';
+import {isRecoveryQuarantined} from './backup/backup';
 
 export async function createApp(options: {
   store?: Store;
@@ -30,13 +31,14 @@ export async function createApp(options: {
   model?: ServerModel;
   verificationMail?: VerificationMailDelivery;
   recoveryMail?: RecoveryMailDelivery;
-  jevFetch?: typeof fetch
+  jevFetch?: typeof fetch;
+  privacyLog?: { directory: string; onFailure: (error: unknown) => void }
 } = {}) {
   const store = options.store ?? new Store();
 
   // An old snapshot may restore withdrawn consent or removed memberships.
   // Keep recovery inspection possible locally, but never serve it in production.
-  if (options.production && store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'").get()) {
+  if (options.production && isRecoveryQuarantined(store.db)) {
     if (!options.store) store.close();
     throw new Error('Restored database is quarantined: reconcile post-backup privacy and access changes before production startup.');
   }
@@ -45,7 +47,10 @@ export async function createApp(options: {
   const ai = new AiService(store,options.model,jev);
   const auth = await createAuthService(store);
   const categories = new JevCategories(jev);
-  initializeDeletionReceipts(store);
+  const privacyLog = options.privacyLog ? await startPrivacyLogDelivery(store.db, options.privacyLog.directory, options.privacyLog.onFailure).catch((error: unknown) => {
+    if (!options.store) store.close();
+    throw error;
+  }) : undefined;
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: options.trustProxy ?? false });
   const origins = options.origins ?? ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8787', 'capacitor://localhost', 'https://localhost'];
   await app.register(cookie);
@@ -110,12 +115,15 @@ export async function createApp(options: {
   registerLedgerRoutes(app,store,categories);
   registerExtractionRoutes(app,store,jev);
   registerAuthRoutes(app, { auth, secureCookies: options.production ?? false });
-  registerAccountRoutes(app,store);
+  registerAccountRoutes(app,store,privacyLog);
   registerGroupRoutes(app,store);
   registerDiaryRoutes(app,store,ai);
   registerEmailVerificationApi(app,store,options.verificationMail);
   registerPasswordRecoveryApi(app,store,options.recoveryMail);
-  app.addHook('onClose',async()=>{await options.model?.close?.();});
+  app.addHook('onClose',async()=>{
+    privacyLog?.stop();
+    await options.model?.close?.();
+  });
   return { app, store };
 }
 

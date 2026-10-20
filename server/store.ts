@@ -8,6 +8,8 @@ import {duplicateResolutionsSchema,possibleDuplicate,immutableInput,type Duplica
 import type {TransactionInput} from '../domain/contracts';
 import { migrateDatabase } from '../db/migrate';
 import { schemaMigrations } from '../db/migrations';
+import { clearDepartedMemberReferences } from './groups/service';
+import { queuePrivacyLogEntry } from './backup/privacy-log';
 
 export class Store {
   readonly db: DatabaseSync;
@@ -157,6 +159,7 @@ export class Store {
       this.db.prepare('DELETE FROM members WHERE user_id=? AND group_id=?').run(userId, groupId);
       this.db.prepare('UPDATE invites SET used=1 WHERE created_by=? AND group_id=?').run(userId, groupId);
       this.db.prepare('DELETE FROM dashboards WHERE user_id=? AND group_id=?').run(userId, groupId);
+      clearDepartedMemberReferences(this.db, userId, {type:'group', groupId});
     });
   }
 
@@ -464,13 +467,6 @@ export class Store {
     this.member(userId, groupId);
     const document = dashboardSchema.parse(raw);
 
-    for (const widget of document.widgets)
-      for(const person of [widget.query.ownerId,widget.query.payerId,widget.query.consumerId])
-        if(person)this.member(person,groupId);
-
-    for(const widget of document.widgets)
-      if(widget.query.groupCategoryId)this.groupCategory(userId,groupId,widget.query.groupCategoryId);
-
     return this.atomic(() => {
       const existing = this.db.prepare('SELECT * FROM dashboards WHERE id=?').get(id);
       this.member(userId,groupId);
@@ -484,6 +480,15 @@ export class Store {
         return {id,revision:Number(existing.revision),document};
 
       if ((existing ? Number(existing.revision) : 0) !== revision) throw new ApiError(409, '화면이 다른 기기에서 변경되었습니다.');
+
+      // After the revision check: a stale copy naming a departed member must reach the conflict flow, not a 404.
+      for (const widget of document.widgets)
+        for(const person of [widget.query.ownerId,widget.query.payerId,widget.query.consumerId])
+          if(person)this.member(person,groupId);
+
+      for(const widget of document.widgets)
+        if(widget.query.groupCategoryId)this.groupCategory(userId,groupId,widget.query.groupCategoryId);
+
       this.db.prepare('INSERT INTO dashboards VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload').run(id, userId, groupId, revision + 1, JSON.stringify(document));
       return { id, revision: revision + 1, document };
     });
@@ -499,12 +504,20 @@ export class Store {
     return { enabled: r?.enabled === 1, version: 'patterns-v1', updatedAt: r ? String(r.updated_at) : null };
   }
 
+  /** Every account's consent, including accounts that never set one. */
+  consentsByAccount(): Map<string, ConsentState> {
+    const rows = this.db.prepare('SELECT u.id,c.enabled,c.updated_at AS updatedAt FROM users u LEFT JOIN consents c ON c.user_id=u.id').all();
+    return new Map(rows.map(row => [String(row.id), { enabled: row.enabled === 1, version: 'patterns-v1', updatedAt: row.updatedAt === null ? null : String(row.updatedAt) }]));
+  }
+
   setConsent(userId: string, enabled: boolean) {
     return this.atomic(() => {
       const now = new Date().toISOString();
+      const wasEnabled = this.consent(userId).enabled;
       this.db.prepare('INSERT INTO consents VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,version=excluded.version,updated_at=excluded.updated_at').run(userId, Number(enabled), 'patterns-v1', now);
       this.db.prepare('INSERT INTO consent_events VALUES(?,?,?,?,?)').run(randomUUID(), userId, Number(enabled), 'patterns-v1', now);
       if (!enabled) this.db.prepare('DELETE FROM pattern_contributions WHERE user_id=?').run(userId);
+      if (!enabled && wasEnabled) queuePrivacyLogEntry(this.db, { type: 'consentWithdrawal', userId, at: now });
       // Consent applies prospectively; no silent backfill of historical transactions.
       return this.consent(userId);
     });

@@ -11,8 +11,9 @@ import {accountDeletionImpact} from './account-deletion-impact';
 import {deleteAccount} from './account-deletion';
 import {recordDeletionReceipt,deletionReceiptCompleted,registerDeviceErasureKey} from './deletion-receipts';
 import type {AccountSummary} from '../../domain/contracts';
+import type {PrivacyLogDelivery} from '../backup/privacy-log';
 
-export function registerAccountRoutes(app:FastifyInstance,store:Store):void{
+export function registerAccountRoutes(app:FastifyInstance,store:Store,privacyLog?:PrivacyLogDelivery):void{
   app.get('/api/account/deletion-impact', async req => ({
     ...accountDeletionImpact(store,req.userId),
     groups:store.groups(req.userId).filter(group=>group.ownerId===req.userId).map(group=>({
@@ -61,6 +62,7 @@ export function registerAccountRoutes(app:FastifyInstance,store:Store):void{
       if(body.receiptToken)recordDeletionReceipt(store,body.receiptToken);
     });
 
+    await privacyLog?.deliver();
     clearSessionCookie(reply);
     return {ok:true,...result};
   });
@@ -76,6 +78,8 @@ export function registerAccountRoutes(app:FastifyInstance,store:Store):void{
 
   app.put('/api/consent', async req => {
     const body = z.object({ enabled: z.boolean(), version: z.literal('patterns-v1') }).strict().parse(req.body);
-    return store.setConsent(req.userId, body.enabled);
+    const consent = store.setConsent(req.userId, body.enabled);
+    await privacyLog?.deliver();
+    return consent;
   });
 }

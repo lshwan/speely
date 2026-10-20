@@ -6,11 +6,6 @@ import {hash} from '../hashing';
 // Store neither the capability itself nor any account identity or spending data.
 const deletionReceiptLifetime=7*86400_000;
 
-export function initializeDeletionReceipts(store:Store){
-  store.db.exec(`CREATE TABLE IF NOT EXISTS deletion_receipts(token_hash TEXT PRIMARY KEY,expires INTEGER NOT NULL);
-  CREATE TABLE IF NOT EXISTS device_erasure_keys(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE)`);
-}
-
 export function recordDeletionReceipt(store:Store,token:string){
   store.db.prepare('DELETE FROM deletion_receipts WHERE expires<=?').run(Date.now());
   store.db.prepare('INSERT INTO deletion_receipts VALUES(?,?) ON CONFLICT(token_hash) DO UPDATE SET expires=MAX(deletion_receipts.expires,excluded.expires)').run(hash(token),Date.now()+deletionReceiptLifetime);
@@ -47,7 +42,6 @@ export function registerDeviceErasureKey(store:Store,userId:string,token:string,
 }
 
 export function recordDeviceErasureCompletion(store:Store,userId:string){
-  if(!store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_erasure_keys'").get())return;
   const expires=Date.now()+deletionReceiptLifetime;
 
   store.db.prepare(`INSERT INTO deletion_receipts(token_hash,expires)
