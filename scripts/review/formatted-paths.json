@@ -1,0 +1,5 @@
+[
+  "scripts/review/format-targets.ts",
+  "scripts/review/format.ts",
+  "tests/tooling/format-targets.test.ts"
+]

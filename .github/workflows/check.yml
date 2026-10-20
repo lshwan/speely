@@ -70,6 +70,26 @@ jobs:
         run: npm run lint
       - name: Check roles and import directions (no violations beyond scripts/review/architecture-baseline.json)
         run: npm run check:architecture
+  format:
+    timeout-minutes: 10
+    runs-on: [self-hosted, speely]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-hosted-isolation
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      # setup-python installs macOS Python system-wide with sudo; use the host's 3.12 read-only instead.
+      - name: Require Python 3.12 on the runner
+        run: python3 -c 'import sys; assert sys.version_info[:2]==(3,12), sys.version'
+      - name: Install pinned ruff into a job-local virtual environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ruff"
+          "$RUNNER_TEMP/ruff/bin/python" -m pip install -r scripts/review/format-requirements.txt
+          echo "SPEELY_RUFF_BIN=$RUNNER_TEMP/ruff/bin/ruff" >>"$GITHUB_ENV"
+      - name: Check formatting (Prettier, ruff, Xcode swift-format) of scripts/review/formatted-paths.json
+        run: npm run format:check
   terraform:
     timeout-minutes: 10
     runs-on: [self-hosted, speely]
