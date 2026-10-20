@@ -14,7 +14,9 @@ const formattedPathsFile = 'scripts/review/formatted-paths.json';
 
 const ruffRequirementsFile = 'scripts/review/format-requirements.txt';
 
-const defaultRuffBinary = '.cache/format-tools/bin/ruff';
+const formatToolsDirectory = '.cache/format-tools';
+
+const defaultRuffBinary = `${formatToolsDirectory}/bin/ruff`;
 
 const swiftFormatConfiguration = '.swift-format';
 
@@ -44,7 +46,7 @@ async function runPrettier(mode: FormatMode, files: readonly string[]): Promise<
 
 async function requirePinnedRuff(ruffBinary: string): Promise<void> {
   const pinnedVersion = pinnedRuffVersion(await readFile(ruffRequirementsFile, 'utf8'));
-  const installHint = `python3 -m venv .cache/format-tools && .cache/format-tools/bin/pip install -r ${ruffRequirementsFile}`;
+  const installHint = `python3 -m venv ${formatToolsDirectory} && ${formatToolsDirectory}/bin/pip install -r ${ruffRequirementsFile}`;
   if (!existsSync(ruffBinary) && ruffBinary === defaultRuffBinary) {
     throw new Error(`ruff ${pinnedVersion} is not installed; run: ${installHint}`);
   }

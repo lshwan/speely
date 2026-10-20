@@ -240,7 +240,7 @@ comment.
   (`ruff.toml`, pinned in `scripts/review/format-requirements.txt`) and Xcode's
   swift-format for Swift (`.swift-format`). Standard spacing (`a = b`,
   `{ x, y }`), width 100. The files in `scripts/review/formatted-paths.json`
-  are formatted; after editing, run `npm run format` (it rewrites that list) and
+  are formatted; after editing, run `npm run format` (it rewrites the listed files) and
   the CI `format` job (`npm run format:check`) fails on any listed file that
   drifts. Formatters do not decide what they cannot: one statement and one
   declaration per line, and a blank line between top-level declarations and
