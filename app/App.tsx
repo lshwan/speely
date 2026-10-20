@@ -24,6 +24,7 @@ import { transactionInputSchema, widgetSchema, accountSummarySchema, memberSchem
 import { newWidget, template } from '../domain/templates';
 import { bounds, selectTransactions, summarize, seoulDate } from '../domain/ledger';
 import {chatDisclosure} from '../domain/jev-chat';
+import {redactIdentifiers} from '../domain/extraction/extraction';
 import './style.css';
 import {ImportDialog} from './import/ImportDialog';
 import {RulesPanel} from './ledger/RulesPanel';
@@ -1341,7 +1342,7 @@ function Chat({group,onWidget,canAdd}:{group:string;canAdd:boolean;onWidget:(w:W
       setBusy(true);
 
       try{
-        const result=await api<{text:string;widget?:Widget}>(`/groups/${group}/chat`,'POST',{prompt});
+        const result=await api<{text:string;widget?:Widget}>(`/groups/${group}/chat`,'POST',{prompt:redactIdentifiers(prompt)});
         setMessages(m=>[...m,{role:'assistant',...result}]);
       }catch(err){
         setMessages(m=>[...m,{role:'assistant',text:(err as Error).message}]);
