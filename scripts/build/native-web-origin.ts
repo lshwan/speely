@@ -2,7 +2,7 @@ import {mkdir,rm,writeFile} from 'node:fs/promises';
 import {dirname} from 'node:path';
 
 /** Read by android/app/build.gradle: the App Link host must be the origin the web assets accept links from. */
-export const nativeWebOriginFile='.cache/native-web-origin';
+const nativeWebOriginFile='.cache/native-web-origin';
 
 /** A bare HTTPS origin, or undefined when unset; anything else stops the build. */
 export function bareHttpsOrigin(value:string|undefined,name:string):string|undefined{
