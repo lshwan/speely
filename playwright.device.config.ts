@@ -42,7 +42,6 @@ export default defineConfig({
       url: `http://127.0.0.1:${deviceServerPort}/api/health`,
       reuseExistingServer: false,
       env: {
-        SPEELY_SERVER_MODEL: '',
         SPEELY_MAIL_PROVIDER: 'resend',
         SPEELY_MAIL_API_KEY: 'device-suite-outbox',
         SPEELY_MAIL_FROM: 'sender@example.test',
