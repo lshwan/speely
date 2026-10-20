@@ -1,3 +1,5 @@
+import {extractionSectionCharacterLimit} from './import-limits';
+
 // CSV structure only. Keep original record text for model evidence; no financial
 // column names, issuers, amounts, dates or merchant meanings are interpreted.
 type RecordText={raw:string;cells:string[]};
@@ -100,7 +102,7 @@ export function csvInputs(raw:string):string[]|undefined{
 
   return parsed.slice(1).map(row=>{
     const input=header+row.raw;
-    if(input.length>600)throw new Error('CSV 열 제목과 한 행이 600자를 넘어요. 불필요한 열을 제외하고 다시 가져와 주세요.');
+    if(input.length>extractionSectionCharacterLimit)throw new Error('CSV 열 제목과 한 행이 600자를 넘어요. 불필요한 열을 제외하고 다시 가져와 주세요.');
     return input;
   });
 }

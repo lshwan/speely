@@ -24,7 +24,7 @@ test('sends each section redacted, in order, and re-checks rows against the orig
   const rows=await extractWithJev('승인 6,800원 2026-10-18 가나다커피 010-1234-5678\n\n승인 12,000원 2026-10-18 사과택시',message=>progress.push(message));
 
   expect(mock.api.mock.calls.map(call=>call.slice(0,3))).toEqual([
-    ['/extraction/read','POST',{text:'승인 6,800원 2026-10-18 가나다커피 [전화번호]\n\n'}],
+    ['/extraction/read','POST',{text:'승인 6,800원 2026-10-18 가나다커피 [전화번호]'}],
     ['/extraction/read','POST',{text:'승인 12,000원 2026-10-18 사과택시'}]
   ]);
 
@@ -48,4 +48,11 @@ test('refuses empty or oversized input without a request',async()=>{
   await expect(extractWithJev('  ')).rejects.toThrow('1~12,000자');
   await expect(extractWithJev('x'.repeat(12001))).rejects.toThrow('1~12,000자');
   expect(mock.api).not.toHaveBeenCalled();
+});
+
+test('a section padded past the request limit by folded blank lines is sent trimmed',async()=>{
+  mock.api.mockResolvedValue({model:'jev-1.14.0',transactions:[row('가나다커피',6800,'6,800원')]});
+  const paragraph=`승인 6,800원 2026-10-18 가나다커피 ${'가'.repeat(570)}`.slice(0,599);
+  await extractWithJev(`${paragraph}\n\n\n승인 6,800원 2026-10-18 가나다커피`);
+  for(const call of mock.api.mock.calls)expect(call[2].text.length).toBeLessThanOrEqual(600);
 });

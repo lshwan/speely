@@ -104,16 +104,32 @@ describe('Jev segment extraction',()=>{
   });
 });
 
+describe('field refusals that keep the rest of the row',()=>{
+  it('flags a purchase whose text also says 취소 instead of prefilling it',()=>{
+    const row=read('신한카드 6,800원 승인취소 2026-10-18 10:00 가나다커피',answers({fields:{merchant:[5],amount:[1],date:[3],time:[4]},kind:'purchase'}));
+    expect(row?.kind).toBeNull();
+    expect(row?.issues).toContain('kind:unsupported');
+    expect(row?.merchant).toBe('가나다커피');
+  });
+
+  it('refuses a span longer than its field allows without dropping the payment',()=>{
+    const words=Array.from({length:30},(_,index)=>`가맹점이름${index}`);
+    const text=`신한카드 승인 6,800원 2026-10-18 10:00 ${words.join(' ')}`;
+    const row=read(text,answers({fields:{merchant:words.map((_,index)=>index+5),amount:[2],date:[3],time:[4]}}));
+    expect(row).toMatchObject({merchant:null,amount:6800,date:'2026-10-18',time:'10:00'});
+  });
+});
+
 describe('segment units',()=>{
   it('splits a multi-line section into one unit per non-empty line with section-wide segment indices',()=>{
     const text='2026-10-01 승인 4,500원 가나다커피\n\n2026-10-02 승인 12,000원 사과택시\n';
-    expect(lineUnits(text,splitSegments(text))).toEqual([{first:0,last:4,line:1},{first:4,last:8,line:3}]);
+    expect(lineUnits(text,splitSegments(text))).toEqual({units:[{first:0,last:4,line:1},{first:4,last:8,line:3}]});
   });
 
   it('caps segments per payment and per request',()=>{
     const longLine=Array.from({length:paymentSegmentLimit+1},(_,index)=>`w${index}`).join(' ');
     expect(sectionUnit(splitSegments(longLine))).toBeNull();
-    expect(()=>lineUnits(longLine,splitSegments(longLine))).toThrow(`${paymentSegmentLimit}개`);
+    expect(lineUnits(longLine,splitSegments(longLine))).toEqual({refusal:expect.stringContaining(`${paymentSegmentLimit}개`)});
 
     const units=Array.from({length:5},(_,index)=>({first:index*30,last:index*30+30,line:index+1}));
     const batches=batchUnits(units);

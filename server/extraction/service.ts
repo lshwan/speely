@@ -4,6 +4,7 @@ import {
   batchUnits,
   extractionReadRequestSchema,
   extractionState,
+  holdsMultiplePayments,
   lineUnits,
   multiplePaymentsKey,
   multiplePaymentsQuestion,
@@ -20,20 +21,15 @@ import type {TableMapping} from '../../domain/extraction/table-mapping';
 import {ApiError} from '../api-errors';
 import {JevUpstreamError,jevRequestTimeoutMs,type JevBudget,type JevClient} from '../model/jev-client';
 
-const yesThreshold=.5;
 const unavailableMessage='Jev 읽기 서버를 준비 중이에요. 원문은 유지됩니다. 직접 입력하거나 나중에 다시 시도하세요.';
 const failedMessage='Jev로 내역을 읽지 못했어요. 원문은 유지됩니다. 잠시 후 다시 시도하거나 직접 입력하세요.';
 
 type Section={text:string;segments:readonly Segment[]};
 
-/** Line units for a section, or the refusal to show when one line is too long to ask about. */
+/** Line units batched into requests, or the refusal to show when one line is too long to ask about. */
 function lineBatches(section:Section):{batches:PaymentUnit[][]}|{refusal:string}{
-  try{
-    return {batches:batchUnits(lineUnits(section.text,section.segments))};
-  }catch(error){
-    if(error instanceof Error)return {refusal:error.message};
-    throw error;
-  }
+  const lines=lineUnits(section.text,section.segments);
+  return 'refusal' in lines?lines:{batches:batchUnits(lines.units)};
 }
 
 async function readLines(options:{section:Section;batches:readonly PaymentUnit[][];budget:JevBudget;signal:AbortSignal;stillAuthorized:()=>boolean}):Promise<ExtractedReview[]>{
@@ -82,7 +78,7 @@ export async function readExtraction(options:{jev:JevClient;userId:string;input:
         questions:{[multiplePaymentsKey]:multiplePaymentsQuestion,...unitQuestions({text,segments:section.segments,unit:single,unitIndex:0})}
       },signal);
 
-      if(answers.noul(multiplePaymentsKey)<yesThreshold){
+      if(!holdsMultiplePayments(answers)){
         const row=readPaymentUnit({text,segments:section.segments,unit:single,unitIndex:0,answers});
         transactions=row?[row]:[];
       }

@@ -43,7 +43,7 @@ public class FinancialCapturePlugin extends Plugin {
                 .putBoolean("notificationContentHidden",continuing&&config.getStringSet("packages",java.util.Collections.emptySet()).equals(packageSet)&&config.getBoolean("notificationContentHidden",false))
                 .putBoolean("backgroundRead",false)
                 .putString("backgroundEpoch",java.util.UUID.randomUUID().toString())
-                .putBoolean("autoRead",enabled&&Boolean.TRUE.equals(call.getBoolean("autoRead",false))).putStringSet("packages",packageSet).putStringSet("senders",senderSet).putString("ownerId",owner).commit())throw new Exception("Unable to store capture configuration");
+                .putBoolean("autoRead",enabled&&Boolean.TRUE.equals(call.getBoolean("autoRead",false))).putString("autoReadDisclosure",CaptureStore.AUTO_READ_DISCLOSURE).putStringSet("packages",packageSet).putStringSet("senders",senderSet).putString("ownerId",owner).commit())throw new Exception("Unable to store capture configuration");
             if(!enabled)CaptureStore.clear(getContext());
             }
             CaptureReadScheduler.configure(getContext());
@@ -71,7 +71,7 @@ public class FinancialCapturePlugin extends Plugin {
     @PluginMethod public void status(PluginCall call) {
         SharedPreferences config=getContext().getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);
         JSObject result=new JSObject();result.put("enabled",config.getBoolean("enabled",false));result.put("captureError",config.getBoolean("captureError",false));
-        result.put("notificationContentHidden",config.getBoolean("notificationContentHidden",false));result.put("backgroundRead",config.getBoolean("backgroundRead",false));result.put("notificationAccess",notificationAccessGranted());result.put("notificationConnected",FinancialNotificationListener.isConnected());result.put("autoRead",config.getBoolean("autoRead",false));result.put("sms",getPermissionState("sms").toString());call.resolve(result);
+        result.put("notificationContentHidden",config.getBoolean("notificationContentHidden",false));result.put("backgroundRead",config.getBoolean("backgroundRead",false));result.put("notificationAccess",notificationAccessGranted());result.put("notificationConnected",FinancialNotificationListener.isConnected());result.put("autoRead",CaptureStore.autoReadAuthorized(config));result.put("sms",getPermissionState("sms").toString());call.resolve(result);
     }
     @PluginMethod public void sources(PluginCall call){
         SharedPreferences config=getContext().getSharedPreferences("speely_capture_config",Context.MODE_PRIVATE);

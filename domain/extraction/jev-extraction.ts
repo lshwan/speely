@@ -43,16 +43,17 @@ const segmentFieldDescriptions:Readonly<Record<SegmentField,string>>={
 /** Issuer names as they appear in Korean card messages; only names present in the text are offered to Jev. */
 const knownIssuers=Object.freeze([
   'KB국민카드','국민카드','KB국민체크','신한카드','신한체크','삼성카드','현대카드','롯데카드','우리카드','우리체크',
-  ' 하나카드','하나체크','BC카드','비씨카드','NH농협카드','농협카드','NH체크','씨티카드','IBK기업은행','기업카드',
+  '하나카드','하나체크','BC카드','비씨카드','NH농협카드','농협카드','NH체크','씨티카드','IBK기업은행','기업카드',
   '카카오뱅크','토스뱅크','케이뱅크','카카오페이','네이버페이','토스페이'
-].map(name=>name.trim()));
+]);
 
 const noIssuer='없음';
 const unknownInstallments='확인 불가';
 const installmentMonthLimit=36;
 const foreignCurrencies=Object.freeze(['USD','JPY','EUR','CNY','GBP']);
 const otherCurrency='기타';
-const yesThreshold=.5;
+/** A noul at or above this probability counts as yes. */
+export const yesThreshold=.5;
 
 export function splitSegments(text:string):Segment[]{
   return [...text.matchAll(/\S+/g)].map(match=>({text:match[0],start:match.index,end:match.index+match[0].length}));
@@ -64,8 +65,8 @@ export function sectionUnit(segments:readonly Segment[]):PaymentUnit|null{
   return {first:0,last:segments.length,line:null};
 }
 
-/** One unit per non-empty line, for sections that hold several payments. */
-export function lineUnits(text:string,segments:readonly Segment[]):PaymentUnit[]{
+/** One unit per non-empty line, for sections that hold several payments; a line too long to ask about refuses the section. */
+export function lineUnits(text:string,segments:readonly Segment[]):{units:PaymentUnit[]}|{refusal:string}{
   const units:PaymentUnit[]=[];
   let lineStart=0;
 
@@ -74,12 +75,12 @@ export function lineUnits(text:string,segments:readonly Segment[]):PaymentUnit[]
       first=segments.findIndex(segment=>segment.start>=lineStart),
       inLine=segments.filter(segment=>segment.start>=lineStart&&segment.end<=lineEnd).length;
 
-    if(inLine>paymentSegmentLimit)throw new Error(`한 줄의 단어가 ${paymentSegmentLimit}개를 넘어요. 거래마다 줄을 나눠 주세요.`);
+    if(inLine>paymentSegmentLimit)return {refusal:`한 줄의 단어가 ${paymentSegmentLimit}개를 넘어요. 거래마다 줄을 나눠 주세요.`};
     if(inLine)units.push({first,last:first+inLine,line:lineIndex+1});
     lineStart=lineEnd+1;
   }
 
-  return units;
+  return {units};
 }
 
 /** Group units into requests that each ask about at most requestSegmentLimit segments. */
@@ -116,6 +117,10 @@ const segmentKey=(unitIndex:number,segmentIndex:number,field:SegmentField)=>unit
 export const multiplePaymentsKey='multiplePayments';
 
 /** Asked with a single-unit request: when likely, the section is re-read line by line. */
+export function holdsMultiplePayments(answers:JevAnswerReader):boolean{
+  return answers.noul(multiplePaymentsKey)>=yesThreshold;
+}
+
 export const multiplePaymentsQuestion:JevQuestion={
   type:'noul',
   instructions:'The text reports two or more separate card payments or cancellations (not one payment spread over several lines).'
@@ -215,9 +220,22 @@ export function parseClockTime(evidence:string):string|null{
   return `${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`;
 }
 
+const refundWords=/부분취소|승인취소|취소|환불/;
+
+/** The source word behind the kind; a purchase in text that also says 취소/환불 gets none, so the row asks for review. */
 function kindEvidence(unitSource:string,kind:'purchase'|'refund'):string|null{
-  const pattern=kind==='refund'?/부분취소|승인취소|취소|환불/:/승인|결제|사용|일시불|할부/;
-  return unitSource.match(pattern)?.[0]??null;
+  if(kind==='refund')return unitSource.match(refundWords)?.[0]??null;
+  if(refundWords.test(unitSource))return null;
+  return unitSource.match(/승인|결제|사용|일시불|할부/)?.[0]??null;
+}
+
+const evidenceShape=extractedTransactionSchema.shape.evidence.shape;
+
+/** A span longer than its field allows is refused for that field alone. */
+function fitsField(field:SegmentField,span:string|null):string|null{
+  if(span===null||!evidenceShape[field].safeParse(span).success)return null;
+  if(field==='merchant'&&!extractedTransactionSchema.shape.merchant.safeParse(span).success)return null;
+  return span;
 }
 
 function paymentKind(choice:string):'purchase'|'refund'|null{
@@ -236,7 +254,7 @@ export function readPaymentUnit(options:{text:string;segments:readonly Segment[]
   const {text,segments,unit,unitIndex,answers}=options;
   if(answers.noul(unitKey(unitIndex,'payment'))<yesThreshold)return null;
 
-  const span=(field:SegmentField)=>selectedSpan({text,segments,unit,yes:index=>answers.noul(segmentKey(unitIndex,index,field))>=yesThreshold});
+  const span=(field:SegmentField)=>fitsField(field,selectedSpan({text,segments,unit,yes:index=>answers.noul(segmentKey(unitIndex,index,field))>=yesThreshold}));
   const merchant=span('merchant');
   const amount=span('amount');
   const date=span('date');
