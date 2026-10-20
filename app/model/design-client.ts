@@ -1,5 +1,5 @@
 import {api} from '../api';
-import {completeLocally} from './local-model';
+import {completeLocally, prepareLocally} from './local-model';
 import type {Dashboard} from '../../domain/contracts';
 import {seoulDate} from '../../domain/ledger';
 import {redactIdentifiers} from '../../domain/extraction/extraction';
@@ -27,6 +27,7 @@ export async function designOnDevice(options: {
   options.onProgress?.('다이어리 꾸미기 요청인지 확인하고 있어요.');
   designGuardResponseSchema.parse(await api(`/groups/${group}/design/guard`, 'POST', {request: redactedRequest}, signal));
   signal?.throwIfAborted();
+  await prepareLocally({signal, onProgress: options.onProgress});
 
   const generated = await generateDesign({
     model: completion => completeLocally(completion, {signal, onProgress: options.onProgress}),

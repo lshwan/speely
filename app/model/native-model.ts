@@ -75,6 +75,16 @@ async function installedModelMessage(){
   return {installed,message:installed.installed?'기기용 모델을 여는 중…':'기기용 모델 639MB를 내려받는 중…'};
 }
 
+async function ensureAndroidModel(generation:number,options:{signal:AbortSignal;onProgress?:(message:string)=>void}){
+  const {installed,message}=await installedModelMessage();
+  checkNativeActive(generation,options.signal);
+  options.onProgress?.(message);
+  checkNativeActive(generation,options.signal);
+
+  if(!installed.installed)await prepareNativeModel();
+  checkNativeActive(generation,options.signal);
+}
+
 async function completeOnAndroid(completion:DesignCompletion,options:{signal:AbortSignal;onProgress?:(message:string)=>void}):Promise<string>{
   const {signal}=options;
   const id=crypto.randomUUID(),
@@ -84,13 +94,7 @@ async function completeOnAndroid(completion:DesignCompletion,options:{signal:Abo
   const cancel=()=>{void androidInference.cancel({id}).catch(()=>{});};
 
   try{
-    const {installed,message}=await installedModelMessage();
-    checkNativeActive(generation,signal);
-    options.onProgress?.(message);
-    checkNativeActive(generation,signal);
-
-    if(!installed.installed)await prepareNativeModel();
-    checkNativeActive(generation,signal);
+    await ensureAndroidModel(generation,options);
 
     // The completion timeout covers inference only, never the first model download.
     const scope=abortScope([signal],completion.timeoutMs);
@@ -182,4 +186,17 @@ async function completeOnIos(completion:DesignCompletion,options:{signal:AbortSi
 export async function completeNative(completion:DesignCompletion,options:{signal:AbortSignal;onProgress?:(message:string)=>void}):Promise<string>{
   options.signal.throwIfAborted();
   return Capacitor.getPlatform()==='android'?completeOnAndroid(completion,options):completeOnIos(completion,options);
+}
+
+/** Downloads or opens the device model ahead of a design, so its time never counts against the design's budget. */
+export async function prepareNative(options:{signal:AbortSignal;onProgress?:(message:string)=>void}):Promise<void>{
+  options.signal.throwIfAborted();
+  const generation=nativeGeneration;
+
+  if(Capacitor.getPlatform()==='android'){
+    await ensureAndroidModel(generation,options);
+    return;
+  }
+
+  await openIosContext(generation,options);
 }

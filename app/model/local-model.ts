@@ -30,31 +30,52 @@ export async function releaseLocalModels(){
   if(previous)await previous.exit();
 }
 
-/** One grammar-constrained completion on this device (WASM in the browser, the native plugin in the apps). Nothing it reads leaves the device. */
-export async function completeLocally(completion:DesignCompletion,options:{signal?:AbortSignal;onProgress?:(message:string)=>void}={}):Promise<string>{
-  options.signal?.throwIfAborted();
-  if(running)throw new Error('다른 디자인을 만들고 있어요. 잠시 후 다시 시도하세요.');
+type LocalModelOptions={signal?:AbortSignal;onProgress?:(message:string)=>void};
 
+async function runExclusively<Result>(signal:AbortSignal|undefined,task:(generation:number,signal:AbortSignal)=>Promise<Result>):Promise<Result>{
+  signal?.throwIfAborted();
+  if(running)throw new Error('다른 디자인을 만들고 있어요. 잠시 후 다시 시도하세요.');
   running=true;
-  const generation=modelGeneration;
-  const signal=options.signal??new AbortController().signal;
 
   try{
-    if(Capacitor.isNativePlatform()){
-      const {completeNative}=await import('./native-model');
-      checkGeneration(generation);
-      return await completeNative(completion,{signal,onProgress:options.onProgress});
-    }
-
-    const activeEngine=await ensureEngine(generation,options.onProgress);
-    checkGeneration(generation);
-    signal.throwIfAborted();
-    return await completeInBrowser({engine:activeEngine,completion,generation,signal,onProgress:options.onProgress});
+    return await task(modelGeneration,signal??new AbortController().signal);
   }catch(error){
     throw presentModelError(error);
   }finally{
     running=false;
   }
+}
+
+/** Downloads and opens the device model ahead of a design, so its time never counts against the design's budget. */
+export async function prepareLocally(options:LocalModelOptions={}):Promise<void>{
+  await runExclusively(options.signal,async(generation,signal)=>{
+    if(Capacitor.isNativePlatform()){
+      const {prepareNative}=await import('./native-model');
+      checkGeneration(generation);
+      await prepareNative({signal,onProgress:options.onProgress});
+      return;
+    }
+
+    await ensureEngine(generation,options.onProgress);
+    checkGeneration(generation);
+    signal.throwIfAborted();
+  });
+}
+
+/** One grammar-constrained completion on this device (WASM in the browser, the native plugin in the apps). Nothing it reads leaves the device. */
+export async function completeLocally(completion:DesignCompletion,options:LocalModelOptions={}):Promise<string>{
+  return runExclusively(options.signal,async(generation,signal)=>{
+    if(Capacitor.isNativePlatform()){
+      const {completeNative}=await import('./native-model');
+      checkGeneration(generation);
+      return completeNative(completion,{signal,onProgress:options.onProgress});
+    }
+
+    const activeEngine=await ensureEngine(generation,options.onProgress);
+    checkGeneration(generation);
+    signal.throwIfAborted();
+    return completeInBrowser({engine:activeEngine,completion,generation,signal,onProgress:options.onProgress});
+  });
 }
 
 async function completeInBrowser(options:{engine:Wllama;completion:DesignCompletion;generation:number;signal:AbortSignal;onProgress?:(message:string)=>void}):Promise<string>{

@@ -933,11 +933,13 @@ function App() {
                 if(scope.current===startedScope)setNotice(message);
               }
             }).catch((error:unknown)=>{
-              if(scope.current===startedScope)setNotice('');
+              // A run superseded by a group or account switch was cancelled on purpose; it ends quietly.
+              if(scope.current!==startedScope)return undefined;
+              setNotice('');
               throw error;
             });
 
-            if(scope.current!==startedScope)return;
+            if(scope.current!==startedScope||!generated)return;
 
             if(latestDoc.current!==base){
               setPendingDesign(generated);

@@ -43,3 +43,15 @@ it('aborts a browser completion that outlasts its timeout with the design timeou
   const model = await import('../../app/model/local-model');
   await expect(model.completeLocally(completion)).rejects.toThrow('시간이 오래 걸려요');
 });
+
+it('prepares the engine once so the following completions skip the download', async () => {
+  mocks.load.mockImplementation(() => new Promise(resolve => setTimeout(resolve, 60)));
+  mocks.complete.mockImplementation(async (options: {onData: (chunk: unknown) => void}) => {
+    options.onData({choices: [{delta: {content: '{}'}, finish_reason: 'stop'}]});
+  });
+
+  const model = await import('../../app/model/local-model');
+  await model.prepareLocally();
+  await expect(model.completeLocally(completion)).resolves.toBe('{}');
+  expect(mocks.load).toHaveBeenCalledOnce();
+});

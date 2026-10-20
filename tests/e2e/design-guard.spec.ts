@@ -65,3 +65,4 @@ test('when Jev is unavailable design AI fails closed and manual editing still sa
   await page.reload();
   await expect(page.locator('.app')).toHaveClass(/theme-sage/);
 });
+
