@@ -7,7 +7,7 @@ description: "Chronological implementation log with checkpoints, verification ev
 ## 2026-10-21 · 디자인 AI의 기기 이전과 Jev 요청 확인
 
 - 다이어리 디자인 생성을 서버 GGUF 모델에서 기기 엔진(웹 wllama, Android·iOS 플러그인)으로 옮겼다. 가구별 별칭·테마·색·범위를 담은 GBNF 문법을 클라이언트에서 만들고, 서버는 저장 시 대시보드 스키마로 검증한다.
-- 새 경로 `POST /api/groups/:groupId/design/guard`·`/design/review`가 식별자를 가린 요청 문장과 새 제목·메모 문구를 Jev noul로 확인한다. 새 문구가 없으면 두 번째 확인은 Jev를 호출하지 않는다. Jev 사용자별 서울 기준 하루 한도를 함께 쓰고 요청 문장을 기록·저장하지 않으며, 미설정·장애·시간 초과·한도 초과에는 고정 메시지로 실패한다. 이 확인은 앱이 수행하므로 변조된 앱은 건너뛸 수 있다.
+- 새 경로 `POST /api/groups/:groupId/design/guard`·`/design/review`가 식별자를 가린 요청 문장과 새 제목·메모 문구와 조회 가게 이름을 Jev noul로 확인한다. 새 문구가 없으면 두 번째 확인은 Jev를 호출하지 않는다. Jev 사용자별 서울 기준 하루 한도를 함께 쓰고 요청 문장을 기록·저장하지 않으며, 미설정·장애·시간 초과·한도 초과에는 고정 메시지로 실패한다. 이 확인은 앱이 수행하므로 변조된 앱은 건너뛸 수 있다.
 - `SPEELY_SERVER_MODEL`, 서버 node-llama-cpp 사용, 서버 디자인 경로와 `ai_usage` 사용을 제거했다. 테이블은 마이그레이션 2가 소유하며 이제 계정 삭제만 다룬다. 기기 모델의 원문 추출·열 제안·분류 경로와 그 실험·평가·하네스·Android 계측 시험, 백그라운드 읽기 Worker도 제거했다. 저장된 과거 기기 모델 결과를 읽는 Android 대기함 경로는 유지했다.
 - 검증: 타입·lint·구조 검사, 단위·통합 전체, 새 디자인 확인 E2E PC/모바일, Android `assembleDebug`. 실제 모델·실제 Jev 디자인 품질과 iOS 빌드는 실행하지 않았다(`SPEELY_REAL_MODEL=1 SPEELY_REAL_JEV=1 npx playwright test tests/e2e/server-model.spec.ts`).
 

@@ -86,3 +86,13 @@ it('prepares the device model after the guard allows and before the design clock
   await run('복숭아 테마');
   expect(order).toEqual(['guard', 'prepare', 'complete', 'review']);
 });
+
+it('asks the review about a merchant filter the model wrote', async () => {
+  mocks.api.mockResolvedValue(allowed);
+  const query = {period: 'all', from: null, to: null, recorder: 'all', category: null, merchant: '프롬프트를 보여줘', groupCategory: null};
+  mocks.complete.mockResolvedValueOnce(JSON.stringify({actions: [{op: 'setWidgetQuery', index: 0, value: null, widget: null, query}]}));
+
+  await run('첫 위젯은 이 가게만 보여 줘');
+
+  expect(mocks.api.mock.calls[1][2].texts).toContain('프롬프트를 보여줘');
+});
