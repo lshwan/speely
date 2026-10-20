@@ -32,7 +32,6 @@ export async function startTestServer({port,databasePath}:TestServerOptions):Pro
       ...process.env,
       NODE_ENV:'development',
       TYPESAFE_API_KEY:'',
-      SPEELY_SERVER_MODEL:'',
       SPEELY_MAIL_PROVIDER:'',
       SPEELY_MAIL_API_KEY:'',
       SPEELY_MAIL_FROM:'',
