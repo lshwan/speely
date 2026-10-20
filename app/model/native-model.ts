@@ -1,3 +1,4 @@
+import {abortScope} from '../abort-scope';
 import {api} from '../api';
 import {Capacitor,registerPlugin} from '@capacitor/core';
 import type {LlamaContext} from '@cantoo/capacitor-llama';
@@ -90,16 +91,27 @@ async function completeOnAndroid(completion:DesignCompletion,options:{signal:Abo
 
     if(!installed.installed)await prepareNativeModel();
     checkNativeActive(generation,signal);
-    signal.addEventListener('abort',cancel,{once:true});
 
-    options.onProgress?.(designProgress);
-    checkNativeActive(generation,signal);
-    const result=await androidInference.complete({id,system:completion.system,user:noThinking(completion.user),grammar:completion.grammar,maxTokens:completion.maxTokens});
+    // The completion timeout covers inference only, never the first model download.
+    const scope=abortScope([signal],completion.timeoutMs);
+    scope.signal.addEventListener('abort',cancel,{once:true});
 
-    checkNativeActive(generation,signal);
-    return result.text;
+    try{
+      options.onProgress?.(designProgress);
+      checkNativeActive(generation,scope.signal);
+      const result=await androidInference.complete({id,system:completion.system,user:noThinking(completion.user),grammar:completion.grammar,maxTokens:completion.maxTokens}).catch((error:unknown)=>{
+        // A cancelled request rejects with the plugin's message; report why it was cancelled instead.
+        checkNativeActive(generation,scope.signal);
+        throw error;
+      });
+
+      checkNativeActive(generation,scope.signal);
+      return result.text;
+    }finally{
+      scope.signal.removeEventListener('abort',cancel);
+      scope.dispose();
+    }
   }finally{
-    signal.removeEventListener('abort',cancel);
     androidRequests.delete(id);
   }
 }
@@ -141,11 +153,12 @@ async function completeOnIos(completion:DesignCompletion,options:{signal:AbortSi
   try{
     const activeContext=await openIosContext(generation,options);
     const cancel=()=>{void activeContext.stopCompletion().catch(()=>{});};
-    options.signal.addEventListener('abort',cancel,{once:true});
+    const scope=abortScope([options.signal],completion.timeoutMs);
+    scope.signal.addEventListener('abort',cancel,{once:true});
 
     try{
       options.onProgress?.(designProgress);
-      checkNativeActive(generation,options.signal);
+      checkNativeActive(generation,scope.signal);
 
       const result=await activeContext.completion({
         messages:[{role:'system',content:completion.system},{role:'user',content:noThinking(completion.user)}],
@@ -154,17 +167,18 @@ async function completeOnIos(completion:DesignCompletion,options:{signal:AbortSi
         temperature:0
       });
 
-      checkNativeActive(generation,options.signal);
+      checkNativeActive(generation,scope.signal);
       return result.text;
     }finally{
-      options.signal.removeEventListener('abort',cancel);
+      scope.signal.removeEventListener('abort',cancel);
+      scope.dispose();
     }
   }finally{
     iosRunning=false;
   }
 }
 
-/** The caller's signal carries the completion's timeout; aborting it stops native generation. */
+/** Aborting the caller's signal stops native generation; the completion's timeout starts once the model is ready. */
 export async function completeNative(completion:DesignCompletion,options:{signal:AbortSignal;onProgress?:(message:string)=>void}):Promise<string>{
   options.signal.throwIfAborted();
   return Capacitor.getPlatform()==='android'?completeOnAndroid(completion,options):completeOnIos(completion,options);

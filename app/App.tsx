@@ -256,7 +256,6 @@ function App() {
 
   const [members,setMembers]=useState<Member[]>([]);
   const [groupCategories,setGroupCategories]=useState<GroupCategory[]>([]);
-  const generateDesign=useDesignGenerator();
   const [ledgerLoading,setLedgerLoading]=useState(true);
 
   const [group,setGroup]=useState('');
@@ -297,6 +296,7 @@ function App() {
 
   const scope=useRef('');
   scope.current=`${me?.user.id??''}:${group}`;
+  const generateDesign=useDesignGenerator(scope.current);
 
   const sessionRequestPending=useRef(false);
 

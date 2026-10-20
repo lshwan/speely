@@ -123,3 +123,23 @@ it('shares an in-flight setup download between simultaneous completions',async()
   expect(mocks.api).toHaveBeenCalledOnce();
   expect(mocks.complete).toHaveBeenCalledTimes(2);
 });
+
+it('starts the completion timeout only after a first download that outlasts it',async()=>{
+  mocks.status.mockResolvedValueOnce({installed:false}).mockResolvedValueOnce({installed:false}).mockResolvedValue({installed:true});
+  mocks.api.mockResolvedValue({token:'synthetic-ticket'});
+  mocks.install.mockImplementation(()=>new Promise(resolve=>setTimeout(()=>resolve({installed:true}),60)));
+
+  const model=await import('../../app/model/native-model');
+  await expect(model.completeNative({...completion,timeoutMs:20},options())).resolves.toBe('result');
+});
+
+it('cancels a native inference that outlasts its completion timeout',async()=>{
+  // Like the plugin, a cancelled request rejects its pending completion.
+  mocks.complete.mockReturnValue(new Promise((_resolve,reject)=>{
+    mocks.cancel.mockImplementation(async()=>reject(new Error('cancelled')));
+  }));
+
+  const model=await import('../../app/model/native-model');
+  await expect(model.completeNative({...completion,timeoutMs:20},options())).rejects.toMatchObject({name:'TimeoutError'});
+  expect(mocks.cancel).toHaveBeenCalledWith({id:mocks.complete.mock.calls[0][0].id});
+});

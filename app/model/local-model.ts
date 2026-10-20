@@ -37,51 +37,57 @@ export async function completeLocally(completion:DesignCompletion,options:{signa
 
   running=true;
   const generation=modelGeneration;
-  const scope=abortScope([options.signal],completion.timeoutMs);
+  const signal=options.signal??new AbortController().signal;
 
   try{
     if(Capacitor.isNativePlatform()){
       const {completeNative}=await import('./native-model');
       checkGeneration(generation);
-      return await completeNative(completion,{signal:scope.signal,onProgress:options.onProgress});
+      return await completeNative(completion,{signal,onProgress:options.onProgress});
     }
 
     const activeEngine=await ensureEngine(generation,options.onProgress);
     checkGeneration(generation);
-    scope.signal.throwIfAborted();
-    return await completeInBrowser({engine:activeEngine,completion,generation,signal:scope.signal,onProgress:options.onProgress});
+    signal.throwIfAborted();
+    return await completeInBrowser({engine:activeEngine,completion,generation,signal,onProgress:options.onProgress});
   }catch(error){
     throw presentModelError(error);
   }finally{
-    scope.dispose();
     running=false;
   }
 }
 
 async function completeInBrowser(options:{engine:Wllama;completion:DesignCompletion;generation:number;signal:AbortSignal;onProgress?:(message:string)=>void}):Promise<string>{
   const {completion,generation}=options;
+  // The completion timeout covers inference only, never the first model download.
+  const scope=abortScope([options.signal],completion.timeoutMs);
   let output='';
   let truncated=false;
 
   options.onProgress?.('이 기기에서 디자인을 만들고 있어요.');
 
-  await options.engine.createChatCompletion({
-    messages:[{role:'system',content:completion.system},{role:'user',content:completion.user}],
-    max_tokens:completion.maxTokens,
-    temperature:0,
-    grammar:completion.grammar,
-    chat_template_kwargs:{enable_thinking:false},
-    abortSignal:options.signal,
-    stream:true,
-    onData:chunk=>{
-      if(generation!==modelGeneration)return;
-      output+=chunk.choices[0]?.delta.content??'';
-      if(chunk.choices[0]?.finish_reason==='length')truncated=true;
-    }
-  });
+  try{
+    await options.engine.createChatCompletion({
+      messages:[{role:'system',content:completion.system},{role:'user',content:completion.user}],
+      max_tokens:completion.maxTokens,
+      temperature:0,
+      grammar:completion.grammar,
+      chat_template_kwargs:{enable_thinking:false},
+      abortSignal:scope.signal,
+      stream:true,
+      onData:chunk=>{
+        if(generation!==modelGeneration)return;
+        output+=chunk.choices[0]?.delta.content??'';
+        if(chunk.choices[0]?.finish_reason==='length')truncated=true;
+      }
+    });
 
-  checkGeneration(generation);
-  options.signal.throwIfAborted();
+    checkGeneration(generation);
+    scope.signal.throwIfAborted();
+  }finally{
+    scope.dispose();
+  }
+
   if(truncated)throw new Error('디자인이 너무 길어요. 요청을 나눠 다시 시도하세요.');
   return output;
 }
