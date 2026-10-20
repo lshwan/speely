@@ -6,6 +6,8 @@ import {z} from 'zod';
 import {auxiliaryCategories} from '../corpus/local-auxiliary';
 import {tableCategoryPrompt} from '../../domain/extraction/table-category';
 import {categorySchema} from '../../domain/contracts';
+import {jevModel} from '../../domain/jev-model';
+import {categoryCriteria,categoryExamplesVersion} from '../../domain/jev-category-examples';
 const corpus='.cache/multitask-training-v1/test.jsonl';
 const body=await readFile(corpus,'utf8');
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex');
@@ -13,17 +15,18 @@ assert.equal(sha(body),'07dcc1376dbf1d181ce3b2275e96c9dfa68a4e7bd5d8de8a9074cbc2
 const probes=[...auxiliaryCategories.map(p=>({id:p.id,suite:'auxiliary',merchant:p.merchant,expected:p.expected.category})),...body.trim().split('\n').map((line,index)=>({row:JSON.parse(line),index})).filter(({row})=>row.messages[0].content===tableCategoryPrompt).map(({row,index})=>({id:String(index+1),suite:'heldout',merchant:JSON.parse(row.messages[1].content.replace(/\n\/no_think$/,'')).merchant as string,expected:categorySchema.parse(JSON.parse(row.messages[2].content).category)}))];
 assert.equal(probes.length,74);assert.equal(new Set(probes.map(p=>p.merchant)).size,74);
 const instructions=tableCategoryPrompt.replace('JSON 하나만 출력하세요. /no_think','제시된 선택지 중 카테고리 하나를 선택하세요.').trim();
-const criteria=Object.fromEntries(categorySchema.options.map(c=>[c,null]));
+const withExamples=process.argv.includes('--examples');
+const criteria=withExamples?categoryCriteria:Object.fromEntries(categorySchema.options.map(c=>[c,null]));
 const probability=z.number().min(0).max(1);
 const schema=z.object({model:z.string(),answers:z.object({category:z.object({type:z.literal('choice'),choice:categorySchema,confidence:probability,probabilities:z.record(z.string(),probability)})}),usage:z.object({input_tokens:z.number().int().nonnegative(),output_tokens:z.number().int().nonnegative()})});
 if(process.argv.includes('--validate-fixtures')){console.log(JSON.stringify({total:74,auxiliary:14,heldout:60,requests:0}));process.exit(0);}
 const key=process.env.TYPESAFE_API_KEY;assert(key,'TYPESAFE_API_KEY is required');
 const path=process.env.SPEELY_JEV_REPORT;assert(path,'Explicit SPEELY_JEV_REPORT required');
-const files=['experiments/server-model/eval-jev-category.ts','experiments/corpus/local-auxiliary.ts','domain/extraction/table-category.ts','domain/contracts.ts',corpus];
+const files=['experiments/server-model/eval-jev-category.ts','experiments/corpus/local-auxiliary.ts','domain/extraction/table-category.ts','domain/contracts.ts','domain/jev-category-examples.ts',corpus];
 const fingerprints=async()=>Object.fromEntries(await Promise.all(files.map(async p=>[p,sha(await readFile(p,'utf8'))])));
 const before=await fingerprints();
 const results:Array<Record<string,any>>=[];
-const report:Record<string,any>={status:'running',startedAt:new Date().toISOString(),scope:'Actual Jev API classification on 74 synthetic merchant-only cases. No extraction, private statements, production integration or issuer qualification.',model:'jev-1.13.0',endpoint:'https://api.typesafe.ai/v1/systemone',instructions,criteria,hashes:before,results};
+const report:Record<string,any>={status:'running',startedAt:new Date().toISOString(),scope:'Actual Jev API classification on 74 synthetic merchant-only cases. No extraction, private statements, production integration or issuer qualification.',model:jevModel,examples:withExamples?categoryExamplesVersion:null,endpoint:'https://api.typesafe.ai/v1/systemone',instructions,criteria,hashes:before,results};
 await writeFile(path,JSON.stringify(report)+'\n',{flag:'wx'});
 const publish=async()=>{await writeFile(path+'.tmp',JSON.stringify(report,null,2)+'\n');await rename(path+'.tmp',path);};
 try{
@@ -41,6 +44,7 @@ try{
  }
  const after=await fingerprints();report.changed=files.filter(p=>before[p]!==after[p]);
  report.metrics=Object.fromEntries(['auxiliary','heldout'].map(s=>[s,{passed:results.filter(r=>r.suite===s&&r.correct).length,total:results.filter(r=>r.suite===s).length}]));
+ report.otherRate=results.filter(result=>result.actual==='기타').length/results.length;
  report.passed=results.filter(r=>r.correct).length;report.total=results.length;
  report.usage=results.reduce((s,r)=>({input_tokens:s.input_tokens+r.usage.input_tokens,output_tokens:s.output_tokens+r.usage.output_tokens}),{input_tokens:0,output_tokens:0});
  const times=results.map(r=>r.elapsedMs).sort((a,b)=>a-b);

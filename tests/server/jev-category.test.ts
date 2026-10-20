@@ -2,6 +2,7 @@ import {afterEach,expect,it,vi} from 'vitest';
 import {createApp} from '../../server/app';
 import {categorySchema} from '../../domain/contracts';
 import {jevModel} from '../../domain/jev-model';
+import {categoryCriteria} from '../../domain/jev-category-examples';
 import {jevAccountDailyRequestLimit} from '../../server/model/jev-client';
 
 let server:Awaited<ReturnType<typeof createApp>>|undefined;
@@ -67,7 +68,9 @@ it('authenticates, enforces CSRF and strict minimal input before calling Jev',as
   const [url,options]=request.mock.calls[0];
   expect(url).toBe('https://api.typesafe.ai/v1/systemone');
 
-  expect(JSON.parse(String(options!.body)).state).toEqual({merchant:'서울택시요금'});
+  const sent=JSON.parse(String(options!.body));
+  expect(sent.state).toEqual({merchant:'서울택시요금'});
+  expect(sent.questions.category.criteria).toEqual(categoryCriteria);
   expect(response.body).not.toContain('test-secret');
   expect(server!.store.db.prepare('SELECT requests FROM category_usage').get()?.requests).toBe(1);
 });

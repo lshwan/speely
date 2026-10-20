@@ -1,6 +1,7 @@
 import {categorySchema} from '../../domain/contracts';
 import {jevModel} from '../../domain/jev-model';
 import {categoryRequestSchema} from '../../domain/jev-category';
+import {categoryCriteria} from '../../domain/jev-category-examples';
 import {tableCategoryPrompt} from '../../domain/extraction/table-category';
 import {redactIdentifiers} from '../../domain/extraction/extraction';
 import {ApiError} from '../api-errors';
@@ -31,7 +32,7 @@ export class JevCategories {
           questions:{category:{
             type:'choice',
             instructions:tableCategoryPrompt.replace('JSON 하나만 출력하세요. /no_think','제시된 선택지 중 카테고리 하나를 선택하세요.'),
-            criteria:Object.fromEntries(categorySchema.options.map(category=>[category,null]))
+            criteria:categoryCriteria
           }}
         },signal);
 
