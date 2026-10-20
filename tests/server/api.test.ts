@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createApp } from '../../server/app';
 import { accountSummarySchema, memberSchema } from '../../domain/contracts';
+import { recoveryRequestPath } from '../../server/account/password-recovery-api';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -342,4 +343,37 @@ it('enforces category write CSRF, group scope and revision conflicts at the HTTP
 
   const rows=await server.app.inject({url,headers:a.headers});
   expect(rows.json()).toEqual([changed.json()]);
+});
+
+it('keys rate limits by the forwarded client only behind a trusted proxy', async () => {
+  async function recoveryStatuses(app: Awaited<ReturnType<typeof createApp>>['app'], client: string, attempts: number) {
+    const statuses: number[] = [];
+
+    for (let i = 0; i < attempts; i++) {
+      const response = await app.inject({
+        method: 'POST',
+        url: recoveryRequestPath,
+        remoteAddress: '127.0.0.1',
+        headers: { origin, 'x-forwarded-for': client },
+        payload: {}
+      });
+
+      statuses.push(response.statusCode);
+    }
+
+    return statuses;
+  }
+
+  const proxied = await createApp({ trustProxy: '127.0.0.1' });
+
+  try {
+    expect((await recoveryStatuses(proxied.app, '203.0.113.1', 4)).at(-1)).toBe(429);
+    expect(await recoveryStatuses(proxied.app, '203.0.113.2', 1)).not.toContain(429);
+  } finally {
+    await proxied.app.close();
+    proxied.store.close();
+  }
+
+  expect((await recoveryStatuses(server.app, '203.0.113.1', 4)).at(-1)).toBe(429);
+  expect(await recoveryStatuses(server.app, '203.0.113.2', 1)).toEqual([429]);
 });

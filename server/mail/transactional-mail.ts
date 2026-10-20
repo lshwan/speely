@@ -2,13 +2,24 @@ import {z} from 'zod';
 import type {VerificationMailDelivery} from '../account/email-verification-api';
 import type {RecoveryMailDelivery} from '../account/password-recovery-api';
 
+const namedSenderPattern=/^([^<>"\\\p{Cc}]+) <([^<>\s]+)>$/u;
+
+/** Accepts `sender@example.com` or `Display Name <sender@example.com>`. */
+function isMailSender(sender:string|undefined):boolean{
+  if(!sender)return false;
+  const named=namedSenderPattern.exec(sender);
+  if(named&&named[1].trim()!==named[1])return false;
+  const address=named?named[2]:sender;
+  return z.email().safeParse(address).success;
+}
+
 export function transactionalMail(env:Record<string,string|undefined>,transport:typeof fetch=fetch):(VerificationMailDelivery&RecoveryMailDelivery)|undefined{
   const values=[env.SPEELY_MAIL_PROVIDER,env.SPEELY_MAIL_API_KEY,env.SPEELY_MAIL_FROM,env.SPEELY_PUBLIC_WEB_ORIGIN];
   if(values.every(v=>!v))return undefined;
   let origin:URL;
 
   try{
-    if(env.SPEELY_MAIL_PROVIDER!=='resend'||!env.SPEELY_MAIL_API_KEY||/[\s\r\n]/.test(env.SPEELY_MAIL_API_KEY)||!z.email().safeParse(env.SPEELY_MAIL_FROM).success)
+    if(env.SPEELY_MAIL_PROVIDER!=='resend'||!env.SPEELY_MAIL_API_KEY||/[\s\r\n]/.test(env.SPEELY_MAIL_API_KEY)||!isMailSender(env.SPEELY_MAIL_FROM))
       throw Error();
 
     origin=new URL(env.SPEELY_PUBLIC_WEB_ORIGIN!);

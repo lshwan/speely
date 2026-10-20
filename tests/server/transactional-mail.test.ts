@@ -18,7 +18,11 @@ it('stays disabled without configuration and rejects partial or unsafe configura
     {...env,SPEELY_PUBLIC_WEB_ORIGIN:'http://example.test'},
     {...env,SPEELY_PUBLIC_WEB_ORIGIN:'https://user:secret@example.test'},
     {...env,SPEELY_PUBLIC_WEB_ORIGIN:'https://example.test/?next=bad'},
-    {...env,SPEELY_MAIL_FROM:'bad\r\nBcc:target@example.test'}
+    {...env,SPEELY_MAIL_FROM:'bad\r\nBcc:target@example.test'},
+    {...env,SPEELY_MAIL_FROM:'Speely\r\nBcc: <sender@example.test>'},
+    {...env,SPEELY_MAIL_FROM:'"Speely" <sender@example.test>'},
+    {...env,SPEELY_MAIL_FROM:' Speely <sender@example.test>'},
+    {...env,SPEELY_MAIL_FROM:'Speely <not-an-address>'}
   ]){
     expect(()=>transactionalMail(config)).toThrow('configuration');
 
@@ -61,4 +65,17 @@ it('redacts provider errors and refuses already aborted delivery',async()=>{
   aborted.abort();
   await expect(mail.sendPasswordReset(message,{signal:aborted.signal})).rejects.toThrow();
   expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it('sends from a display-name sender exactly as configured',async()=>{
+  const transport=vi.fn<typeof fetch>().mockImplementation(async()=>new Response(JSON.stringify({id:'mail-id'}),{status:200}));
+  const sender='Speely <noreply@example.test>';
+  const mail=transactionalMail({...env,SPEELY_MAIL_FROM:sender},transport);
+  if(!mail)throw new Error('mail delivery should be configured');
+
+  await mail.sendVerification(message,{signal:new AbortController().signal});
+
+  const requestBody=transport.mock.calls[0][1]?.body;
+  if(typeof requestBody!=='string')throw new Error('mail request body should be JSON text');
+  expect(JSON.parse(requestBody).from).toBe(sender);
 });
