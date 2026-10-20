@@ -342,7 +342,7 @@ final class SpeelyUITests: XCTestCase {
         let source = web.textViews["카드 사용 원문"]
         XCTAssertTrue(source.waitForExistence(timeout: 15)); source.tap()
         source.typeText("신한카드 승인 5,000원 KRW 카페테스트 09/08 12:00 일시불")
-        web.buttons["이 기기에서 내역 읽기"].tap()
+        web.buttons["Jev로 내역 읽기"].tap()
         let submit = web.buttons["확인한 내역 1건 등록"]
         XCTAssertTrue(submit.waitForExistence(timeout: 240))
         XCTAssertEqual(web.textFields["가맹점"].value as? String, "카페테스트")
@@ -405,7 +405,7 @@ final class SpeelyUITests: XCTestCase {
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.timeZone = TimeZone(identifier: "Asia/Seoul")
         source.typeText("삼성카드 승인 9,000원 KRW IOSMODELCAFE \(formatter.string(from: Date())) 12:30 일시불")
-        restarted.buttons["이 기기에서 내역 읽기"].tap()
+        restarted.buttons["Jev로 내역 읽기"].tap()
         let importButton = restarted.buttons["확인한 내역 1건 등록"]
         XCTAssertTrue(importButton.waitForExistence(timeout: 240))
         XCTAssertEqual(restarted.textFields["가맹점"].value as? String, "IOSMODELCAFE")
@@ -877,7 +877,6 @@ final class SpeelyUITests: XCTestCase {
 
     func testNativeFileImport() throws { try runNativeFileImport() }
     func testNativeCSVImport() throws { try runNativeFileImport() }
-    func testNativeModelSetupCSV() throws { try runNativeFileImport(prepareModel: true) }
     func testNativeTableCategoryCancel() throws { try runNativeFileImport(tableReview: true, cancelCategory: true, jevOnly: true) }
     func testNativeTableDraftRestart() throws { try runNativeFileImport(resumeDraft: true, tableReview: true) }
     func testNativeTableBatch() throws { try runNativeFileImport(tableReview: true, tableBatch: true) }
@@ -887,7 +886,7 @@ final class SpeelyUITests: XCTestCase {
 
     func testImportDraftRestart() throws { try runNativeFileImport(resumeDraft: true) }
 
-    private func runNativeFileImport(resumeDraft: Bool = false, expectFailure: Bool = false, tableReview: Bool = false, cancelCategory: Bool = false, prepareModel: Bool = false, tableBatch: Bool = false, bulkIssuer: Bool = false, jevOnly: Bool = false) throws {
+    private func runNativeFileImport(resumeDraft: Bool = false, expectFailure: Bool = false, tableReview: Bool = false, cancelCategory: Bool = false, tableBatch: Bool = false, bulkIssuer: Bool = false, jevOnly: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "app.speely.diary")
         app.launch()
@@ -897,21 +896,6 @@ final class SpeelyUITests: XCTestCase {
         web.textFields.element(boundBy: 1).tap(); web.textFields.element(boundBy: 1).typeText("ios-file-\(UUID().uuidString.lowercased())@example.test")
         web.secureTextFields.firstMatch.tap(); web.secureTextFields.firstMatch.typeText("test-password-123!")
         web.buttons["내 가계부 만들기"].tap()
-        if prepareModel {
-            XCTAssertTrue(web.buttons["설정 열기"].waitForExistence(timeout: 30)); web.buttons["설정 열기"].tap()
-            XCTAssertTrue(web.staticTexts["기기 모델을 준비해 주세요."].waitForExistence(timeout: 20))
-            let download = web.buttons["기기 모델 다운로드"]
-            XCTAssertTrue(download.waitForExistence(timeout: 15)); tapVisibleControl(app, web, download)
-            let progress = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "기기 모델 다운로드 중 · ")).firstMatch
-            XCTAssertTrue(progress.waitForExistence(timeout: 15))
-            let changing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", progress.label), object: progress)
-            XCTAssertEqual(XCTWaiter.wait(for: [changing], timeout: 10), .completed)
-            let started = XCTAttachment(string: app.debugDescription)
-            started.name = "Actual iOS model download progress"; started.lifetime = .keepAlways; add(started)
-            XCTAssertTrue(web.staticTexts["기기 모델 준비 완료"].waitForExistence(timeout: 180))
-            XCTAssertFalse(web.buttons["기기 모델 다운로드"].exists)
-            app.terminate(); app.launch(); web = app.webViews.firstMatch
-        }
         XCTAssertTrue(web.buttons["소비 가져오기"].firstMatch.waitForExistence(timeout: 30)); web.buttons["소비 가져오기"].firstMatch.tap()
         XCTAssertTrue(web.staticTexts["내역 파일"].waitForExistence(timeout: 15)); web.staticTexts["내역 파일"].tap()
         let initial = XCTAttachment(string: app.debugDescription); initial.name = "Native document picker initial tree"; initial.lifetime = .keepAlways; add(initial)
@@ -949,7 +933,7 @@ final class SpeelyUITests: XCTestCase {
                 XCTAssertFalse(web.buttons["선택한 행으로 거래 미리보기"].isEnabled)
             }
             if !jevOnly {
-            tapTableButton("이 기기에서 열 제안")
+            tapTableButton("Jev로 열 제안")
             let completed = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "열을 제안했어요", "거래 열을 제안하지 못했어요", "열 제안을 확인하지 못했어요")).firstMatch
             XCTAssertTrue(completed.waitForExistence(timeout: 360))
             let proposal = XCTAttachment(string: completed.label); proposal.name = "Native table proposal completed before user correction"; proposal.lifetime = .keepAlways; add(proposal)
@@ -1008,7 +992,7 @@ final class SpeelyUITests: XCTestCase {
                 XCTAssertTrue(approval.isHittable); approval.tap()
             }
             tapTableButton("선택한 행으로 거래 미리보기")
-        } else { web.buttons["이 기기에서 내역 읽기"].tap() }
+        } else { web.buttons["Jev로 내역 읽기"].tap() }
         if expectFailure {
             let failure = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "결제 내역을 찾지 못했어요. 원문을 확인해 주세요.")).firstMatch
             XCTAssertTrue(failure.waitForExistence(timeout: 360))

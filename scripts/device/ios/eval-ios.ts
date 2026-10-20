@@ -1,5 +1,4 @@
 import {startCategoryDelayProxy} from '../category-delay-proxy';
-import {startModelDownloadThrottle} from '../model-download-throttle';
 import {startIOSRemoteErasureFixture} from './ios-remote-erasure-fixture';
 import {startDesignSaveFaultProxy} from '../design-save-fault-proxy';
 import {utils,write} from 'xlsx';
@@ -27,22 +26,16 @@ const suite=process.env.SPEELY_IOS_SUITE??'local';
 
 const jevSuite=suite==='jev';
 
-if((jevSuite||suite==='table-cancel')&&!process.env.TYPESAFE_API_KEY)
-  throw new Error('Jev suite requires TYPESAFE_API_KEY for actual provider calls');
+const jevReadingSuites:ReadonlySet<string>=new Set(['jev','table-cancel','table','table-draft','table-batch','csv','import-draft','extraction-failure','missing-year','local']);
 
-const freshModel=process.env.SPEELY_IOS_FRESH_MODEL==='1';
+if(jevReadingSuites.has(suite)&&!process.env.TYPESAFE_API_KEY)
+  throw new Error('This suite reads card text, columns or categories with Jev and requires TYPESAFE_API_KEY');
 
-if(process.env.SPEELY_IOS_FRESH_MODEL&&!freshModel)throw new Error('SPEELY_IOS_FRESH_MODEL must be 1 or unset');
-
-if(freshModel&&!['csv','table','table-draft','model-setup'].includes(suite))
-  throw new Error('Fresh model verification requires csv, table or table-draft suite');
-
-if(!['jev','table-batch','model-setup','remote-deletion','missing-year','deletion','table-draft','table-cancel','table','design-save','extraction-failure','local','outbox','server','categories','password','refresh','people','file','csv','draft','import-draft','design-draft','conflict','session-restart','conflict-latest','people-conflict','people-conflict-latest','design-conflict','design-conflict-latest'].includes(suite))
+if(!['jev','table-batch','remote-deletion','missing-year','deletion','table-draft','table-cancel','table','design-save','extraction-failure','local','outbox','server','categories','password','refresh','people','file','csv','draft','import-draft','design-draft','conflict','session-restart','conflict-latest','people-conflict','people-conflict-latest','design-conflict','design-conflict-latest'].includes(suite))
   throw new Error('Unknown SPEELY_IOS_SUITE.');
 
 let categoryDelay:Awaited<ReturnType<typeof startCategoryDelayProxy>>|undefined;
 
-let modelThrottle:Awaited<ReturnType<typeof startModelDownloadThrottle>>|undefined;
 
 let remoteErasure:Awaited<ReturnType<typeof startIOSRemoteErasureFixture>>|undefined;
 
@@ -86,11 +79,9 @@ const tableCancelSuite=suite==='table-cancel';
 
 const tableSuite=jevSuite||suite==='table'||tableCancelSuite||tableDraftSuite||tableBatchSuite;
 
-const modelSetupSuite=suite==='model-setup';
 
-if(modelSetupSuite&&!freshModel)throw new Error('Model setup suite requires SPEELY_IOS_FRESH_MODEL=1');
 
-const csvSuite=suite==='csv'||importDraftSuite||modelSetupSuite;
+const csvSuite=suite==='csv'||importDraftSuite;
 
 const fileEncoding=process.env.SPEELY_IOS_FILE_ENCODING??'utf8';
 
@@ -115,7 +106,7 @@ const categoriesSuite=process.env.SPEELY_IOS_SUITE==='categories';
 if(serverSuite&&!process.env.SPEELY_SERVER_MODEL)
   throw new Error('Server suite requires an actual SPEELY_SERVER_MODEL.');
 
-const requiredMethod=jevSuite?'testNativeJevTableImport':modelSetupSuite?'testNativeModelSetupCSV':suite==='remote-deletion'?'testRemoteAccountDeletion':suite==='missing-year'?'testNativeMissingYear':suite==='deletion'?'testAccountDeletion':tableBatchSuite?'testNativeTableBatch':tableDraftSuite?'testNativeTableDraftRestart':tableCancelSuite?'testNativeTableCategoryCancel':tableSuite?'testNativeTableImport':designSaveSuite?'testDesignSaveRestart':extractionFailureSuite?'testNativeExtractionFailure':designConflictLatestSuite?'testDesignConflictLatest':designConflictSuite?'testDesignConflict':peopleConflictLatestSuite?'testPeopleConflictLatest':peopleConflictSuite?'testPeopleConflict':sessionRestartSuite?'testSessionRepeatedRestart':conflictLatestSuite?'testTransactionConflictLatest':conflictSuite?'testTransactionConflict':designDraftSuite?'testDesignDraftRestart':importDraftSuite?'testImportDraftRestart':csvSuite?'testNativeCSVImport':draftSuite?'testManualDraftRestart':fileSuite?'testNativeFileImport':peopleSuite?'testTransactionPeople':refreshSuite?'testImportRefreshRecovery':passwordSuite?'testPasswordChange':categoriesSuite?'testSharedCategories':outboxSuite?'testImportOutboxRestart':serverSuite?'testNativeServerModel':'testAccountManualAndLocalModel';
+const requiredMethod=jevSuite?'testNativeJevTableImport':suite==='remote-deletion'?'testRemoteAccountDeletion':suite==='missing-year'?'testNativeMissingYear':suite==='deletion'?'testAccountDeletion':tableBatchSuite?'testNativeTableBatch':tableDraftSuite?'testNativeTableDraftRestart':tableCancelSuite?'testNativeTableCategoryCancel':tableSuite?'testNativeTableImport':designSaveSuite?'testDesignSaveRestart':extractionFailureSuite?'testNativeExtractionFailure':designConflictLatestSuite?'testDesignConflictLatest':designConflictSuite?'testDesignConflict':peopleConflictLatestSuite?'testPeopleConflictLatest':peopleConflictSuite?'testPeopleConflict':sessionRestartSuite?'testSessionRepeatedRestart':conflictLatestSuite?'testTransactionConflictLatest':conflictSuite?'testTransactionConflict':designDraftSuite?'testDesignDraftRestart':importDraftSuite?'testImportDraftRestart':csvSuite?'testNativeCSVImport':draftSuite?'testManualDraftRestart':fileSuite?'testNativeFileImport':peopleSuite?'testTransactionPeople':refreshSuite?'testImportRefreshRecovery':passwordSuite?'testPasswordChange':categoriesSuite?'testSharedCategories':outboxSuite?'testImportOutboxRestart':serverSuite?'testNativeServerModel':'testAccountManualAndLocalModel';
 
 const runId=Date.now().toString();
 
@@ -177,11 +168,6 @@ try{
   if(tableCancelSuite){
     categoryDelay=await startCategoryDelayProxy(origin);
     origin=categoryDelay.origin;
-  }
-
-  if(modelSetupSuite){
-    modelThrottle=await startModelDownloadThrottle(origin);
-    origin=modelThrottle.origin;
   }
 
   if(suite==='remote-deletion'){
@@ -268,24 +254,6 @@ try{
   if(device.state!=='Booted')await run('xcrun',['simctl','boot',device.udid]);
   await run('xcrun',['simctl','bootstatus',device.udid,'-b']);
 
-  if(freshModel){
-    // Only this named simulator's model artifacts; retain accounts, drafts,
-    // preferences and every physical device's installed model.
-    if(device.name!=='Speely_Test_iOS18')throw new Error('Unexpected fresh model simulator');
-
-    await exec('xcrun',['simctl','terminate',device.udid,'app.speely.diary']).catch(error=>{
-      if(!/not running|found nothing to terminate/i.test(String(error.stderr)))throw error;
-    });
-
-    const container=(await exec('xcrun',['simctl','get_app_container',device.udid,'app.speely.diary','data'])).stdout.trim();
-
-    if(!container.includes(`/CoreSimulator/Devices/${device.udid}/data/Containers/Data/Application/`))
-      throw new Error('Unexpected model container');
-
-    for(const name of ['extractor-v1.gguf','extractor-v1.gguf.part'])
-      await rm(resolve(container,'Library/Application Support/SpeelyModels',name),{force:true});
-  }
-
   if(fileSuite){
     const groups=(await exec('xcrun',['simctl','get_app_container',device.udid,'com.apple.DocumentsApp','groups'])).stdout;
     const group=groups.split(/\r?\n/).map(line=>line.split('\t')).find(parts=>parts[0]==='group.com.apple.FileProvider.LocalStorage')?.[1];
@@ -344,11 +312,9 @@ try{
   const flatten=(nodes:TestNode[]):TestNode[]=>nodes.flatMap(node=>[node,...flatten(node.children??[])]);
   const currentTest=flatten(tree.testNodes??[]).find(node=>node.nodeIdentifier===`SpeelyUITests/${requiredMethod}()`);
 
-  await writeFile(jevSuite?'reports/ios-jev-eval.json':modelSetupSuite?'reports/ios-model-setup-eval.json':suite==='remote-deletion'?'reports/ios-remote-deletion-eval.json':suite==='missing-year'?'reports/ios-missing-year-eval.json':suite==='deletion'?'reports/ios-deletion-eval.json':tableBatchSuite?'reports/ios-table-batch-eval.json':tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':designSaveSuite?'reports/ios-design-save-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':designConflictLatestSuite?'reports/ios-design-conflict-latest-eval.json':designConflictSuite?'reports/ios-design-conflict-eval.json':peopleConflictLatestSuite?'reports/ios-people-conflict-latest-eval.json':peopleConflictSuite?'reports/ios-people-conflict-eval.json':sessionRestartSuite?'reports/ios-session-restart-eval.json':conflictLatestSuite?'reports/ios-conflict-latest-eval.json':conflictSuite?'reports/ios-conflict-eval.json':designDraftSuite?'reports/ios-design-draft-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':draftSuite?'reports/ios-draft-eval.json':fileSuite?'reports/ios-file-eval.json':peopleSuite?'reports/ios-people-eval.json':refreshSuite?'reports/ios-refresh-eval.json':passwordSuite?'reports/ios-password-eval.json':categoriesSuite?'reports/ios-categories-eval.json':outboxSuite?'reports/ios-outbox-eval.json':serverSuite?'reports/ios-server-eval.json':'reports/ios-eval.json',JSON.stringify({
+  await writeFile(jevSuite?'reports/ios-jev-eval.json':suite==='remote-deletion'?'reports/ios-remote-deletion-eval.json':suite==='missing-year'?'reports/ios-missing-year-eval.json':suite==='deletion'?'reports/ios-deletion-eval.json':tableBatchSuite?'reports/ios-table-batch-eval.json':tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':designSaveSuite?'reports/ios-design-save-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':designConflictLatestSuite?'reports/ios-design-conflict-latest-eval.json':designConflictSuite?'reports/ios-design-conflict-eval.json':peopleConflictLatestSuite?'reports/ios-people-conflict-latest-eval.json':peopleConflictSuite?'reports/ios-people-conflict-eval.json':sessionRestartSuite?'reports/ios-session-restart-eval.json':conflictLatestSuite?'reports/ios-conflict-latest-eval.json':conflictSuite?'reports/ios-conflict-eval.json':designDraftSuite?'reports/ios-design-draft-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':draftSuite?'reports/ios-draft-eval.json':fileSuite?'reports/ios-file-eval.json':peopleSuite?'reports/ios-people-eval.json':refreshSuite?'reports/ios-refresh-eval.json':passwordSuite?'reports/ios-password-eval.json':categoriesSuite?'reports/ios-categories-eval.json':outboxSuite?'reports/ios-outbox-eval.json':serverSuite?'reports/ios-server-eval.json':'reports/ios-eval.json',JSON.stringify({
     categoryProvider:jevSuite||tableCancelSuite?'real-jev-1.13.0':null,
     categoryDelay:categoryDelay?.evidence(),
-    modelThrottle:modelThrottle?.evidence(),
-    freshModel,
     remoteErasure:remoteErasure?.evidence(),
     designSaveFault:designSaveFault?.evidence(),
     designConflictFixture:designConflictFixture?.evidence(),
@@ -399,7 +365,6 @@ try{
     throw new Error('The required current iOS test did not pass; do not accept cached or skipped results.');
 }finally{
   categoryDelay?.close();
-  modelThrottle?.close();
   remoteErasure?.close();
   designSaveFault?.close();
   designConflictFixture?.close();

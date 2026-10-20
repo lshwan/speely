@@ -50,13 +50,13 @@ try{
   await page.getByRole('textbox',{name:'카드 문자 발신 번호 (쉼표로 구분)',exact:true}).fill('15881234, 15990000');
   await dismissAndroidKeyboard(run);
   run('emu','sms','send','15881234',`삼성카드 승인 9,000원 KRW ${marker} ${seoulDate(new Date())} 12:30 일시불`);
-  // No read-button click: the foreground worker must perform actual native inference.
+  // No read-button click: the foreground reader must read with Jev on its own.
   await expect(page.getByRole('button',{name:'읽은 결과 확인',exact:true})).toBeVisible({timeout:240000});
   await expect(page.getByRole('textbox',{name:'카드 문자 발신 번호 (쉼표로 구분)',exact:true})).toHaveValue('15881234, 15990000');
   results.push({flow:'automatic inbox refresh preserves unsaved collection settings',passed:true});
   const encrypted=run('shell','run-as','app.speely.diary','cat','shared_prefs/speely_private_capture.xml');
   expect(encrypted).not.toContain(marker);
-  results.push({flow:'SMS -> automatic real native inference -> encrypted result',passed:true});
+  results.push({flow:'SMS -> automatic Jev read -> encrypted result',passed:true});
   await page.reload();
   await page.getByRole('button',{name:/^(설정|설정 열기)$/}).click();
   const reviewStarted=Date.now();
@@ -94,7 +94,7 @@ try{
 finally{
   await writeFile(process.env.SPEELY_ANDROID_AUTO_REPORT??'reports/android-auto-eval.json',JSON.stringify({
     createdAt:new Date().toISOString(),
-    provenance:'synthetic SMS, verified dedicated Android emulator, actual native model; OS permission granted by fixture',
+    provenance:'synthetic SMS, verified dedicated Android emulator, read with Jev through the isolated API; OS permission granted by fixture',
     device:environment,
     results
   },null,2)+'\n');

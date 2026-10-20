@@ -487,16 +487,10 @@
   "scripts/device/android/eval-android-auto-isolated.ts": {
     "eslint(id-length)": 3,
     "eslint(no-empty)": 1,
-    "eslint(no-nested-ternary)": 4,
     "module-state(no-module-let)": 1
   },
   "scripts/device/android/eval-android-auto.ts": {
     "eslint(id-length)": 1
-  },
-  "scripts/device/android/eval-android-background.ts": {
-    "eslint(id-length)": 1,
-    "eslint(no-nested-ternary)": 3,
-    "module-state(no-module-let)": 1
   },
   "scripts/device/android/eval-android-capture.ts": {
     "eslint(id-length)": 2
@@ -640,8 +634,8 @@
   },
   "scripts/device/ios/eval-ios.ts": {
     "eslint(id-length)": 1,
-    "eslint(no-nested-ternary)": 59,
-    "module-state(no-module-let)": 9,
+    "eslint(no-nested-ternary)": 57,
+    "module-state(no-module-let)": 8,
     "typescript(no-explicit-any)": 1,
     "typescript(only-throw-error)": 1
   },
@@ -697,7 +691,7 @@
     "typescript(no-non-null-assertion)": 1
   },
   "scripts/device/ios/verify-ios-file.ts": {
-    "eslint(no-nested-ternary)": 25,
+    "eslint(no-nested-ternary)": 22,
     "typescript(no-explicit-any)": 1
   },
   "scripts/device/ios/verify-ios-missing-year.ts": {
