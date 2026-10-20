@@ -10,7 +10,7 @@ const report=JSON.parse(await readFile(sourceReport,'utf8'));
 
 const webSource=await verifyRecordedWebBuildEvidence(report.webBuildEvidence);
 
-assert.equal(report.results.length,3);
+assert.equal(report.results.length,4);
 
 assert.ok(report.results.every((row:{passed:boolean})=>row.passed));
 
