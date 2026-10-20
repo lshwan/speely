@@ -151,14 +151,13 @@ it('budgets signed-in requests per account across devices, apart from neighbours
 
   const statuses: number[] = [];
 
-  // Phone and web behind one NAT: more reads in one window than the per-address budget allows.
+  // One account read from two addresses; only the later fresh-address 429 proves the bucket is per account.
   for (let i = 0; i < 30; i++)
     for (const device of ['198.51.100.20', '203.0.113.40'])
       for (const resource of ['transactions', 'members', 'categories', 'dashboards'])
         statuses.push((await read(owner.headers, device, resource)).statusCode);
 
   expect(statuses.filter(status => status !== 200)).toEqual([]);
-  expect(statuses.length).toBeGreaterThan(180);
 
   for (let i = statuses.length; i < 300; i++) await read(owner.headers, sharedAddress, 'transactions');
   expect((await read(owner.headers, '192.0.2.77', 'transactions')).statusCode).toBe(429);
@@ -166,6 +165,24 @@ it('budgets signed-in requests per account across devices, apart from neighbours
   const neighbourGroup = String(server.store.groups(neighbour.userId)[0].id);
   expect((await server.app.inject({ url: `/api/groups/${neighbourGroup}/transactions`, headers: neighbour.headers, remoteAddress: sharedAddress })).statusCode).toBe(200);
   expect((await server.app.inject({ url: '/api/health', remoteAddress: sharedAddress })).statusCode).toBe(200);
+
+  const deletionStatuses: number[] = [];
+
+  for (const device of ['198.51.100.20', '203.0.113.40', '198.51.100.20'])
+    for (let i = 0; i < 2; i++) {
+      const response = await server.app.inject({
+        method: 'POST',
+        url: '/api/account/delete',
+        remoteAddress: device,
+        headers: neighbour.headers,
+        payload: { currentPassword: 'wrong-password-123!' }
+      });
+
+      deletionStatuses.push(response.statusCode);
+    }
+
+  expect(deletionStatuses.slice(0, 5).every(status => status !== 429)).toBe(true);
+  expect(deletionStatuses[5]).toBe(429);
 
   const passwordStatuses: number[] = [];
 
