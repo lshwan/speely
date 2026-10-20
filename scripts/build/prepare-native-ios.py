@@ -1,5 +1,6 @@
 """Prepare both iOS ARM64 slices and install only verified private frameworks."""
 
+from dataclasses import dataclass
 import importlib.util
 import json
 import os
@@ -15,6 +16,12 @@ SCOPE = (
     'ARM64 device and simulator; CPU inference configuration. Physical iPhone and GPU inference '
     'not qualified.'
 )
+
+
+@dataclass(frozen=True)
+class PackagedSlice:
+    framework: pathlib.Path
+    build: dict
 
 
 def load_guard():
@@ -36,7 +43,7 @@ def is_already_prepared(guard) -> bool:
 
 
 # The messages quote the failed condition, matching verify-native-ios-ready.py.
-def package_slice(guard, slice_name: str, folder: str) -> tuple:
+def package_slice(guard, slice_name: str, folder: str) -> PackagedSlice:
     """Build and package one slice; returns its framework path and build evidence."""
     environment = {**os.environ, 'SPEELY_IOS_NATIVE_SLICE': slice_name}
     subprocess.run(
@@ -56,7 +63,7 @@ def package_slice(guard, slice_name: str, folder: str) -> tuple:
         proof['build']['binarySha256'] == guard.sha(package / 'capllama.framework/capllama'),
         "Native artifact validation failed: proof['build']['binarySha256'] == guard.sha(package / 'capllama.framework/capllama')",
     )
-    return package / 'capllama.framework', proof['build']
+    return PackagedSlice(package / 'capllama.framework', proof['build'])
 
 
 def back_up_upstream(guard, installed: pathlib.Path) -> None:
@@ -97,9 +104,9 @@ def prepare(guard, ready: pathlib.Path) -> None:
     framework_arguments = []
     builds = []
     for slice_name, folder in SLICE_PACKAGES:
-        framework, build = package_slice(guard, slice_name, folder)
-        framework_arguments.extend(['-framework', str(framework)])
-        builds.append(build)
+        packaged = package_slice(guard, slice_name, folder)
+        framework_arguments.extend(['-framework', str(packaged.framework)])
+        builds.append(packaged.build)
 
     candidate = ready / 'capllama.xcframework'
     if candidate.exists():

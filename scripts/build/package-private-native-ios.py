@@ -1,5 +1,6 @@
 """Package one isolated iOS slice. Never replaces app dependencies."""
 
+from dataclasses import dataclass
 import hashlib
 import json
 import pathlib
@@ -13,6 +14,12 @@ REVIEWED_REVISION = '7e356802875add2a88a86c620293ccfe2d2e537d'
 MINIMUM_IOS_VERSION = '14.0'
 COPIED_HEADERS = [('*.h', ''), ('common/jinja/*.h', 'jinja'), ('nlohmann/*.hpp', 'nlohmann')]
 COMMON_HEADERS = ['chat.h', 'common.h', 'sampling.h', 'json-schema-to-grammar.h', 'peg-parser.h']
+
+
+@dataclass(frozen=True)
+class VerifiedSlice:
+    evidence: dict
+    binary: pathlib.Path
 
 
 def require(condition, message):
@@ -29,7 +36,7 @@ def is_simulator(sdk: str) -> bool:
 
 
 # The messages quote the failed condition; scripts/build/test-native-ios-gate.py matches on them.
-def verified_binary(slice_name: str, sdk: str) -> tuple:
+def verified_binary(slice_name: str, sdk: str) -> VerifiedSlice:
     """The slice's build evidence and compiled binary, after checking both against each other."""
     require(
         slice_name in SLICES,
@@ -59,7 +66,7 @@ def verified_binary(slice_name: str, sdk: str) -> tuple:
     build_info = subprocess.check_output(['xcrun', 'vtool', '-show-build', str(binary)], text=True)
     expected_platform = 'platform IOSSIMULATOR' if is_simulator(sdk) else 'platform IOS\n'
     require(expected_platform in build_info, 'Wrong framework platform')
-    return evidence, binary
+    return VerifiedSlice(evidence, binary)
 
 
 def replace_directory(source: pathlib.Path, target: pathlib.Path) -> None:
@@ -139,13 +146,13 @@ def create_xcframework(framework: pathlib.Path, xcframework: pathlib.Path) -> No
 def main() -> None:
     slice_name = os.environ.get('SPEELY_IOS_NATIVE_SLICE', 'simulator-arm64')
     sdk = 'iphonesimulator' if slice_name == 'simulator-arm64' else 'iphoneos'
-    evidence, binary = verified_binary(slice_name, sdk)
+    verified = verified_binary(slice_name, sdk)
 
     destination = BUILD_ROOT / ('packaged-simulator' if is_simulator(sdk) else 'packaged-device')
     destination.mkdir(exist_ok=True)
     (destination / 'package-evidence.json').unlink(missing_ok=True)
     framework = destination / 'capllama.framework'
-    replace_directory(binary.parent, framework)
+    replace_directory(verified.binary.parent, framework)
 
     source = BUILD_ROOT / 'source/cpp'
     copy_headers(framework, source)
@@ -164,7 +171,7 @@ def main() -> None:
         ['xcrun', '--sdk', sdk, 'metal', '--version'], text=True
     ).strip()
     package_evidence = {
-        'build': evidence,
+        'build': verified.evidence,
         'files': files,
         'metalSourceSha256': file_sha256(metal_source),
         'metalCompiler': metal_compiler,

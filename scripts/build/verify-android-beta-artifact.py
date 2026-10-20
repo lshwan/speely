@@ -3,6 +3,7 @@
 No installation, signing, upload or release qualification is performed.
 """
 
+from dataclasses import dataclass
 from pathlib import Path
 from datetime import datetime, timezone
 import hashlib
@@ -23,6 +24,13 @@ SCOPE = (
 )
 
 
+@dataclass(frozen=True)
+class Arguments:
+    apk: Path
+    origin: str
+    report_path: Path
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -32,7 +40,7 @@ def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def parse_arguments() -> tuple:
+def parse_arguments() -> Arguments:
     if len(sys.argv) != 4:
         raise SystemExit(
             'Usage: python3 scripts/build/verify-android-beta-artifact.py APK API_ORIGIN REPORT'
@@ -41,7 +49,7 @@ def parse_arguments() -> tuple:
     apk, origin, report_path = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
     if origin != LOCAL_BETA_ORIGIN:
         raise SystemExit('This verifier is only for the local USB beta on port 4183')
-    return apk, origin, report_path
+    return Arguments(apk, origin, report_path)
 
 
 def check_web_assets(archive: zipfile.ZipFile, names: list, origin: str) -> dict:
@@ -92,21 +100,21 @@ def check_native_libraries(archive: zipfile.ZipFile, names: list, native: dict) 
 
 
 def main() -> None:
-    apk, origin, report_path = parse_arguments()
+    arguments = parse_arguments()
     subprocess.run(['python3', 'scripts/build/verify-native-android-ready.py'], check=True)
     native = json.loads(NATIVE_MANIFEST_PATH.read_text())
 
-    with zipfile.ZipFile(apk) as archive:
+    with zipfile.ZipFile(arguments.apk) as archive:
         names = archive.namelist()
         require(len(names) == len(set(names)), 'Duplicate ZIP entries')
-        packaged = check_web_assets(archive, names, origin)
+        packaged = check_web_assets(archive, names, arguments.origin)
         libraries = check_native_libraries(archive, names, native)
 
     web_build = json.loads(packaged[WEB_BUILD_MANIFEST])
     verification = {
-        'apk': str(apk),
-        'apkSha256': sha256_hex(apk.read_bytes()),
-        'apiOrigin': origin,
+        'apk': str(arguments.apk),
+        'apkSha256': sha256_hex(arguments.apk.read_bytes()),
+        'apiOrigin': arguments.origin,
         'webFiles': len(packaged),
         'webSourceFiles': len(web_build['sourceSha256']),
         'libraries': libraries,
@@ -114,8 +122,8 @@ def main() -> None:
         'createdAt': datetime.now(timezone.utc).isoformat(),
         'scope': SCOPE,
     }
-    report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(json.dumps(verification, indent=2) + '\n')
+    arguments.report_path.parent.mkdir(parents=True, exist_ok=True)
+    arguments.report_path.write_text(json.dumps(verification, indent=2) + '\n')
     print(json.dumps(verification, indent=2))
 
 

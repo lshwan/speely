@@ -31,6 +31,12 @@ class AbiBuild:
     libraries: list
 
 
+@dataclass(frozen=True)
+class PreparedAbi:
+    library_hashes: dict
+    evidence_sha256: str
+
+
 ELF_MACHINE_AARCH64 = 183
 ELF_MACHINE_X86_64 = 62
 ABI_BUILDS = [
@@ -98,12 +104,13 @@ def ndk_strip_tool(ndk_path: str) -> Path:
     return tools[0]
 
 
-def prepare_abi(ready: dict, inspect_elf, build: AbiBuild, libraries: dict) -> str:
-    """Build, check and strip one ABI's libraries into the ready tree; returns its evidence hash."""
+def prepare_abi(ready: dict, inspect_elf, build: AbiBuild) -> PreparedAbi:
+    """Build, check and strip one ABI's libraries into the ready tree."""
     evidence = checked_build_evidence(ready, build)
     strip = ndk_strip_tool(evidence['ndk'])
     nm = strip.with_name('llvm-nm')
 
+    library_hashes = {}
     for name in build.libraries:
         source = BUILD_ROOT / build.folder / name
         if ready['sha'](source) != evidence['artifacts'][name]:
@@ -120,9 +127,9 @@ def prepare_abi(ready: dict, inspect_elf, build: AbiBuild, libraries: dict) -> s
         shutil.copyfile(source, destination)
         subprocess.run([str(strip), '--strip-unneeded', str(destination)], check=True)
         inspect_elf(destination.read_bytes(), build.elf_machine)
-        libraries[build.abi + '/' + name] = ready['sha'](destination)
+        library_hashes[build.abi + '/' + name] = ready['sha'](destination)
 
-    return ready['sha'](BUILD_ROOT / build.evidence_name)
+    return PreparedAbi(library_hashes, ready['sha'](BUILD_ROOT / build.evidence_name))
 
 
 def input_hashes(ready: dict) -> dict:
@@ -139,7 +146,9 @@ def prepare(ready: dict) -> None:
     libraries = {}
     builds = {}
     for build in ABI_BUILDS:
-        builds[build.abi] = prepare_abi(ready, inspect_elf, build, libraries)
+        prepared = prepare_abi(ready, inspect_elf, build)
+        libraries.update(prepared.library_hashes)
+        builds[build.abi] = prepared.evidence_sha256
 
     if hashes_before != input_hashes(ready):
         raise ValueError('Native preparation inputs changed during compilation')

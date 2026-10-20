@@ -1,5 +1,6 @@
 """Inspect a locally built bundle; this is not Play submission approval."""
 
+from dataclasses import dataclass
 from pathlib import Path
 import hashlib
 import json
@@ -38,6 +39,13 @@ REMAINING = (
     'deletion/privacy policies, Play declarations and user review remain separate release '
     'requirements'
 )
+
+
+@dataclass(frozen=True)
+class BundleContents:
+    config: dict
+    libraries: list
+    signature_files: list
 
 
 def android_attribute(name: str) -> str:
@@ -79,7 +87,7 @@ def native_library_entry(name: str, library_bytes: bytes) -> dict:
     }
 
 
-def inspect_bundle_archive() -> tuple:
+def inspect_bundle_archive() -> BundleContents:
     """The bundled Capacitor config, every native library entry and the signature files."""
     with zipfile.ZipFile(BUNDLE_PATH) as archive:
         config = json.loads(archive.read('base/assets/capacitor.config.json'))
@@ -93,7 +101,7 @@ def inspect_bundle_archive() -> tuple:
             for name in archive.namelist()
             if name.startswith('META-INF/') and name.endswith(SIGNATURE_SUFFIXES)
         ]
-    return config, libraries, signature_files
+    return BundleContents(config, libraries, signature_files)
 
 
 def main() -> int:
@@ -103,9 +111,10 @@ def main() -> int:
     permissions = sorted(
         node.attrib[android_attribute('name')] for node in manifest_root.findall('uses-permission')
     )
-    config, libraries, signature_files = inspect_bundle_archive()
+    bundle = inspect_bundle_archive()
+    libraries = bundle.libraries
 
-    origin = config.get('plugins', {}).get('NativeModelFiles', {}).get('apiOrigin', '')
+    origin = bundle.config.get('plugins', {}).get('NativeModelFiles', {}).get('apiOrigin', '')
     target_sdk = int(uses_sdk.attrib[android_attribute('targetSdkVersion')])
     checks = {
         'targetApi36OrHigher': target_sdk >= MINIMUM_TARGET_API,
@@ -118,7 +127,7 @@ def main() -> int:
         'nativeLibrariesAligned16KB': bool(libraries)
         and all(library['aligned16KB'] for library in libraries),
         'httpsApiConfigured': origin.startswith('https://'),
-        'bundleSignaturePresent': bool(signature_files),
+        'bundleSignaturePresent': bool(bundle.signature_files),
     }
 
     report = {

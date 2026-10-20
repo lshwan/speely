@@ -42,18 +42,21 @@ def run_guard(fixture: pathlib.Path, mode: list) -> subprocess.CompletedProcess:
     )
 
 
-def check_valid_installation(fixture: pathlib.Path, results: list) -> None:
+def check_valid_installation(fixture: pathlib.Path) -> list:
+    results = []
     for mode in PYTHON_MODES:
         assert run_guard(fixture, mode).returncode == 0
         results.append({'case': 'valid', 'optimized': bool(mode), 'passed': True})
+    return results
 
 
-def check_packager_rejects_unreviewed_source(fixture: pathlib.Path, results: list) -> None:
+def check_packager_rejects_unreviewed_source(fixture: pathlib.Path) -> list:
     evidence = fixture / '.cache/private-native-ios/simulator-arm64-build.json'
     evidence.parent.mkdir(parents=True, exist_ok=True)
     evidence.write_text(
         json.dumps({'revision': 'unreviewed', 'slice': 'simulator-arm64', 'sdk': 'iphonesimulator'})
     )
+    results = []
     for mode in PYTHON_MODES:
         packager_run = subprocess.run(
             ['python3', *mode, str(ROOT / PACKAGER_SCRIPT)],
@@ -67,9 +70,10 @@ def check_packager_rejects_unreviewed_source(fixture: pathlib.Path, results: lis
         results.append(
             {'case': 'packager-rejects-unreviewed-source', 'optimized': bool(mode), 'passed': True}
         )
+    return results
 
 
-def check_tampered_files(guard, fixture: pathlib.Path, results: list) -> None:
+def check_tampered_files(guard, fixture: pathlib.Path) -> list:
     """Each tampering must fail the guard; the file is restored afterwards."""
     installed = fixture / guard.INSTALLED
     tamperings = [
@@ -86,6 +90,7 @@ def check_tampered_files(guard, fixture: pathlib.Path, results: list) -> None:
             False,
         ),
     ]
+    results = []
     for label, path, should_remove in tamperings:
         original = path.read_bytes()
         try:
@@ -104,10 +109,13 @@ def check_tampered_files(guard, fixture: pathlib.Path, results: list) -> None:
         finally:
             path.write_bytes(original)
 
+    return results
 
-def check_extra_file(guard, fixture: pathlib.Path, results: list) -> None:
+
+def check_extra_file(guard, fixture: pathlib.Path) -> list:
     extra = fixture / guard.INSTALLED / 'unexpected-library'
     extra.write_text('unexpected')
+    results = []
     for mode in PYTHON_MODES:
         assert run_guard(fixture, mode).returncode != 0
         results.append({'case': 'extra-file', 'optimized': bool(mode), 'passed': True})
@@ -115,6 +123,7 @@ def check_extra_file(guard, fixture: pathlib.Path, results: list) -> None:
     extra.unlink()
     for mode in PYTHON_MODES:
         assert run_guard(fixture, mode).returncode == 0
+    return results
 
 
 def main() -> None:
@@ -131,10 +140,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix='ios-guard-', dir=ROOT / '.cache') as directory:
         fixture = pathlib.Path(directory)
         build_fixture(guard, fixture)
-        check_valid_installation(fixture, results)
-        check_packager_rejects_unreviewed_source(fixture, results)
-        check_tampered_files(guard, fixture, results)
-        check_extra_file(guard, fixture, results)
+        results.extend(check_valid_installation(fixture))
+        results.extend(check_packager_rejects_unreviewed_source(fixture))
+        results.extend(check_tampered_files(guard, fixture))
+        results.extend(check_extra_file(guard, fixture))
 
     REPORT_PATH.write_text(json.dumps(results, indent=2) + '\n')
     print('iOS native guard and packager passed 14 normal/optimized checks')

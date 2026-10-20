@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPORTS_DIRECTORY = ROOT / 'reports'
 REPORT_PATH = REPORTS_DIRECTORY / 'secret-scan.json'
 SUMMARY_PATH = REPORTS_DIRECTORY / 'secret-scan-summary.json'
-OUTPUT_NAMES = ('reports/secret-scan.json', 'reports/secret-scan-summary.json')
+OUTPUT_NAMES = tuple(str(path.relative_to(ROOT)) for path in (REPORT_PATH, SUMMARY_PATH))
 VERSION = '8.30.1'
 ARCHIVES = {
     ('Darwin', 'arm64'): (
