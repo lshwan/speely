@@ -1,10 +1,13 @@
-// Adversarial service tests use model doubles. Real-model quality is evaluated separately.
+// Adversarial service tests use model and Jev doubles. Real-model quality is evaluated separately.
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {Store} from '../../server/store';
 import {AiService} from '../../server/model/ai';
 import {template} from '../../domain/templates';
 import {seoulDate} from '../../domain/ledger';
+import {JevClient,jevAccountDailyRequestLimit} from '../../server/model/jev-client';
+import {chatClarification} from '../../domain/jev-chat';
+import {chatJevDouble,type SentJevRequest} from './jev-double';
 
 let store:Store;
 
@@ -16,9 +19,6 @@ let outsider:string;
 
 let group:string;
 
-const query={period:'all',from:null,to:null,recorder:'me',category:null,merchant:null};
-
-const plan={answerable:true,clarification:'',title:'나의 소비',query,kind:'total'};
 
 beforeEach(()=>{
   store=new Store();
@@ -31,19 +31,36 @@ beforeEach(()=>{
   store.join(b,store.invite(a,group).token);
 });
 
-afterEach(()=>store.close());
-
-it('authorizes before invoking AI and rejects invented recorder aliases',async()=>{
-  const generate=vi.fn().mockResolvedValue({...plan,query:{...query,recorder:'stranger'}});
-  const ai=new AiService(store,{generate});
-
-  await expect(ai.chat(outsider,group,'모든 소비')).rejects.toThrow();
-  expect(generate).not.toHaveBeenCalled();
-
-  await expect(ai.chat(a,group,'모든 소비')).rejects.toThrow('누구의 소비');
+afterEach(()=>{
+  store.close();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
-it('computes totals from authorized records and never sends the ledger to the planner',async()=>{
+function chatAi(request:typeof fetch){
+  vi.stubEnv('TYPESAFE_API_KEY','test-secret-never-in-client');
+  return new AiService(store,undefined,new JevClient(store,request));
+}
+
+function sentRequests(request:ReturnType<typeof chatJevDouble>):SentJevRequest[]{
+  return request.mock.calls.map(([,init])=>{
+    if(typeof init?.body!=='string')throw new Error('Jev request body must be a JSON string');
+    return JSON.parse(init.body);
+  });
+}
+
+it('authorizes before asking Jev and refuses a person it was not offered',async()=>{
+  const request=chatJevDouble({person:'stranger'});
+  const ai=chatAi(request);
+
+  await expect(ai.chat(outsider,group,'모든 소비')).rejects.toThrow();
+  expect(request).not.toHaveBeenCalled();
+
+  await expect(ai.chat(a,group,'모든 소비')).rejects.toThrow('Jev 조회를 완료하지');
+  expect(Object.keys(sentRequests(request)[0].questions.person.criteria??{})).toEqual(['all','me']);
+});
+
+it('computes totals from authorized records and never sends the ledger to Jev',async()=>{
   const row={
     clientId:randomUUID(),
     merchant:'비공개가맹점',
@@ -64,34 +81,37 @@ it('computes totals from authorized records and never sends the ledger to the pl
   store.import(a,group,[row]);
   store.import(b,group,[{...row,clientId:randomUUID(),amount:50000}]);
 
-  const generate=vi.fn().mockResolvedValue(plan);
-  const ai=new AiService(store,{generate});
-
-  const result=await ai.chat(a,group,'내 소비만');
+  const request=chatJevDouble({person:'me',role:'recorder'});
+  const result=await chatAi(request).chat(a,group,'내 소비만 010-1234-5678');
 
   expect(result.text).toContain('9,000원');
   expect(result.text).not.toContain('50,000');
+  expect(result.widget?.title).toBe('전체 기간 소비 합계');
 
-  expect(JSON.stringify(generate.mock.calls)).not.toContain('비공개가맹점');
+  const sent=JSON.stringify(sentRequests(request));
+  expect(sent).not.toContain('비공개가맹점');
+  expect(sent).not.toContain('010-1234-5678');
+  expect(sent).not.toContain('가족');
 });
 
-it('revokes access when membership changes during inference',async()=>{
-  const ai=new AiService(store,{generate:async()=>{
-    store.leave(b,group);
-    return plan;
-  }});
-
-  await expect(ai.chat(b,group,'내 소비')).rejects.toThrow('가계부를 찾을');
+it('answers unclear requests with the fixed clarification',async()=>{
+  expect(await chatAi(chatJevDouble({answerable:.1})).chat(a,group,'다음 달 얼마 쓸까')).toEqual({text:chatClarification});
 });
 
-it('limits daily model requests persistently across service instances',async()=>{
-  const generate=vi.fn().mockResolvedValue(plan);
-  const ai=new AiService(store,{generate});
+it('revokes access when membership changes during the Jev request',async()=>{
+  const request=chatJevDouble({},()=>store.leave(b,group));
+  await expect(chatAi(request).chat(b,group,'내 소비')).rejects.toThrow('가계부를 찾을');
+});
 
-  await ai.chat(a,group,'합계');
-  store.db.prepare('UPDATE ai_usage SET requests=20 WHERE user_id=?').run(a);
-  await expect(new AiService(store,{generate}).chat(a,group,'합계')).rejects.toThrow('한도');
-  expect(generate).toHaveBeenCalledTimes(1);
+it('counts chat against the Jev daily limit persistently across service instances',async()=>{
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(new Date('2026-09-08T16:00:00Z'));
+  const request=chatJevDouble();
+
+  await chatAi(request).chat(a,group,'합계');
+  store.db.prepare('UPDATE category_usage SET requests=? WHERE user_id=?').run(jevAccountDailyRequestLimit,a);
+  await expect(chatAi(request).chat(a,group,'합계')).rejects.toThrow('한도');
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it('rejects executable widgets and references to outside members in submitted designs',async()=>{
@@ -145,37 +165,40 @@ it('uses distinct spender filters and reports unknown people without exposing th
   store.import(a,group,[{...row,clientId:randomUUID(),kind:'refund',amount:1000,refundOf:purchase.id}]);
   store.import(a,group,[{...row,clientId:randomUUID(),amount:3000,consumerId:null}]);
   const alias='member'+store.members(a,group).findIndex(member=>member.id===b);
-  const generate=vi.fn().mockResolvedValue({...plan,query:{...query,recorder:'all',cardHolder:'all',spender:alias}});
-
-  const ai=new AiService(store,{generate});
-  const result=await ai.chat(a,group,'가족이 쓴 돈');
+  const request=chatJevDouble({person:alias});
+  const result=await chatAi(request).chat(a,group,'가족이 쓴 돈');
 
   expect(result.summary?.total).toBe(8000);
   expect(result.query?.consumerId).toBe(b);
   expect(result.text).toContain('소비자 미확인 1건');
 
-  expect(JSON.stringify(generate.mock.calls)).not.toContain('다른사람이사용');
-  generate.mockResolvedValue({...plan,query:{...query,spender:'outsider'}});
-  await expect(ai.chat(a,group,'다른 사람')).rejects.toThrow();
+  expect(JSON.stringify(sentRequests(request))).not.toContain('다른사람이사용');
+  await expect(chatAi(chatJevDouble({person:'outsider'})).chat(a,group,'다른 사람')).rejects.toThrow();
 });
 
-it('bounds generated aliases to the current household and prevents null replacement widgets in generation schema',async()=>{
+it('offers Jev only the household names typed in the request and prevents null replacement widgets in generation schema',async()=>{
   store.addGroupCategory(a,group,{name:'간식',baseCategory:'식비'});
 
   const foreign=store.createGroup(outsider,'외부').id;
   store.addGroupCategory(outsider,foreign,{name:'비밀 분류',baseCategory:'쇼핑'});
 
-  const generate=vi.fn().mockResolvedValue(plan),
-    ai=new AiService(store,{generate});
+  const generate=vi.fn().mockResolvedValue({actions:[{op:'setTheme',index:null,value:'peach',widget:null}]});
+  const request=chatJevDouble();
+  vi.stubEnv('TYPESAFE_API_KEY','test-secret-never-in-client');
+  const ai=new AiService(store,{generate},new JevClient(store,request));
 
   await ai.chat(a,group,'전체');
-  const chat=generate.mock.calls[0][0] as any;
-  expect(chat.properties.query.properties.recorder.enum).toEqual(expect.arrayContaining(['all','me','member0','member1']));
-  expect(chat.properties.query.properties.groupCategory.anyOf).toEqual([{type:'string',enum:['group0']},{type:'null'}]);
-  expect(JSON.stringify(generate.mock.calls)).not.toContain('비밀 분류');
-  generate.mockResolvedValue({actions:[{op:'setTheme',index:null,value:'peach',widget:null}]});
+  await ai.chat(a,group,'가족 간식');
+  const [untyped,typed]=sentRequests(request);
+  expect(Object.keys(untyped.questions.person.criteria??{})).toEqual(['all','me']);
+  expect(untyped.questions.groupCategory).toBeUndefined();
+  expect(Object.keys(typed.questions.person.criteria??{})).toEqual(['all','me','member'+store.members(a,group).findIndex(member=>member.id===b)]);
+  expect(Object.keys(typed.questions.groupCategory.criteria??{})).toEqual(['group0','none']);
+  expect(JSON.stringify(sentRequests(request))).not.toContain('비밀 분류');
+  expect(JSON.stringify(untyped)).not.toContain('승환');
+
   await ai.design(a,group,'복숭아',template('paper'));
-  const design=generate.mock.calls[1][0] as any;
+  const design=generate.mock.calls[0][0] as any;
   const variants=design.properties.actions.items.oneOf;
   const replacement=variants.find((v:any)=>v.properties.op.const==='replaceWidget');
   expect(replacement.properties.widget.type).toBe('object');

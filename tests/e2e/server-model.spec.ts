@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {e2eDatabasePath} from './helpers/e2e-servers';
 
 test('real server model edits a diary and answers an authorized expense question',async({page})=>{
-  test.skip(!process.env.SPEELY_SERVER_MODEL,'Requires a configured real server GGUF model.');
+  test.skip(!process.env.SPEELY_SERVER_MODEL||process.env.SPEELY_REAL_JEV!=='1','Requires a configured real server GGUF model (design) and SPEELY_REAL_JEV=1 with TYPESAFE_API_KEY (chat).');
   test.setTimeout(600000);
   await page.goto('/');
   await page.getByLabel('이름',{exact:true}).fill('서버모델테스터');

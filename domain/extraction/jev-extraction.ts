@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {extractedTransactionSchema,type ExtractedTransaction} from '../contracts';
-import {type JevAnswerReader,type JevQuestion,type JevQuestions} from '../jev-model';
+import {yesThreshold,type JevAnswerReader,type JevQuestion,type JevQuestions} from '../jev-model';
 import {extractionSectionCharacterLimit} from './import-limits';
 import {prepareExtractionReview} from './extraction';
 
@@ -52,8 +52,6 @@ const unknownInstallments='확인 불가';
 const installmentMonthLimit=36;
 const foreignCurrencies=Object.freeze(['USD','JPY','EUR','CNY','GBP']);
 const otherCurrency='기타';
-/** A noul at or above this probability counts as yes. */
-export const yesThreshold=.5;
 
 export function splitSegments(text:string):Segment[]{
   return [...text.matchAll(/\S+/g)].map(match=>({text:match[0],start:match.index,end:match.index+match[0].length}));

@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { transactionInputSchema, widgetSchema, accountSummarySchema, memberSchema, type AccountSummary as Me, type Member, type Dashboard, type Transaction, type Widget,type GroupCategory } from '../domain/contracts';
 import { newWidget, template } from '../domain/templates';
 import { bounds, selectTransactions, summarize, seoulDate } from '../domain/ledger';
+import {chatDisclosure} from '../domain/jev-chat';
 import './style.css';
 import {ImportDialog} from './import/ImportDialog';
 import {RulesPanel} from './ledger/RulesPanel';
@@ -1321,6 +1322,7 @@ function Chat({group,onWidget,canAdd}:{group:string;canAdd:boolean;onWidget:(w:W
       <Sparkles size={30}/>
       <h2>우리의 소비, 궁금한 게 있나요?</h2>
       <p>“이번 달 카페에 얼마나 썼어?”처럼 편하게 물어보세요.</p>
+      <p className="muted">{chatDisclosure}</p>
     </div>
     <div className="messages" aria-live="polite">
       {messages.map((m,i)=><div className={`message ${m.role}`} key={i}>

@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {createApp} from '../../server/app';
 import {jevModel} from '../../domain/jev-model';
 import {extractionReadResponseSchema} from '../../domain/extraction/jev-extraction';
+import {jevDouble} from './jev-double';
 
 const running:{server?:Awaited<ReturnType<typeof createApp>>}={};
 
@@ -15,11 +16,7 @@ afterEach(async()=>{
 
 const origin='http://127.0.0.1:5173';
 
-const sentSchema=z.object({
-  model:z.string(),
-  state:z.object({text:z.string(),segments:z.array(z.string())}),
-  questions:z.record(z.string(),z.object({type:z.enum(['noul','choice']),instructions:z.string(),criteria:z.record(z.string(),z.string().nullable()).optional()}))
-});
+const segmentStateSchema=z.object({text:z.string(),segments:z.array(z.string())});
 
 /** A synthetic Jev: segment roles come from the segment's own text, so answers follow whatever was sent. */
 function fieldOf(segment:string):string|null{
@@ -31,26 +28,15 @@ function fieldOf(segment:string):string|null{
 }
 
 function syntheticJev(options:{multiple:number}){
-  return vi.fn<typeof fetch>(async(_url,init)=>{
-    if(typeof init?.body!=='string')throw new Error('Jev request body must be a JSON string');
-    const sent=sentSchema.parse(JSON.parse(init.body));
+  return jevDouble((name,choices,sent)=>{
+    const fixedChoices:Record<string,string>={kind:'purchase',currency:'KRW'};
+    if(choices.length)return fixedChoices[name.split('_').at(-1)??'']??choices[0];
+    if(name==='multiplePayments')return options.multiple;
+    if(name.endsWith('_payment'))return .95;
 
-    const answers=Object.fromEntries(Object.entries(sent.questions).map(([name,question])=>{
-      if(question.type==='choice'){
-        const options=Object.keys(question.criteria??{});
-        const fixedChoices:Record<string,string>={kind:'purchase',currency:'KRW'};
-        const choice=fixedChoices[name.split('_').at(-1)??'']??options[0];
-        return [name,{type:'choice',choice,confidence:.9,probabilities:Object.fromEntries(options.map(option=>[option,option===choice?1:0]))}];
-      }
-
-      if(name==='multiplePayments')return [name,{type:'noul',noul:options.multiple}];
-      if(name.endsWith('_payment'))return [name,{type:'noul',noul:.95}];
-      const match=/segment(\d+)_(\w+)$/.exec(name);
-      const segment=sent.state.segments[Number(match?.[1])]?.replace(/^#\d+ /,'')??'';
-      return [name,{type:'noul',noul:fieldOf(segment)===match?.[2]?.9:.03}];
-    }));
-
-    return new Response(JSON.stringify({model:jevModel,answers,usage:{input_tokens:1000,output_tokens:10}}));
+    const match=/segment(\d+)_(\w+)$/.exec(name);
+    const segment=segmentStateSchema.parse(sent.state).segments[Number(match?.[1])]?.replace(/^#\d+ /,'')??'';
+    return fieldOf(segment)===match?.[2]?.9:.03;
   });
 }
 
@@ -93,9 +79,9 @@ it('reads one payment in one request from redacted text and returns validated in
   expect(request).toHaveBeenCalledTimes(1);
   const body=request.mock.calls[0][1]?.body;
   if(typeof body!=='string')throw new Error('Jev request body must be a JSON string');
-  const sent=sentSchema.parse(JSON.parse(body));
+  const sent=JSON.parse(body);
   expect(sent.model).toBe(jevModel);
-  expect(sent.state.text).toContain('[전화번호]');
+  expect(segmentStateSchema.parse(sent.state).text).toContain('[전화번호]');
   expect(JSON.stringify(sent)).not.toContain('010-1234-5678');
   expect(usage()).toBe(1);
 });
@@ -147,18 +133,7 @@ it('fails closed with a fixed message on provider errors, invalid answers or a m
 });
 
 function columnJev(choices:Record<string,string>){
-  return vi.fn<typeof fetch>(async(_url,init)=>{
-    if(typeof init?.body!=='string')throw new Error('Jev request body must be a JSON string');
-    const sent=sentSchema.pick({questions:true}).parse(JSON.parse(init.body));
-
-    const answers=Object.fromEntries(Object.entries(sent.questions).map(([name,question])=>{
-      const options=Object.keys(question.criteria??{});
-      const choice=choices[name]??'none';
-      return [name,{type:'choice',choice,confidence:.9,probabilities:Object.fromEntries(options.map(option=>[option,option===choice?1:0]))}];
-    }));
-
-    return new Response(JSON.stringify({model:jevModel,answers,usage:{input_tokens:400,output_tokens:10}}));
-  });
+  return jevDouble(name=>choices[name]??'none');
 }
 
 function columns(headers:Record<string,string>,payload:Record<string,unknown>){

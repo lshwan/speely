@@ -800,7 +800,7 @@
     "eslint(id-length)": 4,
     "eslint(max-params)": 1,
     "typescript(consistent-type-imports)": 1,
-    "typescript(no-non-null-assertion)": 15
+    "typescript(no-non-null-assertion)": 14
   },
   "server/model/model-downloads.ts": {
     "typescript(consistent-type-imports)": 1
@@ -1034,7 +1034,7 @@
   "tests/server/ai.test.ts": {
     "eslint(id-length)": 4,
     "module-state(no-module-let)": 5,
-    "typescript(no-explicit-any)": 4
+    "typescript(no-explicit-any)": 3
   },
   "tests/server/api-encoded-paths.test.ts": {
     "eslint(id-length)": 6,

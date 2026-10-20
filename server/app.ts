@@ -41,9 +41,9 @@ export async function createApp(options: {
     throw new Error('Restored database is quarantined: reconcile post-backup privacy and access changes before production startup.');
   }
 
-  const ai = new AiService(store,options.model);
-  const auth = await createAuthService(store);
   const jev = new JevClient(store,options.jevFetch);
+  const ai = new AiService(store,options.model,jev);
+  const auth = await createAuthService(store);
   const categories = new JevCategories(jev);
   initializeDeletionReceipts(store);
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: options.trustProxy ?? false });
