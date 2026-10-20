@@ -82,11 +82,23 @@ export async function newProjectContext(browser:Browser):Promise<BrowserContext>
   return browser.newContext({baseURL:e2eOrigin(),viewport,userAgent,deviceScaleFactor,isMobile,hasTouch});
 }
 
+/** Waits for the ledger to render; a load the server refused (e.g. a spent rate limit) fails now, not at the test timeout. */
+export async function waitForLedger(page:Page):Promise<void>{
+  // The first page a server slot serves waits on Vite's start-up compile, so this has no short timeout.
+  await page.locator('.app, .ledger-unavailable').first().waitFor();
+  const unavailable=page.locator('.ledger-unavailable');
+  if(await unavailable.isVisible())throw new Error(`The ledger did not load: ${await unavailable.innerText()}`);
+}
+
 export async function openLedger(page:Page,groupId:string):Promise<void>{
   await page.goto('/');
-  // The first page a server slot serves waits on Vite's start-up compile.
-  await page.locator('.app').waitFor();
+  await waitForLedger(page);
   await selectLedger(page,groupId);
+}
+
+export async function reloadLedger(page:Page):Promise<void>{
+  await page.reload();
+  await waitForLedger(page);
 }
 
 export async function selectLedger(page:Page,groupId:string):Promise<void>{
