@@ -2,14 +2,18 @@ import {afterEach,expect,it,vi} from 'vitest';
 import {Store} from '../../server/store';
 import {JevClient,JevUpstreamError,jevAccountDailyRequestLimit} from '../../server/model/jev-client';
 import {jevModel,type JevQuestions} from '../../domain/jev-model';
-import {seoulDate} from '../../domain/ledger';
 
 const stores:Store[]=[];
 
 afterEach(()=>{
   for(const store of stores.splice(0))store.close();
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
+
+// 01:00 KST: the Seoul and UTC dates differ, so a UTC-day quota would fail these tests.
+const pinnedInstant=new Date('2026-09-08T16:00:00Z');
+const pinnedSeoulDay='2026-09-09';
 
 const questions:JevQuestions={
   payment:{type:'noul',instructions:'This is a payment.'},
@@ -70,8 +74,10 @@ it.each([
 
 it('refuses a whole reservation over the limit before any request, and returns unsent requests',async()=>{
   const request=vi.fn<typeof fetch>(async()=>reply({model:jevModel,answers:validAnswers,usage:{input_tokens:1,output_tokens:1}}));
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(pinnedInstant);
   const {jev,store}=client(request);
-  store.db.prepare('INSERT INTO category_usage VALUES(?,?,?)').run('synthetic-user',seoulDate(new Date()),jevAccountDailyRequestLimit-1);
+  store.db.prepare('INSERT INTO category_usage VALUES(?,?,?)').run('synthetic-user',pinnedSeoulDay,jevAccountDailyRequestLimit-1);
 
   expect(()=>jev.reserve('synthetic-user',2)).toThrow('한도');
   expect(request).not.toHaveBeenCalled();
