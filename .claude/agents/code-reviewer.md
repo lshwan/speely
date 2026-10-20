@@ -119,9 +119,9 @@ a plausible wrong answer.
 - Dead scaffolding, an abstraction with one caller, a helper at the wrong level.
 - Style-rule violations: abbreviated names in new code, `any`/`!`/silencing casts,
   narrating or historical comments ("changed from X", checkpoint numbers, dates),
-  layout churn on lines unrelated to a behaviour change, new or rewritten code
-  that breaks *Layout* (several statements on one line, block bodies not on
-  their own indented lines, no blank lines between steps), an invented API, a missing
+  layout churn on lines unrelated to a behaviour change, a file left
+  unformatted (`npm run format:check`), new or rewritten code with no blank
+  lines between its logical steps, an invented API, a missing
   return type on a new exported function whose shape is not obvious.
 - Test coverage: a behaviour change or bug fix with no test that would fail
   without it; a test that asserts too little to catch the defect it is meant
@@ -177,8 +177,8 @@ reviewer who always finds three things is not reviewing, and every false finding
 costs the implementer a round to reject.
 
 In a change review, do not flag pre-existing problems in code the change did not
-touch, unless the change makes them worse or newly reachable. Dense formatting and
-short names in untouched lines are the file's style, not a finding. Do not report
+touch, unless the change makes them worse or newly reachable. Short names in
+untouched lines are the file's style, not a finding. Do not report
 the same defect under two lenses. If you somehow have more than ten findings,
 report the ten that matter and say how many you dropped.
 
