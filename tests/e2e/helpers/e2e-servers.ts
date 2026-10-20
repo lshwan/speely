@@ -1,4 +1,4 @@
-import {defaultAppApiPort,deviceServerPort} from '../../device/helpers/device-settings';
+import {defaultAppApiPort,deviceServerPort,offlineRelayPort} from '../../device/helpers/device-settings';
 
 // Each Playwright worker owns one server slot: its own web and API ports,
 // database and per-IP rate-limit budget. playwright.config.ts starts them.
@@ -20,7 +20,7 @@ const reservedPortRanges:ReadonlyArray<{first:number;last:number;owner:string}>=
   {first:5554,last:5585,owner:'the Android emulator ports adb scans (emulator-5556)'},
   {first:8787,last:8787,owner:'the development API'},
   {first:8789,last:8790,owner:'the iOS and backup validation servers'},
-  {first:deviceServerPort,last:deviceServerPort,owner:'npm run test:device'},
+  {first:deviceServerPort,last:offlineRelayPort,owner:'npm run test:device: its server, web device, isolated server and offline relay'},
   {first:9227,last:9227,owner:'the Android WebView DevTools forward'},
   {first:18791,last:18791,owner:'experiments/extraction/eval-table-http.ts'},
 ];

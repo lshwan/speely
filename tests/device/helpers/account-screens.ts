@@ -1,0 +1,129 @@
+import {expect,type Locator,type Page} from '@playwright/test';
+import {randomBytes,randomUUID} from 'node:crypto';
+import type {Device} from './devices';
+
+export type SyntheticAccount={name:string;email:string;password:string};
+
+// A rate-limited answer, as the client words it (domain/retry-after.ts) or the server's plain fallback.
+// The device suite honours it instead of disabling limits.
+const rateLimitedAnswer=/^(?:요청이 잠시 많아졌어요\. (?:(\d+)초|(\d+)분) 후 다시 시도해 주세요\.|잠시 후 다시 시도하세요\.)$/;
+const rateLimitWindowMs=61000;
+const retryMarginMs=1000;
+const startTimeoutMs=30000;
+
+export function syntheticAccount(name:string):SyntheticAccount{
+  return {name,email:`device-${randomUUID()}@example.com`,password:randomBytes(12).toString('base64url')};
+}
+
+/** The ledger screen's import button: visible once a signed-in ledger has loaded. */
+function ledgerReady(page:Page):Locator{
+  return page.getByRole('button',{name:'소비 가져오기',exact:true}).first();
+}
+
+export function authForm(page:Page):Locator{
+  return page.locator('.auth-form form');
+}
+
+/** Wait until the app shows a loaded ledger or the sign-in form, and say which. */
+export async function waitForStart(device:Device):Promise<'signed-in'|'signed-out'>{
+  const page=device.page();
+  await expect(ledgerReady(page).or(authForm(page))).toBeVisible({timeout:startTimeoutMs});
+  return await ledgerReady(page).isVisible()?'signed-in':'signed-out';
+}
+
+export async function openSettings(device:Device):Promise<void>{
+  const page=device.page();
+  const mobileSettings=page.getByRole('button',{name:'설정 열기',exact:true});
+  await device.press(await mobileSettings.isVisible()?mobileSettings:page.getByRole('button',{name:'설정',exact:true}));
+  await expect(page.getByRole('heading',{name:'내 계정',exact:true})).toBeVisible();
+}
+
+// The review tab's name carries its pending count when there is one ("분류 확인 3").
+const tabNames=Object.freeze({
+  '나의 다이어리':/^나의 다이어리$/,
+  '소비 내역':/^소비 내역$/,
+  '분류 확인':/^분류 확인\s*\d*$/,
+  '함께 쓰기':/^함께 쓰기$/,
+  '소비 이야기':/^소비 이야기$/,
+});
+
+export async function openTab(device:Device,tab:keyof typeof tabNames):Promise<void>{
+  await device.press(device.page().getByRole('button',{name:tabNames[tab]}).first());
+}
+
+export async function signOut(device:Device):Promise<void>{
+  const closeImport=device.page().getByRole('button',{name:'가져오기 닫기',exact:true});
+  if(await closeImport.isVisible())await device.press(closeImport);
+  await openSettings(device);
+  await device.press(device.page().getByRole('button',{name:'이 계정에서 로그아웃',exact:true}));
+  await expect(authForm(device.page())).toBeVisible();
+}
+
+export async function ensureSignedOut(device:Device):Promise<void>{
+  if(await waitForStart(device)==='signed-in')await signOut(device);
+}
+
+function rateLimitWaitMs([,seconds,minutes]:RegExpExecArray):number{
+  if(seconds)return Number(seconds)*1000+retryMarginMs;
+  if(minutes)return Number(minutes)*60000+retryMarginMs;
+  return rateLimitWindowMs;
+}
+
+/** Press the form's submit button, waiting out the server's per-minute limit once if it answers with it. */
+async function submitAuthForm(device:Device,submit:Locator):Promise<void>{
+  const page=device.page();
+  await device.press(submit);
+  const refusal=authForm(page).getByRole('alert');
+  await expect(ledgerReady(page).or(refusal)).toBeVisible({timeout:startTimeoutMs});
+  if(!await refusal.isVisible())return;
+  const rateLimited=rateLimitedAnswer.exec(await refusal.innerText());
+  if(!rateLimited)return;
+
+  await page.waitForTimeout(rateLimitWaitMs(rateLimited));
+  await device.press(submit);
+}
+
+export async function signUp(device:Device,account:SyntheticAccount):Promise<void>{
+  await ensureSignedOut(device);
+  const page=device.page();
+  const create=page.getByRole('button',{name:'내 가계부 만들기',exact:true});
+  if(!await create.isVisible())await device.press(page.getByRole('button',{name:'처음인가요? 계정 만들기',exact:true}));
+
+  await page.getByLabel('이름',{exact:true}).fill(account.name);
+  await page.getByLabel('이메일',{exact:true}).fill(account.email);
+  await page.getByLabel('비밀번호',{exact:true}).fill(account.password);
+  await submitAuthForm(device,create);
+  await expect(ledgerReady(page)).toBeVisible({timeout:startTimeoutMs});
+}
+
+/** Fill and send the sign-in form from the signed-out screen; the caller checks the outcome. */
+async function submitSignIn(device:Device,{email,password}:Pick<SyntheticAccount,'email'|'password'>):Promise<void>{
+  const page=device.page();
+  const submit=authForm(page).getByRole('button',{name:'로그인',exact:true});
+  if(!await submit.isVisible())await device.press(page.getByRole('button',{name:'이미 계정이 있나요? 로그인',exact:true}));
+
+  await page.getByLabel('이메일',{exact:true}).fill(email);
+  await page.getByLabel('비밀번호',{exact:true}).fill(password);
+  await submitAuthForm(device,submit);
+}
+
+export async function signIn(device:Device,account:Pick<SyntheticAccount,'email'|'password'>):Promise<void>{
+  await ensureSignedOut(device);
+  await submitSignIn(device,account);
+  await expect(ledgerReady(device.page())).toBeVisible({timeout:startTimeoutMs});
+}
+
+/** One account, signed up on the device that starts the flow and signed in on the other. */
+export async function sharedAccount({actor,observer}:{actor:Device;observer:Device},name:string):Promise<SyntheticAccount>{
+  const account=syntheticAccount(name);
+  await signUp(actor,account);
+  await signIn(observer,account);
+  return account;
+}
+
+/** The sign-in form's refusal for these credentials. */
+export async function expectSignInRefused(device:Device,account:Pick<SyntheticAccount,'email'|'password'>):Promise<void>{
+  await ensureSignedOut(device);
+  await submitSignIn(device,account);
+  await expect(authForm(device.page()).getByRole('alert')).toHaveText('이메일 또는 비밀번호를 확인하세요.');
+}

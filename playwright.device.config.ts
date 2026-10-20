@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { defaultAppApiPort, defaultStatementsDirectory, deviceLedgerDirectory, deviceServerPort, isDeviceLedgerPath, type DeviceRunSettings } from './tests/device/helpers/device-settings';
+import { androidAppOrigin, defaultAppApiPort, defaultStatementsDirectory, deviceLedgerDirectory, deviceRunFilePath, deviceServerPort, deviceWebOrigin, deviceWebPort, isDeviceLedgerPath, mailLinkOrigin, type DeviceRunSettings } from './tests/device/helpers/device-settings';
+import { mailOutboxVariable } from './tests/device/helpers/mail-outbox';
 
 // Workers re-evaluate this config; the inherited variable keeps one database per run.
 process.env.SPEELY_DEVICE_DB ??= `${deviceLedgerDirectory}/device-${Date.now()}.sqlite`;
@@ -10,6 +11,10 @@ mkdirSync(deviceLedgerDirectory, { recursive: true });
 
 const appApiPort = Number(process.env.SPEELY_DEVICE_API_PORT ?? defaultAppApiPort);
 if (!Number.isInteger(appApiPort) || appApiPort < 1024 || appApiPort > 65535) throw new Error('SPEELY_DEVICE_API_PORT must be an integer port 1024..65535');
+
+// Jev runs for real through the suite server whenever TYPESAFE_API_KEY is in the environment, on synthetic merchants
+// only: the real-statement spec points the phone at a keyless server of its own. Without the key, jev.spec.ts fails.
+// The key is inherited from the environment, never listed in webServer.env: the JSON report records the config.
 
 const settings: DeviceRunSettings = {
   adbPath: process.env.SPEELY_ADB ?? 'adb',
@@ -28,23 +33,31 @@ export default defineConfig({
   globalSetup: './tests/device/helpers/global-setup.ts',
   metadata: settings,
   // Page screenshots and traces stall on an attached Android WebView; failures attach an adb screencap instead.
-  use: { trace: 'off', screenshot: 'off', actionTimeout: 30000 },
-  // No Jev key, server model or mail provider: real statement merchants never leave the machine, and sign-up sends no mail.
-  webServer: {
-    command: 'npx tsx server/index.ts',
-    url: `http://127.0.0.1:${deviceServerPort}/api/health`,
-    reuseExistingServer: false,
-    env: {
-      TYPESAFE_API_KEY: '',
-      SPEELY_SERVER_MODEL: '',
-      // Mail settings are all-or-nothing; blank every one so an exported partial set cannot stop the server.
-      SPEELY_MAIL_PROVIDER: '',
-      SPEELY_MAIL_API_KEY: '',
-      SPEELY_MAIL_FROM: '',
-      SPEELY_PUBLIC_WEB_ORIGIN: '',
-      PORT: String(deviceServerPort),
-      SPEELY_DB: settings.databasePath,
-      SPEELY_ORIGINS: 'https://localhost',
+  // baseURL is the web device: the Mac browser that plays the second device against the same server.
+  use: { trace: 'off', screenshot: 'off', actionTimeout: 30000, baseURL: deviceWebOrigin },
+  webServer: [
+    {
+      // The preload writes outgoing account mail to the run's outbox; no mail leaves the machine.
+      command: 'node --import tsx --import ./tests/device/helpers/capture-mail.ts server/index.ts',
+      url: `http://127.0.0.1:${deviceServerPort}/api/health`,
+      reuseExistingServer: false,
+      env: {
+        SPEELY_SERVER_MODEL: '',
+        SPEELY_MAIL_PROVIDER: 'resend',
+        SPEELY_MAIL_API_KEY: 'device-suite-outbox',
+        SPEELY_MAIL_FROM: 'sender@example.test',
+        SPEELY_PUBLIC_WEB_ORIGIN: `${mailLinkOrigin}/`,
+        [mailOutboxVariable]: deviceRunFilePath(settings.databasePath, 'mail'),
+        PORT: String(deviceServerPort),
+        SPEELY_DB: settings.databasePath,
+        SPEELY_ORIGINS: [androidAppOrigin, deviceWebOrigin].join(','),
+      },
     },
-  },
+    {
+      command: `npx vite --host 127.0.0.1 --port ${deviceWebPort} --strictPort`,
+      url: deviceWebOrigin,
+      reuseExistingServer: false,
+      env: { SPEELY_API_PROXY: `http://127.0.0.1:${deviceServerPort}` },
+    },
+  ],
 });

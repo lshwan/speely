@@ -1,39 +1,39 @@
 import {readdir,rm} from 'node:fs/promises';
-import {dirname,join,resolve} from 'node:path';
+import {basename,dirname,join} from 'node:path';
 import type {FullConfig} from '@playwright/test';
 import {assertCaptureIdle,assertPhysicalHardware,physicalDeviceSerial,redirectApi} from '../../../scripts/device/android/physical-device';
 import {deviceAdb,listAdbDevices} from './adb';
-import {deviceRunSettings,deviceServerPort} from './device-settings';
+import {deviceRunId,deviceRunSettings,deviceServerPort,deviceSuitePorts} from './device-settings';
 
-/** A run killed before teardown leaves its ledger, which holds real statement rows; clear any such leftovers. */
-async function eraseStaleLedgers(currentDatabasePath:string):Promise<void>{
-  const directory=dirname(currentDatabasePath);
-  const current=resolve(currentDatabasePath);
+/** Erase the device-e2e files whose run id `keep` accepts; ledgers can hold real statement rows. */
+async function eraseRunFiles(directory:string,keep:(runId:string)=>boolean):Promise<void>{
   for(const name of await readdir(directory)){
-    const path=resolve(join(directory,name));
-    if(/^device-\d+\.sqlite(-wal|-shm)?$/.test(name)&&!path.startsWith(current))await rm(path,{force:true});
+    const runId=deviceRunId(name);
+    if(runId!==undefined&&!keep(runId))await rm(join(directory,name),{force:true});
   }
 }
 
-/** Admit one physical phone and point its app at the test server; teardown restores the mapping and erases the run's ledger. */
+/** Admit one physical phone and point its app at the test server; teardown restores the mapping and erases the run's files. */
 export default async function globalSetup(config:FullConfig):Promise<()=>Promise<void>>{
   const settings=deviceRunSettings(config.metadata);
-  await eraseStaleLedgers(settings.databasePath);
+  const directory=dirname(settings.databasePath);
+  const currentRunId=deviceRunId(basename(settings.databasePath));
+  // A run killed before teardown leaves its files behind; clear every other run's.
+  await eraseRunFiles(directory,runId=>runId===currentRunId);
 
   const serial=physicalDeviceSerial(await listAdbDevices(settings.adbPath),process.env.SPEELY_PHYSICAL_SERIAL);
   const adb=deviceAdb(settings.adbPath,serial);
   await assertPhysicalHardware(adb.run);
   await assertCaptureIdle(adb.run);
 
-  const redirect=await redirectApi(adb.run,{devicePort:settings.appApiPort,serverPort:deviceServerPort});
+  const redirect=await redirectApi(adb.run,{devicePort:settings.appApiPort,serverPort:deviceServerPort,leftoverPorts:deviceSuitePorts});
   process.env.SPEELY_PHYSICAL_SERIAL=serial;
   return async()=>{
     try{
       await redirect.restore();
     }
     finally{
-      // The run imports real statements; do not leave their rows in a stray ledger file.
-      for(const suffix of ['','-wal','-shm'])await rm(`${settings.databasePath}${suffix}`,{force:true});
+      await eraseRunFiles(directory,runId=>runId!==currentRunId);
     }
   };
 }
