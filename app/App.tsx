@@ -17,6 +17,7 @@ import {GroupCategoriesPanel} from './ledger/GroupCategoriesPanel';
 import {PeopleFields} from './ledger/PeopleFields';
 import {useCaptureReader} from './native/useCaptureReader';
 import {useLiveRefresh} from './ledger/useLiveRefresh';
+import {keepUnsavedRows} from '../domain/unsaved-rows';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, CreditCard, LayoutDashboard, LogOut, MessageCircle, Palette, Plus, Settings, ShieldCheck, Sparkles, Users, X } from 'lucide-react';
 import { api, apiGet, ApiClientError, setCsrf } from './api';
@@ -273,21 +274,24 @@ function App() {
   const [refreshFailed,setRefreshFailed]=useState(false);
   const [loadedLedgerScope,setLoadedLedgerScope]=useState<string|null>(null);
   const refreshVersion=useRef(0);
+  const userRefreshes=useRef(0);
+  const unsavedRowIds=useRef<ReadonlySet<string>>(new Set());
   const [pendingDesign,setPendingDesign]=useState<Dashboard|null>(null);
 
   const latestDoc=useRef(doc);
   latestDoc.current=doc;
 
-  const [editing,setEditing]=useState(false);
   const designInUse=useRef(false);
 
   const unsavedDesignId=useRef(crypto.randomUUID());
   const [saveQueueVersion,setSaveQueueVersion]=useState(0);
   const rejectedSave=useRef<DesignDraft|null>(null);
   const pendingSave=useRef<{id:string;revision:number;document:Dashboard}|null>(null);
+  const [designConflict,setDesignConflict]=useState<{id:string;latest:Saved|null}|null>(null);
   const [transactionConflict,setTransactionConflict]=useState<TransactionConflict|null>(null);
   const [importCapture,setImportCapture]=useState<CapturedRecord|undefined>();
 
+  const [editing,setEditing]=useState(false);
   const [selected,setSelected]=useState<string|null>(null);
   const [importOpen,setImportOpen]=useState(false);
   const [importRetained,setImportRetained]=useState(false);
@@ -300,7 +304,6 @@ function App() {
   const scope=useRef('');
   scope.current=`${me?.user.id??''}:${group}`;
 
-  const [designConflict,setDesignConflict]=useState<{id:string;latest:Saved|null}|null>(null);
   designInUse.current=dirty||editing||!!designConflict||!!pendingDesign;
 
   const sessionRequestPending=useRef(false);
@@ -381,6 +384,8 @@ function App() {
     const version=++refreshVersion.current;
     const startedDoc=latestDoc.current;
     const isCurrent=()=>scope.current===startedScope&&refreshVersion.current===version;
+    const isLive=design==='unless-edited';
+    if(!isLive)userRefreshes.current++;
 
     try{
       const [transactions,dashboards,groupMembers,categories]=await Promise.all([
@@ -392,7 +397,7 @@ function App() {
       if(!isCurrent())return;
       setRefreshFailed(false);
       setLoadedLedgerScope(startedScope);
-      setRows(transactions);
+      setRows(current=>keepUnsavedRows(transactions,current,unsavedRowIds.current));
       setMembers(groupMembers);
       setGroupCategories(categories);
 
@@ -408,10 +413,35 @@ function App() {
       if(!isCurrent()||signal?.aborted)return;
       setRefreshFailed(true);
       throw error;
+    }finally{
+      if(!isLive)userRefreshes.current--;
     }
   }
 
-  useLiveRefresh(me&&group&&!ledgerLoading?scope.current:undefined,signal=>refresh(group,'unless-edited',signal));
+  /** A poll never supersedes a refresh or write the user started, and a refused session leads back to sign-in. */
+  async function refreshLive(signal:AbortSignal){
+    if(busy||userRefreshes.current>0)return;
+
+    try{
+      await refresh(group,'unless-edited',signal);
+    }catch(error){
+      if(error instanceof ApiClientError&&error.status===401){
+        setMe(null);
+        setCsrf('');
+        return;
+      }
+
+      if(error instanceof ApiClientError&&[403,404].includes(error.status))void loadMe();
+      throw error;
+    }
+  }
+
+  function editRow(id:string,patch:Partial<Transaction>){
+    unsavedRowIds.current=new Set([...unsavedRowIds.current,id]);
+    setRows(current=>current.map(row=>row.id===id?{...row,...patch}:row));
+  }
+
+  useLiveRefresh(me&&group&&!ledgerLoading?scope.current:undefined,refreshLive);
 
   useEffect(()=>{
     window.scrollTo(0,0);
@@ -421,6 +451,7 @@ function App() {
     rejectedSave.current=null;
     setPendingDesign(null);
     setLedgerLoading(true);
+    unsavedRowIds.current=new Set();
     setRows([]);
     setMembers([]);
     setGroupCategories([]);
@@ -495,6 +526,7 @@ function App() {
   }
 
   function applyTransaction(value:Transaction){
+    unsavedRowIds.current=new Set([...unsavedRowIds.current].filter(id=>id!==value.id));
     // Preserve unrelated edits while updating the original and its linked refunds.
     setRows(current=>current.map(row=>row.id===value.id?value:row.refundOf===value.id?{
       ...row,
@@ -1045,18 +1077,18 @@ function App() {
                   event.currentTarget.scrollIntoView({block:'center'});
               }}>
                 <summary aria-label={`${t.merchant} 사람 정보 수정`}>사람 정보 수정</summary>
-                <PeopleFields members={members} disabled={busy} prefix={`${t.merchant} `} value={t} onChange={people=>setRows(rows.map(r=>r.id===t.id?{...r,...people}:r))}/>
+                <PeopleFields members={members} disabled={busy} prefix={`${t.merchant} `} value={t} onChange={people=>editRow(t.id,people)}/>
                 {page!=='review'&&<button className="secondary people-save" disabled={busy} onClick={()=>void run(async()=>{await saveTransaction(t,'people');})}>사람 정보 저장</button>}
               </details>}
               {page==='review'&&t.patternSuggestion&&<>
                 <small>비슷한 금액·시간대의 공통 패턴 제안: {t.patternSuggestion.category}. 가맹점·구매 품목을 확인한 결과는 아니에요.</small>
-                <button className="text-button" onClick={()=>setRows(rows.map(r=>r.id===t.id?{...r,category:t.patternSuggestion!.category,patternSuggestion:undefined}:r))}>
+                <button className="text-button" onClick={()=>editRow(t.id,{category:t.patternSuggestion!.category,patternSuggestion:undefined})}>
                   {t.patternSuggestion.category} 제안 선택
                 </button>
               </>}
             </div>
             {page==='review'?<CategorySelect label={`${t.merchant} 분류`} groups={groupCategories} category={t.category} groupCategoryId={t.groupCategoryId} disabled={busy||!!t.refundOf} onChange={(category,id)=>{
-              if(category)setRows(rows.map(r=>r.id===t.id?{...r,category,groupCategoryId:id}:r));
+              if(category)editRow(t.id,{category,groupCategoryId:id});
             }}/>:<span className="category-tag">
               {categoryLabel(t,groupCategories)}
               {t.classification==='suggested'?' · 확인 전':''}

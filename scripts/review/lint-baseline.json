@@ -43,7 +43,7 @@
     "module-state(no-module-let)": 1
   },
   "app/App.tsx": {
-    "eslint(id-length)": 66,
+    "eslint(id-length)": 63,
     "eslint(no-nested-ternary)": 7,
     "eslint(no-unused-vars)": 2,
     "react-hooks(exhaustive-deps)": 2,

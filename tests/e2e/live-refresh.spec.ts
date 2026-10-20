@@ -67,3 +67,44 @@ test('the other device shows new spending when visible again and while open, kee
     await otherContext.close();
   }
 });
+
+test('a poll brings the other device\'s saved diary design and new rows without dropping unsaved people edits',async({page,browser})=>{
+  await page.goto('/');
+  await page.getByLabel('이름',{exact:true}).fill('동기화 편집 시험');
+  await page.getByLabel('이메일',{exact:true}).fill(`live-edit-${crypto.randomUUID()}@example.test`);
+  await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');
+  await submitRegistration(page);
+  await record(page,'PEOPLE EDIT CAFE','1200');
+
+  const otherContext=await browser.newContext({baseURL:e2eOrigin(),viewport:page.viewportSize()??undefined});
+
+  try{
+    await otherContext.addCookies(await page.context().cookies());
+    const other=await otherContext.newPage();
+    await other.clock.install();
+    await other.goto('/');
+    await expect(other.locator('.big-money')).toHaveText('1,200원');
+
+    await page.getByRole('button',{name:'다이어리 꾸미기',exact:true}).click();
+    await page.getByRole('combobox',{name:'테마',exact:true}).selectOption('peach');
+    await page.getByRole('button',{name:'변경 저장',exact:true}).click();
+    await expect(page.getByText('다이어리를 저장했어요.')).toBeVisible();
+
+    await other.clock.fastForward(pollIntervalMs);
+    await expect(other.locator('.app')).toHaveClass(/theme-peach/);
+
+    await other.getByRole('button',{name:'소비 내역',exact:true}).first().click();
+    await other.getByLabel('PEOPLE EDIT CAFE 사람 정보 수정',{exact:true}).click();
+    const payer=other.getByLabel('PEOPLE EDIT CAFE 카드 소유자',{exact:true});
+    await payer.selectOption({label:'미확인'});
+    await expect(other.getByText(/카드: 미확인/)).toBeVisible();
+
+    await record(page,'PEOPLE EDIT BAKERY','800');
+    await other.clock.fastForward(pollIntervalMs);
+    await expect(other.getByText('PEOPLE EDIT BAKERY').first()).toBeVisible();
+    await expect(payer).toHaveValue('');
+    await expect(other.getByText(/카드: 미확인/)).toBeVisible();
+  }finally{
+    await otherContext.close();
+  }
+});
