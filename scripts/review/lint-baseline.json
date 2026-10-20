@@ -661,10 +661,6 @@
     "eslint(id-length)": 2,
     "typescript(no-non-null-assertion)": 1
   },
-  "scripts/device/ios/verify-ios-download.ts": {
-    "eslint(id-length)": 1,
-    "typescript(no-non-null-assertion)": 1
-  },
   "scripts/device/ios/verify-ios-draft.ts": {
     "eslint(id-length)": 1,
     "typescript(no-non-null-assertion)": 1

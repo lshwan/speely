@@ -7,6 +7,11 @@ const b=await chromium.connectOverCDP('http://127.0.0.1:9227');
 
 const db=new DatabaseSync('.cache/physical-beta.sqlite',{readOnly:true});
 
+// category_usage counts every Jev request: the card-text read, the stopped category request and its retry.
+const requestsAfterStop=2;
+
+const requestsAfterRetry=3;
+
 try{
   const p=b.contexts().flatMap(c=>c.pages()).find(p=>p.url().startsWith('https://localhost'));
   if(!p)throw Error('App missing');
@@ -57,7 +62,7 @@ try{
     expect(await p.evaluate(()=>(window as unknown as {speelyStopClicked:boolean}).speelyStopClicked)).toBe(true);
     await expect(p.locator('.draft').getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('기타');
     await expect(p.getByRole('button',{name:'Jev로 분류 다시 제안',exact:true})).toBeEnabled();
-    expect(Number(db.prepare('SELECT COALESCE(SUM(requests),0) AS n FROM category_usage').get()!.n)-callsBefore).toBe(1);
+    expect(Number(db.prepare('SELECT COALESCE(SUM(requests),0) AS n FROM category_usage').get()!.n)-callsBefore).toBe(requestsAfterStop);
     await p.getByRole('button',{name:'Jev로 분류 다시 제안',exact:true}).click();
     await expect(p.locator('.draft')).toHaveCount(1,{timeout:180000});
     await expect(p.getByRole('textbox',{name:'가맹점',exact:true})).toHaveValue('스타벅스');
@@ -66,7 +71,7 @@ try{
     await expect(p.locator('.draft').getByRole('combobox',{name:'카테고리',exact:true})).toHaveValue('카페');
 
     const callsAfter=Number(db.prepare('SELECT COALESCE(SUM(requests),0) AS n FROM category_usage').get()!.n);
-    expect(callsAfter-callsBefore).toBe(2);
+    expect(callsAfter-callsBefore).toBe(requestsAfterRetry);
 
     if(!originalJev)await jev.uncheck();
 
@@ -82,12 +87,12 @@ try{
     await writeFile('reports/s24-jev-stop-ui.json',JSON.stringify({
       at:new Date().toISOString(),
       passed:true,
-      jevCalls:callsAfter-callsBefore,
+      jevRequests:callsAfter-callsBefore,
       category:"카페",
       rows:60,
       sha256:before.sha256,
       ledgerSha256:before.ledgerSha256,
-      scope:'Physical S24 UI: actual local extraction and live Jev; auto-click real stop button on appearance, discard cancelled native response, retry yields cafe, two reserved calls, original draft restored. No ledger registration.'
+      scope:'Physical S24 UI: live Jev reading and classification; auto-click real stop button on appearance, discard the stopped category response, retry yields cafe, one read and two category requests reserved, original draft restored. No ledger registration.'
     },null,2)+'\n');
 
     console.log('S24 live Jev cancellation and retry passed; original 60 rows restored.');
