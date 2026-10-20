@@ -9,6 +9,7 @@ import type {TransactionInput} from '../domain/contracts';
 import { migrateDatabase } from '../db/migrate';
 import { schemaMigrations } from '../db/migrations';
 import { clearDepartedMemberReferences } from './groups/service';
+import { queuePrivacyLogEntry } from './backup/privacy-log';
 
 export class Store {
   readonly db: DatabaseSync;
@@ -502,12 +503,20 @@ export class Store {
     return { enabled: r?.enabled === 1, version: 'patterns-v1', updatedAt: r ? String(r.updated_at) : null };
   }
 
+  /** Every account's consent, including accounts that never set one. */
+  consentsByAccount(): Map<string, ConsentState> {
+    const rows = this.db.prepare('SELECT u.id,c.enabled,c.updated_at AS updatedAt FROM users u LEFT JOIN consents c ON c.user_id=u.id').all();
+    return new Map(rows.map(row => [String(row.id), { enabled: row.enabled === 1, version: 'patterns-v1', updatedAt: row.updatedAt === null ? null : String(row.updatedAt) }]));
+  }
+
   setConsent(userId: string, enabled: boolean) {
     return this.atomic(() => {
       const now = new Date().toISOString();
+      const wasEnabled = this.consent(userId).enabled;
       this.db.prepare('INSERT INTO consents VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,version=excluded.version,updated_at=excluded.updated_at').run(userId, Number(enabled), 'patterns-v1', now);
       this.db.prepare('INSERT INTO consent_events VALUES(?,?,?,?,?)').run(randomUUID(), userId, Number(enabled), 'patterns-v1', now);
       if (!enabled) this.db.prepare('DELETE FROM pattern_contributions WHERE user_id=?').run(userId);
+      if (!enabled && wasEnabled) queuePrivacyLogEntry(this.db, { type: 'consentWithdrawal', userId, at: now });
       // Consent applies prospectively; no silent backfill of historical transactions.
       return this.consent(userId);
     });

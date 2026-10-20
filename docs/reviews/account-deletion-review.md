@@ -31,7 +31,7 @@ description: "Account deletion policy (delete the user's own transactions and up
 - `consents`, `consent_events`, `pattern_contributions`: 동의 기반 기여 철회와 집계에서 제외. 감사 기록 보존 범위는 운영 정책 확정 전 임의로 늘리지 않는다.
 - `server/model/model-downloads.ts`의 사용자별 다운로드 사용량, `server/model/ai.ts`의 사용자별 AI 사용량: 계정별 값과 서비스 전체 비용 집계를 구분해 처리.
 - 기기의 수동/가져오기/디자인 초안, 등록 대기함, Android 수집 자료: 현재 기기에서 정리하고 다른 기기의 폐기·재전송 방지를 검증. 서버 탈퇴 후 이전 요청이 다른 계정으로 등록되면 안 된다.
-- `server/backup/backup.ts`의 복구 격리: 탈퇴 전 백업으로 복원해도 삭제/동의 철회 상태를 재적용하기 전 서비스를 열면 안 된다.
+- `server/backup/backup.ts`의 복구 격리: 탈퇴 전 백업으로 복원해도 삭제/동의 철회 상태를 재적용하기 전 서비스를 열면 안 된다. 탈퇴는 원장 밖 삭제·철회 이력(계정 ID·시각·승계 선택, 7일·업로드 지연 시 최대 약 13일)에 남고 `backup.ts reconcile`이 복원본에 다시 적용한다([백업·복원](../features/backup-recovery.md#삭제철회-이력)).
 
 ## 정책 선택 후 필요한 검증
 

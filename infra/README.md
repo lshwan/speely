@@ -59,6 +59,10 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   - 최근 25시간 안에 만들어진 파일만 `ifGenerationMatch=0`(생성 전용)으로 업로드한다.
   - 버킷은 수명 주기 규칙으로 7일 뒤 삭제한다. soft delete는 0일이고 공개 접근은 차단한다.
   - 정책은 `docs/features/backup-recovery.md`를 따른다.
+- **삭제·철회 이력**:
+  - 서버는 계정 삭제·동의 철회마다 파일 하나를 `privacy-log/`(컨테이너 `/privacy-log`)에 쓴다. 계정 ID·시각과, 계정 삭제는 공유 가계부 승계(가계부 ID → 계정 ID)만 담는다. 이메일·원장 자료는 없다(`docs/features/backup-recovery.md`의 삭제·철회 이력).
+  - 호스트의 `speely-privacy-log.path`가 새 파일을 보면 `privacy-log-upload.sh`가 버킷의 `privacy-log/`로 생성 전용 업로드를 한다. `speely-privacy-log.timer`가 15분마다 항목 시각(파일 이름) 기준 6일 안의 항목을 다시 보낸다(이미 있는 객체는 412로 건너뛴다). 업로드는 서버가 아니라 호스트가 한다(서버 uid는 메타데이터 서버에 접근할 수 없다). 그래서 런타임 계정은 지금처럼 `objectCreator`만 있으면 된다.
+  - 버킷 수명 주기가 업로드 7일 뒤 지운다(업로드가 늦어지면 항목 시각 기준 최대 약 13일). 복원 시 재적용은 `docs/features/backup-recovery.md`를 따른다.
 
 ## 월 예상 비용 (서울 리전 목록가, 2026-10 확인)
 
@@ -249,6 +253,8 @@ gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --comman
   'sudo systemctl start speely-backup.service; sudo journalctl -u speely-backup -n 20 --no-pager'
 gcloud storage ls gs://speely-speely-backups
 ```
+
+이력 업로드는 `sudo systemctl status speely-privacy-log.path speely-privacy-log.timer`와 `gcloud storage ls gs://speely-speely-backups/privacy-log/`로 확인한다(탈퇴·철회가 없었다면 비어 있다).
 
 종료 코드 2는 새 백업은 만들었지만 일부 오래된 파일을 정리하지 못했다는 뜻이다. 이때 유닛은 실패로 표시된다. 출력의 `skipped`를 확인한다. 복원 절차와 격리(quarantine)는 `docs/features/backup-recovery.md`를 따른다. 버킷 객체는 런타임 계정으로 읽을 수 없다. 내려받기는 소유자 계정으로 한다.
 

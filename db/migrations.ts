@@ -74,4 +74,12 @@ export const schemaMigrations: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS dashboards_by_user_group ON dashboards(user_id,group_id);
     `,
   },
+  {
+    version: 5,
+    name: 'privacy log outbox',
+    // Ids and times only; rows leave once the entry is stored outside the ledger file.
+    sql: `
+      CREATE TABLE IF NOT EXISTS privacy_log_outbox(id TEXT PRIMARY KEY,entry TEXT NOT NULL);
+    `,
+  },
 ];

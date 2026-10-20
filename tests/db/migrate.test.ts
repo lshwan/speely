@@ -15,7 +15,7 @@ it('creates the full baseline on an empty database and records its version',()=>
   const database=new DatabaseSync(':memory:');
   migrateDatabase(database,schemaMigrations);
   expect(schemaVersion(database)).toBe(schemaMigrations.length);
-  expect(tableNames(database)).toEqual(['ai_usage','category_usage','consent_events','consents','dashboards','deletion_receipts','device_erasure_keys','group_categories','groups','invites','members','pattern_contributions','rules','sessions','transaction_aliases','transactions','users']);
+  expect(tableNames(database)).toEqual(['ai_usage','category_usage','consent_events','consents','dashboards','deletion_receipts','device_erasure_keys','group_categories','groups','invites','members','pattern_contributions','privacy_log_outbox','rules','sessions','transaction_aliases','transactions','users']);
 });
 
 it('adopts a ledger created before schema versioning without losing rows',async()=>{
@@ -154,6 +154,15 @@ it('indexes the ledger list and per-user lookups on a version-3 ledger with rows
   expect(plan('SELECT token_hash FROM sessions WHERE user_id=?','owner')).toContain('sessions_by_user');
   expect(plan('SELECT * FROM dashboards WHERE user_id=? AND group_id=?','owner','family')).toContain('dashboards_by_user_group');
   expect(database.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.n).toBe(1);
+});
+
+it('adds an empty privacy log outbox to a version-4 ledger with rows',()=>{
+  const database=new DatabaseSync(':memory:');
+  migrateDatabase(database,schemaMigrations.slice(0,4));
+  database.prepare('INSERT INTO users VALUES(?,?,?,?)').run('owner','owner@example.test','기존 사용자','hash');
+  migrateDatabase(database,schemaMigrations);
+  expect(database.prepare('SELECT COUNT(*) AS n FROM privacy_log_outbox').get()?.n).toBe(0);
+  expect(database.prepare('SELECT name FROM users').all()).toEqual([{name:'기존 사용자'}]);
 });
 
 it('refuses a database written by a newer schema and leaves it untouched',()=>{

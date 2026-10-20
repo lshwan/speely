@@ -7,6 +7,8 @@ locals {
 
   ledger_container_directory = "/data"
   ledger_container_file      = "${local.ledger_container_directory}/speely.sqlite"
+  # Account-deletion and consent-withdrawal entries, uploaded next to the backups.
+  privacy_log_container_directory = "/privacy-log"
 
   registry_host = "${var.region}-docker.pkg.dev"
   server_image  = "${local.registry_host}/${var.project_id}/${google_artifact_registry_repository.server.repository_id}/server"
@@ -31,6 +33,7 @@ locals {
     NODE_ENV                        = "production"
     PORT                            = tostring(local.server_port)
     SPEELY_DB                       = local.ledger_container_file
+    SPEELY_PRIVACY_LOG_DIRECTORY    = local.privacy_log_container_directory
     SPEELY_ORIGINS                  = join(",", local.allowed_origins)
     SPEELY_TRUST_PROXY              = "127.0.0.1"
     SPEELY_PUBLIC_WEB_ORIGIN        = "https://${var.domain}"

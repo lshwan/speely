@@ -27,6 +27,10 @@ write_files:
     permissions: "0755"
     content: |
       ${indent(6, backup_script)}
+  - path: /etc/speely/privacy-log-upload.sh
+    permissions: "0755"
+    content: |
+      ${indent(6, privacy_log_upload_script)}
 
   - path: /etc/systemd/system/speely-host.service
     permissions: "0644"
@@ -59,7 +63,7 @@ write_files:
       ExecStartPre=/usr/bin/docker pull $${SERVER_IMAGE}
       ExecStartPre=-/usr/bin/docker image prune -f
       ExecStartPre=-/usr/bin/docker rm -f speely-server
-      ExecStart=/usr/bin/docker run --rm --name speely-server --network host --read-only --tmpfs /tmp --user $${APP_UID}:$${APP_UID} --env-file /etc/speely/server.env --env-file /run/speely-server/secrets.env -v $${DATA_MOUNT}/ledger:$${LEDGER_DIRECTORY} -v $${DATA_MOUNT}/models:/app/.models:ro $${SERVER_IMAGE}
+      ExecStart=/usr/bin/docker run --rm --name speely-server --network host --read-only --tmpfs /tmp --user $${APP_UID}:$${APP_UID} --env-file /etc/speely/server.env --env-file /run/speely-server/secrets.env -v $${DATA_MOUNT}/ledger:$${LEDGER_DIRECTORY} -v $${DATA_MOUNT}/privacy-log:$${PRIVACY_LOG_DIRECTORY} -v $${DATA_MOUNT}/models:/app/.models:ro $${SERVER_IMAGE}
       ExecStop=/usr/bin/docker stop -t 20 speely-server
       Restart=always
       RestartSec=30
@@ -117,7 +121,48 @@ write_files:
       [Install]
       WantedBy=timers.target
 
+  - path: /etc/systemd/system/speely-privacy-log.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Upload new Speely privacy-log entries to Cloud Storage
+      Requires=speely-host.service
+      After=speely-host.service network-online.target
+
+      [Service]
+      Type=oneshot
+      EnvironmentFile=/etc/speely/host.env
+      ExecStart=/bin/bash /etc/speely/privacy-log-upload.sh
+
+  # Uploads each entry as soon as the server publishes it; the timer retries missed or failed runs.
+  - path: /etc/systemd/system/speely-privacy-log.path
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Watch the Speely privacy log for new entries
+
+      [Path]
+      PathChanged=${privacy_log_host_directory}
+      Unit=speely-privacy-log.service
+
+      [Install]
+      WantedBy=paths.target
+
+  - path: /etc/systemd/system/speely-privacy-log.timer
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Retry Speely privacy-log uploads every 15 minutes
+
+      [Timer]
+      OnCalendar=*:0/15
+      Persistent=true
+      Unit=speely-privacy-log.service
+
+      [Install]
+      WantedBy=timers.target
+
 runcmd:
   - systemctl daemon-reload
   - systemctl start speely-host.service
-  - systemctl start speely-caddy.service speely-server.service speely-backup.timer
+  - systemctl start speely-caddy.service speely-server.service speely-backup.timer speely-privacy-log.path speely-privacy-log.timer
