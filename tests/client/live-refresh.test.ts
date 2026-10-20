@@ -1,37 +1,43 @@
-import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {liveRefreshIntervalMs,startLiveRefresh,visibleAgainQuietMs} from '../../app/ledger/live-refresh';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  liveRefreshIntervalMs,
+  startLiveRefresh,
+  visibleAgainQuietMs,
+} from '../../app/ledger/live-refresh';
 
-type VisibilityDriver={set:(visible:boolean)=>void;stopped:()=>boolean};
+type VisibilityDriver = { set: (visible: boolean) => void; stopped: () => boolean };
 
-function visibilityDriver(initial:boolean):VisibilityDriver&{watch:(receive:(visible:boolean)=>void)=>()=>void}{
-  let receiver:((visible:boolean)=>void)|undefined,
-    stopped=false;
+function visibilityDriver(
+  initial: boolean,
+): VisibilityDriver & { watch: (receive: (visible: boolean) => void) => () => void } {
+  let receiver: ((visible: boolean) => void) | undefined,
+    stopped = false;
 
   return {
-    watch:receive=>{
-      receiver=receive;
+    watch: receive => {
+      receiver = receive;
       receive(initial);
-      return()=>{
-        stopped=true;
+      return () => {
+        stopped = true;
       };
     },
-    set:visible=>receiver?.(visible),
-    stopped:()=>stopped
+    set: visible => receiver?.(visible),
+    stopped: () => stopped,
   };
 }
 
-beforeEach(()=>{
+beforeEach(() => {
   vi.useFakeTimers();
 });
 
-afterEach(()=>{
+afterEach(() => {
   vi.useRealTimers();
 });
 
-it('polls every 30 seconds while visible, not again at start-up, and refreshes when visible again',async()=>{
-  const refresh=vi.fn(async(_signal:AbortSignal)=>{});
-  const visibility=visibilityDriver(true);
-  const stop=startLiveRefresh({refresh,watchVisibility:visibility.watch});
+it('polls every 30 seconds while visible, not again at start-up, and refreshes when visible again', async () => {
+  const refresh = vi.fn(async (_signal: AbortSignal) => {});
+  const visibility = visibilityDriver(true);
+  const stop = startLiveRefresh({ refresh, watchVisibility: visibility.watch });
 
   expect(refresh).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(liveRefreshIntervalMs);
@@ -40,7 +46,7 @@ it('polls every 30 seconds while visible, not again at start-up, and refreshes w
   expect(refresh).toHaveBeenCalledTimes(2);
 
   visibility.set(false);
-  await vi.advanceTimersByTimeAsync(liveRefreshIntervalMs*4);
+  await vi.advanceTimersByTimeAsync(liveRefreshIntervalMs * 4);
   expect(refresh).toHaveBeenCalledTimes(2);
 
   visibility.set(true);
@@ -49,17 +55,17 @@ it('polls every 30 seconds while visible, not again at start-up, and refreshes w
   expect(refresh).toHaveBeenCalledTimes(4);
 
   stop();
-  await vi.advanceTimersByTimeAsync(liveRefreshIntervalMs*2);
+  await vi.advanceTimersByTimeAsync(liveRefreshIntervalMs * 2);
   expect(refresh).toHaveBeenCalledTimes(4);
   expect(visibility.stopped()).toBe(true);
 });
 
-it('skips a visible-again refresh right after the last one, as when the native shell reports its first state',async()=>{
-  const refresh=vi.fn(async(_signal:AbortSignal)=>{});
-  const visibility=visibilityDriver(false);
-  startLiveRefresh({refresh,watchVisibility:visibility.watch});
+it('skips a visible-again refresh right after the last one, as when the native shell reports its first state', async () => {
+  const refresh = vi.fn(async (_signal: AbortSignal) => {});
+  const visibility = visibilityDriver(false);
+  startLiveRefresh({ refresh, watchVisibility: visibility.watch });
 
-  await vi.advanceTimersByTimeAsync(visibleAgainQuietMs-1);
+  await vi.advanceTimersByTimeAsync(visibleAgainQuietMs - 1);
   visibility.set(true);
   expect(refresh).not.toHaveBeenCalled();
 
@@ -69,23 +75,23 @@ it('skips a visible-again refresh right after the last one, as when the native s
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
-it('never overlaps refreshes, aborts the running one when hidden or stopped, and keeps polling after a failure',async()=>{
-  const signals:AbortSignal[]=[];
-  let finish:(()=>void)|undefined;
+it('never overlaps refreshes, aborts the running one when hidden or stopped, and keeps polling after a failure', async () => {
+  const signals: AbortSignal[] = [];
+  let finish: (() => void) | undefined;
 
-  const refresh=vi.fn((signal:AbortSignal)=>{
+  const refresh = vi.fn((signal: AbortSignal) => {
     signals.push(signal);
 
-    return new Promise<void>((resolve,reject)=>{
-      finish=resolve;
-      signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));
+    return new Promise<void>((resolve, reject) => {
+      finish = resolve;
+      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
     });
   });
 
-  const visibility=visibilityDriver(true);
-  const stop=startLiveRefresh({refresh,watchVisibility:visibility.watch});
+  const visibility = visibilityDriver(true);
+  const stop = startLiveRefresh({ refresh, watchVisibility: visibility.watch });
 
-  await vi.advanceTimersByTimeAsync(liveRefreshIntervalMs*3);
+  await vi.advanceTimersByTimeAsync(liveRefreshIntervalMs * 3);
   expect(refresh).toHaveBeenCalledTimes(1);
 
   visibility.set(false);

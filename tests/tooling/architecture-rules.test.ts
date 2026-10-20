@@ -1,21 +1,60 @@
 import { expect, it } from 'vitest';
-import { architectureViolations, importReferences, type SourceFile } from '../../scripts/review/architecture-rules';
+import {
+  architectureViolations,
+  importReferences,
+  type SourceFile,
+} from '../../scripts/review/architecture-rules';
 
 function rulesBroken(files: readonly SourceFile[]): string[] {
-  return architectureViolations(files).map(violation => `${violation.file}:${violation.line} ${violation.rule}`);
+  return architectureViolations(files).map(
+    violation => `${violation.file}:${violation.line} ${violation.rule}`,
+  );
 }
 
 it('flags an import that points against the layer direction', () => {
-  expect(rulesBroken([{ path: 'domain/ledger.ts', source: "import {Store} from '../server/store';" }])).toEqual(['domain/ledger.ts:1 architecture(layer-direction)']);
-  expect(rulesBroken([{ path: 'app/model/local-model.ts', source: "const model=await import('../../server/model/model');" }])).toEqual(['app/model/local-model.ts:1 architecture(layer-direction)']);
-  expect(rulesBroken([{ path: 'app/import/read-statement-file.ts', source: "new Worker(new URL('../../server/worker.ts',import.meta.url))" }])).toEqual(['app/import/read-statement-file.ts:1 architecture(layer-direction)']);
-  expect(rulesBroken([{ path: 'db/migrations.ts', source: "import type {Category} from '../domain/contracts';" }])).toEqual(['db/migrations.ts:1 architecture(layer-direction)']);
-  expect(rulesBroken([{ path: 'server/auth/service.ts', source: "import {ledger} from '../../domain/ledger';" }])).toEqual([]);
+  expect(
+    rulesBroken([{ path: 'domain/ledger.ts', source: "import {Store} from '../server/store';" }]),
+  ).toEqual(['domain/ledger.ts:1 architecture(layer-direction)']);
+  expect(
+    rulesBroken([
+      {
+        path: 'app/model/local-model.ts',
+        source: "const model=await import('../../server/model/model');",
+      },
+    ]),
+  ).toEqual(['app/model/local-model.ts:1 architecture(layer-direction)']);
+  expect(
+    rulesBroken([
+      {
+        path: 'app/import/read-statement-file.ts',
+        source: "new Worker(new URL('../../server/worker.ts',import.meta.url))",
+      },
+    ]),
+  ).toEqual(['app/import/read-statement-file.ts:1 architecture(layer-direction)']);
+  expect(
+    rulesBroken([
+      { path: 'db/migrations.ts', source: "import type {Category} from '../domain/contracts';" },
+    ]),
+  ).toEqual(['db/migrations.ts:1 architecture(layer-direction)']);
+  expect(
+    rulesBroken([
+      { path: 'server/auth/service.ts', source: "import {ledger} from '../../domain/ledger';" },
+    ]),
+  ).toEqual([]);
 });
 
 it('checks the layer of data files and of imports that share a line with other code', () => {
-  expect(rulesBroken([{ path: 'app/import/cases.ts', source: "import cases from '../../experiments/corpus/cases.json';" }])).toEqual(['app/import/cases.ts:1 architecture(layer-direction)']);
-  expect(rulesBroken([{ path: 'domain/a.ts', source: "const a=1;import {x} from '../server/y';" }])).toEqual(['domain/a.ts:1 architecture(layer-direction)']);
+  expect(
+    rulesBroken([
+      {
+        path: 'app/import/cases.ts',
+        source: "import cases from '../../experiments/corpus/cases.json';",
+      },
+    ]),
+  ).toEqual(['app/import/cases.ts:1 architecture(layer-direction)']);
+  expect(
+    rulesBroken([{ path: 'domain/a.ts', source: "const a=1;import {x} from '../server/y';" }]),
+  ).toEqual(['domain/a.ts:1 architecture(layer-direction)']);
 });
 
 it('tells type-only imports from value imports', () => {
@@ -41,9 +80,16 @@ it('tells type-only imports from value imports', () => {
 
 it('lets components import components, hooks and domain, and sends everything else through a hook', () => {
   const files: SourceFile[] = [
-    { path: 'app/ledger/Panel.tsx', source: "import {Row} from './Row';\nimport {useRules} from './useRules';\nimport {ledger} from '../../domain/ledger';\nimport type {ApiClientError} from '../api';\nimport {apiGet} from '../api';\nimport {Capacitor} from '@capacitor/core';\nimport {useState} from 'react';\nimport {z} from 'zod';" },
+    {
+      path: 'app/ledger/Panel.tsx',
+      source:
+        "import {Row} from './Row';\nimport {useRules} from './useRules';\nimport {ledger} from '../../domain/ledger';\nimport type {ApiClientError} from '../api';\nimport {apiGet} from '../api';\nimport {Capacitor} from '@capacitor/core';\nimport {useState} from 'react';\nimport {z} from 'zod';",
+    },
     { path: 'app/ledger/Row.tsx', source: '' },
-    { path: 'app/ledger/useRules.ts', source: "import {apiGet} from '../api';\nimport {Panel} from './Panel';" },
+    {
+      path: 'app/ledger/useRules.ts',
+      source: "import {apiGet} from '../api';\nimport {Panel} from './Panel';",
+    },
     { path: 'app/api.ts', source: "import {useRules} from './ledger/useRules';" },
     { path: 'domain/ledger.ts', source: '' },
   ];
@@ -57,21 +103,38 @@ it('lets components import components, hooks and domain, and sends everything el
 });
 
 it('keeps native platform packages behind app modules', () => {
-  expect(rulesBroken([{ path: 'app/native/useLinks.ts', source: "import {App} from '@capacitor/app';" }])).toEqual(['app/native/useLinks.ts:1 architecture(hook-imports)']);
-  expect(rulesBroken([{ path: 'app/native/links.ts', source: "import {App} from '@capacitor/app';" }])).toEqual([]);
+  expect(
+    rulesBroken([
+      { path: 'app/native/useLinks.ts', source: "import {App} from '@capacitor/app';" },
+    ]),
+  ).toEqual(['app/native/useLinks.ts:1 architecture(hook-imports)']);
+  expect(
+    rulesBroken([{ path: 'app/native/links.ts', source: "import {App} from '@capacitor/app';" }]),
+  ).toEqual([]);
 });
 
 it('keeps domain free of runtime dependencies beyond its parsers', () => {
   const files: SourceFile[] = [
-    { path: 'domain/model.ts', source: "import type {GbnfJsonSchema} from 'node-llama-cpp';\nimport {z} from 'zod';\nimport {readFileSync} from 'node:fs';" },
+    {
+      path: 'domain/model.ts',
+      source:
+        "import type {GbnfJsonSchema} from 'node-llama-cpp';\nimport {z} from 'zod';\nimport {readFileSync} from 'node:fs';",
+    },
   ];
   expect(rulesBroken(files)).toEqual(['domain/model.ts:3 architecture(domain-purity)']);
 });
 
 it('keeps routes thin, services free of HTTP, and route modules registered only by the app', () => {
   const files: SourceFile[] = [
-    { path: 'server/ledger/routes.ts', source: "import type {Store} from '../store';\nimport {Store as RuntimeStore} from '../store';\nimport {sessionUser} from '../auth/routes';\nstore.db.prepare('SELECT 1');" },
-    { path: 'server/ledger/service.ts', source: "import type {FastifyRequest} from 'fastify';\nconst digits=/(\\d+)/.exec(text);" },
+    {
+      path: 'server/ledger/routes.ts',
+      source:
+        "import type {Store} from '../store';\nimport {Store as RuntimeStore} from '../store';\nimport {sessionUser} from '../auth/routes';\nstore.db.prepare('SELECT 1');",
+    },
+    {
+      path: 'server/ledger/service.ts',
+      source: "import type {FastifyRequest} from 'fastify';\nconst digits=/(\\d+)/.exec(text);",
+    },
     { path: 'server/auth/routes.ts', source: '' },
     { path: 'server/app.ts', source: "import {authRoutes} from './auth/routes';" },
     { path: 'server/store.ts', source: '' },
@@ -101,7 +164,10 @@ it('names files by role', () => {
 
 it('ignores imports and hazards that only appear in comments, but still counts suppressions there', () => {
   const files: SourceFile[] = [
-    { path: 'app/account/useKeys.ts', source: "// keeps the key out of localStorage\nconst kept=1;" },
+    {
+      path: 'app/account/useKeys.ts',
+      source: '// keeps the key out of localStorage\nconst kept=1;',
+    },
     { path: 'domain/a.ts', source: "/* We export it from '../server/x' later */\nconst kept=1;" },
     { path: 'app/account/keys.ts', source: `// ${['@ts', 'ignore'].join('-')}\nconst kept=1;` },
   ];
@@ -110,29 +176,35 @@ it('ignores imports and hazards that only appear in comments, but still counts s
 
 it('closes the bypasses around fetch, RegExp, postMessage, SQL, HTML and sync calls', () => {
   const files: SourceFile[] = [
-    { path: 'app/ledger/sync.ts', source: [
-      "await window.fetch('/x');",
-      "await globalThis.fetch('/x');",
-      "const search=new RegExp('^'+query);",
-      "const copied=new RegExp(rulePattern.source,'g');",
-      "const flagged=new RegExp('^a','i');",
-      "window.postMessage(JSON.stringify(event),'*');",
-      "window.postMessage(event,{targetOrigin:'*'});",
-      'element.innerHTML+=html;',
-      "const equal=element.innerHTML===html;",
-      "const masked=card.slice(-4).padStart(16,'*');",
-      'self.postMessage(rows);',
-    ].join('\n') },
-    { path: 'server/ledger/repository.ts', source: [
-      "const sql=`DELETE FROM ${table}`;",
-      'db.prepare(sql);',
-      "db.prepare('SELECT * FROM rules WHERE id='+id);",
-      'db.prepare(`SELECT * FROM rules WHERE id=?`);',
-      'const packed=gzipSync(body);',
-      'const key=scryptSync(password,salt,64);',
-      'const database=new DatabaseSync(path);',
-      'scheduleSync();',
-    ].join('\n') },
+    {
+      path: 'app/ledger/sync.ts',
+      source: [
+        "await window.fetch('/x');",
+        "await globalThis.fetch('/x');",
+        "const search=new RegExp('^'+query);",
+        "const copied=new RegExp(rulePattern.source,'g');",
+        "const flagged=new RegExp('^a','i');",
+        "window.postMessage(JSON.stringify(event),'*');",
+        "window.postMessage(event,{targetOrigin:'*'});",
+        'element.innerHTML+=html;',
+        'const equal=element.innerHTML===html;',
+        "const masked=card.slice(-4).padStart(16,'*');",
+        'self.postMessage(rows);',
+      ].join('\n'),
+    },
+    {
+      path: 'server/ledger/repository.ts',
+      source: [
+        'const sql=`DELETE FROM ${table}`;',
+        'db.prepare(sql);',
+        "db.prepare('SELECT * FROM rules WHERE id='+id);",
+        'db.prepare(`SELECT * FROM rules WHERE id=?`);',
+        'const packed=gzipSync(body);',
+        'const key=scryptSync(password,salt,64);',
+        'const database=new DatabaseSync(path);',
+        'scheduleSync();',
+      ].join('\n'),
+    },
   ];
   expect(rulesBroken(files)).toEqual([
     'app/ledger/sync.ts:8 architecture(html-injection)',
@@ -177,12 +249,23 @@ it('checks SQL calls that a formatter split across lines', () => {
 
 it('prohibits patterns with a security or performance cost where they apply', () => {
   const files: SourceFile[] = [
-    { path: 'server/ledger/repository.ts', source: "db.prepare(`DELETE FROM ${table}\n WHERE id=?`);\ndb.prepare('SELECT * FROM rules WHERE id=?');\nconst text=readFileSync(path);" },
+    {
+      path: 'server/ledger/repository.ts',
+      source:
+        "db.prepare(`DELETE FROM ${table}\n WHERE id=?`);\ndb.prepare('SELECT * FROM rules WHERE id=?');\nconst text=readFileSync(path);",
+    },
     { path: 'server/index.ts', source: "mkdirSync('.data');" },
-    { path: 'app/ledger/RulesPanel.tsx', source: "element.innerHTML=html;\nfetch('/api/rules');\ncapture.fetch(id);\nlocalStorage.getItem('rules');\nconst token=Math.random();\nconst search=new RegExp(query);\nconst literal=new RegExp('^a');\nwindow.postMessage(event,'*');" },
+    {
+      path: 'app/ledger/RulesPanel.tsx',
+      source:
+        "element.innerHTML=html;\nfetch('/api/rules');\ncapture.fetch(id);\nlocalStorage.getItem('rules');\nconst token=Math.random();\nconst search=new RegExp(query);\nconst literal=new RegExp('^a');\nwindow.postMessage(event,'*');",
+    },
     { path: 'app/api.ts', source: "fetch('/api/rules');" },
     { path: 'app/selected-group.ts', source: "localStorage.setItem('group',id);" },
-    { path: 'tests/client/sample.test.ts', source: `// ${['oxlint', 'disable-next-line'].join('-')} no-console\nconst token=Math.random();` },
+    {
+      path: 'tests/client/sample.test.ts',
+      source: `// ${['oxlint', 'disable-next-line'].join('-')} no-console\nconst token=Math.random();`,
+    },
   ];
   expect(rulesBroken(files)).toEqual([
     'server/ledger/repository.ts:1 architecture(sql-interpolation)',

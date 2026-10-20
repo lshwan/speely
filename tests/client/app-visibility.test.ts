@@ -1,49 +1,49 @@
-import {afterEach,expect,it,vi} from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
-const native=vi.hoisted(()=>({
-  isNative:false,
-  sendState:undefined as ((state:{isActive:boolean})=>void)|undefined,
-  remove:vi.fn(async()=>{})
+const native = vi.hoisted(() => ({
+  isNative: false,
+  sendState: undefined as ((state: { isActive: boolean }) => void) | undefined,
+  remove: vi.fn(async () => {}),
 }));
 
-vi.mock('@capacitor/core',()=>({Capacitor:{isNativePlatform:()=>native.isNative}}));
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => native.isNative } }));
 
-vi.mock('@capacitor/app',()=>({
-  App:{
-    addListener:async(_event:string,listener:(state:{isActive:boolean})=>void)=>{
-      native.sendState=listener;
-      return {remove:native.remove};
+vi.mock('@capacitor/app', () => ({
+  App: {
+    addListener: async (_event: string, listener: (state: { isActive: boolean }) => void) => {
+      native.sendState = listener;
+      return { remove: native.remove };
     },
-    getState:async()=>({isActive:true})
-  }
+    getState: async () => ({ isActive: true }),
+  },
 }));
 
-import {watchAppVisibility} from '../../app/native/app-visibility';
+import { watchAppVisibility } from '../../app/native/app-visibility';
 
-class FakeDocument extends EventTarget{
-  visibilityState:'visible'|'hidden'='visible';
+class FakeDocument extends EventTarget {
+  visibilityState: 'visible' | 'hidden' = 'visible';
 
-  show(state:'visible'|'hidden'){
-    this.visibilityState=state;
+  show(state: 'visible' | 'hidden') {
+    this.visibilityState = state;
     this.dispatchEvent(new Event('visibilitychange'));
   }
 }
 
-const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
-afterEach(()=>{
+afterEach(() => {
   vi.unstubAllGlobals();
-  native.isNative=false;
-  native.sendState=undefined;
+  native.isNative = false;
+  native.sendState = undefined;
   native.remove.mockClear();
 });
 
-it('follows tab visibility on the web and stops listening when stopped',()=>{
-  const fakeDocument=new FakeDocument();
-  vi.stubGlobal('document',fakeDocument);
+it('follows tab visibility on the web and stops listening when stopped', () => {
+  const fakeDocument = new FakeDocument();
+  vi.stubGlobal('document', fakeDocument);
 
-  const receive=vi.fn();
-  const stop=watchAppVisibility(receive);
+  const receive = vi.fn();
+  const stop = watchAppVisibility(receive);
 
   expect(receive).toHaveBeenLastCalledWith(true);
   fakeDocument.show('hidden');
@@ -56,23 +56,23 @@ it('follows tab visibility on the web and stops listening when stopped',()=>{
   expect(receive).toHaveBeenLastCalledWith(true);
 });
 
-it('counts the native shell visible only while its Activity is in the foreground',async()=>{
-  native.isNative=true;
-  const fakeDocument=new FakeDocument();
-  vi.stubGlobal('document',fakeDocument);
+it('counts the native shell visible only while its Activity is in the foreground', async () => {
+  native.isNative = true;
+  const fakeDocument = new FakeDocument();
+  vi.stubGlobal('document', fakeDocument);
 
-  const receive=vi.fn();
-  const stop=watchAppVisibility(receive);
+  const receive = vi.fn();
+  const stop = watchAppVisibility(receive);
 
   expect(receive).toHaveBeenLastCalledWith(false);
   await flush();
   expect(receive).toHaveBeenLastCalledWith(true);
 
-  native.sendState?.({isActive:false});
+  native.sendState?.({ isActive: false });
   expect(receive).toHaveBeenLastCalledWith(false);
   fakeDocument.show('visible');
   expect(receive).toHaveBeenLastCalledWith(false);
-  native.sendState?.({isActive:true});
+  native.sendState?.({ isActive: true });
   expect(receive).toHaveBeenLastCalledWith(true);
 
   stop();

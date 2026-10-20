@@ -9,16 +9,28 @@ import { violationsFromOxlintReport } from '../../scripts/review/oxlint-report';
 const repositoryRoot = join(import.meta.dirname, '..', '..');
 
 const pluginConfig = {
-  jsPlugins: ['layout-lint-plugin.mjs', 'module-state-lint-plugin.mjs'].map(name => join(repositoryRoot, 'scripts', 'review', name)),
+  jsPlugins: ['layout-lint-plugin.mjs', 'module-state-lint-plugin.mjs'].map(name =>
+    join(repositoryRoot, 'scripts', 'review', name),
+  ),
   categories: { correctness: 'off' },
-  rules: { 'layout/one-statement-per-line': 'error', 'layout/one-declaration-per-line': 'error', 'module-state/no-module-let': 'error' },
+  rules: {
+    'layout/one-statement-per-line': 'error',
+    'layout/one-declaration-per-line': 'error',
+    'module-state/no-module-let': 'error',
+  },
 };
 
 async function runOxlint(argumentList: readonly string[]): Promise<string> {
   try {
-    return (await promisify(execFile)(join(repositoryRoot, 'node_modules', '.bin', 'oxlint'), argumentList)).stdout;
+    return (
+      await promisify(execFile)(
+        join(repositoryRoot, 'node_modules', '.bin', 'oxlint'),
+        argumentList,
+      )
+    ).stdout;
   } catch (error) {
-    if (error instanceof Error && 'stdout' in error && typeof error.stdout === 'string') return error.stdout;
+    if (error instanceof Error && 'stdout' in error && typeof error.stdout === 'string')
+      return error.stdout;
     throw error;
   }
 }
@@ -31,7 +43,9 @@ async function pluginFindings(source: string): Promise<string[]> {
     await writeFile(configPath, JSON.stringify(pluginConfig));
     await writeFile(sourcePath, source);
     const output = await runOxlint(['-c', configPath, '--format', 'json', sourcePath]);
-    return violationsFromOxlintReport(output).map(violation => `${violation.line} ${violation.rule}`).sort();
+    return violationsFromOxlintReport(output)
+      .map(violation => `${violation.line} ${violation.rule}`)
+      .sort();
   } finally {
     await rm(workDirectory, { recursive: true, force: true });
   }
@@ -67,15 +81,17 @@ it('accepts one statement per line, a lone statement in a short block, and for-l
 
 it('counts every module-level let, however the declarations are laid out', async () => {
   const source = [
-    "let first=1,second=2;",
-    "const kept=0;let third=3;",
-    "export let fourth=4;",
+    'let first=1,second=2;',
+    'const kept=0;let third=3;',
+    'export let fourth=4;',
     'function run(){',
     '  let local=0;',
     '  return local;',
     '}',
   ].join('\n');
-  expect((await pluginFindings(source)).filter(finding => finding.includes('module-state'))).toEqual([
+  expect(
+    (await pluginFindings(source)).filter(finding => finding.includes('module-state')),
+  ).toEqual([
     '1 module-state(no-module-let)',
     '1 module-state(no-module-let)',
     '2 module-state(no-module-let)',

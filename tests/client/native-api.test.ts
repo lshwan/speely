@@ -1,82 +1,131 @@
-import {afterEach,expect,it,vi} from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
-const native=vi.hoisted(()=>({
-  platform:'ios',
-  request:vi.fn(async(_options:unknown):Promise<{status:number;data:unknown;headers?:Record<string,string>} >=>({status:200,data:{ok:true}}))
+const native = vi.hoisted(() => ({
+  platform: 'ios',
+  request: vi.fn(
+    async (
+      _options: unknown,
+    ): Promise<{ status: number; data: unknown; headers?: Record<string, string> }> => ({
+      status: 200,
+      data: { ok: true },
+    }),
+  ),
 }));
 
-vi.mock('@capacitor/core',()=>({
-  Capacitor:{isNativePlatform:()=>true,getPlatform:()=>native.platform},
-  CapacitorHttp:{request:native.request}
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { isNativePlatform: () => true, getPlatform: () => native.platform },
+  CapacitorHttp: { request: native.request },
 }));
 
-import {api,ApiClientError,setCsrf} from '../../app/api';
+import { api, ApiClientError, setCsrf } from '../../app/api';
 
-afterEach(()=>{
+afterEach(() => {
   vi.unstubAllEnvs();
   native.request.mockClear();
-  native.platform='ios';
+  native.platform = 'ios';
 });
 
-it.each(['ios','android'])('preserves 429 status and explains native %s Retry-After without replaying a write',async platform=>{
-  vi.stubEnv('VITE_API_ORIGIN','https://api.example.test');
-  native.platform=platform;
+it.each(['ios', 'android'])(
+  'preserves 429 status and explains native %s Retry-After without replaying a write',
+  async platform => {
+    vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
+    native.platform = platform;
 
-  native.request.mockResolvedValueOnce({status:429,data:{error:'잠시 후 다시 시도하세요.'},headers:{'Retry-After':'43'}});
-  await expect(api('/groups/example/transactions','POST',{transactions:[]})).rejects.toMatchObject({status:429,message:expect.stringContaining('43초')});
-  expect(native.request).toHaveBeenCalledTimes(1);
-});
+    native.request.mockResolvedValueOnce({
+      status: 429,
+      data: { error: '잠시 후 다시 시도하세요.' },
+      headers: { 'Retry-After': '43' },
+    });
+    await expect(
+      api('/groups/example/transactions', 'POST', { transactions: [] }),
+    ).rejects.toMatchObject({ status: 429, message: expect.stringContaining('43초') });
+    expect(native.request).toHaveBeenCalledTimes(1);
+  },
+);
 
-it('allows iOS AI responses to wait for inference while keeping ordinary connections bounded',async()=>{
-  vi.stubEnv('VITE_API_ORIGIN','https://api.example.test');
-  await api('/groups/example/design','POST',{prompt:'test'});
-  expect(native.request).toHaveBeenLastCalledWith(expect.objectContaining({connectTimeout:120000,readTimeout:120000}));
-  await api('/groups/example/chat','POST',{prompt:'test'});
-  expect(native.request).toHaveBeenLastCalledWith(expect.objectContaining({connectTimeout:120000}));
+it('allows iOS AI responses to wait for inference while keeping ordinary connections bounded', async () => {
+  vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
+  await api('/groups/example/design', 'POST', { prompt: 'test' });
+  expect(native.request).toHaveBeenLastCalledWith(
+    expect.objectContaining({ connectTimeout: 120000, readTimeout: 120000 }),
+  );
+  await api('/groups/example/chat', 'POST', { prompt: 'test' });
+  expect(native.request).toHaveBeenLastCalledWith(
+    expect.objectContaining({ connectTimeout: 120000 }),
+  );
   await api('/me');
-  expect(native.request).toHaveBeenLastCalledWith(expect.objectContaining({connectTimeout:15000}));
+  expect(native.request).toHaveBeenLastCalledWith(
+    expect.objectContaining({ connectTimeout: 15000 }),
+  );
 
-  native.platform='android';
-  await api('/groups/example/chat','POST',{prompt:'test'});
+  native.platform = 'android';
+  await api('/groups/example/chat', 'POST', { prompt: 'test' });
 
-  expect(native.request).toHaveBeenLastCalledWith(expect.objectContaining({connectTimeout:15000,readTimeout:120000}));
+  expect(native.request).toHaveBeenLastCalledWith(
+    expect.objectContaining({ connectTimeout: 15000, readTimeout: 120000 }),
+  );
 });
 
-it('sends no-argument actions as explicit JSON and preserves CSRF and native Origin',async()=>{
-  vi.stubEnv('VITE_API_ORIGIN','https://api.example.test');
+it('sends no-argument actions as explicit JSON and preserves CSRF and native Origin', async () => {
+  vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
   setCsrf('test-csrf');
 
-  await api('/auth/logout','POST');
+  await api('/auth/logout', 'POST');
 
-  expect(native.request).toHaveBeenLastCalledWith(expect.objectContaining({
-    method:'POST',
-    data:{},
-    headers:{Origin:'capacitor://localhost','Content-Type':'application/json','x-csrf-token':'test-csrf'}
-  }));
+  expect(native.request).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      method: 'POST',
+      data: {},
+      headers: {
+        Origin: 'capacitor://localhost',
+        'Content-Type': 'application/json',
+        'x-csrf-token': 'test-csrf',
+      },
+    }),
+  );
 });
 
-it.each(['ios','android'])('bounds Jev wait and discards a cancelled native %s reply',async platform=>{
-  vi.stubEnv('VITE_API_ORIGIN','https://api.example.test');
-  native.platform=platform;
+it.each(['ios', 'android'])(
+  'bounds Jev wait and discards a cancelled native %s reply',
+  async platform => {
+    vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
+    native.platform = platform;
 
-  const controller=new AbortController();
+    const controller = new AbortController();
 
-  native.request.mockImplementationOnce(async()=>{
-    controller.abort();
-    return {status:200,data:{model:'jev-1.13.0',categories:[]}};
-  });
+    native.request.mockImplementationOnce(async () => {
+      controller.abort();
+      return { status: 200, data: { model: 'jev-1.13.0', categories: [] } };
+    });
 
-  await expect(api('/categories/suggest','POST',{merchants:['합성택시']},controller.signal)).rejects.toMatchObject({name:'AbortError'});
-  expect(native.request).toHaveBeenLastCalledWith(expect.objectContaining({connectTimeout:30000}));
-});
+    await expect(
+      api('/categories/suggest', 'POST', { merchants: ['합성택시'] }, controller.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(native.request).toHaveBeenLastCalledWith(
+      expect.objectContaining({ connectTimeout: 30000 }),
+    );
+  },
+);
 
-it.each(['ios','android'])('turns a non-JSON native %s proxy page into an uncertain client error',async platform=>{
-  vi.stubEnv('VITE_API_ORIGIN','https://api.example.test');
-  native.platform=platform;
+it.each(['ios', 'android'])(
+  'turns a non-JSON native %s proxy page into an uncertain client error',
+  async platform => {
+    vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
+    native.platform = platform;
 
-  native.request.mockResolvedValueOnce({status:502,data:'<html><body>Bad Gateway</body></html>'});
-  const failure=await api('/groups/example/transactions','POST',{transactions:[]}).catch((error:unknown)=>error);
+    native.request.mockResolvedValueOnce({
+      status: 502,
+      data: '<html><body>Bad Gateway</body></html>',
+    });
+    const failure = await api('/groups/example/transactions', 'POST', { transactions: [] }).catch(
+      (error: unknown) => error,
+    );
 
-  expect(failure).toBeInstanceOf(ApiClientError);
-  expect(failure).toMatchObject({status:502,details:{status:502},message:expect.stringContaining('서버 응답을 읽지 못했어요')});
-});
+    expect(failure).toBeInstanceOf(ApiClientError);
+    expect(failure).toMatchObject({
+      status: 502,
+      details: { status: 502 },
+      message: expect.stringContaining('서버 응답을 읽지 못했어요'),
+    });
+  },
+);

@@ -1,101 +1,151 @@
-import {expect,type Locator} from '@playwright/test';
-import type {Device} from './devices';
-import {importDialog,openImport} from './ledger-screens';
+import { expect, type Locator } from '@playwright/test';
+import type { Device } from './devices';
+import { importDialog, openImport } from './ledger-screens';
 
 /** Table columns as the app numbers them in its selects: 1 is the first column. */
-export type TableColumns={merchantColumn:number;amountColumn:number;dateColumn:number};
+export type TableColumns = { merchantColumn: number; amountColumn: number; dateColumn: number };
 
-export type DraftRow={merchant:string;amountWon:number;date:string};
+export type DraftRow = { merchant: string; amountWon: number; date: string };
 
 /** The columns of csvTable. */
-export const csvColumns:TableColumns=Object.freeze({dateColumn:1,merchantColumn:2,amountColumn:3});
+export const csvColumns: TableColumns = Object.freeze({
+  dateColumn: 1,
+  merchantColumn: 2,
+  amountColumn: 3,
+});
 
 /** A synthetic card table as the app's paste box takes it. */
-export function csvTable(rows:readonly DraftRow[]):string{
-  return ['이용일,가맹점,이용금액',...rows.map(row=>`${row.date},${row.merchant},${row.amountWon}`)].join('\n');
+export function csvTable(rows: readonly DraftRow[]): string {
+  return [
+    '이용일,가맹점,이용금액',
+    ...rows.map(row => `${row.date},${row.merchant},${row.amountWon}`),
+  ].join('\n');
 }
 
-const previewTimeoutMs=60000;
+const previewTimeoutMs = 60000;
 
 /** Turn the merchant-name Jev suggestion on or off and make sure the checkbox now says so. */
-async function setCheckbox(device:Device,{checkbox,checked}:{checkbox:Locator;checked:boolean}):Promise<void>{
-  if(await checkbox.isChecked()!==checked)await device.press(checkbox);
-  await expect(checkbox).toBeChecked({checked});
+async function setCheckbox(
+  device: Device,
+  { checkbox, checked }: { checkbox: Locator; checked: boolean },
+): Promise<void> {
+  if ((await checkbox.isChecked()) !== checked) await device.press(checkbox);
+  await expect(checkbox).toBeChecked({ checked });
 }
 
-export async function pasteSource(device:Device,text:string):Promise<void>{
-  await importDialog(device.page()).getByRole('textbox',{name:'카드 사용 원문',exact:true}).fill(text);
+export async function pasteSource(device: Device, text: string): Promise<void> {
+  await importDialog(device.page())
+    .getByRole('textbox', { name: '카드 사용 원문', exact: true })
+    .fill(text);
 }
 
-async function chooseColumns(review:Locator,columns:TableColumns):Promise<void>{
-  const selects:ReadonlyArray<{label:string;column:number}>=[
-    {label:'가맹점 열',column:columns.merchantColumn},
-    {label:'이용금액 열',column:columns.amountColumn},
-    {label:'거래 날짜 열',column:columns.dateColumn},
+async function chooseColumns(review: Locator, columns: TableColumns): Promise<void> {
+  const selects: ReadonlyArray<{ label: string; column: number }> = [
+    { label: '가맹점 열', column: columns.merchantColumn },
+    { label: '이용금액 열', column: columns.amountColumn },
+    { label: '거래 날짜 열', column: columns.dateColumn },
   ];
 
-  for(const {label,column} of selects){
-    const select=review.getByRole('combobox',{name:label,exact:true});
+  for (const { label, column } of selects) {
+    const select = review.getByRole('combobox', { name: label, exact: true });
     await select.selectOption(String(column));
     await expect(select).toHaveValue(String(column));
   }
 }
 
-export type TablePreviewRequest={columns:TableColumns;issuer:string;jevSuggestions:boolean};
+export type TablePreviewRequest = {
+  columns: TableColumns;
+  issuer: string;
+  jevSuggestions: boolean;
+};
 
-export function tableReview(device:Device):Locator{
-  return importDialog(device.page()).getByRole('region',{name:'표 구조 확인',exact:true});
+export function tableReview(device: Device): Locator {
+  return importDialog(device.page()).getByRole('region', { name: '표 구조 확인', exact: true });
 }
 
 /** Map the open source's table by hand, select every readable row as purchases, and ask for the preview. */
-export async function requestTablePreview(device:Device,{columns,issuer,jevSuggestions}:TablePreviewRequest):Promise<void>{
-  const dialog=importDialog(device.page());
-  const review=tableReview(device);
-  if(!await review.isVisible())await device.press(dialog.getByRole('button',{name:'표 구조 확인',exact:true}));
+export async function requestTablePreview(
+  device: Device,
+  { columns, issuer, jevSuggestions }: TablePreviewRequest,
+): Promise<void> {
+  const dialog = importDialog(device.page());
+  const review = tableReview(device);
+  if (!(await review.isVisible()))
+    await device.press(dialog.getByRole('button', { name: '표 구조 확인', exact: true }));
 
-  await chooseColumns(review,columns);
-  await review.getByLabel('이 표의 카드사',{exact:true}).fill(issuer);
-  await review.getByRole('combobox',{name:'선택한 행의 거래 종류',exact:true}).selectOption('purchase');
-  await setCheckbox(device,{checkbox:review.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true}),checked:jevSuggestions});
-  await device.press(review.getByRole('button',{name:'날짜·금액을 읽을 수 있는 행 선택',exact:true}));
-  await setCheckbox(device,{checkbox:review.getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',{exact:true}),checked:true});
-  await device.press(review.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true}));
+  await chooseColumns(review, columns);
+  await review.getByLabel('이 표의 카드사', { exact: true }).fill(issuer);
+  await review
+    .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
+    .selectOption('purchase');
+  await setCheckbox(device, {
+    checkbox: review.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }),
+    checked: jevSuggestions,
+  });
+  await device.press(
+    review.getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true }),
+  );
+  await setCheckbox(device, {
+    checkbox: review.getByLabel(
+      '선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',
+      { exact: true },
+    ),
+    checked: true,
+  });
+  await device.press(
+    review.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }),
+  );
 }
 
-export async function previewTable(device:Device,request:TablePreviewRequest):Promise<void>{
-  await requestTablePreview(device,request);
-  await expect(importDialog(device.page()).locator('.draft').first()).toBeVisible({timeout:previewTimeoutMs});
+export async function previewTable(device: Device, request: TablePreviewRequest): Promise<void> {
+  await requestTablePreview(device, request);
+  await expect(importDialog(device.page()).locator('.draft').first()).toBeVisible({
+    timeout: previewTimeoutMs,
+  });
 }
 
 /** The preview rows as the phone shows them, read from their fields. */
-export async function previewedDrafts(device:Device):Promise<DraftRow[]>{
-  return importDialog(device.page()).locator('.draft').evaluateAll(rows=>rows.map(row=>({
-    merchant:row.querySelector<HTMLInputElement>('label input:not([type])')?.value??'',
-    amountWon:Number(row.querySelector<HTMLInputElement>('input[type=number]')?.value),
-    date:row.querySelector<HTMLInputElement>('input[type=date]')?.value??'',
-  })));
+export async function previewedDrafts(device: Device): Promise<DraftRow[]> {
+  return importDialog(device.page())
+    .locator('.draft')
+    .evaluateAll(rows =>
+      rows.map(row => ({
+        merchant: row.querySelector<HTMLInputElement>('label input:not([type])')?.value ?? '',
+        amountWon: Number(row.querySelector<HTMLInputElement>('input[type=number]')?.value),
+        date: row.querySelector<HTMLInputElement>('input[type=date]')?.value ?? '',
+      })),
+    );
 }
 
 /** Register every previewed row and wait for the dialog to close or ask about duplicates. */
-export async function registerDrafts(device:Device):Promise<'saved'|'duplicate-review'>{
-  const dialog=importDialog(device.page());
-  const count=await dialog.locator('.draft').count();
-  await device.press(dialog.getByRole('button',{name:`확인한 내역 ${count}건 등록`,exact:true}));
+export async function registerDrafts(device: Device): Promise<'saved' | 'duplicate-review'> {
+  const dialog = importDialog(device.page());
+  const count = await dialog.locator('.draft').count();
+  await device.press(
+    dialog.getByRole('button', { name: `확인한 내역 ${count}건 등록`, exact: true }),
+  );
 
-  const duplicateReview=dialog.getByRole('heading',{name:'같은 결제인지 확인하세요',exact:true});
-  await expect(async()=>{
-    if(await duplicateReview.isVisible())return;
-    await expect(dialog).toBeHidden({timeout:1000});
-  }).toPass({timeout:previewTimeoutMs});
-  return await duplicateReview.isVisible()?'duplicate-review':'saved';
+  const duplicateReview = dialog.getByRole('heading', {
+    name: '같은 결제인지 확인하세요',
+    exact: true,
+  });
+  await expect(async () => {
+    if (await duplicateReview.isVisible()) return;
+    await expect(dialog).toBeHidden({ timeout: 1000 });
+  }).toPass({ timeout: previewTimeoutMs });
+  return (await duplicateReview.isVisible()) ? 'duplicate-review' : 'saved';
 }
 
 /** Import a synthetic table mapped by hand, without Jev, and check the preview shows exactly these rows. */
-export async function importTableByHand(device:Device,{rows,issuer}:{rows:readonly DraftRow[];issuer:string}):Promise<void>{
+export async function importTableByHand(
+  device: Device,
+  { rows, issuer }: { rows: readonly DraftRow[]; issuer: string },
+): Promise<void> {
   await openImport(device);
-  await pasteSource(device,csvTable(rows));
-  await previewTable(device,{columns:csvColumns,issuer,jevSuggestions:false});
-  const byMerchant=(left:DraftRow,right:DraftRow)=>left.merchant.localeCompare(right.merchant);
+  await pasteSource(device, csvTable(rows));
+  await previewTable(device, { columns: csvColumns, issuer, jevSuggestions: false });
+  const byMerchant = (left: DraftRow, right: DraftRow) =>
+    left.merchant.localeCompare(right.merchant);
   expect((await previewedDrafts(device)).toSorted(byMerchant)).toEqual(rows.toSorted(byMerchant));
   expect(await registerDrafts(device)).toBe('saved');
 }
