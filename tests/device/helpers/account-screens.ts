@@ -113,6 +113,14 @@ export async function signIn(device:Device,account:Pick<SyntheticAccount,'email'
   await expect(ledgerReady(device.page())).toBeVisible({timeout:startTimeoutMs});
 }
 
+/** One account, signed up on the device that starts the flow and signed in on the other. */
+export async function sharedAccount({actor,observer}:{actor:Device;observer:Device},name:string):Promise<SyntheticAccount>{
+  const account=syntheticAccount(name);
+  await signUp(actor,account);
+  await signIn(observer,account);
+  return account;
+}
+
 /** The sign-in form's refusal for these credentials. */
 export async function expectSignInRefused(device:Device,account:Pick<SyntheticAccount,'email'|'password'>):Promise<void>{
   await ensureSignedOut(device);

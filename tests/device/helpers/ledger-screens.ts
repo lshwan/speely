@@ -1,6 +1,5 @@
 import {expect,type Locator,type Page} from '@playwright/test';
 import {seoulDate} from '../../../domain/ledger';
-import {openTab} from './account-screens';
 import type {Device} from './devices';
 
 /** A manual record as a person types it; amounts are integer won. */
@@ -70,16 +69,6 @@ export async function recordManually(device:Device,record:ManualRecord):Promise<
   await device.press(dialog.getByRole('button',{name:'기록 저장',exact:true}));
   await expect(dialog).toBeHidden({timeout:saveTimeoutMs});
   await expect(device.page().getByRole('status').filter({hasText:'소비를 가져왔어요.'})).toBeVisible();
-}
-
-export async function expectDiaryTotal(device:Device,amountWon:number):Promise<void>{
-  await openTab(device,'나의 다이어리');
-  await expect(device.page().locator('.big-money').first()).toHaveText(wonText(amountWon));
-}
-
-export async function expectTransactionCount(device:Device,count:number):Promise<void>{
-  await openTab(device,'소비 내역');
-  await expect(device.page().getByRole('heading',{name:`모든 소비 ${count}건`,exact:true})).toBeVisible();
 }
 
 /** One row of the 소비 내역 or 분류 확인 list. */

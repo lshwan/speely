@@ -1,4 +1,4 @@
-import {expect} from '@playwright/test';
+import {expect,type Locator} from '@playwright/test';
 import {z} from 'zod';
 import {openTab} from './account-screens';
 import type {Device} from './devices';
@@ -27,15 +27,34 @@ export async function submitInvite(device:Device,token:string):Promise<void>{
   await device.press(page.getByRole('button',{name:'함께 쓰기 시작',exact:true}));
 }
 
-/** Switch the web device to the ledger another account shares with it, and return that ledger's id. */
-export async function selectSharedLedgerOnWeb(device:Device):Promise<string>{
-  const summary=await webAccountSummary(device);
-  const shared=summary.groups.find(group=>group.ownerId!==summary.user.id);
-  if(!shared)throw new Error('the web account has no shared ledger');
-  await selectLedgerOnWeb(device,shared.id);
-  return shared.id;
+/** Join with an invite code and wait for the app to confirm it. */
+export async function joinLedger(device:Device,token:string):Promise<void>{
+  await submitInvite(device,token);
+  await expect(device.page().getByRole('status').filter({hasText:'참여했어요.'})).toBeVisible();
 }
 
-export async function selectLedgerOnWeb(device:Device,groupId:string):Promise<void>{
-  await device.page().getByRole('combobox',{name:'가계부 선택',exact:true}).selectOption(groupId);
+/** The id of the ledger the web account owns, read through the web device's session. */
+export async function ownedLedgerId(web:Device):Promise<string>{
+  const summary=await webAccountSummary(web);
+  const owned=summary.groups.find(group=>group.ownerId===summary.user.id);
+  if(!owned)throw new Error('the web account owns no ledger');
+  return owned.id;
+}
+
+/** The id of the ledger another account shares with the web account. */
+export async function joinedLedgerId(web:Device):Promise<string>{
+  const summary=await webAccountSummary(web);
+  const joined=summary.groups.find(group=>group.ownerId!==summary.user.id);
+  if(!joined)throw new Error('the web account has joined no ledger');
+  return joined.id;
+}
+
+/** The ledger picker: the phone's mobile one or the web's sidebar one. */
+export function ledgerPicker(device:Device):Locator{
+  const name=device.name==='phone'?'모바일 가계부 선택':'가계부 선택';
+  return device.page().getByRole('combobox',{name,exact:true});
+}
+
+export async function selectLedger(device:Device,groupId:string):Promise<void>{
+  await ledgerPicker(device).selectOption(groupId);
 }

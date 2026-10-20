@@ -1,6 +1,6 @@
 import {expect,type Locator} from '@playwright/test';
 import type {Device} from './devices';
-import {importDialog} from './ledger-screens';
+import {importDialog,openImport} from './ledger-screens';
 
 /** Table columns as the app numbers them in its selects: 1 is the first column. */
 export type TableColumns={merchantColumn:number;amountColumn:number;dateColumn:number};
@@ -88,4 +88,14 @@ export async function registerDrafts(device:Device):Promise<'saved'|'duplicate-r
     await expect(dialog).toBeHidden({timeout:1000});
   }).toPass({timeout:previewTimeoutMs});
   return await duplicateReview.isVisible()?'duplicate-review':'saved';
+}
+
+/** Import a synthetic table mapped by hand, without Jev, and check the preview shows exactly these rows. */
+export async function importTableByHand(device:Device,{rows,issuer}:{rows:readonly DraftRow[];issuer:string}):Promise<void>{
+  await openImport(device);
+  await pasteSource(device,csvTable(rows));
+  await previewTable(device,{columns:csvColumns,issuer,jevSuggestions:false});
+  const byMerchant=(left:DraftRow,right:DraftRow)=>left.merchant.localeCompare(right.merchant);
+  expect((await previewedDrafts(device)).toSorted(byMerchant)).toEqual(rows.toSorted(byMerchant));
+  expect(await registerDrafts(device)).toBe('saved');
 }

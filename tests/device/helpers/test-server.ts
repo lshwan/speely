@@ -1,7 +1,7 @@
 import {spawn,type ChildProcess} from 'node:child_process';
 import {once} from 'node:events';
 import {expect} from '@playwright/test';
-import {androidAppOrigin} from './device-settings';
+import {androidAppOrigin,deviceWebOrigin} from './device-settings';
 
 const serverStartTimeoutMs=60000;
 const serverStopTimeoutMs=10000;
@@ -23,7 +23,7 @@ async function stopProcess(server:ChildProcess):Promise<void>{
   }
 }
 
-/** A second API server on its own ledger, for the specs that point the phone somewhere else for a while. */
+/** A second API server on its own ledger, for the specs that point the phone or the web device somewhere else for a while. */
 export async function startTestServer({port,databasePath}:TestServerOptions):Promise<TestServer>{
   // tsx directly, not npx: SIGTERM must reach the server process itself.
   const server=spawn(process.execPath,['--import','tsx','server/index.ts'],{
@@ -39,7 +39,7 @@ export async function startTestServer({port,databasePath}:TestServerOptions):Pro
       SPEELY_PUBLIC_WEB_ORIGIN:'',
       PORT:String(port),
       SPEELY_DB:databasePath,
-      SPEELY_ORIGINS:androidAppOrigin,
+      SPEELY_ORIGINS:[androidAppOrigin,deviceWebOrigin].join(','),
     },
   });
 
