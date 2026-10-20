@@ -16,6 +16,7 @@ export function setCsrf(token: string) {
 }
 
 const unreadableResponseMessage='서버 응답을 읽지 못했어요. 연결을 확인하고 다시 시도하세요.';
+
 const uncertainWriteNotice=' 저장 요청이 처리됐는지는 아직 확인할 수 없어요.';
 
 /** Parse a response body; a non-JSON page (proxy error, captive portal) becomes an uncertain 502 whatever its status. */
@@ -57,7 +58,9 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
       },
       ...(nativeBody!==undefined?{data:nativeBody}:{}),
       responseType:'json',
-      connectTimeout:path==='/categories/suggest'?30000:Capacitor.getPlatform()==='ios'&&/\/(design|chat)$/.test(path)?120000:15000,
+      connectTimeout:path==='/categories/suggest'
+        ?30000
+        :Capacitor.getPlatform()==='ios'&&/\/(design|chat)$/.test(path)?120000:15000,
       readTimeout:120000
     });
 
