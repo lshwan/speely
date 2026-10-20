@@ -145,3 +145,49 @@ it('fails closed with a fixed message on provider errors, invalid answers or a m
   expect((await read(headers,{text})).statusCode).toBe(503);
   expect(request).not.toHaveBeenCalled();
 });
+
+function columnJev(choices:Record<string,string>){
+  return vi.fn<typeof fetch>(async(_url,init)=>{
+    if(typeof init?.body!=='string')throw new Error('Jev request body must be a JSON string');
+    const sent=sentSchema.pick({questions:true}).parse(JSON.parse(init.body));
+
+    const answers=Object.fromEntries(Object.entries(sent.questions).map(([name,question])=>{
+      const options=Object.keys(question.criteria??{});
+      const choice=choices[name]??'none';
+      return [name,{type:'choice',choice,confidence:.9,probabilities:Object.fromEntries(options.map(option=>[option,option===choice?1:0]))}];
+    }));
+
+    return new Response(JSON.stringify({model:jevModel,answers,usage:{input_tokens:400,output_tokens:10}}));
+  });
+}
+
+function columns(headers:Record<string,string>,payload:Record<string,unknown>){
+  if(!running.server)throw new Error('server not started');
+  return running.server.app.inject({method:'POST',url:'/api/extraction/columns',headers,payload});
+}
+
+it('suggests table columns from redacted headers in one request',async()=>{
+  const request=columnJev({merchantColumn:'1',amountColumn:'4',dateColumn:'3'});
+  const headers=await setup(request);
+  const response=await columns(headers,{headers:['가맹점','결제원금','이용일','이용금액','담당 010-1234-5678']});
+
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({model:jevModel,mapping:{merchantColumn:1,amountColumn:4,dateColumn:3}});
+  expect(request).toHaveBeenCalledTimes(1);
+  const sent=request.mock.calls[0][1]?.body;
+  if(typeof sent!=='string')throw new Error('Jev request body must be a JSON string');
+  expect(sent).not.toContain('010-1234-5678');
+  expect(usage()).toBe(1);
+});
+
+it('answers null without a merchant or amount and refuses a reused column',async()=>{
+  const request=columnJev({merchantColumn:'1',amountColumn:'none',dateColumn:'3'});
+  const headers=await setup(request);
+  expect((await columns(headers,{headers:['가맹점','결제원금','이용일']})).json().mapping).toBeNull();
+
+  request.mockImplementation(columnJev({merchantColumn:'1',amountColumn:'1'}));
+  expect((await columns(headers,{headers:['가맹점','결제원금','이용일']})).statusCode).toBe(422);
+
+  expect((await columns(headers,{headers:['   '],extra:1})).statusCode).toBe(400);
+  expect((await columns(headers,{headers:Array(65).fill('열')})).statusCode).toBe(400);
+});

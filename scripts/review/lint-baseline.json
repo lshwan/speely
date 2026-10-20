@@ -1007,7 +1007,7 @@
     "eslint(id-length)": 1
   },
   "tests/e2e/table-review.spec.ts": {
-    "eslint(id-length)": 2,
+    "eslint(id-length)": 1,
     "typescript(no-non-null-assertion)": 1
   },
   "tests/e2e/transaction-conflict.spec.ts": {

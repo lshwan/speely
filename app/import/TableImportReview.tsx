@@ -1,4 +1,5 @@
 import {categoryDisclosure} from '../../domain/jev-category';
+import {suggestColumnsWithJev} from '../model/column-client';
 import {applyTableCategories} from '../../domain/extraction/table-category';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {readImportTable,previewTableRows,confirmedTableExtraction,suggestTableHeader} from '../../domain/extraction/table-import';
@@ -70,8 +71,7 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{
     reset();
 
     try{
-      const {suggestTableColumns}=await import('../model/local-model');
-      const next=await suggestTableColumns(headers,setNotice);
+      const next=await suggestColumnsWithJev(headers,setNotice);
 
       if(next){
         setMapping(next);
@@ -115,7 +115,7 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{
   return <section className="table-import-review" aria-label="표 구조 확인">
     <h3>표를 한 번 확인하고 가져오기</h3>
     <p className="muted">모델의 열 제안은 틀릴 수 있어요. 이용금액과 청구금액을 구분하고, 합계·요약 행이 선택되지 않았는지 확인하세요.</p>
-    <p className="muted">명세서 앞의 결제 요약은 거래 내역과 다를 수 있어요. 제목행 후보를 확인한 다음 ‘이 기기에서 열 제안’을 눌러 주세요.</p>
+    <p className="muted">명세서 앞의 결제 요약은 거래 내역과 다를 수 있어요. 제목행 후보를 확인한 다음 ‘Jev로 열 제안’을 눌러 주세요. 열 제안은 표의 열 제목만 Speely 서버와 외부 TypeSafe Jev API로 보냅니다.</p>
     {categorizing&&<div className="table-category-progress">
       <p role="status">{notice}</p>
       <button className="secondary" onClick={()=>{
@@ -134,7 +134,7 @@ export function TableImportReview({raw,busy,onBusy,onApply}:{
           {table.map((row,i)=><option key={i} value={i}>{i+1}행 · {row.cells.filter(Boolean).join(' / ').slice(0,100)}</option>)}
         </select>
       </label>
-      <button className="secondary" onClick={()=>void suggest()}>이 기기에서 열 제안</button>
+      <button className="secondary" onClick={()=>void suggest()}>Jev로 열 제안</button>
       {notice&&!categorizing&&<p role="status">{notice}</p>}
       <div className="form-grid">
         {([['merchantColumn','가맹점 열'],['amountColumn','이용금액 열'],['dateColumn','거래 날짜 열']] as const).map(([key,label])=><label key={key}>

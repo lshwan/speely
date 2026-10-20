@@ -43,7 +43,7 @@ try{
       await expect(p.getByRole('combobox',{name:'열 제목이 있는 행',exact:true})).toHaveValue(String(spec.header));
 
       console.log({stage:'infer'});
-      await p.getByRole('button',{name:'이 기기에서 열 제안',exact:true}).click();
+      await p.getByRole('button',{name:'Jev로 열 제안',exact:true}).click();
 
       await expect(p.getByRole('combobox',{name:'가맹점 열',exact:true})).toHaveValue(String(spec.merchant+1),{timeout:120000});
       await expect(p.getByRole('combobox',{name:'이용금액 열',exact:true})).toHaveValue(String(spec.amount+1));

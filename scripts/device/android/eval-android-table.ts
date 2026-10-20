@@ -261,8 +261,8 @@ try{
   });
 
   await expect(page.getByRole('heading',{name:'표를 한 번 확인하고 가져오기',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'이 기기에서 열 제안',exact:true}).click();
-  await expect(page.getByRole('button',{name:'이 기기에서 열 제안',exact:true})).toBeEnabled({timeout:300000});
+  await page.getByRole('button',{name:'Jev로 열 제안',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Jev로 열 제안',exact:true})).toBeEnabled({timeout:300000});
   proposalNotice=await page.getByRole('region',{name:'표 구조 확인',exact:true}).getByRole('status').filter({hasText:/열을 제안했어요|거래 열을 제안하지 못했어요|열 제안을 확인하지 못했어요/}).innerText();
   // These messages are emitted only after completion has returned to the app.
   // Download/loading/runtime failures must not count as an inference pass.

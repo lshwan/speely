@@ -15,8 +15,10 @@ import {
   type PaymentUnit,
   type Segment
 } from '../../domain/extraction/jev-extraction';
+import {columnQuestions,columnState,columnSuggestionRequestSchema,readColumnAnswers} from '../../domain/extraction/jev-table-mapping';
+import type {TableMapping} from '../../domain/extraction/table-mapping';
 import {ApiError} from '../api-errors';
-import {jevRequestTimeoutMs,type JevBudget,type JevClient} from '../model/jev-client';
+import {JevUpstreamError,jevRequestTimeoutMs,type JevBudget,type JevClient} from '../model/jev-client';
 
 const yesThreshold=.5;
 const unavailableMessage='Jev 읽기 서버를 준비 중이에요. 원문은 유지됩니다. 직접 입력하거나 나중에 다시 시도하세요.';
@@ -99,5 +101,33 @@ export async function readExtraction(options:{jev:JevClient;userId:string;input:
     throw new ApiError(503,failedMessage);
   }finally{
     budget.returnUnused();
+  }
+}
+
+/** Suggest merchant, amount and date columns from (redacted) header labels in one Jev request. */
+export async function suggestTableColumns(options:{jev:JevClient;userId:string;input:unknown;stillAuthorized:()=>boolean}):Promise<{model:string;mapping:TableMapping|null}>{
+  const headers=columnSuggestionRequestSchema.parse(options.input).headers.map(header=>redactIdentifiers(header));
+  if(!options.jev.configured())throw new ApiError(503,'Jev 열 제안 서버를 준비 중이에요. 원문을 보고 열을 선택해 주세요.');
+  const budget=options.jev.reserve(options.userId,1);
+
+  try{
+    const answers=await budget.ask({state:columnState(headers),questions:columnQuestions(headers)},AbortSignal.timeout(jevRequestTimeoutMs));
+    if(!options.stillAuthorized())throw new ApiError(401,'로그인이 만료되었습니다.');
+    return {model:jevModel,mapping:readMapping(headers,answers)};
+  }catch(error){
+    if(error instanceof ApiError)throw error;
+    throw new ApiError(503,'Jev 열 제안을 완료하지 못했어요. 원문을 보고 열을 선택해 주세요.');
+  }finally{
+    budget.returnUnused();
+  }
+}
+
+function readMapping(headers:readonly string[],answers:Parameters<typeof readColumnAnswers>[1]):TableMapping|null{
+  try{
+    return readColumnAnswers(headers,answers);
+  }catch(error){
+    if(error instanceof JevUpstreamError)throw error;
+    // A repeated, empty or ambiguous column choice is refused, never repaired.
+    throw new ApiError(422,'열 제안을 확인하지 못했어요. 원문을 보고 열을 선택해 주세요.');
   }
 }

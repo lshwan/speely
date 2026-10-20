@@ -106,7 +106,7 @@ async function importOpenPart(phone:PhoneSession,{dialog,statement,issuer,part}:
   const {headerRow,dateColumn,merchantColumn,amountColumn,shortDateYear}=statement.layout;
   // Only the first part keeps the rows above the labels; later parts start with the label row.
   await expect(dialog.getByRole('combobox',{name:'열 제목이 있는 행',exact:true})).toHaveValue(String(part?0:headerRow));
-  await tap(adb,dialog.getByRole('button',{name:'이 기기에서 열 제안',exact:true}));
+  await tap(adb,dialog.getByRole('button',{name:'Jev로 열 제안',exact:true}));
   await expect(dialog.getByRole('combobox',{name:'가맹점 열',exact:true})).toHaveValue(String(merchantColumn+1),{timeout:240000});
   await expect(dialog.getByRole('combobox',{name:'이용금액 열',exact:true})).toHaveValue(String(amountColumn+1));
   await expect(dialog.getByRole('combobox',{name:'거래 날짜 열',exact:true})).toHaveValue(String(dateColumn+1));

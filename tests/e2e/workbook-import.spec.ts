@@ -38,7 +38,7 @@ test('Excel worker preserves all amount columns locally and a rejected file keep
 
     await expect(source).toHaveValue('"가맹점","이용금액","결제원금"\n"PRIVATE_SYNTHETIC_MERCHANT","30000","10000"');
     await expect(page.getByRole('heading',{name:'표를 한 번 확인하고 가져오기'})).toBeVisible();
-    await expect(page.getByRole('button',{name:'이 기기에서 열 제안',exact:true})).toBeEnabled();
+    await expect(page.getByRole('button',{name:'Jev로 열 제안',exact:true})).toBeEnabled();
   }
 
   await page.locator('input[type=file]').setInputFiles({name:'invalid.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('invalid workbook')});
