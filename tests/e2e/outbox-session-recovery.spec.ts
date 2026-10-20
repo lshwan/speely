@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {expectLedgerViews,recordedRow} from './helpers/ledger-views';
 import {submitRegistration} from './helpers/registration';
 import {e2eOrigin} from './helpers/e2e-servers';
 
@@ -61,6 +62,8 @@ for(const committed of [false,true])
     await expect(page.getByRole('region',{name:'보관된 등록 요청'})).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText('PRIVATE RECOVERY CAFE');
     await page.getByRole('button',{name:'가져오기 닫기',exact:true}).click();
+    // The other account's ledger carries nothing from the first account's queue.
+    await expectLedgerViews(page,{state:{rows:[]},viewer:'복구 시험'});
     await page.getByRole('button',{name:info.project.name==='mobile'?'설정 열기':'설정',exact:true}).click();
     await page.getByRole('button',{name:'이 계정에서 로그아웃',exact:true}).click();
     await page.getByRole('button',{name:'이미 계정이 있나요? 로그인',exact:true}).click();
@@ -76,6 +79,7 @@ for(const committed of [false,true])
 
     await page.reload();
     await expect(page.locator('.big-money')).toHaveText('8,200원');
+    await expectLedgerViews(page,{state:{rows:[recordedRow('복구 시험',{merchant:'PRIVATE RECOVERY CAFE',amountWon:8200,category:'식비'})]},viewer:'복구 시험'});
 
     const rows=await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json();
 

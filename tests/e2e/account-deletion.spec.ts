@@ -28,8 +28,8 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
     const b=await (await registerWithRetry(()=>family.request.post(`${origin}/api/auth/register`,{headers:{origin},data:{name:'남은 가족',email:`family-${crypto.randomUUID()}@example.test`,password}}))).json();
     const invite=await (await page.request.post(`/api/groups/${group}/invites`,{headers:{origin,'x-csrf-token':a.csrf}})).json();
     expect((await family.request.post(`${origin}/api/invites/join`,{headers:{origin,'x-csrf-token':b.csrf},data:{token:invite.token}})).status()).toBe(200);
-    await seedTransactions(page.request,a,group,[{merchant:'탈퇴자 기록',amount:5000}]);
-    await seedTransactions(family.request,b,group,[{merchant:'가족 기록',amount:3000,consumerId:a.user.id}]);
+    await seedTransactions(page.request,{writer:a,groupId:group,rows:[{merchant:'탈퇴자 기록',amount:5000}]});
+    await seedTransactions(family.request,{writer:b,groupId:group,rows:[{merchant:'가족 기록',amount:3000,consumerId:a.user.id}]});
     await page.goto('/');
     await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
 

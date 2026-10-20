@@ -34,7 +34,7 @@ test('unconfirmed suggestions count in totals and bars, and confirming or recate
     const partner=await registerSyntheticAccount(partnerContext.request,'분류 가족');
     const group=owner.personalGroupId;
     await joinLedger({request:page.request,account:owner},{request:partnerContext.request,account:partner},group);
-    await seedTransactions(page.request,owner,group,[{merchant:'점심식당',amount:12000,category:'식비'},{merchant:'동네카페',amount:4500,category:'카페'}]);
+    await seedTransactions(page.request,{writer:owner,groupId:group,rows:[{merchant:'점심식당',amount:12000,category:'식비'},{merchant:'동네카페',amount:4500,category:'카페'}]});
     await openLedger(page,group);
     await recordManually(page,{merchant:'서점',amountWon:8000,category:'문화'});
 
@@ -136,7 +136,7 @@ test('renaming, archiving and restoring a shared category relabels the diary wit
     await recordManually(page,{merchant:'분식집',amountWon:3000,category:'식비'});
 
     const categories=await(await page.request.get(`/api/groups/${group}/categories`)).json() as {id:string}[];
-    await seedTransactions(page.request,owner,group,[{merchant:'문구점',amount:2000,category:'식비',groupCategoryId:categories[0].id}]);
+    await seedTransactions(page.request,{writer:owner,groupId:group,rows:[{merchant:'문구점',amount:2000,category:'식비',groupCategoryId:categories[0].id}]});
     await reloadLedger(page);
 
     const filed=(name:string):LedgerRow[]=>[
@@ -185,7 +185,7 @@ test('a personal rule confirms only matching imports and deleting it sends new o
   await page.getByRole('button',{name:'분류 규칙 추가',exact:true}).click();
   await expect(page.locator('.rule-row')).toContainText('정기주차');
 
-  await seedTransactions(page.request,owner,group,[{merchant:'정기주차 월권',amount:30000},{merchant:'알수없는가게',amount:1000}]);
+  await seedTransactions(page.request,{writer:owner,groupId:group,rows:[{merchant:'정기주차 월권',amount:30000},{merchant:'알수없는가게',amount:1000}]});
   await reloadLedger(page);
 
   let rows:LedgerRow[]=[
@@ -198,7 +198,7 @@ test('a personal rule confirms only matching imports and deleting it sends new o
   await openSettings(page);
   await page.locator('.rule-row').getByRole('button',{name:'삭제',exact:true}).click();
   await expect(page.locator('.rule-row')).toHaveCount(0);
-  await seedTransactions(page.request,owner,group,[{merchant:'정기주차 추가',amount:2000}]);
+  await seedTransactions(page.request,{writer:owner,groupId:group,rows:[{merchant:'정기주차 추가',amount:2000}]});
   await reloadLedger(page);
 
   rows=[...rows,importedRow(owner.name,{merchant:'정기주차 추가',amountWon:2000})];
@@ -266,12 +266,12 @@ test('widget filters for merchant, recorder, category and period keep exact tota
   const group=owner.personalGroupId;
   const lastMonth=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7))-2,15)).toISOString().slice(0,10);
 
-  await seedTransactions(page.request,owner,group,[
+  await seedTransactions(page.request,{writer:owner,groupId:group,rows:[
     {merchant:'스타 커피',amount:4800,category:'카페',classification:'confirmed'},
     {merchant:'스타 문고',amount:12000,category:'문화'},
     {merchant:'마을 커피',amount:3200,category:'카페',classification:'confirmed'},
     {merchant:'지난달 커피',amount:6000,category:'카페',date:lastMonth,classification:'confirmed'}
-  ]);
+  ]});
 
   const rows:LedgerRow[]=[
     confirmed(importedRow(owner.name,{merchant:'스타 커피',amountWon:4800,category:'카페'})),
@@ -354,7 +354,7 @@ test('a member who leaves stops filtering the diary and is cleared from the rows
     const partner=await registerSyntheticAccount(partnerContext.request,'떠나는 가족');
     const group=owner.personalGroupId;
     await joinLedger({request:page.request,account:owner},{request:partnerContext.request,account:partner},group);
-    await seedTransactions(partnerContext.request,partner,group,[{merchant:'가족이 산 것',amount:7000,category:'쇼핑',classification:'confirmed'}]);
+    await seedTransactions(partnerContext.request,{writer:partner,groupId:group,rows:[{merchant:'가족이 산 것',amount:7000,category:'쇼핑',classification:'confirmed'}]});
     await openLedger(page,group);
     await recordManually(page,{merchant:'함께 저녁',amountWon:20000,category:'식비'});
     await editPeople(page,'함께 저녁',{cardHolder:partner.name,spender:partner.name});
@@ -386,7 +386,7 @@ test('a partner who deletes their account takes their own rows out of the shared
     const partner=await registerSyntheticAccount(partnerContext.request,'탈퇴 가족');
     const group=owner.personalGroupId;
     await joinLedger({request:page.request,account:owner},{request:partnerContext.request,account:partner},group);
-    await seedTransactions(partnerContext.request,partner,group,[{merchant:'탈퇴자 장보기',amount:9000,category:'장보기'}]);
+    await seedTransactions(partnerContext.request,{writer:partner,groupId:group,rows:[{merchant:'탈퇴자 장보기',amount:9000,category:'장보기'}]});
     await openLedger(page,group);
     await recordManually(page,{merchant:'주인 장보기',amountWon:11000,category:'장보기'});
     await editPeople(page,'주인 장보기',{cardHolder:owner.name,spender:partner.name});
@@ -411,8 +411,8 @@ test('switching ledgers leaves no rows, totals or review count from the other le
     const owner=await registerSyntheticAccount(ownerContext.request,'다른 가계부 주인');
     const sharedGroup=owner.personalGroupId;
     await joinLedger({request:ownerContext.request,account:owner},{request:page.request,account:member},sharedGroup);
-    await seedTransactions(page.request,member,member.personalGroupId,[{merchant:'내 장보기',amount:10000,category:'장보기',classification:'confirmed'},{merchant:'내 대기',amount:2000}]);
-    await seedTransactions(ownerContext.request,owner,sharedGroup,[{merchant:'공유 택시',amount:7000,category:'교통'}]);
+    await seedTransactions(page.request,{writer:member,groupId:member.personalGroupId,rows:[{merchant:'내 장보기',amount:10000,category:'장보기',classification:'confirmed'},{merchant:'내 대기',amount:2000}]});
+    await seedTransactions(ownerContext.request,{writer:owner,groupId:sharedGroup,rows:[{merchant:'공유 택시',amount:7000,category:'교통'}]});
 
     const personal:LedgerRow[]=[
       confirmed(importedRow(member.name,{merchant:'내 장보기',amountWon:10000,category:'장보기'})),
@@ -438,10 +438,10 @@ test('a diary month follows Seoul time, not UTC, on both sides of midnight',asyn
   const owner=await registerSyntheticAccount(page.request,'월 경계 사용자');
   const group=owner.personalGroupId;
 
-  await seedTransactions(page.request,owner,group,[
+  await seedTransactions(page.request,{writer:owner,groupId:group,rows:[
     {merchant:'11월 마지막 날',amount:5000,category:'카페',date:'2026-11-30',classification:'confirmed'},
     {merchant:'12월 첫날',amount:7000,category:'식비',date:'2026-12-01',classification:'confirmed'}
-  ]);
+  ]});
 
   const rows:LedgerRow[]=[
     confirmed(importedRow(owner.name,{merchant:'11월 마지막 날',amountWon:5000,category:'카페',date:'2026-11-30'})),
@@ -473,8 +473,8 @@ test('a restored backup shows the same ledger and diary as when it was taken',as
 
   const owner=await registerSyntheticAccount(page.request,'복원 사용자');
   const group=owner.personalGroupId;
-  const seeded=await seedTransactions(page.request,owner,group,[{merchant:'복원마트',amount:15000,category:'장보기',classification:'confirmed'},{merchant:'복원대기',amount:2500}]);
-  await seedTransactions(page.request,owner,group,[{merchant:'복원마트',amount:5000,kind:'refund',category:'장보기',refundOf:seeded[0].id,classification:'confirmed'}]);
+  const seeded=await seedTransactions(page.request,{writer:owner,groupId:group,rows:[{merchant:'복원마트',amount:15000,category:'장보기',classification:'confirmed'},{merchant:'복원대기',amount:2500}]});
+  await seedTransactions(page.request,{writer:owner,groupId:group,rows:[{merchant:'복원마트',amount:5000,kind:'refund',category:'장보기',refundOf:seeded[0].id,classification:'confirmed'}]});
   await openLedger(page,group);
 
   await addWidget(page,'예산');
@@ -495,7 +495,7 @@ test('a restored backup shows the same ledger and diary as when it was taken',as
   const restoredPath=test.info().outputPath('restored.sqlite');
   await createEncryptedBackup(e2eDatabasePath(),archive,key);
   // A purchase after the backup must not appear in the restored ledger.
-  await seedTransactions(page.request,owner,group,[{merchant:'백업 이후',amount:900,classification:'confirmed'}]);
+  await seedTransactions(page.request,{writer:owner,groupId:group,rows:[{merchant:'백업 이후',amount:900,classification:'confirmed'}]});
   await restoreEncryptedBackup(archive,restoredPath,key);
 
   const store=new Store(restoredPath);

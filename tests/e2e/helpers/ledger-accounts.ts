@@ -48,7 +48,7 @@ export async function joinLedger(owner:{request:APIRequestContext;account:Synthe
 }
 
 /** Writes rows the way an import does: suggested, from pasted text, dated today in Seoul unless stated. */
-export async function seedTransactions(request:APIRequestContext,account:Pick<SyntheticAccount,'csrf'>,groupId:string,rows:ReadonlyArray<SeedRow>):Promise<SeededTransaction[]>{
+export async function seedTransactions(request:APIRequestContext,{writer,groupId,rows}:{writer:Pick<SyntheticAccount,'csrf'>;groupId:string;rows:ReadonlyArray<SeedRow>}):Promise<SeededTransaction[]>{
   const transactions=rows.map(row=>({
     clientId:crypto.randomUUID(),
     issuer:'시험카드',
@@ -68,7 +68,7 @@ export async function seedTransactions(request:APIRequestContext,account:Pick<Sy
     ...row
   }));
 
-  const response=await request.post(`${e2eOrigin()}/api/groups/${groupId}/transactions`,{headers:writeHeaders(account),data:{transactions}});
+  const response=await request.post(`${e2eOrigin()}/api/groups/${groupId}/transactions`,{headers:writeHeaders(writer),data:{transactions}});
   expect(response.status()).toBe(200);
   return importResultSchema.parse(await response.json()).map(result=>result.transaction);
 }
