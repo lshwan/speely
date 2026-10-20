@@ -46,6 +46,8 @@ resource "google_service_account" "deploy" {
   account_id   = "${local.name}-deploy"
   display_name = "Speely GitHub deploy"
   description  = "Pushes server images and restarts the server over IAP SSH."
+
+  depends_on = [google_project_service.enabled]
 }
 
 resource "google_service_account_iam_member" "deploy_federation" {

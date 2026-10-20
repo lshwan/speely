@@ -70,6 +70,28 @@ jobs:
         run: npm run lint
       - name: Check roles and import directions (no violations beyond scripts/review/architecture-baseline.json)
         run: npm run check:architecture
+  terraform:
+    timeout-minutes: 10
+    runs-on: [self-hosted, speely]
+    # Static checks only: no backend, no credentials, nothing planned or applied.
+    env:
+      TF_IN_AUTOMATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-hosted-isolation
+      # The runner context is not available in job-level env; keep provider downloads out of the checkout.
+      - name: Keep Terraform data in the job's temp directory
+        run: echo "TF_DATA_DIR=$RUNNER_TEMP/terraform-data" >> "$GITHUB_ENV"
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.6
+          terraform_wrapper: false
+      - name: Terraform format
+        run: terraform -chdir=infra fmt -check -recursive
+      - name: Terraform init without backend (providers pinned by infra/.terraform.lock.hcl)
+        run: terraform -chdir=infra init -backend=false -lockfile=readonly -input=false
+      - name: Terraform validate
+        run: terraform -chdir=infra validate
   domain-and-api:
     timeout-minutes: 45
     runs-on: [self-hosted, speely]

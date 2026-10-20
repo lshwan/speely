@@ -137,10 +137,13 @@ cp infra/terraform.tfvars.example infra/terraform.tfvars
 
 ```sh
 terraform -chdir=infra init -backend-config=backend.hcl
-terraform -chdir=infra plan -out=tfplan
-terraform -chdir=infra apply tfplan        # 과금 시작
+terraform -chdir=infra plan -out=production.tfplan
+terraform -chdir=infra apply production.tfplan   # 과금 시작
+rm infra/production.tfplan                        # 계획 파일에는 state 스냅샷(결제 계정, IP)이 들어 있다. git은 무시하지만 남겨 두지 않는다.
 terraform -chdir=infra output name_servers
 ```
+
+새 프로젝트의 첫 apply는 방금 켠 API가 전파되기 전에 일부 리소스를 만들려다 `SERVICE_DISABLED` 또는 `has not been used in project speely ... it is disabled` 403으로 실패할 수 있다. 몇 분 기다린 뒤 `plan -out=production.tfplan`과 `apply`를 다시 실행한다. 이미 만든 리소스는 그대로 두고 나머지만 만든다.
 
 첫 apply에는 몇 분이 걸린다. 디스크 생성, API 활성화, VM 부팅이 포함되기 때문이다. VM은 이미지와 비밀값이 아직 없어서 서버 시작을 30초마다 재시도한다. 7번(비밀값)과 9번(첫 이미지 배포)을 마치면 정상으로 시작한다.
 
@@ -157,7 +160,13 @@ dig NS speely.app +short
 dig A speely.app @8.8.8.8 +short   # = terraform output static_ip
 ```
 
-`.app`은 HSTS preload 목록에 있어서 브라우저가 HTTPS로만 접속한다. Caddy는 DNS가 VM IP를 가리키는 순간 Let's Encrypt 인증서를 자동으로 발급한다. 80/443이 열려 있으므로 이 조건을 충족한다. 그 전까지는 백오프하며 재시도한다.
+`.app`은 HSTS preload 목록에 있어서 브라우저가 HTTPS로만 접속한다. Caddy는 DNS가 VM IP를 가리키는 순간 Let's Encrypt 인증서를 자동으로 발급한다. 80/443이 열려 있으므로 이 조건을 충족한다. 그 전까지는 백오프하며 재시도하고, 백오프 간격은 길어질 수 있다. `dig`가 고정 IP를 돌려주기 시작하면 Caddy를 한 번 재시작해 바로 발급받게 하고, 로그에서 인증서 발급을 확인한다.
+
+```sh
+gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \
+  'sudo systemctl restart speely-caddy.service; sleep 30; sudo journalctl -u speely-caddy -n 50 --no-pager | grep -iE "certificate obtained|error"'
+curl -sI https://speely.app/api/health | head -1   # HTTP/2 200
+```
 
 ### 6. Resend 도메인
 
@@ -196,12 +205,13 @@ gcloud secrets versions access latest --secret=backup-key
 
 ### 8. (선택) 기기 모델 파일
 
-`/models/extractor.gguf`는 영구 디스크의 `models/extractor.gguf`에서 제공된다. 파일이 없으면 다운로드 요청이 "준비되지 않음"으로 거절된다. 모델 가중치는 git과 이미지에 넣지 않는다.
+URL은 `/models/extractor.gguf`지만, 서버가 실제로 읽는 파일은 영구 디스크 `models/` 아래의 고정 이름 파일이다. 그 이름은 `server/model/model-downloads.ts`의 `registerModelDownloads` 안 `filename` 한 곳에서 정해진다. 현재 값은 `hf_Qwen_Qwen3-0.6B.Q8_0.gguf`다. 설치 전에 `grep -n "const filename=" server/model/model-downloads.ts`로 현재 이름을 확인한다. 다른 이름으로 두면 모든 모델 다운로드가 503으로 실패한다. 모델 가중치는 git과 이미지에 넣지 않는다.
 
 ```sh
-gcloud compute scp --zone asia-northeast3-a --tunnel-through-iap <로컬 모델 파일> speely:/tmp/extractor.gguf
+model_file="$(sed -n "s/.*const filename='\([^']*\)'.*/\1/p" server/model/model-downloads.ts)"   # hf_Qwen_Qwen3-0.6B.Q8_0.gguf
+gcloud compute scp --zone asia-northeast3-a --tunnel-through-iap ".models/$model_file" "speely:/tmp/$model_file"
 gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \
-  'sudo install -m 0644 -o 1000 -g 1000 /tmp/extractor.gguf /mnt/disks/speely/models/extractor.gguf && rm /tmp/extractor.gguf'
+  "sudo install -m 0644 -o 1000 -g 1000 /tmp/$model_file /mnt/disks/speely/models/$model_file && rm /tmp/$model_file"
 ```
 
 ### 9. 배포
@@ -241,6 +251,20 @@ gcloud storage ls gs://speely-speely-backups
 ```
 
 종료 코드 2는 새 백업은 만들었지만 일부 오래된 파일을 정리하지 못했다는 뜻이다. 이때 유닛은 실패로 표시된다. 출력의 `skipped`를 확인한다. 복원 절차와 격리(quarantine)는 `docs/features/backup-recovery.md`를 따른다. 버킷 객체는 런타임 계정으로 읽을 수 없다. 내려받기는 소유자 계정으로 한다.
+
+## 운영 서버에 연결하는 네이티브 앱 빌드
+
+웹은 같은 출처를 쓰지만, Android와 iOS 앱은 빌드할 때 서버 주소를 넣는다. `scripts/build/native-release.ts`가 `SPEELY_API_ORIGIN` 하나로 다음 두 곳을 함께 설정한다.
+
+- 앱 API 호출: `VITE_API_ORIGIN`
+- 네이티브 모델 다운로드: `capacitor.config.json`의 `plugins.NativeModelFiles.apiOrigin`
+
+```sh
+SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=https://speely.app npx tsx scripts/build/native-release.ts
+SPEELY_NATIVE_PLATFORM=ios     SPEELY_API_ORIGIN=https://speely.app npx tsx scripts/build/native-release.ts
+```
+
+스토어 제출 절차는 `docs/status/store-submission.md`를 따른다.
 
 ## (선택) GitHub Actions 키리스 배포
 
