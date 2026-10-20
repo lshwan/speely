@@ -49,6 +49,7 @@ export async function startTestServer({port,databasePath}:TestServerOptions):Pro
       try{
         return (await fetch(`http://127.0.0.1:${port}/api/health`)).ok;
       }catch{
+        // Refused until the server listens; the poll's timeout reports a server that never comes up.
         return false;
       }
     },{timeout:serverStartTimeoutMs}).toBe(true);

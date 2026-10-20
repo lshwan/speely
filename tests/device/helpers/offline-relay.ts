@@ -14,6 +14,7 @@ export async function startOfflineRelay({port,serverPort}:{port:number;serverPor
   const track=(socket:Socket)=>{
     openSockets.add(socket);
     socket.on('close',()=>openSockets.delete(socket));
+    // A reset from either side is how the phone sees the cut; the other side closes with it.
     socket.on('error',()=>socket.destroy());
   };
 

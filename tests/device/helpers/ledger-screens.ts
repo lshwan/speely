@@ -1,4 +1,5 @@
 import {expect,type Locator,type Page} from '@playwright/test';
+import {seoulDate} from '../../../domain/ledger';
 import {openTab} from './account-screens';
 import type {Device} from './devices';
 
@@ -22,7 +23,7 @@ export function wonText(amountWon:number):string{
 
 /** The Seoul calendar date, which the app uses for "today" and this month's totals. */
 export function seoulToday():string{
-  return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date());
+  return seoulDate(new Date());
 }
 
 export function importDialog(page:Page):Locator{
