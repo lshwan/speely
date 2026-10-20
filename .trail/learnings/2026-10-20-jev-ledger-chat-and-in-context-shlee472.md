@@ -19,7 +19,7 @@ touches:
 
 ## Decided
 - Ledger chat runs on Jev as one request. It asks an `answerable` noul plus choices for period, kind, category, `person` and `role` (spender/cardHolder/recorder). Group category and shop questions are added only when the user's question names one. Only the chosen role gets the person; the other roles stay `all`.
-- Members, group categories and ledger merchants are offered as options only when the redacted question already contains their name, so no household name the user did not type reaches Jev.
+- Members and group categories are offered as options only when the redacted question already contains their name, so no household name the user did not type reaches Jev. Shop options (`shopWords`) are the typed words themselves; ledger merchants are never read for them.
 - A custom date range is parsed from the question text, not answered by Jev. The widget title is built from the plan.
 - Category requests send structured criteria `{what, not_for, examples}` from `domain/jev-category-examples.ts`, which holds only public brands and invented names, never ledger history. On 59 unseen public brands, 기타 fell from 30.5% to 20.3%. The 74-case synthetic eval is saturated (74/74 either way), so it cannot show this effect.
 

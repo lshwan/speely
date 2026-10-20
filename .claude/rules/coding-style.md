@@ -130,7 +130,7 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `main.tsx`, `api.ts`; features in `account/`, `offline/`, `import/`,
   `design/`, `ledger/`, `model/`, `native/`), `server/` (`app`, `index`,
   `store`, `static-web` at the root; `auth/`, `account/`, `groups/`, `ledger/`, `diary/`, `mail/`,
-  `backup/`, `model/`),
+  `backup/`, `extraction/`, `model/`),
   `domain/` (ledger contracts at the root; `extraction/`). A new module goes in
   the feature folder it serves. Database schema: `db/` (`migrations.ts` holds
   the numbered migrations, `migrate.ts` the runner `Store` calls on open).
