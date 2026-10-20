@@ -30,7 +30,7 @@ public class CaptureOwnerTest {
         try {
             synchronized(CaptureStore.class){
                 CaptureStore.clear(context);
-                assertTrue(config.edit().clear().putBoolean("enabled",true).putBoolean("autoRead",true).putString("ownerId",owner).commit());
+                assertTrue(config.edit().clear().putBoolean("enabled",true).putBoolean("autoRead",true).putString("autoReadDisclosure",CaptureStore.AUTO_READ_DISCLOSURE).putString("ownerId",owner).commit());
             }
             CaptureStore.enqueue(context,owner,"sms","owner-test-one","승인 9,000원 SYNTHETIC_OWNER_TEST");
             CaptureStore.enqueue(context,owner,"sms","owner-test-two","승인 5,000원 SYNTHETIC_OWNER_TEST");

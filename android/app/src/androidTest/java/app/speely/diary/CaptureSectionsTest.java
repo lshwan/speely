@@ -41,7 +41,7 @@ public class CaptureSectionsTest {
         String raw="승인 합성1\n\n승인 합성2\n\n승인 합성3\n\n승인 합성4";
         String output="{\"transactions\":[{\"merchant\":\"SYNTHETIC_SECTION\"}]}";
         synchronized(CaptureStore.class){try{
-            CaptureStore.clear(app);assertTrue(config.edit().clear().putString("ownerId",owner).putBoolean("enabled",true).putBoolean("autoRead",true).commit());
+            CaptureStore.clear(app);assertTrue(config.edit().clear().putString("ownerId",owner).putBoolean("enabled",true).putBoolean("autoRead",true).putString("autoReadDisclosure",CaptureStore.AUTO_READ_DISCLOSURE).commit());
             CaptureStore.enqueue(app,owner,"sms","section-order",raw);CaptureStore.enqueue(app,owner,"sms","section-failure",raw);
             assertTrue(config.edit().putBoolean("backgroundRead",true).putString("backgroundEpoch",epoch).commit());
             String id=CaptureStore.readForOwner(app,owner).getJSONObject(0).getString("id");

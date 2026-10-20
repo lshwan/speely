@@ -116,11 +116,11 @@ const segmentKey=(unitIndex:number,segmentIndex:number,field:SegmentField)=>unit
 
 export const multiplePaymentsKey='multiplePayments';
 
-/** Asked with a single-unit request: when likely, the section is re-read line by line. */
 export function holdsMultiplePayments(answers:JevAnswerReader):boolean{
   return answers.noul(multiplePaymentsKey)>=yesThreshold;
 }
 
+/** Asked with a single-unit request: when likely, the section is re-read line by line. */
 export const multiplePaymentsQuestion:JevQuestion={
   type:'noul',
   instructions:'The text reports two or more separate card payments or cancellations (not one payment spread over several lines).'
