@@ -14,7 +14,9 @@ export function migrateDatabase(database: DatabaseSync, migrations: readonly Mig
   const currentVersion = schemaVersion(database);
 
   if (currentVersion > latestVersion) {
-    throw new DatabaseSchemaError(`Database schema version ${currentVersion} is newer than this build supports (${latestVersion}). Run a server build that includes migration ${currentVersion}.`);
+    throw new DatabaseSchemaError(
+      `Database schema version ${currentVersion} is newer than this build supports (${latestVersion}). Run a server build that includes migration ${currentVersion}.`,
+    );
   }
 
   for (const migration of migrations) {
@@ -35,14 +37,19 @@ function applyMigration(database: DatabaseSync, migration: Migration): void {
     database.exec('COMMIT');
   } catch (error) {
     database.exec('ROLLBACK');
-    throw new DatabaseSchemaError(`Migration ${migration.version} (${migration.name}) failed and was rolled back; the database stays at version ${migration.version - 1}.`, { cause: error });
+    throw new DatabaseSchemaError(
+      `Migration ${migration.version} (${migration.name}) failed and was rolled back; the database stays at version ${migration.version - 1}.`,
+      { cause: error },
+    );
   }
 }
 
 function assertSequential(migrations: readonly Migration[]): void {
   migrations.forEach((migration, index) => {
     if (migration.version !== index + 1) {
-      throw new DatabaseSchemaError(`Migrations must be numbered 1..n without gaps; found version ${migration.version} at position ${index + 1}.`);
+      throw new DatabaseSchemaError(
+        `Migrations must be numbered 1..n without gaps; found version ${migration.version} at position ${index + 1}.`,
+      );
     }
   });
 }
