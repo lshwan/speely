@@ -13,6 +13,9 @@ export const isolatedServerPort=8793;
 // The offline spec's relay to deviceServerPort, which it cuts to take the phone offline while the web device stays connected.
 export const offlineRelayPort=8794;
 
+/** Every host port this suite may map the app's API port to; a mapping left on one of them is a killed run's. */
+export const deviceSuitePorts:ReadonlyArray<number>=Object.freeze([deviceServerPort,isolatedServerPort,offlineRelayPort]);
+
 // Mail links point at this origin; the suite opens them on the web device instead.
 export const mailLinkOrigin='https://speely.example.test';
 

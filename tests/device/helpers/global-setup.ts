@@ -3,7 +3,7 @@ import {basename,dirname,join} from 'node:path';
 import type {FullConfig} from '@playwright/test';
 import {assertCaptureIdle,assertPhysicalHardware,physicalDeviceSerial,redirectApi} from '../../../scripts/device/android/physical-device';
 import {deviceAdb,listAdbDevices} from './adb';
-import {deviceRunId,deviceRunSettings,deviceServerPort} from './device-settings';
+import {deviceRunId,deviceRunSettings,deviceServerPort,deviceSuitePorts} from './device-settings';
 
 /** Erase the device-e2e files whose run id `keep` accepts; ledgers can hold real statement rows. */
 async function eraseRunFiles(directory:string,keep:(runId:string)=>boolean):Promise<void>{
@@ -26,7 +26,7 @@ export default async function globalSetup(config:FullConfig):Promise<()=>Promise
   await assertPhysicalHardware(adb.run);
   await assertCaptureIdle(adb.run);
 
-  const redirect=await redirectApi(adb.run,{devicePort:settings.appApiPort,serverPort:deviceServerPort});
+  const redirect=await redirectApi(adb.run,{devicePort:settings.appApiPort,serverPort:deviceServerPort,leftoverPorts:deviceSuitePorts});
   process.env.SPEELY_PHYSICAL_SERIAL=serial;
   return async()=>{
     try{

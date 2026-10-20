@@ -1,6 +1,6 @@
 import {expect,it,vi} from 'vitest';
 import {assertCaptureIdle,assertPhysicalHardware,isCaptureEnabled,isEmulatorHardware,physicalDeviceSerial,redirectApi,reverseTarget} from '../../scripts/device/android/physical-device';
-import {deviceRunFilePath,deviceRunId,isDeviceLedgerPath} from '../device/helpers/device-settings';
+import {deviceRunFilePath,deviceRunId,deviceServerPort,deviceSuitePorts,isDeviceLedgerPath,isolatedServerPort} from '../device/helpers/device-settings';
 import {capturedMail} from '../device/helpers/mail-outbox';
 
 const devices='List of devices attached\nR3CX20RKAED\tdevice\nemulator-5556\tdevice\nR5ABC\tunauthorized\n';
@@ -73,6 +73,20 @@ it('restores the live port rather than a mapping left by a killed run',async()=>
   const {calls,run}=fakeAdb('UsbFfs tcp:4183 tcp:8791\n');
   await (await redirectApi(run,{devicePort:4183,serverPort:8791})).restore();
   expect(calls.at(-1)).toEqual(['reverse','tcp:4183','tcp:4183']);
+});
+
+it('restores the live port when a killed run left the app on any of the suite\'s ports',async()=>{
+  for(const leftover of deviceSuitePorts){
+    const {calls,run}=fakeAdb(`UsbFfs tcp:4183 tcp:${leftover}\n`);
+    await (await redirectApi(run,{devicePort:4183,serverPort:deviceServerPort,leftoverPorts:deviceSuitePorts})).restore();
+    expect(calls.at(-1)).toEqual(['reverse','tcp:4183','tcp:4183']);
+  }
+});
+
+it('restores the suite server after a spec re-points the app inside a run',async()=>{
+  const {calls,run}=fakeAdb(`UsbFfs tcp:4183 tcp:${deviceServerPort}\n`);
+  await (await redirectApi(run,{devicePort:4183,serverPort:isolatedServerPort})).restore();
+  expect(calls.at(-1)).toEqual(['reverse','tcp:4183',`tcp:${deviceServerPort}`]);
 });
 
 it('removes the mapping it added when none existed before',async()=>{
