@@ -4,6 +4,8 @@ import {createApp} from '../../server/app';
 import {jevModel} from '../../domain/jev-model';
 import {extractionReadResponseSchema} from '../../domain/extraction/jev-extraction';
 import {jevDouble} from './jev-double';
+import {seoulDate} from '../../domain/ledger';
+import {jevServiceDailyRequestLimit} from '../../server/model/jev-client';
 
 const running:{server?:Awaited<ReturnType<typeof createApp>>}={};
 
@@ -104,24 +106,58 @@ it('re-reads a section holding several payments line by line and returns unused 
   expect(usage()).toBe(3);
 });
 
-it('asks one more request to choose the amount inside a span that holds several numbers',async()=>{
-  const joined='6,800원(일시불)2026/10/21';
+const joinedSpan='6,800원(일시불)2026/10/21';
+
+/** A synthetic Jev that picks the joined amount-and-date segment for both fields and answers each piece question with `piece`. */
+function joinedSpanJev(piece:(choices:readonly string[])=>string){
   const fixedChoices:Record<string,string>={kind:'purchase',currency:'KRW'};
-  const request=jevDouble((name,choices,sent)=>{
-    if(name.endsWith('_piece'))return choices.includes('6,800')?'6,800':'2026/10/21';
+
+  return jevDouble((name,choices,sent)=>{
+    if(name.endsWith('_piece'))return piece(choices);
     if(choices.length)return fixedChoices[name.split('_').at(-1)??'']??choices[0];
     if(name==='multiplePayments')return .02;
     if(name.endsWith('_payment'))return .95;
+
     const match=/segment(\d+)_(\w+)$/.exec(name);
     const segment=segmentStateSchema.parse(sent.state).segments[Number(match?.[1])]?.replace(/^#\d+ /,'')??'';
-    if(segment===joined)return match?.[2]==='amount'||match?.[2]==='date'?.9:.03;
+    if(segment===joinedSpan)return match?.[2]==='amount'||match?.[2]==='date'?.9:.03;
     return fieldOf(segment)===match?.[2]?.9:.03;
   });
+}
+
+const joinedSpanText=`신한카드 승인 ${joinedSpan} 12:31 가나다커피`;
+
+it('asks one more request to choose the amount inside a span that holds several numbers',async()=>{
+  const request=joinedSpanJev(choices=>choices.includes('6,800')?'6,800':'2026/10/21');
   const headers=await setup(request);
-  const response=await read(headers,{text:`신한카드 승인 ${joined} 12:31 가나다커피`});
+  const response=await read(headers,{text:joinedSpanText});
 
   expect(response.statusCode).toBe(200);
   expect(extractionReadResponseSchema.parse(response.json()).transactions).toEqual([expect.objectContaining({amount:6800,date:'2026-10-21',time:'12:31',merchant:'가나다커피',issues:[]})]);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(usage()).toBe(2);
+});
+
+it('keeps the read row for manual entry when the span choice has no quota left or fails',async()=>{
+  const choosing=joinedSpanJev(choices=>choices.includes('6,800')?'6,800':'2026/10/21');
+  const request=vi.fn<typeof fetch>(async(url,init)=>{
+    running.server?.store.db.prepare('INSERT OR REPLACE INTO category_usage VALUES(?,?,?)').run('other-synthetic-user',seoulDate(new Date()),jevServiceDailyRequestLimit);
+    return choosing(url,init);
+  });
+  const headers=await setup(request);
+
+  const quotaStopped=await read(headers,{text:joinedSpanText});
+  expect(quotaStopped.statusCode).toBe(200);
+  expect(extractionReadResponseSchema.parse(quotaStopped.json()).transactions).toEqual([expect.objectContaining({amount:null,date:null,merchant:'가나다커피',issues:expect.arrayContaining(['amount:missing','date:missing'])})]);
+  expect(request).toHaveBeenCalledTimes(1);
+
+  running.server?.store.db.prepare('DELETE FROM category_usage').run();
+  const failing=joinedSpanJev(()=>'not-offered');
+  request.mockClear();
+  request.mockImplementation(failing);
+  const failedChoice=await read(headers,{text:joinedSpanText});
+  expect(failedChoice.statusCode).toBe(200);
+  expect(extractionReadResponseSchema.parse(failedChoice.json()).transactions).toEqual([expect.objectContaining({amount:null,date:null,merchant:'가나다커피'})]);
   expect(request).toHaveBeenCalledTimes(2);
   expect(usage()).toBe(2);
 });

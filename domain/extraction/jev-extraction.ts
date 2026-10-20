@@ -301,6 +301,15 @@ const spanCandidatePatterns:Readonly<Record<ChoiceField,RegExp>>={
 
 const spanParsers:Readonly<Record<ChoiceField,(evidence:string)=>number|string|null>>={amount:parseWon,date:parseFullDate};
 
+/** How a span's numbers are counted, and how many one value of the field is written with. */
+const spanNumberPatterns:Readonly<Record<ChoiceField,RegExp>>={amount:/\d[\d,.]*/g,date:/\d+/g};
+
+const numbersInOneValue:Readonly<Record<ChoiceField,number>>={amount:1,date:3};
+
+function holdsSeveralValues(field:ChoiceField,span:string):boolean{
+  return (span.match(spanNumberPatterns[field])??[]).length>numbersInOneValue[field];
+}
+
 const noCandidate='none';
 
 const spanChoiceKey=(choice:SpanChoice)=>`row${choice.rowIndex}_${choice.field}_piece`;
@@ -309,7 +318,7 @@ const spanChoiceKey=(choice:SpanChoice)=>`row${choice.rowIndex}_${choice.field}_
 export function findSpanChoices(rows:readonly ExtractedReview[]):SpanChoice[]{
   return rows.flatMap((row,rowIndex)=>(['amount','date'] as const).flatMap(field=>{
     const span=row.evidence[field];
-    if(row[field]!==null||span===null)return [];
+    if(row[field]!==null||span===null||!holdsSeveralValues(field,span))return [];
     const candidates=[...new Set([...span.matchAll(spanCandidatePatterns[field])].map(match=>match[0]))].filter(piece=>spanParsers[field](piece)!==null);
     return candidates.length?[{rowIndex,field,candidates}]:[];
   }));

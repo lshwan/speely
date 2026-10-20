@@ -56,17 +56,40 @@ async function readLines(options:{section:Section;batches:readonly PaymentUnit[]
   return rows;
 }
 
-async function chooseInsideSpans(options:{section:Section;rows:ExtractedReview[];budget:JevBudget;signal:AbortSignal}):Promise<ExtractedReview[]>{
+/** Reserve the optional span-choice request, or null when today's quota has no room left for it. */
+function reserveSpanChoice(jev:JevClient,userId:string):JevBudget|null{
+  try{
+    return jev.reserve(userId,1);
+  }catch(error){
+    if(error instanceof ApiError&&error.statusCode===429)return null;
+    throw error;
+  }
+}
+
+/** One optional request choosing inside spans that hold several values; when it cannot be made or fails, the rows keep those fields for manual entry. */
+async function chooseInsideSpans(options:{jev:JevClient;userId:string;section:Section;rows:ExtractedReview[];signal:AbortSignal;stillAuthorized:()=>boolean}):Promise<ExtractedReview[]>{
   const {section,rows}=options;
   const choices=findSpanChoices(rows);
   if(!choices.length)return rows;
+  if(!options.stillAuthorized())throw new ApiError(401,'로그인이 만료되었습니다.');
 
-  const answers=await options.budget.ask({
-    state:extractionState(section.text,section.segments),
-    questions:spanChoiceQuestions(rows,choices)
-  },options.signal);
+  const budget=reserveSpanChoice(options.jev,options.userId);
+  if(!budget)return rows;
 
-  return applySpanChoices({text:section.text,rows,choices,answers});
+  try{
+    const answers=await budget.ask({
+      state:extractionState(section.text,section.segments),
+      questions:spanChoiceQuestions(rows,choices)
+    },options.signal);
+
+    return applySpanChoices({text:section.text,rows,choices,answers});
+  }catch(error){
+    if(error instanceof ApiError)throw error;
+    // The rows were read and paid for already; a failed refinement must not discard them.
+    return rows;
+  }finally{
+    budget.returnUnused();
+  }
 }
 
 /** Read one section with Jev: one request when it is a single payment, otherwise its lines. Text is redacted again here before it leaves. */
@@ -82,8 +105,7 @@ export async function readExtraction(options:{jev:JevClient;userId:string;input:
   if(!single&&'refusal' in lines)throw new ApiError(422,lines.refusal);
   const lineRequests='batches' in lines?lines.batches.length:0;
 
-  // One more request for choosing inside spans that hold several values; returned when unused.
-  const budget=options.jev.reserve(options.userId,(single?1:0)+lineRequests+1),
+  const budget=options.jev.reserve(options.userId,(single?1:0)+lineRequests),
     signal=AbortSignal.timeout(jevRequestTimeoutMs);
 
   try{
@@ -106,7 +128,8 @@ export async function readExtraction(options:{jev:JevClient;userId:string;input:
       transactions=await readLines({section,batches:lines.batches,budget,signal,stillAuthorized:options.stillAuthorized});
     }
 
-    const chosen=await chooseInsideSpans({section,rows:transactions,budget,signal});
+    budget.returnUnused();
+    const chosen=await chooseInsideSpans({jev:options.jev,userId:options.userId,section,rows:transactions,signal,stillAuthorized:options.stillAuthorized});
     if(!options.stillAuthorized())throw new ApiError(401,'로그인이 만료되었습니다.');
     return {model:jevModel,transactions:chosen};
   }catch(error){

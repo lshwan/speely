@@ -163,6 +163,14 @@ describe('choosing inside a span that holds several values',()=>{
     expect(chosen.issues).toContain('amount:missing');
   });
 
+  it('asks nothing for a single-value span refused by evidence validation',()=>{
+    const text='신한카드 승인 6,800원 누적16,800원 2026/10/21 가나다커피';
+    const row=read(text,answers({fields:{merchant:[5],amount:[2],date:[4]}}));
+    if(!row)throw new Error('no row');
+    expect(row.issues).toContain('amount:mismatch');
+    expect(findSpanChoices([row])).toEqual([]);
+  });
+
   it('asks nothing when the picked spans parsed or hold no candidate',()=>{
     const row=read(sms,answers({fields:{merchant:[7,8],amount:[3],date:[5],time:[6]}}));
     const yearless=read('신한카드 승인 6,800원 10/21 가나다커피',answers({fields:{merchant:[4],amount:[2],date:[3]}}));
