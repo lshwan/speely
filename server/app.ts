@@ -15,6 +15,8 @@ import {registerGroupRoutes} from './groups/routes';
 import {registerLedgerRoutes} from './ledger/routes';
 import {registerDiaryRoutes} from './diary/routes';
 import {registerExtractionRoutes} from './extraction/routes';
+import {registerAppLinkRoutes} from './app-links/routes';
+import type {AppLinkConfig} from './app-links/app-link-config';
 import { z } from 'zod';
 import {Store} from './store';
 import {accountOrAddressKey,requestsPerMinuteForKey} from './rate-limit-keys';
@@ -32,6 +34,7 @@ export async function createApp(options: {
   model?: ServerModel;
   verificationMail?: VerificationMailDelivery;
   recoveryMail?: RecoveryMailDelivery;
+  appLinks?: AppLinkConfig;
   jevFetch?: typeof fetch;
   privacyLog?: { directory: string; onFailure: (error: unknown) => void }
 } = {}) {
@@ -121,6 +124,8 @@ export async function createApp(options: {
   registerDiaryRoutes(app,store,ai);
   registerEmailVerificationApi(app,store,options.verificationMail);
   registerPasswordRecoveryApi(app,store,options.recoveryMail);
+  if(options.appLinks)registerAppLinkRoutes(app,options.appLinks);
+
   app.addHook('onClose',async()=>{
     privacyLog?.stop();
     await options.model?.close?.();

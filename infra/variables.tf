@@ -130,3 +130,15 @@ variable "github_deploy_ref" {
   type        = string
   default     = "refs/heads/main"
 }
+
+variable "android_app_link_fingerprints" {
+  description = "SPEELY_ANDROID_CERT_FINGERPRINTS: SHA-256 fingerprints (AB:CD:… form) of the Android signing certificates whose app may open mail links. Add the release key once it exists; the debug key covers a debug build. Empty serves no assetlinks.json."
+  type        = list(string)
+  default     = []
+}
+
+variable "ios_app_link_app_ids" {
+  description = "SPEELY_IOS_APP_IDS: <TeamID>.app.speely.diary entries allowed to open mail links. Empty serves no apple-app-site-association."
+  type        = list(string)
+  default     = []
+}

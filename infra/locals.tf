@@ -30,16 +30,18 @@ locals {
   }
 
   server_environment = {
-    NODE_ENV                        = "production"
-    PORT                            = tostring(local.server_port)
-    SPEELY_DB                       = local.ledger_container_file
-    SPEELY_PRIVACY_LOG_DIRECTORY    = local.privacy_log_container_directory
-    SPEELY_ORIGINS                  = join(",", local.allowed_origins)
-    SPEELY_TRUST_PROXY              = "127.0.0.1"
-    SPEELY_PUBLIC_WEB_ORIGIN        = "https://${var.domain}"
-    SPEELY_MAIL_PROVIDER            = "resend"
-    SPEELY_MAIL_FROM                = local.mail_from
-    SPEELY_MODEL_MONTHLY_BYTES      = format("%d", var.model_monthly_bytes)
-    SPEELY_MODEL_USER_MONTHLY_BYTES = format("%d", var.model_user_monthly_bytes)
+    NODE_ENV                         = "production"
+    PORT                             = tostring(local.server_port)
+    SPEELY_DB                        = local.ledger_container_file
+    SPEELY_PRIVACY_LOG_DIRECTORY     = local.privacy_log_container_directory
+    SPEELY_ORIGINS                   = join(",", local.allowed_origins)
+    SPEELY_TRUST_PROXY               = "127.0.0.1"
+    SPEELY_PUBLIC_WEB_ORIGIN         = "https://${var.domain}"
+    SPEELY_MAIL_PROVIDER             = "resend"
+    SPEELY_MAIL_FROM                 = local.mail_from
+    SPEELY_MODEL_MONTHLY_BYTES       = format("%d", var.model_monthly_bytes)
+    SPEELY_MODEL_USER_MONTHLY_BYTES  = format("%d", var.model_user_monthly_bytes)
+    SPEELY_ANDROID_CERT_FINGERPRINTS = join(",", var.android_app_link_fingerprints)
+    SPEELY_IOS_APP_IDS               = join(",", var.ios_app_link_app_ids)
   }
 }
