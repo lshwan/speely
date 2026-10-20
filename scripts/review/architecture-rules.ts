@@ -46,7 +46,7 @@ const pascalCaseComponentFile = /^[A-Z][A-Za-z0-9]*\.tsx$/;
 
 const hookFile = /^use[A-Z][A-Za-z0-9]*\.tsx?$/;
 
-const sqlCall = /\b(db|database)\.(prepare|exec)\s*\(/;
+const sqlCall = /\b(db|database)\s*\.\s*(prepare|exec)\s*\(/g;
 
 // The clause allows only what an import or export clause can hold, so a match cannot run on into the next statement.
 // Keywords must not follow a name character or quote (`table-import'`), and specifiers hold no whitespace.
@@ -223,7 +223,7 @@ type ForbiddenPattern = {
 const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
   {
     rule: 'sql-interpolation',
-    pattern: /\b(db|database)\.(prepare|exec)\s*\(\s*(`[^`]*\$\{|(['"])(?:(?!\4)[^\\\n]|\\.)*\4\s*\+|(?![`'"]))/g,
+    pattern: /\b(db|database)\s*\.\s*(prepare|exec)\s*\(\s*(`[^`]*\$\{|(['"])(?:(?!\4)[^\\\n]|\\.)*\4\s*\+|(?![\s`'"]))/g,
     layers: ['server', 'db'],
     message: 'write the SQL as a literal in the call and bind values with ?; never interpolate, concatenate or pass it in a variable',
   },
@@ -297,10 +297,9 @@ function forbiddenPatternViolations(file: SourceFile, code: string): Violation[]
 
 function sourceViolations(file: SourceFile, role: FileRole, code: string): Violation[] {
   const violations: Violation[] = forbiddenPatternViolations(file, code);
-  const lines = code.split('\n');
-  for (const [index, line] of lines.entries()) {
-    if ((role === 'server-routes' || role === 'server-service') && sqlCall.test(line)) {
-      violations.push({ file: file.path, rule: 'architecture(sql-in-repository)', line: index + 1, message: 'SQL belongs in the feature repository' });
+  if (role === 'server-routes' || role === 'server-service') {
+    for (const match of code.matchAll(sqlCall)) {
+      violations.push({ file: file.path, rule: 'architecture(sql-in-repository)', line: lineAt(file.source, match.index), message: 'SQL belongs in the feature repository' });
     }
   }
   return violations;

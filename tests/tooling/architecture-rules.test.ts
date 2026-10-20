@@ -148,6 +148,33 @@ it('closes the bypasses around fetch, RegExp, postMessage, SQL, HTML and sync ca
   ]);
 });
 
+it('checks SQL calls that a formatter split across lines', () => {
+  const files: SourceFile[] = [
+    {
+      path: 'server/ledger/repository.ts',
+      source: [
+        'store.db.exec(',
+        "  'CREATE TABLE IF NOT EXISTS rules(id TEXT PRIMARY KEY)',",
+        ');',
+        'store.db',
+        '  .prepare(',
+        "    'SELECT * FROM rules WHERE id=?',",
+        '  )',
+        '  .get(id);',
+        'store.db',
+        '  .prepare(',
+        '    sql,',
+        '  );',
+      ].join('\n'),
+    },
+    { path: 'server/ledger/routes.ts', source: "store.db\n  .prepare('SELECT 1')\n  .get();" },
+  ];
+  expect(rulesBroken(files)).toEqual([
+    'server/ledger/repository.ts:9 architecture(sql-interpolation)',
+    'server/ledger/routes.ts:1 architecture(sql-in-repository)',
+  ]);
+});
+
 it('prohibits patterns with a security or performance cost where they apply', () => {
   const files: SourceFile[] = [
     { path: 'server/ledger/repository.ts', source: "db.prepare(`DELETE FROM ${table}\n WHERE id=?`);\ndb.prepare('SELECT * FROM rules WHERE id=?');\nconst text=readFileSync(path);" },
