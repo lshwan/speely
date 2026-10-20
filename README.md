@@ -48,10 +48,10 @@ npm run build
 npm run test:e2e
 ```
 
-웹 기본 E2E는 실제 테스트 DB/API에 연결합니다. 실제 모델 E2E는 모델 파일을 준비한 뒤 별도로 실행합니다.
+웹 기본 E2E는 실제 테스트 DB/API에 연결하고 Jev 응답은 대역으로 바꿉니다. 실제 Jev E2E는 합성 원문으로만, 키를 넣고 별도로 실행합니다.
 
 ```sh
-SPEELY_REAL_MODEL=1 npx playwright test tests/e2e/local-model.spec.ts --project=desktop
+SPEELY_REAL_JEV=1 TYPESAFE_API_KEY=… npx playwright test tests/e2e/csv-model.spec.ts --project=desktop
 ```
 
 Android 에뮬레이터의 실제 SMS 수신·암호화 대기함·기기 모델 추출·등록 및 iOS 시뮬레이터의 회원가입·재실행·기기 모델 붙여넣기 추출·등록을 검증했습니다. [iOS 재현 방법](docs/validation/ios-validation.md)을 참고하세요. 실제 카드사 원문, 수집 권한 UX, 실기기와 운영 배포 검증은 남아 있으며 현재 빌드는 완성된 베타가 아닙니다.
@@ -77,4 +77,4 @@ SPEELY_SERVER_MODEL=.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf npx ts
 
 ## Jev 소비 분류
 
-API 서버 실행 환경에 `TYPESAFE_API_KEY`를 설정하면 `jev-1.13.0`으로 가맹점 카테고리를 제안합니다. 실행 중인 서버에 키를 추가했다면 서버를 재시작하세요. 앱이나 `VITE_` 환경 변수에 키를 넣지 마세요. 가져오기 화면에서 외부 전송 안내를 확인하고 분류 제안을 선택할 수 있습니다. 원문 추출은 기기 안에서 수행하고, 분류에는 가맹점 이름만 전송합니다. 인터넷 또는 키가 없으면 직접 분류할 수 있습니다. 검증 결과와 호출 한도는 [Jev 평가·도입 기록](docs/research/jev-evaluation.md)을 참고하세요.
+API 서버 실행 환경에 `TYPESAFE_API_KEY`를 설정하면 `jev-1.14.0`으로 가맹점 카테고리를 제안합니다. 실행 중인 서버에 키를 추가했다면 서버를 재시작하세요. 앱이나 `VITE_` 환경 변수에 키를 넣지 마세요. 가져오기 화면에서 외부 전송 안내를 확인하고 분류 제안을 선택할 수 있습니다. 원문 읽기에는 식별자를 가린 원문을, 분류에는 가맹점 이름만 Speely 서버를 거쳐 Jev로 보냅니다. 인터넷 또는 키가 없으면 직접 분류할 수 있습니다. 검증 결과와 호출 한도는 [Jev 평가·도입 기록](docs/research/jev-evaluation.md)을 참고하세요.

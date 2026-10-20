@@ -497,7 +497,7 @@
   },
   "scripts/device/android/eval-android-csv.ts": {
     "eslint(id-length)": 5,
-    "module-state(no-module-let)": 7,
+    "module-state(no-module-let)": 6,
     "typescript(no-non-null-assertion)": 7
   },
   "scripts/device/android/eval-android-deletion.ts": {
@@ -522,21 +522,10 @@
     "typescript(consistent-type-imports)": 1,
     "typescript(no-non-null-assertion)": 3
   },
-  "scripts/device/android/eval-android-download.ts": {
-    "eslint(id-length)": 4,
-    "eslint(prefer-const)": 1,
-    "module-state(no-module-let)": 3
-  },
   "scripts/device/android/eval-android-draft.ts": {
     "eslint(id-length)": 5,
     "module-state(no-module-let)": 5,
     "typescript(no-non-null-assertion)": 1
-  },
-  "scripts/device/android/eval-android-extraction-failure.ts": {
-    "eslint(id-length)": 5,
-    "eslint(prefer-const)": 1,
-    "module-state(no-module-let)": 8,
-    "typescript(no-non-null-assertion)": 3
   },
   "scripts/device/android/eval-android-extraction.ts": {
     "eslint(id-length)": 5,
@@ -544,7 +533,7 @@
   },
   "scripts/device/android/eval-android-import-draft.ts": {
     "eslint(id-length)": 5,
-    "module-state(no-module-let)": 6,
+    "module-state(no-module-let)": 5,
     "typescript(no-non-null-assertion)": 2
   },
   "scripts/device/android/eval-android-jev-cancel-ui.ts": {
@@ -867,8 +856,7 @@
     "typescript(no-non-null-assertion)": 5
   },
   "tests/e2e/csv-model.spec.ts": {
-    "eslint(id-length)": 3,
-    "typescript(no-non-null-assertion)": 1
+    "eslint(id-length)": 2
   },
   "tests/e2e/deletion-restart.spec.ts": {
     "eslint(id-length)": 14,
@@ -905,10 +893,6 @@
   "tests/e2e/extraction-failure-context.spec.ts": {
     "eslint(id-length)": 1
   },
-  "tests/e2e/extraction-failure-model.spec.ts": {
-    "eslint(id-length)": 2,
-    "typescript(no-non-null-assertion)": 3
-  },
   "tests/e2e/file-read-order.spec.ts": {
     "typescript(no-non-null-assertion)": 1,
     "typescript(unbound-method)": 1
@@ -921,8 +905,7 @@
     "typescript(no-non-null-assertion)": 1
   },
   "tests/e2e/import-draft-model.spec.ts": {
-    "eslint(id-length)": 3,
-    "typescript(no-non-null-assertion)": 1
+    "eslint(id-length)": 2
   },
   "tests/e2e/import-draft-repair.spec.ts": {
     "eslint(id-length)": 1
@@ -935,9 +918,6 @@
   },
   "tests/e2e/import-keyboard.spec.ts": {
     "eslint(id-length)": 1
-  },
-  "tests/e2e/local-model.spec.ts": {
-    "typescript(no-non-null-assertion)": 2
   },
   "tests/e2e/manual-draft-failure.spec.ts": {
     "eslint(id-length)": 1,
