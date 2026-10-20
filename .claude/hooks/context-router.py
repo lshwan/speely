@@ -22,6 +22,8 @@ RELEVANCE_GATE = 0.5
 CONTEXT_LIMIT_CHARACTERS = 9500
 PREVIOUS_MESSAGE_CHARACTERS = 1500
 TRANSCRIPT_TAIL_BYTES = 2_000_000
+DESCRIPTION_PREVIEW_CHARACTERS = 160
+HEADING_SUMMARY_CHARACTERS = 400
 BLOCK_SCALAR_MARKERS = ('>', '|', '>-', '|-', '>+', '|+')
 
 RELEVANCE_QUESTION = (
@@ -57,33 +59,44 @@ def frontmatter_field(text: str, field: str) -> Optional[str]:
     parts = text.split('---', 2)
     if not text.startswith('---') or len(parts) < 3:
         return None
+
     lines = parts[1].splitlines()
     for index, line in enumerate(lines):
         match = re.match(rf'^{field}:\s*(.*)$', line)
         if match is None:
             continue
-        value = match.group(1).strip()
-        if value in BLOCK_SCALAR_MARKERS or not value:
-            continued = []
-            for following in lines[index + 1 :]:
-                if following and not following[0].isspace():
-                    break
-                continued.append(following.strip())
-            return ' '.join(part for part in continued if part) or None
-        if value.startswith('"'):
-            try:
-                return json.loads(value)
-            except json.JSONDecodeError:
-                return value.strip('"')
-        return value
+        field_value = match.group(1).strip()
+        if field_value in BLOCK_SCALAR_MARKERS or not field_value:
+            return block_scalar(lines[index + 1 :])
+        if field_value.startswith('"'):
+            return json_quoted(field_value)
+        return field_value
     return None
+
+
+def block_scalar(following_lines: List[str]) -> Optional[str]:
+    """The indented lines after a block-scalar marker, joined into one line."""
+    continued = []
+    for following in following_lines:
+        if following and not following[0].isspace():
+            break
+        continued.append(following.strip())
+    return ' '.join(part for part in continued if part) or None
+
+
+def json_quoted(field_value: str) -> str:
+    try:
+        return json.loads(field_value)
+    except json.JSONDecodeError:
+        return field_value.strip('"')
 
 
 def heading_summary(text: str) -> Optional[str]:
     """For a rule without a description: its title plus first paragraph."""
     if text.startswith('---'):
         text = text.split('---', 2)[-1]
-    title, paragraph = None, []
+    title = None
+    paragraph = []
     for line in text.splitlines():
         stripped = line.strip()
         if title is None:
@@ -97,9 +110,10 @@ def heading_summary(text: str) -> Optional[str]:
         if stripped.startswith('#'):
             break
         paragraph.append(stripped)
+
     if title is None:
         return None
-    return f'{title}: {" ".join(paragraph)}'[:400]
+    return f'{title}: {" ".join(paragraph)}'[:HEADING_SUMMARY_CHARACTERS]
 
 
 def read_text(path: pathlib.Path) -> Optional[str]:
@@ -115,12 +129,15 @@ def collect(
     name_of: Callable[[pathlib.Path, str], Optional[str]],
     describe: Callable[[str], Optional[str]],
 ) -> List[ContextDocument]:
-    documents, seen = [], set()
+    documents = []
+    seen = set()
     for path in paths:
         text = read_text(path)
         if text is None:
             continue
-        name, description = name_of(path, text), describe(text)
+
+        name = name_of(path, text)
+        description = describe(text)
         if not name or not description or name in seen:
             continue
         seen.add(name)
@@ -159,7 +176,7 @@ def rule_documents() -> List[ContextDocument]:
     )
 
 
-def doc_documents() -> List[ContextDocument]:
+def project_doc_documents() -> List[ContextDocument]:
     """The project's markdown docs, named by their path under docs/ so same-named files stay distinct."""
     directory = project_root() / 'docs'
     paths = sorted(directory.rglob('*.md')) if directory.is_dir() else []
@@ -197,6 +214,7 @@ def previous_assistant_message(transcript_path: Optional[str]) -> str:
             lines = transcript.read().decode('utf-8', errors='ignore').splitlines()
     except OSError:
         return ''
+
     for line in reversed(lines):
         try:
             entry = json.loads(line)
@@ -204,6 +222,7 @@ def previous_assistant_message(transcript_path: Optional[str]) -> str:
             continue
         if not isinstance(entry, dict) or entry.get('type') != 'assistant':
             continue
+
         message = entry.get('message')
         content = message.get('content') if isinstance(message, dict) else None
         if not isinstance(content, list):
@@ -229,6 +248,7 @@ def build_questions(agents: List[ContextDocument], documents: List[ContextDocume
             'instructions': 'Which subagent should handle `user_prompt`?',
             'criteria': criteria,
         }
+
     for index, document in enumerate(documents):
         questions[f'd{index}'] = {
             'type': 'noul',
@@ -239,10 +259,10 @@ def build_questions(agents: List[ContextDocument], documents: List[ContextDocume
 
 
 def ask_jev(state: dict, questions: dict, api_key: str) -> dict:
-    body = {'state': state, 'model': 'jev-latest', 'questions': questions}
+    request_body = {'state': state, 'model': 'jev-latest', 'questions': questions}
     request = urllib.request.Request(
         ENDPOINT,
-        data=json.dumps(body).encode('utf-8'),
+        data=json.dumps(request_body).encode('utf-8'),
         headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'},
     )
     with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
@@ -252,6 +272,7 @@ def ask_jev(state: dict, questions: dict, api_key: str) -> dict:
 def owner_line(answer: Optional[dict]) -> Optional[str]:
     if not answer or answer.get('choice') == NO_AGENT:
         return None
+
     ranked = sorted(answer.get('probabilities', {}).items(), key=lambda item: item[1], reverse=True)
     owners = [
         f'{name} {probability:.2f}'
@@ -269,7 +290,7 @@ def owner_line(answer: Optional[dict]) -> Optional[str]:
 def pointer_section(pointed: List[Tuple[float, ContextDocument]]) -> Optional[str]:
     """Skills as names to invoke; rules and docs as file names under their directory."""
     skills = [
-        f'- {document.name} ({probability:.2f}): {document.description[:160]}'
+        f'- {document.name} ({probability:.2f}): {document.description[:DESCRIPTION_PREVIEW_CHARACTERS]}'
         for probability, document in pointed
         if document.kind == 'skill'
     ]
@@ -277,8 +298,9 @@ def pointer_section(pointed: List[Tuple[float, ContextDocument]]) -> Optional[st
     for probability, document in pointed:
         if document.kind != 'skill':
             files_by_directory.setdefault(document.path.parent, []).append(
-                f'- [{document.kind}] {document.path.name} ({probability:.2f}): {document.description[:160]}'
+                f'- [{document.kind}] {document.path.name} ({probability:.2f}): {document.description[:DESCRIPTION_PREVIEW_CHARACTERS]}'
             )
+
     blocks = [
         f'{directory}/\n' + '\n'.join(lines) for directory, lines in files_by_directory.items()
     ]
@@ -300,6 +322,7 @@ def format_context(answers: dict, documents: List[ContextDocument]) -> Optional[
         reverse=True,
     )
     owner = owner_line(answers.get('owner'))
+
     while True:
         parts = [part for part in [owner, pointer_section(pointed)] if part]
         if not parts:
@@ -325,6 +348,7 @@ def main() -> int:
         TypeError,
     ):
         return 0
+
     if context:
         print(
             json.dumps(
@@ -344,10 +368,12 @@ def route(hook_input: dict) -> Optional[str]:
     prompt = hook_input.get('prompt', '').strip()
     if not api_key or not prompt:
         return None
+
     agents = agent_documents()
-    documents = rule_documents() + doc_documents() + skill_documents()
+    documents = rule_documents() + project_doc_documents() + skill_documents()
     if not agents and not documents:
         return None
+
     state = {'user_prompt': prompt}
     previous = previous_assistant_message(hook_input.get('transcript_path'))
     if previous:
