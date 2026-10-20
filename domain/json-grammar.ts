@@ -20,13 +20,13 @@ function gbnfLiteral(text: string): string {
   return `"${text.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
 }
 
-export function jsonLiteral(value: string | number | null): string {
+function jsonLiteral(value: string | number | null): string {
   return gbnfLiteral(JSON.stringify(value));
 }
 
 export const jsonNull = jsonLiteral(null);
 
-export function jsonOneOf(alternatives: readonly string[]): string {
+function jsonOneOf(alternatives: readonly string[]): string {
   if (alternatives.length === 0) throw new RangeError('A grammar choice needs at least one alternative');
   if (alternatives.length === 1) return alternatives[0];
   return `( ${alternatives.join(' | ')} )`;

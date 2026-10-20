@@ -25,7 +25,7 @@ import { transactionInputSchema, widgetSchema, accountSummarySchema, memberSchem
 import { newWidget, template } from '../domain/templates';
 import { bounds, selectTransactions, summarize, seoulDate } from '../domain/ledger';
 import {chatDisclosure} from '../domain/jev-chat';
-import {designDisclosure} from '../domain/jev-design-guard';
+import {designDisclosure,designRequestLimit} from '../domain/jev-design-guard';
 import {redactIdentifiers} from '../domain/extraction/extraction';
 import './style.css';
 import {ImportDialog} from './import/ImportDialog';
@@ -951,7 +951,7 @@ function App() {
           });
         }}>
           <Sparkles size={20}/>
-          <input name="prompt" aria-label="원하는 다이어리 디자인" required maxLength={1200} placeholder="“파스텔 다이어리처럼, 소비 달력과 카페 영수증을 넣어줘”"/>
+          <input name="prompt" aria-label="원하는 다이어리 디자인" required maxLength={designRequestLimit} placeholder="“파스텔 다이어리처럼, 소비 달력과 카페 영수증을 넣어줘”"/>
           <button aria-label="디자인 생성" disabled={busy||!!pendingDesign}><ArrowRight size={19}/></button>
         </form>
         <p className="muted design-disclosure">{designDisclosure}</p>

@@ -34,14 +34,14 @@ export const designPlanMaxTokens = 1400;
 
 const noteCopyMaxTokens = 800;
 
-export const designPlanTimeoutMs = 120000;
+const designPlanTimeoutMs = 120000;
 
 const noteCopyTimeoutMs = 30000;
 
 const multipleNoteCopyTimeoutMs = 60000;
 
 /** The whole design, plan and copies, must finish within this. */
-export const designTotalTimeoutMs = 180000;
+const designTotalTimeoutMs = 180000;
 
 const designUserMessageLimit = 16000;
 

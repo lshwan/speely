@@ -22,7 +22,7 @@ export type DesignContext = {
   readonly today: string;
 };
 
-export const designWidgetLimit = 24;
+const designWidgetLimit = 24;
 
 const designActionLimit = 12;
 

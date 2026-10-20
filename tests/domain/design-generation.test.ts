@@ -2,7 +2,7 @@
 import {expect, it, vi} from 'vitest';
 import {template} from '../../domain/templates';
 import {designContext, type DesignContext} from '../../domain/design-plan';
-import {generateDesign, type DesignCompletion} from '../../domain/design-generation';
+import {designPlanMaxTokens, generateDesign, type DesignCompletion} from '../../domain/design-generation';
 
 const me = '00000000-0000-4000-8000-000000000001';
 
@@ -202,4 +202,9 @@ it('refuses an oversized model input before running the model', async () => {
   const model = scriptedModel();
   await expect(design({model, request: '가'.repeat(17000)})).rejects.toThrow('너무 길어요');
   expect(model).not.toHaveBeenCalled();
+});
+
+it('keeps the plan within the Android plugin\'s 1400-token cap', () => {
+  const androidMaxTokens = 1400;
+  expect(designPlanMaxTokens).toBeLessThanOrEqual(androidMaxTokens);
 });

@@ -4,7 +4,7 @@ import type {Store} from '../store';
 import {id} from '../route-params';
 import type {AiService} from '../model/ai';
 import type {JevClient} from '../model/jev-client';
-import {checkDesignRequest,reviewDesignTexts} from './design-guard';
+import {checkDesignRequest,reviewDesignTexts} from './service';
 
 /** A design asks the guard at most twice: the request, then the generated text. */
 const designGuardRequestsPerMinute=20;
