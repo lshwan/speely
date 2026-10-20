@@ -874,9 +874,6 @@
   "tests/domain/statement-text.test.ts": {
     "eslint(id-length)": 2
   },
-  "tests/domain/workbook-text.test.ts": {
-    "layout(one-statement-per-line)": 5
-  },
   "tests/e2e/account-deletion.spec.ts": {
     "eslint(id-length)": 13,
     "typescript(no-explicit-any)": 1
