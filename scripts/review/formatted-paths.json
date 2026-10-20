@@ -1,5 +1,17 @@
 [
+  "app/import/ImportDialog.tsx",
+  "app/import/workbook.worker.ts",
+  "app/ledger/CategorySelect.tsx",
+  "app/ledger/PeopleFields.tsx",
+  "app/native/capture.ts",
+  "app/offline/owner-keys.ts",
+  "domain/extraction/workbook-text.ts",
+  "domain/retry-after.ts",
   "scripts/review/format-targets.ts",
   "scripts/review/format.ts",
+  "server/account/account-deletion-impact.ts",
+  "server/groups/routes.ts",
+  "tests/domain/extraction-batch.test.ts",
+  "tests/domain/statement-chunks.test.ts",
   "tests/tooling/format-targets.test.ts"
 ]
