@@ -14,47 +14,55 @@ export type CapturedRecord = {
   nextReadAt?: number;
 };
 
-export const isAndroid = Capacitor.getPlatform() === 'android';
+type CaptureStatus = {
+  enabled: boolean;
+  autoRead: boolean;
+  backgroundRead?: boolean;
+  captureError: boolean;
+  sms: string;
+  notificationAccess: boolean;
+  notificationConnected: boolean;
+  notificationContentHidden?: boolean;
+};
 
-export const capture = registerPlugin<{
-  status(): Promise<{
-    enabled: boolean;
-    autoRead: boolean;
-    backgroundRead?: boolean;
-    captureError: boolean;
-    sms: string;
-    notificationAccess: boolean;
-    notificationConnected: boolean;
-    notificationContentHidden?: boolean;
-  }>;
-  sources(): Promise<{
-    ownerId: string;
-    packages: string[];
-    senders: string[];
-    apps: { package: string; label: string }[];
-  }>;
-  configure(options: {
-    ownerId: string;
-    enabled: boolean;
-    autoRead?: boolean;
-    backgroundRead?: boolean;
-    packages: string[];
-    senders: string[];
-  }): Promise<void>;
-  suspend(options: { ownerId: string }): Promise<void>;
+type CaptureSources = {
+  ownerId: string;
+  packages: string[];
+  senders: string[];
+  apps: { package: string; label: string }[];
+};
+
+type CaptureSettings = {
+  ownerId: string;
+  enabled: boolean;
+  autoRead?: boolean;
+  backgroundRead?: boolean;
+  packages: string[];
+  senders: string[];
+};
+
+type OwnerOptions = { ownerId: string };
+
+type RecordOptions = { ownerId: string; id: string };
+
+type ReadAttempt = { attemptId: string; readAttempts: number; nextReadAt: number };
+
+type SaveExtractionOptions = RecordOptions & { attemptId: string; extraction: string };
+
+type FinancialCapturePlugin = {
+  status(): Promise<CaptureStatus>;
+  sources(): Promise<CaptureSources>;
+  configure(options: CaptureSettings): Promise<void>;
+  suspend(options: OwnerOptions): Promise<void>;
   requestSmsPermission(): Promise<{ sms: string }>;
   openNotificationSettings(): Promise<void>;
-  pending(options: { ownerId: string }): Promise<{ records: CapturedRecord[] }>;
-  beginRead(options: {
-    ownerId: string;
-    id: string;
-  }): Promise<{ attempt: { attemptId: string; readAttempts: number; nextReadAt: number } | null }>;
-  saveExtraction(options: {
-    ownerId: string;
-    id: string;
-    attemptId: string;
-    extraction: string;
-  }): Promise<void>;
-  acknowledge(options: { ownerId: string; id: string }): Promise<void>;
-  clear(options: { ownerId: string }): Promise<void>;
-}>('FinancialCapture');
+  pending(options: OwnerOptions): Promise<{ records: CapturedRecord[] }>;
+  beginRead(options: RecordOptions): Promise<{ attempt: ReadAttempt | null }>;
+  saveExtraction(options: SaveExtractionOptions): Promise<void>;
+  acknowledge(options: RecordOptions): Promise<void>;
+  clear(options: OwnerOptions): Promise<void>;
+};
+
+export const isAndroid = Capacitor.getPlatform() === 'android';
+
+export const capture = registerPlugin<FinancialCapturePlugin>('FinancialCapture');

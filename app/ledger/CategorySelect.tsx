@@ -1,12 +1,28 @@
+import type { ChangeEvent } from 'react';
 import { categorySchema, type GroupCategory, type TransactionInput } from '../../domain/contracts';
 
 type Category = TransactionInput['category'];
 
+type CategorySelectProps = {
+  label: string;
+  category: Category | null;
+  groupCategoryId?: string | null;
+  groups: GroupCategory[];
+  onChange: (category: Category | null, groupCategoryId: string | null) => void;
+  allowAll?: boolean;
+  disabled?: boolean;
+};
+
+const groupOptionPrefix = 'group:';
+
 export function categoryLabel(
-  value: { category: Category; groupCategoryId?: string | null },
-  groups: GroupCategory[],
-) {
-  return groups.find(group => group.id === value.groupCategoryId)?.name ?? value.category;
+  transaction: { category: Category; groupCategoryId?: string | null },
+  groupCategories: GroupCategory[],
+): string {
+  const groupCategory = groupCategories.find(
+    candidate => candidate.id === transaction.groupCategoryId,
+  );
+  return groupCategory?.name ?? transaction.category;
 }
 
 export function CategorySelect({
@@ -17,45 +33,46 @@ export function CategorySelect({
   onChange,
   allowAll = false,
   disabled = false,
-}: {
-  label: string;
-  category: Category | null;
-  groupCategoryId?: string | null;
-  groups: GroupCategory[];
-  onChange: (category: Category | null, id: string | null) => void;
-  allowAll?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <select
-      aria-label={label}
-      disabled={disabled}
-      value={groupCategoryId ? `group:${groupCategoryId}` : (category ?? '')}
-      onChange={event => {
-        const value = event.target.value;
+}: CategorySelectProps) {
+  const visibleGroups = groups.filter(
+    groupCategory => allowAll || !groupCategory.archived || groupCategory.id === groupCategoryId,
+  );
+  const selectedValue = groupCategoryId
+    ? `${groupOptionPrefix}${groupCategoryId}`
+    : (category ?? '');
 
-        if (value.startsWith('group:')) {
-          const group = groups.find(row => row.id === value.slice(6));
-          if (group) onChange(group.baseCategory, group.id);
-        } else onChange(value ? categorySchema.parse(value) : null, null);
-      }}
-    >
+  function handleChange(event: ChangeEvent<HTMLSelectElement>) {
+    const selected = event.target.value;
+    if (!selected.startsWith(groupOptionPrefix)) {
+      onChange(selected ? categorySchema.parse(selected) : null, null);
+      return;
+    }
+
+    const selectedGroupId = selected.slice(groupOptionPrefix.length);
+    const groupCategory = groups.find(candidate => candidate.id === selectedGroupId);
+    if (groupCategory) onChange(groupCategory.baseCategory, groupCategory.id);
+  }
+
+  return (
+    <select aria-label={label} disabled={disabled} value={selectedValue} onChange={handleChange}>
       {allowAll && <option value="">전체</option>}
-      {categorySchema.options.map(value => (
-        <option key={value} value={value}>
-          {value}
+      {categorySchema.options.map(baseCategory => (
+        <option key={baseCategory} value={baseCategory}>
+          {baseCategory}
         </option>
       ))}
-      {groups.some(row => allowAll || !row.archived || row.id === groupCategoryId) && (
+      {visibleGroups.length > 0 && (
         <optgroup label="함께 쓰는 카테고리">
-          {groups
-            .filter(row => allowAll || !row.archived || row.id === groupCategoryId)
-            .map(row => (
-              <option key={row.id} value={`group:${row.id}`} disabled={row.archived && !allowAll}>
-                {row.name}
-                {row.archived ? ' (보관됨)' : ''}
-              </option>
-            ))}
+          {visibleGroups.map(groupCategory => (
+            <option
+              key={groupCategory.id}
+              value={`${groupOptionPrefix}${groupCategory.id}`}
+              disabled={groupCategory.archived && !allowAll}
+            >
+              {groupCategory.name}
+              {groupCategory.archived ? ' (보관됨)' : ''}
+            </option>
+          ))}
         </optgroup>
       )}
     </select>

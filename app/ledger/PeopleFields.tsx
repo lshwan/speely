@@ -2,6 +2,20 @@ import type { TransactionInput } from '../../domain/contracts';
 
 export type People = Pick<TransactionInput, 'payerId' | 'consumerId'>;
 
+type PeopleFieldsProps = {
+  members: { id: string; name: string }[];
+  value: People;
+  onChange: (value: People) => void;
+  prefix?: string;
+  emptyLabel?: string;
+  disabled?: boolean;
+};
+
+const personFields = [
+  { field: 'payerId', label: '카드 소유자' },
+  { field: 'consumerId', label: '실제 소비자' },
+] as const;
+
 export function PeopleFields({
   members,
   value,
@@ -9,22 +23,10 @@ export function PeopleFields({
   prefix = '',
   emptyLabel = '미확인',
   disabled = false,
-}: {
-  members: { id: string; name: string }[];
-  value: People;
-  onChange: (value: People) => void;
-  prefix?: string;
-  emptyLabel?: string;
-  disabled?: boolean;
-}) {
+}: PeopleFieldsProps) {
   return (
     <>
-      {(
-        [
-          ['payerId', '카드 소유자'],
-          ['consumerId', '실제 소비자'],
-        ] as const
-      ).map(([field, label]) => (
+      {personFields.map(({ field, label }) => (
         <label key={field}>
           {label}
           <select
