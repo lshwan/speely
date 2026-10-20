@@ -39,8 +39,7 @@ const server=spawn(process.execPath,['--import','tsx','server/index.ts'],{
     PORT:'0',
     SPEELY_TRACE_HTTP:'1',
     SPEELY_DB:dbPath,
-    SPEELY_ORIGINS:'https://localhost',
-    SPEELY_SERVER_MODEL:''
+    SPEELY_ORIGINS:'https://localhost'
   },
   stdio:['ignore','inherit','inherit','ipc']
 });

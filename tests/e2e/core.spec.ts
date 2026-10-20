@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import {e2eDatabasePath,e2eOrigin} from './helpers/e2e-servers';
+import {routeDesignGuard,stubDesignModel} from './helpers/design-model';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -395,13 +396,16 @@ test('late generated design preserves manual edits until the user reviews and ap
   let requested!:()=>void;
   const started=new Promise<void>(resolve=>{requested=resolve;});
 
-  // A deterministic model response exercises UI concurrency, not model quality.
-  await page.route('**/api/groups/*/design',async route=>{
-    const {document}=route.request().postDataJSON();
-    requested();
-    await ready;
+  // A scripted model and a held guard reply exercise UI concurrency, not model quality.
+  await stubDesignModel(page,[{actions:[{op:'setTheme',index:null,value:'peach',widget:null}]}]);
 
-    await route.fulfill({json:{document:{...document,theme:'peach'}}});
+  await routeDesignGuard(page,async check=>{
+    if(check==='guard'){
+      requested();
+      await ready;
+    }
+
+    return {status:200};
   });
 
   try{

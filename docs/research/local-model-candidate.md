@@ -4,6 +4,8 @@ description: "Candidate next small local extraction models (e.g. Qwen3.5-0.8B): 
 
 # 다음 작은 로컬 모델 후보
 
+> 이 기록의 경로와 재현 스크립트(추출 후보 모델 실험)는 제거되었다. 원문 읽기·열 제안·분류는 Jev가 맡고, 기기 모델은 다이어리 디자인 AI에만 쓴다. 아래는 당시 기록이며 현재 저장소에서 재실행할 수 없다.
+
 2026-09-10. 현재 제품 모델을 변경하지 않았다. Qwen3-0.6B의 합성 학습/문법 실험은 가맹점과 원문 근거 오류를 충분히 줄이지 못했다. 이전 결과는 local-training-experiment.md에 보존한다.
 
 ## 후보와 재현

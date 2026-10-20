@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** One process-wide native model operation, shared with future background workers. */
+/** One process-wide native model operation. */
 final class NativeInference {
     static final class Job {
         final String id;

@@ -9,6 +9,10 @@ vi.mock('@capacitor/core',()=>({
 
 vi.mock('../../app/api',()=>({api:mocks.api}));
 
+const completion={system:'prompt',user:'raw',grammar:'grammar',maxTokens:40,timeoutMs:1000};
+
+const options=()=>({signal:new AbortController().signal});
+
 beforeEach(()=>{
   vi.resetModules();
   vi.resetAllMocks();
@@ -22,7 +26,7 @@ it('logout during model preparation prevents a later native inference',async()=>
   mocks.status.mockReturnValue(new Promise(r=>{finish=r;}));
 
   const model=await import('../../app/model/native-model');
-  const operation=model.completeNative('raw','prompt','grammar',40);
+  const operation=model.completeNative(completion,options());
   const rejected=expect(operation).rejects.toThrow('취소');
 
   await model.releaseNativeModel();
@@ -36,7 +40,7 @@ it('release during native inference cancels only its request and discards its la
   mocks.complete.mockReturnValue(new Promise(r=>{finish=r;}));
 
   const model=await import('../../app/model/native-model');
-  const operation=model.completeNative('raw','prompt','grammar',40);
+  const operation=model.completeNative(completion,options());
   const rejected=expect(operation).rejects.toThrow('취소');
 
   await vi.waitFor(()=>expect(mocks.complete).toHaveBeenCalledOnce());
@@ -50,19 +54,19 @@ it('release during native inference cancels only its request and discards its la
 
 it('completed requests are removed before later release',async()=>{
   const model=await import('../../app/model/native-model');
-  await expect(model.completeNative('raw','prompt','grammar',40)).resolves.toBe('result');
+  await expect(model.completeNative(completion,options())).resolves.toBe('result');
   await model.releaseNativeModel();
   expect(mocks.cancel).not.toHaveBeenCalled();
 });
 
-it('passes an Activity pause cancellation through transaction extraction to its exact native request',async()=>{
+it('passes a cancellation through to its exact native request',async()=>{
   let finish!:(value:unknown)=>void;
   mocks.complete.mockReturnValue(new Promise(r=>{finish=r;}));
 
   const model=await import('../../app/model/native-model'),
     controller=new AbortController();
 
-  const operation=model.extractNative('삼성 승인 5,000원 카페',undefined,controller.signal);
+  const operation=model.completeNative(completion,{signal:controller.signal});
   const rejected=expect(operation).rejects.toMatchObject({name:'AbortError'});
 
   await vi.waitFor(()=>expect(mocks.complete).toHaveBeenCalledOnce());
@@ -74,45 +78,68 @@ it('passes an Activity pause cancellation through transaction extraction to its 
   await rejected;
 });
 
-it('prepares a missing model through a download ticket without starting inference',async()=>{
-  mocks.status.mockResolvedValueOnce({installed:false,bytes:639446688}).mockResolvedValueOnce({installed:true,bytes:639446688});
+it('downloads a missing model through a ticket before the first completion',async()=>{
+  mocks.status.mockResolvedValueOnce({installed:false,bytes:639446688}).mockResolvedValueOnce({installed:false,bytes:639446688}).mockResolvedValue({installed:true,bytes:639446688});
   mocks.api.mockResolvedValue({token:'synthetic-ticket'});
   mocks.install.mockResolvedValue({installed:true});
 
   const model=await import('../../app/model/native-model');
-  await expect(model.prepareNativeModel()).resolves.toMatchObject({installed:true});
+  await expect(model.completeNative(completion,options())).resolves.toBe('result');
 
   expect(mocks.api).toHaveBeenCalledWith('/model-download-ticket','POST');
   expect(mocks.install).toHaveBeenCalledWith({token:'synthetic-ticket'});
-  expect(mocks.complete).not.toHaveBeenCalled();
+  expect(mocks.complete).toHaveBeenCalledOnce();
+  expect(mocks.complete.mock.calls[0][0]).toMatchObject({system:'prompt',user:'raw\n/no_think',grammar:'grammar',maxTokens:40});
 });
 
-it('does not download an installed model or accept an unconfirmed installation',async()=>{
+it('does not download an installed model or run on an unconfirmed installation',async()=>{
   const model=await import('../../app/model/native-model');
-  await model.prepareNativeModel();
+  await model.completeNative(completion,options());
   expect(mocks.api).not.toHaveBeenCalled();
   expect(mocks.install).not.toHaveBeenCalled();
 
+  mocks.complete.mockClear();
   mocks.status.mockResolvedValue({installed:false});
   mocks.api.mockResolvedValue({token:'synthetic-ticket'});
   mocks.install.mockResolvedValue({installed:true});
 
-  await expect(model.prepareNativeModel()).rejects.toThrow('확인하지 못했어요');
+  await expect(model.completeNative(completion,options())).rejects.toThrow('확인하지 못했어요');
+  expect(mocks.complete).not.toHaveBeenCalled();
 });
 
-it('shares an in-flight setup download between simultaneous preparation callers',async()=>{
+it('shares an in-flight setup download between simultaneous completions',async()=>{
   let finish!:(value:unknown)=>void;
-  mocks.status.mockResolvedValueOnce({installed:false}).mockResolvedValue({installed:true});
+  mocks.status.mockResolvedValueOnce({installed:false}).mockResolvedValueOnce({installed:false}).mockResolvedValueOnce({installed:false}).mockResolvedValue({installed:true});
   mocks.api.mockResolvedValue({token:'synthetic-ticket'});
   mocks.install.mockReturnValue(new Promise(r=>{finish=r;}));
 
   const model=await import('../../app/model/native-model'),
-    first=model.prepareNativeModel(),
-    second=model.prepareNativeModel();
+    first=model.completeNative(completion,options()),
+    second=model.completeNative(completion,options());
 
   await vi.waitFor(()=>expect(mocks.install).toHaveBeenCalledOnce());
   finish({installed:true});
   await Promise.all([first,second]);
   expect(mocks.api).toHaveBeenCalledOnce();
-  expect(mocks.complete).not.toHaveBeenCalled();
+  expect(mocks.complete).toHaveBeenCalledTimes(2);
+});
+
+it('starts the completion timeout only after a first download that outlasts it',async()=>{
+  mocks.status.mockResolvedValueOnce({installed:false}).mockResolvedValueOnce({installed:false}).mockResolvedValue({installed:true});
+  mocks.api.mockResolvedValue({token:'synthetic-ticket'});
+  mocks.install.mockImplementation(()=>new Promise(resolve=>setTimeout(()=>resolve({installed:true}),60)));
+
+  const model=await import('../../app/model/native-model');
+  await expect(model.completeNative({...completion,timeoutMs:20},options())).resolves.toBe('result');
+});
+
+it('cancels a native inference that outlasts its completion timeout',async()=>{
+  // Like the plugin, a cancelled request rejects its pending completion.
+  mocks.complete.mockReturnValue(new Promise((_resolve,reject)=>{
+    mocks.cancel.mockImplementation(async()=>reject(new Error('cancelled')));
+  }));
+
+  const model=await import('../../app/model/native-model');
+  await expect(model.completeNative({...completion,timeoutMs:20},options())).rejects.toMatchObject({name:'TimeoutError'});
+  expect(mocks.cancel).toHaveBeenCalledWith({id:mocks.complete.mock.calls[0][0].id});
 });

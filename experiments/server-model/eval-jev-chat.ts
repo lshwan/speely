@@ -59,7 +59,7 @@ function matches(query:LedgerQuery|undefined,expected:Expected):boolean{
 }
 
 async function runCases():Promise<number>{
-  const ai=new AiService(store,undefined,new JevClient(store));
+  const ai=new AiService(store,new JevClient(store));
   const outcomes=[];
 
   for(const [prompt,expected] of cases){

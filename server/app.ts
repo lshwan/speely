@@ -22,7 +22,6 @@ import {Store} from './store';
 import {accountOrAddressKey,requestsPerMinuteForKey} from './rate-limit-keys';
 import {ApiError,DuplicateReviewError} from './api-errors';
 import { AiService } from './model/ai';
-import type { ServerModel } from './model/model';
 import {startPrivacyLogDelivery} from './backup/privacy-log';
 import {isRecoveryQuarantined} from './backup/backup';
 
@@ -31,7 +30,6 @@ export async function createApp(options: {
   production?: boolean;
   origins?: string[];
   trustProxy?: string;
-  model?: ServerModel;
   verificationMail?: VerificationMailDelivery;
   recoveryMail?: RecoveryMailDelivery;
   appLinks?: AppLinkConfig;
@@ -48,7 +46,7 @@ export async function createApp(options: {
   }
 
   const jev = new JevClient(store,options.jevFetch);
-  const ai = new AiService(store,options.model,jev);
+  const ai = new AiService(store,jev);
   const auth = await createAuthService(store);
   const categories = new JevCategories(jev);
   const privacyLog = options.privacyLog ? await startPrivacyLogDelivery(store.db, options.privacyLog.directory, options.privacyLog.onFailure).catch((error: unknown) => {
@@ -121,14 +119,13 @@ export async function createApp(options: {
   registerAuthRoutes(app, { auth, secureCookies: options.production ?? false });
   registerAccountRoutes(app,store,privacyLog);
   registerGroupRoutes(app,store);
-  registerDiaryRoutes(app,store,ai);
+  registerDiaryRoutes(app,store,{ai,jev});
   registerEmailVerificationApi(app,store,options.verificationMail);
   registerPasswordRecoveryApi(app,store,options.recoveryMail);
   if(options.appLinks)registerAppLinkRoutes(app,options.appLinks);
 
   app.addHook('onClose',async()=>{
     privacyLog?.stop();
-    await options.model?.close?.();
   });
   return { app, store };
 }

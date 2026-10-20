@@ -3,7 +3,6 @@
 
 FROM node:24.22.0-bookworm-slim AS web-build
 WORKDIR /build
-ENV NODE_LLAMA_CPP_SKIP_DOWNLOAD=true
 COPY package.json package-lock.json ./
 # Install scripts only fetch and patch native mobile artifacts, which the web build does not use.
 RUN npm ci --ignore-scripts
@@ -13,8 +12,7 @@ RUN npm run build
 FROM node:24.22.0-bookworm-slim AS runtime
 WORKDIR /app
 # The image's own layout; deployment settings (NODE_ENV, origins, paths) come from the VM.
-ENV NODE_LLAMA_CPP_SKIP_DOWNLOAD=true \
-    SPEELY_WEB_ROOT=/app/dist
+ENV SPEELY_WEB_ROOT=/app/dist
 COPY package.json package-lock.json ./
 # The server runs from TypeScript through tsx, pinned to the lockfile's version.
 RUN npm ci --omit=dev --omit=optional --ignore-scripts \

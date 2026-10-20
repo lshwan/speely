@@ -4,6 +4,8 @@ description: "Android emulator verification of the real server model: diary desi
 
 # Android 실제 서버 모델 검증
 
+> 이 기록의 경로와 재현 스크립트(서버 모델과 Android 채팅 하네스)는 제거되었다. 원문 읽기·열 제안·분류는 Jev가 맡고, 기기 모델은 다이어리 디자인 AI에만 쓴다. 아래는 당시 기록이며 현재 저장소에서 재실행할 수 없다.
+
 2026-09-08, 전용 Android 35 에뮬레이터에서 실제 서버 Qwen3-4B 모델로 디자인 생성·분석 채팅·위젯 담기/저장·재접속·로그아웃을 검증했다. 결과는 `reports/android-chat-eval.json`이다. 합성 수동 소비 한 건을 사용했으며 카드사 추출 품질 시험과 구분한다.
 
 ## 재현

@@ -96,18 +96,11 @@
     "eslint(id-length)": 2,
     "typescript(no-non-null-assertion)": 2
   },
-  "app/model/DeviceModelSetup.tsx": {
-    "eslint(no-nested-ternary)": 2
-  },
   "app/model/local-model.ts": {
-    "eslint(id-length)": 1,
-    "module-state(no-module-let)": 3,
-    "typescript(no-non-null-assertion)": 2
+    "module-state(no-module-let)": 3
   },
   "app/model/native-model.ts": {
-    "eslint(max-params)": 2,
-    "module-state(no-module-let)": 4,
-    "typescript(no-non-null-assertion)": 2
+    "module-state(no-module-let)": 4
   },
   "app/native/CapturePanel.tsx": {
     "eslint(id-length)": 9,
@@ -167,9 +160,6 @@
     "eslint(id-length)": 1,
     "eslint(max-params)": 1
   },
-  "domain/extraction/extraction-grammar.ts": {
-    "typescript(no-non-null-assertion)": 1
-  },
   "domain/extraction/extraction.ts": {
     "eslint(id-length)": 4,
     "typescript(no-non-null-assertion)": 4
@@ -191,271 +181,11 @@
   "domain/ledger.ts": {
     "eslint(id-length)": 7
   },
-  "experiments/corpus/extraction-dates.ts": {
-    "eslint(max-params)": 1
-  },
-  "experiments/extraction/check-local-auxiliary-verifier.ts": {
-    "eslint(id-length)": 12,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 8,
-    "typescript(no-explicit-any)": 1
-  },
-  "experiments/extraction/check-local-extraction-verifier.ts": {
-    "eslint(id-length)": 8,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 6,
-    "typescript(no-explicit-any)": 1
-  },
-  "experiments/extraction/diagnose-local.ts": {
-    "eslint(id-length)": 1,
-    "layout(one-statement-per-line)": 5
-  },
-  "experiments/extraction/eval-csv.ts": {
-    "eslint(id-length)": 1,
-    "layout(one-declaration-per-line)": 5,
-    "layout(one-statement-per-line)": 5
-  },
-  "experiments/extraction/eval-extraction-boundaries.ts": {
-    "eslint(id-length)": 2,
-    "layout(one-declaration-per-line)": 7,
-    "layout(one-statement-per-line)": 14,
-    "module-state(no-module-let)": 1,
-    "typescript(no-non-null-assertion)": 2
-  },
-  "experiments/extraction/eval-extraction-layout.ts": {
-    "eslint(id-length)": 3,
-    "eslint(no-nested-ternary)": 4,
-    "layout(one-declaration-per-line)": 5,
-    "layout(one-statement-per-line)": 17,
-    "module-state(no-module-let)": 2,
-    "typescript(no-non-null-assertion)": 2
-  },
-  "experiments/extraction/eval-local-auxiliary.ts": {
-    "eslint(id-length)": 11,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 14,
-    "typescript(no-non-null-assertion)": 2
-  },
-  "experiments/extraction/eval-local.ts": {
-    "eslint(id-length)": 3,
-    "eslint(no-nested-ternary)": 6,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 15,
-    "module-state(no-module-let)": 1,
-    "typescript(no-non-null-assertion)": 3
-  },
-  "experiments/extraction/eval-merchant-names.ts": {
-    "eslint(id-length)": 3,
-    "layout(one-statement-per-line)": 28,
-    "module-state(no-module-let)": 3,
-    "typescript(no-explicit-any)": 1
-  },
-  "experiments/extraction/eval-merchant-spans.ts": {
-    "eslint(id-length)": 3,
-    "layout(one-statement-per-line)": 27,
-    "module-state(no-module-let)": 3,
-    "typescript(no-explicit-any)": 1,
-    "typescript(no-non-null-assertion)": 2
-  },
-  "experiments/extraction/eval-private-card-extraction.ts": {
-    "eslint(id-length)": 8,
-    "eslint(no-nested-ternary)": 2,
-    "layout(one-declaration-per-line)": 2,
-    "layout(one-statement-per-line)": 17,
-    "typescript(no-base-to-string)": 2
-  },
-  "experiments/extraction/eval-private-card-mapping.ts": {
-    "eslint(id-length)": 15,
-    "layout(one-declaration-per-line)": 4,
-    "layout(one-statement-per-line)": 15
-  },
-  "experiments/extraction/eval-table-fieldwise.ts": {
-    "layout(one-statement-per-line)": 13,
-    "typescript(no-non-null-assertion)": 1
-  },
-  "experiments/extraction/eval-table-grounded.ts": {
-    "eslint(id-length)": 2,
-    "layout(one-statement-per-line)": 5
-  },
-  "experiments/extraction/eval-table-http.ts": {
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 7,
-    "typescript(no-explicit-any)": 2
-  },
-  "experiments/extraction/eval-table-json-cells.ts": {
-    "eslint(no-unassigned-vars)": 1,
-    "eslint(prefer-const)": 1,
-    "layout(one-statement-per-line)": 11
-  },
-  "experiments/extraction/eval-table-mapping.ts": {
-    "eslint(no-nested-ternary)": 2,
-    "layout(one-statement-per-line)": 15,
-    "typescript(no-non-null-assertion)": 1
-  },
-  "experiments/extraction/eval-table-safety.ts": {
-    "layout(one-statement-per-line)": 5
-  },
-  "experiments/extraction/eval-table.ts": {
-    "eslint(id-length)": 1,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 3,
-    "module-state(no-module-let)": 2
-  },
-  "experiments/extraction/eval-transaction-detection.ts": {
-    "eslint(id-length)": 6,
-    "layout(one-declaration-per-line)": 2,
-    "layout(one-statement-per-line)": 16,
-    "module-state(no-module-let)": 1,
-    "typescript(no-non-null-assertion)": 2
-  },
-  "experiments/extraction/replay-amount-evidence.ts": {
-    "eslint(id-length)": 9,
-    "layout(one-statement-per-line)": 9
-  },
-  "experiments/extraction/strict-extraction-grammar.ts": {
-    "layout(one-declaration-per-line)": 2
-  },
-  "experiments/extraction/verify-extraction-boundaries.ts": {
-    "eslint(id-length)": 5,
-    "layout(one-declaration-per-line)": 6,
-    "layout(one-statement-per-line)": 23
-  },
-  "experiments/extraction/verify-extraction-layout.ts": {
-    "eslint(id-length)": 6,
-    "layout(one-declaration-per-line)": 9,
-    "layout(one-statement-per-line)": 29
-  },
-  "experiments/extraction/verify-local-auxiliary.ts": {
-    "eslint(id-length)": 5,
-    "layout(one-statement-per-line)": 12,
-    "typescript(require-array-sort-compare)": 1
-  },
-  "experiments/extraction/verify-local-extraction.ts": {
-    "eslint(id-length)": 4,
-    "layout(one-declaration-per-line)": 2,
-    "layout(one-statement-per-line)": 13,
-    "module-state(no-module-let)": 1
-  },
-  "experiments/extraction/verify-strict-extraction-grammar.ts": {
-    "layout(one-statement-per-line)": 7,
-    "module-state(no-module-let)": 1,
-    "typescript(restrict-template-expressions)": 1
-  },
-  "experiments/native-probes/prepare-native-candidate-suite.ts": {
-    "layout(one-statement-per-line)": 1
-  },
-  "experiments/native-probes/verify-android-candidate-probe.ts": {
-    "layout(one-statement-per-line)": 1
-  },
-  "experiments/native-probes/verify-native-candidate-suite.ts": {
-    "eslint(id-length)": 3,
-    "layout(one-declaration-per-line)": 2,
-    "layout(one-statement-per-line)": 11
-  },
-  "experiments/server-model/eval-design-copy.ts": {
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 3
-  },
-  "experiments/server-model/eval-design-multiple-notes.ts": {
-    "eslint(id-length)": 4,
-    "layout(one-declaration-per-line)": 6,
-    "layout(one-statement-per-line)": 14
-  },
   "experiments/server-model/eval-jev-category.ts": {
     "eslint(id-length)": 20,
     "layout(one-statement-per-line)": 14,
     "typescript(no-explicit-any)": 2,
     "typescript(no-non-null-assertion)": 1
-  },
-  "experiments/server-model/eval-server-categories.ts": {
-    "eslint(id-length)": 2,
-    "eslint(max-params)": 1,
-    "layout(one-declaration-per-line)": 4,
-    "layout(one-statement-per-line)": 24,
-    "module-state(no-module-let)": 2
-  },
-  "experiments/server-model/eval-server-people.ts": {
-    "eslint(id-length)": 1,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 8,
-    "module-state(no-module-let)": 1
-  },
-  "experiments/server-model/eval-server.ts": {
-    "eslint(id-length)": 1,
-    "layout(one-statement-per-line)": 18,
-    "module-state(no-module-let)": 2,
-    "typescript(no-base-to-string)": 1
-  },
-  "experiments/table-category/evaluate.ts": {
-    "eslint(id-length)": 1,
-    "layout(one-statement-per-line)": 14
-  },
-  "experiments/training/compare-training-thought-prefix.ts": {
-    "eslint(id-length)": 2,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 11
-  },
-  "experiments/training/compare-training-verbatim-prompt.ts": {
-    "eslint(id-length)": 7,
-    "layout(one-declaration-per-line)": 3,
-    "layout(one-statement-per-line)": 15
-  },
-  "experiments/training/eval-multitask-training.ts": {
-    "eslint(id-length)": 8,
-    "eslint(no-nested-ternary)": 3,
-    "layout(one-declaration-per-line)": 4,
-    "layout(one-statement-per-line)": 15,
-    "typescript(no-non-null-assertion)": 2
-  },
-  "experiments/training/eval-training-categories.ts": {
-    "eslint(id-length)": 7,
-    "layout(one-declaration-per-line)": 3,
-    "layout(one-statement-per-line)": 15,
-    "module-state(no-module-let)": 1,
-    "typescript(no-non-null-assertion)": 2
-  },
-  "experiments/training/eval-training-corpus.ts": {
-    "eslint(id-length)": 7,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 16,
-    "module-state(no-module-let)": 1,
-    "typescript(no-non-null-assertion)": 2
-  },
-  "experiments/training/prepare-extraction-training-v4.ts": {
-    "eslint(id-length)": 1,
-    "eslint(no-nested-ternary)": 3,
-    "layout(one-declaration-per-line)": 11,
-    "layout(one-statement-per-line)": 12,
-    "module-state(no-module-let)": 1
-  },
-  "experiments/training/prepare-multitask-training.ts": {
-    "eslint(id-length)": 10,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 15,
-    "module-state(no-module-let)": 1,
-    "typescript(no-non-null-assertion)": 1
-  },
-  "experiments/training/verify-multitask-result.ts": {
-    "eslint(id-length)": 2,
-    "eslint(no-nested-ternary)": 2,
-    "layout(one-declaration-per-line)": 6,
-    "layout(one-statement-per-line)": 16
-  },
-  "experiments/training/verify-training-corpus.ts": {
-    "eslint(id-length)": 4,
-    "layout(one-declaration-per-line)": 2,
-    "layout(one-statement-per-line)": 5
-  },
-  "experiments/training/verify-training-mlx-layout.ts": {
-    "eslint(id-length)": 6,
-    "layout(one-declaration-per-line)": 1,
-    "layout(one-statement-per-line)": 5,
-    "typescript(no-explicit-any)": 8
-  },
-  "experiments/training/verify-verbatim-prompt-pair.ts": {
-    "eslint(id-length)": 2,
-    "layout(one-declaration-per-line)": 3,
-    "layout(one-statement-per-line)": 12
   },
   "scripts/build/build-private-native-android.ts": {
     "eslint(id-length)": 1,
@@ -490,11 +220,6 @@
     "module-state(no-module-let)": 3,
     "typescript(no-non-null-assertion)": 1
   },
-  "scripts/device/android/eval-android-chat.ts": {
-    "eslint(id-length)": 4,
-    "module-state(no-module-let)": 4,
-    "typescript(no-non-null-assertion)": 3
-  },
   "scripts/device/android/eval-android-csv.ts": {
     "eslint(id-length)": 5,
     "module-state(no-module-let)": 6,
@@ -526,10 +251,6 @@
     "eslint(id-length)": 5,
     "module-state(no-module-let)": 5,
     "typescript(no-non-null-assertion)": 1
-  },
-  "scripts/device/android/eval-android-extraction.ts": {
-    "eslint(id-length)": 5,
-    "typescript(no-explicit-any)": 1
   },
   "scripts/device/android/eval-android-import-draft.ts": {
     "eslint(id-length)": 5,
@@ -571,10 +292,6 @@
     "eslint(no-empty)": 1,
     "module-state(no-module-let)": 2
   },
-  "scripts/device/android/eval-android-private-mapping.ts": {
-    "eslint(id-length)": 9,
-    "typescript(no-explicit-any)": 1
-  },
   "scripts/device/android/eval-android-private-table-ui.ts": {
     "eslint(id-length)": 8,
     "typescript(no-non-null-assertion)": 3
@@ -591,9 +308,6 @@
     "module-state(no-module-let)": 6,
     "typescript(no-explicit-any)": 4,
     "typescript(no-non-null-assertion)": 2
-  },
-  "scripts/device/android/verify-android-chat.ts": {
-    "eslint(id-length)": 1
   },
   "scripts/device/android/verify-android-design-save.ts": {
     "eslint(id-length)": 1,
@@ -613,7 +327,7 @@
   },
   "scripts/device/ios/eval-ios.ts": {
     "eslint(id-length)": 1,
-    "eslint(no-nested-ternary)": 57,
+    "eslint(no-nested-ternary)": 55,
     "module-state(no-module-let)": 8,
     "typescript(no-explicit-any)": 1,
     "typescript(only-throw-error)": 1
@@ -690,9 +404,6 @@
     "eslint(id-length)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "scripts/device/ios/verify-ios-server.ts": {
-    "typescript(no-non-null-assertion)": 1
-  },
   "scripts/device/ios/verify-ios-session-restart.ts": {
     "eslint(id-length)": 2,
     "typescript(no-explicit-any)": 4
@@ -766,16 +477,11 @@
     "typescript(no-non-null-assertion)": 1
   },
   "server/model/ai.ts": {
-    "eslint(id-length)": 4,
-    "eslint(max-params)": 1,
-    "typescript(consistent-type-imports)": 1,
-    "typescript(no-non-null-assertion)": 14
+    "eslint(id-length)": 2,
+    "typescript(consistent-type-imports)": 1
   },
   "server/model/model-downloads.ts": {
     "typescript(consistent-type-imports)": 1
-  },
-  "server/model/model.ts": {
-    "eslint(max-params)": 1
   },
   "server/store.ts": {
     "eslint(id-length)": 36,
@@ -788,12 +494,6 @@
   },
   "tests/client/api-abort-compat.test.ts": {
     "typescript(no-non-null-assertion)": 2
-  },
-  "tests/client/local-model-lifecycle.test.ts": {
-    "eslint(id-length)": 1
-  },
-  "tests/client/local-model-native-lifecycle.test.ts": {
-    "eslint(id-length)": 4
   },
   "tests/client/native-account-links.test.ts": {
     "eslint(id-length)": 5
@@ -831,9 +531,6 @@
   },
   "tests/domain/extraction-batch.test.ts": {
     "eslint(id-length)": 3
-  },
-  "tests/domain/extraction-year.test.ts": {
-    "eslint(id-length)": 1
   },
   "tests/domain/statement-text.test.ts": {
     "eslint(id-length)": 2
@@ -943,10 +640,6 @@
     "eslint(id-length)": 8,
     "typescript(no-non-null-assertion)": 1
   },
-  "tests/e2e/server-diary-decoration.spec.ts": {
-    "eslint(id-length)": 3,
-    "typescript(no-non-null-assertion)": 1
-  },
   "tests/e2e/server-model.spec.ts": {
     "eslint(id-length)": 1,
     "typescript(no-non-null-assertion)": 1
@@ -992,9 +685,8 @@
     "typescript(no-non-null-assertion)": 1
   },
   "tests/server/ai.test.ts": {
-    "eslint(id-length)": 4,
-    "module-state(no-module-let)": 5,
-    "typescript(no-explicit-any)": 3
+    "eslint(id-length)": 2,
+    "module-state(no-module-let)": 5
   },
   "tests/server/api-encoded-paths.test.ts": {
     "eslint(id-length)": 6,
@@ -1084,8 +776,5 @@
     "eslint(id-length)": 1,
     "typescript(no-base-to-string)": 1,
     "typescript(no-non-null-assertion)": 2
-  },
-  "tests/tooling/source-copy-grammar.test.ts": {
-    "eslint(id-length)": 1
   }
 }

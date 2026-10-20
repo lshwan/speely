@@ -29,9 +29,7 @@ node_modules libraries. The result is
 
 This APK reuses existing web assets and their test API configuration; it is not
 a user beta build. Check the packaging command's exit code and report, then use
-only a project-owned emulator. The NativeLogPrivacyTest and NativeBatchReuseTest
-instrumentation classes require the verified default model and synthetic fixture
-from prepare-native-batch-probe.ts. Read implementation-progress.md for baseline
+only a project-owned emulator. Read implementation-progress.md for baseline
 failures, candidate results and remaining validation.
 
 ## Normal Android builds

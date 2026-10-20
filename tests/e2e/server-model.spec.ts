@@ -1,12 +1,12 @@
 import {test,expect} from '@playwright/test';
 import {e2eDatabasePath} from './helpers/e2e-servers';
 
-test('real server model edits a diary and answers an authorized expense question',async({page})=>{
-  test.skip(!process.env.SPEELY_SERVER_MODEL||process.env.SPEELY_REAL_JEV!=='1','Requires a configured real server GGUF model (design) and SPEELY_REAL_JEV=1 with TYPESAFE_API_KEY (chat).');
+test('real on-device design behind the Jev guard edits a diary and Jev answers an authorized expense question',async({page})=>{
+  test.skip(process.env.SPEELY_REAL_MODEL!=='1'||process.env.SPEELY_REAL_JEV!=='1','Requires SPEELY_REAL_MODEL=1 with the device GGUF in .models (design) and SPEELY_REAL_JEV=1 with TYPESAFE_API_KEY (guard and chat).');
   test.setTimeout(600000);
   await page.goto('/');
-  await page.getByLabel('이름',{exact:true}).fill('서버모델테스터');
-  await page.getByLabel('이메일',{exact:true}).fill(`server-model-${crypto.randomUUID()}@example.test`);
+  await page.getByLabel('이름',{exact:true}).fill('실모델테스터');
+  await page.getByLabel('이메일',{exact:true}).fill(`real-model-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호',{exact:true}).fill('test-password-123!');
   await page.getByRole('button',{name:'내 가계부 만들기'}).click();
   await expect(page.getByRole('heading',{name:'우리의 소비 다이어리'})).toBeVisible();
@@ -20,7 +20,7 @@ test('real server model edits a diary and answers an authorized expense question
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('textbox',{name:'원하는 다이어리 디자인',exact:true}).fill('복숭아 테마로 바꿔 줘. 기존 요소는 유지해.');
   await page.getByRole('button',{name:'디자인 생성',exact:true}).click();
-  await expect(page.locator('.app')).toHaveClass(/theme-peach/,{timeout:100000});
+  await expect(page.locator('.app')).toHaveClass(/theme-peach/,{timeout:300000});
   await expect(page.locator('.widget')).toHaveCount(5);
   await page.getByRole('button',{name:'다이어리 꾸미기',exact:true}).click();
   await page.getByRole('button',{name:'변경 저장',exact:true}).click();

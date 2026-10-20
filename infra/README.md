@@ -19,7 +19,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
 
   | 슬롯 | 컨테이너 환경변수 | 사용처 |
   | --- | --- | --- |
-  | `typesafe-api-key` | `TYPESAFE_API_KEY` | 서버(Jev 카테고리) |
+  | `typesafe-api-key` | `TYPESAFE_API_KEY` | 서버(Jev: 카드 원문 읽기, 표 열 제안, 카테고리, 가계부 질문, 디자인 요청 확인). 값이 없으면 운영 환경의 카드 원문 읽기가 실패한다. |
   | `resend-api-key` | `SPEELY_MAIL_API_KEY` | 서버(인증·복구 메일) |
   | `backup-key` | `SPEELY_BACKUP_KEY` | 백업 작업만(서버에는 주입하지 않음) |
 
@@ -44,7 +44,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   - `SPEELY_TRUST_PROXY=127.0.0.1`(Caddy 뒤에서 실제 클라이언트 IP로 요청 제한)
   - 모델 다운로드 월 한도 `SPEELY_MODEL_MONTHLY_BYTES`: 기본 8 GiB, 예산 보호용
 
-  서버 LLM(`SPEELY_SERVER_MODEL`)은 설정하지 않는다.
+  서버는 언어 모델을 실행하지 않는다. 디자인 AI는 기기에서 실행되고, 서버는 Jev로 요청을 확인하고 결과 스키마를 검증만 한다.
 - **로그**:
   - Fastify 로거는 꺼져 있다.
   - Caddy에는 `log` 지시어가 없어 접근 로그를 남기지 않는다.
@@ -207,7 +207,9 @@ gcloud secrets versions access latest --secret=backup-key
 
 키를 교체해도 이전 키로 만든 백업은 자동으로 지워지지 않는다. 버킷의 7일 규칙으로만 지워진다.
 
-### 8. (선택) 기기 모델 파일
+### 8. (선택) 기기 디자인 모델 파일
+
+이 파일은 기기 디자인 AI만 쓴다. 없으면 디자인 AI를 쓸 수 없고 직접 편집과 그 밖의 기능은 동작한다.
 
 URL은 `/models/extractor.gguf`지만, 서버가 실제로 읽는 파일은 영구 디스크 `models/` 아래의 고정 이름 파일이다. 그 이름은 `server/model/model-downloads.ts`의 `registerModelDownloads` 안 `filename` 한 곳에서 정해진다. 현재 값은 `hf_Qwen_Qwen3-0.6B.Q8_0.gguf`다. 설치 전에 `grep -n "const filename=" server/model/model-downloads.ts`로 현재 이름을 확인한다. 다른 이름으로 두면 모든 모델 다운로드가 503으로 실패한다. 모델 가중치는 git과 이미지에 넣지 않는다.
 

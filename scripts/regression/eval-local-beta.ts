@@ -38,7 +38,7 @@ const report:Record<string,unknown>={
   database,
   view,
   engine,
-  provenance:'Compiled web assets, actual Jev reading and chat through the API, actual server model for diary design, real API/SQLite; synthetic input, no model or API substitution; not physical phone or Safari app qualification'
+  provenance:'Compiled web assets, actual Jev reading and chat through the API, actual on-device model for diary design behind the Jev guard, real API/SQLite; synthetic input, no model or API substitution; not physical phone or Safari app qualification'
 };
 
 const violations:string[]=[];
@@ -115,7 +115,7 @@ try{
   report.classificationConfirmed=true;
   await page.getByRole('button',{name:'나의 다이어리',exact:true}).click();
   await page.reload();
-  console.log('Compiled app: starting actual server-model diary generation');
+  console.log('Compiled app: starting on-device diary generation behind the Jev guard');
   await page.getByRole('textbox',{name:'원하는 다이어리 디자인',exact:true}).fill('복숭아 테마로 바꿔 줘. 기존 요소는 유지해.');
   await page.getByRole('button',{name:'디자인 생성',exact:true}).click();
   await expect(page.locator('.app')).toHaveClass(/theme-peach/,{timeout:110000});

@@ -32,7 +32,7 @@ const jevReadingSuites:ReadonlySet<string>=new Set(['jev','table-cancel','table'
 if(jevReadingSuites.has(suite)&&!process.env.TYPESAFE_API_KEY)
   throw new Error('This suite reads card text, columns or categories with Jev and requires TYPESAFE_API_KEY');
 
-if(!['jev','table-batch','remote-deletion','missing-year','deletion','table-draft','table-cancel','table','design-save','extraction-failure','local','outbox','server','categories','password','refresh','people','file','csv','draft','import-draft','design-draft','conflict','session-restart','conflict-latest','people-conflict','people-conflict-latest','design-conflict','design-conflict-latest'].includes(suite))
+if(!['jev','table-batch','remote-deletion','missing-year','deletion','table-draft','table-cancel','table','design-save','extraction-failure','local','outbox','categories','password','refresh','people','file','csv','draft','import-draft','design-draft','conflict','session-restart','conflict-latest','people-conflict','people-conflict-latest','design-conflict','design-conflict-latest'].includes(suite))
   throw new Error('Unknown SPEELY_IOS_SUITE.');
 
 let categoryDelay:Awaited<ReturnType<typeof startCategoryDelayProxy>>|undefined;
@@ -98,16 +98,11 @@ const outboxSuite=suite==='outbox';
 
 let fault:Awaited<ReturnType<typeof startImportFaultProxy>>|undefined;
 
-const serverSuite=process.env.SPEELY_IOS_SUITE==='server';
-
 const passwordSuite=suite==='password';
 
 const categoriesSuite=process.env.SPEELY_IOS_SUITE==='categories';
 
-if(serverSuite&&!process.env.SPEELY_SERVER_MODEL)
-  throw new Error('Server suite requires an actual SPEELY_SERVER_MODEL.');
-
-const requiredMethod=jevSuite?'testNativeJevTableImport':suite==='remote-deletion'?'testRemoteAccountDeletion':suite==='missing-year'?'testNativeMissingYear':suite==='deletion'?'testAccountDeletion':tableBatchSuite?'testNativeTableBatch':tableDraftSuite?'testNativeTableDraftRestart':tableCancelSuite?'testNativeTableCategoryCancel':tableSuite?'testNativeTableImport':designSaveSuite?'testDesignSaveRestart':extractionFailureSuite?'testNativeExtractionFailure':designConflictLatestSuite?'testDesignConflictLatest':designConflictSuite?'testDesignConflict':peopleConflictLatestSuite?'testPeopleConflictLatest':peopleConflictSuite?'testPeopleConflict':sessionRestartSuite?'testSessionRepeatedRestart':conflictLatestSuite?'testTransactionConflictLatest':conflictSuite?'testTransactionConflict':designDraftSuite?'testDesignDraftRestart':importDraftSuite?'testImportDraftRestart':csvSuite?'testNativeCSVImport':draftSuite?'testManualDraftRestart':fileSuite?'testNativeFileImport':peopleSuite?'testTransactionPeople':refreshSuite?'testImportRefreshRecovery':passwordSuite?'testPasswordChange':categoriesSuite?'testSharedCategories':outboxSuite?'testImportOutboxRestart':serverSuite?'testNativeServerModel':'testAccountManualAndLocalModel';
+const requiredMethod=jevSuite?'testNativeJevTableImport':suite==='remote-deletion'?'testRemoteAccountDeletion':suite==='missing-year'?'testNativeMissingYear':suite==='deletion'?'testAccountDeletion':tableBatchSuite?'testNativeTableBatch':tableDraftSuite?'testNativeTableDraftRestart':tableCancelSuite?'testNativeTableCategoryCancel':tableSuite?'testNativeTableImport':designSaveSuite?'testDesignSaveRestart':extractionFailureSuite?'testNativeExtractionFailure':designConflictLatestSuite?'testDesignConflictLatest':designConflictSuite?'testDesignConflict':peopleConflictLatestSuite?'testPeopleConflictLatest':peopleConflictSuite?'testPeopleConflict':sessionRestartSuite?'testSessionRepeatedRestart':conflictLatestSuite?'testTransactionConflictLatest':conflictSuite?'testTransactionConflict':designDraftSuite?'testDesignDraftRestart':importDraftSuite?'testImportDraftRestart':csvSuite?'testNativeCSVImport':draftSuite?'testManualDraftRestart':fileSuite?'testNativeFileImport':peopleSuite?'testTransactionPeople':refreshSuite?'testImportRefreshRecovery':passwordSuite?'testPasswordChange':categoriesSuite?'testSharedCategories':outboxSuite?'testImportOutboxRestart':'testAccountManualAndLocalModel';
 
 const runId=Date.now().toString();
 
@@ -134,8 +129,7 @@ const server=spawn(process.execPath,['--import','tsx','server/index.ts'],{
     PORT:'0',
     SPEELY_TRACE_HTTP:'1',
     SPEELY_DB:`.cache/ios-${runId}.sqlite`,
-    SPEELY_ORIGINS:'capacitor://localhost',
-    SPEELY_SERVER_MODEL:serverSuite?process.env.SPEELY_SERVER_MODEL:''
+    SPEELY_ORIGINS:'capacitor://localhost'
   },
   stdio:['ignore','inherit','inherit','ipc'],
 });
@@ -313,7 +307,7 @@ try{
   const flatten=(nodes:TestNode[]):TestNode[]=>nodes.flatMap(node=>[node,...flatten(node.children??[])]);
   const currentTest=flatten(tree.testNodes??[]).find(node=>node.nodeIdentifier===`SpeelyUITests/${requiredMethod}()`);
 
-  await writeFile(jevSuite?'reports/ios-jev-eval.json':suite==='remote-deletion'?'reports/ios-remote-deletion-eval.json':suite==='missing-year'?'reports/ios-missing-year-eval.json':suite==='deletion'?'reports/ios-deletion-eval.json':tableBatchSuite?'reports/ios-table-batch-eval.json':tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':designSaveSuite?'reports/ios-design-save-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':designConflictLatestSuite?'reports/ios-design-conflict-latest-eval.json':designConflictSuite?'reports/ios-design-conflict-eval.json':peopleConflictLatestSuite?'reports/ios-people-conflict-latest-eval.json':peopleConflictSuite?'reports/ios-people-conflict-eval.json':sessionRestartSuite?'reports/ios-session-restart-eval.json':conflictLatestSuite?'reports/ios-conflict-latest-eval.json':conflictSuite?'reports/ios-conflict-eval.json':designDraftSuite?'reports/ios-design-draft-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':draftSuite?'reports/ios-draft-eval.json':fileSuite?'reports/ios-file-eval.json':peopleSuite?'reports/ios-people-eval.json':refreshSuite?'reports/ios-refresh-eval.json':passwordSuite?'reports/ios-password-eval.json':categoriesSuite?'reports/ios-categories-eval.json':outboxSuite?'reports/ios-outbox-eval.json':serverSuite?'reports/ios-server-eval.json':'reports/ios-eval.json',JSON.stringify({
+  await writeFile(jevSuite?'reports/ios-jev-eval.json':suite==='remote-deletion'?'reports/ios-remote-deletion-eval.json':suite==='missing-year'?'reports/ios-missing-year-eval.json':suite==='deletion'?'reports/ios-deletion-eval.json':tableBatchSuite?'reports/ios-table-batch-eval.json':tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':designSaveSuite?'reports/ios-design-save-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':designConflictLatestSuite?'reports/ios-design-conflict-latest-eval.json':designConflictSuite?'reports/ios-design-conflict-eval.json':peopleConflictLatestSuite?'reports/ios-people-conflict-latest-eval.json':peopleConflictSuite?'reports/ios-people-conflict-eval.json':sessionRestartSuite?'reports/ios-session-restart-eval.json':conflictLatestSuite?'reports/ios-conflict-latest-eval.json':conflictSuite?'reports/ios-conflict-eval.json':designDraftSuite?'reports/ios-design-draft-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':draftSuite?'reports/ios-draft-eval.json':fileSuite?'reports/ios-file-eval.json':peopleSuite?'reports/ios-people-eval.json':refreshSuite?'reports/ios-refresh-eval.json':passwordSuite?'reports/ios-password-eval.json':categoriesSuite?'reports/ios-categories-eval.json':outboxSuite?'reports/ios-outbox-eval.json':'reports/ios-eval.json',JSON.stringify({
     categoryProvider:jevReadingSuites.has(suite)?`real-${jevModel}`:null,
     categoryDelay:categoryDelay?.evidence(),
     remoteErasure:remoteErasure?.evidence(),
@@ -329,7 +323,6 @@ try{
     transportFault:fault?.evidence(),
     sourceSha256,
     requiredMethod,
-    serverModel:serverSuite?process.env.SPEELY_SERVER_MODEL:null,
     dbPath:`.cache/ios-${runId}.sqlite`,
     testNodes:tree.testNodes,
     createdAt:new Date().toISOString(),

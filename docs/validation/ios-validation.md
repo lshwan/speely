@@ -55,6 +55,8 @@ xcodebuild -workspace ios/App/App.xcworkspace \
 
 ## 실제 서버 모델 디자인·채팅 시험
 
+> 서버 모델과 이 iOS 시험(`SPEELY_IOS_SUITE=server`, `testNativeServerModel`)은 제거되었다. 디자인 AI는 기기 모델로, 가계부 질문은 Jev로 옮겼다. 아래는 당시 기록이다. 기기 디자인 경로(`@cantoo/capacitor-llama`)의 iOS 빌드·실행은 아직 검증하지 않았다.
+
 기기 내 추출 시험과 별도로 선택한다. 실제 서버 GGUF가 있어야 하며 모델 대역을 사용하지 않는다.
 
 ```sh

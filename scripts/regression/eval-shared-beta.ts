@@ -24,7 +24,7 @@ const report:Record<string,unknown>={
   passed:false,
   target,
   database,
-  provenance:'Two isolated desktop browser sessions; compiled UI, actual API and server model; synthetic manually entered spending; no extraction or native claim'
+  provenance:'Two isolated desktop browser sessions; compiled UI, actual API, Jev guard and on-device design model; synthetic manually entered spending; no extraction or native claim'
 };
 
 async function signup(page:Page,name:string){

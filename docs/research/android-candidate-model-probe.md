@@ -4,6 +4,8 @@ description: "Emulator probe for candidate on-device models on Android JNI befor
 
 # Android 후보 모델 실행 시험
 
+> 이 기록의 경로와 재현 스크립트(Android 후보 모델 추출 시험)는 제거되었다. 원문 읽기·열 제안·분류는 Jev가 맡고, 기기 모델은 다이어리 디자인 AI에만 쓴다. 아래는 당시 기록이며 현재 저장소에서 재실행할 수 없다.
+
 기본 모델 변경 전에 JNI 호환성과 자원 부담을 확인하는 전용 에뮬레이터 시험이다. 실제 휴대폰 성능, 정확도, 배터리, 백그라운드 수집 또는 전체 앱 연동을 입증하지 않는다. 프롬프트 예제와 겹치는 합성 거래 한 건만 사용한다.
 
 `NativeCandidateModelTest`는 emulator hardware와 `speelyCaptureTest=synthetic`을 확인한다. 후보를 `cache/candidate-probe.gguf`에서 읽고 호출자가 지정한 SHA-256과 대조한다. 기본 `files/speely-models/extractor-v1.gguf`는 변경하지 않는다. 앱과 동일한 context4096/batch128/threads4/GPU0, chat template, 출력 문법을 사용한다. 로딩 시간, 추론 시간, 해제 직전 프로세스 RSS/HWM을 기록한다. HWM은 프로세스 전체 누적값이며 모델 단독 메모리 측정이 아니다. 추론은180초 후 중단을 요청하며 네이티브 초기화 자체의 강제 제한은 없다.

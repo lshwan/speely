@@ -42,7 +42,7 @@ const report:Record<string,unknown>={
 };
 
 const server=spawn(process.execPath,['--import','tsx','server/index.ts'],{
-  env:{...process.env,PORT:'0',SPEELY_DB:dbPath,SPEELY_ORIGINS:'https://localhost',SPEELY_SERVER_MODEL:''},
+  env:{...process.env,PORT:'0',SPEELY_DB:dbPath,SPEELY_ORIGINS:'https://localhost'},
   stdio:['ignore','inherit','inherit','ipc']
 });
 
