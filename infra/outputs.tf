@@ -1,0 +1,48 @@
+output "name_servers" {
+  description = "Set these as the domain's nameservers at the registrar."
+  value       = google_dns_managed_zone.main.name_servers
+}
+
+output "static_ip" {
+  description = "External IPv4 address of the VM (the apex A record)."
+  value       = google_compute_address.web.address
+}
+
+output "instance_name" {
+  value = google_compute_instance.server.name
+}
+
+output "instance_zone" {
+  value = google_compute_instance.server.zone
+}
+
+output "server_image" {
+  description = "Image repository; deploys push <image>:<git sha> and move the production tag."
+  value       = local.server_image
+}
+
+output "release_tag" {
+  value = local.release_tag
+}
+
+output "backup_bucket" {
+  value = google_storage_bucket.backups.name
+}
+
+output "secret_ids" {
+  description = "Secret Manager slots to fill with gcloud secrets versions add."
+  value = [
+    google_secret_manager_secret.typesafe_api_key.secret_id,
+    google_secret_manager_secret.resend_api_key.secret_id,
+    google_secret_manager_secret.backup_key.secret_id,
+  ]
+}
+
+output "github_workload_identity_provider" {
+  description = "For google-github-actions/auth when enable_github_deploy is true."
+  value       = var.enable_github_deploy ? google_iam_workload_identity_pool_provider.github[0].name : null
+}
+
+output "github_deploy_service_account" {
+  value = var.enable_github_deploy ? google_service_account.deploy[0].email : null
+}
