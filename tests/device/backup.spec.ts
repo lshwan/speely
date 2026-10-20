@@ -3,13 +3,12 @@ import {rm} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
 import {promisify} from 'node:util';
 import {expect,type Page} from '@playwright/test';
-import {redirectApi} from '../../scripts/device/android/physical-device';
 import {authForm,signIn,signUp,syntheticAccount} from './helpers/account-screens';
 import {deviceRunFilePath,isolatedServerPort} from './helpers/device-settings';
 import {devicesFor,startingDevices} from './helpers/devices';
 import {recordManually} from './helpers/ledger-screens';
 import {expectLedgerViews,expectLedgerViewsOnBoth,recordedRow} from './helpers/ledger-views';
-import {test,type PhoneSession} from './helpers/phone-session';
+import {redirectPhoneApi,test,type PhoneSession} from './helpers/phone-session';
 import {startTestServer} from './helpers/test-server';
 
 // The operator's encrypted backup of the ledger, restored onto a fresh server both devices then sign in to.
@@ -43,15 +42,15 @@ async function routeWebApi(web:Page,port:number):Promise<void>{
 async function onRestoredServer({phone,web}:{phone:PhoneSession;web:Page},databasePath:string,work:()=>Promise<void>):Promise<void>{
   const server=await startTestServer({port:isolatedServerPort,databasePath});
   try{
-    const redirect=await redirectApi(phone.adb.run,{devicePort:phone.settings.appApiPort,serverPort:isolatedServerPort});
-    await routeWebApi(web,isolatedServerPort);
+    const redirect=await redirectPhoneApi(phone,isolatedServerPort);
     try{
+      await routeWebApi(web,isolatedServerPort);
       await phone.relaunch();
       await web.reload();
       await work();
     }finally{
-      await web.context().unroute(webApiRequests);
       await redirect.restore();
+      await web.context().unroute(webApiRequests);
       await phone.relaunch();
       await web.reload();
     }

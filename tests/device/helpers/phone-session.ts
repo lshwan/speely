@@ -1,8 +1,9 @@
 import {expect,test as base,type AndroidDevice,type Page,type TestInfo} from '@playwright/test';
 import {writeFile} from 'node:fs/promises';
+import {redirectApi,type ApiRedirect} from '../../../scripts/device/android/physical-device';
 import {admittedDeviceAdb,type DeviceAdb} from './adb';
 import {connectDevice,relaunchApp} from './app';
-import {deviceRunSettings,type DeviceRunSettings} from './device-settings';
+import {deviceRunSettings,deviceServerPort,type DeviceRunSettings} from './device-settings';
 import {phoneDevice,webDevice,type Device} from './devices';
 import {waitForGlobalBudget} from '../../e2e/helpers/route-budget';
 import {loadStatements,type StatementFile} from './statements';
@@ -55,6 +56,11 @@ export async function attachPhoneScreen(phone:PhoneSession,testInfo:TestInfo,nam
   const path=testInfo.outputPath(`${name}.png`);
   await writeFile(path,await phone.adb.screenshot());
   await testInfo.attach(name,{path,contentType:'image/png'});
+}
+
+/** Point the app at another server for part of a run; restore returns it to the run's server, never the live port. */
+export function redirectPhoneApi(phone:PhoneSession,serverPort:number):Promise<ApiRedirect>{
+  return redirectApi(phone.adb.run,{devicePort:phone.settings.appApiPort,serverPort,restorePort:deviceServerPort});
 }
 
 type DeviceFixtures={onPhone:Device;onWeb:Device;eachDeviceTest:void};

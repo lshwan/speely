@@ -2,10 +2,9 @@ import {expect,type Locator} from '@playwright/test';
 import {DatabaseSync} from 'node:sqlite';
 import {z} from 'zod';
 import {signUp,syntheticAccount} from './helpers/account-screens';
-import {redirectApi} from '../../scripts/device/android/physical-device';
 import {tap} from './helpers/app';
 import {deviceRunFilePath,isolatedServerPort} from './helpers/device-settings';
-import {attachPhoneScreen,test as deviceTest,type PhoneSession} from './helpers/phone-session';
+import {attachPhoneScreen,redirectPhoneApi,test as deviceTest,type PhoneSession} from './helpers/phone-session';
 import {startTestServer} from './helpers/test-server';
 import {statementContents,unorderedRowDifferences,type StatementFile,type StatementRow} from './helpers/statements';
 
@@ -16,7 +15,7 @@ const test=deviceTest.extend<Record<never,never>,{statementsLedger:string}>({
     const databasePath=deviceRunFilePath(phone.settings.databasePath,'statements');
     const server=await startTestServer({port:isolatedServerPort,databasePath});
     try{
-      const redirect=await redirectApi(phone.adb.run,{devicePort:phone.settings.appApiPort,serverPort:isolatedServerPort});
+      const redirect=await redirectPhoneApi(phone,isolatedServerPort);
       try{
         await phone.relaunch();
         await provideLedger(databasePath);

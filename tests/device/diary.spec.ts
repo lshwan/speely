@@ -42,12 +42,13 @@ for(const startedOn of startingDevices){
       await expect(device.page().locator('.widget')).toHaveCount(6);
     };
 
+    const decorated={rows,budgetWon:120000,widgets:['total','note','note','bars','receipt','gauge'] as const};
     await actor.restart();
-    await expectLedgerViews(actor,{state:{rows,budgetWon:120000},viewer:account.name});
+    await expectLedgerViews(actor,{state:decorated,viewer:account.name});
     await openTab(actor,'나의 다이어리');
     await expectDecorated(actor);
     await observer.restart();
-    await expectLedgerViews(observer,{state:{rows,budgetWon:120000},viewer:account.name});
+    await expectLedgerViews(observer,{state:decorated,viewer:account.name});
     await openTab(observer,'나의 다이어리');
     await expectDecorated(observer);
   });

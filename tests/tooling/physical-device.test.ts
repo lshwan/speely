@@ -89,6 +89,12 @@ it('restores the suite server after a spec re-points the app inside a run',async
   expect(calls.at(-1)).toEqual(['reverse','tcp:4183',`tcp:${deviceServerPort}`]);
 });
 
+it('returns a redirect inside a run to the run\'s server even when a killed run left the app on that redirect\'s port',async()=>{
+  const {calls,run}=fakeAdb(`UsbFfs tcp:4183 tcp:${isolatedServerPort}\n`);
+  await (await redirectApi(run,{devicePort:4183,serverPort:isolatedServerPort,restorePort:deviceServerPort})).restore();
+  expect(calls.at(-1)).toEqual(['reverse','tcp:4183',`tcp:${deviceServerPort}`]);
+});
+
 it('removes the mapping it added when none existed before',async()=>{
   const {calls,run}=fakeAdb('');
   await (await redirectApi(run,{devicePort:4183,serverPort:8791})).restore();

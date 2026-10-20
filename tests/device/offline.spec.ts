@@ -1,12 +1,11 @@
 import {expect} from '@playwright/test';
-import {redirectApi} from '../../scripts/device/android/physical-device';
 import {openTab,signIn,signUp,syntheticAccount} from './helpers/account-screens';
 import {deviceServerPort,offlineRelayPort} from './helpers/device-settings';
 import {devicesFor,startingDevices,type Device} from './helpers/devices';
 import {dismissNotice,fillManualRecord,openImport,recordManually} from './helpers/ledger-screens';
 import {expectLedgerViews,expectLedgerViewsOnBoth,recordedRow} from './helpers/ledger-views';
 import {startOfflineRelay} from './helpers/offline-relay';
-import {test as deviceTest} from './helpers/phone-session';
+import {redirectPhoneApi,test as deviceTest} from './helpers/phone-session';
 
 // One device loses the server while the other stays connected. The phone reaches the server through a relay the
 // test cuts (re-pointing adb reverse alone is not enough: the app's keep-alive connections outlive it); the web
@@ -21,7 +20,7 @@ const test=deviceTest.extend<{connection:Connection}>({
   connection:async({phone},provideConnection)=>{
     const relay=await startOfflineRelay({port:offlineRelayPort,serverPort:deviceServerPort});
     try{
-      const redirect=await redirectApi(phone.adb.run,{devicePort:phone.settings.appApiPort,serverPort:offlineRelayPort});
+      const redirect=await redirectPhoneApi(phone,offlineRelayPort);
       try{
         await phone.relaunch();
         await provideConnection({

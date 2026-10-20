@@ -71,14 +71,21 @@ export type ApiRedirectOptions={
   serverPort:number;
   /** Host ports only a run killed before teardown could have left mapped; restore treats them as the live port. Defaults to serverPort. */
   leftoverPorts?:ReadonlyArray<number>;
+  /** When set, restore maps to this host port instead of the previous mapping, and leftoverPorts is unused: a redirect inside a run returns to the run's server, never the live one. */
+  restorePort?:number;
 };
 
-/** Point the app's baked-in API port at a test server; restore puts back whatever was there. */
-export async function redirectApi(runAdb:RunAdb,{devicePort,serverPort,leftoverPorts=[serverPort]}:ApiRedirectOptions):Promise<ApiRedirect>{
-  const existing=reverseTarget((await runAdb('reverse','--list')).stdout,devicePort);
+/** The mapping to put back: what was there, or the live port when that is a killed run's leftover. */
+function restoreTarget({existing,devicePort,leftoverPorts}:{existing:string|undefined;devicePort:number;leftoverPorts:ReadonlyArray<number>}):string|undefined{
   // Restoring a killed run's own mapping would strand the app on a dead port.
   const isLeftover=leftoverPorts.some(port=>existing===`tcp:${port}`);
-  const previous=isLeftover?`tcp:${devicePort}`:existing;
+  return isLeftover?`tcp:${devicePort}`:existing;
+}
+
+/** Point the app's baked-in API port at a test server; restore puts back the previous mapping, or restorePort when given. */
+export async function redirectApi(runAdb:RunAdb,{devicePort,serverPort,leftoverPorts=[serverPort],restorePort}:ApiRedirectOptions):Promise<ApiRedirect>{
+  const existing=reverseTarget((await runAdb('reverse','--list')).stdout,devicePort);
+  const previous=restorePort===undefined?restoreTarget({existing,devicePort,leftoverPorts}):`tcp:${restorePort}`;
   await runAdb('reverse',`tcp:${devicePort}`,`tcp:${serverPort}`);
   return {restore:async()=>{
     if(previous)await runAdb('reverse',`tcp:${devicePort}`,previous);

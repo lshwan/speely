@@ -1,4 +1,6 @@
 import {expect} from '@playwright/test';
+import type {Widget} from '../../../domain/contracts';
+import {template} from '../../../domain/templates';
 import {openTab} from './account-screens';
 import type {Device} from './devices';
 import {seoulToday,wonText} from './ledger-screens';
@@ -24,10 +26,14 @@ export type LedgerRow={
   refund?:true;
 };
 
+type WidgetKind=Widget['kind'];
+
 export type LedgerState={
   rows:ReadonlyArray<LedgerRow>;
   /** The budget widget's budget, when the diary has one. */
   budgetWon?:number;
+  /** The diary's widgets in any order; defaults to the new-diary template, plus the budget gauge when budgetWon is set. */
+  widgets?:ReadonlyArray<WidgetKind>;
 };
 
 type DiaryView={
@@ -45,6 +51,7 @@ type ListView={heading:string;rows:string[]};
 type ReviewView={heading:string;badge:string;merchants:string[]};
 
 const receiptRowLimit=8;
+const templateWidgets:ReadonlyArray<WidgetKind>=Object.freeze(template('paper').widgets.map(widget=>widget.kind));
 const viewTimeoutMs=15000;
 
 function signedWon(row:LedgerRow):number{
@@ -70,8 +77,7 @@ function expectedDiary(state:LedgerState,widgets:ReadonlySet<string>):DiaryView{
   const month=seoulToday().slice(0,7);
   const monthRows=state.rows.filter(row=>row.date.startsWith(month));
   const total=monthRows.reduce((sum,row)=>sum+signedWon(row),0);
-  const newestFirst=monthRows.toSorted((left,right)=>right.date.localeCompare(left.date));
-  const receiptRows=monthRows.length<=receiptRowLimit?newestFirst.map(row=>`${row.merchant}|${amountText(row)}`).toSorted():null;
+  const receiptRows=monthRows.length<=receiptRowLimit?monthRows.map(row=>`${row.merchant}|${amountText(row)}`).toSorted():null;
   return {
     totalWon:widgets.has('total')?total.toLocaleString('ko-KR'):null,
     recordSummary:widgets.has('total')?recordSummary(monthRows):null,
@@ -104,9 +110,14 @@ async function readDiary(device:Device,{receiptRows}:{receiptRows:boolean}):Prom
   },receiptRows);
 }
 
-async function diaryWidgets(device:Device):Promise<Set<string>>{
+function expectedWidgets(state:LedgerState):string[]{
+  if(state.widgets)return state.widgets.toSorted();
+  return [...templateWidgets,...state.budgetWon===undefined?[]:['gauge']].toSorted();
+}
+
+async function readWidgets(device:Device):Promise<string[]>{
   const kinds=await device.page().locator('.diary-grid .widget').evaluateAll(widgets=>widgets.map(widget=>[...widget.classList].find(name=>name.startsWith('widget-'))?.slice('widget-'.length)??''));
-  return new Set(kinds);
+  return kinds.toSorted();
 }
 
 async function readList(device:Device):Promise<ListView>{
@@ -154,9 +165,9 @@ export function importedRow(recorder:string,row:{merchant:string;amountWon:numbe
 /** Check the diary widgets, 소비 내역 and 분류 확인 on one device against the ledger state, as `viewer` sees it. */
 export async function expectLedgerViews(device:Device,{state,viewer}:{state:LedgerState;viewer:string}):Promise<void>{
   await openTab(device,'나의 다이어리');
-  await expect(device.page().locator('.diary-grid .widget').first()).toBeVisible();
-  const widgets=await diaryWidgets(device);
-  const diary=expectedDiary(state,widgets);
+  const widgets=expectedWidgets(state);
+  await expect.poll(()=>readWidgets(device),{message:`${device.name} diary widget kinds`,timeout:viewTimeoutMs}).toEqual(widgets);
+  const diary=expectedDiary(state,new Set(widgets));
   await expect.poll(()=>readDiary(device,{receiptRows:diary.receiptRows!==null}),{message:`${device.name} diary widgets`,timeout:viewTimeoutMs}).toEqual(diary);
 
   await openTab(device,'소비 내역');
