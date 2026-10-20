@@ -93,7 +93,7 @@
     "typescript(no-non-null-assertion)": 1
   },
   "app/model/category-client.ts": {
-    "eslint(id-length)": 3,
+    "eslint(id-length)": 2,
     "typescript(no-non-null-assertion)": 2
   },
   "app/model/DeviceModelSetup.tsx": {

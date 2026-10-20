@@ -2,6 +2,7 @@ import {abortScope} from '../abort-scope';
 import {api} from '../api';
 import {categoryResponseSchema} from '../../domain/jev-category';
 import type {CaptureExtraction} from '../../domain/extraction/capture-reader';
+import {redactIdentifiers} from '../../domain/extraction/extraction';
 
 const active=new Set<AbortController>();
 
@@ -10,6 +11,11 @@ export function cancelCategoryRequests(){
 }
 
 export const tableCategoryDiagnostics={completed:false,uniqueMerchants:0,chunks:0};
+
+// Merchants are sent before the user reviews the row; strip identifiers the model may have copied from raw text.
+function merchantForJev(merchant:string):string{
+  return redactIdentifiers(merchant.trim());
+}
 
 export async function suggestMerchantCategories(merchants:string[],onProgress?:(message:string)=>void,signal?:AbortSignal){
   if(!merchants.length||merchants.length>100||merchants.some(m=>!m.trim()||m.length>120))
@@ -23,7 +29,7 @@ export async function suggestMerchantCategories(merchants:string[],onProgress?:(
   try{
     Object.assign(tableCategoryDiagnostics,{completed:false,uniqueMerchants:0,chunks:0});
 
-    const unique=[...new Set(merchants.map(m=>m.trim()))],
+    const unique=[...new Set(merchants.map(merchantForJev))],
       results=new Map<string,{category:CaptureExtraction[number]['category'];confidence:number}>();
 
     for(let start=0;start<unique.length;start+=10){
@@ -41,7 +47,7 @@ export async function suggestMerchantCategories(merchants:string[],onProgress?:(
     }
 
     tableCategoryDiagnostics.completed=true;
-    return merchants.map(m=>({category:results.get(m.trim())!.category}));
+    return merchants.map(m=>({category:results.get(merchantForJev(m))!.category}));
   }catch(error){
     if(signal.aborted)throw new Error('분류 제안을 중지했어요. 선택한 내역은 유지됩니다.');
     throw error;

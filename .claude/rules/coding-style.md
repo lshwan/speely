@@ -200,7 +200,14 @@ and `npm run check:architecture` (`scripts/review/`):
 UI copy and user-visible error messages are Korean, matching the existing screens.
 Identifiers, logs and code comments are English. Never log or persist raw card
 text, statement rows or other personal data beyond what the feature stores by
-design — follow the existing redaction (`redactIdentifiers`) and raw-text rules.
+design. The rules in force: raw text stays on the device (encrypted drafts and
+capture queue, on-device extraction); server payloads are strict zod schemas with
+no raw text, and source identity travels only as a SHA-256 `sourceKey`; error
+responses carry fixed messages and zod field paths, never upstream bodies (the
+duplicate-review 409 returns the caller's own candidate rows by design); Fastify
+logging stays off and native code logs no input. Text that leaves the device
+before the user reviews it — merchant names for Jev — goes through
+`redactIdentifiers` first, on the client and again at the server.
 
 ## Comments
 

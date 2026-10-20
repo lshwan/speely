@@ -70,6 +70,21 @@ it('authenticates, enforces CSRF and strict minimal input before calling Jev',as
   expect(server!.store.db.prepare('SELECT requests FROM category_usage').get()?.requests).toBe(1);
 });
 
+it('strips phone and card numbers from merchants before they reach Jev',async()=>{
+  const request=vi.fn<typeof fetch>(async()=>answer('기타'));
+  const headers=await setup(request);
+  if(!server)throw new Error('setup did not start the server');
+
+  const response=await server.app.inject({method:'POST',url:'/api/categories/suggest',headers,payload:{merchants:['김합성 010-1234-5678','합성상점 1234-5678-9012-3456']}});
+  expect(response.statusCode).toBe(200);
+
+  const sentMerchants=request.mock.calls.map(([,options])=>{
+    if(typeof options?.body!=='string')throw new Error('Jev request body must be a JSON string');
+    return JSON.parse(options.body).state.merchant;
+  });
+  expect(sentMerchants).toEqual(['김합성 [전화번호]','합성상점 [카드번호]']);
+});
+
 it('does not fall back or expose provider errors, and rejects wrong model/distributions',async()=>{
   const request=vi.fn<typeof fetch>(async()=>new Response('test-secret-never-in-client private merchant',{status:401}));
   const headers=await setup(request);
