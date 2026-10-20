@@ -173,11 +173,6 @@
     "eslint(no-nested-ternary)": 3,
     "eslint(no-useless-escape)": 3
   },
-  "domain/extraction/workbook-text.ts": {
-    "eslint(id-length)": 5,
-    "layout(one-declaration-per-line)": 4,
-    "layout(one-statement-per-line)": 5
-  },
   "domain/ledger.ts": {
     "eslint(id-length)": 7
   },
