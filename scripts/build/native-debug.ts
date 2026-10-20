@@ -1,4 +1,5 @@
 import {webSourceHashes,writeWebBuildEvidence} from './web-build-evidence';
+import {bareHttpsOrigin,recordNativeWebOrigin} from './native-web-origin';
 import {readFile,writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 
@@ -15,8 +16,14 @@ const origin=process.env.SPEELY_API_ORIGIN??'http://127.0.0.1:8787';
 if(!/^https:\/\//.test(origin)&&!/^http:\/\/(127\.0\.0\.1|10\.0\.2\.2):\d+$/.test(origin))
   throw new Error('Debug API must be HTTPS or emulator loopback');
 
+// Only a debug build pointed at a real mail origin claims its links; the others leave them to the web.
+const publicWebOrigin=bareHttpsOrigin(process.env.SPEELY_PUBLIC_WEB_ORIGIN,'SPEELY_PUBLIC_WEB_ORIGIN');
+
+await recordNativeWebOrigin(publicWebOrigin);
+
 function run(command:string,args:string[]){
-  const result=spawnSync(command,args,{stdio:'inherit',env:{...process.env,VITE_API_ORIGIN:origin}});
+  const linkOrigin=publicWebOrigin?{VITE_PUBLIC_WEB_ORIGIN:publicWebOrigin}:{};
+  const result=spawnSync(command,args,{stdio:'inherit',env:{...process.env,VITE_API_ORIGIN:origin,...linkOrigin}});
   if(result.status!==0)throw new Error(`${command} failed`);
 }
 

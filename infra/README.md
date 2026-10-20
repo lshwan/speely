@@ -266,7 +266,7 @@ gcloud storage ls gs://speely-speely-backups
 - 네이티브 모델 다운로드: `capacitor.config.json`의 `plugins.NativeModelFiles.apiOrigin`
 - 메일 링크를 앱에서 여는 웹 출처: `VITE_PUBLIC_WEB_ORIGIN` (`SPEELY_PUBLIC_WEB_ORIGIN`이 없으면 API 출처와 같다)
 
-인증·비밀번호 재설정 메일 링크(`https://<domain>/#verify=…`, `/#recover=…`)는 Android App Links로 설치된 앱에서 열린다. 서버는 `android_app_link_fingerprints`에 넣은 서명 인증서 지문으로 `/.well-known/assetlinks.json`을 내보내고, 앱 매니페스트는 Gradle 속성 `speelyAppLinkHost`(기본 `speely.app`)의 `/` 경로를 검증 대상으로 선언한다. 지문이 비어 있으면 파일을 내보내지 않고, 앱이 없거나 검증되지 않으면 링크는 브라우저의 웹에서 그대로 열린다. iOS는 `ios_app_link_app_ids`로 `apple-app-site-association`만 내보내며, 앱의 Associated Domains 권한은 Apple 팀이 정해진 뒤 추가한다.
+인증·비밀번호 재설정 메일 링크(`https://<domain>/#verify=…`, `/#recover=…`)는 Android App Links로 설치된 앱에서 열린다. 서버는 `android_app_link_fingerprints`에 넣은 서명 인증서 지문으로 `/.well-known/assetlinks.json`을 내보내고, 앱 매니페스트는 빌드 스크립트가 웹 자산에 넣은 출처(`.cache/native-web-origin`)의 `/` 경로를 검증 대상으로 선언한다. 디버그 빌드는 `SPEELY_PUBLIC_WEB_ORIGIN`을 줄 때만 링크를 받는다. 지문이 비어 있으면 파일을 내보내지 않고, 앱이 없거나 검증되지 않으면 링크는 브라우저의 웹에서 그대로 열린다. iOS는 `ios_app_link_app_ids`로 `apple-app-site-association`만 내보내며, 앱의 Associated Domains 권한은 Apple 팀이 정해진 뒤 추가한다.
 
 ```sh
 SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=https://speely.app npx tsx scripts/build/native-release.ts

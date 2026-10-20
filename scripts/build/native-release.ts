@@ -1,4 +1,5 @@
 import {webSourceHashes,writeWebBuildEvidence} from './web-build-evidence';
+import {bareHttpsOrigin,recordNativeWebOrigin} from './native-web-origin';
 import {readFile,writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 
@@ -20,7 +21,9 @@ const original=await readFile('capacitor.config.json','utf8');
 const config=JSON.parse(original);
 
 // Mail links come from SPEELY_PUBLIC_WEB_ORIGIN on the server; production serves web and API from one origin.
-const publicWebOrigin=new URL(process.env.SPEELY_PUBLIC_WEB_ORIGIN??parsed.origin).origin;
+const publicWebOrigin=bareHttpsOrigin(process.env.SPEELY_PUBLIC_WEB_ORIGIN,'SPEELY_PUBLIC_WEB_ORIGIN')??parsed.origin;
+
+await recordNativeWebOrigin(publicWebOrigin);
 
 function run(command:string,args:string[]){
   const result=spawnSync(command,args,{stdio:'inherit',env:{...process.env,VITE_API_ORIGIN:parsed.origin,VITE_PUBLIC_WEB_ORIGIN:publicWebOrigin}});

@@ -132,7 +132,7 @@ variable "github_deploy_ref" {
 }
 
 variable "android_app_link_fingerprints" {
-  description = "SPEELY_ANDROID_CERT_FINGERPRINTS: SHA-256 fingerprints (AB:CD:… form) of the Android signing certificates whose app may open mail links. Add the release key once it exists; the debug key covers a debug build. Empty serves no assetlinks.json."
+  description = "SPEELY_ANDROID_CERT_FINGERPRINTS: SHA-256 fingerprints (AB:CD:… form) of the Android signing certificates whose app may open mail links. Add the release key once it exists; the debug key covers a debug build made with SPEELY_PUBLIC_WEB_ORIGIN=https://<domain>. Empty serves no assetlinks.json."
   type        = list(string)
   default     = []
 }
