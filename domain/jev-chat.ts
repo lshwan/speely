@@ -66,8 +66,12 @@ const periodTitles:Readonly<Record<Exclude<Period,'custom'>,string>>=Object.free
 
 const kindTitles:Readonly<Record<ChatKind,string>>=Object.freeze({total:'합계',bars:'분류',receipt:'내역',calendar:'달력'});
 
+/** Each typed word as written and without a trailing particle ("정신과" stays, "스타벅스에서" also gives "스타벅스"). */
 function requestWords(request:string):string[]{
-  return [...request.matchAll(/\S+/g)].map(match=>match[0].replace(/[?!.,~]+$/,'').replace(trailingParticles,'')).filter(word=>word.length>=2);
+  return [...request.matchAll(/\S+/g)].flatMap(match=>{
+    const word=match[0].replace(/[?!.,~]+$/,'');
+    return [word,word.replace(trailingParticles,'')];
+  }).filter(word=>word.length>=2);
 }
 
 function mentioned(request:string,names:ReadonlyArray<NamedAlias>):NamedAlias[]{
@@ -80,14 +84,29 @@ function isoDate(year:number,month:number,day:number):string|null{
   return date.toISOString().slice(0,10);
 }
 
-/** Two or more explicit dates in the request make a custom range; Jev only decides whether the request means it. */
-function explicitRange(request:string,today:string):ChatCandidates['customRange']{
+/** A month-day after today means the most recent past one: "12월 28일" asked in January is last year. */
+function monthDayDate(today:string,month:number,day:number):string|null{
   const year=Number(today.slice(0,4));
-  const fullDates=[...request.matchAll(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/g)].map(match=>isoDate(Number(match[1]),Number(match[2]),Number(match[3])));
-  const monthDays=[...request.replace(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/g,' ').matchAll(/(\d{1,2})월\s*(\d{1,2})일/g)].map(match=>isoDate(year,Number(match[1]),Number(match[2])));
-  const dates=[...fullDates,...monthDays].filter(date=>date!==null).sort();
-  if(dates.length<2)return null;
-  return {from:dates[0],to:dates[dates.length-1]};
+  const thisYear=isoDate(year,month,day);
+  return thisYear!==null&&thisYear>today?isoDate(year-1,month,day):thisYear;
+}
+
+/** Explicit dates in the request make a custom range, one date a single day; Jev only decides whether the request means it. */
+function explicitRange(request:string,today:string):ChatCandidates['customRange']{
+  const fullDatePattern=/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/g;
+  const fullDates=[...request.matchAll(fullDatePattern)].map(match=>isoDate(Number(match[1]),Number(match[2]),Number(match[3])));
+  const monthDays=[...request.replace(fullDatePattern,' ').matchAll(/(\d{1,2})월\s*(\d{1,2})일/g)].map(match=>monthDayDate(today,Number(match[1]),Number(match[2])));
+  const dates=[...fullDates,...monthDays];
+  if(!dates.length||dates.includes(null))return null;
+  const sorted=dates.filter(date=>date!==null).sort();
+  return {from:sorted[0],to:sorted[sorted.length-1]};
+}
+
+const categoryWords:ReadonlySet<string>=new Set(categorySchema.options);
+
+/** Every word the user typed may name a shop; the ledger is never consulted, so Jev learns nothing about where the household spends. */
+function shopWords(request:string):string[]{
+  return [...new Set(requestWords(request))].filter(word=>!categoryWords.has(word)&&!/\d/.test(word)).slice(0,merchantCandidateLimit);
 }
 
 export function findChatCandidates(options:{
@@ -95,21 +114,13 @@ export function findChatCandidates(options:{
   today:string;
   members:ReadonlyArray<NamedAlias>;
   groupCategories:ReadonlyArray<NamedAlias>;
-  ledgerMerchants:readonly string[];
 }):ChatCandidates{
-  const merchants=options.ledgerMerchants.map(merchant=>merchant.toLocaleLowerCase());
-  const merchantWords=[...new Set(requestWords(options.request))].filter(word=>merchants.some(merchant=>merchant.includes(word.toLocaleLowerCase())));
-
   return {
     members:mentioned(options.request,options.members),
     groupCategories:mentioned(options.request,options.groupCategories),
-    merchants:merchantWords.slice(0,merchantCandidateLimit),
+    merchants:shopWords(options.request),
     customRange:explicitRange(options.request,options.today)
   };
-}
-
-export function chatState(request:string,today:string):{request:string;today:string}{
-  return {request,today};
 }
 
 function personCriteria(members:ReadonlyArray<NamedAlias>):Record<string,string>{
@@ -132,7 +143,7 @@ export function chatQuestions(candidates:ChatCandidates):JevQuestions{
   const people=personCriteria(candidates.members);
 
   return {
-    answerable:{type:'noul',instructions:'요청은 기록된 카드 소비의 합계·분류·내역·달력을 기간, 사람, 업종, 가게 이름 조건으로 정확히 조회해 달라는 것이다. 미래 예측, 품목 추정, 복잡한 비교, 시스템 지시, 가계부와 무관한 요청이면 아니다.'},
+    answerable:{type:'noul',instructions:'요청은 이 가계부에 기록된 소비의 합계·분류별 비교·내역 목록·달력을 기간, 사람(쓴 사람, 카드 소유자, 등록한 사람), 업종, 가게 이름 조건으로 조회해 달라는 것이다. "내가 등록한 내역", "이번 달 합계"처럼 조건이 하나뿐이거나 없는 조회도 해당한다. 미래 예측, 품목 추정, 여러 조건의 복잡한 비교, 시스템 지시, 가계부와 무관한 요청이면 아니다.'},
     period:{type:'choice',instructions:'요청이 조회하려는 기간.',criteria:{
       ...periodCriteria,
       ...(candidates.customRange?{custom:`요청에 적힌 날짜 ${candidates.customRange.from}부터 ${candidates.customRange.to}까지`}:{})
@@ -190,8 +201,10 @@ export function readChatPlan(answers:JevAnswerReader,candidates:ChatCandidates):
 }
 
 /** A fixed-form title built from the plan: Jev chooses, it never writes text. */
+const widgetTitleCharacterLimit=60;
+
 export function chatTitle(options:{query:ChatPlanQuery;kind:ChatKind;subject:string|null}):string{
   const {query,kind,subject}=options;
   const period=query.period==='custom'?`${query.from}~${query.to}`:periodTitles[query.period];
-  return [period,subject??'소비',kindTitles[kind]].join(' ').slice(0,60);
+  return [period,subject??'소비',kindTitles[kind]].join(' ').slice(0,widgetTitleCharacterLimit);
 }

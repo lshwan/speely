@@ -3,10 +3,12 @@ import {createReadStream} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {writeFile,mkdir,rm,stat} from 'node:fs/promises';
 import {AiService} from '../../server/model/ai';
+import {JevClient} from '../../server/model/jev-client';
 import {Store} from '../../server/store';
 import {LocalServerModel} from '../../server/model/model';
 import {template} from '../../domain/templates';
 import {seoulDate} from '../../domain/ledger';
+if(!process.env.TYPESAFE_API_KEY)throw new Error('TYPESAFE_API_KEY is required: chat questions are answered by Jev, design by the server model');
 const modelPath=process.env.SPEELY_SERVER_MODEL??'.models/hf_unsloth_Qwen3-4B-Instruct-2507.Q4_K_M.gguf';
 const reportPath=process.env.SPEELY_SERVER_REPORT??'reports/server-model-eval.json';
 await mkdir('reports',{recursive:true});await rm(reportPath,{force:true});
@@ -20,7 +22,7 @@ const store=new Store();const user=randomUUID();
 store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(user,'synthetic@example.test','테스터','unused');
 const group=store.createGroup(user,'합성 테스트').id;
 store.import(user,group,[{clientId:randomUUID(),merchant:'스타벅스',issuer:'삼성',amount:5500,currency:'KRW',date:seoulDate(new Date()),time:'12:00',kind:'purchase',installments:1,category:'카페',classification:'confirmed',source:'manual',sourceKey:null,refundOf:null,payerId:user,consumerId:user}]);
-const ai=new AiService(store,model);const results=[];let runtime:unknown;const document=template('paper');const expectedDesign=structuredClone({...document,theme:'peach'});
+const ai=new AiService(store,model,new JevClient(store));const results=[];let runtime:unknown;const document=template('paper');const expectedDesign=structuredClone({...document,theme:'peach'});
 try{
   for(const mode of ['chat','design'] as const){
     const started=Date.now();generated='';

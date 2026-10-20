@@ -5,8 +5,7 @@ import type {JevAnswerReader} from '../../domain/jev-model';
 const household={
   today:'2026-10-21',
   members:[{alias:'member0',name:'승환'},{alias:'member1',name:'가족'}],
-  groupCategories:[{alias:'group0',name:'아이 간식'}],
-  ledgerMerchants:['스타벅스 역삼점','합성마트']
+  groupCategories:[{alias:'group0',name:'아이 간식'}]
 };
 
 function answers(choices:Record<string,string>,answerable=.9):JevAnswerReader{
@@ -27,13 +26,22 @@ describe('candidates offered to Jev',()=>{
     const candidates=findChatCandidates({...household,request:'가족이 스타벅스에서 쓴 아이 간식'});
     expect(candidates.members).toEqual([{alias:'member1',name:'가족'}]);
     expect(candidates.groupCategories).toEqual([{alias:'group0',name:'아이 간식'}]);
-    expect(candidates.merchants).toEqual(['스타벅스']);
+    expect(candidates.merchants).toEqual(['가족이','가족','스타벅스에서','스타벅스','아이','간식']);
+  });
+
+  it('offers typed words as shops without consulting the ledger, minus categories and numbers',()=>{
+    expect(findChatCandidates({...household,request:'지난달 카페 정신과 3만원'}).merchants).toEqual(['지난달','정신과','정신']);
   });
 
   it('builds a custom range from two explicit dates and ignores impossible ones',()=>{
     expect(findChatCandidates({...household,request:'10월 3일부터 2026-09-01까지'}).customRange).toEqual({from:'2026-09-01',to:'2026-10-03'});
     expect(findChatCandidates({...household,request:'2월 30일부터 3월 2일까지'}).customRange).toBeNull();
-    expect(findChatCandidates({...household,request:'10월 3일 소비'}).customRange).toBeNull();
+    expect(findChatCandidates({...household,request:'10월 3일에 얼마 썼어'}).customRange).toEqual({from:'2026-10-03',to:'2026-10-03'});
+    expect(findChatCandidates({...household,request:'이번 달 소비'}).customRange).toBeNull();
+  });
+
+  it('puts a month-day after today in the previous year',()=>{
+    expect(findChatCandidates({...household,today:'2027-01-05',request:'12월 28일부터 1월 3일까지'}).customRange).toEqual({from:'2026-12-28',to:'2027-01-03'});
   });
 });
 

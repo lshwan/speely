@@ -244,7 +244,7 @@ finally{
     createdAt:new Date().toISOString(),
     dbPath,
     deviceConnected:!!device,
-    provenance:'Dedicated Android emulator, actual native app/API/SQLite; synthetic account, native design/chat UI and process restart; actual server model, no physical device',
+    provenance:'Dedicated Android emulator, actual native app/API/SQLite; synthetic account, native design/chat UI and process restart; actual server model for design and Jev for chat, no physical device',
     results
   },null,2)+'\n');
 

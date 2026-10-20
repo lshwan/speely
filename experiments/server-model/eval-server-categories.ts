@@ -2,10 +2,12 @@ import {isDeepStrictEqual} from 'node:util';
 import {randomUUID,createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {AiService} from '../../server/model/ai';
+import {JevClient} from '../../server/model/jev-client';
 import {Store} from '../../server/store';
 import {LocalServerModel} from '../../server/model/model';
 import {seoulDate,selectTransactions,summarize} from '../../domain/ledger';
 import {template} from '../../domain/templates';
+if(!process.env.TYPESAFE_API_KEY)throw new Error('TYPESAFE_API_KEY is required: chat questions are answered by Jev, design by the server model');
 
 const modelPath=process.env.SPEELY_SERVER_MODEL;
 if(!modelPath)throw new Error('SPEELY_SERVER_MODEL must point to an actual GGUF');
@@ -25,7 +27,7 @@ const cases=[
  {prompt:'이번 달 내 카드로 아이 간식 카테고리에 쓴 돈은?',category:'식비',groupCategoryId:snack.id,payerId:me,consumerId:null,total:8000},
  {prompt:'이번 달 전체 식비는 얼마야?',category:'식비',groupCategoryId:null,payerId:null,consumerId:null,total:37000},
 ];
-const results:unknown[]=[];let failed=0;let lastRaw:unknown;const ai=new AiService(store,{generate:async(schema,system,input,options)=>{lastRaw=undefined;lastRaw=await model.generate(schema,system,input,options);return lastRaw;}});
+const results:unknown[]=[];let failed=0;let lastRaw:unknown;const ai=new AiService(store,{generate:async(schema,system,input,options)=>{lastRaw=undefined;lastRaw=await model.generate(schema,system,input,options);return lastRaw;}},new JevClient(store));
 async function record(result:Record<string,unknown>){results.push({...result,rawModelOutput:lastRaw});await writeFile(reportPath,JSON.stringify({createdAt:new Date().toISOString(),provenance:'Synthetic development fixtures with actual server GGUF/AiService/SQLite; not held-out accuracy or browser/native evidence',modelPath,hashes,completed:results.length===cases.length+2,results},null,2)+'\n');}
 try{
  for(const expected of cases){const started=Date.now();try{

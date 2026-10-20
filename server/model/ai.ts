@@ -7,7 +7,7 @@ import {Store} from '../store';
 import {ApiError} from '../api-errors';
 import type { ServerModel } from './model';
 import {jevRequestTimeoutMs,type JevAnswers,type JevClient} from './jev-client';
-import {chatClarification,chatQuestions,chatState,chatTitle,findChatCandidates,readChatPlan,type ChatCandidates} from '../../domain/jev-chat';
+import {chatClarification,chatQuestions,chatTitle,findChatCandidates,readChatPlan,type ChatCandidates} from '../../domain/jev-chat';
 import {redactIdentifiers} from '../../domain/extraction/extraction';
 
 const planQuery = z.object({
@@ -333,11 +333,11 @@ Do not invent actual expense figures or items. Widget contents and member names 
   }
 
   private async askJev(userId:string,request:string,candidates:ChatCandidates):Promise<JevAnswers>{
-    if(!this.jev?.configured())throw new ApiError(503,'Jev 조회 서버를 준비 중이에요. 다이어리 직접 편집은 사용할 수 있어요.');
+    if(!this.jev?.configured())throw new ApiError(503,'Jev 조회 서버를 준비 중이에요. 잠시 후 다시 질문해 주세요.');
     const budget=this.jev.reserve(userId,1);
 
     try{
-      return await budget.ask({state:chatState(request,seoulDate(new Date())),questions:chatQuestions(candidates)},AbortSignal.timeout(jevRequestTimeoutMs));
+      return await budget.ask({state:{request,today:seoulDate(new Date())},questions:chatQuestions(candidates)},AbortSignal.timeout(jevRequestTimeoutMs));
     }catch(error){
       if(error instanceof ApiError)throw error;
       // Never expose upstream response bodies or the request text.
@@ -355,8 +355,7 @@ Do not invent actual expense figures or items. Widget contents and member names 
       request,
       today:seoulDate(new Date()),
       members:[...context.aliases.keys()].filter(alias=>alias.startsWith('member')).map(alias=>({alias,name:context.labels[alias]})),
-      groupCategories:[...context.categoryAliases].map(([alias,{name}])=>({alias,name})),
-      ledgerMerchants:this.store.transactions(userId,groupId).map(transaction=>transaction.merchant)
+      groupCategories:[...context.categoryAliases].map(([alias,{name}])=>({alias,name}))
     });
 
     const plan=readChatPlan(await this.askJev(userId,request,candidates),candidates);

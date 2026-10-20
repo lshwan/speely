@@ -43,7 +43,7 @@ test('failed section keeps its source on the device, renders as text, and clears
   const me=await(await page.request.get('/api/me')).json();
   expect(await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json()).toEqual([]);
   const extractionRequests=bodies.filter(request=>new URL(request.url()).pathname==='/api/extraction/read');
-  expect(extractionRequests.map(request=>request.postDataJSON())).toEqual(raw.split(/(?<=\n\n)/).map(text=>({text})));
+  expect(extractionRequests.map(request=>request.postDataJSON())).toEqual(raw.split(/(?<=\n\n)/).map(text=>({text:text.trim()})));
   expectOnlyErasureMetadata(bodies.filter(request=>!extractionRequests.includes(request)));
   await page.screenshot({path:`reports/extraction-failure-context-timeout-${test.info().project.name}.png`});
 
