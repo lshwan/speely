@@ -140,6 +140,52 @@ it('limits requests by the real peer and ignores spoofed forwarding headers',asy
   expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
 });
 
+it('budgets signed-in requests per account across devices, apart from neighbours and credential limits', async () => {
+  const sharedAddress = '198.51.100.20';
+  const owner = await register('two-devices@example.test');
+  const neighbour = await register('neighbour@example.test');
+  const groupId = String(server.store.groups(owner.userId)[0].id);
+
+  const read = (headers: Record<string, string>, remoteAddress: string, resource: string) =>
+    server.app.inject({ url: `/api/groups/${groupId}/${resource}`, headers, remoteAddress });
+
+  const statuses: number[] = [];
+
+  // Phone and web behind one NAT: more reads in one window than the per-address budget allows.
+  for (let i = 0; i < 30; i++)
+    for (const device of ['198.51.100.20', '203.0.113.40'])
+      for (const resource of ['transactions', 'members', 'categories', 'dashboards'])
+        statuses.push((await read(owner.headers, device, resource)).statusCode);
+
+  expect(statuses.filter(status => status !== 200)).toEqual([]);
+  expect(statuses.length).toBeGreaterThan(180);
+
+  for (let i = statuses.length; i < 300; i++) await read(owner.headers, sharedAddress, 'transactions');
+  expect((await read(owner.headers, '192.0.2.77', 'transactions')).statusCode).toBe(429);
+
+  const neighbourGroup = String(server.store.groups(neighbour.userId)[0].id);
+  expect((await server.app.inject({ url: `/api/groups/${neighbourGroup}/transactions`, headers: neighbour.headers, remoteAddress: sharedAddress })).statusCode).toBe(200);
+  expect((await server.app.inject({ url: '/api/health', remoteAddress: sharedAddress })).statusCode).toBe(200);
+
+  const passwordStatuses: number[] = [];
+
+  for (const headers of [owner.headers, neighbour.headers])
+    for (let i = 0; i < 3; i++) {
+      const response = await server.app.inject({
+        method: 'POST',
+        url: '/api/auth/password',
+        remoteAddress: sharedAddress,
+        headers,
+        payload: { currentPassword: 'wrong-password-123!', newPassword: 'next-password-123!' }
+      });
+
+      passwordStatuses.push(response.statusCode);
+    }
+
+  expect(passwordStatuses.slice(0, 5).every(status => status !== 429)).toBe(true);
+  expect(passwordStatuses[5]).toBe(429);
+});
+
 it('returns structured duplicate review without inserting and accepts cross-source confirmation',async()=>{
   const a=await register('duplicate@example.test');
   const group=String(server.store.groups(a.userId)[0].id);

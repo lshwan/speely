@@ -3,6 +3,7 @@ import type {FastifyInstance} from 'fastify';
 import {z} from 'zod';
 import {type Store} from '../store';
 import {ApiError} from '../api-errors';
+import {addressRateLimit} from '../rate-limit-keys';
 import {hash} from '../hashing';
 import {hasLiveSession} from '../auth/sessions';
 import {storedPasswordHash} from '../auth/credentials';
@@ -24,7 +25,7 @@ export function registerEmailVerificationApi(app:FastifyInstance,store:Store,del
 
   app.get('/api/account/email-verification',async req=>({available:!!proof,verified:proof?proof.isVerified(req.userId):false}));
 
-  app.post('/api/account/email-verification/request',{config:{rateLimit:{max:3,timeWindow:'1 minute'}}},async req=>{
+  app.post('/api/account/email-verification/request',{config:{rateLimit:addressRateLimit(3)}},async req=>{
     const {proof,delivery}=available();
     const {currentPassword}=z.object({currentPassword:passwordInput}).strict().parse(req.body);
     const currentHash=storedPasswordHash(store.db,req.userId);
@@ -49,7 +50,7 @@ export function registerEmailVerificationApi(app:FastifyInstance,store:Store,del
     return {ok:true};
   });
 
-  app.post('/api/account/email-verification/confirm',{config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async req=>{
+  app.post('/api/account/email-verification/confirm',{config:{rateLimit:addressRateLimit(10)}},async req=>{
     const {proof}=available();
     const {token}=z.object({token:z.string().regex(/^[a-f0-9]{64}$/)}).strict().parse(req.body);
 

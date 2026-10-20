@@ -17,6 +17,7 @@ import {registerDiaryRoutes} from './diary/routes';
 import {registerExtractionRoutes} from './extraction/routes';
 import { z } from 'zod';
 import {Store} from './store';
+import {accountOrAddressKey,requestsPerMinuteForKey} from './rate-limit-keys';
 import {ApiError,DuplicateReviewError} from './api-errors';
 import { AiService } from './model/ai';
 import type { ServerModel } from './model/model';
@@ -68,7 +69,7 @@ export async function createApp(options: {
   } } });
 
   await app.register(cors, { origin: origins, credentials: true });
-  await app.register(rateLimit, { max: 180, timeWindow: '1 minute' });
+  await app.register(rateLimit, { max: requestsPerMinuteForKey, keyGenerator: accountOrAddressKey, timeWindow: '1 minute' });
   app.decorateRequest('userId', '');
 
   app.addHook('onRequest', async (req, reply) => {

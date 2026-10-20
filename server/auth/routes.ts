@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { passwordInput } from '../account/passwords';
 import type { AuthService } from './service';
+import { addressRateLimit } from '../rate-limit-keys';
 import { sessionCookieName, sessionLifetimeMs, sessionTokenHash, type IssuedSession } from './sessions';
 
 const credentialsSchema = z.object({ email: z.email().max(254).transform(email => email.toLowerCase()), password: passwordInput }).strict();
@@ -34,19 +35,19 @@ export function registerAuthRoutes(app: FastifyInstance, { auth, secureCookies }
 
   const setSessionCookie = (reply: FastifyReply, session: IssuedSession) => reply.setCookie(sessionCookieName, session.token, cookieOptions);
 
-  app.post('/api/auth/register', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request, reply) => {
+  app.post('/api/auth/register', { config: { rateLimit: addressRateLimit(10) } }, async (request, reply) => {
     const signedIn = await auth.register(registrationSchema.parse(request.body));
     setSessionCookie(reply, signedIn.session);
     return { user: signedIn.user, csrf: signedIn.session.csrf };
   });
 
-  app.post('/api/auth/login', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request, reply) => {
+  app.post('/api/auth/login', { config: { rateLimit: addressRateLimit(10) } }, async (request, reply) => {
     const signedIn = await auth.login(credentialsSchema.parse(request.body));
     setSessionCookie(reply, signedIn.session);
     return { user: signedIn.user, csrf: signedIn.session.csrf };
   });
 
-  app.post('/api/auth/password', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (request, reply) => {
+  app.post('/api/auth/password', { config: { rateLimit: addressRateLimit(5) } }, async (request, reply) => {
     const session = await auth.changePassword(request.userId, requestSessionHash(request), passwordChangeSchema.parse(request.body));
     setSessionCookie(reply, session);
     return { ok: true, csrf: session.csrf };

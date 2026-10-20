@@ -2,6 +2,7 @@ import type {FastifyInstance} from 'fastify';
 import {z} from 'zod';
 import {type Store} from '../store';
 import {ApiError} from '../api-errors';
+import {addressRateLimit} from '../rate-limit-keys';
 import {hash} from '../hashing';
 import {EmailVerification} from './email-verification';
 import {PasswordResetGrants} from './password-reset-grants';
@@ -31,7 +32,7 @@ export function registerPasswordRecoveryApi(app:FastifyInstance,store:Store,deli
     return{grants,proof,delivery};
   };
 
-  app.post(recoveryRequestPath,{config:{rateLimit:{max:3,timeWindow:'1 minute'}}},async req=>{
+  app.post(recoveryRequestPath,{config:{rateLimit:addressRateLimit(3)}},async req=>{
     const {grants,proof,delivery}=available();
     const {email}=z.object({email:z.email().max(254).transform(s=>s.toLowerCase())}).strict().parse(req.body);
     const user=store.db.prepare('SELECT id FROM users WHERE email=?').get(email);
@@ -70,7 +71,7 @@ export function registerPasswordRecoveryApi(app:FastifyInstance,store:Store,deli
     return {ok:true,message:'인증된 계정이면 복구 안내를 보내드립니다. 메일이 오지 않으면 잠시 후 다시 시도하세요.'};
   });
 
-  app.post(recoveryConfirmPath,{config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async req=>{
+  app.post(recoveryConfirmPath,{config:{rateLimit:addressRateLimit(10)}},async req=>{
     const {grants}=available();
     const {token,newPassword}=z.object({token:z.string().regex(/^[a-f0-9]{64}$/),newPassword:passwordInput}).strict().parse(req.body);
     return grants.resetPassword(token,newPassword);
