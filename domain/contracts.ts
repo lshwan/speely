@@ -24,7 +24,11 @@ export const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value =
 
 const timeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 
-const moneySchema = z.number().int().min(1).max(1_000_000_000);
+export const maximumAmountWon = 1_000_000_000;
+
+export const maximumInstallmentMonths = 60;
+
+const moneySchema = z.number().int().min(1).max(maximumAmountWon);
 
 const eventSchema = z.enum(['purchase', 'refund']);
 
@@ -38,7 +42,7 @@ export const transactionInputSchema = z.object({
   date: dateSchema,
   time: timeSchema.nullable(),
   kind: eventSchema,
-  installments: z.number().int().min(1).max(60),
+  installments: z.number().int().min(1).max(maximumInstallmentMonths),
   category: categorySchema,
   groupCategoryId:z.uuid().nullable().optional(),
   classification: z.enum(['suggested', 'confirmed']),
@@ -125,7 +129,7 @@ export const extractedTransactionSchema = z.object({
   date: dateSchema.nullable(),
   time: timeSchema.nullable(),
   kind: eventSchema.nullable(),
-  installments: z.number().int().min(1).max(60).nullable(),
+  installments: z.number().int().min(1).max(maximumInstallmentMonths).nullable(),
   category: categorySchema,
   evidence: z.object({
     issuer: z.string().max(100).nullable(),

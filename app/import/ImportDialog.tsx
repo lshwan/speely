@@ -28,6 +28,8 @@ import {
 } from '../../domain/duplicates';
 import {
   categorySchema,
+  maximumAmountWon,
+  maximumInstallmentMonths,
   transactionInputSchema,
   type Transaction,
   type TransactionInput,
@@ -37,12 +39,7 @@ import { seoulDate } from '../../domain/ledger';
 import type { CapturedRecord } from '../native/capture';
 import { DuplicateReviewForm, type DuplicateReviewState } from './DuplicateReviewForm';
 import { ImportDraftControls } from './ImportDraftControls';
-import {
-  ImportPreview,
-  maximumAmountWon,
-  maximumInstallmentMonths,
-  type PreviewRow,
-} from './ImportPreview';
+import { ImportPreview, type PreviewRow } from './ImportPreview';
 import { ManualDraftControls } from './ManualDraftControls';
 import { PendingImportRecovery } from './PendingImportRecovery';
 import { RefundLink } from './RefundLink';
@@ -588,12 +585,12 @@ export function ImportDialog({
     const saved = importDraft.savedDraft;
     if (busy || fileReading || initialCapture || !saved) return;
 
-    const replacesInput =
+    const keepsCurrentInput =
       raw.trim() &&
       !confirm(
         '현재 입력과 미리보기를 보관한 초안으로 바꿀까요? 아직 보관하지 않은 수정 내용과 표의 행 선택은 사라집니다.',
       );
-    if (replacesInput) return;
+    if (keepsCurrentInput) return;
 
     setFileParts(null);
     changeRaw(saved.raw, saved.source);
@@ -745,7 +742,7 @@ export function ImportDialog({
           <label>
             어디에서
             <input
-              defaultValue={formText(manualValues.current.merchant)}
+              defaultValue={formText(manualDefaults.merchant)}
               name="merchant"
               required
               maxLength={120}
@@ -755,7 +752,7 @@ export function ImportDialog({
           <label>
             카드·결제 수단
             <input
-              defaultValue={formText(manualValues.current.issuer)}
+              defaultValue={formText(manualDefaults.issuer)}
               name="issuer"
               required
               maxLength={40}
@@ -765,7 +762,7 @@ export function ImportDialog({
           <label>
             금액
             <input
-              defaultValue={formText(manualValues.current.amount)}
+              defaultValue={formText(manualDefaults.amount)}
               name="amount"
               type="number"
               min={1}
@@ -780,12 +777,12 @@ export function ImportDialog({
               name="date"
               type="date"
               required
-              defaultValue={formText(manualValues.current.date, seoulDate(new Date()))}
+              defaultValue={formText(manualDefaults.date, today)}
             />
           </label>
           <label>
             시간
-            <input defaultValue={formText(manualValues.current.time)} name="time" type="time" />
+            <input defaultValue={formText(manualDefaults.time)} name="time" type="time" />
           </label>
           <label>
             거래 종류
@@ -829,7 +826,7 @@ export function ImportDialog({
               min={1}
               max={maximumInstallmentMonths}
               required
-              defaultValue={formText(manualValues.current.installments, '1')}
+              defaultValue={formText(manualDefaults.installments, '1')}
             />
           </label>
         </div>
@@ -1018,6 +1015,9 @@ export function ImportDialog({
     if (entryMode === 'manual') return renderManualForm();
     return renderSourceImport();
   }
+
+  const manualDefaults = manualValues.current;
+  const today = seoulDate(new Date());
 
   return (
     <div

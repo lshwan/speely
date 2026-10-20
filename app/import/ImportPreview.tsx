@@ -1,4 +1,10 @@
-import type { ExtractedTransaction, GroupCategory, Transaction } from '../../domain/contracts';
+import {
+  maximumAmountWon,
+  maximumInstallmentMonths,
+  type ExtractedTransaction,
+  type GroupCategory,
+  type Transaction,
+} from '../../domain/contracts';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields, type People } from '../ledger/PeopleFields';
 import { RefundLink } from './RefundLink';
@@ -19,10 +25,6 @@ export type PreviewRow = ExtractedTransaction &
 type PreviewRowsUpdate = (current: PreviewRow[]) => PreviewRow[];
 
 type Member = { id: string; name: string };
-
-export const maximumAmountWon = 1_000_000_000;
-
-export const maximumInstallmentMonths = 60;
 
 function kindFromChoice(choice: string): PreviewRow['kind'] {
   return choice === 'purchase' || choice === 'refund' ? choice : null;
