@@ -108,6 +108,15 @@ export async function selectLedger(page:Page,groupId:string):Promise<void>{
   await expect(page.getByRole('button',{name:'소비 가져오기',exact:true}).first()).toBeVisible();
 }
 
+const sharedCategorySchema=z.object({id:z.string()});
+
+/** Adds a shared category as the settings panel does, and returns its id. */
+export async function createSharedCategory(request:APIRequestContext,{writer,groupId,name,baseCategory}:{writer:Pick<SyntheticAccount,'csrf'>;groupId:string;name:string;baseCategory:TransactionInput['category']}):Promise<string>{
+  const response=await request.post(`${e2eOrigin()}/api/groups/${groupId}/categories`,{headers:writeHeaders(writer),data:{name,baseCategory}});
+  expect(response.status()).toBe(200);
+  return sharedCategorySchema.parse(await response.json()).id;
+}
+
 export async function leaveLedger(request:APIRequestContext,account:SyntheticAccount,groupId:string):Promise<void>{
   expect((await request.post(`${e2eOrigin()}/api/groups/${groupId}/leave`,{headers:writeHeaders(account)})).status()).toBe(200);
 }

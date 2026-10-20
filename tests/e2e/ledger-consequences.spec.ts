@@ -2,15 +2,13 @@ import {test,expect,type Page} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
 import {z} from 'zod';
 import {e2eDatabasePath,e2eOrigin} from './helpers/e2e-servers';
-import {addSharedCategory,addWidget,confirmReview,editPeople,editWidget,openSettings,recordManually,recordRefund,removeWidget,renameSharedCategory,saveDiary,setSharedCategoryArchived} from './helpers/ledger-actions';
-import {deleteAccount,joinLedger,leaveLedger,multiContextTimeoutMs,newProjectContext,openLedger,registerSyntheticAccount,seedTransactions,selectLedger,signInAgain,syntheticPassword} from './helpers/ledger-accounts';
-import {expectLedgerViews,importedRow,newDiaryWidgets,openAppPage,recordedRow,refundRow,seoulToday,type DiaryWidget,type LedgerRow} from './helpers/ledger-views';
+import {addWidget,confirmReview,editPeople,editWidget,openSettings,recordManually,recordRefund,removeWidget,renameSharedCategory,saveDiary,setSharedCategoryArchived} from './helpers/ledger-actions';
+import {createSharedCategory,deleteAccount,joinLedger,leaveLedger,multiContextTimeoutMs,newProjectContext,openLedger,registerSyntheticAccount,reloadLedger,seedTransactions,selectLedger,signInAgain,syntheticPassword,type SyntheticAccount} from './helpers/ledger-accounts';
+import {expectLedgerViews,importedRow,newDiaryWidgets,recordedRow,refundRow,seoulToday,type DiaryWidget,type LedgerRow} from './helpers/ledger-views';
 
 const today=seoulToday();
 
 const storedRowsSchema=z.array(z.object({id:z.string(),merchant:z.string(),kind:z.string(),revision:z.number()}));
-
-const sharedCategoriesSchema=z.array(z.object({id:z.string()})).nonempty();
 
 function confirmed(row:LedgerRow,change:Partial<LedgerRow>={}):LedgerRow{
   return {...row,...change,status:'confirmed'};
@@ -18,11 +16,6 @@ function confirmed(row:LedgerRow,change:Partial<LedgerRow>={}):LedgerRow{
 
 function replaceRow(rows:ReadonlyArray<LedgerRow>,merchant:string,change:(row:LedgerRow)=>LedgerRow):LedgerRow[]{
   return rows.map(row=>row.merchant===merchant&&!row.refund?change(row):row);
-}
-
-async function reloadLedger(page:Page):Promise<void>{
-  await page.reload();
-  await page.locator('.app').waitFor();
 }
 
 test('unconfirmed suggestions count in totals and bars, and confirming or recategorizing moves exactly that amount on every device and member',async({page,browser})=>{
@@ -121,7 +114,27 @@ test('a linked refund nets out of every view for the owner and a partner, and fo
   }
 });
 
-test('renaming, archiving and restoring a shared category relabels the diary without regrouping or changing totals',async({page,browser})=>{
+/** Files a shared category's rows the way the shared-category tests start: two under it, one under its base category. */
+async function seedSharedCategoryLedger(page:Page,owner:SyntheticAccount):Promise<void>{
+  const group=owner.personalGroupId;
+  const sharedCategoryId=await createSharedCategory(page.request,{writer:owner,groupId:group,name:'아이 간식',baseCategory:'식비'});
+
+  await seedTransactions(page.request,{writer:owner,groupId:group,rows:[
+    {merchant:'학교앞 가게',amount:5500,category:'식비',groupCategoryId:sharedCategoryId,classification:'confirmed'},
+    {merchant:'분식집',amount:3000,category:'식비',classification:'confirmed'},
+    {merchant:'문구점',amount:2000,category:'식비',groupCategoryId:sharedCategoryId}
+  ]});
+}
+
+function sharedCategoryRows(recorder:string,name:string):LedgerRow[]{
+  return [
+    confirmed(importedRow(recorder,{merchant:'학교앞 가게',amountWon:5500,category:'식비',sharedCategory:name})),
+    confirmed(importedRow(recorder,{merchant:'분식집',amountWon:3000,category:'식비'})),
+    importedRow(recorder,{merchant:'문구점',amountWon:2000,category:'식비',sharedCategory:name})
+  ];
+}
+
+test('renaming a shared category relabels both members\' diaries without regrouping or changing totals',async({page,browser})=>{
   test.setTimeout(multiContextTimeoutMs);
   const owner=await registerSyntheticAccount(page.request,'카테고리 작성자');
   const partnerContext=await newProjectContext(browser);
@@ -130,50 +143,40 @@ test('renaming, archiving and restoring a shared category relabels the diary wit
     const partner=await registerSyntheticAccount(partnerContext.request,'카테고리 가족');
     const group=owner.personalGroupId;
     await joinLedger({request:page.request,account:owner},{request:partnerContext.request,account:partner},group);
+    await seedSharedCategoryLedger(page,owner);
     await openLedger(page,group);
-    await addSharedCategory(page,'아이 간식','식비');
-    await openAppPage(page,'dashboard');
-    await recordManually(page,{merchant:'학교앞 가게',amountWon:5500,category:{shared:'아이 간식'}});
-    await recordManually(page,{merchant:'분식집',amountWon:3000,category:'식비'});
-
-    const [sharedCategory]=sharedCategoriesSchema.parse(await(await page.request.get(`/api/groups/${group}/categories`)).json());
-    await seedTransactions(page.request,{writer:owner,groupId:group,rows:[{merchant:'문구점',amount:2000,category:'식비',groupCategoryId:sharedCategory.id}]});
-    await reloadLedger(page);
-
-    const filed=(name:string):LedgerRow[]=>[
-      recordedRow(owner.name,{merchant:'학교앞 가게',amountWon:5500,category:'식비',sharedCategory:name}),
-      recordedRow(owner.name,{merchant:'분식집',amountWon:3000,category:'식비'}),
-      importedRow(owner.name,{merchant:'문구점',amountWon:2000,category:'식비',sharedCategory:name})
-    ];
 
     // A shared category is its own bar, apart from the base category it maps to.
-    await expectLedgerViews(page,{state:{rows:filed('아이 간식')},viewer:owner.name});
+    await expectLedgerViews(page,{state:{rows:sharedCategoryRows(owner.name,'아이 간식')},viewer:owner.name});
 
     await renameSharedCategory(page,'아이 간식','학교 간식');
-    await expectLedgerViews(page,{state:{rows:filed('학교 간식')},viewer:owner.name});
+    await expectLedgerViews(page,{state:{rows:sharedCategoryRows(owner.name,'학교 간식')},viewer:owner.name});
 
     const partnerPage=await partnerContext.newPage();
     await openLedger(partnerPage,group);
-    await expectLedgerViews(partnerPage,{state:{rows:filed('학교 간식')},viewer:partner.name});
-
-    // Archiving keeps history under its name; only the review selector marks it.
-    await setSharedCategoryArchived(page,'학교 간식',true);
-    await expectLedgerViews(page,{state:{rows:filed('학교 간식'),archivedSharedCategories:['학교 간식']},viewer:owner.name});
-    await reloadLedger(page);
-    await expectLedgerViews(page,{state:{rows:filed('학교 간식'),archivedSharedCategories:['학교 간식']},viewer:owner.name});
-    await reloadLedger(partnerPage);
-    await expectLedgerViews(partnerPage,{state:{rows:filed('학교 간식'),archivedSharedCategories:['학교 간식']},viewer:partner.name});
-
-    await setSharedCategoryArchived(page,'학교 간식',false);
-    await expectLedgerViews(page,{state:{rows:filed('학교 간식')},viewer:owner.name});
-
-    // Confirming the pending row into its base category regroups exactly 2,000원.
-    await confirmReview(page,'문구점','식비');
-    const rows=replaceRow(filed('학교 간식'),'문구점',row=>confirmed(row,{sharedCategory:undefined}));
-    await expectLedgerViews(page,{state:{rows},viewer:owner.name});
+    await expectLedgerViews(partnerPage,{state:{rows:sharedCategoryRows(owner.name,'학교 간식')},viewer:partner.name});
   }finally{
     await partnerContext.close();
   }
+});
+
+test('archiving and restoring a shared category keeps its rows and bar, and confirming into the base category regroups exactly that amount',async({page})=>{
+  const owner=await registerSyntheticAccount(page.request,'보관 작성자');
+  await seedSharedCategoryLedger(page,owner);
+  await openLedger(page,owner.personalGroupId);
+  const rows=sharedCategoryRows(owner.name,'아이 간식');
+
+  // Archiving keeps history under its name; only the review selector marks it.
+  await setSharedCategoryArchived(page,'아이 간식',true);
+  await expectLedgerViews(page,{state:{rows,archivedSharedCategories:['아이 간식']},viewer:owner.name});
+  await reloadLedger(page);
+  await expectLedgerViews(page,{state:{rows,archivedSharedCategories:['아이 간식']},viewer:owner.name});
+
+  await setSharedCategoryArchived(page,'아이 간식',false);
+  await expectLedgerViews(page,{state:{rows},viewer:owner.name});
+
+  await confirmReview(page,'문구점','식비');
+  await expectLedgerViews(page,{state:{rows:replaceRow(rows,'문구점',row=>confirmed(row,{sharedCategory:undefined}))},viewer:owner.name});
 });
 
 test('a personal rule confirms only matching imports and deleting it sends new ones back to review',async({page})=>{

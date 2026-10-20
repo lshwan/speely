@@ -65,14 +65,6 @@ export async function editPeople(page:Page,merchant:string,{cardHolder,spender}:
   await expect(page.getByRole('status')).toContainText('사람 정보를 저장했어요');
 }
 
-export async function addSharedCategory(page:Page,name:string,base:Category):Promise<void>{
-  await openSettings(page);
-  await page.getByLabel('카테고리 이름',{exact:true}).fill(name);
-  await page.getByRole('combobox',{name:'기본 분류',exact:true}).selectOption(base);
-  await page.getByRole('button',{name:'공통 카테고리 추가',exact:true}).click();
-  await expect(page.getByLabel(`${name} 이름`,{exact:true})).toBeVisible();
-}
-
 function sharedCategoryRow(page:Page,name:string):Locator{
   return page.locator('.group-category-row').filter({has:page.getByLabel(`${name} 이름`,{exact:true})});
 }
