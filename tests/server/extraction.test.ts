@@ -104,6 +104,28 @@ it('re-reads a section holding several payments line by line and returns unused 
   expect(usage()).toBe(3);
 });
 
+it('asks one more request to choose the amount inside a span that holds several numbers',async()=>{
+  const joined='6,800원(일시불)2026/10/21';
+  const fixedChoices:Record<string,string>={kind:'purchase',currency:'KRW'};
+  const request=jevDouble((name,choices,sent)=>{
+    if(name.endsWith('_piece'))return choices.includes('6,800')?'6,800':'2026/10/21';
+    if(choices.length)return fixedChoices[name.split('_').at(-1)??'']??choices[0];
+    if(name==='multiplePayments')return .02;
+    if(name.endsWith('_payment'))return .95;
+    const match=/segment(\d+)_(\w+)$/.exec(name);
+    const segment=segmentStateSchema.parse(sent.state).segments[Number(match?.[1])]?.replace(/^#\d+ /,'')??'';
+    if(segment===joined)return match?.[2]==='amount'||match?.[2]==='date'?.9:.03;
+    return fieldOf(segment)===match?.[2]?.9:.03;
+  });
+  const headers=await setup(request);
+  const response=await read(headers,{text:`신한카드 승인 ${joined} 12:31 가나다커피`});
+
+  expect(response.statusCode).toBe(200);
+  expect(extractionReadResponseSchema.parse(response.json()).transactions).toEqual([expect.objectContaining({amount:6800,date:'2026-10-21',time:'12:31',merchant:'가나다커피',issues:[]})]);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(usage()).toBe(2);
+});
+
 it('refuses a line too long to ask about without calling Jev',async()=>{
   const request=syntheticJev({multiple:.02});
   const headers=await setup(request);

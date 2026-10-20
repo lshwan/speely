@@ -1,6 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import {
+  applySpanChoices,
   batchUnits,
+  findSpanChoices,
   lineUnits,
   paymentSegmentLimit,
   parseClockTime,
@@ -117,6 +119,55 @@ describe('field refusals that keep the rest of the row',()=>{
     const text=`신한카드 승인 6,800원 2026-10-18 10:00 ${words.join(' ')}`;
     const row=read(text,answers({fields:{merchant:words.map((_,index)=>index+5),amount:[2],date:[3],time:[4]}}));
     expect(row).toMatchObject({merchant:null,amount:6800,date:'2026-10-18',time:'10:00'});
+  });
+});
+
+describe('choosing inside a span that holds several values',()=>{
+  const choiceAnswers=(picks:Record<string,string>):JevAnswerReader=>({
+    noul(name){
+      throw new Error(`unexpected noul ${name}`);
+    },
+    choice(name){
+      return picks[name]??'none';
+    }
+  });
+
+  it('offers the won values inside 6,800원(일시불)10/21 and takes the chosen one with it as evidence',()=>{
+    const text='신한카드 승인 6,800원(일시불)10/21 12:31 가나다커피';
+    const row=read(text,answers({fields:{merchant:[5],amount:[2],date:[2],time:[3]}}));
+    if(!row)throw new Error('no row');
+    expect(row).toMatchObject({amount:null,date:null});
+
+    const choices=findSpanChoices([row]);
+    expect(choices).toEqual([{rowIndex:0,field:'amount',candidates:['6,800','10','21']}]);
+
+    const [chosen]=applySpanChoices({text,rows:[row],choices,answers:choiceAnswers({row0_amount_piece:'6,800'})});
+    expect(chosen).toMatchObject({amount:6800,date:null,evidence:expect.objectContaining({amount:'6,800'})});
+    expect(chosen.issues).not.toEqual(expect.arrayContaining([expect.stringMatching(/^amount:/)]));
+    expect(chosen.issues).toContain('date:missing');
+  });
+
+  it('offers a full date inside a joined amount and date span, and leaves a none answer for manual entry',()=>{
+    const text='신한카드 승인 6,800원2026/10/21 12:31 가나다커피';
+    const row=read(text,answers({fields:{merchant:[5],amount:[2],date:[2],time:[3]}}));
+    if(!row)throw new Error('no row');
+
+    const choices=findSpanChoices([row]);
+    expect(choices).toEqual([
+      {rowIndex:0,field:'amount',candidates:['6,800','2026','10','21']},
+      {rowIndex:0,field:'date',candidates:['2026/10/21']}
+    ]);
+
+    const [chosen]=applySpanChoices({text,rows:[row],choices,answers:choiceAnswers({row0_date_piece:'2026/10/21'})});
+    expect(chosen).toMatchObject({amount:null,date:'2026-10-21',evidence:expect.objectContaining({date:'2026/10/21'})});
+    expect(chosen.issues).toContain('amount:missing');
+  });
+
+  it('asks nothing when the picked spans parsed or hold no candidate',()=>{
+    const row=read(sms,answers({fields:{merchant:[7,8],amount:[3],date:[5],time:[6]}}));
+    const yearless=read('신한카드 승인 6,800원 10/21 가나다커피',answers({fields:{merchant:[4],amount:[2],date:[3]}}));
+    if(!row||!yearless)throw new Error('no row');
+    expect(findSpanChoices([row,yearless])).toEqual([]);
   });
 });
 

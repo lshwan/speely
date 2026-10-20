@@ -1,15 +1,18 @@
 import {jevModel} from '../../domain/jev-model';
 import {redactIdentifiers} from '../../domain/extraction/extraction';
 import {
+  applySpanChoices,
   batchUnits,
   extractionReadRequestSchema,
   extractionState,
+  findSpanChoices,
   holdsMultiplePayments,
   lineUnits,
   multiplePaymentsKey,
   multiplePaymentsQuestion,
   readPaymentUnit,
   sectionUnit,
+  spanChoiceQuestions,
   splitSegments,
   unitQuestions,
   type ExtractedReview,
@@ -53,6 +56,19 @@ async function readLines(options:{section:Section;batches:readonly PaymentUnit[]
   return rows;
 }
 
+async function chooseInsideSpans(options:{section:Section;rows:ExtractedReview[];budget:JevBudget;signal:AbortSignal}):Promise<ExtractedReview[]>{
+  const {section,rows}=options;
+  const choices=findSpanChoices(rows);
+  if(!choices.length)return rows;
+
+  const answers=await options.budget.ask({
+    state:extractionState(section.text,section.segments),
+    questions:spanChoiceQuestions(rows,choices)
+  },options.signal);
+
+  return applySpanChoices({text:section.text,rows,choices,answers});
+}
+
 /** Read one section with Jev: one request when it is a single payment, otherwise its lines. Text is redacted again here before it leaves. */
 export async function readExtraction(options:{jev:JevClient;userId:string;input:unknown;stillAuthorized:()=>boolean}):Promise<{model:string;transactions:ExtractedReview[]}>{
   const {text:received}=extractionReadRequestSchema.parse(options.input);
@@ -66,7 +82,8 @@ export async function readExtraction(options:{jev:JevClient;userId:string;input:
   if(!single&&'refusal' in lines)throw new ApiError(422,lines.refusal);
   const lineRequests='batches' in lines?lines.batches.length:0;
 
-  const budget=options.jev.reserve(options.userId,(single?1:0)+lineRequests),
+  // One more request for choosing inside spans that hold several values; returned when unused.
+  const budget=options.jev.reserve(options.userId,(single?1:0)+lineRequests+1),
     signal=AbortSignal.timeout(jevRequestTimeoutMs);
 
   try{
@@ -89,8 +106,9 @@ export async function readExtraction(options:{jev:JevClient;userId:string;input:
       transactions=await readLines({section,batches:lines.batches,budget,signal,stillAuthorized:options.stillAuthorized});
     }
 
+    const chosen=await chooseInsideSpans({section,rows:transactions,budget,signal});
     if(!options.stillAuthorized())throw new ApiError(401,'로그인이 만료되었습니다.');
-    return {model:jevModel,transactions};
+    return {model:jevModel,transactions:chosen};
   }catch(error){
     if(error instanceof ApiError)throw error;
     // Never expose upstream bodies or source text.

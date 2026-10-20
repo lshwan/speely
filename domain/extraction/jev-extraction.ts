@@ -288,3 +288,56 @@ export function readPaymentUnit(options:{text:string;segments:readonly Segment[]
 
   return extractedReviewSchema.parse(prepareExtractionReview(extractedTransactionSchema.parse(row),text));
 }
+
+type ChoiceField='amount'|'date';
+
+/** A picked amount or date span that did not parse as one value, with the values inside it Jev may choose from. */
+export type SpanChoice={readonly rowIndex:number;readonly field:ChoiceField;readonly candidates:readonly string[]};
+
+const spanCandidatePatterns:Readonly<Record<ChoiceField,RegExp>>={
+  amount:/\d[\d,.]*/g,
+  date:/\d{4}\s*(?:[-./]|년)\s*\d{1,2}\s*(?:[-./]|월)\s*\d{1,2}/g
+};
+
+const spanParsers:Readonly<Record<ChoiceField,(evidence:string)=>number|string|null>>={amount:parseWon,date:parseFullDate};
+
+const noCandidate='none';
+
+const spanChoiceKey=(choice:SpanChoice)=>`row${choice.rowIndex}_${choice.field}_piece`;
+
+/** Rows whose picked amount or date span holds several values ("6,800원(일시불)10/21"); each value that parses on its own becomes a candidate. */
+export function findSpanChoices(rows:readonly ExtractedReview[]):SpanChoice[]{
+  return rows.flatMap((row,rowIndex)=>(['amount','date'] as const).flatMap(field=>{
+    const span=row.evidence[field];
+    if(row[field]!==null||span===null)return [];
+    const candidates=[...new Set([...span.matchAll(spanCandidatePatterns[field])].map(match=>match[0]))].filter(piece=>spanParsers[field](piece)!==null);
+    return candidates.length?[{rowIndex,field,candidates}]:[];
+  }));
+}
+
+export function spanChoiceQuestions(rows:readonly ExtractedReview[],choices:readonly SpanChoice[]):JevQuestions{
+  return Object.fromEntries(choices.map(choice=>[spanChoiceKey(choice),{
+    type:'choice',
+    instructions:`Payment ${choice.rowIndex+1} (merchant "${rows[choice.rowIndex].merchant??'unknown'}"): which piece of "${rows[choice.rowIndex].evidence[choice.field]}" is ${segmentFieldDescriptions[choice.field]}?`,
+    criteria:{...Object.fromEntries(choice.candidates.map(piece=>[piece,null])),[noCandidate]:'none of these pieces'}
+  } satisfies JevQuestion]));
+}
+
+/** Rows with each chosen piece as the field's value and evidence, revalidated against the text; a none answer leaves the field for manual entry. */
+export function applySpanChoices(options:{text:string;rows:readonly ExtractedReview[];choices:readonly SpanChoice[];answers:JevAnswerReader}):ExtractedReview[]{
+  return options.rows.map((row,rowIndex)=>{
+    const picked=options.choices.filter(choice=>choice.rowIndex===rowIndex).map(choice=>({field:choice.field,piece:options.answers.choice(spanChoiceKey(choice))})).filter(({piece})=>piece!==noCandidate);
+    if(!picked.length)return row;
+
+    const {issues:_issues,...transaction}=row;
+    const chosen={...transaction,evidence:{...transaction.evidence}};
+
+    for(const {field,piece} of picked){
+      chosen.evidence[field]=piece;
+      if(field==='amount')chosen.amount=parseWon(piece);
+      if(field==='date')chosen.date=parseFullDate(piece);
+    }
+
+    return extractedReviewSchema.parse(prepareExtractionReview(extractedTransactionSchema.parse(chosen),options.text));
+  });
+}
