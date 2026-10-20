@@ -273,7 +273,7 @@ export class Store {
 
       for(const t of parsed)
         for(const person of [t.payerId,t.consumerId])
-        if(person)this.member(person,groupId);
+          if(person)this.member(person,groupId);
 
       for(const t of parsed)
         if(t.groupCategoryId)this.groupCategory(userId,groupId,t.groupCategoryId);
@@ -466,7 +466,7 @@ export class Store {
 
     for (const widget of document.widgets)
       for(const person of [widget.query.ownerId,widget.query.payerId,widget.query.consumerId])
-      if(person)this.member(person,groupId);
+        if(person)this.member(person,groupId);
 
     for(const widget of document.widgets)
       if(widget.query.groupCategoryId)this.groupCategory(userId,groupId,widget.query.groupCategoryId);
