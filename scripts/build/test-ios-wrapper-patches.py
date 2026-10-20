@@ -7,67 +7,94 @@ import shutil
 import subprocess
 import tempfile
 
-root = pathlib.Path.cwd()
-plugin = pathlib.Path('node_modules/@cantoo/capacitor-llama')
-wrapper = plugin / 'ios/Sources/CapacitorLlamaPlugin/LlamaContext.mm'
-files = [
+ROOT = pathlib.Path.cwd()
+PLUGIN = pathlib.Path('node_modules/@cantoo/capacitor-llama')
+PLUGIN_SOURCES = PLUGIN / 'ios/Sources/CapacitorLlamaPlugin'
+WRAPPER = PLUGIN_SOURCES / 'LlamaContext.mm'
+PATCHED_FILES = [
     'scripts/build/patch-native.mjs',
     'scripts/build/native-patches/ios-log-toggle-before.json',
-    str(plugin / 'android/src/main/java/com/capllama/CapacitorLlama.java'),
-    str(plugin / 'android/src/main/java/com/capllama/LlamaContext.java'),
-    str(plugin / 'ios/Sources/CapacitorLlamaPlugin/CapacitorLlamaPlugin.swift'),
-    str(wrapper),
-    str(plugin / 'ios/Sources/CapacitorLlamaPlugin/CAPLlama.mm'),
+    str(PLUGIN / 'android/src/main/java/com/capllama/CapacitorLlama.java'),
+    str(PLUGIN / 'android/src/main/java/com/capllama/LlamaContext.java'),
+    str(PLUGIN_SOURCES / 'CapacitorLlamaPlugin.swift'),
+    str(WRAPPER),
+    str(PLUGIN_SOURCES / 'CAPLlama.mm'),
     'node_modules/@capacitor/ios/Capacitor/Capacitor/Plugins/HttpRequestHandler.swift',
 ]
-upstream = root / '.cache/capacitor-llama-source/ios/Sources/CapacitorLlamaPlugin'
-with tempfile.TemporaryDirectory(prefix='ios-wrapper-patches-', dir=root / '.cache') as directory:
-    fixture = pathlib.Path(directory)
-    for name in files:
+UPSTREAM_SOURCES = ROOT / '.cache/capacitor-llama-source/ios/Sources/CapacitorLlamaPlugin'
+UPSTREAM_WRAPPERS = ['LlamaContext.mm', 'CAPLlama.mm']
+DRIFT_MESSAGE = 'Review required: native privacy patch no longer matches'
+REPORT_PATH = ROOT / 'reports/ios-wrapper-patch-tests.json'
+
+
+def build_fixture(fixture: pathlib.Path) -> None:
+    for name in PATCHED_FILES:
         target = fixture / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(root / name, target)
-    for name in ['LlamaContext.mm', 'CAPLlama.mm']:
-        shutil.copy2(upstream / name, fixture / plugin / 'ios/Sources/CapacitorLlamaPlugin' / name)
+        shutil.copy2(ROOT / name, target)
 
-    def run():
-        return subprocess.run(
-            ['node', 'scripts/build/patch-native.mjs'], cwd=fixture, capture_output=True, text=True
-        )
+    for name in UPSTREAM_WRAPPERS:
+        shutil.copy2(UPSTREAM_SOURCES / name, fixture / PLUGIN_SOURCES / name)
 
-    assert run().returncode == 0, 'Clean pinned wrapper did not patch'
-    digest = lambda: [hashlib.sha256((fixture / path).read_bytes()).hexdigest() for path in files]
-    before = digest()
-    assert run().returncode == 0 and digest() == before, 'Second patch changed files'
-    original = (upstream / 'LlamaContext.mm').read_text()
-    (fixture / wrapper).write_text(
+
+def run_patcher(fixture: pathlib.Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ['node', 'scripts/build/patch-native.mjs'], cwd=fixture, capture_output=True, text=True
+    )
+
+
+def fixture_digests(fixture: pathlib.Path) -> list:
+    return [hashlib.sha256((fixture / path).read_bytes()).hexdigest() for path in PATCHED_FILES]
+
+
+def is_rejected_as_drift(patch_run: subprocess.CompletedProcess) -> bool:
+    return patch_run.returncode != 0 and DRIFT_MESSAGE in patch_run.stderr
+
+
+def check_patcher(fixture: pathlib.Path) -> None:
+    assert run_patcher(fixture).returncode == 0, 'Clean pinned wrapper did not patch'
+
+    before = fixture_digests(fixture)
+    second_run = run_patcher(fixture)
+    assert second_run.returncode == 0 and fixture_digests(fixture) == before, (
+        'Second patch changed files'
+    )
+
+    original = (UPSTREAM_SOURCES / 'LlamaContext.mm').read_text()
+    (fixture / WRAPPER).write_text(
         original.replace('  if (enabled) {', '  if (enabled == YES) {', 1)
     )
-    drift = run()
-    assert (
-        drift.returncode != 0
-        and 'Review required: native privacy patch no longer matches' in drift.stderr
-    )
-    (fixture / wrapper).write_text(
+    assert is_rejected_as_drift(run_patcher(fixture))
+
+    (fixture / WRAPPER).write_text(
         original.replace('NSLog(@"chatTemplate: %@", chatTemplate);', '// changed by upstream')
     )
-    missing = run()
-    assert (
-        missing.returncode != 0
-        and 'Review required: native privacy patch no longer matches' in missing.stderr
+    assert is_rejected_as_drift(run_patcher(fixture))
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory(
+        prefix='ios-wrapper-patches-', dir=ROOT / '.cache'
+    ) as directory:
+        fixture = pathlib.Path(directory)
+        build_fixture(fixture)
+        check_patcher(fixture)
+
+    REPORT_PATH.parent.mkdir(exist_ok=True)
+    REPORT_PATH.write_text(
+        json.dumps(
+            {
+                'cleanPatch': True,
+                'idempotent': True,
+                'toggleDriftRejected': True,
+                'missingSinkAnchorRejected': True,
+            },
+            indent=2,
+        )
+        + '\n'
     )
-path = root / 'reports/ios-wrapper-patch-tests.json'
-path.parent.mkdir(exist_ok=True)
-path.write_text(
-    json.dumps(
-        {
-            'cleanPatch': True,
-            'idempotent': True,
-            'toggleDriftRejected': True,
-            'missingSinkAnchorRejected': True,
-        },
-        indent=2,
-    )
-    + '\n'
-)
-print('Clean application, idempotence and two source-drift rejection checks passed')
+    print('Clean application, idempotence and two source-drift rejection checks passed')
+
+
+if __name__ == '__main__':
+    main()

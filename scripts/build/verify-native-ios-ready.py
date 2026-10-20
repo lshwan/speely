@@ -5,12 +5,8 @@ import json
 import pathlib
 import sys
 
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
+# prepare-native-ios.py and test-native-ios-gate.py read require, sha, tree, verify, INPUTS,
+# INSTALLED and WRAPPERS; the failure messages quote the condition and those names.
 INPUTS = [
     'scripts/build/build-private-native-ios.ts',
     'scripts/build/package-private-native-ios.py',
@@ -25,6 +21,18 @@ INSTALLED = pathlib.Path(
     'node_modules/@cantoo/capacitor-llama/ios/Sources/CapacitorLlamaPlugin/capllama.xcframework'
 )
 WRAPPERS = ['LlamaContext.mm', 'CAPLlama.mm', 'CapacitorLlamaPlugin.swift']
+REVIEWED_REVISION = '7e356802875add2a88a86c620293ccfe2d2e537d'
+FRAMEWORK_BINARY_SUFFIX = '/capllama.framework/capllama'
+FRAMEWORK_METAL_LIBRARY_SUFFIX = '/capllama.framework/default.metallib'
+EXPECTED_BINARIES = [
+    'ios-arm64-simulator/capllama.framework/capllama',
+    'ios-arm64/capllama.framework/capllama',
+]
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
 
 
 def sha(path):
@@ -32,13 +40,17 @@ def sha(path):
 
 
 def tree(path):
-    return {str(p.relative_to(path)): sha(p) for p in sorted(path.rglob('*')) if p.is_file()}
+    return {
+        str(file_path.relative_to(path)): sha(file_path)
+        for file_path in sorted(path.rglob('*'))
+        if file_path.is_file()
+    }
 
 
 def verify(root):
     manifest = json.loads((root / '.cache/native-ios-ready/manifest.json').read_text())
     require(
-        manifest['revision'] == '7e356802875add2a88a86c620293ccfe2d2e537d',
+        manifest['revision'] == REVIEWED_REVISION,
         "Native artifact validation failed: manifest['revision'] == '7e356802875add2a88a86c620293ccfe2d2e537d'",
     )
     require(
@@ -49,18 +61,15 @@ def verify(root):
         manifest['wrappers'] == {name: sha(root / INSTALLED.parent / name) for name in WRAPPERS},
         'Wrapper patches changed',
     )
-    binaries = [name for name in manifest['files'] if name.endswith('/capllama.framework/capllama')]
+
+    binaries = [name for name in manifest['files'] if name.endswith(FRAMEWORK_BINARY_SUFFIX)]
     require(
-        sorted(binaries)
-        == [
-            'ios-arm64-simulator/capllama.framework/capllama',
-            'ios-arm64/capllama.framework/capllama',
-        ],
+        sorted(binaries) == EXPECTED_BINARIES,
         "Native artifact validation failed: sorted(binaries) == ['ios-arm64-simulator/capllama.framework/capllama', 'ios-arm64/capllama.framework/capllama']",
     )
     for name in binaries:
         require(
-            name.replace('/capllama.framework/capllama', '/capllama.framework/default.metallib')
+            name.replace(FRAMEWORK_BINARY_SUFFIX, FRAMEWORK_METAL_LIBRARY_SUFFIX)
             in manifest['files'],
             "Native artifact validation failed: name.replace('/capllama.framework/capllama', '/capllama.framework/default.metallib') in manifest['files']",
         )
