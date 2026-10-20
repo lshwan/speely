@@ -1,4 +1,5 @@
 import {webSourceHashes,writeWebBuildEvidence} from './web-build-evidence';
+import {bareHttpsOrigin,recordNativeWebOrigin} from './native-web-origin';
 import {readFile,writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 
@@ -19,8 +20,16 @@ const original=await readFile('capacitor.config.json','utf8');
 
 const config=JSON.parse(original);
 
+// Mail links come from SPEELY_PUBLIC_WEB_ORIGIN on the server; production serves web and API from one origin.
+const publicWebOrigin=bareHttpsOrigin(process.env.SPEELY_PUBLIC_WEB_ORIGIN,'SPEELY_PUBLIC_WEB_ORIGIN')??parsed.origin;
+
+// The Gradle build reads this; it names the origin only once these Android assets are synced.
+const syncsAndroid=platform==='android';
+
+if(syncsAndroid)await recordNativeWebOrigin(undefined);
+
 function run(command:string,args:string[]){
-  const result=spawnSync(command,args,{stdio:'inherit',env:{...process.env,VITE_API_ORIGIN:parsed.origin}});
+  const result=spawnSync(command,args,{stdio:'inherit',env:{...process.env,VITE_API_ORIGIN:parsed.origin,VITE_PUBLIC_WEB_ORIGIN:publicWebOrigin}});
   if(result.status!==0)throw new Error(`${command} failed`);
 }
 
@@ -38,6 +47,7 @@ try{
   run('npm',['run','build','--','--mode','production','--outDir','.cache/release-web']);
   await writeWebBuildEvidence('.cache/release-web',before);
   run('npx',['cap','sync',platform]);
+  if(syncsAndroid)await recordNativeWebOrigin(publicWebOrigin);
 }finally{
   await writeFile('capacitor.config.json',original);
 }

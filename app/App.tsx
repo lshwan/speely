@@ -16,6 +16,8 @@ import {PasswordPanel} from './account/PasswordPanel';
 import {GroupCategoriesPanel} from './ledger/GroupCategoriesPanel';
 import {PeopleFields} from './ledger/PeopleFields';
 import {useCaptureReader} from './native/useCaptureReader';
+import {useLiveRefresh} from './ledger/useLiveRefresh';
+import {keepUnsavedRows} from '../domain/unsaved-rows';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowLeft, ArrowRight, Check, CheckCheck, ChevronDown, CreditCard, LayoutDashboard, LogOut, MessageCircle, Palette, Plus, Settings, ShieldCheck, Sparkles, Users, X } from 'lucide-react';
 import { api, apiGet, ApiClientError, setCsrf } from './api';
@@ -36,6 +38,9 @@ type Saved = { id: string; revision: number; document: Dashboard };
 type TransactionConflict = {local:Transaction;latest:Transaction|null;mode:'confirm'|'people'};
 
 type Page = 'dashboard' | 'transactions' | 'review' | 'share' | 'chat' | 'settings';
+
+/** What a ledger refresh does with the saved diary design: keep it, take the server's, or take it only while nothing is being edited. */
+type DesignRefresh = 'keep' | 'replace' | 'unless-edited';
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 
@@ -269,10 +274,14 @@ function App() {
   const [refreshFailed,setRefreshFailed]=useState(false);
   const [loadedLedgerScope,setLoadedLedgerScope]=useState<string|null>(null);
   const refreshVersion=useRef(0);
+  const userRefreshes=useRef(0);
+  const unsavedRowIds=useRef<ReadonlySet<string>>(new Set());
   const [pendingDesign,setPendingDesign]=useState<Dashboard|null>(null);
 
   const latestDoc=useRef(doc);
   latestDoc.current=doc;
+
+  const designInUse=useRef(false);
 
   const unsavedDesignId=useRef(crypto.randomUUID());
   const [saveQueueVersion,setSaveQueueVersion]=useState(0);
@@ -294,6 +303,8 @@ function App() {
 
   const scope=useRef('');
   scope.current=`${me?.user.id??''}:${group}`;
+
+  designInUse.current=dirty||editing||!!designConflict||!!pendingDesign;
 
   const sessionRequestPending=useRef(false);
 
@@ -367,37 +378,70 @@ function App() {
     };
   },[page]);
 
-  async function refresh(g=group,loadDashboard=false) {
+  async function refresh(g=group,design:DesignRefresh='keep',signal?:AbortSignal) {
     if(!g||scope.current!==`${me?.user.id??''}:${g}`)return;
     const startedScope=scope.current;
     const version=++refreshVersion.current;
+    const startedDoc=latestDoc.current;
     const isCurrent=()=>scope.current===startedScope&&refreshVersion.current===version;
+    const isLive=design==='unless-edited';
+    if(!isLive)userRefreshes.current++;
 
     try{
       const [transactions,dashboards,groupMembers,categories]=await Promise.all([
-        api<Transaction[]>(`/groups/${g}/transactions`),
-        loadDashboard?api<Saved[]>(`/groups/${g}/dashboards`):Promise.resolve(null),
-        apiGet(z.array(memberSchema),`/groups/${g}/members`),
-        api<GroupCategory[]>(`/groups/${g}/categories`)
+        api<Transaction[]>(`/groups/${g}/transactions`,'GET',undefined,signal),
+        design==='keep'?Promise.resolve(null):api<Saved[]>(`/groups/${g}/dashboards`,'GET',undefined,signal),
+        apiGet(z.array(memberSchema),`/groups/${g}/members`,signal),
+        api<GroupCategory[]>(`/groups/${g}/categories`,'GET',undefined,signal)
       ]);
       if(!isCurrent())return;
       setRefreshFailed(false);
       setLoadedLedgerScope(startedScope);
-      setRows(transactions);
+      setRows(current=>keepUnsavedRows(transactions,current,unsavedRowIds.current));
       setMembers(groupMembers);
       setGroupCategories(categories);
 
-      if(dashboards){
+      // Unsaved or in-flight design edits win over another device's saved design until they are settled.
+      const designUntouched=!designInUse.current&&!pendingSave.current&&latestDoc.current===startedDoc;
+
+      if(dashboards&&(design==='replace'||designUntouched)){
         setSaved(dashboards[0]??null);
         setDoc(dashboards[0]?.document??template('paper'));
         setDirty(false);
       }
     }catch(error){
-      if(!isCurrent())return;
+      if(!isCurrent()||signal?.aborted)return;
       setRefreshFailed(true);
+      throw error;
+    }finally{
+      if(!isLive)userRefreshes.current--;
+    }
+  }
+
+  /** A poll never supersedes a refresh or write the user started, and a refused session leads back to sign-in. */
+  async function refreshLive(signal:AbortSignal){
+    if(busy||userRefreshes.current>0)return;
+
+    try{
+      await refresh(group,'unless-edited',signal);
+    }catch(error){
+      if(error instanceof ApiClientError&&error.status===401){
+        setMe(null);
+        setCsrf('');
+        return;
+      }
+
+      if(error instanceof ApiClientError&&[403,404].includes(error.status))void loadMe();
       throw error;
     }
   }
+
+  function editRow(id:string,patch:Partial<Transaction>){
+    unsavedRowIds.current=new Set([...unsavedRowIds.current,id]);
+    setRows(current=>current.map(row=>row.id===id?{...row,...patch}:row));
+  }
+
+  useLiveRefresh(me&&group&&!ledgerLoading?scope.current:undefined,refreshLive);
 
   useEffect(()=>{
     window.scrollTo(0,0);
@@ -407,6 +451,7 @@ function App() {
     rejectedSave.current=null;
     setPendingDesign(null);
     setLedgerLoading(true);
+    unsavedRowIds.current=new Set();
     setRows([]);
     setMembers([]);
     setGroupCategories([]);
@@ -421,7 +466,7 @@ function App() {
     const startedScope=scope.current;
 
     if(group)
-      void refresh(group,true).catch(e=>{
+      void refresh(group,'replace').catch(e=>{
         if(scope.current===startedScope)setError(e.message);
       }).finally(()=>{
         if(scope.current===startedScope)setLedgerLoading(false);
@@ -481,6 +526,7 @@ function App() {
   }
 
   function applyTransaction(value:Transaction){
+    unsavedRowIds.current=new Set([...unsavedRowIds.current].filter(id=>id!==value.id));
     // Preserve unrelated edits while updating the original and its linked refunds.
     setRows(current=>current.map(row=>row.id===value.id?value:row.refundOf===value.id?{
       ...row,
@@ -517,6 +563,7 @@ function App() {
       );
       if(scope.current!==startedScope)return;
 
+      ++refreshVersion.current;
       applyTransaction(result);
       setTransactionConflict(null);
       setNotice(mode==='people'?'사람 정보를 저장했어요.':'분류를 확인했어요.');
@@ -626,6 +673,7 @@ function App() {
 
     if(scope.current!==startedScope)return;
 
+    ++refreshVersion.current;
     pendingSave.current=null;
     rejectedSave.current=null;
     setSaved(result);
@@ -692,7 +740,7 @@ function App() {
         </select>
       </label>
       {error&&<span>{error}</span>}
-      <button className="secondary" disabled={busy} onClick={()=>void run(()=>refresh(group,true))}>
+      <button className="secondary" disabled={busy} onClick={()=>void run(()=>refresh(group,'replace'))}>
         {busy?'다시 불러오는 중…':'소비 내역 다시 불러오기'}
       </button>
       <button disabled={busy} onClick={()=>void run(logout)}>로그아웃</button>
@@ -769,7 +817,7 @@ function App() {
       </div>}
       {refreshFailed&&<div className="banner error" role="alert">
         최신 소비 내역을 읽지 못했어요. 표시된 합계가 이전 값일 수 있습니다.
-        <button disabled={busy} onClick={()=>void run(()=>refresh(group,!saved&&!dirty))}>소비 내역 다시 불러오기</button>
+        <button disabled={busy} onClick={()=>void run(()=>refresh(group,!saved&&!dirty?'replace':'keep'))}>소비 내역 다시 불러오기</button>
       </div>}
       {notice&&<div className="banner success" role="status">
         {notice}
@@ -1029,18 +1077,18 @@ function App() {
                   event.currentTarget.scrollIntoView({block:'center'});
               }}>
                 <summary aria-label={`${t.merchant} 사람 정보 수정`}>사람 정보 수정</summary>
-                <PeopleFields members={members} disabled={busy} prefix={`${t.merchant} `} value={t} onChange={people=>setRows(rows.map(r=>r.id===t.id?{...r,...people}:r))}/>
+                <PeopleFields members={members} disabled={busy} prefix={`${t.merchant} `} value={t} onChange={people=>editRow(t.id,people)}/>
                 {page!=='review'&&<button className="secondary people-save" disabled={busy} onClick={()=>void run(async()=>{await saveTransaction(t,'people');})}>사람 정보 저장</button>}
               </details>}
               {page==='review'&&t.patternSuggestion&&<>
                 <small>비슷한 금액·시간대의 공통 패턴 제안: {t.patternSuggestion.category}. 가맹점·구매 품목을 확인한 결과는 아니에요.</small>
-                <button className="text-button" onClick={()=>setRows(rows.map(r=>r.id===t.id?{...r,category:t.patternSuggestion!.category,patternSuggestion:undefined}:r))}>
+                <button className="text-button" onClick={()=>editRow(t.id,{category:t.patternSuggestion!.category,patternSuggestion:undefined})}>
                   {t.patternSuggestion.category} 제안 선택
                 </button>
               </>}
             </div>
             {page==='review'?<CategorySelect label={`${t.merchant} 분류`} groups={groupCategories} category={t.category} groupCategoryId={t.groupCategoryId} disabled={busy||!!t.refundOf} onChange={(category,id)=>{
-              if(category)setRows(rows.map(r=>r.id===t.id?{...r,category,groupCategoryId:id}:r));
+              if(category)editRow(t.id,{category,groupCategoryId:id});
             }}/>:<span className="category-tag">
               {categoryLabel(t,groupCategories)}
               {t.classification==='suggested'?' · 확인 전':''}

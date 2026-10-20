@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {registerModelDownloads,modelMonthlyLimit,modelUserMonthlyLimit} from './model/model-downloads';
 import { createApp } from './app';
+import {appLinkConfig} from './app-links/app-link-config';
 import { Store } from './store';
 import { LocalServerModel } from './model/model';
 
@@ -36,7 +37,8 @@ const { app } = await createApp({
   privacyLog: privacyLogDirectory ? { directory: resolve(privacyLogDirectory), onFailure: reportPrivacyLogFailure } : undefined,
   model: process.env.SPEELY_SERVER_MODEL ? new LocalServerModel(resolve(process.env.SPEELY_SERVER_MODEL)) : undefined,
   origins: process.env.SPEELY_ORIGINS?.split(','),
-  trustProxy: process.env.SPEELY_TRUST_PROXY
+  trustProxy: process.env.SPEELY_TRUST_PROXY,
+  appLinks: appLinkConfig(process.env)
 });
 
 // Checked after createApp, so a quarantined restore still reports the quarantine first.

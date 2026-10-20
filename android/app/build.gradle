@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// Written by scripts/build/native-{debug,release}.ts with the origin baked into the web assets.
+// Without it the filter names a host that can never verify, so mail links keep opening the web.
+def nativeWebOrigin = rootProject.file('../.cache/native-web-origin')
+def appLinkHost = nativeWebOrigin.exists() ? new URI(nativeWebOrigin.text.trim()).host : 'app-links.invalid'
+
 android {
     namespace "app.speely.diary"
     compileSdk rootProject.ext.compileSdkVersion
@@ -10,6 +15,7 @@ android {
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders = [appLinkHost: appLinkHost]
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

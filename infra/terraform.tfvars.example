@@ -16,6 +16,12 @@ resend_dkim_public_key   = ""
 resend_spf_value         = ""
 resend_bounce_mx_value   = ""
 
+# Android signing certificates whose app opens mail links (keytool -list -v … | grep SHA256).
+# The debug key covers a debug build made with SPEELY_PUBLIC_WEB_ORIGIN=https://<domain>, but only until a release key exists:
+# then replace it with the release key, because any APK signed with that debug keystore gets verified links for #recover= tokens.
+android_app_link_fingerprints = []
+# ios_app_link_app_ids        = ["TEAMID1234.app.speely.diary"]
+
 enable_github_deploy = false
 # github_repository  = "owner/speely"
 # github_deploy_ref  = "refs/heads/main"

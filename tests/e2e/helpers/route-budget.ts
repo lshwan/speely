@@ -4,7 +4,7 @@ import {e2eOrigin} from './e2e-servers';
 const deletionResultPath='/api/account/deletion-result';
 // About half of the route's 20/min per-IP limit; one erasure scenario makes a few checks.
 const deletionResultRequiredBudget=10;
-// A third of the 180/min global per-IP limit, the bound core.spec.ts uses for one scenario.
+// A third of the 180/min anonymous per-address limit; signed-in requests count per account instead.
 const globalRequiredBudget=60;
 
 async function waitWhenBudgetBelow(response:APIResponse,required:number):Promise<void>{
