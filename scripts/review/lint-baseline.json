@@ -167,7 +167,6 @@
   },
   "experiments/server-model/eval-jev-category.ts": {
     "eslint(id-length)": 20,
-    "layout(one-statement-per-line)": 14,
     "typescript(no-explicit-any)": 2,
     "typescript(no-non-null-assertion)": 1
   },
