@@ -43,6 +43,7 @@ export const chatClarification='기간과 보고 싶은 소비를 조금 더 구
 export const chatDisclosure='질문은 카드·전화번호 등을 가린 뒤 Speely 서버를 거쳐 외부 TypeSafe Jev API로 보내요. 가계부 내역과 금액은 보내지 않아요.';
 
 const merchantCandidateLimit=20;
+const merchantCharacterLimit=120;
 const noneOption='none';
 const everyoneAlias='all';
 const selfAlias='me';
@@ -106,7 +107,7 @@ const categoryWords:ReadonlySet<string>=new Set(categorySchema.options);
 
 /** Every word the user typed may name a shop; the ledger is never consulted, so Jev learns nothing about where the household spends. */
 function shopWords(request:string):string[]{
-  return [...new Set(requestWords(request))].filter(word=>!categoryWords.has(word)&&!/\d/.test(word)).slice(0,merchantCandidateLimit);
+  return [...new Set(requestWords(request))].filter(word=>word.length<=merchantCharacterLimit&&!categoryWords.has(word)&&!/\d/.test(word)).slice(0,merchantCandidateLimit);
 }
 
 export function findChatCandidates(options:{
@@ -200,9 +201,9 @@ export function readChatPlan(answers:JevAnswerReader,candidates:ChatCandidates):
   };
 }
 
-/** A fixed-form title built from the plan: Jev chooses, it never writes text. */
 const widgetTitleCharacterLimit=60;
 
+/** A fixed-form title built from the plan: Jev chooses, it never writes text. */
 export function chatTitle(options:{query:ChatPlanQuery;kind:ChatKind;subject:string|null}):string{
   const {query,kind,subject}=options;
   const period=query.period==='custom'?`${query.from}~${query.to}`:periodTitles[query.period];
