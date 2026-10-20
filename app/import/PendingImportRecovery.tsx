@@ -1,0 +1,32 @@
+import type { PendingImport } from '../offline/import-outbox';
+
+/** Offers to resend, or to forget, an import request whose server result is unknown. */
+export function PendingImportRecovery({
+  pending,
+  busy,
+  onResend,
+  onForget,
+}: {
+  pending: PendingImport;
+  busy: boolean;
+  onResend: () => Promise<void>;
+  onForget: () => Promise<void>;
+}) {
+  return (
+    <section aria-label="보관된 등록 요청">
+      <h3>보관한 등록 요청이 있어요</h3>
+      <p>서버 등록 여부를 아직 확인하지 못했어요. 같은 요청 ID로 다시 보내 중복 등록을 막습니다.</p>
+      {pending.payload.transactions.map(row => (
+        <p key={row.clientId}>
+          {row.date} · {row.merchant} · {row.amount.toLocaleString('ko-KR')}원
+        </p>
+      ))}
+      <button className="primary" disabled={busy} onClick={() => void onResend()}>
+        보관한 요청 다시 보내기
+      </button>
+      <button className="text-button" disabled={busy} onClick={() => void onForget()}>
+        기기의 보관 요청 삭제
+      </button>
+    </section>
+  );
+}
