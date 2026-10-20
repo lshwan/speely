@@ -1,17 +1,40 @@
-import {expect,type Locator,type TestInfo} from '@playwright/test';
-import {randomBytes} from 'node:crypto';
-import {writeFile} from 'node:fs/promises';
+import {expect,type Locator} from '@playwright/test';
 import {DatabaseSync} from 'node:sqlite';
 import {z} from 'zod';
+import {signUp,syntheticAccount} from './helpers/account-screens';
+import {redirectApi} from '../../scripts/device/android/physical-device';
 import {tap} from './helpers/app';
-import {test,type PhoneSession} from './helpers/phone-session';
+import {deviceRunFilePath,isolatedServerPort} from './helpers/device-settings';
+import {attachPhoneScreen,test as deviceTest,type PhoneSession} from './helpers/phone-session';
+import {startTestServer} from './helpers/test-server';
 import {statementContents,unorderedRowDifferences,type StatementFile,type StatementRow} from './helpers/statements';
+
+// Real statement merchants never reach a server that holds the Jev key: this spec runs the phone against a keyless
+// server on a ledger of its own, and teardown erases that ledger with the run's other files.
+const test=deviceTest.extend<Record<never,never>,{statementsLedger:string}>({
+  statementsLedger:[async({phone},provideLedger)=>{
+    const databasePath=deviceRunFilePath(phone.settings.databasePath,'statements');
+    const server=await startTestServer({port:isolatedServerPort,databasePath});
+    try{
+      const redirect=await redirectApi(phone.adb.run,{devicePort:phone.settings.appApiPort,serverPort:isolatedServerPort});
+      try{
+        await phone.relaunch();
+        await provideLedger(databasePath);
+      }finally{
+        await redirect.restore();
+        await phone.relaunch();
+      }
+    }finally{
+      await server.stop();
+    }
+  },{scope:'worker',auto:true}],
+});
 
 // One synthetic account imports the user's real card statements in order. Not serial: a refused statement must
 // not hide the restart check, and a fresh worker reconnects to the same signed-in app.
 test.describe.configure({mode:'default'});
 
-const account={name:'기기 시험',email:`device-${Date.now()}@example.com`,password:randomBytes(12).toString('base64url')};
+const account=syntheticAccount('기기 시험');
 const partTimeoutMs=360000;
 
 const savedTransactionSchema=z.object({merchant:z.string(),amount:z.number(),date:z.string(),issuer:z.string(),kind:z.string()});
@@ -36,31 +59,12 @@ function failureSummary(error:unknown):string{
   return [lines[0],...lines.filter(line=>line.trim().startsWith('Locator:')).map(line=>line.trim())].join(' ');
 }
 
-/** Screens show card data: keep them as files under test-results, which the next run clears, never inlined in reports/. */
-async function attachScreen(phone:PhoneSession,testInfo:TestInfo,name:string){
-  const path=testInfo.outputPath(`${name}.png`);
-  await writeFile(path,await phone.adb.screenshot());
-  await testInfo.attach(name,{path,contentType:'image/png'});
-}
-
 const sum=(rows:readonly StatementRow[])=>rows.reduce((total,row)=>total+row.amountWon,0);
 
-test.afterEach(async({phone},testInfo)=>{
-  if(testInfo.status!==testInfo.expectedStatus)await attachScreen(phone,testInfo,'device-screen');
-
-  expect(phone.takePageErrors()).toEqual([]);
-});
-
-test('signs up a synthetic account on the installed app',async({phone})=>{
-  const page=phone.page();
-  const {adb}=phone;
-  // The test server's ledger is new, so the phone's stored session is unknown and the app opens on sign-up.
+test('signs up a synthetic account on the installed app',async({onPhone})=>{
   // This replaces the phone's session cookie: after the run the user signs in to their own account again.
-  await page.getByLabel('이름',{exact:true}).fill(account.name);
-  await page.getByLabel('이메일',{exact:true}).fill(account.email);
-  await page.getByLabel('비밀번호',{exact:true}).fill(account.password);
-  await tap(adb,page.getByRole('button',{name:'내 가계부 만들기'}));
-  await expect(page.getByText('첫 소비 기록을 기다리고 있어요')).toBeVisible({timeout:30000});
+  await signUp(onPhone,account);
+  await expect(onPhone.page().getByText('첫 소비 기록을 기다리고 있어요')).toBeVisible();
 });
 
 test('opens every tab',async({phone})=>{
@@ -115,6 +119,7 @@ async function importOpenPart(phone:PhoneSession,{dialog,statement,issuer,part}:
   await dialog.getByLabel('이 표의 카드사',{exact:true}).fill(issuer);
   const jevOptIn=dialog.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true});
   if(await jevOptIn.isChecked())await tap(adb,jevOptIn);
+  await expect(jevOptIn).not.toBeChecked();
   const signSelection=dialog.getByLabel('금액 부호별 행 선택',{exact:true});
   if(await signSelection.count())await signSelection.selectOption('positive');
   else await tap(adb,dialog.getByRole('button',{name:'날짜·금액을 읽을 수 있는 행 선택',exact:true}));
@@ -149,8 +154,7 @@ async function importOpenPart(phone:PhoneSession,{dialog,statement,issuer,part}:
   return previewed;
 }
 
-test('imports every purchase of each real card statement exactly',async({phone},testInfo)=>{
-  const {databasePath}=phone.settings;
+test('imports every purchase of each real card statement exactly',async({phone,statementsLedger},testInfo)=>{
   const failures:string[]=[];
   for(const [index,statement] of phone.statements.entries()){
     // Each statement is checked on its own so one refused file does not hide what the other shows.
@@ -170,13 +174,13 @@ test('imports every purchase of each real card statement exactly',async({phone},
         }
         const previewDifferences=unorderedRowDifferences(purchases,previewed);
         if(previewDifferences.length)throw new Error(`preview differs from the statement: ${previewDifferences.join('; ')}`);
-        const saved=savedPurchases(databasePath,issuer);
+        const saved=savedPurchases(statementsLedger,issuer);
         const savedDifferences=unorderedRowDifferences(purchases,saved);
         if(savedDifferences.length)throw new Error(`saved ledger differs from the statement: ${savedDifferences.join('; ')}`);
         if(sum(saved)!==sum(purchases))throw new Error('saved total differs from the statement total');
       }catch(error){
         failures.push(`${statement.name}: ${failureSummary(error)}`);
-        await attachScreen(phone,testInfo,`${statement.name}-screen`);
+        await attachPhoneScreen(phone,testInfo,`${statement.name}-screen`);
         const close=phone.page().getByRole('button',{name:'가져오기 닫기',exact:true});
         if(await close.isVisible())await tap(phone.adb,close);
       }

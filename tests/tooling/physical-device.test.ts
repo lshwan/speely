@@ -1,6 +1,7 @@
 import {expect,it,vi} from 'vitest';
 import {assertCaptureIdle,assertPhysicalHardware,isCaptureEnabled,isEmulatorHardware,physicalDeviceSerial,redirectApi,reverseTarget} from '../../scripts/device/android/physical-device';
-import {isDeviceLedgerPath} from '../device/helpers/device-settings';
+import {deviceRunFilePath,deviceRunId,isDeviceLedgerPath} from '../device/helpers/device-settings';
+import {capturedMail} from '../device/helpers/mail-outbox';
 
 const devices='List of devices attached\nR3CX20RKAED\tdevice\nemulator-5556\tdevice\nR5ABC\tunauthorized\n';
 
@@ -87,4 +88,22 @@ it('accepts only a run ledger in the device test directory, never a real ledger'
   expect(isDeviceLedgerPath('.data/local-beta.sqlite')).toBe(false);
   expect(isDeviceLedgerPath('.cache/device-e2e/../physical-beta.sqlite')).toBe(false);
   expect(isDeviceLedgerPath('.cache/other/device-5.sqlite')).toBe(false);
+});
+
+it('ties derived device files to their run so teardown erases them and only them',()=>{
+  const ledger='.cache/device-e2e/device-1760000000000.sqlite';
+  expect(deviceRunFilePath(ledger,'statements')).toBe('.cache/device-e2e/device-1760000000000-statements.sqlite');
+  expect(deviceRunFilePath(ledger,'mail')).toBe('.cache/device-e2e/device-1760000000000-mail.jsonl');
+  expect(deviceRunFilePath(ledger,'backup')).toBe('.cache/device-e2e/device-1760000000000-backup.speely');
+  expect(deviceRunFilePath(ledger,'restored')).toBe('.cache/device-e2e/device-1760000000000-restored.sqlite');
+  for(const name of ['device-1760000000000.sqlite','device-1760000000000.sqlite-wal','device-1760000000000-restored.sqlite-shm','device-1760000000000-mail.jsonl','device-1760000000000-backup.speely'])
+    expect(deviceRunId(name)).toBe('1760000000000');
+  for(const name of ['physical-beta.sqlite','device-x.sqlite','device-1-mail.json','notes.txt'])expect(deviceRunId(name)).toBeUndefined();
+});
+
+it('reads the account link out of a Resend request body',()=>{
+  const token='a'.repeat(64);
+  const body=(text:string)=>JSON.stringify({from:'sender@example.test',to:['someone@example.com'],subject:'제목',text});
+  expect(capturedMail(body(`링크\nhttps://speely.example.test/#recover=${token}\n`))).toEqual({kind:'recover',to:'someone@example.com',token});
+  expect(capturedMail(body('링크 없음'))).toBeUndefined();
 });

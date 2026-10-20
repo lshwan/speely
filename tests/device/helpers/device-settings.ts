@@ -2,8 +2,25 @@ import {basename,dirname,resolve} from 'node:path';
 
 export const deviceServerPort=8791;
 
+// The Mac browser is the second device; it reaches deviceServerPort through this Vite server's /api proxy.
+export const deviceWebPort=8792;
+export const deviceWebOrigin=`http://127.0.0.1:${deviceWebPort}`;
+
+// A keyless server a spec starts on a ledger of its own: the real statements', or a restored backup's.
+// tests/e2e/helpers/e2e-servers.ts reserves 8791-8794.
+export const isolatedServerPort=8793;
+
+// The offline spec's relay to deviceServerPort, which it cuts to take the phone offline while the web device stays connected.
+export const offlineRelayPort=8794;
+
+// Mail links point at this origin; the suite opens them on the web device instead.
+export const mailLinkOrigin='https://speely.example.test';
+
 // The USB beta APK has http://127.0.0.1:4183 built in; adb reverse decides which host server answers it.
 export const defaultAppApiPort=4183;
+
+// The origin the installed Android app sends; the test servers accept it alongside the web device's.
+export const androidAppOrigin='https://localhost';
 
 // Private card statements stay outside Git; this directory is ignored.
 export const defaultStatementsDirectory='.orca/drops';
@@ -11,12 +28,33 @@ export const defaultStatementsDirectory='.orca/drops';
 // Teardown deletes the run's ledger, so only a file of this shape in this directory is ever accepted.
 export const deviceLedgerDirectory='.cache/device-e2e';
 const deviceLedgerName=/^device-\d+\.sqlite$/;
+// The run's ledger plus the files derived from it (statements ledger, captured mail, a backup and its restore), with SQLite's side files.
+const deviceRunFileName=/^device-(\d+)(-[a-z]+)?\.(sqlite(-wal|-shm)?|speely|jsonl)$/;
+
+/** Files a spec derives from the run's ledger; teardown erases them with it. */
+export type DeviceRunFile='statements'|'mail'|'backup'|'restored';
 
 /** Values the config parses from the environment and hands to global setup and specs. */
-export type DeviceRunSettings={adbPath:string;appApiPort:number;statementsDirectory:string;databasePath:string};
+export type DeviceRunSettings={
+  adbPath:string;
+  appApiPort:number;
+  statementsDirectory:string;
+  databasePath:string;
+};
 
 export function isDeviceLedgerPath(path:string):boolean{
   return dirname(resolve(path))===resolve(deviceLedgerDirectory)&&deviceLedgerName.test(basename(path));
+}
+
+/** The run id a device-e2e file belongs to, or undefined for any other file. */
+export function deviceRunId(fileName:string):string|undefined{
+  return deviceRunFileName.exec(fileName)?.[1];
+}
+
+const deviceRunFileSuffix:Readonly<Record<DeviceRunFile,string>>=Object.freeze({statements:'-statements.sqlite',mail:'-mail.jsonl',backup:'-backup.speely',restored:'-restored.sqlite'});
+
+export function deviceRunFilePath(databasePath:string,file:DeviceRunFile):string{
+  return databasePath.replace(/\.sqlite$/,deviceRunFileSuffix[file]);
 }
 
 export function deviceRunSettings(metadata:Record<string,unknown>):DeviceRunSettings{

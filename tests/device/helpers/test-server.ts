@@ -1,0 +1,61 @@
+import {spawn,type ChildProcess} from 'node:child_process';
+import {once} from 'node:events';
+import {expect} from '@playwright/test';
+import {androidAppOrigin} from './device-settings';
+
+const serverStartTimeoutMs=60000;
+const serverStopTimeoutMs=10000;
+
+export type TestServer={stop:()=>Promise<void>};
+
+/** A short-lived server has no Jev key, server model or mail provider. */
+export type TestServerOptions={port:number;databasePath:string};
+
+async function stopProcess(server:ChildProcess):Promise<void>{
+  if(server.exitCode!==null||server.signalCode!==null)return;
+  const exited=once(server,'exit');
+  server.kill('SIGTERM');
+  const timer=setTimeout(()=>server.kill('SIGKILL'),serverStopTimeoutMs);
+  try{
+    await exited;
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+/** A second API server on its own ledger, for the specs that point the phone somewhere else for a while. */
+export async function startTestServer({port,databasePath}:TestServerOptions):Promise<TestServer>{
+  // tsx directly, not npx: SIGTERM must reach the server process itself.
+  const server=spawn(process.execPath,['--import','tsx','server/index.ts'],{
+    stdio:'ignore',
+    env:{
+      ...process.env,
+      NODE_ENV:'development',
+      TYPESAFE_API_KEY:'',
+      SPEELY_SERVER_MODEL:'',
+      SPEELY_MAIL_PROVIDER:'',
+      SPEELY_MAIL_API_KEY:'',
+      SPEELY_MAIL_FROM:'',
+      SPEELY_PUBLIC_WEB_ORIGIN:'',
+      PORT:String(port),
+      SPEELY_DB:databasePath,
+      SPEELY_ORIGINS:androidAppOrigin,
+    },
+  });
+
+  try{
+    await expect.poll(async()=>{
+      if(server.exitCode!==null)throw new Error(`the test server on port ${port} exited with ${server.exitCode}`);
+      try{
+        return (await fetch(`http://127.0.0.1:${port}/api/health`)).ok;
+      }catch{
+        return false;
+      }
+    },{timeout:serverStartTimeoutMs}).toBe(true);
+  }catch(error){
+    await stopProcess(server);
+    throw error;
+  }
+
+  return {stop:()=>stopProcess(server)};
+}
