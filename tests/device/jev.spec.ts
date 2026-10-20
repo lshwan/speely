@@ -30,6 +30,10 @@ async function previewCategories(device:Device):Promise<Record<string,string>>{
 
 const expectedCategories=Object.fromEntries(knownMerchants.map(row=>[row.merchant,row.category]));
 
+test.beforeEach(()=>{
+  if(!process.env.TYPESAFE_API_KEY)throw new Error('jev.spec.ts runs Jev for real: start npm run test:device with TYPESAFE_API_KEY in the environment');
+});
+
 test('suggests categories for a previewed table through the backend, and they wait in review',async({onPhone,phone})=>{
   const account=syntheticAccount('Jev 표 분류');
   await signUp(onPhone,account);

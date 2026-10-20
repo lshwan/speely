@@ -12,10 +12,9 @@ mkdirSync(deviceLedgerDirectory, { recursive: true });
 const appApiPort = Number(process.env.SPEELY_DEVICE_API_PORT ?? defaultAppApiPort);
 if (!Number.isInteger(appApiPort) || appApiPort < 1024 || appApiPort > 65535) throw new Error('SPEELY_DEVICE_API_PORT must be an integer port 1024..65535');
 
-// Jev runs for real through the suite server, opted in as in playwright.config.ts, on synthetic merchants only:
-// the real-statement spec points the phone at a keyless server of its own.
+// Jev runs for real through the suite server whenever TYPESAFE_API_KEY is in the environment, on synthetic merchants
+// only: the real-statement spec points the phone at a keyless server of its own. Without the key, jev.spec.ts fails.
 // The key is inherited from the environment, never listed in webServer.env: the JSON report records the config.
-if (process.env.SPEELY_REAL_JEV !== '1' || !process.env.TYPESAFE_API_KEY) throw new Error('The device suite runs Jev: set SPEELY_REAL_JEV=1 with TYPESAFE_API_KEY in the environment');
 
 const settings: DeviceRunSettings = {
   adbPath: process.env.SPEELY_ADB ?? 'adb',
