@@ -210,16 +210,6 @@
     "eslint(id-length)": 1,
     "layout(one-statement-per-line)": 5
   },
-  "experiments/extraction/eval-browser-q4.ts": {
-    "eslint(id-length)": 2,
-    "eslint(no-empty)": 2,
-    "eslint(no-nested-ternary)": 7,
-    "layout(one-declaration-per-line)": 2,
-    "layout(one-statement-per-line)": 27,
-    "module-state(no-module-let)": 3,
-    "typescript(no-explicit-any)": 1,
-    "typescript(no-non-null-assertion)": 2
-  },
   "experiments/extraction/eval-csv.ts": {
     "eslint(id-length)": 1,
     "layout(one-declaration-per-line)": 5,
