@@ -7,7 +7,7 @@ import { decodeWorkbookSheets } from '../../domain/extraction/workbook-text';
 
 const preamble = '명세서,,\n결제정보,출금일,결제금액\n';
 
-const preambleTitle = '명세서,,';
+const preambleTitle = preamble.split('\n')[0];
 
 const header = '거래일자,가맹점명,이용금액,결제원금';
 

@@ -1,7 +1,7 @@
 import { assertOwnerWritable } from '../account/deleted-account-storage';
 import { requestResult, transactionDone } from './indexed-db';
 
-const ownerKeyAlgorithm: AesKeyGenParams = { name: 'AES-GCM', length: 256 };
+const ownerKeyAlgorithm = Object.freeze({ name: 'AES-GCM', length: 256 }) satisfies AesKeyGenParams;
 
 const ownerKeyUsages: readonly KeyUsage[] = ['encrypt', 'decrypt'];
 
