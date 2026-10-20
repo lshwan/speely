@@ -64,4 +64,14 @@ export const schemaMigrations: readonly Migration[] = [
       DROP TABLE departed_filters;
     `,
   },
+  {
+    version: 4,
+    name: 'index lookups by group, member and owner',
+    sql: `
+      CREATE INDEX IF NOT EXISTS transactions_by_group_created ON transactions(group_id,created_at);
+      CREATE INDEX IF NOT EXISTS members_by_user ON members(user_id);
+      CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user_id);
+      CREATE INDEX IF NOT EXISTS dashboards_by_user_group ON dashboards(user_id,group_id);
+    `,
+  },
 ];

@@ -136,6 +136,26 @@ it('clears people who left before version 3 from the remaining members’ dashbo
   ]);
 });
 
+it('indexes the ledger list and per-user lookups on a version-3 ledger with rows',()=>{
+  const database=new DatabaseSync(':memory:');
+  migrateDatabase(database,schemaMigrations.slice(0,3));
+  database.prepare('INSERT INTO users VALUES(?,?,?,?)').run('owner','owner@example.test','기존 사용자','hash');
+  database.prepare('INSERT INTO groups VALUES(?,?,?)').run('family','가족','owner');
+  database.prepare('INSERT INTO members VALUES(?,?)').run('family','owner');
+  database.prepare('INSERT INTO transactions VALUES(?,?,?,?,?,?,?,?)').run('spent','family','owner','spent',null,1,'{"amount":4500}','2026-10-01T00:00:00.000Z');
+  migrateDatabase(database,schemaMigrations);
+
+  const plan=(sql:string,...values:string[])=>database.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...values).map(row=>String(row.detail)).join('\n');
+
+  const ledgerList=plan('SELECT * FROM transactions WHERE group_id=? ORDER BY created_at DESC','family');
+  expect(ledgerList).toContain('USING INDEX transactions_by_group_created');
+  expect(ledgerList).not.toContain('TEMP B-TREE');
+  expect(plan('SELECT group_id FROM members WHERE user_id=?','owner')).toContain('members_by_user');
+  expect(plan('SELECT token_hash FROM sessions WHERE user_id=?','owner')).toContain('sessions_by_user');
+  expect(plan('SELECT * FROM dashboards WHERE user_id=? AND group_id=?','owner','family')).toContain('dashboards_by_user_group');
+  expect(database.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.n).toBe(1);
+});
+
 it('refuses a database written by a newer schema and leaves it untouched',()=>{
   const database=new DatabaseSync(':memory:');
   database.exec(`PRAGMA user_version=${schemaMigrations.length+1}`);
