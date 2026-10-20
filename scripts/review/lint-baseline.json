@@ -524,9 +524,6 @@
   "tests/domain/domain.test.ts": {
     "eslint(max-params)": 1
   },
-  "tests/domain/extraction-batch.test.ts": {
-    "eslint(id-length)": 3
-  },
   "tests/domain/statement-text.test.ts": {
     "eslint(id-length)": 2
   },
