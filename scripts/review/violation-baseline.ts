@@ -8,7 +8,9 @@ export type Violation = { file: string; rule: string; line: number; message: str
 type ViolationCounts = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
 type ExcessGroup = { file: string; rule: string; allowed: number; violations: Violation[] };
+
 type ShrunkGroup = { file: string; rule: string; allowed: number; current: number };
+
 type BaselineComparison = { excess: ExcessGroup[]; shrunk: ShrunkGroup[] };
 
 const violationCountsSchema = z.record(z.string(), z.record(z.string(), z.number().int().positive()));
