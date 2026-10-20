@@ -7,6 +7,7 @@ import { expect, it } from 'vitest';
 import { violationsFromOxlintReport } from '../../scripts/review/oxlint-report';
 
 const repositoryRoot = join(import.meta.dirname, '..', '..');
+
 const pluginConfig = {
   jsPlugins: ['layout-lint-plugin.mjs', 'module-state-lint-plugin.mjs'].map(name => join(repositoryRoot, 'scripts', 'review', name)),
   categories: { correctness: 'off' },

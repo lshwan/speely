@@ -4,6 +4,7 @@ import { violationsFromOxlintReport } from './oxlint-report';
 import { baselineMode, enforceBaseline } from './violation-baseline';
 
 const lintedDirectories = ['app', 'server', 'domain', 'db', 'scripts', 'tests', 'experiments'];
+
 const lintOutputLimitBytes = 64 * 1024 * 1024;
 
 async function runOxlint(): Promise<string> {

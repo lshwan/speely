@@ -1,5 +1,6 @@
 /** Characters after which a `/` starts a regular expression rather than a division. */
 const regexPrecedingCharacters = new Set(['', '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '+', '-', '*', '%', '<', '>', '~', '^']);
+
 const regexPrecedingKeywords = /\b(return|typeof|case|do|else|in|of|void|yield|await)\s*$/;
 
 type ScanState = { source: string; output: string[]; index: number };

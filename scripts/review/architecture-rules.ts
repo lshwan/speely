@@ -5,7 +5,9 @@ import type { Violation } from './violation-baseline';
 export type SourceFile = { path: string; source: string };
 
 type ImportKind = 'value' | 'type';
+
 type ImportReference = { specifier: string; kind: ImportKind; line: number };
+
 type ImportTarget = { type: 'source'; path: string } | { type: 'package'; name: string } | { type: 'asset'; path: string };
 
 type FileRole =
@@ -29,20 +31,31 @@ const forbiddenLayers: Readonly<Record<string, readonly string[]>> = Object.free
 });
 
 const domainRuntimePackages: ReadonlySet<string> = new Set(['zod', 'xlsx']);
+
 const componentRuntimePackages: ReadonlySet<string> = new Set(['react', 'lucide-react']);
+
 const platformPackagePrefixes = ['@capacitor/', '@cantoo/', '@wllama/'] as const;
+
 const vagueModuleNames: ReadonlySet<string> = new Set(['utils', 'util', 'helpers', 'helper', 'common', 'misc']);
+
 const sourceExtensions = ['.ts', '.tsx', '.mts', '.js', '.mjs'] as const;
+
 const kebabCaseFile = /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)*\.(ts|mts|js|mjs)$/;
+
 const pascalCaseComponentFile = /^[A-Z][A-Za-z0-9]*\.tsx$/;
+
 const hookFile = /^use[A-Z][A-Za-z0-9]*\.tsx?$/;
+
 const sqlCall = /\b(db|database)\.(prepare|exec)\s*\(/;
 
 // The clause allows only what an import or export clause can hold, so a match cannot run on into the next statement.
 // Keywords must not follow a name character or quote (`table-import'`), and specifiers hold no whitespace.
 const importStatement = /(?<![\w$.'"/-])(import|export)\s+(type\s+)?([\w\s{},*$]*?)\s*from\s*['"]([^'"\s]+)['"]/g;
+
 const sideEffectImport = /(?<![\w$.'"/-])import\s*['"]([^'"\s]+)['"]/g;
+
 const dynamicImport = /(?<![\w$.'"/-])import\s*\(\s*['"]([^'"\s]+)['"]\s*\)/g;
+
 const workerUrl = /\bnew\s+URL\s*\(\s*['"](\.{1,2}\/[^'"\s]+)['"]/g;
 
 function lineAt(source: string, offset: number): number {
@@ -114,6 +127,7 @@ function isPlatformPackage(name: string): boolean {
 }
 
 type ImportContext = { file: SourceFile; role: FileRole; reference: ImportReference; target: ImportTarget };
+
 type ImportRule = (context: ImportContext) => string | undefined;
 
 const layerDirection: ImportRule = ({ file, target }) => {

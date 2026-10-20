@@ -4,6 +4,7 @@ import { architectureViolations, type SourceFile } from './architecture-rules';
 import { baselineMode, enforceBaseline } from './violation-baseline';
 
 const checkedDirectories = ['app', 'server', 'domain', 'db', 'scripts', 'tests', 'experiments'];
+
 const sourceFile = /\.(ts|tsx|mts|js|mjs)$/;
 
 async function sourcePaths(directory: string): Promise<string[]> {
@@ -17,6 +18,7 @@ async function sourcePaths(directory: string): Promise<string[]> {
 }
 
 const paths = (await Promise.all(checkedDirectories.map(sourcePaths))).flat().sort();
+
 const files: SourceFile[] = await Promise.all(paths.map(async path => ({ path, source: await readFile(path, 'utf8') })));
 
 const passed = await enforceBaseline({
