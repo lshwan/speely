@@ -92,3 +92,13 @@ export async function selectLedger(page:Page,groupId:string):Promise<void>{
   await expect(selector).toHaveValue(groupId);
   await expect(page.getByRole('button',{name:'소비 가져오기',exact:true}).first()).toBeVisible();
 }
+
+export async function leaveLedger(request:APIRequestContext,account:SyntheticAccount,groupId:string):Promise<void>{
+  expect((await request.post(`${e2eOrigin()}/api/groups/${groupId}/leave`,{headers:writeHeaders(account)})).status()).toBe(200);
+}
+
+/** Deletes an account that owns no shared ledger, as the settings panel does. */
+export async function deleteAccount(request:APIRequestContext,account:SyntheticAccount):Promise<void>{
+  const response=await request.post(`${e2eOrigin()}/api/account/delete`,{headers:writeHeaders(account),data:{currentPassword:syntheticPassword,confirmation:'계정과 데이터 삭제'}});
+  expect(response.status()).toBe(200);
+}
