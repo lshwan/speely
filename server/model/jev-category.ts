@@ -4,7 +4,7 @@ import {categoryRequestSchema} from '../../domain/jev-category';
 import {tableCategoryPrompt} from '../../domain/extraction/table-category';
 import {redactIdentifiers} from '../../domain/extraction/extraction';
 import {ApiError} from '../api-errors';
-import {choiceAnswer,jevRequestTimeoutMs,type JevClient} from './jev-client';
+import {jevRequestTimeoutMs,type JevClient} from './jev-client';
 
 type CategorySuggestion={category:ReturnType<typeof categorySchema.parse>;confidence:number};
 
@@ -19,13 +19,14 @@ export class JevCategories {
     const redacted=merchants.map(merchant=>redactIdentifiers(merchant)),
       unique=[...new Set(redacted)],
       results=new Map<string,CategorySuggestion>(),
-      signal=AbortSignal.timeout(jevRequestTimeoutMs);
+      signal=AbortSignal.timeout(jevRequestTimeoutMs),
+      budget=this.jev.reserve(userId,unique.length);
 
     try{
       for(const merchant of unique){
         if(!stillAuthorized())throw new ApiError(401,'로그인이 만료되었습니다.');
 
-        const answers=await this.jev.ask(userId,{
+        const answers=await budget.ask({
           state:{merchant},
           questions:{category:{
             type:'choice',
@@ -34,8 +35,7 @@ export class JevCategories {
           }}
         },signal);
 
-        const answer=choiceAnswer(answers,'category');
-        results.set(merchant,{category:categorySchema.parse(answer.choice),confidence:answer.confidence});
+        results.set(merchant,{category:categorySchema.parse(answers.choice('category')),confidence:answers.confidence('category')});
       }
 
       if(!stillAuthorized())throw new ApiError(401,'로그인이 만료되었습니다.');
@@ -49,6 +49,8 @@ export class JevCategories {
       if(error instanceof ApiError)throw error;
       // Never expose upstream response bodies, merchant values or credentials.
       throw new ApiError(503,'Jev 분류를 완료하지 못했어요. 내역은 유지됩니다. 잠시 후 다시 시도하거나 직접 분류하세요.');
+    }finally{
+      budget.returnUnused();
     }
   }
 }

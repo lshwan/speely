@@ -1,6 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {createApp} from '../../server/app';
 import {categorySchema} from '../../domain/contracts';
+import {seoulDate} from '../../domain/ledger';
 import {jevModel} from '../../domain/jev-model';
 import {jevAccountDailyRequestLimit} from '../../server/model/jev-client';
 
@@ -152,4 +153,16 @@ it('discards results after logout and stops subsequent provider requests',async(
 
   expect(response.statusCode).toBe(401);
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('refuses a batch that would cross the account limit without calling Jev',async()=>{
+  const request=vi.fn<typeof fetch>(async()=>answer());
+  const headers=await setup(request);
+  const {app,store}=server??expect.unreachable('createApp did not start');
+  store.db.prepare("INSERT INTO category_usage SELECT id,?,? FROM users").run(seoulDate(new Date()),jevAccountDailyRequestLimit-1);
+
+  const response=await app.inject({method:'POST',url:'/api/categories/suggest',headers,payload:{merchants:['택시','카페']}});
+
+  expect(response.statusCode).toBe(429);
+  expect(request).not.toHaveBeenCalled();
 });

@@ -1,16 +1,10 @@
 import {z} from 'zod';
-import {jevModel} from '../../domain/jev-model';
+import {jevModel,type JevAnswerReader,type JevQuestion,type JevQuestions} from '../../domain/jev-model';
 import {seoulDate} from '../../domain/ledger';
 import type {Store} from '../store';
 import {ApiError} from '../api-errors';
 
-export type JevQuestion=
-  |{type:'noul';instructions:string}
-  |{type:'choice';instructions:string;criteria:Readonly<Record<string,string|null>>};
-
-export type JevQuestions=Readonly<Record<string,JevQuestion>>;
-
-export type JevAnswer=
+type JevAnswer=
   |{type:'noul';noul:number}
   |{type:'choice';choice:string;confidence:number};
 
@@ -21,6 +15,16 @@ export const jevAccountDailyRequestLimit=1500;
 export const jevServiceDailyRequestLimit=30000;
 
 export const jevRequestTimeoutMs=20000;
+
+type JevPayload={state:unknown;questions:JevQuestions};
+
+export type JevAnswers=JevAnswerReader&{confidence(name:string):number};
+
+/** Requests reserved for one job; return what the job did not send. */
+export type JevBudget={
+  ask(payload:JevPayload,signal:AbortSignal):Promise<JevAnswers>;
+  returnUnused():void;
+};
 
 const jevEndpoint='https://api.typesafe.ai/v1/systemone';
 const probabilityTolerance=.02;
@@ -74,13 +78,46 @@ export class JevClient {
     return Boolean(process.env.TYPESAFE_API_KEY);
   }
 
-  /** Reserve one upstream request, then ask it. Failed requests still count, as provider calls may have been billed. */
-  async ask(userId:string,payload:{state:unknown;questions:JevQuestions},signal:AbortSignal):Promise<ReadonlyMap<string,JevAnswer>>{
+  /** Reserve every request a job may send before the first one goes out, so a quota stop never discards answers already paid for. */
+  reserve(userId:string,requestCount:number):JevBudget{
     const key=process.env.TYPESAFE_API_KEY;
     if(!key)throw new JevUpstreamError('TYPESAFE_API_KEY is not configured');
-    signal.throwIfAborted();
-    this.reserve(userId);
+    if(!Number.isInteger(requestCount)||requestCount<1)throw new JevUpstreamError('request count must be a positive integer');
 
+    const day=seoulDate(new Date());
+    this.take(userId,day,requestCount);
+    let remaining=requestCount;
+
+    return {
+      ask:async(payload,signal)=>{
+        if(remaining<1)throw new JevUpstreamError('the reserved request budget is spent');
+        signal.throwIfAborted();
+        // Sent requests stay counted even when they fail: the provider may have billed them.
+        remaining--;
+        return this.send(key,payload,signal);
+      },
+      returnUnused:()=>{
+        if(remaining<1)return;
+        this.store.db.prepare('UPDATE category_usage SET requests=MAX(requests-?,0) WHERE user_id=? AND day=?').run(remaining,userId,day);
+        remaining=0;
+      }
+    };
+  }
+
+  private take(userId:string,day:string,requestCount:number):void{
+    this.store.atomic(()=>{
+      const total=Number(this.store.db.prepare('SELECT COALESCE(SUM(requests),0) AS n FROM category_usage WHERE day=?').get(day)?.n);
+      const own=Number(this.store.db.prepare('SELECT requests AS n FROM category_usage WHERE day=? AND user_id=?').get(day,userId)?.n??0);
+
+      if(total+requestCount>jevServiceDailyRequestLimit||own+requestCount>jevAccountDailyRequestLimit)
+        throw new ApiError(429,'오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.');
+
+      this.store.db.prepare('INSERT INTO category_usage VALUES(?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET requests=requests+excluded.requests').run(userId,day,requestCount);
+      this.store.db.prepare('DELETE FROM category_usage WHERE day<?').run(day);
+    });
+  }
+
+  private async send(key:string,payload:JevPayload,signal:AbortSignal):Promise<JevAnswers>{
     const response=await this.request(jevEndpoint,{
       method:'POST',
       redirect:'error',
@@ -99,33 +136,24 @@ export class JevClient {
       answers.set(name,checkedAnswer(name,question,parsed.data.answers[name]));
 
     if(Object.keys(parsed.data.answers).length!==answers.size)throw new JevUpstreamError('response answers unasked questions');
-    return answers;
-  }
-
-  private reserve(userId:string):void{
-    const day=seoulDate(new Date());
-
-    this.store.atomic(()=>{
-      const total=Number(this.store.db.prepare('SELECT COALESCE(SUM(requests),0) AS n FROM category_usage WHERE day=?').get(day)?.n);
-      const own=Number(this.store.db.prepare('SELECT requests AS n FROM category_usage WHERE day=? AND user_id=?').get(day,userId)?.n??0);
-
-      if(total>=jevServiceDailyRequestLimit||own>=jevAccountDailyRequestLimit)
-        throw new ApiError(429,'오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.');
-
-      this.store.db.prepare('INSERT INTO category_usage VALUES(?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET requests=requests+1').run(userId,day);
-      this.store.db.prepare('DELETE FROM category_usage WHERE day<?').run(day);
-    });
+    return answerReader(answers);
   }
 }
 
-export function noulAnswer(answers:ReadonlyMap<string,JevAnswer>,name:string):number{
-  const answer=answers.get(name);
-  if(answer?.type!=='noul')throw new JevUpstreamError(`answer ${name} is not a noul`);
-  return answer.noul;
-}
+function answerReader(answers:ReadonlyMap<string,JevAnswer>):JevAnswers{
+  const choice=(name:string)=>{
+    const answer=answers.get(name);
+    if(answer?.type!=='choice')throw new JevUpstreamError(`answer ${name} is not a choice`);
+    return answer;
+  };
 
-export function choiceAnswer(answers:ReadonlyMap<string,JevAnswer>,name:string):{choice:string;confidence:number}{
-  const answer=answers.get(name);
-  if(answer?.type!=='choice')throw new JevUpstreamError(`answer ${name} is not a choice`);
-  return {choice:answer.choice,confidence:answer.confidence};
+  return {
+    noul(name){
+      const answer=answers.get(name);
+      if(answer?.type!=='noul')throw new JevUpstreamError(`answer ${name} is not a noul`);
+      return answer.noul;
+    },
+    choice:name=>choice(name).choice,
+    confidence:name=>choice(name).confidence
+  };
 }

@@ -1,0 +1,102 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {Store} from '../../server/store';
+import {JevClient,JevUpstreamError,jevAccountDailyRequestLimit} from '../../server/model/jev-client';
+import {jevModel,type JevQuestions} from '../../domain/jev-model';
+import {seoulDate} from '../../domain/ledger';
+
+const stores:Store[]=[];
+
+afterEach(()=>{
+  for(const store of stores.splice(0))store.close();
+  vi.unstubAllEnvs();
+});
+
+const questions:JevQuestions={
+  payment:{type:'noul',instructions:'This is a payment.'},
+  category:{type:'choice',instructions:'Category',criteria:{카페:null,기타:null}}
+};
+
+const validAnswers={
+  payment:{type:'noul',noul:.9},
+  category:{type:'choice',choice:'카페',confidence:.98,probabilities:{카페:.99,기타:.01}}
+};
+
+function reply(body:unknown){
+  return new Response(JSON.stringify(body));
+}
+
+function client(request:typeof fetch){
+  vi.stubEnv('TYPESAFE_API_KEY','test-secret');
+  const store=new Store();
+  stores.push(store);
+  return {jev:new JevClient(store,request),store};
+}
+
+const usage=(store:Store)=>store.db.prepare('SELECT requests FROM category_usage').get()?.requests;
+
+it('returns validated noul and choice answers from the pinned model',async()=>{
+  const request=vi.fn<typeof fetch>(async()=>reply({model:jevModel,answers:validAnswers,usage:{input_tokens:300,output_tokens:40}}));
+  const {jev}=client(request);
+  const answers=await jev.reserve('synthetic-user',1).ask({state:'카페 4,500원',questions},AbortSignal.timeout(1000));
+
+  expect(answers.noul('payment')).toBe(.9);
+  expect(answers.choice('category')).toBe('카페');
+  expect(()=>answers.noul('category')).toThrow(JevUpstreamError);
+  const body=request.mock.calls[0][1]?.body;
+  if(typeof body!=='string')throw new Error('Jev request body must be a JSON string');
+  expect(JSON.parse(body).model).toBe(jevModel);
+});
+
+it.each([
+  ['an out-of-range noul',{...validAnswers,payment:{type:'noul',noul:1.2}}],
+  ['a noul answered as a choice',{...validAnswers,payment:validAnswers.category}],
+  ['an answer to an unasked question',{...validAnswers,extra:{type:'noul',noul:.1}}],
+  ['a missing answer',{category:validAnswers.category}],
+  ['an option outside the criteria',{...validAnswers,category:{...validAnswers.category,probabilities:{카페:.99,기타:0,쇼핑:.01}}}],
+  ['a choice that is not the most likely option',{...validAnswers,category:{...validAnswers.category,choice:'기타'}}]
+])('rejects %s',async(_label,answers)=>{
+  const {jev}=client(async()=>reply({model:jevModel,answers,usage:{input_tokens:1,output_tokens:1}}));
+  await expect(jev.reserve('synthetic-user',1).ask({state:'x',questions},AbortSignal.timeout(1000))).rejects.toThrow(JevUpstreamError);
+});
+
+it.each([
+  ['a missing usage',{model:jevModel,answers:validAnswers}],
+  ['another model',{model:'jev-1.13.0',answers:validAnswers,usage:{input_tokens:1,output_tokens:1}}],
+  ['an extra top-level field',{model:jevModel,answers:validAnswers,usage:{input_tokens:1,output_tokens:1},debug:'x'}]
+])('rejects a response with %s',async(_label,body)=>{
+  const {jev}=client(async()=>reply(body));
+  await expect(jev.reserve('synthetic-user',1).ask({state:'x',questions},AbortSignal.timeout(1000))).rejects.toThrow(JevUpstreamError);
+});
+
+it('refuses a whole reservation over the limit before any request, and returns unsent requests',async()=>{
+  const request=vi.fn<typeof fetch>(async()=>reply({model:jevModel,answers:validAnswers,usage:{input_tokens:1,output_tokens:1}}));
+  const {jev,store}=client(request);
+  store.db.prepare('INSERT INTO category_usage VALUES(?,?,?)').run('synthetic-user',seoulDate(new Date()),jevAccountDailyRequestLimit-1);
+
+  expect(()=>jev.reserve('synthetic-user',2)).toThrow('한도');
+  expect(request).not.toHaveBeenCalled();
+  expect(usage(store)).toBe(jevAccountDailyRequestLimit-1);
+
+  store.db.prepare('UPDATE category_usage SET requests=0').run();
+  const budget=jev.reserve('synthetic-user',3);
+  await budget.ask({state:'x',questions},AbortSignal.timeout(1000));
+  budget.returnUnused();
+  budget.returnUnused();
+
+  expect(usage(store)).toBe(1);
+  await expect(budget.ask({state:'x',questions},AbortSignal.timeout(1000))).rejects.toThrow(JevUpstreamError);
+});
+
+it('counts a failed request and never sends without a key',async()=>{
+  const request=vi.fn<typeof fetch>(async()=>new Response('upstream secret body',{status:500}));
+  const {jev,store}=client(request);
+  const budget=jev.reserve('synthetic-user',1);
+
+  await expect(budget.ask({state:'x',questions},AbortSignal.timeout(1000))).rejects.toThrow('status 500');
+  budget.returnUnused();
+  expect(usage(store)).toBe(1);
+
+  vi.stubEnv('TYPESAFE_API_KEY','');
+  expect(()=>jev.reserve('synthetic-user',1)).toThrow(JevUpstreamError);
+  expect(request).toHaveBeenCalledTimes(1);
+});
