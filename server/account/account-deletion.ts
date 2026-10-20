@@ -48,20 +48,16 @@ export function deleteAccount(store:Store,userId:string,successors:Record<string
       store.db.prepare('DELETE FROM groups WHERE id=?').run(id);
     }
 
-    if(store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_usage'").get()){
-      // Reserved, non-account key preserves daily global budget without an account link.
-      store.db.prepare(`INSERT INTO ai_usage(user_id,day,requests) SELECT 'deleted-accounts',day,requests FROM ai_usage WHERE user_id=?
+    // Reserved, non-account key preserves daily global budget without an account link.
+    store.db.prepare(`INSERT INTO ai_usage(user_id,day,requests) SELECT 'deleted-accounts',day,requests FROM ai_usage WHERE user_id=?
     ON CONFLICT(user_id,day) DO UPDATE SET requests=ai_usage.requests+excluded.requests`).run(userId);
 
-      store.db.prepare('DELETE FROM ai_usage WHERE user_id=?').run(userId);
-    }
+    store.db.prepare('DELETE FROM ai_usage WHERE user_id=?').run(userId);
 
     recordDeviceErasureCompletion(store,userId);
 
-    if(store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='category_usage'").get()){
-      store.db.prepare("INSERT INTO category_usage(user_id,day,requests) SELECT 'deleted-accounts',day,requests FROM category_usage WHERE user_id=? ON CONFLICT(user_id,day) DO UPDATE SET requests=category_usage.requests+excluded.requests").run(userId);
-      store.db.prepare('DELETE FROM category_usage WHERE user_id=?').run(userId);
-    }
+    store.db.prepare("INSERT INTO category_usage(user_id,day,requests) SELECT 'deleted-accounts',day,requests FROM category_usage WHERE user_id=? ON CONFLICT(user_id,day) DO UPDATE SET requests=category_usage.requests+excluded.requests").run(userId);
+    store.db.prepare('DELETE FROM category_usage WHERE user_id=?').run(userId);
 
     store.db.prepare('DELETE FROM users WHERE id=?').run(userId);
     recordCompletion();

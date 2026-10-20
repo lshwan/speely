@@ -23,4 +23,15 @@ export const schemaMigrations: readonly Migration[] = [
       CREATE TABLE IF NOT EXISTS pattern_contributions(transaction_id TEXT PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id),bucket TEXT NOT NULL);
     `,
   },
+  {
+    version: 2,
+    name: 'adopt always-present feature tables',
+    // IF NOT EXISTS adopts the tables earlier builds created on first use.
+    sql: `
+      CREATE TABLE IF NOT EXISTS deletion_receipts(token_hash TEXT PRIMARY KEY,expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS device_erasure_keys(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE);
+      CREATE TABLE IF NOT EXISTS ai_usage (user_id TEXT NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL, PRIMARY KEY(user_id,day));
+      CREATE TABLE IF NOT EXISTS category_usage (user_id TEXT NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL, PRIMARY KEY(user_id,day));
+    `,
+  },
 ];

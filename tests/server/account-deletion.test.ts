@@ -2,6 +2,7 @@ import {it,expect} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {Store} from '../../server/store';
 import {deleteAccount} from '../../server/account/account-deletion';
+import {registerDeviceErasureKey,deletionReceiptCompleted} from '../../server/account/deletion-receipts';
 import type {TransactionInput} from '../../domain/contracts';
 
 function fixture(){
@@ -47,8 +48,7 @@ it('deletes owned spending and sessions atomically while preserving family spend
   const {store,a,b,group,personal}=fixture();
 
   try{
-    store.db.exec("CREATE TABLE ai_usage(user_id TEXT,day TEXT,requests INTEGER,PRIMARY KEY(user_id,day)); CREATE TABLE model_download_user_usage(user_id TEXT REFERENCES users(id) ON DELETE CASCADE,month TEXT,reserved_bytes INTEGER)");
-    store.db.exec('CREATE TABLE category_usage(user_id TEXT,day TEXT,requests INTEGER,PRIMARY KEY(user_id,day))');
+    store.db.exec('CREATE TABLE model_download_user_usage(user_id TEXT REFERENCES users(id) ON DELETE CASCADE,month TEXT,reserved_bytes INTEGER)');
     store.db.prepare('INSERT INTO category_usage VALUES(?,?,?)').run(a,'2026-09-09',9);
     store.db.prepare('INSERT INTO ai_usage VALUES(?,?,?)').run(a,'2026-09-09',7);
     store.db.prepare('INSERT INTO ai_usage VALUES(?,?,?)').run('deleted-accounts','2026-09-09',4);
@@ -112,6 +112,19 @@ it('preserves a departed member’s records even when no other members remain',(
     store.leave(b,group);
     expect(()=>deleteAccount(store,a)).toThrow('다른 작성자의 자료');
     expect(store.transactions(a,group)).toHaveLength(2);
+  }finally{
+    store.close();
+  }
+});
+
+it('records device-erasure completion on a store opened without the HTTP app',()=>{
+  const {store,a:owner,b:successor,group}=fixture();
+
+  try{
+    const receiptToken='a'.repeat(64);
+    registerDeviceErasureKey(store,owner,receiptToken);
+    deleteAccount(store,owner,{[group]:successor});
+    expect(deletionReceiptCompleted(store,receiptToken)).toBe(true);
   }finally{
     store.close();
   }

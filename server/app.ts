@@ -19,7 +19,6 @@ import { z } from 'zod';
 import {Store} from './store';
 import {ApiError,DuplicateReviewError} from './api-errors';
 import { AiService } from './model/ai';
-import {initializeDeletionReceipts} from './account/deletion-receipts';
 import type { ServerModel } from './model/model';
 
 export async function createApp(options: {
@@ -45,7 +44,6 @@ export async function createApp(options: {
   const ai = new AiService(store,options.model,jev);
   const auth = await createAuthService(store);
   const categories = new JevCategories(jev);
-  initializeDeletionReceipts(store);
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: options.trustProxy ?? false });
   const origins = options.origins ?? ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8787', 'capacitor://localhost', 'https://localhost'];
   await app.register(cookie);

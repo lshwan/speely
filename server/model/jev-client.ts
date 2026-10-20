@@ -70,9 +70,7 @@ function checkedAnswer(name:string,question:JevQuestion,answer:z.infer<typeof an
 
 /** The server's only path to TypeSafe: per-account and service quotas, the pinned model and strict answer checks. */
 export class JevClient {
-  constructor(private readonly store:Store,private readonly request:typeof fetch=fetch){
-    store.db.exec('CREATE TABLE IF NOT EXISTS category_usage (user_id TEXT NOT NULL, day TEXT NOT NULL, requests INTEGER NOT NULL, PRIMARY KEY(user_id,day))');
-  }
+  constructor(private readonly store:Store,private readonly request:typeof fetch=fetch){}
 
   configured():boolean{
     return Boolean(process.env.TYPESAFE_API_KEY);
