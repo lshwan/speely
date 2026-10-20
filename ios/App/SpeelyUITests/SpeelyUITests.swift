@@ -343,7 +343,7 @@ final class SpeelyUITests: XCTestCase {
 
     openManualEntry(webView)
     typeText("IOS DELETE DRAFT", into: webView.textFields["가맹점 이름"])
-    tapVisibleControl(app, webView, webView.buttons["작성 중인 기록 보관"])
+    tapVisibleControl(app, webView.buttons["작성 중인 기록 보관"])
     XCTAssertTrue(
       firstElement(in: webView.staticTexts, labelContaining: "이 기기에 초안을 보관했어요")
         .waitForExistence(timeout: 15))
@@ -357,7 +357,7 @@ final class SpeelyUITests: XCTestCase {
     tapAfterAppearing(webView.buttons["설정 열기"], timeout: 15)
     let deletionPreview = webView.buttons["탈퇴 전 삭제 내용 확인"]
     XCTAssertTrue(deletionPreview.waitForExistence(timeout: 15))
-    tapVisibleControl(app, webView, deletionPreview)
+    tapVisibleControl(app, deletionPreview)
 
     let signedOutTimeout: TimeInterval
     switch deletionPath {
@@ -378,13 +378,13 @@ final class SpeelyUITests: XCTestCase {
   private func confirmAccountDeletion(_ app: XCUIApplication, _ webView: XCUIElement) {
     let password = webView.secureTextFields["탈퇴 확인 비밀번호"]
     XCTAssertTrue(password.waitForExistence(timeout: 15))
-    tapVisibleControl(app, webView, password)
+    tapVisibleControl(app, password)
     password.typeText(testPassword)
 
     let consent = webView.switches["내 거래 삭제와 공유 합계 변경을 확인했습니다."]
     XCTAssertTrue(consent.waitForExistence(timeout: 15))
-    tapVisibleControl(app, webView, consent)
-    tapVisibleControl(app, webView, webView.buttons["계정과 데이터 삭제"])
+    tapVisibleControl(app, consent)
+    tapVisibleControl(app, webView.buttons["계정과 데이터 삭제"])
   }
 
   func testManualDraftRestart() throws {
@@ -814,7 +814,7 @@ final class SpeelyUITests: XCTestCase {
     selectChoice(app, webView, "이용금액 열", "4열 · 이용금액")
     selectChoice(app, webView, "거래 날짜 열", "3열 · 거래일자")
     let tableIssuer = webView.textFields["이 표의 카드사"]
-    tapVisibleControl(app, webView, tableIssuer)
+    tapVisibleControl(app, tableIssuer)
     tableIssuer.typeText("시험카드")
     XCTAssertEqual(tableIssuer.value as? String, "시험카드")
     selectChoice(app, webView, "선택한 행의 거래 종류", "소비")
@@ -918,18 +918,18 @@ final class SpeelyUITests: XCTestCase {
     let applyBulkIssuer = webView.buttons["미리보기 2건의 카드사 변경"]
     XCTAssertTrue(bulkIssuer.waitForExistence(timeout: 15))
     XCTAssertFalse(applyBulkIssuer.isEnabled)
-    tapVisibleControl(app, webView, bulkIssuer)
+    tapVisibleControl(app, bulkIssuer)
     bulkIssuer.typeText("하나카드")
     let issuers = webView.textFields.matching(identifier: "카드사")
     XCTAssertEqual(issuers.count, 2)
     XCTAssertEqual(issuers.element(boundBy: 0).value as? String, "시험카드")
-    tapVisibleControl(app, webView, applyBulkIssuer)
+    tapVisibleControl(app, applyBulkIssuer)
     for issuerIndex in 0..<2 {
       XCTAssertEqual(issuers.element(boundBy: issuerIndex).value as? String, "하나카드")
     }
 
     let secondIssuer = issuers.element(boundBy: 1)
-    tapVisibleControl(app, webView, secondIssuer)
+    tapVisibleControl(app, secondIssuer)
     // Put the caret beyond the short existing value, then use actual
     // keyboard deletion rather than a transient selection menu.
     secondIssuer.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
@@ -1111,16 +1111,14 @@ final class SpeelyUITests: XCTestCase {
   private func tapTableButton(_ app: XCUIApplication, _ webView: XCUIElement, _ title: String) {
     let button = webView.buttons[title].firstMatch
     XCTAssertTrue(button.waitForExistence(timeout: 15))
-    tapVisibleControl(app, webView, button)
+    tapVisibleControl(app, button)
   }
 
   private func selectCategory(_ app: XCUIApplication, _ webView: XCUIElement, _ category: String) {
     selectChoice(app, webView, "카테고리", category)
   }
 
-  private func tapVisibleControl(
-    _ app: XCUIApplication, _ webView: XCUIElement, _ control: XCUIElement
-  ) {
+  private func tapVisibleControl(_ app: XCUIApplication, _ control: XCUIElement) {
     let visibleArea = app.frame.insetBy(dx: 20, dy: 50)
     let maximumDrags = 12
     let gutterX = 0.96
@@ -1152,7 +1150,7 @@ final class SpeelyUITests: XCTestCase {
   ) {
     let control = firstElement(in: webView.otherElements, labelled: label)
     XCTAssertTrue(control.waitForExistence(timeout: 15))
-    tapVisibleControl(app, webView, control)
+    tapVisibleControl(app, control)
     attachText(app.debugDescription, named: "Native selection accessibility: \(label)")
 
     let pickerWheel = app.pickerWheels.firstMatch
