@@ -20,13 +20,11 @@ test('malformed CSV stays editable and makes no model download or transaction wr
 
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   const raw = '날짜,가맹점,금액\n2026-09-09,"닫히지 않은 가맹점,5000원';
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'synthetic-broken.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(raw),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'synthetic-broken.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(raw),
+  });
   await expect(page.getByLabel('카드 사용 원문')).toHaveValue(raw);
   await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('CSV의 닫히지 않은 따옴표');
@@ -58,13 +56,11 @@ test('a CSV longer than one import is offered in parts that each start with the 
       `2026-09-${String((i % 28) + 1).padStart(2, '0')},합성가맹점${'가'.repeat(40)}${i},${1000 + i}`,
   );
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'synthetic-long.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(`${header}\n${rows.join('\n')}`),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'synthetic-long.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`${header}\n${rows.join('\n')}`),
+  });
 
   const partSelect = page.getByRole('combobox', { name: '가져올 묶음', exact: true });
   await expect(partSelect.locator('option')).toHaveCount(3);

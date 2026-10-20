@@ -148,12 +148,10 @@ export async function createApp(
 
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof z.ZodError)
-      return reply
-        .code(400)
-        .send({
-          error: '입력 형식을 확인하세요.',
-          fields: error.issues.map(i => i.path.join('.')),
-        });
+      return reply.code(400).send({
+        error: '입력 형식을 확인하세요.',
+        fields: error.issues.map(i => i.path.join('.')),
+      });
 
     if (error instanceof DuplicateReviewError)
       return reply.code(409).send({ error: error.message, duplicateReviews: error.reviews });

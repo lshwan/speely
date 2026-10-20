@@ -125,13 +125,11 @@ async function openStatementPart(
 
   await tap(adb, page.getByRole('button', { name: '소비 가져오기', exact: true }).first());
   const dialog = page.getByRole('dialog');
-  await dialog
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: statement.name,
-      mimeType: 'application/vnd.ms-excel',
-      buffer: statement.bytes,
-    });
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: statement.name,
+    mimeType: 'application/vnd.ms-excel',
+    buffer: statement.bytes,
+  });
 
   const fileError = dialog.getByRole('alert');
   const headerSelect = dialog.getByRole('combobox', { name: '열 제목이 있는 행', exact: true });

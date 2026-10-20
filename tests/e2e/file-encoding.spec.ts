@@ -18,13 +18,11 @@ test('invalid encoding preserves editable source and a BOM UTF16 file recovers e
   const source = page.getByLabel('카드 사용 원문');
   await source.fill('기존 편집 원문');
 
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'invalid.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from([0xc3, 0x28]),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'invalid.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from([0xc3, 0x28]),
+  });
   await expect(page.getByRole('alert')).toContainText('파일의 문자 인코딩을 읽을 수 없어요');
 
   await expect(source).toHaveValue('기존 편집 원문');

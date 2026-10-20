@@ -52,13 +52,11 @@ test('Excel worker preserves all amount columns locally and a rejected file keep
     await expect(page.getByRole('button', { name: 'Jev로 열 제안', exact: true })).toBeEnabled();
   }
 
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'invalid.xlsx',
-      mimeType: 'application/octet-stream',
-      buffer: Buffer.from('invalid workbook'),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'invalid.xlsx',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('invalid workbook'),
+  });
   await expect(page.getByRole('alert')).toContainText('이 엑셀 형식을 읽을 수 없어요');
   await expect(source).toHaveValue(/PRIVATE_SYNTHETIC_MERCHANT/);
   expect(bodies.some(body => body.includes('PRIVATE_SYNTHETIC_MERCHANT'))).toBe(false);

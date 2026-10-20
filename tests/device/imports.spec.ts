@@ -85,13 +85,11 @@ for (const startedOn of startingDevices) {
     const csvRows = tableRows.slice(2);
 
     const dialog = await openImport(actor);
-    await dialog
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: 'synthetic-card.xlsx',
-        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        buffer: workbookTable(xlsxRows),
-      });
+    await dialog.locator('input[type=file]').setInputFiles({
+      name: 'synthetic-card.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: workbookTable(xlsxRows),
+    });
     await expect(
       dialog.getByRole('combobox', { name: '열 제목이 있는 행', exact: true }),
     ).toHaveValue('2');
@@ -102,13 +100,11 @@ for (const startedOn of startingDevices) {
     await expectLedgerViewsOnBoth(devices, { state: { rows }, viewer: account.name });
 
     const csvDialog = await openImport(actor);
-    await csvDialog
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: 'synthetic-card.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from(csvTable(csvRows)),
-      });
+    await csvDialog.locator('input[type=file]').setInputFiles({
+      name: 'synthetic-card.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csvTable(csvRows)),
+    });
     await expect(
       csvDialog.getByRole('textbox', { name: '카드 사용 원문', exact: true }),
     ).toHaveValue(csvTable(csvRows));
@@ -134,13 +130,11 @@ for (const startedOn of startingDevices) {
     }));
     const lastPart = longRows.slice(200);
     const dialog = await openImport(actor);
-    await dialog
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: 'synthetic-long.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from(csvTable(longRows)),
-      });
+    await dialog.locator('input[type=file]').setInputFiles({
+      name: 'synthetic-long.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csvTable(longRows)),
+    });
 
     const parts = dialog.getByRole('combobox', { name: '가져올 묶음', exact: true });
     await expect(parts.locator('option')).toHaveCount(3);

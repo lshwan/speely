@@ -177,22 +177,20 @@ it('clears people who left before version 3 from the remaining members’ dashbo
     query: { period: 'all', category: null, merchant: null, ...query },
   });
 
-  database
-    .prepare('INSERT INTO dashboards VALUES(?,?,?,?,?)')
-    .run(
-      'stale',
-      'stays',
-      'family',
-      4,
-      JSON.stringify({
-        title: '함께',
-        widgets: [
-          widget({ ownerId: 'left', payerId: 'gone' }),
-          widget({ ownerId: 'stays', consumerId: 'left' }),
-          widget({ ownerId: null }),
-        ],
-      }),
-    );
+  database.prepare('INSERT INTO dashboards VALUES(?,?,?,?,?)').run(
+    'stale',
+    'stays',
+    'family',
+    4,
+    JSON.stringify({
+      title: '함께',
+      widgets: [
+        widget({ ownerId: 'left', payerId: 'gone' }),
+        widget({ ownerId: 'stays', consumerId: 'left' }),
+        widget({ ownerId: null }),
+      ],
+    }),
+  );
 
   database
     .prepare('INSERT INTO dashboards VALUES(?,?,?,?,?)')

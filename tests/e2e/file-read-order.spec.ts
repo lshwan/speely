@@ -78,13 +78,11 @@ async function pendingFile(page: Page, name: string, text: string) {
 test('late older file cannot overwrite the latest selected file', async ({ page }) => {
   await setup(page);
   await pendingFile(page, 'slow-old.txt', 'OLDER FILE SOURCE');
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'new.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('LATEST FILE SOURCE'),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'new.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('LATEST FILE SOURCE'),
+  });
   const source = page.getByRole('textbox', { name: '카드 사용 원문', exact: true });
   await expect(source).toHaveValue('LATEST FILE SOURCE');
   await finishRead(page, 'slow-old.txt');
@@ -144,13 +142,11 @@ test('current read failures preserve the original and a later valid file recover
   await expect(source).toHaveValue('PRESERVE THIS SOURCE');
   await expect(read).toBeEnabled();
 
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'too-large.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.alloc(50001, 65),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'too-large.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.alloc(50001, 65),
+  });
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(
     '50KB 이하의 텍스트 파일을 선택하세요.',
   );
@@ -158,13 +154,11 @@ test('current read failures preserve the original and a later valid file recover
   await expect(source).toHaveValue('PRESERVE THIS SOURCE');
   await expect(read).toBeEnabled();
 
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'recovered.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('RECOVERED FILE'),
-    });
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'recovered.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('RECOVERED FILE'),
+  });
   await expect(source).toHaveValue('RECOVERED FILE');
 
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);

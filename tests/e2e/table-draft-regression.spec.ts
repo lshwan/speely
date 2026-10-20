@@ -63,13 +63,11 @@ for (const scenario of ['reviewed', 'raw-only', 'lost-response', 'newer-unrelate
     ].join('\n');
 
     await open();
-    await page
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: 'synthetic-long-table.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from(raw),
-      });
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'synthetic-long-table.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(raw),
+    });
 
     if (scenario === 'raw-only') {
       await page.getByRole('button', { name: '원문과 확인 내역 보관', exact: true }).click();
