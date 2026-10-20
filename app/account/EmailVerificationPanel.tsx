@@ -65,15 +65,19 @@ export function EmailVerificationPanel({token,onClose}:{token?:string;onClose?:(
     <p>비밀번호를 잊었을 때 계정을 복구할 수 있도록 가입 이메일을 확인하세요.</p>
     {error&&<p role="alert" className="error">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
-    {invalid?<p role="alert" className="error">인증 링크 형식이 올바르지 않아요. 메일의 링크를 다시 열어 주세요.</p>:status?.verified&&(token===undefined||confirmed)?<p role="status">이메일 인증 완료</p>:!status?loading?<p>인증 상태를 확인하고 있어요.</p>:<button className="secondary" onClick={()=>setLookup(value=>value+1)}>인증 상태 다시 확인</button>:!status.available?<p role="status">이메일 인증 발송을 준비 중이에요. 준비되면 여기서 인증할 수 있어요.</p>:<form onSubmit={submit}>
-      {token===undefined?<label>
-        인증 요청용 현재 비밀번호
-        <input type="password" name="currentPassword" autoComplete="current-password" minLength={12} maxLength={128} required disabled={busy}/>
-      </label>:<p>이 메일의 인증 대상 계정으로 로그인했는지 확인한 뒤 아래 버튼을 눌러 주세요.</p>}
-      <button className="primary" disabled={busy}>
-        {busy?'처리 중…':token===undefined?'인증 메일 요청':'이 이메일 인증하기'}
-      </button>
-    </form>}
+    {invalid?<p role="alert" className="error">인증 링크 형식이 올바르지 않아요. 메일의 링크를 다시 열어 주세요.</p>
+      :status?.verified&&(token===undefined||confirmed)?<p role="status">이메일 인증 완료</p>
+      :!status?loading?<p>인증 상태를 확인하고 있어요.</p>:<button className="secondary" onClick={()=>setLookup(value=>value+1)}>인증 상태 다시 확인</button>
+      :!status.available?<p role="status">이메일 인증 발송을 준비 중이에요. 준비되면 여기서 인증할 수 있어요.</p>
+      :<form onSubmit={submit}>
+        {token===undefined?<label>
+          인증 요청용 현재 비밀번호
+          <input type="password" name="currentPassword" autoComplete="current-password" minLength={12} maxLength={128} required disabled={busy}/>
+        </label>:<p>이 메일의 인증 대상 계정으로 로그인했는지 확인한 뒤 아래 버튼을 눌러 주세요.</p>}
+        <button className="primary" disabled={busy}>
+          {busy?'처리 중…':token===undefined?'인증 메일 요청':'이 이메일 인증하기'}
+        </button>
+      </form>}
     {onClose&&<button className="text-button" disabled={busy} onClick={onClose}>가계부로 돌아가기</button>}
   </section>;
 }
