@@ -27,7 +27,8 @@ function jsonLiteral(value: string | number | null): string {
 export const jsonNull = jsonLiteral(null);
 
 function jsonOneOf(alternatives: readonly string[]): string {
-  if (alternatives.length === 0) throw new RangeError('A grammar choice needs at least one alternative');
+  if (alternatives.length === 0)
+    throw new RangeError('A grammar choice needs at least one alternative');
   if (alternatives.length === 1) return alternatives[0];
   return `( ${alternatives.join(' | ')} )`;
 }
@@ -40,14 +41,19 @@ export function jsonNullable(expression: string): string {
   return jsonOneOf([expression, jsonNull]);
 }
 
-export function jsonString(bounds: {minLength: number; maxLength: number}): string {
+export function jsonString(bounds: { minLength: number; maxLength: number }): string {
   return `"\\"" ${stringCharacterRule}{${bounds.minLength},${bounds.maxLength}} "\\""`;
 }
 
 /** Every integer in the range, written out: the ranges used here are small. */
 export function jsonIntegerRange(minimum: number, maximum: number): string {
-  if (!Number.isInteger(minimum) || !Number.isInteger(maximum) || minimum > maximum) throw new RangeError('Invalid integer range');
-  return jsonOneOf(Array.from({length: maximum - minimum + 1}, (_, offset) => gbnfLiteral(String(minimum + offset))));
+  if (!Number.isInteger(minimum) || !Number.isInteger(maximum) || minimum > maximum)
+    throw new RangeError('Invalid integer range');
+  return jsonOneOf(
+    Array.from({ length: maximum - minimum + 1 }, (_, offset) =>
+      gbnfLiteral(String(minimum + offset)),
+    ),
+  );
 }
 
 export function jsonPositiveInteger(maximumDigits: number): string {
@@ -61,7 +67,7 @@ export function jsonPatternString(pattern: string): string {
 
 export function jsonStructure(spacing: JsonSpacing): {
   object: (fields: readonly JsonField[]) => string;
-  array: (item: string, bounds: {minItems: number; maxItems: number}) => string;
+  array: (item: string, bounds: { minItems: number; maxItems: number }) => string;
 } {
   const space = spacing === 'spaced' ? ' " "?' : '';
   const colon = `":"${space}`;
@@ -80,9 +86,10 @@ export function jsonStructure(spacing: JsonSpacing): {
     },
 
     array: (item, bounds) => {
-      if (bounds.minItems < 1 || bounds.maxItems < bounds.minItems) throw new RangeError('Invalid array bounds');
+      if (bounds.minItems < 1 || bounds.maxItems < bounds.minItems)
+        throw new RangeError('Invalid array bounds');
       return `"[" ${item} ( ${comma} ${item} ){${bounds.minItems - 1},${bounds.maxItems - 1}} "]"`;
-    }
+    },
   };
 }
 

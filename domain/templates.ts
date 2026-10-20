@@ -10,7 +10,7 @@ export function newWidget(kind: Widget['kind'], title: string, color = '#ffffff'
     color,
     rotation: 0,
     content: '',
-    budget: kind === 'gauge' ? 1000000 : null
+    budget: kind === 'gauge' ? 1000000 : null,
   };
 }
 
@@ -26,7 +26,12 @@ export function template(theme: Dashboard['theme']): Dashboard {
     title: '우리의 소비 다이어리',
     theme,
     font: 'sans',
-    widgets: [total, note,
-      newWidget('calendar', '하루하루 쌓이는 기록'), newWidget('bars', '어디에 썼을까?', '#e7eee5'), newWidget('receipt', '최근 소비 영수증')]
+    widgets: [
+      total,
+      note,
+      newWidget('calendar', '하루하루 쌓이는 기록'),
+      newWidget('bars', '어디에 썼을까?', '#e7eee5'),
+      newWidget('receipt', '최근 소비 영수증'),
+    ],
   };
 }

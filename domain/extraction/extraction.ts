@@ -1,7 +1,11 @@
 import { extractionSchema, type ExtractedTransaction } from '../contracts';
 
 export function parseExtraction(text: string) {
-  const cleaned = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
+  const cleaned = text
+    .replace(/<think>[\s\S]*?<\/think>/g, '')
+    .trim()
+    .replace(/^```(?:json)?\s*/, '')
+    .replace(/\s*```$/, '');
   return extractionSchema.parse(JSON.parse(cleaned));
 }
 
@@ -27,19 +31,26 @@ export function validateEvidence(row: ExtractedTransaction, raw: string): string
     if (field === 'amount') {
       // Compare complete numeric tokens: a decimal must not support either
       // its integer or fractional fragment, nor malformed thousands grouping.
-      const numbers = [...evidence.matchAll(/[\d,.]+/g)].filter(m =>
-        /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(m[0]) && Number(m[0].replaceAll(',', '')) === row.amount);
+      const numbers = [...evidence.matchAll(/[\d,.]+/g)].filter(
+        m =>
+          /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(m[0]) &&
+          Number(m[0].replaceAll(',', '')) === row.amount,
+      );
 
-      const sourceNumbers = new Map([...raw.matchAll(/[\d,.]+/g)].map(m => [m.index,m[0]]));
-      let supported=numbers.length>0;
+      const sourceNumbers = new Map([...raw.matchAll(/[\d,.]+/g)].map(m => [m.index, m[0]]));
+      let supported = numbers.length > 0;
 
       // A copied excerpt can itself truncate a number. Match its occurrence
       // against the complete token at that exact position in the source.
       // Reject ambiguous copies: a matching time or another amount elsewhere
       // must not legitimize a truncated occurrence.
-      for(let start=raw.indexOf(evidence);start>=0;start=raw.indexOf(evidence,start+1)){
-        if(!numbers.some(m=>sourceNumbers.get(start+m.index)===m[0])){
-          supported=false;
+      for (
+        let start = raw.indexOf(evidence);
+        start >= 0;
+        start = raw.indexOf(evidence, start + 1)
+      ) {
+        if (!numbers.some(m => sourceNumbers.get(start + m.index) === m[0])) {
+          supported = false;
           break;
         }
       }
@@ -50,7 +61,8 @@ export function validateEvidence(row: ExtractedTransaction, raw: string): string
     if (field === 'date') {
       const parts = evidence.match(/\d+/g)?.map(Number);
       const expected = row.date!.split('-').map(Number);
-      if (!parts || parts.length !== 3 || !expected.every((n, i) => n === parts[i])) issues.push('date:mismatch');
+      if (!parts || parts.length !== 3 || !expected.every((n, i) => n === parts[i]))
+        issues.push('date:mismatch');
     }
 
     if (field === 'time' && !evidence.includes(row.time!)) issues.push('time:mismatch');
@@ -71,23 +83,33 @@ export function validateEvidence(row: ExtractedTransaction, raw: string): string
 export function prepareExtractionReview(row: ExtractedTransaction, raw: string) {
   // Formatting cleanup only: keep internal spaces, numbers and source wording.
   // Revalidate after trimming; this must not legitimize invented source facts.
-  const reviewed={...row,evidence:{...row.evidence}};
+  const reviewed = { ...row, evidence: { ...row.evidence } };
 
-  for(const field of ['issuer','merchant','currency'] as const){
-    if(reviewed[field]!==null)reviewed[field]=reviewed[field]!.trim()||null;
+  for (const field of ['issuer', 'merchant', 'currency'] as const) {
+    if (reviewed[field] !== null) reviewed[field] = reviewed[field]!.trim() || null;
   }
 
-  for(const field of ['issuer','merchant','amount','date','time','kind'] as const){
-    if(reviewed.evidence[field]!==null)reviewed.evidence[field]=reviewed.evidence[field]!.trim()||null;
+  for (const field of ['issuer', 'merchant', 'amount', 'date', 'time', 'kind'] as const) {
+    if (reviewed.evidence[field] !== null)
+      reviewed.evidence[field] = reviewed.evidence[field]!.trim() || null;
   }
 
-  const issues=validateEvidence(reviewed,raw);
+  const issues = validateEvidence(reviewed, raw);
 
-  for(const field of ['issuer','merchant','amount','date','time','kind','currency','installments'] as const){
-    if(issues.some(issue=>issue.startsWith(field+':')))reviewed[field]=null;
+  for (const field of [
+    'issuer',
+    'merchant',
+    'amount',
+    'date',
+    'time',
+    'kind',
+    'currency',
+    'installments',
+  ] as const) {
+    if (issues.some(issue => issue.startsWith(field + ':'))) reviewed[field] = null;
   }
 
-  return {...reviewed,issues};
+  return { ...reviewed, issues };
 }
 
 export function redactIdentifiers(raw: string): string {
