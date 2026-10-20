@@ -13,6 +13,7 @@ import {mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {startImportFaultProxy} from '../import-fault-proxy';
+import {jevModel} from '../../../domain/jev-model';
 
 const exec=promisify(execFile);
 
@@ -26,7 +27,7 @@ const suite=process.env.SPEELY_IOS_SUITE??'local';
 
 const jevSuite=suite==='jev';
 
-const jevReadingSuites:ReadonlySet<string>=new Set(['jev','table-cancel','table','table-draft','table-batch','csv','import-draft','extraction-failure','missing-year','local']);
+const jevReadingSuites:ReadonlySet<string>=new Set(['jev','table-cancel','table','table-draft','table-batch','file','csv','import-draft','extraction-failure','missing-year','local']);
 
 if(jevReadingSuites.has(suite)&&!process.env.TYPESAFE_API_KEY)
   throw new Error('This suite reads card text, columns or categories with Jev and requires TYPESAFE_API_KEY');
@@ -313,7 +314,7 @@ try{
   const currentTest=flatten(tree.testNodes??[]).find(node=>node.nodeIdentifier===`SpeelyUITests/${requiredMethod}()`);
 
   await writeFile(jevSuite?'reports/ios-jev-eval.json':suite==='remote-deletion'?'reports/ios-remote-deletion-eval.json':suite==='missing-year'?'reports/ios-missing-year-eval.json':suite==='deletion'?'reports/ios-deletion-eval.json':tableBatchSuite?'reports/ios-table-batch-eval.json':tableDraftSuite?'reports/ios-table-draft-eval.json':tableCancelSuite?'reports/ios-table-cancel-eval.json':tableSuite?'reports/ios-table-eval.json':designSaveSuite?'reports/ios-design-save-eval.json':extractionFailureSuite?'reports/ios-extraction-failure-eval.json':designConflictLatestSuite?'reports/ios-design-conflict-latest-eval.json':designConflictSuite?'reports/ios-design-conflict-eval.json':peopleConflictLatestSuite?'reports/ios-people-conflict-latest-eval.json':peopleConflictSuite?'reports/ios-people-conflict-eval.json':sessionRestartSuite?'reports/ios-session-restart-eval.json':conflictLatestSuite?'reports/ios-conflict-latest-eval.json':conflictSuite?'reports/ios-conflict-eval.json':designDraftSuite?'reports/ios-design-draft-eval.json':importDraftSuite?'reports/ios-import-draft-eval.json':csvSuite?'reports/ios-csv-eval.json':draftSuite?'reports/ios-draft-eval.json':fileSuite?'reports/ios-file-eval.json':peopleSuite?'reports/ios-people-eval.json':refreshSuite?'reports/ios-refresh-eval.json':passwordSuite?'reports/ios-password-eval.json':categoriesSuite?'reports/ios-categories-eval.json':outboxSuite?'reports/ios-outbox-eval.json':serverSuite?'reports/ios-server-eval.json':'reports/ios-eval.json',JSON.stringify({
-    categoryProvider:jevSuite||tableCancelSuite?'real-jev-1.13.0':null,
+    categoryProvider:jevReadingSuites.has(suite)?`real-${jevModel}`:null,
     categoryDelay:categoryDelay?.evidence(),
     remoteErasure:remoteErasure?.evidence(),
     designSaveFault:designSaveFault?.evidence(),

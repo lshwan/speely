@@ -1,6 +1,7 @@
 import {readImportTable} from '../../../domain/extraction/table-import';
 import {tableRaw} from '../../../experiments/corpus/extraction-table';
 import {verifyRecordedWebBuildEvidence} from '../../build/web-build-evidence';
+import {jevModel} from '../../../domain/jev-model';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -73,8 +74,9 @@ try{
     evidence.fileBytesSha256=report.fileFixture.bytesSha256;
   }
 
+  assert.equal(report.categoryProvider,`real-${jevModel}`);
+
   if(jevOnly){
-    assert.equal(report.categoryProvider,'real-jev-1.13.0');
     assert.ok(report.httpTrace.some((event:any)=>event.stage==='response'&&event.route==='/api/categories/suggest'&&event.status===200));
     evidence.provenance='Actual iOS XLSX picker, explicit column selection, real Jev category API, save/restart and independent SQLite checks. No local inference or physical iPhone qualification.';
 
