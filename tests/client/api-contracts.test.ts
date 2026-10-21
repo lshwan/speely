@@ -76,3 +76,42 @@ test('keeps a proxy 400 page from reading as a definite refusal of a read', asyn
     message: '서버 응답을 읽지 못했어요. 연결을 확인하고 다시 시도하세요.',
   });
 });
+
+const respondWithError = (status: number, traceId?: string) =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: '요청을 처리하지 못했습니다.' }), {
+          status,
+          headers: {
+            'content-type': 'application/json',
+            ...(traceId ? { 'x-trace-id': traceId } : {}),
+          },
+        }),
+    ),
+  );
+
+test('adds the server trace reference to server failures so support can find the request', async () => {
+  respondWithError(500, '4bf92f3577b34da6a3ce929d0e0e4736');
+  await expect(api('/me')).rejects.toMatchObject({
+    status: 500,
+    message: '요청을 처리하지 못했습니다. (오류 번호 4bf92f35)',
+  });
+});
+
+test('leaves refusals and responses without a trace id as the server wrote them', async () => {
+  respondWithError(400, '4bf92f3577b34da6a3ce929d0e0e4736');
+  await expect(api('/me')).rejects.toMatchObject({ message: '요청을 처리하지 못했습니다.' });
+  respondWithError(503);
+  await expect(api('/me')).rejects.toMatchObject({ message: '요청을 처리하지 못했습니다.' });
+  respondWithError(500, '<script>');
+  await expect(api('/me')).rejects.toMatchObject({ message: '요청을 처리하지 못했습니다.' });
+});
+
+test('names the web client and its version on every request', async () => {
+  respondWith({ ok: true });
+  await api('/me');
+  const [, init] = vi.mocked(fetch).mock.calls[0];
+  expect(new Headers(init?.headers).get('x-speely-client')).toMatch(/^web\/\d+\.\d+\.\d+/);
+});

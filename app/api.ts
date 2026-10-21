@@ -36,6 +36,23 @@ function parseResponseJson(text: string, status: number, method: string): unknow
   }
 }
 
+/** The server's trace id for this request; its first 8 characters find the request in Cloud Logging. */
+const traceIdHeader = 'x-trace-id';
+
+const traceIdFormat = /^[0-9a-f]{32}$/;
+
+/** Shell kind and app version, so a server log line says which build sent the request. */
+function clientDescription(): string {
+  const kind = Capacitor.isNativePlatform() ? Capacitor.getPlatform() : 'web';
+  return `${kind}/${import.meta.env.VITE_APP_VERSION ?? '0.0.0'}`;
+}
+
+/** Server failures carry a short reference support can look up; refusals the user can act on stay as they are. */
+function withErrorReference(message: string, status: number, traceId: string | null): string {
+  if (status < 500 || !traceId || !traceIdFormat.test(traceId)) return message;
+  return `${message} (오류 번호 ${traceId.slice(0, 8)})`;
+}
+
 function serverErrorMessage(json: unknown): string | undefined {
   if (typeof json !== 'object' || json === null || !('error' in json)) return undefined;
   return typeof json.error === 'string' ? json.error : undefined;
@@ -71,6 +88,7 @@ export async function api<T = unknown>(
       method,
       headers: {
         Origin: Capacitor.getPlatform() === 'ios' ? 'capacitor://localhost' : 'https://localhost',
+        'x-speely-client': clientDescription(),
         ...(nativeBody !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(method !== 'GET' ? { 'x-csrf-token': csrf } : {}),
       },
@@ -93,11 +111,14 @@ export async function api<T = unknown>(
 
     if (response.status < 200 || response.status >= 300) {
       const fallback = json?.error ?? '연결을 확인하고 다시 시도하세요.';
-      const retry = Object.entries(response.headers ?? {}).find(
-        ([key]) => key.toLowerCase() === 'retry-after',
-      )?.[1];
+      const header = (name: string) =>
+        Object.entries(response.headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
       throw new ApiClientError(
-        response.status === 429 ? rateLimitMessage(retry, fallback) : fallback,
+        withErrorReference(
+          response.status === 429 ? rateLimitMessage(header('retry-after'), fallback) : fallback,
+          response.status,
+          header(traceIdHeader) ?? null,
+        ),
         response.status,
         json,
       );
@@ -123,6 +144,7 @@ export async function api<T = unknown>(
       credentials: 'include',
       signal: scope.signal,
       headers: {
+        'x-speely-client': clientDescription(),
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(method !== 'GET' ? { 'x-csrf-token': csrf } : {}),
       },
@@ -134,9 +156,13 @@ export async function api<T = unknown>(
     if (!response.ok) {
       const fallback = serverErrorMessage(json) ?? '연결을 확인하고 다시 시도하세요.';
       throw new ApiClientError(
-        response.status === 429
-          ? rateLimitMessage(response.headers.get('retry-after'), fallback)
-          : fallback,
+        withErrorReference(
+          response.status === 429
+            ? rateLimitMessage(response.headers.get('retry-after'), fallback)
+            : fallback,
+          response.status,
+          response.headers.get(traceIdHeader),
+        ),
         response.status,
         json,
       );
