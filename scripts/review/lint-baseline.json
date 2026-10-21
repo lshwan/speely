@@ -83,7 +83,7 @@
   },
   "app/model/category-client.ts": {
     "eslint(id-length)": 2,
-    "typescript(no-non-null-assertion)": 2
+    "typescript(no-non-null-assertion)": 1
   },
   "app/model/local-model.ts": {
     "module-state(no-module-let)": 3
