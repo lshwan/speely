@@ -16,6 +16,7 @@ import {
 } from './deletion-receipts';
 import type { AccountSummary } from '../../domain/contracts';
 import type { PrivacyLogDelivery } from '../backup/privacy-log';
+import { logEvent } from '../telemetry/server-logger';
 
 export function registerAccountRoutes(
   app: FastifyInstance,
@@ -113,6 +114,7 @@ export function registerAccountRoutes(
         },
       );
 
+      logEvent(req.log, { event: 'account.deleted', accountId: req.userId });
       await privacyLog?.deliver();
       clearSessionCookie(reply);
       return { ok: true, ...result };
@@ -142,6 +144,11 @@ export function registerAccountRoutes(
       .strict()
       .parse(req.body);
     const consent = store.setConsent(req.userId, body.enabled);
+    logEvent(req.log, {
+      event: body.enabled ? 'consent.granted' : 'consent.withdrawn',
+      accountId: req.userId,
+      consentVersion: body.version,
+    });
     await privacyLog?.deliver();
     return consent;
   });

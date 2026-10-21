@@ -58,7 +58,7 @@ it('returns validated noul and choice answers from the pinned model', async () =
   );
   const { jev } = client(request);
   const answers = await jev
-    .reserve('synthetic-user', 1)
+    .reserve('synthetic-user', 1, 'category')
     .ask({ state: '카페 4,500원', questions }, AbortSignal.timeout(1000));
 
   expect(answers.noul('payment')).toBe(0.9);
@@ -90,7 +90,9 @@ it.each([
     reply({ model: jevModel, answers, usage: { input_tokens: 1, output_tokens: 1 } }),
   );
   await expect(
-    jev.reserve('synthetic-user', 1).ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
+    jev
+      .reserve('synthetic-user', 1, 'category')
+      .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
   ).rejects.toThrow(JevUpstreamError);
 });
 
@@ -112,7 +114,9 @@ it.each([
 ])('rejects a response with %s', async (_label, body) => {
   const { jev } = client(async () => reply(body));
   await expect(
-    jev.reserve('synthetic-user', 1).ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
+    jev
+      .reserve('synthetic-user', 1, 'category')
+      .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
   ).rejects.toThrow(JevUpstreamError);
 });
 
@@ -127,12 +131,12 @@ it('refuses a whole reservation over the limit before any request, and returns u
     .prepare('INSERT INTO category_usage VALUES(?,?,?)')
     .run('synthetic-user', pinnedSeoulDay, jevAccountDailyRequestLimit - 1);
 
-  expect(() => jev.reserve('synthetic-user', 2)).toThrow('한도');
+  expect(() => jev.reserve('synthetic-user', 2, 'category')).toThrow('한도');
   expect(request).not.toHaveBeenCalled();
   expect(usage(store)).toBe(jevAccountDailyRequestLimit - 1);
 
   store.db.prepare('UPDATE category_usage SET requests=0').run();
-  const budget = jev.reserve('synthetic-user', 3);
+  const budget = jev.reserve('synthetic-user', 3, 'category');
   await budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000));
   budget.returnUnused();
   budget.returnUnused();
@@ -148,7 +152,7 @@ it('counts a failed request and never sends without a key', async () => {
     async () => new Response('upstream secret body', { status: 500 }),
   );
   const { jev, store } = client(request);
-  const budget = jev.reserve('synthetic-user', 1);
+  const budget = jev.reserve('synthetic-user', 1, 'category');
 
   await expect(budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000))).rejects.toThrow(
     'status 500',
@@ -157,6 +161,6 @@ it('counts a failed request and never sends without a key', async () => {
   expect(usage(store)).toBe(1);
 
   vi.stubEnv('TYPESAFE_API_KEY', '');
-  expect(() => jev.reserve('synthetic-user', 1)).toThrow(JevUpstreamError);
+  expect(() => jev.reserve('synthetic-user', 1, 'category')).toThrow(JevUpstreamError);
   expect(request).toHaveBeenCalledTimes(1);
 });

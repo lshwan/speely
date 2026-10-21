@@ -36,7 +36,7 @@ async function askJev(options: {
   let budget;
 
   try {
-    budget = options.jev.reserve(options.userId, 1);
+    budget = options.jev.reserve(options.userId, 1, 'design');
   } catch (error) {
     if (error instanceof ApiError && error.statusCode === 429)
       throw new ApiError(429, quotaMessage);

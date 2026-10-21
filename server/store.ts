@@ -28,6 +28,7 @@ import { migrateDatabase } from '../db/migrate';
 import { schemaMigrations } from '../db/migrations';
 import { clearDepartedMemberReferences } from './groups/service';
 import { queuePrivacyLogEntry } from './backup/privacy-log';
+import { traceStep } from './telemetry/tracing';
 
 export class Store {
   readonly db: DatabaseSync;
@@ -39,16 +40,18 @@ export class Store {
   }
 
   atomic<T>(fn: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
+    return traceStep('sqlite.transaction', () => {
+      this.db.exec('BEGIN IMMEDIATE');
 
-    try {
-      const result = fn();
-      this.db.exec('COMMIT');
-      return result;
-    } catch (e) {
-      this.db.exec('ROLLBACK');
-      throw e;
-    }
+      try {
+        const result = fn();
+        this.db.exec('COMMIT');
+        return result;
+      } catch (e) {
+        this.db.exec('ROLLBACK');
+        throw e;
+      }
+    });
   }
 
   member(userId: string, groupId: string) {

@@ -25,7 +25,7 @@ export class JevCategories {
       unique = [...new Set(redacted)],
       results = new Map<string, CategorySuggestion>(),
       signal = AbortSignal.timeout(jevRequestTimeoutMs),
-      budget = this.jev.reserve(userId, unique.length);
+      budget = this.jev.reserve(userId, unique.length, 'category');
 
     try {
       for (const merchant of unique) {

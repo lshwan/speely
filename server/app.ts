@@ -10,7 +10,7 @@ import {
   recoveryConfirmPath,
   type RecoveryMailDelivery,
 } from './account/password-recovery-api';
-import Fastify from 'fastify';
+import Fastify, { LogController, type FastifyBaseLogger } from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -32,6 +32,9 @@ import { ApiError, DuplicateReviewError } from './api-errors';
 import { AiService } from './model/ai';
 import { startPrivacyLogDelivery } from './backup/privacy-log';
 import { isRecoveryQuarantined } from './backup/backup';
+import { logError, logEvent, logRefusal, silentLogger } from './telemetry/server-logger';
+import { registerRequestTelemetry, traceIdHeader } from './telemetry/request-telemetry';
+import { tracedFetch, traceStep } from './telemetry/tracing';
 
 // Above the Google load balancer's 600 s backend keepalive: closing first races its reuse into 502s.
 const idleConnectionTimeoutMs = 620_000;
@@ -46,10 +49,12 @@ export async function createApp(
     recoveryMail?: RecoveryMailDelivery;
     appLinks?: AppLinkConfig;
     jevFetch?: typeof fetch;
-    privacyLog?: { directory: string; onFailure: (error: unknown) => void };
+    privacyLog?: { directory: string; onFailure?: (error: unknown) => void };
+    logger?: FastifyBaseLogger;
   } = {},
 ) {
   const store = options.store ?? new Store();
+  const logger = options.logger ?? silentLogger();
 
   // An old snapshot may restore withdrawn consent or removed memberships.
   // Keep recovery inspection possible locally, but never serve it in production.
@@ -60,22 +65,23 @@ export async function createApp(
     );
   }
 
-  const jev = new JevClient(store, options.jevFetch);
+  const jev = new JevClient(store, tracedFetch('jev.request', options.jevFetch ?? fetch), logger);
   const ai = new AiService(store, jev);
   const auth = await createAuthService(store);
   const categories = new JevCategories(jev);
   const privacyLog = options.privacyLog
-    ? await startPrivacyLogDelivery(
-        store.db,
-        options.privacyLog.directory,
-        options.privacyLog.onFailure,
-      ).catch((error: unknown) => {
+    ? await startPrivacyLogDelivery(store.db, options.privacyLog.directory, {
+        onFailure: options.privacyLog.onFailure,
+        logger,
+      }).catch((error: unknown) => {
         if (!options.store) store.close();
         throw error;
       })
     : undefined;
   const app = Fastify({
-    logger: false,
+    loggerInstance: logger,
+    // Requests are logged once, allow-listed, by registerRequestTelemetry.
+    logController: new LogController({ disableRequestLogging: true }),
     bodyLimit: 256 * 1024,
     trustProxy: options.trustProxy ?? false,
     keepAliveTimeout: idleConnectionTimeoutMs,
@@ -87,6 +93,7 @@ export async function createApp(
     'capacitor://localhost',
     'https://localhost',
   ];
+  registerRequestTelemetry(app);
   await app.register(cookie);
 
   await app.register(helmet, {
@@ -105,13 +112,21 @@ export async function createApp(
     },
   });
 
-  await app.register(cors, { origin: origins, credentials: true });
+  await app.register(cors, { origin: origins, credentials: true, exposedHeaders: [traceIdHeader] });
   await app.register(rateLimit, {
     max: requestsPerMinuteForKey,
     keyGenerator: accountOrAddressKey,
     timeWindow: '1 minute',
+    onExceeded: (request, key) => {
+      const route = request.routeOptions.url ?? 'unmatched';
+      const bucket = key.startsWith('account:') ? 'account' : 'address';
+      logEvent(request.log, { event: 'rate_limit.hit', route, bucket });
+      if (route === '/api/auth/login')
+        logEvent(request.log, { event: 'account.sign_in_refused', reason: 'rate_limited' });
+    },
   });
   app.decorateRequest('userId', '');
+  app.decorateRequest('sessionIssuedAtMs', 0);
 
   app.addHook('onRequest', async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -142,15 +157,19 @@ export async function createApp(
     if (!path.startsWith('/api/')) return;
     const token = req.cookies[sessionCookieName];
     if (!token) throw new ApiError(401, '로그인이 필요합니다.');
-    const session = findActiveSession(store.db, sessionTokenHash(token));
+    const session = traceStep('auth.session_check', () =>
+      findActiveSession(store.db, sessionTokenHash(token)),
+    );
     if (!session) throw new ApiError(401, '로그인이 만료되었습니다.');
     req.userId = session.userId;
+    req.sessionIssuedAtMs = session.issuedAtMs;
 
     if (!['GET', 'HEAD'].includes(req.method) && req.headers['x-csrf-token'] !== session.csrf)
       throw new ApiError(403, '요청을 확인할 수 없습니다.');
   });
 
-  app.setErrorHandler((error, _req, reply) => {
+  app.setErrorHandler((error, request, reply) => {
+    logRefusal(request.log, error);
     if (error instanceof z.ZodError)
       return reply.code(400).send({
         error: '입력 형식을 확인하세요.',
@@ -166,6 +185,8 @@ export async function createApp(
       typeof error === 'object' && error !== null && 'statusCode' in error
         ? Number(error.statusCode)
         : 500;
+    if (!(status >= 400 && status < 500))
+      logError(request.log, error, request.routeOptions.url ?? 'unmatched');
     return reply
       .code(status >= 400 && status < 500 ? status : 500)
       .send({ error: status === 429 ? '잠시 후 다시 시도하세요.' : '요청을 처리하지 못했습니다.' });
@@ -191,5 +212,6 @@ export async function createApp(
 declare module 'fastify' {
   interface FastifyRequest {
     userId: string;
+    sessionIssuedAtMs: number;
   }
 }

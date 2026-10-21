@@ -195,7 +195,7 @@ it('reports a later delivery failure and keeps the entry queued', async () => {
   await withFixture(async ({ directory, store, addUser, outboxSize }) => {
     const log = join(directory, 'log');
     const onFailure = vi.fn();
-    const delivery = await startPrivacyLogDelivery(store.db, log, onFailure);
+    const delivery = await startPrivacyLogDelivery(store.db, log, { onFailure });
 
     try {
       const user = addUser();
@@ -215,7 +215,7 @@ it('reports a later delivery failure and keeps the entry queued', async () => {
 it('publishes each queued entry once when deliveries overlap', async () => {
   await withFixture(async ({ directory, store, addUser, outboxSize }) => {
     const onFailure = vi.fn();
-    const delivery = await startPrivacyLogDelivery(store.db, directory, onFailure);
+    const delivery = await startPrivacyLogDelivery(store.db, directory, { onFailure });
 
     try {
       const user = addUser();

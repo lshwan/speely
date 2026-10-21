@@ -83,7 +83,7 @@ async function readLines(options: {
 /** Reserve the optional span-choice request, or null when today's quota has no room left for it. */
 function reserveSpanChoice(jev: JevClient, userId: string): JevBudget | null {
   try {
-    return jev.reserve(userId, 1);
+    return jev.reserve(userId, 1, 'extraction');
   } catch (error) {
     if (error instanceof ApiError && error.statusCode === 429) return null;
     throw error;
@@ -144,7 +144,7 @@ export async function readExtraction(options: {
   if (!single && 'refusal' in lines) throw new ApiError(422, lines.refusal);
   const lineRequests = 'batches' in lines ? lines.batches.length : 0;
 
-  const budget = options.jev.reserve(options.userId, (single ? 1 : 0) + lineRequests),
+  const budget = options.jev.reserve(options.userId, (single ? 1 : 0) + lineRequests, 'extraction'),
     signal = AbortSignal.timeout(jevRequestTimeoutMs);
 
   try {
@@ -217,7 +217,7 @@ export async function suggestTableColumns(options: {
     .headers.map(header => redactIdentifiers(header));
   if (!options.jev.configured())
     throw new ApiError(503, 'Jev 열 제안 서버를 준비 중이에요. 원문을 보고 열을 선택해 주세요.');
-  const budget = options.jev.reserve(options.userId, 1);
+  const budget = options.jev.reserve(options.userId, 1, 'columns');
 
   try {
     const answers = await budget.ask(

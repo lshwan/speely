@@ -1,4 +1,5 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
+import type { ServerResponse } from 'node:http';
 import staticFiles from '@fastify/static';
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -7,6 +8,8 @@ import { Store } from '../store';
 import { ApiError } from '../api-errors';
 import { hash } from '../hashing';
 import { findActiveSession, sessionCookieName, sessionTokenHash } from '../auth/sessions';
+import { logEvent } from '../telemetry/server-logger';
+import { setSpanFields, traceAsyncStep } from '../telemetry/tracing';
 
 const defaultModelMonthlyBytes = 100 * 1024 ** 3;
 
@@ -87,6 +90,26 @@ export class ModelDownloadBudget {
       return { month, reservedBytes: used + bytes };
     });
   }
+}
+
+/** Spans the file stream until the connection closes and logs whether the whole file went out. */
+async function traceModelDownload(
+  logger: FastifyBaseLogger,
+  response: ServerResponse,
+  download: { accountId: string; sizeBytes: number },
+): Promise<void> {
+  const outcome = await traceAsyncStep('model.download_stream', async span => {
+    const completed = await new Promise<boolean>(resolveClose =>
+      response.once('close', () => resolveClose(response.writableFinished)),
+    );
+    const streamOutcome = completed ? 'completed' : 'aborted';
+    setSpanFields(span, {
+      'speely.outcome': streamOutcome,
+      'speely.size_bytes': download.sizeBytes,
+    });
+    return streamOutcome;
+  });
+  logEvent(logger, { event: 'model.download', outcome, ...download });
 }
 
 export async function registerModelDownloads(
@@ -178,6 +201,12 @@ export async function registerModelDownloads(
     }
 
     reply.header('Cross-Origin-Resource-Policy', 'same-origin');
+    // Settles when the connection closes, after this handler has returned the stream.
+    if (req.method !== 'HEAD')
+      void traceModelDownload(req.log, reply.raw, {
+        accountId: authenticated.userId,
+        sizeBytes: bytes,
+      });
     return reply.sendFile(filename);
   });
 }

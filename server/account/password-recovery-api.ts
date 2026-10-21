@@ -8,6 +8,7 @@ import { EmailVerification } from './email-verification';
 import { PasswordResetGrants } from './password-reset-grants';
 import { passwordInput } from './passwords';
 import { MailTasks } from '../mail/mail-tasks';
+import { logEvent } from '../telemetry/server-logger';
 
 export interface RecoveryMailDelivery {
   sendPasswordReset(
@@ -114,6 +115,8 @@ export function registerPasswordRecoveryApi(
       .object({ token: z.string().regex(/^[a-f0-9]{64}$/), newPassword: passwordInput })
       .strict()
       .parse(req.body);
-    return grants.resetPassword(token, newPassword);
+    const reset = await grants.resetPassword(token, newPassword);
+    logEvent(req.log, { event: 'account.password_reset' });
+    return reset;
   });
 }

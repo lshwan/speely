@@ -264,7 +264,7 @@ it('runs the operator CLI and allows fresh login through the restored real API',
 
     expect(failure?.code).toBe(1);
     expect(failure?.stderr).toContain('Restored database is quarantined');
-    expect(failure?.stdout).not.toContain('Speely API:');
+    expect(failure?.stdout).not.toContain('server.listening');
   } finally {
     await recovered.app.close();
   }

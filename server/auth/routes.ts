@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { passwordInput } from '../account/passwords';
+import { ApiError } from '../api-errors';
+import { logEvent } from '../telemetry/server-logger';
 import type { AuthService } from './service';
 import { addressRateLimit } from '../rate-limit-keys';
 import {
@@ -36,6 +38,13 @@ export function requestSessionHash(request: FastifyRequest): string {
   return sessionTokenHash(token);
 }
 
+function logSignInRefusal(request: FastifyRequest, error: unknown): void {
+  if (error instanceof z.ZodError)
+    logEvent(request.log, { event: 'account.sign_in_refused', reason: 'invalid_input' });
+  else if (error instanceof ApiError && error.statusCode === 401)
+    logEvent(request.log, { event: 'account.sign_in_refused', reason: 'credentials' });
+}
+
 export function clearSessionCookie(reply: FastifyReply): void {
   reply.clearCookie(sessionCookieName, { path: '/' });
 }
@@ -60,6 +69,7 @@ export function registerAuthRoutes(
     { config: { rateLimit: addressRateLimit(10) } },
     async (request, reply) => {
       const signedIn = await auth.register(registrationSchema.parse(request.body));
+      logEvent(request.log, { event: 'account.registered', accountId: signedIn.user.id });
       setSessionCookie(reply, signedIn.session);
       return { user: signedIn.user, csrf: signedIn.session.csrf };
     },
@@ -69,7 +79,12 @@ export function registerAuthRoutes(
     '/api/auth/login',
     { config: { rateLimit: addressRateLimit(10) } },
     async (request, reply) => {
-      const signedIn = await auth.login(credentialsSchema.parse(request.body));
+      const attempt = async () => auth.login(credentialsSchema.parse(request.body));
+      const signedIn = await attempt().catch((error: unknown) => {
+        logSignInRefusal(request, error);
+        throw error;
+      });
+      logEvent(request.log, { event: 'account.signed_in', accountId: signedIn.user.id });
       setSessionCookie(reply, signedIn.session);
       return { user: signedIn.user, csrf: signedIn.session.csrf };
     },

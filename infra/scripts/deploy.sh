@@ -13,7 +13,7 @@ zone="$(terraform_output instance_zone)"
 revision="$(git -C "$infra_directory/.." rev-parse --short=12 HEAD)"
 
 gcloud auth configure-docker "${image%%/*}" --quiet
-git -C "$infra_directory/.." archive --format=tar HEAD | docker build --platform linux/amd64 -t "${image}:${revision}" -
+git -C "$infra_directory/.." archive --format=tar HEAD | docker build --platform linux/amd64 --build-arg SPEELY_RELEASE="$revision" -t "${image}:${revision}" -
 docker push "${image}:${revision}"
 docker tag "${image}:${revision}" "${image}:${release_tag}"
 docker push "${image}:${release_tag}"

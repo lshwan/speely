@@ -11,6 +11,9 @@ RUN npm run build
 
 FROM node:24.22.0-bookworm-slim AS runtime
 WORKDIR /app
+# The git revision deploy.sh builds, stamped on every log line.
+ARG SPEELY_RELEASE=unknown
+ENV SPEELY_RELEASE=${SPEELY_RELEASE}
 # The image's own layout; deployment settings (NODE_ENV, origins, paths) come from the VM.
 ENV SPEELY_WEB_ROOT=/app/dist
 COPY package.json package-lock.json ./

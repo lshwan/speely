@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Store } from '../store';
 import { id } from '../route-params';
+import { logEvent } from '../telemetry/server-logger';
 
 type GroupRoute = { Params: { groupId: string } };
 
@@ -12,13 +13,25 @@ const createGroupBodySchema = z.object({ name: z.string().trim().min(1).max(60) 
 const inviteTokenBodySchema = z.object({ token: z.string().min(20).max(100) }).strict();
 
 export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
-  app.post('/api/groups', async request =>
-    store.createGroup(request.userId, createGroupBodySchema.parse(request.body).name),
-  );
+  app.post('/api/groups', async request => {
+    const group = store.createGroup(request.userId, createGroupBodySchema.parse(request.body).name);
+    logEvent(request.log, {
+      event: 'ledger.created',
+      accountId: request.userId,
+      ledgerId: String(group.id),
+    });
+    return group;
+  });
 
-  app.post('/api/invites/join', async request =>
-    store.join(request.userId, inviteTokenBodySchema.parse(request.body).token),
-  );
+  app.post('/api/invites/join', async request => {
+    const joined = store.join(request.userId, inviteTokenBodySchema.parse(request.body).token);
+    logEvent(request.log, {
+      event: 'ledger.member_joined',
+      accountId: request.userId,
+      ledgerId: joined.groupId,
+    });
+    return joined;
+  });
 
   app.get<GroupRoute>('/api/groups/:groupId/members', async request =>
     store.members(request.userId, id.parse(request.params.groupId)),
@@ -51,7 +64,9 @@ export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
   });
 
   app.post<GroupRoute>('/api/groups/:groupId/leave', async request => {
-    store.leave(request.userId, id.parse(request.params.groupId));
+    const ledgerId = id.parse(request.params.groupId);
+    store.leave(request.userId, ledgerId);
+    logEvent(request.log, { event: 'ledger.member_left', accountId: request.userId, ledgerId });
     return { ok: true };
   });
 }

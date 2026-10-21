@@ -446,7 +446,6 @@
     "typescript(no-non-null-assertion)": 1
   },
   "server/index.ts": {
-    "eslint(no-console)": 1,
     "typescript(no-misused-promises)": 1
   },
   "server/mail/mail-budget.ts": {

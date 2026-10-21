@@ -6,8 +6,11 @@ import {
   type JevQuestions,
 } from '../../domain/jev-model';
 import { seoulDate } from '../../domain/ledger';
+import type { FastifyBaseLogger } from 'fastify';
 import type { Store } from '../store';
 import { ApiError } from '../api-errors';
+import type { JevFeature } from '../telemetry/log-records';
+import { logEvent, silentLogger } from '../telemetry/server-logger';
 
 type JevAnswer =
   { type: 'noul'; noul: number } | { type: 'choice'; choice: string; confidence: number };
@@ -21,6 +24,45 @@ export const jevServiceDailyRequestLimit = 30000;
 export const jevRequestTimeoutMs = 20000;
 
 type JevPayload = { state: unknown; questions: JevQuestions };
+
+type JevCallOutcome = 'answered' | 'http_error' | 'invalid_response' | 'network_error';
+
+type JevCall = {
+  payload: JevPayload;
+  signal: AbortSignal;
+  feature: JevFeature;
+  attempt: number;
+  reservedRequests: number;
+};
+
+type JevCallDetails = {
+  httpStatus?: number;
+  responseBytes?: number;
+  providerRequestId?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  errorName?: string;
+};
+
+const providerRequestIdFormat = /^[\w.:-]{1,100}$/;
+
+function providerRequestIdOf(response: Response): { providerRequestId?: string } {
+  const header = response.headers.get('x-request-id');
+  return header && providerRequestIdFormat.test(header) ? { providerRequestId: header } : {};
+}
+
+function errorNameOf(error: unknown): string {
+  return error instanceof Error && /^[A-Za-z][\w.]{0,59}$/.test(error.name) ? error.name : 'Error';
+}
+
+function parsedJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // A non-JSON body fails the contract check like any other malformed answer.
+    return undefined;
+  }
+}
 
 export type JevAnswers = JevAnswerReader & { confidence(name: string): number };
 
@@ -103,6 +145,7 @@ export class JevClient {
   constructor(
     private readonly store: Store,
     private readonly request: typeof fetch = fetch,
+    private readonly logger: FastifyBaseLogger = silentLogger(),
   ) {}
 
   configured(): boolean {
@@ -110,7 +153,7 @@ export class JevClient {
   }
 
   /** Reserve every request a job may send before the first one goes out, so a quota stop never discards answers already paid for. */
-  reserve(userId: string, requestCount: number): JevBudget {
+  reserve(userId: string, requestCount: number, feature: JevFeature): JevBudget {
     const key = process.env.TYPESAFE_API_KEY;
     if (!key) throw new JevUpstreamError('TYPESAFE_API_KEY is not configured');
     if (!Number.isInteger(requestCount) || requestCount < 1)
@@ -126,7 +169,13 @@ export class JevClient {
         signal.throwIfAborted();
         // Sent requests stay counted even when they fail: the provider may have billed them.
         remaining--;
-        return this.send(key, payload, signal);
+        return this.send(key, {
+          payload,
+          signal,
+          feature,
+          attempt: requestCount - remaining,
+          reservedRequests: requestCount,
+        });
       },
       returnUnused: () => {
         if (remaining < 1) return;
@@ -169,18 +218,62 @@ export class JevClient {
     });
   }
 
-  private async send(key: string, payload: JevPayload, signal: AbortSignal): Promise<JevAnswers> {
-    const response = await this.request(jevEndpoint, {
-      method: 'POST',
-      redirect: 'error',
-      signal,
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: jevModel, state: payload.state, questions: payload.questions }),
+  private async send(key: string, call: JevCall): Promise<JevAnswers> {
+    const { payload, signal } = call;
+    const body = JSON.stringify({
+      model: jevModel,
+      state: payload.state,
+      questions: payload.questions,
     });
+    const startedAt = performance.now();
+    const logCall = (outcome: JevCallOutcome, details: JevCallDetails = {}) =>
+      logEvent(this.logger, {
+        event: 'jev.call',
+        feature: call.feature,
+        outcome,
+        latencyMs: Math.round(performance.now() - startedAt),
+        model: jevModel,
+        attempt: call.attempt,
+        reservedRequests: call.reservedRequests,
+        questionCount: Object.keys(payload.questions).length,
+        requestBytes: Buffer.byteLength(body),
+        ...details,
+      });
+    let response: Response;
 
-    if (!response.ok) throw new JevUpstreamError(`status ${response.status}`);
-    const parsed = responseSchema.safeParse(await response.json());
-    if (!parsed.success) throw new JevUpstreamError('response does not match the contract');
+    try {
+      response = await this.request(jevEndpoint, {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body,
+      });
+    } catch (error) {
+      logCall('network_error', { errorName: errorNameOf(error) });
+      throw error;
+    }
+
+    const received = {
+      httpStatus: response.status,
+      ...providerRequestIdOf(response),
+    };
+    if (!response.ok) {
+      logCall('http_error', received);
+      throw new JevUpstreamError(`status ${response.status}`);
+    }
+    const text = await response.text().catch(() => '');
+    const parsed = responseSchema.safeParse(parsedJson(text));
+    if (!parsed.success) {
+      logCall('invalid_response', { ...received, responseBytes: Buffer.byteLength(text) });
+      throw new JevUpstreamError('response does not match the contract');
+    }
+    logCall('answered', {
+      ...received,
+      responseBytes: Buffer.byteLength(text),
+      inputTokens: parsed.data.usage.input_tokens,
+      outputTokens: parsed.data.usage.output_tokens,
+    });
 
     const answers = new Map<string, JevAnswer>();
 
