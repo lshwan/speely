@@ -1,7 +1,10 @@
 import {test,expect} from '@playwright/test';
 import {submitRegistration} from './helpers/registration';
 
-for(const scenario of ['success','cancel'] as const)
+// The server's refusal once the account's daily Jev budget is spent (server/model/jev-client.ts).
+const jevQuotaMessage='오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.';
+
+for(const scenario of ['success','cancel','quota'] as const)
   test(`table category suggestion ${scenario}`,async({page})=>{
     const real=process.env.SPEELY_REAL_JEV==='1';
     test.skip(real&&scenario!=='success','Fault scenarios use explicit API doubles');
@@ -13,6 +16,9 @@ for(const scenario of ['success','cancel'] as const)
 
     if(!real)
       await page.route('**/api/categories/suggest',async route=>{
+        if(scenario==='quota')
+          return route.fulfill({status:429,contentType:'application/json',body:JSON.stringify({error:jevQuotaMessage})});
+
         const {merchants}=route.request().postDataJSON();
         // The suggestion answers only after the user stopped it, however long the screenshot takes.
         if(scenario==='cancel')await stopped;
@@ -61,6 +67,22 @@ for(const scenario of ['success','cancel'] as const)
       await page.screenshot({path:`reports/table-category-sticky-${test.info().project.name}.png`});
       await stop.click();
       markStopped();
+    }
+
+    if(scenario==='quota'){
+      await expect(page.getByRole('region',{name:'표 구조 확인',exact:true}).getByRole('status')).toHaveText(jevQuotaMessage);
+      await expect(page.locator('.draft')).toHaveCount(0);
+
+      await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기',{exact:true}).uncheck();
+      await page.getByRole('button',{name:'선택한 행으로 거래 미리보기',exact:true}).click();
+      await expect(page.locator('.draft')).toHaveCount(3);
+      await page.getByRole('button',{name:'확인한 내역 3건 등록',exact:true}).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+
+      const rows=await(await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json();
+      expect(rows.reduce((sum:number,row:{amount:number})=>sum+row.amount,0)).toBe(17000);
+      expect(bodies.filter(body=>body.includes('merchants'))).toHaveLength(1);
+      return;
     }
 
     if(scenario!=='success'){

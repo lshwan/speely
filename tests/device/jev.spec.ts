@@ -6,6 +6,7 @@ import {importDialog,openImport,seoulToday} from './helpers/ledger-screens';
 import {expectLedgerViewsOnBoth,importedRow} from './helpers/ledger-views';
 import {test} from './helpers/phone-session';
 import {jevMerchantsToday,spendJevQuota} from './helpers/test-ledger';
+import {jevAccountDailyRequestLimit} from '../../server/model/jev-client';
 
 // Jev category suggestions through the suite server, which holds the real key, started on either device. Synthetic merchants only.
 
@@ -17,9 +18,6 @@ const knownMerchants:ReadonlyArray<DraftRow&{category:string}>=[
   {merchant:'카카오T 택시',amountWon:13400,date,category:'교통'},
   {merchant:'CGV 용산아이파크몰',amountWon:15000,date,category:'문화'},
 ];
-
-// The per-account daily limit in server/model/jev-category.ts.
-const jevDailyMerchantLimit=500;
 
 async function previewCategories(device:Device):Promise<Record<string,string>>{
   const categories=await importDialog(device.page()).locator('.draft').evaluateAll(rows=>rows.map(row=>[
@@ -93,14 +91,14 @@ for(const startedOn of startingDevices){
     const devices=devicesFor(startedOn,{onPhone,onWeb});
     const {actor}=devices;
     const account=await sharedAccount(devices,'Jev 한도');
-    spendJevQuota(phone.settings.databasePath,{email:account.email,merchants:jevDailyMerchantLimit-1});
+    spendJevQuota(phone.settings.databasePath,{email:account.email,merchants:jevAccountDailyRequestLimit-1});
 
     await openImport(actor);
     await pasteSource(actor,csvTable(knownMerchants));
     await requestTablePreview(actor,{columns:csvColumns,issuer:'Jev 카드',jevSuggestions:true});
     const review=tableReview(actor);
-    await expect(review.getByRole('status')).toHaveText('오늘의 자동 분류 한도에 도달했어요. 직접 분류하거나 내일 다시 시도하세요.',{timeout:60000});
-    expect(jevMerchantsToday(phone.settings.databasePath,account.email)).toBe(jevDailyMerchantLimit-1);
+    await expect(review.getByRole('status')).toHaveText('오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.',{timeout:60000});
+    expect(jevMerchantsToday(phone.settings.databasePath,account.email)).toBe(jevAccountDailyRequestLimit-1);
 
     await previewTable(actor,{columns:csvColumns,issuer:'Jev 카드',jevSuggestions:false});
     expect(await registerDrafts(actor)).toBe('saved');
