@@ -33,8 +33,9 @@ export async function waitForStart(device:Device):Promise<'signed-in'|'signed-ou
 
 export async function openSettings(device:Device):Promise<void>{
   const page=device.page();
-  const mobileSettings=page.getByRole('button',{name:'설정 열기',exact:true});
-  await device.press(await mobileSettings.isVisible()?mobileSettings:page.getByRole('button',{name:'설정',exact:true}));
+  // Right after a restart neither button is rendered yet, so wait for whichever layout shows one.
+  const settings=page.getByRole('button',{name:'설정 열기',exact:true}).or(page.getByRole('button',{name:'설정',exact:true})).filter({visible:true});
+  await device.press(settings);
   await expect(page.getByRole('heading',{name:'내 계정',exact:true})).toBeVisible();
 }
 
