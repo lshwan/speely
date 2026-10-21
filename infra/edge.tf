@@ -10,7 +10,7 @@ locals {
   dynamic_response_timeout_seconds = 1800
 
   # Every request: client IP, method, URL with query, status, latency, user agent, referer and
-  # trace ID; never headers or bodies. No route carries a secret in its path or query.
+  # trace ID; no other headers, no bodies. No route carries a secret in its path or query.
   load_balancer_log_sample_rate = 1.0
 }
 
