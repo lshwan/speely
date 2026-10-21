@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Porkbun | `speely.app` 도메인 등록(registrar). 네임서버만 Cloud DNS로 위임하고 DNS 레코드는 두지 않는다. | porkbun.com → Domain Management |
 | Google Cloud (`speely`) | VM, Cloud DNS, Secret Manager, Artifact Registry, 백업 버킷, 감시·예산 | 이 디렉터리의 Terraform |
-| Resend | 인증·복구 메일 발송(`noreply@speely.app`), 무료 등급 월 3,000통 | resend.com → Domains, API Keys. 키는 Secret Manager `resend-api-key`에만 둔다. |
+| Resend | 인증·복구 메일 발송(`noreply@speely.app`), 무료 등급 월 3,000통·일 100통(서버 한도 `SPEELY_MAIL_DAILY_LIMIT` 기본 100) | resend.com → Domains, API Keys. 키는 Secret Manager `resend-api-key`에만 둔다. |
 | Typesafe (Jev, `api.typesafe.ai`) | 카드 원문 읽기·표 열 제안·카테고리·가계부 질문·디자인 요청 확인 | 키는 Secret Manager `typesafe-api-key`에만 둔다. |
 
 ## 구성
