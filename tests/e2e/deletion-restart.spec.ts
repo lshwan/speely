@@ -31,8 +31,12 @@ async function register(page: Page, name: string) {
 async function seed(page: Page, scope: { owner: string; group: string }, raw: string) {
   await page.evaluate(
     async ({ scope, raw }) => {
-      const m = await import('/app/offline/import-drafts.ts' as string);
-      await m.saveImportDraft(scope.owner, scope.group, 0, { raw, source: 'paste', drafts: [] });
+      const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+      await importDrafts.saveImportDraft(scope.owner, scope.group, 0, {
+        raw,
+        source: 'paste',
+        drafts: [],
+      });
     },
     { scope, raw },
   );
@@ -110,7 +114,7 @@ test('recovers a committed deletion after reload and closing the original tab be
   const metadata = await page.evaluate(() =>
     Object.keys(localStorage)
       .filter(key => key.startsWith('speely-deletion-attempt:'))
-      .map(key => JSON.parse(localStorage.getItem(key)!)),
+      .map(key => JSON.parse(localStorage.getItem(key) ?? 'null')),
   );
 
   expect(metadata).toHaveLength(1);
@@ -138,8 +142,8 @@ test('recovers a committed deletion after reload and closing the original tab be
 
   expect(
     await resumed.evaluate(async scope => {
-      const m = await import('/app/offline/import-drafts.ts' as string);
-      return (await m.loadImportDraft(scope.owner, scope.group)).payload;
+      const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+      return (await importDrafts.loadImportDraft(scope.owner, scope.group)).payload;
     }, scope),
   ).toBeNull();
 
@@ -153,16 +157,16 @@ test('recovers a committed deletion after reload and closing the original tab be
 test('recovers a previous account deletion while preserving a different signed-in account and its draft', async ({
   page,
 }) => {
-  const a = await register(page, '탈퇴 계정');
+  const deleted = await register(page, '탈퇴 계정');
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();
 
-  await seed(page, a, '삭제할 합성 초안');
+  await seed(page, deleted, '삭제할 합성 초안');
   await lostDelete(page);
 
-  const b = await register(page, '남길 계정');
+  const kept = await register(page, '남길 계정');
 
-  await seed(page, b, '보존할 합성 초안');
+  await seed(page, kept, '보존할 합성 초안');
   await page.unroute('**/api/account/deletion-result');
   await page.reload();
 
@@ -173,21 +177,21 @@ test('recovers a previous account deletion while preserving a different signed-i
     .click();
   await expect(page.getByRole('region', { name: '이전 탈퇴 요청 확인' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();
-  expect((await (await page.request.get('/api/me')).json()).user.id).toBe(b.owner);
+  expect((await (await page.request.get('/api/me')).json()).user.id).toBe(kept.owner);
 
   expect(
     await page.evaluate(
-      async ({ a, b }) => {
-        const m = await import('/app/offline/import-drafts.ts' as string);
+      async ({ deleted, kept }) => {
+        const importDrafts = await import('/app/offline/import-drafts.ts' as string);
 
         return {
-          a: (await m.loadImportDraft(a.owner, a.group)).payload,
-          b: (await m.loadImportDraft(b.owner, b.group)).payload.raw,
+          deleted: (await importDrafts.loadImportDraft(deleted.owner, deleted.group)).payload,
+          kept: (await importDrafts.loadImportDraft(kept.owner, kept.group)).payload.raw,
         };
       },
-      { a, b },
+      { deleted, kept },
     ),
-  ).toEqual({ a: null, b: '보존할 합성 초안' });
+  ).toEqual({ deleted: null, kept: '보존할 합성 초안' });
 });
 
 test('does not send a deletion when the recovery record cannot be persisted', async ({ page }) => {
@@ -231,8 +235,8 @@ test('does not send a deletion when the recovery record cannot be persisted', as
 
   expect(
     await page.evaluate(async scope => {
-      const m = await import('/app/offline/import-drafts.ts' as string);
-      return (await m.loadImportDraft(scope.owner, scope.group)).payload.raw;
+      const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+      return (await importDrafts.loadImportDraft(scope.owner, scope.group)).payload.raw;
     }, scope),
   ).toBe('보존할 초안');
 });

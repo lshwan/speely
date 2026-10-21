@@ -4,9 +4,9 @@ import { waitForGlobalBudget } from './route-budget';
 // Synthetic accounts share one test-server IP. Do not disable server limits.
 type RegistrationResponse = { status(): number; headers(): Record<string, string> };
 
-export async function registerWithRetry<T extends RegistrationResponse>(
-  send: () => Promise<T>,
-): Promise<T> {
+export async function registerWithRetry<SignupResponse extends RegistrationResponse>(
+  send: () => Promise<SignupResponse>,
+): Promise<SignupResponse> {
   // Each scenario signs up first; start it with enough of its slot's request budget.
   await waitForGlobalBudget();
 

@@ -38,8 +38,8 @@ test('decimal fragment cannot be saved until corrected', async ({ page }) => {
 
   let writes = 0;
 
-  page.on('request', r => {
-    if (r.method() === 'POST' && r.url().endsWith('/transactions')) writes++;
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/transactions')) writes++;
   });
 
   await page.getByRole('button', { name: '확인한 내역 1건 등록', exact: true }).click();

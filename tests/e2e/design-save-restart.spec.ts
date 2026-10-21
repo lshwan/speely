@@ -3,11 +3,11 @@ import { submitRegistration } from './helpers/registration';
 import { e2eOrigin } from './helpers/e2e-servers';
 
 test.beforeEach(async ({ request }, info) => {
-  const r = await request.get('/api/health'),
-    left = Number(r.headers()['x-ratelimit-remaining']);
+  const health = await request.get('/api/health'),
+    left = Number(health.headers()['x-ratelimit-remaining']);
 
   if (Number.isFinite(left) && left < 80) {
-    const seconds = Number(r.headers()['x-ratelimit-reset']);
+    const seconds = Number(health.headers()['x-ratelimit-reset']);
     if (!Number.isFinite(seconds) || seconds < 0 || seconds > 60)
       throw Error('Invalid rate window');
     info.setTimeout(info.timeout + (seconds + 1) * 1000);

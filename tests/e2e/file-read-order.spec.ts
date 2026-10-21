@@ -52,7 +52,8 @@ async function finishRead(page: Page, name: string) {
       window as unknown as { fileReads: Map<string, { release: () => void; done: Promise<void> }> }
     ).fileReads;
 
-    const read = reads.get(name)!;
+    const read = reads.get(name);
+    if (!read) throw new Error(`No slow read is waiting for ${name}.`);
     read.release();
     await read.done;
 

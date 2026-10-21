@@ -137,9 +137,9 @@ for (const scenario of ['reviewed', 'raw-only', 'lost-response', 'newer-unrelate
 
       if (scenario === 'newer-unrelated')
         await page.evaluate(async ({ owner, group }) => {
-          const m = await import('/app/offline/import-drafts.ts' as string);
-          const previous = await m.loadImportDraft(owner, group);
-          await m.saveImportDraft(owner, group, previous.revision, {
+          const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+          const previous = await importDrafts.loadImportDraft(owner, group);
+          await importDrafts.saveImportDraft(owner, group, previous.revision, {
             source: 'file',
             raw: '새로운 별도 초안',
             drafts: [],

@@ -32,8 +32,9 @@ test('Excel worker preserves all amount columns locally and a rejected file keep
 
   const bodies: string[] = [];
 
-  page.on('request', r => {
-    if (r.postData()) bodies.push(r.postData()!);
+  page.on('request', request => {
+    const body = request.postData();
+    if (body) bodies.push(body);
   });
 
   const source = page.getByLabel('카드 사용 원문');

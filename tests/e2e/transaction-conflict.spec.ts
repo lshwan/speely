@@ -70,7 +70,9 @@ for (const mode of ['confirm', 'people'] as const)
 
       const read = async () =>
         await (await page.request.get(`/api/groups/${group}/transactions`)).json();
-      const original = (await read()).find((r: any) => r.merchant === '충돌카페');
+      const original = (await read()).find(
+        (row: { merchant: string }) => row.merchant === '충돌카페',
+      );
 
       expect(
         (
@@ -189,13 +191,14 @@ for (const mode of ['confirm', 'people'] as const)
       ).toHaveValue('교통');
 
       const rows = await read(),
-        saved = rows.find((r: any) => r.id === original.id),
-        refund = rows.find((r: any) => r.refundOf === original.id);
+        saved = rows.find((row: { id: string }) => row.id === original.id),
+        refund = rows.find((row: { refundOf: string | null }) => row.refundOf === original.id);
 
       expect(rows).toHaveLength(3);
       expect(saved.revision).toBe(choice === 'server' ? 2 : 4);
 
-      const category = mode === 'confirm' ? (choice === 'server' ? '식비' : '쇼핑') : '카페';
+      const confirmedCategory = choice === 'server' ? '식비' : '쇼핑';
+      const category = mode === 'confirm' ? confirmedCategory : '카페';
 
       expect(saved.category).toBe(category);
       expect(refund.category).toBe(category);

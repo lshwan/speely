@@ -2,11 +2,11 @@ import { test, expect } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 
 test.beforeEach(async ({ request }, info) => {
-  const r = await request.get('/api/health'),
-    left = Number(r.headers()['x-ratelimit-remaining']);
+  const health = await request.get('/api/health'),
+    left = Number(health.headers()['x-ratelimit-remaining']);
 
   if (Number.isFinite(left) && left < 60) {
-    const seconds = Number(r.headers()['x-ratelimit-reset']);
+    const seconds = Number(health.headers()['x-ratelimit-reset']);
     if (!Number.isFinite(seconds) || seconds < 0 || seconds > 60)
       throw Error('Invalid rate window');
     info.setTimeout(info.timeout + (seconds + 1) * 1000);
@@ -76,16 +76,15 @@ for (const remote of [false, true])
       await page.route('**/dashboards/*', async route => {
         if (route.request().method() !== 'PUT') return route.continue();
         const response = await route.fetch();
-        const reorder = (value: any): any =>
-          Array.isArray(value)
-            ? value.map(reorder)
-            : value && typeof value === 'object'
-              ? Object.fromEntries(
-                  Object.entries(value)
-                    .reverse()
-                    .map(([key, item]) => [key, reorder(item)]),
-                )
-              : value;
+        const reorder = (value: unknown): unknown => {
+          if (Array.isArray(value)) return value.map(reorder);
+          if (!value || typeof value !== 'object') return value;
+          return Object.fromEntries(
+            Object.entries(value)
+              .reverse()
+              .map(([key, item]) => [key, reorder(item)]),
+          );
+        };
         await route.fulfill({ response, json: reorder(await response.json()) });
       });
 

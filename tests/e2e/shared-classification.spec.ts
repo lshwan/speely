@@ -40,23 +40,23 @@ test('family sees confirmed purchase and linked refund without gaining edit auth
     return response.json();
   };
 
-  const a = await register(page.request, '작성자');
+  const authorAccount = await register(page.request, '작성자');
 
   const me = await (await page.request.get('/api/me')).json(),
     group = me.groups[0].id;
 
-  const headers = { origin, 'x-csrf-token': a.csrf };
+  const headers = { origin, 'x-csrf-token': authorAccount.csrf };
   const context = await browser.newContext({ baseURL: origin, viewport: page.viewportSize()! });
 
   try {
-    const b = await register(context.request, '함께 보는 가족');
+    const familyAccount = await register(context.request, '함께 보는 가족');
     const invite = await (
       await page.request.post(`/api/groups/${group}/invites`, { headers })
     ).json();
     expect(
       (
         await context.request.post('/api/invites/join', {
-          headers: { origin, 'x-csrf-token': b.csrf },
+          headers: { origin, 'x-csrf-token': familyAccount.csrf },
           data: { token: invite.token },
         })
       ).status(),
@@ -126,7 +126,7 @@ test('family sees confirmed purchase and linked refund without gaining edit auth
     });
 
     const denied = await context.request.patch(`/api/groups/${group}/transactions/${original.id}`, {
-      headers: { origin, 'x-csrf-token': b.csrf },
+      headers: { origin, 'x-csrf-token': familyAccount.csrf },
       data: {
         revision: original.revision,
         category: '쇼핑',
@@ -145,7 +145,7 @@ test('family sees confirmed purchase and linked refund without gaining edit auth
     await page.getByLabel('공유식당 사람 정보 수정', { exact: true }).click();
     await page
       .getByRole('combobox', { name: '공유식당 실제 소비자', exact: true })
-      .selectOption(b.user.id);
+      .selectOption(familyAccount.user.id);
     await page.getByRole('button', { name: '제안대로 모두 확인', exact: true }).click();
     await expect(page.getByRole('heading', { name: '모두 확인했어요', exact: true })).toBeVisible();
 
@@ -182,13 +182,14 @@ test('family sees confirmed purchase and linked refund without gaining edit auth
       expect(row).toMatchObject({
         category: '식비',
         classification: 'confirmed',
-        consumerId: b.user.id,
-        ownerId: a.user.id,
+        consumerId: familyAccount.user.id,
+        ownerId: authorAccount.user.id,
       });
 
     expect(
       stored.reduce(
-        (sum: number, row: any) => sum + (row.kind === 'refund' ? -row.amount : row.amount),
+        (sum: number, row: { kind: string; amount: number }) =>
+          sum + (row.kind === 'refund' ? -row.amount : row.amount),
         0,
       ),
     ).toBe(7000);

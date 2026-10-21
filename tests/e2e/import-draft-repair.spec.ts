@@ -21,8 +21,8 @@ for (const newer of [false, true])
         scope = { owner: me.user.id, group: me.groups[0].id };
 
       await page.evaluate(async ({ owner, group }) => {
-        const m = await import('/app/offline/import-drafts.ts' as string);
-        await m.saveImportDraft(owner, group, 0, {
+        const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+        await importDrafts.saveImportDraft(owner, group, 0, {
           raw: 'OLD PRIVATE RAW',
           source: 'paste',
           drafts: [],

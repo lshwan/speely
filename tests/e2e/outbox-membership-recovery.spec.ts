@@ -107,7 +107,9 @@ test('pending payment cannot write after leaving a group and recovers once after
       ).status(),
     ).toBe(200);
     const denied = page.waitForResponse(
-      r => r.request().method() === 'POST' && r.url().endsWith(`/api/groups/${group}/transactions`),
+      response =>
+        response.request().method() === 'POST' &&
+        response.url().endsWith(`/api/groups/${group}/transactions`),
     );
 
     // The API conceals groups outside the caller's membership with 404.

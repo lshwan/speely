@@ -25,7 +25,7 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
   );
 
   expect(registered.status()).toBe(200);
-  const a = await registered.json();
+  const leavingMember = await registered.json();
 
   const me = await (await page.request.get('/api/me')).json(),
     group = me.groups[0].id;
@@ -33,7 +33,7 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
   const family = await browser.newContext();
 
   try {
-    const b = await (
+    const familyMember = await (
       await registerWithRetry(() =>
         family.request.post(`${origin}/api/auth/register`, {
           headers: { origin },
@@ -47,40 +47,40 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
     ).json();
     const invite = await (
       await page.request.post(`/api/groups/${group}/invites`, {
-        headers: { origin, 'x-csrf-token': a.csrf },
+        headers: { origin, 'x-csrf-token': leavingMember.csrf },
       })
     ).json();
     expect(
       (
         await family.request.post(`${origin}/api/invites/join`, {
-          headers: { origin, 'x-csrf-token': b.csrf },
+          headers: { origin, 'x-csrf-token': familyMember.csrf },
           data: { token: invite.token },
         })
       ).status(),
     ).toBe(200);
     await seedTransactions(page.request, {
-      writer: a,
+      writer: leavingMember,
       groupId: group,
       rows: [{ merchant: '탈퇴자 기록', amount: 5000 }],
     });
     await seedTransactions(family.request, {
-      writer: b,
+      writer: familyMember,
       groupId: group,
-      rows: [{ merchant: '가족 기록', amount: 3000, consumerId: a.user.id }],
+      rows: [{ merchant: '가족 기록', amount: 3000, consumerId: leavingMember.user.id }],
     });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();
 
     await page.evaluate(
       async ({ owner, group }) => {
-        const m = await import('/app/offline/import-drafts.ts' as string);
-        await m.saveImportDraft(owner, group, 0, {
+        const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+        await importDrafts.saveImportDraft(owner, group, 0, {
           raw: '합성 카드 원문',
           source: 'paste',
           drafts: [],
         });
       },
-      { owner: a.user.id, group },
+      { owner: leavingMember.user.id, group },
     );
 
     await page
@@ -89,7 +89,7 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
       .click();
     const panel = page.getByRole('region', { name: '계정 탈퇴' });
     await panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인' }).click();
-    await panel.getByLabel('나의 가계부의 다음 관리자').selectOption(b.user.id);
+    await panel.getByLabel('나의 가계부의 다음 관리자').selectOption(familyMember.user.id);
     await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);
     await panel.getByRole('checkbox').check();
     await panel.screenshot({
@@ -99,7 +99,9 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
     await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
     expect((await page.request.get('/api/me')).status()).toBe(401);
     const remaining = await (await family.request.get(`${origin}/api/me`)).json();
-    expect(remaining.groups.find((g: any) => g.id === group).ownerId).toBe(b.user.id);
+    expect(remaining.groups.find((listed: { id: string }) => listed.id === group).ownerId).toBe(
+      familyMember.user.id,
+    );
 
     // The new owner's ledger keeps only their own row, no longer naming the deleted member as its spender.
     const familyPage = await family.newPage();
@@ -113,13 +115,13 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
 
     const cleaned = await page.evaluate(
       async ({ owner, group }) => {
-        const m = await import('/app/offline/import-drafts.ts' as string);
+        const importDrafts = await import('/app/offline/import-drafts.ts' as string);
         return (
-          (await m.loadImportDraft(owner, group)).payload === null &&
+          (await importDrafts.loadImportDraft(owner, group)).payload === null &&
           localStorage.getItem('speely-account-erasure-owner') === null
         );
       },
-      { owner: a.user.id, group },
+      { owner: leavingMember.user.id, group },
     );
 
     expect(cleaned).toBe(true);
@@ -257,9 +259,9 @@ test('resumes pending device erasure after reload before allowing another login'
   const scope = await page.evaluate(async () => {
     const owner = crypto.randomUUID(),
       group = crypto.randomUUID(),
-      m = await import('/app/offline/import-drafts.ts' as string);
+      importDrafts = await import('/app/offline/import-drafts.ts' as string);
 
-    await m.saveImportDraft(owner, group, 0, {
+    await importDrafts.saveImportDraft(owner, group, 0, {
       raw: '중단된 삭제의 합성 초안',
       source: 'paste',
       drafts: [],
@@ -274,9 +276,9 @@ test('resumes pending device erasure after reload before allowing another login'
 
   expect(
     await page.evaluate(async ({ owner, group }) => {
-      const m = await import('/app/offline/import-drafts.ts' as string);
+      const importDrafts = await import('/app/offline/import-drafts.ts' as string);
       return (
-        (await m.loadImportDraft(owner, group)).payload === null &&
+        (await importDrafts.loadImportDraft(owner, group)).payload === null &&
         localStorage.getItem('speely-account-erasure-owner') === null
       );
     }, scope),
@@ -304,8 +306,8 @@ test('recovers actual committed deletion when its HTTP response is lost and resu
 
   await page.evaluate(
     async ({ owner, group }) => {
-      const m = await import('/app/offline/import-drafts.ts' as string);
-      await m.saveImportDraft(owner, group, 0, {
+      const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+      await importDrafts.saveImportDraft(owner, group, 0, {
         raw: '응답 유실 합성 초안',
         source: 'paste',
         drafts: [],
@@ -346,8 +348,8 @@ test('recovers actual committed deletion when its HTTP response is lost and resu
   expect(
     await page.evaluate(
       async ({ owner, group }) => {
-        const m = await import('/app/offline/import-drafts.ts' as string);
-        return (await m.loadImportDraft(owner, group)).payload.raw;
+        const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+        return (await importDrafts.loadImportDraft(owner, group)).payload.raw;
       },
       { owner, group },
     ),
@@ -360,8 +362,8 @@ test('recovers actual committed deletion when its HTTP response is lost and resu
   expect(
     await page.evaluate(
       async ({ owner, group }) => {
-        const m = await import('/app/offline/import-drafts.ts' as string);
-        return (await m.loadImportDraft(owner, group)).payload;
+        const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+        return (await importDrafts.loadImportDraft(owner, group)).payload;
       },
       { owner, group },
     ),
@@ -390,8 +392,8 @@ test('keeps local drafts when the deletion never reached the server and allows a
 
   await page.evaluate(
     async ({ owner, group }) => {
-      const m = await import('/app/offline/import-drafts.ts' as string);
-      await m.saveImportDraft(owner, group, 0, {
+      const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+      await importDrafts.saveImportDraft(owner, group, 0, {
         raw: '미전송 합성 초안',
         source: 'paste',
         drafts: [],
@@ -426,8 +428,8 @@ test('keeps local drafts when the deletion never reached the server and allows a
   expect(
     await page.evaluate(
       async ({ owner, group }) => {
-        const m = await import('/app/offline/import-drafts.ts' as string);
-        return (await m.loadImportDraft(owner, group)).payload.raw;
+        const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+        return (await importDrafts.loadImportDraft(owner, group)).payload.raw;
       },
       { owner, group },
     ),
@@ -439,7 +441,9 @@ test('keeps local drafts when the deletion never reached the server and allows a
     await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);
     await panel.getByRole('checkbox').check();
 
-    const received = page.waitForResponse(r => r.url().endsWith('/api/account/delete'));
+    const received = page.waitForResponse(candidate =>
+      candidate.url().endsWith('/api/account/delete'),
+    );
     await panel.getByRole('button', { name: '계정과 데이터 삭제', exact: true }).click();
     const response = await received;
 

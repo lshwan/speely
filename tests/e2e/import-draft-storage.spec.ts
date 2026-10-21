@@ -6,7 +6,7 @@ test('encrypted import storage preserves raw and review edits with isolated revi
   await page.goto('/');
 
   const checks = await page.evaluate(async () => {
-    const m = await import('/app/offline/import-drafts.ts' as string),
+    const importDrafts = await import('/app/offline/import-drafts.ts' as string),
       manual = await import('/app/offline/manual-drafts.ts' as string);
 
     const owner = crypto.randomUUID(),
@@ -44,12 +44,13 @@ test('encrypted import storage preserves raw and review edits with isolated revi
     };
 
     const payload = { raw: 'PRIVATE RAW 5,000원\n한글 원문', source: 'file', drafts: [row] };
-    const saved = await m.saveImportDraft(owner, group, 0, payload);
+    const saved = await importDrafts.saveImportDraft(owner, group, 0, payload);
     const roundTrip =
-      JSON.stringify((await m.loadImportDraft(owner, group)).payload) === JSON.stringify(payload);
+      JSON.stringify((await importDrafts.loadImportDraft(owner, group)).payload) ===
+      JSON.stringify(payload);
     const isolated =
-      (await m.loadImportDraft(other, group)).payload === null &&
-      (await m.loadImportDraft(owner, other)).payload === null &&
+      (await importDrafts.loadImportDraft(other, group)).payload === null &&
+      (await importDrafts.loadImportDraft(owner, other)).payload === null &&
       (await manual.loadManualDraft(owner, group)).payload === null;
 
     const rejected = async (fn: () => Promise<unknown>) => {
@@ -61,13 +62,15 @@ test('encrypted import storage preserves raw and review edits with isolated revi
       }
     };
 
-    const stale = await rejected(() => m.saveImportDraft(owner, group, 0, payload));
-    const readableProtected = await rejected(() => m.discardUnreadableImportDraft(owner, group));
+    const stale = await rejected(() => importDrafts.saveImportDraft(owner, group, 0, payload));
+    const readableProtected = await rejected(() =>
+      importDrafts.discardUnreadableImportDraft(owner, group),
+    );
     const invalidSource = await rejected(() =>
-      m.saveImportDraft(owner, group, 1, { ...payload, source: 'sms' }),
+      importDrafts.saveImportDraft(owner, group, 1, { ...payload, source: 'sms' }),
     );
     const oversized = await rejected(() =>
-      m.saveImportDraft(owner, group, 1, { ...payload, raw: 'a'.repeat(12001) }),
+      importDrafts.saveImportDraft(owner, group, 1, { ...payload, raw: 'a'.repeat(12001) }),
     );
 
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -94,21 +97,21 @@ test('encrypted import storage preserves raw and review edits with isolated revi
       db.close();
     }
 
-    const deleted = await m.saveImportDraft(owner, group, saved.revision, null);
+    const deleted = await importDrafts.saveImportDraft(owner, group, saved.revision, null);
     const resurrection = await rejected(() =>
-      m.saveImportDraft(owner, group, saved.revision, payload),
+      importDrafts.saveImportDraft(owner, group, saved.revision, payload),
     );
 
     const now = Date.now;
 
     try {
-      Date.now = () => now() - m.importDraftLifetime - 1;
-      await m.saveImportDraft(owner, group, deleted.revision, payload);
+      Date.now = () => now() - importDrafts.importDraftLifetime - 1;
+      await importDrafts.saveImportDraft(owner, group, deleted.revision, payload);
     } finally {
       Date.now = now;
     }
 
-    const expired = (await m.loadImportDraft(owner, group)).payload === null;
+    const expired = (await importDrafts.loadImportDraft(owner, group)).payload === null;
 
     return {
       roundTrip,

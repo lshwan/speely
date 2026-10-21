@@ -398,7 +398,7 @@ test('transaction response lost after commit can be retried without double count
     });
 
     try {
-      const rows = await new Promise<any[]>((resolve, reject) => {
+      const rows = await new Promise<Array<{ ciphertext: ArrayBuffer }>>((resolve, reject) => {
         const request = db.transaction('requests').objectStore('requests').getAll();
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
@@ -413,7 +413,7 @@ test('transaction response lost after commit can be retried without double count
       return {
         count: rows.length,
         plaintext:
-          JSON.stringify(rows) + rows.map(r => new TextDecoder().decode(r.ciphertext)).join(''),
+          JSON.stringify(rows) + rows.map(row => new TextDecoder().decode(row.ciphertext)).join(''),
         extractable: keys.some(key => key.extractable),
       };
     } finally {
@@ -627,7 +627,8 @@ test('duplicate review preserves input and distinguishes same from separate paym
   await page.getByRole('button', { name: '기록 저장', exact: true }).click();
   const choice = page.getByRole('combobox', { name: '중복 처리', exact: true });
   const target = await choice.locator('option').nth(2).getAttribute('value');
-  await choice.selectOption(target!);
+  if (target === null) throw new Error('The duplicate choice has no third option.');
+  await choice.selectOption(target);
   await page.getByRole('button', { name: '중복 확인 후 저장' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.big-money')).toContainText('5,100');
@@ -694,7 +695,8 @@ test('chat ignores Enter while waiting and explains the diary widget limit', asy
         .getByRole('textbox', { name: '소비 질문', exact: true })
         .boundingBox();
       const navigation = await page.locator('.sidebar').boundingBox();
-      expect(field!.y + field!.height).toBeLessThanOrEqual(navigation!.y);
+      if (!field || !navigation) throw new Error('The question field or sidebar is not laid out.');
+      expect(field.y + field.height).toBeLessThanOrEqual(navigation.y);
     }
 
     await page.getByRole('textbox', { name: '소비 질문', exact: true }).fill('전체 소비');
@@ -907,10 +909,14 @@ test('community pattern hint comes from consented DB contributions and needs exp
     await page.getByRole('button', { name: '공통패턴시험점 확인', exact: true }).click();
     await expect(page.getByRole('heading', { name: '모두 확인했어요' })).toBeVisible();
     expect(
-      store.transactions(me.user.id, me.groups[0].id).find(t => t.id === target.id)?.classification,
+      store
+        .transactions(me.user.id, me.groups[0].id)
+        .find(transaction => transaction.id === target.id)?.classification,
     ).toBe('confirmed');
     expect(
-      store.transactions(me.user.id, me.groups[0].id).find(t => t.id === target.id)?.category,
+      store
+        .transactions(me.user.id, me.groups[0].id)
+        .find(transaction => transaction.id === target.id)?.category,
     ).toBe('카페');
     await expectLedgerViews(page, {
       state: {
@@ -1093,7 +1099,7 @@ test('shared categories rename across accounts and archived filters keep histori
   await page.getByLabel('카테고리 이름', { exact: true }).fill('아이 간식');
   await page.getByRole('combobox', { name: '기본 분류', exact: true }).selectOption('식비');
   const created = page.waitForResponse(
-    r => r.url().endsWith('/categories') && r.request().method() === 'POST',
+    response => response.url().endsWith('/categories') && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: '공통 카테고리 추가', exact: true }).click();
   const category = await (await created).json();
@@ -1218,7 +1224,9 @@ test('password settings retain current access, revoke a second session and accep
   const { Store } = await import('../../server/store');
   const store = new Store(e2eDatabasePath());
 
-  const address = String(store.db.prepare('SELECT email FROM users WHERE id=?').get(email)!.email);
+  const user = store.db.prepare('SELECT email FROM users WHERE id=?').get(email);
+  if (!user) throw new Error('The registered user is missing from the e2e database.');
+  const address = String(user.email);
   store.close();
 
   const context = await browser.newContext({ baseURL: e2eOrigin() });

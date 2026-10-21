@@ -61,7 +61,8 @@ for (const choice of ['server', 'local'] as const)
       await page.getByRole('button', { name: '변경 저장', exact: true }).click();
       await expect(page.getByRole('status')).toContainText('저장했어요');
       const failed = second.waitForResponse(
-        r => r.request().method() === 'PUT' && r.url().includes('/dashboards/'),
+        response =>
+          response.request().method() === 'PUT' && response.url().includes('/dashboards/'),
       );
       await panel.getByRole('button', { name: '현재 편집으로 다시 저장', exact: true }).click();
       expect((await failed).status()).toBe(409);

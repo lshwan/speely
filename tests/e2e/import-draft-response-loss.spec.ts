@@ -31,7 +31,7 @@ for (const newer of [false, true])
             Array.from(
               new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
             )
-              .map(n => n.toString(16).padStart(2, '0'))
+              .map(byte => byte.toString(16).padStart(2, '0'))
               .join('');
 
           const raw = 'PRIVATE IMPORT RAW 4,800원',

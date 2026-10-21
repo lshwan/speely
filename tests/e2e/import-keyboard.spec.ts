@@ -33,7 +33,9 @@ test('import dialog contains keyboard focus while inference disables every contr
 
   for (const key of ['Tab', 'Shift+Tab', 'Tab']) {
     await page.keyboard.press(key);
-    await expect.poll(() => dialog.evaluate(e => e.contains(document.activeElement))).toBe(true);
+    await expect
+      .poll(() => dialog.evaluate(element => element.contains(document.activeElement)))
+      .toBe(true);
   }
 
   await page.keyboard.press('Escape');

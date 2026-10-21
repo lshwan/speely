@@ -81,11 +81,11 @@ test(`real Jev import draft preserves source and corrected review after reload`,
   const me = await (await page.request.get('/api/me')).json();
   const rows = await (await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json();
   expect(rows).toHaveLength(2);
-  expect(rows.every((r: { source: string }) => r.source === 'file')).toBe(true);
+  expect(rows.every((row: { source: string }) => row.source === 'file')).toBe(true);
   expect(
     rows.reduce(
-      (sum: number, r: { amount: number; kind: string }) =>
-        sum + (r.kind === 'refund' ? -r.amount : r.amount),
+      (sum: number, row: { amount: number; kind: string }) =>
+        sum + (row.kind === 'refund' ? -row.amount : row.amount),
       0,
     ),
   ).toBe(3100);

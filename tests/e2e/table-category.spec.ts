@@ -78,7 +78,8 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
     const bodies: string[] = [];
 
     page.on('request', request => {
-      if (request.postData()) bodies.push(request.postData()!);
+      const body = request.postData();
+      if (body) bodies.push(body);
     });
 
     await page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
@@ -131,15 +132,15 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
     await expect(page.locator('.draft')).toHaveCount(3, { timeout: 360000 });
 
     if (real) {
-      const d = await page.evaluate(
+      const diagnostics = await page.evaluate(
         async () =>
           (await import('/app/model/category-client.ts' as string)).tableCategoryDiagnostics,
       );
-      expect(d.completed).toBe(true);
-      expect(d.uniqueMerchants).toBe(2);
-      expect(d.chunks).toBeGreaterThan(0);
+      expect(diagnostics.completed).toBe(true);
+      expect(diagnostics.uniqueMerchants).toBe(2);
+      expect(diagnostics.chunks).toBeGreaterThan(0);
       await test.info().attach('actual-jev-category-runtime', {
-        body: JSON.stringify(d),
+        body: JSON.stringify(diagnostics),
         contentType: 'application/json',
       });
     }

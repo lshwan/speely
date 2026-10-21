@@ -41,8 +41,8 @@ test('failed section keeps its source on the device, renders as text, and clears
 
   const bodies: Request[] = [];
 
-  page.on('request', r => {
-    if (r.postData()) bodies.push(r);
+  page.on('request', request => {
+    if (request.postData()) bodies.push(request);
   });
 
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();

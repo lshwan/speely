@@ -25,21 +25,23 @@ test('explicit encrypted manual draft survives reload and is cleared after exact
 
   const encrypted = await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const r = indexedDB.open('speely-manual-drafts', 1);
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
+      const request = indexedDB.open('speely-manual-drafts', 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
     });
 
     try {
       return await new Promise<boolean>((resolve, reject) => {
-        const r = db.transaction('drafts').objectStore('drafts').getAll();
-        r.onsuccess = () =>
+        const request = db.transaction('drafts').objectStore('drafts').getAll();
+        request.onsuccess = () =>
           resolve(
-            r.result.length === 1 &&
-              !JSON.stringify(r.result).includes('PRIVATE DRAFT CAFE') &&
-              !new TextDecoder().decode(r.result[0].ciphertext).includes('PRIVATE DRAFT CAFE'),
+            request.result.length === 1 &&
+              !JSON.stringify(request.result).includes('PRIVATE DRAFT CAFE') &&
+              !new TextDecoder()
+                .decode(request.result[0].ciphertext)
+                .includes('PRIVATE DRAFT CAFE'),
           );
-        r.onerror = () => reject(r.error);
+        request.onerror = () => reject(request.error);
       });
     } finally {
       db.close();
@@ -80,7 +82,7 @@ test('manual draft encryption rejects stale writes, resurrection and metadata ta
   await page.goto('/');
 
   const checks = await page.evaluate(async () => {
-    const m = await import('/app/offline/manual-drafts.ts' as string);
+    const manualDrafts = await import('/app/offline/manual-drafts.ts' as string);
 
     const owner = crypto.randomUUID(),
       other = crypto.randomUUID(),
@@ -111,34 +113,34 @@ test('manual draft encryption rejects stale writes, resurrection and metadata ta
       }
     };
 
-    const one = await m.saveManualDraft(owner, group, 0, payload);
+    const one = await manualDrafts.saveManualDraft(owner, group, 0, payload);
     const isolated =
-      (await m.loadManualDraft(other, group)).payload === null &&
-      (await m.loadManualDraft(owner, other)).payload === null;
-    const stale = await rejected(() => m.saveManualDraft(owner, group, 0, payload));
-    await m.saveManualDraft(owner, group, one.revision, null);
+      (await manualDrafts.loadManualDraft(other, group)).payload === null &&
+      (await manualDrafts.loadManualDraft(owner, other)).payload === null;
+    const stale = await rejected(() => manualDrafts.saveManualDraft(owner, group, 0, payload));
+    await manualDrafts.saveManualDraft(owner, group, one.revision, null);
     const resurrection = await rejected(() =>
-      m.saveManualDraft(owner, group, one.revision, payload),
+      manualDrafts.saveManualDraft(owner, group, one.revision, payload),
     );
-    const deleted = (await m.loadManualDraft(owner, group)).payload === null;
-    const current = await m.loadManualDraft(owner, group);
+    const deleted = (await manualDrafts.loadManualDraft(owner, group)).payload === null;
+    const current = await manualDrafts.loadManualDraft(owner, group);
     const before = Date.now;
 
     try {
-      Date.now = () => before() - m.manualDraftLifetime - 1;
-      await m.saveManualDraft(owner, group, current.revision, payload);
+      Date.now = () => before() - manualDrafts.manualDraftLifetime - 1;
+      await manualDrafts.saveManualDraft(owner, group, current.revision, payload);
     } finally {
       Date.now = before;
     }
 
-    const expired = await m.loadManualDraft(owner, group);
+    const expired = await manualDrafts.loadManualDraft(owner, group);
     const expiry = expired.payload === null;
-    await m.saveManualDraft(owner, group, expired.revision, payload);
+    await manualDrafts.saveManualDraft(owner, group, expired.revision, payload);
 
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const r = indexedDB.open('speely-manual-drafts', 1);
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
+      const request = indexedDB.open('speely-manual-drafts', 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
     });
 
     try {
@@ -146,10 +148,10 @@ test('manual draft encryption rejects stale writes, resurrection and metadata ta
         const tx = db.transaction('drafts', 'readwrite');
 
         const store = tx.objectStore('drafts'),
-          r = store.get(`${owner}:${group}`);
+          request = store.get(`${owner}:${group}`);
 
-        r.onsuccess = () => {
-          const row = r.result;
+        request.onsuccess = () => {
+          const row = request.result;
           row.savedAt++;
           store.put(row);
         };
@@ -161,7 +163,7 @@ test('manual draft encryption rejects stale writes, resurrection and metadata ta
       db.close();
     }
 
-    const tampering = await rejected(() => m.loadManualDraft(owner, group));
+    const tampering = await rejected(() => manualDrafts.loadManualDraft(owner, group));
     return { isolated, stale, resurrection, deleted, expiry, tampering };
   });
 

@@ -24,7 +24,7 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
     await expect(page.getByLabel('금액', { exact: true })).toHaveValue('1234567');
     const bounds = await page
       .getByRole('dialog')
-      .evaluate(e => ({ width: e.clientWidth, scroll: e.scrollWidth }));
+      .evaluate(dialog => ({ width: dialog.clientWidth, scroll: dialog.scrollWidth }));
     expect(bounds.scroll).toBeLessThanOrEqual(bounds.width + 1);
   }
 
@@ -33,11 +33,11 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
   // Resize rendered text without changing OS settings or user data.
   await page.getByRole('dialog').evaluate(dialog => {
     const elements = [dialog, ...dialog.querySelectorAll<HTMLElement>('*')].filter(
-      (e): e is HTMLElement => e instanceof HTMLElement,
+      (element): element is HTMLElement => element instanceof HTMLElement,
     );
-    const sizes = elements.map(e => parseFloat(getComputedStyle(e).fontSize));
-    elements.forEach((e, i) => {
-      e.style.fontSize = `${sizes[i] * 2}px`;
+    const sizes = elements.map(element => parseFloat(getComputedStyle(element).fontSize));
+    elements.forEach((element, index) => {
+      element.style.fontSize = `${sizes[index] * 2}px`;
     });
   });
 
@@ -61,12 +61,12 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
   for (const width of [320, 744, 980]) {
     await page.setViewportSize({ width, height: 800 });
 
-    const layout = await page.locator('.big-money').evaluate(e => {
+    const layout = await page.locator('.big-money').evaluate(total => {
       const range = document.createRange();
-      range.selectNodeContents(e);
+      range.selectNodeContents(total);
 
       const text = range.getBoundingClientRect(),
-        box = e.getBoundingClientRect();
+        box = total.getBoundingClientRect();
 
       return {
         textLeft: text.left,
@@ -93,17 +93,17 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
   await expect(page.locator('.big-money')).toContainText('1,234,567');
 
   // Controlled text-resize probe, not an OS accessibility/font-scaling claim.
-  await page.locator('.big-money').evaluate(e => {
-    (e as HTMLElement).style.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * 2}px`;
+  await page.locator('.big-money').evaluate(total => {
+    (total as HTMLElement).style.fontSize = `${parseFloat(getComputedStyle(total).fontSize) * 2}px`;
   });
 
-  const enlarged = await page.locator('.big-money').evaluate(e => {
+  const enlarged = await page.locator('.big-money').evaluate(total => {
     const range = document.createRange();
-    range.selectNodeContents(e);
+    range.selectNodeContents(total);
 
     const text = range.getBoundingClientRect(),
-      box = e.getBoundingClientRect(),
-      card = e.closest('.widget')!.getBoundingClientRect();
+      box = total.getBoundingClientRect(),
+      card = total.closest('.widget')!.getBoundingClientRect();
 
     return {
       textRight: text.right,

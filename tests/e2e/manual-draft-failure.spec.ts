@@ -20,9 +20,9 @@ for (const recover of [true, false])
 
       await page.evaluate(
         async ({ owner, group }) => {
-          const m = await import('/app/offline/manual-drafts.ts' as string);
+          const manualDrafts = await import('/app/offline/manual-drafts.ts' as string);
 
-          await m.saveManualDraft(owner, group, 0, {
+          await manualDrafts.saveManualDraft(owner, group, 0, {
             clientId: crypto.randomUUID(),
             merchant: 'OLD SAVED DRAFT',
             issuer: '',

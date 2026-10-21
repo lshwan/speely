@@ -117,7 +117,9 @@ test('real on-device design behind the Jev guard edits a diary and Jev answers a
       row,
       { ...row, clientId: crypto.randomUUID(), amount: 3000, consumerId: null },
     ]);
-    const own = store.transactions(me.user.id, me.groups[0].id).find(t => t.amount === 5500)!;
+    const own = store
+      .transactions(me.user.id, me.groups[0].id)
+      .find(transaction => transaction.amount === 5500)!;
     store.updatePeople(me.user.id, me.groups[0].id, own.id, own.revision, {
       payerId: spouse,
       consumerId: me.user.id,

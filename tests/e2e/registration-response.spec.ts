@@ -55,7 +55,7 @@ for (const committed of [true, false])
 
     for (let attempt = 0; attempt < 3; attempt++) {
       const requested = page.waitForRequest(
-        r => r.url().endsWith('/api/auth/register') && r.method() === 'POST',
+        request => request.url().endsWith('/api/auth/register') && request.method() === 'POST',
       );
       await page.getByRole('button', { name: '내 가계부 만들기', exact: true }).click();
       const response = await (await requested).response();
@@ -81,7 +81,7 @@ for (const committed of [true, false])
     await page.getByRole('button', { name: '입력한 계정으로 로그인하기', exact: true }).click();
     await expect(page.getByLabel('이메일', { exact: true })).toHaveValue(email);
     await expect(page.getByLabel('비밀번호', { exact: true })).toHaveValue(password);
-    const received = page.waitForResponse(r => r.url().endsWith('/api/auth/login'));
+    const received = page.waitForResponse(login => login.url().endsWith('/api/auth/login'));
     await page.getByRole('button', { name: '로그인', exact: true }).click();
     expect((await received).status()).toBe(committed ? 200 : 401);
 

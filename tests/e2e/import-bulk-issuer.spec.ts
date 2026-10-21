@@ -17,8 +17,9 @@ test('bulk issuer edits preserve individual corrections, local draft and origina
 
   const bodies: string[] = [];
 
-  page.on('request', r => {
-    if (r.postData()) bodies.push(r.postData()!);
+  page.on('request', request => {
+    const body = request.postData();
+    if (body) bodies.push(body);
   });
 
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(raw);

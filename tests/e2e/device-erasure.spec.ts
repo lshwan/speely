@@ -8,14 +8,14 @@ const origin = e2eOrigin(),
 
 async function register(page: Page) {
   const email = `device-${crypto.randomUUID()}@example.test`;
-  const r = await registerWithRetry(() =>
+  const registered = await registerWithRetry(() =>
     page.request.post('/api/auth/register', {
       headers: { origin },
       data: { name: '기기 삭제 시험', email, password },
     }),
   );
 
-  const owner = (await r.json()).user.id,
+  const owner = (await registered.json()).user.id,
     me = await (await page.request.get('/api/me')).json();
 
   return { owner, group: me.groups[0].id, email };
@@ -23,7 +23,8 @@ async function register(page: Page) {
 
 async function openAndLink(page: Page) {
   const linked = page.waitForResponse(
-    r => r.url().endsWith('/api/account/device-erasure-key') && r.status() === 200,
+    response =>
+      response.url().endsWith('/api/account/device-erasure-key') && response.status() === 200,
   );
 
   await page.goto('/');
@@ -34,8 +35,12 @@ async function openAndLink(page: Page) {
 async function seed(page: Page, scope: { owner: string; group: string }, raw: string) {
   await page.evaluate(
     async ({ scope, raw }) => {
-      const m = await import('/app/offline/import-drafts.ts' as string);
-      await m.saveImportDraft(scope.owner, scope.group, 0, { raw, source: 'paste', drafts: [] });
+      const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+      await importDrafts.saveImportDraft(scope.owner, scope.group, 0, {
+        raw,
+        source: 'paste',
+        drafts: [],
+      });
     },
     { scope, raw },
   );
@@ -43,8 +48,8 @@ async function seed(page: Page, scope: { owner: string; group: string }, raw: st
 
 const draft = (page: Page, scope: { owner: string; group: string }) =>
   page.evaluate(async scope => {
-    const m = await import('/app/offline/import-drafts.ts' as string);
-    return (await m.loadImportDraft(scope.owner, scope.group)).payload;
+    const importDrafts = await import('/app/offline/import-drafts.ts' as string);
+    return (await importDrafts.loadImportDraft(scope.owner, scope.group)).payload;
   }, scope);
 
 // Inspect committed storage directly: loading a draft can try to recreate its
@@ -52,9 +57,9 @@ const draft = (page: Page, scope: { owner: string; group: string }) =>
 const erasedDraftState = (page: Page, owner: string) =>
   page.evaluate(async owner => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const r = indexedDB.open('speely-import-drafts', 1);
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
+      const opening = indexedDB.open('speely-import-drafts', 1);
+      opening.onsuccess = () => resolve(opening.result);
+      opening.onerror = () => reject(opening.error);
     });
 
     try {
@@ -107,9 +112,9 @@ test('another device deletion clears linked local drafts after unavailable proof
   page,
   browser,
 }) => {
-  const a = await register(page);
+  const account = await register(page);
   await openAndLink(page);
-  await seed(page, a, '원격 삭제할 합성 초안');
+  await seed(page, account, '원격 삭제할 합성 초안');
 
   const remote = await browser.newContext();
 
@@ -124,25 +129,25 @@ test('another device deletion clears linked local drafts after unavailable proof
       }),
     );
 
-    await removeRemotely(remotePage, a.email);
+    await removeRemotely(remotePage, account.email);
     await page.reload();
 
     await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
-    expect((await draft(page, a))?.raw).toBe('원격 삭제할 합성 초안');
+    expect((await draft(page, account))?.raw).toBe('원격 삭제할 합성 초안');
     expect(
       await page.evaluate(() =>
-        Object.keys(localStorage).filter(k => k.startsWith('speely-deletion-attempt:')),
+        Object.keys(localStorage).filter(key => key.startsWith('speely-deletion-attempt:')),
       ),
     ).toEqual([]);
 
     await page.unroute('**/api/account/deletion-result');
     await page.reload();
 
-    await expect.poll(() => erasedDraftState(page, a.owner)).toEqual(erased);
+    await expect.poll(() => erasedDraftState(page, account.owner)).toEqual(erased);
     await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
     expect(
       await page.evaluate(() =>
-        Object.keys(localStorage).filter(k => k.startsWith('speely-device-erasure:')),
+        Object.keys(localStorage).filter(key => key.startsWith('speely-device-erasure:')),
       ),
     ).toEqual([]);
   } finally {
@@ -151,9 +156,9 @@ test('another device deletion clears linked local drafts after unavailable proof
 });
 
 test('ordinary logout and a negative proof preserve local drafts', async ({ page }) => {
-  const a = await register(page);
+  const account = await register(page);
   await openAndLink(page);
-  await seed(page, a, '세션 만료에도 보존');
+  await seed(page, account, '세션 만료에도 보존');
 
   const me = await (await page.request.get('/api/me')).json();
   expect(
@@ -162,14 +167,15 @@ test('ordinary logout and a negative proof preserve local drafts', async ({ page
     ).status(),
   ).toBe(200);
   const checked = page.waitForResponse(
-    r => r.url().endsWith('/api/account/deletion-result') && r.status() === 200,
+    response =>
+      response.url().endsWith('/api/account/deletion-result') && response.status() === 200,
   );
 
   await page.reload();
   expect(await (await checked).json()).toEqual({ completed: false });
 
   await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
-  expect((await draft(page, a))?.raw).toBe('세션 만료에도 보존');
+  expect((await draft(page, account))?.raw).toBe('세션 만료에도 보존');
   expect(
     await page.evaluate(() => localStorage.getItem('speely-account-erasure-owner')),
   ).toBeNull();
@@ -189,13 +195,13 @@ test('defers a previous account erasure while another account edits, then preser
     }
   });
 
-  const a = await register(page);
+  const previous = await register(page);
   await openAndLink(page);
-  await seed(page, a, '이전 계정 초안');
+  await seed(page, previous, '이전 계정 초안');
 
-  const b = await register(page);
+  const current = await register(page);
   await openAndLink(page);
-  await seed(page, b, '새 계정 보존 초안');
+  await seed(page, current, '새 계정 보존 초안');
 
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await page.getByRole('button', { name: '직접 기록', exact: true }).click();
@@ -205,16 +211,17 @@ test('defers a previous account erasure while another account edits, then preser
   const remote = await browser.newContext();
 
   try {
-    await removeRemotely(await remote.newPage(), a.email);
+    await removeRemotely(await remote.newPage(), previous.email);
     const checked = page.waitForResponse(
-      r => r.url().endsWith('/api/account/deletion-result') && r.status() === 200,
+      response =>
+        response.url().endsWith('/api/account/deletion-result') && response.status() === 200,
     );
 
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await checked;
 
     await expect(page.getByLabel('어디에서', { exact: true })).toHaveValue('새 계정 미저장 편집');
-    expect((await draft(page, a))?.raw).toBe('이전 계정 초안');
+    expect((await draft(page, previous))?.raw).toBe('이전 계정 초안');
     const me = await (await page.request.get('/api/me')).json();
     expect(
       (
@@ -233,13 +240,13 @@ test('defers a previous account erasure while another account edits, then preser
           if (delay > 0) await page.waitForTimeout(delay);
 
           await page.evaluate(() => window.dispatchEvent(new Event('online')));
-          return erasedDraftState(page, a.owner);
+          return erasedDraftState(page, previous.owner);
         },
         { timeout: 90000, intervals: [1000] },
       )
       .toEqual(erased);
 
-    expect((await draft(page, b))?.raw).toBe('새 계정 보존 초안');
+    expect((await draft(page, current))?.raw).toBe('새 계정 보존 초안');
   } finally {
     await remote.close();
   }
@@ -248,7 +255,7 @@ test('defers a previous account erasure while another account edits, then preser
 test('lost registration response retries the same durable device capability after reload', async ({
   page,
 }) => {
-  const a = await register(page),
+  const account = await register(page),
     bodies: unknown[] = [];
 
   let first = true;
@@ -269,7 +276,8 @@ test('lost registration response retries the same durable device capability afte
 
   await expect.poll(() => bodies.length).toBe(1);
   const restored = page.waitForResponse(
-    r => r.url().endsWith('/api/account/device-erasure-key') && r.status() === 200,
+    response =>
+      response.url().endsWith('/api/account/device-erasure-key') && response.status() === 200,
   );
 
   await page.reload();
@@ -277,12 +285,13 @@ test('lost registration response retries the same durable device capability afte
 
   expect(bodies).toHaveLength(2);
   expect(bodies[1]).toEqual(bodies[0]);
-  expect(bodies[0]).toMatchObject({ ownerId: a.owner });
+  expect(bodies[0]).toMatchObject({ ownerId: account.owner });
 
   expect(Object.keys(bodies[0] as object).sort()).toEqual(['ownerId', 'receiptToken']);
   expect(
     await page.evaluate(
-      () => Object.keys(localStorage).filter(k => k.startsWith('speely-device-erasure:')).length,
+      () =>
+        Object.keys(localStorage).filter(key => key.startsWith('speely-device-erasure:')).length,
     ),
   ).toBe(1);
 });
@@ -290,7 +299,7 @@ test('lost registration response retries the same durable device capability afte
 test('device capability storage failure sends no registration and preserves local draft storage', async ({
   page,
 }) => {
-  const a = await register(page);
+  const account = await register(page);
   let requests = 0;
 
   await page.addInitScript(() => {
@@ -311,7 +320,7 @@ test('device capability storage failure sends no registration and preserves loca
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();
 
-  await seed(page, a, '연결 실패에도 보존');
+  await seed(page, account, '연결 실패에도 보존');
   await page
     .getByRole('button', { name: /^설정( 열기)?$/ })
     .filter({ visible: true })
@@ -323,5 +332,5 @@ test('device capability storage failure sends no registration and preserves loca
   ).toBeVisible();
 
   expect(requests).toBe(0);
-  expect((await draft(page, a))?.raw).toBe('연결 실패에도 보존');
+  expect((await draft(page, account))?.raw).toBe('연결 실패에도 보존');
 });

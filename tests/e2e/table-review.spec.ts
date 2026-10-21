@@ -24,8 +24,9 @@ test('confirmed table columns preserve original amount, exclude summary and pers
 
   const bodies: string[] = [];
 
-  page.on('request', r => {
-    if (r.postData()) bodies.push(r.postData()!);
+  page.on('request', request => {
+    const body = request.postData();
+    if (body) bodies.push(body);
   });
 
   await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();

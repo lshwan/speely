@@ -16,8 +16,9 @@ test('stored native model output is checked before review', async ({ page }) => 
 
   let writes = 0;
 
-  page.on('request', r => {
-    if (r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/transactions')) writes++;
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/transactions'))
+      writes++;
   });
 
   await page.evaluate(async () => {
@@ -114,8 +115,9 @@ for (const complete of [false, true])
 
     let writes = 0;
 
-    page.on('request', r => {
-      if (r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/transactions')) writes++;
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/transactions'))
+        writes++;
     });
 
     await page.evaluate(async complete => {
@@ -223,6 +225,8 @@ for (const complete of [false, true])
 
     expect(rows).toHaveLength(4);
     expect(
-      rows.map((r: { amount: number }) => r.amount).sort((a: number, b: number) => a - b),
+      rows
+        .map((row: { amount: number }) => row.amount)
+        .sort((left: number, right: number) => left - right),
     ).toEqual([5000, 6000, 7000, 8000]);
   });
