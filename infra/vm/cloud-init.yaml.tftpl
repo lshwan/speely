@@ -61,7 +61,7 @@ write_files:
 
       [Service]
       EnvironmentFile=/etc/speely/host.env
-      ExecStartPre=/usr/bin/docker pull $${COLLECTOR_IMAGE}
+      ExecStartPre=/bin/sh -c '/usr/bin/docker image inspect $${COLLECTOR_IMAGE} >/dev/null 2>&1 || /usr/bin/docker pull $${COLLECTOR_IMAGE}'
       ExecStartPre=-/usr/bin/docker rm -f speely-otel-collector
       ExecStart=/usr/bin/docker run --rm --name speely-otel-collector --network host --read-only --memory 160m --user $${COLLECTOR_UID}:$${COLLECTOR_UID} -v /etc/speely/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro $${COLLECTOR_IMAGE}
       ExecStop=/usr/bin/docker stop -t 10 speely-otel-collector

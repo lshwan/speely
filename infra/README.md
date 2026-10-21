@@ -28,7 +28,7 @@
                                    ├─ speely-backup.timer: 매일 03:00 KST 온라인 암호화 백업 → GCS(7일 보관)
                                    └─ 영구 디스크 /mnt/disks/speely: ledger/(SQLite), backups/, models/
 VM의 송신: Google API(Artifact Registry, Secret Manager, GCS, 로그)는 비공개 Google 액세스,
-          Jev·Resend·COS 업데이트는 Cloud NAT. 수신은 부하 분산기 대역의 8787과 IAP SSH뿐이다.
+          Jev·Resend·COS 업데이트·수집기 이미지(Docker Hub, 처음 한 번)는 Cloud NAT. 수신은 부하 분산기 대역의 8787과 IAP SSH뿐이다.
 SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝트 SSH 키는 차단.
 ```
 
@@ -77,7 +77,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
 
   서버는 언어 모델을 실행하지 않는다. 디자인 AI는 기기에서 실행되고, 서버는 Jev로 요청을 확인하고 결과 스키마를 검증만 한다.
 - **로그**:
-  - 서버는 요청마다 한 줄, 업무 이벤트마다 한 줄씩 Cloud Logging 형식의 JSON을 stdout에 쓴다(`server/telemetry/`). 모든 줄에 다음이 붙는다.
+  - 서버는 요청마다 한 줄, 업무 이벤트마다 한 줄씩 Cloud Logging 형식의 JSON을 stdout에 쓴다(`server/telemetry/`). 요청과 작업 중에 쓴 줄에는 다음이 붙는다(시작·종료 줄과 프로세스 상태 줄에는 추적 필드가 없다).
     - `severity`, `message`, `logging.googleapis.com/trace`·`spanId`: 부하 분산기가 보낸 `traceparent`(없으면 `X-Cloud-Trace-Context`)의 추적 ID를 이어 쓴다. 그래서 Logs Explorer에서 부하 분산기 항목과 서버 항목이 한 추적으로 묶인다. 헤더가 없으면(로컬 실행) 서버가 새로 만든다.
     - `operation`: 처리 중인 API(메서드, 경로 패턴, 쿼리를 뺀 실제 경로) 또는 백그라운드 작업 이름. 서비스·Jev·Resend 코드가 쓴 줄에도 붙으므로 접근 로그와 이어 보지 않아도 어느 API 호출에서 일어났는지 바로 보인다.
     - `runtime`: 배포 리비전(`SPEELY_RELEASE`), 인스턴스 이름, Node 버전, 가동 시간.
@@ -90,10 +90,10 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   - **무료 한도 추정**: 서버 줄 하나는 약 0.8~1.5 KB다. 요청 하나가 요청 줄 1개와 업무 이벤트 0~2개를 남기므로, 하루 2만 요청(지금보다 훨씬 많은 양)이어도 하루 약 60 MB, 월 약 2 GB다. 프로세스 상태는 월 약 4만 줄(약 50 MB)이다. 부하 분산기 로그를 더해도 프로젝트당 월 50 GiB 무료 수집 한도 안이다.
   - VM의 `google-logging-enabled`는 켜 둔다. 컨테이너 stdout/stderr가 `cos_containers` 로그로 간다. 헬스 체크 로그와 Cloud NAT 로그는 끈다. 전환 중 Caddy에는 `log` 지시어가 없어 접근 로그를 남기지 않는다.
 - **추적(Cloud Trace)**:
-  - 한 요청이 부하 분산기 → 서버 요청 span → 세션 확인(`auth.session_check`), SQLite 트랜잭션(`sqlite.transaction`), Jev·Resend 호출(`jev.request`, `mail.send`, 상대에게 `traceparent`를 보낸다), 모델 다운로드 스트리밍(`model.download_stream`)으로 한 waterfall에 나온다. 1시간마다의 삭제·철회 이력 전달과 1분마다의 프로세스 상태 보고는 요청과 별개의 작업으로 기록된다. 부하 분산기 자체는 span을 만들지 않으므로, 서버 요청 span의 부모는 부하 분산기 요청 로그 항목으로 이어진다.
+  - 한 요청이 부하 분산기 → 서버 요청 span → 세션 확인(`auth.session_check`), SQLite 트랜잭션(`sqlite.transaction`), Jev·Resend 호출(`jev.request`, `mail.send`, 상대에게 `traceparent`를 보낸다), 모델 다운로드 스트리밍(`model.download_stream`)으로 한 waterfall에 나온다. 1시간마다의 삭제·철회 이력 전달은 요청과 별개의 작업으로 기록된다. 부하 분산기 자체는 span을 만들지 않으므로, 서버 요청 span의 부모는 부하 분산기 요청 로그 항목으로 이어진다.
   - span 속성도 허용 목록만 내보낸다(메서드, 경로 패턴, 상태, 계정·가계부 ID, 대상 호스트, Jev 기능·토큰 수, 결과, 크기). 예외 이벤트와 상태 메시지는 내보내기 전에 지운다.
   - 서버 컨테이너(uid 1000)는 메타데이터 서버에 막혀 있어 직접 Cloud Trace에 쓸 수 없다. 이 차단을 유지하려고 서버는 루프백의 OTLP/HTTP 수집기(`speely-otel-collector`, uid 10001, `otel/opentelemetry-collector-contrib` 0.162.0을 digest로 고정)로 보낸다. 수집기만 VM의 서비스 계정으로 `roles/cloudtrace.agent`를 쓴다. 수집기가 꺼져 있어도 서버는 계속 동작하고 span만 버린다.
-  - **무료 한도 추정**: Cloud Trace는 월 250만 span까지 무료다. API 요청 하나가 span 2~5개(요청, 세션 확인, 트랜잭션, 외부 호출)를 만든다. 헬스 체크는 표본에서 뺀다. 하루 1만 요청이면 월 약 90만~150만 span이라 샘플링 1.0으로도 한도 안이다. 넘을 것 같으면 `trace_sample_ratio`를 낮춘다. 로그의 추적 ID는 표본과 관계없이 항상 남는다.
+  - **무료 한도 추정**: Cloud Trace는 월 250만 span까지 무료다. API 요청 하나가 span 2~5개(요청, 세션 확인, 트랜잭션, 외부 호출)를 만든다. 헬스 체크는 표본에서 뺀다. 하루 1만 요청이면 월 약 60만~150만 span이라 샘플링 1.0으로도 한도 안이다. 넘을 것 같으면 `trace_sample_ratio`를 낮춘다. 로그의 추적 ID는 표본과 관계없이 항상 남는다.
 - **오류 알림**: 로그 기반 지표 `speely_server_errors`가 서버 컨테이너의 ERROR 이상 줄(5xx 응답과 처리하지 못한 오류)을 센다. `alert_email`을 설정하면 5분 동안 `server_error_alert_threshold`(기본 0)를 넘을 때 같은 메일로 알린다.
 - **감시**:
   - `/api/health` 업타임 체크를 5분마다 실행하고, `"ok":true`가 응답에 있는지 확인한다.
@@ -298,6 +298,8 @@ gcloud artifacts docker tags add <image>:<old sha> <image>:production
 
 서버 사용자(uid 1000)가 메타데이터 서버에서 토큰을 받을 수 없는지 확인한다. 연결이 거부되어야 한다. 수집기(uid 10001)는 이 규칙에 걸리지 않아야 하므로, 몇 분 뒤 Cloud Trace에 `speely-server` span이 보이는지도 확인한다.
 
+로그 수집기가 서버 JSON을 해석하는지도 확인한다. Logs Explorer에서 서버 줄 하나가 `jsonPayload.runtime.instance`와 JSON의 `severity`를 그대로 가져야 한다. 둘 중 하나라도 없으면 `speely_server_errors`가 영원히 0이고 알림이 오지 않는다. 처음 실제 5xx나 ERROR 줄이 생기면 지표에 점이 찍히는지도 본다.
+
 ```sh
 gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \
   'sudo iptables -L OUTPUT -v --line-numbers | head -5; docker run --rm --network host --user 1000 curlimages/curl -m 3 -sS http://169.254.169.254/ ; echo "exit $?"'
@@ -451,7 +453,7 @@ steps:
 
 - 서버 로그는 `sudo journalctl -u speely-server`로 본다. 인증서 상태는 `gcloud certificate-manager certificates describe speely-apex`, 백엔드 상태는 `gcloud compute backend-services get-health speely-dynamic --global`로 본다. 관리형 인증서는 Google이 자동으로 갱신한다.
 - 부하 분산기 요청 로그는 `gcloud logging read 'resource.type="http_load_balancer"' --freshness=1h --limit=20`으로 본다.
-- 서버 로그는 `gcloud logging read 'logName="projects/<project>/logs/cos_containers" AND jsonPayload.runtime.instance:*' --freshness=1h --limit=20`으로 본다. 사용자가 알려 준 오류 번호(앞 8자리)는 Logs Explorer에서 `trace:"<오류 번호>"`로 찾는다. 항목의 추적 링크를 열면 Cloud Trace waterfall이 나온다.
+- 서버 로그는 `gcloud logging read 'logName="projects/<project>/logs/cos_containers" AND jsonPayload.runtime.instance:*' --freshness=1h --limit=20`으로 본다. 응답의 `x-trace-id` 헤더 값(앱이 5xx 오류에 "오류 번호"로 앞 8자리를 보여 주면 그 값)은 Logs Explorer에서 `trace:"<값>"`로 찾는다. 항목의 추적 링크를 열면 Cloud Trace waterfall이 나온다.
 - COS는 부팅할 때마다 `/etc`를 초기화하고 cloud-init(`user-data`)을 다시 적용한다. Terraform이 `user-data`를 바꾸면 메타데이터는 바로 갱신되지만, 반영하려면 VM을 재부팅해야 한다: `sudo reboot`.
 - 데이터 디스크 `speely-data`에는 `prevent_destroy`가 걸려 있다. `terraform destroy`로 원장을 지울 수 없다.
 - 백업 실패 알림은 아직 없다. 업타임 알림은 `alert_email`을 설정할 때만 동작한다.
