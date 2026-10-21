@@ -78,6 +78,7 @@ it('sends no-argument actions as explicit JSON and preserves CSRF and native Ori
       data: {},
       headers: {
         Origin: 'capacitor://localhost',
+        'x-speely-client': 'ios/0.0.0',
         'Content-Type': 'application/json',
         'x-csrf-token': 'test-csrf',
       },
@@ -129,3 +130,23 @@ it.each(['ios', 'android'])(
     });
   },
 );
+
+it('names the native shell and shows the server trace reference on a server failure', async () => {
+  vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
+  native.platform = 'android';
+  native.request.mockResolvedValueOnce({
+    status: 503,
+    data: { error: 'Jev 조회를 완료하지 못했어요. 잠시 후 다시 시도하세요.' },
+    headers: { 'X-Trace-Id': '0af7651916cd43dd8448eb211c80319c' },
+  });
+
+  await expect(api('/groups/example/chat', 'POST', { prompt: 'x' })).rejects.toMatchObject({
+    status: 503,
+    message: 'Jev 조회를 완료하지 못했어요. 잠시 후 다시 시도하세요. (오류 번호 0af76519)',
+  });
+  expect(native.request).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      headers: expect.objectContaining({ 'x-speely-client': expect.stringMatching(/^android\//) }),
+    }),
+  );
+});

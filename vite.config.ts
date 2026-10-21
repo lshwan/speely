@@ -1,9 +1,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { offlineShellPlugin } from './scripts/build/offline-shell-plugin';
+import packageJson from './package.json' with { type: 'json' };
 
 export default defineConfig({
   plugins: [react(), offlineShellPlugin()],
+  // Sent as x-speely-client so server logs name the build behind a request.
+  define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(packageJson.version) },
   // The scanner does not follow new Worker(new URL(...)); a dependency found later is re-optimized while other e2e dev servers serve the shared cache.
   optimizeDeps: { entries: ['index.html', 'app/**/*.worker.ts'] },
   server: {
