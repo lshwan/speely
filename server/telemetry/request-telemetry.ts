@@ -29,7 +29,7 @@ import {
 import { incomingTracePropagator, setSpanFields, startRequestSpan } from './tracing';
 import { operationScopeSchema, withOperationScope, type OperationScope } from './operation-scope';
 
-/** Carries the request's trace id back to the client, which shows it as the error reference. */
+/** Carries the request's trace id back on every response and is exposed through CORS, so a client can quote it. */
 export const traceIdHeader = 'x-trace-id';
 
 /** nginx's convention for a client that left before the response finished. */
@@ -114,7 +114,6 @@ function requestRecordOf(outcome: {
     route: routeOf(request),
     status,
     latencyMs: Math.round(reply.elapsedTime),
-
     ...optional('contentType', mediaTypeOf(reply.getHeader('content-type'))),
     ...optional('httpVersion', httpVersionOf(request.raw.httpVersion)),
     client: clientOf(request.headers),

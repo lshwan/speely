@@ -11,6 +11,7 @@ import {
   categorySchema,
   querySchema,
   transactionInputSchema,
+  transactionSaveLimit,
   type Transaction,
 } from '../../domain/contracts';
 import { selectTransactions, summarize } from '../../domain/ledger';
@@ -58,7 +59,7 @@ export function registerLedgerRoutes(
   app.post<{ Params: { groupId: string } }>('/api/groups/:groupId/transactions', async req => {
     const body = z
       .object({
-        transactions: z.array(transactionInputSchema).min(1).max(100),
+        transactions: z.array(transactionInputSchema).min(1).max(transactionSaveLimit),
         resolutions: duplicateResolutionsSchema.optional(),
       })
       .strict()

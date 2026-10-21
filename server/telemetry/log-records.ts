@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { transactionSaveLimit } from '../../domain/contracts';
 
 /** Every field a log line may carry. Values are ids, counts, durations and fixed enums only, so no card text, amount, name, email, token or body can match. */
 const accountId = z.uuid();
@@ -13,7 +14,7 @@ const httpStatus = z.number().int().min(100).max(599);
 
 const sizeBytes = count;
 
-const ids = z.array(z.uuid()).max(100);
+const ids = z.array(z.uuid()).max(transactionSaveLimit);
 
 /** An opaque identifier minted by a provider (Jev request id, Resend message id). */
 const providerId = z.string().regex(/^[\w.:-]{1,100}$/);
@@ -123,7 +124,6 @@ export const businessEventSchema = z.discriminatedUnion('event', [
   }),
   event('privacy_log.delivered', { entryCount: count }),
   event('privacy_log.delivery_failed', { code: z.string().regex(/^[A-Z0-9_]{1,40}$|^unknown$/) }),
-  event('backup.rotated', { createdCount: count, deletedCount: count, failedCount: count }),
   event('server.listening', { port: z.number().int().min(0).max(65535) }),
   event('server.started', {
     production: z.boolean(),

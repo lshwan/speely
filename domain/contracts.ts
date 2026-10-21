@@ -76,6 +76,9 @@ const moneySchema = z.number().int().min(1).max(maximumAmountWon);
 
 const eventSchema = z.enum(['purchase', 'refund']);
 
+/** The most transactions one save request may carry. */
+export const transactionSaveLimit = 100;
+
 // This payload deliberately has no raw SMS, account number, approval number or free-form memo.
 export const transactionInputSchema = z
   .object({

@@ -39,8 +39,7 @@ export type StepSpanName =
   | 'jev.request'
   | 'mail.send'
   | 'model.download_stream'
-  | 'privacy_log.delivery'
-  | 'backup.rotate';
+  | 'privacy_log.delivery';
 
 /** Span attributes that leave the server; everything else is stripped before export. */
 export type SpanFields = {

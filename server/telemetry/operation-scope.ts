@@ -19,7 +19,7 @@ export const operationScopeSchema = z.discriminatedUnion('type', [
   z
     .object({
       type: z.literal('job'),
-      job: z.enum(['privacy_log.delivery', 'backup.rotate', 'process.health']),
+      job: z.enum(['privacy_log.delivery', 'process.health']),
     })
     .strict(),
 ]);
