@@ -4,7 +4,7 @@ variable "project_id" {
 }
 
 variable "region" {
-  description = "Region for the VM, static IP, Artifact Registry and the backup bucket."
+  description = "Region for the VM, Cloud NAT, Artifact Registry and the backup bucket."
   type        = string
   default     = "asia-northeast3"
 }
@@ -25,9 +25,9 @@ variable "billing_account_id" {
 }
 
 variable "monthly_budget_amount" {
-  description = "Monthly budget in whole units of budget_currency. Above the ~35,500 KRW expected spend so the 100% alert means overspend, not a normal month."
+  description = "Monthly budget in whole units of budget_currency. Above the ~54,000 KRW expected spend (e2-micro behind the load balancer, VAT included) so the 100% alert means overspend, not a normal month."
   type        = number
-  default     = 40000
+  default     = 60000
 }
 
 variable "budget_currency" {
@@ -37,19 +37,36 @@ variable "budget_currency" {
 }
 
 variable "machine_type" {
-  description = "VM machine type. e2-small (2 GB) by default; e2-micro (1 GB) roughly halves the VM cost."
+  description = "VM machine type. e2-micro (1 GB) runs production; e2-small (2 GB) doubles the VM cost."
   type        = string
-  default     = "e2-small"
+  default     = "e2-micro"
+}
+
+variable "edge_cutover_stage" {
+  description = "Moves production behind the load balancer without an HTTPS outage (infra/README.md): vm_serves_apex builds the load balancer while the apex still points at the VM and Caddy; apex_on_load_balancer moves the apex while the VM keeps serving clients with the old record cached; load_balancer_only removes the VM's public IP and Caddy."
+  type        = string
+  default     = "load_balancer_only"
+
+  validation {
+    condition     = contains(["vm_serves_apex", "apex_on_load_balancer", "load_balancer_only"], var.edge_cutover_stage)
+    error_message = "edge_cutover_stage must be vm_serves_apex, apex_on_load_balancer or load_balancer_only."
+  }
+}
+
+variable "cloud_armor_policy" {
+  description = "Name or self link of an existing Cloud Armor backend security policy, attached to both load balancer backend services. Null attaches none."
+  type        = string
+  default     = null
 }
 
 variable "data_disk_size_gb" {
-  description = "Persistent disk for the SQLite ledger, local backups, model files and TLS certificates."
+  description = "Persistent disk for the SQLite ledger, local backups and model files."
   type        = number
   default     = 10
 }
 
 variable "network_tier" {
-  description = "Network tier of the static IP and VM interface (PREMIUM or STANDARD)."
+  description = "Network tier of the VM's public IP while edge_cutover_stage keeps one (PREMIUM or STANDARD). The load balancer is always PREMIUM."
   type        = string
   default     = "PREMIUM"
 

@@ -4,10 +4,14 @@ region             = "asia-northeast3"
 domain             = "speely.app"
 billing_account_id = "XXXXXX-XXXXXX-XXXXXX" # the billing account linked to speely (KRW): gcloud billing projects describe speely
 
-monthly_budget_amount = 40000
+monthly_budget_amount = 60000
 budget_currency       = "KRW"
 
-# machine_type = "e2-micro"   # about half the VM cost; 1 GB RAM
+machine_type = "e2-micro" # production; measured 437 MB used of 966 MB
+
+# Edge cutover (infra/README.md, 엣지 전환): vm_serves_apex → apex_on_load_balancer → load_balancer_only.
+edge_cutover_stage = "load_balancer_only"
+# cloud_armor_policy = "speely-edge"   # an existing Cloud Armor backend policy; null attaches none
 # alert_email  = "you@example.com"
 
 # Fill after adding the domain in Resend (Domains > speely.app > DNS records).

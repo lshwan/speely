@@ -11,7 +11,7 @@ resource "google_dns_record_set" "apex" {
   name         = google_dns_managed_zone.main.dns_name
   type         = "A"
   ttl          = 300
-  rrdatas      = [google_compute_address.web.address]
+  rrdatas      = [local.apex_on_load_balancer ? google_compute_global_address.edge.address : one(google_compute_address.web[*].address)]
 }
 
 locals {

@@ -650,6 +650,48 @@ it('keys rate limits by the forwarded client only behind a trusted proxy', async
     proxied.store.close();
   }
 
+  // Behind the Google load balancer: the peer is a Google front end and the LB appends
+  // "<client>, <forwarding-rule IP>"; infra trusts both front-end ranges and that one IP.
+  const loadBalancerIp = '34.120.0.10';
+  const behindLoadBalancer = await createApp({
+    trustProxy: `127.0.0.1,35.191.0.0/16,130.211.0.0/22,${loadBalancerIp}`,
+  });
+  const viaLoadBalancer = (forwardedFor: string) => ({
+    remoteAddress: '35.191.7.20',
+    forwardedFor: `${forwardedFor}, ${loadBalancerIp}`,
+  });
+
+  try {
+    expect(behindLoadBalancer.app.server.keepAliveTimeout).toBeGreaterThan(600_000);
+
+    const sameClient = Array.from({ length: 4 }, () => viaLoadBalancer('203.0.113.21'));
+    expect((await recoveryStatuses(behindLoadBalancer.app, sameClient)).at(-1)).toBe(429);
+    expect(
+      await recoveryStatuses(behindLoadBalancer.app, [viaLoadBalancer('203.0.113.22')]),
+    ).not.toContain(429);
+
+    // Client-supplied entries, even one naming the LB itself, sit left of the address the LB saw.
+    const spoofedChain = ['198.18.2.1', '198.18.2.2', '198.18.2.3', '198.18.2.4'].map(spoofed =>
+      viaLoadBalancer(`${spoofed}, ${loadBalancerIp}, 203.0.113.23`),
+    );
+    expect((await recoveryStatuses(behindLoadBalancer.app, spoofedChain)).at(-1)).toBe(429);
+    expect(
+      await recoveryStatuses(behindLoadBalancer.app, [viaLoadBalancer('203.0.113.24')]),
+    ).not.toContain(429);
+
+    // A peer outside the front-end ranges (another VM in the VPC) is the client itself.
+    const spoofedInternal = ['198.18.3.1', '198.18.3.2', '198.18.3.3', '198.18.3.4'].map(
+      forwardedFor => ({
+        remoteAddress: '10.10.0.9',
+        forwardedFor: `${forwardedFor}, ${loadBalancerIp}`,
+      }),
+    );
+    expect((await recoveryStatuses(behindLoadBalancer.app, spoofedInternal)).at(-1)).toBe(429);
+  } finally {
+    await behindLoadBalancer.app.close();
+    behindLoadBalancer.store.close();
+  }
+
   expect((await recoveryStatuses(server.app, viaCaddy('203.0.113.1', 4))).at(-1)).toBe(429);
   expect(await recoveryStatuses(server.app, viaCaddy('203.0.113.2', 1))).toEqual([429]);
 });

@@ -33,6 +33,9 @@ import { AiService } from './model/ai';
 import { startPrivacyLogDelivery } from './backup/privacy-log';
 import { isRecoveryQuarantined } from './backup/backup';
 
+// Above the Google load balancer's 600 s backend keepalive: closing first races its reuse into 502s.
+const idleConnectionTimeoutMs = 620_000;
+
 export async function createApp(
   options: {
     store?: Store;
@@ -75,6 +78,7 @@ export async function createApp(
     logger: false,
     bodyLimit: 256 * 1024,
     trustProxy: options.trustProxy ?? false,
+    keepAliveTimeout: idleConnectionTimeoutMs,
   });
   const origins = options.origins ?? [
     'http://127.0.0.1:5173',

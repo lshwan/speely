@@ -3,9 +3,14 @@ output "name_servers" {
   value       = google_dns_managed_zone.main.name_servers
 }
 
-output "static_ip" {
-  description = "External IPv4 address of the VM (the apex A record)."
-  value       = google_compute_address.web.address
+output "load_balancer_ip" {
+  description = "The load balancer's global IPv4 address (the apex A record from stage apex_on_load_balancer on)."
+  value       = google_compute_global_address.edge.address
+}
+
+output "vm_public_ip" {
+  description = "The VM's public IPv4 address while edge_cutover_stage keeps one; null afterwards."
+  value       = one(google_compute_address.web[*].address)
 }
 
 output "instance_name" {

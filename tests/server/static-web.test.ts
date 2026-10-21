@@ -79,3 +79,63 @@ test('production retains HTTPS upgrade CSP', async () => {
     store.close();
   }
 });
+
+test('only hashed build assets are publicly cacheable; pages, API and models stay no-store', async () => {
+  const fixtureDirectory = await mkdtemp(join(tmpdir(), 'speely-static-cache-'));
+
+  const root = join(fixtureDirectory, 'dist');
+  await mkdir(join(root, 'assets'), { recursive: true });
+
+  await writeFile(join(root, 'index.html'), '<!doctype html><title>Static fixture</title>');
+  await writeFile(join(root, 'speely-sw.js'), 'self.addEventListener("fetch", () => {});');
+  await writeFile(join(root, 'assets', 'index-a1b2c3.js'), 'console.warn("fixture");');
+  await writeFile(join(fixtureDirectory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), 'GGUF');
+  const store = new Store(':memory:');
+  const { app } = await createApp({ store });
+
+  try {
+    await registerModelDownloads(app, store, { root: fixtureDirectory });
+    await registerStaticWeb(app, root);
+
+    for (const method of ['GET', 'HEAD'] as const) {
+      const asset = await app.inject({ method, url: '/assets/index-a1b2c3.js' });
+      expect(asset.statusCode).toBe(200);
+      expect(asset.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+      expect(asset.headers['set-cookie']).toBeUndefined();
+    }
+
+    for (const url of [
+      '/',
+      '/index.html',
+      '/speely-sw.js',
+      '/assets/missing.js',
+      '/assets/%2e%2e/index.html',
+      '/api/health',
+      '/api/me',
+      '/models/extractor.gguf',
+    ]) {
+      expect((await app.inject(url)).headers['cache-control'], url).toBe('no-store');
+    }
+
+    const registration = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      headers: { origin: 'http://127.0.0.1:5173' },
+      payload: { name: '캐시', email: 'cache@example.test', password: 'cache-password-123!' },
+    });
+    expect(registration.statusCode).toBe(200);
+    const cookie = String(registration.headers['set-cookie']).split(';')[0];
+
+    const model = await app.inject({ url: '/models/extractor.gguf', headers: { cookie } });
+    expect(model.statusCode).toBe(200);
+    expect(model.headers['cache-control']).toBe('no-store');
+
+    const me = await app.inject({ url: '/api/me', headers: { cookie } });
+    expect(me.statusCode).toBe(200);
+    expect(me.headers['cache-control']).toBe('no-store');
+  } finally {
+    await app.close();
+    store.close();
+    await rm(fixtureDirectory, { recursive: true, force: true });
+  }
+});

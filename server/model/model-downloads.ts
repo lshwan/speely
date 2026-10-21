@@ -101,7 +101,8 @@ export async function registerModelDownloads(
     options.userMonthlyBytes ?? defaultModelUserMonthlyBytes,
   );
 
-  await app.register(staticFiles, { root, serve: false });
+  // Session-bound and budgeted: keep the app-wide no-store, never send's default `public`.
+  await app.register(staticFiles, { root, serve: false, cacheControl: false });
   // In-memory, session-bound grants disappear on restart. Never put them in URLs.
   const tickets = new Map<string, { session: string; expires: number }>();
 
