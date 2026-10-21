@@ -6,6 +6,7 @@ import {
   openSettings,
   sharedAccount,
   signIn,
+  signInToVerifyEmail,
   signOut,
   signUp,
   syntheticAccount,
@@ -211,13 +212,7 @@ for (const startedOn of startingDevices) {
     const web = onWeb.page();
     await ensureSignedOut(onWeb);
     await web.goto(`/#verify=${verify.token}`);
-    await expect(
-      web.getByText('이메일 인증을 계속하려면 해당 계정으로 로그인해 주세요.', { exact: true }),
-    ).toBeVisible();
-    await web.getByLabel('이메일', { exact: true }).fill(account.email);
-    await web.getByLabel('비밀번호', { exact: true }).fill(account.password);
-    await onWeb.press(web.getByRole('button', { name: '로그인', exact: true }));
-    await onWeb.press(web.getByRole('button', { name: '이 이메일 인증하기', exact: true }));
+    await onWeb.press(await signInToVerifyEmail(onWeb, account));
     await expect(
       web.getByRole('status').filter({ hasText: '이메일 인증을 완료했어요.' }),
     ).toBeVisible();
@@ -258,6 +253,7 @@ for (const startedOn of startingDevices) {
 
     for (const device of [actor, observer]) {
       await device.restart();
+      expect(await waitForStart(device)).toBe('signed-out');
       await expectSignInRefused(device, account);
       await signIn(device, recovered);
       await expectLedgerViews(device, { state: { rows: [] }, viewer: account.name });
