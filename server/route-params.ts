@@ -1,3 +1,3 @@
-import {z} from 'zod';
+import { z } from 'zod';
 
-export const id=z.uuid();
+export const id = z.uuid();

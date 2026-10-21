@@ -1,8 +1,12 @@
 // Planning and applying diary designs with a scripted model double; real-model quality is evaluated separately.
-import {expect, it, vi} from 'vitest';
-import {template} from '../../domain/templates';
-import {designContext, type DesignContext} from '../../domain/design-plan';
-import {designPlanMaxTokens, generateDesign, type DesignCompletion} from '../../domain/design-generation';
+import { expect, it, vi } from 'vitest';
+import { template } from '../../domain/templates';
+import { designContext, type DesignContext } from '../../domain/design-plan';
+import {
+  designPlanMaxTokens,
+  generateDesign,
+  type DesignCompletion,
+} from '../../domain/design-generation';
 
 const me = '00000000-0000-4000-8000-000000000001';
 
@@ -13,9 +17,12 @@ const snackCategory = '00000000-0000-4000-8000-000000000003';
 function household(): DesignContext {
   return designContext({
     userId: me,
-    members: [{id: me, name: '승환'}, {id: family, name: '가족'}],
-    groupCategories: [{id: snackCategory, name: '간식', baseCategory: '식비'}],
-    today: '2026-10-21'
+    members: [
+      { id: me, name: '승환' },
+      { id: family, name: '가족' },
+    ],
+    groupCategories: [{ id: snackCategory, name: '간식', baseCategory: '식비' }],
+    today: '2026-10-21',
   });
 }
 
@@ -26,7 +33,12 @@ function scriptedModel(...outputs: unknown[]) {
   });
 }
 
-function design(options: {model: ReturnType<typeof scriptedModel>; request: string; document?: ReturnType<typeof template>; now?: () => number}) {
+function design(options: {
+  model: ReturnType<typeof scriptedModel>;
+  request: string;
+  document?: ReturnType<typeof template>;
+  now?: () => number;
+}) {
   let next = 0;
 
   return generateDesign({
@@ -35,39 +47,58 @@ function design(options: {model: ReturnType<typeof scriptedModel>; request: stri
     request: options.request,
     document: options.document ?? template('paper'),
     createId: () => `00000000-0000-4000-8000-1000000000${String(++next).padStart(2, '0')}`,
-    now: options.now ?? (() => 0)
+    now: options.now ?? (() => 0),
   });
 }
 
 function notePlan() {
-  return {actions: [{
-    op: 'appendWidget',
-    index: null,
-    value: null,
-    widget: {
-      kind: 'note',
-      title: '모델이 바꾼 제목',
-      content: '모델이 바꾼 내용',
-      width: 'half',
-      color: '#FFF2CC',
-      rotation: 3,
-      budget: null,
-      query: {period: 'this-month', from: null, to: null, recorder: 'all', category: null, merchant: null}
-    }
-  }]};
+  return {
+    actions: [
+      {
+        op: 'appendWidget',
+        index: null,
+        value: null,
+        widget: {
+          kind: 'note',
+          title: '모델이 바꾼 제목',
+          content: '모델이 바꾼 내용',
+          width: 'half',
+          color: '#FFF2CC',
+          rotation: 3,
+          budget: null,
+          query: {
+            period: 'this-month',
+            from: null,
+            to: null,
+            recorder: 'all',
+            category: null,
+            merchant: null,
+          },
+        },
+      },
+    ],
+  };
 }
 
 it('applies a theme edit without regenerating ids or changing unrequested widgets', async () => {
   const document = template('paper');
-  const result = await design({model: scriptedModel({actions: [{op: 'setTheme', index: null, value: 'peach', widget: null}]}), request: '복숭아 테마', document});
+  const result = await design({
+    model: scriptedModel({
+      actions: [{ op: 'setTheme', index: null, value: 'peach', widget: null }],
+    }),
+    request: '복숭아 테마',
+    document,
+  });
 
   expect(result.theme).toBe('peach');
   expect(result.widgets).toEqual(document.widgets);
 });
 
 it('offers the model only household aliases and the existing widget indexes in its grammar', async () => {
-  const model = scriptedModel({actions: [{op: 'setTheme', index: null, value: 'peach', widget: null}]});
-  await design({model, request: '복숭아', document: template('paper')});
+  const model = scriptedModel({
+    actions: [{ op: 'setTheme', index: null, value: 'peach', widget: null }],
+  });
+  await design({ model, request: '복숭아', document: template('paper') });
 
   const [completion] = model.mock.calls[0];
   expect(completion.grammar).toContain('"\\"member1\\""');
@@ -75,21 +106,40 @@ it('offers the model only household aliases and the existing widget indexes in i
   expect(completion.grammar).not.toContain(family);
   expect(completion.grammar).toContain('"\\"index\\"" ":" ( "0" | "1" | "2" | "3" | "4" )');
   expect(completion.user).not.toContain(family);
-  expect(JSON.parse(completion.user).context.members).toEqual({all: '전체', me: '나', member0: '승환', member1: '가족'});
+  expect(JSON.parse(completion.user).context.members).toEqual({
+    all: '전체',
+    me: '나',
+    member0: '승환',
+    member1: '가족',
+  });
 });
 
 it('changes only named style properties while preserving filters, text and widget identity', async () => {
   const document = template('paper');
-  document.widgets[1].query = {period: 'custom', from: '2026-08-01', to: '2026-08-31', ownerId: me, consumerId: family, category: '식비', merchant: '식당'};
+  document.widgets[1].query = {
+    period: 'custom',
+    from: '2026-08-01',
+    to: '2026-08-31',
+    ownerId: me,
+    consumerId: family,
+    category: '식비',
+    merchant: '식당',
+  };
 
-  const result = await design({model: scriptedModel({actions: [
-    {op: 'setWidgetColor', index: 1, value: '#E8DFF5', widget: null},
-    {op: 'setWidgetRotation', index: 1, value: '-3', widget: null},
-    {op: 'setWidgetWidth', index: 1, value: 'full', widget: null}
-  ]}), request: '메모 색과 기울기, 크기만 변경', document});
+  const result = await design({
+    model: scriptedModel({
+      actions: [
+        { op: 'setWidgetColor', index: 1, value: '#E8DFF5', widget: null },
+        { op: 'setWidgetRotation', index: 1, value: '-3', widget: null },
+        { op: 'setWidgetWidth', index: 1, value: 'full', widget: null },
+      ],
+    }),
+    request: '메모 색과 기울기, 크기만 변경',
+    document,
+  });
 
   const expected = structuredClone(document);
-  Object.assign(expected.widgets[1], {color: '#E8DFF5', rotation: -3, width: 'full'});
+  Object.assign(expected.widgets[1], { color: '#E8DFF5', rotation: -3, width: 'full' });
   expect(result).toEqual(expected);
 });
 
@@ -99,93 +149,232 @@ it.each([
   ['setWidgetRotation', 1, 'NaN'],
   ['setWidgetRotation', 1, '9'],
   ['setWidgetRotation', 1, ''],
-  ['setWidgetWidth', 1, 'huge']
+  ['setWidgetWidth', 1, 'huge'],
 ] as const)('rejects %s at index %i with value %j', async (op, index, value) => {
-  await expect(design({model: scriptedModel({actions: [{op, index, value, widget: null}]}), request: '꾸미기'})).rejects.toThrow();
+  await expect(
+    design({
+      model: scriptedModel({ actions: [{ op, index, value, widget: null }] }),
+      request: '꾸미기',
+    }),
+  ).rejects.toThrow();
 });
 
 it('changes query filters through aliases without recreating the widget', async () => {
   const document = template('paper');
   document.widgets[0].color = '#E8DFF5';
 
-  const query = {period: 'this-month', from: null, to: null, recorder: 'all', cardHolder: 'me', spender: 'all', category: '식비', groupCategory: 'group0', merchant: null};
-  const result = await design({model: scriptedModel({actions: [{op: 'setWidgetQuery', index: 0, value: null, widget: null, query}]}), request: '내 카드 간식 조회', document});
+  const query = {
+    period: 'this-month',
+    from: null,
+    to: null,
+    recorder: 'all',
+    cardHolder: 'me',
+    spender: 'all',
+    category: '식비',
+    groupCategory: 'group0',
+    merchant: null,
+  };
+  const result = await design({
+    model: scriptedModel({
+      actions: [{ op: 'setWidgetQuery', index: 0, value: null, widget: null, query }],
+    }),
+    request: '내 카드 간식 조회',
+    document,
+  });
 
   const expected = structuredClone(document);
-  expected.widgets[0].query = {period: 'this-month', ownerId: null, payerId: me, consumerId: null, category: '식비', groupCategoryId: snackCategory, merchant: null};
+  expected.widgets[0].query = {
+    period: 'this-month',
+    ownerId: null,
+    payerId: me,
+    consumerId: null,
+    category: '식비',
+    groupCategoryId: snackCategory,
+    merchant: null,
+  };
   expect(result).toEqual(expected);
 });
 
 it.each([
-  {period: 'all', from: null, to: null, recorder: 'outsider', category: null, merchant: null},
-  {period: 'all', from: null, to: null, recorder: 'all', category: '식비', groupCategory: 'missing', merchant: null}
+  { period: 'all', from: null, to: null, recorder: 'outsider', category: null, merchant: null },
+  {
+    period: 'all',
+    from: null,
+    to: null,
+    recorder: 'all',
+    category: '식비',
+    groupCategory: 'missing',
+    merchant: null,
+  },
 ])('rejects invented people or categories: %j', async query => {
-  await expect(design({model: scriptedModel({actions: [{op: 'setWidgetQuery', index: 0, value: null, widget: null, query}]}), request: '조회 변경'})).rejects.toThrow();
+  await expect(
+    design({
+      model: scriptedModel({
+        actions: [{ op: 'setWidgetQuery', index: 0, value: null, widget: null, query }],
+      }),
+      request: '조회 변경',
+    }),
+  ).rejects.toThrow();
 });
 
 it('rejects executable widgets and output that is not JSON', async () => {
-  await expect(design({model: scriptedModel({title: '악성', theme: 'paper', font: 'sans', widgets: [{kind: 'html', content: '<script>alert(1)</script>'}]}), request: '변경'})).rejects.toThrow('확인하지 못했어요');
+  await expect(
+    design({
+      model: scriptedModel({
+        title: '악성',
+        theme: 'paper',
+        font: 'sans',
+        widgets: [{ kind: 'html', content: '<script>alert(1)</script>' }],
+      }),
+      request: '변경',
+    }),
+  ).rejects.toThrow('확인하지 못했어요');
 
   const broken = vi.fn(async () => '{"actions":[');
-  await expect(generateDesign({model: broken, context: household(), request: '변경', document: template('paper'), createId: () => me, now: () => 0})).rejects.toThrow('확인하지 못했어요');
+  await expect(
+    generateDesign({
+      model: broken,
+      context: household(),
+      request: '변경',
+      document: template('paper'),
+      createId: () => me,
+      now: () => 0,
+    }),
+  ).rejects.toThrow('확인하지 못했어요');
 });
 
 it('copies explicitly requested note text through a second, shorter completion', async () => {
-  const model = scriptedModel(notePlan(), {title: '작은 약속', content: '집밥 두 번'});
+  const model = scriptedModel(notePlan(), { title: '작은 약속', content: '집밥 두 번' });
   const document = template('paper');
-  const result = await design({model, request: '제목 작은 약속, 내용 집밥 두 번 메모를 추가해', document});
+  const result = await design({
+    model,
+    request: '제목 작은 약속, 내용 집밥 두 번 메모를 추가해',
+    document,
+  });
 
   expect(result.widgets.slice(0, 5)).toEqual(document.widgets);
-  expect(result.widgets.at(-1)).toMatchObject({title: '작은 약속', content: '집밥 두 번', rotation: 3});
+  expect(result.widgets.at(-1)).toMatchObject({
+    title: '작은 약속',
+    content: '집밥 두 번',
+    rotation: 3,
+  });
   expect(model).toHaveBeenCalledTimes(2);
   expect(model.mock.calls[1][0].user).toBe('제목 작은 약속, 내용 집밥 두 번 메모를 추가해');
 });
 
 it('rejects copied note text the user did not type', async () => {
-  await expect(design({model: scriptedModel(notePlan(), {title: '요청에 없는 말', content: ''}), request: '메모 추가'})).rejects.toThrow('요청 문구');
+  await expect(
+    design({
+      model: scriptedModel(notePlan(), { title: '요청에 없는 말', content: '' }),
+      request: '메모 추가',
+    }),
+  ).rejects.toThrow('요청 문구');
 });
 
 it('normalizes compact notes to decorative widgets while keeping the literal-copy check', async () => {
-  const note = {title: '모델 제목', content: '모델 본문', width: 'half', color: '#FFF2CC', rotation: 3};
-  const result = await design({model: scriptedModel({actions: [{op: 'appendNote', note}]}, {title: '휴식', content: '수고했어'}), request: '제목 휴식 내용 수고했어'});
+  const note = {
+    title: '모델 제목',
+    content: '모델 본문',
+    width: 'half',
+    color: '#FFF2CC',
+    rotation: 3,
+  };
+  const result = await design({
+    model: scriptedModel(
+      { actions: [{ op: 'appendNote', note }] },
+      { title: '휴식', content: '수고했어' },
+    ),
+    request: '제목 휴식 내용 수고했어',
+  });
 
-  expect(result.widgets[5]).toMatchObject({kind: 'note', title: '휴식', content: '수고했어', budget: null, query: {period: 'all', ownerId: null, category: null, merchant: null}});
+  expect(result.widgets[5]).toMatchObject({
+    kind: 'note',
+    title: '휴식',
+    content: '수고했어',
+    budget: null,
+    query: { period: 'all', ownerId: null, category: null, merchant: null },
+  });
 });
 
-it.each([{query: {ownerId: 'outside'}}, {color: 'url(https://example.test)'}, {rotation: 9}, {kind: 'html'}])('rejects unsafe compact note fields before a copy: %j', async extra => {
-  const model = scriptedModel({actions: [{op: 'appendNote', note: {title: '휴식', content: '수고했어', width: 'half', color: '#FFF2CC', rotation: 0, ...extra}}]});
-  await expect(design({model, request: '메모 추가'})).rejects.toThrow();
+it.each([
+  { query: { ownerId: 'outside' } },
+  { color: 'url(https://example.test)' },
+  { rotation: 9 },
+  { kind: 'html' },
+])('rejects unsafe compact note fields before a copy: %j', async extra => {
+  const model = scriptedModel({
+    actions: [
+      {
+        op: 'appendNote',
+        note: {
+          title: '휴식',
+          content: '수고했어',
+          width: 'half',
+          color: '#FFF2CC',
+          rotation: 0,
+          ...extra,
+        },
+      },
+    ],
+  });
+  await expect(design({ model, request: '메모 추가' })).rejects.toThrow();
   expect(model).toHaveBeenCalledTimes(1);
 });
 
 function multipleNotePlan() {
-  return {actions: [...notePlan().actions, ...notePlan().actions]};
+  return { actions: [...notePlan().actions, ...notePlan().actions] };
 }
 
 it('maps multiple literal notes by target alias in one copy completion', async () => {
-  const model = scriptedModel(multipleNotePlan(), {notes: [{target: 'note1', title: '휴식', content: '수고했어'}, {target: 'note0', title: '장보기', content: '우유'}]});
+  const model = scriptedModel(multipleNotePlan(), {
+    notes: [
+      { target: 'note1', title: '휴식', content: '수고했어' },
+      { target: 'note0', title: '장보기', content: '우유' },
+    ],
+  });
   const document = template('paper');
   const original = structuredClone(document);
-  const result = await design({model, request: '제목 장보기 내용 우유, 제목 휴식 내용 수고했어', document});
+  const result = await design({
+    model,
+    request: '제목 장보기 내용 우유, 제목 휴식 내용 수고했어',
+    document,
+  });
 
   expect(document).toEqual(original);
-  expect(result.widgets.slice(5).map(widget => ({title: widget.title, content: widget.content}))).toEqual([{title: '장보기', content: '우유'}, {title: '휴식', content: '수고했어'}]);
+  expect(
+    result.widgets.slice(5).map(widget => ({ title: widget.title, content: widget.content })),
+  ).toEqual([
+    { title: '장보기', content: '우유' },
+    { title: '휴식', content: '수고했어' },
+  ]);
   expect(model).toHaveBeenCalledTimes(2);
 });
 
-it.each(['duplicate', 'invented', 'missing', 'unknown'])('rejects %s multi-note copies without mutating the input', async kind => {
-  const notes = [{target: 'note0', title: '장보기', content: '우유'}, {target: 'note1', title: '휴식', content: '수고했어'}];
+it.each(['duplicate', 'invented', 'missing', 'unknown'])(
+  'rejects %s multi-note copies without mutating the input',
+  async kind => {
+    const notes = [
+      { target: 'note0', title: '장보기', content: '우유' },
+      { target: 'note1', title: '휴식', content: '수고했어' },
+    ];
 
-  if (kind === 'duplicate') notes[1].target = 'note0';
-  if (kind === 'invented') notes[1].content = '원문에 없는 내용';
-  if (kind === 'missing') notes.pop();
-  if (kind === 'unknown') notes[1].target = 'note99';
+    if (kind === 'duplicate') notes[1].target = 'note0';
+    if (kind === 'invented') notes[1].content = '원문에 없는 내용';
+    if (kind === 'missing') notes.pop();
+    if (kind === 'unknown') notes[1].target = 'note99';
 
-  const document = template('paper');
-  const original = structuredClone(document);
-  await expect(design({model: scriptedModel(multipleNotePlan(), {notes}), request: '장보기 우유 휴식 수고했어', document})).rejects.toThrow();
-  expect(document).toEqual(original);
-});
+    const document = template('paper');
+    const original = structuredClone(document);
+    await expect(
+      design({
+        model: scriptedModel(multipleNotePlan(), { notes }),
+        request: '장보기 우유 휴식 수고했어',
+        document,
+      }),
+    ).rejects.toThrow();
+    expect(document).toEqual(original);
+  },
+);
 
 it('stops before a multi-note copy when the total time budget is spent', async () => {
   let clock = 0;
@@ -194,17 +383,19 @@ it('stops before a multi-note copy when the total time budget is spent', async (
     return JSON.stringify(multipleNotePlan());
   });
 
-  await expect(design({model, request: '휴식 산책', now: () => clock})).rejects.toThrow('시간이 오래');
+  await expect(design({ model, request: '휴식 산책', now: () => clock })).rejects.toThrow(
+    '시간이 오래',
+  );
   expect(model).toHaveBeenCalledTimes(1);
 });
 
 it('refuses an oversized model input before running the model', async () => {
   const model = scriptedModel();
-  await expect(design({model, request: '가'.repeat(17000)})).rejects.toThrow('너무 길어요');
+  await expect(design({ model, request: '가'.repeat(17000) })).rejects.toThrow('너무 길어요');
   expect(model).not.toHaveBeenCalled();
 });
 
-it('keeps the plan within the Android plugin\'s 1400-token cap', () => {
+it("keeps the plan within the Android plugin's 1400-token cap", () => {
   const androidMaxTokens = 1400;
   expect(designPlanMaxTokens).toBeLessThanOrEqual(androidMaxTokens);
 });

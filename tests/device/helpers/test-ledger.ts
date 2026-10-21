@@ -1,69 +1,129 @@
-import {randomUUID} from 'node:crypto';
-import {DatabaseSync} from 'node:sqlite';
-import {Store} from '../../../server/store';
-import {seoulToday} from './ledger-screens';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { Store } from '../../../server/store';
+import { seoulToday } from './ledger-screens';
 
 // Direct reads and writes on the run's temporary ledger, for states a test cannot reach in real time
 // (a week-old session, a day's spent quota). Never point these at a real ledger: callers pass phone.settings.databasePath.
 
-function withLedger<Result>(databasePath:string,work:(database:DatabaseSync)=>Result):Result{
-  const database=new DatabaseSync(databasePath);
-  try{
+function withLedger<Result>(
+  databasePath: string,
+  work: (database: DatabaseSync) => Result,
+): Result {
+  const database = new DatabaseSync(databasePath);
+  try {
     database.exec('PRAGMA busy_timeout=5000');
     return work(database);
-  }finally{
+  } finally {
     database.close();
   }
 }
 
-function userIdOf(database:DatabaseSync,email:string):string{
-  const row=database.prepare('SELECT id FROM users WHERE email=?').get(email);
-  if(!row)throw new Error('the synthetic account is not in the test ledger');
+function userIdOf(database: DatabaseSync, email: string): string {
+  const row = database.prepare('SELECT id FROM users WHERE email=?').get(email);
+  if (!row) throw new Error('the synthetic account is not in the test ledger');
   return String(row.id);
 }
 
 /** End every session of this account as if seven days had passed. */
-export function expireSessions(databasePath:string,email:string):void{
-  withLedger(databasePath,database=>{
-    database.prepare('UPDATE sessions SET expires=? WHERE user_id=?').run(Date.now()-1,userIdOf(database,email));
+export function expireSessions(databasePath: string, email: string): void {
+  withLedger(databasePath, database => {
+    database
+      .prepare('UPDATE sessions SET expires=? WHERE user_id=?')
+      .run(Date.now() - 1, userIdOf(database, email));
   });
 }
 
 /** Record that this account already asked Jev about this many merchants today (Seoul day). */
-export function spendJevQuota(databasePath:string,{email,merchants}:{email:string;merchants:number}):void{
-  withLedger(databasePath,database=>{
-    database.prepare('INSERT INTO category_usage VALUES(?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET requests=excluded.requests').run(userIdOf(database,email),seoulToday(),merchants);
+export function spendJevQuota(
+  databasePath: string,
+  { email, merchants }: { email: string; merchants: number },
+): void {
+  withLedger(databasePath, database => {
+    database
+      .prepare(
+        'INSERT INTO category_usage VALUES(?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET requests=excluded.requests',
+      )
+      .run(userIdOf(database, email), seoulToday(), merchants);
   });
 }
 
 /** Integer won amounts this account recorded, as the server stored them. */
-export function savedAmounts(databasePath:string,email:string):{kind:string;amountWon:number}[]{
-  return withLedger(databasePath,database=>database.prepare('SELECT payload FROM transactions WHERE owner_id=?').all(userIdOf(database,email)).map(row=>{
-    const payload:unknown=JSON.parse(String(row.payload));
-    if(!payload||typeof payload!=='object'||!('kind' in payload)||!('amount' in payload)||typeof payload.amount!=='number')throw new Error('unexpected transaction payload');
-    return {kind:String(payload.kind),amountWon:payload.amount};
-  }));
+export function savedAmounts(
+  databasePath: string,
+  email: string,
+): { kind: string; amountWon: number }[] {
+  return withLedger(databasePath, database =>
+    database
+      .prepare('SELECT payload FROM transactions WHERE owner_id=?')
+      .all(userIdOf(database, email))
+      .map(row => {
+        const payload: unknown = JSON.parse(String(row.payload));
+        if (
+          !payload ||
+          typeof payload !== 'object' ||
+          !('kind' in payload) ||
+          !('amount' in payload) ||
+          typeof payload.amount !== 'number'
+        )
+          throw new Error('unexpected transaction payload');
+        return { kind: String(payload.kind), amountWon: payload.amount };
+      }),
+  );
 }
 
 /** How many merchants this account sent to Jev today (Seoul day), as the server's quota counts them. */
-export function jevMerchantsToday(databasePath:string,email:string):number{
-  return withLedger(databasePath,database=>Number(database.prepare('SELECT requests FROM category_usage WHERE user_id=? AND day=?').get(userIdOf(database,email),seoulToday())?.requests??0));
+export function jevMerchantsToday(databasePath: string, email: string): number {
+  return withLedger(databasePath, database =>
+    Number(
+      database
+        .prepare('SELECT requests FROM category_usage WHERE user_id=? AND day=?')
+        .get(userIdOf(database, email), seoulToday())?.requests ?? 0,
+    ),
+  );
 }
 
-export type PatternPurchase={merchant:string;amountWon:number;time:string;category:string};
+export type PatternPurchase = {
+  merchant: string;
+  amountWon: number;
+  time: string;
+  category: string;
+};
 
 /** Accounts in ledgers of their own who consented to pattern sharing and each confirmed this purchase's category. */
-export function seedPatternDonors(databasePath:string,{donors,purchase}:{donors:number;purchase:PatternPurchase}):void{
-  const store=new Store(databasePath);
-  try{
-    for(let i=0;i<donors;i++){
-      const donorId=randomUUID();
-      store.db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(donorId,`${donorId}@example.test`,'합성 패턴 기여자','unused');
-      const groupId=store.createGroup(donorId,'합성 기여 가계부').id;
-      store.setConsent(donorId,true);
-      store.import(donorId,groupId,[{clientId:randomUUID(),merchant:purchase.merchant,issuer:'합성카드',amount:purchase.amountWon,currency:'KRW',date:seoulToday(),time:purchase.time,kind:'purchase',installments:1,category:purchase.category,classification:'confirmed',source:'paste',sourceKey:null,refundOf:null}]);
+export function seedPatternDonors(
+  databasePath: string,
+  { donors, purchase }: { donors: number; purchase: PatternPurchase },
+): void {
+  const store = new Store(databasePath);
+  try {
+    for (let i = 0; i < donors; i++) {
+      const donorId = randomUUID();
+      store.db
+        .prepare('INSERT INTO users VALUES(?,?,?,?)')
+        .run(donorId, `${donorId}@example.test`, '합성 패턴 기여자', 'unused');
+      const groupId = store.createGroup(donorId, '합성 기여 가계부').id;
+      store.setConsent(donorId, true);
+      store.import(donorId, groupId, [
+        {
+          clientId: randomUUID(),
+          merchant: purchase.merchant,
+          issuer: '합성카드',
+          amount: purchase.amountWon,
+          currency: 'KRW',
+          date: seoulToday(),
+          time: purchase.time,
+          kind: 'purchase',
+          installments: 1,
+          category: purchase.category,
+          classification: 'confirmed',
+          source: 'paste',
+          sourceKey: null,
+          refundOf: null,
+        },
+      ]);
     }
-  }finally{
+  } finally {
     store.close();
   }
 }

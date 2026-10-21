@@ -1,18 +1,31 @@
 import { expect, it } from 'vitest';
-import { compareWithBaseline, countViolations, parseBaseline, type Violation } from '../../scripts/review/violation-baseline';
+import {
+  compareWithBaseline,
+  countViolations,
+  parseBaseline,
+  type Violation,
+} from '../../scripts/review/violation-baseline';
 
 function violation(file: string, rule: string, line: number): Violation {
   return { file, rule, line, message: 'synthetic' };
 }
 
 it('counts violations per file and rule', () => {
-  const counts = countViolations([violation('b.ts', 'one', 1), violation('a.ts', 'two', 2), violation('a.ts', 'two', 3), violation('a.ts', 'one', 4)]);
+  const counts = countViolations([
+    violation('b.ts', 'one', 1),
+    violation('a.ts', 'two', 2),
+    violation('a.ts', 'two', 3),
+    violation('a.ts', 'one', 4),
+  ]);
   expect(counts).toEqual({ 'a.ts': { one: 1, two: 2 }, 'b.ts': { one: 1 } });
   expect(Object.keys(counts)).toEqual(['a.ts', 'b.ts']);
 });
 
 it('passes violations the baseline already allows', () => {
-  const comparison = compareWithBaseline([violation('a.ts', 'one', 1), violation('a.ts', 'one', 2)], { 'a.ts': { one: 2 } });
+  const comparison = compareWithBaseline(
+    [violation('a.ts', 'one', 1), violation('a.ts', 'one', 2)],
+    { 'a.ts': { one: 2 } },
+  );
   expect(comparison).toEqual({ excess: [], shrunk: [] });
 });
 
@@ -21,14 +34,24 @@ it('fails a group over its allowance with every violation in it, and a rule the 
     [violation('a.ts', 'one', 1), violation('a.ts', 'one', 2), violation('b.ts', 'two', 5)],
     { 'a.ts': { one: 1 } },
   );
-  expect(comparison.excess.map(group => [group.file, group.rule, group.allowed, group.violations.map(item => item.line)])).toEqual([
+  expect(
+    comparison.excess.map(group => [
+      group.file,
+      group.rule,
+      group.allowed,
+      group.violations.map(item => item.line),
+    ]),
+  ).toEqual([
     ['a.ts', 'one', 1, [1, 2]],
     ['b.ts', 'two', 0, [5]],
   ]);
 });
 
 it('reports groups that dropped below the baseline so it can only shrink', () => {
-  const comparison = compareWithBaseline([violation('a.ts', 'one', 1)], { 'a.ts': { one: 3 }, 'gone.ts': { two: 1 } });
+  const comparison = compareWithBaseline([violation('a.ts', 'one', 1)], {
+    'a.ts': { one: 3 },
+    'gone.ts': { two: 1 },
+  });
   expect(comparison.excess).toEqual([]);
   expect(comparison.shrunk).toEqual([
     { file: 'a.ts', rule: 'one', allowed: 3, current: 1 },

@@ -1,76 +1,112 @@
-import {JevCategories} from './model/jev-category';
-import {JevClient} from './model/jev-client';
-import {registerEmailVerificationApi,type VerificationMailDelivery} from './account/email-verification-api';
-import {registerPasswordRecoveryApi,recoveryRequestPath,recoveryConfirmPath,type RecoveryMailDelivery} from './account/password-recovery-api';
+import { JevCategories } from './model/jev-category';
+import { JevClient } from './model/jev-client';
+import {
+  registerEmailVerificationApi,
+  type VerificationMailDelivery,
+} from './account/email-verification-api';
+import {
+  registerPasswordRecoveryApi,
+  recoveryRequestPath,
+  recoveryConfirmPath,
+  type RecoveryMailDelivery,
+} from './account/password-recovery-api';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import cors from '@fastify/cors';
-import {createAuthService} from './auth/service';
-import {registerAuthRoutes} from './auth/routes';
-import {findActiveSession,sessionCookieName,sessionTokenHash} from './auth/sessions';
-import {registerAccountRoutes} from './account/routes';
-import {registerGroupRoutes} from './groups/routes';
-import {registerLedgerRoutes} from './ledger/routes';
-import {registerDiaryRoutes} from './diary/routes';
-import {registerExtractionRoutes} from './extraction/routes';
-import {registerAppLinkRoutes} from './app-links/routes';
-import type {AppLinkConfig} from './app-links/app-link-config';
+import { createAuthService } from './auth/service';
+import { registerAuthRoutes } from './auth/routes';
+import { findActiveSession, sessionCookieName, sessionTokenHash } from './auth/sessions';
+import { registerAccountRoutes } from './account/routes';
+import { registerGroupRoutes } from './groups/routes';
+import { registerLedgerRoutes } from './ledger/routes';
+import { registerDiaryRoutes } from './diary/routes';
+import { registerExtractionRoutes } from './extraction/routes';
+import { registerAppLinkRoutes } from './app-links/routes';
+import type { AppLinkConfig } from './app-links/app-link-config';
 import { z } from 'zod';
-import {Store} from './store';
-import {accountOrAddressKey,requestsPerMinuteForKey} from './rate-limit-keys';
-import {ApiError,DuplicateReviewError} from './api-errors';
+import { Store } from './store';
+import { accountOrAddressKey, requestsPerMinuteForKey } from './rate-limit-keys';
+import { ApiError, DuplicateReviewError } from './api-errors';
 import { AiService } from './model/ai';
-import {startPrivacyLogDelivery} from './backup/privacy-log';
-import {isRecoveryQuarantined} from './backup/backup';
+import { startPrivacyLogDelivery } from './backup/privacy-log';
+import { isRecoveryQuarantined } from './backup/backup';
 
-export async function createApp(options: {
-  store?: Store;
-  production?: boolean;
-  origins?: string[];
-  trustProxy?: string;
-  verificationMail?: VerificationMailDelivery;
-  recoveryMail?: RecoveryMailDelivery;
-  appLinks?: AppLinkConfig;
-  jevFetch?: typeof fetch;
-  privacyLog?: { directory: string; onFailure: (error: unknown) => void }
-} = {}) {
+export async function createApp(
+  options: {
+    store?: Store;
+    production?: boolean;
+    origins?: string[];
+    trustProxy?: string;
+    verificationMail?: VerificationMailDelivery;
+    recoveryMail?: RecoveryMailDelivery;
+    appLinks?: AppLinkConfig;
+    jevFetch?: typeof fetch;
+    privacyLog?: { directory: string; onFailure: (error: unknown) => void };
+  } = {},
+) {
   const store = options.store ?? new Store();
 
   // An old snapshot may restore withdrawn consent or removed memberships.
   // Keep recovery inspection possible locally, but never serve it in production.
   if (options.production && isRecoveryQuarantined(store.db)) {
     if (!options.store) store.close();
-    throw new Error('Restored database is quarantined: reconcile post-backup privacy and access changes before production startup.');
+    throw new Error(
+      'Restored database is quarantined: reconcile post-backup privacy and access changes before production startup.',
+    );
   }
 
-  const jev = new JevClient(store,options.jevFetch);
-  const ai = new AiService(store,jev);
+  const jev = new JevClient(store, options.jevFetch);
+  const ai = new AiService(store, jev);
   const auth = await createAuthService(store);
   const categories = new JevCategories(jev);
-  const privacyLog = options.privacyLog ? await startPrivacyLogDelivery(store.db, options.privacyLog.directory, options.privacyLog.onFailure).catch((error: unknown) => {
-    if (!options.store) store.close();
-    throw error;
-  }) : undefined;
-  const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: options.trustProxy ?? false });
-  const origins = options.origins ?? ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:8787', 'capacitor://localhost', 'https://localhost'];
+  const privacyLog = options.privacyLog
+    ? await startPrivacyLogDelivery(
+        store.db,
+        options.privacyLog.directory,
+        options.privacyLog.onFailure,
+      ).catch((error: unknown) => {
+        if (!options.store) store.close();
+        throw error;
+      })
+    : undefined;
+  const app = Fastify({
+    logger: false,
+    bodyLimit: 256 * 1024,
+    trustProxy: options.trustProxy ?? false,
+  });
+  const origins = options.origins ?? [
+    'http://127.0.0.1:5173',
+    'http://localhost:5173',
+    'http://127.0.0.1:8787',
+    'capacitor://localhost',
+    'https://localhost',
+  ];
   await app.register(cookie);
 
-  await app.register(helmet, { contentSecurityPolicy: { directives: {
-    upgradeInsecureRequests: options.production ? [] : null,
-    defaultSrc: ["'self'"],
-    scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
-    styleSrc: ["'self'", "'unsafe-inline'"],
-    imgSrc: ["'self'", 'data:'],
-    connectSrc: ["'self'"],
-    workerSrc: ["'self'", 'blob:'],
-    objectSrc: ["'none'"],
-    frameAncestors: ["'none'"],
-  } } });
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        upgradeInsecureRequests: options.production ? [] : null,
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        workerSrc: ["'self'", 'blob:'],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+  });
 
   await app.register(cors, { origin: origins, credentials: true });
-  await app.register(rateLimit, { max: requestsPerMinuteForKey, keyGenerator: accountOrAddressKey, timeWindow: '1 minute' });
+  await app.register(rateLimit, {
+    max: requestsPerMinuteForKey,
+    keyGenerator: accountOrAddressKey,
+    timeWindow: '1 minute',
+  });
   app.decorateRequest('userId', '');
 
   app.addHook('onRequest', async (req, reply) => {
@@ -78,16 +114,25 @@ export async function createApp(options: {
 
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const origin = req.headers.origin;
-      if (!origin || !origins.includes(origin)) throw new ApiError(403, '허용되지 않은 요청 출처입니다.');
+      if (!origin || !origins.includes(origin))
+        throw new ApiError(403, '허용되지 않은 요청 출처입니다.');
     }
 
     // The router accepts percent-encoded static path characters. Use its
     // matched API route so aliases receive identical authentication and CSRF.
     // Preserve raw unknown-API handling for the static-file fallback.
-    const matchedPath=req.routeOptions.url;
-    const path=matchedPath?.startsWith('/api/')?matchedPath:req.url.split('?')[0];
+    const matchedPath = req.routeOptions.url;
+    const path = matchedPath?.startsWith('/api/') ? matchedPath : req.url.split('?')[0];
 
-    if (path === '/api/health' || path === '/api/auth/register' || path === '/api/auth/login' || path === '/api/account/deletion-result' || path === recoveryRequestPath || path === recoveryConfirmPath || req.method === 'OPTIONS')
+    if (
+      path === '/api/health' ||
+      path === '/api/auth/register' ||
+      path === '/api/auth/login' ||
+      path === '/api/account/deletion-result' ||
+      path === recoveryRequestPath ||
+      path === recoveryConfirmPath ||
+      req.method === 'OPTIONS'
+    )
       return;
 
     if (!path.startsWith('/api/')) return;
@@ -103,31 +148,44 @@ export async function createApp(options: {
 
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof z.ZodError)
-      return reply.code(400).send({ error: '입력 형식을 확인하세요.', fields: error.issues.map(i => i.path.join('.')) });
+      return reply.code(400).send({
+        error: '입력 형식을 확인하세요.',
+        fields: error.issues.map(i => i.path.join('.')),
+      });
 
-    if(error instanceof DuplicateReviewError)
-      return reply.code(409).send({error:error.message,duplicateReviews:error.reviews});
+    if (error instanceof DuplicateReviewError)
+      return reply.code(409).send({ error: error.message, duplicateReviews: error.reviews });
 
-    if (error instanceof ApiError) return reply.code(error.statusCode).send({ error: error.message });
-    const status = typeof error === 'object' && error !== null && 'statusCode' in error ? Number(error.statusCode) : 500;
-    return reply.code(status >= 400 && status < 500 ? status : 500).send({ error: status === 429 ? '잠시 후 다시 시도하세요.' : '요청을 처리하지 못했습니다.' });
+    if (error instanceof ApiError)
+      return reply.code(error.statusCode).send({ error: error.message });
+    const status =
+      typeof error === 'object' && error !== null && 'statusCode' in error
+        ? Number(error.statusCode)
+        : 500;
+    return reply
+      .code(status >= 400 && status < 500 ? status : 500)
+      .send({ error: status === 429 ? '잠시 후 다시 시도하세요.' : '요청을 처리하지 못했습니다.' });
   });
 
   app.get('/api/health', async () => ({ ok: true }));
-  registerLedgerRoutes(app,store,categories);
-  registerExtractionRoutes(app,store,jev);
+  registerLedgerRoutes(app, store, categories);
+  registerExtractionRoutes(app, store, jev);
   registerAuthRoutes(app, { auth, secureCookies: options.production ?? false });
-  registerAccountRoutes(app,store,privacyLog);
-  registerGroupRoutes(app,store);
-  registerDiaryRoutes(app,store,{ai,jev});
-  registerEmailVerificationApi(app,store,options.verificationMail);
-  registerPasswordRecoveryApi(app,store,options.recoveryMail);
-  if(options.appLinks)registerAppLinkRoutes(app,options.appLinks);
+  registerAccountRoutes(app, store, privacyLog);
+  registerGroupRoutes(app, store);
+  registerDiaryRoutes(app, store, { ai, jev });
+  registerEmailVerificationApi(app, store, options.verificationMail);
+  registerPasswordRecoveryApi(app, store, options.recoveryMail);
+  if (options.appLinks) registerAppLinkRoutes(app, options.appLinks);
 
-  app.addHook('onClose',async()=>{
+  app.addHook('onClose', async () => {
     privacyLog?.stop();
   });
   return { app, store };
 }
 
-declare module 'fastify' { interface FastifyRequest { userId: string } }
+declare module 'fastify' {
+  interface FastifyRequest {
+    userId: string;
+  }
+}

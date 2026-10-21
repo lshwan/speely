@@ -24,12 +24,15 @@ export function abortScope(signals: readonly (AbortSignal | undefined)[], timeou
     }
 
     const forward = () => abort(signal.reason);
-    signal.addEventListener('abort', forward, {once:true});
+    signal.addEventListener('abort', forward, { once: true });
     listeners.push(() => signal.removeEventListener('abort', forward));
   }
 
   if (timeoutMs !== undefined && !controller.signal.aborted)
-    timer = setTimeout(() => abort(new DOMException('Operation timed out', 'TimeoutError')), timeoutMs);
+    timer = setTimeout(
+      () => abort(new DOMException('Operation timed out', 'TimeoutError')),
+      timeoutMs,
+    );
 
-  return {signal:controller.signal, dispose};
+  return { signal: controller.signal, dispose };
 }

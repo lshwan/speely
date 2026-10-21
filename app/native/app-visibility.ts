@@ -1,28 +1,32 @@
-import {Capacitor} from '@capacitor/core';
-import {App as NativeApp} from '@capacitor/app';
-import {watchNativeActivity} from './native-activity';
+import { Capacitor } from '@capacitor/core';
+import { App as NativeApp } from '@capacitor/app';
+import { watchNativeActivity } from './native-activity';
 
 /** Visible means the tab is shown and, in the native shell, the Activity is in the foreground. */
-export function watchAppVisibility(receive:(visible:boolean)=>void):()=>void{
-  let nativeActive=!Capacitor.isNativePlatform();
-  const report=()=>receive(nativeActive&&document.visibilityState==='visible');
+export function watchAppVisibility(receive: (visible: boolean) => void): () => void {
+  let nativeActive = !Capacitor.isNativePlatform();
+  const report = () => receive(nativeActive && document.visibilityState === 'visible');
 
-  const stopNative=Capacitor.isNativePlatform()
-    ?watchNativeActivity(NativeApp,active=>{
-      nativeActive=active;
-      report();
-    },()=>{
-      // Without the native state, the WebView's own visibility is the best remaining signal.
-      nativeActive=true;
-      report();
-    })
-    :()=>{};
+  const stopNative = Capacitor.isNativePlatform()
+    ? watchNativeActivity(
+        NativeApp,
+        active => {
+          nativeActive = active;
+          report();
+        },
+        () => {
+          // Without the native state, the WebView's own visibility is the best remaining signal.
+          nativeActive = true;
+          report();
+        },
+      )
+    : () => {};
 
-  document.addEventListener('visibilitychange',report);
+  document.addEventListener('visibilitychange', report);
   report();
 
-  return()=>{
+  return () => {
     stopNative();
-    document.removeEventListener('visibilitychange',report);
+    document.removeEventListener('visibilitychange', report);
   };
 }

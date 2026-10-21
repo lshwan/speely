@@ -166,10 +166,7 @@
     "eslint(id-length)": 7
   },
   "experiments/server-model/eval-jev-category.ts": {
-    "eslint(id-length)": 20,
-    "layout(one-statement-per-line)": 14,
-    "typescript(no-explicit-any)": 2,
-    "typescript(no-non-null-assertion)": 1
+    "typescript(no-explicit-any)": 2
   },
   "scripts/build/build-private-native-android.ts": {
     "eslint(id-length)": 1,
@@ -516,141 +513,44 @@
   "tests/domain/statement-text.test.ts": {
     "eslint(id-length)": 2
   },
-  "tests/e2e/account-deletion.spec.ts": {
-    "eslint(id-length)": 13,
-    "typescript(no-explicit-any)": 1
-  },
-  "tests/e2e/amount-evidence.spec.ts": {
-    "eslint(id-length)": 1
-  },
   "tests/e2e/core.spec.ts": {
-    "eslint(id-length)": 4,
-    "eslint(max-params)": 1,
-    "typescript(no-explicit-any)": 1,
-    "typescript(no-non-null-assertion)": 5
-  },
-  "tests/e2e/csv-model.spec.ts": {
-    "eslint(id-length)": 2
+    "eslint(max-params)": 1
   },
   "tests/e2e/deletion-restart.spec.ts": {
-    "eslint(id-length)": 14,
-    "typescript(no-non-null-assertion)": 1,
     "typescript(unbound-method)": 1
   },
-  "tests/e2e/design-conflict.spec.ts": {
-    "eslint(id-length)": 1
-  },
-  "tests/e2e/design-draft.spec.ts": {
-    "eslint(id-length)": 1,
-    "eslint(no-nested-ternary)": 1,
-    "typescript(no-explicit-any)": 2
-  },
   "tests/e2e/design-save-restart.spec.ts": {
-    "eslint(id-length)": 1,
     "eslint(no-nested-ternary)": 1,
-    "typescript(no-explicit-any)": 1
-  },
-  "tests/e2e/design-save-retry-rejection.spec.ts": {
-    "eslint(id-length)": 1
-  },
-  "tests/e2e/design-save-storage.spec.ts": {
-    "eslint(id-length)": 3,
     "typescript(no-explicit-any)": 1
   },
   "tests/e2e/device-erasure.spec.ts": {
-    "eslint(id-length)": 17,
     "typescript(unbound-method)": 1
   },
   "tests/e2e/email-verification.spec.ts": {
     "typescript(no-misused-spread)": 1
   },
-  "tests/e2e/extraction-failure-context.spec.ts": {
-    "eslint(id-length)": 1
-  },
   "tests/e2e/file-read-order.spec.ts": {
-    "typescript(no-non-null-assertion)": 1,
     "typescript(unbound-method)": 1
-  },
-  "tests/e2e/helpers/registration.ts": {
-    "eslint(id-length)": 1
-  },
-  "tests/e2e/import-bulk-issuer.spec.ts": {
-    "eslint(id-length)": 1,
-    "typescript(no-non-null-assertion)": 1
-  },
-  "tests/e2e/import-draft-model.spec.ts": {
-    "eslint(id-length)": 2
-  },
-  "tests/e2e/import-draft-repair.spec.ts": {
-    "eslint(id-length)": 1
-  },
-  "tests/e2e/import-draft-response-loss.spec.ts": {
-    "eslint(id-length)": 1
-  },
-  "tests/e2e/import-draft-storage.spec.ts": {
-    "eslint(id-length)": 1
-  },
-  "tests/e2e/import-keyboard.spec.ts": {
-    "eslint(id-length)": 1
   },
   "tests/e2e/manual-draft-failure.spec.ts": {
-    "eslint(id-length)": 1,
     "typescript(unbound-method)": 1
   },
-  "tests/e2e/manual-draft-repair.spec.ts": {
-    "eslint(id-length)": 2
-  },
-  "tests/e2e/manual-draft.spec.ts": {
-    "eslint(id-length)": 5
-  },
   "tests/e2e/outbox-membership-recovery.spec.ts": {
-    "eslint(id-length)": 1,
     "typescript(no-non-null-assertion)": 1
   },
   "tests/e2e/outbox-session-recovery.spec.ts": {
     "typescript(no-non-null-assertion)": 1
   },
   "tests/e2e/recovery.spec.ts": {
-    "eslint(id-length)": 2,
     "typescript(no-misused-spread)": 1
   },
-  "tests/e2e/registration-response.spec.ts": {
-    "eslint(id-length)": 2
-  },
   "tests/e2e/responsive-diary.spec.ts": {
-    "eslint(id-length)": 8,
     "typescript(no-non-null-assertion)": 1
   },
   "tests/e2e/server-model.spec.ts": {
-    "eslint(id-length)": 1,
     "typescript(no-non-null-assertion)": 1
   },
   "tests/e2e/shared-classification.spec.ts": {
-    "eslint(id-length)": 2,
-    "typescript(no-explicit-any)": 1,
-    "typescript(no-non-null-assertion)": 1
-  },
-  "tests/e2e/stored-model-output.spec.ts": {
-    "eslint(id-length)": 5
-  },
-  "tests/e2e/table-category.spec.ts": {
-    "eslint(id-length)": 1,
-    "typescript(no-non-null-assertion)": 1
-  },
-  "tests/e2e/table-draft-regression.spec.ts": {
-    "eslint(id-length)": 1
-  },
-  "tests/e2e/table-review.spec.ts": {
-    "eslint(id-length)": 1,
-    "typescript(no-non-null-assertion)": 1
-  },
-  "tests/e2e/transaction-conflict.spec.ts": {
-    "eslint(id-length)": 3,
-    "eslint(no-nested-ternary)": 1,
-    "typescript(no-explicit-any)": 3
-  },
-  "tests/e2e/workbook-import.spec.ts": {
-    "eslint(id-length)": 1,
     "typescript(no-non-null-assertion)": 1
   },
   "tests/server/account-deletion-api.test.ts": {

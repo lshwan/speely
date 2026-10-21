@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import {
   groupByFormatter,
-  parseFormattedPaths,
   pinnedRuffVersion,
+  repositoryFormatTargets,
 } from '../../scripts/review/format-targets';
 
 it('sends each file to the formatter for its language and keeps the rest aside', () => {
@@ -29,12 +29,23 @@ it('sends each file to the formatter for its language and keeps the rest aside',
   });
 });
 
-it('reads the formatted-paths list and refuses a path listed twice', () => {
-  expect(parseFormattedPaths('["a.ts", "b.py"]')).toEqual(['a.ts', 'b.py']);
-  expect(parseFormattedPaths('[]')).toEqual([]);
-  expect(() => parseFormattedPaths('["a.ts", "a.ts"]')).toThrow(/more than once: a\.ts/);
-  expect(() => parseFormattedPaths('["a.ts", ""]')).toThrow();
-  expect(() => parseFormattedPaths('{"a.ts": true}')).toThrow();
+it('formats every repository file in a formatted language except generated ones', () => {
+  expect(
+    repositoryFormatTargets([
+      'app/App.tsx',
+      'experiments/server-model/eval-jev-chat.ts',
+      'security/scan-static.py',
+      'ios/App/App/AppDelegate.swift',
+      'README.md',
+      'android/app/build.gradle',
+      '.trail/hook.cjs',
+    ]),
+  ).toEqual([
+    'app/App.tsx',
+    'experiments/server-model/eval-jev-chat.ts',
+    'security/scan-static.py',
+    'ios/App/App/AppDelegate.swift',
+  ]);
 });
 
 it('reads exactly one exact ruff pin from the requirements file', () => {

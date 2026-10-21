@@ -1,16 +1,30 @@
 import { defineConfig } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { androidAppOrigin, defaultAppApiPort, defaultStatementsDirectory, deviceLedgerDirectory, deviceRunFilePath, deviceServerPort, deviceWebOrigin, deviceWebPort, isDeviceLedgerPath, mailLinkOrigin, type DeviceRunSettings } from './tests/device/helpers/device-settings';
+import {
+  androidAppOrigin,
+  defaultAppApiPort,
+  defaultStatementsDirectory,
+  deviceLedgerDirectory,
+  deviceRunFilePath,
+  deviceServerPort,
+  deviceWebOrigin,
+  deviceWebPort,
+  isDeviceLedgerPath,
+  mailLinkOrigin,
+  type DeviceRunSettings,
+} from './tests/device/helpers/device-settings';
 import { mailOutboxVariable } from './tests/device/helpers/mail-outbox';
 
 // Workers re-evaluate this config; the inherited variable keeps one database per run.
 process.env.SPEELY_DEVICE_DB ??= `${deviceLedgerDirectory}/device-${Date.now()}.sqlite`;
 // Teardown deletes this file: never let an inherited value name a real ledger.
-if (!isDeviceLedgerPath(process.env.SPEELY_DEVICE_DB)) throw new Error(`SPEELY_DEVICE_DB must be ${deviceLedgerDirectory}/device-<digits>.sqlite`);
+if (!isDeviceLedgerPath(process.env.SPEELY_DEVICE_DB))
+  throw new Error(`SPEELY_DEVICE_DB must be ${deviceLedgerDirectory}/device-<digits>.sqlite`);
 mkdirSync(deviceLedgerDirectory, { recursive: true });
 
 const appApiPort = Number(process.env.SPEELY_DEVICE_API_PORT ?? defaultAppApiPort);
-if (!Number.isInteger(appApiPort) || appApiPort < 1024 || appApiPort > 65535) throw new Error('SPEELY_DEVICE_API_PORT must be an integer port 1024..65535');
+if (!Number.isInteger(appApiPort) || appApiPort < 1024 || appApiPort > 65535)
+  throw new Error('SPEELY_DEVICE_API_PORT must be an integer port 1024..65535');
 
 // Jev runs for real through the suite server whenever TYPESAFE_API_KEY is in the environment, on synthetic merchants
 // only: the real-statement spec points the phone at a keyless server of its own. Without the key, jev.spec.ts fails.

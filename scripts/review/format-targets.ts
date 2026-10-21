@@ -1,5 +1,4 @@
 import { posix } from 'node:path';
-import { z } from 'zod';
 
 export type Formatter = 'prettier' | 'ruff' | 'swift-format';
 
@@ -19,7 +18,8 @@ const formatterByExtension: Readonly<Record<string, Formatter>> = Object.freeze(
   '.swift': 'swift-format',
 });
 
-const formattedPathsSchema = z.array(z.string().min(1));
+// The trail installer writes and rewrites these; they are not this repo's code.
+const generatedDirectories: readonly string[] = Object.freeze(['.trail/']);
 
 const ruffPin = /^ruff==(\S+)$/;
 
@@ -40,15 +40,13 @@ export function groupByFormatter(paths: readonly string[]): FormatTargets {
   return { filesByFormatter, unsupportedFiles };
 }
 
-/** Parses the formatted-paths list, rejecting duplicates so a rename cannot leave a stale twin. */
-export function parseFormattedPaths(json: string): string[] {
-  const paths = formattedPathsSchema.parse(JSON.parse(json));
-  const duplicates = paths.filter((path, index) => paths.indexOf(path) !== index);
-  if (duplicates.length > 0) {
-    throw new Error(`Formatted paths list names these more than once: ${duplicates.join(', ')}`);
-  }
-
-  return paths;
+/** Picks the files a formatter owns out of the repository's file list. */
+export function repositoryFormatTargets(repositoryFiles: readonly string[]): string[] {
+  return repositoryFiles.filter(
+    path =>
+      formatterByExtension[posix.extname(path)] !== undefined &&
+      !generatedDirectories.some(directory => path.startsWith(directory)),
+  );
 }
 
 export function pinnedRuffVersion(requirements: string): string {

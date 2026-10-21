@@ -1,43 +1,78 @@
-import {afterEach,expect,test,vi} from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
-vi.mock('@capacitor/core',()=>({Capacitor:{isNativePlatform:()=>false}}));
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
 
-import {z} from 'zod';
-import {api,apiGet,ApiClientError} from '../../app/api';
+import { z } from 'zod';
+import { api, apiGet, ApiClientError } from '../../app/api';
 
-afterEach(()=>{
+afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-const respondWith=(body:unknown)=>vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(body),{status:200,headers:{'content-type':'application/json'}})));
+const respondWith = (body: unknown) =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    ),
+  );
 
-const memberList=z.array(z.object({id:z.string(),name:z.string()}));
+const memberList = z.array(z.object({ id: z.string(), name: z.string() }));
 
-test('returns a response that satisfies its contract',async()=>{
-  respondWith([{id:'owner',name:'가계부 주인',extra:'ignored'}]);
-  await expect(apiGet(memberList,'/groups/g/members')).resolves.toEqual([{id:'owner',name:'가계부 주인'}]);
+test('returns a response that satisfies its contract', async () => {
+  respondWith([{ id: 'owner', name: '가계부 주인', extra: 'ignored' }]);
+  await expect(apiGet(memberList, '/groups/g/members')).resolves.toEqual([
+    { id: 'owner', name: '가계부 주인' },
+  ]);
 });
 
-test('rejects a response that breaks its contract with a client error instead of passing it to the UI',async()=>{
-  respondWith([{id:42}]);
-  const failure=await apiGet(memberList,'/groups/g/members').catch((error:unknown)=>error);
+test('rejects a response that breaks its contract with a client error instead of passing it to the UI', async () => {
+  respondWith([{ id: 42 }]);
+  const failure = await apiGet(memberList, '/groups/g/members').catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(ApiClientError);
   expect((failure as ApiClientError).status).toBe(502);
   expect((failure as ApiClientError).message).toContain('서버 응답을 확인하지 못했어요');
 });
 
-const respondWithPage=(status:number)=>vi.stubGlobal('fetch',vi.fn(async()=>new Response('<html><body>Bad Gateway</body></html>',{status,headers:{'content-type':'text/html'}})));
+const respondWithPage = (status: number) =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response('<html><body>Bad Gateway</body></html>', {
+          status,
+          headers: { 'content-type': 'text/html' },
+        }),
+    ),
+  );
 
-test.each([502,200])('turns a non-JSON %i page into an uncertain client error with a Korean message',async status=>{
-  respondWithPage(status);
-  const failure=await api('/groups/g/transactions','POST',{transactions:[]}).catch((error:unknown)=>error);
+test.each([502, 200])(
+  'turns a non-JSON %i page into an uncertain client error with a Korean message',
+  async status => {
+    respondWithPage(status);
+    const failure = await api('/groups/g/transactions', 'POST', { transactions: [] }).catch(
+      (error: unknown) => error,
+    );
 
-  expect(failure).toBeInstanceOf(ApiClientError);
-  expect(failure).toMatchObject({status:502,details:{status},message:'서버 응답을 읽지 못했어요. 연결을 확인하고 다시 시도하세요. 저장 요청이 처리됐는지는 아직 확인할 수 없어요.'});
-});
+    expect(failure).toBeInstanceOf(ApiClientError);
+    expect(failure).toMatchObject({
+      status: 502,
+      details: { status },
+      message:
+        '서버 응답을 읽지 못했어요. 연결을 확인하고 다시 시도하세요. 저장 요청이 처리됐는지는 아직 확인할 수 없어요.',
+    });
+  },
+);
 
-test('keeps a proxy 400 page from reading as a definite refusal of a read',async()=>{
+test('keeps a proxy 400 page from reading as a definite refusal of a read', async () => {
   respondWithPage(400);
-  await expect(api('/me')).rejects.toMatchObject({status:502,message:'서버 응답을 읽지 못했어요. 연결을 확인하고 다시 시도하세요.'});
+  await expect(api('/me')).rejects.toMatchObject({
+    status: 502,
+    message: '서버 응답을 읽지 못했어요. 연결을 확인하고 다시 시도하세요.',
+  });
 });

@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { blankComments } from '../../scripts/review/source-comments';
 
 it('blanks line and block comments and keeps every newline', () => {
-  const source = "const kept=1; // keeps the key out of localStorage\n/* first\n   second */const after=2;";
+  const source =
+    'const kept=1; // keeps the key out of localStorage\n/* first\n   second */const after=2;';
   const blanked = blankComments(source);
   expect(blanked.split('\n')).toHaveLength(3);
   expect(blanked).not.toContain('localStorage');

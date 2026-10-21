@@ -12,7 +12,7 @@ node.innerHTML = input;
 node.insertAdjacentHTML('beforeend', input);
 
 // ruleid: speely.no-react-raw-html
-const unsafe = <div dangerouslySetInnerHTML={{__html: input}} />;
+const unsafe = <div dangerouslySetInnerHTML={{ __html: input }} />;
 
 // ruleid: speely.no-concatenated-sql
 db.prepare('SELECT * FROM users WHERE id=' + input);
@@ -21,7 +21,7 @@ db.prepare('SELECT * FROM users WHERE id=' + input);
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
 // ruleid: speely.no-disabled-tls
-const options = {rejectUnauthorized: false};
+const options = { rejectUnauthorized: false };
 
 // ok: speely.no-runtime-code
 JSON.parse(input);
@@ -36,4 +36,4 @@ const safe = <div>{input}</div>;
 db.prepare('SELECT * FROM users WHERE id=?').get(input);
 
 // ok: speely.no-disabled-tls
-const secureOptions = {rejectUnauthorized: true};
+const secureOptions = { rejectUnauthorized: true };

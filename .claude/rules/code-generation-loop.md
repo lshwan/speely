@@ -32,7 +32,7 @@ with the reason.
 ## The loop
 
 1. **Implement.** Read the surrounding code and match it — naming, error handling,
-   formatting density, idiom. Extend what exists over adding a parallel path.
+   idiom. Extend what exists over adding a parallel path.
    Follow `.claude/rules/coding-style.md` and `.claude/rules/code-exploration.md`;
    `AGENTS.md` wins on conflict.
 2. **Static-check it yourself** before spending a reviewer — see *Verification*. A
@@ -110,9 +110,8 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
     removing old ones, lower it with `-- --update-baseline` in the same commit.
     A pure file move carries its entries: rename the path key in both baseline
     files by hand in the move's commit, counts unchanged.
-  - `npm run format:check` — the CI `format` job; it checks the files in
-    `scripts/review/formatted-paths.json`. Run `npm run format` after editing
-    any of them.
+  - `npm run format:check` — the CI `format` job; it checks every TS/JS,
+    Python and Swift file in the repo. Run `npm run format` after editing.
   - `npm test` — the full Vitest suite; run it when a change touches shared
     code, many modules, or file locations.
   - `trail callers <symbol>` on what you changed, and read the callers.

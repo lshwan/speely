@@ -1,15 +1,18 @@
-import {randomBytes} from 'node:crypto';
-import {type Store} from '../store';
-import {ApiError} from '../api-errors';
-import {hash} from '../hashing';
+import { randomBytes } from 'node:crypto';
+import { type Store } from '../store';
+import { ApiError } from '../api-errors';
+import { hash } from '../hashing';
 
-export const emailVerificationLifetimeMs=30*60_000;
+export const emailVerificationLifetimeMs = 30 * 60_000;
 
-const invalid=()=>new ApiError(400,'이메일 확인 링크가 유효하지 않습니다. 다시 요청하세요.');
+const invalid = () => new ApiError(400, '이메일 확인 링크가 유효하지 않습니다. 다시 요청하세요.');
 
 // Tokens go only to the delivery adapter. Never expose them in an account API.
 export class EmailVerification {
-  constructor(private store:Store,private now=()=>Date.now()){
+  constructor(
+    private store: Store,
+    private now = () => Date.now(),
+  ) {
     store.db.exec(`CREATE TABLE IF NOT EXISTS verified_emails(
    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,email TEXT NOT NULL,verified_at INTEGER NOT NULL);
    CREATE TABLE IF NOT EXISTS email_verification_grants(
@@ -17,47 +20,72 @@ export class EmailVerification {
    email TEXT NOT NULL,credential_binding TEXT NOT NULL,expires INTEGER NOT NULL);`);
   }
 
-  private requireLive(){
-    if(this.store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'").get())
+  private requireLive() {
+    if (
+      this.store.db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'")
+        .get()
+    )
       throw invalid();
   }
 
-  issue(userId:string,authorize:()=>boolean){
-    return this.store.atomic(()=>{
+  issue(userId: string, authorize: () => boolean) {
+    return this.store.atomic(() => {
       this.requireLive();
       // The route must recheck the current session/password under this lock.
-      if(authorize()!==true)throw invalid();
+      if (authorize() !== true) throw invalid();
 
-      const user=this.store.db.prepare('SELECT email,password FROM users WHERE id=?').get(userId);
-      if(!user)throw invalid();
+      const user = this.store.db.prepare('SELECT email,password FROM users WHERE id=?').get(userId);
+      if (!user) throw invalid();
 
-      const token=randomBytes(32).toString('hex'),
-        expiresAt=this.now()+emailVerificationLifetimeMs;
+      const token = randomBytes(32).toString('hex'),
+        expiresAt = this.now() + emailVerificationLifetimeMs;
 
-      this.store.db.prepare('DELETE FROM email_verification_grants WHERE user_id=? OR expires<=?').run(userId,this.now());
-      this.store.db.prepare('INSERT INTO email_verification_grants VALUES(?,?,?,?,?)').run(hash(token),userId,String(user.email),hash(String(user.password)),expiresAt);
-      return {token,email:String(user.email),expiresAt};
+      this.store.db
+        .prepare('DELETE FROM email_verification_grants WHERE user_id=? OR expires<=?')
+        .run(userId, this.now());
+      this.store.db
+        .prepare('INSERT INTO email_verification_grants VALUES(?,?,?,?,?)')
+        .run(hash(token), userId, String(user.email), hash(String(user.password)), expiresAt);
+      return { token, email: String(user.email), expiresAt };
     });
   }
 
-  confirm(userId:string,token:string){
-    return this.store.atomic(()=>{
+  confirm(userId: string, token: string) {
+    return this.store.atomic(() => {
       this.requireLive();
-      if(!/^[a-f0-9]{64}$/.test(token))throw invalid();
+      if (!/^[a-f0-9]{64}$/.test(token)) throw invalid();
 
-      const grant=this.store.db.prepare(`SELECT g.email,g.credential_binding,u.email AS current_email,u.password
+      const grant = this.store.db
+        .prepare(
+          `SELECT g.email,g.credential_binding,u.email AS current_email,u.password
     FROM email_verification_grants g JOIN users u ON u.id=g.user_id
-    WHERE g.token_hash=? AND g.user_id=? AND g.expires>?`).get(hash(token),userId,this.now());
+    WHERE g.token_hash=? AND g.user_id=? AND g.expires>?`,
+        )
+        .get(hash(token), userId, this.now());
 
-      if(!grant||grant.email!==grant.current_email||grant.credential_binding!==hash(String(grant.password)))throw invalid();
-      this.store.db.prepare('INSERT INTO verified_emails VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,verified_at=excluded.verified_at').run(userId,String(grant.email),this.now());
+      if (
+        !grant ||
+        grant.email !== grant.current_email ||
+        grant.credential_binding !== hash(String(grant.password))
+      )
+        throw invalid();
+      this.store.db
+        .prepare(
+          'INSERT INTO verified_emails VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,verified_at=excluded.verified_at',
+        )
+        .run(userId, String(grant.email), this.now());
       this.store.db.prepare('DELETE FROM email_verification_grants WHERE user_id=?').run(userId);
-      return {ok:true as const};
+      return { ok: true as const };
     });
   }
 
-  isVerified(userId:string){
+  isVerified(userId: string) {
     this.requireLive();
-    return !!this.store.db.prepare('SELECT 1 FROM verified_emails v JOIN users u ON u.id=v.user_id WHERE v.user_id=? AND v.email=u.email').get(userId);
+    return !!this.store.db
+      .prepare(
+        'SELECT 1 FROM verified_emails v JOIN users u ON u.id=v.user_id WHERE v.user_id=? AND v.email=u.email',
+      )
+      .get(userId);
   }
 }

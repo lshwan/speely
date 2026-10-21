@@ -9,17 +9,28 @@ const lintOutputLimitBytes = 64 * 1024 * 1024;
 
 async function runOxlint(): Promise<string> {
   try {
-    const { stdout } = await promisify(execFile)('npx', ['oxlint', '--type-aware', '--format', 'json', ...lintedDirectories], { maxBuffer: lintOutputLimitBytes });
+    const { stdout } = await promisify(execFile)(
+      'npx',
+      ['oxlint', '--type-aware', '--format', 'json', ...lintedDirectories],
+      { maxBuffer: lintOutputLimitBytes },
+    );
     return stdout;
   } catch (error) {
     // oxlint exits 1 whenever it reports anything; the baseline decides what counts as a failure.
-    if (error instanceof Error && 'stdout' in error && typeof error.stdout === 'string' && error.stdout.trim()) return error.stdout;
+    if (
+      error instanceof Error &&
+      'stdout' in error &&
+      typeof error.stdout === 'string' &&
+      error.stdout.trim()
+    )
+      return error.stdout;
     throw error;
   }
 }
 
 const report = await runOxlint();
-if (!report.trimStart().startsWith('{')) throw new Error(`oxlint did not produce a report (run npm ci?): ${report.trim().split('\n')[0]}`);
+if (!report.trimStart().startsWith('{'))
+  throw new Error(`oxlint did not produce a report (run npm ci?): ${report.trim().split('\n')[0]}`);
 
 const passed = await enforceBaseline({
   checkName: 'lint',

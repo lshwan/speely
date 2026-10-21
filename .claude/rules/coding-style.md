@@ -11,8 +11,8 @@ Names carry the description, so the comment doesn't have to. Spell them out.
 - **Case conventions**: `camelCase` for variables, functions, methods and object
   keys, and for module-level constants too — the repo's established convention
   (`extractionMaxTokens`, `workbookByteLimit`, `mailDailyLimit`), so do not
-  introduce `UPPER_SNAKE_CASE`; `PascalCase` for types, interfaces, classes and
-  React components (and the `.tsx` file that holds a component —
+  introduce `UPPER_SNAKE_CASE` in TypeScript; `PascalCase` for types,
+  interfaces, classes and React components (and the `.tsx` file that holds a component —
   `ImportDialog.tsx`); kebab-case for non-component module files
   (`table-mapping.ts`). Zod schemas end in `Schema` and their inferred type drops
   it (`transactionInputSchema` → `TransactionInput`).
@@ -29,7 +29,7 @@ Names carry the description, so the comment doesn't have to. Spell them out.
 - **Match the surrounding code's names.** Much of this codebase uses short names
   (`t`, `a`/`b`, `fn`). Lines you touch keep the file's existing names; do not
   rename as a drive-by. New functions and new variables are spelled out. If both
-  readings are open, spell it out. Layout is not inherited — see *Layout*.
+  readings are open, spell it out.
 - **Say what it is, not what type it is.** `pendingImports` beats `importArray`;
   `selectedGroupId` beats `groupIdString`. Put the unit in the name when a wrong
   unit would be silently wrong: `timeoutMs`, `retryAfterSeconds`, `sizeBytes`,
@@ -239,17 +239,15 @@ comment.
   Prettier for TS/TSX/JS (`.prettierrc.json`), ruff format for Python
   (`ruff.toml`, pinned in `scripts/review/format-requirements.txt`) and Xcode's
   swift-format for Swift (`.swift-format`). Standard spacing (`a = b`,
-  `{ x, y }`), width 100. The files in `scripts/review/formatted-paths.json`
-  are formatted; after editing, run `npm run format` (it rewrites the listed files) and
-  the CI `format` job (`npm run format:check`) fails on any listed file that
-  drifts. Formatters do not decide what they cannot: one statement and one
-  declaration per line, and a blank line between top-level declarations and
-  between the logical steps of a function body — keep those by hand.
+  `{ x, y }`), width 100. Every TS/JS, Python and Swift file in the repo is
+  formatted: after editing, run `npm run format` (or `npm run format -- <path>`),
+  and the CI `format` job (`npm run format:check`) fails on any file that
+  drifts. One statement per line comes from the formatters and one declaration
+  per line from the `layout` lint rule. What is left to judgement: a blank line
+  between top-level declarations and between the logical steps of a function
+  body — keep those by hand.
 - **Layout changes are their own commits.** Do not re-lay-out lines unrelated
-  to a behaviour change. To bring a file under the formatters, run
-  `npm run format -- <path>` and add it to `formatted-paths.json` in a separate
-  commit that changes no behaviour; a readability pass is likewise its own
-  commit.
+  to a behaviour change; a readability pass is its own commit.
 - **Use the existing API.** Read what actually exists (`trail skeleton`,
   `trail grep`) before calling it, and prefer it over writing a near-duplicate —
   `ApiError` / `ApiClientError`, `Store.atomic`, the zod contracts in `domain/`,

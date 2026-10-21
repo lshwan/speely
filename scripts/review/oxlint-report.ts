@@ -2,12 +2,14 @@ import { z } from 'zod';
 import type { Violation } from './violation-baseline';
 
 const oxlintReportSchema = z.object({
-  diagnostics: z.array(z.object({
-    code: z.string(),
-    message: z.string(),
-    filename: z.string(),
-    labels: z.array(z.object({ span: z.object({ line: z.number() }) })),
-  })),
+  diagnostics: z.array(
+    z.object({
+      code: z.string(),
+      message: z.string(),
+      filename: z.string(),
+      labels: z.array(z.object({ span: z.object({ line: z.number() }) })),
+    }),
+  ),
 });
 
 export function violationsFromOxlintReport(json: string): Violation[] {
