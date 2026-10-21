@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Device } from './devices';
 
@@ -54,9 +54,14 @@ export async function waitForStart(device: Device): Promise<'signed-in' | 'signe
     if (screen !== 'connection-error') return screen;
     if (restarts === connectionErrorRestartLimit)
       throw new Error(
-        `The ${device.name} app still cannot reach the test server after ${restarts} restarts: ` +
+        `The ${device.name} app's session check still fails after ${restarts} restarts ` +
+          '(server unreachable, or /me not answering 200 or 401): ' +
           'it shows "서버에 연결하지 못해 로그인 상태를 확인할 수 없어요."',
       );
+    test.info().annotations.push({
+      type: 'connection-error-restart',
+      description: `${device.name} restart ${restarts + 1}`,
+    });
     await device.restart();
   }
 }
