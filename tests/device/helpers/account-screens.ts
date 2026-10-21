@@ -11,6 +11,8 @@ const rateLimitedAnswer =
 const rateLimitWindowMs = 61000;
 const retryMarginMs = 1000;
 const startTimeoutMs = 30000;
+// A first launch can fail its session check once; a server that stays unreachable still fails the test.
+const connectionErrorRestartLimit = 2;
 
 export function syntheticAccount(name: string): SyntheticAccount {
   return {
@@ -29,11 +31,34 @@ export function authForm(page: Page): Locator {
   return page.locator('.auth-form form');
 }
 
-/** Wait until the app shows a loaded ledger or the sign-in form, and say which. */
+/** The startup screen shown when the session check cannot reach the server. */
+function connectionError(page: Page): Locator {
+  return page.getByRole('button', { name: '연결 다시 시도', exact: true });
+}
+
+type StartScreen = 'signed-in' | 'signed-out' | 'connection-error';
+
+async function waitForStartScreen(page: Page): Promise<StartScreen> {
+  await expect(ledgerReady(page).or(authForm(page)).or(connectionError(page))).toBeVisible({
+    timeout: startTimeoutMs,
+  });
+  if (await ledgerReady(page).isVisible()) return 'signed-in';
+  if (await authForm(page).isVisible()) return 'signed-out';
+  return 'connection-error';
+}
+
+/** Wait until the app shows a loaded ledger or the sign-in form, and say which; restart it past a failed session check. */
 export async function waitForStart(device: Device): Promise<'signed-in' | 'signed-out'> {
-  const page = device.page();
-  await expect(ledgerReady(page).or(authForm(page))).toBeVisible({ timeout: startTimeoutMs });
-  return (await ledgerReady(page).isVisible()) ? 'signed-in' : 'signed-out';
+  for (let restarts = 0; ; restarts++) {
+    const screen = await waitForStartScreen(device.page());
+    if (screen !== 'connection-error') return screen;
+    if (restarts === connectionErrorRestartLimit)
+      throw new Error(
+        `The ${device.name} app still cannot reach the test server after ${restarts} restarts: ` +
+          'it shows "서버에 연결하지 못해 로그인 상태를 확인할 수 없어요."',
+      );
+    await device.restart();
+  }
 }
 
 export async function openSettings(device: Device): Promise<void> {
