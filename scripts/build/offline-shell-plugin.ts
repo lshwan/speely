@@ -51,6 +51,7 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
   for(const key of await caches.keys())if(key.startsWith(SHELL_PREFIX))await caches.delete(key);
   await self.registration.unregister();
   const windows=await self.clients.matchAll({type:'window'});
+  // A failed reload is harmless: the registration is gone, so the next launch loads the bundled shell.
   await Promise.all(windows.map(client=>client.navigate(client.url).catch(()=>undefined)));
 })()));
 `;
