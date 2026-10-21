@@ -310,12 +310,47 @@ it('reports an anonymous job by its first failure, once', async () => {
   );
   expect(lines).toEqual([]);
   budget.finish();
+  budget.finish();
   expect(lines).toEqual([
     expect.objectContaining({
       event: 'jev.call',
       feature: 'category',
       outcome: 'http_error',
       httpStatus: 503,
+    }),
+  ]);
+});
+
+it('reports an anonymous job stopped between calls as interrupted, not answered', async () => {
+  const { logger, lines } = capturedLog();
+  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
+  const store = new Store();
+  stores.push(store);
+  const jev = new JevClient(
+    store,
+    async () =>
+      reply({
+        model: jevModel,
+        answers: validAnswers,
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+    logger,
+  );
+  const budget = jev.reserve('synthetic-user', 2, 'category');
+  const controller = new AbortController();
+
+  await budget.ask({ state: 'x', questions }, controller.signal);
+  controller.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+  await expect(budget.ask({ state: 'x', questions }, controller.signal)).rejects.toThrow(
+    'timed out',
+  );
+  budget.finish();
+
+  expect(lines).toEqual([
+    expect.objectContaining({
+      feature: 'category',
+      outcome: 'network_error',
+      errorName: 'TimeoutError',
     }),
   ]);
 });

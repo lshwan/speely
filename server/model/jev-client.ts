@@ -63,7 +63,7 @@ type JevCall = {
 const anonymousFeatures: ReadonlySet<JevFeature> = new Set(['category']);
 
 type AnonymousJobLog = {
-  record: (outcome: JevCallOutcome, facts: JevCallFacts) => void;
+  record: (outcome: JevCallOutcome, details: JevCallDetails) => void;
   finish: () => void;
 };
 
@@ -94,6 +94,7 @@ function anonymousJobLog(logger: FastifyBaseLogger, feature: JevFeature): Anonym
         latencyMs: Math.round(performance.now() - startedAt),
         model: jevModel,
       });
+      outcomes.sent = false;
     },
   };
 }
@@ -236,7 +237,10 @@ export class JevClient {
     return {
       ask: async (payload, signal) => {
         if (remaining < 1) throw new JevUpstreamError('the reserved request budget is spent');
-        signal.throwIfAborted();
+        if (signal.aborted) {
+          anonymousJob?.record('network_error', { errorName: errorNameOf(signal.reason) });
+          signal.throwIfAborted();
+        }
         // Sent requests stay counted even when they fail: the provider may have billed them.
         remaining--;
         const attempt = requestCount - remaining;
