@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { shellCachePrefix, shellWorkerPath } from '../../app/offline/shell-worker-names';
 
 export type ShellFile = { name: string; bytes: Uint8Array };
 
@@ -23,7 +24,7 @@ export function offlineShellPlugin(): Plugin {
       const root = resolve(options.dir ?? 'dist');
 
       if (nativeShell) {
-        await writeFile(resolve(root, 'speely-sw.js'), nativeShellWorker);
+        await writeFile(resolve(root, '.' + shellWorkerPath), nativeShellWorker);
         return;
       }
 
@@ -36,7 +37,7 @@ export function offlineShellPlugin(): Plugin {
         names.map(async name => ({ name, bytes: await readFile(resolve(root, name)) })),
       );
 
-      await writeFile(resolve(root, 'speely-sw.js'), renderShellWorker(files));
+      await writeFile(resolve(root, '.' + shellWorkerPath), renderShellWorker(files));
     },
   };
 }
@@ -44,9 +45,10 @@ export function offlineShellPlugin(): Plugin {
 // Native shells serve their bundled files; an older build's worker would keep serving its own copy,
 // and only this script runs early enough on the first launch after an update to stop it.
 export const nativeShellWorker = `
+const SHELL_PREFIX=${JSON.stringify(shellCachePrefix)};
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
-  for(const key of await caches.keys())if(key.startsWith('speely-shell-'))await caches.delete(key);
+  for(const key of await caches.keys())if(key.startsWith(SHELL_PREFIX))await caches.delete(key);
   await self.registration.unregister();
   const windows=await self.clients.matchAll({type:'window'});
   await Promise.all(windows.map(client=>client.navigate(client.url).catch(()=>undefined)));
@@ -71,12 +73,13 @@ export function renderShellWorker(files: ReadonlyArray<ShellFile>): string {
   }
 
   const urls = sorted.map(file => '/' + file.name);
-  const cache = 'speely-shell-' + hash.digest('hex').slice(0, 24);
+  const cache = shellCachePrefix + hash.digest('hex').slice(0, 24);
 
   return `
 const CACHE=${JSON.stringify(cache)};
 const URLS=${JSON.stringify(urls)};
 const INTEGRITY=${JSON.stringify(integrity)};
+const SHELL_PREFIX=${JSON.stringify(shellCachePrefix)};
 const DOCUMENT_TIMEOUT_MS=${shellDocumentNetworkTimeoutMs};
 const ALLOWED=new Set(URLS);
 self.addEventListener('install',event=>event.waitUntil((async()=>{
@@ -85,7 +88,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
 })()));
 // Let existing tabs finish with their current version before activation.
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
-  for(const key of await caches.keys())if(key.startsWith('speely-shell-')&&key!==CACHE)await caches.delete(key);
+  for(const key of await caches.keys())if(key.startsWith(SHELL_PREFIX)&&key!==CACHE)await caches.delete(key);
   await self.clients.claim();
 })()));
 // The document is network-first so a deploy runs on the next load; this worker may predate it.
@@ -96,7 +99,10 @@ async function shellDocument(request){
   const response=await Promise.race([network,timeout]);
   clearTimeout(timer);
   if(response&&response.ok)return response;
-  return (await (await caches.open(CACHE)).match('/index.html'))||response||Response.error();
+  const cached=await (await caches.open(CACHE)).match('/index.html');
+  if(cached)return cached;
+  // With nothing cached, a slow network is still the only way to load the app.
+  return response||(await network)||Response.error();
 }
 self.addEventListener('fetch',event=>{
   const request=event.request,url=new URL(request.url);

@@ -1,7 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-
-const shellWorkerPath = '/speely-sw.js';
-const shellCachePrefix = 'speely-shell-';
+import { shellCachePrefix, shellWorkerPath } from './shell-worker-names';
 
 /** The web keeps an offline shell; native shells bundle their own and drop any worker an older build left. */
 export async function startOfflineShell(): Promise<void> {

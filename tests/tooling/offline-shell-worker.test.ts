@@ -125,6 +125,19 @@ it('stops waiting for a stalled network and serves the cached document', async (
   expect(await (await response)?.text()).toBe('cached');
 });
 
+it('keeps waiting for a slow network when nothing is cached to fall back on', async () => {
+  vi.useFakeTimers();
+  const worker = startWorker(
+    shellSource,
+    () => new Promise<Response>(resolve => setTimeout(() => resolve(new Response('late')), 5000)),
+  );
+
+  const response = worker.request('/');
+  await vi.advanceTimersByTimeAsync(5000);
+
+  expect(await (await response)?.text()).toBe('late');
+});
+
 it('passes through the network error when nothing is cached yet', async () => {
   const worker = startWorker(shellSource, async () => {
     throw new TypeError('Failed to fetch');

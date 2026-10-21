@@ -13,6 +13,6 @@ createRoot(document.getElementById('root')!).render(
 
 if (import.meta.env.PROD) {
   void startOfflineShell().catch(() => {
-    // Offline availability is optional; a failed install must not block login.
+    // Optional on the web; on native the build's own worker also removes an older shell.
   });
 }
