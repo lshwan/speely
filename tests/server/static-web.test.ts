@@ -81,20 +81,20 @@ test('production retains HTTPS upgrade CSP', async () => {
 });
 
 test('only hashed build assets are publicly cacheable; pages, API and models stay no-store', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'speely-static-cache-'));
+  const fixtureDirectory = await mkdtemp(join(tmpdir(), 'speely-static-cache-'));
 
-  const root = join(dir, 'dist');
+  const root = join(fixtureDirectory, 'dist');
   await mkdir(join(root, 'assets'), { recursive: true });
 
   await writeFile(join(root, 'index.html'), '<!doctype html><title>Static fixture</title>');
   await writeFile(join(root, 'speely-sw.js'), 'self.addEventListener("fetch", () => {});');
   await writeFile(join(root, 'assets', 'index-a1b2c3.js'), 'console.warn("fixture");');
-  await writeFile(join(dir, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), 'GGUF');
+  await writeFile(join(fixtureDirectory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), 'GGUF');
   const store = new Store(':memory:');
   const { app } = await createApp({ store });
 
   try {
-    await registerModelDownloads(app, store, { root: dir });
+    await registerModelDownloads(app, store, { root: fixtureDirectory });
     await registerStaticWeb(app, root);
 
     for (const method of ['GET', 'HEAD'] as const) {
@@ -136,6 +136,6 @@ test('only hashed build assets are publicly cacheable; pages, API and models sta
   } finally {
     await app.close();
     store.close();
-    await rm(dir, { recursive: true, force: true });
+    await rm(fixtureDirectory, { recursive: true, force: true });
   }
 });

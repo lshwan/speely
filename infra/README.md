@@ -174,6 +174,8 @@ cp infra/terraform.tfvars.example infra/terraform.tfvars
 
 ### 4. init, plan, apply
 
+이미 운영 중인 환경(Caddy가 있는 VM)에서는 이 PR 이후 첫 plan 전에 반드시 `edge_cutover_stage = "vm_serves_apex"`를 넣고 아래 **엣지 전환** 절을 따른다. 기본값 `load_balancer_only`로 바로 apply하면 인증서가 준비되기 전에 A 레코드가 옮겨지고 VM의 공개 IP가 사라져 HTTPS가 끊긴다.
+
 ```sh
 terraform -chdir=infra init -backend-config=backend.hcl
 terraform -chdir=infra plan -out=production.tfplan
@@ -314,7 +316,10 @@ infra/scripts/deploy.sh
 
 ### 1. `vm_serves_apex`: 부하 분산기를 만들고 인증서를 기다린다
 
-`infra/terraform.tfvars`에 `edge_cutover_stage = "vm_serves_apex"`를 넣는다.
+`infra/terraform.tfvars`를 다음처럼 고친다.
+
+- `edge_cutover_stage = "vm_serves_apex"`를 넣는다.
+- `monthly_budget_amount = 40000`이 있으면 `60000`으로 바꾼다. tfvars 값이 기본값보다 우선하므로 그대로 두면 부하 분산기 비용(약 54,000원) 때문에 정상적인 달에도 100% 알림이 온다.
 
 ```sh
 terraform -chdir=infra plan -out=production.tfplan
