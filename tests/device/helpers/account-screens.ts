@@ -118,18 +118,28 @@ function rateLimitWaitMs([, seconds, minutes]: RegExpExecArray): number {
   return rateLimitWindowMs;
 }
 
+/** The screen a submit leads to, or the form's refusal, whichever shows first; null when it landed. */
+async function waitForAnswer(page: Page, landing: Locator): Promise<string | null> {
+  const refusal = authForm(page).getByRole('alert');
+  await expect(landing.or(refusal)).toBeVisible({ timeout: startTimeoutMs });
+  return (await refusal.isVisible()) ? refusal.innerText() : null;
+}
+
 /** Press the form's submit button, waiting out the server's per-minute limit once if it answers with it. */
-async function submitAuthForm(device: Device, submit: Locator): Promise<void> {
+async function submitAuthForm(device: Device, submit: Locator, landing: Locator): Promise<void> {
   const page = device.page();
   await device.press(submit);
-  const refusal = authForm(page).getByRole('alert');
-  await expect(ledgerReady(page).or(refusal)).toBeVisible({ timeout: startTimeoutMs });
-  if (!(await refusal.isVisible())) return;
-  const rateLimited = rateLimitedAnswer.exec(await refusal.innerText());
+  const refusal = await waitForAnswer(page, landing);
+  const rateLimited = refusal === null ? null : rateLimitedAnswer.exec(refusal);
   if (!rateLimited) return;
 
   await page.waitForTimeout(rateLimitWaitMs(rateLimited));
   await device.press(submit);
+  const retryRefusal = await waitForAnswer(page, landing);
+  if (retryRefusal !== null && rateLimitedAnswer.test(retryRefusal))
+    throw new Error(
+      `The ${device.name} auth form was still rate-limited after waiting it out once: "${retryRefusal}"`,
+    );
 }
 
 export async function signUp(device: Device, account: SyntheticAccount): Promise<void> {
@@ -142,7 +152,7 @@ export async function signUp(device: Device, account: SyntheticAccount): Promise
   await page.getByLabel('이름', { exact: true }).fill(account.name);
   await page.getByLabel('이메일', { exact: true }).fill(account.email);
   await page.getByLabel('비밀번호', { exact: true }).fill(account.password);
-  await submitAuthForm(device, create);
+  await submitAuthForm(device, create, ledgerReady(page));
   await expect(ledgerReady(page)).toBeVisible({ timeout: startTimeoutMs });
 }
 
@@ -150,6 +160,7 @@ export async function signUp(device: Device, account: SyntheticAccount): Promise
 async function submitSignIn(
   device: Device,
   { email, password }: Pick<SyntheticAccount, 'email' | 'password'>,
+  landing: Locator,
 ): Promise<void> {
   const page = device.page();
   const submit = authForm(page).getByRole('button', { name: '로그인', exact: true });
@@ -160,7 +171,7 @@ async function submitSignIn(
 
   await page.getByLabel('이메일', { exact: true }).fill(email);
   await page.getByLabel('비밀번호', { exact: true }).fill(password);
-  await submitAuthForm(device, submit);
+  await submitAuthForm(device, submit, landing);
 }
 
 export async function signIn(
@@ -168,8 +179,24 @@ export async function signIn(
   account: Pick<SyntheticAccount, 'email' | 'password'>,
 ): Promise<void> {
   await ensureSignedOut(device);
-  await submitSignIn(device, account);
-  await expect(ledgerReady(device.page())).toBeVisible({ timeout: startTimeoutMs });
+  const landing = ledgerReady(device.page());
+  await submitSignIn(device, account, landing);
+  await expect(landing).toBeVisible({ timeout: startTimeoutMs });
+}
+
+/** Sign in from a mailed verification link's sign-in screen; returns the button that confirms the email. */
+export async function signInToVerifyEmail(
+  device: Device,
+  account: Pick<SyntheticAccount, 'email' | 'password'>,
+): Promise<Locator> {
+  const page = device.page();
+  await expect(
+    page.getByText('이메일 인증을 계속하려면 해당 계정으로 로그인해 주세요.', { exact: true }),
+  ).toBeVisible();
+  const confirm = page.getByRole('button', { name: '이 이메일 인증하기', exact: true });
+  await submitSignIn(device, account, confirm);
+  await expect(confirm).toBeVisible({ timeout: startTimeoutMs });
+  return confirm;
 }
 
 /** One account, signed up on the device that starts the flow and signed in on the other. */
@@ -189,7 +216,7 @@ export async function expectSignInRefused(
   account: Pick<SyntheticAccount, 'email' | 'password'>,
 ): Promise<void> {
   await ensureSignedOut(device);
-  await submitSignIn(device, account);
+  await submitSignIn(device, account, ledgerReady(device.page()));
   await expect(authForm(device.page()).getByRole('alert')).toHaveText(
     '이메일 또는 비밀번호를 확인하세요.',
   );
