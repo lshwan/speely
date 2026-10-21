@@ -5,10 +5,13 @@ import {
 } from '../../domain/extraction/capture-reader';
 import { extractSections, extractionInputs } from '../../domain/extraction/extraction-batch';
 import { prepareExtractionReview, redactIdentifiers } from '../../domain/extraction/extraction';
-import { extractionReadResponseSchema } from '../../domain/extraction/jev-extraction';
+import {
+  extractionReadResponseSchema,
+  holdsPaymentValue,
+} from '../../domain/extraction/jev-extraction';
 import { importTextLimit } from '../../domain/extraction/import-limits';
 
-/** Read payments section by section (trimmed: a section may carry folded blank lines past the request limit) through the server's Jev. Only redacted text leaves the device; each row is re-checked against the original section. */
+/** Read payments section by section (trimmed: a section may carry folded blank lines past the request limit) through the server's Jev. Only redacted text leaves the device; each row is re-checked against the original section, and rows without any picked value are dropped. */
 export async function extractWithJev(
   raw: string,
   onProgress?: (message: string) => void,
@@ -28,7 +31,9 @@ export async function extractWithJev(
       );
       signal?.throwIfAborted();
       // The server's issues are recomputed here against the unredacted section.
-      return response.transactions.map(row => prepareExtractionReview(row, section));
+      return response.transactions
+        .filter(holdsPaymentValue)
+        .map(row => prepareExtractionReview(row, section));
     },
     (index, total) => onProgress?.(`원문 ${index}/${total}묶음을 Jev로 읽고 있어요.`),
   );

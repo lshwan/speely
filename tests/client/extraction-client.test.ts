@@ -98,3 +98,22 @@ test('a section padded past the request limit by folded blank lines is sent trim
   await extractWithJev(`${paragraph}\n\n\n승인 6,800원 2026-10-18 가나다커피`);
   for (const call of mock.api.mock.calls) expect(call[2].text.length).toBeLessThanOrEqual(600);
 });
+
+test('drops rows without any picked merchant, amount, date or time', async () => {
+  const header = {
+    ...row('가나다커피', 6800, '6,800원'),
+    merchant: null,
+    amount: null,
+    date: null,
+    kind: null,
+    evidence: { issuer: null, merchant: null, amount: null, date: null, time: null, kind: null },
+  };
+  mock.api.mockResolvedValueOnce({
+    model: 'jev-1.14.0',
+    transactions: [header, row('가나다커피', 6800, '6,800원'), header],
+  });
+
+  const rows = await extractWithJev('[Web발신]\n승인 6,800원 2026-10-18 가나다커피\n[Web발신]');
+
+  expect(rows.map(value => [value.merchant, value.amount])).toEqual([['가나다커피', 6800]]);
+});

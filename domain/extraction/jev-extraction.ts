@@ -352,7 +352,12 @@ function installmentsFrom(choice: string): number | null {
   return Number.isInteger(months) && months >= 1 && months <= installmentMonthLimit ? months : null;
 }
 
-/** Build one reviewed row from validated answers, or null when Jev says the unit is no payment. Every value is copied from or checked against the text. */
+/** Whether Jev picked any merchant, amount, date or time for the row; a unit with none (a "[Web발신]" header line) is no payment to review. */
+export function holdsPaymentValue(row: ExtractedTransaction): boolean {
+  return segmentFields.some(field => row[field] !== null || row.evidence[field] !== null);
+}
+
+/** Build one reviewed row from validated answers, or null when Jev says the unit is no payment or picked no value in it. Every value is copied from or checked against the text. */
 export function readPaymentUnit(options: {
   text: string;
   segments: readonly Segment[];
@@ -405,6 +410,7 @@ export function readPaymentUnit(options: {
       kind: kind === null ? null : kindEvidence(unitSource, kind),
     },
   };
+  if (!holdsPaymentValue(row)) return null;
 
   return extractedReviewSchema.parse(
     prepareExtractionReview(extractedTransactionSchema.parse(row), text),

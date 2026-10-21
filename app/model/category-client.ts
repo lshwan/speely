@@ -71,22 +71,24 @@ export async function suggestMerchantCategories(
   }
 }
 
-export async function classifyExtractedRows(
-  rows: CaptureExtraction,
+type SuggestedCategory = CaptureExtraction[number]['category'];
+
+/** Rows with the category Jev suggests for their merchant, matched by merchant name; a row without one stays 기타. */
+export async function classifyExtractedRows<Row extends { merchant: string | null }>(
+  rows: readonly Row[],
   onProgress?: (message: string) => void,
   signal?: AbortSignal,
-): Promise<CaptureExtraction> {
-  const usable = rows.filter(row => row.merchant?.trim());
-  const results = usable.length
-    ? await suggestMerchantCategories(
-        usable.map(row => row.merchant!),
-        onProgress,
-        signal,
-      )
+): Promise<(Omit<Row, 'category'> & { category: SuggestedCategory })[]> {
+  const merchants = [...new Set(rows.flatMap(row => (row.merchant?.trim() ? [row.merchant] : [])))];
+  const suggestions = merchants.length
+    ? await suggestMerchantCategories(merchants, onProgress, signal)
     : [];
-  let index = 0;
+  const categoryByMerchant = new Map(
+    merchants.map((merchant, index) => [merchant, suggestions[index].category]),
+  );
+
   return rows.map(row => ({
     ...row,
-    category: row.merchant?.trim() ? results[index++].category : '기타',
+    category: categoryByMerchant.get(row.merchant ?? '') ?? '기타',
   }));
 }

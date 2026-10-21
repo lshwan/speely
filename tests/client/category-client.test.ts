@@ -5,6 +5,7 @@ const mock = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock('../../app/api', () => ({ api: mock.api }));
 
 import {
+  classifyExtractedRows,
   suggestMerchantCategories,
   tableCategoryDiagnostics,
   cancelCategoryRequests,
@@ -97,4 +98,24 @@ test('chunks at ten, stops on failure, and never returns partial categories', as
 
   expect(mock.api).toHaveBeenCalledTimes(2);
   expect(tableCategoryDiagnostics.completed).toBe(false);
+});
+
+test('puts each suggestion on the rows of its own merchant, wherever rows without one sit', async () => {
+  mock.api.mockResolvedValue(response(['카페', '식비']));
+  const rows = [
+    { clientId: 'a', merchant: null },
+    { clientId: 'b', merchant: '산책 커피숍' },
+    { clientId: 'c', merchant: '  ' },
+    { clientId: 'd', merchant: '합성 김밥' },
+    { clientId: 'e', merchant: '산책 커피숍' },
+  ];
+
+  expect(await classifyExtractedRows(rows)).toEqual([
+    { clientId: 'a', merchant: null, category: '기타' },
+    { clientId: 'b', merchant: '산책 커피숍', category: '카페' },
+    { clientId: 'c', merchant: '  ', category: '기타' },
+    { clientId: 'd', merchant: '합성 김밥', category: '식비' },
+    { clientId: 'e', merchant: '산책 커피숍', category: '카페' },
+  ]);
+  expect(mock.api.mock.calls[0][2]).toEqual({ merchants: ['산책 커피숍', '합성 김밥'] });
 });

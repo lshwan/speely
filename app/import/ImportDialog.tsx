@@ -349,8 +349,12 @@ export function ImportDialog({
     setCategorizing(true);
     try {
       const classified = await classifyExtractedRows(previewRows, setProgress, controller.signal);
+      const categoryByClientId = new Map(classified.map(row => [row.clientId, row.category]));
       setPreviewRows(current =>
-        current.map((row, index) => ({ ...row, category: classified[index].category })),
+        current.map(row => ({
+          ...row,
+          category: categoryByClientId.get(row.clientId) ?? row.category,
+        })),
       );
     } catch (caught) {
       setError(errorMessage(caught, '분류를 완료하지 못했어요.'));

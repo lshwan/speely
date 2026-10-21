@@ -144,6 +144,29 @@ it('re-reads a section holding several payments line by line and returns unused 
   expect(usage()).toBe(3);
 });
 
+it('drops message header lines Jev counts as part of a payment but holds no payment value', async () => {
+  const request = syntheticJev({ multiple: 0.98 });
+  const headers = await setup(request);
+  const response = await read(headers, {
+    text: [
+      '[Web발신]',
+      '하나카드 승인 4,500원 2026-10-01 가나다커피',
+      '[Web발신]',
+      '하나카드 승인 12,000원 2026-10-02 사과택시',
+    ].join('\n'),
+  });
+
+  expect(response.statusCode).toBe(200);
+  expect(
+    extractionReadResponseSchema
+      .parse(response.json())
+      .transactions.map(row => [row.merchant, row.amount, row.date]),
+  ).toEqual([
+    ['가나다커피', 4500, '2026-10-01'],
+    ['사과택시', 12000, '2026-10-02'],
+  ]);
+});
+
 const joinedSpan = '6,800원(일시불)2026/10/21';
 
 /** A synthetic Jev that picks the joined amount-and-date segment for both fields and answers each piece question with `piece`. */
