@@ -1,10 +1,16 @@
 #!/bin/bash
-# Runs at every boot (COS resets /etc and iptables): opens 80/443 and mounts the ledger disk.
+# Runs at every boot (COS resets /etc and iptables): opens the server port to the load balancer's
+# front ends (and 80/443 to Caddy during the edge cutover) and mounts the ledger disk.
 set -euo pipefail
 source /etc/speely/host.env
 
-for port in 80 443; do
+for port in $PUBLIC_WEB_PORTS; do
   iptables -w -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null || iptables -w -A INPUT -p tcp --dport "$port" -j ACCEPT
+done
+
+for source_range in $LOAD_BALANCER_RANGES; do
+  load_balancer_rule=(-p tcp -s "$source_range" --dport "$SERVER_PORT" -j ACCEPT)
+  iptables -w -C INPUT "${load_balancer_rule[@]}" 2>/dev/null || iptables -w -A INPUT "${load_balancer_rule[@]}"
 done
 
 # The app's uid (server container, host network) must not mint the VM's service-account token.
@@ -38,4 +44,4 @@ mountpoint -q "$DATA_MOUNT" || mount -o discard,defaults,nosuid,nodev "$device" 
 
 install -d -m 0700 -o "$APP_UID" -g "$APP_UID" "$DATA_MOUNT/ledger" "$DATA_MOUNT/backups" "$DATA_MOUNT/privacy-log"
 install -d -m 0755 -o "$APP_UID" -g "$APP_UID" "$DATA_MOUNT/models"
-install -d -m 0700 "$DATA_MOUNT/caddy"
+if [ -n "$PUBLIC_WEB_PORTS" ]; then install -d -m 0700 "$DATA_MOUNT/caddy"; fi

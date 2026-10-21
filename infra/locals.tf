@@ -10,6 +10,21 @@ locals {
   # Account-deletion and consent-withdrawal entries, uploaded next to the backups.
   privacy_log_container_directory = "/privacy-log"
 
+  vm_public_edge        = var.edge_cutover_stage != "load_balancer_only"
+  apex_on_load_balancer = var.edge_cutover_stage != "vm_serves_apex"
+
+  # Google front ends: where load-balanced requests and health checks reach the VM from.
+  google_front_end_ranges = ["35.191.0.0/16", "130.211.0.0/22"]
+
+  # The LB appends "<client>, <forwarding-rule IP>" after whatever the client sent, and connects
+  # from a front-end range, so the first untrusted hop from the right is the real client.
+  # 127.0.0.1 is Caddy, which overwrites X-Forwarded-For with the address it saw.
+  trusted_proxies = concat(
+    local.vm_public_edge ? ["127.0.0.1"] : [],
+    local.google_front_end_ranges,
+    [google_compute_global_address.edge.address],
+  )
+
   registry_host = "${var.region}-docker.pkg.dev"
   server_image  = "${local.registry_host}/${var.project_id}/${google_artifact_registry_repository.server.repository_id}/server"
   caddy_image   = "caddy:2.11.7"
@@ -35,7 +50,8 @@ locals {
     SPEELY_DB                        = local.ledger_container_file
     SPEELY_PRIVACY_LOG_DIRECTORY     = local.privacy_log_container_directory
     SPEELY_ORIGINS                   = join(",", local.allowed_origins)
-    SPEELY_TRUST_PROXY               = "127.0.0.1"
+    SPEELY_LISTEN_HOST               = "0.0.0.0"
+    SPEELY_TRUST_PROXY               = join(",", local.trusted_proxies)
     SPEELY_PUBLIC_WEB_ORIGIN         = "https://${var.domain}"
     SPEELY_MAIL_PROVIDER             = "resend"
     SPEELY_MAIL_FROM                 = local.mail_from

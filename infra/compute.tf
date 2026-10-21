@@ -17,7 +17,10 @@ locals {
     PROJECT_ID            = var.project_id
     REGISTRY_HOST         = local.registry_host
     SERVER_IMAGE          = "${local.server_image}:${local.release_tag}"
-    CADDY_IMAGE           = local.caddy_image
+    CADDY_IMAGE           = local.vm_public_edge ? local.caddy_image : ""
+    SERVER_PORT           = tostring(local.server_port)
+    PUBLIC_WEB_PORTS      = local.vm_public_edge ? "80 443" : ""
+    LOAD_BALANCER_RANGES  = join(" ", local.google_front_end_ranges)
     DATA_MOUNT            = local.data_mount
     DATA_DEVICE_NAME      = local.data_device_name
     LEDGER_DIRECTORY      = local.ledger_container_directory
@@ -35,7 +38,8 @@ locals {
   cloud_init = templatefile("${path.module}/vm/cloud-init.yaml.tftpl", {
     host_environment           = local.host_environment
     server_environment         = local.server_environment_file
-    caddyfile                  = templatefile("${path.module}/vm/Caddyfile.tftpl", { domain = var.domain, server_port = local.server_port })
+    vm_public_edge             = local.vm_public_edge
+    caddyfile                  = local.vm_public_edge ? templatefile("${path.module}/vm/Caddyfile.tftpl", { domain = var.domain, server_port = local.server_port }) : ""
     prepare_host_script        = file("${path.module}/vm/prepare-host.sh")
     fetch_secrets_script       = file("${path.module}/vm/fetch-secrets.sh")
     backup_script              = file("${path.module}/vm/backup.sh")
@@ -69,9 +73,13 @@ resource "google_compute_instance" "server" {
   network_interface {
     subnetwork = google_compute_subnetwork.main.id
 
-    access_config {
-      nat_ip       = google_compute_address.web.address
-      network_tier = var.network_tier
+    dynamic "access_config" {
+      for_each = google_compute_address.web
+
+      content {
+        nat_ip       = access_config.value.address
+        network_tier = var.network_tier
+      }
     }
   }
 

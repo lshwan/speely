@@ -11,10 +11,12 @@ write_files:
     permissions: "0644"
     content: |
       ${indent(6, server_environment)}
+%{ if vm_public_edge ~}
   - path: /etc/speely/Caddyfile
     permissions: "0644"
     content: |
       ${indent(6, caddyfile)}
+%{ endif ~}
   - path: /etc/speely/prepare-host.sh
     permissions: "0755"
     content: |
@@ -71,6 +73,7 @@ write_files:
       [Install]
       WantedBy=multi-user.target
 
+%{ if vm_public_edge ~}
   - path: /etc/systemd/system/speely-caddy.service
     permissions: "0644"
     content: |
@@ -91,6 +94,7 @@ write_files:
 
       [Install]
       WantedBy=multi-user.target
+%{ endif ~}
 
   - path: /etc/systemd/system/speely-backup.service
     permissions: "0644"
@@ -165,4 +169,4 @@ write_files:
 runcmd:
   - systemctl daemon-reload
   - systemctl start speely-host.service
-  - systemctl start speely-caddy.service speely-server.service speely-backup.timer speely-privacy-log.path speely-privacy-log.timer
+  - systemctl start ${vm_public_edge ? "speely-caddy.service " : ""}speely-server.service speely-backup.timer speely-privacy-log.path speely-privacy-log.timer
