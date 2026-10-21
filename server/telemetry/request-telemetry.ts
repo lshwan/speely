@@ -121,27 +121,28 @@ function requestRecordOf(outcome: {
     ...optional('acceptLanguage', acceptLanguageOf(request.headers)),
     hasSessionCookie: Boolean(request.cookies?.[sessionCookieName]),
     hasCsrfToken: Boolean(request.headers['x-csrf-token']),
-    ...optional(
-      'rateLimit',
-      rateLimitOf(reply.getHeader('x-ratelimit-limit'), reply.getHeader('x-ratelimit-remaining')),
-    ),
     ...(aborted ? { aborted: true } : {}),
     ...(categorizationRoutes.has(routeOf(request)) ? {} : linkableFactsOf(request, reply)),
   };
 }
 
-/** Sizes and identity: left off categorization requests, which feed the anonymous log. */
+/** Sizes, identity and the per-account rate-limit count: left off categorization requests, which feed the anonymous log. */
 function linkableFactsOf(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Pick<
   RequestRecord,
-  'requestBytes' | 'responseBytes' | 'accountId' | 'sessionAgeSeconds' | 'ledgerId'
+  'requestBytes' | 'responseBytes' | 'accountId' | 'sessionAgeSeconds' | 'ledgerId' | 'rateLimit'
 > {
   const ledger = ledgerParamsSchema.safeParse(request.params);
   const requestBytes = nonNegativeIntegerOf(request.headers['content-length']);
   const responseBytes = nonNegativeIntegerOf(reply.getHeader('content-length'));
+  const rateLimit = rateLimitOf(
+    reply.getHeader('x-ratelimit-limit'),
+    reply.getHeader('x-ratelimit-remaining'),
+  );
   return {
+    ...(rateLimit === undefined ? {} : { rateLimit }),
     ...(requestBytes === undefined ? {} : { requestBytes }),
     ...(responseBytes === undefined ? {} : { responseBytes }),
     ...(request.userId ? { accountId: request.userId } : {}),

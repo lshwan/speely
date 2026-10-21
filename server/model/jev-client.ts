@@ -11,6 +11,7 @@ import type { Store } from '../store';
 import { ApiError } from '../api-errors';
 import { errorNamePattern, type JevFeature } from '../telemetry/log-records';
 import { logEvent, silentLogger } from '../telemetry/server-logger';
+import { tracedFetch } from '../telemetry/tracing';
 
 type JevAnswer =
   | { type: 'noul'; noul: number }
@@ -33,17 +34,6 @@ type JevPayload = { state: unknown; questions: JevQuestions };
 
 type JevCallOutcome = 'answered' | 'http_error' | 'invalid_response' | 'network_error';
 
-type JevCall = {
-  payload: JevPayload;
-  signal: AbortSignal;
-  feature: JevFeature;
-  attempt: number;
-  reservedRequests: number;
-};
-
-/** Category calls feed the anonymous categorization log; their sizes, token counts and batch counts would re-link its entries to an account. */
-const anonymousFeatures: ReadonlySet<JevFeature> = new Set(['category']);
-
 type JevCallDetails = {
   httpStatus?: number;
   responseBytes?: number;
@@ -52,6 +42,61 @@ type JevCallDetails = {
   outputTokens?: number;
   errorName?: string;
 };
+
+type JevCallFacts = JevCallDetails & {
+  latencyMs: number;
+  requestBytes: number;
+  questionCount: number;
+};
+
+type JevCall = {
+  payload: JevPayload;
+  signal: AbortSignal;
+  request: typeof fetch;
+  report(outcome: JevCallOutcome, facts: JevCallFacts): void;
+};
+
+/**
+ * Category calls feed the anonymous categorization log. Their sizes, token counts, batch counts
+ * and even the number of per-call lines or spans would re-link its entries to an account.
+ */
+const anonymousFeatures: ReadonlySet<JevFeature> = new Set(['category']);
+
+type AnonymousJobLog = {
+  record: (outcome: JevCallOutcome, facts: JevCallFacts) => void;
+  finish: () => void;
+};
+
+/** One jev.call for a whole anonymous job, with the first failure's status and error class only. */
+function anonymousJobLog(logger: FastifyBaseLogger, feature: JevFeature): AnonymousJobLog {
+  const startedAt = performance.now();
+  const outcomes: { sent: boolean; failure?: { outcome: JevCallOutcome } & JevCallDetails } = {
+    sent: false,
+  };
+  return {
+    record: (outcome, { httpStatus, providerRequestId, errorName }) => {
+      outcomes.sent = true;
+      if (outcome === 'answered' || outcomes.failure) return;
+      outcomes.failure = {
+        outcome,
+        ...(httpStatus === undefined ? {} : { httpStatus }),
+        ...(providerRequestId === undefined ? {} : { providerRequestId }),
+        ...(errorName === undefined ? {} : { errorName }),
+      };
+    },
+    finish: () => {
+      if (!outcomes.sent) return;
+      logEvent(logger, {
+        event: 'jev.call',
+        feature,
+        outcome: 'answered',
+        ...outcomes.failure,
+        latencyMs: Math.round(performance.now() - startedAt),
+        model: jevModel,
+      });
+    },
+  };
+}
 
 const providerRequestIdFormat = /^[\w.:-]{1,100}$/;
 
@@ -78,10 +123,11 @@ export type JevAnswers = JevAnswerReader & {
   probabilities(name: string): Readonly<Record<string, number>>;
 };
 
-/** Requests reserved for one job; return what the job did not send. */
+/** Requests reserved for one job; finishing it returns what the job did not send. */
 export type JevBudget = {
   ask(payload: JevPayload, signal: AbortSignal): Promise<JevAnswers>;
-  returnUnused(): void;
+  /** Ends the job: returns unsent requests and writes an anonymous feature's one jev.call. */
+  finish(): void;
 };
 
 const jevEndpoint = 'https://api.typesafe.ai/v1/systemone';
@@ -159,11 +205,15 @@ function checkedAnswer(
 
 /** The server's only path to TypeSafe: per-account and service quotas, the pinned model and strict answer checks. */
 export class JevClient {
+  private readonly tracedRequest: typeof fetch;
+
   constructor(
     private readonly store: Store,
     private readonly request: typeof fetch = fetch,
     private readonly logger: FastifyBaseLogger = silentLogger(),
-  ) {}
+  ) {
+    this.tracedRequest = tracedFetch('jev.request', request);
+  }
 
   configured(): boolean {
     return Boolean(process.env.TYPESAFE_API_KEY);
@@ -179,6 +229,9 @@ export class JevClient {
     const day = seoulDate(new Date());
     this.take(userId, day, requestCount);
     let remaining = requestCount;
+    const anonymousJob = anonymousFeatures.has(feature)
+      ? anonymousJobLog(this.logger, feature)
+      : undefined;
 
     return {
       ask: async (payload, signal) => {
@@ -186,15 +239,33 @@ export class JevClient {
         signal.throwIfAborted();
         // Sent requests stay counted even when they fail: the provider may have billed them.
         remaining--;
+        const attempt = requestCount - remaining;
+        // An anonymous job's calls get no span: a span per call would count its batch.
+        if (anonymousJob)
+          return this.send(key, {
+            payload,
+            signal,
+            request: this.request,
+            report: anonymousJob.record,
+          });
         return this.send(key, {
           payload,
           signal,
-          feature,
-          attempt: requestCount - remaining,
-          reservedRequests: requestCount,
+          request: this.tracedRequest,
+          report: (outcome, facts) =>
+            logEvent(this.logger, {
+              event: 'jev.call',
+              feature,
+              outcome,
+              model: jevModel,
+              attempt,
+              reservedRequests: requestCount,
+              ...facts,
+            }),
         });
       },
-      returnUnused: () => {
+      finish: () => {
+        anonymousJob?.finish();
         if (remaining < 1) return;
         this.store.db
           .prepare('UPDATE category_usage SET requests=MAX(requests-?,0) WHERE user_id=? AND day=?')
@@ -243,31 +314,17 @@ export class JevClient {
       questions: payload.questions,
     });
     const startedAt = performance.now();
-    const logCall = (outcome: JevCallOutcome, details: JevCallDetails = {}) => {
-      const { responseBytes, inputTokens, outputTokens, ...unlinkable } = details;
-      const linkable = {
-        attempt: call.attempt,
-        reservedRequests: call.reservedRequests,
-        requestBytes: Buffer.byteLength(body),
-        responseBytes,
-        inputTokens,
-        outputTokens,
-      };
-      logEvent(this.logger, {
-        event: 'jev.call',
-        feature: call.feature,
-        outcome,
+    const logCall = (outcome: JevCallOutcome, details: JevCallDetails = {}) =>
+      call.report(outcome, {
         latencyMs: Math.round(performance.now() - startedAt),
-        model: jevModel,
+        requestBytes: Buffer.byteLength(body),
         questionCount: Object.keys(payload.questions).length,
-        ...unlinkable,
-        ...(anonymousFeatures.has(call.feature) ? {} : linkable),
+        ...details,
       });
-    };
     let response: Response;
 
     try {
-      response = await this.request(jevEndpoint, {
+      response = await call.request(jevEndpoint, {
         method: 'POST',
         redirect: 'error',
         signal,

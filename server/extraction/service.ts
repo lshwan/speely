@@ -122,7 +122,7 @@ async function chooseInsideSpans(options: {
     // The rows were read and paid for already; a failed refinement must not discard them.
     return rows;
   } finally {
-    budget.returnUnused();
+    budget.finish();
   }
 }
 
@@ -185,7 +185,7 @@ export async function readExtraction(options: {
       });
     }
 
-    budget.returnUnused();
+    budget.finish();
     const chosen = await chooseInsideSpans({
       jev: options.jev,
       userId: options.userId,
@@ -201,7 +201,7 @@ export async function readExtraction(options: {
     // Never expose upstream bodies or source text.
     throw new ApiError(503, failedMessage);
   } finally {
-    budget.returnUnused();
+    budget.finish();
   }
 }
 
@@ -230,7 +230,7 @@ export async function suggestTableColumns(options: {
     if (error instanceof ApiError) throw error;
     throw new ApiError(503, 'Jev 열 제안을 완료하지 못했어요. 원문을 보고 열을 선택해 주세요.');
   } finally {
-    budget.returnUnused();
+    budget.finish();
   }
 }
 

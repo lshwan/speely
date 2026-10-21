@@ -110,7 +110,7 @@ export class AiService {
       // Never expose upstream response bodies or the request text.
       throw new ApiError(503, 'Jev 조회를 완료하지 못했어요. 잠시 후 다시 시도하세요.');
     } finally {
-      budget.returnUnused();
+      budget.finish();
     }
   }
 

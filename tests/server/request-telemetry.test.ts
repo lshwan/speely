@@ -3,9 +3,11 @@ import { request as httpRequest } from 'node:http';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpanKind } from '@opentelemetry/api';
+import { SpanKind, trace } from '@opentelemetry/api';
 import { InMemorySpanExporter, type ReadableSpan } from '@opentelemetry/sdk-trace-base';
 import { createApp } from '../../server/app';
+import { Store } from '../../server/store';
+import { JevClient } from '../../server/model/jev-client';
 import { capturedLog } from './captured-log';
 import { ApiError } from '../../server/api-errors';
 import { registerStaticWeb } from '../../server/static-web';
@@ -396,27 +398,61 @@ function raw(lines: readonly Record<string, unknown>[]): string {
   return JSON.stringify(lines);
 }
 
-it('carries the trace to Jev and logs the call without the merchant', async () => {
-  vi.stubEnv('TYPESAFE_API_KEY', 'synthetic-key-never-logged');
-  const jevFetch = vi.fn<typeof fetch>(
-    async () =>
-      new Response(
-        JSON.stringify({
-          model: jevModel,
-          answers: {
-            category: {
-              type: 'choice',
-              choice: '식비',
-              confidence: 0.9,
-              probabilities: Object.fromEntries(
-                categorySchema.options.map(option => [option, option === '식비' ? 1 : 0]),
-              ),
-            },
-          },
-          usage: { input_tokens: 120, output_tokens: 10 },
-        }),
-      ),
+function jevAnswer(): Response {
+  return new Response(
+    JSON.stringify({
+      model: jevModel,
+      answers: {
+        category: {
+          type: 'choice',
+          choice: '식비',
+          confidence: 0.9,
+          probabilities: Object.fromEntries(
+            categorySchema.options.map(option => [option, option === '식비' ? 1 : 0]),
+          ),
+        },
+      },
+      usage: { input_tokens: 120, output_tokens: 10 },
+    }),
   );
+}
+
+const categoryQuestion = {
+  category: {
+    type: 'choice' as const,
+    instructions: '카테고리 하나를 고르세요.',
+    criteria: Object.fromEntries(categorySchema.options.map(option => [option, option])),
+  },
+};
+
+it('carries the trace to Jev as a client span for a linkable feature', async () => {
+  vi.stubEnv('TYPESAFE_API_KEY', 'synthetic-key-never-logged');
+  const jevFetch = vi.fn<typeof fetch>(async () => jevAnswer());
+  const store = new Store();
+  const jev = new JevClient(store, jevFetch);
+
+  await trace.getTracer('test').startActiveSpan('synthetic-parent', async parent => {
+    await jev
+      .reserve('synthetic-user', 1, 'extraction')
+      .ask({ state: 'x', questions: categoryQuestion }, AbortSignal.timeout(1000));
+    parent.end();
+  });
+  store.close();
+
+  expect(jevFetch.mock.calls[0][1]?.headers).toMatchObject({
+    traceparent: expect.stringMatching(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/),
+  });
+  const jevSpan = (await finishedSpans()).find(span => span.name === 'jev.request');
+  expect(jevSpan?.kind).toBe(SpanKind.CLIENT);
+  expect(jevSpan?.attributes).toMatchObject({
+    'server.address': 'api.typesafe.ai',
+    'http.response.status_code': 200,
+  });
+});
+
+it('logs one categorization Jev line per request, with no span or trace sent per merchant', async () => {
+  vi.stubEnv('TYPESAFE_API_KEY', 'synthetic-key-never-logged');
+  const jevFetch = vi.fn<typeof fetch>(async () => jevAnswer());
   const { app, lines } = await start({ jevFetch });
   const registered = await app.inject({
     method: 'POST',
@@ -433,31 +469,37 @@ it('carries the trace to Jev and logs the call without the merchant', async () =
       'x-csrf-token': registered.json().csrf,
       traceparent: `00-${incomingTraceId}-${incomingSpanId}-01`,
     },
-    payload: { merchants: [secrets.merchant] },
+    payload: { merchants: [secrets.merchant, '합성 김밥', '합성 버스'] },
   });
 
   expect(response.statusCode).toBe(200);
-  const sentHeaders = jevFetch.mock.calls[0][1]?.headers;
-  expect(sentHeaders).toMatchObject({
-    Authorization: 'Bearer synthetic-key-never-logged',
-    traceparent: expect.stringMatching(new RegExp(`^00-${incomingTraceId}-[0-9a-f]{16}-01$`)),
-  });
-  const jevSpan = (await finishedSpans()).find(span => span.name === 'jev.request');
-  expect(jevSpan?.kind).toBe(SpanKind.CLIENT);
-  expect(jevSpan?.attributes).toMatchObject({
-    'server.address': 'api.typesafe.ai',
-    'http.response.status_code': 200,
-  });
-  expect(lines.find(line => line.event === 'jev.call')).toMatchObject({
-    operation: {
-      type: 'request',
-      method: 'POST',
-      route: '/api/categories/suggest',
-      path: '/api/categories/suggest',
-    },
+  expect(jevFetch).toHaveBeenCalledTimes(3);
+  for (const [, init] of jevFetch.mock.calls)
+    expect(init?.headers).not.toHaveProperty('traceparent');
+  const spanNames = (await finishedSpans()).map(span => span.name);
+  expect(spanNames).not.toContain('jev.request');
+  const jevCalls = lines.filter(line => line.event === 'jev.call');
+  expect(jevCalls).toHaveLength(1);
+  expect(Object.keys(jevCalls[0]).sort()).toEqual(
+    [
+      'event',
+      'feature',
+      'latencyMs',
+      'logging.googleapis.com/trace',
+      'logging.googleapis.com/spanId',
+      'logging.googleapis.com/trace_sampled',
+      'message',
+      'model',
+      'operation',
+      'outcome',
+      'runtime',
+      'severity',
+      'time',
+    ].sort(),
+  );
+  expect(jevCalls[0]).toMatchObject({
     feature: 'category',
     outcome: 'answered',
-    httpStatus: 200,
     'logging.googleapis.com/trace': `projects/speely-test/traces/${incomingTraceId}`,
   });
   const logged = raw(lines);

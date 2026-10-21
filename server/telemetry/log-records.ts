@@ -84,7 +84,7 @@ export const businessEventSchema = z.discriminatedUnion('event', [
     model: z.string().regex(/^[\w.-]{1,60}$/),
     attempt: count.optional(),
     reservedRequests: count.optional(),
-    questionCount: count,
+    questionCount: count.optional(),
     requestBytes: sizeBytes.optional(),
     responseBytes: sizeBytes.optional(),
     providerRequestId: providerId.optional(),

@@ -152,7 +152,7 @@ it('writes anonymous suggestions and outcomes linked only by the batch id, after
   for (const merchant of [business, personTransfer, personName, batchId])
     expect(requestLogs).not.toContain(merchant);
   const jevCall = general.lines.find(line => line.event === 'jev.call');
-  expect(jevCall).toMatchObject({ feature: 'category', outcome: 'answered', httpStatus: 200 });
+  expect(jevCall).toMatchObject({ feature: 'category', outcome: 'answered' });
   for (const linkable of [
     'requestBytes',
     'responseBytes',
@@ -160,6 +160,7 @@ it('writes anonymous suggestions and outcomes linked only by the batch id, after
     'outputTokens',
     'attempt',
     'reservedRequests',
+    'questionCount',
   ])
     expect(jevCall).not.toHaveProperty(linkable);
   for (const route of ['/api/categories/suggest', '/api/categories/feedback']) {
@@ -173,6 +174,7 @@ it('writes anonymous suggestions and outcomes linked only by the batch id, after
       'accountId',
       'ledgerId',
       'sessionAgeSeconds',
+      'rateLimit',
     ])
       expect(request).not.toHaveProperty(linkable);
   }

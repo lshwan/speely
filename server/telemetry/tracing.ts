@@ -49,9 +49,6 @@ export type SpanFields = {
   'server.address'?: string;
   'speely.account_id'?: string;
   'speely.ledger_id'?: string;
-  'speely.jev.feature'?: string;
-  'speely.jev.input_tokens'?: number;
-  'speely.jev.output_tokens'?: number;
   'speely.outcome'?: string;
   'speely.size_bytes'?: number;
 };
@@ -63,9 +60,6 @@ const exportedAttributeKeys: ReadonlySet<string> = new Set<keyof Required<SpanFi
   'server.address',
   'speely.account_id',
   'speely.ledger_id',
-  'speely.jev.feature',
-  'speely.jev.input_tokens',
-  'speely.jev.output_tokens',
   'speely.outcome',
   'speely.size_bytes',
 ]);

@@ -92,7 +92,7 @@ export class JevCategories {
         'Jev 분류를 완료하지 못했어요. 내역은 유지됩니다. 잠시 후 다시 시도하거나 직접 분류하세요.',
       );
     } finally {
-      budget.returnUnused();
+      budget.finish();
     }
   }
 }

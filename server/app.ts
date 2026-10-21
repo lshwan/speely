@@ -35,7 +35,7 @@ import { startPrivacyLogDelivery } from './backup/privacy-log';
 import { isRecoveryQuarantined } from './backup/backup';
 import { logError, logEvent, logRefusal, silentLogger } from './telemetry/server-logger';
 import { registerRequestTelemetry, traceIdHeader } from './telemetry/request-telemetry';
-import { tracedFetch, traceStep } from './telemetry/tracing';
+import { traceStep } from './telemetry/tracing';
 
 // Above the Google load balancer's 600 s backend keepalive: closing first races its reuse into 502s.
 const idleConnectionTimeoutMs = 620_000;
@@ -67,7 +67,7 @@ export async function createApp(
     );
   }
 
-  const jev = new JevClient(store, tracedFetch('jev.request', options.jevFetch ?? fetch), logger);
+  const jev = new JevClient(store, options.jevFetch ?? fetch, logger);
   const ai = new AiService(store, jev);
   const auth = await createAuthService(store);
   const categories = new JevCategories(jev, options.categorizationLog);

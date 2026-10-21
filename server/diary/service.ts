@@ -51,7 +51,7 @@ async function askJev(options: {
   } catch {
     throw new ApiError(503, unavailableMessage);
   } finally {
-    budget.returnUnused();
+    budget.finish();
   }
 }
 

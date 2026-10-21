@@ -139,8 +139,8 @@ it('refuses a whole reservation over the limit before any request, and returns u
   store.db.prepare('UPDATE category_usage SET requests=0').run();
   const budget = jev.reserve('synthetic-user', 3, 'category');
   await budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000));
-  budget.returnUnused();
-  budget.returnUnused();
+  budget.finish();
+  budget.finish();
 
   expect(usage(store)).toBe(1);
   await expect(budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000))).rejects.toThrow(
@@ -158,7 +158,7 @@ it('counts a failed request and never sends without a key', async () => {
   await expect(budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000))).rejects.toThrow(
     'status 500',
   );
-  budget.returnUnused();
+  budget.finish();
   expect(usage(store)).toBe(1);
 
   vi.stubEnv('TYPESAFE_API_KEY', '');
@@ -175,7 +175,7 @@ it('reports a non-JSON answer as a contract failure', async () => {
 
   await expect(
     jev
-      .reserve('synthetic-user', 1, 'category')
+      .reserve('synthetic-user', 1, 'extraction')
       .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
   ).rejects.toThrow(JevUpstreamError);
   expect(lines).toEqual([
@@ -197,7 +197,7 @@ it('reports a body cut off mid-read as a network failure, not a contract failure
 
   await expect(
     jev
-      .reserve('synthetic-user', 1, 'category')
+      .reserve('synthetic-user', 1, 'extraction')
       .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
   ).rejects.toThrow('timed out');
   expect(lines).toEqual([
@@ -228,7 +228,7 @@ it('reports an answer that fails the distribution check as invalid, once', async
 
   await expect(
     jev
-      .reserve('synthetic-user', 1, 'category')
+      .reserve('synthetic-user', 1, 'extraction')
       .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
   ).rejects.toThrow(JevUpstreamError);
   expect(lines).toEqual([
@@ -255,23 +255,35 @@ it('logs sizes and token counts for every feature but category', async () => {
       }),
     logger,
   );
+  const runJob = async (feature: 'extraction' | 'category', calls: number) => {
+    const budget = jev.reserve('synthetic-user', calls, feature);
+    for (let i = 0; i < calls; i++)
+      await budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000));
+    budget.finish();
+  };
 
-  for (const feature of ['extraction', 'category'] as const)
-    await jev
-      .reserve('synthetic-user', 1, feature)
-      .ask({ state: 'x', questions }, AbortSignal.timeout(1000));
+  await runJob('extraction', 1);
+  expect(lines).toEqual([
+    expect.objectContaining({
+      feature: 'extraction',
+      requestBytes: expect.any(Number),
+      responseBytes: expect.any(Number),
+      inputTokens: 300,
+      outputTokens: 40,
+      attempt: 1,
+      reservedRequests: 1,
+      questionCount: Object.keys(questions).length,
+    }),
+  ]);
 
-  const [extraction, category] = lines;
-  expect(extraction).toMatchObject({
-    feature: 'extraction',
-    requestBytes: expect.any(Number),
-    responseBytes: expect.any(Number),
-    inputTokens: 300,
-    outputTokens: 40,
-    attempt: 1,
-    reservedRequests: 1,
-  });
-  expect(category).toMatchObject({ feature: 'category', outcome: 'answered' });
+  const categoryLines = async (calls: number) => {
+    lines.length = 0;
+    await runJob('category', calls);
+    return lines.map(({ time: _time, latencyMs: _latency, ...line }) => line);
+  };
+  const single = await categoryLines(1);
+  expect(single).toEqual([expect.objectContaining({ feature: 'category', outcome: 'answered' })]);
+  expect(await categoryLines(3)).toEqual(single);
   for (const linkable of [
     'requestBytes',
     'responseBytes',
@@ -279,6 +291,31 @@ it('logs sizes and token counts for every feature but category', async () => {
     'outputTokens',
     'attempt',
     'reservedRequests',
+    'questionCount',
+    'providerRequestId',
   ])
-    expect(category).not.toHaveProperty(linkable);
+    expect(single[0]).not.toHaveProperty(linkable);
+});
+
+it('reports an anonymous job by its first failure, once', async () => {
+  const { logger, lines } = capturedLog();
+  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
+  const store = new Store();
+  stores.push(store);
+  const jev = new JevClient(store, async () => new Response('busy', { status: 503 }), logger);
+  const budget = jev.reserve('synthetic-user', 2, 'category');
+
+  await expect(budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000))).rejects.toThrow(
+    JevUpstreamError,
+  );
+  expect(lines).toEqual([]);
+  budget.finish();
+  expect(lines).toEqual([
+    expect.objectContaining({
+      event: 'jev.call',
+      feature: 'category',
+      outcome: 'http_error',
+      httpStatus: 503,
+    }),
+  ]);
 });
