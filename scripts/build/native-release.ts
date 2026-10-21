@@ -63,7 +63,7 @@ try {
   config.plugins = { ...config.plugins, NativeModelFiles: { apiOrigin: parsed.origin } };
   await writeFile('capacitor.config.json', JSON.stringify(config, null, 2) + '\n');
   const before = await webSourceHashes();
-  run('npm', ['run', 'build', '--', '--mode', 'production', '--outDir', '.cache/release-web']);
+  run('npm', ['run', 'build', '--', '--mode', 'native-release', '--outDir', '.cache/release-web']);
   await writeWebBuildEvidence('.cache/release-web', before);
   run('npx', ['cap', 'sync', platform]);
   if (syncsAndroid) await recordNativeWebOrigin(publicWebOrigin);
