@@ -152,9 +152,7 @@ export async function classifyExtractedRows<Row extends { merchant: string | nul
   options: Parameters<typeof suggestMerchantCategories>[1] = {},
 ): Promise<(Omit<Row, 'category'> & { category: SuggestedCategory })[]> {
   const merchants = [...new Set(rows.flatMap(row => (row.merchant?.trim() ? [row.merchant] : [])))];
-  const suggestions = merchants.length
-    ? await suggestMerchantCategories(merchants, options)
-    : [];
+  const suggestions = merchants.length ? await suggestMerchantCategories(merchants, options) : [];
   const categoryByMerchant = new Map(
     merchants.map((merchant, index) => [merchant, suggestions[index].category]),
   );
