@@ -194,7 +194,7 @@ variable "jev_categorization_retention_days" {
   default     = 90
 
   validation {
-    condition     = var.jev_categorization_retention_days >= 1 && var.jev_categorization_retention_days <= 3650
-    error_message = "jev_categorization_retention_days must be between 1 and 3650."
+    condition     = var.jev_categorization_retention_days >= 1 && var.jev_categorization_retention_days <= 90
+    error_message = "jev_categorization_retention_days must be between 1 and 90: the categorization disclosure promises at most 90 days."
   }
 }
