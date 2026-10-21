@@ -8,6 +8,10 @@ locals {
   # Covers the 640 MB model download on a slow link: for HTTP the backend timeout bounds the
   # whole response, not the first byte. Jev calls are bounded far lower inside the server.
   dynamic_response_timeout_seconds = 1800
+
+  # Every request: client IP, method, URL with query, status, latency, user agent, referer and
+  # trace ID; never headers or bodies. No route carries a secret in its path or query.
+  load_balancer_log_sample_rate = 1.0
 }
 
 resource "google_compute_instance_group" "server" {
@@ -64,9 +68,9 @@ resource "google_compute_backend_service" "dynamic" {
     capacity_scaler = 1
   }
 
-  # Off: access logs would record client IPs and ledger-bearing paths (group IDs) for every request.
   log_config {
-    enable = false
+    enable      = true
+    sample_rate = local.load_balancer_log_sample_rate
   }
 }
 
@@ -100,7 +104,8 @@ resource "google_compute_backend_service" "hashed_assets" {
   }
 
   log_config {
-    enable = false
+    enable      = true
+    sample_rate = local.load_balancer_log_sample_rate
   }
 }
 

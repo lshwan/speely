@@ -73,7 +73,14 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   서버는 언어 모델을 실행하지 않는다. 디자인 AI는 기기에서 실행되고, 서버는 Jev로 요청을 확인하고 결과 스키마를 검증만 한다.
 - **로그**:
   - Fastify 로거는 꺼져 있다.
-  - 부하 분산기 로그는 두 백엔드 모두 끈다(`log_config.enable = false`, 샘플링도 없음). 켜면 요청마다 클라이언트 IP와 가계부 ID가 든 경로가 Cloud Logging에 남고, 저장 비용도 든다. 헬스 체크 로그와 Cloud NAT 로그도 끈다.
+  - 부하 분산기 요청 로그는 두 백엔드 모두 켠다(`log_config.enable = true`, 샘플링 비율 1.0, `edge.tf`의 `load_balancer_log_sample_rate`). 요청마다 다음을 기록한다.
+    - 클라이언트 IP, 메서드, 쿼리를 포함한 URL 경로, 응답 상태, 지연 시간, 요청·응답 크기, User-Agent, Referer, CDN 캐시 적중 여부
+    - 추적 ID: 부하 분산기가 같은 값을 `X-Cloud-Trace-Context`와 `traceparent` 헤더로 서버에 보내므로, 서버 로그와 이 항목을 이어 볼 수 있다.
+
+    요청·응답 본문과 쿠키를 포함한 헤더는 기록하지 않는다. 경로에는 불투명한 ID(가계부, 거래, 카테고리, 대시보드, 규칙 ID)만 들어간다. 인증·재설정 메일 토큰은 URL 조각(`#verify=…`, `#recover=…`)이라 부하 분산기에 오지 않는다. 초대 토큰은 POST 본문, 모델 다운로드 티켓은 헤더로 보낸다. 쿼리 문자열을 읽는 서버 경로는 없다. 브라우저는 Referer에서 조각을 뺀다. 그래서 경로나 쿼리에 비밀값이 담기는 경로는 없다. 새 경로가 토큰을 경로나 쿼리로 받으면 이 결정을 다시 본다.
+  - 로그는 Cloud Logging의 `_Default` 버킷에 들어가고 30일 보관된 뒤 지워진다. 수집량은 프로젝트당 월 50 GiB 무료 한도 안이다(항목 하나 약 1~2 KB).
+  - VM의 `google-logging-enabled`는 켜 둔다. 컨테이너 stdout/stderr가 Cloud Logging으로 간다. 서버는 요청·업무 로그를 남기지 않는다.
+  - 헬스 체크 로그와 Cloud NAT 로그는 끈다.
   - 전환 중 Caddy에는 `log` 지시어가 없어 접근 로그를 남기지 않는다.
   - 요청 본문은 어디에도 기록되지 않는다.
 - **감시**:
@@ -431,6 +438,7 @@ steps:
 ## 운영 메모
 
 - 서버 로그는 `sudo journalctl -u speely-server`로 본다. 인증서 상태는 `gcloud certificate-manager certificates describe speely-apex`, 백엔드 상태는 `gcloud compute backend-services get-health speely-dynamic --global`로 본다. 관리형 인증서는 Google이 자동으로 갱신한다.
+- 부하 분산기 요청 로그는 `gcloud logging read 'resource.type="http_load_balancer"' --freshness=1h --limit=20`으로 본다. 한 요청의 서버 로그는 항목의 `trace` 값으로 찾는다.
 - COS는 부팅할 때마다 `/etc`를 초기화하고 cloud-init(`user-data`)을 다시 적용한다. Terraform이 `user-data`를 바꾸면 메타데이터는 바로 갱신되지만, 반영하려면 VM을 재부팅해야 한다: `sudo reboot`.
 - 데이터 디스크 `speely-data`에는 `prevent_destroy`가 걸려 있다. `terraform destroy`로 원장을 지울 수 없다.
 - 백업 실패 알림은 아직 없다. 업타임 알림은 `alert_email`을 설정할 때만 동작한다.
