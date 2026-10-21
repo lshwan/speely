@@ -289,6 +289,19 @@ it('keeps the typed path of a wildcard route out of every line', async () => {
   }
 });
 
+it('keeps a path whose parameter is not an id out of every line', async () => {
+  const { app, lines, raw } = await start();
+  const typedPath = `/api/groups/${encodeURIComponent(account.email)}/transactions`;
+  await app.inject({ url: typedPath });
+
+  const request = lines.find(line => line.event === 'http.request');
+  expect(request).toMatchObject({
+    operation: { type: 'request', route: '/api/groups/:groupId/transactions' },
+  });
+  expect(request?.operation).not.toHaveProperty('path');
+  expect(raw.join('')).not.toContain(encodeURIComponent(account.email));
+});
+
 it('logs a request the client abandons once, as 499', async () => {
   const { app, lines } = await start();
   const handler = { release: () => {} };

@@ -59,7 +59,16 @@ function methodOf(request: FastifyRequest): RequestRecord['method'] {
   return method.success ? method.data : 'OTHER';
 }
 
-/** Unmatched and wildcard paths are whatever the client typed, so only a fixed route's path is kept. */
+const opaqueIdSchema = z.record(z.string(), z.uuid());
+
+/** A path is kept only when the client could not type into it: a fixed route whose parameters are all ids. */
+function hasOnlyIdParameters(request: FastifyRequest): boolean {
+  const route = request.routeOptions.url;
+  return (
+    Boolean(route) && !route?.includes('*') && opaqueIdSchema.safeParse(request.params).success
+  );
+}
+
 function requestScopeOf(request: FastifyRequest): OperationScope {
   const scope: OperationScope = {
     type: 'request',
@@ -68,8 +77,7 @@ function requestScopeOf(request: FastifyRequest): OperationScope {
     path: request.url.split('?')[0],
   };
   const parsed = operationScopeSchema.safeParse(scope);
-  const route = request.routeOptions.url;
-  if (parsed.success && route && !route.includes('*')) return parsed.data;
+  if (parsed.success && hasOnlyIdParameters(request)) return parsed.data;
   return { type: 'request', method: methodOf(request), route: routeOf(request) };
 }
 

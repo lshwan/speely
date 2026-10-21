@@ -92,11 +92,12 @@ export class ModelDownloadBudget {
   }
 }
 
-type DownloadOutcome = 'completed' | 'partial' | 'not_modified' | 'interrupted';
+type DownloadOutcome = 'completed' | 'partial' | 'not_modified' | 'refused' | 'interrupted';
 
-/** What a closed response delivered: the whole file, a range, a cache confirmation, or less than it promised. */
+/** What a closed response delivered: the whole file, a range, a cache confirmation, an error, or less than it promised. */
 function downloadOutcomeOf(response: ServerResponse, finished: boolean): DownloadOutcome {
   if (!finished) return 'interrupted';
+  if (response.statusCode >= 400) return 'refused';
   if (response.statusCode === 206) return 'partial';
   if (response.statusCode === 304) return 'not_modified';
   return 'completed';

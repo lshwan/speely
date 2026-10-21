@@ -274,20 +274,24 @@ export class JevClient {
       logCall('invalid_response', { ...received, responseBytes: Buffer.byteLength(text) });
       throw new JevUpstreamError('response does not match the contract');
     }
+    const answers = new Map<string, JevAnswer>();
+
+    try {
+      for (const [name, question] of Object.entries(payload.questions))
+        answers.set(name, checkedAnswer(name, question, parsed.data.answers[name]));
+
+      if (Object.keys(parsed.data.answers).length !== answers.size)
+        throw new JevUpstreamError('response answers unasked questions');
+    } catch (error) {
+      logCall('invalid_response', { ...received, responseBytes: Buffer.byteLength(text) });
+      throw error;
+    }
     logCall('answered', {
       ...received,
       responseBytes: Buffer.byteLength(text),
       inputTokens: parsed.data.usage.input_tokens,
       outputTokens: parsed.data.usage.output_tokens,
     });
-
-    const answers = new Map<string, JevAnswer>();
-
-    for (const [name, question] of Object.entries(payload.questions))
-      answers.set(name, checkedAnswer(name, question, parsed.data.answers[name]));
-
-    if (Object.keys(parsed.data.answers).length !== answers.size)
-      throw new JevUpstreamError('response answers unasked questions');
     return answerReader(answers);
   }
 }

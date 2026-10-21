@@ -209,3 +209,33 @@ it('reports a body cut off mid-read as a network failure, not a contract failure
     }),
   ]);
 });
+
+it('reports an answer that fails the distribution check as invalid, once', async () => {
+  const { logger, lines } = capturedLog();
+  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
+  const store = new Store();
+  stores.push(store);
+  const skewed = {
+    ...validAnswers,
+    category: { ...validAnswers.category, probabilities: { 카페: 0.5, 기타: 0.1 } },
+  };
+  const jev = new JevClient(
+    store,
+    async () =>
+      reply({ model: jevModel, answers: skewed, usage: { input_tokens: 1, output_tokens: 1 } }),
+    logger,
+  );
+
+  await expect(
+    jev
+      .reserve('synthetic-user', 1, 'category')
+      .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
+  ).rejects.toThrow(JevUpstreamError);
+  expect(lines).toEqual([
+    expect.objectContaining({
+      event: 'jev.call',
+      outcome: 'invalid_response',
+      severity: 'WARNING',
+    }),
+  ]);
+});

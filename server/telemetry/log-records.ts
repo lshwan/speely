@@ -100,7 +100,7 @@ export const businessEventSchema = z.discriminatedUnion('event', [
   }),
   event('model.download', {
     accountId,
-    outcome: z.enum(['completed', 'partial', 'not_modified', 'interrupted']),
+    outcome: z.enum(['completed', 'partial', 'not_modified', 'refused', 'interrupted']),
     httpStatus,
     fileBytes: sizeBytes,
   }),
