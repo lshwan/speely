@@ -33,9 +33,15 @@
   },
   "overrides": [
     {
-      "files": ["app/**", "server/**", "domain/**"],
+      "files": ["app/**", "domain/**"],
       "rules": {
         "eslint/no-console": ["error", { "allow": ["warn", "error"] }]
+      }
+    },
+    {
+      "files": ["server/**"],
+      "rules": {
+        "eslint/no-console": "error"
       }
     }
   ],

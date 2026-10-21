@@ -130,7 +130,7 @@ refactored as a drive-by — name it as a refactor candidate instead.
   `main.tsx`, `api.ts`; features in `account/`, `offline/`, `import/`,
   `design/`, `ledger/`, `model/`, `native/`), `server/` (`app`, `index`,
   `store`, `static-web` at the root; `auth/`, `account/`, `groups/`, `ledger/`, `diary/`, `mail/`,
-  `backup/`, `extraction/`, `model/`),
+  `backup/`, `extraction/`, `model/`, `telemetry/`),
   `domain/` (ledger contracts at the root; `extraction/`). A new module goes in
   the feature folder it serves. Database schema: `db/` (`migrations.ts` holds
   the numbered migrations, `migrate.ts` the runner `Store` calls on open).
@@ -185,8 +185,12 @@ and `npm run check:architecture` (`scripts/review/`):
 - `fetch` outside `app/api.ts`, which carries the CSRF token and error handling.
 - `localStorage`/`sessionStorage` outside the named storage modules (the list in
   `architecture-rules.ts`); never with ledger data.
-- `console.log`/`info`/`debug` in `app/`, `server/`, `domain/`; card text must
-  never reach a log.
+- `console.*` in `server/` (it logs through `server/telemetry/`), and
+  `console.log`/`info`/`debug` in `app/`, `domain/`; card text must never
+  reach a log.
+- Calling a logger method (`request.log.info(…)`, `logger.error(…)`) in
+  `server/` outside `server/telemetry/server-logger.ts`: use `logEvent`,
+  `logRequest`, `logRefusal` or `logError`.
 - `Math.random` for anything (use `crypto`), `RegExp` built from data, and
   `postMessage` to `'*'`.
 - Synchronous (`…Sync`) calls in `server/` outside start-up
@@ -210,9 +214,33 @@ that sends it shows the disclosure. Ledger history is never sent as examples.
 Transaction-save payloads are strict zod schemas with no raw text, and source
 identity travels only as a SHA-256 `sourceKey`; error responses carry fixed
 messages and zod field paths, never upstream bodies (the duplicate-review 409
-returns the caller's own candidate rows by design); Fastify logging stays off
-and native code logs no input. Android auto-read uploads only under the consent
-version the current disclosure was saved with (`AUTO_READ_DISCLOSURE`).
+returns the caller's own candidate rows by design); native code logs no input.
+Android auto-read uploads only under the consent version the current
+disclosure was saved with (`AUTO_READ_DISCLOSURE`).
+
+Server logs and spans are operational telemetry, and they follow one rule:
+- **What may be logged**: ids, counts, sizes, durations, statuses and fixed
+  enums — opaque account, ledger, transaction ids; route templates and paths
+  whose parameters are ids; method, status, latency, byte sizes, media type,
+  HTTP version; app kind/version, user-agent family, first language tag;
+  whether a session cookie or CSRF header was present (never the value);
+  rate-limit counts; outcomes, reason classes, error class and code, zod issue
+  paths and codes, `ApiError` status and its fixed text; provider request and
+  message ids, model id, token counts; process health; trace and span ids.
+- **Through which module**: only `server/telemetry/`. Every record is a zod
+  schema in `log-records.ts`; a new field or event is added there, with a test.
+  The logger's hook replaces anything else with `log.rejected`, drops child
+  bindings and redacts stacks; the span exporter strips attributes not in
+  `SpanFields`. The request hook puts the operation (method, route, path or
+  job) and trace context into the async context, so services never take a
+  logging parameter.
+- **What never may**: request or response bodies, card or statement text,
+  merchant names, amounts, household or person names, emails, passwords,
+  cookies, CSRF tokens, Authorization headers, reset/verify/invite tokens,
+  query strings, IP addresses (the load balancer's logs hold those), Jev
+  prompts or answers, zod input values, SQL parameters, free-form messages
+  built from input. Production logs at `info`; tests and local runs are silent
+  unless `SPEELY_LOG_LEVEL` asks.
 
 ## Comments
 
