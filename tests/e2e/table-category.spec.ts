@@ -146,7 +146,10 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
     }
 
     expect(bodies.map(body => JSON.parse(body))).toEqual([
-      { merchants: ['다정 커피전문점', '테스트 한식당'] },
+      {
+        merchants: ['다정 커피전문점', '테스트 한식당'],
+        batchId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      },
     ]);
 
     const drafts = page.locator('.draft');

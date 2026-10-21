@@ -1,6 +1,6 @@
 import { abortScope } from '../abort-scope';
 import { api } from '../api';
-import { categoryResponseSchema } from '../../domain/jev-category';
+import { categoryResponseSchema, type CategoryFeedback } from '../../domain/jev-category';
 import type { CaptureExtraction } from '../../domain/extraction/capture-reader';
 import { redactIdentifiers } from '../../domain/extraction/extraction';
 
@@ -17,11 +17,63 @@ function merchantForJev(merchant: string): string {
   return redactIdentifiers(merchant.trim());
 }
 
+type Category = CaptureExtraction[number]['category'];
+
+type CategoryOrigin = { batchId: string; position: number; suggested: Category };
+
+/** What one import session suggested, kept in memory only, to report the categories the user kept. */
+export type CategorySuggestions = {
+  remember(merchant: string, origin: CategoryOrigin): void;
+  sendFeedback(
+    transactions: readonly { merchant: string | null; category: Category }[],
+  ): Promise<void>;
+};
+
+export function createCategorySuggestions(): CategorySuggestions {
+  const origins = new Map<string, CategoryOrigin>();
+
+  const feedbackFor = (
+    transactions: readonly { merchant: string | null; category: Category }[],
+  ): CategoryFeedback[] => {
+    const byBatch = new Map<string, CategoryFeedback['choices']>();
+    for (const transaction of transactions) {
+      const origin = transaction.merchant
+        ? origins.get(merchantForJev(transaction.merchant))
+        : undefined;
+      if (!origin) continue;
+      byBatch.set(origin.batchId, [
+        ...(byBatch.get(origin.batchId) ?? []),
+        { position: origin.position, suggested: origin.suggested, final: transaction.category },
+      ]);
+    }
+    return [...byBatch].map(([batchId, choices]) => ({ batchId, choices: choices.slice(0, 100) }));
+  };
+
+  return {
+    remember: (merchant, origin) => origins.set(merchant, origin),
+    async sendFeedback(transactions) {
+      const feedback = feedbackFor(transactions);
+      origins.clear();
+      for (const batch of feedback) {
+        try {
+          await api('/categories/feedback', 'POST', batch);
+        } catch {
+          // Feedback only improves categorization; a lost report never blocks the saved import.
+        }
+      }
+    },
+  };
+}
+
 export async function suggestMerchantCategories(
   merchants: string[],
-  onProgress?: (message: string) => void,
-  signal?: AbortSignal,
+  options: {
+    onProgress?: (message: string) => void;
+    signal?: AbortSignal;
+    suggestions?: CategorySuggestions;
+  } = {},
 ) {
+  const { onProgress, suggestions } = options;
   if (
     !merchants.length ||
     merchants.length > 100 ||
@@ -31,8 +83,8 @@ export async function suggestMerchantCategories(
 
   const controller = new AbortController();
   active.add(controller);
-  const scope = abortScope([signal, controller.signal]);
-  signal = scope.signal;
+  const scope = abortScope([options.signal, controller.signal]);
+  const signal = scope.signal;
 
   try {
     Object.assign(tableCategoryDiagnostics, { completed: false, uniqueMerchants: 0, chunks: 0 });
@@ -48,13 +100,17 @@ export async function suggestMerchantCategories(
       onProgress?.(`Jev 분류 제안 중 · ${start}/${unique.length}`);
 
       const batch = unique.slice(start, start + 10);
+      const batchId = crypto.randomUUID();
       const response = categoryResponseSchema.parse(
-        await api('/categories/suggest', 'POST', { merchants: batch }, signal),
+        await api('/categories/suggest', 'POST', { merchants: batch, batchId }, signal),
       );
       signal?.throwIfAborted();
       if (response.categories.length !== batch.length)
         throw new Error('분류 결과 개수가 맞지 않아요. 다시 시도하세요.');
-      response.categories.forEach((value, i) => results.set(batch[i], value));
+      response.categories.forEach((value, i) => {
+        results.set(batch[i], value);
+        suggestions?.remember(batch[i], { batchId, position: i, suggested: value.category });
+      });
 
       tableCategoryDiagnostics.uniqueMerchants += batch.length;
       tableCategoryDiagnostics.chunks++;
@@ -76,12 +132,11 @@ type SuggestedCategory = CaptureExtraction[number]['category'];
 /** Rows with the category Jev suggests for their merchant, matched by merchant name; a row without one stays 기타. */
 export async function classifyExtractedRows<Row extends { merchant: string | null }>(
   rows: readonly Row[],
-  onProgress?: (message: string) => void,
-  signal?: AbortSignal,
+  options: Parameters<typeof suggestMerchantCategories>[1] = {},
 ): Promise<(Omit<Row, 'category'> & { category: SuggestedCategory })[]> {
   const merchants = [...new Set(rows.flatMap(row => (row.merchant?.trim() ? [row.merchant] : [])))];
   const suggestions = merchants.length
-    ? await suggestMerchantCategories(merchants, onProgress, signal)
+    ? await suggestMerchantCategories(merchants, options)
     : [];
   const categoryByMerchant = new Map(
     merchants.map((merchant, index) => [merchant, suggestions[index].category]),

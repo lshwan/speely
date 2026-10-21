@@ -11,17 +11,20 @@ import {
 import type { TableMapping } from '../../domain/extraction/table-mapping';
 import { previewRowLimit } from '../../domain/extraction/import-limits';
 import type { CaptureExtraction } from '../../domain/extraction/capture-reader';
+import type { CategorySuggestions } from '../model/category-client';
 
 export function TableImportReview({
   raw,
   busy,
   onBusy,
   onApply,
+  categorySuggestions,
 }: {
   raw: string;
   busy: boolean;
   onBusy: (value: boolean) => void;
   onApply: (rows: CaptureExtraction) => Promise<void>;
+  categorySuggestions: CategorySuggestions;
 }) {
   const table = useMemo(() => {
     try {
@@ -121,8 +124,7 @@ export function TableImportReview({
           rows,
           await suggestMerchantCategories(
             rows.map(row => row.merchant ?? ''),
-            setNotice,
-            controller.signal,
+            { onProgress: setNotice, signal: controller.signal, suggestions: categorySuggestions },
           ),
         );
       }

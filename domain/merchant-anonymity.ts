@@ -25,9 +25,10 @@ const nameSuffix = /(님|씨|고객|께|에게|한테|엄마|아빠)+$/;
 
 const tokenSeparators = /[\s()[\]{}<>/·,.:;'"|_-]+/;
 
-/** A 2–3 syllable Hangul word that opens with a surname (3–4 with a compound surname). */
+/** A short Hangul word with a person suffix (수빈엄마), or 2–3 syllables opening with a surname (3–4 with a compound surname). */
 function looksLikePersonName(token: string): boolean {
   const name = token.replace(nameSuffix, '');
+  if (name !== token && /^[가-힣]{1,3}$/.test(name)) return true;
   if (!/^[가-힣]{2,4}$/.test(name) || businessWords.test(name)) return false;
   if (compoundSurnames.some(surname => name.startsWith(surname))) return name.length >= 3;
   return name.length <= 3 && surnames.has(name.charAt(0));

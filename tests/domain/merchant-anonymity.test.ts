@@ -32,6 +32,9 @@ it.each([
   ['a wedding gift', '박서준 축의금'],
   ['a family word after a name', '김민수 엄마'],
   ['a name inside a longer string', '가나다상회 김민수'],
+  ['a given name with a family word', '수빈엄마'],
+  ['a given name with an honorific and particle', '수아님께'],
+  ['a given name with 씨', '혜원씨'],
 ])('drops %s', (_label, merchant) => {
   expect(isPersonIdentifying(merchant, noKnownBusinesses)).toBe(true);
 });

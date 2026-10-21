@@ -1,6 +1,6 @@
 import { categoryDisclosure } from '../../domain/jev-category';
 import { extractionDisclosure } from '../../domain/extraction/jev-extraction';
-import { classifyExtractedRows } from '../model/category-client';
+import { classifyExtractedRows, createCategorySuggestions } from '../model/category-client';
 import { extractWithJev } from '../model/extraction-client';
 import { readImportTable } from '../../domain/extraction/table-import';
 import { ExtractionSectionError, extractionInputs } from '../../domain/extraction/extraction-batch';
@@ -196,6 +196,7 @@ export function ImportDialog({
   const [suggestCategories, setSuggestCategories] = useState(true);
   const [categorizing, setCategorizing] = useState(false);
   const categoryController = useRef<AbortController | null>(null);
+  const [categorySuggestions] = useState(createCategorySuggestions);
   useEffect(() => () => categoryController.current?.abort(), []);
   const extractionController = useRef<AbortController | null>(null);
   useEffect(() => () => extractionController.current?.abort(), []);
@@ -324,11 +325,11 @@ export function ImportDialog({
         const controller = new AbortController();
         categoryController.current = controller;
         setCategorizing(true);
-        const classified = await classifyExtractedRows(
-          uncategorized,
-          setProgress,
-          controller.signal,
-        );
+        const classified = await classifyExtractedRows(uncategorized, {
+          onProgress: setProgress,
+          signal: controller.signal,
+          suggestions: categorySuggestions,
+        });
         await applyExtraction(classified, 'position');
       }
     } catch (caught) {
@@ -348,7 +349,11 @@ export function ImportDialog({
     categoryController.current = controller;
     setCategorizing(true);
     try {
-      const classified = await classifyExtractedRows(previewRows, setProgress, controller.signal);
+      const classified = await classifyExtractedRows(previewRows, {
+        onProgress: setProgress,
+        signal: controller.signal,
+        suggestions: categorySuggestions,
+      });
       const categoryByClientId = new Map(classified.map(row => [row.clientId, row.category]));
       setPreviewRows(current =>
         current.map(row => ({
@@ -392,6 +397,10 @@ export function ImportDialog({
 
     try {
       const results = await postTransactions(group, transactions, resolutions);
+      // Reported after the save answers; the request never delays or fails the import.
+      void categorySuggestions.sendFeedback(
+        transactions.filter(transaction => transaction.source !== 'manual'),
+      );
       await clearSubmittedManualDraft(transactions);
       await clearSubmittedImportDraft(transactions);
       await outbox.removeQueued();
@@ -939,6 +948,7 @@ export function ImportDialog({
             raw={raw}
             busy={busy || fileReading}
             onBusy={setBusy}
+            categorySuggestions={categorySuggestions}
             onApply={async tableRows => {
               await applyExtraction(tableRows, 'table-row');
               setShowTable(false);
