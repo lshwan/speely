@@ -2,6 +2,15 @@
 
 이 디렉터리는 운영 환경 하나를 Terraform으로 정의한다. 대상은 GCP 프로젝트 `speely`(번호 319912985421, 결제 계정 연결됨, 통화 KRW), 리전 `asia-northeast3`(서울)이고, 도메인은 변수 `domain` 하나로 정한다(예: `speely.app`). 이 저장소의 어떤 작업도 리소스를 만들거나 배포하지 않는다. 아래 명령 중 `apply`, 버킷 생성, 배포는 사용자가 직접 실행한다. 이 단계들은 과금이 발생하고 서비스를 공개한다.
 
+## 외부 서비스
+
+| 서비스 | 용도 | 관리 위치 |
+| --- | --- | --- |
+| Porkbun | `speely.app` 도메인 등록(registrar). 네임서버만 Cloud DNS로 위임하고 DNS 레코드는 두지 않는다. | porkbun.com → Domain Management |
+| Google Cloud (`speely`) | VM, Cloud DNS, Secret Manager, Artifact Registry, 백업 버킷, 감시·예산 | 이 디렉터리의 Terraform |
+| Resend | 인증·복구 메일 발송(`noreply@speely.app`), 무료 등급 월 3,000통 | resend.com → Domains, API Keys. 키는 Secret Manager `resend-api-key`에만 둔다. |
+| Typesafe (Jev, `api.typesafe.ai`) | 카드 원문 읽기·표 열 제안·카테고리·가계부 질문·디자인 요청 확인 | 키는 Secret Manager `typesafe-api-key`에만 둔다. |
+
 ## 구성
 
 ```
