@@ -248,8 +248,11 @@ Server logs and spans are operational telemetry, and they follow one rule:
   disclosed by `categoryDisclosure`). Its entries carry no account, ledger,
   member, trace or span id, address, client or version, and no time finer than
   the Seoul day; a client-minted batch id that exists nowhere else links
-  suggestion and outcome. Merchant strings that may name a private person
-  (`isPersonIdentifying`) are dropped and only counted. Extraction text, column
+  suggestion and outcome, and a request without one (an older client that never
+  showed the disclosure) is not recorded. Merchant strings that may name a
+  private person (`isPersonIdentifying`) are dropped and only counted. The
+  request logs keep no sizes or token counts for categorization calls, since
+  those re-derive from merchant lengths and would re-link an entry. Extraction text, column
   headers, chat questions and design requests never enter it, and the request
   logs never carry its merchant names.
 

@@ -239,3 +239,37 @@ it('reports an answer that fails the distribution check as invalid, once', async
     }),
   ]);
 });
+
+it('logs sizes and token counts for every feature but category', async () => {
+  const { logger, lines } = capturedLog();
+  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
+  const store = new Store();
+  stores.push(store);
+  const jev = new JevClient(
+    store,
+    async () =>
+      reply({
+        model: jevModel,
+        answers: validAnswers,
+        usage: { input_tokens: 300, output_tokens: 40 },
+      }),
+    logger,
+  );
+
+  for (const feature of ['extraction', 'category'] as const)
+    await jev
+      .reserve('synthetic-user', 1, feature)
+      .ask({ state: 'x', questions }, AbortSignal.timeout(1000));
+
+  const [extraction, category] = lines;
+  expect(extraction).toMatchObject({
+    feature: 'extraction',
+    requestBytes: expect.any(Number),
+    responseBytes: expect.any(Number),
+    inputTokens: 300,
+    outputTokens: 40,
+  });
+  expect(category).toMatchObject({ feature: 'category', outcome: 'answered' });
+  for (const size of ['requestBytes', 'responseBytes', 'inputTokens', 'outputTokens'])
+    expect(category).not.toHaveProperty(size);
+});

@@ -18,6 +18,20 @@ it.each([
   ['a redaction placeholder', '[전화번호] 가나다'],
   ['a masked card fragment', '가나다상회 12**'],
   ['an English transfer', 'Wise transfer'],
+  ['a Toss payee', '토스 김민수'],
+  ['a KakaoPay payee', '카카오페이 김민수'],
+  ['a payee before the app', '김민수 토스'],
+  ['a payee with the app in brackets', '김민수(카카오페이)'],
+  ['a Naver Pay payee', '네이버페이 홍길동'],
+  ['a Toss Bank payee', '토스뱅크 김민수'],
+  ['a Kakao Bank payee', '카카오뱅크 김민수'],
+  ['an ATM payee', 'ATM 김민수'],
+  ['a name with a particle', '김민수님께'],
+  ['a name with 에게', '김민수에게'],
+  ['club dues', '김민수 회비'],
+  ['a wedding gift', '박서준 축의금'],
+  ['a family word after a name', '김민수 엄마'],
+  ['a name inside a longer string', '가나다상회 김민수'],
 ])('drops %s', (_label, merchant) => {
   expect(isPersonIdentifying(merchant, noKnownBusinesses)).toBe(true);
 });
@@ -32,6 +46,10 @@ it.each([
   ['a branch number shorter than a fragment', 'GS25 역삼2호점'],
 ])('keeps %s', (_label, merchant) => {
   expect(isPersonIdentifying(merchant, noKnownBusinesses)).toBe(false);
+});
+
+it('drops a short business that reads like a name rather than risk keeping a person', () => {
+  expect(isPersonIdentifying('정관장 강남점', noKnownBusinesses)).toBe(true);
 });
 
 it('keeps a listed public business even when it reads like a name', () => {

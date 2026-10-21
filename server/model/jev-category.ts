@@ -1,6 +1,5 @@
 import { categorySchema } from '../../domain/contracts';
 import { jevModel } from '../../domain/jev-model';
-import { randomUUID } from 'node:crypto';
 import { categoryFeedbackSchema, categoryRequestSchema } from '../../domain/jev-category';
 import { categoryCriteria } from '../../domain/jev-category-examples';
 import { tableCategoryPrompt } from '../../domain/extraction/table-category';
@@ -78,11 +77,9 @@ export class JevCategories {
           );
         return { ...suggestion, position, merchant };
       });
-      this.categorizationLog.recordSuggestions({
-        batchId: batchId ?? randomUUID(),
-        model: jevModel,
-        suggestions,
-      });
+      // Only a client that sends batchId shows the disclosure that announces this log.
+      if (batchId)
+        this.categorizationLog.recordSuggestions({ batchId, model: jevModel, suggestions });
       return {
         model: jevModel,
         categories: suggestions.map(({ category, confidence }) => ({ category, confidence })),

@@ -15,6 +15,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requestRecordSchema, type RequestRecord } from './log-records';
 import { logRequest } from './server-logger';
+import { categorizationRoutes } from './categorization-log';
 import { sessionCookieName } from '../auth/sessions';
 import {
   acceptLanguageOf,
@@ -114,8 +115,12 @@ function requestRecordOf(outcome: {
     route: routeOf(request),
     status,
     latencyMs: Math.round(reply.elapsedTime),
-    ...optional('requestBytes', nonNegativeIntegerOf(request.headers['content-length'])),
-    ...optional('responseBytes', nonNegativeIntegerOf(reply.getHeader('content-length'))),
+    ...(categorizationRoutes.has(routeOf(request))
+      ? {}
+      : {
+          ...optional('requestBytes', nonNegativeIntegerOf(request.headers['content-length'])),
+          ...optional('responseBytes', nonNegativeIntegerOf(reply.getHeader('content-length'))),
+        }),
     ...optional('contentType', mediaTypeOf(reply.getHeader('content-type'))),
     ...optional('httpVersion', httpVersionOf(request.raw.httpVersion)),
     client: clientOf(request.headers),

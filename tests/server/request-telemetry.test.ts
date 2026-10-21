@@ -442,8 +442,6 @@ it('carries the trace to Jev and logs the call without the merchant', async () =
     feature: 'category',
     outcome: 'answered',
     httpStatus: 200,
-    inputTokens: 120,
-    outputTokens: 10,
     'logging.googleapis.com/trace': `projects/speely-test/traces/${incomingTraceId}`,
   });
   const logged = raw(lines);

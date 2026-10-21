@@ -41,6 +41,9 @@ type JevCall = {
   reservedRequests: number;
 };
 
+/** Category calls feed the anonymous categorization log; their exact sizes and token counts would re-link its entries to an account. */
+const sizeWithheldFeatures: ReadonlySet<JevFeature> = new Set(['category']);
+
 type JevCallDetails = {
   httpStatus?: number;
   responseBytes?: number;
@@ -240,7 +243,14 @@ export class JevClient {
       questions: payload.questions,
     });
     const startedAt = performance.now();
-    const logCall = (outcome: JevCallOutcome, details: JevCallDetails = {}) =>
+    const logCall = (outcome: JevCallOutcome, details: JevCallDetails = {}) => {
+      const { responseBytes, inputTokens, outputTokens, ...sizeFree } = details;
+      const sizes = {
+        requestBytes: Buffer.byteLength(body),
+        responseBytes,
+        inputTokens,
+        outputTokens,
+      };
       logEvent(this.logger, {
         event: 'jev.call',
         feature: call.feature,
@@ -250,9 +260,10 @@ export class JevClient {
         attempt: call.attempt,
         reservedRequests: call.reservedRequests,
         questionCount: Object.keys(payload.questions).length,
-        requestBytes: Buffer.byteLength(body),
-        ...details,
+        ...sizeFree,
+        ...(sizeWithheldFeatures.has(call.feature) ? {} : sizes),
       });
+    };
     let response: Response;
 
     try {

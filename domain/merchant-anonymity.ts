@@ -1,5 +1,6 @@
-const transferKeywords =
-  /송금|이체|입금|출금|보냄|받음|보내기|받기|더치페이|계좌|용돈|머니\s*전송|transfer|remit/i;
+/** Person-to-person money movement, including the pay and bank apps that carry it. */
+const transferContext =
+  /송금|이체|입금|출금|보냄|받음|보내기|받기|더치페이|계좌|용돈|회비|축의금|부조|머니\s*전송|토스|카카오페이|카카오뱅크|네이버페이|페이코|케이뱅크|ATM|transfer|remit/i;
 
 /** What redactIdentifiers leaves behind, and masked or partial numbers it does not catch. */
 const identifierTraces =
@@ -17,21 +18,25 @@ const surnames = new Set(
 );
 
 const businessWords =
-  /점$|마트|상회|약국|의원|병원|식당|카페|커피|편의점|주유소|택시|버스|철도|통신|보험|페이$|몰$|샵$|스토어|센터|\(주\)|㈜/;
+  /점$|마트|상회|약국|의원|병원|식당|카페|커피|주유소|택시|버스|철도|통신|보험|페이$|몰$|샵$|스토어|센터/;
 
-const honorific = /\s*(님|씨|고객)$/;
+/** Honorifics, particles and family words that follow a name: 김민수님께, 김민수에게, 김민수엄마. */
+const nameSuffix = /(님|씨|고객|께|에게|한테|엄마|아빠)+$/;
 
-/** A bare 2–3 syllable Hangul string that opens with a surname (2–4 with a compound surname). */
-function looksLikePersonName(merchant: string): boolean {
-  const name = merchant.replace(honorific, '').replace(/\s+/g, '');
+const tokenSeparators = /[\s()[\]{}<>/·,.:;'"|_-]+/;
+
+/** A 2–3 syllable Hangul word that opens with a surname (3–4 with a compound surname). */
+function looksLikePersonName(token: string): boolean {
+  const name = token.replace(nameSuffix, '');
   if (!/^[가-힣]{2,4}$/.test(name) || businessWords.test(name)) return false;
-  if (compoundSurnames.some(surname => name.startsWith(surname))) return true;
+  if (compoundSurnames.some(surname => name.startsWith(surname))) return name.length >= 3;
   return name.length <= 3 && surnames.has(name.charAt(0));
 }
 
 /**
  * Whether a merchant string may point at a private person rather than a business:
- * a transfer, a name or a number fragment. Known public business names are never flagged.
+ * a transfer, a name anywhere in it, or a number fragment. Known public business names are
+ * never flagged; short businesses that read like a name are dropped on purpose.
  */
 export function isPersonIdentifying(
   merchant: string,
@@ -40,9 +45,9 @@ export function isPersonIdentifying(
   const trimmed = merchant.trim();
   if (knownBusinesses.has(trimmed)) return false;
   return (
-    transferKeywords.test(trimmed) ||
+    transferContext.test(trimmed) ||
     identifierTraces.test(trimmed) ||
     maskedName.test(trimmed) ||
-    looksLikePersonName(trimmed)
+    trimmed.split(tokenSeparators).some(looksLikePersonName)
   );
 }

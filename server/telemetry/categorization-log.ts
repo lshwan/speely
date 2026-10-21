@@ -9,6 +9,12 @@ import { isPersonIdentifying } from '../../domain/merchant-anonymity';
 /** Cloud Logging routes lines carrying this stream to their own bucket, away from the request logs. */
 export const categorizationLogStream = 'jev-categorization';
 
+/** Their request and response sizes would re-link anonymous entries to the account in the request log. */
+export const categorizationRoutes: ReadonlySet<string> = new Set([
+  '/api/categories/suggest',
+  '/api/categories/feedback',
+]);
+
 const categorizationFlushIntervalMs = 24 * 3600_000;
 
 /** Flushing early keeps memory bounded; a full buffer still mixes many people's entries. */
@@ -121,25 +127,30 @@ export function createCategorizationLog(options: {
   const buffer: CategorizationEntry[] = [];
   const droppedByDay = new Map<string, number>();
 
+  const countDropped = (droppedDay: string) =>
+    droppedByDay.set(droppedDay, (droppedByDay.get(droppedDay) ?? 0) + 1);
+
   const flush = () => {
     const dropped = [...droppedByDay].map(([droppedDay, droppedCount]) => ({
       kind: 'dropped' as const,
       droppedCount,
       day: droppedDay,
     }));
-    const entries = shuffled([...buffer.splice(0), ...dropped]);
     droppedByDay.clear();
-    for (const entry of entries) {
-      const parsed = categorizationEntrySchema.safeParse(entry);
-      if (!parsed.success) continue;
+    for (const entry of shuffled([...buffer.splice(0), ...dropped]))
       options.write(
-        `${JSON.stringify({ severity: 'INFO', logStream: categorizationLogStream, message: categorizationLogStream, ...parsed.data })}\n`,
+        `${JSON.stringify({ severity: 'INFO', logStream: categorizationLogStream, message: categorizationLogStream, ...entry })}\n`,
       );
-    }
   };
 
+  /** Anything the schema refuses is counted as dropped, never written. */
   const add = (entry: CategorizationEntry) => {
-    buffer.push(entry);
+    const parsed = categorizationEntrySchema.safeParse(entry);
+    if (!parsed.success) {
+      countDropped(entry.day);
+      return;
+    }
+    buffer.push(parsed.data);
     if (buffer.length >= categorizationBufferLimit) flush();
   };
 
@@ -151,7 +162,7 @@ export function createCategorizationLog(options: {
       const today = seoulDate(now());
       for (const suggestion of suggestions) {
         if (isPersonIdentifying(suggestion.merchant, knownBusinesses)) {
-          droppedByDay.set(today, (droppedByDay.get(today) ?? 0) + 1);
+          countDropped(today);
           continue;
         }
         add({

@@ -145,19 +145,27 @@ it('writes anonymous suggestions and outcomes linked only by the batch id, after
   const requestLogs = general.raw.join('');
   for (const merchant of [business, personTransfer, personName, batchId])
     expect(requestLogs).not.toContain(merchant);
-  expect(general.lines.find(line => line.event === 'jev.call')).toMatchObject({
-    feature: 'category',
-    outcome: 'answered',
-  });
+  const jevCall = general.lines.find(line => line.event === 'jev.call');
+  expect(jevCall).toMatchObject({ feature: 'category', outcome: 'answered', httpStatus: 200 });
+  for (const size of ['requestBytes', 'responseBytes', 'inputTokens', 'outputTokens'])
+    expect(jevCall).not.toHaveProperty(size);
+  for (const route of ['/api/categories/suggest', '/api/categories/feedback']) {
+    const request = general.lines.find(
+      line => line.event === 'http.request' && line.route === route,
+    );
+    expect(request).toMatchObject({ status: expect.any(Number), latencyMs: expect.any(Number) });
+    expect(request).not.toHaveProperty('requestBytes');
+    expect(request).not.toHaveProperty('responseBytes');
+  }
 });
 
-it('mints its own batch id when an older client sends none', async () => {
-  const { categorizationLog, entries } = capturedCategorizationLog();
+it('records nothing for an older client that sends no batch id and never showed the disclosure', async () => {
+  const { categorizationLog, written } = capturedCategorizationLog();
   const { app, headers } = await start(
     categorizationLog,
     jevDouble(() => '카페'),
   );
-  await app.inject({
+  const suggested = await app.inject({
     method: 'POST',
     url: '/api/categories/suggest',
     headers,
@@ -165,12 +173,22 @@ it('mints its own batch id when an older client sends none', async () => {
   });
   categorizationLog.flush();
 
-  expect(entries()).toEqual([
-    expect.objectContaining({
-      kind: 'suggestion',
-      batchId: expect.stringMatching(/^[0-9a-f-]{36}$/),
-    }),
-  ]);
+  expect(suggested.statusCode).toBe(200);
+  expect(written).toEqual([]);
+});
+
+it('counts an entry the schema refuses as dropped instead of writing it', () => {
+  const { categorizationLog, entries } = capturedCategorizationLog();
+  categorizationLog.recordSuggestions({
+    batchId: randomUUID(),
+    model: 'not a model id',
+    suggestions: [
+      { position: 0, merchant: business, category: '카페', confidence: 0.9, probabilities: {} },
+    ],
+  });
+  categorizationLog.flush();
+
+  expect(entries()).toEqual([expect.objectContaining({ kind: 'dropped', droppedCount: 1 })]);
 });
 
 it('refuses feedback that carries anything but positions and categories', async () => {
