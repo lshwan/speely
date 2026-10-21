@@ -13,7 +13,6 @@ touches:
   - scripts/build/native-release.ts
   - tests/client/offline-shell.test.ts
   - tests/e2e/shell-update.spec.ts
-  - index.html
 ---
 
 ## Decided
