@@ -6,6 +6,7 @@ import { ZodError } from 'zod';
 import { ApiError } from '../api-errors';
 import { redactIdentifiers } from '../../domain/extraction/extraction';
 import {
+  errorNamePattern,
   logRecordSchema,
   type BusinessEvent,
   type ErrorRecord,
@@ -195,7 +196,7 @@ function errorName(error: unknown): string {
   if (!(error instanceof Error)) return 'NonError';
   // Subclasses that keep the inherited name (ApiError) are told apart by their class.
   const name = error.name === 'Error' ? error.constructor.name : error.name;
-  return /^[A-Za-z][\w.]{0,59}$/.test(name) ? name : 'Error';
+  return errorNamePattern.test(name) ? name : 'Error';
 }
 
 function errorCodeOf(error: unknown): { errorCode?: string } {
@@ -203,15 +204,28 @@ function errorCodeOf(error: unknown): { errorCode?: string } {
   return /^[A-Z][A-Z0-9_]{0,59}$/.test(code) ? { errorCode: code } : {};
 }
 
+const withheldMessage = '[message withheld]';
+
+/**
+ * The stack frames under a header Error Reporting can group. Messages are built from data
+ * (merchants, amounts, names), so only an ApiError's fixed text is kept.
+ */
+function messageFreeStack(name: string, error: unknown): string {
+  if (!(error instanceof Error)) return `${name}: ${withheldMessage}`;
+  const header =
+    error instanceof ApiError ? `${name}: ${error.message}` : `${name}: ${withheldMessage}`;
+  const frames = (error.stack ?? '').split('\n').filter(line => /^\s+at /.test(line));
+  return [header, ...frames].join('\n');
+}
+
 /** Logs at ERROR with the stack, in the shape Cloud Error Reporting groups. */
 export function logError(logger: FastifyBaseLogger, error: unknown, route?: string): void {
-  const stack =
-    error instanceof Error ? (error.stack ?? `${error.name}: ${error.message}`) : 'NonError';
+  const name = errorName(error);
   const record: ErrorRecord = {
     event: 'server.error',
-    errorName: errorName(error),
+    errorName: name,
     ...errorCodeOf(error),
-    stack: stack.slice(0, 8000),
+    stack: messageFreeStack(name, error).slice(0, 8000),
     ...(route ? { route } : {}),
   };
   logger.error(record);

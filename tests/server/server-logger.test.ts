@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { context, trace } from '@opentelemetry/api';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace-base';
 import { capturedLog } from './captured-log';
+import { ApiError } from '../../server/api-errors';
 import { logError, logEvent, logRequest } from '../../server/telemetry/server-logger';
 import { startTracing } from '../../server/telemetry/tracing';
 import { telemetrySettings } from '../../server/telemetry/telemetry-settings';
@@ -108,7 +109,9 @@ it('rejects a request line carrying a concrete path instead of a route template'
 
 it('reports errors in the Error Reporting shape with identifiers redacted from the stack', () => {
   const { logger, lines } = capturedLog('info');
-  const error = new TypeError(`no ledger for ${secrets[0]} at ${secrets[1]}`);
+  const error = new TypeError(
+    `no ledger for ${secrets[0]} at ${secrets[1]}: ${secrets[3]} ${secrets[4]} 김민수`,
+  );
   logError(logger, error, '/api/groups/:groupId/transactions');
 
   const [line] = lines;
@@ -120,10 +123,15 @@ it('reports errors in the Error Reporting shape with identifiers redacted from t
     '@type': 'type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent',
     serviceContext: { service: 'speely-server' },
   });
-  expect(line.message).toMatch(/^TypeError: no ledger for .*\n\s+at /);
-  expect(line.message).not.toContain(secrets[0]);
-  expect(line.message).not.toContain(secrets[1]);
+  expect(line.message).toMatch(/^TypeError: \[message withheld\]\n\s+at /);
+  for (const secret of [...secrets, '김민수']) expect(JSON.stringify(line)).not.toContain(secret);
   expect(line).not.toHaveProperty('stack');
+});
+
+it('keeps an ApiError fixed message on its stack', () => {
+  const { logger, lines } = capturedLog('info');
+  logError(logger, new ApiError(503, 'Jev 분류 서버를 준비 중이에요.'));
+  expect(String(lines[0].message)).toMatch(/^ApiError: Jev 분류 서버를 준비 중이에요\.\n\s+at /);
 });
 
 it('stamps every line inside a span with its trace and span ids', () => {

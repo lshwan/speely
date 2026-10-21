@@ -46,9 +46,9 @@ export function registerLedgerRoutes(
   app.post(
     '/api/categories/feedback',
     { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
-    async (req, reply) => {
+    async req => {
       categories.recordFeedback(req.body);
-      return reply.code(204).send();
+      return { ok: true };
     },
   );
   app.get<{ Params: { groupId: string } }>('/api/groups/:groupId/transactions', async req =>

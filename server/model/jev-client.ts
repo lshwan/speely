@@ -9,7 +9,7 @@ import { seoulDate } from '../../domain/ledger';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Store } from '../store';
 import { ApiError } from '../api-errors';
-import type { JevFeature } from '../telemetry/log-records';
+import { errorNamePattern, type JevFeature } from '../telemetry/log-records';
 import { logEvent, silentLogger } from '../telemetry/server-logger';
 
 type JevAnswer =
@@ -41,8 +41,8 @@ type JevCall = {
   reservedRequests: number;
 };
 
-/** Category calls feed the anonymous categorization log; their exact sizes and token counts would re-link its entries to an account. */
-const sizeWithheldFeatures: ReadonlySet<JevFeature> = new Set(['category']);
+/** Category calls feed the anonymous categorization log; their sizes, token counts and batch counts would re-link its entries to an account. */
+const anonymousFeatures: ReadonlySet<JevFeature> = new Set(['category']);
 
 type JevCallDetails = {
   httpStatus?: number;
@@ -61,7 +61,7 @@ function providerRequestIdOf(response: Response): { providerRequestId?: string }
 }
 
 function errorNameOf(error: unknown): string {
-  return error instanceof Error && /^[A-Za-z][\w.]{0,59}$/.test(error.name) ? error.name : 'Error';
+  return error instanceof Error && errorNamePattern.test(error.name) ? error.name : 'Error';
 }
 
 function parsedJson(text: string): unknown {
@@ -244,8 +244,10 @@ export class JevClient {
     });
     const startedAt = performance.now();
     const logCall = (outcome: JevCallOutcome, details: JevCallDetails = {}) => {
-      const { responseBytes, inputTokens, outputTokens, ...sizeFree } = details;
-      const sizes = {
+      const { responseBytes, inputTokens, outputTokens, ...unlinkable } = details;
+      const linkable = {
+        attempt: call.attempt,
+        reservedRequests: call.reservedRequests,
         requestBytes: Buffer.byteLength(body),
         responseBytes,
         inputTokens,
@@ -257,11 +259,9 @@ export class JevClient {
         outcome,
         latencyMs: Math.round(performance.now() - startedAt),
         model: jevModel,
-        attempt: call.attempt,
-        reservedRequests: call.reservedRequests,
         questionCount: Object.keys(payload.questions).length,
-        ...sizeFree,
-        ...(sizeWithheldFeatures.has(call.feature) ? {} : sizes),
+        ...unlinkable,
+        ...(anonymousFeatures.has(call.feature) ? {} : linkable),
       });
     };
     let response: Response;

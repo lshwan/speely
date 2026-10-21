@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
+
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
+
 import { randomUUID } from 'node:crypto';
 import { createApp } from '../../server/app';
+import { api } from '../../app/api';
 import {
   categorizationLogStream,
   createCategorizationLog,
@@ -38,6 +42,7 @@ afterEach(async () => {
   state.server = undefined;
   state.categorizationLog = undefined;
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 function capturedCategorizationLog() {
@@ -97,7 +102,8 @@ it('writes anonymous suggestions and outcomes linked only by the batch id, after
       ],
     },
   });
-  expect(feedback.statusCode).toBe(204);
+  expect(feedback.statusCode).toBe(200);
+  expect(feedback.json()).toEqual({ ok: true });
   expect(written).toEqual([]);
 
   categorizationLog.flush();
@@ -147,15 +153,28 @@ it('writes anonymous suggestions and outcomes linked only by the batch id, after
     expect(requestLogs).not.toContain(merchant);
   const jevCall = general.lines.find(line => line.event === 'jev.call');
   expect(jevCall).toMatchObject({ feature: 'category', outcome: 'answered', httpStatus: 200 });
-  for (const size of ['requestBytes', 'responseBytes', 'inputTokens', 'outputTokens'])
-    expect(jevCall).not.toHaveProperty(size);
+  for (const linkable of [
+    'requestBytes',
+    'responseBytes',
+    'inputTokens',
+    'outputTokens',
+    'attempt',
+    'reservedRequests',
+  ])
+    expect(jevCall).not.toHaveProperty(linkable);
   for (const route of ['/api/categories/suggest', '/api/categories/feedback']) {
     const request = general.lines.find(
       line => line.event === 'http.request' && line.route === route,
     );
     expect(request).toMatchObject({ status: expect.any(Number), latencyMs: expect.any(Number) });
-    expect(request).not.toHaveProperty('requestBytes');
-    expect(request).not.toHaveProperty('responseBytes');
+    for (const linkable of [
+      'requestBytes',
+      'responseBytes',
+      'accountId',
+      'ledgerId',
+      'sessionAgeSeconds',
+    ])
+      expect(request).not.toHaveProperty(linkable);
   }
 });
 
@@ -282,4 +301,34 @@ it('flushes a full buffer early and shuffles across batches', () => {
   expect(written).toHaveLength(5000);
   const positions = written.slice(0, 100).map(line => JSON.parse(line).position);
   expect(positions).not.toEqual(choices.map(choice => choice.position));
+});
+
+it('answers feedback with a body the client can read', async () => {
+  const { categorizationLog } = capturedCategorizationLog();
+  const { app, headers } = await start(
+    categorizationLog,
+    jevDouble(() => '카페'),
+  );
+  const payload = {
+    batchId: randomUUID(),
+    choices: [{ position: 0, suggested: '카페', final: '카페' }],
+  };
+  const reply = await app.inject({
+    method: 'POST',
+    url: '/api/categories/feedback',
+    headers,
+    payload,
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(reply.body || null, {
+          status: reply.statusCode,
+          headers: { 'content-type': 'application/json' },
+        }),
+    ),
+  );
+
+  await expect(api('/categories/feedback', 'POST', payload)).resolves.toEqual({ ok: true });
 });

@@ -7,6 +7,7 @@ import { SpanKind } from '@opentelemetry/api';
 import { InMemorySpanExporter, type ReadableSpan } from '@opentelemetry/sdk-trace-base';
 import { createApp } from '../../server/app';
 import { capturedLog } from './captured-log';
+import { ApiError } from '../../server/api-errors';
 import { registerStaticWeb } from '../../server/static-web';
 import {
   allowListedSpanExporter,
@@ -356,8 +357,23 @@ it('logs unexpected failures with a stack at ERROR and returns the trace id', as
     serviceContext: { service: 'speely-server' },
     'logging.googleapis.com/trace': `projects/speely-test/traces/${String(traceId)}`,
   });
-  expect(String(lines[0].message)).toMatch(/^Error: lost .*\n\s+at /);
+  expect(String(lines[0].message)).toMatch(/^Error: \[message withheld\]\n\s+at /);
   expect(String(lines[0].message)).not.toContain(secrets.email);
+});
+
+it('logs a handled 5xx refusal once as a warning, never as a server error', async () => {
+  const { app, lines } = await start();
+  app.get('/synthetic-unavailable', async () => {
+    throw new ApiError(503, '잠시 후 다시 시도하세요.');
+  });
+  const response = await app.inject({ url: '/synthetic-unavailable' });
+
+  expect(response.statusCode).toBe(503);
+  expect(events(lines)).not.toContain('server.error');
+  expect(lines.find(line => line.event === 'request.refused')).toMatchObject({
+    severity: 'WARNING',
+    status: 503,
+  });
 });
 
 it('logs rate-limit hits by route', async () => {

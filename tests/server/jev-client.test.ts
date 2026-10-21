@@ -268,8 +268,17 @@ it('logs sizes and token counts for every feature but category', async () => {
     responseBytes: expect.any(Number),
     inputTokens: 300,
     outputTokens: 40,
+    attempt: 1,
+    reservedRequests: 1,
   });
   expect(category).toMatchObject({ feature: 'category', outcome: 'answered' });
-  for (const size of ['requestBytes', 'responseBytes', 'inputTokens', 'outputTokens'])
-    expect(category).not.toHaveProperty(size);
+  for (const linkable of [
+    'requestBytes',
+    'responseBytes',
+    'inputTokens',
+    'outputTokens',
+    'attempt',
+    'reservedRequests',
+  ])
+    expect(category).not.toHaveProperty(linkable);
 });

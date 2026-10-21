@@ -106,7 +106,6 @@ function requestRecordOf(outcome: {
   aborted: boolean;
 }): RequestRecord {
   const { request, reply, status, aborted } = outcome;
-  const ledger = ledgerParamsSchema.safeParse(request.params);
   const optional = <Key extends keyof RequestRecord>(key: Key, field: RequestRecord[Key]) =>
     field === undefined ? {} : { [key]: field };
   return {
@@ -115,12 +114,7 @@ function requestRecordOf(outcome: {
     route: routeOf(request),
     status,
     latencyMs: Math.round(reply.elapsedTime),
-    ...(categorizationRoutes.has(routeOf(request))
-      ? {}
-      : {
-          ...optional('requestBytes', nonNegativeIntegerOf(request.headers['content-length'])),
-          ...optional('responseBytes', nonNegativeIntegerOf(reply.getHeader('content-length'))),
-        }),
+
     ...optional('contentType', mediaTypeOf(reply.getHeader('content-type'))),
     ...optional('httpVersion', httpVersionOf(request.raw.httpVersion)),
     client: clientOf(request.headers),
@@ -133,6 +127,24 @@ function requestRecordOf(outcome: {
       rateLimitOf(reply.getHeader('x-ratelimit-limit'), reply.getHeader('x-ratelimit-remaining')),
     ),
     ...(aborted ? { aborted: true } : {}),
+    ...(categorizationRoutes.has(routeOf(request)) ? {} : linkableFactsOf(request, reply)),
+  };
+}
+
+/** Sizes and identity: left off categorization requests, which feed the anonymous log. */
+function linkableFactsOf(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Pick<
+  RequestRecord,
+  'requestBytes' | 'responseBytes' | 'accountId' | 'sessionAgeSeconds' | 'ledgerId'
+> {
+  const ledger = ledgerParamsSchema.safeParse(request.params);
+  const requestBytes = nonNegativeIntegerOf(request.headers['content-length']);
+  const responseBytes = nonNegativeIntegerOf(reply.getHeader('content-length'));
+  return {
+    ...(requestBytes === undefined ? {} : { requestBytes }),
+    ...(responseBytes === undefined ? {} : { responseBytes }),
     ...(request.userId ? { accountId: request.userId } : {}),
     ...(request.sessionIssuedAtMs
       ? {

@@ -23,6 +23,11 @@ const fixedMessage = z.string().max(200);
 
 const consentVersion = z.literal('patterns-v1');
 
+/** An error class name such as `TypeError` or `JevUpstreamError`; never a message. */
+export const errorNamePattern = /^[A-Za-z][\w.]{0,59}$/;
+
+const errorName = z.string().regex(errorNamePattern);
+
 /** A zod issue's location: field names and indexes only; record keys from input become `*`. */
 const issuePath = z.array(z.string().regex(/^[A-Za-z_]\w{0,40}$|^\d{1,5}$|^\*$/)).max(10);
 
@@ -76,18 +81,15 @@ export const businessEventSchema = z.discriminatedUnion('event', [
     httpStatus: httpStatus.optional(),
     latencyMs: durationMs,
     model: z.string().regex(/^[\w.-]{1,60}$/),
-    attempt: count,
-    reservedRequests: count,
+    attempt: count.optional(),
+    reservedRequests: count.optional(),
     questionCount: count,
     requestBytes: sizeBytes.optional(),
     responseBytes: sizeBytes.optional(),
     providerRequestId: providerId.optional(),
     inputTokens: count.optional(),
     outputTokens: count.optional(),
-    errorName: z
-      .string()
-      .regex(/^[A-Za-z][\w.]{0,59}$/)
-      .optional(),
+    errorName: errorName.optional(),
   }),
   event('mail.sent', {
     template: z.enum(['verify', 'recover']),
@@ -116,7 +118,7 @@ export const businessEventSchema = z.discriminatedUnion('event', [
   }),
   event('request.refused', {
     status: httpStatus,
-    errorName: z.string().regex(/^[A-Za-z][\w.]{0,59}$/),
+    errorName,
     userMessage: fixedMessage,
   }),
   event('privacy_log.delivered', { entryCount: count }),
@@ -208,7 +210,7 @@ export type RequestRecord = z.infer<typeof requestRecordSchema>;
 
 /** `stack` is redacted by the logger before it is written; error messages are not trusted to be free of identifiers. */
 export const errorRecordSchema = event('server.error', {
-  errorName: z.string().regex(/^[A-Za-z][\w.]{0,59}$/),
+  errorName,
   errorCode: z
     .string()
     .regex(/^[A-Z][A-Z0-9_]{0,59}$/)
