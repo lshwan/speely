@@ -11,7 +11,7 @@ const rateLimitedAnswer =
 const rateLimitWindowMs = 61000;
 const retryMarginMs = 1000;
 const startTimeoutMs = 30000;
-// A first launch can fail its session check once; a server that stays unreachable still fails the test.
+// A spec's start state may follow a failed first session check; one that keeps failing still fails the test.
 const connectionErrorRestartLimit = 2;
 
 export function syntheticAccount(name: string): SyntheticAccount {
@@ -31,7 +31,7 @@ export function authForm(page: Page): Locator {
   return page.locator('.auth-form form');
 }
 
-/** The startup screen shown when the session check cannot reach the server. */
+/** The startup screen shown when the session check fails for any reason but a 401. */
 function connectionError(page: Page): Locator {
   return page.getByRole('button', { name: '연결 다시 시도', exact: true });
 }
@@ -47,17 +47,25 @@ async function waitForStartScreen(page: Page): Promise<StartScreen> {
   return 'connection-error';
 }
 
-/** Wait until the app shows a loaded ledger or the sign-in form, and say which; restart it past a failed session check. */
+const sessionCheckFailure =
+  'failed its session check (server unreachable or erroring): ' +
+  'it shows "서버에 연결하지 못해 로그인 상태를 확인할 수 없어요."';
+
+/** Wait until the app shows a loaded ledger or the sign-in form, and say which; a failed session check fails the test. */
 export async function waitForStart(device: Device): Promise<'signed-in' | 'signed-out'> {
+  const screen = await waitForStartScreen(device.page());
+  if (screen === 'connection-error')
+    throw new Error(`The ${device.name} app ${sessionCheckFailure}`);
+  return screen;
+}
+
+/** Like waitForStart, for the state a spec starts in: restart the app past a failed session check, recording each restart. */
+async function recoverStart(device: Device): Promise<'signed-in' | 'signed-out'> {
   for (let restarts = 0; ; restarts++) {
     const screen = await waitForStartScreen(device.page());
     if (screen !== 'connection-error') return screen;
     if (restarts === connectionErrorRestartLimit)
-      throw new Error(
-        `The ${device.name} app's session check still fails after ${restarts} restarts ` +
-          '(server unreachable, or /me not answering 200 or 401): ' +
-          'it shows "서버에 연결하지 못해 로그인 상태를 확인할 수 없어요."',
-      );
+      throw new Error(`The ${device.name} app, after ${restarts} restarts, ${sessionCheckFailure}`);
     test.info().annotations.push({
       type: 'connection-error-restart',
       description: `${device.name} restart ${restarts + 1}`,
@@ -101,7 +109,7 @@ export async function signOut(device: Device): Promise<void> {
 }
 
 export async function ensureSignedOut(device: Device): Promise<void> {
-  if ((await waitForStart(device)) === 'signed-in') await signOut(device);
+  if ((await recoverStart(device)) === 'signed-in') await signOut(device);
 }
 
 function rateLimitWaitMs([, seconds, minutes]: RegExpExecArray): number {
