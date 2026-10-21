@@ -109,8 +109,9 @@ it('logs what each download delivered: the whole file, a range or nothing new', 
       url: '/models/extractor.gguf',
       headers: { cookie, 'if-none-match': String(whole.headers.etag) },
     });
+    await app.inject({ url: '/models/extractor.gguf', headers: { cookie, range: 'bytes=999-' } });
     await vi.waitFor(() =>
-      expect(lines.filter(line => line.event === 'model.download')).toHaveLength(3),
+      expect(lines.filter(line => line.event === 'model.download')).toHaveLength(4),
     );
   } finally {
     await app.close();
@@ -124,6 +125,7 @@ it('logs what each download delivered: the whole file, a range or nothing new', 
     ['completed', 200, 64, userId],
     ['partial', 206, 64, userId],
     ['not_modified', 304, 64, userId],
+    ['refused', 416, 64, userId],
   ]);
 });
 
