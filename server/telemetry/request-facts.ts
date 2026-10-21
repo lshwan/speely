@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import type { RequestRecord } from './log-records';
 
-/** Read as `<web|android|ios>/<version>` when a client sends it; anything else logs as unknown. */
+/** Read as `<web|android|ios>/<version>` when a client sends it; otherwise the kind is inferred from Origin or Sec-Fetch-Mode. */
 export const clientHeader = 'x-speely-client';
 
 type ClientFacts = RequestRecord['client'];
