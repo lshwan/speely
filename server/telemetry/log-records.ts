@@ -129,6 +129,7 @@ export const businessEventSchema = z.discriminatedUnion('event', [
     logLevel: z.string().regex(/^[a-z]{1,10}$/),
     traceSampleRatio: z.number().min(0).max(1),
     traceExport: z.boolean(),
+    categorizationLog: z.boolean(),
     trustedProxyCount: count,
     configuredOriginCount: count,
     mailConfigured: z.boolean(),

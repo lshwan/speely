@@ -13,7 +13,13 @@ import type { JevFeature } from '../telemetry/log-records';
 import { logEvent, silentLogger } from '../telemetry/server-logger';
 
 type JevAnswer =
-  { type: 'noul'; noul: number } | { type: 'choice'; choice: string; confidence: number };
+  | { type: 'noul'; noul: number }
+  | {
+      type: 'choice';
+      choice: string;
+      confidence: number;
+      probabilities: Readonly<Record<string, number>>;
+    };
 
 /** Every Jev job together: one request is one upstream call, whatever it asks. Sized so a 100-row statement import (≤80 extraction + ≤100 category requests) fits several times a day. */
 export const jevAccountDailyRequestLimit = 1500;
@@ -64,7 +70,10 @@ function parsedJson(text: string): unknown {
   }
 }
 
-export type JevAnswers = JevAnswerReader & { confidence(name: string): number };
+export type JevAnswers = JevAnswerReader & {
+  confidence(name: string): number;
+  probabilities(name: string): Readonly<Record<string, number>>;
+};
 
 /** Requests reserved for one job; return what the job did not send. */
 export type JevBudget = {
@@ -137,7 +146,12 @@ function checkedAnswer(
   )
     throw new JevUpstreamError(`answer ${name} has an invalid distribution`);
 
-  return { type: 'choice', choice: answer.choice, confidence: answer.confidence };
+  return {
+    type: 'choice',
+    choice: answer.choice,
+    confidence: answer.confidence,
+    probabilities: answer.probabilities,
+  };
 }
 
 /** The server's only path to TypeSafe: per-account and service quotas, the pinned model and strict answer checks. */
@@ -311,5 +325,6 @@ function answerReader(answers: ReadonlyMap<string, JevAnswer>): JevAnswers {
     },
     choice: name => choice(name).choice,
     confidence: name => choice(name).confidence,
+    probabilities: name => choice(name).probabilities,
   };
 }

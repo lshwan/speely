@@ -1,4 +1,5 @@
 import { JevCategories } from './model/jev-category';
+import type { CategorizationLog } from './telemetry/categorization-log';
 import { JevClient } from './model/jev-client';
 import {
   registerEmailVerificationApi,
@@ -51,6 +52,7 @@ export async function createApp(
     jevFetch?: typeof fetch;
     privacyLog?: { directory: string; onFailure?: (error: unknown) => void };
     logger?: FastifyBaseLogger;
+    categorizationLog?: CategorizationLog;
   } = {},
 ) {
   const store = options.store ?? new Store();
@@ -68,7 +70,7 @@ export async function createApp(
   const jev = new JevClient(store, tracedFetch('jev.request', options.jevFetch ?? fetch), logger);
   const ai = new AiService(store, jev);
   const auth = await createAuthService(store);
-  const categories = new JevCategories(jev);
+  const categories = new JevCategories(jev, options.categorizationLog);
   const privacyLog = options.privacyLog
     ? await startPrivacyLogDelivery(store.db, options.privacyLog.directory, {
         onFailure: options.privacyLog.onFailure,

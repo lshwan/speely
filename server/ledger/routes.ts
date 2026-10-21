@@ -43,6 +43,14 @@ export function registerLedgerRoutes(
         hasLiveSession(store.db, { tokenHash: requestSessionHash(req), userId: req.userId }),
       ),
   );
+  app.post(
+    '/api/categories/feedback',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      categories.recordFeedback(req.body);
+      return reply.code(204).send();
+    },
+  );
   app.get<{ Params: { groupId: string } }>('/api/groups/:groupId/transactions', async req =>
     store.transactions(req.userId, id.parse(req.params.groupId)),
   );

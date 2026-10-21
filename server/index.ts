@@ -15,6 +15,10 @@ import { telemetrySettings } from './telemetry/telemetry-settings';
 import { createServerLogger, logError, logEvent } from './telemetry/server-logger';
 import { startTracing } from './telemetry/tracing';
 import { startProcessHealthReports } from './telemetry/process-health';
+import {
+  createCategorizationLog,
+  discardedCategorizationLog,
+} from './telemetry/categorization-log';
 import { schemaVersion } from '../db/migrate';
 
 const production = process.env.NODE_ENV === 'production';
@@ -48,8 +52,13 @@ const modelMonthlyBytes = modelMonthlyLimit(process.env.SPEELY_MODEL_MONTHLY_BYT
 
 const modelUserMonthlyBytes = modelUserMonthlyLimit(process.env.SPEELY_MODEL_USER_MONTHLY_BYTES);
 
+const categorizationLog = telemetry.categorizationLog
+  ? createCategorizationLog({ write: line => process.stdout.write(line) })
+  : discardedCategorizationLog();
+
 const { app } = await createApp({
   store,
+  categorizationLog,
   verificationMail: mail,
   recoveryMail: mail,
   production,
@@ -115,6 +124,7 @@ logEvent(logger, {
   logLevel: telemetry.log.level,
   traceSampleRatio: telemetry.tracing.sampleRatio,
   traceExport: Boolean(telemetry.tracing.otlpTracesEndpoint),
+  categorizationLog: telemetry.categorizationLog,
   trustedProxyCount: process.env.SPEELY_TRUST_PROXY?.split(',').length ?? 0,
   configuredOriginCount: origins?.length ?? 0,
   mailConfigured: Boolean(mail),
@@ -137,6 +147,7 @@ for (const signal of ['SIGINT', 'SIGTERM'])
     logEvent(logger, { event: 'server.stopping' });
     stopProcessHealthReports();
     await app.close();
+    categorizationLog.stop();
     store.close();
     await tracing.shutdown();
     process.exit(0);

@@ -205,7 +205,7 @@ Identifiers, logs and code comments are English. Never log or persist raw card
 text, statement rows or other personal data beyond what the feature stores by
 design. The rules in force: raw text is stored only on the device (encrypted
 drafts and capture queue). To be read it leaves the device only for Jev, through
-the Speely server and never stored there: card text for extraction, table
+the Speely server and never stored there (one exception, below): card text for extraction, table
 column headers (no rows) for column suggestion, merchant names for categories,
 the user's question for ledger chat. Ledger rows, amounts and household names
 the user did not type are never sent. Everything sent to Jev goes through
@@ -241,6 +241,17 @@ Server logs and spans are operational telemetry, and they follow one rule:
   prompts or answers, zod input values, SQL parameters, free-form messages
   built from input. Production logs at `info`; tests and local runs are silent
   unless `SPEELY_LOG_LEVEL` asks.
+- **The one exception — the anonymous categorization log**: merchant names for
+  categories (as sent to Jev, after `redactIdentifiers`) are kept with Jev's
+  suggestion and the user's final category, in the `jev-categorization` stream
+  only (`server/telemetry/categorization-log.ts`, its own bucket and retention,
+  disclosed by `categoryDisclosure`). Its entries carry no account, ledger,
+  member, trace or span id, address, client or version, and no time finer than
+  the Seoul day; a client-minted batch id that exists nowhere else links
+  suggestion and outcome. Merchant strings that may name a private person
+  (`isPersonIdentifying`) are dropped and only counted. Extraction text, column
+  headers, chat questions and design requests never enter it, and the request
+  logs never carry its merchant names.
 
 ## Comments
 

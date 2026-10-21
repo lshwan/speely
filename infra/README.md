@@ -84,11 +84,20 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   - 요청 줄(`http.request`)에는 메서드, 경로 패턴, 상태, 지연 시간, 요청·응답 크기, 응답 Content-Type, HTTP 버전, 앱 종류와 버전(웹/Android/iOS), User-Agent 계열, 첫 번째 Accept-Language 태그, 세션 쿠키·CSRF 헤더가 있었는지(값은 쓰지 않는다), 요청 제한 한도와 남은 수, 불투명한 계정·가계부 ID, 세션 경과 시간이 들어간다. 5xx는 ERROR, 나머지는 INFO다. 부하 분산기 헬스 체크(`/api/health`)는 실패할 때만 남긴다.
   - 업무 이벤트: 가입·이메일 인증·로그인·로그인 거부(사유 분류)·비밀번호 재설정·계정 삭제·동의 변경, 가계부 생성·참여·탈퇴, 거래 저장(건수, 저장·중복 거래 ID, 중복 판단 수), 거래 수정(리비전), Jev 호출(기능, 결과, 상태, 지연, 모델, 시도 순번, 요청·응답 크기, 토큰 수, 제공자 요청 ID), 메일 발송(템플릿 종류, 결과, 제공자 메시지 ID), 모델 다운로드, 요청 제한 초과, 삭제·철회 이력 전달, 입력 검증 실패(zod 필드 경로와 코드만), 거절 응답(상태와 고정 문구), 시작 설정 요약, 1분마다의 프로세스 상태(메모리, 이벤트 루프 지연, 열린 자원 수, 원장·WAL 파일 크기).
   - 예상하지 못한 오류는 ERROR로 스택과 함께 Cloud Error Reporting 형식(`@type`, `serviceContext`)으로 쓴다. 스택의 이메일·전화번호·카드번호 형태는 `redactIdentifiers`로 가린다.
-  - 어디에도 쓰지 않는 값: 요청·응답 본문, 카드·명세서 원문, 가맹점 이름, 금액, 가구·사람 이름, 이메일, 비밀번호, 쿠키, CSRF 토큰, Authorization, 인증·재설정 토큰, Jev 질문과 답, zod 입력값, SQL 매개변수, IP(부하 분산기 로그에만 있다). 허용 목록(`server/telemetry/log-records.ts`)에 없는 기록은 `log.rejected`로 바뀌어 내용 없이 남는다.
+  - 요청·업무 로그에 쓰지 않는 값: 요청·응답 본문, 카드·명세서 원문, 가맹점 이름(아래 분류 기록만 예외), 금액, 가구·사람 이름, 이메일, 비밀번호, 쿠키, CSRF 토큰, Authorization, 인증·재설정 토큰, Jev 질문과 답, zod 입력값, SQL 매개변수, IP(부하 분산기 로그에만 있다). 허용 목록(`server/telemetry/log-records.ts`)에 없는 기록은 `log.rejected`로 바뀌어 내용 없이 남는다.
   - 부하 분산기 요청 로그는 두 백엔드 모두 켠다(`log_config.enable = true`, 샘플링 비율 1.0, `edge.tf`의 `load_balancer_log_sample_rate`). 클라이언트 IP, 메서드, 쿼리를 포함한 URL 경로, 응답 상태, 지연 시간, 요청·응답 크기, User-Agent, Referer, CDN 캐시 적중 여부, 추적 ID를 기록한다. 그 밖의 헤더(쿠키 포함)와 본문은 기록하지 않는다. 경로에는 불투명한 ID만 들어간다. 인증·재설정 메일 토큰은 URL 조각(`#verify=…`, `#recover=…`)이라 부하 분산기에 오지 않고, 초대 토큰은 POST 본문, 모델 다운로드 티켓은 헤더로 보낸다. 쿼리 문자열을 읽는 서버 경로는 없다. 새 경로가 토큰을 경로나 쿼리로 받으면 이 결정을 다시 본다.
   - 로그는 Cloud Logging의 `_Default` 버킷에 들어가고 30일 보관된 뒤 지워진다. 장애를 거슬러 보기에 30일이면 충분하고, 늘리면 개인정보가 없는 로그라도 보관 비용과 범위만 커지므로 그대로 둔다.
   - **무료 한도 추정**: 서버 줄 하나는 약 0.8~1.5 KB다. 요청 하나가 요청 줄 1개와 업무 이벤트 0~2개를 남기므로, 하루 2만 요청(지금보다 훨씬 많은 양)이어도 하루 약 60 MB, 월 약 2 GB다. 프로세스 상태는 월 약 4만 줄(약 50 MB)이다. 부하 분산기 로그를 더해도 프로젝트당 월 50 GiB 무료 수집 한도 안이다.
   - VM의 `google-logging-enabled`는 켜 둔다. 컨테이너 stdout/stderr가 `cos_containers` 로그로 간다. 헬스 체크 로그와 Cloud NAT 로그는 끈다. 전환 중 Caddy에는 `log` 지시어가 없어 접근 로그를 남기지 않는다.
+- **Jev 분류 기록(익명, 별도 버킷)**: 분류 정확도를 분석하려고 둔 유일한 예외다. 분류 화면의 안내 문구가 이 보관을 알린다.
+  - 가맹점 하나마다 Jev에 보낸 가맹점 이름(`redactIdentifiers`를 거친 값), 선택지 목록 버전(`categoryExamplesVersion`), Jev 제안과 확신도·차순위 3개, 모델 ID, 서울 날짜를 남긴다. 사용자가 저장할 때 앱이 보낸 최종 분류(그대로/변경)는 별도 항목으로 남는다.
+  - 계정·가계부·구성원 ID, 추적·span ID, IP, User-Agent, 앱 버전, 날짜보다 세밀한 시각은 넣지 않는다. 제안과 최종 분류는 앱이 분류 요청마다 새로 만든 무작위 묶음 ID로만 이어진다. 이 ID는 다른 ID에서 나오지 않고 어디에도 저장되지 않는다.
+  - 쓰기 전에 사람을 가리킬 수 있는 문자열을 뺀다: 송금·이체·입금 같은 개인 간 거래, 한국 사람 이름처럼 보이는 문자열(가려진 `홍*동` 포함), 가림을 지나친 전화·계좌·카드 번호 조각. 빠진 개수만 날짜별로 남는다(`domain/merchant-anonymity.ts`).
+  - 서버가 하루 동안 메모리에 모았다가 섞어서 한 번에 쓴다(가득 차거나 종료할 때는 더 일찍). 쓰는 순서와 시각이 요청 로그와 맞지 않으므로 Cloud Logging의 수신 시각으로도 계정을 이어 붙일 수 없다. 서버가 비정상 종료하면 그날 모은 항목은 사라진다.
+  - `jsonPayload.logStream="jev-categorization"` 줄은 싱크 `jev-categorization`이 같은 이름의 로그 버킷으로 보내고, `_Default`에서는 제외한다(`logging.tf`). 보관 기간은 `jev_categorization_retention_days`(기본 90일)다. 접근 권한을 요청 로그와 따로 줄 수 있다.
+  - 요청·업무 로그에는 분류 호출이 있었다는 사실(`jev.call` 기능 `category`, 건수, 지연, 상태, 토큰 수)만 남고 가맹점 이름은 남지 않는다.
+  - **양 추정**: 항목 하나는 약 0.4 KB다. 하루 가맹점 2천 개면 월 약 25 MB로 수집 무료 한도에 영향이 없다. 30일을 넘는 보관은 GiB·월당 소액이 붙지만 이 양에서는 사실상 0이다.
+  - 로컬과 테스트에서는 꺼져 있다. 운영에서도 `SPEELY_CATEGORIZATION_LOG=off`로 끌 수 있다.
 - **추적(Cloud Trace)**:
   - 한 요청이 부하 분산기 → 서버 요청 span → 세션 확인(`auth.session_check`), SQLite 트랜잭션(`sqlite.transaction`), Jev·Resend 호출(`jev.request`, `mail.send`, 상대에게 `traceparent`를 보낸다), 모델 다운로드 스트리밍(`model.download_stream`)으로 한 waterfall에 나온다. 1시간마다의 삭제·철회 이력 전달은 요청과 별개의 작업으로 기록된다. 부하 분산기 자체는 span을 만들지 않으므로, 서버 요청 span의 부모는 부하 분산기 요청 로그 항목으로 이어진다.
   - span 속성도 허용 목록만 내보낸다(메서드, 경로 패턴, 상태, 계정·가계부 ID, 대상 호스트, Jev 기능·토큰 수, 결과, 크기). 예외 이벤트와 상태 메시지는 내보내기 전에 지운다.
@@ -298,7 +307,7 @@ gcloud artifacts docker tags add <image>:<old sha> <image>:production
 
 서버 사용자(uid 1000)가 메타데이터 서버에서 토큰을 받을 수 없는지 확인한다. 연결이 거부되어야 한다. 수집기(uid 10001)는 이 규칙에 걸리지 않아야 하므로, 몇 분 뒤 Cloud Trace에 `speely-server` span이 보이는지도 확인한다.
 
-로그 수집기가 서버 JSON을 해석하는지도 확인한다. Logs Explorer에서 서버 줄 하나가 `jsonPayload.runtime.instance`와 JSON의 `severity`를 그대로 가져야 한다. 둘 중 하나라도 없으면 `speely_server_errors`가 영원히 0이고 알림이 오지 않는다. 처음 실제 5xx나 ERROR 줄이 생기면 지표에 점이 찍히는지도 본다.
+로그 수집기가 서버 JSON을 해석하는지도 확인한다. Logs Explorer에서 서버 줄 하나가 `jsonPayload.runtime.instance`와 JSON의 `severity`를 그대로 가져야 한다. 둘 중 하나라도 없으면 `speely_server_errors`가 영원히 0이고 알림이 오지 않는다. 처음 실제 5xx나 ERROR 줄이 생기면 지표에 점이 찍히는지도 본다. 분류 기록은 `jev-categorization` 버킷에만 보이고 `_Default`에는 없어야 한다(서버가 하루 한 번 쓰므로 다음 날 확인한다).
 
 ```sh
 gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \

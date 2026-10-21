@@ -187,3 +187,14 @@ variable "server_error_alert_threshold" {
   type        = number
   default     = 0
 }
+
+variable "jev_categorization_retention_days" {
+  description = "Days the anonymous Jev categorization log (merchant names, suggested and final categories, no account link) is kept in its own bucket."
+  type        = number
+  default     = 90
+
+  validation {
+    condition     = var.jev_categorization_retention_days >= 1 && var.jev_categorization_retention_days <= 3650
+    error_message = "jev_categorization_retention_days must be between 1 and 3650."
+  }
+}

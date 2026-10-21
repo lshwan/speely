@@ -2,7 +2,12 @@ import { z } from 'zod';
 import type { LogSettings } from './server-logger';
 import type { TracingSettings } from './tracing';
 
-export type TelemetrySettings = { log: LogSettings; tracing: TracingSettings };
+export type TelemetrySettings = {
+  log: LogSettings;
+  tracing: TracingSettings;
+  /** Whether the anonymous Jev categorization log is written (its own Cloud Logging bucket). */
+  categorizationLog: boolean;
+};
 
 const environmentSchema = z.object({
   SPEELY_LOG_LEVEL: z
@@ -15,13 +20,14 @@ const environmentSchema = z.object({
     .optional(),
   SPEELY_OTLP_TRACES_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
   SPEELY_TRACE_SAMPLE_RATIO: z.coerce.number().min(0).max(1).default(1),
+  SPEELY_CATEGORIZATION_LOG: z.enum(['on', 'off']).optional(),
   SPEELY_RELEASE: z
     .string()
     .regex(/^[\w.-]{1,40}$/)
     .optional(),
 });
 
-/** Production logs at info by default; tests and local runs stay quiet unless SPEELY_LOG_LEVEL asks. */
+/** Production logs at info by default; tests and local runs stay quiet unless the environment asks. */
 export function telemetrySettings(
   environment: Record<string, string | undefined>,
   production: boolean,
@@ -45,5 +51,6 @@ export function telemetrySettings(
       otlpTracesEndpoint: settings.SPEELY_OTLP_TRACES_ENDPOINT,
       sampleRatio: settings.SPEELY_TRACE_SAMPLE_RATIO,
     },
+    categorizationLog: (settings.SPEELY_CATEGORIZATION_LOG ?? (production ? 'on' : 'off')) === 'on',
   };
 }

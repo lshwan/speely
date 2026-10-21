@@ -160,7 +160,9 @@ it('stays quiet outside production unless a level is set, and refuses malformed 
   expect(telemetrySettings({}, true)).toEqual({
     log: { level: 'info', format: 'json', gcpProject: undefined, release: undefined },
     tracing: { otlpTracesEndpoint: undefined, sampleRatio: 1 },
+    categorizationLog: true,
   });
+  expect(telemetrySettings({}, false).categorizationLog).toBe(false);
   expect(
     telemetrySettings(
       {
@@ -170,12 +172,14 @@ it('stays quiet outside production unless a level is set, and refuses malformed 
         SPEELY_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:4318/v1/traces',
         SPEELY_TRACE_SAMPLE_RATIO: '0.25',
         SPEELY_RELEASE: '3f9a1c2b7d4e',
+        SPEELY_CATEGORIZATION_LOG: 'off',
       },
       false,
     ),
   ).toEqual({
     log: { level: 'debug', format: 'pretty', gcpProject: 'speely-prod', release: '3f9a1c2b7d4e' },
     tracing: { otlpTracesEndpoint: 'http://127.0.0.1:4318/v1/traces', sampleRatio: 0.25 },
+    categorizationLog: false,
   });
   expect(() => telemetrySettings({ SPEELY_TRACE_SAMPLE_RATIO: '2' }, true)).toThrow(
     'SPEELY_TRACE_SAMPLE_RATIO',
