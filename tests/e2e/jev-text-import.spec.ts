@@ -24,7 +24,10 @@ test('failed Jev classification retains extracted rows and retry changes categor
   let calls = 0;
 
   await page.route('**/api/categories/suggest', async route => {
-    expect(route.request().postDataJSON()).toEqual({ merchants: ['합성택시'] });
+    expect(route.request().postDataJSON()).toEqual({
+      merchants: ['합성택시'],
+      batchId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
 
     if (++calls === 1) await route.fulfill({ status: 503, json: { error: '시험 Jev 연결 실패' } });
     else

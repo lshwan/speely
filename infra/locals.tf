@@ -28,6 +28,11 @@ locals {
   registry_host = "${var.region}-docker.pkg.dev"
   server_image  = "${local.registry_host}/${var.project_id}/${google_artifact_registry_repository.server.repository_id}/server"
   caddy_image   = "caddy:2.11.7"
+  # Pinned by digest: the googlecloud exporter ships only in the contrib build.
+  collector_image = "otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6"
+  # The collector's own uid, distinct from the server's APP_UID that iptables keeps off the metadata server.
+  collector_uid       = "10001"
+  collector_otlp_port = 4318
   # Images the VM runs; deploys move this tag (infra/scripts/deploy.sh).
   release_tag = "production"
 
@@ -59,5 +64,9 @@ locals {
     SPEELY_MODEL_USER_MONTHLY_BYTES  = format("%d", var.model_user_monthly_bytes)
     SPEELY_ANDROID_CERT_FINGERPRINTS = join(",", var.android_app_link_fingerprints)
     SPEELY_IOS_APP_IDS               = join(",", var.ios_app_link_app_ids)
+    SPEELY_LOG_LEVEL                 = var.server_log_level
+    SPEELY_GCP_PROJECT               = var.project_id
+    SPEELY_OTLP_TRACES_ENDPOINT      = "http://127.0.0.1:${local.collector_otlp_port}/v1/traces"
+    SPEELY_TRACE_SAMPLE_RATIO        = tostring(var.trace_sample_ratio)
   }
 }

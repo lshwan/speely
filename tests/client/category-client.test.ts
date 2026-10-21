@@ -6,10 +6,13 @@ vi.mock('../../app/api', () => ({ api: mock.api }));
 
 import {
   classifyExtractedRows,
+  createCategorySuggestions,
   suggestMerchantCategories,
   tableCategoryDiagnostics,
   cancelCategoryRequests,
 } from '../../app/model/category-client';
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const response = (categories: string[]) => ({
   model: 'jev-1.13.0',
@@ -36,7 +39,7 @@ test('deduplicates merchants then restores order and sends no other transaction 
   expect(mock.api.mock.calls[0].slice(0, 3)).toEqual([
     '/categories/suggest',
     'POST',
-    { merchants: ['산책 커피숍', '시내버스 운임'] },
+    { merchants: ['산책 커피숍', '시내버스 운임'], batchId: expect.stringMatching(uuid) },
   ]);
   expect(tableCategoryDiagnostics).toMatchObject({ completed: true, uniqueMerchants: 2 });
 });
@@ -48,7 +51,10 @@ test('strips identifiers from merchants before sending and maps categories back 
     { category: '기타' },
     { category: '카페' },
   ]);
-  expect(mock.api.mock.calls[0][2]).toEqual({ merchants: ['김합성 [전화번호]', '산책 커피숍'] });
+  expect(mock.api.mock.calls[0][2]).toEqual({
+    merchants: ['김합성 [전화번호]', '산책 커피숍'],
+    batchId: expect.stringMatching(uuid),
+  });
 });
 
 test('invalid, incomplete or over-specified response rejects entire suggestion and allows retry', async () => {
@@ -82,7 +88,7 @@ test('abort and account release discard late native HTTP results', async () => {
     });
 
     await expect(
-      suggestMerchantCategories(['first'], undefined, controller.signal),
+      suggestMerchantCategories(['first'], { signal: controller.signal }),
     ).rejects.toThrow('중지');
     expect(tableCategoryDiagnostics.completed).toBe(false);
   }
@@ -117,5 +123,96 @@ test('puts each suggestion on the rows of its own merchant, wherever rows withou
     { clientId: 'd', merchant: '합성 김밥', category: '식비' },
     { clientId: 'e', merchant: '산책 커피숍', category: '카페' },
   ]);
-  expect(mock.api.mock.calls[0][2]).toEqual({ merchants: ['산책 커피숍', '합성 김밥'] });
+  expect(mock.api.mock.calls[0][2]).toEqual({
+    merchants: ['산책 커피숍', '합성 김밥'],
+    batchId: expect.stringMatching(uuid),
+  });
+});
+
+test('reports the kept categories per batch once, by position, and nothing for unsuggested rows', async () => {
+  mock.api
+    .mockResolvedValueOnce(response(Array(10).fill('카페')))
+    .mockResolvedValueOnce(response(['교통']))
+    .mockResolvedValue(undefined);
+  const suggestions = createCategorySuggestions();
+  const merchants = Array.from({ length: 11 }, (_unused, index) => `가게${index}`);
+  await suggestMerchantCategories(merchants, { suggestions });
+  const [firstBatchId, secondBatchId] = mock.api.mock.calls.map(call => call[2].batchId);
+  expect(firstBatchId).not.toBe(secondBatchId);
+
+  await suggestions.sendFeedback([
+    { merchant: '가게1', category: '카페' },
+    { merchant: '가게10', category: '기타' },
+    { merchant: '직접 입력한 가게', category: '식비' },
+    { merchant: null, category: '기타' },
+  ]);
+  await suggestions.sendFeedback([{ merchant: '가게1', category: '카페' }]);
+
+  expect(mock.api.mock.calls.slice(2).map(call => call.slice(0, 3))).toEqual([
+    [
+      '/categories/feedback',
+      'POST',
+      { batchId: firstBatchId, choices: [{ position: 1, suggested: '카페', final: '카페' }] },
+    ],
+    [
+      '/categories/feedback',
+      'POST',
+      { batchId: secondBatchId, choices: [{ position: 0, suggested: '교통', final: '기타' }] },
+    ],
+  ]);
+});
+
+test('a failed feedback report never rejects', async () => {
+  mock.api.mockResolvedValueOnce(response(['카페'])).mockRejectedValueOnce(new Error('offline'));
+  const suggestions = createCategorySuggestions();
+  await suggestMerchantCategories(['가게'], { suggestions });
+
+  await expect(suggestions.sendFeedback([{ merchant: '가게', category: '카페' }])).resolves.toBe(
+    undefined,
+  );
+});
+
+test('remembers nothing from a run that stopped partway, so unseen suggestions are never reported', async () => {
+  mock.api
+    .mockResolvedValueOnce(response(Array(10).fill('카페')))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue(undefined);
+  const suggestions = createCategorySuggestions();
+  const merchants = Array.from({ length: 11 }, (_unused, index) => `가게${index}`);
+  await expect(suggestMerchantCategories(merchants, { suggestions })).rejects.toThrow('offline');
+
+  await suggestions.sendFeedback([{ merchant: '가게1', category: '기타' }]);
+  expect(mock.api).toHaveBeenCalledTimes(2);
+});
+
+test('reports one choice per suggested merchant, changed if any row differs', async () => {
+  mock.api.mockResolvedValueOnce(response(['카페', '교통'])).mockResolvedValue(undefined);
+  const suggestions = createCategorySuggestions();
+  await suggestMerchantCategories(['가게', '버스'], { suggestions });
+
+  await suggestions.sendFeedback([
+    { merchant: '가게', category: '카페' },
+    { merchant: '가게', category: '식비' },
+    { merchant: '가게', category: '카페' },
+    { merchant: '버스', category: '교통' },
+    { merchant: '버스', category: '교통' },
+  ]);
+
+  expect(mock.api.mock.calls[1][2]).toEqual({
+    batchId: expect.stringMatching(uuid),
+    choices: [
+      { position: 0, suggested: '카페', final: '식비' },
+      { position: 1, suggested: '교통', final: '교통' },
+    ],
+  });
+});
+
+test('forgets the previous run when new rows replace it', async () => {
+  mock.api.mockResolvedValueOnce(response(['카페'])).mockResolvedValue(undefined);
+  const suggestions = createCategorySuggestions();
+  await suggestMerchantCategories(['가게'], { suggestions });
+  suggestions.forget();
+
+  await suggestions.sendFeedback([{ merchant: '가게', category: '카페' }]);
+  expect(mock.api).toHaveBeenCalledTimes(1);
 });

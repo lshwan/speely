@@ -8,7 +8,7 @@ export const sessionCookieName = 'speely_session';
 
 export type IssuedSession = { token: string; csrf: string };
 
-type ActiveSession = { userId: string; csrf: string };
+type ActiveSession = { userId: string; csrf: string; issuedAtMs: number };
 
 type LiveSessionCheck = { tokenHash: string; userId: string; csrf?: string };
 
@@ -33,9 +33,15 @@ export function findActiveSession(
   tokenHash: string,
 ): ActiveSession | undefined {
   const row = database
-    .prepare('SELECT user_id,csrf FROM sessions WHERE token_hash=? AND expires>?')
+    .prepare('SELECT user_id,csrf,expires FROM sessions WHERE token_hash=? AND expires>?')
     .get(tokenHash, Date.now());
-  return row ? { userId: String(row.user_id), csrf: String(row.csrf) } : undefined;
+  return row
+    ? {
+        userId: String(row.user_id),
+        csrf: String(row.csrf),
+        issuedAtMs: Number(row.expires) - sessionLifetimeMs,
+      }
+    : undefined;
 }
 
 export function hasLiveSession(database: DatabaseSync, check: LiveSessionCheck): boolean {

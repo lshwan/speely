@@ -15,7 +15,8 @@ resource "google_compute_subnetwork" "main" {
   private_ip_google_access = true
 }
 
-# Egress for a VM without an external IP: Jev (api.typesafe.ai), Resend and COS updates.
+# Egress for a VM without an external IP: Jev (api.typesafe.ai), Resend, COS updates and the
+# collector image from Docker Hub (pulled only when the pinned digest is not cached).
 resource "google_compute_router" "main" {
   name    = "${local.name}-${var.region}"
   region  = var.region

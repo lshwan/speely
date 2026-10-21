@@ -159,3 +159,42 @@ variable "ios_app_link_app_ids" {
   type        = list(string)
   default     = []
 }
+
+variable "server_log_level" {
+  description = "SPEELY_LOG_LEVEL for the server's structured logs (fatal, error, warn, info, debug, trace, silent). info logs every request and business event."
+  type        = string
+  default     = "info"
+
+  validation {
+    condition     = contains(["fatal", "error", "warn", "info", "debug", "trace", "silent"], var.server_log_level)
+    error_message = "server_log_level must be one of fatal, error, warn, info, debug, trace, silent."
+  }
+}
+
+variable "trace_sample_ratio" {
+  description = "SPEELY_TRACE_SAMPLE_RATIO: share of requests whose spans go to Cloud Trace (0 to 1). Logs always carry the trace id."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.trace_sample_ratio >= 0 && var.trace_sample_ratio <= 1
+    error_message = "trace_sample_ratio must be between 0 and 1."
+  }
+}
+
+variable "server_error_alert_threshold" {
+  description = "Alert when the server writes more than this many ERROR log lines (5xx responses and unhandled errors) in 5 minutes."
+  type        = number
+  default     = 0
+}
+
+variable "jev_categorization_retention_days" {
+  description = "Days the anonymous Jev categorization log (merchant names, suggested and final categories, no account link) is kept in its own bucket."
+  type        = number
+  default     = 90
+
+  validation {
+    condition     = var.jev_categorization_retention_days >= 1 && var.jev_categorization_retention_days <= 90
+    error_message = "jev_categorization_retention_days must be between 1 and 90: the categorization disclosure promises at most 90 days."
+  }
+}

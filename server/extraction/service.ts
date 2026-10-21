@@ -83,7 +83,7 @@ async function readLines(options: {
 /** Reserve the optional span-choice request, or null when today's quota has no room left for it. */
 function reserveSpanChoice(jev: JevClient, userId: string): JevBudget | null {
   try {
-    return jev.reserve(userId, 1);
+    return jev.reserve(userId, 1, 'extraction');
   } catch (error) {
     if (error instanceof ApiError && error.statusCode === 429) return null;
     throw error;
@@ -122,7 +122,7 @@ async function chooseInsideSpans(options: {
     // The rows were read and paid for already; a failed refinement must not discard them.
     return rows;
   } finally {
-    budget.returnUnused();
+    budget.finish();
   }
 }
 
@@ -144,7 +144,7 @@ export async function readExtraction(options: {
   if (!single && 'refusal' in lines) throw new ApiError(422, lines.refusal);
   const lineRequests = 'batches' in lines ? lines.batches.length : 0;
 
-  const budget = options.jev.reserve(options.userId, (single ? 1 : 0) + lineRequests),
+  const budget = options.jev.reserve(options.userId, (single ? 1 : 0) + lineRequests, 'extraction'),
     signal = AbortSignal.timeout(jevRequestTimeoutMs);
 
   try {
@@ -185,7 +185,7 @@ export async function readExtraction(options: {
       });
     }
 
-    budget.returnUnused();
+    budget.finish();
     const chosen = await chooseInsideSpans({
       jev: options.jev,
       userId: options.userId,
@@ -201,7 +201,7 @@ export async function readExtraction(options: {
     // Never expose upstream bodies or source text.
     throw new ApiError(503, failedMessage);
   } finally {
-    budget.returnUnused();
+    budget.finish();
   }
 }
 
@@ -217,7 +217,7 @@ export async function suggestTableColumns(options: {
     .headers.map(header => redactIdentifiers(header));
   if (!options.jev.configured())
     throw new ApiError(503, 'Jev 열 제안 서버를 준비 중이에요. 원문을 보고 열을 선택해 주세요.');
-  const budget = options.jev.reserve(options.userId, 1);
+  const budget = options.jev.reserve(options.userId, 1, 'columns');
 
   try {
     const answers = await budget.ask(
@@ -230,7 +230,7 @@ export async function suggestTableColumns(options: {
     if (error instanceof ApiError) throw error;
     throw new ApiError(503, 'Jev 열 제안을 완료하지 못했어요. 원문을 보고 열을 선택해 주세요.');
   } finally {
-    budget.returnUnused();
+    budget.finish();
   }
 }
 

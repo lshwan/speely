@@ -97,3 +97,56 @@ resource "google_monitoring_alert_policy" "health" {
     }
   }
 }
+
+# Every server line carries `runtime`; ERROR lines are 5xx responses and unhandled errors.
+resource "google_logging_metric" "server_errors" {
+  name        = "speely_server_errors"
+  description = "ERROR or worse lines written by the Speely server container."
+  filter      = "logName=\"projects/${var.project_id}/logs/cos_containers\" AND severity>=ERROR AND jsonPayload.runtime.instance:*"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    unit        = "1"
+  }
+
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_monitoring_alert_policy" "server_errors" {
+  count = var.alert_email == "" ? 0 : 1
+
+  display_name          = "Speely server errors"
+  combiner              = "OR"
+  notification_channels = [google_monitoring_notification_channel.email[0].id]
+
+  conditions {
+    display_name = "Server ERROR lines in 5 minutes"
+
+    condition_threshold {
+      filter          = "resource.type = \"gce_instance\" AND metric.type = \"logging.googleapis.com/user/${google_logging_metric.server_errors.name}\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = var.server_error_alert_threshold
+      duration        = "0s"
+
+      aggregations {
+        alignment_period     = "300s"
+        per_series_aligner   = "ALIGN_SUM"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+
+      trigger {
+        count = 1
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  documentation {
+    content   = "Logs Explorer: severity>=ERROR AND jsonPayload.runtime.instance:* — open an entry's trace to see the request waterfall in Cloud Trace."
+    mime_type = "text/markdown"
+  }
+}

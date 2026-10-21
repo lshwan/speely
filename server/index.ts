@@ -11,39 +11,60 @@ import {
 import { createApp } from './app';
 import { appLinkConfig } from './app-links/app-link-config';
 import { Store } from './store';
+import { telemetrySettings } from './telemetry/telemetry-settings';
+import { createServerLogger, logError, logEvent } from './telemetry/server-logger';
+import { startTracing } from './telemetry/tracing';
+import { startProcessHealthReports } from './telemetry/process-health';
+import {
+  createCategorizationLog,
+  discardedCategorizationLog,
+} from './telemetry/categorization-log';
+import { schemaVersion } from '../db/migrate';
 
-const provider = transactionalMail(process.env);
+const production = process.env.NODE_ENV === 'production';
+
+const telemetry = telemetrySettings(process.env, production);
+
+const logger = createServerLogger(telemetry.log);
+
+const tracing = startTracing(telemetry.tracing);
+
+process.on('uncaughtExceptionMonitor', error => logError(logger, error));
+
+const provider = transactionalMail(process.env, fetch, logger);
 
 const mailLimit = mailDailyLimit(process.env.SPEELY_MAIL_DAILY_LIMIT);
 
 mkdirSync('.data', { recursive: true, mode: 0o700 });
 
-const store = new Store(process.env.SPEELY_DB ?? '.data/speely.sqlite');
+const databasePath = process.env.SPEELY_DB ?? '.data/speely.sqlite';
 
-const production = process.env.NODE_ENV === 'production';
+const store = new Store(databasePath);
 
 const privacyLogDirectory =
   process.env.SPEELY_PRIVACY_LOG_DIRECTORY ?? (production ? undefined : '.data/privacy-log');
 
 const mail = provider ? budgetedMail(store, provider, mailLimit) : undefined;
 
-// Fixed text and the error code only: entries stay queued in privacy_log_outbox and are retried hourly.
-function reportPrivacyLogFailure(error: unknown) {
-  const code = error instanceof Error && 'code' in error ? String(error.code) : 'unknown';
-  console.error(
-    `Privacy log delivery failed (${code}); undelivered entries stay queued for the next attempt.`,
-  );
-}
+const origins = process.env.SPEELY_ORIGINS?.split(',');
+
+const modelMonthlyBytes = modelMonthlyLimit(process.env.SPEELY_MODEL_MONTHLY_BYTES);
+
+const modelUserMonthlyBytes = modelUserMonthlyLimit(process.env.SPEELY_MODEL_USER_MONTHLY_BYTES);
+
+const categorizationLog = telemetry.categorizationLog
+  ? createCategorizationLog({ write: line => process.stdout.write(line) })
+  : discardedCategorizationLog();
 
 const { app } = await createApp({
   store,
+  categorizationLog,
   verificationMail: mail,
   recoveryMail: mail,
   production,
-  privacyLog: privacyLogDirectory
-    ? { directory: resolve(privacyLogDirectory), onFailure: reportPrivacyLogFailure }
-    : undefined,
-  origins: process.env.SPEELY_ORIGINS?.split(','),
+  privacyLog: privacyLogDirectory ? { directory: resolve(privacyLogDirectory) } : undefined,
+  logger,
+  origins,
   trustProxy: process.env.SPEELY_TRUST_PROXY,
   appLinks: appLinkConfig(process.env),
 });
@@ -56,8 +77,8 @@ if (!privacyLogDirectory)
 
 await registerModelDownloads(app, store, {
   root: '.models',
-  monthlyBytes: modelMonthlyLimit(process.env.SPEELY_MODEL_MONTHLY_BYTES),
-  userMonthlyBytes: modelUserMonthlyLimit(process.env.SPEELY_MODEL_USER_MONTHLY_BYTES),
+  monthlyBytes: modelMonthlyBytes,
+  userMonthlyBytes: modelUserMonthlyBytes,
 });
 
 // Explicit local harness diagnostics: route templates and status only, never
@@ -96,13 +117,38 @@ const address = await app.listen({
   host: process.env.SPEELY_LISTEN_HOST ?? '127.0.0.1',
 });
 
-console.log(`Speely API: ${address}`);
+logEvent(logger, {
+  event: 'server.started',
+  production,
+  schemaVersion: schemaVersion(store.db),
+  logLevel: telemetry.log.level,
+  traceSampleRatio: telemetry.tracing.sampleRatio,
+  traceExport: Boolean(telemetry.tracing.otlpTracesEndpoint),
+  categorizationLog: telemetry.categorizationLog,
+  trustedProxyCount: process.env.SPEELY_TRUST_PROXY?.split(',').length ?? 0,
+  configuredOriginCount: origins?.length ?? 0,
+  mailConfigured: Boolean(mail),
+  mailDailyLimit: mailLimit,
+  jevConfigured: Boolean(process.env.TYPESAFE_API_KEY),
+  privacyLogConfigured: Boolean(privacyLogDirectory),
+  staticWeb: Boolean(process.env.SPEELY_WEB_ROOT),
+  modelMonthlyBytes,
+  modelUserMonthlyBytes,
+});
+
+logEvent(logger, { event: 'server.listening', port: Number(new URL(address).port) });
+
+const stopProcessHealthReports = startProcessHealthReports({ logger, databasePath });
 
 process.send?.({ type: 'ready', address });
 
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.on(signal, async () => {
+    logEvent(logger, { event: 'server.stopping' });
+    stopProcessHealthReports();
     await app.close();
+    categorizationLog.stop();
     store.close();
+    await tracing.shutdown();
     process.exit(0);
   });

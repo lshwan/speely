@@ -27,6 +27,8 @@ locals {
     LEDGER_FILE           = local.ledger_container_file
     PRIVACY_LOG_DIRECTORY = local.privacy_log_container_directory
     APP_UID               = "1000"
+    COLLECTOR_IMAGE       = local.collector_image
+    COLLECTOR_UID         = local.collector_uid
     BACKUP_BUCKET         = google_storage_bucket.backups.name
     SERVER_SECRETS        = join(" ", [for name, secret in local.server_secret_environment : "${name}=${secret}"])
     BACKUP_SECRETS        = join(" ", [for name, secret in local.backup_secret_environment : "${name}=${secret}"])
@@ -44,6 +46,7 @@ locals {
     fetch_secrets_script       = file("${path.module}/vm/fetch-secrets.sh")
     backup_script              = file("${path.module}/vm/backup.sh")
     privacy_log_upload_script  = file("${path.module}/vm/privacy-log-upload.sh")
+    collector_config           = templatefile("${path.module}/vm/otel-collector.yaml.tftpl", { project_id = var.project_id, otlp_port = local.collector_otlp_port })
     privacy_log_host_directory = "${local.data_mount}/privacy-log"
     # 03:00 Asia/Seoul.
     backup_time_utc = "18:00:00"

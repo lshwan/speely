@@ -10,6 +10,7 @@ import { storedPasswordHash } from '../auth/credentials';
 import { requestSessionHash } from '../auth/routes';
 import { passwordInput, passwordMatches } from './passwords';
 import { EmailVerification } from './email-verification';
+import { logEvent } from '../telemetry/server-logger';
 
 export interface VerificationMailDelivery {
   sendVerification(
@@ -87,7 +88,9 @@ export function registerEmailVerificationApi(
         .strict()
         .parse(req.body);
 
-      return proof.confirm(req.userId, token);
+      const confirmed = proof.confirm(req.userId, token);
+      logEvent(req.log, { event: 'account.verified', accountId: req.userId });
+      return confirmed;
     },
   );
 }

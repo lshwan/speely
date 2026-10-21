@@ -1,4 +1,5 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
+import type { ServerResponse } from 'node:http';
 import staticFiles from '@fastify/static';
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -7,6 +8,8 @@ import { Store } from '../store';
 import { ApiError } from '../api-errors';
 import { hash } from '../hashing';
 import { findActiveSession, sessionCookieName, sessionTokenHash } from '../auth/sessions';
+import { logEvent } from '../telemetry/server-logger';
+import { setSpanFields, traceAsyncStep } from '../telemetry/tracing';
 
 const defaultModelMonthlyBytes = 100 * 1024 ** 3;
 
@@ -87,6 +90,47 @@ export class ModelDownloadBudget {
       return { month, reservedBytes: used + bytes };
     });
   }
+}
+
+type DownloadOutcome = 'completed' | 'partial' | 'not_modified' | 'refused' | 'interrupted';
+
+/** What a closed response delivered: the whole file, a range, a cache confirmation, an error, or less than it promised. */
+function downloadOutcomeOf(response: ServerResponse, finished: boolean): DownloadOutcome {
+  if (!finished) return 'interrupted';
+  if (response.statusCode >= 400) return 'refused';
+  if (response.statusCode === 206) return 'partial';
+  if (response.statusCode === 304) return 'not_modified';
+  return 'completed';
+}
+
+/** Spans the file stream until the connection closes and logs the status and what it delivered. */
+async function traceModelDownload(
+  logger: FastifyBaseLogger,
+  response: ServerResponse,
+  download: { accountId: string; fileBytes: number },
+): Promise<void> {
+  const outcome = await traceAsyncStep('model.download_stream', async span => {
+    const closedOutcome = await new Promise<DownloadOutcome>(resolveClose => {
+      const finish = { finished: false };
+      response.once('finish', () => {
+        finish.finished = true;
+      });
+      response.once('close', () =>
+        resolveClose(downloadOutcomeOf(response, finish.finished || response.writableFinished)),
+      );
+    });
+    setSpanFields(span, {
+      'speely.outcome': closedOutcome,
+      'speely.size_bytes': download.fileBytes,
+    });
+    return closedOutcome;
+  });
+  logEvent(logger, {
+    event: 'model.download',
+    outcome,
+    httpStatus: response.statusCode,
+    ...download,
+  });
 }
 
 export async function registerModelDownloads(
@@ -178,6 +222,12 @@ export async function registerModelDownloads(
     }
 
     reply.header('Cross-Origin-Resource-Policy', 'same-origin');
+    // Settles when the connection closes, after this handler has returned the stream.
+    if (req.method !== 'HEAD')
+      void traceModelDownload(req.log, reply.raw, {
+        accountId: authenticated.userId,
+        fileBytes: bytes,
+      });
     return reply.sendFile(filename);
   });
 }

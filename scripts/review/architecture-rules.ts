@@ -345,6 +345,14 @@ const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
       'web storage is plaintext on the device; only the named storage modules may touch it, and never with ledger data',
   },
   {
+    rule: 'direct-logger-call',
+    pattern: /\b(log|logger)\s*\.\s*(trace|debug|info|warn|error|fatal)\s*\(/g,
+    layers: ['server'],
+    allowedFiles: new Set(['server/telemetry/server-logger.ts']),
+    message:
+      'log through logEvent, logRequest, logRefusal or logError with an allow-listed record from server/telemetry/log-records.ts',
+  },
+  {
     rule: 'server-sync-io',
     pattern:
       /\b(readFileSync|writeFileSync|appendFileSync|existsSync|readdirSync|statSync|lstatSync|mkdirSync|rmSync|unlinkSync|renameSync|copyFileSync|openSync|execSync|execFileSync|spawnSync|gzipSync|gunzipSync|deflateSync|inflateSync|brotliCompressSync|brotliDecompressSync|scryptSync|pbkdf2Sync|generateKeyPairSync|randomFillSync)\s*\(/g,

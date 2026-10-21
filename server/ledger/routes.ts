@@ -1,13 +1,35 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { type Store } from '../store';
 import { id } from '../route-params';
+import { logEvent } from '../telemetry/server-logger';
 import { requestSessionHash } from '../auth/routes';
 import { hasLiveSession } from '../auth/sessions';
 import type { JevCategories } from '../model/jev-category';
 import { duplicateResolutionsSchema } from '../../domain/duplicates';
-import { categorySchema, querySchema, transactionInputSchema } from '../../domain/contracts';
+import {
+  categorySchema,
+  querySchema,
+  transactionInputSchema,
+  transactionSaveLimit,
+  type Transaction,
+} from '../../domain/contracts';
 import { selectTransactions, summarize } from '../../domain/ledger';
+
+function logTransactionUpdate(
+  request: FastifyRequest,
+  transaction: Pick<Transaction, 'id' | 'groupId' | 'revision'>,
+  change: 'category' | 'people',
+): void {
+  logEvent(request.log, {
+    event: 'transaction.updated',
+    accountId: request.userId,
+    ledgerId: transaction.groupId,
+    transactionId: transaction.id,
+    change,
+    revision: transaction.revision,
+  });
+}
 
 export function registerLedgerRoutes(
   app: FastifyInstance,
@@ -22,6 +44,14 @@ export function registerLedgerRoutes(
         hasLiveSession(store.db, { tokenHash: requestSessionHash(req), userId: req.userId }),
       ),
   );
+  app.post(
+    '/api/categories/feedback',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async req => {
+      categories.recordFeedback(req.body);
+      return { ok: true };
+    },
+  );
   app.get<{ Params: { groupId: string } }>('/api/groups/:groupId/transactions', async req =>
     store.transactions(req.userId, id.parse(req.params.groupId)),
   );
@@ -29,18 +59,29 @@ export function registerLedgerRoutes(
   app.post<{ Params: { groupId: string } }>('/api/groups/:groupId/transactions', async req => {
     const body = z
       .object({
-        transactions: z.array(transactionInputSchema).min(1).max(100),
+        transactions: z.array(transactionInputSchema).min(1).max(transactionSaveLimit),
         resolutions: duplicateResolutionsSchema.optional(),
       })
       .strict()
       .parse(req.body);
 
-    return store.import(
-      req.userId,
-      id.parse(req.params.groupId),
-      body.transactions,
-      body.resolutions ?? [],
-    );
+    const ledgerId = id.parse(req.params.groupId);
+    const saved = store.import(req.userId, ledgerId, body.transactions, body.resolutions ?? []);
+    const duplicates = saved.filter(result => result.duplicate);
+    logEvent(req.log, {
+      event: 'transactions.saved',
+      accountId: req.userId,
+      ledgerId,
+      rowCount: saved.length,
+      savedCount: saved.length - duplicates.length,
+      duplicateCount: duplicates.length,
+      resolutionCount: body.resolutions?.length ?? 0,
+      savedTransactionIds: saved
+        .filter(result => !result.duplicate)
+        .map(result => result.transaction.id),
+      duplicateTransactionIds: duplicates.map(result => result.transaction.id),
+    });
+    return saved;
   });
 
   app.patch<{ Params: { groupId: string; transactionId: string } }>(
@@ -57,7 +98,7 @@ export function registerLedgerRoutes(
         .strict()
         .parse(req.body);
 
-      return store.confirm(
+      const confirmed = store.confirm(
         req.userId,
         id.parse(req.params.groupId),
         id.parse(req.params.transactionId),
@@ -69,6 +110,8 @@ export function registerLedgerRoutes(
           ...(body.groupCategoryId !== undefined ? { groupCategoryId: body.groupCategoryId } : {}),
         },
       );
+      logTransactionUpdate(req, confirmed, 'category');
+      return confirmed;
     },
   );
 
@@ -83,13 +126,15 @@ export function registerLedgerRoutes(
         })
         .strict()
         .parse(req.body);
-      return store.updatePeople(
+      const updated = store.updatePeople(
         req.userId,
         id.parse(req.params.groupId),
         id.parse(req.params.transactionId),
         body.revision,
         { payerId: body.payerId, consumerId: body.consumerId },
       );
+      logTransactionUpdate(req, updated, 'people');
+      return updated;
     },
   );
 

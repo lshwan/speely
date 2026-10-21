@@ -17,6 +17,10 @@ write_files:
     content: |
       ${indent(6, caddyfile)}
 %{ endif ~}
+  - path: /etc/speely/otel-collector.yaml
+    permissions: "0644"
+    content: |
+      ${indent(6, collector_config)}
   - path: /etc/speely/prepare-host.sh
     permissions: "0755"
     content: |
@@ -45,14 +49,36 @@ write_files:
       RemainAfterExit=yes
       ExecStart=/bin/bash /etc/speely/prepare-host.sh
 
+  # Spans are best effort: the server keeps serving, and drops spans, while the collector is down.
+  - path: /etc/systemd/system/speely-otel-collector.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=OpenTelemetry collector forwarding Speely spans to Cloud Trace
+      Requires=docker.service speely-host.service
+      After=docker.service speely-host.service network-online.target
+      Wants=network-online.target
+
+      [Service]
+      EnvironmentFile=/etc/speely/host.env
+      ExecStartPre=/bin/sh -c '/usr/bin/docker image inspect $${COLLECTOR_IMAGE} >/dev/null 2>&1 || /usr/bin/docker pull $${COLLECTOR_IMAGE}'
+      ExecStartPre=-/usr/bin/docker rm -f speely-otel-collector
+      ExecStart=/usr/bin/docker run --rm --name speely-otel-collector --network host --read-only --memory 160m --user $${COLLECTOR_UID}:$${COLLECTOR_UID} -v /etc/speely/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro $${COLLECTOR_IMAGE}
+      ExecStop=/usr/bin/docker stop -t 10 speely-otel-collector
+      Restart=always
+      RestartSec=30
+
+      [Install]
+      WantedBy=multi-user.target
+
   - path: /etc/systemd/system/speely-server.service
     permissions: "0644"
     content: |
       [Unit]
       Description=Speely API and web server
       Requires=docker.service speely-host.service
-      After=docker.service speely-host.service network-online.target
-      Wants=network-online.target
+      After=docker.service speely-host.service network-online.target speely-otel-collector.service
+      Wants=network-online.target speely-otel-collector.service
 
       [Service]
       EnvironmentFile=/etc/speely/host.env
@@ -169,4 +195,4 @@ write_files:
 runcmd:
   - systemctl daemon-reload
   - systemctl start speely-host.service
-  - systemctl start ${vm_public_edge ? "speely-caddy.service " : ""}speely-server.service speely-backup.timer speely-privacy-log.path speely-privacy-log.timer
+  - systemctl start ${vm_public_edge ? "speely-caddy.service " : ""}speely-otel-collector.service speely-server.service speely-backup.timer speely-privacy-log.path speely-privacy-log.timer

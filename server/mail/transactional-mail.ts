@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import type { FastifyBaseLogger } from 'fastify';
+import { logEvent, silentLogger } from '../telemetry/server-logger';
+import { tracedFetch } from '../telemetry/tracing';
 import type { VerificationMailDelivery } from '../account/email-verification-api';
 import type { RecoveryMailDelivery } from '../account/password-recovery-api';
 
@@ -16,6 +19,7 @@ function isMailSender(sender: string | undefined): boolean {
 export function transactionalMail(
   env: Record<string, string | undefined>,
   transport: typeof fetch = fetch,
+  logger: FastifyBaseLogger = silentLogger(),
 ): (VerificationMailDelivery & RecoveryMailDelivery) | undefined {
   const values = [
     env.SPEELY_MAIL_PROVIDER,
@@ -70,8 +74,25 @@ export function transactionalMail(
     const subject = kind === 'verify' ? 'Speely 이메일 인증' : 'Speely 비밀번호 재설정';
     const text = `${subject}\n\n아래 링크를 열어 진행해 주세요. 링크는 발급 후 30분 동안 한 번만 사용할 수 있어요.\n${link.href}\n\n요청하지 않았다면 이 메일을 무시하세요.`;
 
+    const tracedTransport = tracedFetch('mail.send', transport);
+    const startedAt = performance.now();
+    const body = JSON.stringify({ from: env.SPEELY_MAIL_FROM, to: [message.to], subject, text });
+    const logSend = (outcome: 'accepted' | 'rejected' | 'network_error') =>
+      logEvent(logger, {
+        event: 'mail.sent',
+        template: kind,
+        outcome,
+        provider: 'resend',
+        latencyMs: Math.round(performance.now() - startedAt),
+        requestBytes: Buffer.byteLength(body),
+        ...(httpStatus === undefined ? {} : { httpStatus }),
+        ...(providerMessageId === undefined ? {} : { providerMessageId }),
+      });
+    let httpStatus: number | undefined;
+    let providerMessageId: string | undefined;
+
     try {
-      const response = await transport('https://api.resend.com/emails', {
+      const response = await tracedTransport('https://api.resend.com/emails', {
         method: 'POST',
         redirect: 'error',
         signal: options.signal,
@@ -79,8 +100,9 @@ export function transactionalMail(
           Authorization: 'Bearer ' + env.SPEELY_MAIL_API_KEY,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ from: env.SPEELY_MAIL_FROM, to: [message.to], subject, text }),
+        body,
       });
+      httpStatus = response.status;
 
       if (!response.ok) {
         await response.body?.cancel();
@@ -89,9 +111,13 @@ export function transactionalMail(
 
       const result = await response.json();
       if (typeof result?.id !== 'string' || !result.id) throw Error();
+      if (/^[\w.:-]{1,100}$/.test(result.id)) providerMessageId = result.id;
     } catch {
+      logSend(httpStatus === undefined ? 'network_error' : 'rejected');
       throw Error('Mail provider did not confirm acceptance.');
     }
+
+    logSend('accepted');
   };
 
   return {

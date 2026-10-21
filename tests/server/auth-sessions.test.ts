@@ -35,6 +35,7 @@ it('issues a session stored only by token hash and finds it while active', () =>
     expect(findActiveSession(store.db, sessionTokenHash(session.token))).toEqual({
       userId: 'owner',
       csrf: session.csrf,
+      issuedAtMs: Number(row?.expires) - sessionLifetimeMs,
     });
   } finally {
     store.close();

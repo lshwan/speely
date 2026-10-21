@@ -256,6 +256,12 @@ it('prohibits patterns with a security or performance cost where they apply', ()
     },
     { path: 'server/index.ts', source: "mkdirSync('.data');" },
     {
+      path: 'server/ledger/service.ts',
+      source:
+        "request.log.info({ merchant });\nlogEvent(request.log, { event: 'server.stopping' });",
+    },
+    { path: 'server/telemetry/server-logger.ts', source: 'logger.info(event);' },
+    {
       path: 'app/ledger/RulesPanel.tsx',
       source:
         "element.innerHTML=html;\nfetch('/api/rules');\ncapture.fetch(id);\nlocalStorage.getItem('rules');\nconst token=Math.random();\nconst search=new RegExp(query);\nconst literal=new RegExp('^a');\nwindow.postMessage(event,'*');",
@@ -270,6 +276,7 @@ it('prohibits patterns with a security or performance cost where they apply', ()
   expect(rulesBroken(files)).toEqual([
     'server/ledger/repository.ts:1 architecture(sql-interpolation)',
     'server/ledger/repository.ts:4 architecture(server-sync-io)',
+    'server/ledger/service.ts:1 architecture(direct-logger-call)',
     'app/ledger/RulesPanel.tsx:1 architecture(html-injection)',
     'app/ledger/RulesPanel.tsx:2 architecture(fetch-outside-api)',
     'app/ledger/RulesPanel.tsx:5 architecture(insecure-random)',

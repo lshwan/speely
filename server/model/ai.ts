@@ -98,7 +98,7 @@ export class AiService {
   ): Promise<JevAnswers> {
     if (!this.jev?.configured())
       throw new ApiError(503, 'Jev 조회 서버를 준비 중이에요. 잠시 후 다시 질문해 주세요.');
-    const budget = this.jev.reserve(userId, 1);
+    const budget = this.jev.reserve(userId, 1, 'chat');
 
     try {
       return await budget.ask(
@@ -110,7 +110,7 @@ export class AiService {
       // Never expose upstream response bodies or the request text.
       throw new ApiError(503, 'Jev 조회를 완료하지 못했어요. 잠시 후 다시 시도하세요.');
     } finally {
-      budget.returnUnused();
+      budget.finish();
     }
   }
 
