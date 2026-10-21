@@ -5,16 +5,9 @@ date: 2026-10-21
 branch: dev
 cost: { minutes: 654, tokens: 1564676 }
 touches:
-  - tests/server/jev-category.test.ts
-  - experiments/server-model/eval-jev-category.ts
-  - scripts/review/lint-baseline.json
-  - tests/e2e/account-deletion.spec.ts
-  - tests/e2e/amount-evidence.spec.ts
-  - tests/e2e/core.spec.ts
-  - tests/e2e/csv-model.spec.ts
-  - tests/e2e/deletion-restart.spec.ts
-  - tests/e2e/design-conflict.spec.ts
-  - tests/e2e/design-draft.spec.ts
+  - scripts/build/native-debug.ts
+  - scripts/build/prepare-native-android.py
+  - android/native-privacy.gradle
 ---
 
 ## Decided
