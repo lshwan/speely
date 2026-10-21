@@ -24,6 +24,7 @@
                                               ▼
                     인스턴스 그룹 speely ─▶ e2-micro VM (Container-Optimized OS, 외부 IP 없음)
                                    ├─ speely-server 컨테이너: Fastify가 0.0.0.0:8787에서 웹 빌드(SPEELY_WEB_ROOT)와 /api를 제공
+                                   ├─ speely-otel-collector 컨테이너(uid 10001): 127.0.0.1:4318로 서버 span을 받아 Cloud Trace로 보냄
                                    ├─ speely-backup.timer: 매일 03:00 KST 온라인 암호화 백업 → GCS(7일 보관)
                                    └─ 영구 디스크 /mnt/disks/speely: ledger/(SQLite), backups/, models/
 VM의 송신: Google API(Artifact Registry, Secret Manager, GCS, 로그)는 비공개 Google 액세스,
@@ -56,6 +57,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   - 이미지 pull
   - 백업 버킷 객체 생성(`objectCreator`: 읽기·덮어쓰기·삭제 불가)
   - 로그·지표 쓰기
+  - 추적 쓰기(`roles/cloudtrace.agent`): 수집기 컨테이너만 쓴다. 서버 uid는 메타데이터 서버에 닿지 않으므로 이 권한을 쓸 수 없다.
 
   그 밖의 권한은 없다.
 - **기본 compute 서비스 계정**: `<프로젝트 번호>-compute@developer.gserviceaccount.com`(이 프로젝트에서는 `319912985421-compute@…`)은 GCP 기본값으로 프로젝트 `roles/editor`를 받는다. 이 계정으로 실행되는 것이 없으므로 Terraform이 `google_project_iam_member_remove`로 그 권한을 제거한다. 계정 자체는 남는다. 나중에 이 계정으로 무언가를 실행하려면 필요한 역할만 따로 부여한다. 제거하는 바인딩을 이 리소스 밖에서 다시 추가하면 다음 apply가 다시 지운다.
@@ -69,20 +71,30 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   - `SPEELY_LISTEN_HOST=0.0.0.0`: 부하 분산기가 VM 내부 IP로 접속한다. VM에는 외부 IP가 없고, VPC 방화벽과 호스트 iptables가 8787을 Google 프런트엔드 대역에만 연다.
   - `SPEELY_TRUST_PROXY=35.191.0.0/16,130.211.0.0/22,<부하 분산기 IP>`(전환 중에는 Caddy용 `127.0.0.1`도): 위 **클라이언트 IP** 참고
   - 모델 다운로드 월 한도 `SPEELY_MODEL_MONTHLY_BYTES`: 기본 8 GiB, 예산 보호용
+  - `SPEELY_LOG_LEVEL=info`(`server_log_level`), `SPEELY_GCP_PROJECT=<project>`(로그의 추적 필드를 `projects/<project>/traces/<id>` 형식으로 쓴다)
+  - `SPEELY_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces`, `SPEELY_TRACE_SAMPLE_RATIO=1`(`trace_sample_ratio`)
+  - `SPEELY_RELEASE`: 이미지에 들어간 git 리비전. `deploy.sh`가 빌드 인자로 넣는다.
 
   서버는 언어 모델을 실행하지 않는다. 디자인 AI는 기기에서 실행되고, 서버는 Jev로 요청을 확인하고 결과 스키마를 검증만 한다.
 - **로그**:
-  - Fastify 로거는 꺼져 있다.
-  - 부하 분산기 요청 로그는 두 백엔드 모두 켠다(`log_config.enable = true`, 샘플링 비율 1.0, `edge.tf`의 `load_balancer_log_sample_rate`). 요청마다 다음을 기록한다.
-    - 클라이언트 IP, 메서드, 쿼리를 포함한 URL 경로, 응답 상태, 지연 시간, 요청·응답 크기, User-Agent, Referer, CDN 캐시 적중 여부
-    - 추적 ID: 부하 분산기는 같은 값을 `X-Cloud-Trace-Context`와 `traceparent` 헤더로 서버에 보낸다. 지금 서버는 이 헤더를 읽지도 기록하지도 않는다. 서버 로그를 이 항목과 이어 보려면, 서버 로그에 이 값을 붙이는 작업이 따로 들어가야 한다.
-
-    그 밖의 헤더(쿠키 포함)와 요청·응답 본문은 기록하지 않는다. 경로에는 불투명한 ID(가계부, 거래, 카테고리, 대시보드, 규칙 ID)만 들어간다. 인증·재설정 메일 토큰은 URL 조각(`#verify=…`, `#recover=…`)이라 부하 분산기에 오지 않는다. 초대 토큰은 POST 본문, 모델 다운로드 티켓은 헤더로 보낸다. 쿼리 문자열을 읽는 서버 경로는 없다. 브라우저는 Referer에서 조각을 뺀다. 그래서 경로나 쿼리에 비밀값이 담기는 경로는 없다. 새 경로가 토큰을 경로나 쿼리로 받으면 이 결정을 다시 본다.
-  - 로그는 Cloud Logging의 `_Default` 버킷에 들어가고 30일 보관된 뒤 지워진다. 수집량은 프로젝트당 월 50 GiB 무료 한도 안이다(항목 하나 약 1~2 KB).
-  - VM의 `google-logging-enabled`는 켜 둔다. 컨테이너 stdout/stderr가 Cloud Logging으로 간다. 서버는 요청·업무 로그를 남기지 않는다.
-  - 헬스 체크 로그와 Cloud NAT 로그는 끈다.
-  - 전환 중 Caddy에는 `log` 지시어가 없어 접근 로그를 남기지 않는다.
-  - 요청 본문은 어디에도 기록되지 않는다.
+  - 서버는 요청마다 한 줄, 업무 이벤트마다 한 줄씩 Cloud Logging 형식의 JSON을 stdout에 쓴다(`server/telemetry/`). 모든 줄에 다음이 붙는다.
+    - `severity`, `message`, `logging.googleapis.com/trace`·`spanId`: 부하 분산기가 보낸 `traceparent`(없으면 `X-Cloud-Trace-Context`)의 추적 ID를 이어 쓴다. 그래서 Logs Explorer에서 부하 분산기 항목과 서버 항목이 한 추적으로 묶인다. 헤더가 없으면(로컬 실행) 서버가 새로 만든다.
+    - `operation`: 처리 중인 API(메서드, 경로 패턴, 쿼리를 뺀 실제 경로) 또는 백그라운드 작업 이름. 서비스·Jev·Resend 코드가 쓴 줄에도 붙으므로 접근 로그와 이어 보지 않아도 어느 API 호출에서 일어났는지 바로 보인다.
+    - `runtime`: 배포 리비전(`SPEELY_RELEASE`), 인스턴스 이름, Node 버전, 가동 시간.
+  - 요청 줄(`http.request`)에는 메서드, 경로 패턴, 상태, 지연 시간, 요청·응답 크기, 응답 Content-Type, HTTP 버전, 앱 종류와 버전(웹/Android/iOS), User-Agent 계열, 첫 번째 Accept-Language 태그, 세션 쿠키·CSRF 헤더가 있었는지(값은 쓰지 않는다), 요청 제한 한도와 남은 수, 불투명한 계정·가계부 ID, 세션 경과 시간이 들어간다. 5xx는 ERROR, 나머지는 INFO다. 부하 분산기 헬스 체크(`/api/health`)는 실패할 때만 남긴다.
+  - 업무 이벤트: 가입·이메일 인증·로그인·로그인 거부(사유 분류)·비밀번호 재설정·계정 삭제·동의 변경, 가계부 생성·참여·탈퇴, 거래 저장(건수, 저장·중복 거래 ID, 중복 판단 수), 거래 수정(리비전), Jev 호출(기능, 결과, 상태, 지연, 모델, 시도 순번, 요청·응답 크기, 토큰 수, 제공자 요청 ID), 메일 발송(템플릿 종류, 결과, 제공자 메시지 ID), 모델 다운로드, 요청 제한 초과, 삭제·철회 이력 전달, 입력 검증 실패(zod 필드 경로와 코드만), 거절 응답(상태와 고정 문구), 시작 설정 요약, 1분마다의 프로세스 상태(메모리, 이벤트 루프 지연, 열린 자원 수, 원장·WAL 파일 크기).
+  - 예상하지 못한 오류는 ERROR로 스택과 함께 Cloud Error Reporting 형식(`@type`, `serviceContext`)으로 쓴다. 스택의 이메일·전화번호·카드번호 형태는 `redactIdentifiers`로 가린다.
+  - 어디에도 쓰지 않는 값: 요청·응답 본문, 카드·명세서 원문, 가맹점 이름, 금액, 가구·사람 이름, 이메일, 비밀번호, 쿠키, CSRF 토큰, Authorization, 인증·재설정 토큰, Jev 질문과 답, zod 입력값, SQL 매개변수, IP(부하 분산기 로그에만 있다). 허용 목록(`server/telemetry/log-records.ts`)에 없는 기록은 `log.rejected`로 바뀌어 내용 없이 남는다.
+  - 부하 분산기 요청 로그는 두 백엔드 모두 켠다(`log_config.enable = true`, 샘플링 비율 1.0, `edge.tf`의 `load_balancer_log_sample_rate`). 클라이언트 IP, 메서드, 쿼리를 포함한 URL 경로, 응답 상태, 지연 시간, 요청·응답 크기, User-Agent, Referer, CDN 캐시 적중 여부, 추적 ID를 기록한다. 그 밖의 헤더(쿠키 포함)와 본문은 기록하지 않는다. 경로에는 불투명한 ID만 들어간다. 인증·재설정 메일 토큰은 URL 조각(`#verify=…`, `#recover=…`)이라 부하 분산기에 오지 않고, 초대 토큰은 POST 본문, 모델 다운로드 티켓은 헤더로 보낸다. 쿼리 문자열을 읽는 서버 경로는 없다. 새 경로가 토큰을 경로나 쿼리로 받으면 이 결정을 다시 본다.
+  - 로그는 Cloud Logging의 `_Default` 버킷에 들어가고 30일 보관된 뒤 지워진다. 장애를 거슬러 보기에 30일이면 충분하고, 늘리면 개인정보가 없는 로그라도 보관 비용과 범위만 커지므로 그대로 둔다.
+  - **무료 한도 추정**: 서버 줄 하나는 약 0.8~1.5 KB다. 요청 하나가 요청 줄 1개와 업무 이벤트 0~2개를 남기므로, 하루 2만 요청(지금보다 훨씬 많은 양)이어도 하루 약 60 MB, 월 약 2 GB다. 프로세스 상태는 월 약 4만 줄(약 50 MB)이다. 부하 분산기 로그를 더해도 프로젝트당 월 50 GiB 무료 수집 한도 안이다.
+  - VM의 `google-logging-enabled`는 켜 둔다. 컨테이너 stdout/stderr가 `cos_containers` 로그로 간다. 헬스 체크 로그와 Cloud NAT 로그는 끈다. 전환 중 Caddy에는 `log` 지시어가 없어 접근 로그를 남기지 않는다.
+- **추적(Cloud Trace)**:
+  - 한 요청이 부하 분산기 → 서버 요청 span → 세션 확인(`auth.session_check`), SQLite 트랜잭션(`sqlite.transaction`), Jev·Resend 호출(`jev.request`, `mail.send`, 상대에게 `traceparent`를 보낸다), 모델 다운로드 스트리밍(`model.download_stream`)으로 한 waterfall에 나온다. 1시간마다의 삭제·철회 이력 전달과 1분마다의 프로세스 상태 보고는 요청과 별개의 작업으로 기록된다. 부하 분산기 자체는 span을 만들지 않으므로, 서버 요청 span의 부모는 부하 분산기 요청 로그 항목으로 이어진다.
+  - span 속성도 허용 목록만 내보낸다(메서드, 경로 패턴, 상태, 계정·가계부 ID, 대상 호스트, Jev 기능·토큰 수, 결과, 크기). 예외 이벤트와 상태 메시지는 내보내기 전에 지운다.
+  - 서버 컨테이너(uid 1000)는 메타데이터 서버에 막혀 있어 직접 Cloud Trace에 쓸 수 없다. 이 차단을 유지하려고 서버는 루프백의 OTLP/HTTP 수집기(`speely-otel-collector`, uid 10001, `otel/opentelemetry-collector-contrib` 0.162.0을 digest로 고정)로 보낸다. 수집기만 VM의 서비스 계정으로 `roles/cloudtrace.agent`를 쓴다. 수집기가 꺼져 있어도 서버는 계속 동작하고 span만 버린다.
+  - **무료 한도 추정**: Cloud Trace는 월 250만 span까지 무료다. API 요청 하나가 span 2~5개(요청, 세션 확인, 트랜잭션, 외부 호출)를 만든다. 헬스 체크는 표본에서 뺀다. 하루 1만 요청이면 월 약 90만~150만 span이라 샘플링 1.0으로도 한도 안이다. 넘을 것 같으면 `trace_sample_ratio`를 낮춘다. 로그의 추적 ID는 표본과 관계없이 항상 남는다.
+- **오류 알림**: 로그 기반 지표 `speely_server_errors`가 서버 컨테이너의 ERROR 이상 줄(5xx 응답과 처리하지 못한 오류)을 센다. `alert_email`을 설정하면 5분 동안 `server_error_alert_threshold`(기본 0)를 넘을 때 같은 메일로 알린다.
 - **감시**:
   - `/api/health` 업타임 체크를 5분마다 실행하고, `"ok":true`가 응답에 있는지 확인한다.
   - `alert_email`을 설정하면 장애 알림 메일을 보낸다.
@@ -284,7 +296,7 @@ gcloud artifacts docker tags add <image>:<old sha> <image>:production
 
 ### 10. 메타데이터 차단 확인 (1회)
 
-서버 사용자(uid 1000)가 메타데이터 서버에서 토큰을 받을 수 없는지 확인한다. 연결이 거부되어야 한다.
+서버 사용자(uid 1000)가 메타데이터 서버에서 토큰을 받을 수 없는지 확인한다. 연결이 거부되어야 한다. 수집기(uid 10001)는 이 규칙에 걸리지 않아야 하므로, 몇 분 뒤 Cloud Trace에 `speely-server` span이 보이는지도 확인한다.
 
 ```sh
 gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \
@@ -439,6 +451,7 @@ steps:
 
 - 서버 로그는 `sudo journalctl -u speely-server`로 본다. 인증서 상태는 `gcloud certificate-manager certificates describe speely-apex`, 백엔드 상태는 `gcloud compute backend-services get-health speely-dynamic --global`로 본다. 관리형 인증서는 Google이 자동으로 갱신한다.
 - 부하 분산기 요청 로그는 `gcloud logging read 'resource.type="http_load_balancer"' --freshness=1h --limit=20`으로 본다.
+- 서버 로그는 `gcloud logging read 'logName="projects/<project>/logs/cos_containers" AND jsonPayload.runtime.instance:*' --freshness=1h --limit=20`으로 본다. 사용자가 알려 준 오류 번호(앞 8자리)는 Logs Explorer에서 `trace:"<오류 번호>"`로 찾는다. 항목의 추적 링크를 열면 Cloud Trace waterfall이 나온다.
 - COS는 부팅할 때마다 `/etc`를 초기화하고 cloud-init(`user-data`)을 다시 적용한다. Terraform이 `user-data`를 바꾸면 메타데이터는 바로 갱신되지만, 반영하려면 VM을 재부팅해야 한다: `sudo reboot`.
 - 데이터 디스크 `speely-data`에는 `prevent_destroy`가 걸려 있다. `terraform destroy`로 원장을 지울 수 없다.
 - 백업 실패 알림은 아직 없다. 업타임 알림은 `alert_email`을 설정할 때만 동작한다.

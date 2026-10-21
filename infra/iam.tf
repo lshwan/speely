@@ -1,7 +1,7 @@
 resource "google_service_account" "runtime" {
   account_id   = "${local.name}-runtime"
   display_name = "Speely VM runtime"
-  description  = "Reads the Speely secrets, pulls the server image, writes backups and logs. Nothing else."
+  description  = "Reads the Speely secrets, pulls the server image, writes backups, logs and traces. Nothing else."
 
   depends_on = [google_project_service.enabled]
 }
@@ -33,7 +33,8 @@ resource "google_artifact_registry_repository_iam_member" "runtime_pulls" {
 }
 
 resource "google_project_iam_member" "runtime_telemetry" {
-  for_each = toset(["roles/logging.logWriter", "roles/monitoring.metricWriter"])
+  # cloudtrace.agent is used only by the collector sidecar; the server's uid cannot reach the token.
+  for_each = toset(["roles/logging.logWriter", "roles/monitoring.metricWriter", "roles/cloudtrace.agent"])
 
   project = var.project_id
   role    = each.value
