@@ -27,3 +27,11 @@ resource "google_logging_project_exclusion" "jev_categorization_from_default" {
   description = "Keep the anonymous categorization log out of the _Default bucket."
   filter      = local.jev_categorization_filter
 }
+
+# A categorization request's size, time and client IP would re-link its anonymous entries to the
+# account that saves next from the same address; the server's size-free request lines remain.
+resource "google_logging_project_exclusion" "categorization_requests_from_load_balancer_log" {
+  name        = "categorization-requests-from-load-balancer-log"
+  description = "Drop load balancer request logs for /api/categories/ so anonymous categorization entries cannot be matched to an address."
+  filter      = "resource.type=\"http_load_balancer\" AND httpRequest.requestUrl=~\"^https?://[^/]+/+api/+categories(/|\\\\?|$)\""
+}
