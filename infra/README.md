@@ -81,7 +81,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
     - `severity`, `message`, `logging.googleapis.com/trace`·`spanId`: 부하 분산기가 보낸 `traceparent`(없으면 `X-Cloud-Trace-Context`)의 추적 ID를 이어 쓴다. 그래서 Logs Explorer에서 부하 분산기 항목과 서버 항목이 한 추적으로 묶인다. 헤더가 없으면(로컬 실행) 서버가 새로 만든다.
     - `operation`: 처리 중인 API(메서드, 경로 패턴, 쿼리를 뺀 실제 경로) 또는 백그라운드 작업 이름. 서비스·Jev·Resend 코드가 쓴 줄에도 붙으므로 접근 로그와 이어 보지 않아도 어느 API 호출에서 일어났는지 바로 보인다.
     - `runtime`: 배포 리비전(`SPEELY_RELEASE`), 인스턴스 이름, Node 버전, 가동 시간.
-  - 요청 줄(`http.request`)에는 메서드, 경로 패턴, 상태, 지연 시간, 요청·응답 크기, 응답 Content-Type, HTTP 버전, 앱 종류와 버전(웹/Android/iOS; 버전은 앱이 `x-speely-client`를 보내는 후속 클라이언트 PR부터, 그전에는 `Origin`·`Sec-Fetch-Mode`로 짐작한 종류만), User-Agent 계열, 첫 번째 Accept-Language 태그, 세션 쿠키·CSRF 헤더가 있었는지(값은 쓰지 않는다), 요청 제한 한도와 남은 수, 불투명한 계정·가계부 ID, 세션 경과 시간이 들어간다. 5xx는 ERROR, 나머지는 INFO다. 부하 분산기 헬스 체크(`/api/health`)는 실패할 때만 남긴다.
+  - 요청 줄(`http.request`)에는 메서드, 경로 패턴, 상태, 지연 시간, 요청·응답 크기, 응답 Content-Type, HTTP 버전, 앱 종류와 버전(웹/Android/iOS, 앱이 보내는 `x-speely-client` 헤더 값. 이 헤더가 없는 이전 빌드는 `Origin`·`Sec-Fetch-Mode`로 짐작한 종류만 남고 버전은 없다), User-Agent 계열, 첫 번째 Accept-Language 태그, 세션 쿠키·CSRF 헤더가 있었는지(값은 쓰지 않는다), 요청 제한 한도와 남은 수, 불투명한 계정·가계부 ID, 세션 경과 시간이 들어간다. 5xx는 ERROR, 나머지는 INFO다. 부하 분산기 헬스 체크(`/api/health`)는 실패할 때만 남긴다.
   - 업무 이벤트: 가입·이메일 인증·로그인·로그인 거부(사유 분류)·비밀번호 재설정·계정 삭제·동의 변경, 가계부 생성·참여·탈퇴, 거래 저장(건수, 저장·중복 거래 ID, 중복 판단 수), 거래 수정(리비전), Jev 호출(기능, 결과, 상태, 지연, 모델, 시도 순번, 요청·응답 크기와 토큰 수(분류 호출은 제외, 아래 참고), 제공자 요청 ID), 메일 발송(템플릿 종류, 결과, 제공자 메시지 ID), 모델 다운로드, 요청 제한 초과, 삭제·철회 이력 전달, 입력 검증 실패(zod 필드 경로와 코드만), 거절 응답(상태와 고정 문구), 시작 설정 요약, 1분마다의 프로세스 상태(메모리, 이벤트 루프 지연, 열린 자원 수, 원장·WAL 파일 크기).
   - 예상하지 못한 오류는 ERROR로 스택과 함께 Cloud Error Reporting 형식(`@type`, `serviceContext`)으로 쓴다. 스택의 이메일·전화번호·카드번호 형태는 `redactIdentifiers`로 가린다.
   - 요청·업무 로그에 쓰지 않는 값: 요청·응답 본문, 카드·명세서 원문, 가맹점 이름(아래 분류 기록만 예외), 금액, 가구·사람 이름, 이메일, 비밀번호, 쿠키, CSRF 토큰, Authorization, 인증·재설정 토큰, Jev 질문과 답, zod 입력값, SQL 매개변수, IP(부하 분산기 로그에만 있다). 허용 목록(`server/telemetry/log-records.ts`)에 없는 기록은 `log.rejected`로 바뀌어 내용 없이 남는다.
@@ -465,7 +465,7 @@ steps:
 
 - 서버 로그는 `sudo journalctl -u speely-server`로 본다. 인증서 상태는 `gcloud certificate-manager certificates describe speely-apex`, 백엔드 상태는 `gcloud compute backend-services get-health speely-dynamic --global`로 본다. 관리형 인증서는 Google이 자동으로 갱신한다.
 - 부하 분산기 요청 로그는 `gcloud logging read 'resource.type="http_load_balancer"' --freshness=1h --limit=20`으로 본다.
-- 서버 로그는 `gcloud logging read 'logName="projects/<project>/logs/cos_containers" AND jsonPayload.runtime.instance:*' --freshness=1h --limit=20`으로 본다. 응답의 `x-trace-id` 헤더 값(후속 클라이언트 PR부터 앱이 5xx 오류에 "오류 번호"로 앞 8자리를 보여 준다)은 Logs Explorer에서 `trace:"<값>"`로 찾는다. 항목의 추적 링크를 열면 Cloud Trace waterfall이 나온다.
+- 서버 로그는 `gcloud logging read 'logName="projects/<project>/logs/cos_containers" AND jsonPayload.runtime.instance:*' --freshness=1h --limit=20`으로 본다. 앱은 5xx 오류 메시지 끝에 "오류 번호"로 응답 `x-trace-id`의 앞 8자리(16진수)를 보여 준다. 사용자가 알려 준 이 8자리는 Logs Explorer에서 `trace:"<8자리>"`로 찾는다(`:`는 부분 일치라 `projects/…/traces/<32자리>`에 걸린다). 항목의 추적 링크를 열면 Cloud Trace waterfall이 나온다.
 - COS는 부팅할 때마다 `/etc`를 초기화하고 cloud-init(`user-data`)을 다시 적용한다. Terraform이 `user-data`를 바꾸면 메타데이터는 바로 갱신되지만, 반영하려면 VM을 재부팅해야 한다: `sudo reboot`.
 - 데이터 디스크 `speely-data`에는 `prevent_destroy`가 걸려 있다. `terraform destroy`로 원장을 지울 수 없다.
 - 백업 실패 알림은 아직 없다. 업타임 알림은 `alert_email`을 설정할 때만 동작한다.
