@@ -241,6 +241,7 @@ export function ImportDialog({
     setRaw(value);
     setSource(nextSource);
     setPreviewRows([]);
+    categorySuggestions.forget();
     setBulkIssuer('');
     setShowTable(false);
     setError('');
