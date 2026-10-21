@@ -226,7 +226,9 @@ it('refuses a batch that would cross the account limit without calling Jev', asy
   });
 
   expect(response.statusCode).toBe(429);
-  expect(response.json()).toEqual({error:'오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.'});
+  expect(response.json()).toEqual({
+    error: '오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.',
+  });
   expect(response.headers['retry-after']).toBeUndefined();
   expect(request).not.toHaveBeenCalled();
 });
