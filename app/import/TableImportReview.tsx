@@ -106,6 +106,7 @@ export function TableImportReview({
   async function apply() {
     if (!confirmed || !kind) return;
     onBusy(true);
+    categorySuggestions.forget();
 
     try {
       let rows = confirmedTableExtraction(raw, header, mapping, year, selected, {

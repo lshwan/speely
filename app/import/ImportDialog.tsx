@@ -1,6 +1,7 @@
 import { categoryDisclosure } from '../../domain/jev-category';
 import { extractionDisclosure } from '../../domain/extraction/jev-extraction';
-import { classifyExtractedRows, createCategorySuggestions } from '../model/category-client';
+import { classifyExtractedRows } from '../model/category-client';
+import { useCategorySuggestions } from './useCategorySuggestions';
 import { extractWithJev } from '../model/extraction-client';
 import { readImportTable } from '../../domain/extraction/table-import';
 import { ExtractionSectionError, extractionInputs } from '../../domain/extraction/extraction-batch';
@@ -196,7 +197,7 @@ export function ImportDialog({
   const [suggestCategories, setSuggestCategories] = useState(true);
   const [categorizing, setCategorizing] = useState(false);
   const categoryController = useRef<AbortController | null>(null);
-  const [categorySuggestions] = useState(createCategorySuggestions);
+  const categorySuggestions = useCategorySuggestions();
   useEffect(() => () => categoryController.current?.abort(), []);
   const extractionController = useRef<AbortController | null>(null);
   useEffect(() => () => extractionController.current?.abort(), []);
@@ -314,6 +315,7 @@ export function ImportDialog({
     setError('');
     setPreviewRows([]);
     setFailedSection(null);
+    categorySuggestions.forget();
     try {
       const readController = new AbortController();
       extractionController.current = readController;

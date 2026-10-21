@@ -21,38 +21,52 @@ type Category = CaptureExtraction[number]['category'];
 
 type CategoryOrigin = { batchId: string; position: number; suggested: Category };
 
-/** What one import session suggested, kept in memory only, to report the categories the user kept. */
+type KeptCategory = { merchant: string | null; category: Category };
+
+/** What the current rows were suggested, kept in memory only, to report the categories the user kept. */
 export type CategorySuggestions = {
-  remember(merchant: string, origin: CategoryOrigin): void;
-  sendFeedback(
-    transactions: readonly { merchant: string | null; category: Category }[],
-  ): Promise<void>;
+  /** Replaces what is remembered with one finished suggestion run. */
+  adopt(origins: ReadonlyMap<string, CategoryOrigin>): void;
+  forget(): void;
+  sendFeedback(transactions: readonly KeptCategory[]): Promise<void>;
 };
+
+/** One choice per suggested merchant: kept if every row kept it, else the first category that differs. */
+function feedbackFor(
+  origins: ReadonlyMap<string, CategoryOrigin>,
+  transactions: readonly KeptCategory[],
+): CategoryFeedback[] {
+  const choices = new Map<CategoryOrigin, CategoryFeedback['choices'][number]>();
+  for (const transaction of transactions) {
+    const origin = transaction.merchant
+      ? origins.get(merchantForJev(transaction.merchant))
+      : undefined;
+    if (!origin) continue;
+    const previous = choices.get(origin);
+    if (previous && previous.final !== previous.suggested) continue;
+    choices.set(origin, {
+      position: origin.position,
+      suggested: origin.suggested,
+      final: transaction.category,
+    });
+  }
+  const byBatch = new Map<string, CategoryFeedback['choices']>();
+  for (const [origin, choice] of choices)
+    byBatch.set(origin.batchId, [...(byBatch.get(origin.batchId) ?? []), choice]);
+  return [...byBatch].map(([batchId, batchChoices]) => ({ batchId, choices: batchChoices }));
+}
 
 export function createCategorySuggestions(): CategorySuggestions {
   const origins = new Map<string, CategoryOrigin>();
 
-  const feedbackFor = (
-    transactions: readonly { merchant: string | null; category: Category }[],
-  ): CategoryFeedback[] => {
-    const byBatch = new Map<string, CategoryFeedback['choices']>();
-    for (const transaction of transactions) {
-      const origin = transaction.merchant
-        ? origins.get(merchantForJev(transaction.merchant))
-        : undefined;
-      if (!origin) continue;
-      byBatch.set(origin.batchId, [
-        ...(byBatch.get(origin.batchId) ?? []),
-        { position: origin.position, suggested: origin.suggested, final: transaction.category },
-      ]);
-    }
-    return [...byBatch].map(([batchId, choices]) => ({ batchId, choices: choices.slice(0, 100) }));
-  };
-
   return {
-    remember: (merchant, origin) => origins.set(merchant, origin),
+    adopt(finished) {
+      origins.clear();
+      for (const [merchant, origin] of finished) origins.set(merchant, origin);
+    },
+    forget: () => origins.clear(),
     async sendFeedback(transactions) {
-      const feedback = feedbackFor(transactions);
+      const feedback = feedbackFor(origins, transactions);
       origins.clear();
       for (const batch of feedback) {
         try {
@@ -93,7 +107,8 @@ export async function suggestMerchantCategories(
       results = new Map<
         string,
         { category: CaptureExtraction[number]['category']; confidence: number }
-      >();
+      >(),
+      runOrigins = new Map<string, CategoryOrigin>();
 
     for (let start = 0; start < unique.length; start += 10) {
       signal?.throwIfAborted();
@@ -109,7 +124,7 @@ export async function suggestMerchantCategories(
         throw new Error('분류 결과 개수가 맞지 않아요. 다시 시도하세요.');
       response.categories.forEach((value, i) => {
         results.set(batch[i], value);
-        suggestions?.remember(batch[i], { batchId, position: i, suggested: value.category });
+        runOrigins.set(batch[i], { batchId, position: i, suggested: value.category });
       });
 
       tableCategoryDiagnostics.uniqueMerchants += batch.length;
@@ -117,6 +132,8 @@ export async function suggestMerchantCategories(
     }
 
     tableCategoryDiagnostics.completed = true;
+    // Only a run that returned every category was shown to the user.
+    suggestions?.adopt(runOrigins);
     return merchants.map(m => ({ category: results.get(merchantForJev(m))!.category }));
   } catch (error) {
     if (signal.aborted) throw new Error('분류 제안을 중지했어요. 선택한 내역은 유지됩니다.');

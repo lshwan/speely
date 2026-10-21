@@ -171,3 +171,48 @@ test('a failed feedback report never rejects', async () => {
     undefined,
   );
 });
+
+test('remembers nothing from a run that stopped partway, so unseen suggestions are never reported', async () => {
+  mock.api
+    .mockResolvedValueOnce(response(Array(10).fill('카페')))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue(undefined);
+  const suggestions = createCategorySuggestions();
+  const merchants = Array.from({ length: 11 }, (_unused, index) => `가게${index}`);
+  await expect(suggestMerchantCategories(merchants, { suggestions })).rejects.toThrow('offline');
+
+  await suggestions.sendFeedback([{ merchant: '가게1', category: '기타' }]);
+  expect(mock.api).toHaveBeenCalledTimes(2);
+});
+
+test('reports one choice per suggested merchant, changed if any row differs', async () => {
+  mock.api.mockResolvedValueOnce(response(['카페', '교통'])).mockResolvedValue(undefined);
+  const suggestions = createCategorySuggestions();
+  await suggestMerchantCategories(['가게', '버스'], { suggestions });
+
+  await suggestions.sendFeedback([
+    { merchant: '가게', category: '카페' },
+    { merchant: '가게', category: '식비' },
+    { merchant: '가게', category: '카페' },
+    { merchant: '버스', category: '교통' },
+    { merchant: '버스', category: '교통' },
+  ]);
+
+  expect(mock.api.mock.calls[1][2]).toEqual({
+    batchId: expect.stringMatching(uuid),
+    choices: [
+      { position: 0, suggested: '카페', final: '식비' },
+      { position: 1, suggested: '교통', final: '교통' },
+    ],
+  });
+});
+
+test('forgets the previous run when new rows replace it', async () => {
+  mock.api.mockResolvedValueOnce(response(['카페'])).mockResolvedValue(undefined);
+  const suggestions = createCategorySuggestions();
+  await suggestMerchantCategories(['가게'], { suggestions });
+  suggestions.forget();
+
+  await suggestions.sendFeedback([{ merchant: '가게', category: '카페' }]);
+  expect(mock.api).toHaveBeenCalledTimes(1);
+});
