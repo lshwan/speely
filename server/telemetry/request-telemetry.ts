@@ -59,7 +59,7 @@ function methodOf(request: FastifyRequest): RequestRecord['method'] {
   return method.success ? method.data : 'OTHER';
 }
 
-/** Unmatched paths are whatever the client typed, so only a matched route's path is kept. */
+/** Unmatched and wildcard paths are whatever the client typed, so only a fixed route's path is kept. */
 function requestScopeOf(request: FastifyRequest): OperationScope {
   const scope: OperationScope = {
     type: 'request',
@@ -68,7 +68,8 @@ function requestScopeOf(request: FastifyRequest): OperationScope {
     path: request.url.split('?')[0],
   };
   const parsed = operationScopeSchema.safeParse(scope);
-  if (parsed.success && request.routeOptions.url) return parsed.data;
+  const route = request.routeOptions.url;
+  if (parsed.success && route && !route.includes('*')) return parsed.data;
   return { type: 'request', method: methodOf(request), route: routeOf(request) };
 }
 

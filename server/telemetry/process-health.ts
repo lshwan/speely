@@ -53,6 +53,7 @@ export function startProcessHealthReports(options: {
   };
 
   const timer = setInterval(
+    // report cannot reject: fileBytes turns a missing or unreadable file into undefined.
     () => void runAsJob('process.health', report),
     options.intervalMs ?? processHealthIntervalMs,
   );

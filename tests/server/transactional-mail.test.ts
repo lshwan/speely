@@ -1,5 +1,6 @@
 import { it, expect, vi } from 'vitest';
 import { transactionalMail } from '../../server/mail/transactional-mail';
+import { capturedLog } from './captured-log';
 
 const env = {
   SPEELY_MAIL_PROVIDER: 'resend',
@@ -94,4 +95,42 @@ it('sends from a display-name sender exactly as configured', async () => {
   const requestBody = transport.mock.calls[0][1]?.body;
   if (typeof requestBody !== 'string') throw new Error('mail request body should be JSON text');
   expect(JSON.parse(requestBody).from).toBe(sender);
+});
+
+it('logs each send with its template and provider status, never the recipient or link', async () => {
+  const { logger, lines, raw } = capturedLog();
+  const transport = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: 'resend-message-1' }), { status: 200 }),
+    )
+    .mockResolvedValueOnce(new Response('{}', { status: 422 }));
+  const mail = transactionalMail(env, transport, logger);
+  if (!mail) throw new Error('mail delivery should be configured');
+
+  await mail.sendVerification(message, { signal: new AbortController().signal });
+  await expect(
+    mail.sendPasswordReset(message, { signal: new AbortController().signal }),
+  ).rejects.toThrow();
+
+  expect(lines).toEqual([
+    expect.objectContaining({
+      severity: 'INFO',
+      event: 'mail.sent',
+      template: 'verify',
+      outcome: 'accepted',
+      provider: 'resend',
+      httpStatus: 200,
+      providerMessageId: 'resend-message-1',
+    }),
+    expect.objectContaining({
+      severity: 'WARNING',
+      event: 'mail.sent',
+      template: 'recover',
+      outcome: 'rejected',
+      httpStatus: 422,
+    }),
+  ]);
+  for (const secret of [message.to, message.token, env.SPEELY_MAIL_API_KEY, env.SPEELY_MAIL_FROM])
+    expect(raw.join('')).not.toContain(secret);
 });

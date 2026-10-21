@@ -142,8 +142,17 @@ export function silentLogger(): FastifyBaseLogger {
   return createServerLogger({ level: 'silent', format: 'json' });
 }
 
+/** Failures the server recovers from: worth a look, not an alert. */
+function isRecoveredFailure(event: BusinessEvent): boolean {
+  if (event.event === 'privacy_log.delivery_failed') return true;
+  if (event.event === 'jev.call') return event.outcome !== 'answered';
+  if (event.event === 'mail.sent') return event.outcome !== 'accepted';
+  return false;
+}
+
 export function logEvent(logger: FastifyBaseLogger, event: BusinessEvent): void {
-  logger.info(event);
+  if (isRecoveredFailure(event)) logger.warn(event);
+  else logger.info(event);
 }
 
 export function logRequest(logger: FastifyBaseLogger, record: RequestRecord): void {

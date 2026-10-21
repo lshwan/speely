@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Store } from '../../server/store';
+import { capturedLog } from './captured-log';
 import {
   JevClient,
   JevUpstreamError,
@@ -163,4 +164,48 @@ it('counts a failed request and never sends without a key', async () => {
   vi.stubEnv('TYPESAFE_API_KEY', '');
   expect(() => jev.reserve('synthetic-user', 1, 'category')).toThrow(JevUpstreamError);
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('reports a non-JSON answer as a contract failure', async () => {
+  const { logger, lines } = capturedLog();
+  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
+  const store = new Store();
+  stores.push(store);
+  const jev = new JevClient(store, async () => new Response('<html>busy</html>'), logger);
+
+  await expect(
+    jev
+      .reserve('synthetic-user', 1, 'category')
+      .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
+  ).rejects.toThrow(JevUpstreamError);
+  expect(lines).toEqual([
+    expect.objectContaining({ event: 'jev.call', outcome: 'invalid_response', httpStatus: 200 }),
+  ]);
+});
+
+it('reports a body cut off mid-read as a network failure, not a contract failure', async () => {
+  const { logger, lines } = capturedLog();
+  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
+  const store = new Store();
+  stores.push(store);
+  const cutOff = new ReadableStream({
+    start(controller) {
+      controller.error(new DOMException('The operation timed out.', 'TimeoutError'));
+    },
+  });
+  const jev = new JevClient(store, async () => new Response(cutOff), logger);
+
+  await expect(
+    jev
+      .reserve('synthetic-user', 1, 'category')
+      .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
+  ).rejects.toThrow('timed out');
+  expect(lines).toEqual([
+    expect.objectContaining({
+      event: 'jev.call',
+      outcome: 'network_error',
+      httpStatus: 200,
+      errorName: 'TimeoutError',
+    }),
+  ]);
 });

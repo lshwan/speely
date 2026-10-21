@@ -4,12 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { context, trace } from '@opentelemetry/api';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace-base';
-import {
-  createServerLogger,
-  logError,
-  logEvent,
-  logRequest,
-} from '../../server/telemetry/server-logger';
+import { capturedLog } from './captured-log';
+import { logError, logEvent, logRequest } from '../../server/telemetry/server-logger';
 import { startTracing } from '../../server/telemetry/tracing';
 import { telemetrySettings } from '../../server/telemetry/telemetry-settings';
 import { runAsJob } from '../../server/telemetry/operation-scope';
@@ -26,27 +22,12 @@ const secrets = [
   'speely_session=abc',
 ];
 
-function capturedLogger(level: 'info' | 'debug' = 'info') {
-  const lines: Record<string, unknown>[] = [];
-  const raw: string[] = [];
-  const logger = createServerLogger(
-    { level, format: 'json', gcpProject: 'speely-test' },
-    {
-      write: line => {
-        raw.push(line);
-        lines.push(JSON.parse(line));
-      },
-    },
-  );
-  return { logger, lines, raw };
-}
-
 beforeAll(() => {
   startTracing({ sampleRatio: 1 }, new InMemorySpanExporter());
 });
 
 it('writes allow-listed events as Cloud Logging structured entries', () => {
-  const { logger, lines } = capturedLogger();
+  const { logger, lines } = capturedLog('info');
   logEvent(logger, { event: 'account.signed_in', accountId });
 
   expect(lines).toEqual([
@@ -67,7 +48,7 @@ it('writes allow-listed events as Cloud Logging structured entries', () => {
 });
 
 it('replaces anything that is not an allow-listed record, whatever the call shape', () => {
-  const { logger, lines, raw } = capturedLogger('debug');
+  const { logger, lines, raw } = capturedLog('debug');
   const request = logger.child({ reqId: 'req-1', email: secrets[0] }).child({ name: secrets[3] });
 
   logger.info({ body: { email: secrets[0], text: secrets[3] } }, `amount ${secrets[4]}`);
@@ -89,7 +70,7 @@ it('replaces anything that is not an allow-listed record, whatever the call shap
 });
 
 it('logs 5xx requests at ERROR and others at INFO', () => {
-  const { logger, lines } = capturedLogger();
+  const { logger, lines } = capturedLog('info');
   const request = {
     event: 'http.request',
     method: 'GET',
@@ -110,7 +91,7 @@ it('logs 5xx requests at ERROR and others at INFO', () => {
 });
 
 it('rejects a request line carrying a concrete path instead of a route template', () => {
-  const { logger, lines } = capturedLogger();
+  const { logger, lines } = capturedLog('info');
   logRequest(logger, {
     event: 'http.request',
     method: 'GET',
@@ -126,7 +107,7 @@ it('rejects a request line carrying a concrete path instead of a route template'
 });
 
 it('reports errors in the Error Reporting shape with identifiers redacted from the stack', () => {
-  const { logger, lines } = capturedLogger();
+  const { logger, lines } = capturedLog('info');
   const error = new TypeError(`no ledger for ${secrets[0]} at ${secrets[1]}`);
   logError(logger, error, '/api/groups/:groupId/transactions');
 
@@ -146,7 +127,7 @@ it('reports errors in the Error Reporting shape with identifiers redacted from t
 });
 
 it('stamps every line inside a span with its trace and span ids', () => {
-  const { logger, lines } = capturedLogger();
+  const { logger, lines } = capturedLog('info');
   const span = trace.getTracer('test').startSpan('test');
   const { traceId, spanId } = span.spanContext();
   context.with(trace.setSpan(context.active(), span), () =>
@@ -164,7 +145,7 @@ it('stamps every line inside a span with its trace and span ids', () => {
 });
 
 it('names the background job a line was written for, apart from any request', () => {
-  const { logger, lines } = capturedLogger();
+  const { logger, lines } = capturedLog('info');
   runAsJob('privacy_log.delivery', () =>
     logEvent(logger, { event: 'privacy_log.delivered', entryCount: 2 }),
   );
@@ -208,7 +189,7 @@ it('reports process health as a job with ledger file sizes', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'speely-health-'));
   const databasePath = join(directory, 'ledger.sqlite');
   await writeFile(databasePath, 'x'.repeat(4096));
-  const { logger, lines } = capturedLogger();
+  const { logger, lines } = capturedLog('info');
   const stop = startProcessHealthReports({ logger, databasePath, intervalMs: 10 });
 
   try {

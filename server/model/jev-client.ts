@@ -262,7 +262,13 @@ export class JevClient {
       logCall('http_error', received);
       throw new JevUpstreamError(`status ${response.status}`);
     }
-    const text = await response.text().catch(() => '');
+    let text: string;
+    try {
+      text = await response.text();
+    } catch (error) {
+      logCall('network_error', { ...received, errorName: errorNameOf(error) });
+      throw error;
+    }
     const parsed = responseSchema.safeParse(parsedJson(text));
     if (!parsed.success) {
       logCall('invalid_response', { ...received, responseBytes: Buffer.byteLength(text) });

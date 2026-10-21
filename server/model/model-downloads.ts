@@ -92,24 +92,44 @@ export class ModelDownloadBudget {
   }
 }
 
-/** Spans the file stream until the connection closes and logs whether the whole file went out. */
+type DownloadOutcome = 'completed' | 'partial' | 'not_modified' | 'interrupted';
+
+/** What a closed response delivered: the whole file, a range, a cache confirmation, or less than it promised. */
+function downloadOutcomeOf(response: ServerResponse, finished: boolean): DownloadOutcome {
+  if (!finished) return 'interrupted';
+  if (response.statusCode === 206) return 'partial';
+  if (response.statusCode === 304) return 'not_modified';
+  return 'completed';
+}
+
+/** Spans the file stream until the connection closes and logs the status and what it delivered. */
 async function traceModelDownload(
   logger: FastifyBaseLogger,
   response: ServerResponse,
-  download: { accountId: string; sizeBytes: number },
+  download: { accountId: string; fileBytes: number },
 ): Promise<void> {
   const outcome = await traceAsyncStep('model.download_stream', async span => {
-    const completed = await new Promise<boolean>(resolveClose =>
-      response.once('close', () => resolveClose(response.writableFinished)),
-    );
-    const streamOutcome = completed ? 'completed' : 'aborted';
-    setSpanFields(span, {
-      'speely.outcome': streamOutcome,
-      'speely.size_bytes': download.sizeBytes,
+    const closedOutcome = await new Promise<DownloadOutcome>(resolveClose => {
+      const finish = { finished: false };
+      response.once('finish', () => {
+        finish.finished = true;
+      });
+      response.once('close', () =>
+        resolveClose(downloadOutcomeOf(response, finish.finished || response.writableFinished)),
+      );
     });
-    return streamOutcome;
+    setSpanFields(span, {
+      'speely.outcome': closedOutcome,
+      'speely.size_bytes': download.fileBytes,
+    });
+    return closedOutcome;
   });
-  logEvent(logger, { event: 'model.download', outcome, ...download });
+  logEvent(logger, {
+    event: 'model.download',
+    outcome,
+    httpStatus: response.statusCode,
+    ...download,
+  });
 }
 
 export async function registerModelDownloads(
@@ -205,7 +225,7 @@ export async function registerModelDownloads(
     if (req.method !== 'HEAD')
       void traceModelDownload(req.log, reply.raw, {
         accountId: authenticated.userId,
-        sizeBytes: bytes,
+        fileBytes: bytes,
       });
     return reply.sendFile(filename);
   });

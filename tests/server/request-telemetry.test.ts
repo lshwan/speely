@@ -1,8 +1,13 @@
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { request as httpRequest } from 'node:http';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SpanKind } from '@opentelemetry/api';
 import { InMemorySpanExporter, type ReadableSpan } from '@opentelemetry/sdk-trace-base';
 import { createApp } from '../../server/app';
-import { createServerLogger } from '../../server/telemetry/server-logger';
+import { capturedLog } from './captured-log';
+import { registerStaticWeb } from '../../server/static-web';
 import {
   allowListedSpanExporter,
   startTracing,
@@ -43,17 +48,7 @@ afterEach(async () => {
 });
 
 async function start(options: { jevFetch?: typeof fetch } = {}) {
-  const lines: Record<string, unknown>[] = [];
-  const raw: string[] = [];
-  const logger = createServerLogger(
-    { level: 'debug', format: 'json', gcpProject: 'speely-test' },
-    {
-      write: line => {
-        raw.push(line);
-        lines.push(JSON.parse(line));
-      },
-    },
-  );
+  const { logger, lines, raw } = capturedLog();
   state.server = await createApp({ logger, ...options });
   return { app: state.server.app, lines, raw };
 }
@@ -273,6 +268,60 @@ it('stamps events from deeper layers with the API call they serve, path ids incl
   });
   expect(raw(lines)).not.toContain('스타벅스');
   expect(raw(lines)).not.toContain('view=');
+});
+
+it('keeps the typed path of a wildcard route out of every line', async () => {
+  const { app, lines, raw } = await start();
+  const root = await mkdtemp(join(tmpdir(), 'speely-telemetry-static-'));
+
+  try {
+    await writeFile(join(root, 'index.html'), '<!doctype html><title>fixture</title>');
+    await registerStaticWeb(app, root);
+    const typedPath = `/${encodeURIComponent(account.name)}/${encodeURIComponent(account.email)}`;
+    await app.inject({ url: typedPath });
+
+    const request = lines.find(line => line.event === 'http.request');
+    expect(request).toMatchObject({ operation: { type: 'request', route: '/*' } });
+    expect(request?.operation).not.toHaveProperty('path');
+    expect(raw.join('')).not.toContain(typedPath);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('logs a request the client abandons once, as 499', async () => {
+  const { app, lines } = await start();
+  const handler = { release: () => {} };
+  const handlerStarted = new Promise<void>(resolveStarted => {
+    app.get('/synthetic-slow', async () => {
+      resolveStarted();
+      await new Promise<void>(resolveRelease => {
+        handler.release = resolveRelease;
+      });
+      return { done: true };
+    });
+  });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const address = app.server.address();
+  if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+
+  const abandoned = httpRequest({ host: '127.0.0.1', port: address.port, path: '/synthetic-slow' });
+  abandoned.on('error', () => {
+    // The test destroys this request on purpose; its socket error is the point.
+  });
+  abandoned.end();
+  await handlerStarted;
+  abandoned.destroy();
+  await vi.waitFor(() =>
+    expect(lines.filter(line => line.event === 'http.request')).toHaveLength(1),
+  );
+  handler.release();
+  await new Promise(resolveTick => setTimeout(resolveTick, 50));
+
+  const requests = lines.filter(line => line.event === 'http.request');
+  expect(requests).toEqual([
+    expect.objectContaining({ route: '/synthetic-slow', status: 499, aborted: true }),
+  ]);
 });
 
 it('logs unexpected failures with a stack at ERROR and returns the trace id', async () => {

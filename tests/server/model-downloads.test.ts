@@ -1,9 +1,10 @@
-import { beforeEach, afterEach, it, expect } from 'vitest';
+import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store } from '../../server/store';
 import { createApp } from '../../server/app';
+import { capturedLog } from './captured-log';
 import {
   registerModelDownloads,
   ModelDownloadBudget,
@@ -91,6 +92,39 @@ it('reserves before concurrent streams, counts range requests and leaves HEAD fr
   } finally {
     await app.close();
   }
+});
+
+it('logs what each download delivered: the whole file, a range or nothing new', async () => {
+  const ledgerStore = store();
+  const { logger, lines } = capturedLog();
+  const { app } = await createApp({ store: ledgerStore, logger });
+  await writeFile(join(directory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), Buffer.alloc(64, 7));
+  await registerModelDownloads(app, ledgerStore, { root: directory, monthlyBytes: 1024 });
+  const { cookie, userId } = await login(app);
+
+  try {
+    const whole = await app.inject({ url: '/models/extractor.gguf', headers: { cookie } });
+    await app.inject({ url: '/models/extractor.gguf', headers: { cookie, range: 'bytes=0-7' } });
+    await app.inject({
+      url: '/models/extractor.gguf',
+      headers: { cookie, 'if-none-match': String(whole.headers.etag) },
+    });
+    await vi.waitFor(() =>
+      expect(lines.filter(line => line.event === 'model.download')).toHaveLength(3),
+    );
+  } finally {
+    await app.close();
+  }
+
+  expect(
+    lines
+      .filter(line => line.event === 'model.download')
+      .map(line => [line.outcome, line.httpStatus, line.fileBytes, line.accountId]),
+  ).toEqual([
+    ['completed', 200, 64, userId],
+    ['partial', 206, 64, userId],
+    ['not_modified', 304, 64, userId],
+  ]);
 });
 
 it('retains limits across connections and separates calendar months', () => {

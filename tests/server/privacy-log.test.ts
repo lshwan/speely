@@ -9,6 +9,7 @@ import { deleteAccount } from '../../server/account/account-deletion';
 import { deliverPrivacyLog, startPrivacyLogDelivery } from '../../server/backup/privacy-log';
 import { readPrivacyLog } from '../../server/backup/privacy-log-files';
 import { backupRetentionMs } from '../../server/backup/backup-retention';
+import { capturedLog } from './captured-log';
 
 type Fixture = { directory: string; store: Store; addUser: () => string; outboxSize: () => number };
 
@@ -195,7 +196,8 @@ it('reports a later delivery failure and keeps the entry queued', async () => {
   await withFixture(async ({ directory, store, addUser, outboxSize }) => {
     const log = join(directory, 'log');
     const onFailure = vi.fn();
-    const delivery = await startPrivacyLogDelivery(store.db, log, { onFailure });
+    const { logger, lines } = capturedLog();
+    const delivery = await startPrivacyLogDelivery(store.db, log, { onFailure, logger });
 
     try {
       const user = addUser();
@@ -206,6 +208,11 @@ it('reports a later delivery failure and keeps the entry queued', async () => {
       await delivery.deliver();
       expect(onFailure).toHaveBeenCalledOnce();
       expect(outboxSize()).toBe(1);
+      const failure = lines.find(line => line.event === 'privacy_log.delivery_failed');
+      expect(failure).toMatchObject({ severity: 'WARNING', code: expect.any(String) });
+      expect(Object.keys(failure ?? {}).sort()).toEqual(
+        ['code', 'event', 'message', 'runtime', 'severity', 'time'].sort(),
+      );
     } finally {
       delivery.stop();
     }
