@@ -4,7 +4,7 @@ import { assertCaptureIdle } from '../../scripts/device/android/physical-device'
 import { signUp, syntheticAccount, type SyntheticAccount } from './helpers/account-screens';
 import {
   allowNotificationAccess,
-  backupCaptureConfig,
+  backupCaptureFiles,
   captureInbox,
   configureCapture,
   disallowNotificationAccess,
@@ -37,11 +37,6 @@ import { seoulToday, wonText } from './helpers/ledger-screens';
 import { test as deviceTest, type PhoneSession } from './helpers/phone-session';
 import { accountIdOf, savedAmounts } from './helpers/test-ledger';
 
-// Auto-read on the phone itself: synthetic card notifications through Android's real NotificationManagerService and
-// the app's real listener, its encrypted inbox, Jev through the suite server, and the ledger. Each test starts with
-// the app's notification access off; the fixture puts back the access, SMS permission and capture settings the
-// phone had, and clears what the test captured.
-
 /** Switching capture off clears the captured messages of whichever account set it up last. */
 async function switchCaptureOff(phone: PhoneSession): Promise<void> {
   const page = await phone.relaunch();
@@ -69,7 +64,7 @@ const test = deviceTest.extend<{ phoneCaptureState: void }>({
 
       const accessWasAllowed = await isNotificationAccessAllowed(adb);
       const smsWasAllowed = await isSmsAllowed(adb);
-      const configBackup = await backupCaptureConfig(adb);
+      const filesBackup = await backupCaptureFiles(adb);
       await disallowNotificationAccess(adb);
       try {
         await provideState();
@@ -77,7 +72,7 @@ const test = deviceTest.extend<{ phoneCaptureState: void }>({
         try {
           await switchCaptureOff(phone);
         } finally {
-          await configBackup.restore();
+          await filesBackup.restore();
           if (accessWasAllowed) await allowNotificationAccess(adb);
           else await disallowNotificationAccess(adb);
           if (smsWasAllowed && !(await isSmsAllowed(adb))) await grantSmsPermission(adb);

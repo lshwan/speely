@@ -15,8 +15,10 @@ const listenerClass = `${speelyPackage}.FinancialNotificationListener`;
 const listenerComponent = `${speelyPackage}/${listenerClass}`;
 const shortListenerComponent = `${speelyPackage}/.FinancialNotificationListener`;
 const captureConfigPath = 'shared_prefs/speely_capture_config.xml';
-// Beside the settings but without the .xml suffix, so SharedPreferences never loads it.
-const captureConfigBackupPath = 'shared_prefs/device-suite-capture-config.bak';
+// The settings and the encrypted store (inbox and notification receipts), which belongs to whoever the settings name.
+const captureFileNames = Object.freeze(['speely_capture_config.xml', 'speely_private_capture.xml']);
+// Beside each file but without the .xml suffix, so SharedPreferences never loads it.
+const backupSuffix = '.device-suite.bak';
 const smsPermission = 'android.permission.RECEIVE_SMS';
 const focusTimeoutMs = 10000;
 const focusPollMs = 250;
@@ -164,37 +166,51 @@ export async function saveConsentUnderOlderDisclosure(
   expect(stdout).toContain(disclosure(olderDisclosure));
 }
 
-export type CaptureConfigBackup = { restore: () => Promise<void> };
+export type CaptureFilesBackup = { restore: () => Promise<void> };
 
-/** Keep the installed app's capture settings, so the user's own (switched-off) selection comes back after the test. */
-export async function backupCaptureConfig(adb: DeviceAdb): Promise<CaptureConfigBackup> {
-  let existed = true;
+function runAs(adb: DeviceAdb, ...command: string[]): Promise<{ stdout: string }> {
+  return adb.run('shell', 'run-as', speelyPackage, ...command);
+}
+
+/** The app's preference file names; none before the app has saved any. */
+async function sharedPreferenceFiles(adb: DeviceAdb): Promise<string[]> {
   try {
-    await adb.run(
-      'shell',
-      'run-as',
-      speelyPackage,
-      'cp',
-      captureConfigPath,
-      captureConfigBackupPath,
-    );
+    return (await runAs(adb, 'ls', 'shared_prefs')).stdout.split(/\s+/).filter(Boolean);
   } catch (error) {
-    if (!failedCommandOutput(error).includes('No such file or directory')) throw error;
-    existed = false;
+    if (failedCommandOutput(error).includes('No such file or directory')) return [];
+    throw error;
   }
+}
+
+/** Copy one capture file aside; false when the app has never written it. */
+async function backupCaptureFile(adb: DeviceAdb, name: string): Promise<boolean> {
+  try {
+    await runAs(adb, 'cp', `shared_prefs/${name}`, `shared_prefs/${name}${backupSuffix}`);
+    return true;
+  } catch (error) {
+    if (failedCommandOutput(error).includes('No such file or directory')) return false;
+    throw error;
+  }
+}
+
+/** Keep the installed app's capture settings and store, so the user's own come back exactly after the test. */
+export async function backupCaptureFiles(adb: DeviceAdb): Promise<CaptureFilesBackup> {
+  // A killed run left the user's files only in its backup; copying the live (test) files over it would lose them.
+  if ((await sharedPreferenceFiles(adb)).some(name => name.endsWith(backupSuffix)))
+    throw new Error(
+      `A killed capture test left its backup in the app's shared_prefs (*${backupSuffix}); move it back over the live file before running again`,
+    );
+
+  const kept: string[] = [];
+  for (const name of captureFileNames) if (await backupCaptureFile(adb, name)) kept.push(name);
   return {
     restore: async () => {
+      // The running app would write its cached preferences back over the restored files.
       await stopApp(adb);
-      if (existed)
-        await adb.run(
-          'shell',
-          'run-as',
-          speelyPackage,
-          'mv',
-          captureConfigBackupPath,
-          captureConfigPath,
-        );
-      else await adb.run('shell', 'run-as', speelyPackage, 'rm', '-f', captureConfigPath);
+      for (const name of captureFileNames)
+        if (kept.includes(name))
+          await runAs(adb, 'mv', `shared_prefs/${name}${backupSuffix}`, `shared_prefs/${name}`);
+        else await runAs(adb, 'rm', '-f', `shared_prefs/${name}`);
     },
   };
 }
