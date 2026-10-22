@@ -1,9 +1,9 @@
 // Each device test's records from production Cloud Logging, for a run whose app pointed at a deployed server:
 //   npx tsx scripts/device/device-test-logs.ts --phone-model SM-F971N [--report reports/device-results.json]
 // Tests are matched by their window, the web device's trace ids the run recorded, and the phone's user agent at the
-// load balancer; never by test names, which the server never sees. Output: reports/device-test-logs/<test>.jsonl.
+// load balancer; never by test names, which the server never sees. Output: reports/device-test-logs/<run start>-<phone model>/<test>.jsonl.
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import { z } from 'zod';
@@ -27,7 +27,7 @@ const { values: options } = parseArgs({
   options: {
     report: { type: 'string', default: deviceResultsReportPath },
     'phone-model': { type: 'string' },
-    out: { type: 'string', default: 'reports/device-test-logs' },
+    out: { type: 'string' },
   },
 });
 const phoneModel = options['phone-model'];
@@ -123,7 +123,16 @@ if (entries.length >= gcloudEntryLimit)
   );
 const records = parseCloudLogEntries(entries);
 
-await mkdir(options.out, { recursive: true });
+// One directory per run and phone model, never written twice: a stale file would read as this run's records.
+const outDirectory =
+  options.out ??
+  join(
+    'reports/device-test-logs',
+    `${new Date(runStartMs + windowGraceMs).toISOString().replace(/[:.]/g, '-')}-${phoneModel}`,
+  );
+await mkdir(outDirectory, { recursive: true });
+if ((await readdir(outDirectory)).length > 0)
+  throw new Error(`${outDirectory} already holds test logs; pass an empty --out`);
 for (const test of tests) {
   const selected = selectTestRecords(records, {
     window: {
@@ -134,7 +143,7 @@ for (const test of tests) {
     scope: { kind: 'shared-server', phoneModel },
   });
   await writeFile(
-    join(options.out, `${test.name}.jsonl`),
+    join(outDirectory, `${test.name}.jsonl`),
     selected.map(record => `${JSON.stringify(record.record)}\n`).join(''),
   );
   const summary = summarizeTestRecords(selected);
@@ -143,5 +152,5 @@ for (const test of tests) {
   );
 }
 process.stdout.write(
-  `${records.length} production records in the run's window; per-test files in ${options.out}\n`,
+  `${records.length} production records in the run's window; per-test files in ${outDirectory}\n`,
 );
