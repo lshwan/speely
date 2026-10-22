@@ -38,7 +38,7 @@ export type RestoreDrillReport = {
   readonly passed: boolean;
 };
 
-export class RestoreDrillError extends Error {}
+class RestoreDrillError extends Error {}
 
 function authenticReceipt(text: string, name: string, key: Buffer): BackupReceipt {
   try {

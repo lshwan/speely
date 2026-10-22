@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { inDrillWorkspace } from './drill-workspace';
-import { newestListedBackup } from './drill-judgement';
+import { interruptDecision, newestListedBackup } from './drill-judgement';
 import {
   downloadBackup,
   listBackupObjectNames,
@@ -61,20 +61,44 @@ async function drillNewestBackup(
 
 const target = parseTargetOrExit(process.argv.slice(2));
 
-const interrupt = new AbortController();
+/**
+ * Node emits no 'exit' on an unhandled signal, so every terminating signal is handled here: the
+ * first aborts the drill (the workspace is erased and reported), a later one exits at once and
+ * the workspace's exit hook still erases it.
+ */
+function abortOnInterrupt(): AbortSignal {
+  const controller = new AbortController();
+  const interruption: { firstAtMs?: number } = {};
 
-for (const signalName of ['SIGINT', 'SIGTERM'] as const)
-  process.on(signalName, () => {
-    // A second interrupt exits at once; the workspace's exit hook still erases the copy.
-    if (interrupt.signal.aborted) process.exit(130);
-    interrupt.abort(new Error(`Interrupted by ${signalName}; erasing the restored copy.`));
-  });
+  for (const signalName of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+    process.on(signalName, () => {
+      const decision = interruptDecision(interruption.firstAtMs, Date.now());
+      switch (decision) {
+        case 'exit':
+          return process.exit(130);
+        case 'ignore':
+          return;
+        case 'abort':
+          interruption.firstAtMs = Date.now();
+          controller.abort(new Error(`Interrupted by ${signalName}; erasing the restored copy.`));
+          return;
+        default: {
+          const unhandled: never = decision;
+          throw new Error(`Unhandled interrupt decision ${String(unhandled)}`);
+        }
+      }
+    });
+
+  return controller.signal;
+}
+
+const interruptSignal = abortOnInterrupt();
 
 const { outcome, erased } = await inDrillWorkspace(async (directory): Promise<DrillOutcome> => {
   try {
     return {
       type: 'verified',
-      report: await drillNewestBackup(target, directory, interrupt.signal),
+      report: await drillNewestBackup(target, directory, interruptSignal),
     };
   } catch (error) {
     return {

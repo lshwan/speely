@@ -6,7 +6,7 @@ const hourMs = 60 * 60_000;
 export const backupIntervalMs = 24 * hourMs;
 
 /** Covers the timer's RandomizedDelaySec=10m, the backup run and its upload. */
-export const backupGraceMs = hourMs;
+const backupGraceMs = hourMs;
 
 export const maximumBackupAgeMs = backupIntervalMs + backupGraceMs;
 
@@ -85,4 +85,17 @@ export function serverHealthCheck(failure: string | undefined): DrillCheck {
 
 export function isDrillPassed(checks: readonly DrillCheck[]): boolean {
   return checks.length > 0 && checks.every(check => check.passed);
+}
+
+/** npx and tsx forward one terminal Ctrl-C several times; only a later one forces exit. */
+export const repeatedInterruptMs = 1_000;
+
+export type InterruptDecision = 'abort' | 'ignore' | 'exit';
+
+export function interruptDecision(
+  firstInterruptAtMs: number | undefined,
+  nowMs: number,
+): InterruptDecision {
+  if (firstInterruptAtMs === undefined) return 'abort';
+  return nowMs - firstInterruptAtMs > repeatedInterruptMs ? 'exit' : 'ignore';
 }

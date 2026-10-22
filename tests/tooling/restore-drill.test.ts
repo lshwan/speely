@@ -1,5 +1,8 @@
+import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,7 +12,9 @@ import {
   backupAgeCheck,
   clockSkewToleranceMs,
   integrityCheck,
+  interruptDecision,
   isDrillPassed,
+  repeatedInterruptMs,
   maximumBackupAgeMs,
   newestListedBackup,
   schemaVersionCheck,
@@ -81,6 +86,12 @@ describe('restore drill judgement', () => {
     expect(schemaVersionCheck(5, 5).passed).toBe(true);
     expect(schemaVersionCheck(4, 5).passed).toBe(false);
     expect(schemaVersionCheck(6, 5).passed).toBe(false);
+  });
+
+  it('aborts on the first interrupt, ignores forwarded copies and exits on a later one', () => {
+    expect(interruptDecision(undefined, now)).toBe('abort');
+    expect(interruptDecision(now, now + repeatedInterruptMs)).toBe('ignore');
+    expect(interruptDecision(now, now + repeatedInterruptMs + 1)).toBe('exit');
   });
 
   it('passes the drill only when every check passed', () => {
@@ -198,4 +209,87 @@ describe('restoring a managed backup', () => {
     await expect(verifyRestoredBackup(input)).rejects.toThrow('does not match the digest');
     expect(await exists(join(backup.workspace, 'server', 'speely.sqlite'))).toBe(false);
   });
+});
+
+describe('the restore drill entry point', () => {
+  const fakeGcloud = `#!/bin/bash
+case "$1 $2" in
+  "storage ls") for file in "$FAKE_BUCKET"/speely-*.backup; do echo "gs://test-bucket/$(basename "$file")"; done ;;
+  "storage cp") cp "$FAKE_BUCKET/$(basename "$4")" "$FAKE_BUCKET/$(basename "$5")" "$6"/ ;;
+  "secrets versions") printf '%s' "$FAKE_KEY" ;;
+  *) exit 9 ;;
+esac
+`;
+
+  async function drillWorkspaces(temporaryDirectory: string): Promise<string[]> {
+    return (await readdir(temporaryDirectory)).filter(name =>
+      name.startsWith('speely-restore-drill-'),
+    );
+  }
+
+  async function restoredCopyAppears(temporaryDirectory: string): Promise<void> {
+    for (;;) {
+      for (const workspace of await drillWorkspaces(temporaryDirectory))
+        if (await exists(join(temporaryDirectory, workspace, 'server', 'speely.sqlite'))) return;
+      await delay(20);
+    }
+  }
+
+  it('erases the decrypted copy when the terminal hangs up', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'speely-restore-drill-hangup-'));
+    temporaryRoots.push(root);
+    const ledgerPath = join(root, 'live.sqlite');
+    new Store(ledgerPath).close();
+    const key = randomBytes(32);
+    const bucket = join(root, 'bucket');
+    await createManagedBackup(ledgerPath, bucket, key, Date.now() - 60_000);
+    const binDirectory = join(root, 'bin');
+    const temporaryDirectory = join(root, 'tmp');
+    await mkdir(binDirectory);
+    await mkdir(temporaryDirectory);
+    await writeFile(join(binDirectory, 'gcloud'), fakeGcloud);
+    await chmod(join(binDirectory, 'gcloud'), 0o700);
+
+    const drill = spawn(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        'scripts/operations/restore-drill/restore-drill.ts',
+        '--project',
+        'test-project',
+        '--bucket',
+        'test-bucket',
+      ],
+      {
+        env: {
+          PATH: `${binDirectory}:${process.env.PATH ?? ''}`,
+          HOME: process.env.HOME,
+          TMPDIR: temporaryDirectory,
+          FAKE_BUCKET: bucket,
+          FAKE_KEY: key.toString('hex'),
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    const exited = once(drill, 'exit');
+    let stderr = '';
+    drill.stderr.setEncoding('utf8');
+    drill.stderr.on('data', (chunk: string) => {
+      stderr += chunk;
+    });
+
+    await restoredCopyAppears(temporaryDirectory);
+    drill.kill('SIGHUP');
+    const [exitCode] = await exited;
+
+    expect(exitCode).toBe(1);
+    expect(JSON.parse(stderr)).toEqual({
+      passed: false,
+      error: 'Interrupted by SIGHUP; erasing the restored copy.',
+      workspaceErased: true,
+    });
+    expect(await drillWorkspaces(temporaryDirectory)).toEqual([]);
+    expect(stderr).not.toContain(key.toString('hex'));
+  }, 60_000);
 });

@@ -20,7 +20,7 @@ export type DownloadRequest = {
   readonly signal: AbortSignal;
 };
 
-export class ProductionBackupError extends Error {}
+class ProductionBackupError extends Error {}
 
 function gcloudFailure(action: string, error: unknown): ProductionBackupError {
   const stderr =
