@@ -10,6 +10,7 @@ import { z } from 'zod';
 import {
   parseCloudLogEntries,
   selectTestRecords,
+  deviceResultsReportPath,
   summarizeTestRecords,
   webTraceIdsAnnotation,
   type TestWindow,
@@ -24,7 +25,7 @@ const gcloudMaxBufferBytes = 512 * 1024 * 1024;
 
 const { values: options } = parseArgs({
   options: {
-    report: { type: 'string', default: 'reports/device-results.json' },
+    report: { type: 'string', default: deviceResultsReportPath },
     'phone-model': { type: 'string' },
     out: { type: 'string', default: 'reports/device-test-logs' },
   },
@@ -44,7 +45,7 @@ const resultSchema = z.object({
 });
 
 type ReportSuite = {
-  specs?: { title: string; file: string; line: number; tests: unknown[] }[];
+  specs?: { id: string; title: string; file: string; line: number; tests: unknown[] }[];
   suites?: ReportSuite[];
 };
 
@@ -53,6 +54,7 @@ const suiteSchema: z.ZodType<ReportSuite> = z.lazy(() =>
     specs: z
       .array(
         z.object({
+          id: z.string().regex(/^[\w-]{1,80}$/),
           title: z.string(),
           file: z.string(),
           line: z.number(),
@@ -79,7 +81,7 @@ function reportedTests(suite: ReportSuite): ReportedTest[] {
           .filter(annotation => annotation.type === webTraceIdsAnnotation)
           .flatMap(annotation => (annotation.description ?? '').split(' ').filter(Boolean));
         return {
-          name: `${spec.file.replace(/\W+/g, '-')}-${spec.line}-${attempt}`,
+          name: `${spec.file.replace(/\W+/g, '-')}-${spec.line}-${spec.id}-${attempt}`,
           window: { startMs, endMs: startMs + result.duration },
           traceIds: [...new Set(traceIds)],
         };
@@ -94,6 +96,10 @@ const report = z
   .parse(JSON.parse(await readFile(options.report, 'utf8')));
 const tests = report.suites.flatMap(reportedTests);
 if (tests.length === 0) throw new Error(`${options.report} records no test results`);
+if (new Set(tests.map(test => test.name)).size !== tests.length)
+  throw new Error(
+    `${options.report} names two test results alike; their files would overwrite each other`,
+  );
 
 const runStartMs = Math.min(...tests.map(test => test.window.startMs)) - windowGraceMs;
 const runEndMs = Math.max(...tests.map(test => test.window.endMs)) + windowGraceMs;
@@ -109,7 +115,13 @@ const { stdout } = await runFile(
   ['logging', 'read', filter, '--format=json', '--order=asc', `--limit=${gcloudEntryLimit}`],
   { maxBuffer: gcloudMaxBufferBytes },
 );
-const records = parseCloudLogEntries(JSON.parse(stdout || '[]'));
+const entries = z.array(z.unknown()).parse(JSON.parse(stdout || '[]'));
+// gcloud stops at the limit without saying so; partial records would read as a clean run.
+if (entries.length >= gcloudEntryLimit)
+  throw new Error(
+    `Cloud Logging holds ${gcloudEntryLimit} or more entries in the run's window; split the report into shorter runs`,
+  );
+const records = parseCloudLogEntries(entries);
 
 await mkdir(options.out, { recursive: true });
 for (const test of tests) {
@@ -127,7 +139,7 @@ for (const test of tests) {
   );
   const summary = summarizeTestRecords(selected);
   process.stdout.write(
-    `${test.name}: ${summary.recordCount} records, ${summary.status5xxCount} 5xx, ${summary.serverErrorCount} server.error, ${summary.rejectedCount} log.rejected\n`,
+    `${test.name}: ${summary.recordCount} records, ${summary.status5xxCount} 5xx, ${summary.serverErrorCount} server.error, ${summary.rejectedCount} log.rejected, ${summary.linkedIdCount} account/ledger ids\n`,
   );
 }
 process.stdout.write(

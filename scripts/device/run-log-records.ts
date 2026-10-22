@@ -13,6 +13,9 @@ export type RunLogRecord = {
 
 export type TestWindow = { startMs: number; endMs: number };
 
+/** Where the device suite's JSON reporter writes the run's results. */
+export const deviceResultsReportPath = 'reports/device-results.json';
+
 /** The Playwright annotation that carries a test's web-device trace ids, so a run can be matched again later. */
 export const webTraceIdsAnnotation = 'web-trace-ids';
 
@@ -218,6 +221,8 @@ export type TestLogSummary = {
   serverErrorCount: number;
   rejectedCount: number;
   status5xxCount: number;
+  /** Distinct account and ledger ids: more than the test created means another user's records were linked in. */
+  linkedIdCount: number;
 };
 
 const loadBalancerStatusSchema = z.object({ httpRequest: z.object({ status: z.number() }) });
@@ -237,5 +242,6 @@ export function summarizeTestRecords(records: ReadonlyArray<RunLogRecord>): Test
     serverErrorCount: records.filter(record => eventOf(record) === 'server.error').length,
     rejectedCount: records.filter(record => eventOf(record) === 'log.rejected').length,
     status5xxCount: records.filter(record => (responseStatusOf(record) ?? 0) >= 500).length,
+    linkedIdCount: new Set(records.flatMap(record => record.linkIds)).size,
   };
 }

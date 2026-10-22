@@ -49,7 +49,7 @@ export async function attachServerRecords(
   const summary = summarizeTestRecords(records);
   testInfo.annotations.push({
     type: 'server-records',
-    description: `${summary.recordCount} records, ${summary.status5xxCount} 5xx, ${summary.serverErrorCount} server.error, ${summary.rejectedCount} log.rejected`,
+    description: `${summary.recordCount} records, ${summary.status5xxCount} 5xx, ${summary.serverErrorCount} server.error, ${summary.rejectedCount} log.rejected, ${summary.linkedIdCount} account/ledger ids`,
   });
   if (traceIds.length > 0)
     testInfo.annotations.push({ type: webTraceIdsAnnotation, description: traceIds.join(' ') });

@@ -20,6 +20,7 @@ import {
   isDeviceModelRunRequested,
 } from './tests/device/helpers/device-model';
 import { mailOutboxVariable } from './tests/device/helpers/mail-outbox';
+import { deviceResultsReportPath } from './scripts/device/run-log-records';
 
 // Workers re-evaluate this config; the inherited variable keeps one database per run.
 process.env.SPEELY_DEVICE_DB ??= `${deviceLedgerDirectory}/device-${Date.now()}.sqlite`;
@@ -49,7 +50,7 @@ const settings: DeviceRunSettings = {
 };
 
 export default defineConfig({
-  reporter: [['list'], ['json', { outputFile: 'reports/device-results.json' }]],
+  reporter: [['list'], ['json', { outputFile: deviceResultsReportPath }]],
   testDir: './tests/device',
   testIgnore: modelRunRequested ? [] : [`**/${deviceModelSpecFile}`],
   fullyParallel: false,

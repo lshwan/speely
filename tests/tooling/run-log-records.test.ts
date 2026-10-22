@@ -93,6 +93,7 @@ it('reads Cloud Logging entries without load-balancer addresses, query strings o
     serverErrorCount: 1,
     rejectedCount: 0,
     status5xxCount: 1,
+    linkedIdCount: 1,
   });
 });
 
