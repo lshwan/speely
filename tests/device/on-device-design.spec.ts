@@ -12,6 +12,7 @@ import {
 } from './helpers/device-model';
 import { deviceServerPort, modelProxyPort } from './helpers/device-settings';
 import type { Device } from './helpers/devices';
+import { seoulToday } from './helpers/ledger-screens';
 import { saveDiary, startEditing } from './helpers/diary-screens';
 import { redirectPhoneApi, test as deviceTest } from './helpers/phone-session';
 import {
@@ -98,6 +99,7 @@ test('downloads the model again after an interrupted download, designs the diary
   await saveDiary(onPhone);
   const [baseline] = savedDashboards(phone.settings.databasePath, account.email);
   // Every real Jev call counts in the account's Seoul-day quota; a 200 from review alone can mean Jev was skipped.
+  const jevQuotaDay = seoulToday();
   const jevRequestsBefore = jevMerchantsToday(phone.settings.databasePath, account.email);
 
   modelProxy.interruptNextResponse({ path: modelPath, afterBytes: interruptAfterBytes });
@@ -151,6 +153,8 @@ test('downloads the model again after an interrupted download, designs the diary
   const reviewedNewTexts = newDesignTexts(baselineDesign, design).length > 0;
   const jevRequests =
     jevMerchantsToday(phone.settings.databasePath, account.email) - jevRequestsBefore;
+  // Past Seoul midnight the count is the new day's, and the server has pruned the old day's row.
+  expect(seoulToday(), 'the run crossed Seoul midnight; rerun').toBe(jevQuotaDay);
   expect(jevRequests).toBe(reviewedNewTexts ? 3 : 2);
   expect(appMemory.samples).toBeGreaterThan(0);
 
