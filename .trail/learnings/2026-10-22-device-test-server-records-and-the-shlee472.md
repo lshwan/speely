@@ -19,7 +19,7 @@ touches:
 
 ## Decided
 - The device suite's servers log at debug (SPEELY_LOG_LEVEL) into per-run files beside the ledger: device-<id>-server.jsonl (webServer command redirects stdout with >>) and device-<id>-isolated.jsonl (startTestServer appends via an fd). Teardown erases them with the ledger, so each test copies its own records to test-results (server-records.jsonl, attached by path, never inlined in reports/).
-- Per-test matching lives in scripts/device/run-log-records.ts: on the dedicated suite server, everything in the test's window plus later records of the same trace. On a shared/production server, only records seeded by the web device's x-trace-id values or LB requests whose user agent names the phone model, then linked through trace ids and account/ledger ids. scripts/device/device-test-logs.ts replays the matching from reports/device-results.json against `gcloud logging read`.
+- scripts/device/device-test-logs.ts replays the per-test matching (scripts/device/run-log-records.ts) from reports/device-results.json against `gcloud logging read`; the selection rule is in the 2026-10-22 device-test-log-selection note.
 - The capture.spec failures on the Fold were the test's fault. The synthetic notification named "시험카드", which is not in knownIssuers (domain/extraction/jev-extraction.ts), so the draft had no issuer. transactionInputSchema requires one, so submitPreview threw a ZodError client-side and showed the error at the dialog top, off screen. The server records showed Jev's extraction/read and no save request. Fix: name 삼성카드 and assert the drafted issuer.
 
 ## Tried and ruled out

@@ -131,7 +131,8 @@ export async function registerDrafts(device: Device): Promise<'saved' | 'duplica
     exact: true,
   });
   // The press clears the dialog's previous error, so an alert shown once the button is free again is this press's.
-  const refusal = dialog.getByRole('alert');
+  // The dialog's own error; a stored-draft alert can show alongside it.
+  const refusal = dialog.locator('p.error[role=alert]');
   const outcomeNow = async (): Promise<RegisterOutcome> => {
     if (await duplicateReview.isVisible()) return 'duplicate-review';
     if (!(await dialog.isVisible())) return 'saved';
