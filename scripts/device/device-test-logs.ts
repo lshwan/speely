@@ -1,7 +1,8 @@
 // Each device test's records from production Cloud Logging, for a run whose app pointed at a deployed server:
 //   npx tsx scripts/device/device-test-logs.ts --phone-model SM-F971N [--report reports/device-results.json]
-// The window only bounds the search: records are matched by the web device's trace ids and the created account and
-// ledger ids the run recorded, and at the load balancer by the phone's user agent; never by test names. Output: reports/device-test-logs/<run start>-<phone model>/<test>.jsonl.
+// The window only bounds the search: records are matched by the web device's trace ids and the account and ledger ids
+// the run created, as the run recorded them; never by test names. Load-balancer requests from the phone's model that
+// nothing ties to the test are counted, not copied. Output: reports/device-test-logs/<run start>-<phone model>/<test>.jsonl.
 import { execFile } from 'node:child_process';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import {
   createdIdsAnnotation,
   deviceResultsReportPath,
   summarizeTestRecords,
+  unlinkedPhoneRequestCount,
   webTraceIdsAnnotation,
   type TestWindow,
 } from './run-log-records';
@@ -140,15 +142,17 @@ const outDirectory =
 await mkdir(outDirectory, { recursive: true });
 if ((await readdir(outDirectory)).length > 0)
   throw new Error(`${outDirectory} already holds test logs; pass an empty --out`);
+// Each test records what it created; a later test may go on using an account an earlier one created.
+const runCreatedIds = [...new Set(tests.flatMap(test => test.createdIds))];
 for (const test of tests) {
+  const window = {
+    startMs: test.window.startMs - windowGraceMs,
+    endMs: test.window.endMs + windowGraceMs,
+  };
   const selected = selectTestRecords(records, {
-    window: {
-      startMs: test.window.startMs - windowGraceMs,
-      endMs: test.window.endMs + windowGraceMs,
-    },
+    window,
     traceIds: test.traceIds,
-    createdIds: test.createdIds,
-    phoneModel,
+    runCreatedIds,
   });
   await writeFile(
     join(outDirectory, `${test.name}.jsonl`),
@@ -156,7 +160,7 @@ for (const test of tests) {
   );
   const summary = summarizeTestRecords(selected);
   process.stdout.write(
-    `${test.name}: ${summary.recordCount} records, ${summary.status5xxCount} 5xx, ${summary.serverErrorCount} server.error, ${summary.rejectedCount} log.rejected, ${summary.linkedIdCount} account/ledger ids\n`,
+    `${test.name}: ${summary.recordCount} records, ${summary.status5xxCount} 5xx, ${summary.serverErrorCount} server.error, ${summary.rejectedCount} log.rejected, ${summary.linkedIdCount} account/ledger ids, ${unlinkedPhoneRequestCount(records, selected, { window, phoneModel })} unlinked ${phoneModel} requests\n`,
   );
 }
 process.stdout.write(

@@ -4,6 +4,7 @@ import {
   parseServerLogLines,
   selectTestRecords,
   summarizeTestRecords,
+  unlinkedPhoneRequestCount,
   type RunLogRecord,
 } from '../../scripts/device/run-log-records';
 
@@ -109,7 +110,7 @@ function record(second: number, fields: Partial<RunLogRecord> = {}): RunLogRecor
 
 const window = { startMs: secondMs(10), endMs: secondMs(20) };
 
-it('selects the records of a test by its created ids and web traces, never by its window alone', () => {
+it('selects the records of a test by its traces and the ids its run created, never by its window alone', () => {
   const records = [
     record(9, { traceId: traceIds[1], linkIds: [accountId] }),
     record(12, { traceId: traceIds[0], linkIds: [accountId] }),
@@ -124,18 +125,35 @@ it('selects the records of a test by its created ids and web traces, never by it
   const selected = selectTestRecords(records, {
     window,
     traceIds: [traceIds[2]],
-    createdIds: [accountId],
+    runCreatedIds: [accountId],
   });
 
   expect(selected.map(selectedRecord => selectedRecord.record.second)).toEqual([12, 13, 18, 25]);
 });
 
-it('takes load-balancer requests by the user agent of the phone, and only their own trace, not their accounts', () => {
+it('gives a phone-only test the records of an account an earlier test of the run created', () => {
+  const earlierTestWindow = { startMs: secondMs(0), endMs: secondMs(9) };
+  const records = [record(5, { linkIds: [accountId] }), record(12, { linkIds: [accountId] })];
+
+  const selected = selectTestRecords(records, { window, traceIds: [], runCreatedIds: [accountId] });
+
+  expect(selected.map(selectedRecord => selectedRecord.record.second)).toEqual([12]);
+  expect(
+    selectTestRecords(records, {
+      window: earlierTestWindow,
+      traceIds: [],
+      runCreatedIds: [accountId],
+    }).map(selectedRecord => selectedRecord.record.second),
+  ).toEqual([5]);
+});
+
+it('keeps load-balancer requests only through a linked trace, and only counts the other requests of the phone model', () => {
   const phoneAgent = 'Mozilla/5.0 (Linux; Android 17; SM-F971N) Version/4.0';
   const records = [
     record(11, { source: 'load-balancer', traceId: traceIds[0], userAgent: phoneAgent }),
-    record(11, { traceId: traceIds[0], linkIds: [otherAccountId, ledgerId] }),
-    record(13, { traceId: traceIds[1], linkIds: [otherAccountId] }),
+    record(11, { traceId: traceIds[0], linkIds: [accountId] }),
+    record(13, { source: 'load-balancer', traceId: traceIds[1], userAgent: phoneAgent }),
+    record(13, { traceId: traceIds[1], linkIds: [otherAccountId, ledgerId] }),
     record(16, { source: 'load-balancer', traceId: traceIds[3], userAgent: 'Chrome' }),
     record(30, { source: 'load-balancer', traceId: traceIds[2], userAgent: phoneAgent }),
   ];
@@ -143,19 +161,22 @@ it('takes load-balancer requests by the user agent of the phone, and only their 
   const selected = selectTestRecords(records, {
     window,
     traceIds: [],
-    createdIds: [],
-    phoneModel: 'SM-F971N',
+    runCreatedIds: [accountId],
   });
 
-  expect(selected.map(selectedRecord => selectedRecord.record.second)).toEqual([11, 11]);
+  expect(selected.map(selectedRecord => [selectedRecord.source, selectedRecord.traceId])).toEqual([
+    ['load-balancer', traceIds[0]],
+    ['server', traceIds[0]],
+  ]);
+  expect(unlinkedPhoneRequestCount(records, selected, { window, phoneModel: 'SM-F971N' })).toBe(1);
 });
 
-it('selects nothing when the test left no trace, created id or phone request', () => {
+it('selects nothing when the test left no trace and touched no id its run created', () => {
   expect(
-    selectTestRecords([record(12, { linkIds: [accountId] }), record(13)], {
+    selectTestRecords([record(12, { linkIds: [otherAccountId] }), record(13)], {
       window,
       traceIds: [],
-      createdIds: [],
+      runCreatedIds: [accountId],
     }),
   ).toEqual([]);
 });

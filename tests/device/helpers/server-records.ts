@@ -39,7 +39,7 @@ export type ServerRecordsRequest = {
   databasePath: string;
   window: TestWindow;
   traceIds: ReadonlyArray<string>;
-  /** The run's account and ledger ids before the test; what is new afterwards is what the test created. */
+  /** The run's account and ledger ids when the test started; what is new afterwards is what the test created. */
   idsBefore: ReadonlySet<string>;
 };
 
@@ -49,12 +49,14 @@ export async function attachServerRecords(
   { databasePath, window, traceIds, idsBefore }: ServerRecordsRequest,
 ): Promise<void> {
   await delay(serverLogSettleMs);
-  const createdIds = [...runLedgerIds(databasePath)].filter(id => !idsBefore.has(id));
+  const idsAfter = runLedgerIds(databasePath);
+  const createdIds = [...idsAfter].filter(id => !idsBefore.has(id));
   const logs = await Promise.all(deviceServerLogPaths(databasePath).map(readLogIfPresent));
+  // A phone-only test may use an account an earlier test of the run created; every id the run's ledgers hold is the run's.
   const records = selectTestRecords(logs.flatMap(parseServerLogLines), {
     window,
     traceIds,
-    createdIds,
+    runCreatedIds: [...new Set([...idsBefore, ...idsAfter])],
   });
 
   const path = testInfo.outputPath('server-records.jsonl');

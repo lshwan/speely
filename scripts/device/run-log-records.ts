@@ -24,14 +24,14 @@ export const createdIdsAnnotation = 'created-ids';
 
 /**
  * What ties a record to one test. The window only bounds the search: a server also serves others (production does),
- * so a record is the test's only when a trace id the test saw, an id it created, or (at the load balancer) the test
- * phone's user agent names it, or it shares a trace with such a record.
+ * so a record is the test's only when it carries a trace id the test saw or, inside the window, an account or ledger
+ * id its run created (the run's ledgers are fresh and synthetic), or it shares a trace with such a record. A phone
+ * model in a load-balancer user agent names many phones, so it selects nothing by itself; it only counts.
  */
 export type TestLogRequest = {
   window: TestWindow;
   traceIds: ReadonlyArray<string>;
-  createdIds: ReadonlyArray<string>;
-  phoneModel?: string;
+  runCreatedIds: ReadonlyArray<string>;
 };
 
 const traceIdPattern = /^[0-9a-f]{32}$/;
@@ -170,14 +170,10 @@ function isInWindow(record: RunLogRecord, window: TestWindow): boolean {
   return record.timeMs >= window.startMs && record.timeMs <= window.endMs;
 }
 
-function isSeed(record: RunLogRecord, request: TestLogRequest, createdIds: ReadonlySet<string>) {
+function isSeed(record: RunLogRecord, request: TestLogRequest, runCreatedIds: ReadonlySet<string>) {
   if (record.traceId !== undefined && request.traceIds.includes(record.traceId)) return true;
-  if (!isInWindow(record, request.window)) return false;
-  if (record.linkIds.some(linkId => createdIds.has(linkId))) return true;
   return (
-    request.phoneModel !== undefined &&
-    record.source === 'load-balancer' &&
-    record.userAgent?.includes(request.phoneModel) === true
+    isInWindow(record, request.window) && record.linkIds.some(linkId => runCreatedIds.has(linkId))
   );
 }
 
@@ -186,8 +182,8 @@ export function selectTestRecords(
   records: ReadonlyArray<RunLogRecord>,
   request: TestLogRequest,
 ): RunLogRecord[] {
-  const createdIds = new Set(request.createdIds);
-  const seeds = new Set(records.filter(record => isSeed(record, request, createdIds)));
+  const runCreatedIds = new Set(request.runCreatedIds);
+  const seeds = new Set(records.filter(record => isSeed(record, request, runCreatedIds)));
   const traces = new Set(
     [...seeds].flatMap(record => (record.traceId === undefined ? [] : [record.traceId])),
   );
@@ -196,6 +192,22 @@ export function selectTestRecords(
       record => seeds.has(record) || (record.traceId !== undefined && traces.has(record.traceId)),
     )
     .toSorted((left, right) => left.timeMs - right.timeMs);
+}
+
+/** Load-balancer requests from the test phone's model in the window that no trace or id ties to the test: a phone request the run cannot explain, or another user's. Counted, never copied. */
+export function unlinkedPhoneRequestCount(
+  records: ReadonlyArray<RunLogRecord>,
+  selected: ReadonlyArray<RunLogRecord>,
+  { window, phoneModel }: { window: TestWindow; phoneModel: string },
+): number {
+  const selectedRecords = new Set(selected);
+  return records.filter(
+    record =>
+      record.source === 'load-balancer' &&
+      isInWindow(record, window) &&
+      record.userAgent?.includes(phoneModel) === true &&
+      !selectedRecords.has(record),
+  ).length;
 }
 
 /** What a reader checks first: failures and records that tried to log outside the allow-list. */
