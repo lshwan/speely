@@ -8,8 +8,9 @@ terraform {
     }
   }
 
-  # Bucket comes from `terraform init -backend-config=...`; see README.md.
+  # Created by infra/scripts/bootstrap-state.sh as <project_id>-tfstate.
   backend "gcs" {
+    bucket = "speely-tfstate"
     prefix = "speely/production"
   }
 }

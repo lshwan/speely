@@ -1,6 +1,6 @@
 # Speely 운영 인프라 (GCP, Terraform)
 
-이 디렉터리는 운영 환경 하나를 Terraform으로 정의한다. 대상은 GCP 프로젝트 `speely`(번호 319912985421, 결제 계정 연결됨, 통화 KRW), 리전 `asia-northeast3`(서울)이고, 도메인은 변수 `domain` 하나로 정한다(예: `speely.app`). 이 저장소의 어떤 작업도 리소스를 만들거나 배포하지 않는다. 아래 명령 중 `apply`, 버킷 생성, 배포는 사용자가 직접 실행한다. 이 단계들은 과금이 발생하고 서비스를 공개한다.
+이 디렉터리는 운영 환경 하나를 Terraform으로 정의한다. 대상은 GCP 프로젝트 `speely`(번호 319912985421, 결제 계정 연결됨, 통화 KRW), 리전 `asia-northeast3`(서울)이고, 도메인은 변수 `domain` 하나로 정한다(`speely.app`). 이 저장소의 어떤 작업도 리소스를 만들거나 배포하지 않는다. 아래 명령 중 `apply`, 버킷 생성, 배포는 사용자가 직접 실행한다. 이 단계들은 과금이 발생하고 서비스를 공개한다.
 
 ## 외부 서비스
 
@@ -34,12 +34,12 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
 
 - **엣지**: 전역 외부 애플리케이션 부하 분산기(`EXTERNAL_MANAGED`)가 TLS를 끝내고 VM으로 HTTP를 보낸다. 백엔드는 인스턴스 그룹 하나이고, `edge.tf`의 `server_backend_group` 한 곳에서 정한다. 나중에 관리형 인스턴스 그룹(MIG)으로 바꿀 때는 이 값만 바꾼다. 헬스 체크는 8787의 `/api/health`를 10초마다 확인한다.
 - **CDN 범위**: CDN은 `/assets/*`(Vite가 내용 해시로 이름을 붙인 빌드 파일)를 받는 백엔드에만 켜져 있다. 캐시 모드는 `USE_ORIGIN_HEADERS`라서 서버가 `public`으로 표시한 응답만 저장한다. 서버는 웹 빌드의 `assets/` 안 파일에만 `Cache-Control: public, max-age=31536000, immutable`을 붙인다(`server/static-web.ts`). 그 밖의 모든 응답(API, 모델 다운로드, `index.html`, `speely-sw.js`, 오류)은 `no-store`다. `/api/*`, `/models/*`, 쿠키·세션·원장 자료는 라우팅에서 CDN이 없는 백엔드로 가고, 헤더에서도 `no-store`다. 두 조건이 모두 깨져야 캐시된다. 쿼리 문자열은 캐시 키에 넣지 않는다. 동적 압축(`AUTOMATIC`)은 CDN 백엔드에서만 동작하므로 API 응답은 압축하지 않고 보낸다.
-- **Cloud Armor**: 기본값은 정책 없음(₩0)이다. 정책을 만든 뒤 `cloud_armor_policy = "<정책 이름>"` 한 줄을 넣고 apply하면 두 백엔드에 함께 붙는다.
+- **Cloud Armor**: 기본값은 정책 없음(₩0)이다. 정책을 만든 뒤 `variables.tf`의 `cloud_armor_policy` 기본값을 정책 이름으로 바꾸고 apply하면 두 백엔드에 함께 붙는다.
 - **클라이언트 IP**: 부하 분산기는 클라이언트가 보낸 `X-Forwarded-For` 뒤에 `<클라이언트 IP>, <부하 분산기 IP>`를 붙이고, Google 프런트엔드 대역(35.191.0.0/16, 130.211.0.0/22)에서 VM에 연결한다. 그래서 `SPEELY_TRUST_PROXY`는 이 두 대역과 부하 분산기 전역 IP만 신뢰한다(`locals.tf`의 `trusted_proxies`). Fastify는 오른쪽부터 신뢰하는 주소를 건너뛰고 처음 만나는 신뢰하지 않는 주소를 클라이언트로 본다. 클라이언트가 앞에 적은 값은 그보다 왼쪽에 있으므로 요청 제한 키를 바꿀 수 없다. 대역 밖의 주소에서 직접 연결하면 그 주소 자체가 클라이언트다(`tests/server/api.test.ts`). 대역을 빼면 모든 사용자가 프런트엔드 IP 하나로 묶이고, 홉 수(숫자)로 신뢰하면 대역 밖 연결이 IP를 위조할 수 있다.
 - **연결 유지**: 부하 분산기의 백엔드 keepalive는 600초다. 서버가 먼저 연결을 닫으면 재사용과 겹쳐 502가 날 수 있어서 서버 keepalive를 620초로 둔다(`server/app.ts`).
 - **응답 시간 제한**: HTTP에서 백엔드 시간 제한은 첫 바이트가 아니라 응답 전체에 적용된다. 동적 백엔드는 약 640 MB 모델 다운로드를 위해 1,800초다. Jev 호출은 서버 안에서 20초로 끊는다. 해시된 빌드 파일 백엔드는 기본 30초다.
 
-- **DNS**: Cloud DNS 영역에 apex A 레코드를 둔다. 값은 부하 분산기 전역 IP다(전환 중 `vm_serves_apex` 단계에서만 VM 고정 IP). 인증서용 DNS 승인 CNAME(`_acme-challenge.<domain>`)도 이 영역에 둔다. 그래서 A 레코드가 어디를 가리키든 인증서를 발급할 수 있다. Resend의 DKIM TXT와 발신용 CNAME(`send`, `rsend`) 레코드는 변수 값을 넣었을 때만 만들어진다.
+- **DNS**: Cloud DNS 영역에 apex A 레코드를 둔다. 값은 부하 분산기 전역 IP다. 인증서용 DNS 승인 CNAME(`_acme-challenge.<domain>`)도 이 영역에 둔다. Resend의 DKIM TXT와 발신용 CNAME(`send`, `rsend`) 레코드는 `variables.tf`의 기본값으로 만든다.
 - **이미지**: Artifact Registry `asia-northeast3-docker.pkg.dev/<project>/speely/server`에 저장한다. 배포는 `<git sha>` 태그와 `production` 태그를 함께 올리고, VM은 시작할 때마다 `production`을 받는다. 정리 정책은 최신 5개를 항상 남기고, 그 밖의 이미지는 30일이 지나면 지운다.
 - **비밀값**: Secret Manager에 빈 슬롯 3개를 만든다. 값은 Terraform 파일과 state를 거치지 않는다.
 
@@ -69,7 +69,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   - `SPEELY_MAIL_PROVIDER=resend`
   - `SPEELY_MAIL_FROM=Speely <noreply@<domain>>`
   - `SPEELY_LISTEN_HOST=0.0.0.0`: 부하 분산기가 VM 내부 IP로 접속한다. VM에는 외부 IP가 없고, VPC 방화벽과 호스트 iptables가 8787을 Google 프런트엔드 대역에만 연다.
-  - `SPEELY_TRUST_PROXY=35.191.0.0/16,130.211.0.0/22,<부하 분산기 IP>`(전환 중에는 Caddy용 `127.0.0.1`도): 위 **클라이언트 IP** 참고
+  - `SPEELY_TRUST_PROXY=35.191.0.0/16,130.211.0.0/22,<부하 분산기 IP>`: 위 **클라이언트 IP** 참고
   - 모델 다운로드 월 한도 `SPEELY_MODEL_MONTHLY_BYTES`: 기본 8 GiB, 예산 보호용
   - `SPEELY_LOG_LEVEL=info`(`server_log_level`), `SPEELY_GCP_PROJECT=<project>`(로그의 추적 필드를 `projects/<project>/traces/<id>` 형식으로 쓴다)
   - `SPEELY_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces`, `SPEELY_TRACE_SAMPLE_RATIO=1`(`trace_sample_ratio`)
@@ -88,7 +88,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   - 부하 분산기 요청 로그는 두 백엔드 모두 켠다(`log_config.enable = true`, 샘플링 비율 1.0, `edge.tf`의 `load_balancer_log_sample_rate`). 단, `/api/categories/` 경로는 아래 분류 기록 절의 제외 때문에 남지 않는다. 클라이언트 IP, 메서드, 쿼리를 포함한 URL 경로, 응답 상태, 지연 시간, 요청·응답 크기, User-Agent, Referer, CDN 캐시 적중 여부, 추적 ID를 기록한다. 그 밖의 헤더(쿠키 포함)와 본문은 기록하지 않는다. 경로에는 불투명한 ID만 들어간다. 인증·재설정 메일 토큰은 URL 조각(`#verify=…`, `#recover=…`)이라 부하 분산기에 오지 않고, 초대 토큰은 POST 본문, 모델 다운로드 티켓은 헤더로 보낸다. 쿼리 문자열을 읽는 서버 경로는 없다. 새 경로가 토큰을 경로나 쿼리로 받으면 이 결정을 다시 본다.
   - 로그는 Cloud Logging의 `_Default` 버킷에 들어가고 30일 보관된 뒤 지워진다. 장애를 거슬러 보기에 30일이면 충분하고, 늘리면 개인정보가 없는 로그라도 보관 비용과 범위만 커지므로 그대로 둔다.
   - **무료 한도 추정**: 서버 줄 하나는 약 0.8~1.5 KB다. 요청 하나가 요청 줄 1개와 업무 이벤트 0~2개를 남기므로, 하루 2만 요청(지금보다 훨씬 많은 양)이어도 하루 약 60 MB, 월 약 2 GB다. 프로세스 상태는 월 약 4만 줄(약 50 MB)이다. 부하 분산기 로그를 더해도 프로젝트당 월 50 GiB 무료 수집 한도 안이다.
-  - VM의 `google-logging-enabled`는 켜 둔다. 컨테이너 stdout/stderr가 `cos_containers` 로그로 간다. 헬스 체크 로그와 Cloud NAT 로그는 끈다. 전환 중 Caddy에는 `log` 지시어가 없어 접근 로그를 남기지 않는다.
+  - VM의 `google-logging-enabled`는 켜 둔다. 컨테이너 stdout/stderr가 `cos_containers` 로그로 간다. 헬스 체크 로그와 Cloud NAT 로그는 끈다.
 - **Jev 분류 기록(익명, 별도 버킷)**: 분류 정확도를 분석하려고 둔 유일한 예외다. 분류 화면의 안내 문구가 이 보관을 알린다.
   - 가맹점 하나마다 Jev에 보낸 가맹점 이름(`redactIdentifiers`를 거친 값), 선택지 목록 버전(`categoryExamplesVersion`), Jev 제안과 확신도·차순위 3개, 모델 ID, 서울 날짜를 남긴다. 사용자가 저장할 때 앱이 보낸 최종 분류(그대로/변경)는 별도 항목으로 남는다.
   - 계정·가계부·구성원 ID, 추적·span ID, IP, User-Agent, 앱 버전, 날짜보다 세밀한 시각은 넣지 않는다. 제안과 최종 분류는 앱이 분류 요청마다 새로 만든 무작위 묶음 ID로만 이어진다. 이 ID는 다른 ID에서 나오지 않고 어디에도 저장되지 않는다. 묶음 ID를 보내지 않는 이전 앱의 요청은 기록하지 않는다. 그 앱은 보관을 알리는 안내 문구를 보여 주지 않기 때문이다.
@@ -151,7 +151,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
 | **합계 (부가세 전)** | **≈33.9** | **≈49,100** |
 | **합계 (부가세 10% 포함)** | | **≈54,000** |
 
-가장 큰 항목은 부하 분산기 전달 규칙(고정 월 약 26,500원)이다. 트래픽이 거의 없어도 나간다. VM 고정 IP(월 5,290원)는 없어지지만 Cloud NAT IP가 같은 값을 쓴다. 전환 중 `vm_serves_apex`·`apex_on_load_balancer` 단계에서는 VM 고정 IP가 남아 하루 약 170원이 더 든다.
+가장 큰 항목은 부하 분산기 전달 규칙(고정 월 약 26,500원)이다. 트래픽이 거의 없어도 나간다. VM에는 고정 IP가 없지만 Cloud NAT IP가 같은 값(월 5,290원)을 쓴다.
 
 | 선택지 | 부가세 포함 월 예상 | 비고 |
 | --- | ---: | --- |
@@ -193,22 +193,32 @@ infra/scripts/bootstrap-state.sh speely asia-northeast3
 이 스크립트는 다음을 한다. 반드시 `terraform init` 전에 실행한다.
 
 1. Terraform이 시작하는 데 필요한 API를 켠다. 현재 `speely` 프로젝트에는 `cloudresourcemanager.googleapis.com`이 꺼져 있다. 이 API가 없으면 plan 단계의 프로젝트 조회와 모든 `google_project_iam_*` 리소스가 403(`has not been used in project speely`)으로 실패한다. 스크립트는 이 API와 `serviceusage`, `storage`, `compute`, `monitoring`, `billingbudgets`, `cloudbilling`을 켠다. 나머지 API는 Terraform(`apis.tf`)이 켠다.
-2. 버전 관리가 켜진 `gs://speely-tfstate`를 만든다.
-3. `infra/backend.hcl`을 쓴다. 이 파일은 git에서 제외된다.
+2. 버전 관리가 켜진 `gs://speely-tfstate`를 만든다. 이 버킷 이름은 `versions.tf`의 `backend "gcs"`에 적혀 있다.
 
 ### 3. 변수
 
+운영 환경이 쓰는 설정값(프로젝트, 도메인, 머신 유형, 예산, Resend DNS 레코드, 로그·추적, 모델 한도 등)은 모두 `variables.tf`의 기본값으로 git에 있다. 저장소가 운영 환경의 기준이다. 설정을 바꾸려면 기본값을 고치는 PR을 낸다. `terraform.tfvars`에 설정값을 덮어쓰면 저장소와 운영 환경이 달라지므로 넣지 않는다.
+
+git 밖에 두는 입력은 다음뿐이다.
+
+| 입력 | 어디에 | 이유 |
+| --- | --- | --- |
+| `billing_account_id` | `infra/terraform.tfvars`(git 제외) | 결제 계정 ID다. 예산 하나에만 쓰는 계정 식별자라 저장소에 두지 않는다. |
+| `alert_email` | `infra/terraform.tfvars`(git 제외) | 개인 메일 주소다. 비우면 업타임·오류 알림을 보내지 않는다. 운영 환경은 이 값을 설정해 두었다. |
+| Typesafe·Resend API 키, 백업 키 | Secret Manager(아래 7번) | 비밀값이다. Terraform은 비밀 슬롯만 만들고 값은 모른다. |
+| 사용자 인증 | `gcloud auth application-default login` | 사람마다 다르다. |
+
 ```sh
 cp infra/terraform.tfvars.example infra/terraform.tfvars
-# billing_account_id를 채운다. 필요하면 alert_email도 정한다.
+# billing_account_id와 alert_email을 채운다.
 ```
 
 ### 4. init, plan, apply
 
-이미 운영 중인 환경(Caddy가 있는 VM)에서는 이 PR 이후 첫 plan 전에 반드시 `edge_cutover_stage = "vm_serves_apex"`를 넣고 아래 **엣지 전환** 절을 따른다. 기본값 `load_balancer_only`로 바로 apply하면 인증서가 준비되기 전에 A 레코드가 옮겨지고 VM의 공개 IP가 사라져 HTTPS가 끊긴다.
+state 버킷을 `-backend-config=backend.hcl`로 지정해 init한 기존 작업 공간은 `terraform -chdir=infra init -reconfigure`를 한 번 실행하고 `infra/backend.hcl`을 지운다. 버킷과 prefix가 같으므로 state는 옮겨지지 않는다.
 
 ```sh
-terraform -chdir=infra init -backend-config=backend.hcl
+terraform -chdir=infra init
 terraform -chdir=infra plan -out=production.tfplan
 terraform -chdir=infra apply production.tfplan   # 과금 시작
 rm infra/production.tfplan                        # 계획 파일에는 state 스냅샷(결제 계정, IP)이 들어 있다. git은 무시하지만 남겨 두지 않는다.
@@ -242,7 +252,7 @@ curl -sI https://speely.app/api/health | head -1   # HTTP/2 200
 ### 6. Resend 도메인
 
 1. Resend → **Domains** → **Add Domain** → `speely.app`을 추가한다. 리전은 가까운 Tokyo(ap-northeast-1)를 권장한다.
-2. Resend가 보여 주는 DNS 레코드를 `infra/terraform.tfvars`에 옮긴다.
+2. Resend가 보여 주는 DNS 레코드를 `infra/variables.tf`의 기본값으로 옮긴다. 공개 DNS 값이라 비밀이 아니다.
 
    | Resend의 레코드 | 변수 |
    | --- | --- |
@@ -330,99 +340,6 @@ gcloud storage ls gs://speely-speely-backups
 
 종료 코드 2는 새 백업은 만들었지만 일부 오래된 파일을 정리하지 못했다는 뜻이다. 이때 유닛은 실패로 표시된다. 출력의 `skipped`를 확인한다. 복원 절차와 격리(quarantine)는 `docs/features/backup-recovery.md`를 따른다. 버킷 객체는 런타임 계정으로 읽을 수 없다. 내려받기는 소유자 계정으로 한다.
 
-## 엣지 전환: Caddy가 있는 VM → 부하 분산기 (운영 중인 환경, 1회)
-
-이 절은 VM이 고정 IP와 Caddy로 `speely.app`을 직접 서비스하던 운영 환경을 HTTPS 중단 없이 부하 분산기 뒤로 옮기는 순서다. 새로 만드는 환경은 이 절이 필요 없다(기본값 `load_balancer_only`로 처음 설정을 따른다). 단계는 `edge_cutover_stage` 변수 하나로 정한다. 각 단계는 앞 단계의 확인을 마친 뒤에만 진행한다. 모든 apply는 `plan -out`으로 바뀌는 내용을 먼저 읽는다.
-
-| 단계 | apex A 레코드 | VM 고정 IP·Caddy | 하는 일 |
-| --- | --- | --- | --- |
-| `vm_serves_apex` | VM | 있음 | 부하 분산기·인증서·NAT를 만들고, 인증서가 `ACTIVE`가 되기를 기다린다 |
-| `apex_on_load_balancer` | 부하 분산기 | 있음 | A 레코드를 옮기고, 예전 레코드를 캐시한 클라이언트는 계속 Caddy가 받는다 |
-| `load_balancer_only` (기본값) | 부하 분산기 | 없음 | VM 고정 IP, 80/443 방화벽, Caddy를 없앤다 |
-
-### 0. 이미지 먼저 배포
-
-새 서버 이미지는 `SPEELY_LISTEN_HOST`를 읽고, 해시된 빌드 파일에만 캐시 헤더를 붙인다. 이 변경을 병합한 커밋에서 먼저 배포한다. 환경 변수가 아직 없으므로 동작은 이전과 같다(127.0.0.1에서 대기).
-
-```sh
-infra/scripts/deploy.sh
-```
-
-### 1. `vm_serves_apex`: 부하 분산기를 만들고 인증서를 기다린다
-
-`infra/terraform.tfvars`를 다음처럼 고친다.
-
-- `edge_cutover_stage = "vm_serves_apex"`를 넣는다.
-- `monthly_budget_amount = 40000`이 있으면 `60000`으로 바꾼다. tfvars 값이 기본값보다 우선하므로 그대로 두면 부하 분산기 비용(약 54,000원) 때문에 정상적인 달에도 100% 알림이 온다.
-
-```sh
-terraform -chdir=infra plan -out=production.tfplan
-```
-
-계획에서 확인할 것:
-
-- `google_compute_address.web`과 `google_compute_firewall.web`은 `[0]`으로 **이동(moved)**만 하고 다시 만들지 않는다.
-- `google_compute_instance.server`는 `~ update in-place`(메타데이터만)다. `-/+`(교체)가 보이면 apply하지 않는다.
-- `google_dns_record_set.apex`는 바뀌지 않는다.
-
-```sh
-terraform -chdir=infra apply production.tfplan && rm infra/production.tfplan
-```
-
-VM은 재부팅해야 새 `user-data`(0.0.0.0 대기, 부하 분산기 대역 iptables, 새 `SPEELY_TRUST_PROXY`)를 읽는다. 재부팅하는 1~2분 동안은 배포 때처럼 서비스가 멈춘다. 사용자가 적은 시간에 한다.
-
-```sh
-gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command 'sudo reboot'
-```
-
-확인(모두 통과해야 다음 단계로 간다):
-
-```sh
-gcloud certificate-manager certificates describe speely-apex --format='value(managed.state)'   # ACTIVE (수십 분 걸릴 수 있다)
-gcloud compute backend-services get-health speely-dynamic --global   # healthState: HEALTHY
-lb_ip="$(terraform -chdir=infra output -raw load_balancer_ip)"
-curl -s --resolve "speely.app:443:$lb_ip" https://speely.app/api/health                     # {"ok":true}
-curl -sI --resolve "speely.app:443:$lb_ip" https://speely.app/api/health | grep -i cache-control   # no-store
-asset="$(curl -s --resolve "speely.app:443:$lb_ip" https://speely.app/ | grep -o '/assets/[^"]*\.js' | head -1)"
-curl -sI --resolve "speely.app:443:$lb_ip" "https://speely.app$asset" | grep -iE 'cache-control|^age'  # public, max-age=31536000, immutable (두 번째 요청부터 age)
-curl -sI "http://$lb_ip/" -H 'Host: speely.app' | head -1                                     # 301
-curl -s https://speely.app/api/health                                                        # {"ok":true} (아직 Caddy 경유)
-```
-
-`ACTIVE`가 되지 않으면 `gcloud certificate-manager certificates describe speely-apex`의 `authorizationAttemptInfo`와 `dig CNAME _acme-challenge.speely.app +short`를 확인한다. 이 단계에서는 사용자 트래픽이 아직 Caddy로 가므로 기다려도 서비스에 영향이 없다.
-
-### 2. `apex_on_load_balancer`: A 레코드를 옮긴다
-
-`edge_cutover_stage = "apex_on_load_balancer"`로 바꾸고 plan → apply한다. 계획에는 `google_dns_record_set.apex`의 `rrdatas` 변경만 있어야 한다. VM은 바뀌지 않는다.
-
-```sh
-dig A speely.app @8.8.8.8 +short   # = load_balancer_ip
-```
-
-A 레코드 TTL은 300초다. 예전 값을 캐시한 클라이언트는 그동안 VM의 Caddy로 계속 접속하고 정상으로 응답받는다. 최소 1시간(일부 확인자가 TTL보다 오래 캐시하는 경우까지) 기다린다.
-
-### 3. `load_balancer_only`: VM을 비공개로 만든다
-
-`edge_cutover_stage`를 지우거나 `"load_balancer_only"`로 둔다. plan에서 확인할 것:
-
-- `google_compute_instance.server`가 `~ update in-place`로 `access_config`만 없앤다(교체 `-/+`이면 멈춘다).
-- `google_compute_address.web[0]`, `google_compute_firewall.web[0]`이 삭제된다.
-
-apply한 뒤 Caddy를 멈춘다. 재부팅은 필요 없다. 다음 부팅부터 `user-data`에 Caddy가 없다.
-
-```sh
-gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \
-  'sudo systemctl stop speely-caddy.service; docker ps --format "{{.Names}}"'   # speely-server만
-curl -s https://speely.app/api/health   # {"ok":true}
-gcloud compute instances describe speely --zone asia-northeast3-a --format='value(networkInterfaces[0].accessConfigs)'   # 비어 있음
-gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \
-  'docker run --rm --network host curlimages/curl -sS -m 5 -o /dev/null -w "%{http_code}\n" https://api.typesafe.ai/'   # NAT 경유 송신(응답 코드가 나오면 된다)
-```
-
-되돌리기: 2단계에서는 `vm_serves_apex`로 되돌리고 apply하면 A 레코드가 VM으로 돌아간다. 3단계 뒤에 되돌리려면 `apex_on_load_balancer`로 apply하고 VM을 재부팅해 고정 IP와 Caddy를 되살린 다음 `vm_serves_apex`로 A 레코드를 옮긴다. 고정 IP는 새 주소다. Caddy는 데이터 디스크 `caddy/`의 기존 인증서를 그대로 쓰고, 만료가 가까우면 HTTP-01로 다시 받는다.
-
-Caddy 관련 코드(`vm/Caddyfile.tftpl`, cloud-init의 Caddy 유닛, `edge_cutover_stage`)는 전환을 마친 뒤 다음 단계(DB VM 분리) 작업에서 지운다.
-
 ## 운영 서버에 연결하는 네이티브 앱 빌드
 
 웹은 같은 출처를 쓰지만, Android와 iOS 앱은 빌드할 때 서버 주소를 넣는다. `scripts/build/native-release.ts`가 `SPEELY_API_ORIGIN` 하나로 다음 두 곳을 함께 설정한다.
@@ -442,7 +359,7 @@ SPEELY_NATIVE_PLATFORM=ios     SPEELY_API_ORIGIN=https://speely.app npx tsx scri
 
 ## (선택) GitHub Actions 키리스 배포
 
-`enable_github_deploy = true`와 `github_repository = "owner/name"`을 설정하고 apply한다. 그러면 다음이 만들어진다.
+`variables.tf`에서 `enable_github_deploy` 기본값을 `true`로, `github_repository`를 `"owner/name"`으로 바꾸고 apply한다. 그러면 다음이 만들어진다.
 
 - Workload Identity 풀과 공급자: 해당 저장소의 `github_deploy_ref` 브랜치만 허용
 - `speely-deploy` 서비스 계정. 권한은 다음과 같다.

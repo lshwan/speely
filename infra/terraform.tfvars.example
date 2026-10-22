@@ -1,32 +1,8 @@
-# Copy to terraform.tfvars (git-ignored) and fill in. No secret values belong here.
-project_id         = "speely" # project number 319912985421
-region             = "asia-northeast3"
-domain             = "speely.app"
-billing_account_id = "XXXXXX-XXXXXX-XXXXXX" # the billing account linked to speely (KRW): gcloud billing projects describe speely
+# Copy to terraform.tfvars (git-ignored). Every other production setting is a default in variables.tf;
+# only the inputs below stay outside Git (infra/README.md, 변수).
 
-monthly_budget_amount = 60000
-budget_currency       = "KRW"
+# The billing account linked to speely (KRW): gcloud billing projects describe speely
+billing_account_id = "XXXXXX-XXXXXX-XXXXXX"
 
-machine_type = "e2-micro" # production; measured 437 MB used of 966 MB
-
-# Edge cutover (infra/README.md, 엣지 전환): vm_serves_apex → apex_on_load_balancer → load_balancer_only.
-edge_cutover_stage = "load_balancer_only"
-# cloud_armor_policy = "speely-edge"   # an existing Cloud Armor backend policy; null attaches none
-# alert_email  = "you@example.com"
-
-# Fill after adding the domain in Resend (Domains > speely.app > DNS records).
-resend_dkim_public_key = ""
-resend_cname_records = {
-  # send  = "send.forge.rmta.net"
-  # rsend = "rsend-apne1.forge.rmta.net"
-}
-
-# Android signing certificates whose app opens mail links (keytool -list -v … | grep SHA256).
-# The debug key covers a debug build made with SPEELY_PUBLIC_WEB_ORIGIN=https://<domain>, but only until a release key exists:
-# then replace it with the release key, because any APK signed with that debug keystore gets verified links for #recover= tokens.
-android_app_link_fingerprints = []
-# ios_app_link_app_ids        = ["TEAMID1234.app.speely.diary"]
-
-enable_github_deploy = false
-# github_repository  = "owner/speely"
-# github_deploy_ref  = "refs/heads/main"
+# Address for uptime and server-error alerts; empty sends none.
+alert_email = ""

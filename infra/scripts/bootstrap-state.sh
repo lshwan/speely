@@ -20,5 +20,4 @@ fi
 
 gcloud storage buckets update "gs://${state_bucket}" --versioning
 
-printf 'bucket = "%s"\n' "$state_bucket" > "$(dirname "$0")/../backend.hcl"
-echo "Wrote infra/backend.hcl; next: terraform -chdir=infra init -backend-config=backend.hcl"
+echo "State bucket gs://${state_bucket} is ready; next: terraform -chdir=infra init"
