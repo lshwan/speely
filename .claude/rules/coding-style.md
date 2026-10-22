@@ -227,10 +227,34 @@ Server logs and spans are operational telemetry, and they follow one rule:
   rate-limit counts; outcomes, reason classes, error class and code, zod issue
   paths and codes, `ApiError` status and its fixed text; provider request and
   message ids, model id, token counts; process health; trace and span ids.
+  Checkpoint names, and the frames (repo-relative file, line, function) of an
+  error's stack — never the error's message.
+- **Log levels**, each with one job; every level obeys this whole rule — the
+  never-list and the categorization exception included:
+  - `error` — a request or job failed in a way the code did not handle as an
+    outcome (`server.error`, 5xx); someone must look.
+  - `warn` — something went wrong on our side but was handled: a retry, a
+    fallback, an upstream that failed or timed out, a limit reached. A
+    client's invalid or unauthorised request is an `info` refusal.
+  - `info` — normal operation and the checkpoints of the logic
+    (`device-cloud-logs.md`): every request and job with its outcome, every
+    state change, where a flow decides and why (outcome and reason class),
+    each external call and its result, each step of a multi-step job.
+  - `debug` — development only: the detail too fine or too frequent for
+    production — timings of sub-steps (each named statement, `Store.atomic`,
+    each phase of a Jev call, backup or model download), the shape after each
+    stage (row and draft counts, sizes, candidates compared), internal
+    mechanics (each retry attempt and its backoff, cache hits, outbox and queue
+    state), the zod issues past the capped list `info` keeps, how settings resolved at start-up,
+    and outbound call metadata (provider status, header names, timings). Debug
+    adds volume and granularity, never data.
+  Pick the level by what happened, not by how loud it should be.
 - **Through which module**: only `server/telemetry/`. Every record is a zod
   schema in `log-records.ts`; a new field or event is added there, with a test.
   The logger's hook replaces anything else with `log.rejected`, drops child
-  bindings and redacts stacks; the span exporter strips attributes not in
+  bindings and redacts identifiers in stacks; only `logError` reduces a stack
+  to its frames, so any record that carries a stack goes through it. The span
+  exporter strips attributes not in
   `SpanFields`. The request hook puts the operation (method, route, path or
   job) and trace context into the async context, so services never take a
   logging parameter.
@@ -239,7 +263,9 @@ Server logs and spans are operational telemetry, and they follow one rule:
   cookies, CSRF tokens, Authorization headers, reset/verify/invite tokens,
   query strings, IP addresses (the load balancer's logs hold those), Jev
   prompts or answers, zod input values, SQL parameters, free-form messages
-  built from input. Production logs at `info`; tests and local runs are silent
+  built from input. Production logs at `info` (so `info`, `warn` and `error`)
+  and never at `debug`: debug is for development only — device runs and their
+  temporary servers log at `debug`; unit tests and other local runs are silent
   unless `SPEELY_LOG_LEVEL` asks.
 - **The one exception — the anonymous categorization log**: merchant names for
   categories (as sent to Jev, after `redactIdentifiers`) are kept with Jev's
