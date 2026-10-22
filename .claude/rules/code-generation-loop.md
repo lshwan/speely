@@ -132,14 +132,6 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
   card-usage test data it accepts, never sent to Jev) under a synthetic account,
   then restores the 4183 mapping and erases its ledger. It signs the phone out of
   the user's account; say so after running it.
-- **Watch production Cloud Logging for every real-device run** — `npm run test:device`,
-  the opt-in device specs, or driving the phone by hand. For the run's whole window,
-  watch the load balancer's requests and the server's records (`gcloud logging read`):
-  any request whose user agent names the test phone's model, any 5xx, and any
-  `log.rejected` or `error` event. A device run is meant to reach no production
-  server, so a phone request there means the app is pointed at production: stop the
-  run. Report the outcome with the run's results ("0 phone requests reached
-  production", or what did).
 - **Never claim something passed without running it.** A scratchpad check is
   evidence, not a green suite. Unverified is a fine answer; a false "verified" is
   not. This matches the project's practice in `docs/`: state the exact scope of
