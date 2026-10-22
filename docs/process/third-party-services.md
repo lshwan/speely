@@ -1,3 +1,7 @@
+---
+description: "Outside services Speely uses: Porkbun (speely.app registrar, nameservers on Cloud DNS), GCP project speely, Resend mail (key resend-api-key), Typesafe Jev (key typesafe-api-key); keys only in Secret Manager."
+---
+
 # Third-party services
 
 Speely depends on four outside services. Keys live only in Secret Manager, never

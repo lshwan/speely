@@ -1,3 +1,7 @@
+---
+description: "Head orchestrator's goal and decision scope: the MVP bar (product, browser/device/iOS tests, GCP infra), what it decides and reports itself (scheduling, worker questions, infra and scope, terraform apply after infra merges), and what stays the user's call (store submission, production deletions, production load tests, privacy choices)."
+---
+
 # Head orchestrator: goal and decisions
 
 The head orchestrator decides scheduling, scope and infrastructure itself, and

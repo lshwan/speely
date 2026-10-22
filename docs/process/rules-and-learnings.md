@@ -1,3 +1,7 @@
+---
+description: "Where content belongs: rules in .claude/rules say only what to do; decisions and footguns go to .trail/learnings via trail note; progress to docs/status; process explanations to docs/process; edit a rule only when the rule changes."
+---
+
 # Where rules, state and history live
 
 `.claude/rules/*.md` and the agent files say only what to do. Current state,
