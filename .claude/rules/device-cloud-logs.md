@@ -34,12 +34,16 @@ hits.
   Cloud Logging. A run against a temporary server runs that server at `debug`
   (`SPEELY_LOG_LEVEL=debug`) and keeps its output for the run's window; a
   harness that discards it is the first gap to fix.
-- **Every test's records are reachable**, whether it ran against a temporary
-  server or a deployed one: the harness records each test's time window, the
-  opaque ids of what it created and the trace ids of its requests, extracts the
-  matching records (the run's server log file, or Cloud Logging including the
-  load balancer's) and attaches them to the test's result — always on failure.
-  Matching uses only those; no test name or new data reaches the server.
+- **Every test's records are reachable**, wherever they live — the temporary
+  server's log file or Cloud Logging (the production side: load balancer and any
+  stray request). The harness records each test's time window, the opaque ids
+  of what it created and the trace ids of its requests; the window only bounds
+  the query, and records are selected by those trace or created ids
+  (load-balancer records also by the test phone's user agent), never by the
+  window alone. Attached load-balancer records drop the client IP and query
+  string. The extract is attached to the test's result, always on failure, and
+  kept only in the ignored `test-results/` and `reports/`. No test name or new
+  data reaches the server.
 - **Every failure, every refusal, every 5xx and every unexpected state in the
   run is checked against those records**: from them alone, can you tell which
   request, route, outcome, reason class and trace it was, and where it went
