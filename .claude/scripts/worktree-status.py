@@ -297,7 +297,11 @@ def ci_queue_lines(repo_path, open_heads_by_branch):
         return lines
     if not queued_jobs:
         return [*lines, 'CI queue: empty']
-    if is_runner_busy(repo_path):
+    try:
+        runner_busy = is_runner_busy(repo_path)
+    except CommandFailed as error:
+        return [*lines, f'FAIL CI queue: {queued_jobs} jobs queued, runner state unknown: {error}']
+    if runner_busy:
         return [*lines, f'CI running: a job between listings | {queued_jobs} jobs queued']
     return [*lines, f'FAIL CI queue: {queued_jobs} jobs queued, runner idle or offline']
 
