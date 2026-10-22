@@ -34,6 +34,14 @@ type ColumnShape = {
   position: number;
   notNull: number;
   key: number;
+  storage: string;
+};
+
+const storageByDeclaredType: Readonly<Record<string, string>> = {
+  INTEGER: 'integer',
+  TEXT: 'text',
+  int8: 'integer',
+  text: 'text',
 };
 
 async function columnShapes(database: Database): Promise<ColumnShape[]> {
@@ -41,12 +49,12 @@ async function columnShapes(database: Database): Promise<ColumnShape[]> {
     database.dialect === 'sqlite'
       ? await database
           .prepare(
-            'SELECT m.name AS table_name, c.name AS column_name, c.cid + 1 AS position, c."notnull" OR c.pk > 0 AS not_null, c.pk > 0 AS in_key FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type=\'table\' ORDER BY m.name, c.cid',
+            'SELECT m.name AS table_name, c.name AS column_name, c.cid + 1 AS position, c."notnull" OR c.pk > 0 AS not_null, c.pk > 0 AS in_key, c.type AS declared_type FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type=\'table\' ORDER BY m.name, c.cid',
           )
           .all()
       : await database
           .prepare(
-            "SELECT c.relname AS table_name, a.attname AS column_name, a.attnum AS position, a.attnotnull AS not_null, EXISTS(SELECT 1 FROM pg_index i WHERE i.indrelid=c.oid AND i.indisprimary AND a.attnum=ANY(i.indkey)) AS in_key FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid WHERE n.nspname=current_schema() AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped AND c.relname<>'schema_version' ORDER BY c.relname, a.attnum",
+            "SELECT c.relname AS table_name, a.attname AS column_name, a.attnum AS position, a.attnotnull AS not_null, EXISTS(SELECT 1 FROM pg_index i WHERE i.indrelid=c.oid AND i.indisprimary AND a.attnum=ANY(i.indkey)) AS in_key, t.typname AS declared_type FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_type t ON t.oid=a.atttypid WHERE n.nspname=current_schema() AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped AND c.relname<>'schema_version' ORDER BY c.relname, a.attnum",
           )
           .all();
   return rows.map(row => ({
@@ -55,6 +63,7 @@ async function columnShapes(database: Database): Promise<ColumnShape[]> {
     position: Number(row.position),
     notNull: Number(row.not_null),
     key: Number(row.in_key),
+    storage: storageByDeclaredType[String(row.declared_type)] ?? String(row.declared_type),
   }));
 }
 
@@ -434,7 +443,7 @@ it('adds an empty privacy log outbox to a version-4 ledger with rows', async () 
 });
 
 it.runIf(testDialects.includes('postgres'))(
-  'builds the same tables, columns, keys and indexes on Postgres as on SQLite',
+  'builds the same tables, columns, column types, keys and indexes on Postgres as on SQLite',
   async () => {
     const sqlite = openSqliteDatabase(':memory:'),
       postgres = await openEmptyTestDatabase('postgres');

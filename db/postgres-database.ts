@@ -18,7 +18,8 @@ const writerLockKey = 0x5350454c;
 
 const schemaNamePattern = /^[a-z_][a-z0-9_]{0,62}$/;
 
-const lockTimeoutMs = 5000;
+// SQLite's queue waits without limit; here a writer gives up so one stuck transaction cannot hold every request.
+const lockTimeoutMs = 30_000;
 
 const typeIds = { boolean: 16, bigint: 20, numeric: 1700, json: 114, jsonb: 3802 } as const;
 
@@ -114,6 +115,11 @@ export async function openPostgresDatabase(options: PostgresOptions): Promise<Da
     const client = await pool.connect();
     const transaction: Transaction = { client, active: true };
     let connectionBroken = false;
+    const markBroken = () => {
+      connectionBroken = true;
+    };
+    // The pool stops listening once it lends a client: without this, a dropped connection crashes the process.
+    client.on('error', markBroken);
 
     try {
       await client.query('BEGIN');
@@ -125,13 +131,15 @@ export async function openPostgresDatabase(options: PostgresOptions): Promise<Da
       return result;
     } catch (error) {
       // A failed ROLLBACK leaves the connection unusable; work's own error is the one to report.
-      connectionBroken = await client.query('ROLLBACK').then(
-        () => false,
-        () => true,
-      );
+      if (!connectionBroken)
+        connectionBroken = await client.query('ROLLBACK').then(
+          () => false,
+          () => true,
+        );
       throw error;
     } finally {
       transaction.active = false;
+      client.off('error', markBroken);
       client.release(connectionBroken);
     }
   }

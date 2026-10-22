@@ -195,6 +195,32 @@ describe.runIf(testDialects.includes('postgres'))('postgres database', () => {
     }
   });
 
+  it('rejects work whose connection dies mid-transaction and keeps serving', async () => {
+    const ledger = await createPostgresTestLedger(),
+      database = await openPostgresTestDatabase(ledger);
+    const admin = new pg.Client({ connectionString: ledger.connectionString });
+    await admin.connect();
+
+    try {
+      await database.exec(notesTable.postgres);
+      const work = database.atomic(async () => {
+        await database.prepare('INSERT INTO notes(body) VALUES(?)').run('끊김');
+        const backend = await database.prepare('SELECT pg_backend_pid() AS pid').get();
+        await admin.query('SELECT pg_terminate_backend($1)', [backend?.pid]);
+        await database.prepare('SELECT 1').get();
+      });
+
+      await expect(work).rejects.toThrow();
+      await database.atomic(async () => {
+        await database.prepare('INSERT INTO notes(body) VALUES(?)').run('다시');
+      });
+      expect(await noteCount(database)).toBe(1);
+    } finally {
+      await admin.end();
+      await database.close();
+    }
+  });
+
   it('refuses an integer JavaScript cannot read exactly', async () => {
     const database = await openEmptyTestDatabase('postgres');
 

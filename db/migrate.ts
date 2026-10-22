@@ -1,4 +1,4 @@
-import { unsupportedDialect, type Database, type SqlDialect } from './database';
+import { unsupportedDialect, type Database, type SqlDialect, type SqlRow } from './database';
 
 export type Migration = {
   readonly version: number;
@@ -15,10 +15,19 @@ export async function schemaVersion(database: Database): Promise<number> {
     case 'postgres':
       if (!(await database.prepare("SELECT to_regclass('schema_version') AS name").get())?.name)
         return 0;
-      return Number((await database.prepare('SELECT version FROM schema_version').get())?.version);
+      return recordedVersion(await database.prepare('SELECT version FROM schema_version').get());
     default:
       return unsupportedDialect(database.dialect);
   }
+}
+
+function recordedVersion(row: SqlRow | undefined): number {
+  const version = Number(row?.version);
+  if (!Number.isSafeInteger(version))
+    throw new DatabaseSchemaError(
+      'The schema_version table holds no version; restore it before opening the ledger.',
+    );
+  return version;
 }
 
 async function recordSchemaVersion(database: Database, version: number): Promise<void> {
