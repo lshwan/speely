@@ -75,9 +75,8 @@ def main() -> None:
         'scope': SCOPE,
     }
     arguments.output.write_text(json.dumps(report, indent=2) + '\n')
-    print(
-        'Installed framework UUID matches private build, differs from upstream; Metal bytes match'
-    )
+    upstream = ', differs from upstream' if baseline_uuid else ' (no upstream framework to compare)'
+    print(f'Installed framework UUID matches private build{upstream}; Metal bytes match')
 
 
 if __name__ == '__main__':
