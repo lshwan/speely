@@ -23,22 +23,24 @@ Watching for stray traffic is half of it. The other half: the logs a run
 produces must let someone who was not watching trace and debug any problem it
 hits.
 
-- **Two levels, both enough to follow the logic.** `info` records normal
-  operation — every request and job with its outcome, every state change,
-  refusal and retry. `debug` records the checkpoints of the logic — where a
-  flow decides (which outcome and its reason class), each external call and its
+- **Every level is enough to follow the logic** (levels in `coding-style.md`).
+  `info` shows normal operation, `warn` every handled problem, `error` every
+  unhandled one. `debug` records the checkpoints of the logic — where a flow
+  decides (which outcome and its reason class), each external call and its
   result, each step of a multi-step job — named so a reader can place each one
   in the code, with the stack frames of each error. From the records alone a
   reader can tell which checkpoints a flow passed and where it stopped; it is
-  not a trace of every line. Debug adds checkpoints, never data: both levels
-  keep the logging rule in `coding-style.md`.
+  not a trace of every line. Debug is development-only and never runs in
+  production.
 - **A run keeps readable records.** The production side of every run is read
   in Cloud Logging. A run against a temporary server runs that server at `debug`
   (`SPEELY_LOG_LEVEL=debug`) and keeps its output for the run's window; a
   harness that discards it is the first gap to fix.
-- **The check covers both levels**: the `info` records must show what
-  happened, and the `debug` records which checkpoints led there — the decision
-  and its reason class, the external call and its result.
+- **The check covers every level**: `info`, `warn` and `error` must show what
+  happened, and `debug` which checkpoints led there — the decision and its
+  reason class, the external call and its result. Against production only the
+  first three exist, so they alone must place a problem at its flow and
+  outcome.
 - **Every failure, every refusal, every 5xx and every unexpected state in the
   run is checked against those records**: from them alone, can you tell which
   request, route, outcome, reason class and trace it was, and where it went
