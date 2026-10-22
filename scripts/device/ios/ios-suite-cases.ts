@@ -100,7 +100,7 @@ export const suiteCases: readonly SuiteCase[] = Object.freeze([
   }),
   uiCase('csv', 'testNativeCSVImport', { file: { type: 'csv' }, verifier: fileVerifier }),
   uiCase('import-draft', 'testImportDraftRestart', {
-    file: { type: 'csv' },
+    file: { type: 'text', encoding: 'utf8' },
     verifier: fileVerifier,
   }),
   uiCase('extraction-failure', 'testNativeExtractionFailure', {

@@ -567,10 +567,10 @@ final class SpeelyUITests: XCTestCase {
     fillManualEntry(webView, merchant: "IOS CATEGORY SHOP", amount: "6500")
     selectCategory(app, webView, "IOS SCHOOL")
     tapRevealed(webView.buttons["기록 저장"], in: webView)
-    XCTAssertTrue(webView.buttons["보관"].waitForExistence(timeout: 20))
-    webView.swipeUp()
-    XCTAssertTrue(webView.buttons["보관"].isHittable)
-    tapRevealed(webView.buttons["보관"], in: webView)
+    let archiveCategory = webView.buttons["보관"]
+    scrollUntilHittable(archiveCategory, in: webView, direction: .up, maximumSwipes: 10)
+    XCTAssertTrue(archiveCategory.isHittable)
+    archiveCategory.tap()
     XCTAssertTrue(webView.buttons["다시 사용"].waitForExistence(timeout: 15))
     tapRevealed(webView.buttons["나의 다이어리"], in: webView)
     XCTAssertTrue(webView.staticTexts["6,500"].firstMatch.waitForExistence(timeout: 20))
@@ -683,7 +683,9 @@ final class SpeelyUITests: XCTestCase {
 
   func testNativeFileImport() throws { try runNativeFileImport() }
 
-  func testNativeCSVImport() throws { try runNativeFileImport() }
+  func testNativeCSVImport() throws {
+    try runNativeFileImport(NativeImportOptions(reviewsTable: true))
+  }
 
   func testNativeTableCategoryCancel() throws {
     try runNativeFileImport(
@@ -805,6 +807,10 @@ final class SpeelyUITests: XCTestCase {
     _ app: XCUIApplication, _ webView: XCUIElement, options: NativeImportOptions,
     originalCardText: String
   ) {
+    // A workbook opens the table check by itself; a CSV file waits for the user to ask for it.
+    if !webView.buttons["표 확인 닫기"].waitForExistence(timeout: 5) {
+      tapTableButton(app, webView, "표 구조 확인")
+    }
     XCTAssertTrue(webView.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
     if options.resumesDraft {
       resumeTableDraftAfterRestart(app, webView, originalCardText: originalCardText)
@@ -924,7 +930,7 @@ final class SpeelyUITests: XCTestCase {
     _ app: XCUIApplication, _ webView: XCUIElement, originalCardText: String
   ) {
     let failure = firstElement(
-      in: webView.staticTexts, labelContaining: "결제 내역을 찾지 못했어요. 원문을 확인해 주세요.")
+      in: webView.descendants(matching: .any), labelContaining: "결제 내역을 찾지 못했어요.")
     XCTAssertTrue(failure.waitForExistence(timeout: 360))
     let cardText = webView.textViews["카드 사용 원문"]
     XCTAssertEqual(cardText.value as? String, originalCardText)

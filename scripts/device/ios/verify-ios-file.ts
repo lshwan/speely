@@ -26,12 +26,17 @@ const jevSuite = suite === 'jev';
 
 const jevOnly = jevSuite || tableCancelSuite;
 
+const csvSuite = suite === 'csv';
+
 const tableSuite =
-  jevSuite || suite === 'table' || tableCancelSuite || tableDraftSuite || tableBatchSuite;
+  jevSuite ||
+  suite === 'table' ||
+  tableCancelSuite ||
+  tableDraftSuite ||
+  tableBatchSuite ||
+  csvSuite;
 
 const importDraftSuite = suite === 'import-draft';
-
-const csvSuite = suite === 'csv' || importDraftSuite;
 
 const method = jevSuite
   ? 'testNativeJevTableImport'
@@ -41,14 +46,14 @@ const method = jevSuite
       ? 'testNativeTableDraftRestart'
       : tableCancelSuite
         ? 'testNativeTableCategoryCancel'
-        : tableSuite
-          ? 'testNativeTableImport'
-          : extractionFailureSuite
-            ? 'testNativeExtractionFailure'
-            : importDraftSuite
-              ? 'testImportDraftRestart'
-              : csvSuite
-                ? 'testNativeCSVImport'
+        : csvSuite
+          ? 'testNativeCSVImport'
+          : tableSuite
+            ? 'testNativeTableImport'
+            : extractionFailureSuite
+              ? 'testNativeExtractionFailure'
+              : importDraftSuite
+                ? 'testImportDraftRestart'
                 : 'testNativeFileImport';
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -91,18 +96,16 @@ try {
       ?.result,
     'Passed',
   );
-  if (csvSuite) assert.ok(String(report.fileFixture.path).endsWith('.csv'));
-
   const raw = String(report.fileFixture.raw);
   assert.equal(hash(raw), report.fileFixture.sha256);
 
   if (tableSuite) {
-    assert.ok(String(report.fileFixture.path).endsWith('.xlsx'));
-    assert.equal(report.fileFixture.encoding, 'xlsx');
+    assert.ok(String(report.fileFixture.path).endsWith(csvSuite ? '.csv' : '.xlsx'));
+    assert.equal(report.fileFixture.encoding, csvSuite ? 'utf8' : 'xlsx');
 
     evidence.reportedFileBytesSha256 = report.fileFixture.bytesSha256;
     evidence.provenance =
-      'Actual iOS XLSX picker, synthetic-Jev reading plus explicit user correction, independent SQLite/source-key checks; not autonomous extraction or issuer qualification. Fixture byte hash is reported by the runner, not independently re-read after cleanup.';
+      'Actual iOS XLSX or CSV picker and column mapping, synthetic-Jev reading plus explicit user correction, independent SQLite/source-key checks; not autonomous extraction or issuer qualification. Fixture byte hash is reported by the runner, not independently re-read after cleanup.';
   } else if (report.fileFixture.encoding) {
     assert.ok(['utf8', 'utf16le'].includes(report.fileFixture.encoding));
     const bytes =

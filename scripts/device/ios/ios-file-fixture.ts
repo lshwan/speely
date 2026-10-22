@@ -84,7 +84,7 @@ function textFile(
     case 'csv':
       return {
         name: 'speely-synthetic-card.csv',
-        raw: `카드사,가맹점,금액,날짜,시간,구분,할부,통화\r\n삼성카드,테스트식당,"9,000원",${date},12:30,승인,일시불,KRW\r\n삼성카드,다정카페,"5,000원",${date},10:20,승인,일시불,KRW`,
+        raw: `가맹점,결제원금,거래일자,이용금액\r\n테스트식당,3000,${date},9000\r\n다정카페,1000,${date},5000\r\n합계,4000,,14000`,
       };
     case 'unreadable-row':
       return {
