@@ -211,7 +211,7 @@ it('rejects missing and malformed key configuration', () => {
   expect(backupKey('ab'.repeat(32))).toHaveLength(32);
 });
 
-// Three real Node processes: 2.2-5.2 s each with CPU burners; the server boot passed 10 s at load ~310.
+// Three real Node processes, 2.2-5.2 s each under CPU load.
 it('runs the operator CLI and allows fresh login through the restored real API', async () => {
   const sourcePath = join(directory, 'operator.sqlite');
   const source = await store(sourcePath);
