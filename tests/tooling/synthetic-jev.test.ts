@@ -9,7 +9,7 @@ const running: { server?: Awaited<ReturnType<typeof createApp>> } = {};
 
 afterEach(async () => {
   await running.server?.app.close();
-  running.server?.store.close();
+  await running.server?.store.close();
   running.server = undefined;
   vi.unstubAllEnvs();
 });
