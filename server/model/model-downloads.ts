@@ -11,6 +11,11 @@ import { findActiveSession, sessionCookieName, sessionTokenHash } from '../auth/
 import { logEvent } from '../telemetry/server-logger';
 import { setSpanFields, traceAsyncStep } from '../telemetry/tracing';
 
+/** Where the server finds the device model, relative to its working directory. */
+export const modelDirectory = '.models';
+
+export const modelFileName = 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf';
+
 const defaultModelMonthlyBytes = 100 * 1024 ** 3;
 
 const defaultModelUserMonthlyBytes = 5 * 1024 ** 3;
@@ -187,11 +192,10 @@ export async function registerModelDownloads(
     if (req.headers['sec-fetch-site'] === 'cross-site')
       throw new ApiError(403, '허용되지 않은 다운로드 요청입니다.');
     if (req.method !== 'HEAD' && ticketKey) tickets.delete(ticketKey);
-    const filename = 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf';
     let bytes: number;
 
     try {
-      const file = await stat(resolve(root, filename));
+      const file = await stat(resolve(root, modelFileName));
       if (!file.isFile()) throw new Error();
       bytes = file.size;
     } catch {
@@ -228,6 +232,6 @@ export async function registerModelDownloads(
         accountId: authenticated.userId,
         fileBytes: bytes,
       });
-    return reply.sendFile(filename);
+    return reply.sendFile(modelFileName);
   });
 }

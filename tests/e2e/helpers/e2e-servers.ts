@@ -1,7 +1,7 @@
 import {
   defaultAppApiPort,
   deviceServerPort,
-  offlineRelayPort,
+  modelProxyPort,
 } from '../../device/helpers/device-settings';
 
 // Each Playwright worker owns one server slot: its own web and API ports,
@@ -30,8 +30,9 @@ const reservedPortRanges: ReadonlyArray<{ first: number; last: number; owner: st
   { first: 8789, last: 8790, owner: 'the iOS and backup validation servers' },
   {
     first: deviceServerPort,
-    last: offlineRelayPort,
-    owner: 'npm run test:device: its server, web device, isolated server and offline relay',
+    last: modelProxyPort,
+    owner:
+      'npm run test:device: its server, web device, isolated server, offline relay and model proxy',
   },
   { first: 9227, last: 9227, owner: 'the Android WebView DevTools forward' },
 ];

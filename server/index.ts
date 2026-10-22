@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   registerModelDownloads,
+  modelDirectory,
   modelMonthlyLimit,
   modelUserMonthlyLimit,
 } from './model/model-downloads';
@@ -76,7 +77,7 @@ if (!privacyLogDirectory)
   );
 
 await registerModelDownloads(app, store, {
-  root: '.models',
+  root: modelDirectory,
   monthlyBytes: modelMonthlyBytes,
   userMonthlyBytes: modelUserMonthlyBytes,
 });

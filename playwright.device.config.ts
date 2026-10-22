@@ -13,6 +13,11 @@ import {
   mailLinkOrigin,
   type DeviceRunSettings,
 } from './tests/device/helpers/device-settings';
+import {
+  assertDeviceModelPrerequisites,
+  deviceModelSpecFile,
+  isDeviceModelRunRequested,
+} from './tests/device/helpers/device-model';
 import { mailOutboxVariable } from './tests/device/helpers/mail-outbox';
 
 // Workers re-evaluate this config; the inherited variable keeps one database per run.
@@ -30,6 +35,11 @@ if (!Number.isInteger(appApiPort) || appApiPort < 1024 || appApiPort > 65535)
 // only: the real-statement spec points the phone at a keyless server of its own. Without the key, jev.spec.ts fails.
 // The key is inherited from the environment, never listed in webServer.env: the JSON report records the config.
 
+// The on-device design spec downloads the real model to the phone and asks the real Jev, so it runs only when asked
+// for (SPEELY_DEVICE_MODEL=1), and then refuses to start without the model file or the key.
+const modelRunRequested = isDeviceModelRunRequested(process.env);
+if (modelRunRequested) assertDeviceModelPrerequisites(process.env);
+
 const settings: DeviceRunSettings = {
   adbPath: process.env.SPEELY_ADB ?? 'adb',
   appApiPort,
@@ -40,6 +50,7 @@ const settings: DeviceRunSettings = {
 export default defineConfig({
   reporter: [['list'], ['json', { outputFile: 'reports/device-results.json' }]],
   testDir: './tests/device',
+  testIgnore: modelRunRequested ? [] : [`**/${deviceModelSpecFile}`],
   fullyParallel: false,
   workers: 1,
   retries: 0,
