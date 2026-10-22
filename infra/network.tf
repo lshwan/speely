@@ -32,43 +32,6 @@ resource "google_compute_router_nat" "main" {
   source_subnetwork_ip_ranges_to_nat = "ALL_SUBNETWORKS_ALL_IP_RANGES"
 }
 
-moved {
-  from = google_compute_address.web
-  to   = google_compute_address.web[0]
-}
-
-# The VM's public IP and Caddy exist only while the apex can still resolve to the VM.
-resource "google_compute_address" "web" {
-  count = local.vm_public_edge ? 1 : 0
-
-  name         = "${local.name}-web"
-  region       = var.region
-  address_type = "EXTERNAL"
-  network_tier = var.network_tier
-
-  depends_on = [google_project_service.enabled]
-}
-
-moved {
-  from = google_compute_firewall.web
-  to   = google_compute_firewall.web[0]
-}
-
-resource "google_compute_firewall" "web" {
-  count = local.vm_public_edge ? 1 : 0
-
-  name          = "${local.name}-allow-web"
-  network       = google_compute_network.main.id
-  direction     = "INGRESS"
-  source_ranges = ["0.0.0.0/0"]
-  target_tags   = [local.name]
-
-  allow {
-    protocol = "tcp"
-    ports    = ["80", "443"]
-  }
-}
-
 # The load balancer's front ends and health checks are the only clients of the server port.
 resource "google_compute_firewall" "load_balancer" {
   name          = "${local.name}-allow-load-balancer"

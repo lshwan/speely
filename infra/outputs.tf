@@ -4,13 +4,8 @@ output "name_servers" {
 }
 
 output "load_balancer_ip" {
-  description = "The load balancer's global IPv4 address (the apex A record from stage apex_on_load_balancer on)."
+  description = "The load balancer's global IPv4 address, which the apex A record points at."
   value       = google_compute_global_address.edge.address
-}
-
-output "vm_public_ip" {
-  description = "The VM's public IPv4 address while edge_cutover_stage keeps one; null afterwards."
-  value       = one(google_compute_address.web[*].address)
 }
 
 output "instance_name" {

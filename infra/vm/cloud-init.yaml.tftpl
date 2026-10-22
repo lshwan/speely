@@ -11,12 +11,6 @@ write_files:
     permissions: "0644"
     content: |
       ${indent(6, server_environment)}
-%{ if vm_public_edge ~}
-  - path: /etc/speely/Caddyfile
-    permissions: "0644"
-    content: |
-      ${indent(6, caddyfile)}
-%{ endif ~}
   - path: /etc/speely/otel-collector.yaml
     permissions: "0644"
     content: |
@@ -99,28 +93,6 @@ write_files:
       [Install]
       WantedBy=multi-user.target
 
-%{ if vm_public_edge ~}
-  - path: /etc/systemd/system/speely-caddy.service
-    permissions: "0644"
-    content: |
-      [Unit]
-      Description=Caddy TLS reverse proxy for Speely
-      Requires=docker.service speely-host.service
-      After=docker.service speely-host.service network-online.target
-      Wants=network-online.target
-
-      [Service]
-      EnvironmentFile=/etc/speely/host.env
-      ExecStartPre=/usr/bin/docker pull $${CADDY_IMAGE}
-      ExecStartPre=-/usr/bin/docker rm -f speely-caddy
-      ExecStart=/usr/bin/docker run --rm --name speely-caddy --network host -v /etc/speely/Caddyfile:/etc/caddy/Caddyfile:ro -v $${DATA_MOUNT}/caddy:/data $${CADDY_IMAGE}
-      ExecStop=/usr/bin/docker stop -t 20 speely-caddy
-      Restart=always
-      RestartSec=30
-
-      [Install]
-      WantedBy=multi-user.target
-%{ endif ~}
 
   - path: /etc/systemd/system/speely-backup.service
     permissions: "0644"
@@ -195,4 +167,4 @@ write_files:
 runcmd:
   - systemctl daemon-reload
   - systemctl start speely-host.service
-  - systemctl start ${vm_public_edge ? "speely-caddy.service " : ""}speely-otel-collector.service speely-server.service speely-backup.timer speely-privacy-log.path speely-privacy-log.timer
+  - systemctl start speely-otel-collector.service speely-server.service speely-backup.timer speely-privacy-log.path speely-privacy-log.timer

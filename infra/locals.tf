@@ -10,24 +10,15 @@ locals {
   # Account-deletion and consent-withdrawal entries, uploaded next to the backups.
   privacy_log_container_directory = "/privacy-log"
 
-  vm_public_edge        = var.edge_cutover_stage != "load_balancer_only"
-  apex_on_load_balancer = var.edge_cutover_stage != "vm_serves_apex"
-
   # Google front ends: where load-balanced requests and health checks reach the VM from.
   google_front_end_ranges = ["35.191.0.0/16", "130.211.0.0/22"]
 
   # The LB appends "<client>, <forwarding-rule IP>" after whatever the client sent, and connects
   # from a front-end range, so the first untrusted hop from the right is the real client.
-  # 127.0.0.1 is Caddy, which overwrites X-Forwarded-For with the address it saw.
-  trusted_proxies = concat(
-    local.vm_public_edge ? ["127.0.0.1"] : [],
-    local.google_front_end_ranges,
-    [google_compute_global_address.edge.address],
-  )
+  trusted_proxies = concat(local.google_front_end_ranges, [google_compute_global_address.edge.address])
 
   registry_host = "${var.region}-docker.pkg.dev"
   server_image  = "${local.registry_host}/${var.project_id}/${google_artifact_registry_repository.server.repository_id}/server"
-  caddy_image   = "caddy:2.11.7"
   # Pinned by digest: the googlecloud exporter ships only in the contrib build.
   collector_image = "otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6"
   # The collector's own uid, distinct from the server's APP_UID that iptables keeps off the metadata server.

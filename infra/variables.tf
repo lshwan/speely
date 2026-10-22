@@ -1,6 +1,7 @@
 variable "project_id" {
   description = "GCP project that holds every production resource."
   type        = string
+  default     = "speely"
 }
 
 variable "region" {
@@ -10,8 +11,9 @@ variable "region" {
 }
 
 variable "domain" {
-  description = "The apex domain the app is served on (for example speely.app). The only place the domain is set."
+  description = "The apex domain the app is served on. The only place the domain is set."
   type        = string
+  default     = "speely.app"
 
   validation {
     condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", var.domain))
@@ -42,17 +44,6 @@ variable "machine_type" {
   default     = "e2-micro"
 }
 
-variable "edge_cutover_stage" {
-  description = "Moves production behind the load balancer without an HTTPS outage (infra/README.md): vm_serves_apex builds the load balancer while the apex still points at the VM and Caddy; apex_on_load_balancer moves the apex while the VM keeps serving clients with the old record cached; load_balancer_only removes the VM's public IP and Caddy."
-  type        = string
-  default     = "load_balancer_only"
-
-  validation {
-    condition     = contains(["vm_serves_apex", "apex_on_load_balancer", "load_balancer_only"], var.edge_cutover_stage)
-    error_message = "edge_cutover_stage must be vm_serves_apex, apex_on_load_balancer or load_balancer_only."
-  }
-}
-
 variable "cloud_armor_policy" {
   description = "Name or self link of an existing Cloud Armor backend security policy, attached to both load balancer backend services. Null attaches none."
   type        = string
@@ -63,17 +54,6 @@ variable "data_disk_size_gb" {
   description = "Persistent disk for the SQLite ledger, local backups and model files."
   type        = number
   default     = 10
-}
-
-variable "network_tier" {
-  description = "Network tier of the VM's public IP while edge_cutover_stage keeps one (PREMIUM or STANDARD). The load balancer is always PREMIUM."
-  type        = string
-  default     = "PREMIUM"
-
-  validation {
-    condition     = contains(["PREMIUM", "STANDARD"], var.network_tier)
-    error_message = "network_tier must be PREMIUM or STANDARD."
-  }
 }
 
 variable "mail_sender_name" {
@@ -101,15 +81,18 @@ variable "backup_retention_days" {
 }
 
 variable "resend_dkim_public_key" {
-  description = "Value of Resend's DKIM TXT record for resend._domainkey (starts with p=). Empty until the domain is added in Resend."
+  description = "Value of Resend's DKIM TXT record for resend._domainkey (starts with p=), as Resend shows it for the domain. A public key, not a secret. Empty creates no record."
   type        = string
-  default     = ""
+  default     = "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDk/seR28A/HbH2U4i2HSRzsP3CeUaGDLddmRE5JRv5tVx/pgvOVCDp72nytQUtZtXge+ceRJlgJVo/mmKGrKZ2doDCFBKBGQGzFV8B39JFBgsnLQQGaL/Vz7XeQyae4xigrTfFnHyxYUi8EHj7UJmFrzb4kGaylED/EPVEsCHTvQIDAQAB"
 }
 
 variable "resend_cname_records" {
-  description = "Resend's sending CNAME records as { subdomain = target }, for example { send = \"send.forge.rmta.net\", rsend = \"rsend-apne1.forge.rmta.net\" }. Empty until the domain is added in Resend."
+  description = "Resend's sending CNAME records as { subdomain = target }, as Resend shows them for the domain (Tokyo region)."
   type        = map(string)
-  default     = {}
+  default = {
+    send  = "send.forge.rmta.net"
+    rsend = "rsend-apne1.forge.rmta.net"
+  }
 
   validation {
     condition     = alltrue([for subdomain, target in var.resend_cname_records : can(regex("^[a-z0-9-]+$", subdomain)) && target != ""])
@@ -118,7 +101,7 @@ variable "resend_cname_records" {
 }
 
 variable "alert_email" {
-  description = "Optional address for uptime-failure alerts. Budget alerts always go to the billing account's admins."
+  description = "Optional address for uptime and server-error alerts. A personal address, so it is set outside Git (infra/README.md). Budget alerts always go to the billing account's admins."
   type        = string
   default     = ""
 }
