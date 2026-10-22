@@ -81,7 +81,7 @@ SPEELY_REAL_MODEL=1 SPEELY_REAL_JEV=1 TYPESAFE_API_KEY=… npx playwright test t
 
 API 서버 실행 환경에 `TYPESAFE_API_KEY`를 설정하면 `jev-1.14.0`으로 가맹점 카테고리를 제안합니다. 실행 중인 서버에 키를 추가했다면 서버를 재시작하세요. 앱이나 `VITE_` 환경 변수에 키를 넣지 마세요. 가져오기 화면에서 외부 전송 안내를 확인하고 분류 제안을 선택할 수 있습니다. 원문 읽기에는 식별자를 가린 원문을, 분류에는 가맹점 이름만 Speely 서버를 거쳐 Jev로 보냅니다. 인터넷 또는 키가 없으면 직접 분류할 수 있습니다. 검증 결과와 호출 한도는 [Jev 평가·도입 기록](docs/research/jev-evaluation.md)을 참고하세요.
 
-`tests/server/jev-egress.test.ts`는 운영 진입점(`server/index.ts`, `NODE_ENV=production`)을 띄우고 외부로 나가는 모든 요청을 로컬 기록 대역으로 돌린 뒤, 원문 읽기·열 제안·분류·조회·디자인 확인에 식별자와 합성 가계부 내역을 넣어 Jev로 보낸 요청에 식별자·가계부 내역·금액·가족 이름이 없고 허용된 필드만 있는지 확인합니다. `npm test`와 CI에서 네트워크와 실제 키 없이 실행됩니다. 빌드한 운영 이미지를 같은 방식으로 확인하려면(Docker 필요, 합성 키만 사용):
+`tests/server/jev-egress.test.ts`는 운영 진입점(`server/index.ts`, `NODE_ENV=production`)을 띄우고 외부로 나가는 모든 `fetch` 요청을 로컬 기록 대역으로 돌린 뒤, 원문 읽기·열 제안·분류·조회·디자인 확인에 식별자와 합성 가계부 내역을 넣어 Jev로 보낸 요청에 식별자·가계부 내역·금액·가족 이름이 없고 허용된 필드만 있는지 확인합니다. `npm test`와 CI에서 네트워크와 실제 키 없이 실행됩니다. 빌드한 운영 이미지를 같은 방식으로 확인하려면(Docker 필요, 합성 키만 사용):
 
 ```sh
 docker build -t speely-server:egress .

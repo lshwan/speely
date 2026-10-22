@@ -205,6 +205,18 @@ const running: { recorder?: JevRecorder; server?: ServerUnderTest } = {};
 
 const seeded: { owner?: ApiSession; groupId?: string } = {};
 
+const inspected = { egressCount: 0 };
+
+/** Long enough for a request a route sends after answering its caller to reach the recorder. */
+const lateEgressWaitMs = 1000;
+
+function expectCleanEgress(egress: RecordedEgress): void {
+  expect(egress.originalUrl).toBe(jevEndpoint);
+  expect(egress.authorization === `Bearer ${jevKey}`).toBe(true);
+  expect(egress.headerNames.filter(name => !allowedHeaderNames.has(name))).toEqual([]);
+  for (const forbidden of forbiddenTexts) expect(egress.body).not.toContain(forbidden);
+}
+
 function recordedSoFar(): readonly RecordedEgress[] {
   if (!running.recorder) throw new Error('the Jev recorder is not running');
   return running.recorder.recorded;
@@ -308,16 +320,19 @@ describe(`what ${productionImage ? `the image ${productionImage}` : 'the product
     expect(sent.length).toBeGreaterThan(0);
 
     for (const egress of sent) {
-      expect(egress.originalUrl).toBe(jevEndpoint);
-      expect(egress.authorization === `Bearer ${jevKey}`).toBe(true);
-      expect(egress.headerNames.filter(name => !allowedHeaderNames.has(name))).toEqual([]);
-
+      expectCleanEgress(egress);
       const body = sentBodySchema.parse(JSON.parse(egress.body));
       expect(Object.keys(body.state).sort()).toEqual([...step.stateKeys].sort());
-      for (const forbidden of forbiddenTexts) expect(egress.body).not.toContain(forbidden);
     }
+    inspected.egressCount += sent.length;
 
     const allSent = sent.map(egress => egress.body).join('\n');
     for (const placeholder of step.placeholders) expect(allSent).toContain(placeholder);
+  });
+
+  it('sends nothing after the steps that no step inspected', async () => {
+    await new Promise(done => setTimeout(done, lateEgressWaitMs));
+    for (const egress of recordedSoFar()) expectCleanEgress(egress);
+    expect(recordedSoFar().length).toBe(inspected.egressCount);
   });
 });

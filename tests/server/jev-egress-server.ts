@@ -19,6 +19,9 @@ const serverStopTimeoutMs = 10000;
 
 const healthPollIntervalMs = 200;
 
+/** The port the production image's server listens on inside its container (Dockerfile EXPOSE). */
+const containerPort = 8787;
+
 /** One request the server under test sent off the machine, as the recording stand-in received it. */
 export type RecordedEgress = {
   originalUrl: string;
@@ -208,7 +211,7 @@ export async function startImageServer(options: {
   const containerName = `speely-jev-egress-${randomUUID()}`;
   const environment = productionEnvironment({
     ...options,
-    port: 8787,
+    port: containerPort,
     databasePath: '/app/.data/ledger.sqlite',
     privacyLogDirectory: '/app/.data/privacy-log',
     listenHost: '0.0.0.0',
@@ -221,7 +224,7 @@ export async function startImageServer(options: {
     '--name',
     containerName,
     '--publish',
-    `127.0.0.1:${port}:8787`,
+    `127.0.0.1:${port}:${containerPort}`,
     '--add-host',
     'host.docker.internal:host-gateway',
     '--volume',

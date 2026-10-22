@@ -306,6 +306,12 @@ describe('redactIdentifiers', () => {
     ).toBe('입금 [계좌번호], [계좌번호], [계좌번호], [계좌번호] · 2026-10-21 12,800원 1588-1234');
   });
 
+  it('hides ten-digit landlines and business numbers under the account label', () => {
+    expect(redactIdentifiers('02-1234-5678 031-123-4567 123-45-67890 02-123-4567')).toBe(
+      '[계좌번호] [계좌번호] [계좌번호] 02-123-4567',
+    );
+  });
+
   it('still names phone, resident, card and email identifiers before account numbers', () => {
     expect(
       redactIdentifiers(
