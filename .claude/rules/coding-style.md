@@ -245,7 +245,7 @@ Server logs and spans are operational telemetry, and they follow one rule:
     each phase of a Jev call, backup or model download), the shape after each
     stage (row and draft counts, sizes, candidates compared), internal
     mechanics (each retry attempt and its backoff, cache hits, outbox and queue
-    state), every zod issue path and code, how settings resolved at start-up,
+    state), the zod issues past the capped list `info` keeps, how settings resolved at start-up,
     and outbound call metadata (provider status, header names, timings). Debug
     adds volume and granularity, never data.
   Pick the level by what happened, not by how loud it should be.

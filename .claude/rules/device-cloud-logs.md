@@ -14,9 +14,6 @@ window, from the first phone action to teardown.
   run created there before doing anything else.
 - **Arm the watch before the run starts**, as a background monitor, not a check
   afterwards.
-- **Report it with the run's results**: "0 phone requests reached production",
-  or exactly what did, along with any 5xx, ERROR-severity or `log.rejected`
-  records in the window.
 
 ## Logs must be enough to debug the run
 
@@ -30,16 +27,13 @@ hits.
   named so a reader can place each one in the code; `warn` every handled
   problem; `error` every unhandled one, with its stack frames. From production's
   records alone a reader can tell which checkpoints a flow passed and where it
-  stopped. `debug` is development-only detail on top. Every level keeps the
-  whole logging rule in `coding-style.md`, categorization exception included.
+  stopped. `debug` is development-only detail on top, explaining why — sub-step
+  timings, shapes between stages, retries. Every level keeps the whole logging
+  rule in `coding-style.md`, categorization exception included.
 - **A run keeps readable records.** The production side of every run is read in
   Cloud Logging. A run against a temporary server runs that server at `debug`
   (`SPEELY_LOG_LEVEL=debug`) and keeps its output for the run's window; a
   harness that discards it is the first gap to fix.
-- **The check covers every level**: `info`, `warn` and `error` must show what
-  happened and which checkpoints led there, because they are all production has;
-  `debug` must add the detail that explains why — the sub-step timings, the
-  shapes between stages, the retries.
 - **Every failure, every refusal, every 5xx and every unexpected state in the
   run is checked against those records**: from them alone, can you tell which
   request, route, outcome, reason class and trace it was, and where it went
@@ -57,5 +51,7 @@ hits.
   download, capture before upload) is made traceable as its own unit: a new
   client signal reaching a server record whose fields are only ids, codes and
   statuses — never a channel that carries the user's data.
-- **Report it with the run's results**: which problems the logs explained, and
-  which records were added or delegated for the ones they did not.
+- **Report it with the run's results**: "0 phone requests reached production",
+  or exactly what did; any 5xx, ERROR-severity or `log.rejected` records in the
+  window; which problems the logs explained, and which records were added or
+  delegated for the ones they did not.
