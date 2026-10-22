@@ -227,9 +227,10 @@ Server logs and spans are operational telemetry, and they follow one rule:
   rate-limit counts; outcomes, reason classes, error class and code, zod issue
   paths and codes, `ApiError` status and its fixed text; provider request and
   message ids, model id, token counts; process health; trace and span ids.
-  Checkpoint names, and the frames (file, line, function) of an error's stack
-  — never the error's message.
-- **Log levels**, each with one job; every level obeys the never-list below:
+  Checkpoint names, and the frames (repo-relative file, line, function) of an
+  error's stack — never the error's message.
+- **Log levels**, each with one job; every level obeys this whole rule — the
+  never-list and the categorization exception included:
   - `error` — a request or job failed in a way the code did not handle as an
     outcome (`server.error`, 5xx); someone must look.
   - `warn` — something went wrong but was handled: a refusal, a retry, a
