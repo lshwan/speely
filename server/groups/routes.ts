@@ -14,7 +14,10 @@ const inviteTokenBodySchema = z.object({ token: z.string().min(20).max(100) }).s
 
 export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
   app.post('/api/groups', async request => {
-    const group = store.createGroup(request.userId, createGroupBodySchema.parse(request.body).name);
+    const group = await store.createGroup(
+      request.userId,
+      createGroupBodySchema.parse(request.body).name,
+    );
     logEvent(request.log, {
       event: 'ledger.created',
       accountId: request.userId,
@@ -24,7 +27,10 @@ export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
   });
 
   app.post('/api/invites/join', async request => {
-    const joined = store.join(request.userId, inviteTokenBodySchema.parse(request.body).token);
+    const joined = await store.join(
+      request.userId,
+      inviteTokenBodySchema.parse(request.body).token,
+    );
     logEvent(request.log, {
       event: 'ledger.member_joined',
       accountId: request.userId,
@@ -65,7 +71,7 @@ export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
 
   app.post<GroupRoute>('/api/groups/:groupId/leave', async request => {
     const ledgerId = id.parse(request.params.groupId);
-    store.leave(request.userId, ledgerId);
+    await store.leave(request.userId, ledgerId);
     logEvent(request.log, { event: 'ledger.member_left', accountId: request.userId, ledgerId });
     return { ok: true };
   });

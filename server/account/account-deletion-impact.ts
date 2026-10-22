@@ -1,4 +1,4 @@
-import type { SQLOutputValue } from 'node:sqlite';
+import type { SqlRow } from '../../db/database';
 import { type Store } from '../store';
 import { ApiError } from '../api-errors';
 
@@ -13,7 +13,7 @@ export type AccountDeletionImpact = {
   patternContributions: number;
 };
 
-type CountRow = Record<string, SQLOutputValue> | undefined;
+type CountRow = SqlRow | undefined;
 
 function totalOf(row: CountRow): number {
   return Number(row?.total ?? 0);
@@ -23,55 +23,62 @@ function totalOf(row: CountRow): number {
  * Read-only counts for the deletion confirmation flow. It neither chooses a retention policy nor
  * authorizes deletion: the caller must have authenticated userId.
  */
-export function accountDeletionImpact(store: Store, userId: string): AccountDeletionImpact {
-  if (!store.db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) {
+export async function accountDeletionImpact(
+  store: Store,
+  userId: string,
+): Promise<AccountDeletionImpact> {
+  if (!(await store.db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId))) {
     throw new ApiError(404, '계정을 찾을 수 없습니다.');
   }
 
   return {
     ownedTransactions: totalOf(
-      store.db.prepare('SELECT COUNT(*) AS total FROM transactions WHERE owner_id = ?').get(userId),
+      await store.db
+        .prepare('SELECT COUNT(*) AS total FROM transactions WHERE owner_id = ?')
+        .get(userId),
     ),
     ownedSharedTransactions: totalOf(
-      store.db
+      await store.db
         .prepare(
           'SELECT COUNT(*) AS total FROM transactions WHERE owner_id = ? AND EXISTS (SELECT 1 FROM members WHERE members.group_id = transactions.group_id AND members.user_id <> transactions.owner_id)',
         )
         .get(userId),
     ),
     ownedGroupsWithOtherMembers: totalOf(
-      store.db
+      await store.db
         .prepare(
           'SELECT COUNT(*) AS total FROM groups WHERE owner_id = ? AND EXISTS (SELECT 1 FROM members WHERE members.group_id = groups.id AND members.user_id <> groups.owner_id)',
         )
         .get(userId),
     ),
     ownedGroupsWithoutOtherMembers: totalOf(
-      store.db
+      await store.db
         .prepare(
           'SELECT COUNT(*) AS total FROM groups WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM members WHERE members.group_id = groups.id AND members.user_id <> groups.owner_id)',
         )
         .get(userId),
     ),
     otherAuthorsLinkedRefunds: totalOf(
-      store.db
+      await store.db
         .prepare(
           "SELECT COUNT(*) AS total FROM transactions AS refund JOIN transactions AS original ON json_extract(refund.payload, '$.refundOf') = original.id WHERE original.owner_id = ? AND refund.owner_id <> original.owner_id",
         )
         .get(userId),
     ),
     otherAuthorsPeopleReferences: totalOf(
-      store.db
+      await store.db
         .prepare(
           "SELECT COUNT(*) AS total FROM transactions WHERE owner_id <> ? AND (json_extract(payload, '$.payerId') = ? OR json_extract(payload, '$.consumerId') = ?)",
         )
         .get(userId, userId, userId),
     ),
     personalDashboards: totalOf(
-      store.db.prepare('SELECT COUNT(*) AS total FROM dashboards WHERE user_id = ?').get(userId),
+      await store.db
+        .prepare('SELECT COUNT(*) AS total FROM dashboards WHERE user_id = ?')
+        .get(userId),
     ),
     patternContributions: totalOf(
-      store.db
+      await store.db
         .prepare('SELECT COUNT(*) AS total FROM pattern_contributions WHERE user_id = ?')
         .get(userId),
     ),

@@ -17,7 +17,7 @@ test('compiled web serves with model isolation headers and preserves API boundar
   await writeFile(join(root, 'worker.wasm'), new Uint8Array([0, 97, 115, 109]));
   await writeFile(join(dir, 'secret.txt'), 'PRIVATE_OUTSIDE_BUILD');
   await writeFile(join(root, '.env'), 'PRIVATE_DOTFILE');
-  const store = new Store(':memory:');
+  const store = await Store.openSqlite(':memory:');
   const { app } = await createApp({ store });
 
   try {
@@ -61,13 +61,13 @@ test('compiled web serves with model isolation headers and preserves API boundar
     expect(attack.statusCode).toBe(403);
   } finally {
     await app.close();
-    store.close();
+    await store.close();
     await rm(dir, { recursive: true, force: true });
   }
 });
 
 test('production retains HTTPS upgrade CSP', async () => {
-  const store = new Store(':memory:');
+  const store = await Store.openSqlite(':memory:');
   const { app } = await createApp({ store, production: true });
 
   try {
@@ -76,7 +76,7 @@ test('production retains HTTPS upgrade CSP', async () => {
     );
   } finally {
     await app.close();
-    store.close();
+    await store.close();
   }
 });
 
@@ -90,7 +90,7 @@ test('only hashed build assets are publicly cacheable; pages, API and models sta
   await writeFile(join(root, 'speely-sw.js'), 'self.addEventListener("fetch", () => {});');
   await writeFile(join(root, 'assets', 'index-a1b2c3.js'), 'console.warn("fixture");');
   await writeFile(join(fixtureDirectory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), 'GGUF');
-  const store = new Store(':memory:');
+  const store = await Store.openSqlite(':memory:');
   const { app } = await createApp({ store });
 
   try {
@@ -135,7 +135,7 @@ test('only hashed build assets are publicly cacheable; pages, API and models sta
     expect(me.headers['cache-control']).toBe('no-store');
   } finally {
     await app.close();
-    store.close();
+    await store.close();
     await rm(fixtureDirectory, { recursive: true, force: true });
   }
 });

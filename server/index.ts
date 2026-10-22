@@ -40,12 +40,12 @@ mkdirSync('.data', { recursive: true, mode: 0o700 });
 
 const databasePath = process.env.SPEELY_DB ?? '.data/speely.sqlite';
 
-const store = new Store(databasePath);
+const store = await Store.openSqlite(databasePath);
 
 const privacyLogDirectory =
   process.env.SPEELY_PRIVACY_LOG_DIRECTORY ?? (production ? undefined : '.data/privacy-log');
 
-const mail = provider ? budgetedMail(store, provider, mailLimit) : undefined;
+const mail = provider ? await budgetedMail(store, provider, mailLimit) : undefined;
 
 const origins = process.env.SPEELY_ORIGINS?.split(',');
 
@@ -121,7 +121,7 @@ const address = await app.listen({
 logEvent(logger, {
   event: 'server.started',
   production,
-  schemaVersion: schemaVersion(store.db),
+  schemaVersion: await schemaVersion(store.db),
   logLevel: telemetry.log.level,
   traceSampleRatio: telemetry.tracing.sampleRatio,
   traceExport: Boolean(telemetry.tracing.otlpTracesEndpoint),
@@ -149,7 +149,7 @@ for (const signal of ['SIGINT', 'SIGTERM'])
     stopProcessHealthReports();
     await app.close();
     categorizationLog.stop();
-    store.close();
+    await store.close();
     await tracing.shutdown();
     process.exit(0);
   });

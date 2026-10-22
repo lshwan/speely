@@ -27,35 +27,35 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const store of opened.splice(0)) store.close();
+  for (const store of opened.splice(0)) await store.close();
   await rm(directory, { recursive: true, force: true });
 });
 
-function store(path: string) {
-  const s = new Store(path);
+async function store(path: string) {
+  const s = await Store.openSqlite(path);
   opened.push(s);
   return s;
 }
 
 it('backs up a live WAL database and restores ledger, aliases and authorization with old tokens revoked', async () => {
-  const source = store(join(directory, 'live.sqlite'));
+  const source = await store(join(directory, 'live.sqlite'));
   const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
 
   for (const id of [a, b, c])
-    source.db
+    await source.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, '비공개이름', 'passwordhash');
 
-  const group = source.createGroup(a, '공유공간').id;
+  const group = (await source.createGroup(a, '공유공간')).id;
 
-  source.join(b, source.invite(a, group).token);
-  source.setConsent(a, true);
+  await source.join(b, (await source.invite(a, group)).token);
+  await source.setConsent(a, true);
 
-  source.db
+  await source.db
     .prepare('INSERT INTO sessions VALUES(?,?,?,?)')
     .run(hash('oldtoken'), a, 'oldcsrf', Date.now() + 100000);
-  const invite = source.invite(a, group).token;
-  const category = source.addGroupCategory(a, group, {
+  const invite = (await source.invite(a, group)).token;
+  const category = await source.addGroupCategory(a, group, {
     name: 'BACKUP_PRIVATE_CATEGORY',
     baseCategory: '카페',
   });
@@ -63,7 +63,7 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
   const document = template('paper');
   document.widgets[0].query.groupCategoryId = category.id;
 
-  const dashboard = source.saveDashboard(a, group, randomUUID(), 0, document);
+  const dashboard = await source.saveDashboard(a, group, randomUUID(), 0, document);
 
   const row: TransactionInput = {
     clientId: randomUUID(),
@@ -83,14 +83,14 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
     groupCategoryId: category.id,
   };
 
-  const transaction = source.import(a, group, [row])[0].transaction;
+  const transaction = (await source.import(a, group, [row]))[0].transaction;
   const alias = {
     ...row,
     clientId: randomUUID(),
     source: 'file' as const,
     sourceKey: 'b'.repeat(64),
   };
-  source.import(
+  await source.import(
     a,
     group,
     [alias],
@@ -113,39 +113,39 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
   expect(encrypted.includes(Buffer.from(category.name))).toBe(false);
   expect((await stat(archive)).mode & 0o777).toBe(0o600);
   // Data written after the snapshot must not leak into the recovered snapshot.
-  source.import(a, group, [
+  await source.import(a, group, [
     { ...row, clientId: randomUUID(), sourceKey: 'c'.repeat(64), amount: 7000 },
   ]);
   expect(await restoreEncryptedBackup(archive, restored, key)).toMatchObject({
     reconciliationRequired: true,
   });
-  const recovered = store(restored);
+  const recovered = await store(restored);
   await expect(createApp({ store: recovered, production: true })).rejects.toThrow('quarantined');
   expect(
-    recovered.db.prepare('SELECT restored_at FROM recovery_quarantine WHERE id=1').get(),
+    await recovered.db.prepare('SELECT restored_at FROM recovery_quarantine WHERE id=1').get(),
   ).toBeDefined();
-  expect(recovered.transactions(b, group)).toHaveLength(1);
-  expect(recovered.groupCategories(b, group)).toEqual([category]);
-  expect(recovered.dashboards(a, group)).toEqual([dashboard]);
-  expect(recovered.transactions(a, group)[0]).toEqual(transaction);
-  expect(() => recovered.transactions(c, group)).toThrow();
-  expect(() => recovered.confirm(b, group, transaction.id, 1, '식비')).toThrow();
-  expect(recovered.import(a, group, [{ ...alias, clientId: randomUUID() }])[0].duplicate).toBe(
-    true,
-  );
-  expect(recovered.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(1);
-  expect(recovered.consent(a).enabled).toBe(true);
-  expect(recovered.db.prepare('SELECT * FROM sessions').all()).toHaveLength(0);
-  expect(() => recovered.join(c, invite)).toThrow();
-  expect(source.db.prepare('SELECT * FROM sessions').all()).toHaveLength(1);
-  expect(source.transactions(a, group)).toHaveLength(2);
+  expect(await recovered.transactions(b, group)).toHaveLength(1);
+  expect(await recovered.groupCategories(b, group)).toEqual([category]);
+  expect(await recovered.dashboards(a, group)).toEqual([dashboard]);
+  expect((await recovered.transactions(a, group))[0]).toEqual(transaction);
+  await expect(recovered.transactions(c, group)).rejects.toThrow();
+  await expect(recovered.confirm(b, group, transaction.id, 1, '식비')).rejects.toThrow();
+  expect(
+    (await recovered.import(a, group, [{ ...alias, clientId: randomUUID() }]))[0].duplicate,
+  ).toBe(true);
+  expect(await recovered.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(1);
+  expect((await recovered.consent(a)).enabled).toBe(true);
+  expect(await recovered.db.prepare('SELECT * FROM sessions').all()).toHaveLength(0);
+  await expect(recovered.join(c, invite)).rejects.toThrow();
+  expect(await source.db.prepare('SELECT * FROM sessions').all()).toHaveLength(1);
+  expect(await source.transactions(a, group)).toHaveLength(2);
   expect((await stat(restored)).mode & 0o777).toBe(0o600);
   expect((await readdir(directory)).some(name => name.startsWith('.speely-recovery-'))).toBe(false);
 });
 
 it('rejects altered or wrongly keyed archives and never overwrites a destination', async () => {
   const live = join(directory, 'live.sqlite');
-  store(live);
+  await store(live);
 
   const key = randomBytes(32),
     archive = join(directory, 'backup.speely');
@@ -187,7 +187,7 @@ it('rejects missing and malformed key configuration', () => {
 
 it('runs the operator CLI and allows fresh login through the restored real API', async () => {
   const sourcePath = join(directory, 'operator.sqlite');
-  const source = store(sourcePath);
+  const source = await store(sourcePath);
 
   const original = await createApp({ store: source });
 
@@ -229,7 +229,7 @@ it('runs the operator CLI and allows fresh login through the restored real API',
     expect(result.stdout).not.toContain(env.SPEELY_BACKUP_KEY);
   }
 
-  const recovered = await createApp({ store: store(destination) });
+  const recovered = await createApp({ store: await store(destination) });
 
   try {
     expect(
@@ -272,35 +272,35 @@ it('runs the operator CLI and allows fresh login through the restored real API',
 
 it('keeps stale consent and membership quarantined across re-backup', async () => {
   const path = join(directory, 'privacy-live.sqlite');
-  const source = store(path);
+  const source = await store(path);
 
   const owner = randomUUID(),
     member = randomUUID();
 
   for (const id of [owner, member])
-    source.db
+    await source.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, '복구시험', 'passwordhash');
 
-  const group = source.createGroup(owner, '공유').id;
-  source.join(member, source.invite(owner, group).token);
-  source.setConsent(owner, true);
+  const group = (await source.createGroup(owner, '공유')).id;
+  await source.join(member, (await source.invite(owner, group)).token);
+  await source.setConsent(owner, true);
 
   const archive = join(directory, 'old.speely'),
     restored = join(directory, 'old.sqlite'),
     key = randomBytes(32);
 
   await createEncryptedBackup(path, archive, key);
-  source.setConsent(owner, false);
-  source.db.prepare('DELETE FROM members WHERE user_id=? AND group_id=?').run(member, group);
+  await source.setConsent(owner, false);
+  await source.db.prepare('DELETE FROM members WHERE user_id=? AND group_id=?').run(member, group);
   await restoreEncryptedBackup(archive, restored, key);
-  const recovered = store(restored);
+  const recovered = await store(restored);
   // Prove the risk exists in the old snapshot instead of silently changing consent.
-  expect(recovered.consent(owner).enabled).toBe(true);
-  expect(recovered.transactions(member, group)).toEqual([]);
+  expect((await recovered.consent(owner)).enabled).toBe(true);
+  expect(await recovered.transactions(member, group)).toEqual([]);
   await expect(createApp({ store: recovered, production: true })).rejects.toThrow('quarantined');
-  expect(source.consent(owner).enabled).toBe(false);
-  expect(() => source.transactions(member, group)).toThrow();
+  expect((await source.consent(owner)).enabled).toBe(false);
+  await expect(source.transactions(member, group)).rejects.toThrow();
 
   const secondArchive = join(directory, 'second.speely'),
     secondRestore = join(directory, 'second.sqlite');
@@ -308,29 +308,29 @@ it('keeps stale consent and membership quarantined across re-backup', async () =
   await createEncryptedBackup(restored, secondArchive, key);
   await restoreEncryptedBackup(secondArchive, secondRestore, key);
 
-  await expect(createApp({ store: store(secondRestore), production: true })).rejects.toThrow(
+  await expect(createApp({ store: await store(secondRestore), production: true })).rejects.toThrow(
     'quarantined',
   );
 });
 
 it('purges backed-up email verification and password reset capabilities while retaining quarantine', async () => {
   const path = join(directory, 'auth-live.sqlite'),
-    source = store(path),
+    source = await store(path),
     owner = randomUUID();
 
-  source.db
+  await source.db
     .prepare('INSERT INTO users VALUES(?,?,?,?)')
     .run(owner, 'restore@example.test', '복원 시험', 'passwordhash');
 
-  const proof = new EmailVerification(source),
-    first = proof.issue(owner, () => true);
+  const proof = await EmailVerification.create(source),
+    first = await proof.issue(owner, async () => true);
 
-  proof.confirm(owner, first.token);
+  await proof.confirm(owner, first.token);
 
-  const pending = proof.issue(owner, () => true),
-    reset = new PasswordResetGrants(source).issue(owner, Date.now() + 60000, () =>
-      proof.isVerified(owner),
-    );
+  const pending = await proof.issue(owner, async () => true),
+    reset = await (
+      await PasswordResetGrants.create(source)
+    ).issue(owner, Date.now() + 60000, () => proof.isVerified(owner));
 
   const archive = join(directory, 'auth.speely'),
     destination = join(directory, 'auth-restored.sqlite'),
@@ -339,16 +339,21 @@ it('purges backed-up email verification and password reset capabilities while re
   await createEncryptedBackup(path, archive, key);
   await restoreEncryptedBackup(archive, destination, key);
 
-  const recovered = store(destination);
+  const recovered = await store(destination);
 
   for (const table of ['email_verification_grants', 'password_reset_grants']) {
-    expect(recovered.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n).toBe(0);
-    expect(source.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n).toBe(1);
+    expect((await recovered.db.prepare(`SELECT count(*) AS n FROM ${table}`).get())?.n).toBe(0);
+    expect((await source.db.prepare(`SELECT count(*) AS n FROM ${table}`).get())?.n).toBe(1);
   }
 
   await expect(createApp({ store: recovered, production: true })).rejects.toThrow('quarantined');
-  expect(() => new EmailVerification(recovered).confirm(owner, pending.token)).toThrow();
   await expect(
-    new PasswordResetGrants(recovered).resetPassword(reset.token, 'replacement-password-123!'),
+    (await EmailVerification.create(recovered)).confirm(owner, pending.token),
+  ).rejects.toThrow();
+  await expect(
+    (await PasswordResetGrants.create(recovered)).resetPassword(
+      reset.token,
+      'replacement-password-123!',
+    ),
   ).rejects.toThrow();
 });

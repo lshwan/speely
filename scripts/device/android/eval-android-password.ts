@@ -115,9 +115,11 @@ try {
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
   await page.getByRole('button', { name: '내 가계부 만들기' }).click();
   await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();
-  store = new Store(dbPath);
-  const user = String(store.db.prepare('SELECT id FROM users WHERE email=?').get(email)!.id);
-  const group = String(store.groups(user)[0].id);
+  store = await Store.openSqlite(dbPath);
+  const user = String(
+    (await store.db.prepare('SELECT id FROM users WHERE email=?').get(email))!.id,
+  );
+  const group = String((await store.groups(user))[0].id);
 
   const second = await fetch(`${origin}/api/auth/login`, {
     method: 'POST',
@@ -142,7 +144,7 @@ try {
   await page.getByLabel('카테고리 이름', { exact: true }).fill('PASSWORD SESSION');
   await page.getByRole('button', { name: '공통 카테고리 추가', exact: true }).click();
   await expect(page.getByLabel('PASSWORD SESSION 이름', { exact: true })).toBeVisible();
-  expect(store.groupCategories(user, group)[0].name).toBe('PASSWORD SESSION');
+  expect((await store.groupCategories(user, group))[0].name).toBe('PASSWORD SESSION');
 
   results.push({
     flow: 'native password change revokes an independently logged-in session; rotated native cookie/CSRF authorizes a category write',
@@ -161,7 +163,9 @@ try {
   await page.getByRole('button', { name: /^(설정|설정 열기)$/ }).click();
   await page.getByRole('button', { name: '이 계정에서 로그아웃', exact: true }).click();
   await expect(page.getByRole('button', { name: '내 가계부 만들기', exact: true })).toBeVisible();
-  expect(store.db.prepare('SELECT * FROM sessions WHERE user_id=?').all(user)).toHaveLength(0);
+  expect(await store.db.prepare('SELECT * FROM sessions WHERE user_id=?').all(user)).toHaveLength(
+    0,
+  );
 
   const old = await fetch(`${origin}/api/auth/login`, {
     method: 'POST',
@@ -180,7 +184,9 @@ try {
   await expect(
     page.getByRole('heading', { name: '우리의 소비 다이어리', exact: true }),
   ).toBeVisible();
-  expect(store.db.prepare('SELECT * FROM sessions WHERE user_id=?').all(user)).toHaveLength(1);
+  expect(await store.db.prepare('SELECT * FROM sessions WHERE user_id=?').all(user)).toHaveLength(
+    1,
+  );
 
   results.push({
     flow: 'relaunch keeps the rotated session; native logout removes it; old credential rejected and fresh native login succeeds',
@@ -216,7 +222,7 @@ try {
   );
 
   try {
-    store?.close();
+    await store?.close();
     await device?.close();
     if (port) await runAdb('reverse', '--remove', `tcp:${port}`).catch(() => {});
   } finally {

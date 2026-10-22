@@ -38,7 +38,7 @@ const state: {
 afterEach(async () => {
   state.categorizationLog?.stop();
   await state.server?.app.close();
-  state.server?.store.close();
+  await state.server?.store.close();
   state.server = undefined;
   state.categorizationLog = undefined;
   vi.unstubAllEnvs();

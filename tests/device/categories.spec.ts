@@ -211,7 +211,7 @@ for (const startedOn of startingDevices) {
       category: '카페',
     };
     // The server's floor: ten agreeing accounts outside the reader's own ledgers.
-    seedPatternDonors(phone.settings.databasePath, { donors: 10, purchase });
+    await seedPatternDonors(phone.settings.databasePath, { donors: 10, purchase });
 
     const dialog = await openImport(actor);
     await pasteSource(

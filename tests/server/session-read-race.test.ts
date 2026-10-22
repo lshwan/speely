@@ -46,7 +46,7 @@ for (const change of ['logout', 'delete', 'expire'] as const) {
 
       try {
         if (change === 'expire')
-          store.db.prepare('UPDATE sessions SET expires=?').run(Date.now() - 1);
+          await store.db.prepare('UPDATE sessions SET expires=?').run(Date.now() - 1);
         else {
           const response = await app.inject({
             method: 'POST',
@@ -69,7 +69,7 @@ for (const change of ['logout', 'delete', 'expire'] as const) {
     } finally {
       release();
       await app.close();
-      store.close();
+      await store.close();
     }
   });
 }

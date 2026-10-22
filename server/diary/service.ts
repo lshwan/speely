@@ -36,7 +36,7 @@ async function askJev(options: {
   let budget;
 
   try {
-    budget = options.jev.reserve(options.userId, 1, 'design');
+    budget = await options.jev.reserve(options.userId, 1, 'design');
   } catch (error) {
     if (error instanceof ApiError && error.statusCode === 429)
       throw new ApiError(429, quotaMessage);
@@ -51,7 +51,7 @@ async function askJev(options: {
   } catch {
     throw new ApiError(503, unavailableMessage);
   } finally {
-    budget.finish();
+    await budget.finish();
   }
 }
 
@@ -64,7 +64,7 @@ export async function checkDesignRequest(options: {
   input: unknown;
 }): Promise<GuardDecision> {
   const request = redactIdentifiers(designGuardRequestSchema.parse(options.input).request);
-  options.store.member(options.userId, options.groupId);
+  await options.store.member(options.userId, options.groupId);
 
   const answers = await askJev({
     jev: options.jev,
@@ -86,10 +86,12 @@ export async function reviewDesignTexts(options: {
 }): Promise<GuardDecision> {
   const body = designReviewRequestSchema.parse(options.input);
   const request = redactIdentifiers(body.request);
-  const people = options.store.members(options.userId, options.groupId).map(member => member.name);
-  const categories = options.store
-    .groupCategories(options.userId, options.groupId)
-    .map(category => category.name);
+  const people = (await options.store.members(options.userId, options.groupId)).map(
+    member => member.name,
+  );
+  const categories = (await options.store.groupCategories(options.userId, options.groupId)).map(
+    category => category.name,
+  );
   const texts = [
     ...new Set(
       body.texts

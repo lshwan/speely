@@ -13,7 +13,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await server.app.close();
-  server.store.close();
+  await server.store.close();
 });
 
 const headers = (response: any) => ({
@@ -60,7 +60,9 @@ it('deletes only the authenticated account and invalidates all its sessions and 
   expect((await login('delete@example.test')).statusCode).toBe(401);
   expect((await me(headers(b))).statusCode).toBe(200);
   expect((await remove(headers(a))).statusCode).toBe(401);
-  expect(server.store.db.prepare('SELECT id FROM users').all()).toEqual([{ id: b.json().user.id }]);
+  expect(await server.store.db.prepare('SELECT id FROM users').all()).toEqual([
+    { id: b.json().user.id },
+  ]);
 });
 
 it('rejects wrong password, absent CSRF, identity injection and absent confirmation before deletion', async () => {
@@ -84,9 +86,9 @@ it('scopes the impact to the current account and requires a real chosen successo
 
   const user = a.json().user.id,
     other = b.json().user.id,
-    group = String(server.store.groups(user)[0].id);
+    group = String((await server.store.groups(user))[0].id);
 
-  server.store.join(other, server.store.invite(user, group).token);
+  await server.store.join(other, (await server.store.invite(user, group)).token);
   const impact = await server.app.inject({
     url: `/api/account/deletion-impact?userId=${other}`,
     headers: headers(a),
@@ -103,7 +105,7 @@ it('scopes the impact to the current account and requires a real chosen successo
   expect((await remove(headers(a), { ...body, successors: { [group]: other } })).statusCode).toBe(
     200,
   );
-  expect(server.store.groups(other).find(g => g.id === group)?.ownerId).toBe(other);
+  expect((await server.store.groups(other)).find(g => g.id === group)?.ownerId).toBe(other);
 });
 
 it('does not delete an account after logout during password verification', async () => {
@@ -136,15 +138,18 @@ it('allows only one concurrent deletion and never resurrects a racing login', as
   if (loggingIn.statusCode === 200) expect((await me(headers(loggingIn))).statusCode).toBe(401);
   else expect(loggingIn.statusCode).toBe(401);
 
-  expect(server.store.db.prepare('SELECT * FROM sessions').all()).toHaveLength(0);
+  expect(await server.store.db.prepare('SELECT * FROM sessions').all()).toHaveLength(0);
 });
 
 it('recomputes shared totals from remaining authors and denies old imports after deletion', async () => {
   const a = await register('spending-delete@example.test'),
     b = await register('spending-remain@example.test');
 
-  const group = String(server.store.groups(a.json().user.id)[0].id);
-  server.store.join(b.json().user.id, server.store.invite(a.json().user.id, group).token);
+  const group = String((await server.store.groups(a.json().user.id))[0].id);
+  await server.store.join(
+    b.json().user.id,
+    (await server.store.invite(a.json().user.id, group)).token,
+  );
 
   const transaction = {
     clientId: randomUUID(),

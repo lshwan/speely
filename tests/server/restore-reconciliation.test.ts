@@ -86,9 +86,9 @@ async function inDirectory(run: (directory: string) => Promise<void>) {
   }
 }
 
-function addUser(store: Store) {
+async function addUser(store: Store) {
   const id = randomUUID();
-  store.db
+  await store.db
     .prepare('INSERT INTO users VALUES(?,?,?,?)')
     .run(id, `${id}@example.test`, '합성 사용자', 'unused');
   return id;
@@ -99,25 +99,25 @@ async function restoredAfterChanges(
   change: (
     live: Store,
     people: { leaving: string; staying: string; withdrawing: string; group: string },
-  ) => void,
+  ) => Promise<void>,
 ) {
-  const live = new Store(join(directory, 'live.sqlite')),
+  const live = await Store.openSqlite(join(directory, 'live.sqlite')),
     key = randomBytes(32),
     log = join(directory, 'privacy-log');
 
   try {
     const people = {
-      leaving: addUser(live),
-      staying: addUser(live),
-      withdrawing: addUser(live),
+      leaving: await addUser(live),
+      staying: await addUser(live),
+      withdrawing: await addUser(live),
       group: '',
     };
-    people.group = live.createGroup(people.leaving, '공유').id;
-    live.join(people.staying, live.invite(people.leaving, people.group).token);
-    live.setConsent(people.withdrawing, true);
+    people.group = (await live.createGroup(people.leaving, '공유')).id;
+    await live.join(people.staying, (await live.invite(people.leaving, people.group)).token);
+    await live.setConsent(people.withdrawing, true);
     await createEncryptedBackup(join(directory, 'live.sqlite'), join(directory, 'backup'), key);
 
-    change(live, people);
+    await change(live, people);
     await deliverPrivacyLog(live.db, log);
     await restoreEncryptedBackup(
       join(directory, 'backup'),
@@ -126,7 +126,7 @@ async function restoredAfterChanges(
     );
     return { ...people, log, restored: join(directory, 'restored.sqlite') };
   } finally {
-    live.close();
+    await live.close();
   }
 }
 
@@ -134,19 +134,19 @@ it('deletes resurrected accounts and withdraws consent again, then lets producti
   await inDirectory(async directory => {
     const { leaving, staying, withdrawing, group, log, restored } = await restoredAfterChanges(
       directory,
-      (live, people) => {
-        deleteAccount(live, people.leaving, { [people.group]: people.staying });
-        live.setConsent(people.withdrawing, false);
+      async (live, people) => {
+        await deleteAccount(live, people.leaving, { [people.group]: people.staying });
+        await live.setConsent(people.withdrawing, false);
       },
     );
 
-    const before = new Store(restored);
+    const before = await Store.openSqlite(restored);
 
     try {
-      expect(before.db.prepare('SELECT 1 FROM users WHERE id=?').get(leaving)).toBeDefined();
-      expect(before.consent(withdrawing).enabled).toBe(true);
+      expect(await before.db.prepare('SELECT 1 FROM users WHERE id=?').get(leaving)).toBeDefined();
+      expect((await before.consent(withdrawing)).enabled).toBe(true);
     } finally {
-      before.close();
+      await before.close();
     }
 
     await expect(reconcileRestoredDatabase(restored, log)).resolves.toEqual({
@@ -154,45 +154,48 @@ it('deletes resurrected accounts and withdraws consent again, then lets producti
       deletedAccounts: 1,
       withdrawnConsents: 1,
     });
-    const after = new Store(restored);
+    const after = await Store.openSqlite(restored);
 
     try {
-      expect(after.db.prepare('SELECT 1 FROM users WHERE id=?').get(leaving)).toBeUndefined();
-      expect(after.groups(staying)).toEqual([{ id: group, name: '공유', ownerId: staying }]);
-      expect(after.consent(withdrawing).enabled).toBe(false);
+      expect(await after.db.prepare('SELECT 1 FROM users WHERE id=?').get(leaving)).toBeUndefined();
+      expect(await after.groups(staying)).toEqual([{ id: group, name: '공유', ownerId: staying }]);
+      expect((await after.consent(withdrawing)).enabled).toBe(false);
       const server = await createApp({ store: after, production: true });
       await server.app.close();
     } finally {
-      after.close();
+      await after.close();
     }
   });
 });
 
 it('keeps the quarantine when a logged deletion cannot be re-applied to the restored ledger', async () => {
   await inDirectory(async directory => {
-    const { leaving, log, restored } = await restoredAfterChanges(directory, (live, people) => {
-      const lateMember = addUser(live);
-      live.join(lateMember, live.invite(people.leaving, people.group).token);
-      deleteAccount(live, people.leaving, { [people.group]: lateMember });
-    });
+    const { leaving, log, restored } = await restoredAfterChanges(
+      directory,
+      async (live, people) => {
+        const lateMember = await addUser(live);
+        await live.join(lateMember, (await live.invite(people.leaving, people.group)).token);
+        await deleteAccount(live, people.leaving, { [people.group]: lateMember });
+      },
+    );
 
     await expect(reconcileRestoredDatabase(restored, log)).rejects.toThrow(
       `Re-applying deleteAccount for account ${leaving} failed`,
     );
-    const after = new Store(restored);
+    const after = await Store.openSqlite(restored);
 
     try {
-      expect(after.db.prepare('SELECT 1 FROM users WHERE id=?').get(leaving)).toBeDefined();
+      expect(await after.db.prepare('SELECT 1 FROM users WHERE id=?').get(leaving)).toBeDefined();
       await expect(createApp({ store: after, production: true })).rejects.toThrow('quarantined');
     } finally {
-      after.close();
+      await after.close();
     }
   });
 });
 
 it('refuses to reconcile without a log directory or on a ledger that was not restored', async () => {
   await inDirectory(async directory => {
-    const { restored } = await restoredAfterChanges(directory, () => {});
+    const { restored } = await restoredAfterChanges(directory, async () => {});
     await expect(reconcileRestoredDatabase(restored, join(directory, 'missing'))).rejects.toThrow(
       'cannot be read',
     );

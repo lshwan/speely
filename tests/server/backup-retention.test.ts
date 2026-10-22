@@ -23,9 +23,9 @@ async function fixture() {
   cleanup.push(root);
 
   const source = join(root, 'live.sqlite'),
-    store = new Store(source);
+    store = await Store.openSqlite(source);
 
-  store.close();
+  await store.close();
   return {
     root,
     source,

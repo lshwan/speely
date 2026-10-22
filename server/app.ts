@@ -35,7 +35,7 @@ import { startPrivacyLogDelivery } from './backup/privacy-log';
 import { isRecoveryQuarantined } from './backup/backup';
 import { logError, logEvent, logRefusal, silentLogger } from './telemetry/server-logger';
 import { registerRequestTelemetry, traceIdHeader } from './telemetry/request-telemetry';
-import { traceStep } from './telemetry/tracing';
+import { traceAsyncStep } from './telemetry/tracing';
 
 // Above the Google load balancer's 600 s backend keepalive: closing first races its reuse into 502s.
 const idleConnectionTimeoutMs = 620_000;
@@ -55,13 +55,13 @@ export async function createApp(
     categorizationLog?: CategorizationLog;
   } = {},
 ) {
-  const store = options.store ?? new Store();
+  const store = options.store ?? (await Store.openSqlite());
   const logger = options.logger ?? silentLogger();
 
   // An old snapshot may restore withdrawn consent or removed memberships.
   // Keep recovery inspection possible locally, but never serve it in production.
-  if (options.production && isRecoveryQuarantined(store.db)) {
-    if (!options.store) store.close();
+  if (options.production && (await isRecoveryQuarantined(store.db))) {
+    if (!options.store) await store.close();
     throw new Error(
       'Restored database is quarantined: reconcile post-backup privacy and access changes before production startup.',
     );
@@ -75,8 +75,8 @@ export async function createApp(
     ? await startPrivacyLogDelivery(store.db, options.privacyLog.directory, {
         onFailure: options.privacyLog.onFailure,
         logger,
-      }).catch((error: unknown) => {
-        if (!options.store) store.close();
+      }).catch(async (error: unknown) => {
+        if (!options.store) await store.close();
         throw error;
       })
     : undefined;
@@ -159,7 +159,7 @@ export async function createApp(
     if (!path.startsWith('/api/')) return;
     const token = req.cookies[sessionCookieName];
     if (!token) throw new ApiError(401, '로그인이 필요합니다.');
-    const session = traceStep('auth.session_check', () =>
+    const session = await traceAsyncStep('auth.session_check', async () =>
       findActiveSession(store.db, sessionTokenHash(token)),
     );
     if (!session) throw new ApiError(401, '로그인이 만료되었습니다.');
@@ -201,8 +201,8 @@ export async function createApp(
   registerAccountRoutes(app, store, privacyLog);
   registerGroupRoutes(app, store);
   registerDiaryRoutes(app, store, { ai, jev });
-  registerEmailVerificationApi(app, store, options.verificationMail);
-  registerPasswordRecoveryApi(app, store, options.recoveryMail);
+  await registerEmailVerificationApi(app, store, options.verificationMail);
+  await registerPasswordRecoveryApi(app, store, options.recoveryMail);
   if (options.appLinks) registerAppLinkRoutes(app, options.appLinks);
 
   app.addHook('onClose', async () => {

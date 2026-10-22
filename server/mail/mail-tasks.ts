@@ -12,7 +12,7 @@ export class MailTasks {
     return !this.closed && this.tasks.size < this.capacity;
   }
 
-  start(deliver: (signal: AbortSignal) => Promise<void>, failed: () => void) {
+  start(deliver: (signal: AbortSignal) => Promise<void>, failed: () => Promise<void>) {
     if (!this.available) return false;
     const controller = new AbortController();
     let cancel!: () => void;
@@ -34,9 +34,7 @@ export class MailTasks {
       }),
       cancelled,
     ])
-      .catch(() => {
-        failed();
-      })
+      .catch(() => failed())
       .finally(() => {
         clearTimeout(timer);
         this.tasks.delete(task);

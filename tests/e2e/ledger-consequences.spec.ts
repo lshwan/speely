@@ -858,7 +858,7 @@ test('a restored backup shows the same ledger and diary as when it was taken', a
   });
   await restoreEncryptedBackup(archive, restoredPath, key);
 
-  const store = new Store(restoredPath);
+  const store = await Store.openSqlite(restoredPath);
   const { app } = await createApp({ store, origins: [e2eOrigin()] });
 
   try {
@@ -877,7 +877,7 @@ test('a restored backup shows the same ledger and diary as when it was taken', a
   } finally {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await app.close();
-    store.close();
+    await store.close();
   }
 });
 

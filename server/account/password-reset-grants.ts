@@ -14,18 +14,21 @@ const binding = (user: { password: unknown; email: unknown }) =>
   hash(JSON.stringify([user.password, user.email]));
 
 export class PasswordResetGrants {
-  constructor(
+  private constructor(
     private store: Store,
-    private now = () => Date.now(),
-  ) {
-    this.store.db.exec(`CREATE TABLE IF NOT EXISTS password_reset_grants(
+    private now: () => number,
+  ) {}
+
+  static async create(store: Store, now = () => Date.now()): Promise<PasswordResetGrants> {
+    await store.db.exec(`CREATE TABLE IF NOT EXISTS password_reset_grants(
    token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
    credential_binding TEXT NOT NULL,expires INTEGER NOT NULL)`);
+    return new PasswordResetGrants(store, now);
   }
 
-  private requireLiveStore() {
+  private async requireLiveStore() {
     if (
-      this.store.db
+      await this.store.db
         .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'")
         .get()
     )
@@ -35,24 +38,26 @@ export class PasswordResetGrants {
   issue(
     userId: string,
     expiresAt: number,
-    authorize: () => boolean,
-  ): { token: string; expiresAt: number } {
-    return this.store.atomic(() => {
-      this.requireLiveStore();
+    authorize: () => Promise<boolean>,
+  ): Promise<{ token: string; expiresAt: number }> {
+    return this.store.atomic(async () => {
+      await this.requireLiveStore();
       if (!Number.isSafeInteger(expiresAt) || expiresAt <= this.now()) throw invalid();
       // Authorization must recheck the selected proof here; accepting a user ID or
       // the fact that a reset was requested is not proof of account ownership.
-      if (authorize() !== true) throw invalid();
+      if ((await authorize()) !== true) throw invalid();
 
-      const user = this.store.db.prepare('SELECT password,email FROM users WHERE id=?').get(userId);
+      const user = await this.store.db
+        .prepare('SELECT password,email FROM users WHERE id=?')
+        .get(userId);
       if (!user) throw invalid();
 
       const token = randomBytes(32).toString('hex');
 
-      this.store.db
+      await this.store.db
         .prepare('DELETE FROM password_reset_grants WHERE user_id=? OR expires<=?')
         .run(userId, this.now());
-      this.store.db
+      await this.store.db
         .prepare('INSERT INTO password_reset_grants VALUES(?,?,?,?)')
         .run(
           hash(token),
@@ -64,11 +69,11 @@ export class PasswordResetGrants {
     });
   }
 
-  private find(token: string) {
-    this.requireLiveStore();
+  private async find(token: string) {
+    await this.requireLiveStore();
     if (!/^[a-f0-9]{64}$/.test(token)) throw invalid();
 
-    const grant = this.store.db
+    const grant = await this.store.db
       .prepare(
         `SELECT g.user_id,g.credential_binding,u.password,u.email
    FROM password_reset_grants g JOIN users u ON u.id=g.user_id
@@ -86,22 +91,22 @@ export class PasswordResetGrants {
 
   async resetPassword(token: string, newPassword: unknown) {
     const password = passwordInput.parse(newPassword);
-    const initial = this.find(token);
+    const initial = await this.find(token);
     const next = await passwordHash(password);
 
-    return this.store.atomic(() => {
+    return this.store.atomic(async () => {
       // Hashing yielded: expiry, replacement, deletion and concurrent resets may
       // all have changed the grant or credentials, including on another connection.
-      const current = this.find(token);
+      const current = await this.find(token);
       if (
         current.user_id !== initial.user_id ||
         current.credential_binding !== initial.credential_binding
       )
         throw invalid();
 
-      overwritePasswordHash(this.store.db, String(current.user_id), next);
-      revokeUserSessions(this.store.db, String(current.user_id));
-      this.store.db
+      await overwritePasswordHash(this.store.db, String(current.user_id), next);
+      await revokeUserSessions(this.store.db, String(current.user_id));
+      await this.store.db
         .prepare('DELETE FROM password_reset_grants WHERE user_id=?')
         .run(String(current.user_id));
       return { ok: true as const };

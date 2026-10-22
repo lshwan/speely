@@ -44,7 +44,7 @@ beforeAll(() => {
 
 afterEach(async () => {
   await state.server?.app.close();
-  state.server?.store.close();
+  await state.server?.store.close();
   state.server = undefined;
   exporter.reset();
   vi.unstubAllEnvs();
@@ -428,16 +428,16 @@ const categoryQuestion = {
 it('carries the trace to Jev as a client span for a linkable feature', async () => {
   vi.stubEnv('TYPESAFE_API_KEY', 'synthetic-key-never-logged');
   const jevFetch = vi.fn<typeof fetch>(async () => jevAnswer());
-  const store = new Store();
+  const store = await Store.openSqlite();
   const jev = new JevClient(store, jevFetch);
 
   await trace.getTracer('test').startActiveSpan('synthetic-parent', async parent => {
-    await jev
-      .reserve('synthetic-user', 1, 'extraction')
-      .ask({ state: 'x', questions: categoryQuestion }, AbortSignal.timeout(1000));
+    await (
+      await jev.reserve('synthetic-user', 1, 'extraction')
+    ).ask({ state: 'x', questions: categoryQuestion }, AbortSignal.timeout(1000));
     parent.end();
   });
-  store.close();
+  await store.close();
 
   expect(jevFetch.mock.calls[0][1]?.headers).toMatchObject({
     traceparent: expect.stringMatching(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/),

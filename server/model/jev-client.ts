@@ -128,7 +128,7 @@ export type JevAnswers = JevAnswerReader & {
 export type JevBudget = {
   ask(payload: JevPayload, signal: AbortSignal): Promise<JevAnswers>;
   /** Ends the job: returns unsent requests and writes an anonymous feature's one jev.call. */
-  finish(): void;
+  finish(): Promise<void>;
 };
 
 export const jevEndpoint = 'https://api.typesafe.ai/v1/systemone';
@@ -221,14 +221,14 @@ export class JevClient {
   }
 
   /** Reserve every request a job may send before the first one goes out, so a quota stop never discards answers already paid for. */
-  reserve(userId: string, requestCount: number, feature: JevFeature): JevBudget {
+  async reserve(userId: string, requestCount: number, feature: JevFeature): Promise<JevBudget> {
     const key = process.env.TYPESAFE_API_KEY;
     if (!key) throw new JevUpstreamError('TYPESAFE_API_KEY is not configured');
     if (!Number.isInteger(requestCount) || requestCount < 1)
       throw new JevUpstreamError('request count must be a positive integer');
 
     const day = seoulDate(new Date());
-    this.take(userId, day, requestCount);
+    await this.take(userId, day, requestCount);
     let remaining = requestCount;
     const anonymousJob = anonymousFeatures.has(feature)
       ? anonymousJobLog(this.logger, feature)
@@ -268,28 +268,34 @@ export class JevClient {
             }),
         });
       },
-      finish: () => {
+      finish: async () => {
         anonymousJob?.finish();
         if (remaining < 1) return;
-        this.store.db
-          .prepare('UPDATE category_usage SET requests=MAX(requests-?,0) WHERE user_id=? AND day=?')
-          .run(remaining, userId, day);
+        // Zeroed before the write yields, so a second finish cannot return the same requests.
+        const unsent = remaining;
         remaining = 0;
+        await this.store.db
+          .prepare('UPDATE category_usage SET requests=MAX(requests-?,0) WHERE user_id=? AND day=?')
+          .run(unsent, userId, day);
       },
     };
   }
 
-  private take(userId: string, day: string, requestCount: number): void {
-    this.store.atomic(() => {
+  private async take(userId: string, day: string, requestCount: number): Promise<void> {
+    await this.store.atomic(async () => {
       const total = Number(
-        this.store.db
-          .prepare('SELECT COALESCE(SUM(requests),0) AS n FROM category_usage WHERE day=?')
-          .get(day)?.n,
+        (
+          await this.store.db
+            .prepare('SELECT COALESCE(SUM(requests),0) AS n FROM category_usage WHERE day=?')
+            .get(day)
+        )?.n,
       );
       const own = Number(
-        this.store.db
-          .prepare('SELECT requests AS n FROM category_usage WHERE day=? AND user_id=?')
-          .get(day, userId)?.n ?? 0,
+        (
+          await this.store.db
+            .prepare('SELECT requests AS n FROM category_usage WHERE day=? AND user_id=?')
+            .get(day, userId)
+        )?.n ?? 0,
       );
 
       if (
@@ -301,12 +307,12 @@ export class JevClient {
           '오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.',
         );
 
-      this.store.db
+      await this.store.db
         .prepare(
           'INSERT INTO category_usage VALUES(?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET requests=requests+excluded.requests',
         )
         .run(userId, day, requestCount);
-      this.store.db.prepare('DELETE FROM category_usage WHERE day<?').run(day);
+      await this.store.db.prepare('DELETE FROM category_usage WHERE day<?').run(day);
     });
   }
 

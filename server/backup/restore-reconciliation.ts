@@ -75,19 +75,19 @@ export async function reconcileRestoredDatabase(
   });
 
   if (!database.isFile()) throw new Error(`Restored database ${databasePath} is not a file.`);
-  const store = new Store(databasePath);
+  const store = await Store.openSqlite(databasePath);
 
   try {
-    if (!isRecoveryQuarantined(store.db))
+    if (!(await isRecoveryQuarantined(store.db)))
       throw new Error(
         'This database is not a quarantined restore; reconcile only a ledger restored from a backup.',
       );
 
-    const actions = planReconciliation(entries, store.consentsByAccount());
-    for (const action of actions) applyAction(store, action);
+    const actions = planReconciliation(entries, await store.consentsByAccount());
+    for (const action of actions) await applyAction(store, action);
 
     // The quarantine lifts only after every logged change is back in place.
-    liftRecoveryQuarantine(store.db);
+    await liftRecoveryQuarantine(store.db);
 
     return {
       entriesRead: entries.length,
@@ -95,18 +95,18 @@ export async function reconcileRestoredDatabase(
       withdrawnConsents: actions.filter(action => action.type === 'withdrawConsent').length,
     };
   } finally {
-    store.close();
+    await store.close();
   }
 }
 
-function applyAction(store: Store, action: ReconciliationAction): void {
+async function applyAction(store: Store, action: ReconciliationAction): Promise<void> {
   try {
     switch (action.type) {
       case 'deleteAccount':
-        deleteAccount(store, action.userId, { ...action.successors });
+        await deleteAccount(store, action.userId, { ...action.successors });
         return;
       case 'withdrawConsent':
-        store.setConsent(action.userId, false);
+        await store.setConsent(action.userId, false);
         return;
       default:
         action satisfies never;

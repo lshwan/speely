@@ -13,7 +13,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await server.app.close();
-  server.store.close();
+  await server.store.close();
 });
 
 const headers = (response: any) => ({
@@ -46,7 +46,7 @@ it('changes only the authenticated password, rotates its current session and rev
     other = await register('other@example.test');
 
   const old = String(
-    server.store.db.prepare('SELECT password FROM users WHERE id=?').get(a.json().user.id)!
+    (await server.store.db.prepare('SELECT password FROM users WHERE id=?').get(a.json().user.id))!
       .password,
   );
 
@@ -68,7 +68,7 @@ it('changes only the authenticated password, rotates its current session and rev
   expect((await me(headers(changed))).json().user.id).toBe(a.json().user.id);
 
   const stored = String(
-    server.store.db.prepare('SELECT password FROM users WHERE id=?').get(a.json().user.id)!
+    (await server.store.db.prepare('SELECT password FROM users WHERE id=?').get(a.json().user.id))!
       .password,
   );
   expect(stored).not.toBe(old);
@@ -91,7 +91,7 @@ it('changes only the authenticated password, rotates its current session and rev
 
 it('rejects wrong current password, missing CSRF and injected identity without changing credentials or sessions', async () => {
   const a = await register('reject@example.test'),
-    before = server.store.db.prepare('SELECT * FROM users').all();
+    before = await server.store.db.prepare('SELECT * FROM users').all();
 
   const change = (payload: object, h = headers(a)) =>
     server.app.inject({ method: 'POST', url: '/api/auth/password', headers: h, payload });
@@ -113,7 +113,7 @@ it('rejects wrong current password, missing CSRF and injected identity without c
   expect((await change({ currentPassword: password, newPassword: password })).statusCode).toBe(400);
   expect((await change({ currentPassword: password, newPassword: 'short' })).statusCode).toBe(400);
 
-  expect(server.store.db.prepare('SELECT * FROM users').all()).toEqual(before);
+  expect(await server.store.db.prepare('SELECT * FROM users').all()).toEqual(before);
   expect((await me(headers(a))).statusCode).toBe(200);
 });
 
@@ -141,7 +141,7 @@ it('serializes competing password changes so only one new credential and session
   expect((await me(headers(responses[winner]))).statusCode).toBe(200);
 
   expect(
-    server.store.db.prepare('SELECT * FROM sessions WHERE user_id=?').all(a.json().user.id),
+    await server.store.db.prepare('SELECT * FROM sessions WHERE user_id=?').all(a.json().user.id),
   ).toHaveLength(1);
   expect((await login('race@example.test', alternatives[1 - winner])).statusCode).toBe(401);
   expect((await login('race@example.test', alternatives[winner])).statusCode).toBe(200);
@@ -170,9 +170,9 @@ it('does not leave an old-password login valid when it races a password change',
 
 it('does not resurrect a session logged out while password hashing is in flight', async () => {
   const a = await register('logout-race@example.test');
-  const before = server.store.db
+  const before = (await server.store.db
     .prepare('SELECT password FROM users WHERE id=?')
-    .get(a.json().user.id)!.password;
+    .get(a.json().user.id))!.password;
 
   const [changed, logout] = await Promise.all([
     server.app.inject({
@@ -188,10 +188,10 @@ it('does not resurrect a session logged out while password hashing is in flight'
   expect(changed.statusCode).toBe(401);
 
   expect(
-    server.store.db.prepare('SELECT password FROM users WHERE id=?').get(a.json().user.id)!
+    (await server.store.db.prepare('SELECT password FROM users WHERE id=?').get(a.json().user.id))!
       .password,
   ).toBe(before);
   expect(
-    server.store.db.prepare('SELECT * FROM sessions WHERE user_id=?').all(a.json().user.id),
+    await server.store.db.prepare('SELECT * FROM sessions WHERE user_id=?').all(a.json().user.id),
   ).toHaveLength(0);
 });

@@ -23,19 +23,23 @@ export function registerAccountRoutes(
   store: Store,
   privacyLog?: PrivacyLogDelivery,
 ): void {
-  app.get('/api/account/deletion-impact', async req => ({
-    ...accountDeletionImpact(store, req.userId),
-    groups: store
-      .groups(req.userId)
-      .filter(group => group.ownerId === req.userId)
-      .map(group => ({
+  app.get('/api/account/deletion-impact', async req => {
+    const impact = await accountDeletionImpact(store, req.userId);
+    const ownedGroups = (await store.groups(req.userId)).filter(
+      group => group.ownerId === req.userId,
+    );
+    const groups = [];
+
+    for (const group of ownedGroups)
+      groups.push({
         id: group.id,
         name: group.name,
-        successors: store
-          .members(req.userId, String(group.id))
-          .filter(member => member.id !== req.userId),
-      })),
-  }));
+        successors: (await store.members(req.userId, String(group.id))).filter(
+          member => member.id !== req.userId,
+        ),
+      });
+    return { ...impact, groups };
+  });
 
   const deletionToken = z.string().regex(/^[a-f0-9]{64}$/);
 
@@ -50,13 +54,13 @@ export function registerAccountRoutes(
       if (ownerId !== req.userId)
         throw new ApiError(409, '로그인 계정이 바뀌었습니다. 다시 확인하세요.');
 
-      return registerDeviceErasureKey(store, req.userId, receiptToken, () => {
+      return registerDeviceErasureKey(store, req.userId, receiptToken, async () => {
         if (
-          !hasLiveSession(store.db, {
+          !(await hasLiveSession(store.db, {
             tokenHash: requestSessionHash(req),
             userId: req.userId,
             csrf: String(req.headers['x-csrf-token']),
-          })
+          }))
         )
           throw new ApiError(401, '로그인이 만료되었습니다. 다시 로그인하세요.');
       });
@@ -68,7 +72,7 @@ export function registerAccountRoutes(
     { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
     async req => {
       const { receiptToken } = z.object({ receiptToken: deletionToken }).strict().parse(req.body);
-      return { completed: deletionReceiptCompleted(store, receiptToken) };
+      return { completed: await deletionReceiptCompleted(store, receiptToken) };
     },
   );
 
@@ -86,31 +90,31 @@ export function registerAccountRoutes(
         .strict()
         .parse(req.body);
 
-      const currentHash = storedPasswordHash(store.db, req.userId);
+      const currentHash = await storedPasswordHash(store.db, req.userId);
       if (!currentHash || !(await passwordMatches(body.currentPassword, currentHash)))
         throw new ApiError(400, '현재 비밀번호를 확인하세요.');
 
-      const result = deleteAccount(
+      const result = await deleteAccount(
         store,
         req.userId,
         body.successors,
-        () => {
+        async () => {
           // Password hashing yields: check the live session and credentials again
           // under the same write lock used by deletion, including other processes.
           if (
-            !hasLiveSession(store.db, {
+            !(await hasLiveSession(store.db, {
               tokenHash: requestSessionHash(req),
               userId: req.userId,
               csrf: String(req.headers['x-csrf-token']),
-            })
+            }))
           )
             throw new ApiError(401, '로그인이 만료되었습니다. 다시 로그인하세요.');
 
-          if (storedPasswordHash(store.db, req.userId) !== currentHash)
+          if ((await storedPasswordHash(store.db, req.userId)) !== currentHash)
             throw new ApiError(409, '비밀번호가 변경되었습니다. 다시 로그인하세요.');
         },
-        () => {
-          if (body.receiptToken) recordDeletionReceipt(store, body.receiptToken);
+        async () => {
+          if (body.receiptToken) await recordDeletionReceipt(store, body.receiptToken);
         },
       );
 
@@ -122,18 +126,18 @@ export function registerAccountRoutes(
   );
 
   app.get('/api/me', async req =>
-    store.atomic(() => {
+    store.atomic(async () => {
       // Middleware may have authenticated before a concurrent logout or deletion.
       // Read the live session and account summary under one database transaction.
-      const session = findActiveSession(store.db, requestSessionHash(req));
-      const user = findAccountProfile(store.db, req.userId);
+      const session = await findActiveSession(store.db, requestSessionHash(req));
+      const user = await findAccountProfile(store.db, req.userId);
       if (!session || session.userId !== req.userId || !user)
         throw new ApiError(401, '로그인이 만료되었습니다. 다시 로그인하세요.');
       return {
         user,
         csrf: session.csrf,
-        groups: store.groups(req.userId),
-        consent: store.consent(req.userId),
+        groups: await store.groups(req.userId),
+        consent: await store.consent(req.userId),
       } satisfies AccountSummary;
     }),
   );
@@ -143,7 +147,7 @@ export function registerAccountRoutes(
       .object({ enabled: z.boolean(), version: z.literal('patterns-v1') })
       .strict()
       .parse(req.body);
-    const consent = store.setConsent(req.userId, body.enabled);
+    const consent = await store.setConsent(req.userId, body.enabled);
     logEvent(req.log, {
       event: body.enabled ? 'consent.granted' : 'consent.withdrawn',
       accountId: req.userId,

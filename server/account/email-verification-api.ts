@@ -19,12 +19,12 @@ export interface VerificationMailDelivery {
   ): Promise<void>;
 }
 
-export function registerEmailVerificationApi(
+export async function registerEmailVerificationApi(
   app: FastifyInstance,
   store: Store,
   delivery?: VerificationMailDelivery,
 ) {
-  const proof = delivery ? new EmailVerification(store) : null;
+  const proof = delivery ? await EmailVerification.create(store) : null;
 
   const available = () => {
     if (!proof || !delivery) throw new ApiError(503, '이메일 인증 발송이 아직 준비되지 않았어요.');
@@ -33,7 +33,7 @@ export function registerEmailVerificationApi(
 
   app.get('/api/account/email-verification', async req => ({
     available: !!proof,
-    verified: proof ? proof.isVerified(req.userId) : false,
+    verified: proof ? await proof.isVerified(req.userId) : false,
   }));
 
   app.post(
@@ -45,16 +45,18 @@ export function registerEmailVerificationApi(
         .object({ currentPassword: passwordInput })
         .strict()
         .parse(req.body);
-      const currentHash = storedPasswordHash(store.db, req.userId);
+      const currentHash = await storedPasswordHash(store.db, req.userId);
       if (!currentHash || !(await passwordMatches(currentPassword, currentHash)))
         throw new ApiError(400, '현재 비밀번호를 확인하세요.');
 
-      const grant = proof.issue(req.userId, () => {
+      const grant = await proof.issue(req.userId, async () => {
         // Password hashing yielded; logout, expiry, deletion and credential changes
         // must be rechecked inside the same write transaction as issuance.
         return (
-          hasLiveSession(store.db, { tokenHash: requestSessionHash(req), userId: req.userId }) &&
-          storedPasswordHash(store.db, req.userId) === currentHash
+          (await hasLiveSession(store.db, {
+            tokenHash: requestSessionHash(req),
+            userId: req.userId,
+          })) && (await storedPasswordHash(store.db, req.userId)) === currentHash
         );
       });
 
@@ -68,7 +70,7 @@ export function registerEmailVerificationApi(
       } catch {
         // Delivery may have happened despite an error. Retire exactly this link,
         // preserving a newer request that was issued while delivery was pending.
-        store.db
+        await store.db
           .prepare('DELETE FROM email_verification_grants WHERE token_hash=? AND user_id=?')
           .run(hash(grant.token), req.userId);
         throw new ApiError(503, '인증 메일 발송을 확인하지 못했어요. 잠시 후 다시 요청하세요.');
@@ -88,7 +90,7 @@ export function registerEmailVerificationApi(
         .strict()
         .parse(req.body);
 
-      const confirmed = proof.confirm(req.userId, token);
+      const confirmed = await proof.confirm(req.userId, token);
       logEvent(req.log, { event: 'account.verified', accountId: req.userId });
       return confirmed;
     },

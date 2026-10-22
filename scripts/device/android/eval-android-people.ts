@@ -114,14 +114,16 @@ try {
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
   await page.getByRole('button', { name: '내 가계부 만들기' }).click();
   await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();
-  store = new Store(dbPath);
-  const user = String(store.db.prepare('SELECT id FROM users WHERE email=?').get(email)!.id);
-  const group = String(store.groups(user)[0].id);
+  store = await Store.openSqlite(dbPath);
+  const user = String(
+    (await store.db.prepare('SELECT id FROM users WHERE email=?').get(email))!.id,
+  );
+  const group = String((await store.groups(user))[0].id);
   const spouse = crypto.randomUUID();
-  store.db
+  await store.db
     .prepare('INSERT INTO users VALUES(?,?,?,?)')
     .run(spouse, `${spouse}@example.test`, '배우자', 'unused');
-  store.join(spouse, store.invite(user, group).token);
+  await store.join(spouse, (await store.invite(user, group)).token);
   await page.reload();
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await page.getByRole('button', { name: '직접 기록', exact: true }).click();
@@ -132,7 +134,7 @@ try {
   await page.getByRole('combobox', { name: '실제 소비자', exact: true }).selectOption(spouse);
   await page.getByRole('button', { name: '기록 저장', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const purchase = store.transactions(user, group)[0];
+  const purchase = (await store.transactions(user, group))[0];
   expect(purchase).toMatchObject({
     ownerId: user,
     payerId: user,
@@ -158,7 +160,7 @@ try {
   await expect(page.getByRole('combobox', { name: '실제 소비자', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '기록 저장', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(store.transactions(user, group).find(row => row.kind === 'refund')).toMatchObject({
+  expect((await store.transactions(user, group)).find(row => row.kind === 'refund')).toMatchObject({
     consumerId: spouse,
     refundOf: purchase.id,
     amount: 1000,
@@ -189,7 +191,7 @@ try {
     .selectOption(user);
   await page.getByRole('button', { name: '사람 정보 저장', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('사람 정보를 저장');
-  const rows = store.transactions(user, group);
+  const rows = await store.transactions(user, group);
 
   expect(rows).toHaveLength(2);
   expect(rows.every(row => row.consumerId === user)).toBe(true);
@@ -221,7 +223,7 @@ try {
   page.setDefaultTimeout(30000);
 
   await expect(page.locator('.big-money')).toContainText('8,000');
-  const document = store.dashboards(user, group)[0].document;
+  const document = (await store.dashboards(user, group))[0].document;
   expect(
     document.widgets.find((widget: { kind: string }) => widget.kind === 'total').query,
   ).toMatchObject({ ownerId: null, consumerId: user });
@@ -259,7 +261,7 @@ try {
   );
 
   try {
-    store?.close();
+    await store?.close();
     await device?.close();
     if (port) await runAdb('reverse', '--remove', `tcp:${port}`).catch(() => {});
   } finally {

@@ -66,7 +66,12 @@ export function registerLedgerRoutes(
       .parse(req.body);
 
     const ledgerId = id.parse(req.params.groupId);
-    const saved = store.import(req.userId, ledgerId, body.transactions, body.resolutions ?? []);
+    const saved = await store.import(
+      req.userId,
+      ledgerId,
+      body.transactions,
+      body.resolutions ?? [],
+    );
     const duplicates = saved.filter(result => result.duplicate);
     logEvent(req.log, {
       event: 'transactions.saved',
@@ -98,7 +103,7 @@ export function registerLedgerRoutes(
         .strict()
         .parse(req.body);
 
-      const confirmed = store.confirm(
+      const confirmed = await store.confirm(
         req.userId,
         id.parse(req.params.groupId),
         id.parse(req.params.transactionId),
@@ -126,7 +131,7 @@ export function registerLedgerRoutes(
         })
         .strict()
         .parse(req.body);
-      const updated = store.updatePeople(
+      const updated = await store.updatePeople(
         req.userId,
         id.parse(req.params.groupId),
         id.parse(req.params.transactionId),
@@ -149,9 +154,9 @@ export function registerLedgerRoutes(
     '/api/groups/:groupId/rules/:ruleId',
     async req => {
       const groupId = id.parse(req.params.groupId);
-      store.member(req.userId, groupId);
+      await store.member(req.userId, groupId);
 
-      store.deleteRule(req.userId, groupId, id.parse(req.params.ruleId));
+      await store.deleteRule(req.userId, groupId, id.parse(req.params.ruleId));
       return { ok: true };
     },
   );
@@ -160,10 +165,10 @@ export function registerLedgerRoutes(
     const query = querySchema.parse(req.body);
     const groupId = id.parse(req.params.groupId);
 
-    store.member(req.userId, groupId);
-    if (query.ownerId) store.member(query.ownerId, groupId);
+    await store.member(req.userId, groupId);
+    if (query.ownerId) await store.member(query.ownerId, groupId);
 
-    const rows = selectTransactions(store.transactions(req.userId, groupId), query);
+    const rows = selectTransactions(await store.transactions(req.userId, groupId), query);
     return { summary: summarize(rows), transactions: rows };
   });
 }

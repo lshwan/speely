@@ -11,7 +11,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await server.app.close();
-  server.store.close();
+  await server.store.close();
 });
 
 async function register() {

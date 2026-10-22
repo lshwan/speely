@@ -33,7 +33,7 @@ for (const scenario of [
   it(`rechecks ${scenario.credential} ${scenario.method} after ${scenario.change} during file lookup`, async () => {
     const directory = await mkdtemp(join(tmpdir(), 'speely-download-race-'));
 
-    const store = new Store(':memory:');
+    const store = await Store.openSqlite(':memory:');
     const { app } = await createApp({ store });
 
     let release = () => {};
@@ -96,7 +96,7 @@ for (const scenario of [
           (await app.inject({ method: 'POST', url: '/api/auth/logout', headers: auth })).statusCode,
         ).toBe(200);
       else if (scenario.change === 'expiry')
-        store.db.prepare('UPDATE sessions SET expires=0').run();
+        await store.db.prepare('UPDATE sessions SET expires=0').run();
       else
         expect(
           (
@@ -116,14 +116,16 @@ for (const scenario of [
       const result = await response;
       expect(result.statusCode).toBe(401);
       expect(result.rawPayload.equals(Buffer.alloc(128, 42))).toBe(false);
-      expect(store.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
-      expect(store.db.prepare('SELECT * FROM model_download_user_usage').all()).toHaveLength(0);
+      expect(await store.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
+      expect(await store.db.prepare('SELECT * FROM model_download_user_usage').all()).toHaveLength(
+        0,
+      );
     } finally {
       release();
       gate.path = '';
       if (request) await request;
       await app.close();
-      store.close();
+      await store.close();
       await rm(directory, { recursive: true, force: true });
     }
   });

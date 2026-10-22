@@ -52,12 +52,12 @@ async function readLines(options: {
   batches: readonly PaymentUnit[][];
   budget: JevBudget;
   signal: AbortSignal;
-  stillAuthorized: () => boolean;
+  stillAuthorized: () => Promise<boolean>;
 }): Promise<ExtractedReview[]> {
   const rows: ExtractedReview[] = [];
 
   for (const batch of options.batches) {
-    if (!options.stillAuthorized()) throw new ApiError(401, '로그인이 만료되었습니다.');
+    if (!(await options.stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
     const { text, segments } = options.section;
 
     const answers = await options.budget.ask(
@@ -81,9 +81,9 @@ async function readLines(options: {
 }
 
 /** Reserve the optional span-choice request, or null when today's quota has no room left for it. */
-function reserveSpanChoice(jev: JevClient, userId: string): JevBudget | null {
+async function reserveSpanChoice(jev: JevClient, userId: string): Promise<JevBudget | null> {
   try {
-    return jev.reserve(userId, 1, 'extraction');
+    return await jev.reserve(userId, 1, 'extraction');
   } catch (error) {
     if (error instanceof ApiError && error.statusCode === 429) return null;
     throw error;
@@ -97,14 +97,14 @@ async function chooseInsideSpans(options: {
   section: Section;
   rows: ExtractedReview[];
   signal: AbortSignal;
-  stillAuthorized: () => boolean;
+  stillAuthorized: () => Promise<boolean>;
 }): Promise<ExtractedReview[]> {
   const { section, rows } = options;
   const choices = findSpanChoices(rows);
   if (!choices.length) return rows;
-  if (!options.stillAuthorized()) throw new ApiError(401, '로그인이 만료되었습니다.');
+  if (!(await options.stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
 
-  const budget = reserveSpanChoice(options.jev, options.userId);
+  const budget = await reserveSpanChoice(options.jev, options.userId);
   if (!budget) return rows;
 
   try {
@@ -122,7 +122,7 @@ async function chooseInsideSpans(options: {
     // The rows were read and paid for already; a failed refinement must not discard them.
     return rows;
   } finally {
-    budget.finish();
+    await budget.finish();
   }
 }
 
@@ -131,7 +131,7 @@ export async function readExtraction(options: {
   jev: JevClient;
   userId: string;
   input: unknown;
-  stillAuthorized: () => boolean;
+  stillAuthorized: () => Promise<boolean>;
 }): Promise<{ model: string; transactions: ExtractedReview[] }> {
   const { text: received } = extractionReadRequestSchema.parse(options.input);
   if (!options.jev.configured()) throw new ApiError(503, unavailableMessage);
@@ -144,7 +144,11 @@ export async function readExtraction(options: {
   if (!single && 'refusal' in lines) throw new ApiError(422, lines.refusal);
   const lineRequests = 'batches' in lines ? lines.batches.length : 0;
 
-  const budget = options.jev.reserve(options.userId, (single ? 1 : 0) + lineRequests, 'extraction'),
+  const budget = await options.jev.reserve(
+      options.userId,
+      (single ? 1 : 0) + lineRequests,
+      'extraction',
+    ),
     signal = AbortSignal.timeout(jevRequestTimeoutMs);
 
   try {
@@ -185,7 +189,7 @@ export async function readExtraction(options: {
       });
     }
 
-    budget.finish();
+    await budget.finish();
     const chosen = await chooseInsideSpans({
       jev: options.jev,
       userId: options.userId,
@@ -194,14 +198,14 @@ export async function readExtraction(options: {
       signal,
       stillAuthorized: options.stillAuthorized,
     });
-    if (!options.stillAuthorized()) throw new ApiError(401, '로그인이 만료되었습니다.');
+    if (!(await options.stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
     return { model: jevModel, transactions: chosen };
   } catch (error) {
     if (error instanceof ApiError) throw error;
     // Never expose upstream bodies or source text.
     throw new ApiError(503, failedMessage);
   } finally {
-    budget.finish();
+    await budget.finish();
   }
 }
 
@@ -210,27 +214,27 @@ export async function suggestTableColumns(options: {
   jev: JevClient;
   userId: string;
   input: unknown;
-  stillAuthorized: () => boolean;
+  stillAuthorized: () => Promise<boolean>;
 }): Promise<{ model: string; mapping: TableMapping | null }> {
   const headers = columnSuggestionRequestSchema
     .parse(options.input)
     .headers.map(header => redactIdentifiers(header));
   if (!options.jev.configured())
     throw new ApiError(503, 'Jev 열 제안 서버를 준비 중이에요. 원문을 보고 열을 선택해 주세요.');
-  const budget = options.jev.reserve(options.userId, 1, 'columns');
+  const budget = await options.jev.reserve(options.userId, 1, 'columns');
 
   try {
     const answers = await budget.ask(
       { state: columnState(headers), questions: columnQuestions(headers) },
       AbortSignal.timeout(jevRequestTimeoutMs),
     );
-    if (!options.stillAuthorized()) throw new ApiError(401, '로그인이 만료되었습니다.');
+    if (!(await options.stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
     return { model: jevModel, mapping: readMapping(headers, answers) };
   } catch (error) {
     if (error instanceof ApiError) throw error;
     throw new ApiError(503, 'Jev 열 제안을 완료하지 못했어요. 원문을 보고 열을 선택해 주세요.');
   } finally {
-    budget.finish();
+    await budget.finish();
   }
 }
 

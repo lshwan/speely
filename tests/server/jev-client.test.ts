@@ -10,8 +10,8 @@ import { jevModel, type JevQuestions } from '../../domain/jev-model';
 
 const stores: Store[] = [];
 
-afterEach(() => {
-  for (const store of stores.splice(0)) store.close();
+afterEach(async () => {
+  for (const store of stores.splice(0)) await store.close();
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
@@ -39,15 +39,15 @@ function reply(body: unknown) {
   return new Response(JSON.stringify(body));
 }
 
-function client(request: typeof fetch) {
+async function client(request: typeof fetch) {
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = new Store();
+  const store = await Store.openSqlite();
   stores.push(store);
   return { jev: new JevClient(store, request), store };
 }
 
-const usage = (store: Store) =>
-  store.db.prepare('SELECT requests FROM category_usage').get()?.requests;
+const usage = async (store: Store) =>
+  (await store.db.prepare('SELECT requests FROM category_usage').get())?.requests;
 
 it('returns validated noul and choice answers from the pinned model', async () => {
   const request = vi.fn<typeof fetch>(async () =>
@@ -57,10 +57,10 @@ it('returns validated noul and choice answers from the pinned model', async () =
       usage: { input_tokens: 300, output_tokens: 40 },
     }),
   );
-  const { jev } = client(request);
-  const answers = await jev
-    .reserve('synthetic-user', 1, 'category')
-    .ask({ state: '카페 4,500원', questions }, AbortSignal.timeout(1000));
+  const { jev } = await client(request);
+  const answers = await (
+    await jev.reserve('synthetic-user', 1, 'category')
+  ).ask({ state: '카페 4,500원', questions }, AbortSignal.timeout(1000));
 
   expect(answers.noul('payment')).toBe(0.9);
   expect(answers.choice('category')).toBe('카페');
@@ -87,13 +87,14 @@ it.each([
     { ...validAnswers, category: { ...validAnswers.category, choice: '기타' } },
   ],
 ])('rejects %s', async (_label, answers) => {
-  const { jev } = client(async () =>
+  const { jev } = await client(async () =>
     reply({ model: jevModel, answers, usage: { input_tokens: 1, output_tokens: 1 } }),
   );
   await expect(
-    jev
-      .reserve('synthetic-user', 1, 'category')
-      .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
+    (await jev.reserve('synthetic-user', 1, 'category')).ask(
+      { state: 'x', questions },
+      AbortSignal.timeout(1000),
+    ),
   ).rejects.toThrow(JevUpstreamError);
 });
 
@@ -113,11 +114,12 @@ it.each([
     },
   ],
 ])('rejects a response with %s', async (_label, body) => {
-  const { jev } = client(async () => reply(body));
+  const { jev } = await client(async () => reply(body));
   await expect(
-    jev
-      .reserve('synthetic-user', 1, 'category')
-      .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
+    (await jev.reserve('synthetic-user', 1, 'category')).ask(
+      { state: 'x', questions },
+      AbortSignal.timeout(1000),
+    ),
   ).rejects.toThrow(JevUpstreamError);
 });
 
@@ -127,22 +129,22 @@ it('refuses a whole reservation over the limit before any request, and returns u
   );
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(pinnedInstant);
-  const { jev, store } = client(request);
-  store.db
+  const { jev, store } = await client(request);
+  await store.db
     .prepare('INSERT INTO category_usage VALUES(?,?,?)')
     .run('synthetic-user', pinnedSeoulDay, jevAccountDailyRequestLimit - 1);
 
-  expect(() => jev.reserve('synthetic-user', 2, 'category')).toThrow('한도');
+  await expect(jev.reserve('synthetic-user', 2, 'category')).rejects.toThrow('한도');
   expect(request).not.toHaveBeenCalled();
-  expect(usage(store)).toBe(jevAccountDailyRequestLimit - 1);
+  expect(await usage(store)).toBe(jevAccountDailyRequestLimit - 1);
 
-  store.db.prepare('UPDATE category_usage SET requests=0').run();
-  const budget = jev.reserve('synthetic-user', 3, 'category');
+  await store.db.prepare('UPDATE category_usage SET requests=0').run();
+  const budget = await jev.reserve('synthetic-user', 3, 'category');
   await budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000));
-  budget.finish();
-  budget.finish();
+  await budget.finish();
+  await budget.finish();
 
-  expect(usage(store)).toBe(1);
+  expect(await usage(store)).toBe(1);
   await expect(budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000))).rejects.toThrow(
     JevUpstreamError,
   );
@@ -152,31 +154,32 @@ it('counts a failed request and never sends without a key', async () => {
   const request = vi.fn<typeof fetch>(
     async () => new Response('upstream secret body', { status: 500 }),
   );
-  const { jev, store } = client(request);
-  const budget = jev.reserve('synthetic-user', 1, 'category');
+  const { jev, store } = await client(request);
+  const budget = await jev.reserve('synthetic-user', 1, 'category');
 
   await expect(budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000))).rejects.toThrow(
     'status 500',
   );
-  budget.finish();
-  expect(usage(store)).toBe(1);
+  await budget.finish();
+  expect(await usage(store)).toBe(1);
 
   vi.stubEnv('TYPESAFE_API_KEY', '');
-  expect(() => jev.reserve('synthetic-user', 1, 'category')).toThrow(JevUpstreamError);
+  await expect(jev.reserve('synthetic-user', 1, 'category')).rejects.toThrow(JevUpstreamError);
   expect(request).toHaveBeenCalledTimes(1);
 });
 
 it('reports a non-JSON answer as a contract failure', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = new Store();
+  const store = await Store.openSqlite();
   stores.push(store);
   const jev = new JevClient(store, async () => new Response('<html>busy</html>'), logger);
 
   await expect(
-    jev
-      .reserve('synthetic-user', 1, 'extraction')
-      .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
+    (await jev.reserve('synthetic-user', 1, 'extraction')).ask(
+      { state: 'x', questions },
+      AbortSignal.timeout(1000),
+    ),
   ).rejects.toThrow(JevUpstreamError);
   expect(lines).toEqual([
     expect.objectContaining({ event: 'jev.call', outcome: 'invalid_response', httpStatus: 200 }),
@@ -186,7 +189,7 @@ it('reports a non-JSON answer as a contract failure', async () => {
 it('reports a body cut off mid-read as a network failure, not a contract failure', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = new Store();
+  const store = await Store.openSqlite();
   stores.push(store);
   const cutOff = new ReadableStream({
     start(controller) {
@@ -196,9 +199,10 @@ it('reports a body cut off mid-read as a network failure, not a contract failure
   const jev = new JevClient(store, async () => new Response(cutOff), logger);
 
   await expect(
-    jev
-      .reserve('synthetic-user', 1, 'extraction')
-      .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
+    (await jev.reserve('synthetic-user', 1, 'extraction')).ask(
+      { state: 'x', questions },
+      AbortSignal.timeout(1000),
+    ),
   ).rejects.toThrow('timed out');
   expect(lines).toEqual([
     expect.objectContaining({
@@ -213,7 +217,7 @@ it('reports a body cut off mid-read as a network failure, not a contract failure
 it('reports an answer that fails the distribution check as invalid, once', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = new Store();
+  const store = await Store.openSqlite();
   stores.push(store);
   const skewed = {
     ...validAnswers,
@@ -227,9 +231,10 @@ it('reports an answer that fails the distribution check as invalid, once', async
   );
 
   await expect(
-    jev
-      .reserve('synthetic-user', 1, 'extraction')
-      .ask({ state: 'x', questions }, AbortSignal.timeout(1000)),
+    (await jev.reserve('synthetic-user', 1, 'extraction')).ask(
+      { state: 'x', questions },
+      AbortSignal.timeout(1000),
+    ),
   ).rejects.toThrow(JevUpstreamError);
   expect(lines).toEqual([
     expect.objectContaining({
@@ -243,7 +248,7 @@ it('reports an answer that fails the distribution check as invalid, once', async
 it('logs sizes and token counts for every feature but category', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = new Store();
+  const store = await Store.openSqlite();
   stores.push(store);
   const jev = new JevClient(
     store,
@@ -256,10 +261,10 @@ it('logs sizes and token counts for every feature but category', async () => {
     logger,
   );
   const runJob = async (feature: 'extraction' | 'category', calls: number) => {
-    const budget = jev.reserve('synthetic-user', calls, feature);
+    const budget = await jev.reserve('synthetic-user', calls, feature);
     for (let i = 0; i < calls; i++)
       await budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000));
-    budget.finish();
+    await budget.finish();
   };
 
   await runJob('extraction', 1);
@@ -300,17 +305,17 @@ it('logs sizes and token counts for every feature but category', async () => {
 it('reports an anonymous job by its first failure, once', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = new Store();
+  const store = await Store.openSqlite();
   stores.push(store);
   const jev = new JevClient(store, async () => new Response('busy', { status: 503 }), logger);
-  const budget = jev.reserve('synthetic-user', 2, 'category');
+  const budget = await jev.reserve('synthetic-user', 2, 'category');
 
   await expect(budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000))).rejects.toThrow(
     JevUpstreamError,
   );
   expect(lines).toEqual([]);
-  budget.finish();
-  budget.finish();
+  await budget.finish();
+  await budget.finish();
   expect(lines).toEqual([
     expect.objectContaining({
       event: 'jev.call',
@@ -324,7 +329,7 @@ it('reports an anonymous job by its first failure, once', async () => {
 it('reports an anonymous job stopped between calls as interrupted, not answered', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = new Store();
+  const store = await Store.openSqlite();
   stores.push(store);
   const jev = new JevClient(
     store,
@@ -336,7 +341,7 @@ it('reports an anonymous job stopped between calls as interrupted, not answered'
       }),
     logger,
   );
-  const budget = jev.reserve('synthetic-user', 2, 'category');
+  const budget = await jev.reserve('synthetic-user', 2, 'category');
   const controller = new AbortController();
 
   await budget.ask({ state: 'x', questions }, controller.signal);
@@ -344,7 +349,7 @@ it('reports an anonymous job stopped between calls as interrupted, not answered'
   await expect(budget.ask({ state: 'x', questions }, controller.signal)).rejects.toThrow(
     'timed out',
   );
-  budget.finish();
+  await budget.finish();
 
   expect(lines).toEqual([
     expect.objectContaining({

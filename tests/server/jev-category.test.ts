@@ -9,7 +9,7 @@ let server: Awaited<ReturnType<typeof createApp>> | undefined;
 
 afterEach(async () => {
   await server?.app.close();
-  server?.store.close();
+  await server?.store.close();
   server = undefined;
   vi.unstubAllEnvs();
   vi.useRealTimers();
@@ -84,7 +84,9 @@ it('authenticates, enforces CSRF and strict minimal input before calling Jev', a
   expect(sent.state).toEqual({ merchant: '서울택시요금' });
   expect(sent.questions.category.criteria).toEqual(categoryCriteria);
   expect(response.body).not.toContain('test-secret');
-  expect(server!.store.db.prepare('SELECT requests FROM category_usage').get()?.requests).toBe(1);
+  expect(
+    (await server!.store.db.prepare('SELECT requests FROM category_usage').get())?.requests,
+  ).toBe(1);
 });
 
 it('strips phone and card numbers from merchants before they reach Jev', async () => {
@@ -173,16 +175,16 @@ it('reserves durable per-user and global limits per Seoul day before spending', 
       payload: { merchants: ['택시'] },
     });
 
-  store.db
+  await store.db
     .prepare("INSERT INTO category_usage SELECT id,'2026-09-08',? FROM users")
     .run(jevAccountDailyRequestLimit);
   expect((await suggest()).statusCode).toBe(200);
-  expect(store.db.prepare('SELECT day,requests FROM category_usage').all()).toEqual([
+  expect(await store.db.prepare('SELECT day,requests FROM category_usage').all()).toEqual([
     { day: '2026-09-09', requests: 1 },
   ]);
 
   request.mockClear();
-  store.db.prepare('UPDATE category_usage SET requests=?').run(jevAccountDailyRequestLimit);
+  await store.db.prepare('UPDATE category_usage SET requests=?').run(jevAccountDailyRequestLimit);
   expect((await suggest()).statusCode).toBe(429);
   expect(request).not.toHaveBeenCalled();
 });
@@ -214,7 +216,7 @@ it('refuses a batch that would cross the account limit without calling Jev', asy
   const request = vi.fn<typeof fetch>(async () => answer());
   const headers = await setup(request);
   const { app, store } = server ?? expect.unreachable('createApp did not start');
-  store.db
+  await store.db
     .prepare("INSERT INTO category_usage SELECT id,'2026-09-09',? FROM users")
     .run(jevAccountDailyRequestLimit - 1);
 

@@ -13,24 +13,24 @@ export function mailDailyLimit(value: string | undefined) {
   return Number(value);
 }
 
-export function budgetedMail(
+export async function budgetedMail(
   store: Store,
   delivery: Delivery,
   limit = 100,
   now = () => Date.now(),
-): Delivery {
+): Promise<Delivery> {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw Error('Invalid mail budget');
   // Aggregate only: no recipients, tokens, email contents or financial data.
-  store.db.exec(
+  await store.db.exec(
     'CREATE TABLE IF NOT EXISTS mail_budget(id INTEGER PRIMARY KEY CHECK(id=1),day INTEGER NOT NULL,attempts INTEGER NOT NULL)',
   );
 
-  const reserve = (signal: AbortSignal) => {
+  const reserve = async (signal: AbortSignal) => {
     signal.throwIfAborted();
 
-    store.atomic(() => {
+    await store.atomic(async () => {
       if (
-        store.db
+        await store.db
           .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'")
           .get()
       )
@@ -39,11 +39,11 @@ export function budgetedMail(
       const day = Math.floor(now() / 86400_000);
       if (!Number.isSafeInteger(day) || day < 0) throw Error('Invalid mail budget time');
 
-      const row = store.db.prepare('SELECT day,attempts FROM mail_budget WHERE id=1').get();
+      const row = await store.db.prepare('SELECT day,attempts FROM mail_budget WHERE id=1').get();
       if (row && Number(row.day) > day) throw Error('Mail budget clock moved backwards');
       const attempts = row && Number(row.day) === day ? Number(row.attempts) : 0;
       if (attempts >= limit) throw Error('Daily mail limit reached');
-      store.db
+      await store.db
         .prepare(
           'INSERT INTO mail_budget VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET day=excluded.day,attempts=excluded.attempts',
         )
@@ -54,11 +54,11 @@ export function budgetedMail(
   // Charge before awaiting delivery; ambiguous failures can still have cost.
   return {
     sendVerification: async (m, o) => {
-      reserve(o.signal);
+      await reserve(o.signal);
       await delivery.sendVerification(m, o);
     },
     sendPasswordReset: async (m, o) => {
-      reserve(o.signal);
+      await reserve(o.signal);
       await delivery.sendPasswordReset(m, o);
     },
   };

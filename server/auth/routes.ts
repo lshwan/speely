@@ -105,7 +105,7 @@ export function registerAuthRoutes(
   );
 
   app.post('/api/auth/logout', async (request, reply) => {
-    auth.logout(requestSessionHash(request));
+    await auth.logout(requestSessionHash(request));
     clearSessionCookie(reply);
     return { ok: true };
   });

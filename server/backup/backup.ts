@@ -2,22 +2,23 @@ import { DatabaseSync, backup } from 'node:sqlite';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, chmod, readFile, writeFile, stat, link, rm, open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import type { Database } from '../../db/database';
 
 const magic = Buffer.from('SPEELYB1');
 
 const maxBytes = 256 * 1024 * 1024;
 
-export function isRecoveryQuarantined(database: DatabaseSync): boolean {
+export async function isRecoveryQuarantined(database: Database): Promise<boolean> {
   return (
-    database
+    (await database
       .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'")
-      .get() !== undefined
+      .get()) !== undefined
   );
 }
 
 /** The table's presence is the quarantine, so lifting it drops the table. */
-export function liftRecoveryQuarantine(database: DatabaseSync): void {
-  database.exec('DROP TABLE recovery_quarantine');
+export async function liftRecoveryQuarantine(database: Database): Promise<void> {
+  await database.exec('DROP TABLE recovery_quarantine');
 }
 
 export function backupKey(value: string | undefined) {

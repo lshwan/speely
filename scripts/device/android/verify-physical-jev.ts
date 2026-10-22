@@ -6,14 +6,14 @@ import { categoryResponseSchema } from '../../../domain/jev-category';
 
 // Read-only with respect to ledger/drafts. Sends two synthetic merchant names
 // via the installed app's real native HTTP bridge and logged-in session.
-const store = new Store('.cache/physical-beta.sqlite');
+const store = await Store.openSqlite('.cache/physical-beta.sqlite');
 
-const ledgerHash = () =>
+const ledgerHash = async () =>
   createHash('sha256')
-    .update(JSON.stringify(store.db.prepare('SELECT * FROM transactions ORDER BY id').all()))
+    .update(JSON.stringify(await store.db.prepare('SELECT * FROM transactions ORDER BY id').all()))
     .digest('hex');
 
-const before = ledgerHash();
+const before = await ledgerHash();
 
 const browser = await chromium.connectOverCDP('http://127.0.0.1:9227');
 
@@ -68,7 +68,7 @@ try {
   );
   if (result.categories.map(row => row.category).join(',') !== '교통,카페')
     throw new Error('Unexpected synthetic categories');
-  if (ledgerHash() !== before) throw new Error('Ledger changed during probe');
+  if ((await ledgerHash()) !== before) throw new Error('Ledger changed during probe');
   const restored = JSON.parse(await readFile('reports/s24-jev-update-after.json', 'utf8'));
 
   const draftHash = await page.evaluate(async () => {
@@ -107,6 +107,6 @@ try {
   await writeFile('reports/s24-jev-native-api.json', JSON.stringify(report, null, 2) + '\n');
   console.log(report);
 } finally {
-  store.close();
+  await store.close();
   await browser.close();
 }
