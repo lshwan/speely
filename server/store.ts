@@ -52,7 +52,7 @@ export class Store {
 
   /** Authorization a write depends on must run inside the same transaction: any await lets another request in. */
   atomic<T>(work: () => Promise<T>): Promise<T> {
-    return traceAsyncStep('sqlite.transaction', () => this.db.atomic(work));
+    return traceAsyncStep('database.transaction', () => this.db.atomic(work));
   }
 
   async member(userId: string, groupId: string) {
@@ -68,7 +68,7 @@ export class Store {
     return (
       await this.db
         .prepare(
-          'SELECT g.id,g.name,g.owner_id AS ownerId FROM groups g JOIN members m ON g.id=m.group_id WHERE m.user_id=?',
+          'SELECT g.id,g.name,g.owner_id AS "ownerId" FROM groups g JOIN members m ON g.id=m.group_id WHERE m.user_id=?',
         )
         .all(userId)
     ).map(row => ({ id: String(row.id), name: String(row.name), ownerId: String(row.ownerId) }));
@@ -116,7 +116,7 @@ export class Store {
     return (
       await this.db
         .prepare(
-          'SELECT id,name,base_category AS baseCategory,archived,revision FROM group_categories WHERE group_id=? ORDER BY archived,name',
+          'SELECT id,name,base_category AS "baseCategory",archived,revision FROM group_categories WHERE group_id=? ORDER BY archived,name',
         )
         .all(groupId)
     ).map(row => ({ ...row, archived: !!row.archived }) as GroupCategory);
@@ -228,7 +228,7 @@ export class Store {
       // Leaving a group invalidates all outstanding invites created by that member.
       await this.member(String(invite.created_by), String(invite.group_id));
       await this.db
-        .prepare('INSERT OR IGNORE INTO members VALUES(?,?)')
+        .prepare('INSERT INTO members VALUES(?,?) ON CONFLICT DO NOTHING')
         .run(String(invite.group_id), userId);
       await this.db.prepare('UPDATE invites SET used=1 WHERE token_hash=?').run(hash(token));
       return { groupId: String(invite.group_id) };
@@ -250,7 +250,7 @@ export class Store {
     await this.atomic(async () => {
       const membership = await this.db
         .prepare(
-          'SELECT g.owner_id AS ownerId FROM groups g JOIN members m ON g.id=m.group_id WHERE m.user_id=? AND g.id=?',
+          'SELECT g.owner_id AS "ownerId" FROM groups g JOIN members m ON g.id=m.group_id WHERE m.user_id=? AND g.id=?',
         )
         .get(userId, groupId);
       if (!membership) throw new ApiError(404, '가계부를 찾을 수 없습니다.');
@@ -316,15 +316,23 @@ export class Store {
     amountBand: number,
     hourBand: number,
   ): Promise<Transaction['patternSuggestion']> {
-    const rows = await this.db
-      .prepare(
+    const statements = {
+      sqlite: this.db.prepare(
         `SELECT p.user_id, json_extract(p.bucket,'$.category') AS category, COUNT(*) AS n
       FROM pattern_contributions p JOIN consents c ON c.user_id=p.user_id AND c.enabled=1
       WHERE json_extract(p.bucket,'$.amountBand')=? AND json_extract(p.bucket,'$.hourBand')=?
       AND NOT EXISTS(SELECT 1 FROM members m WHERE m.group_id=? AND m.user_id=p.user_id)
       GROUP BY p.user_id,category`,
-      )
-      .all(amountBand, hourBand, groupId);
+      ),
+      postgres: this.db.prepare(
+        `SELECT p.user_id, p.bucket::jsonb->>'category' AS category, COUNT(*) AS n
+      FROM pattern_contributions p JOIN consents c ON c.user_id=p.user_id AND c.enabled=1
+      WHERE (p.bucket::jsonb->'amountBand')::bigint=? AND (p.bucket::jsonb->'hourBand')::bigint=?
+      AND NOT EXISTS(SELECT 1 FROM members m WHERE m.group_id=? AND m.user_id=p.user_id)
+      GROUP BY p.user_id,category`,
+      ),
+    };
+    const rows = await statements[this.db.dialect].all(amountBand, hourBand, groupId);
 
     const donors = new Map<
       string,
@@ -815,7 +823,7 @@ export class Store {
   async consentsByAccount(): Promise<Map<string, ConsentState>> {
     const rows = await this.db
       .prepare(
-        'SELECT u.id,c.enabled,c.updated_at AS updatedAt FROM users u LEFT JOIN consents c ON c.user_id=u.id',
+        'SELECT u.id,c.enabled,c.updated_at AS "updatedAt" FROM users u LEFT JOIN consents c ON c.user_id=u.id',
       )
       .all();
     return new Map(

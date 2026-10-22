@@ -1,8 +1,14 @@
+import { z } from 'zod';
 import type { Database } from '../../db/database';
 import { dashboardSchema } from '../../domain/contracts';
-import { withoutMemberFilters } from '../../domain/departed-member';
+import { withoutMemberAsPerson, withoutMemberFilters } from '../../domain/departed-member';
 import { othersDashboardsFilteringMember, replaceDashboardPayload } from '../diary/dashboards';
-import { clearMemberFromOthersTransactions } from '../ledger/transaction-people';
+import {
+  othersTransactionsNamingMember,
+  replaceTransactionPayload,
+} from '../ledger/transaction-people';
+
+const storedPayloadSchema = z.record(z.string(), z.unknown());
 
 export type DepartureScope = { type: 'group'; groupId: string } | { type: 'everyGroup' };
 
@@ -13,7 +19,14 @@ export async function clearDepartedMemberReferences(
   scope: DepartureScope,
 ): Promise<void> {
   const groupId = scopedGroupId(scope);
-  await clearMemberFromOthersTransactions(database, memberId, groupId);
+
+  for (const transaction of await othersTransactionsNamingMember(database, memberId, groupId)) {
+    const payload = withoutMemberAsPerson(
+      storedPayloadSchema.parse(JSON.parse(transaction.payload)),
+      memberId,
+    );
+    await replaceTransactionPayload(database, transaction.id, JSON.stringify(payload));
+  }
 
   for (const dashboard of await othersDashboardsFilteringMember(database, memberId, groupId)) {
     const document = withoutMemberFilters(

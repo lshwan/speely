@@ -24,9 +24,7 @@ export async function queuePrivacyLogEntry(
 /** Moves queued entries into the log directory, then drops log files past the retention period; returns how many it moved. */
 export async function deliverPrivacyLog(database: Database, directory: string): Promise<number> {
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  const rows = await database
-    .prepare('SELECT id,entry FROM privacy_log_outbox ORDER BY rowid')
-    .all();
+  const rows = await database.prepare('SELECT id,entry FROM privacy_log_outbox').all();
 
   for (const row of rows) {
     await writePrivacyLogEntry(

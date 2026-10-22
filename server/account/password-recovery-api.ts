@@ -33,7 +33,7 @@ export async function registerPasswordRecoveryApi(
 
   if (delivery)
     await store.db.exec(`CREATE TABLE IF NOT EXISTS recovery_mail_cooldowns(
-  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,next_at INTEGER NOT NULL)`);
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,next_at BIGINT NOT NULL)`);
 
   const available = () => {
     if (!grants || !proof || !delivery)

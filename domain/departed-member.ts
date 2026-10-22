@@ -19,3 +19,19 @@ function withoutMemberFilter(query: LedgerQuery, memberId: string): LedgerQuery 
     ...(query.consumerId === memberId ? { consumerId: null } : {}),
   };
 }
+
+/** A transaction stops naming a member who left as its payer or consumer; both fields end up present. */
+export function withoutMemberAsPerson(
+  payload: Readonly<Record<string, unknown>>,
+  memberId: string,
+): Record<string, unknown> {
+  return {
+    ...payload,
+    payerId: remainingPerson(payload.payerId, memberId),
+    consumerId: remainingPerson(payload.consumerId, memberId),
+  };
+}
+
+function remainingPerson(personId: unknown, memberId: string): unknown {
+  return personId === memberId || personId === undefined ? null : personId;
+}

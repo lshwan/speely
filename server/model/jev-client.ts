@@ -275,7 +275,9 @@ export class JevClient {
         const unsent = remaining;
         remaining = 0;
         await this.store.db
-          .prepare('UPDATE category_usage SET requests=MAX(requests-?,0) WHERE user_id=? AND day=?')
+          .prepare(
+            'UPDATE category_usage SET requests=CASE WHEN requests>?1 THEN requests-?1 ELSE 0 END WHERE user_id=?2 AND day=?3',
+          )
           .run(unsent, userId, day);
       },
     };
@@ -309,7 +311,7 @@ export class JevClient {
 
       await this.store.db
         .prepare(
-          'INSERT INTO category_usage VALUES(?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET requests=requests+excluded.requests',
+          'INSERT INTO category_usage VALUES(?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET requests=category_usage.requests+excluded.requests',
         )
         .run(userId, day, requestCount);
       await this.store.db.prepare('DELETE FROM category_usage WHERE day<?').run(day);

@@ -59,18 +59,24 @@ export async function accountDeletionImpact(
         .get(userId),
     ),
     otherAuthorsLinkedRefunds: totalOf(
-      await store.db
-        .prepare(
+      await {
+        sqlite: store.db.prepare(
           "SELECT COUNT(*) AS total FROM transactions AS refund JOIN transactions AS original ON json_extract(refund.payload, '$.refundOf') = original.id WHERE original.owner_id = ? AND refund.owner_id <> original.owner_id",
-        )
-        .get(userId),
+        ),
+        postgres: store.db.prepare(
+          "SELECT COUNT(*) AS total FROM transactions AS refund JOIN transactions AS original ON refund.payload::jsonb->>'refundOf' = original.id WHERE original.owner_id = ? AND refund.owner_id <> original.owner_id",
+        ),
+      }[store.db.dialect].get(userId),
     ),
     otherAuthorsPeopleReferences: totalOf(
-      await store.db
-        .prepare(
+      await {
+        sqlite: store.db.prepare(
           "SELECT COUNT(*) AS total FROM transactions WHERE owner_id <> ? AND (json_extract(payload, '$.payerId') = ? OR json_extract(payload, '$.consumerId') = ?)",
-        )
-        .get(userId, userId, userId),
+        ),
+        postgres: store.db.prepare(
+          "SELECT COUNT(*) AS total FROM transactions WHERE owner_id <> ? AND (payload::jsonb->>'payerId' = ? OR payload::jsonb->>'consumerId' = ?)",
+        ),
+      }[store.db.dialect].get(userId, userId, userId),
     ),
     personalDashboards: totalOf(
       await store.db
