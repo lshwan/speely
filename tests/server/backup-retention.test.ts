@@ -106,7 +106,7 @@ it('reports an archive with a lost receipt without deleting it and makes CLI ins
     expect(result.expired).toEqual([]);
     expect(result.removed).toEqual([]);
 
-    expect(await readFile(archive)).toEqual(before);
+    expect((await readFile(archive)).equals(before)).toBe(true);
   }
 
   const result = await promisify(execFile)(
@@ -124,7 +124,7 @@ it('reports an archive with a lost receipt without deleting it and makes CLI ins
   expect(JSON.parse(result.stdout).skipped).toEqual([old.name]);
 
   expect(result.stdout).not.toContain(f.key.toString('hex'));
-  expect(await readFile(archive)).toEqual(before);
+  expect((await readFile(archive)).equals(before)).toBe(true);
 });
 
 it('runs the managed CLI without exposing keys and leaves the source unchanged', async () => {
@@ -150,5 +150,5 @@ it('runs the managed CLI without exposing keys and leaves the source unchanged',
     { env },
   );
   expect(JSON.parse(inspected.stdout).dryRun).toBe(true);
-  expect(await readFile(f.source)).toEqual(before);
+  expect((await readFile(f.source)).equals(before)).toBe(true);
 });
