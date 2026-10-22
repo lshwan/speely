@@ -109,51 +109,53 @@ function record(second: number, fields: Partial<RunLogRecord> = {}): RunLogRecor
 
 const window = { startMs: secondMs(10), endMs: secondMs(20) };
 
-it('gives a test on a dedicated server every record in its window, plus later records of its traces', () => {
+it('selects the records of a test by its created ids and web traces, never by its window alone', () => {
   const records = [
-    record(9, { traceId: traceIds[1] }),
-    record(12),
-    record(15, { traceId: traceIds[0] }),
+    record(9, { traceId: traceIds[1], linkIds: [accountId] }),
+    record(12, { traceId: traceIds[0], linkIds: [accountId] }),
+    record(13, { traceId: traceIds[0] }),
+    record(14, { traceId: traceIds[1] }),
+    record(15),
+    record(16, { traceId: traceIds[3], linkIds: [otherAccountId] }),
+    record(18, { traceId: traceIds[2] }),
     record(25, { traceId: traceIds[0] }),
-    record(26, { traceId: traceIds[2] }),
-  ];
-
-  const selected = selectTestRecords(records, {
-    window,
-    traceIds: [],
-    scope: { kind: 'dedicated-server' },
-  });
-
-  expect(selected.map(selectedRecord => selectedRecord.record.second)).toEqual([12, 15, 25]);
-});
-
-it('gives a test on a shared server only the records linked to its phone or its web traces', () => {
-  const phoneAgent = 'Mozilla/5.0 (Linux; Android 17; SM-F971N) Version/4.0';
-  const records = [
-    record(11, { source: 'load-balancer', traceId: traceIds[0], userAgent: phoneAgent }),
-    record(11, { traceId: traceIds[0], linkIds: [accountId, ledgerId] }),
-    record(13, { traceId: traceIds[1], linkIds: [ledgerId] }),
-    record(14, { traceId: traceIds[2] }),
-    record(15, { traceId: traceIds[3], linkIds: [otherAccountId] }),
-    record(16, { source: 'load-balancer', traceId: traceIds[3], userAgent: 'Chrome' }),
-    record(30, { linkIds: [accountId] }),
   ];
 
   const selected = selectTestRecords(records, {
     window,
     traceIds: [traceIds[2]],
-    scope: { kind: 'shared-server', phoneModel: 'SM-F971N' },
+    createdIds: [accountId],
   });
 
-  expect(selected.map(selectedRecord => selectedRecord.record.second)).toEqual([11, 11, 13, 14]);
+  expect(selected.map(selectedRecord => selectedRecord.record.second)).toEqual([12, 13, 18, 25]);
 });
 
-it('selects nothing on a shared server when the test left no phone or web traces', () => {
+it('takes load-balancer requests by the user agent of the phone, and only their own trace, not their accounts', () => {
+  const phoneAgent = 'Mozilla/5.0 (Linux; Android 17; SM-F971N) Version/4.0';
+  const records = [
+    record(11, { source: 'load-balancer', traceId: traceIds[0], userAgent: phoneAgent }),
+    record(11, { traceId: traceIds[0], linkIds: [otherAccountId, ledgerId] }),
+    record(13, { traceId: traceIds[1], linkIds: [otherAccountId] }),
+    record(16, { source: 'load-balancer', traceId: traceIds[3], userAgent: 'Chrome' }),
+    record(30, { source: 'load-balancer', traceId: traceIds[2], userAgent: phoneAgent }),
+  ];
+
+  const selected = selectTestRecords(records, {
+    window,
+    traceIds: [],
+    createdIds: [],
+    phoneModel: 'SM-F971N',
+  });
+
+  expect(selected.map(selectedRecord => selectedRecord.record.second)).toEqual([11, 11]);
+});
+
+it('selects nothing when the test left no trace, created id or phone request', () => {
   expect(
-    selectTestRecords([record(12, { linkIds: [accountId] })], {
+    selectTestRecords([record(12, { linkIds: [accountId] }), record(13)], {
       window,
       traceIds: [],
-      scope: { kind: 'shared-server' },
+      createdIds: [],
     }),
   ).toEqual([]);
 });

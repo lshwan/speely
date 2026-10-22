@@ -13,7 +13,7 @@ import { deviceRunSettings, deviceServerPort, type DeviceRunSettings } from './d
 import { phoneDevice, webDevice, type Device } from './devices';
 import { waitForGlobalBudget } from '../../e2e/helpers/route-budget';
 import { traceIdHeader } from '../../../server/telemetry/request-telemetry';
-import { attachServerRecords } from './server-records';
+import { attachServerRecords, runLedgerIds } from './server-records';
 import { loadStatements, type StatementFile } from './statements';
 
 /** The admitted phone for one worker: the app page it currently shows and the app errors seen since the last check. */
@@ -131,12 +131,14 @@ export const test = base.extend<DeviceFixtures, { phone: PhoneSession }>({
     async ({ phone }, provideTest, testInfo) => {
       await waitForGlobalBudget(requestsPerTestBudget);
       const webTraceIds = new Set<string>();
+      const idsBefore = runLedgerIds(phone.settings.databasePath);
       const startMs = Date.now();
       await provideTest({ webTraceIds });
       await attachServerRecords(testInfo, {
         databasePath: phone.settings.databasePath,
         window: { startMs, endMs: Date.now() },
         traceIds: [...webTraceIds],
+        idsBefore,
       });
       if (testInfo.status !== testInfo.expectedStatus)
         await attachPhoneScreen(phone, testInfo, 'device-screen');

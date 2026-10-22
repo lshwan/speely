@@ -4,11 +4,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   parseServerLogLines,
   selectTestRecords,
+  createdIdsAnnotation,
   summarizeTestRecords,
   webTraceIdsAnnotation,
   type TestWindow,
 } from '../../../scripts/device/run-log-records';
-import { deviceServerLogPaths } from './device-settings';
+import { deviceRunFilePath, deviceServerLogPaths } from './device-settings';
+import { accountAndLedgerIds } from './test-ledger';
 
 // A request's record is written when its response finishes, which can be just after the test saw the response.
 const serverLogSettleMs = 500;
@@ -23,23 +25,36 @@ async function readLogIfPresent(path: string): Promise<string> {
   }
 }
 
+/** The account and ledger ids in every ledger of the run: the suite's, and the ones its isolated servers use. */
+export function runLedgerIds(databasePath: string): Set<string> {
+  const ledgers = [
+    databasePath,
+    deviceRunFilePath(databasePath, 'statements'),
+    deviceRunFilePath(databasePath, 'restored'),
+  ];
+  return new Set(ledgers.flatMap(accountAndLedgerIds));
+}
+
 export type ServerRecordsRequest = {
   databasePath: string;
   window: TestWindow;
   traceIds: ReadonlyArray<string>;
+  /** The run's account and ledger ids before the test; what is new afterwards is what the test created. */
+  idsBefore: ReadonlySet<string>;
 };
 
 /** Attach the run's server records that belong to this test, as a file under test-results like the phone's screen. */
 export async function attachServerRecords(
   testInfo: TestInfo,
-  { databasePath, window, traceIds }: ServerRecordsRequest,
+  { databasePath, window, traceIds, idsBefore }: ServerRecordsRequest,
 ): Promise<void> {
   await delay(serverLogSettleMs);
+  const createdIds = [...runLedgerIds(databasePath)].filter(id => !idsBefore.has(id));
   const logs = await Promise.all(deviceServerLogPaths(databasePath).map(readLogIfPresent));
   const records = selectTestRecords(logs.flatMap(parseServerLogLines), {
     window,
     traceIds,
-    scope: { kind: 'dedicated-server' },
+    createdIds,
   });
 
   const path = testInfo.outputPath('server-records.jsonl');
@@ -53,4 +68,6 @@ export async function attachServerRecords(
   });
   if (traceIds.length > 0)
     testInfo.annotations.push({ type: webTraceIdsAnnotation, description: traceIds.join(' ') });
+  if (createdIds.length > 0)
+    testInfo.annotations.push({ type: createdIdsAnnotation, description: createdIds.join(' ') });
 }

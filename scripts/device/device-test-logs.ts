@@ -1,7 +1,7 @@
 // Each device test's records from production Cloud Logging, for a run whose app pointed at a deployed server:
 //   npx tsx scripts/device/device-test-logs.ts --phone-model SM-F971N [--report reports/device-results.json]
-// Tests are matched by their window, the web device's trace ids the run recorded, and the phone's user agent at the
-// load balancer; never by test names, which the server never sees. Output: reports/device-test-logs/<run start>-<phone model>/<test>.jsonl.
+// The window only bounds the search: records are matched by the web device's trace ids and the created account and
+// ledger ids the run recorded, and at the load balancer by the phone's user agent; never by test names. Output: reports/device-test-logs/<run start>-<phone model>/<test>.jsonl.
 import { execFile } from 'node:child_process';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { z } from 'zod';
 import {
   parseCloudLogEntries,
   selectTestRecords,
+  createdIdsAnnotation,
   deviceResultsReportPath,
   summarizeTestRecords,
   webTraceIdsAnnotation,
@@ -34,7 +35,7 @@ const phoneModel = options['phone-model'];
 if (!phoneModel || !/^[\w-]{2,40}$/.test(phoneModel))
   throw new Error('Pass --phone-model, as adb shell getprop ro.product.model prints it');
 
-type ReportedTest = { name: string; window: TestWindow; traceIds: string[] };
+type ReportedTest = { name: string; window: TestWindow; traceIds: string[]; createdIds: string[] };
 
 const annotationSchema = z.object({ type: z.string(), description: z.string().optional() });
 
@@ -77,13 +78,19 @@ function reportedTests(suite: ReportSuite): ReportedTest[] {
       const test = testSchema.parse(entry);
       return test.results.map((result, attempt) => {
         const startMs = Date.parse(result.startTime);
-        const traceIds = [...test.annotations, ...result.annotations]
-          .filter(annotation => annotation.type === webTraceIdsAnnotation)
-          .flatMap(annotation => (annotation.description ?? '').split(' ').filter(Boolean));
+        const annotations = [...test.annotations, ...result.annotations];
+        const idsOf = (type: string) => [
+          ...new Set(
+            annotations
+              .filter(annotation => annotation.type === type)
+              .flatMap(annotation => (annotation.description ?? '').split(' ').filter(Boolean)),
+          ),
+        ];
         return {
           name: `${spec.file.replace(/\W+/g, '-')}-${spec.line}-${spec.id}-${attempt}`,
           window: { startMs, endMs: startMs + result.duration },
-          traceIds: [...new Set(traceIds)],
+          traceIds: idsOf(webTraceIdsAnnotation),
+          createdIds: idsOf(createdIdsAnnotation),
         };
       });
     }),
@@ -140,7 +147,8 @@ for (const test of tests) {
       endMs: test.window.endMs + windowGraceMs,
     },
     traceIds: test.traceIds,
-    scope: { kind: 'shared-server', phoneModel },
+    createdIds: test.createdIds,
+    phoneModel,
   });
   await writeFile(
     join(outDirectory, `${test.name}.jsonl`),

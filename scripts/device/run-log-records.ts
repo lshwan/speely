@@ -19,18 +19,19 @@ export const deviceResultsReportPath = 'reports/device-results.json';
 /** The Playwright annotation that carries a test's web-device trace ids, so a run can be matched again later. */
 export const webTraceIdsAnnotation = 'web-trace-ids';
 
-/**
- * A dedicated server serves only the suite, so every record in a test's window is the test's. A shared (deployed)
- * server also serves others, so a record is the test's only when it is linked to one: by a trace id the test saw, by
- * the test phone's user agent at the load balancer, or through those to the same trace or account and ledger ids.
- */
-export type TestLogScope =
-  { kind: 'dedicated-server' } | { kind: 'shared-server'; phoneModel?: string };
+/** The Playwright annotation that carries the account and ledger ids a test created. */
+export const createdIdsAnnotation = 'created-ids';
 
+/**
+ * What ties a record to one test. The window only bounds the search: a server also serves others (production does),
+ * so a record is the test's only when a trace id the test saw, an id it created, or (at the load balancer) the test
+ * phone's user agent names it, or it shares a trace with such a record.
+ */
 export type TestLogRequest = {
   window: TestWindow;
   traceIds: ReadonlyArray<string>;
-  scope: TestLogScope;
+  createdIds: ReadonlyArray<string>;
+  phoneModel?: string;
 };
 
 const traceIdPattern = /^[0-9a-f]{32}$/;
@@ -169,50 +170,32 @@ function isInWindow(record: RunLogRecord, window: TestWindow): boolean {
   return record.timeMs >= window.startMs && record.timeMs <= window.endMs;
 }
 
-function isSeed(record: RunLogRecord, request: TestLogRequest, seedTraces: ReadonlySet<string>) {
-  if (record.traceId !== undefined && seedTraces.has(record.traceId)) return true;
+function isSeed(record: RunLogRecord, request: TestLogRequest, createdIds: ReadonlySet<string>) {
+  if (record.traceId !== undefined && request.traceIds.includes(record.traceId)) return true;
   if (!isInWindow(record, request.window)) return false;
-  switch (request.scope.kind) {
-    case 'dedicated-server':
-      return true;
-    case 'shared-server': {
-      const { phoneModel } = request.scope;
-      return (
-        phoneModel !== undefined &&
-        record.source === 'load-balancer' &&
-        record.userAgent?.includes(phoneModel) === true
-      );
-    }
-    default: {
-      const unknownScope: never = request.scope;
-      throw new Error(`Unknown log scope ${JSON.stringify(unknownScope)}`);
-    }
-  }
+  if (record.linkIds.some(linkId => createdIds.has(linkId))) return true;
+  return (
+    request.phoneModel !== undefined &&
+    record.source === 'load-balancer' &&
+    record.userAgent?.includes(request.phoneModel) === true
+  );
 }
 
-/** The records that belong to one test, in time order: its seeds, then whatever shares a trace (at any time) or an account or ledger id (inside the window) with them. */
+/** The records that belong to one test, in time order: its seeds, then every record sharing a trace with them. */
 export function selectTestRecords(
   records: ReadonlyArray<RunLogRecord>,
   request: TestLogRequest,
 ): RunLogRecord[] {
-  const traces = new Set(request.traceIds);
-  const linkIds = new Set<string>();
-  const selected = new Set(records.filter(record => isSeed(record, request, traces)));
-
-  const isLinked = (record: RunLogRecord) =>
-    (record.traceId !== undefined && traces.has(record.traceId)) ||
-    (isInWindow(record, request.window) && record.linkIds.some(linkId => linkIds.has(linkId)));
-
-  let previousSize = -1;
-  while (selected.size !== previousSize) {
-    previousSize = selected.size;
-    for (const record of selected) {
-      if (record.traceId !== undefined) traces.add(record.traceId);
-      for (const linkId of record.linkIds) linkIds.add(linkId);
-    }
-    for (const record of records) if (isLinked(record)) selected.add(record);
-  }
-  return [...selected].toSorted((left, right) => left.timeMs - right.timeMs);
+  const createdIds = new Set(request.createdIds);
+  const seeds = new Set(records.filter(record => isSeed(record, request, createdIds)));
+  const traces = new Set(
+    [...seeds].flatMap(record => (record.traceId === undefined ? [] : [record.traceId])),
+  );
+  return records
+    .filter(
+      record => seeds.has(record) || (record.traceId !== undefined && traces.has(record.traceId)),
+    )
+    .toSorted((left, right) => left.timeMs - right.timeMs);
 }
 
 /** What a reader checks first: failures and records that tried to log outside the allow-list. */
