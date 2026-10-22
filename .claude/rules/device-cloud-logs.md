@@ -5,15 +5,17 @@ driving the phone by hand — is watched in production Cloud Logging for its who
 window, from the first phone action to teardown.
 
 - **What to watch** (`gcloud logging read`): load-balancer requests whose user
-  agent names the test phone's model; any 5xx; and every ERROR-severity
-  server record (`server.error`, `log.rejected`).
+  agent names the test phone's model; any 5xx; every ERROR-severity record
+  (`server.error` among them); and every `log.rejected` at any severity — it
+  keeps the level of the call it replaced, and always means something tried to
+  log outside the allow-list.
 - **A device run reaches no production server.** A phone request in production
   means the installed app points at production: stop the run, then find what
   the run created there before doing anything else.
 - **Arm the watch before the run starts**, as a background monitor, not a check
   afterwards.
 - **Report it with the run's results**: "0 phone requests reached production",
-  or exactly what did, along with any 5xx or ERROR-severity records in the window.
+  or exactly what did, along with any 5xx, ERROR-severity or `log.rejected` records in the window.
 
 ## Logs must be enough to debug the run
 
