@@ -1,0 +1,26 @@
+# Driving a phone: check the app's target first
+
+Before `npm run test:device`, or any step that changes data on a phone, confirm
+which server the installed app actually talks to. A wrong target writes test
+data into production or into someone's real ledger, and it has happened twice.
+
+- A freshly installed production APK still served an old bundle from its
+  WebView service worker, with origin `127.0.0.1:4183`. `adb reverse` forwarded
+  that origin to a live local server.
+- The device suite ran while the production APK was installed, with its origin
+  locked to `https://speely.app`, and created synthetic accounts on production.
+  Checking `adb reverse` alone did not catch this.
+
+Before driving the phone:
+
+1. Read the running WebView's API origin, from `document.scripts` and the
+   built bundle's configured origin. It must be the suite's native-debug build
+   pointing at `http://127.0.0.1:4183`.
+2. `adb reverse --list` maps only what the run needs, to the run's temporary
+   server.
+3. No other local server listens on a port that is reverse-mapped.
+4. Arm the production Cloud Logging watch (`.claude/rules/device-cloud-logs.md`).
+   A phone request reaching production stops the run.
+
+The suite also refuses a build that isn't the suite's own native-debug build.
+That refusal is a backstop, not a substitute for these checks.
