@@ -112,10 +112,21 @@ export function prepareExtractionReview(row: ExtractedTransaction, raw: string) 
   return { ...reviewed, issues };
 }
 
+/** Bank account numbers run 10 to 14 digits; fewer keeps hyphenated dates such as 2026-10-21 intact. */
+const accountDigitRange = { min: 10, max: 14 } as const;
+
+function redactAccountNumber(candidate: string): string {
+  const digitCount = candidate.replace(/\D/g, '').length;
+  return digitCount >= accountDigitRange.min && digitCount <= accountDigitRange.max
+    ? '[계좌번호]'
+    : candidate;
+}
+
 export function redactIdentifiers(raw: string): string {
   return raw
     .replace(/\b01[016789][- ]?\d{3,4}[- ]?\d{4}\b/g, '[전화번호]')
     .replace(/\b\d{6}[- ]?[1-8]\d{6}\b/g, '[식별번호]')
     .replace(/(?:\d{4}[- ]?){3}\d{3,4}/g, '[카드번호]')
+    .replace(/\b\d{2,6}(?:-\d{2,6}){2,3}\b/g, redactAccountNumber)
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[이메일]');
 }
