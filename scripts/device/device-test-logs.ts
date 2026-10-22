@@ -21,7 +21,7 @@ import {
 
 const runFile = promisify(execFile);
 
-// Covers clock skew between this machine and Google's receive timestamps.
+// Pads the run's query for clock skew between this machine and Google's receive timestamps.
 const windowGraceMs = 5000;
 const gcloudEntryLimit = 50000;
 const gcloudMaxBufferBytes = 512 * 1024 * 1024;
@@ -145,10 +145,8 @@ if ((await readdir(outDirectory)).length > 0)
 // Each test records what it created; a later test may go on using an account an earlier one created.
 const runCreatedIds = [...new Set(tests.flatMap(test => test.createdIds))];
 for (const test of tests) {
-  const window = {
-    startMs: test.window.startMs - windowGraceMs,
-    endMs: test.window.endMs + windowGraceMs,
-  };
+  // Unpadded: back-to-back tests on the run's accounts must not share records; trace seeds ignore the window anyway.
+  const { window } = test;
   const selected = selectTestRecords(records, {
     window,
     traceIds: test.traceIds,

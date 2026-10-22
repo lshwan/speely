@@ -216,7 +216,7 @@ export type TestLogSummary = {
   serverErrorCount: number;
   rejectedCount: number;
   status5xxCount: number;
-  /** Distinct account and ledger ids: more than the test created means another user's records were linked in. */
+  /** Distinct account and ledger ids: one the run's ledgers do not hold came in through a shared trace and is another user's. */
   linkedIdCount: number;
 };
 
