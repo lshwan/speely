@@ -1,3 +1,4 @@
+import { isRecoveryQuarantined } from '../backup/backup';
 import { randomBytes } from 'node:crypto';
 import { type Store } from '../store';
 import { ApiError } from '../api-errors';
@@ -16,20 +17,15 @@ export class EmailVerification {
 
   static async create(store: Store, now = () => Date.now()): Promise<EmailVerification> {
     await store.db.exec(`CREATE TABLE IF NOT EXISTS verified_emails(
-   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,email TEXT NOT NULL,verified_at INTEGER NOT NULL);
+   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,email TEXT NOT NULL,verified_at BIGINT NOT NULL);
    CREATE TABLE IF NOT EXISTS email_verification_grants(
    token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-   email TEXT NOT NULL,credential_binding TEXT NOT NULL,expires INTEGER NOT NULL);`);
+   email TEXT NOT NULL,credential_binding TEXT NOT NULL,expires BIGINT NOT NULL);`);
     return new EmailVerification(store, now);
   }
 
   private async requireLive() {
-    if (
-      await this.store.db
-        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'")
-        .get()
-    )
-      throw invalid();
+    if (await isRecoveryQuarantined(this.store.db)) throw invalid();
   }
 
   issue(userId: string, authorize: () => Promise<boolean>) {

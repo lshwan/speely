@@ -15,6 +15,7 @@ import { categoryExamplesVersion } from '../../domain/jev-category-examples';
 import { jevModel } from '../../domain/jev-model';
 import { capturedLog } from './captured-log';
 import { chatJevDouble, jevDouble } from './jev-double';
+import { openTestStore } from './test-store';
 
 const origin = 'http://127.0.0.1:5173';
 
@@ -60,7 +61,12 @@ function capturedCategorizationLog() {
 async function start(categorizationLog: CategorizationLog, jevFetch: typeof fetch) {
   vi.stubEnv('TYPESAFE_API_KEY', 'synthetic-key');
   const general = capturedLog();
-  state.server = await createApp({ logger: general.logger, categorizationLog, jevFetch });
+  state.server = await createApp({
+    store: await openTestStore(),
+    logger: general.logger,
+    categorizationLog,
+    jevFetch,
+  });
   const registered = await state.server.app.inject({
     method: 'POST',
     url: '/api/auth/register',

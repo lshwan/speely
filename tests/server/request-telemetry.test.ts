@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { SpanKind, trace } from '@opentelemetry/api';
 import { InMemorySpanExporter, type ReadableSpan } from '@opentelemetry/sdk-trace-base';
 import { createApp } from '../../server/app';
-import { Store } from '../../server/store';
 import { JevClient } from '../../server/model/jev-client';
 import { capturedLog } from './captured-log';
 import { ApiError } from '../../server/api-errors';
@@ -19,6 +18,7 @@ import {
 } from '../../server/telemetry/tracing';
 import { categorySchema } from '../../domain/contracts';
 import { jevModel } from '../../domain/jev-model';
+import { openTestStore } from './test-store';
 
 const origin = 'http://127.0.0.1:5173';
 
@@ -52,7 +52,7 @@ afterEach(async () => {
 
 async function start(options: { jevFetch?: typeof fetch } = {}) {
   const { logger, lines, raw } = capturedLog();
-  state.server = await createApp({ logger, ...options });
+  state.server = await createApp({ store: await openTestStore(), logger, ...options });
   return { app: state.server.app, lines, raw };
 }
 
@@ -203,7 +203,7 @@ it('records account events and spans without credentials, names or bodies', asyn
   );
   expect(children.map(span => span.name).sort()).toEqual([
     'auth.session_check',
-    'sqlite.transaction',
+    'database.transaction',
   ]);
   expect(ledgerRequest?.attributes).toMatchObject({
     'http.route': '/api/groups',
@@ -428,7 +428,7 @@ const categoryQuestion = {
 it('carries the trace to Jev as a client span for a linkable feature', async () => {
   vi.stubEnv('TYPESAFE_API_KEY', 'synthetic-key-never-logged');
   const jevFetch = vi.fn<typeof fetch>(async () => jevAnswer());
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   const jev = new JevClient(store, jevFetch);
 
   await trace.getTracer('test').startActiveSpan('synthetic-parent', async parent => {

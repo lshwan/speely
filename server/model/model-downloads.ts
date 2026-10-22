@@ -59,10 +59,10 @@ export class ModelDownloadBudget {
         throw new Error('Invalid download budget.');
 
     await store.db.exec(
-      'CREATE TABLE IF NOT EXISTS model_download_usage(month TEXT PRIMARY KEY,reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes>=0),requests INTEGER NOT NULL CHECK(requests>=0))',
+      'CREATE TABLE IF NOT EXISTS model_download_usage(month TEXT PRIMARY KEY,reserved_bytes BIGINT NOT NULL CHECK(reserved_bytes>=0),requests BIGINT NOT NULL CHECK(requests>=0))',
     );
     await store.db.exec(
-      'CREATE TABLE IF NOT EXISTS model_download_user_usage(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,month TEXT NOT NULL,reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes>=0),requests INTEGER NOT NULL CHECK(requests>=0),PRIMARY KEY(user_id,month))',
+      'CREATE TABLE IF NOT EXISTS model_download_user_usage(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,month TEXT NOT NULL,reserved_bytes BIGINT NOT NULL CHECK(reserved_bytes>=0),requests BIGINT NOT NULL CHECK(requests>=0),PRIMARY KEY(user_id,month))',
     );
     return new ModelDownloadBudget(store, limit, userLimit);
   }
@@ -103,12 +103,12 @@ export class ModelDownloadBudget {
         );
       await this.store.db
         .prepare(
-          'INSERT INTO model_download_user_usage VALUES(?,?,?,1) ON CONFLICT(user_id,month) DO UPDATE SET reserved_bytes=reserved_bytes+excluded.reserved_bytes,requests=requests+1',
+          'INSERT INTO model_download_user_usage VALUES(?,?,?,1) ON CONFLICT(user_id,month) DO UPDATE SET reserved_bytes=model_download_user_usage.reserved_bytes+excluded.reserved_bytes,requests=model_download_user_usage.requests+1',
         )
         .run(userId, month, bytes);
       await this.store.db
         .prepare(
-          'INSERT INTO model_download_usage VALUES(?,?,1) ON CONFLICT(month) DO UPDATE SET reserved_bytes=reserved_bytes+excluded.reserved_bytes,requests=requests+1',
+          'INSERT INTO model_download_usage VALUES(?,?,1) ON CONFLICT(month) DO UPDATE SET reserved_bytes=model_download_usage.reserved_bytes+excluded.reserved_bytes,requests=model_download_usage.requests+1',
         )
         .run(month, bytes);
       return { month, reservedBytes: used + bytes };

@@ -8,7 +8,16 @@ type GroupRoute = { Params: { groupId: string } };
 
 type GroupCategoryRoute = { Params: { groupId: string; categoryId: string } };
 
-const createGroupBodySchema = z.object({ name: z.string().trim().min(1).max(60) }).strict();
+const createGroupBodySchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(60)
+      .refine(name => !name.includes('\u0000')),
+  })
+  .strict();
 
 const inviteTokenBodySchema = z.object({ token: z.string().min(20).max(100) }).strict();
 

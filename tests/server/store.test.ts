@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { Store } from '../../server/store';
+import type { Store } from '../../server/store';
 import { DuplicateReviewError } from '../../server/api-errors';
 import { selectTransactions } from '../../domain/ledger';
 import type { Dashboard, LedgerQuery, TransactionInput } from '../../domain/contracts';
+import { openTestStore } from './test-store';
 
 let store: Store;
 
@@ -16,7 +17,7 @@ let c: string;
 let group: string;
 
 beforeEach(async () => {
-  store = await Store.openSqlite();
+  store = await openTestStore();
   [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
 
   for (const id of [a, b, c])

@@ -10,7 +10,7 @@ export async function recordDeletionReceipt(store: Store, token: string) {
   await store.db.prepare('DELETE FROM deletion_receipts WHERE expires<=?').run(Date.now());
   await store.db
     .prepare(
-      'INSERT INTO deletion_receipts VALUES(?,?) ON CONFLICT(token_hash) DO UPDATE SET expires=MAX(deletion_receipts.expires,excluded.expires)',
+      'INSERT INTO deletion_receipts VALUES(?,?) ON CONFLICT(token_hash) DO UPDATE SET expires=CASE WHEN deletion_receipts.expires>excluded.expires THEN deletion_receipts.expires ELSE excluded.expires END',
     )
     .run(hash(token), Date.now() + deletionReceiptLifetime);
 }
@@ -70,7 +70,7 @@ export async function recordDeviceErasureCompletion(store: Store, userId: string
     .prepare(
       `INSERT INTO deletion_receipts(token_hash,expires)
   SELECT token_hash,? FROM device_erasure_keys WHERE user_id=?
-  ON CONFLICT(token_hash) DO UPDATE SET expires=MAX(deletion_receipts.expires,excluded.expires)`,
+  ON CONFLICT(token_hash) DO UPDATE SET expires=CASE WHEN deletion_receipts.expires>excluded.expires THEN deletion_receipts.expires ELSE excluded.expires END`,
     )
     .run(expires, userId);
 }

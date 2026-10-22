@@ -2,6 +2,7 @@ import { beforeEach, afterEach, it, expect } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { createApp } from '../../server/app';
 import { hash } from '../../server/hashing';
+import { injectStorageFailure, openTestStore } from './test-store';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -11,7 +12,7 @@ const origin = 'http://127.0.0.1:5173',
 const token = () => randomBytes(32).toString('hex');
 
 beforeEach(async () => {
-  server = await createApp();
+  server = await createApp({ store: await openTestStore() });
 });
 
 afterEach(async () => {
@@ -92,9 +93,12 @@ it('rolls the entire deletion back when its receipt cannot be committed', async 
   const a = await register(),
     receiptToken = token();
 
-  await server.store.db.exec(
-    "CREATE TRIGGER fail_receipt BEFORE INSERT ON deletion_receipts BEGIN SELECT RAISE(ABORT,'test failure'); END",
-  );
+  await injectStorageFailure(server.store.db, {
+    name: 'fail_receipt',
+    before: 'INSERT',
+    table: 'deletion_receipts',
+    message: 'test failure',
+  });
   expect((await remove(a.headers, receiptToken)).statusCode).toBe(500);
   expect((await status(receiptToken)).json()).toEqual({ completed: false });
   expect((await server.app.inject({ url: '/api/me', headers: a.headers })).statusCode).toBe(200);

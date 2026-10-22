@@ -1,11 +1,12 @@
 import { it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { Store } from '../../server/store';
 import { accountDeletionImpact } from '../../server/account/account-deletion-impact';
+import { deleteAccount } from '../../server/account/account-deletion';
 import type { TransactionInput } from '../../domain/contracts';
+import { ledgerSnapshot, openTestStore } from './test-store';
 
 it('counts each author separately and identifies shared ownership and people references without writing data', async () => {
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
 
   try {
@@ -45,7 +46,7 @@ it('counts each author separately and identifies shared ownership and people ref
     await store.import(b, shared, [row({ merchant: '별도 합성 가게', payerId: a, consumerId: a })]);
     await store.import(b, privateB, [row()]);
 
-    const before = await store.db.prepare('SELECT total_changes() AS n').get();
+    const before = await ledgerSnapshot(store.db);
 
     expect(await accountDeletionImpact(store, a)).toEqual({
       ownedTransactions: 2,
@@ -68,15 +69,71 @@ it('counts each author separately and identifies shared ownership and people ref
     });
 
     expect(Object.values(await accountDeletionImpact(store, c))).toEqual(Array(8).fill(0));
-    expect(await store.db.prepare('SELECT total_changes() AS n').get()).toEqual(before);
+    expect(await ledgerSnapshot(store.db)).toEqual(before);
     expect(await store.transactions(b, shared)).toHaveLength(2);
   } finally {
     await store.close();
   }
 });
 
+it("counts another author's refund of the account's purchase and refuses to delete the account under it", async () => {
+  const store = await openTestStore();
+  const [owner, member] = [randomUUID(), randomUUID()];
+
+  try {
+    for (const id of [owner, member])
+      await store.db
+        .prepare('INSERT INTO users VALUES(?,?,?,?)')
+        .run(id, `${id}@example.test`, id, 'unused');
+    const shared = (await store.createGroup(owner, '공유')).id;
+    await store.join(member, (await store.invite(owner, shared)).token);
+
+    const purchase: TransactionInput = {
+      clientId: randomUUID(),
+      merchant: '합성 카페',
+      issuer: '시험카드',
+      amount: 3000,
+      currency: 'KRW',
+      date: '2026-09-09',
+      time: '12:00',
+      kind: 'purchase',
+      installments: 1,
+      category: '카페',
+      classification: 'confirmed',
+      source: 'manual',
+      sourceKey: null,
+      refundOf: null,
+    };
+    const original = (await store.import(owner, shared, [purchase]))[0].transaction;
+    const refund = (
+      await store.import(member, shared, [{ ...purchase, clientId: randomUUID() }])
+    )[0].transaction;
+    const stored = await store.db
+      .prepare('SELECT payload FROM transactions WHERE id=?')
+      .get(refund.id);
+    await store.db.prepare('UPDATE transactions SET payload=? WHERE id=?').run(
+      JSON.stringify({
+        ...JSON.parse(String(stored?.payload)),
+        kind: 'refund',
+        refundOf: original.id,
+      }),
+      refund.id,
+    );
+
+    expect(await accountDeletionImpact(store, owner)).toMatchObject({
+      otherAuthorsLinkedRefunds: 1,
+    });
+    await expect(deleteAccount(store, owner, { [shared]: member })).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    expect(await store.transactions(member, shared)).toHaveLength(2);
+  } finally {
+    await store.close();
+  }
+});
+
 it('rejects a missing account rather than presenting an empty deletion impact', async () => {
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
 
   try {
     await expect(accountDeletionImpact(store, 'missing')).rejects.toThrow(

@@ -3,17 +3,14 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, chmod, readFile, writeFile, stat, link, rm, open } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { Database } from '../../db/database';
+import { hasTable } from '../../db/table-presence';
 
 const magic = Buffer.from('SPEELYB1');
 
 const maxBytes = 256 * 1024 * 1024;
 
 export async function isRecoveryQuarantined(database: Database): Promise<boolean> {
-  return (
-    (await database
-      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'")
-      .get()) !== undefined
-  );
+  return hasTable(database, 'recovery_quarantine');
 }
 
 /** The table's presence is the quarantine, so lifting it drops the table. */

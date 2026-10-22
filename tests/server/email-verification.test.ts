@@ -1,5 +1,5 @@
 import { it, expect, afterEach } from 'vitest';
-import { Store } from '../../server/store';
+import type { Store } from '../../server/store';
 import { hash } from '../../server/hashing';
 import {
   EmailVerification,
@@ -7,6 +7,7 @@ import {
 } from '../../server/account/email-verification';
 import { PasswordResetGrants } from '../../server/account/password-reset-grants';
 import { passwordHash, passwordMatches } from '../../server/account/passwords';
+import { foreignKeyViolations, injectStorageFailure, openTestStore } from './test-store';
 
 const stores: Store[] = [];
 
@@ -15,7 +16,7 @@ afterEach(async () => {
 });
 
 async function fixture() {
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   stores.push(store);
   const password = await passwordHash('original-password-123!');
 
@@ -108,9 +109,12 @@ it('rolls back verified status if token consumption fails and removes all proof 
   const f = await fixture(),
     grant = await f.proof.issue('owner', async () => true);
 
-  await f.store.db.exec(
-    "CREATE TRIGGER fail_consume BEFORE DELETE ON email_verification_grants BEGIN SELECT RAISE(ABORT,'test failure'); END;",
-  );
+  const removeFailure = await injectStorageFailure(f.store.db, {
+    name: 'fail_consume',
+    before: 'DELETE',
+    table: 'email_verification_grants',
+    message: 'test failure',
+  });
 
   await expect(f.proof.confirm('owner', grant.token)).rejects.toThrow();
   expect(await f.proof.isVerified('owner')).toBe(false);
@@ -119,14 +123,14 @@ it('rolls back verified status if token consumption fails and removes all proof 
       ?.token_hash,
   ).toBe(hash(grant.token));
 
-  await f.store.db.exec('DROP TRIGGER fail_consume');
+  await removeFailure();
   await f.proof.confirm('owner', grant.token);
   await f.proof.issue('owner', async () => true);
   await f.store.db.prepare('DELETE FROM users WHERE id=?').run('owner');
 
   expect(await f.store.db.prepare('SELECT * FROM verified_emails').all()).toEqual([]);
   expect(await f.store.db.prepare('SELECT * FROM email_verification_grants').all()).toEqual([]);
-  expect(await f.store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  expect(await foreignKeyViolations(f.store.db)).toEqual([]);
 });
 
 it('refuses issuance, confirmation and trusted status on quarantined restored data', async () => {

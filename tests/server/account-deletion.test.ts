@@ -1,15 +1,15 @@
 import { it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { Store } from '../../server/store';
 import { deleteAccount } from '../../server/account/account-deletion';
 import {
   registerDeviceErasureKey,
   deletionReceiptCompleted,
 } from '../../server/account/deletion-receipts';
 import type { TransactionInput } from '../../domain/contracts';
+import { foreignKeyViolations, injectStorageFailure, openTestStore } from './test-store';
 
 async function fixture() {
-  const store = await Store.openSqlite(),
+  const store = await openTestStore(),
     a = randomUUID(),
     b = randomUUID();
 
@@ -90,7 +90,7 @@ it('deletes owned spending and sessions atomically while preserving family spend
     expect(await store.db.prepare('SELECT * FROM category_usage').all()).toEqual([
       { user_id: 'deleted-accounts', day: '2026-09-09', requests: 9 },
     ]);
-    expect(await store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    expect(await foreignKeyViolations(store.db)).toEqual([]);
     await expect(store.member(a, group)).rejects.toThrow();
     await expect(deleteAccount(store, a)).rejects.toThrow('계정을 찾을 수 없습니다.');
   } finally {
@@ -119,9 +119,12 @@ it('rolls back ownership, transactions and sessions when the final account delet
 
   try {
     const before = await store.transactions(b, group);
-    await store.db.exec(
-      "CREATE TRIGGER simulate_failure BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT,'injected deletion failure'); END",
-    );
+    await injectStorageFailure(store.db, {
+      name: 'simulate_failure',
+      before: 'DELETE',
+      table: 'users',
+      message: 'injected deletion failure',
+    });
     await expect(deleteAccount(store, a, { [group]: b })).rejects.toThrow(
       'injected deletion failure',
     );
@@ -209,6 +212,51 @@ it('clears a deleted member from the remaining members’ dashboards, so they ca
       (await store.saveDashboard(remaining, group, dashboardId, saved.revision, saved.document))
         .revision,
     ).toBe(3);
+  } finally {
+    await store.close();
+  }
+});
+
+it('deletes an account whose ledger holds text with NUL and unpaired surrogate characters', async () => {
+  const { store, a: departing, b: remaining, group } = await fixture();
+
+  try {
+    const unusual = (merchant: string): TransactionInput => ({
+      clientId: randomUUID(),
+      merchant,
+      issuer: '시험카드',
+      amount: 1500,
+      currency: 'KRW',
+      date: '2026-09-10',
+      time: '09:00',
+      kind: 'purchase',
+      installments: 1,
+      category: '카페',
+      classification: 'confirmed',
+      source: 'manual',
+      sourceKey: null,
+      refundOf: null,
+    });
+    await store.import(departing, group, [unusual('널\u0000가게')]);
+    await store.import(remaining, group, [
+      { ...unusual('짝 없는 \ud800 가게'), payerId: departing, consumerId: remaining },
+    ]);
+
+    expect(await deleteAccount(store, departing, { [group]: remaining })).toEqual({
+      deletedTransactions: 3,
+    });
+    expect(
+      (await store.transactions(remaining, group)).map(transaction => [
+        transaction.merchant,
+        transaction.payerId,
+        transaction.consumerId,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['가족 가게', null, null],
+        ['짝 없는 \ud800 가게', null, remaining],
+      ]),
+    );
   } finally {
     await store.close();
   }

@@ -4,6 +4,7 @@ import { createApp } from '../../server/app';
 import { jevModel } from '../../domain/jev-model';
 import { jevAccountDailyRequestLimit } from '../../server/model/jev-client';
 import { jevDouble, type SentJevRequest } from './jev-double';
+import { openTestStore } from './test-store';
 
 const running: { server?: Awaited<ReturnType<typeof createApp>> } = {};
 
@@ -36,7 +37,7 @@ async function setup(
   options: { configured: boolean } = { configured: true },
 ) {
   vi.stubEnv('TYPESAFE_API_KEY', options.configured ? 'test-secret-never-in-client' : '');
-  const server = await createApp({ jevFetch: request });
+  const server = await createApp({ store: await openTestStore(), jevFetch: request });
   running.server = server;
 
   const response = await server.app.inject({

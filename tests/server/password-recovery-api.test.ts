@@ -1,9 +1,9 @@
 import { it, expect, afterEach, vi } from 'vitest';
 import { createApp } from '../../server/app';
-import { Store } from '../../server/store';
 import { EmailVerification } from '../../server/account/email-verification';
 import type { RecoveryMailDelivery } from '../../server/account/password-recovery-api';
 import type * as Passwords from '../../server/account/passwords';
+import { openTestStore } from './test-store';
 
 const passwordHashSpy = vi.hoisted(() => vi.fn<(password: string) => Promise<string>>());
 
@@ -42,7 +42,7 @@ afterEach(async () => {
 });
 
 async function fixture(delivery?: RecoveryMailDelivery) {
-  const store = await Store.openSqlite(),
+  const store = await openTestStore(),
     { app } = await createApp({ store, recoveryMail: delivery });
 
   cleanup.push(async () => {

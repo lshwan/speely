@@ -6,6 +6,7 @@ import { extractionReadResponseSchema } from '../../domain/extraction/jev-extrac
 import { jevDouble } from './jev-double';
 import { seoulDate } from '../../domain/ledger';
 import { jevServiceDailyRequestLimit } from '../../server/model/jev-client';
+import { openTestStore } from './test-store';
 
 const running: { server?: Awaited<ReturnType<typeof createApp>> } = {};
 
@@ -46,7 +47,7 @@ function syntheticJev(options: { multiple: number }) {
 
 async function setup(request: typeof fetch) {
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret-never-in-client');
-  const server = await createApp({ jevFetch: request });
+  const server = await createApp({ store: await openTestStore(), jevFetch: request });
   running.server = server;
   const response = await server.app.inject({
     method: 'POST',
@@ -215,7 +216,9 @@ it('keeps the read row for manual entry when the span choice has no quota left o
   const choosing = joinedSpanJev(choices => (choices.includes('6,800') ? '6,800' : '2026/10/21'));
   const request = vi.fn<typeof fetch>(async (url, init) => {
     await running.server?.store.db
-      .prepare('INSERT OR REPLACE INTO category_usage VALUES(?,?,?)')
+      .prepare(
+        'INSERT INTO category_usage VALUES(?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET requests=excluded.requests',
+      )
       .run('other-synthetic-user', seoulDate(new Date()), jevServiceDailyRequestLimit);
     return choosing(url, init);
   });

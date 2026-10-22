@@ -1,12 +1,13 @@
 // Adversarial service tests use Jev doubles. Real Jev quality is evaluated separately.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { Store } from '../../server/store';
+import type { Store } from '../../server/store';
 import { AiService } from '../../server/model/ai';
 import { seoulDate } from '../../domain/ledger';
 import { JevClient, jevAccountDailyRequestLimit } from '../../server/model/jev-client';
 import { chatClarification } from '../../domain/jev-chat';
 import { chatJevDouble, type SentJevRequest } from './jev-double';
+import { openTestStore } from './test-store';
 
 let store: Store;
 
@@ -19,7 +20,7 @@ let outsider: string;
 let group: string;
 
 beforeEach(async () => {
-  store = await Store.openSqlite();
+  store = await openTestStore();
   [a, b, outsider] = [randomUUID(), randomUUID(), randomUUID()];
 
   for (const id of [a, b, outsider])

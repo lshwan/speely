@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { createApp } from '../../server/app';
 import { appLinkConfig } from '../../server/app-links/app-link-config';
+import { openTestStore } from './test-store';
 
 const debugFingerprint = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, '0')).join(
   ':',
@@ -10,7 +11,7 @@ async function withApp(
   env: Record<string, string>,
   check: (app: Awaited<ReturnType<typeof createApp>>['app']) => Promise<void>,
 ) {
-  const server = await createApp({ appLinks: appLinkConfig(env) });
+  const server = await createApp({ store: await openTestStore(), appLinks: appLinkConfig(env) });
 
   try {
     await check(server.app);

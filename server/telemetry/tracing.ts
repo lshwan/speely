@@ -35,7 +35,7 @@ export type Tracing = { flush: () => Promise<void>; shutdown: () => Promise<void
 /** Internal steps worth a span; request spans are named `<METHOD> <route template>`. */
 export type StepSpanName =
   | 'auth.session_check'
-  | 'sqlite.transaction'
+  | 'database.transaction'
   | 'jev.request'
   | 'mail.send'
   | 'model.download_stream'

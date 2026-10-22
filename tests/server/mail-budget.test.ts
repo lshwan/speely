@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Store } from '../../server/store';
 import { budgetedMail, mailDailyLimit } from '../../server/mail/mail-budget';
+import { openTestStore } from './test-store';
 
 const message = { to: 'budget@example.test', token: 'a'.repeat(64), expiresAt: Date.now() + 60000 },
   options = { signal: new AbortController().signal };
@@ -56,7 +57,7 @@ it('shares a persistent budget across verification, recovery, connections and de
 });
 
 it('opens a new UTC day but does not reset on clock rollback, cancellation or recovery quarantine', async () => {
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
 
   try {
     let day = 20000,

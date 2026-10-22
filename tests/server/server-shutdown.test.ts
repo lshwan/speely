@@ -3,6 +3,7 @@
 import { afterEach, it, expect, vi } from 'vitest';
 import { createApp } from '../../server/app';
 import { jevDouble } from './jev-double';
+import { openTestStore } from './test-store';
 
 function gate() {
   let release!: () => void;
@@ -26,6 +27,7 @@ it('drains an in-flight design check before closing the database', async () => {
   const allow = jevDouble(name => (name === 'diaryDesign' ? 0.9 : 0.1));
 
   const { app, store } = await createApp({
+    store: await openTestStore(),
     jevFetch: async (url, init) => {
       entered.release();
       await upstream.promise;

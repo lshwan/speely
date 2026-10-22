@@ -3,13 +3,14 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createApp } from '../../server/app';
 import { accountSummarySchema, memberSchema } from '../../domain/contracts';
 import { recoveryRequestPath } from '../../server/account/password-recovery-api';
+import { openTestStore } from './test-store';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
 const origin = 'http://127.0.0.1:5173';
 
 beforeEach(async () => {
-  server = await createApp();
+  server = await createApp({ store: await openTestStore() });
 });
 
 afterEach(async () => {
@@ -33,6 +34,25 @@ async function register(email: string) {
     userId: response.json().user.id,
   };
 }
+
+it('refuses account and ledger names holding a NUL character, which Postgres text cannot store', async () => {
+  const registration = await server.app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: { name: '테스\u0000트', email: 'nul@example.test', password: 'test-password-123!' },
+  });
+  expect(registration.statusCode).toBe(400);
+
+  const owner = await register('owner@example.test');
+  const group = await server.app.inject({
+    method: 'POST',
+    url: '/api/groups',
+    headers: owner.headers,
+    payload: { name: '가계\u0000부' },
+  });
+  expect(group.statusCode).toBe(400);
+});
 
 it('requires authentication and rejects cross-origin and missing-CSRF writes', async () => {
   expect((await server.app.inject('/api/me')).statusCode).toBe(401);
@@ -629,7 +649,7 @@ it('keys rate limits by the forwarded client only behind a trusted proxy', async
 
   const viaCaddy = (client: string, attempts: number) =>
     Array.from({ length: attempts }, () => ({ remoteAddress: '127.0.0.1', forwardedFor: client }));
-  const proxied = await createApp({ trustProxy: '127.0.0.1' });
+  const proxied = await createApp({ store: await openTestStore(), trustProxy: '127.0.0.1' });
 
   try {
     expect((await recoveryStatuses(proxied.app, viaCaddy('203.0.113.1', 4))).at(-1)).toBe(429);
@@ -656,6 +676,7 @@ it('keys rate limits by the forwarded client only behind a trusted proxy', async
   // "<client>, <forwarding-rule IP>"; infra trusts both front-end ranges and that one IP.
   const loadBalancerIp = '34.120.0.10';
   const behindLoadBalancer = await createApp({
+    store: await openTestStore(),
     trustProxy: `127.0.0.1,35.191.0.0/16,130.211.0.0/22,${loadBalancerIp}`,
   });
   const viaLoadBalancer = (forwardedFor: string) => ({
@@ -710,6 +731,7 @@ async function productionTrustedProxies(loadBalancerIp: string): Promise<string>
 it('budgets unauthenticated traffic per real client behind the production load balancer', async () => {
   const loadBalancerIp = '34.120.0.10';
   const behindLoadBalancer = await createApp({
+    store: await openTestStore(),
     trustProxy: await productionTrustedProxies(loadBalancerIp),
   });
   const health = (forwardedFor: string) =>

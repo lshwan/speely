@@ -116,6 +116,19 @@ jobs:
         run: terraform -chdir=infra init -backend=false -lockfile=readonly -input=false
       - name: Terraform validate
         run: terraform -chdir=infra validate
+  api-on-postgres:
+    timeout-minutes: 20
+    runs-on: [self-hosted, speely]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-hosted-isolation
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      # Starts a throwaway embedded Postgres 17 on a free local port; no service container on this runner.
+      - name: Server and database tests on Postgres
+        run: npm run test:postgres
   domain-and-api:
     timeout-minutes: 45
     runs-on: [self-hosted, speely]

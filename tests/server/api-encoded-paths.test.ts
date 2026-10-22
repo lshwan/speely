@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, it, expect } from 'vitest';
 import { createApp } from '../../server/app';
+import { openTestStore } from './test-store';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
 const origin = 'http://127.0.0.1:5173';
 
 beforeEach(async () => {
-  server = await createApp();
+  server = await createApp({ store: await openTestStore() });
 });
 
 afterEach(async () => {

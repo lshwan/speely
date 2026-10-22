@@ -3,13 +3,14 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Store } from '../../server/store';
+import type { Store } from '../../server/store';
 import { createApp } from '../../server/app';
 import { deleteAccount } from '../../server/account/account-deletion';
 import { deliverPrivacyLog, startPrivacyLogDelivery } from '../../server/backup/privacy-log';
 import { readPrivacyLog } from '../../server/backup/privacy-log-files';
 import { backupRetentionMs } from '../../server/backup/backup-retention';
 import { capturedLog } from './captured-log';
+import { openTestStore } from './test-store';
 
 type Fixture = {
   directory: string;
@@ -20,7 +21,7 @@ type Fixture = {
 
 async function withFixture(run: (fixture: Fixture) => Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), 'speely-privacy-log-'));
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
 
   const addUser = async () => {
     const id = randomUUID();
@@ -128,7 +129,10 @@ it('drops entries once every backup older than them has expired', async () => {
 it('writes the log entry before the consent and deletion routes answer', async () => {
   await withFixture(async ({ directory }) => {
     const onFailure = vi.fn();
-    const server = await createApp({ privacyLog: { directory, onFailure } });
+    const server = await createApp({
+      store: await openTestStore(),
+      privacyLog: { directory, onFailure },
+    });
 
     try {
       const origin = 'http://127.0.0.1:5173',
@@ -192,7 +196,10 @@ it('refuses to start the app when the privacy log cannot be written', async () =
     const blocked = join(directory, 'not-a-directory');
     await writeFile(blocked, '');
     await expect(
-      createApp({ privacyLog: { directory: blocked, onFailure: vi.fn() } }),
+      createApp({
+        store: await openTestStore(),
+        privacyLog: { directory: blocked, onFailure: vi.fn() },
+      }),
     ).rejects.toThrow();
   });
 });

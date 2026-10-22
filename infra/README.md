@@ -102,7 +102,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   - **양 추정**: 항목 하나는 약 0.4 KB다. 하루 가맹점 2천 개면 월 약 25 MB로 수집 무료 한도에 영향이 없다. 30일을 넘는 보관은 GiB·월당 소액이 붙지만 이 양에서는 사실상 0이다.
   - 로컬과 테스트에서는 꺼져 있다. 운영에서도 `SPEELY_CATEGORIZATION_LOG=off`로 끌 수 있다.
 - **추적(Cloud Trace)**:
-  - 한 요청이 부하 분산기 → 서버 요청 span → 세션 확인(`auth.session_check`), SQLite 트랜잭션(`sqlite.transaction`), Jev·Resend 호출(`jev.request`, `mail.send`, 상대에게 `traceparent`를 보낸다), 모델 다운로드 스트리밍(`model.download_stream`)으로 한 waterfall에 나온다. 1시간마다의 삭제·철회 이력 전달은 요청과 별개의 작업으로 기록된다. 부하 분산기 자체는 span을 만들지 않으므로, 서버 요청 span의 부모는 부하 분산기 요청 로그 항목으로 이어진다.
+  - 한 요청이 부하 분산기 → 서버 요청 span → 세션 확인(`auth.session_check`), 데이터베이스 트랜잭션(`database.transaction`, 앞선 트랜잭션을 기다린 시간 포함), Jev·Resend 호출(`jev.request`, `mail.send`, 상대에게 `traceparent`를 보낸다), 모델 다운로드 스트리밍(`model.download_stream`)으로 한 waterfall에 나온다. 1시간마다의 삭제·철회 이력 전달은 요청과 별개의 작업으로 기록된다. 부하 분산기 자체는 span을 만들지 않으므로, 서버 요청 span의 부모는 부하 분산기 요청 로그 항목으로 이어진다.
   - span 속성도 허용 목록만 내보낸다(메서드, 경로 패턴, 상태, 계정·가계부 ID, 대상 호스트, Jev 기능·토큰 수, 결과, 크기). 예외 이벤트와 상태 메시지는 내보내기 전에 지운다.
   - 서버 컨테이너(uid 1000)는 메타데이터 서버에 막혀 있어 직접 Cloud Trace에 쓸 수 없다. 이 차단을 유지하려고 서버는 루프백의 OTLP/HTTP 수집기(`speely-otel-collector`, uid 10001, `otel/opentelemetry-collector-contrib` 0.162.0을 digest로 고정)로 보낸다. 수집기만 VM의 서비스 계정으로 `roles/cloudtrace.agent`를 쓴다. 수집기가 꺼져 있어도 서버는 계속 동작하고 span만 버린다.
   - **무료 한도 추정**: Cloud Trace는 월 250만 span까지 무료다. API 요청 하나가 span 2~5개(요청, 세션 확인, 트랜잭션, 외부 호출)를 만든다. 헬스 체크는 표본에서 뺀다. 하루 1만 요청이면 월 약 60만~150만 span이라 샘플링 1.0으로도 한도 안이다. 넘을 것 같으면 `trace_sample_ratio`를 낮춘다. 로그의 추적 ID는 표본과 관계없이 항상 남는다.

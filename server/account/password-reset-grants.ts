@@ -1,3 +1,4 @@
+import { isRecoveryQuarantined } from '../backup/backup';
 import { randomBytes } from 'node:crypto';
 import { type Store } from '../store';
 import { ApiError } from '../api-errors';
@@ -22,17 +23,12 @@ export class PasswordResetGrants {
   static async create(store: Store, now = () => Date.now()): Promise<PasswordResetGrants> {
     await store.db.exec(`CREATE TABLE IF NOT EXISTS password_reset_grants(
    token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-   credential_binding TEXT NOT NULL,expires INTEGER NOT NULL)`);
+   credential_binding TEXT NOT NULL,expires BIGINT NOT NULL)`);
     return new PasswordResetGrants(store, now);
   }
 
   private async requireLiveStore() {
-    if (
-      await this.store.db
-        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_quarantine'")
-        .get()
-    )
-      throw invalid();
+    if (await isRecoveryQuarantined(this.store.db)) throw invalid();
   }
 
   issue(

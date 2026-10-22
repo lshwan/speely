@@ -1,9 +1,10 @@
 import { it, expect } from 'vitest';
 import { createApp } from '../../server/app';
+import { openTestStore } from './test-store';
 
 for (const change of ['logout', 'delete', 'expire'] as const) {
   it(`rejects an account read when ${change} happens after middleware authentication`, async () => {
-    const { app, store } = await createApp();
+    const { app, store } = await createApp({ store: await openTestStore() });
 
     let entered!: () => void;
     let release!: () => void;
