@@ -90,20 +90,20 @@ it('finds no payment in text that names no merchant kind', async () => {
 
 it('suggests the merchant, amount and date columns by their headers', async () => {
   const suggestion = columnSuggestionResponseSchema.parse(
-    await post('/api/extraction/columns', { headers: ['가맹점', '결제원금', '거래일자', '이용금액'] }),
+    await post('/api/extraction/columns', {
+      headers: ['가맹점', '결제원금', '거래일자', '이용금액'],
+    }),
   );
 
   expect(suggestion.mapping).toMatchObject({ merchantColumn: 1, amountColumn: 4, dateColumn: 3 });
 });
 
 it('suggests categories from the kind a merchant names', async () => {
-  const suggestion = z
-    .object({ categories: z.array(z.object({ category: z.string() })) })
-    .parse(
-      await post('/api/categories/suggest', {
-        merchants: ['테스트식당', '다정카페', '중지시험 1호 커피전문점', '합성가맹'],
-      }),
-    );
+  const suggestion = z.object({ categories: z.array(z.object({ category: z.string() })) }).parse(
+    await post('/api/categories/suggest', {
+      merchants: ['테스트식당', '다정카페', '중지시험 1호 커피전문점', '합성가맹'],
+    }),
+  );
 
   expect(suggestion.categories.map(({ category }) => category)).toEqual([
     '식비',
@@ -111,4 +111,18 @@ it('suggests categories from the kind a merchant names', async () => {
     '카페',
     '기타',
   ]);
+});
+
+it('reads the first row of the iOS unreadable-row table and finds no payment in the second', async () => {
+  const header = '금액\t가맹점\t날짜\t시간\t카드사\t구분\t할부\t통화\n';
+  const readRow = async (row: string) =>
+    extractionReadResponseSchema.parse(await post('/api/extraction/read', { text: header + row }))
+      .transactions;
+
+  expect(
+    await readRow('5,000원\t다정카페\t2026-10-23\t10:20\t삼성카드\t승인\t일시불\tKRW\n'),
+  ).toEqual([expect.objectContaining({ merchant: '다정카페', amount: 5000 })]);
+  expect(
+    await readRow('9,000원\t합성가맹\t2026-10-23\t12:30\t삼성카드\t승인\t일시불\tKRW\n'),
+  ).toEqual([]);
 });

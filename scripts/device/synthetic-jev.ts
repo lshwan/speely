@@ -117,7 +117,8 @@ function noulAnswer(request: JevRequest, name: string, question: Question): numb
     const field = z.enum(['merchant', 'amount', 'date', 'time']).parse(segment[3]);
     return segmentFieldPatterns[field].test(segmentText(request, Number(segment[2]))) ? yes : no;
   }
-  if (unitKey.exec(name)?.[2] === 'payment') return holdsPayment(unitText(request, question)) ? yes : no;
+  if (unitKey.exec(name)?.[2] === 'payment')
+    return holdsPayment(unitText(request, question)) ? yes : no;
   return yes;
 }
 
