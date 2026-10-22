@@ -23,11 +23,20 @@ Watching for stray traffic is half of it. The other half: the logs a run
 produces must let someone who was not watching trace and debug any problem it
 hits.
 
-- **A run keeps readable records.** A run against production is read in Cloud
-  Logging. A run against a temporary server runs that server at `debug`
+- **Two levels, both enough to follow the code.** `info` records normal
+  operation — every request and job with its outcome, every state change,
+  refusal and retry. `debug` records each decision point on the way — which
+  branch was taken and why (reason class, counts, sizes, ids), each external
+  call and its result, each step of a multi-step job — with the source
+  location (file, line, function) of each record and the stack frames of each
+  error, so a reader can follow the code path line by line from the records
+  alone. Debug adds steps, never data: both levels keep the logging rule in
+  `coding-style.md`.
+- **A run keeps readable records.** The production side of every run is read
+  in Cloud Logging. A run against a temporary server runs that server at `debug`
   (`SPEELY_LOG_LEVEL=debug`) and keeps its output for the run's window; a
   harness that discards it is the first gap to fix.
-- **The check covers both levels** (`coding-style.md`, two levels): the `info`
+- **The check covers both levels**: the `info`
   records must show what happened, and the `debug` records must let you follow
   the code path that produced it line by line — the branch taken, the reason
   class, the external call and its result, the source location.
@@ -44,8 +53,7 @@ hits.
   statuses, durations, reason classes, error codes; never bodies, card text,
   merchants, amounts, names, emails, tokens or query strings).
 - **A failure that never reaches the server** (on-device extraction, model
-  download, capture before upload) has no server record today. Making it
-  traceable is its own unit: a new client signal reaching a server record whose
+  download, capture before upload) is made traceable as its own unit: a new client signal reaching a server record whose
   fields are only ids, codes and statuses — never a channel that carries the
   user's data.
 - **Report it with the run's results**: which problems the logs explained, and

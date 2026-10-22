@@ -230,13 +230,8 @@ Server logs and spans are operational telemetry, and they follow one rule:
   Source locations: the file, line and function of the code that emitted a
   record, and the frames (file, line, function) of an error's stack — never
   the error's message.
-- **Two levels, both enough to follow the code**: `info` records normal
-  operation — every request and job with its outcome, every state change,
-  refusal and retry. `debug` records each decision point on the way — which
-  branch was taken and why (reason class, counts, sizes, ids), each external
-  call and its result, each step of a multi-step job — so that a reader can
-  follow the code path line by line from the records alone. Both levels obey
-  the same never-list below; debug adds steps, not data.
+- **Two levels**, `info` and `debug`, defined in `device-cloud-logs.md`; both
+  obey the same never-list below — debug adds steps, not data.
 - **Through which module**: only `server/telemetry/`. Every record is a zod
   schema in `log-records.ts`; a new field or event is added there, with a test.
   The logger's hook replaces anything else with `log.rejected`, drops child
