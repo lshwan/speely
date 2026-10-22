@@ -2,7 +2,7 @@ import { managedBackupNamePattern } from '../../../server/backup/backup-retentio
 
 const hourMs = 60 * 60_000;
 
-/** The VM's speely-backup.timer runs daily (infra/compute.tf backup_time_utc); change both together. */
+/** speely-backup.timer's OnCalendar in infra/vm/cloud-init.yaml.tftpl is daily; change both together. */
 export const backupIntervalMs = 24 * hourMs;
 
 /** Covers the timer's RandomizedDelaySec=10m, the backup run and its upload. */

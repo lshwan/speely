@@ -73,9 +73,9 @@ async function readProcessSample(pid: number): Promise<ProcessSample | undefined
 }
 
 /**
- * Starts `server/index.ts` as its own process on a free loopback port with a fresh database under
- * `directory`, Jev and mail unconfigured, trusting the load generator as its proxy. An abort
- * during start-up stops it again.
+ * Starts `server/index.ts` as its own process on a free loopback port on `directory/speely.sqlite`
+ * (fresh for the load test, a restored copy for the restore drill), Jev and mail unconfigured,
+ * trusting the local caller as its proxy. An abort during start-up stops it again.
  * The environment is built from scratch so no key in the caller's shell reaches it.
  */
 export async function startTemporaryServer(

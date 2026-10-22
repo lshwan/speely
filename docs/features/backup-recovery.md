@@ -67,7 +67,7 @@ npx tsx scripts/operations/restore-drill/restore-drill.ts --project speely --buc
 
 1. 버킷 루트의 `speely-<시각ms>-<uuid>.backup` 중 이름 시각이 가장 늦은 것과 그 `.json` 영수증을 임시 디렉터리(`$TMPDIR/speely-restore-drill-*`, 0700)로 내려받는다.
 2. 영수증의 HMAC을 검증하고, 아카이브 SHA-256이 영수증과 같은지 확인한다. 실패하면 복원하지 않고 멈춘다.
-3. **백업 나이**: 영수증의 인증된 생성 시각 기준으로 25시간(백업 주기 24시간 + 타이머 지연·업로드 여유 1시간)을 넘으면 실패한다. 백업 주기는 `infra/compute.tf`의 매일 타이머이며, 바꾸면 `scripts/operations/restore-drill/drill-judgement.ts`의 `backupIntervalMs`도 같이 바꾼다.
+3. **백업 나이**: 영수증의 인증된 생성 시각 기준으로 25시간(백업 주기 24시간 + 타이머 지연·업로드 여유 1시간)을 넘으면 실패한다. 백업 주기는 `infra/vm/cloud-init.yaml.tftpl`의 `speely-backup.timer`(`OnCalendar=*-*-*`, `RandomizedDelaySec=10m`)이며, 주기나 지연을 바꾸면 `scripts/operations/restore-drill/drill-judgement.ts`의 `backupIntervalMs`도 같이 바꾼다.
 4. 위 [복원 연습](#복원-연습과-장애-복구)과 같은 `restoreEncryptedBackup`으로 복원한다(인증 태그·무결성·외래키·필수 테이블 검사, 세션·초대 폐기, 격리 표식).
 5. **무결성**: 복원본에 `PRAGMA integrity_check`를 다시 돌려 `ok` 한 줄인지 본다.
 6. **스키마 버전**: 복원본의 `user_version`이 이 체크아웃의 마지막 마이그레이션 번호와 같은지 본다.
