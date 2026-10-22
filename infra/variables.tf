@@ -27,9 +27,9 @@ variable "billing_account_id" {
 }
 
 variable "monthly_budget_amount" {
-  description = "Monthly budget in whole units of budget_currency. Above the ~54,000 KRW expected spend (e2-micro behind the load balancer, VAT included) so the 100% alert means overspend, not a normal month."
+  description = "Monthly budget in whole units of budget_currency. Above the ~69,800 KRW expected spend (app and database e2-micros behind the load balancer, VAT included) so the 100% alert means overspend, not a normal month."
   type        = number
-  default     = 60000
+  default     = 80000
 }
 
 variable "budget_currency" {
