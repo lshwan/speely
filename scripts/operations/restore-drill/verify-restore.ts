@@ -8,7 +8,6 @@ import {
   backupReceiptByteLimit,
   type BackupReceipt,
 } from '../../../server/backup/backup-retention';
-import { schemaVersion } from '../../../db/migrate';
 import { schemaMigrations } from '../../../db/migrations';
 import { startTemporaryServer } from '../load-test/temporary-server';
 import {
@@ -125,7 +124,7 @@ export async function verifyRestoredBackup(input: RestoreDrillInput): Promise<Re
     checks = [
       backupAgeCheck(createdAt, input.now),
       integrityCheck(integrityMessages(database)),
-      schemaVersionCheck(schemaVersion(database), schemaMigrations.at(-1)?.version ?? 0),
+      schemaVersionCheck(restoredSchemaVersion(database), schemaMigrations.at(-1)?.version ?? 0),
     ];
     counts = tableRowCounts(database);
   } finally {
@@ -140,4 +139,8 @@ export async function verifyRestoredBackup(input: RestoreDrillInput): Promise<Re
     tableRowCounts: counts,
     passed: isDrillPassed(checks),
   };
+}
+
+function restoredSchemaVersion(database: DatabaseSync): number {
+  return Number(database.prepare('PRAGMA user_version').get()?.user_version ?? 0);
 }
