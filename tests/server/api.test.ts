@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createApp } from '../../server/app';
 import { accountSummarySchema, memberSchema } from '../../domain/contracts';
@@ -694,4 +695,43 @@ it('keys rate limits by the forwarded client only behind a trusted proxy', async
 
   expect((await recoveryStatuses(server.app, viaCaddy('203.0.113.1', 4))).at(-1)).toBe(429);
   expect(await recoveryStatuses(server.app, viaCaddy('203.0.113.2', 1))).toEqual([429]);
+});
+
+async function productionTrustedProxies(loadBalancerIp: string): Promise<string> {
+  const locals = await readFile('infra/locals.tf', 'utf8');
+  const ranges = /google_front_end_ranges\s*=\s*\[([^\]]*)\]/.exec(locals)?.[1];
+  if (!ranges) throw new Error('infra/locals.tf no longer lists google_front_end_ranges');
+  return [...Array.from(ranges.matchAll(/"([^"]+)"/g), match => match[1]), loadBalancerIp].join(
+    ',',
+  );
+}
+
+it('budgets unauthenticated traffic per real client behind the production load balancer', async () => {
+  const loadBalancerIp = '34.120.0.10';
+  const behindLoadBalancer = await createApp({
+    trustProxy: await productionTrustedProxies(loadBalancerIp),
+  });
+  const health = (forwardedFor: string) =>
+    behindLoadBalancer.app.inject({
+      url: '/api/health',
+      remoteAddress: '130.211.0.7',
+      headers: { 'x-forwarded-for': `${forwardedFor}, ${loadBalancerIp}` },
+    });
+
+  try {
+    const statuses: number[] = [];
+
+    // Every request claims a new address of its own; the LB-appended address is the same client.
+    for (let i = 0; i < 181; i++)
+      statuses.push(
+        (await health(`198.18.${Math.floor(i / 256)}.${i % 256}, 203.0.113.31`)).statusCode,
+      );
+
+    expect(statuses.slice(0, 180).every(status => status === 200)).toBe(true);
+    expect(statuses.at(-1)).toBe(429);
+    expect((await health('203.0.113.32')).statusCode).toBe(200);
+  } finally {
+    await behindLoadBalancer.app.close();
+    behindLoadBalancer.store.close();
+  }
 });
