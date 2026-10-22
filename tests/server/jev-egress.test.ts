@@ -7,6 +7,7 @@ import { jevModel } from '../../domain/jev-model';
 import { seoulDate } from '../../domain/ledger';
 import { jevEndpoint } from '../../server/model/jev-client';
 import { jevFeatures, type JevFeature } from '../../server/telemetry/log-records';
+import type { SentJevRequest } from './jev-double';
 import {
   registerAccount,
   startEntryPointServer,
@@ -60,12 +61,47 @@ const forbiddenTexts: readonly string[] = [
   ...household.amounts.flatMap(amount => [String(amount), amount.toLocaleString('ko-KR')]),
 ].filter(text => text.length > 0);
 
+/** Data shapes that must never reach Jev: ids, source keys, instants. */
+const forbiddenPatterns: readonly RegExp[] = [
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+  /[0-9a-f]{64}/i,
+  /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/,
+  /\b1\d{12}\b/,
+];
+
+const criterionSchema = z.union([
+  z.string(),
+  z.null(),
+  z
+    .object({
+      what: z.string(),
+      not_for: z.string().optional(),
+      examples: z.array(z.string()),
+    })
+    .strict(),
+]);
+
+const questionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('noul'), instructions: z.string() }).strict(),
+  z
+    .object({
+      type: z.literal('choice'),
+      instructions: z.string(),
+      criteria: z.record(z.string(), criterionSchema),
+    })
+    .strict(),
+]);
+
 const sentBodySchema = z
   .object({
     model: z.literal(jevModel),
-    state: z.record(z.string(), z.unknown()),
-    questions: z.record(z.string(), z.unknown()),
+    state: z.unknown(),
+    questions: z.record(z.string(), questionSchema),
   })
+  .strict();
+
+const extractionStateSchema = z
+  .object({ text: z.string(), segments: z.array(z.string()) })
   .strict();
 
 /** Headers fetch adds on its own, plus the two Jev's contract needs; anything else is new egress. */
@@ -88,10 +124,25 @@ const allowedHeaderNames: ReadonlySet<string> = new Set([
 type EgressStep = {
   feature: JevFeature;
   name: string;
-  stateKeys: readonly string[];
+  /** The whole state each request may carry, values included. */
+  stateSchema: z.ZodType;
+  /** Every question name sent must fully match one of these. */
+  allowedQuestions: readonly RegExp[];
+  /** Each must match at least one question name across the step's requests. */
+  requiredQuestions: readonly RegExp[];
+  minimumRequests: number;
   placeholders: readonly string[];
   send: (context: { owner: ApiSession; groupId: string }) => Promise<Response>;
 };
+
+const exactNames = (...names: string[]) => names.map(name => new RegExp(`^${name}$`));
+
+const extractionQuestions = [
+  ...exactNames('multiplePayments'),
+  /^unit\d+_(payment|kind|installments|currency|issuer)$/,
+  /^unit\d+_segment\d+_(merchant|amount|date|time)$/,
+  /^row\d+_(amount|date)_piece$/,
+];
 
 const placeholdersOf = (...names: (keyof typeof identifiers)[]) => [
   ...new Set(names.map(name => identifiers[name].placeholder)),
@@ -103,7 +154,10 @@ const steps: readonly EgressStep[] = [
   {
     feature: 'extraction',
     name: 'a pasted card message',
-    stateKeys: ['segments', 'text'],
+    stateSchema: extractionStateSchema,
+    allowedQuestions: extractionQuestions,
+    requiredQuestions: [...exactNames('multiplePayments', 'unit0_payment', 'unit0_issuer')],
+    minimumRequests: 1,
     placeholders: placeholdersOf('card', 'mobile', 'email', 'account'),
     send: ({ owner }) =>
       owner.post('/extraction/read', {
@@ -112,22 +166,32 @@ const steps: readonly EgressStep[] = [
   },
   {
     feature: 'extraction',
-    name: 'a pasted statement of several lines',
-    stateKeys: ['segments', 'text'],
+    name: 'a pasted statement read line by line, then a span choice',
+    stateSchema: extractionStateSchema,
+    allowedQuestions: extractionQuestions,
+    requiredQuestions: [
+      ...exactNames('multiplePayments', 'unit2_payment'),
+      /^unit\d+_segment\d+_amount$/,
+      /^row\d+_amount_piece$/,
+    ],
+    minimumRequests: 3,
     placeholders: placeholdersOf('cardDigits', 'residentNumber', 'mobileDigits'),
     send: ({ owner }) =>
       owner.post('/extraction/read', {
         text: [
           `카드 ${cardDigits.raw} 본인확인 ${residentNumber.raw}`,
           '2026-10-20 GS25 4,500원',
-          `2026-10-21 배달의민족 23,000원 연락처 ${mobileDigits.raw}`,
+          `2026-10-21 배달의민족 23,000원(일시불)10/21 연락처 ${mobileDigits.raw}`,
         ].join('\n'),
       }),
   },
   {
     feature: 'columns',
     name: 'table column headers',
-    stateKeys: ['headers'],
+    stateSchema: z.object({ headers: z.array(z.string()) }).strict(),
+    allowedQuestions: exactNames('merchantColumn', 'amountColumn', 'dateColumn'),
+    requiredQuestions: exactNames('merchantColumn', 'amountColumn', 'dateColumn'),
+    minimumRequests: 1,
     placeholders: placeholdersOf('card', 'mobile'),
     send: ({ owner }) =>
       owner.post('/extraction/columns', {
@@ -137,7 +201,10 @@ const steps: readonly EgressStep[] = [
   {
     feature: 'category',
     name: 'merchant names',
-    stateKeys: ['merchant'],
+    stateSchema: z.object({ merchant: z.string() }).strict(),
+    allowedQuestions: exactNames('category'),
+    requiredQuestions: exactNames('category'),
+    minimumRequests: 3,
     placeholders: placeholdersOf('mobile', 'email'),
     send: ({ owner }) =>
       owner.post('/categories/suggest', {
@@ -148,7 +215,19 @@ const steps: readonly EgressStep[] = [
   {
     feature: 'chat',
     name: 'a ledger question',
-    stateKeys: ['request', 'today'],
+    stateSchema: z.object({ request: z.string(), today: z.iso.date() }).strict(),
+    // `merchant` offers only the words the question itself typed, never ledger merchants.
+    allowedQuestions: exactNames(
+      'answerable',
+      'period',
+      'kind',
+      'category',
+      'person',
+      'role',
+      'merchant',
+    ),
+    requiredQuestions: exactNames('answerable', 'period', 'kind', 'category', 'person', 'role'),
+    minimumRequests: 1,
     placeholders: placeholdersOf('mobile', 'card', 'residentNumber'),
     send: ({ owner, groupId }) =>
       owner.post(`/groups/${groupId}/chat`, {
@@ -158,7 +237,10 @@ const steps: readonly EgressStep[] = [
   {
     feature: 'design',
     name: 'the design request guard',
-    stateKeys: ['request'],
+    stateSchema: z.object({ request: z.string() }).strict(),
+    allowedQuestions: exactNames('diaryDesign', 'otherPurpose'),
+    requiredQuestions: exactNames('diaryDesign', 'otherPurpose'),
+    minimumRequests: 1,
     placeholders: placeholdersOf('mobile', 'email'),
     send: ({ owner, groupId }) =>
       owner.post(`/groups/${groupId}/design/guard`, {
@@ -168,7 +250,10 @@ const steps: readonly EgressStep[] = [
   {
     feature: 'design',
     name: 'the generated design text review',
-    stateKeys: ['request', 'texts'],
+    stateSchema: z.object({ request: z.string(), texts: z.array(z.string()) }).strict(),
+    allowedQuestions: exactNames('diaryText'),
+    requiredQuestions: exactNames('diaryText'),
+    minimumRequests: 1,
     placeholders: placeholdersOf('mobile', 'card'),
     send: ({ owner, groupId }) =>
       owner.post(`/groups/${groupId}/design/review`, {
@@ -194,7 +279,38 @@ const scriptedAnswers: Readonly<Record<string, string | number>> = Object.freeze
   diaryText: 0.9,
 });
 
-function scriptedAnswer(name: string, options: readonly string[]): string | number {
+const segmentQuestionPattern = /^unit\d+_segment\d+_(merchant|amount|date|time)$/;
+
+const segmentTextPattern = /^Segment #\d+ "([^"]*)"/;
+
+/** The segments a careful reader would pick for each field of the synthetic card texts. */
+const segmentPicks: Readonly<Record<string, RegExp>> = Object.freeze({
+  merchant: /^(스타벅스|GS25|배달의민족)$/,
+  amount: /\d원/,
+  date: /^\d{4}-\d{2}-\d{2}$/,
+  time: /^\d{1,2}:\d{2}$/,
+});
+
+function holdsSeveralLines(sent: SentJevRequest): boolean {
+  const state = extractionStateSchema.safeParse(sent.state);
+  return state.success && state.data.text.includes('\n');
+}
+
+/** Answers that walk each route to its end: a multi-line statement is re-read by line, and a picked span holding several amounts gets a piece chosen. */
+function scriptedAnswer(
+  name: string,
+  options: readonly string[],
+  sent: SentJevRequest,
+): string | number {
+  if (name === 'multiplePayments') return holdsSeveralLines(sent) ? 0.9 : 0.1;
+  const segmentField = segmentQuestionPattern.exec(name)?.[1];
+  if (segmentField) {
+    const segmentText = segmentTextPattern.exec(sent.questions[name].instructions)?.[1] ?? '';
+    return segmentPicks[segmentField].test(segmentText) ? 0.9 : 0.1;
+  }
+  if (name.endsWith('_payment')) return 0.9;
+  if (name.endsWith('_piece')) return options[0];
+
   const scripted = scriptedAnswers[name];
   if (scripted !== undefined) return scripted;
   if (!options.length) return 0.1;
@@ -215,6 +331,7 @@ function expectCleanEgress(egress: RecordedEgress): void {
   expect(egress.authorization === `Bearer ${jevKey}`).toBe(true);
   expect(egress.headerNames.filter(name => !allowedHeaderNames.has(name))).toEqual([]);
   for (const forbidden of forbiddenTexts) expect(egress.body).not.toContain(forbidden);
+  for (const pattern of forbiddenPatterns) expect(egress.body).not.toMatch(pattern);
 }
 
 function recordedSoFar(): readonly RecordedEgress[] {
@@ -317,14 +434,23 @@ describe(`what ${productionImage ? `the image ${productionImage}` : 'the product
 
     await expectOk(step.send({ owner, groupId }));
     const sent = recordedSoFar().slice(before);
-    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.length).toBeGreaterThanOrEqual(step.minimumRequests);
+    const questionNames: string[] = [];
 
     for (const egress of sent) {
       expectCleanEgress(egress);
       const body = sentBodySchema.parse(JSON.parse(egress.body));
-      expect(Object.keys(body.state).sort()).toEqual([...step.stateKeys].sort());
+      step.stateSchema.parse(body.state);
+      questionNames.push(...Object.keys(body.questions));
     }
     inspected.egressCount += sent.length;
+
+    const unexpected = questionNames.filter(
+      questionName => !step.allowedQuestions.some(pattern => pattern.test(questionName)),
+    );
+    expect(unexpected).toEqual([]);
+    for (const required of step.requiredQuestions)
+      expect(questionNames.some(questionName => required.test(questionName))).toBe(true);
 
     const allSent = sent.map(egress => egress.body).join('\n');
     for (const placeholder of step.placeholders) expect(allSent).toContain(placeholder);
