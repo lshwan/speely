@@ -100,28 +100,21 @@ variable "backup_retention_days" {
   default     = 7
 }
 
-variable "resend_records_subdomain" {
-  description = "Subdomain Resend uses for its SPF and bounce records (Resend shows it as the MX/TXT host, usually \"send\")."
-  type        = string
-  default     = "send"
-}
-
 variable "resend_dkim_public_key" {
   description = "Value of Resend's DKIM TXT record for resend._domainkey (starts with p=). Empty until the domain is added in Resend."
   type        = string
   default     = ""
 }
 
-variable "resend_spf_value" {
-  description = "Value of Resend's SPF TXT record on the records subdomain (v=spf1 ...). Empty until supplied."
-  type        = string
-  default     = ""
-}
+variable "resend_cname_records" {
+  description = "Resend's sending CNAME records as { subdomain = target }, for example { send = \"send.forge.rmta.net\", rsend = \"rsend-apne1.forge.rmta.net\" }. Empty until the domain is added in Resend."
+  type        = map(string)
+  default     = {}
 
-variable "resend_bounce_mx_value" {
-  description = "Resend's MX record on the records subdomain, as \"<priority> <host>\" (for example \"10 feedback-smtp.<region>.amazonses.com\"). Empty until supplied."
-  type        = string
-  default     = ""
+  validation {
+    condition     = alltrue([for subdomain, target in var.resend_cname_records : can(regex("^[a-z0-9-]+$", subdomain)) && target != ""])
+    error_message = "Each key must be a single DNS label (the host Resend shows, such as send) and each target must be non-empty."
+  }
 }
 
 variable "alert_email" {

@@ -15,8 +15,6 @@ resource "google_dns_record_set" "apex" {
 }
 
 locals {
-  resend_records_name = "${var.resend_records_subdomain}.${google_dns_managed_zone.main.dns_name}"
-
   # TXT strings longer than 255 characters (DKIM keys) must be split into quoted chunks.
   resend_dkim_rrdata = join(" ", [for chunk in regexall(".{1,255}", var.resend_dkim_public_key) : "\"${chunk}\""])
 }
@@ -31,22 +29,12 @@ resource "google_dns_record_set" "resend_dkim" {
   rrdatas      = [local.resend_dkim_rrdata]
 }
 
-resource "google_dns_record_set" "resend_spf" {
-  count = var.resend_spf_value == "" ? 0 : 1
+resource "google_dns_record_set" "resend_cname" {
+  for_each = var.resend_cname_records
 
   managed_zone = google_dns_managed_zone.main.name
-  name         = local.resend_records_name
-  type         = "TXT"
+  name         = "${each.key}.${google_dns_managed_zone.main.dns_name}"
+  type         = "CNAME"
   ttl          = 3600
-  rrdatas      = ["\"${var.resend_spf_value}\""]
-}
-
-resource "google_dns_record_set" "resend_bounce" {
-  count = var.resend_bounce_mx_value == "" ? 0 : 1
-
-  managed_zone = google_dns_managed_zone.main.name
-  name         = local.resend_records_name
-  type         = "MX"
-  ttl          = 3600
-  rrdatas      = [endswith(var.resend_bounce_mx_value, ".") ? var.resend_bounce_mx_value : "${var.resend_bounce_mx_value}."]
+  rrdatas      = [endswith(each.value, ".") ? each.value : "${each.value}."]
 }
