@@ -3,7 +3,6 @@ import {
   createEncryptedBackup,
   restoreEncryptedBackup,
 } from '../../server/backup/backup';
-import { reconcileRestoredDatabase } from '../../server/backup/restore-reconciliation';
 
 const usage =
   'Usage: npx tsx scripts/operations/backup.ts create|restore SOURCE DESTINATION | reconcile RESTORED_DATABASE PRIVACY_LOG_DIRECTORY';
@@ -25,11 +24,14 @@ async function encryptedOperation(kind: 'create' | 'restore', input: string, out
 try {
   if (!source || !destination || extra.length) throw new Error(usage);
 
-  if (operation === 'reconcile')
+  if (operation === 'reconcile') {
+    // Loaded only here: its Store pulls in the server and tracing, which create and restore never use.
+    const { reconcileRestoredDatabase } =
+      await import('../../server/backup/restore-reconciliation');
     console.log(
       JSON.stringify({ operation, ...(await reconcileRestoredDatabase(source, destination)) }),
     );
-  else if (operation === 'create' || operation === 'restore')
+  } else if (operation === 'create' || operation === 'restore')
     console.log(
       JSON.stringify({ operation, ...(await encryptedOperation(operation, source, destination)) }),
     );

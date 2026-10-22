@@ -153,7 +153,7 @@ it('rejects altered or wrongly keyed archives and never overwrites a destination
   await createEncryptedBackup(live, archive, key);
   const before = await readFile(archive);
   await expect(createEncryptedBackup(live, archive, key)).rejects.toThrow();
-  expect(await readFile(archive)).toEqual(before);
+  expect((await readFile(archive)).equals(before)).toBe(true);
 
   const destination = join(directory, 'existing');
   await writeFile(destination, 'keep me');
