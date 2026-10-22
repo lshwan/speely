@@ -40,6 +40,8 @@ private struct NativeImportOptions {
   var resumesDraft = false
   var expectsExtractionFailure = false
   var reviewsTable = false
+  /// A CSV file waits for the user to ask for the table check; a workbook opens it by itself.
+  var opensTableCheckByHand = false
   var cancelsCategorySuggestion = false
   var selectsRowBatches = false
   var editsIssuersInBulk = false
@@ -686,7 +688,7 @@ final class SpeelyUITests: XCTestCase {
   func testNativeFileImport() throws { try runNativeFileImport() }
 
   func testNativeCSVImport() throws {
-    try runNativeFileImport(NativeImportOptions(reviewsTable: true))
+    try runNativeFileImport(NativeImportOptions(reviewsTable: true, opensTableCheckByHand: true))
   }
 
   func testNativeTableCategoryCancel() throws {
@@ -809,10 +811,7 @@ final class SpeelyUITests: XCTestCase {
     _ app: XCUIApplication, _ webView: XCUIElement, options: NativeImportOptions,
     originalCardText: String
   ) {
-    // A workbook opens the table check by itself; a CSV file waits for the user to ask for it.
-    if !webView.buttons["표 확인 닫기"].waitForExistence(timeout: 5) {
-      tapTableButton(app, webView, "표 구조 확인")
-    }
+    if options.opensTableCheckByHand { tapTableButton(app, webView, "표 구조 확인") }
     XCTAssertTrue(webView.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
     if options.resumesDraft {
       resumeTableDraftAfterRestart(app, webView, originalCardText: originalCardText)
