@@ -10,6 +10,7 @@ import {
   parseExtraction,
   validateEvidence,
   prepareExtractionReview,
+  redactIdentifiers,
 } from '../../domain/extraction/extraction';
 
 const purchase: Transaction = {
@@ -295,3 +296,27 @@ it.each([
     expect(prepareExtractionReview(row, raw).amount).toBe(expected);
   },
 );
+
+describe('redactIdentifiers', () => {
+  it('replaces hyphenated bank account numbers and keeps dates, amounts and short numbers', () => {
+    expect(
+      redactIdentifiers(
+        '입금 110-482-917365, 1002-123-456789, 123456-78-901234, 352-1234-5678-93 · 2026-10-21 12,800원 1588-1234',
+      ),
+    ).toBe('입금 [계좌번호], [계좌번호], [계좌번호], [계좌번호] · 2026-10-21 12,800원 1588-1234');
+  });
+
+  it('hides ten-digit landlines and business numbers under the account label', () => {
+    expect(redactIdentifiers('02-1234-5678 031-123-4567 123-45-67890 02-123-4567')).toBe(
+      '[계좌번호] [계좌번호] [계좌번호] 02-123-4567',
+    );
+  });
+
+  it('still names phone, resident, card and email identifiers before account numbers', () => {
+    expect(
+      redactIdentifiers(
+        '010-2345-6789 900101-1234567 5412-7512-3412-3456 synthetic.holder@example.test',
+      ),
+    ).toBe('[전화번호] [식별번호] [카드번호] [이메일]');
+  });
+});

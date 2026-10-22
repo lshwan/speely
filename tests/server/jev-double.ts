@@ -17,46 +17,49 @@ const sentSchema = z.object({
 
 export type SentJevRequest = z.infer<typeof sentSchema>;
 
-type JevDoubleAnswer = (
+export type JevDoubleAnswer = (
   name: string,
   options: readonly string[],
   request: SentJevRequest,
 ) => string | number;
 
-/** A synthetic Jev: `answer` returns the choice for a choice question and the probability for a noul. */
+/** The response body a synthetic Jev returns to a sent request: `answer` returns the choice for a choice question and the probability for a noul. */
+export function answeredJevBody(sentBody: string, answer: JevDoubleAnswer): string {
+  const sent = sentSchema.parse(JSON.parse(sentBody));
+
+  const answers = Object.fromEntries(
+    Object.entries(sent.questions).map(([name, question]) => {
+      const options = Object.keys(question.criteria ?? {});
+      const picked = answer(name, options, sent);
+      if (question.type === 'noul') return [name, { type: 'noul', noul: Number(picked) }];
+
+      const choice = String(picked);
+      return [
+        name,
+        {
+          type: 'choice',
+          choice,
+          confidence: 0.9,
+          probabilities: Object.fromEntries(
+            options.map(option => [option, option === choice ? 1 : 0]),
+          ),
+        },
+      ];
+    }),
+  );
+
+  return JSON.stringify({
+    model: jevModel,
+    answers,
+    usage: { input_tokens: 1000, output_tokens: 10 },
+  });
+}
+
+/** A synthetic Jev fetch answering through `answeredJevBody`. */
 export function jevDouble(answer: JevDoubleAnswer) {
   return vi.fn<typeof fetch>(async (_url, init) => {
     if (typeof init?.body !== 'string') throw new Error('Jev request body must be a JSON string');
-    const sent = sentSchema.parse(JSON.parse(init.body));
-
-    const answers = Object.fromEntries(
-      Object.entries(sent.questions).map(([name, question]) => {
-        const options = Object.keys(question.criteria ?? {});
-        const picked = answer(name, options, sent);
-        if (question.type === 'noul') return [name, { type: 'noul', noul: Number(picked) }];
-
-        const choice = String(picked);
-        return [
-          name,
-          {
-            type: 'choice',
-            choice,
-            confidence: 0.9,
-            probabilities: Object.fromEntries(
-              options.map(option => [option, option === choice ? 1 : 0]),
-            ),
-          },
-        ];
-      }),
-    );
-
-    return new Response(
-      JSON.stringify({
-        model: jevModel,
-        answers,
-        usage: { input_tokens: 1000, output_tokens: 10 },
-      }),
-    );
+    return new Response(answeredJevBody(init.body, answer));
   });
 }
 

@@ -4,7 +4,7 @@ const transferContext =
 
 /** What redactIdentifiers leaves behind, and masked or partial numbers it does not catch. */
 const identifierTraces =
-  /\[(전화번호|식별번호|카드번호|이메일)\]|(?:\d[\s-]?){4,}|\d[*＊xX]{2,}|[*＊]{2,}\d/;
+  /\[(전화번호|식별번호|카드번호|계좌번호|이메일)\]|(?:\d[\s-]?){4,}|\d[*＊xX]{2,}|[*＊]{2,}\d/;
 
 /** Statements mask person names as 홍*동, 김○○ or 이**. */
 const maskedName = /[가-힣][*＊○●◯xX]{1,2}[가-힣]?(?![가-힣])/;

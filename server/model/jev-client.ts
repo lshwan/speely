@@ -131,7 +131,7 @@ export type JevBudget = {
   finish(): void;
 };
 
-const jevEndpoint = 'https://api.typesafe.ai/v1/systemone';
+export const jevEndpoint = 'https://api.typesafe.ai/v1/systemone';
 const probabilityTolerance = 0.02;
 const probabilitySchema = z.number().min(0).max(1);
 
