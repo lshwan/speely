@@ -15,6 +15,7 @@ import {
 
 const axeRuleTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 const minimumTouchTargetPx = 44;
+const minimumComponentContrast = 3;
 const ledgerPages: ReadonlyArray<AppPage> = [
   'dashboard',
   'transactions',
@@ -24,9 +25,9 @@ const ledgerPages: ReadonlyArray<AppPage> = [
   'settings',
 ];
 const diaryThemes = dashboardSchema.shape.theme.options;
-// Dark, mid-tone and light-but-saturated picks from the inspector's colour input or a Jev plan.
 const widgetKindsMissingFromTemplate = ['예산', '스티커'] as const;
 const toolIconColor = 'rgb(52, 58, 48)';
+// Dark, mid-tone and light-but-saturated picks from the inspector's colour input or a Jev plan.
 const customWidgetColors = ['#2b2f3a', '#7f8c8d', '#a8b993', '#e05a47'] as const;
 // 1280px wide at 200% and 400% zoom (WCAG 1.4.4 and 1.4.10 reflow).
 const zoomedViewports = [
@@ -83,6 +84,64 @@ async function undersizedTouchTargets(page: Page, screen: string): Promise<strin
   return undersized.map(control => `${screen}: ${control}`);
 }
 
+/** WCAG 1.4.11: a field's border is its only boundary, and axe does not measure borders. */
+async function faintFieldBorders(page: Page, screen: string): Promise<string[]> {
+  const faint = await page.evaluate(minimumContrast => {
+    const luminance = (color: string): number => {
+      const [red = 0, green = 0, blue = 0] = (color.match(/[\d.]+/g) ?? []).map(Number);
+      const [linearRed = 0, linearGreen = 0, linearBlue = 0] = [red, green, blue].map(channel => {
+        const scaled = channel / 255;
+        return scaled <= 0.04045 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * linearRed + 0.7152 * linearGreen + 0.0722 * linearBlue;
+    };
+    const isTransparent = (color: string) => color === 'transparent' || /, 0\)$/.test(color);
+    const surfaceBehind = (element: Element): string => {
+      for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        const background = getComputedStyle(ancestor).backgroundColor;
+        if (!isTransparent(background)) return background;
+      }
+      return 'rgb(255, 255, 255)';
+    };
+    const fields = document.querySelectorAll(
+      'input:not([type=checkbox], [type=radio], [type=color], [type=file], [type=hidden]), select, textarea',
+    );
+    return [...fields].flatMap(field => {
+      const style = getComputedStyle(field);
+      const box = field.getBoundingClientRect();
+      if (box.width === 0 || Number.parseFloat(style.borderTopWidth) === 0) return [];
+      const border = luminance(style.borderTopColor);
+      const surface = luminance(surfaceBehind(field));
+      const contrast = (Math.max(border, surface) + 0.05) / (Math.min(border, surface) + 0.05);
+      if (contrast >= minimumContrast) return [];
+      const name = field.getAttribute('aria-label') ?? field.getAttribute('name') ?? '';
+      return [`${field.tagName.toLowerCase()} "${name}" border ${contrast.toFixed(2)}:1`];
+    });
+  }, minimumComponentContrast);
+  return faint.map(field => `${screen}: ${field}`);
+}
+
+/** WCAG 2.4.11: a focused tool button must not sit under the widget inspector. */
+async function obscuredToolButtons(page: Page): Promise<string[]> {
+  const buttons = page.locator('.widget-tools button:enabled');
+  const problems: string[] = [];
+  for (let i = 0; i < (await buttons.count()); i++) {
+    const button = buttons.nth(i);
+    await button.evaluate(element => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      element.focus();
+    });
+    const isVisibleAtCenter = await button.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return hit !== null && element.contains(hit);
+    });
+    if (!isVisibleAtCenter)
+      problems.push(`inspector covers focused ${(await button.getAttribute('aria-label')) ?? ''}`);
+  }
+  return problems;
+}
+
 async function horizontalOverflow(page: Page, screen: string): Promise<string[]> {
   const widths = await page.evaluate(() => ({
     content: document.documentElement.scrollWidth,
@@ -97,6 +156,7 @@ async function auditScreen(page: Page, screen: string): Promise<string[]> {
   const isTouch = test.info().project.name === 'mobile';
   return [
     ...(await axeViolations(page, screen)),
+    ...(await faintFieldBorders(page, screen)),
     ...(isTouch ? await undersizedTouchTargets(page, screen) : []),
   ];
 }
@@ -131,10 +191,17 @@ async function auditDiaryDesign(page: Page): Promise<string[]> {
   await page.locator('.widget-tools button[aria-label$=" 편집"]').first().click();
   await expect(page.locator('.inspector')).toBeVisible();
   problems.push(...(await auditScreen(page, 'diary-widget-inspector')));
+  problems.push(...(await obscuredToolButtons(page)));
   for (const color of customWidgetColors) {
     await paintEveryWidget(page, color);
     // axe skips non-text contrast (1.4.11); the tool icons sit on their own light buttons.
     await expect(page.locator('.widget-tools svg').first()).toHaveCSS('color', toolIconColor);
+    const firstTool = page.locator('.widget-tools button').first();
+    await firstTool.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    // The ring is drawn inside the tool's own light background, not on the painted widget.
+    await expect(firstTool).toHaveCSS('outline-offset', '-3px');
     problems.push(...(await axeViolations(page, `diary-widget-color-${color}`)));
   }
   for (const theme of diaryThemes) {

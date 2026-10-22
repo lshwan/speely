@@ -85,6 +85,8 @@ type DesignRefresh = 'keep' | 'replace' | 'unless-edited';
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 
+const inspectorClearancePx = 16;
+
 const themeNames = {
   paper: '종이 위의 일상',
   peach: '복숭아 다이어리',
@@ -481,6 +483,7 @@ function App() {
   const [loadedLedgerScope, setLoadedLedgerScope] = useState<string | null>(null);
   const refreshVersion = useRef(0);
   const userRefreshes = useRef(0);
+  const inspectorRef = useRef<HTMLElement>(null);
   const unsavedRowIds = useRef<ReadonlySet<string>>(new Set());
   const [pendingDesign, setPendingDesign] = useState<Dashboard | null>(null);
 
@@ -740,6 +743,19 @@ function App() {
     latestDoc.current = next;
     setDoc(next);
     setDirty(true);
+  }
+
+  function revealFromUnderInspector(focused: HTMLElement) {
+    const sheet = inspectorRef.current?.getBoundingClientRect();
+    if (!sheet || !focused.closest('.widget-tools')) return;
+    const box = focused.getBoundingClientRect();
+    const isCovered =
+      box.bottom > sheet.top &&
+      box.top < sheet.bottom &&
+      box.right > sheet.left &&
+      box.left < sheet.right;
+    // Focus never scrolls a control that is already inside the viewport, even under the sheet.
+    if (isCovered) window.scrollBy({ top: box.bottom - sheet.top + inspectorClearancePx });
   }
 
   function updateWidget(id: string, patch: Partial<Widget>) {
@@ -1626,7 +1642,10 @@ function App() {
                 </button>
               </div>
             )}
-            <div className={`diary-grid font-${doc.font}`}>
+            <div
+              className={`diary-grid font-${doc.font}`}
+              onFocus={event => revealFromUnderInspector(event.target)}
+            >
               {doc.widgets.map((w, index) => (
                 <article
                   key={w.id}
@@ -1980,7 +1999,7 @@ function App() {
         )}
       </main>
       {editing && active && page === 'dashboard' && (
-        <aside className="inspector" aria-label="위젯 편집">
+        <aside ref={inspectorRef} className="inspector" aria-label="위젯 편집">
           <div className="panel-heading">
             <h2>내 취향으로</h2>
             <button
