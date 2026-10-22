@@ -227,11 +227,10 @@ Server logs and spans are operational telemetry, and they follow one rule:
   rate-limit counts; outcomes, reason classes, error class and code, zod issue
   paths and codes, `ApiError` status and its fixed text; provider request and
   message ids, model id, token counts; process health; trace and span ids.
-  Source locations: the file, line and function of the code that emitted a
-  record, and the frames (file, line, function) of an error's stack — never
-  the error's message.
+  Checkpoint names, and the frames (file, line, function) of an error's stack
+  — never the error's message.
 - **Two levels**, `info` and `debug`, defined in `device-cloud-logs.md`; both
-  obey the same never-list below — debug adds steps, not data.
+  obey the same never-list below — debug adds checkpoints, not data.
 - **Through which module**: only `server/telemetry/`. Every record is a zod
   schema in `log-records.ts`; a new field or event is added there, with a test.
   The logger's hook replaces anything else with `log.rejected`, drops child

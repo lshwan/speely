@@ -23,28 +23,27 @@ Watching for stray traffic is half of it. The other half: the logs a run
 produces must let someone who was not watching trace and debug any problem it
 hits.
 
-- **Two levels, both enough to follow the code.** `info` records normal
+- **Two levels, both enough to follow the logic.** `info` records normal
   operation — every request and job with its outcome, every state change,
-  refusal and retry. `debug` records each decision point on the way — which
-  branch was taken and why (reason class, counts, sizes, ids), each external
-  call and its result, each step of a multi-step job — with the source
-  location (file, line, function) of each record and the stack frames of each
-  error, so a reader can follow the code path line by line from the records
-  alone. Debug adds steps, never data: both levels keep the logging rule in
-  `coding-style.md`.
+  refusal and retry. `debug` records the checkpoints of the logic — where a
+  flow decides (which outcome and its reason class), each external call and its
+  result, each step of a multi-step job — named so a reader can place each one
+  in the code, with the stack frames of each error. From the records alone a
+  reader can tell which checkpoints a flow passed and where it stopped; it is
+  not a trace of every line. Debug adds checkpoints, never data: both levels
+  keep the logging rule in `coding-style.md`.
 - **A run keeps readable records.** The production side of every run is read
   in Cloud Logging. A run against a temporary server runs that server at `debug`
   (`SPEELY_LOG_LEVEL=debug`) and keeps its output for the run's window; a
   harness that discards it is the first gap to fix.
-- **The check covers both levels**: the `info`
-  records must show what happened, and the `debug` records must let you follow
-  the code path that produced it line by line — the branch taken, the reason
-  class, the external call and its result, the source location.
+- **The check covers both levels**: the `info` records must show what
+  happened, and the `debug` records which checkpoints led there — the decision
+  and its reason class, the external call and its result.
 - **Every failure, every refusal, every 5xx and every unexpected state in the
   run is checked against those records**: from them alone, can you tell which
   request, route, outcome, reason class and trace it was, and where it went
-  wrong, down to the function and line? Follow its trace id from the load balancer through the server records
-  and spans. A failure the phone shows from the server carries the first
+  wrong, down to the checkpoint where it stopped? Follow its trace id from the
+  load balancer through the server records and spans. A failure the phone shows from the server carries the first
   characters of that trace id as its `오류 번호`.
 - **When the answer is no, the missing record is a defect**, fixed in the same
   piece of work by the worker that owns it (the head orchestrator delegates
