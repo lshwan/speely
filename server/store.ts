@@ -286,29 +286,29 @@ export class Store {
   }
 
   private async withPatternSuggestion(
-    t: Transaction,
+    transaction: Transaction,
     userId: string,
     suggestions: Map<string, Transaction['patternSuggestion']>,
   ): Promise<Transaction> {
     // Only an optional hint for the owner's unresolved 'other' purchase. Never change ledger facts.
     if (
-      t.ownerId !== userId ||
-      t.category !== '기타' ||
-      t.classification !== 'suggested' ||
-      t.kind !== 'purchase' ||
-      !t.time
+      transaction.ownerId !== userId ||
+      transaction.category !== '기타' ||
+      transaction.classification !== 'suggested' ||
+      transaction.kind !== 'purchase' ||
+      !transaction.time
     )
-      return t;
+      return transaction;
 
-    const amountBand = Math.floor(t.amount / 10000),
-      hourBand = Math.floor(Number(t.time.slice(0, 2)) / 4);
+    const amountBand = Math.floor(transaction.amount / 10000),
+      hourBand = Math.floor(Number(transaction.time.slice(0, 2)) / 4);
 
     const key = `${amountBand}:${hourBand}`;
     if (!suggestions.has(key))
-      suggestions.set(key, await this.patternSuggestion(t.groupId, amountBand, hourBand));
+      suggestions.set(key, await this.patternSuggestion(transaction.groupId, amountBand, hourBand));
 
     const patternSuggestion = suggestions.get(key);
-    return patternSuggestion ? { ...t, patternSuggestion } : t;
+    return patternSuggestion ? { ...transaction, patternSuggestion } : transaction;
   }
 
   private async patternSuggestion(

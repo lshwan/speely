@@ -359,3 +359,13 @@ it('reports an anonymous job stopped between calls as interrupted, not answered'
     }),
   ]);
 });
+
+it('returns a budget’s unsent requests once when two finishes overlap', async () => {
+  const { jev, store } = await client(vi.fn<typeof fetch>());
+  await jev.reserve('synthetic-user', 3, 'category');
+  const budget = await jev.reserve('synthetic-user', 3, 'category');
+
+  await Promise.all([budget.finish(), budget.finish()]);
+
+  expect(await usage(store)).toBe(3);
+});

@@ -146,6 +146,49 @@ it('reports a group removed while its member was leaving as not found', async ()
   await expect(store.leave(b, group)).rejects.toThrow('가계부를 찾을 수 없습니다.');
 });
 
+const removeMember = (memberId: string) => async () =>
+  store.db.prepare('DELETE FROM members WHERE user_id=? AND group_id=?').run(memberId, group);
+
+it.each([
+  { name: 'invite', prepare: async () => () => store.invite(b, group) },
+  {
+    name: 'revokeInvite',
+    prepare: async () => {
+      const { token } = await store.invite(b, group);
+      return () => store.revokeInvite(b, group, token);
+    },
+  },
+  {
+    name: 'deleteRule',
+    prepare: async () => {
+      const { id } = await store.addRule(b, group, {
+        merchantContains: '카페',
+        maxAmount: null,
+        startHour: null,
+        endHour: null,
+        category: '카페',
+      });
+      return () => store.deleteRule(b, group, id);
+    },
+  },
+  {
+    name: 'updatePeople',
+    prepare: async () => {
+      const [{ transaction }] = await store.import(b, group, [input()]);
+      return () =>
+        store.updatePeople(b, group, transaction.id, transaction.revision, {
+          payerId: null,
+          consumerId: null,
+        });
+    },
+  },
+])('refuses $name by a member removed just before its transaction', async ({ prepare }) => {
+  const operation = await prepare();
+  commitBeforeNextTransaction(removeMember(b));
+
+  await expect(operation()).rejects.toThrow('가계부를 찾을 수 없습니다.');
+});
+
 it.each([
   { offset: -1, allowed: true },
   { offset: 0, allowed: false },

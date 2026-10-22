@@ -39,19 +39,18 @@ export async function createAuthService(store: Store) {
     const account = await findAccountByEmail(store.db, input.email);
     const valid = await passwordMatches(input.password, account?.passwordHash ?? absentAccountHash);
 
-    // Hashing yields: a concurrent password change must invalidate this attempt.
-    if (
-      !account ||
-      !valid ||
-      (await storedPasswordHash(store.db, account.id)) !== account.passwordHash
-    ) {
-      throw new ApiError(401, '이메일 또는 비밀번호를 확인하세요.');
-    }
+    if (!account || !valid) throw new ApiError(401, '이메일 또는 비밀번호를 확인하세요.');
 
-    return {
-      user: { id: account.id, name: account.name },
-      session: await issueSession(store.db, account.id),
-    };
+    return store.atomic(async () => {
+      // Hashing yields: a concurrent password change must invalidate this attempt.
+      if ((await storedPasswordHash(store.db, account.id)) !== account.passwordHash)
+        throw new ApiError(401, '이메일 또는 비밀번호를 확인하세요.');
+
+      return {
+        user: { id: account.id, name: account.name },
+        session: await issueSession(store.db, account.id),
+      };
+    });
   }
 
   async function changePassword(
