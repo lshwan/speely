@@ -227,10 +227,20 @@ Server logs and spans are operational telemetry, and they follow one rule:
   rate-limit counts; outcomes, reason classes, error class and code, zod issue
   paths and codes, `ApiError` status and its fixed text; provider request and
   message ids, model id, token counts; process health; trace and span ids.
+  Source locations: the file, line and function of the code that emitted a
+  record, and the frames (file, line, function) of an error's stack — never
+  the error's message.
+- **Two levels, both enough to follow the code**: `info` records normal
+  operation — every request and job with its outcome, every state change,
+  refusal and retry. `debug` records each decision point on the way — which
+  branch was taken and why (reason class, counts, sizes, ids), each external
+  call and its result, each step of a multi-step job — so that a reader can
+  follow the code path line by line from the records alone. Both levels obey
+  the same never-list below; debug adds steps, not data.
 - **Through which module**: only `server/telemetry/`. Every record is a zod
   schema in `log-records.ts`; a new field or event is added there, with a test.
   The logger's hook replaces anything else with `log.rejected`, drops child
-  bindings and redacts stacks; the span exporter strips attributes not in
+  bindings and reduces stacks to their frames; the span exporter strips attributes not in
   `SpanFields`. The request hook puts the operation (method, route, path or
   job) and trace context into the async context, so services never take a
   logging parameter.
@@ -239,8 +249,10 @@ Server logs and spans are operational telemetry, and they follow one rule:
   cookies, CSRF tokens, Authorization headers, reset/verify/invite tokens,
   query strings, IP addresses (the load balancer's logs hold those), Jev
   prompts or answers, zod input values, SQL parameters, free-form messages
-  built from input. Production logs at `info`; tests and local runs are silent
-  unless `SPEELY_LOG_LEVEL` asks.
+  built from input. Production logs at `info`, and at `debug` only for a
+  bounded diagnostic window; device runs and their temporary servers log at
+  `debug`; unit tests and other local runs are silent unless `SPEELY_LOG_LEVEL`
+  asks.
 - **The one exception — the anonymous categorization log**: merchant names for
   categories (as sent to Jev, after `redactIdentifiers`) are kept with Jev's
   suggestion and the user's final category, in the `jev-categorization` stream

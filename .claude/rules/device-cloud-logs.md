@@ -24,13 +24,17 @@ produces must let someone who was not watching trace and debug any problem it
 hits.
 
 - **A run keeps readable records.** A run against production is read in Cloud
-  Logging. A run against a temporary server runs that server at a recording log
-  level (`SPEELY_LOG_LEVEL=info`) and keeps its output for the run's window; a
+  Logging. A run against a temporary server runs that server at `debug`
+  (`SPEELY_LOG_LEVEL=debug`) and keeps its output for the run's window; a
   harness that discards it is the first gap to fix.
+- **The check covers both levels** (`coding-style.md`, two levels): the `info`
+  records must show what happened, and the `debug` records must let you follow
+  the code path that produced it line by line — the branch taken, the reason
+  class, the external call and its result, the source location.
 - **Every failure, every refusal, every 5xx and every unexpected state in the
   run is checked against those records**: from them alone, can you tell which
   request, route, outcome, reason class and trace it was, and where it went
-  wrong? Follow its trace id from the load balancer through the server records
+  wrong, down to the function and line? Follow its trace id from the load balancer through the server records
   and spans. A failure the phone shows from the server carries the first
   characters of that trace id as its `오류 번호`.
 - **When the answer is no, the missing record is a defect**, fixed in the same
