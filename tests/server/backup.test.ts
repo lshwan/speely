@@ -5,7 +5,7 @@ import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createApp } from '../../server/app';
 import { Store } from '../../server/store';
@@ -22,11 +22,16 @@ let directory: string;
 
 const opened: Store[] = [];
 
+const startedServers: ChildProcess[] = [];
+
+type StartupOutcome = { code: number | null; stdout: string; stderr: string };
+
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'speely-backup-test-'));
 });
 
 afterEach(async () => {
+  for (const server of startedServers.splice(0)) server.kill();
   for (const store of opened.splice(0)) await store.close();
   await rm(directory, { recursive: true, force: true });
 });
@@ -35,6 +40,27 @@ async function store(path: string) {
   const s = await Store.openSqlite(path);
   opened.push(s);
   return s;
+}
+
+/** Runs the production entry point until it exits; a server that reports listening is stopped at once. */
+async function runProductionStartup(databasePath: string): Promise<StartupOutcome> {
+  const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+    env: { ...process.env, NODE_ENV: 'production', SPEELY_DB: databasePath, PORT: '0' },
+  });
+  startedServers.push(server);
+  let stdout = '';
+  let stderr = '';
+
+  server.stdout.on('data', (chunk: Buffer) => {
+    stdout += chunk.toString();
+    if (stdout.includes('server.listening')) server.kill();
+  });
+  server.stderr.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
+
+  const code = await new Promise<number | null>(resolve => server.on('close', resolve));
+  return { code, stdout, stderr };
 }
 
 it('backs up a live WAL database and restores ledger, aliases and authorization with old tokens revoked', async () => {
@@ -185,6 +211,7 @@ it('rejects missing and malformed key configuration', () => {
   expect(backupKey('ab'.repeat(32))).toHaveLength(32);
 });
 
+// Three real Node processes: 2.2-5.2 s each with CPU burners; the server boot passed 10 s at load ~310.
 it('runs the operator CLI and allows fresh login through the restored real API', async () => {
   const sourcePath = join(directory, 'operator.sqlite');
   const source = await store(sourcePath);
@@ -251,24 +278,15 @@ it('runs the operator CLI and allows fresh login through the restored real API',
     expect(me.json().groups).toHaveLength(1);
 
     // A successful isolated recovery login must not unlock production startup.
-    let failure: { code?: number; stdout?: string; stderr?: string } | undefined;
+    const startup = await runProductionStartup(destination);
 
-    try {
-      await run(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
-        env: { ...process.env, NODE_ENV: 'production', SPEELY_DB: destination, PORT: '0' },
-        timeout: 10000,
-      });
-    } catch (error) {
-      failure = error as typeof failure;
-    }
-
-    expect(failure?.code).toBe(1);
-    expect(failure?.stderr).toContain('Restored database is quarantined');
-    expect(failure?.stdout).not.toContain('server.listening');
+    expect(startup.stdout).not.toContain('server.listening');
+    expect(startup.code).toBe(1);
+    expect(startup.stderr).toContain('Restored database is quarantined');
   } finally {
     await recovered.app.close();
   }
-});
+}, 45_000);
 
 it('keeps stale consent and membership quarantined across re-backup', async () => {
   const path = join(directory, 'privacy-live.sqlite');
