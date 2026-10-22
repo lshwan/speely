@@ -70,7 +70,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
   - 백업 버킷 객체 생성(`objectCreator`: 읽기·덮어쓰기·삭제 불가)
   - 로그·지표 쓰기
   - 추적 쓰기(`roles/cloudtrace.agent`): 수집기 컨테이너만 쓴다. 서버 uid는 메타데이터 서버에 닿지 않으므로 이 권한을 쓸 수 없다.
-- **데이터베이스 서비스 계정** `speely-database`이 가진 권한: `database-password` 읽기, 로그·지표 쓰기. 백업 버킷과 이미지 저장소에는 권한이 없다.
+- **데이터베이스 서비스 계정** `speely-database`이 가진 권한: `database-password` 읽기, 로그 쓰기. 백업 버킷과 이미지 저장소에는 권한이 없다.
 
   그 밖의 권한은 없다.
 - **기본 compute 서비스 계정**: `<프로젝트 번호>-compute@developer.gserviceaccount.com`(이 프로젝트에서는 `319912985421-compute@…`)은 GCP 기본값으로 프로젝트 `roles/editor`를 받는다. 이 계정으로 실행되는 것이 없으므로 Terraform이 `google_project_iam_member_remove`로 그 권한을 제거한다. 계정 자체는 남는다. 나중에 이 계정으로 무언가를 실행하려면 필요한 역할만 따로 부여한다. 제거하는 바인딩을 이 리소스 밖에서 다시 추가하면 다음 apply가 다시 지운다.
@@ -407,6 +407,7 @@ steps:
 - COS는 부팅할 때마다 `/etc`를 초기화하고 cloud-init(`user-data`)을 다시 적용한다. Terraform이 `user-data`를 바꾸면 메타데이터는 바로 갱신되지만, 반영하려면 VM을 재부팅해야 한다: `sudo reboot`.
 - 데이터 디스크 `speely-data`에는 `prevent_destroy`가 걸려 있다. `terraform destroy`로 원장을 지울 수 없다.
 - 데이터베이스 디스크 `speely-database-data`에도 `prevent_destroy`가 걸려 있다. 데이터베이스 VM 로그는 `sudo journalctl -u speely-database`로 본다. 운영자 psql은 `sudo docker exec -it -u postgres speely-database psql -d speely`로 연다.
+- 첫 초기화가 중간에 멈췄을 때(재부팅·종료로 역할, 데이터베이스, `ledger` 스키마 가운데 일부만 생긴 경우), 서버의 Postgres 어댑터가 이 데이터베이스를 열지 않는다. 데이터베이스가 아직 비어 있는 전환 전에만, `sudo systemctl stop speely-database`, `sudo find /mnt/disks/speely-database/postgres -mindepth 1 -delete`, `sudo systemctl start speely-database` 순서로 처음부터 다시 초기화한다. 원장을 옮긴 뒤에는 이 절차를 쓰지 않는다.
 - `database-password` 교체: 새 버전을 넣고, 위 psql에서 `\password speely`로 같은 값을 입력한 뒤, 서버를 재시작한다. 비밀번호가 셸 기록에 남지 않는다.
 - 데이터베이스 백업은 전환할 때 같은 버킷의 SPEELYB1 암호화 덤프로 시작한다. 그전까지 데이터베이스 VM에는 백업할 데이터가 없다.
 - 백업 실패 알림은 아직 없다. 업타임 알림은 `alert_email`을 설정할 때만 동작한다.

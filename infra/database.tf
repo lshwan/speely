@@ -79,7 +79,7 @@ resource "google_compute_address" "database" {
 resource "google_service_account" "database" {
   account_id   = local.database_name
   display_name = "Speely database VM"
-  description  = "Reads the database password and writes logs and metrics. Nothing else."
+  description  = "Reads the database password and writes logs. Nothing else."
 
   depends_on = [google_project_service.enabled]
 }
@@ -90,11 +90,9 @@ resource "google_secret_manager_secret_iam_member" "database_reads_password" {
   member    = google_service_account.database.member
 }
 
-resource "google_project_iam_member" "database_telemetry" {
-  for_each = toset(["roles/logging.logWriter", "roles/monitoring.metricWriter"])
-
+resource "google_project_iam_member" "database_logs" {
   project = var.project_id
-  role    = each.value
+  role    = "roles/logging.logWriter"
   member  = google_service_account.database.member
 
   depends_on = [google_project_service.enabled]
@@ -148,6 +146,6 @@ resource "google_compute_instance" "database" {
 
   depends_on = [
     google_secret_manager_secret_iam_member.database_reads_password,
-    google_project_iam_member.database_telemetry,
+    google_project_iam_member.database_logs,
   ]
 }
