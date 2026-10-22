@@ -9,7 +9,6 @@ touches:
   - tests/e2e/transaction-response-loss.spec.ts
   - tests/server/backup-retention.test.ts
   - tests/server/backup.test.ts
-  - tests/e2e/zz-tx-before-fix.spec.ts
 ---
 
 ## Decided
@@ -22,6 +21,5 @@ touches:
 - The app burning CPU while idle (~0 ms of renderer task time in 5 s) and plain CPU burners alone (reloads 2–5 s even at load 219).
 - Background-tab visibility right after a full-page mobile screenshot: both tabs report visible with rAF firing when sampled once.
 ## Watch out
-- design-conflict (mobile only, ~1 in 20 under load): the second tab gets no animation frames for 10+ s while the test drives the first tab, so Playwright's stable checks and assertions on it stall. Unresolved; next step is measuring rAF rates per tab and trying bringToFront.
+- design-conflict (mobile only, ~1 in 20 under load): Playwright's waits on the second tab stall for 10–40 s (a stable check, or an assertion that never evaluates). Both tabs measure the same rAF rate under load, with or without bringToFront, so it is not a background tab losing frames; screencast gaps only mean the tab was idle. Unresolved.
 - Every app boot briefly renders the `.ledger-unavailable` alert screen (the `ledgerLoading` effect runs after the first render with `me`). `waitForLedger` can catch that flash and throw.
-- macOS lacks `timeout`; in zsh, `$var` holding several arguments needs `${=var}` to word-split.
