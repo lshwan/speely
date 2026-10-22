@@ -48,25 +48,37 @@ function parseSafeInteger(text: string): number {
   return parsed;
 }
 
-/** Rewrites SQLite's `?` and `?N` parameters as `$N`, leaving quoted text and identifiers alone. */
+const verbatimSpans: ReadonlyArray<{ opening: string; closing: string }> = [
+  { opening: "'", closing: "'" },
+  { opening: '"', closing: '"' },
+  { opening: '--', closing: '\n' },
+  { opening: '/*', closing: '*/' },
+];
+
+/** Rewrites SQLite's `?` and `?N` parameters as `$N`, leaving quoted text, identifiers and comments alone. */
 export function toPostgresParameters(sql: string): string {
   let rewritten = '';
-  let quote: string | undefined;
+  let closing: string | undefined;
   let nextPosition = 1;
   let style: 'positional' | 'numbered' | undefined;
 
   for (let i = 0; i < sql.length; i++) {
     const character = sql[i];
 
-    if (quote) {
-      rewritten += character;
-      if (character === quote) quote = undefined;
+    if (closing) {
+      if (sql.startsWith(closing, i)) {
+        rewritten += closing;
+        i += closing.length - 1;
+        closing = undefined;
+      } else rewritten += character;
       continue;
     }
 
-    if (character === "'" || character === '"') {
-      quote = character;
-      rewritten += character;
+    const span = verbatimSpans.find(({ opening }) => sql.startsWith(opening, i));
+    if (span) {
+      rewritten += span.opening;
+      i += span.opening.length - 1;
+      closing = span.closing;
       continue;
     }
 
@@ -122,7 +134,7 @@ export async function openPostgresDatabase(options: PostgresOptions): Promise<Da
     client.on('error', markBroken);
 
     try {
-      await client.query('BEGIN');
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
       await client.query('SELECT pg_advisory_xact_lock($1, hashtext(current_schema()))', [
         writerLockKey,
       ]);

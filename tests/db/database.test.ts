@@ -46,7 +46,7 @@ describe.each(testDialects)('%s database', dialect => {
     });
   });
 
-  it('binds ? and ?N parameters and leaves question marks in quoted text alone', async () => {
+  it('binds ? and ?N parameters and leaves question marks in quoted text and comments alone', async () => {
     await withNotes(dialect, async database => {
       await database.prepare("INSERT INTO notes(body) VALUES('물음표?')").run();
       await database.prepare('INSERT INTO notes(body) VALUES(?1),(?1),(?2)').run('같음', '다름');
@@ -60,6 +60,11 @@ describe.each(testDialects)('%s database', dialect => {
         { body: '같음', mark: 'x?' },
         { body: '같음', mark: 'x?' },
       ]);
+      expect(
+        await database
+          .prepare("SELECT body /* why? */ FROM notes -- which?\nWHERE body=? AND 'a''?'<>?")
+          .all('다름', 'b'),
+      ).toEqual([{ body: '다름' }]);
     });
   });
 
@@ -218,6 +223,52 @@ describe.runIf(testDialects.includes('postgres'))('postgres database', () => {
     } finally {
       await admin.end();
       await database.close();
+    }
+  });
+
+  it('lets a waiting writer read what the previous writer committed, whatever the database default isolation', async () => {
+    const url = new URL(inject('postgresTestUrl')),
+      name = `speely_${randomUUID().replaceAll('-', '')}`;
+    const admin = new pg.Client({ connectionString: url.href });
+    await admin.connect();
+    try {
+      await admin.query(
+        `CREATE DATABASE ${name} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'`,
+      );
+      await admin.query(
+        `ALTER DATABASE ${name} SET default_transaction_isolation TO 'repeatable read'`,
+      );
+    } finally {
+      await admin.end();
+    }
+    url.pathname = `/${name}`;
+    const ledger = { connectionString: url.href, schema: 'public' };
+    const first = await openPostgresTestDatabase(ledger),
+      second = await openPostgresTestDatabase(ledger);
+
+    try {
+      await first.exec(notesTable.postgres);
+      const { held, release } = hold();
+      let locked = () => {};
+      const holding = new Promise<void>(resolve => {
+        locked = resolve;
+      });
+
+      const transaction = first.atomic(async () => {
+        await first.prepare('INSERT INTO notes(body) VALUES(?)').run('먼저');
+        locked();
+        await held;
+      });
+      await holding;
+      const waiting = second.atomic(async () => noteCount(second));
+
+      await new Promise(resolve => setTimeout(resolve, 200));
+      release();
+      await transaction;
+      expect(await waiting).toBe(1);
+    } finally {
+      await first.close();
+      await second.close();
     }
   });
 
