@@ -1,3 +1,7 @@
+---
+description: "Orca worktree lifecycle for worker units: at most three slots, a slot held from worktree create until the PR merges or closes (never freed at review PASS), states from brief to cleanup, pause/resume via wip branch, CI-queue hygiene, failure signals."
+---
+
 # Orca worktree lifecycle
 
 How one unit of work moves from a brief to a merged change, and when it holds

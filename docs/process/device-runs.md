@@ -1,3 +1,7 @@
+---
+description: "Before driving a physical phone or running npm run test:device: verify the installed app's API origin and adb reverse mappings, no local server on reverse-mapped ports, arm the production Cloud Logging watch; two past incidents wrote test data to production or a live ledger."
+---
+
 # Driving a phone: check the app's target first
 
 Before `npm run test:device`, or any step that changes data on a phone, confirm
