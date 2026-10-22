@@ -31,18 +31,18 @@ queued ─▶ spawned ─▶ working ─▶ PR open ─▶ review PASS ─▶ CI
                       paused ───────┘  (resumed from its pushed branch)
 ```
 
-| State | What is true | Who acts | Holds a slot |
-|---|---|---|---|
-| **queued** | A brief exists; no worktree | Orchestrator orders the queue | no |
-| **spawned** | `orca worktree create` made the worktree from `dev` (or a parent branch) and started the agent | — | yes |
-| **working** | The worker implements, commits per change, and runs its own `code-reviewer` rounds to PASS | Worker | yes |
-| **PR open** | The worker pushed and opened a PR to `dev`; CI is queued | Orchestrator reviews `gh pr diff` | yes |
-| **review findings** | The orchestrator's reviewer returned FAIL; findings go back to the worker | Worker fixes, pushes once per round | yes |
-| **review PASS** | The reviewer passed the PR's current head commit | Orchestrator starts a merge watcher pinned to that commit | yes |
-| **CI green** | Every check passed on the reviewed commit | Watcher merges | yes |
-| **merged** | `gh pr merge --merge --delete-branch` landed it on `dev` | Orchestrator cleans up | yes |
-| **cleaned** | Worktree removed, branch deleted, other workers told to rebase | — | **no** |
-| **paused** | Work saved as a `wip:` commit on the pushed branch; worktree removed | Orchestrator resumes later | no |
+| State               | What is true                                                                                   | Who acts                                                  | Holds a slot |
+| ------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------ |
+| **queued**          | A brief exists; no worktree                                                                    | Orchestrator orders the queue                             | no           |
+| **spawned**         | `orca worktree create` made the worktree from `dev` (or a parent branch) and started the agent | —                                                         | yes          |
+| **working**         | The worker implements, commits per change, and runs its own `code-reviewer` rounds to PASS     | Worker                                                    | yes          |
+| **PR open**         | The worker pushed and opened a PR to `dev`; CI is queued                                       | Orchestrator reviews `gh pr diff`                         | yes          |
+| **review findings** | The orchestrator's reviewer returned FAIL; findings go back to the worker                      | Worker fixes, pushes once per round                       | yes          |
+| **review PASS**     | The reviewer passed the PR's current head commit                                               | Orchestrator starts a merge watcher pinned to that commit | yes          |
+| **CI green**        | Every check passed on the reviewed commit                                                      | Watcher merges                                            | yes          |
+| **merged**          | `gh pr merge --merge --delete-branch` landed it on `dev`                                       | Orchestrator cleans up                                    | yes          |
+| **cleaned**         | Worktree removed, branch deleted, other workers told to rebase                                 | —                                                         | **no**       |
+| **paused**          | Work saved as a `wip:` commit on the pushed branch; worktree removed                           | Orchestrator resumes later                                | no           |
 
 ## Each step
 
@@ -70,6 +70,7 @@ queued ─▶ spawned ─▶ working ─▶ PR open ─▶ review PASS ─▶ CI
      regenerated with `-- --update-baseline`, never hand-merged.
 
    Only now is the slot free. The next queued unit spawns from here.
+
 6. **After an `infra/` merge**, the orchestrator runs `terraform plan` and applies
    only what the PR intended.
 
@@ -98,11 +99,11 @@ The monitor (`.claude/scripts/worktree-status.py`, every cron tick) reports:
 
 ## Failure states
 
-| Signal | Meaning | Response |
-|---|---|---|
-| Agent `exited` / `failed` / `blocked` / `waiting` | The worker stopped or needs input | Read its terminal; answer questions the repo can settle; take product or privacy choices to the user |
-| No change for 3 ticks | The worker is idle or stuck | Read its terminal; nudge it, or pause it |
-| CI `fail` on the reviewed commit | A real failure, or one that predates the PR on `dev` | Send it to the worker, or show it predates the PR |
-| A job running past 60 minutes, or jobs queued with the runner idle | The runner is stuck or offline | Check the runner service on the Mac |
-| Head moved after PASS | New commits since the review | Review again before merging |
-| Detached HEAD in a worktree | A rebase is in progress or was abandoned | Ask the worker to finish or abort it |
+| Signal                                                             | Meaning                                              | Response                                                                                             |
+| ------------------------------------------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Agent `exited` / `failed` / `blocked` / `waiting`                  | The worker stopped or needs input                    | Read its terminal; answer questions the repo can settle; take product or privacy choices to the user |
+| No change for 3 ticks                                              | The worker is idle or stuck                          | Read its terminal; nudge it, or pause it                                                             |
+| CI `fail` on the reviewed commit                                   | A real failure, or one that predates the PR on `dev` | Send it to the worker, or show it predates the PR                                                    |
+| A job running past 60 minutes, or jobs queued with the runner idle | The runner is stuck or offline                       | Check the runner service on the Mac                                                                  |
+| Head moved after PASS                                              | New commits since the review                         | Review again before merging                                                                          |
+| Detached HEAD in a worktree                                        | A rebase is in progress or was abandoned             | Ask the worker to finish or abort it                                                                 |
