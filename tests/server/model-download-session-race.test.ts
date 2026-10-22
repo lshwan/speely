@@ -2,7 +2,6 @@ import { it, expect, vi } from 'vitest';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Store } from '../../server/store';
 import { createApp } from '../../server/app';
 import { registerModelDownloads } from '../../server/model/model-downloads';
 import { openTestStore } from './test-store';
@@ -134,7 +133,7 @@ for (const scenario of [
 for (const change of ['logout', 'deletion'] as const)
   it(`refuses the charge when a ${change} commits between the session check and the charge`, async () => {
     const directory = await mkdtemp(join(tmpdir(), 'speely-download-charge-race-'));
-    const store = await Store.openSqlite(':memory:');
+    const store = await openTestStore();
     const { app } = await createApp({ store });
 
     try {

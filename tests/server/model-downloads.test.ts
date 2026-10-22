@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Store } from '../../server/store';
 import { createApp } from '../../server/app';
 import { capturedLog } from './captured-log';
+import { openTestStore } from './test-store';
 import {
   registerModelDownloads,
   ModelDownloadBudget,
@@ -25,8 +26,9 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-async function store(path = ':memory:') {
-  const s = await Store.openSqlite(path);
+// A file path keeps SQLite: those cases open two connections to one ledger file.
+async function store(path?: string) {
+  const s = path ? await Store.openSqlite(path) : await openTestStore();
   stores.push(s);
   return s;
 }
