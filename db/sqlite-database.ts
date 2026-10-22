@@ -32,6 +32,8 @@ export function openSqliteDatabase(path: string): Database {
   }
 
   return {
+    dialect: 'sqlite',
+
     prepare(sql) {
       return {
         get: async (...parameters: SqlValue[]) =>

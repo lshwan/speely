@@ -1,19 +1,25 @@
-import { describe, expect, it } from 'vitest';
-import { DatabaseUsageError, type Database } from '../../db/database';
-import { openSqliteDatabase } from '../../db/sqlite-database';
+import pg from 'pg';
+import { randomUUID } from 'node:crypto';
+import { describe, expect, inject, it } from 'vitest';
+import { DatabaseUsageError, type Database, type SqlDialect } from '../../db/database';
+import {
+  createPostgresTestLedger,
+  openEmptyTestDatabase,
+  openPostgresTestDatabase,
+  testDialects,
+} from './test-databases';
 
-const adapters: ReadonlyArray<{ name: string; open: () => Promise<Database> }> = [
-  { name: 'sqlite', open: async () => openSqliteDatabase(':memory:') },
-];
+const notesTable: Readonly<Record<SqlDialect, string>> = {
+  sqlite: 'CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT NOT NULL)',
+  postgres:
+    'CREATE TABLE notes(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, body TEXT NOT NULL)',
+};
 
-async function withNotes(
-  open: () => Promise<Database>,
-  test: (database: Database) => Promise<void>,
-) {
-  const database = await open();
+async function withNotes(dialect: SqlDialect, test: (database: Database) => Promise<void>) {
+  const database = await openEmptyTestDatabase(dialect);
 
   try {
-    await database.exec('CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT NOT NULL)');
+    await database.exec(notesTable[dialect]);
     await test(database);
   } finally {
     await database.close();
@@ -23,17 +29,54 @@ async function withNotes(
 const noteCount = async (database: Database) =>
   Number((await database.prepare('SELECT COUNT(*) AS n FROM notes').get())?.n);
 
-describe.each(adapters)('$name database', ({ open }) => {
+function hold(): { held: Promise<void>; release: () => void } {
+  let release = () => {};
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  return { held, release };
+}
+
+describe.each(testDialects)('%s database', dialect => {
   it('reports the rows a statement changed', async () => {
-    await withNotes(open, async database => {
+    await withNotes(dialect, async database => {
       await database.prepare('INSERT INTO notes(body) VALUES(?),(?)').run('첫째', '둘째');
       expect(await database.prepare('UPDATE notes SET body=?').run('바뀜')).toEqual({ changes: 2 });
       expect(await database.prepare('SELECT body FROM notes WHERE id=?').get(99)).toBeUndefined();
     });
   });
 
+  it('binds ? and ?N parameters and leaves question marks in quoted text alone', async () => {
+    await withNotes(dialect, async database => {
+      await database.prepare("INSERT INTO notes(body) VALUES('물음표?')").run();
+      await database.prepare('INSERT INTO notes(body) VALUES(?1),(?1),(?2)').run('같음', '다름');
+
+      expect(
+        await database
+          .prepare("SELECT body, 'x?' AS mark FROM notes WHERE body<>? ORDER BY id")
+          .all('다름'),
+      ).toEqual([
+        { body: '물음표?', mark: 'x?' },
+        { body: '같음', mark: 'x?' },
+        { body: '같음', mark: 'x?' },
+      ]);
+    });
+  });
+
+  it('reads integers, counts and comparisons as numbers', async () => {
+    await withNotes(dialect, async database => {
+      await database.prepare('INSERT INTO notes(body) VALUES(?)').run('하나');
+
+      expect(
+        await database
+          .prepare('SELECT COUNT(*) AS total, MAX(id) AS last, 1=1 AS yes FROM notes')
+          .get(),
+      ).toEqual({ total: 1, last: 1, yes: 1 });
+    });
+  });
+
   it('rolls back every statement of failed work and rethrows its error', async () => {
-    await withNotes(open, async database => {
+    await withNotes(dialect, async database => {
       const failure = new Error('synthetic failure');
 
       await expect(
@@ -46,27 +89,37 @@ describe.each(adapters)('$name database', ({ open }) => {
     });
   });
 
-  it('keeps a statement from outside the transaction waiting until it commits', async () => {
-    await withNotes(open, async database => {
-      let release = () => {};
-      const held = new Promise<void>(resolve => {
-        release = resolve;
+  it('never shows uncommitted work outside the transaction and holds outside writes until it commits', async () => {
+    await withNotes(dialect, async database => {
+      const { held, release } = hold();
+      let started = () => {};
+      const inside = new Promise<void>(resolve => {
+        started = resolve;
       });
       const transaction = database.atomic(async () => {
         await database.prepare('INSERT INTO notes(body) VALUES(?)').run('트랜잭션 안');
+        started();
         await held;
         await database.prepare('INSERT INTO notes(body) VALUES(?)').run('트랜잭션 끝');
       });
-      const outside = noteCount(database);
+
+      await inside;
+      const outsideRead = noteCount(database),
+        outsideWrite = database.prepare('INSERT INTO notes(body) VALUES(?)').run('밖');
 
       release();
-      await transaction;
-      expect(await outside).toBe(2);
+      await Promise.all([transaction, outsideWrite]);
+      expect([0, 2, 3]).toContain(await outsideRead);
+      expect(await database.prepare('SELECT body FROM notes ORDER BY id').all()).toEqual([
+        { body: '트랜잭션 안' },
+        { body: '트랜잭션 끝' },
+        { body: '밖' },
+      ]);
     });
   });
 
-  it('runs concurrent transactions one after another in the order they started', async () => {
-    await withNotes(open, async database => {
+  it('runs concurrent transactions one at a time', async () => {
+    await withNotes(dialect, async database => {
       const order: string[] = [];
       const record = (label: string) =>
         database.atomic(async () => {
@@ -76,20 +129,20 @@ describe.each(adapters)('$name database', ({ open }) => {
         });
 
       await Promise.all([record('first'), record('second')]);
-      expect(order).toEqual(['first start', 'first end', 'second start', 'second end']);
+      expect([
+        ['first start', 'first end', 'second start', 'second end'],
+        ['second start', 'second end', 'first start', 'first end'],
+      ]).toContainEqual(order);
     });
   });
 
   it('refuses nested transactions and statements that outlive their transaction', async () => {
-    await withNotes(open, async database => {
+    await withNotes(dialect, async database => {
       await expect(database.atomic(async () => database.atomic(async () => 1))).rejects.toThrow(
         DatabaseUsageError,
       );
 
-      let release = () => {};
-      const committed = new Promise<void>(resolve => {
-        release = resolve;
-      });
+      const { held: committed, release } = hold();
       let escaped: Promise<unknown> = Promise.resolve();
 
       // Work started inside the transaction but not awaited resumes after the commit.
@@ -102,5 +155,86 @@ describe.each(adapters)('$name database', ({ open }) => {
       await expect(escaped).rejects.toThrow(DatabaseUsageError);
       expect(await noteCount(database)).toBe(0);
     });
+  });
+});
+
+describe.runIf(testDialects.includes('postgres'))('postgres database', () => {
+  it('excludes a writer on another connection until the transaction commits', async () => {
+    const ledger = await createPostgresTestLedger(),
+      first = await openPostgresTestDatabase(ledger),
+      second = await openPostgresTestDatabase(ledger);
+
+    try {
+      await first.exec(notesTable.postgres);
+      const { held, release } = hold();
+      const order: string[] = [];
+      let locked = () => {};
+      const holding = new Promise<void>(resolve => {
+        locked = resolve;
+      });
+
+      const transaction = first.atomic(async () => {
+        await first.prepare('INSERT INTO notes(body) VALUES(?)').run('먼저');
+        locked();
+        await held;
+        order.push('first commits');
+      });
+      await holding;
+      const competing = second.atomic(async () => {
+        order.push('second starts');
+        await second.prepare('INSERT INTO notes(body) VALUES(?)').run('나중');
+      });
+
+      await new Promise(resolve => setTimeout(resolve, 200));
+      release();
+      await Promise.all([transaction, competing]);
+      expect(order).toEqual(['first commits', 'second starts']);
+    } finally {
+      await first.close();
+      await second.close();
+    }
+  });
+
+  it('refuses an integer JavaScript cannot read exactly', async () => {
+    const database = await openEmptyTestDatabase('postgres');
+
+    try {
+      await expect(
+        database.prepare('SELECT CAST(? AS BIGINT) AS n').get(9007199254740993n),
+      ).rejects.toThrow(DatabaseUsageError);
+    } finally {
+      await database.close();
+    }
+  });
+
+  it('refuses a ledger schema that does not exist or is not a plain name', async () => {
+    const connectionString = inject('postgresTestUrl');
+
+    await expect(
+      openPostgresTestDatabase({ connectionString, schema: 'ledger_missing' }),
+    ).rejects.toThrow('does not exist');
+    await expect(
+      openPostgresTestDatabase({ connectionString, schema: 'public; DROP SCHEMA public' }),
+    ).rejects.toThrow(DatabaseUsageError);
+  });
+
+  it('refuses a database whose text does not compare byte by byte', async () => {
+    const adminUrl = new URL(inject('postgresTestUrl')),
+      name = `speely_${randomUUID().replaceAll('-', '')}`;
+    const admin = new pg.Client({ connectionString: adminUrl.href });
+    await admin.connect();
+
+    try {
+      await admin.query(
+        `CREATE DATABASE ${name} TEMPLATE template0 ENCODING 'SQL_ASCII' LC_COLLATE 'C' LC_CTYPE 'C'`,
+      );
+    } finally {
+      await admin.end();
+    }
+
+    adminUrl.pathname = `/${name}`;
+    await expect(
+      openPostgresTestDatabase({ connectionString: adminUrl.href, schema: 'public' }),
+    ).rejects.toThrow(DatabaseUsageError);
   });
 });

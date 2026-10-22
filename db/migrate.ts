@@ -1,11 +1,39 @@
-import type { Database } from './database';
+import { unsupportedDialect, type Database, type SqlDialect } from './database';
 
-export type Migration = { readonly version: number; readonly name: string; readonly sql: string };
+export type Migration = {
+  readonly version: number;
+  readonly name: string;
+  readonly sql: Readonly<Record<SqlDialect, string>>;
+};
 
 export class DatabaseSchemaError extends Error {}
 
 export async function schemaVersion(database: Database): Promise<number> {
-  return Number((await database.prepare('PRAGMA user_version').get())?.user_version ?? 0);
+  switch (database.dialect) {
+    case 'sqlite':
+      return Number((await database.prepare('PRAGMA user_version').get())?.user_version ?? 0);
+    case 'postgres':
+      if (!(await database.prepare("SELECT to_regclass('schema_version') AS name").get())?.name)
+        return 0;
+      return Number((await database.prepare('SELECT version FROM schema_version').get())?.version);
+    default:
+      return unsupportedDialect(database.dialect);
+  }
+}
+
+async function recordSchemaVersion(database: Database, version: number): Promise<void> {
+  switch (database.dialect) {
+    case 'sqlite':
+      await database.exec(`PRAGMA user_version=${version}`);
+      return;
+    case 'postgres':
+      await database.exec('CREATE TABLE IF NOT EXISTS schema_version(version INTEGER NOT NULL)');
+      await database.prepare('DELETE FROM schema_version').run();
+      await database.prepare('INSERT INTO schema_version(version) VALUES(?)').run(version);
+      return;
+    default:
+      unsupportedDialect(database.dialect);
+  }
 }
 
 export async function migrateDatabase(
@@ -32,8 +60,8 @@ async function applyMigration(database: Database, migration: Migration): Promise
     await database.atomic(async () => {
       // Another process may have applied it while this one waited for the write lock.
       if ((await schemaVersion(database)) < migration.version) {
-        await database.exec(migration.sql);
-        await database.exec(`PRAGMA user_version=${migration.version}`);
+        await database.exec(migration.sql[database.dialect]);
+        await recordSchemaVersion(database, migration.version);
       }
     });
   } catch (error) {

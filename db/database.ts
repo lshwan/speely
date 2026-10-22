@@ -8,8 +8,11 @@ export type SqlStatement = {
   run(...parameters: SqlValue[]): Promise<{ changes: number }>;
 };
 
+export type SqlDialect = 'sqlite' | 'postgres';
+
 /** The ledger database; statements issued while `atomic` work runs belong to its transaction. */
 export type Database = {
+  readonly dialect: SqlDialect;
   prepare(sql: string): SqlStatement;
   exec(sql: string): Promise<void>;
   /** Runs the work in one transaction that excludes every other writer; it cannot nest. */
@@ -18,3 +21,7 @@ export type Database = {
 };
 
 export class DatabaseUsageError extends Error {}
+
+export function unsupportedDialect(dialect: never): never {
+  throw new DatabaseUsageError(`No support for the ${String(dialect)} SQL dialect.`);
+}
