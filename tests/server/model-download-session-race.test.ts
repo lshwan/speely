@@ -129,3 +129,69 @@ for (const scenario of [
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+for (const change of ['logout', 'deletion'] as const)
+  it(`refuses the charge when a ${change} commits between the session check and the charge`, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'speely-download-charge-race-'));
+    const store = await Store.openSqlite(':memory:');
+    const { app } = await createApp({ store });
+
+    try {
+      await writeFile(join(directory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), Buffer.alloc(128, 42));
+      await registerModelDownloads(app, store, { root: directory, monthlyBytes: 1024 });
+
+      const registered = await app.inject({
+        method: 'POST',
+        url: '/api/auth/register',
+        headers: { origin: 'http://localhost:5173' },
+        payload: {
+          name: 'Race Tester',
+          email: 'race@example.test',
+          password: 'test-password-123!',
+        },
+      });
+      expect(registered.statusCode).toBe(200);
+      const cookie = registered.cookies[0].name + '=' + registered.cookies[0].value;
+      const auth = {
+        cookie,
+        origin: 'http://localhost:5173',
+        'x-csrf-token': registered.json().csrf,
+      };
+
+      const revoke = () =>
+        change === 'logout'
+          ? app.inject({ method: 'POST', url: '/api/auth/logout', headers: auth })
+          : app.inject({
+              method: 'POST',
+              url: '/api/account/delete',
+              headers: auth,
+              payload: {
+                currentPassword: 'test-password-123!',
+                confirmation: '계정과 데이터 삭제',
+              },
+            });
+      const atomic = store.atomic.bind(store);
+      let revoked: number | undefined;
+
+      // The charge is the download's only transaction: the change commits just before it opens.
+      vi.spyOn(store, 'atomic').mockImplementationOnce(async work => {
+        revoked = (await revoke()).statusCode;
+        return atomic(work);
+      });
+
+      const result = await app.inject({ url: '/models/extractor.gguf', headers: { cookie } });
+
+      expect(revoked).toBe(200);
+      expect(result.statusCode).toBe(401);
+      expect(result.rawPayload.equals(Buffer.alloc(128, 42))).toBe(false);
+      expect(await store.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
+      expect(await store.db.prepare('SELECT * FROM model_download_user_usage').all()).toHaveLength(
+        0,
+      );
+    } finally {
+      vi.restoreAllMocks();
+      await app.close();
+      await store.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });

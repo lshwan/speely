@@ -37,6 +37,11 @@ function parseLimit(raw: string | undefined, fallback: number, name: string) {
   return limit;
 }
 
+export type ReservationOptions = {
+  readonly now?: Date;
+  readonly reauthorize?: () => Promise<void>;
+};
+
 export class ModelDownloadBudget {
   private constructor(
     private store: Store,
@@ -62,11 +67,14 @@ export class ModelDownloadBudget {
     return new ModelDownloadBudget(store, limit, userLimit);
   }
 
-  reserve(userId: string, bytes: number, now = new Date()) {
+  /** Charges the bytes to this month; `reauthorize` throws when the caller's session ended before the charge. */
+  reserve(userId: string, bytes: number, options: ReservationOptions = {}) {
     if (!Number.isSafeInteger(bytes) || bytes <= 0) throw new Error('Invalid model size.');
+    const { now = new Date(), reauthorize = async () => {} } = options;
     const month = now.toISOString().slice(0, 7);
 
     return this.store.atomic(async () => {
+      await reauthorize();
       const used = Number(
         (
           await this.store.db
@@ -216,9 +224,12 @@ export async function registerModelDownloads(
 
     // File I/O yields to logout, expiry and account deletion. Authorize again
     // before charging a budget or starting the response, including HEAD.
-    const current = session ? await findActiveSession(store.db, session) : undefined;
-    if (!current || current.userId !== authenticated.userId)
-      throw new ApiError(401, '모델을 받으려면 다시 로그인하세요.');
+    const reauthorize = async () => {
+      const current = session ? await findActiveSession(store.db, session) : undefined;
+      if (!current || current.userId !== authenticated.userId)
+        throw new ApiError(401, '모델을 받으려면 다시 로그인하세요.');
+    };
+    await reauthorize();
 
     // Reserve the entire artifact before sending. Range, interrupted and conditional
     // GETs are charged conservatively too: parallel clients cannot overspend.
@@ -226,7 +237,8 @@ export async function registerModelDownloads(
       const now = new Date();
 
       try {
-        await budget.reserve(authenticated.userId, bytes, now);
+        // Checked again inside the charge's transaction: the session may end while it waits.
+        await budget.reserve(authenticated.userId, bytes, { now, reauthorize });
       } catch (error) {
         if (error instanceof ApiError && error.statusCode === 429) {
           const reset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);

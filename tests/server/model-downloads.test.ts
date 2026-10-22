@@ -139,14 +139,14 @@ it('retains limits across connections and separates calendar months', async () =
   const a = await ModelDownloadBudget.create(first, 200, 200);
 
   const now = new Date('2026-09-30T23:59:59Z');
-  await a.reserve('test-user', 150, now);
+  await a.reserve('test-user', 150, { now });
 
   const b = await ModelDownloadBudget.create(await store(path), 200);
-  await expect(b.reserve('test-user', 51, now)).rejects.toThrow('한도');
-  expect((await b.reserve('test-user', 50, now)).reservedBytes).toBe(200);
-  expect((await b.reserve('test-user', 200, new Date('2026-10-01T00:00:00Z'))).reservedBytes).toBe(
-    200,
-  );
+  await expect(b.reserve('test-user', 51, { now })).rejects.toThrow('한도');
+  expect((await b.reserve('test-user', 50, { now })).reservedBytes).toBe(200);
+  expect(
+    (await b.reserve('test-user', 200, { now: new Date('2026-10-01T00:00:00Z') })).reservedBytes,
+  ).toBe(200);
 });
 
 it('returns an unavailable model without spending budget and supports disabling new downloads', async () => {
@@ -266,18 +266,19 @@ it('retains per-user usage after restart, rolls over UTC months and rolls back i
     .prepare('INSERT INTO users VALUES(?,?,?,?)')
     .run('test-user', 'budget@example.test', 'Budget', 'not-a-real-password');
   const now = new Date('2026-09-30T23:59:59Z');
-  await (await ModelDownloadBudget.create(a, 1000, 100)).reserve('test-user', 100, now);
+  await (await ModelDownloadBudget.create(a, 1000, 100)).reserve('test-user', 100, { now });
 
   const b = await store(path),
     budget = await ModelDownloadBudget.create(b, 1000, 100);
 
-  await expect(budget.reserve('test-user', 1, now)).rejects.toThrow('내 계정');
-  await expect(budget.reserve('unknown-user', 10, now)).rejects.toThrow();
+  await expect(budget.reserve('test-user', 1, { now })).rejects.toThrow('내 계정');
+  await expect(budget.reserve('unknown-user', 10, { now })).rejects.toThrow();
   expect(
     (await b.db.prepare('SELECT reserved_bytes FROM model_download_usage').get())?.reserved_bytes,
   ).toBe(100);
   expect(
-    (await budget.reserve('test-user', 100, new Date('2026-10-01T00:00:00Z'))).reservedBytes,
+    (await budget.reserve('test-user', 100, { now: new Date('2026-10-01T00:00:00Z') }))
+      .reservedBytes,
   ).toBe(100);
   expect(
     (await b.db.prepare('SELECT COUNT(*) AS count FROM model_download_user_usage').get())?.count,
