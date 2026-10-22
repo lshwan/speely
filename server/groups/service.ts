@@ -1,10 +1,15 @@
 import { z } from 'zod';
 import type { Database } from '../../db/database';
 import { dashboardSchema } from '../../domain/contracts';
-import { withoutMemberAsPerson, withoutMemberFilters } from '../../domain/departed-member';
-import { othersDashboardsFilteringMember, replaceDashboardPayload } from '../diary/dashboards';
 import {
-  othersTransactionsNamingMember,
+  filtersMember,
+  namesMemberAsPerson,
+  withoutMemberAsPerson,
+  withoutMemberFilters,
+} from '../../domain/departed-member';
+import { othersDashboardsMentioning, replaceDashboardPayload } from '../diary/dashboards';
+import {
+  othersTransactionsMentioning,
   replaceTransactionPayload,
 } from '../ledger/transaction-people';
 
@@ -20,20 +25,25 @@ export async function clearDepartedMemberReferences(
 ): Promise<void> {
   const groupId = scopedGroupId(scope);
 
-  for (const transaction of await othersTransactionsNamingMember(database, memberId, groupId)) {
-    const payload = withoutMemberAsPerson(
-      storedPayloadSchema.parse(JSON.parse(transaction.payload)),
-      memberId,
+  // Matching on parsed JSON in code: Postgres refuses to parse payloads holding \u0000 or lone surrogates.
+  for (const transaction of await othersTransactionsMentioning(database, memberId, groupId)) {
+    const payload = storedPayloadSchema.parse(JSON.parse(transaction.payload));
+    if (!namesMemberAsPerson(payload, memberId)) continue;
+    await replaceTransactionPayload(
+      database,
+      transaction.id,
+      JSON.stringify(withoutMemberAsPerson(payload, memberId)),
     );
-    await replaceTransactionPayload(database, transaction.id, JSON.stringify(payload));
   }
 
-  for (const dashboard of await othersDashboardsFilteringMember(database, memberId, groupId)) {
-    const document = withoutMemberFilters(
-      dashboardSchema.parse(JSON.parse(dashboard.payload)),
-      memberId,
+  for (const dashboard of await othersDashboardsMentioning(database, memberId, groupId)) {
+    const document = dashboardSchema.parse(JSON.parse(dashboard.payload));
+    if (!filtersMember(document, memberId)) continue;
+    await replaceDashboardPayload(
+      database,
+      dashboard.id,
+      JSON.stringify(withoutMemberFilters(document, memberId)),
     );
-    await replaceDashboardPayload(database, dashboard.id, JSON.stringify(document));
   }
 }
 

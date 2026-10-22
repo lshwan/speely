@@ -216,3 +216,48 @@ it('clears a deleted member from the remaining members’ dashboards, so they ca
     await store.close();
   }
 });
+
+it('deletes an account whose ledger holds text with NUL and unpaired surrogate characters', async () => {
+  const { store, a: departing, b: remaining, group } = await fixture();
+
+  try {
+    const unusual = (merchant: string): TransactionInput => ({
+      clientId: randomUUID(),
+      merchant,
+      issuer: '시험카드',
+      amount: 1500,
+      currency: 'KRW',
+      date: '2026-09-10',
+      time: '09:00',
+      kind: 'purchase',
+      installments: 1,
+      category: '카페',
+      classification: 'confirmed',
+      source: 'manual',
+      sourceKey: null,
+      refundOf: null,
+    });
+    await store.import(departing, group, [unusual('널\u0000가게')]);
+    await store.import(remaining, group, [
+      { ...unusual('짝 없는 \ud800 가게'), payerId: departing, consumerId: remaining },
+    ]);
+
+    expect(await deleteAccount(store, departing, { [group]: remaining })).toEqual({
+      deletedTransactions: 3,
+    });
+    expect(
+      (await store.transactions(remaining, group)).map(transaction => [
+        transaction.merchant,
+        transaction.payerId,
+        transaction.consumerId,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['가족 가게', null, null],
+        ['짝 없는 \ud800 가게', null, remaining],
+      ]),
+    );
+  } finally {
+    await store.close();
+  }
+});

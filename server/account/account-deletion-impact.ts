@@ -1,6 +1,10 @@
+import { z } from 'zod';
 import type { SqlRow } from '../../db/database';
+import { namesMemberAsPerson } from '../../domain/departed-member';
 import { type Store } from '../store';
 import { ApiError } from '../api-errors';
+
+const storedPayloadSchema = z.record(z.string(), z.unknown());
 
 export type AccountDeletionImpact = {
   ownedTransactions: number;
@@ -58,26 +62,8 @@ export async function accountDeletionImpact(
         )
         .get(userId),
     ),
-    otherAuthorsLinkedRefunds: totalOf(
-      await {
-        sqlite: store.db.prepare(
-          "SELECT COUNT(*) AS total FROM transactions AS refund JOIN transactions AS original ON json_extract(refund.payload, '$.refundOf') = original.id WHERE original.owner_id = ? AND refund.owner_id <> original.owner_id",
-        ),
-        postgres: store.db.prepare(
-          "SELECT COUNT(*) AS total FROM transactions AS refund JOIN transactions AS original ON refund.payload::jsonb->>'refundOf' = original.id WHERE original.owner_id = ? AND refund.owner_id <> original.owner_id",
-        ),
-      }[store.db.dialect].get(userId),
-    ),
-    otherAuthorsPeopleReferences: totalOf(
-      await {
-        sqlite: store.db.prepare(
-          "SELECT COUNT(*) AS total FROM transactions WHERE owner_id <> ? AND (json_extract(payload, '$.payerId') = ? OR json_extract(payload, '$.consumerId') = ?)",
-        ),
-        postgres: store.db.prepare(
-          "SELECT COUNT(*) AS total FROM transactions WHERE owner_id <> ? AND (payload::jsonb->>'payerId' = ? OR payload::jsonb->>'consumerId' = ?)",
-        ),
-      }[store.db.dialect].get(userId, userId, userId),
-    ),
+    otherAuthorsLinkedRefunds: await otherAuthorsLinkedRefunds(store, userId),
+    otherAuthorsPeopleReferences: await otherAuthorsPeopleReferences(store, userId),
     personalDashboards: totalOf(
       await store.db
         .prepare('SELECT COUNT(*) AS total FROM dashboards WHERE user_id = ?')
@@ -89,4 +75,34 @@ export async function accountDeletionImpact(
         .get(userId),
     ),
   };
+}
+
+// Payloads are matched in code, not SQL: Postgres refuses to parse those holding \u0000 or lone surrogates.
+async function otherAuthorsLinkedRefunds(store: Store, userId: string): Promise<number> {
+  const ownIds = new Set(
+    (await store.db.prepare('SELECT id FROM transactions WHERE owner_id=?').all(userId)).map(row =>
+      String(row.id),
+    ),
+  );
+  // A refund links only to a purchase in its own ledger.
+  const candidates = await store.db
+    .prepare(
+      'SELECT payload FROM transactions WHERE owner_id<>?1 AND group_id IN (SELECT group_id FROM transactions WHERE owner_id=?1)',
+    )
+    .all(userId);
+
+  return candidates.filter(row => {
+    const refundOf = storedPayloadSchema.parse(JSON.parse(String(row.payload))).refundOf;
+    return typeof refundOf === 'string' && ownIds.has(refundOf);
+  }).length;
+}
+
+async function otherAuthorsPeopleReferences(store: Store, userId: string): Promise<number> {
+  const candidates = await store.db
+    .prepare('SELECT payload FROM transactions WHERE owner_id<>? AND payload LIKE ?')
+    .all(userId, `%${userId}%`);
+
+  return candidates.filter(row =>
+    namesMemberAsPerson(storedPayloadSchema.parse(JSON.parse(String(row.payload))), userId),
+  ).length;
 }
