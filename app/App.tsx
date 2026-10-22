@@ -179,7 +179,7 @@ function Auth({ onLogin, verifyEmail = false }: { onLogin: () => void; verifyEma
           <br />
           오늘부터 가벼운 마음으로 시작해요.
         </p>
-        <div className="paper-sample">
+        <div className="paper-sample" aria-hidden="true">
           <span>DEAR DIARY</span>
           <h3>
             작은 소비에도
@@ -1086,7 +1086,7 @@ function App() {
 
   return (
     <div className={`app theme-${doc.theme} page-${page}`}>
-      <aside className="sidebar">
+      <aside className="sidebar" aria-label="가계부 메뉴">
         <a
           className="brand"
           href="#"
@@ -1120,7 +1120,12 @@ function App() {
         </label>
         <nav>
           {nav.map(([key, icon, label]) => (
-            <button key={key} onClick={() => setPage(key)} className={page === key ? 'active' : ''}>
+            <button
+              key={key}
+              onClick={() => setPage(key)}
+              className={page === key ? 'active' : ''}
+              aria-current={page === key ? 'page' : undefined}
+            >
               {icon}
               <span>{label}</span>
               {key === 'review' && pending.length > 0 && <b>{pending.length}</b>}
@@ -1974,7 +1979,7 @@ function App() {
         )}
       </main>
       {editing && active && page === 'dashboard' && (
-        <aside className="inspector">
+        <aside className="inspector" aria-label="위젯 편집">
           <div className="panel-heading">
             <h2>내 취향으로</h2>
             <button

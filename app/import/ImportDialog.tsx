@@ -1068,6 +1068,7 @@ export function ImportDialog({
             <button
               disabled={busy}
               className={entryMode === 'paste' ? 'active' : ''}
+              aria-pressed={entryMode === 'paste'}
               onClick={() => setEntryMode('paste')}
             >
               붙여넣기 · 파일
@@ -1075,6 +1076,7 @@ export function ImportDialog({
             <button
               disabled={busy}
               className={entryMode === 'manual' ? 'active' : ''}
+              aria-pressed={entryMode === 'manual'}
               onClick={() => setEntryMode('manual')}
             >
               직접 기록
