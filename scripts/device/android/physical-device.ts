@@ -47,7 +47,7 @@ export function isCaptureEnabled(captureConfigXml: string): boolean {
 }
 
 /** What a failed adb command printed, from the stdout/stderr that execFile attaches to its error. */
-function failedCommandOutput(error: unknown): string {
+export function failedCommandOutput(error: unknown): string {
   if (!error || typeof error !== 'object') return '';
 
   const stdout = 'stdout' in error ? String(error.stdout) : '';

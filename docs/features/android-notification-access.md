@@ -32,3 +32,25 @@ API 27 이상은 `NotificationManager.isNotificationListenerAccessGranted(Compon
 최종 OS 전달 계측 시험은 통과했다(`reports/android-notification-delivery-eval.json`, `.cache/checkpoint47-notification-delivery.log`). 별도의 실제 네이티브 화면 시험도 연결됨 표시·접근 철회 시 표시 제거·재실행 후 선택 유지까지 포함한 2개 흐름이 통과했다(`reports/android-notification-eval.json`, `.cache/checkpoint47-notification-ui-v3.log`). 첫 화면 시험은 System UI 응답 없음 대화상자로 가려 실패했고, 종료 후 덤프에서 이를 확인해 Wait로 복구했다. 두 번째는 설정에서 돌아오는 전환이 끝나기 전의 즉시 판정 때문에 실패했다. 설정에서 실제 앱으로 복귀한 상태를 최대 10초 기다리도록 하네스를 고친 뒤 최종 시험이 통과했다. 두 실패 보고서를 보존했다.
 
 `processReleaseMainManifest`의 실제 병합 결과에는 POST_NOTIFICATIONS가 없음을 확인했다(`reports/android-release-permissions.json`). 배포용 서명 APK 생성/스토어 제출을 완료했다는 뜻은 아니다.
+
+
+## 실제 휴대폰(S24) 기기 시험
+
+`npm run test:device`의 `tests/device/capture.spec.ts`가 설치된 앱의 실제 수집 경로를 시험한다. 합성 카드 알림은 `adb shell cmd notification post`로 발행한다. 실제 NotificationManagerService가 알림을 게시하고 앱의 실제 리스너로 전달하므로, 사용자 휴대폰에 다른 앱을 설치하지 않으며 어떤 APK에도 시험용 코드를 넣지 않는다. 이 알림은 셸 패키지(`com.android.shell`) 이름으로 발행된다. 앱 선택 목록은 런처 앱만 보여 주므로 시험은 셸 패키지 하나만 네이티브 수집 설정으로 선택한다. 실제 카드 앱은 선택하지 않으므로 사용자의 실제 알림은 수집되지 않는다.
+
+이 기기 시험이 확인하는 항목은 다음과 같다.
+- 알림 접근 미허용 시 실제 설정 화면이 열리고, 허용·연결 상태가 표시된다.
+- 공개 문구가 화면에 표시된다.
+- 알림이 대기함 한 줄로 들어오고, Jev가 읽은 정확한 금액이 원장에 한 건 등록된다.
+- 리스너 재연결 시 Android가 같은 알림을 다시 전달해도 대기함과 원장에 각각 한 건만 남는다. 등록 전과 등록 후 모두 확인한다.
+- 이전 공개 버전(`AUTO_READ_DISCLOSURE` 불일치)으로 저장된 동의는 자동 읽기를 막는다. 이 상태는 `run-as`로 설정 파일의 버전만 바꿔 만든다.
+- 접근을 철회하면 이후 알림이 수집되지 않는다.
+
+시험이 끝나면 고정 장치가 기존 알림 접근, 문자 권한과 수집 설정 파일을 되돌리고, 시험 계정이 수집한 내역을 지운다. 시작할 때 설치된 앱의 대기함에 내역이 있으면 시험을 거부한다.
+
+루팅하지 않은 휴대폰에서는 문자를 주입할 수 없다. `SMS_RECEIVED`는 통신 스택만 보낼 수 있는 보호된 브로드캐스트이고, 수신기도 `BROADCAST_SMS`를 요구한다. 그래서 문자 경로는 다음까지만 기기에서 시험한다.
+- 실제 `RECEIVE_SMS` 권한 철회·허용이 화면 상태에 반영된다.
+- 발신 번호 설정이 유지된다.
+- 셸이 위조한 문자 전달을 Android가 거부한다.
+
+수신기의 PDU 처리와 발신자별 중복 방지는 에뮬레이터(`adb emu sms send`, `SmsSelectionTest`)에서 시험한다.
