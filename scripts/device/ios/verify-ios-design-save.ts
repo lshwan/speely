@@ -3,16 +3,19 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { suiteReportPaths } from './ios-suite-report';
+
+const { sourceReport, output } = suiteReportPaths(process.argv);
 
 const evidence: Record<string, unknown> = {
   createdAt: new Date().toISOString(),
-  sourceReport: 'reports/ios-design-save-eval.json',
+  sourceReport,
   provenance:
     'Actual iOS simulator UI and process restart, independent SQLite and recorded web source checks. Synthetic account; no model inference or physical-device qualification.',
 };
 
 try {
-  const r = JSON.parse(await readFile('reports/ios-design-save-eval.json', 'utf8'));
+  const r = JSON.parse(await readFile(sourceReport, 'utf8'));
   Object.assign(evidence, { resultPath: r.resultPath, dbPath: r.dbPath });
 
   assert.equal(r.requiredMethod, 'testDesignSaveRestart');
@@ -86,14 +89,11 @@ try {
     db.close();
   }
 
-  await writeFile(
-    'reports/ios-design-save-persistence.json',
-    JSON.stringify(evidence, null, 2) + '\n',
-  );
+  await writeFile(output, JSON.stringify(evidence, null, 2) + '\n');
   console.log(evidence);
 } catch (error) {
   await writeFile(
-    'reports/ios-design-save-persistence.json',
+    output,
     JSON.stringify({ ...evidence, passed: false, error: String(error) }, null, 2) + '\n',
   );
   throw error;

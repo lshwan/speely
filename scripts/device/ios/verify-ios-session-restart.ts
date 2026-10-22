@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { suiteReportPaths } from './ios-suite-report';
 
-const sourceReport = 'reports/ios-session-restart-eval.json',
-  output = 'reports/ios-session-restart-persistence.json';
+const { sourceReport, output } = suiteReportPaths(process.argv);
 
 const evidence: Record<string, unknown> = {
   createdAt: new Date().toISOString(),

@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { suiteReportPaths } from './ios-suite-report';
 
-const output = 'reports/ios-design-conflict-latest-persistence.json';
+const { sourceReport, output } = suiteReportPaths(process.argv);
 
 const evidence: Record<string, unknown> = {
   createdAt: new Date().toISOString(),
-  sourceReport: 'reports/ios-design-conflict-latest-eval.json',
+  sourceReport,
   provenance:
     'Actual iOS simulator UI/native HTTP, synthetic dashboard and one remote update through real API; no generation model or physical device claim',
 };
@@ -19,7 +20,7 @@ const hash = async (path: string) =>
     .digest('hex');
 
 try {
-  const r = JSON.parse(await readFile('reports/ios-design-conflict-latest-eval.json', 'utf8'));
+  const r = JSON.parse(await readFile(sourceReport, 'utf8'));
   Object.assign(evidence, { dbPath: r.dbPath, resultPath: r.resultPath });
 
   assert.equal(r.requiredMethod, 'testDesignConflictLatest');

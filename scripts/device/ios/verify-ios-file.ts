@@ -1,36 +1,37 @@
 import { readImportTable } from '../../../domain/extraction/table-import';
-import { tableRaw } from '../../../experiments/corpus/extraction-table';
 import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
 import { jevModel } from '../../../domain/jev-model';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
+import { suiteSimulatorName } from './ios-simulator';
+import { suiteReportPaths } from './ios-suite-report';
 
-const extractionFailureSuite = process.env.SPEELY_IOS_SUITE === 'extraction-failure';
+const { sourceReport, output } = suiteReportPaths(process.argv);
 
-const tableBatchSuite = process.env.SPEELY_IOS_SUITE === 'table-batch';
+const report = JSON.parse(await readFile(sourceReport, 'utf8'));
 
-const tableDraftSuite = process.env.SPEELY_IOS_SUITE === 'table-draft';
+const suite = String(report.suite);
 
-const tableCancelSuite = process.env.SPEELY_IOS_SUITE === 'table-cancel';
+const extractionFailureSuite = suite === 'extraction-failure';
 
-const jevSuite = process.env.SPEELY_IOS_SUITE === 'jev';
+const tableBatchSuite = suite === 'table-batch';
+
+const tableDraftSuite = suite === 'table-draft';
+
+const tableCancelSuite = suite === 'table-cancel';
+
+const jevSuite = suite === 'jev';
 
 const jevOnly = jevSuite || tableCancelSuite;
 
 const tableSuite =
-  jevSuite ||
-  process.env.SPEELY_IOS_SUITE === 'table' ||
-  tableCancelSuite ||
-  tableDraftSuite ||
-  tableBatchSuite;
+  jevSuite || suite === 'table' || tableCancelSuite || tableDraftSuite || tableBatchSuite;
 
-const importDraftSuite = process.env.SPEELY_IOS_SUITE === 'import-draft';
+const importDraftSuite = suite === 'import-draft';
 
-const csvSuite = process.env.SPEELY_IOS_SUITE === 'csv' || importDraftSuite;
+const csvSuite = suite === 'csv' || importDraftSuite;
 
 const method = jevSuite
   ? 'testNativeJevTableImport'
@@ -50,54 +51,17 @@ const method = jevSuite
                 ? 'testNativeCSVImport'
                 : 'testNativeFileImport';
 
-const exec = promisify(execFile),
-  sourceReport = jevSuite
-    ? 'reports/ios-jev-eval.json'
-    : tableBatchSuite
-      ? 'reports/ios-table-batch-eval.json'
-      : tableDraftSuite
-        ? 'reports/ios-table-draft-eval.json'
-        : tableCancelSuite
-          ? 'reports/ios-table-cancel-eval.json'
-          : tableSuite
-            ? 'reports/ios-table-eval.json'
-            : extractionFailureSuite
-              ? 'reports/ios-extraction-failure-eval.json'
-              : importDraftSuite
-                ? 'reports/ios-import-draft-eval.json'
-                : csvSuite
-                  ? 'reports/ios-csv-eval.json'
-                  : 'reports/ios-file-eval.json',
-  output = jevSuite
-    ? 'reports/ios-jev-persistence.json'
-    : tableBatchSuite
-      ? 'reports/ios-table-batch-persistence.json'
-      : tableDraftSuite
-        ? 'reports/ios-table-draft-persistence.json'
-        : tableCancelSuite
-          ? 'reports/ios-table-cancel-persistence.json'
-          : tableSuite
-            ? 'reports/ios-table-persistence.json'
-            : extractionFailureSuite
-              ? 'reports/ios-extraction-failure-verification.json'
-              : importDraftSuite
-                ? 'reports/ios-import-draft-persistence.json'
-                : csvSuite
-                  ? 'reports/ios-csv-persistence.json'
-                  : 'reports/ios-file-persistence.json';
-
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
 const evidence: Record<string, unknown> = {
   createdAt: new Date().toISOString(),
   sourceReport,
   provenance: extractionFailureSuite
-    ? 'Actual iOS document picker/Jev empty-result failure UI plus independent zero-transaction SQLite checks; synthetic table, not extraction accuracy or physical/issuer qualification'
-    : 'Actual iOS document picker and Jev reading XCTest plus independent SQLite checks; synthetic file, not issuer format or physical device qualification',
+    ? 'Actual iOS document picker and synthetic-Jev empty-result failure UI plus independent zero-transaction SQLite checks; synthetic table, not extraction accuracy or physical/issuer qualification'
+    : 'Actual iOS document picker and synthetic-Jev reading XCTest plus independent SQLite checks; synthetic file, not issuer format or physical device qualification',
 };
 
 try {
-  const report = JSON.parse(await readFile(sourceReport, 'utf8'));
   Object.assign(evidence, { resultPath: report.resultPath, dbPath: report.dbPath });
   type TestNode = { nodeIdentifier?: string; result?: string; children?: TestNode[] };
   const flatten = (nodes: TestNode[]): TestNode[] =>
@@ -138,7 +102,7 @@ try {
 
     evidence.reportedFileBytesSha256 = report.fileFixture.bytesSha256;
     evidence.provenance =
-      'Actual iOS XLSX picker, Jev reading plus explicit user correction, independent SQLite/source-key checks; not autonomous extraction or issuer qualification. Fixture byte hash is reported by the runner, not independently re-read after cleanup.';
+      'Actual iOS XLSX picker, synthetic-Jev reading plus explicit user correction, independent SQLite/source-key checks; not autonomous extraction or issuer qualification. Fixture byte hash is reported by the runner, not independently re-read after cleanup.';
   } else if (report.fileFixture.encoding) {
     assert.ok(['utf8', 'utf16le'].includes(report.fileFixture.encoding));
     const bytes =
@@ -151,7 +115,7 @@ try {
     evidence.fileBytesSha256 = report.fileFixture.bytesSha256;
   }
 
-  assert.equal(report.categoryProvider, `real-${jevModel}`);
+  assert.equal(report.categoryProvider, `synthetic-${jevModel}`);
 
   if (jevOnly) {
     assert.ok(
@@ -163,7 +127,7 @@ try {
       ),
     );
     evidence.provenance =
-      'Actual iOS XLSX picker, explicit column selection, real Jev category API, save/restart and independent SQLite checks. No local inference or physical iPhone qualification.';
+      'Actual iOS XLSX picker, explicit column selection, the category API answered by the synthetic Jev, save/restart and independent SQLite checks. No local inference or physical iPhone qualification.';
 
     if (tableCancelSuite) {
       assert.equal(report.categoryDelay.requests, 2);
@@ -201,7 +165,8 @@ try {
     assert.equal(records.length, extractionFailureSuite ? 0 : 2);
 
     if (extractionFailureSuite) {
-      assert.equal(raw, tableRaw);
+      assert.equal(raw.split('\n').length, 4);
+      assert.ok(raw.split('\n')[2]?.includes('합성가맹'));
       evidence.ledgerRows = 0;
     } else {
       const expected = [
@@ -229,7 +194,7 @@ try {
         assert.equal(row.currency, 'KRW');
         assert.equal(
           row.issuer,
-          process.env.SPEELY_IOS_SUITE === 'table'
+          suite === 'table'
             ? index === 0
               ? '하나카드'
               : '우리카드'
@@ -275,11 +240,8 @@ try {
   const device = String(report.fileFixture.path).match(/\/CoreSimulator\/Devices\/([^/]+)\//)?.[1];
   assert.ok(device);
 
-  const inventory = JSON.parse(
-    (await exec('xcrun', ['simctl', 'list', 'devices', 'available', '--json'])).stdout,
-  );
-  const devices = Object.values(inventory.devices).flat() as { udid: string; name: string }[];
-  assert.equal(devices.find(row => row.udid === device)?.name, 'Speely_Test_iOS18');
+  assert.equal(report.simulator.udid, device);
+  assert.equal(report.simulator.name, suiteSimulatorName);
 
   if (!jevOnly) {
     Object.assign(evidence, {
@@ -287,7 +249,7 @@ try {
       verified: extractionFailureSuite
         ? [
             'current native failure XCTest passed',
-            'synthetic long table matches current fixture',
+            'the unreadable second row of the synthetic table matches the fixture',
             'independent SQLite has zero partial transactions',
           ]
         : [

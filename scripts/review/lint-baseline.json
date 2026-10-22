@@ -301,18 +301,6 @@
   "scripts/device/android/verify-physical-jev.ts": {
     "eslint(id-length)": 3
   },
-  "scripts/device/ios/eval-ios-crypto.ts": {
-    "eslint(id-length)": 3,
-    "module-state(no-module-let)": 3,
-    "typescript(only-throw-error)": 1
-  },
-  "scripts/device/ios/eval-ios.ts": {
-    "eslint(id-length)": 1,
-    "eslint(no-nested-ternary)": 55,
-    "module-state(no-module-let)": 8,
-    "typescript(no-explicit-any)": 1,
-    "typescript(only-throw-error)": 1
-  },
   "scripts/device/ios/ios-conflict-fixture.ts": {
     "eslint(id-length)": 2,
     "eslint(max-params)": 1,
@@ -361,11 +349,8 @@
     "typescript(no-non-null-assertion)": 1
   },
   "scripts/device/ios/verify-ios-file.ts": {
-    "eslint(no-nested-ternary)": 22,
+    "eslint(no-nested-ternary)": 8,
     "typescript(no-explicit-any)": 1
-  },
-  "scripts/device/ios/verify-ios-missing-year.ts": {
-    "eslint(id-length)": 1
   },
   "scripts/device/ios/verify-ios-outbox.ts": {
     "typescript(no-non-null-assertion)": 1

@@ -3,9 +3,9 @@ import { createHash, scrypt as scryptCallback, timingSafeEqual } from 'node:cryp
 import { promisify } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
+import { suiteReportPaths } from './ios-suite-report';
 
-const sourceReport = 'reports/ios-password-eval.json',
-  output = 'reports/ios-password-persistence.json';
+const { sourceReport, output } = suiteReportPaths(process.argv);
 
 const evidence: Record<string, unknown> = { createdAt: new Date().toISOString(), sourceReport };
 

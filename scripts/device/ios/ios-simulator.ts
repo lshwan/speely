@@ -1,0 +1,113 @@
+import { execFile } from 'node:child_process';
+import { resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { z } from 'zod';
+
+const exec = promisify(execFile);
+
+/** The suite's own simulator: created on first use, erased before and after every run, never a user's device. */
+export const suiteSimulatorName = 'Speely_iOS_Suite';
+
+const suiteDeviceType = 'com.apple.CoreSimulator.SimDeviceType.iPhone-16';
+
+const suiteRuntime = 'com.apple.CoreSimulator.SimRuntime.iOS-18-3';
+
+const appBundleId = 'app.speely.diary';
+
+const uiTestRunnerBundleId = 'app.speely.diary.uitests.xctrunner';
+
+const syntheticFolderName = 'Speely Synthetic';
+
+const deviceListSchema = z.object({
+  devices: z.record(
+    z.string(),
+    z.array(z.object({ name: z.string(), udid: z.string(), state: z.string() })),
+  ),
+});
+
+export type SuiteSimulator = { name: string; udid: string; runtime: string };
+
+async function simctl(...args: string[]): Promise<string> {
+  return (await exec('xcrun', ['simctl', ...args])).stdout;
+}
+
+async function findSuiteSimulator(): Promise<{ udid: string; state: string } | undefined> {
+  const listing = deviceListSchema.parse(JSON.parse(await simctl('list', 'devices', '--json')));
+  return (listing.devices[suiteRuntime] ?? []).find(device => device.name === suiteSimulatorName);
+}
+
+async function findOrCreateSuiteSimulator(): Promise<string> {
+  const existing = await findSuiteSimulator();
+  if (existing) return existing.udid;
+  return (await simctl('create', suiteSimulatorName, suiteDeviceType, suiteRuntime)).trim();
+}
+
+async function eraseSuiteSimulator(udid: string): Promise<void> {
+  if ((await findSuiteSimulator())?.state !== 'Shutdown') await simctl('shutdown', udid);
+  await simctl('erase', udid);
+}
+
+/** Finds or creates the suite simulator, erases it and boots it. */
+export async function prepareSuiteSimulator(): Promise<SuiteSimulator> {
+  const udid = await findOrCreateSuiteSimulator();
+  await eraseSuiteSimulator(udid);
+  await simctl('boot', udid);
+  await simctl('bootstatus', udid, '-b');
+  return { name: suiteSimulatorName, udid, runtime: suiteRuntime };
+}
+
+/** Erases the suite simulator's synthetic accounts, drafts and files and leaves it shut down. */
+export async function releaseSuiteSimulator(simulator: SuiteSimulator): Promise<void> {
+  await eraseSuiteSimulator(simulator.udid);
+}
+
+async function uninstallIfPresent(udid: string, bundleId: string): Promise<void> {
+  // simctl answers a missing app with success; any failure here is a real simulator problem.
+  await simctl('uninstall', udid, bundleId);
+}
+
+/** Every test starts signed out with no drafts, outbox or keys left by the previous one. */
+export async function resetAppState(simulator: SuiteSimulator): Promise<void> {
+  await uninstallIfPresent(simulator.udid, appBundleId);
+  await uninstallIfPresent(simulator.udid, uiTestRunnerBundleId);
+  // The keychain outlives an uninstall; the outbox and draft keys live there.
+  await simctl('keychain', simulator.udid, 'reset');
+}
+
+/** Installs the build whose origin was checked, so the installed app is checked before a test drives it. */
+export async function installApp(simulator: SuiteSimulator, appPath: string): Promise<void> {
+  await simctl('install', simulator.udid, appPath);
+}
+
+/** The app's data container, for the checks that read what the app left on the simulator. */
+export async function appDataContainer(simulator: SuiteSimulator): Promise<string> {
+  const container = (await simctl('get_app_container', simulator.udid, appBundleId, 'data')).trim();
+  if (!container.includes(`/CoreSimulator/Devices/${simulator.udid}/`))
+    throw new Error('The app container is not on the suite simulator');
+  return container;
+}
+
+/** The Files app folder the document picker shows as 나의 iPhone › Speely Synthetic. */
+export async function syntheticFileDirectory(simulator: SuiteSimulator): Promise<string> {
+  const groups = await simctl(
+    'get_app_container',
+    simulator.udid,
+    'com.apple.DocumentsApp',
+    'groups',
+  );
+  const localStorage = groups
+    .split(/\r?\n/)
+    .map(line => line.split('\t'))
+    .find(([groupId]) => groupId === 'group.com.apple.FileProvider.LocalStorage')?.[1];
+  if (!localStorage?.includes(`/CoreSimulator/Devices/${simulator.udid}/`))
+    throw new Error('The Files app storage is not on the suite simulator');
+  return resolve(localStorage, 'File Provider Storage', syntheticFolderName);
+}
+
+/** The installed app bundle, whose own files say which API origin it calls. */
+export async function installedAppBundle(simulator: SuiteSimulator): Promise<string> {
+  const bundle = (await simctl('get_app_container', simulator.udid, appBundleId, 'app')).trim();
+  if (!bundle.includes(`/CoreSimulator/Devices/${simulator.udid}/`))
+    throw new Error('The installed app is not on the suite simulator');
+  return bundle;
+}

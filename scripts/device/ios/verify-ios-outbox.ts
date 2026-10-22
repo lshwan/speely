@@ -1,8 +1,11 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
+import { suiteReportPaths } from './ios-suite-report';
 
-const report = JSON.parse(await readFile('reports/ios-outbox-eval.json', 'utf8'));
+const { sourceReport, output } = suiteReportPaths(process.argv);
+
+const report = JSON.parse(await readFile(sourceReport, 'utf8'));
 
 type TestNode = { nodeIdentifier?: string; result?: string; children?: TestNode[] };
 
@@ -36,11 +39,11 @@ try {
   assert.equal(transaction.merchant, 'IOS OUTBOX CAFE');
 
   await writeFile(
-    'reports/ios-outbox-persistence.json',
+    output,
     JSON.stringify(
       {
         createdAt: new Date().toISOString(),
-        sourceReport: 'reports/ios-outbox-eval.json',
+        sourceReport,
         resultPath: report.resultPath,
         passed: true,
         verified: [
