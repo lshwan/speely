@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { performance } from 'node:perf_hooks';
 import { dashboardSchema } from '../../domain/contracts';
 import { sameDesignContent } from '../../domain/design-equality';
+import { newDesignTexts } from '../../domain/jev-design-guard';
 import { signUp, syntheticAccount, waitForStart } from './helpers/account-screens';
 import { sampleAppMemoryDuring } from './helpers/app-memory';
 import {
@@ -18,7 +19,7 @@ import {
   type ProxiedRequest,
   type RecordingProxy,
 } from './helpers/recording-proxy';
-import { reservedModelBytes, savedDashboards } from './helpers/test-ledger';
+import { jevMerchantsToday, reservedModelBytes, savedDashboards } from './helpers/test-ledger';
 
 // Opt-in (SPEELY_DEVICE_MODEL=1, see playwright.device.config.ts): the phone downloads the real model from the suite
 // server, which asks the real Jev to guard the request and review the generated text. The phone's API goes through a
@@ -96,6 +97,8 @@ test('downloads the model again after an interrupted download, designs the diary
   await startEditing(onPhone);
   await saveDiary(onPhone);
   const [baseline] = savedDashboards(phone.settings.databasePath, account.email);
+  // Every real Jev call counts in the account's Seoul-day quota; a 200 from review alone can mean Jev was skipped.
+  const jevRequestsBefore = jevMerchantsToday(phone.settings.databasePath, account.email);
 
   modelProxy.interruptNextResponse({ path: modelPath, afterBytes: interruptAfterBytes });
   await requestDesign(onPhone, designRequest);
@@ -142,7 +145,14 @@ test('downloads the model again after an interrupted download, designs the diary
   expect(saved).toHaveLength(1);
   expect(saved[0].revision).toBe(baseline.revision + 1);
   const design = dashboardSchema.parse(saved[0].document);
-  expect(sameDesignContent(baseline.document, design)).toBe(false);
+  const baselineDesign = dashboardSchema.parse(baseline.document);
+  expect(sameDesignContent(baselineDesign, design)).toBe(false);
+  // Both guards ask Jev; review asks it only when the design adds text (reviewDesignTexts skips Jev otherwise).
+  const reviewedNewTexts = newDesignTexts(baselineDesign, design).length > 0;
+  const jevRequests =
+    jevMerchantsToday(phone.settings.databasePath, account.email) - jevRequestsBefore;
+  expect(jevRequests).toBe(reviewedNewTexts ? 3 : 2);
+  expect(appMemory.samples).toBeGreaterThan(0);
 
   await phone.relaunch();
   expect(await waitForStart(onPhone)).toBe('signed-in');
@@ -156,7 +166,6 @@ test('downloads the model again after an interrupted download, designs the diary
   await expect(page().getByRole('heading', { level: 1, name: design.title })).toBeVisible();
 
   // Evidence, not thresholds: how long each step took on this phone and how much memory the app reached.
-  const baselineDesign = dashboardSchema.parse(baseline.document);
   await testInfo.attach('on-device-design-evidence', {
     contentType: 'application/json',
     body: JSON.stringify(
@@ -174,6 +183,8 @@ test('downloads the model again after an interrupted download, designs the diary
         guardLatencyMs: durationMs(guards[1]),
         modelLoadAndGenerationMs: Math.round(review.startedAtMs - completed.finishedAtMs),
         reviewLatencyMs: durationMs(review),
+        jevRequests,
+        reviewAskedJev: reviewedNewTexts,
         retryToAppliedMs: appliedAfterMs,
         appMemory,
         design: {

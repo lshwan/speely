@@ -3,20 +3,24 @@ import { speelyPackage } from '../../../scripts/device/android/physical-device';
 import type { DeviceAdb } from './adb';
 
 /** The highest memory the app process reached while sampled, in kilobytes as dumpsys reports them. */
-export type AppMemoryPeak = { peakPssKb: number; peakRssKb: number; samples: number };
+export type AppMemoryPeak = {
+  peakPssKb: number;
+  peakRssKb: number | undefined;
+  samples: number;
+};
 
 type AppMemorySampler = { stop: () => Promise<AppMemoryPeak> };
 
 const memorySampleIntervalMs = 1000;
 
-type MemorySample = { pssKb: number; rssKb: number };
+type MemorySample = { pssKb: number; rssKb: number | undefined };
 
 /** Parse `dumpsys meminfo <package>`; undefined while the process is not running. */
 export function parseMemoryInfo(output: string): MemorySample | undefined {
   const pss = /TOTAL PSS:\s+(\d+)/.exec(output) ?? /^\s*TOTAL\s+(\d+)/m.exec(output);
   if (!pss) return undefined;
   const rss = /TOTAL RSS:\s+(\d+)/.exec(output);
-  return { pssKb: Number(pss[1]), rssKb: rss ? Number(rss[1]) : 0 };
+  return { pssKb: Number(pss[1]), rssKb: rss ? Number(rss[1]) : undefined };
 }
 
 async function sampleAppMemory(adb: DeviceAdb): Promise<MemorySample | undefined> {
@@ -27,7 +31,7 @@ async function sampleAppMemory(adb: DeviceAdb): Promise<MemorySample | undefined
 /** Poll the app's memory until stopped; the model's native allocations count, since they live in the app process. */
 function startAppMemorySampler(adb: DeviceAdb): AppMemorySampler {
   const state = { running: true };
-  const peak: AppMemoryPeak = { peakPssKb: 0, peakRssKb: 0, samples: 0 };
+  const peak: AppMemoryPeak = { peakPssKb: 0, peakRssKb: undefined, samples: 0 };
   const failure: { error?: Error } = {};
 
   // A failed adb call ends sampling; stop() reports it rather than leaving a rejection unhandled.
@@ -36,7 +40,8 @@ function startAppMemorySampler(adb: DeviceAdb): AppMemorySampler {
       const sample = await sampleAppMemory(adb);
       if (sample) {
         peak.peakPssKb = Math.max(peak.peakPssKb, sample.pssKb);
-        peak.peakRssKb = Math.max(peak.peakRssKb, sample.rssKb);
+        if (sample.rssKb !== undefined)
+          peak.peakRssKb = Math.max(peak.peakRssKb ?? 0, sample.rssKb);
         peak.samples += 1;
       }
       await delay(memorySampleIntervalMs);

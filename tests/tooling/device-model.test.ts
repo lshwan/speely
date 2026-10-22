@@ -112,12 +112,16 @@ it('reads total PSS and RSS from dumpsys meminfo, and nothing when the app is no
   const older = '** MEMINFO in pid 1234 [app.speely.diary] **\n        TOTAL   654321   600000\n';
 
   expect(parseMemoryInfo(current)).toEqual({ pssKb: 812345, rssKb: 901234 });
-  expect(parseMemoryInfo(older)).toEqual({ pssKb: 654321, rssKb: 0 });
+  expect(parseMemoryInfo(older)).toEqual({ pssKb: 654321, rssKb: undefined });
   expect(parseMemoryInfo('No process found for: app.speely.diary\n')).toBeUndefined();
 });
 
-it('runs the on-device design spec only when explicitly asked for', () => {
+it('runs the on-device design spec only when explicitly asked for, and refuses any other value', () => {
   expect(isDeviceModelRunRequested({})).toBe(false);
-  expect(isDeviceModelRunRequested({ SPEELY_DEVICE_MODEL: 'true' })).toBe(false);
+  expect(isDeviceModelRunRequested({ SPEELY_DEVICE_MODEL: '' })).toBe(false);
   expect(isDeviceModelRunRequested({ SPEELY_DEVICE_MODEL: '1' })).toBe(true);
+  for (const mistaken of ['true', '0', 'yes'])
+    expect(() => isDeviceModelRunRequested({ SPEELY_DEVICE_MODEL: mistaken })).toThrow(
+      'SPEELY_DEVICE_MODEL must be 1',
+    );
 });

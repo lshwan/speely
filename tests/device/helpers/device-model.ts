@@ -15,8 +15,13 @@ export const deviceModelSizeBytes = 639_446_688;
 // Relative to the app's private directory, as NativeModelFilesPlugin.target() names it.
 const installedModelPath = 'files/speely-models/extractor-v1.gguf';
 
+/** Unset or empty runs the default suite; any value other than 1 is a mistake to report, not to ignore. */
 export function isDeviceModelRunRequested(environment: NodeJS.ProcessEnv): boolean {
-  return environment[deviceModelOptIn] === '1';
+  const requested = environment[deviceModelOptIn];
+  if (requested === undefined || requested === '') return false;
+  if (requested !== '1')
+    throw new Error(`${deviceModelOptIn} must be 1 to run the on-device design spec, or unset`);
+  return true;
 }
 
 function modelFileSizeBytes(path: string): number | undefined {
