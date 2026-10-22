@@ -55,6 +55,7 @@
     "simple-git": "^4.0.2"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@capacitor/cli": "^7.6.9",
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.5.0",
