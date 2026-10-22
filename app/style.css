@@ -15,6 +15,9 @@
   .main{padding-top:env(safe-area-inset-top);padding-bottom:calc(95px + env(safe-area-inset-bottom))}
   .sidebar{height:calc(72px + env(safe-area-inset-bottom))}
   .inspector{bottom:calc(77px + env(safe-area-inset-bottom))}
+  html{scroll-padding-bottom:calc(77px + env(safe-area-inset-bottom))}
+  html:has(.inspector){scroll-padding-bottom:calc(55vh + 77px + env(safe-area-inset-bottom))}
+  .app:has(.inspector) .main{padding-bottom:calc(55vh + 95px + env(safe-area-inset-bottom))}
   .modal-backdrop{padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
 }
 .generated-review{margin-bottom:20px}.generated-review details{margin:16px 0}.generated-review summary{cursor:pointer;padding:12px 0}.generated-review>.primary{margin-left:10px}.preview-card{padding:20px;border-radius:12px;min-width:0}.preview-card.full{grid-column:1/-1}
@@ -79,4 +82,4 @@ fieldset.drafts{border:0;padding:0;min-width:0;margin-left:0;margin-right:0}
   .widget-tools{position:static;justify-content:flex-end;flex-wrap:wrap;margin-bottom:8px}
 }
 
-:is(.widget,.preview-card).ink-black,:is(.widget,.preview-card).ink-black *{color:#000}:is(.widget,.preview-card).ink-white,:is(.widget,.preview-card).ink-white *{color:#fff}:is(.widget,.preview-card)[class*=ink-] .widget-tools button{color:#343a30}
+:is(.widget,.preview-card).ink-black,:is(.widget,.preview-card).ink-black *{color:#000}:is(.widget,.preview-card).ink-white,:is(.widget,.preview-card).ink-white *{color:#fff}:is(.widget,.preview-card):is(.ink-black,.ink-white) :is(.widget-tools button,.widget-tools button *,.gauge-circle>span,.gauge-circle>span *){color:#343a30}:is(.widget,.preview-card):is(.ink-black,.ink-white) .calendar .today>span{color:#fff}

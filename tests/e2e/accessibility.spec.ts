@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { z } from 'zod';
 import { dashboardSchema } from '../../domain/contracts';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
+import { addWidget } from './helpers/ledger-actions';
 import { openAppPage, seoulToday, type AppPage } from './helpers/ledger-views';
 import {
   createSharedCategory,
@@ -24,6 +25,8 @@ const ledgerPages: ReadonlyArray<AppPage> = [
 ];
 const diaryThemes = dashboardSchema.shape.theme.options;
 // Dark, mid-tone and light-but-saturated picks from the inspector's colour input or a Jev plan.
+const widgetKindsMissingFromTemplate = ['예산', '스티커'] as const;
+const toolIconColor = 'rgb(52, 58, 48)';
 const customWidgetColors = ['#2b2f3a', '#7f8c8d', '#a8b993', '#e05a47'] as const;
 // 1280px wide at 200% and 400% zoom (WCAG 1.4.4 and 1.4.10 reflow).
 const zoomedViewports = [
@@ -123,12 +126,15 @@ async function auditDiaryDesign(page: Page): Promise<string[]> {
     'page',
   );
   await page.getByRole('button', { name: '다이어리 꾸미기' }).click();
+  for (const kindName of widgetKindsMissingFromTemplate) await addWidget(page, kindName);
   const problems = await auditScreen(page, 'diary-design');
   await page.locator('.widget-tools button[aria-label$=" 편집"]').first().click();
   await expect(page.locator('.inspector')).toBeVisible();
   problems.push(...(await auditScreen(page, 'diary-widget-inspector')));
   for (const color of customWidgetColors) {
     await paintEveryWidget(page, color);
+    // axe skips non-text contrast (1.4.11); the tool icons sit on their own light buttons.
+    await expect(page.locator('.widget-tools svg').first()).toHaveCSS('color', toolIconColor);
     problems.push(...(await axeViolations(page, `diary-widget-color-${color}`)));
   }
   for (const theme of diaryThemes) {
