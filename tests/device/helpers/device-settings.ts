@@ -30,6 +30,11 @@ export const mailLinkOrigin = 'https://speely.example.test';
 // The USB beta APK has http://127.0.0.1:4183 built in; adb reverse decides which host server answers it.
 export const defaultAppApiPort = 4183;
 
+/** The API origin an app must have built in for adb reverse on appApiPort to reach the suite's servers. */
+export function appApiOrigin(appApiPort: number): string {
+  return `http://127.0.0.1:${appApiPort}`;
+}
+
 // The origin the installed Android app sends; the test servers accept it alongside the web device's.
 export const androidAppOrigin = 'https://localhost';
 

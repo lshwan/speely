@@ -9,6 +9,12 @@ import {
   reverseTarget,
 } from '../../scripts/device/android/physical-device';
 import {
+  assertInstalledAppTargets,
+  baseApkPath,
+  judgeInstalledOrigin,
+} from '../../scripts/device/android/installed-app-origin';
+import {
+  appApiOrigin,
   deviceRunFilePath,
   deviceRunId,
   deviceServerPort,
@@ -196,4 +202,93 @@ it('reads the account link out of a Resend request body', () => {
     token,
   });
   expect(capturedMail(body('링크 없음'))).toBeUndefined();
+});
+
+const suiteOrigin = appApiOrigin(4183);
+
+function installedFiles(apiOrigin: string, webBundleScripts: string) {
+  return {
+    capacitorConfigJson: JSON.stringify({
+      appId: 'app.speely.diary',
+      plugins: { NativeModelFiles: { apiOrigin } },
+    }),
+    webBundleScripts,
+  };
+}
+
+it('accepts an installed app built for the suite origin', () => {
+  const files = installedFiles(suiteOrigin, 'let n=`http://127.0.0.1:4183`,u=new URL(n);');
+  expect(judgeInstalledOrigin(files, 'http://127.0.0.1:4183')).toEqual({ type: 'suite' });
+});
+
+it('refuses an installed production build', () => {
+  const files = installedFiles('https://speely.app', 'let n=`https://speely.app`,u=new URL(n);');
+  expect(judgeInstalledOrigin(files, suiteOrigin)).toEqual({
+    type: 'other',
+    builtOrigin: 'https://speely.app',
+  });
+});
+
+it('refuses a build for another loopback port', () => {
+  const files = installedFiles('http://127.0.0.1:41830', 'let n="http://127.0.0.1:41830";');
+  expect(judgeInstalledOrigin(files, suiteOrigin).type).toBe('other');
+});
+
+it('refuses an installed app whose origin it cannot read', () => {
+  const unknown = (capacitorConfigJson: string, webBundleScripts = '') =>
+    judgeInstalledOrigin({ capacitorConfigJson, webBundleScripts }, suiteOrigin).type;
+
+  expect(unknown('not json')).toBe('unknown');
+  expect(unknown(JSON.stringify({ appId: 'app.speely.diary', plugins: {} }))).toBe('unknown');
+  expect(unknown(JSON.stringify({ plugins: { NativeModelFiles: { apiOrigin: 4183 } } }))).toBe(
+    'unknown',
+  );
+});
+
+it('refuses a config naming the suite origin when the web bundle does not', () => {
+  const patched = installedFiles(suiteOrigin, 'let n=`https://speely.app`,u=new URL(n);');
+  expect(judgeInstalledOrigin(patched, suiteOrigin)).toEqual({
+    type: 'unknown',
+    reason: `its web bundle does not name ${suiteOrigin}`,
+  });
+
+  const longerPort = installedFiles(suiteOrigin, 'let n=`http://127.0.0.1:41830`;');
+  expect(judgeInstalledOrigin(longerPort, suiteOrigin).type).toBe('unknown');
+});
+
+it('refuses a live-reload build, whose scripts come from elsewhere', () => {
+  const files = installedFiles(suiteOrigin, 'let n=`http://127.0.0.1:4183`;');
+  const config = {
+    ...JSON.parse(files.capacitorConfigJson),
+    server: { url: 'http://10.0.0.5:5173' },
+  };
+  expect(
+    judgeInstalledOrigin({ ...files, capacitorConfigJson: JSON.stringify(config) }, suiteOrigin),
+  ).toEqual({ type: 'unknown', reason: 'it loads its web app from http://10.0.0.5:5173' });
+
+  const scheme = { ...JSON.parse(files.capacitorConfigJson), server: { androidScheme: 'https' } };
+  expect(
+    judgeInstalledOrigin({ ...files, capacitorConfigJson: JSON.stringify(scheme) }, suiteOrigin),
+  ).toEqual({ type: 'suite' });
+});
+
+it('finds the base APK among split APKs', () => {
+  const output =
+    'package:/data/app/~~a==/app.speely.diary-b==/split_config.arm64_v8a.apk\n' +
+    'package:/data/app/~~a==/app.speely.diary-b==/base.apk\n';
+  expect(baseApkPath(output)).toBe('/data/app/~~a==/app.speely.diary-b==/base.apk');
+  expect(baseApkPath('')).toBeUndefined();
+});
+
+it('refuses before any test when the app is missing or its APK cannot be located', async () => {
+  const notInstalled = vi.fn(async () => {
+    throw Object.assign(new Error('exit 1'), { stdout: '', stderr: '' });
+  });
+  await expect(assertInstalledAppTargets(notInstalled, suiteOrigin)).rejects.toThrow(
+    /Cannot tell which server.*not installed[\s\S]*SPEELY_API_ORIGIN=http:\/\/127\.0\.0\.1:4183/,
+  );
+
+  const noBaseApk = vi.fn(async () => ({ stdout: 'package:/data/app/x/split_config.apk\n' }));
+  await expect(assertInstalledAppTargets(noBaseApk, suiteOrigin)).rejects.toThrow('no base.apk');
+  expect(noBaseApk).toHaveBeenCalledTimes(1);
 });
