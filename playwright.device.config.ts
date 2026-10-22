@@ -6,6 +6,7 @@ import {
   defaultStatementsDirectory,
   deviceLedgerDirectory,
   deviceRunFilePath,
+  deviceServerLogLevel,
   deviceServerPort,
   deviceWebOrigin,
   deviceWebPort,
@@ -19,6 +20,7 @@ import {
   isDeviceModelRunRequested,
 } from './tests/device/helpers/device-model';
 import { mailOutboxVariable } from './tests/device/helpers/mail-outbox';
+import { deviceResultsReportPath } from './scripts/device/run-log-records';
 
 // Workers re-evaluate this config; the inherited variable keeps one database per run.
 process.env.SPEELY_DEVICE_DB ??= `${deviceLedgerDirectory}/device-${Date.now()}.sqlite`;
@@ -48,7 +50,7 @@ const settings: DeviceRunSettings = {
 };
 
 export default defineConfig({
-  reporter: [['list'], ['json', { outputFile: 'reports/device-results.json' }]],
+  reporter: [['list'], ['json', { outputFile: deviceResultsReportPath }]],
   testDir: './tests/device',
   testIgnore: modelRunRequested ? [] : [`**/${deviceModelSpecFile}`],
   fullyParallel: false,
@@ -62,8 +64,9 @@ export default defineConfig({
   use: { trace: 'off', screenshot: 'off', actionTimeout: 30000, baseURL: deviceWebOrigin },
   webServer: [
     {
-      // The preload writes outgoing account mail to the run's outbox; no mail leaves the machine.
-      command: 'node --import tsx --import ./tests/device/helpers/capture-mail.ts server/index.ts',
+      // The preload writes outgoing account mail to the run's outbox; no mail leaves the machine. The server's records
+      // go to the run's log file, which each test's records are drawn from and teardown erases with the ledger.
+      command: `node --import tsx --import ./tests/device/helpers/capture-mail.ts server/index.ts >> '${deviceRunFilePath(settings.databasePath, 'serverLog')}'`,
       url: `http://127.0.0.1:${deviceServerPort}/api/health`,
       reuseExistingServer: false,
       env: {
@@ -75,6 +78,7 @@ export default defineConfig({
         PORT: String(deviceServerPort),
         SPEELY_DB: settings.databasePath,
         SPEELY_ORIGINS: [androidAppOrigin, deviceWebOrigin].join(','),
+        SPEELY_LOG_LEVEL: deviceServerLogLevel,
       },
     },
     {

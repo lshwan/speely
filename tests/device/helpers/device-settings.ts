@@ -2,6 +2,9 @@ import { basename, dirname, resolve } from 'node:path';
 
 export const deviceServerPort = 8791;
 
+/** Every server a device run starts logs at debug, so a failing test's records explain it. */
+export const deviceServerLogLevel = 'debug';
+
 // The Mac browser is the second device; it reaches deviceServerPort through this Vite server's /api proxy.
 export const deviceWebPort = 8792;
 export const deviceWebOrigin = `http://127.0.0.1:${deviceWebPort}`;
@@ -44,11 +47,12 @@ export const defaultStatementsDirectory = '.orca/drops';
 // Teardown deletes the run's ledger, so only a file of this shape in this directory is ever accepted.
 export const deviceLedgerDirectory = '.cache/device-e2e';
 const deviceLedgerName = /^device-\d+\.sqlite$/;
-// The run's ledger plus the files derived from it (statements ledger, captured mail, a backup and its restore), with SQLite's side files.
+// The run's ledger plus the files derived from it (statements ledger, captured mail, a backup and its restore, server logs), with SQLite's side files.
 const deviceRunFileName = /^device-(\d+)(-[a-z]+)?\.(sqlite(-wal|-shm)?|speely|jsonl)$/;
 
 /** Files a spec derives from the run's ledger; teardown erases them with it. */
-export type DeviceRunFile = 'statements' | 'mail' | 'backup' | 'restored';
+export type DeviceRunFile =
+  'statements' | 'mail' | 'backup' | 'restored' | 'serverLog' | 'isolatedServerLog';
 
 /** Values the config parses from the environment and hands to global setup and specs. */
 export type DeviceRunSettings = {
@@ -75,7 +79,17 @@ const deviceRunFileSuffix: Readonly<Record<DeviceRunFile, string>> = Object.free
   mail: '-mail.jsonl',
   backup: '-backup.speely',
   restored: '-restored.sqlite',
+  serverLog: '-server.jsonl',
+  isolatedServerLog: '-isolated.jsonl',
 });
+
+/** The log files of the run's servers: the suite server's and the isolated servers' a spec starts. */
+export function deviceServerLogPaths(databasePath: string): ReadonlyArray<string> {
+  return [
+    deviceRunFilePath(databasePath, 'serverLog'),
+    deviceRunFilePath(databasePath, 'isolatedServerLog'),
+  ];
+}
 
 export function deviceRunFilePath(databasePath: string, file: DeviceRunFile): string {
   return databasePath.replace(/\.sqlite$/, deviceRunFileSuffix[file]);

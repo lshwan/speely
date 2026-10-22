@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { Store } from '../../../server/store';
 import { seoulToday } from './ledger-screens';
@@ -160,4 +161,15 @@ export function seedPatternDonors(
   } finally {
     store.close();
   }
+}
+
+/** Every account and ledger id in a ledger; none for a ledger the run has not created yet (opening would create it). */
+export function accountAndLedgerIds(databasePath: string): string[] {
+  if (!existsSync(databasePath)) return [];
+  return withLedger(databasePath, database =>
+    database
+      .prepare('SELECT id FROM users UNION ALL SELECT id FROM groups')
+      .all()
+      .map(row => String(row.id)),
+  );
 }

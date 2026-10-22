@@ -12,6 +12,8 @@ import { connectDevice, relaunchApp } from './app';
 import { deviceRunSettings, deviceServerPort, type DeviceRunSettings } from './device-settings';
 import { phoneDevice, webDevice, type Device } from './devices';
 import { waitForGlobalBudget } from '../../e2e/helpers/route-budget';
+import { traceIdHeader } from '../../../server/telemetry/request-telemetry';
+import { attachServerRecords, runLedgerIds } from './server-records';
 import { loadStatements, type StatementFile } from './statements';
 
 /** The admitted phone for one worker: the app page it currently shows and the app errors seen since the last check. */
@@ -82,7 +84,12 @@ export function redirectPhoneApi(phone: PhoneSession, serverPort: number): Promi
   });
 }
 
-type DeviceFixtures = { onPhone: Device; onWeb: Device; eachDeviceTest: void };
+type DeviceFixtures = {
+  onPhone: Device;
+  onWeb: Device;
+  /** The trace ids of this test's web-device requests; the phone's go through native HTTP, out of Playwright's sight. */
+  eachDeviceTest: { webTraceIds: Set<string> };
+};
 
 // Two thirds of the server's 180 requests a minute per IP, which the phone and the web device share as 127.0.0.1;
 // the phone-and-web flows use far more than one e2e scenario's third.
@@ -107,18 +114,32 @@ export const test = base.extend<DeviceFixtures, { phone: PhoneSession }>({
     await provideDevice(phoneDevice(phone));
   },
   // The web device opens on the suite's web origin, the Vite server in front of the same test server.
-  onWeb: async ({ page }, provideDevice) => {
+  onWeb: async ({ page, eachDeviceTest }, provideDevice) => {
     const pageErrors: string[] = [];
     page.on('pageerror', error => pageErrors.push(String(error)));
+    page.on('response', response => {
+      const traceId = response.headers()[traceIdHeader];
+      if (traceId) eachDeviceTest.webTraceIds.add(traceId);
+    });
     await page.goto('/');
     await provideDevice(webDevice(page));
     expect(pageErrors, 'web device page errors').toEqual([]);
   },
-  // Before each test: room in the shared request budget. After it: the phone's screen on failure, and no page errors.
+  // Before each test: room in the shared request budget. After it: the server's records of the test, the phone's
+  // screen on failure, and no page errors.
   eachDeviceTest: [
     async ({ phone }, provideTest, testInfo) => {
       await waitForGlobalBudget(requestsPerTestBudget);
-      await provideTest();
+      const webTraceIds = new Set<string>();
+      const idsBefore = runLedgerIds(phone.settings.databasePath);
+      const startMs = Date.now();
+      await provideTest({ webTraceIds });
+      await attachServerRecords(testInfo, {
+        databasePath: phone.settings.databasePath,
+        window: { startMs, endMs: Date.now() },
+        traceIds: [...webTraceIds],
+        idsBefore,
+      });
       if (testInfo.status !== testInfo.expectedStatus)
         await attachPhoneScreen(phone, testInfo, 'device-screen');
       expect(phone.takePageErrors(), 'phone app page errors').toEqual([]);

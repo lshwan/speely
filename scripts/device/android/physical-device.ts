@@ -46,6 +46,17 @@ export function isCaptureEnabled(captureConfigXml: string): boolean {
   return /<boolean\s+name="enabled"\s+value="true"\s*\/>/.test(captureConfigXml);
 }
 
+/** The physical display `screencap -d` should capture: the one that is on, when the phone has several (a folding phone). */
+export function screenDisplayId(dumpsysDisplayOutput: string): string | undefined {
+  const displays = [
+    ...dumpsysDisplayOutput.matchAll(
+      /DisplayDeviceInfo\{.*?uniqueId="local:(\d+)".*?, state (\w+),/g,
+    ),
+  ].map(([, id, state]) => ({ id, state }));
+  if (displays.length < 2) return undefined;
+  return (displays.find(display => display.state === 'ON') ?? displays[0]).id;
+}
+
 /** What a failed adb command printed, from the stdout/stderr that execFile attaches to its error. */
 export function failedCommandOutput(error: unknown): string {
   if (!error || typeof error !== 'object') return '';

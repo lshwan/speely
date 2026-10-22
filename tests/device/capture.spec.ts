@@ -33,8 +33,8 @@ import {
 } from './helpers/capture-screens';
 import type { Device } from './helpers/devices';
 import { registerDrafts } from './helpers/import-screens';
-import { seoulToday, wonText } from './helpers/ledger-screens';
-import { test as deviceTest, type PhoneSession } from './helpers/phone-session';
+import { importDialog, seoulToday, wonText } from './helpers/ledger-screens';
+import { attachPhoneScreen, test as deviceTest, type PhoneSession } from './helpers/phone-session';
 import { accountIdOf, savedAmounts } from './helpers/test-ledger';
 
 /** Switching capture off clears the captured messages of whichever account set it up last. */
@@ -53,7 +53,7 @@ async function switchCaptureOff(phone: PhoneSession): Promise<void> {
 
 const test = deviceTest.extend<{ phoneCaptureState: void }>({
   phoneCaptureState: [
-    async ({ phone }, provideState) => {
+    async ({ phone }, provideState, testInfo) => {
       const { adb } = phone;
       const inbox = await captureInbox(phone.page());
       // Capturing for a test account clears the store, which would erase the user's own unread messages.
@@ -69,6 +69,9 @@ const test = deviceTest.extend<{ phoneCaptureState: void }>({
       try {
         await provideState();
       } finally {
+        // Switching capture off relaunches the app, so the screen the test failed on is only there now.
+        if (testInfo.status !== testInfo.expectedStatus)
+          await attachPhoneScreen(phone, testInfo, 'device-screen-at-failure');
         try {
           await switchCaptureOff(phone);
         } finally {
@@ -95,10 +98,13 @@ const olderDisclosure = 'on-device-0';
 // No card company sends from this number, so a real SMS can never match it.
 const syntheticSender = '0000';
 
+// A card issuer the extraction knows: an import cannot register a row without one.
+const syntheticIssuer = '삼성카드';
+
 function cardNotification(amountWon: number): CardNotification {
   return {
     tag: `speely-capture-${randomUUID()}`,
-    title: '시험카드 승인',
+    title: `${syntheticIssuer} 승인`,
     text: `${wonText(amountWon)} 일시불 ${date} 13:05 캡처시험가게`,
   };
 }
@@ -150,12 +156,15 @@ async function signUpAndStartCapture(
   });
 }
 
-/** Read one captured card with Jev, check it reads to its exact amount and date, and register it. */
+/** Read one captured card with Jev, check it reads to its exact amount, date and issuer, and register it. */
 async function registerCapturedCard(onPhone: Device, amountWon: number): Promise<void> {
   const drafts = await openReadResult(onPhone, amountWon);
   expect(drafts.map(draft => ({ amountWon: draft.amountWon, date: draft.date }))).toEqual([
     { amountWon, date },
   ]);
+  await expect(
+    importDialog(onPhone.page()).locator('.draft').getByLabel('카드사', { exact: true }),
+  ).toHaveValue(syntheticIssuer);
   expect(await registerDrafts(onPhone)).toBe('saved');
 }
 
