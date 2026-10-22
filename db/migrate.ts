@@ -22,8 +22,8 @@ export async function schemaVersion(database: Database): Promise<number> {
 }
 
 function recordedVersion(row: SqlRow | undefined): number {
-  const version = Number(row?.version);
-  if (!Number.isSafeInteger(version))
+  const version = row?.version;
+  if (typeof version !== 'number' || !Number.isSafeInteger(version))
     throw new DatabaseSchemaError(
       'The schema_version table holds no version; restore it before opening the ledger.',
     );

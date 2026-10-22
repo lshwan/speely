@@ -132,6 +132,23 @@ describe.each(testDialects)('%s schema runner', dialect => {
     expect(await schemaVersion(database)).toBe(schemaMigrations.length + 1);
   });
 
+  it.runIf(dialect === 'postgres')(
+    'refuses a recorded schema version that is missing or not an integer',
+    async () => {
+      const database = await openEmptyTestDatabase(dialect);
+      onTestFinished(() => database.close());
+      await database.exec('CREATE TABLE schema_version(version INTEGER)');
+      await expect(migrateDatabase(database, schemaMigrations)).rejects.toThrow(
+        DatabaseSchemaError,
+      );
+      await database.exec('INSERT INTO schema_version VALUES(NULL)');
+      await expect(migrateDatabase(database, schemaMigrations)).rejects.toThrow(
+        DatabaseSchemaError,
+      );
+      expect(await tableNames(database)).toEqual([]);
+    },
+  );
+
   it('rolls back a failing migration and keeps the previous version', async () => {
     const database = await openEmptyTestDatabase(dialect);
     onTestFinished(() => database.close());
