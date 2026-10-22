@@ -25,6 +25,11 @@ function userIdOf(database: DatabaseSync, email: string): string {
   return String(row.id);
 }
 
+/** The account id the app signs in as, which the phone's capture store records as its owner. */
+export function accountIdOf(databasePath: string, email: string): string {
+  return withLedger(databasePath, database => userIdOf(database, email));
+}
+
 /** End every session of this account as if seven days had passed. */
 export function expireSessions(databasePath: string, email: string): void {
   withLedger(databasePath, database => {

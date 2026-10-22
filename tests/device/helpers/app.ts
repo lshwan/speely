@@ -20,11 +20,15 @@ export async function connectDevice(android: Android, serial: string): Promise<A
 
 const backgroundBeforeStopMs = 1000;
 
-export async function relaunchApp(adb: DeviceAdb, device: AndroidDevice): Promise<Page> {
+export async function stopApp(adb: DeviceAdb): Promise<void> {
   // A force-stop in the foreground right after sign-in can lose the WebView's unflushed session cookie; leave the app first, as a user would.
   await adb.run('shell', 'input', 'keyevent', 'KEYCODE_HOME');
   await new Promise(resolve => setTimeout(resolve, backgroundBeforeStopMs));
   await adb.run('shell', 'am', 'force-stop', speelyPackage);
+}
+
+export async function relaunchApp(adb: DeviceAdb, device: AndroidDevice): Promise<Page> {
+  await stopApp(adb);
   await adb.run('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
   await adb.run(
     'shell',

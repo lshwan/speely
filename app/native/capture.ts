@@ -32,7 +32,7 @@ type CaptureSources = {
   apps: { package: string; label: string }[];
 };
 
-type CaptureSettings = {
+export type CaptureSettings = {
   ownerId: string;
   enabled: boolean;
   autoRead?: boolean;
@@ -49,7 +49,7 @@ type ReadAttempt = { attemptId: string; readAttempts: number; nextReadAt: number
 
 type SaveExtractionOptions = RecordOptions & { attemptId: string; extraction: string };
 
-type FinancialCapturePlugin = {
+export type FinancialCapturePlugin = {
   status(): Promise<CaptureStatus>;
   sources(): Promise<CaptureSources>;
   configure(options: CaptureSettings): Promise<void>;
