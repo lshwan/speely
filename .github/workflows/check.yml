@@ -5,6 +5,10 @@ on:
   pull_request:
 permissions:
   contents: read
+# One runner serves everything: a newer push to a PR cancels its superseded run; every dev/main push keeps its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Jobs run on a Mac shared with the user's phone and local Playwright runs (4273/8888).
 env:
   ANDROID_SERIAL: ci-no-device
