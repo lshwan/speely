@@ -7,8 +7,10 @@ import {
   physicalDeviceSerial,
   redirectApi,
 } from '../../../scripts/device/android/physical-device';
+import { assertInstalledAppTargets } from '../../../scripts/device/android/installed-app-origin';
 import { deviceAdb, listAdbDevices } from './adb';
 import {
+  appApiOrigin,
   deviceRunId,
   deviceRunSettings,
   deviceServerPort,
@@ -37,6 +39,8 @@ export default async function globalSetup(config: FullConfig): Promise<() => Pro
   );
   const adb = deviceAdb(settings.adbPath, serial);
   await assertPhysicalHardware(adb.run);
+  // A build with another origin built in ignores adb reverse: it would run the whole suite against that server.
+  await assertInstalledAppTargets(adb.run, appApiOrigin(settings.appApiPort));
   await assertCaptureIdle(adb.run);
 
   const redirect = await redirectApi(adb.run, {
