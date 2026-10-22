@@ -117,23 +117,44 @@ export async function previewedDrafts(device: Device): Promise<DraftRow[]> {
     );
 }
 
-/** Register every previewed row and wait for the dialog to close or ask about duplicates. */
+type RegisterOutcome = 'saved' | 'duplicate-review' | 'refused' | 'pending';
+
+/** Register every previewed row and wait for the dialog to close or ask about duplicates; a refusal fails with its message. */
 export async function registerDrafts(device: Device): Promise<'saved' | 'duplicate-review'> {
   const dialog = importDialog(device.page());
   const count = await dialog.locator('.draft').count();
-  await device.press(
-    dialog.getByRole('button', { name: `확인한 내역 ${count}건 등록`, exact: true }),
-  );
+  const register = dialog.getByRole('button', { name: `확인한 내역 ${count}건 등록`, exact: true });
+  await device.press(register);
 
   const duplicateReview = dialog.getByRole('heading', {
     name: '같은 결제인지 확인하세요',
     exact: true,
   });
-  await expect(async () => {
-    if (await duplicateReview.isVisible()) return;
-    await expect(dialog).toBeHidden({ timeout: 1000 });
-  }).toPass({ timeout: previewTimeoutMs });
-  return (await duplicateReview.isVisible()) ? 'duplicate-review' : 'saved';
+  // The press clears the dialog's previous error, so an alert shown once the button is free again is this press's.
+  const refusal = dialog.getByRole('alert');
+  const outcomeNow = async (): Promise<RegisterOutcome> => {
+    if (await duplicateReview.isVisible()) return 'duplicate-review';
+    if (!(await dialog.isVisible())) return 'saved';
+    if ((await refusal.isVisible()) && (await register.isEnabled())) return 'refused';
+    return 'pending';
+  };
+  await expect.poll(outcomeNow, { timeout: previewTimeoutMs }).not.toBe('pending');
+
+  const outcome = await outcomeNow();
+  switch (outcome) {
+    case 'saved':
+    case 'duplicate-review':
+      return outcome;
+    case 'refused':
+    case 'pending':
+      throw new Error(
+        `The import dialog did not register its ${count} rows: ${(await refusal.allTextContents()).join(' ') || outcome}`,
+      );
+    default: {
+      const unknownOutcome: never = outcome;
+      throw new Error(`Unknown register outcome ${String(unknownOutcome)}`);
+    }
+  }
 }
 
 /** Import a synthetic table mapped by hand, without Jev, and check the preview shows exactly these rows. */

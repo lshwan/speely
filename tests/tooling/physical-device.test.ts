@@ -7,6 +7,7 @@ import {
   physicalDeviceSerial,
   redirectApi,
   reverseTarget,
+  screenDisplayId,
 } from '../../scripts/device/android/physical-device';
 import {
   assertInstalledAppTargets,
@@ -17,6 +18,7 @@ import {
   appApiOrigin,
   deviceRunFilePath,
   deviceRunId,
+  deviceServerLogPaths,
   deviceServerPort,
   deviceSuitePorts,
   isDeviceLedgerPath,
@@ -175,7 +177,13 @@ it('ties derived device files to their run so teardown erases them and only them
   expect(deviceRunFilePath(ledger, 'restored')).toBe(
     '.cache/device-e2e/device-1760000000000-restored.sqlite',
   );
+  expect(deviceServerLogPaths(ledger)).toEqual([
+    '.cache/device-e2e/device-1760000000000-server.jsonl',
+    '.cache/device-e2e/device-1760000000000-isolated.jsonl',
+  ]);
   for (const name of [
+    'device-1760000000000-server.jsonl',
+    'device-1760000000000-isolated.jsonl',
     'device-1760000000000.sqlite',
     'device-1760000000000.sqlite-wal',
     'device-1760000000000-restored.sqlite-shm',
@@ -291,4 +299,23 @@ it('refuses before any test when the app is missing or its APK cannot be located
   const noBaseApk = vi.fn(async () => ({ stdout: 'package:/data/app/x/split_config.apk\n' }));
   await expect(assertInstalledAppTargets(noBaseApk, suiteOrigin)).rejects.toThrow('no base.apk');
   expect(noBaseApk).toHaveBeenCalledTimes(1);
+});
+
+it('captures the display that is on when a folding phone has two', () => {
+  const display = (id: string, state: string) =>
+    `  DisplayDeviceInfo{"내장 화면": uniqueId="local:${id}", 1248 x 1972, modeId 3, type INTERNAL, state ${state}, committedState ${state}, FLAG_TRUSTED}`;
+  expect(
+    screenDisplayId(
+      [display('4630947004648141459', 'OFF'), display('4630947123231501204', 'ON')].join('\n'),
+    ),
+  ).toBe('4630947123231501204');
+  expect(screenDisplayId([display('11', 'OFF'), display('12', 'OFF')].join('\n'))).toBe('11');
+  expect(screenDisplayId(display('11', 'ON'))).toBeUndefined();
+  expect(
+    screenDisplayId(
+      [display('11', 'ON'), '  DisplayDeviceInfo{"가상": uniqueId="virtual:app:1", state ON,'].join(
+        '\n',
+      ),
+    ),
+  ).toBeUndefined();
 });

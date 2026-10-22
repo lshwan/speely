@@ -58,7 +58,11 @@ async function onRestoredServer(
   databasePath: string,
   work: () => Promise<void>,
 ): Promise<void> {
-  const server = await startTestServer({ port: isolatedServerPort, databasePath });
+  const server = await startTestServer({
+    port: isolatedServerPort,
+    databasePath,
+    logPath: deviceRunFilePath(phone.settings.databasePath, 'isolatedServerLog'),
+  });
   try {
     const redirect = await redirectPhoneApi(phone, isolatedServerPort);
     try {

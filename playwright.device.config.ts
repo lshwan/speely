@@ -6,6 +6,7 @@ import {
   defaultStatementsDirectory,
   deviceLedgerDirectory,
   deviceRunFilePath,
+  deviceServerLogLevel,
   deviceServerPort,
   deviceWebOrigin,
   deviceWebPort,
@@ -62,8 +63,9 @@ export default defineConfig({
   use: { trace: 'off', screenshot: 'off', actionTimeout: 30000, baseURL: deviceWebOrigin },
   webServer: [
     {
-      // The preload writes outgoing account mail to the run's outbox; no mail leaves the machine.
-      command: 'node --import tsx --import ./tests/device/helpers/capture-mail.ts server/index.ts',
+      // The preload writes outgoing account mail to the run's outbox; no mail leaves the machine. The server's records
+      // go to the run's log file, which each test's records are drawn from and teardown erases with the ledger.
+      command: `node --import tsx --import ./tests/device/helpers/capture-mail.ts server/index.ts >> '${deviceRunFilePath(settings.databasePath, 'serverLog')}'`,
       url: `http://127.0.0.1:${deviceServerPort}/api/health`,
       reuseExistingServer: false,
       env: {
@@ -75,6 +77,7 @@ export default defineConfig({
         PORT: String(deviceServerPort),
         SPEELY_DB: settings.databasePath,
         SPEELY_ORIGINS: [androidAppOrigin, deviceWebOrigin].join(','),
+        SPEELY_LOG_LEVEL: deviceServerLogLevel,
       },
     },
     {

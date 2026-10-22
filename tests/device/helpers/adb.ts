@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { RunAdb } from '../../../scripts/device/android/physical-device';
+import { screenDisplayId, type RunAdb } from '../../../scripts/device/android/physical-device';
 
 const execFileAsync = promisify(execFile);
 const adbTimeoutMs = 60000;
@@ -24,14 +24,18 @@ export function deviceAdb(adbPath: string, serial: string): DeviceAdb {
     run,
     runSync: (...args) =>
       execFileSync(adbPath, ['-s', serial, ...args], { timeout: adbTimeoutMs, encoding: 'utf8' }),
-    screenshot: async () =>
-      (
-        await execFileAsync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], {
+    screenshot: async () => {
+      // With several displays and no -d, screencap prints a warning instead of a PNG.
+      const displayId = screenDisplayId((await run('shell', 'dumpsys', 'display')).stdout);
+      const display = displayId === undefined ? [] : ['-d', displayId];
+      return (
+        await execFileAsync(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p', ...display], {
           timeout: adbTimeoutMs,
           encoding: 'buffer',
           maxBuffer: 64 * 1024 * 1024,
         })
-      ).stdout,
+      ).stdout;
+    },
   };
 }
 

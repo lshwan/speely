@@ -1,15 +1,16 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { expect } from '@playwright/test';
-import { androidAppOrigin, deviceWebOrigin } from './device-settings';
+import { open } from 'node:fs/promises';
+import { androidAppOrigin, deviceServerLogLevel, deviceWebOrigin } from './device-settings';
 
 const serverStartTimeoutMs = 60000;
 const serverStopTimeoutMs = 10000;
 
 export type TestServer = { stop: () => Promise<void> };
 
-/** A short-lived server has no Jev key, server model or mail provider. */
-export type TestServerOptions = { port: number; databasePath: string };
+/** A short-lived server has no Jev key, server model or mail provider; its records are appended to `logPath`. */
+export type TestServerOptions = { port: number; databasePath: string; logPath: string };
 
 async function stopProcess(server: ChildProcess): Promise<void> {
   if (server.exitCode !== null || server.signalCode !== null) return;
@@ -27,10 +28,12 @@ async function stopProcess(server: ChildProcess): Promise<void> {
 export async function startTestServer({
   port,
   databasePath,
+  logPath,
 }: TestServerOptions): Promise<TestServer> {
+  const log = await open(logPath, 'a');
   // tsx directly, not npx: SIGTERM must reach the server process itself.
   const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
-    stdio: 'ignore',
+    stdio: ['ignore', log.fd, 'ignore'],
     env: {
       ...process.env,
       NODE_ENV: 'development',
@@ -42,8 +45,11 @@ export async function startTestServer({
       PORT: String(port),
       SPEELY_DB: databasePath,
       SPEELY_ORIGINS: [androidAppOrigin, deviceWebOrigin].join(','),
+      SPEELY_LOG_LEVEL: deviceServerLogLevel,
     },
   });
+  // The child holds its own copy of the descriptor.
+  await log.close();
 
   try {
     await expect

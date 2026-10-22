@@ -1,0 +1,158 @@
+import { expect, it } from 'vitest';
+import {
+  parseCloudLogEntries,
+  parseServerLogLines,
+  selectTestRecords,
+  summarizeTestRecords,
+  type RunLogRecord,
+} from '../../scripts/device/run-log-records';
+
+const accountId = '6f1c2f6e-3c1a-4d0e-9a8b-1b2c3d4e5f60';
+const ledgerId = '7a2d3e4f-5b6c-4d7e-8f90-a1b2c3d4e5f6';
+const otherAccountId = '8b3e4f50-6c7d-4e8f-9a01-b2c3d4e5f607';
+const traceIds = ['a'.repeat(32), 'b'.repeat(32), 'c'.repeat(32), 'd'.repeat(32)];
+
+const at = (second: number) => `2026-10-22T10:00:${String(second).padStart(2, '0')}.000Z`;
+const secondMs = (second: number) => Date.parse(at(second));
+
+function serverLine(second: number, fields: Record<string, unknown>): string {
+  return JSON.stringify({ severity: 'INFO', time: at(second), ...fields });
+}
+
+it('reads a local server log, skipping torn lines, non-records and the categorization stream', () => {
+  const records = parseServerLogLines(
+    [
+      serverLine(1, {
+        event: 'http.request',
+        status: 201,
+        accountId,
+        ledgerId,
+        'logging.googleapis.com/trace': traceIds[0],
+      }),
+      'Debugger attached.',
+      '{"severity":"INFO","time":',
+      serverLine(2, { event: 'jev.categorization', logStream: 'jev-categorization' }),
+      serverLine(3, { event: 'server.stopping' }),
+      '',
+    ].join('\n'),
+  );
+
+  expect(records.map(record => [record.record.event, record.traceId, record.linkIds])).toEqual([
+    ['http.request', traceIds[0], [accountId, ledgerId]],
+    ['server.stopping', undefined, []],
+  ]);
+  expect(records[0].timeMs).toBe(secondMs(1));
+});
+
+it('reads Cloud Logging entries without load-balancer addresses, query strings or the categorization stream', () => {
+  const records = parseCloudLogEntries([
+    {
+      timestamp: '2026-10-22T10:00:01.123456Z',
+      severity: 'INFO',
+      trace: `projects/speely/traces/${traceIds[0]}`,
+      resource: { type: 'http_load_balancer' },
+      httpRequest: {
+        requestMethod: 'POST',
+        requestUrl: 'https://speely.app/api/groups/x/transactions?reset=secret',
+        status: 503,
+        remoteIp: '203.0.113.9',
+        serverIp: '10.0.0.2',
+        userAgent: 'Mozilla/5.0 (Linux; Android 17; SM-F971N) Version/4.0',
+      },
+      jsonPayload: { statusDetails: 'failed_to_connect_to_backend' },
+    },
+    {
+      timestamp: '2026-10-22T10:00:01.2Z',
+      severity: 'ERROR',
+      trace: `projects/speely/traces/${traceIds[0]}`,
+      jsonPayload: { event: 'server.error', errorName: 'TypeError', accountId },
+    },
+    {
+      timestamp: '2026-10-22T10:00:02Z',
+      jsonPayload: {
+        event: 'category.suggested',
+        logStream: 'jev-categorization',
+        merchant: '가게',
+      },
+    },
+    { timestamp: '2026-10-22T10:00:03Z', textPayload: 'not a server record' },
+  ]);
+
+  expect(records).toHaveLength(2);
+  const [loadBalancer, server] = records;
+  expect(loadBalancer.source).toBe('load-balancer');
+  expect(loadBalancer.traceId).toBe(traceIds[0]);
+  expect(JSON.stringify(loadBalancer.record)).not.toMatch(/203\.0\.113|10\.0\.0\.2|secret/);
+  expect(loadBalancer.record.httpRequest).toMatchObject({
+    path: '/api/groups/x/transactions',
+    status: 503,
+  });
+  expect(server).toMatchObject({ source: 'server', traceId: traceIds[0], linkIds: [accountId] });
+  expect(summarizeTestRecords(records)).toEqual({
+    recordCount: 2,
+    serverErrorCount: 1,
+    rejectedCount: 0,
+    status5xxCount: 1,
+  });
+});
+
+function record(second: number, fields: Partial<RunLogRecord> = {}): RunLogRecord {
+  return {
+    timeMs: secondMs(second),
+    source: 'server',
+    linkIds: [],
+    record: { event: 'http.request', second },
+    ...fields,
+  };
+}
+
+const window = { startMs: secondMs(10), endMs: secondMs(20) };
+
+it('gives a test on a dedicated server every record in its window, plus later records of its traces', () => {
+  const records = [
+    record(9, { traceId: traceIds[1] }),
+    record(12),
+    record(15, { traceId: traceIds[0] }),
+    record(25, { traceId: traceIds[0] }),
+    record(26, { traceId: traceIds[2] }),
+  ];
+
+  const selected = selectTestRecords(records, {
+    window,
+    traceIds: [],
+    scope: { kind: 'dedicated-server' },
+  });
+
+  expect(selected.map(selectedRecord => selectedRecord.record.second)).toEqual([12, 15, 25]);
+});
+
+it('gives a test on a shared server only the records linked to its phone or its web traces', () => {
+  const phoneAgent = 'Mozilla/5.0 (Linux; Android 17; SM-F971N) Version/4.0';
+  const records = [
+    record(11, { source: 'load-balancer', traceId: traceIds[0], userAgent: phoneAgent }),
+    record(11, { traceId: traceIds[0], linkIds: [accountId, ledgerId] }),
+    record(13, { traceId: traceIds[1], linkIds: [ledgerId] }),
+    record(14, { traceId: traceIds[2] }),
+    record(15, { traceId: traceIds[3], linkIds: [otherAccountId] }),
+    record(16, { source: 'load-balancer', traceId: traceIds[3], userAgent: 'Chrome' }),
+    record(30, { linkIds: [accountId] }),
+  ];
+
+  const selected = selectTestRecords(records, {
+    window,
+    traceIds: [traceIds[2]],
+    scope: { kind: 'shared-server', phoneModel: 'SM-F971N' },
+  });
+
+  expect(selected.map(selectedRecord => selectedRecord.record.second)).toEqual([11, 11, 13, 14]);
+});
+
+it('selects nothing on a shared server when the test left no phone or web traces', () => {
+  expect(
+    selectTestRecords([record(12, { linkIds: [accountId] })], {
+      window,
+      traceIds: [],
+      scope: { kind: 'shared-server' },
+    }),
+  ).toEqual([]);
+});

@@ -24,7 +24,11 @@ const test = deviceTest.extend<Record<never, never>, { statementsLedger: string 
   statementsLedger: [
     async ({ phone }, provideLedger) => {
       const databasePath = deviceRunFilePath(phone.settings.databasePath, 'statements');
-      const server = await startTestServer({ port: isolatedServerPort, databasePath });
+      const server = await startTestServer({
+        port: isolatedServerPort,
+        databasePath,
+        logPath: deviceRunFilePath(phone.settings.databasePath, 'isolatedServerLog'),
+      });
       try {
         const redirect = await redirectPhoneApi(phone, isolatedServerPort);
         try {
