@@ -1,0 +1,73 @@
+#cloud-config
+# Container-Optimized OS resets /etc at every boot, so these files are rewritten and the
+# units started on each boot; the database lives on the separate persistent disk.
+
+write_files:
+  - path: /etc/speely/host.env
+    permissions: "0644"
+    content: |
+      ${indent(6, host_environment)}
+  - path: /etc/speely/database.env
+    permissions: "0644"
+    content: |
+      ${indent(6, database_environment)}
+  - path: /etc/speely/pg_hba.conf
+    permissions: "0644"
+    content: |
+      ${indent(6, client_authentication)}
+  - path: /etc/speely/initdb/create-ledger.sh
+    permissions: "0755"
+    content: |
+      ${indent(6, create_ledger_script)}
+  - path: /etc/speely/prepare-database-host.sh
+    permissions: "0755"
+    content: |
+      ${indent(6, prepare_host_script)}
+  - path: /etc/speely/fetch-secrets.sh
+    permissions: "0755"
+    content: |
+      ${indent(6, fetch_secrets_script)}
+
+  - path: /etc/systemd/system/speely-database-host.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Speely database host preparation (firewall, database disk)
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/bin/bash /etc/speely/prepare-database-host.sh
+
+  # Errors stay out of the logs: their text and statements can carry ledger values (log_min_messages=log).
+  - path: /etc/systemd/system/speely-database.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Speely ledger database (PostgreSQL)
+      Requires=docker.service speely-database-host.service
+      After=docker.service speely-database-host.service network-online.target
+      Wants=network-online.target
+
+      [Service]
+      EnvironmentFile=/etc/speely/host.env
+      RuntimeDirectory=speely-database
+      RuntimeDirectoryMode=0700
+      ExecStartPre=/bin/bash /etc/speely/fetch-secrets.sh /run/speely-database/secrets.env $DATABASE_SECRETS
+      # The image needs a superuser password to initialise; peer auth is the only way in, so it is random and kept nowhere.
+      ExecStartPre=/bin/bash -c 'echo "POSTGRES_PASSWORD=$$(head -c 24 /dev/urandom | base64 | tr -d +/=)" >> /run/speely-database/secrets.env'
+      ExecStartPre=/bin/sh -c '/usr/bin/docker image inspect $${POSTGRES_IMAGE} >/dev/null 2>&1 || /usr/bin/docker pull $${POSTGRES_IMAGE}'
+      ExecStartPre=-/usr/bin/docker rm -f speely-database
+      ExecStart=/usr/bin/docker run --rm --name speely-database --network host --read-only --tmpfs /tmp --tmpfs /var/run/postgresql --shm-size 128m --env-file /etc/speely/database.env --env-file /run/speely-database/secrets.env -v $${DATA_MOUNT}/postgres:/var/lib/postgresql/data -v /etc/speely/pg_hba.conf:/etc/speely/pg_hba.conf:ro -v /etc/speely/initdb:/docker-entrypoint-initdb.d:ro $${POSTGRES_IMAGE} -c hba_file=/etc/speely/pg_hba.conf -c listen_addresses=$${DATABASE_ADDRESS} -c port=$${DATABASE_PORT} -c max_connections=$${DATABASE_MAX_CONNECTIONS} -c log_min_messages=log -c log_min_error_statement=panic -c log_error_verbosity=terse
+      ExecStop=/usr/bin/docker stop -t 60 speely-database
+      TimeoutStopSec=90
+      Restart=always
+      RestartSec=30
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl start speely-database-host.service
+  - systemctl start speely-database.service

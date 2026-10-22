@@ -15,8 +15,8 @@ resource "google_compute_subnetwork" "main" {
   private_ip_google_access = true
 }
 
-# Egress for a VM without an external IP: Jev (api.typesafe.ai), Resend, COS updates and the
-# collector image from Docker Hub (pulled only when the pinned digest is not cached).
+# Egress for VMs without an external IP: Jev (api.typesafe.ai), Resend, COS updates, and the
+# collector and Postgres images from Docker Hub (pulled only when the pinned digest is not cached).
 resource "google_compute_router" "main" {
   name    = "${local.name}-${var.region}"
   region  = var.region
@@ -52,10 +52,24 @@ resource "google_compute_firewall" "iap_ssh" {
   network       = google_compute_network.main.id
   direction     = "INGRESS"
   source_ranges = ["35.235.240.0/20"]
-  target_tags   = [local.name]
+  target_tags   = [local.name, local.database_name]
 
   allow {
     protocol = "tcp"
     ports    = ["22"]
+  }
+}
+
+# Postgres takes connections from the app VM only, over the private network.
+resource "google_compute_firewall" "server_to_database" {
+  name        = "${local.name}-allow-server-to-database"
+  network     = google_compute_network.main.id
+  direction   = "INGRESS"
+  source_tags = [local.name]
+  target_tags = [local.database_name]
+
+  allow {
+    protocol = "tcp"
+    ports    = [tostring(local.database_port)]
   }
 }

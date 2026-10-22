@@ -27,8 +27,13 @@
                                    ├─ speely-otel-collector 컨테이너(uid 10001): 127.0.0.1:4318로 서버 span을 받아 Cloud Trace로 보냄
                                    ├─ speely-backup.timer: 매일 03:00 KST 온라인 암호화 백업 → GCS(7일 보관)
                                    └─ 영구 디스크 /mnt/disks/speely: ledger/(SQLite), backups/, models/
+                                              │ 비공개 VPC, tcp 5432 (태그 speely → speely-database만)
+                                              ▼
+                    speely-database e2-micro VM (Container-Optimized OS, 외부 IP 없음, 고정 내부 IP)
+                                   ├─ speely-database 컨테이너: PostgreSQL 17, 역할 speely · 데이터베이스 speely · 스키마 ledger
+                                   └─ 영구 디스크 /mnt/disks/speely-database: postgres/ (데이터 디렉터리)
 VM의 송신: Google API(Artifact Registry, Secret Manager, GCS, 로그)는 비공개 Google 액세스,
-          Jev·Resend·COS 업데이트·수집기 이미지(Docker Hub, 처음 한 번)는 Cloud NAT. 수신은 부하 분산기 대역의 8787과 IAP SSH뿐이다.
+          Jev·Resend·COS 업데이트·수집기와 Postgres 이미지(Docker Hub, 처음 한 번)는 Cloud NAT. 수신은 부하 분산기 대역의 8787과 IAP SSH뿐이다.
 SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝트 SSH 키는 차단.
 ```
 
@@ -41,23 +46,31 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
 
 - **DNS**: Cloud DNS 영역에 apex A 레코드를 둔다. 값은 부하 분산기 전역 IP다. 인증서용 DNS 승인 CNAME(`_acme-challenge.<domain>`)도 이 영역에 둔다. Resend의 DKIM TXT와 발신용 CNAME(`send`, `rsend`) 레코드는 `variables.tf`의 기본값으로 만든다.
 - **이미지**: Artifact Registry `asia-northeast3-docker.pkg.dev/<project>/speely/server`에 저장한다. 배포는 `<git sha>` 태그와 `production` 태그를 함께 올리고, VM은 시작할 때마다 `production`을 받는다. 정리 정책은 최신 5개를 항상 남기고, 그 밖의 이미지는 30일이 지나면 지운다.
-- **비밀값**: Secret Manager에 빈 슬롯 3개를 만든다. 값은 Terraform 파일과 state를 거치지 않는다.
+- **데이터베이스 VM**: 원장을 옮겨 갈 PostgreSQL 서버다(`database.tf`). 아직 서버는 SQLite를 쓰고, 전환은 별도의 이전 절차로 한다. 그때까지 이 VM의 데이터베이스는 비어 있다.
+  - 수신은 두 겹으로 막는다. VPC 방화벽은 앱 VM 태그(`speely`)에서 오는 5432만 받고, VM의 iptables는 앱 서브넷에서 고정 내부 IP의 5432로 오는 것만 받는다. `pg_hba.conf`는 앱 서브넷의 역할 `speely`가 데이터베이스 `speely`에 비밀번호(scram-sha-256)로 접속하는 것만 허용한다. 슈퍼유저 `postgres`는 컨테이너 안에서 `postgres` OS 사용자로만(peer) 접속한다. 이미지가 처음 초기화할 때 요구하는 슈퍼유저 비밀번호는 시작할 때마다 무작위로 만들고 어디에도 두지 않는다.
+  - 처음 빈 디스크로 시작할 때 `vm/database/create-ledger.sh`가 역할 `speely`(슈퍼유저·DB 생성·역할 생성 권한 없음), C 정렬·UTF-8 데이터베이스 `speely`, 그 안의 유일한 스키마 `ledger`를 만든다. 서버의 Postgres 어댑터는 이 정렬·인코딩과 스키마가 있어야만 연다.
+  - 로그에는 오류 문장과 SQL이 남지 않는다(`log_min_messages=log`, `log_min_error_statement=panic`, `log_error_verbosity=terse`). 오류 문장에 원장 값(이메일, 가맹점명)이 들어갈 수 있기 때문이다. 시작·종료·체크포인트와 접속 거부(역할·데이터베이스 이름과 앱 VM의 내부 IP)만 남는다. 오류는 서버 로그가 코드로 남긴다.
+  - 앱 VM과 데이터베이스 VM 사이는 VPC 안의 평문 연결이다.
+  - 이미지는 Docker Hub의 `postgres:17.10-bookworm`을 digest로 고정해 Cloud NAT로 처음 한 번 받는다. postgres uid(999)는 iptables 규칙 때문에 메타데이터 서버에 닿지 않는다.
+- **비밀값**: Secret Manager에 빈 슬롯 4개를 만든다. 값은 Terraform 파일과 state를 거치지 않는다.
 
   | 슬롯 | 컨테이너 환경변수 | 사용처 |
   | --- | --- | --- |
   | `typesafe-api-key` | `TYPESAFE_API_KEY` | 서버(Jev: 카드 원문 읽기, 표 열 제안, 카테고리, 가계부 질문, 디자인 요청 확인). 값이 없으면 운영 환경의 카드 원문 읽기가 실패한다. |
   | `resend-api-key` | `SPEELY_MAIL_API_KEY` | 서버(인증·복구 메일) |
   | `backup-key` | `SPEELY_BACKUP_KEY` | 백업 작업만(서버에는 주입하지 않음) |
+  | `database-password` | `SPEELY_DATABASE_PASSWORD` | 데이터베이스 VM(역할 `speely`를 처음 만들 때). 서버는 Postgres로 전환한 뒤에 접속에 쓴다. |
 
   서버 컨테이너(uid 1000, 호스트 네트워크)는 호스트 iptables 규칙 때문에 메타데이터 서버의 HTTP 포트에 접근할 수 없다. 그래서 서비스 계정 토큰을 만들어 `backup-key`를 읽거나 버킷에 쓸 수 없다. DNS(같은 주소의 53번 포트)는 그대로 쓸 수 있다. 백업 컨테이너는 네트워크 없이 실행된다.
 
   VM은 부팅하거나 재시작할 때 메타데이터 토큰으로 값을 읽는다. 읽은 값은 tmpfs(`/run`)에 0600 권한으로만 쓴다.
 - **런타임 서비스 계정** `speely-runtime`이 가진 권한:
-  - 위 세 비밀값 읽기
+  - 위 네 비밀값 읽기
   - 이미지 pull
   - 백업 버킷 객체 생성(`objectCreator`: 읽기·덮어쓰기·삭제 불가)
   - 로그·지표 쓰기
   - 추적 쓰기(`roles/cloudtrace.agent`): 수집기 컨테이너만 쓴다. 서버 uid는 메타데이터 서버에 닿지 않으므로 이 권한을 쓸 수 없다.
+- **데이터베이스 서비스 계정** `speely-database`이 가진 권한: `database-password` 읽기, 로그 쓰기. 백업 버킷과 이미지 저장소에는 권한이 없다.
 
   그 밖의 권한은 없다.
 - **기본 compute 서비스 계정**: `<프로젝트 번호>-compute@developer.gserviceaccount.com`(이 프로젝트에서는 `319912985421-compute@…`)은 GCP 기본값으로 프로젝트 `roles/editor`를 받는다. 이 계정으로 실행되는 것이 없으므로 Terraform이 `google_project_iam_member_remove`로 그 권한을 제거한다. 계정 자체는 남는다. 나중에 이 계정으로 무언가를 실행하려면 필요한 역할만 따로 부여한다. 제거하는 바인딩을 이 리소스 밖에서 다시 추가하면 다음 apply가 다시 지운다.
@@ -110,7 +123,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
 - **감시**:
   - `/api/health` 업타임 체크를 5분마다 실행하고, `"ok":true`가 응답에 있는지 확인한다.
   - `alert_email`을 설정하면 장애 알림 메일을 보낸다.
-  - 예산 기본값은 월 **60,000원**이다(`monthly_budget_amount`, 사용자 승인). 50/90/100%(30,000/54,000/60,000원)에 도달하면 결제 계정의 관리자·사용자 이메일로 알림이 간다. 부하 분산기 뒤의 예상 지출은 약 54,000원이므로 90% 알림은 정상적인 달에도 올 수 있고, 100% 알림은 예상보다 많이 썼다는 뜻이다.
+  - 예산 기본값은 월 **80,000원**이다(`monthly_budget_amount`). 50/90/100%(40,000/72,000/80,000원)에 도달하면 결제 계정의 관리자·사용자 이메일로 알림이 간다. 데이터베이스 VM을 포함한 예상 지출은 약 69,800원이므로 90% 알림은 예상을 넘기기 시작했다는 뜻이고, 100% 알림은 예상보다 많이 썼다는 뜻이다.
 - **백업**:
   - `scripts/operations/backup-retention.ts rotate`가 Node SQLite 온라인 백업 API를 쓴다. 실행 중인 DB 파일을 그대로 복사하는 방식이 아니다.
   - 결과물은 AES-256-GCM 백업과 HMAC sidecar다. 로컬 `backups/`에서 168시간이 지난 관리형 백업은 지운다.
@@ -138,24 +151,28 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
 | 부하 분산기 전달 규칙 (처음 5개까지 묶어 $0.025/h, 443·80 두 개) | 18.25 | 26,460 |
 | 부하 분산기 처리 데이터 ($0.008/GB, 약 13 GB) | 0.10 | 150 |
 | 부하 분산기 전역 IPv4 (전달 규칙에 붙은 고정 IP는 무료) | 0 | 0 |
-| Cloud NAT 게이트웨이 (VM 1대, $0.0014/h) | 1.02 | 1,480 |
+| Cloud NAT 게이트웨이 (VM 2대, VM당 $0.0014/h) | 2.04 | 2,960 |
 | Cloud NAT 외부 IP 1개 (자동 할당, $0.005/h) | 3.65 | 5,290 |
 | Cloud NAT 처리 데이터 ($0.045/GiB, Jev·Resend 약 1 GiB) | 0.05 | 70 |
 | pd-standard 10 GB 부팅 + 10 GB 데이터 ($0.052/GB) | 1.04 | 1,510 |
+| 데이터베이스 VM: e2-micro 온디맨드 | 7.84 | 11,370 |
+| 데이터베이스 VM: pd-standard 10 GB 부팅 + 10 GB 데이터 | 1.04 | 1,510 |
 | Cloud DNS 영역 1개 + 질의 | 0.20 | 290 |
 | 송신: 웹/API 약 5 GB | 0.60 | 870 |
 | 송신: 모델 다운로드 한도 8 GiB를 모두 쓸 때 | 1.03 | 1,490 |
 | Cloud CDN (캐시 조회 $0.0075/1만 건, 해시된 빌드 파일만) | <0.05 | <70 |
 | GCS 백업 (1 GB 미만, 7일) | <0.05 | <70 |
 | Certificate Manager (인증서 100개까지 무료), Artifact Registry (0.5 GB 무료 이내), Secret Manager (활성 버전 6개 무료 이내), 업타임 체크·예산·로그 무료 한도 | 0 | 0 |
-| **합계 (부가세 전)** | **≈33.9** | **≈49,100** |
-| **합계 (부가세 10% 포함)** | | **≈54,000** |
+| **합계 (부가세 전)** | **≈43.8** | **≈63,500** |
+| **합계 (부가세 10% 포함)** | | **≈69,800** |
+
+데이터베이스 VM(VM, 디스크, Cloud NAT의 VM당 요금)이 부가세 포함 월 약 15,800원을 더한다. 합계는 `monthly_budget_amount` 기본값 80,000원 안이므로 100% 예산 알림은 다시 과다 지출을 뜻한다.
 
 가장 큰 항목은 부하 분산기 전달 규칙(고정 월 약 26,500원)이다. 트래픽이 거의 없어도 나간다. VM에는 고정 IP가 없지만 Cloud NAT IP가 같은 값(월 5,290원)을 쓴다.
 
 | 선택지 | 부가세 포함 월 예상 | 비고 |
 | --- | ---: | --- |
-| `machine_type = "e2-small"` (2 GB RAM, $15.69) | ≈66,500원 | 메모리가 부족해질 때. 예산도 함께 올린다. |
+| `machine_type = "e2-small"` (2 GB RAM, $15.69) | ≈82,300원 | 메모리가 부족해질 때. 예산도 함께 올린다. |
 | e2-micro 1년 약정(CUD) | 몇천 원 절감 | 약정은 1년간 해지할 수 없는 과금이다. 콘솔에서 사용자가 직접 구매한다. 다음 단계에서 MIG로 바꿀 계획이면 미룬다. |
 | Cloud Armor 정책 | 정책 $5 + 규칙당 $1 + 요청 100만 건당 $0.75 | 기본은 없음. 붙이면 예산을 함께 올린다. |
 
@@ -275,7 +292,10 @@ curl -sI https://speely.app/api/health | head -1   # HTTP/2 200
 read -rs value && printf '%s' "$value" | gcloud secrets versions add typesafe-api-key --data-file=- ; unset value
 read -rs value && printf '%s' "$value" | gcloud secrets versions add resend-api-key --data-file=- ; unset value
 openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add backup-key --data-file=-
+openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add database-password --data-file=-
 ```
+
+`database-password`는 데이터베이스 VM이 빈 디스크로 처음 시작할 때 역할 `speely`의 비밀번호가 된다. 그 뒤에 새 버전을 넣어도 역할의 비밀번호는 바뀌지 않는다. 교체는 운영 메모의 절차를 따른다.
 
 `backup-key`를 잃으면 백업을 복원할 수 없다. 만든 직후 한 번 확인해서 비밀번호 관리자에 따로 보관한다.
 
@@ -386,4 +406,9 @@ steps:
 - 서버 로그는 `gcloud logging read 'logName="projects/<project>/logs/cos_containers" AND jsonPayload.runtime.instance:*' --freshness=1h --limit=20`으로 본다. 앱은 5xx 오류 메시지 끝에 "오류 번호"로 응답 `x-trace-id`의 앞 8자리(16진수)를 보여 준다. 사용자가 알려 준 이 8자리는 Logs Explorer에서 `trace:"<8자리>"`로 찾는다(`:`는 부분 일치라 `projects/…/traces/<32자리>`에 걸린다). 항목의 추적 링크를 열면 Cloud Trace waterfall이 나온다.
 - COS는 부팅할 때마다 `/etc`를 초기화하고 cloud-init(`user-data`)을 다시 적용한다. Terraform이 `user-data`를 바꾸면 메타데이터는 바로 갱신되지만, 반영하려면 VM을 재부팅해야 한다: `sudo reboot`.
 - 데이터 디스크 `speely-data`에는 `prevent_destroy`가 걸려 있다. `terraform destroy`로 원장을 지울 수 없다.
+- 데이터베이스 디스크 `speely-database-data`에도 `prevent_destroy`가 걸려 있다. 데이터베이스 VM 로그는 `sudo journalctl -u speely-database`로 본다. 운영자 psql은 `sudo docker exec -it -u postgres speely-database psql -d speely`로 연다.
+- 첫 초기화가 중간에 멈췄을 때(재부팅·종료로 역할, 데이터베이스, `ledger` 스키마 가운데 일부만 생긴 경우), 서버의 Postgres 어댑터가 이 데이터베이스를 열지 않는다. 데이터베이스가 아직 비어 있는 전환 전에만, `sudo systemctl stop speely-database`, `sudo find /mnt/disks/speely-database/postgres -mindepth 1 -delete`, `sudo systemctl start speely-database` 순서로 처음부터 다시 초기화한다. 원장을 옮긴 뒤에는 이 절차를 쓰지 않는다.
+- 적용 직후 한 번: Postgres는 LOG 줄을 stderr로 쓴다. Logs Explorer에서 `logName="projects/<project>/logs/cos_containers" AND labels."compute.googleapis.com/resource_name"="speely-database"`로 Postgres 줄 하나의 심각도를 확인한다. ERROR로 들어온다면 평소 줄이 ERROR로 보이는 것이므로, 기기 실행 감시(`.claude/rules/device-cloud-logs.md`)의 "모든 ERROR 기록" 질의에 `-labels."compute.googleapis.com/resource_name"="speely-database"`를 더해 데이터베이스 VM을 뺀다.
+- `database-password` 교체: 새 버전을 넣고, 위 psql에서 `\password speely`로 같은 값을 입력한 뒤, 서버를 재시작한다. 비밀번호가 셸 기록에 남지 않는다.
+- 데이터베이스 백업은 전환할 때 같은 버킷의 SPEELYB1 암호화 덤프로 시작한다. 그전까지 데이터베이스 VM에는 백업할 데이터가 없다.
 - 백업 실패 알림은 아직 없다. 업타임 알림은 `alert_email`을 설정할 때만 동작한다.

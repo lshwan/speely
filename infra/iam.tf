@@ -8,9 +8,10 @@ resource "google_service_account" "runtime" {
 
 resource "google_secret_manager_secret_iam_member" "runtime_reads" {
   for_each = {
-    typesafe_api_key = google_secret_manager_secret.typesafe_api_key.id
-    resend_api_key   = google_secret_manager_secret.resend_api_key.id
-    backup_key       = google_secret_manager_secret.backup_key.id
+    typesafe_api_key  = google_secret_manager_secret.typesafe_api_key.id
+    resend_api_key    = google_secret_manager_secret.resend_api_key.id
+    backup_key        = google_secret_manager_secret.backup_key.id
+    database_password = google_secret_manager_secret.database_password.id
   }
 
   secret_id = each.value
