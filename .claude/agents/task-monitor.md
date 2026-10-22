@@ -21,7 +21,9 @@ resubmit, push, merge, comment or message anything** — read-only, always.
    CI pending past the longest job timeout, agents `exited`/`failed`/`blocked`/
    `waiting`, detached HEAD, git/gh/orca errors), or an unchanged count
    reaching 3 — except an open PR whose CI is still pending, which the script
-   flags itself once it is stuck.
+   flags itself once it is stuck, and the aggregate lines (`worktrees N/3`,
+   `CI queue`, `CI running`), which carry their own FAIL markers. Those
+   aggregate lines are targets too: report them when they change.
 5. If nothing changed and nothing failed, print exactly `ALL NO CHANGE`.
 6. End with `state:` — per target its stable fields and unchanged count, e.g.
    `client-bugs: working/+2c/0d/PR5 OPEN 6pend ×1`.

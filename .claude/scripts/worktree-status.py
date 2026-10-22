@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""One line per Orca worker worktree: agent state, branch progress, PR and CI. Read-only."""
+"""One line per Orca worker worktree (agent state, branch progress, PR and CI), per open PR without one,
+the worktree count against its limit, and the shared runner's CI queue. Read-only."""
 
 import json
 import os
@@ -20,6 +21,9 @@ UNKNOWN_BUCKET_SEVERITY = 4
 ERROR_DETAIL_CHARACTERS = 200
 SECONDS_PER_MINUTE = 60
 MILLISECONDS_PER_SECOND = 1000
+# More worktrees than this beside the main checkout exhaust the Mac's memory.
+MAX_WORKTREES = 3
+RUN_LISTING_LIMIT = 50
 
 
 class CommandFailed(Exception):
@@ -90,17 +94,21 @@ def has_started(timestamp):
     return bool(timestamp) and not timestamp.startswith('0001-')
 
 
+def epoch_seconds(timestamp):
+    return datetime.fromisoformat(timestamp.replace('Z', '+00:00')).timestamp()
+
+
 def is_older_than(timestamp, minutes):
     if not has_started(timestamp):
         return False
 
-    started = datetime.fromisoformat(timestamp.replace('Z', '+00:00')).timestamp()
-    return minutes_since(started) > minutes
+    return minutes_since(epoch_seconds(timestamp)) > minutes
 
 
 def is_pending_too_long(check, commit_minutes):
-    """Pending past the longest job timeout; a queued check has no start time, so the last commit's age bounds it."""
-    if check['bucket'] != 'pending':
+    """Running past the longest job timeout. A queued check waits on the shared runner, which the
+    CI queue lines report; its startedAt is only the run's creation time."""
+    if check['bucket'] != 'pending' or check.get('state') == 'QUEUED':
         return False
     if has_started(check.get('startedAt')):
         return is_older_than(check.get('startedAt'), STUCK_CHECK_MINUTES)
@@ -156,7 +164,7 @@ def pull_request_status(path, branch, commit_minutes):
     number = pull_request['number']
     try:
         checks_json = run(
-            ['gh', 'pr', 'checks', str(number), '--json', 'name,bucket,startedAt'], cwd=path
+            ['gh', 'pr', 'checks', str(number), '--json', 'name,bucket,state,startedAt'], cwd=path
         )
     except CommandFailed as error:
         # A PR whose CI has not been scheduled yet makes gh exit 1 with "no checks reported".
@@ -168,13 +176,147 @@ def pull_request_status(path, branch, commit_minutes):
     return f'PR #{number} {pull_request["state"]} {ci_summary(checks, commit_minutes)}'
 
 
-def this_repo_id(worktrees):
-    """Orca lists every repo it manages; keep the one whose main checkout owns this script's git directory."""
+def open_pull_requests(repo_path):
+    listing = run(
+        ['gh', 'pr', 'list', '--state', 'open', '--json', 'number,headRefName,headRefOid'],
+        cwd=repo_path,
+    )
+    return json.loads(listing)
+
+
+def orphan_pull_request_line(repo_path, pull_request):
+    """An open PR whose worktree was removed after review still waits on CI and a merge."""
+    number = pull_request['number']
+    try:
+        checks_json = run(
+            ['gh', 'pr', 'checks', str(number), '--json', 'name,bucket,state,startedAt'],
+            cwd=repo_path,
+        )
+    except CommandFailed as error:
+        checks_json = ''
+        if 'no checks' not in str(error):
+            return f'PR #{number} (no worktree): CI ? (gh FAILED: {error})'
+
+    checks = worst_check_per_name(json.loads(checks_json)) if checks_json else []
+    return f'PR #{number} (no worktree) {pull_request["headRefName"]}: {ci_summary(checks, None)}'
+
+
+def worktree_count_line(repo_path):
+    """Every worktree beside the main checkout counts: Orca workers, the orchestrator's own, leftovers."""
+    porcelain = run(['git', 'worktree', 'list', '--porcelain'], cwd=repo_path)
+    paths = [
+        line.removeprefix('worktree ')
+        for line in porcelain.splitlines()
+        if line.startswith('worktree ')
+    ]
+    extra = [os.path.basename(path) for path in paths[1:]]
+    status = 'FAIL ' if len(extra) > MAX_WORKTREES else ''
+    return f'{status}worktrees {len(extra)}/{MAX_WORKTREES} [{",".join(extra)}]'
+
+
+def unfinished_runs(repo_path):
+    listing = run(
+        [
+            'gh',
+            'run',
+            'list',
+            '--limit',
+            str(RUN_LISTING_LIMIT),
+            '--json',
+            'databaseId,status,event,headBranch,headSha',
+        ],
+        cwd=repo_path,
+    )
+    return [
+        workflow_run
+        for workflow_run in json.loads(listing)
+        if workflow_run['status'] != 'completed'
+    ]
+
+
+def run_jobs(repo_path, run_id):
+    listing = run(
+        ['gh', 'api', f'repos/{{owner}}/{{repo}}/actions/runs/{run_id}/jobs', '--jq', '.jobs'],
+        cwd=repo_path,
+    )
+    return json.loads(listing)
+
+
+def is_runner_busy(repo_path):
+    """Read from the runner itself: job listings fetched one run at a time can miss a hand-off."""
+    listing = run(
+        ['gh', 'api', 'repos/{owner}/{repo}/actions/runners', '--jq', '[.runners[].busy]'],
+        cwd=repo_path,
+    )
+    return any(json.loads(listing))
+
+
+def wasted_run_reason(workflow_run, open_heads_by_branch):
+    """Why a queued or running run validates nothing a PR still needs, or None when it is wanted.
+    Without the open PRs' heads (None) only merged-code runs can be judged."""
+    if workflow_run['event'] != 'pull_request':
+        return f'{workflow_run["event"]} of merged code'
+    if open_heads_by_branch is None:
+        return None
+
+    open_head = open_heads_by_branch.get(workflow_run['headBranch'])
+    if open_head is None:
+        return 'PR merged or closed'
+    if open_head != workflow_run['headSha']:
+        return 'superseded by a newer push'
+    return None
+
+
+def ci_queue_lines(repo_path, open_heads_by_branch):
+    """The shared runner's queue: runs to cancel, queued job count, and the job holding the runner."""
+    lines = []
+    queued_jobs = 0
+    running = []
+    for workflow_run in unfinished_runs(repo_path):
+        label = f'run {workflow_run["databaseId"]} {workflow_run["headBranch"]}@{workflow_run["headSha"][:7]}'
+        reason = wasted_run_reason(workflow_run, open_heads_by_branch)
+        if reason:
+            lines.append(f'FAIL CI waste: {label} ({reason}) — cancel it')
+
+        try:
+            jobs = run_jobs(repo_path, workflow_run['databaseId'])
+        except CommandFailed as error:
+            lines.append(f'FAIL {label} jobs: {error}')
+            continue
+        queued_jobs += sum(1 for job in jobs if job['status'] == 'queued')
+        running += [(job, label) for job in jobs if job['status'] == 'in_progress']
+
+    for job, label in running:
+        stuck = 'FAIL ' if is_older_than(job.get('started_at'), STUCK_CHECK_MINUTES) else ''
+        job_minutes = minutes_since(epoch_seconds(job['started_at']))
+        lines.append(
+            f'{stuck}CI running: {job["name"]} of {label} | {queued_jobs} jobs queued'
+            f' | ages: job {job_minutes}m'
+        )
+    if running:
+        return lines
+    if not queued_jobs:
+        return [*lines, 'CI queue: empty']
+    try:
+        runner_busy = is_runner_busy(repo_path)
+    except CommandFailed as error:
+        return [*lines, f'FAIL CI queue: {queued_jobs} jobs queued, runner state unknown: {error}']
+    if runner_busy:
+        return [*lines, f'CI running: a job between listings | {queued_jobs} jobs queued']
+    return [*lines, f'FAIL CI queue: {queued_jobs} jobs queued, runner idle or offline']
+
+
+def main_checkout_path():
+    """The main checkout that owns this script's git directory, whatever the caller's directory."""
     common_directory = run(
         ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
         cwd=os.path.dirname(os.path.abspath(__file__)),
     )
-    main_path = os.path.realpath(os.path.dirname(common_directory))
+    return os.path.realpath(os.path.dirname(common_directory))
+
+
+def this_repo_id(worktrees, main_path):
+    """Orca lists every repo it manages; keep the one whose main checkout is this script's."""
     return next(
         (
             worktree.get('repoId')
@@ -225,10 +367,11 @@ def main():
         return 1
 
     try:
-        repo_id = this_repo_id(listing_result.get('worktrees', []))
+        repo_path = main_checkout_path()
     except CommandFailed as error:
         print(f'FAIL git: {error}')
         return 1
+    repo_id = this_repo_id(listing_result.get('worktrees', []), repo_path)
     if repo_id is None:
         print("FAIL orca: this repo's main worktree not found in the listing")
         return 1
@@ -238,18 +381,57 @@ def main():
         for worktree in listing_result.get('worktrees', [])
         if worktree.get('repoId') == repo_id and not worktree.get('isMainWorktree')
     ]
-    if not worktrees:
-        print('no worker worktrees')
-        return 0
-
     try:
-        run(['git', 'fetch', '-q', 'origin'], cwd=worktrees[0]['path'])
+        run(['git', 'fetch', '-q', 'origin'], cwd=repo_path)
     except CommandFailed as error:
         print(f'FAIL git fetch: {error} (commit counts below may be stale)')
 
+    if not worktrees:
+        print('no worker worktrees')
     for worktree in worktrees:
         print(worktree_line(worktree))
-    return 0
+
+    return print_shared_sections(repo_path, worktrees)
+
+
+def print_shared_sections(repo_path, worktrees):
+    """Each section reports on its own, so one failed git or gh call hides only its own lines."""
+    exit_code = 0
+    try:
+        print(worktree_count_line(repo_path))
+    except CommandFailed as error:
+        print(f'FAIL worktree count: {error}')
+        exit_code = 1
+
+    try:
+        pull_requests = open_pull_requests(repo_path)
+    except CommandFailed as error:
+        print(f'FAIL open PRs: {error} (CI waste judged on merged-code runs only)')
+        pull_requests = None
+        exit_code = 1
+
+    worker_branches = {
+        (worktree.get('branch') or '').removeprefix('refs/heads/') for worktree in worktrees
+    }
+    for pull_request in pull_requests or []:
+        if pull_request['headRefName'] not in worker_branches:
+            print(orphan_pull_request_line(repo_path, pull_request))
+
+    open_heads_by_branch = (
+        None
+        if pull_requests is None
+        else {
+            pull_request['headRefName']: pull_request['headRefOid']
+            for pull_request in pull_requests
+        }
+    )
+    try:
+        for line in ci_queue_lines(repo_path, open_heads_by_branch):
+            print(line)
+    except CommandFailed as error:
+        print(f'FAIL CI queue: {error}')
+        exit_code = 1
+    return exit_code
 
 
 if __name__ == '__main__':
