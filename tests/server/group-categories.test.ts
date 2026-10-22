@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { Store } from '../../server/store';
+import type { Store } from '../../server/store';
 import { AiService } from '../../server/model/ai';
 import { selectTransactions, summarize, seoulDate } from '../../domain/ledger';
 import { template } from '../../domain/templates';
 import type { TransactionInput } from '../../domain/contracts';
 import { JevClient } from '../../server/model/jev-client';
 import { chatJevDouble } from './jev-double';
+import { openTestStore } from './test-store';
 
 let store: Store;
 let a: string;
@@ -16,7 +17,7 @@ let group: string;
 let other: string;
 
 beforeEach(async () => {
-  store = await Store.openSqlite();
+  store = await openTestStore();
   [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
 
   for (const id of [a, b, c])

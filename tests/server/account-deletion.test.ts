@@ -1,15 +1,15 @@
 import { it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { Store } from '../../server/store';
 import { deleteAccount } from '../../server/account/account-deletion';
 import {
   registerDeviceErasureKey,
   deletionReceiptCompleted,
 } from '../../server/account/deletion-receipts';
 import type { TransactionInput } from '../../domain/contracts';
+import { foreignKeyViolations, injectStorageFailure, openTestStore } from './test-store';
 
 async function fixture() {
-  const store = await Store.openSqlite(),
+  const store = await openTestStore(),
     a = randomUUID(),
     b = randomUUID();
 
@@ -90,7 +90,7 @@ it('deletes owned spending and sessions atomically while preserving family spend
     expect(await store.db.prepare('SELECT * FROM category_usage').all()).toEqual([
       { user_id: 'deleted-accounts', day: '2026-09-09', requests: 9 },
     ]);
-    expect(await store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    expect(await foreignKeyViolations(store.db)).toEqual([]);
     await expect(store.member(a, group)).rejects.toThrow();
     await expect(deleteAccount(store, a)).rejects.toThrow('계정을 찾을 수 없습니다.');
   } finally {
@@ -119,9 +119,12 @@ it('rolls back ownership, transactions and sessions when the final account delet
 
   try {
     const before = await store.transactions(b, group);
-    await store.db.exec(
-      "CREATE TRIGGER simulate_failure BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT,'injected deletion failure'); END",
-    );
+    await injectStorageFailure(store.db, {
+      name: 'simulate_failure',
+      before: 'DELETE',
+      table: 'users',
+      message: 'injected deletion failure',
+    });
     await expect(deleteAccount(store, a, { [group]: b })).rejects.toThrow(
       'injected deletion failure',
     );

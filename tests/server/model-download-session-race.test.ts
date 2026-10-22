@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Store } from '../../server/store';
 import { createApp } from '../../server/app';
 import { registerModelDownloads } from '../../server/model/model-downloads';
+import { openTestStore } from './test-store';
 
 const gate = vi.hoisted(() => ({ path: '', entered: () => {}, wait: Promise.resolve() }));
 
@@ -33,7 +34,7 @@ for (const scenario of [
   it(`rechecks ${scenario.credential} ${scenario.method} after ${scenario.change} during file lookup`, async () => {
     const directory = await mkdtemp(join(tmpdir(), 'speely-download-race-'));
 
-    const store = await Store.openSqlite(':memory:');
+    const store = await openTestStore();
     const { app } = await createApp({ store });
 
     let release = () => {};

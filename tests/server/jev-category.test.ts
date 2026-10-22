@@ -4,6 +4,7 @@ import { categorySchema } from '../../domain/contracts';
 import { jevModel } from '../../domain/jev-model';
 import { categoryCriteria } from '../../domain/jev-category-examples';
 import { jevAccountDailyRequestLimit } from '../../server/model/jev-client';
+import { openTestStore } from './test-store';
 
 let server: Awaited<ReturnType<typeof createApp>> | undefined;
 
@@ -38,7 +39,7 @@ function answer(category = '교통') {
 
 async function setup(request: typeof fetch) {
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret-never-in-client');
-  server = await createApp({ jevFetch: request });
+  server = await createApp({ store: await openTestStore(), jevFetch: request });
 
   const response = await server.app.inject({
     method: 'POST',

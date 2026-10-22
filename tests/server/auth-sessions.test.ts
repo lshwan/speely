@@ -1,6 +1,5 @@
 import { it, expect, vi } from 'vitest';
 import { AsyncResource } from 'node:async_hooks';
-import { Store } from '../../server/store';
 import { hash } from '../../server/hashing';
 import { createAuthService } from '../../server/auth/service';
 import { overwritePasswordHash } from '../../server/auth/credentials';
@@ -13,9 +12,10 @@ import {
   sessionTokenHash,
   sessionLifetimeMs,
 } from '../../server/auth/sessions';
+import { openTestStore } from './test-store';
 
 async function storeWithUsers(...userIds: string[]) {
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
 
   for (const userId of userIds)
     await store.db
@@ -102,7 +102,7 @@ it('revokes one session or every session of one user only', async () => {
 });
 
 it('revokes a login whose password check raced a password reset', async () => {
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
 
   try {
     const auth = await createAuthService(store);

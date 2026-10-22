@@ -1,10 +1,11 @@
 import { it, expect } from 'vitest';
 import { createApp } from '../../server/app';
 import type { SqlRow } from '../../db/database';
+import { foreignKeyViolations, injectStorageFailure, openTestStore } from './test-store';
 
 for (const failedTable of ['users', 'groups', 'members', 'sessions'])
   it(`rolls back registration after ${failedTable} storage failure and permits retry`, async () => {
-    const { app, store } = await createApp();
+    const { app, store } = await createApp({ store: await openTestStore() });
     const headers = { origin: 'http://127.0.0.1:5173' };
 
     const signup = (email: string) =>
@@ -22,9 +23,12 @@ for (const failedTable of ['users', 'groups', 'members', 'sessions'])
       const before: Record<string, SqlRow[]> = {};
       for (const table of ['users', 'groups', 'members', 'sessions'])
         before[table] = await store.db.prepare(`SELECT * FROM ${table}`).all();
-      await store.db.exec(
-        `CREATE TRIGGER registration_failure BEFORE INSERT ON ${failedTable} BEGIN SELECT RAISE(ABORT,'synthetic storage failure'); END`,
-      );
+      const removeFailure = await injectStorageFailure(store.db, {
+        name: 'registration_failure',
+        before: 'INSERT',
+        table: failedTable,
+        message: 'synthetic storage failure',
+      });
       const failed = await signup('retry@example.test');
 
       expect(failed.statusCode).toBe(500);
@@ -33,7 +37,7 @@ for (const failedTable of ['users', 'groups', 'members', 'sessions'])
       for (const [table, rows] of Object.entries(before))
         expect(await store.db.prepare(`SELECT * FROM ${table}`).all()).toEqual(rows);
 
-      await store.db.exec('DROP TRIGGER registration_failure');
+      await removeFailure();
 
       const retried = await signup('retry@example.test');
       expect(retried.statusCode).toBe(200);
@@ -45,7 +49,7 @@ for (const failedTable of ['users', 'groups', 'members', 'sessions'])
       expect(me.json().groups).toHaveLength(1);
 
       expect(me.json().user.id).toBe(retried.json().user.id);
-      expect(await store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      expect(await foreignKeyViolations(store.db)).toEqual([]);
     } finally {
       await app.close();
       await store.close();
@@ -53,7 +57,7 @@ for (const failedTable of ['users', 'groups', 'members', 'sessions'])
   });
 
 it('creates one account, ledger and session when the same email registers concurrently', async () => {
-  const { app, store } = await createApp();
+  const { app, store } = await createApp({ store: await openTestStore() });
 
   try {
     const signup = () =>
@@ -75,7 +79,7 @@ it('creates one account, ledger and session when the same email registers concur
     for (const table of ['users', 'groups', 'members', 'sessions'])
       expect((await store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get())?.n).toBe(1);
 
-    expect(await store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    expect(await foreignKeyViolations(store.db)).toEqual([]);
   } finally {
     await app.close();
     await store.close();

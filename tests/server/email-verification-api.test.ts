@@ -1,8 +1,9 @@
 import { it, expect, afterEach } from 'vitest';
 import { createApp } from '../../server/app';
-import { Store } from '../../server/store';
 import { hash } from '../../server/hashing';
 import type { VerificationMailDelivery } from '../../server/account/email-verification-api';
+import { openTestStore } from './test-store';
+import { hasTable } from '../../db/table-presence';
 
 const cleanups: Array<() => Promise<void>> = [];
 
@@ -14,7 +15,7 @@ const origin = 'http://127.0.0.1:5173',
   password = 'original-password-123!';
 
 async function fixture(delivery?: VerificationMailDelivery) {
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   const { app } = await createApp({ store, verificationMail: delivery });
 
   cleanups.push(async () => {
@@ -64,11 +65,7 @@ it('reports unavailable without mail configuration and never claims a message wa
     ).statusCode,
   ).toBe(503);
 
-  expect(
-    await f.store.db
-      .prepare("SELECT 1 FROM sqlite_master WHERE name='email_verification_grants'")
-      .get(),
-  ).toBeUndefined();
+  expect(await hasTable(f.store.db, 'email_verification_grants')).toBe(false);
 });
 
 it('uses the actual session and CSRF boundary, sends only to the account email and consumes only by explicit POST', async () => {

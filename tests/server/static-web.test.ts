@@ -3,9 +3,9 @@ import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../../server/app';
-import { Store } from '../../server/store';
 import { registerModelDownloads } from '../../server/model/model-downloads';
 import { registerStaticWeb } from '../../server/static-web';
+import { openTestStore } from './test-store';
 
 test('compiled web serves with model isolation headers and preserves API boundaries', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'speely-static-'));
@@ -17,7 +17,7 @@ test('compiled web serves with model isolation headers and preserves API boundar
   await writeFile(join(root, 'worker.wasm'), new Uint8Array([0, 97, 115, 109]));
   await writeFile(join(dir, 'secret.txt'), 'PRIVATE_OUTSIDE_BUILD');
   await writeFile(join(root, '.env'), 'PRIVATE_DOTFILE');
-  const store = await Store.openSqlite(':memory:');
+  const store = await openTestStore();
   const { app } = await createApp({ store });
 
   try {
@@ -67,7 +67,7 @@ test('compiled web serves with model isolation headers and preserves API boundar
 });
 
 test('production retains HTTPS upgrade CSP', async () => {
-  const store = await Store.openSqlite(':memory:');
+  const store = await openTestStore();
   const { app } = await createApp({ store, production: true });
 
   try {
@@ -90,7 +90,7 @@ test('only hashed build assets are publicly cacheable; pages, API and models sta
   await writeFile(join(root, 'speely-sw.js'), 'self.addEventListener("fetch", () => {});');
   await writeFile(join(root, 'assets', 'index-a1b2c3.js'), 'console.warn("fixture");');
   await writeFile(join(fixtureDirectory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), 'GGUF');
-  const store = await Store.openSqlite(':memory:');
+  const store = await openTestStore();
   const { app } = await createApp({ store });
 
   try {

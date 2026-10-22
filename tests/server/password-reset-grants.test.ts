@@ -10,6 +10,7 @@ import { passwordHash, passwordMatches } from '../../server/account/passwords';
 import type * as Passwords from '../../server/account/passwords';
 import { createApp } from '../../server/app';
 import { deleteAccount } from '../../server/account/account-deletion';
+import { foreignKeyViolations, injectStorageFailure } from './test-store';
 
 const passwordHashSpy = vi.hoisted(() => vi.fn<(password: string) => Promise<string>>());
 
@@ -139,7 +140,7 @@ it('stores only the capability hash, preserves access on issue, and resets actua
   expect(
     (await f.store.db.prepare('SELECT COUNT(*) AS n FROM password_reset_grants').get())?.n,
   ).toBe(0);
-  expect(await f.store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  expect(await foreignKeyViolations(f.store.db)).toEqual([]);
 });
 
 it('requires explicit synchronous authorization and valid expiry; a replacement invalidates only the previous grant', async () => {
@@ -276,9 +277,12 @@ it('rolls back password, sessions and capability together on a late storage fail
   const f = await fixture(),
     grant = await f.issue();
 
-  await f.store.db.exec(
-    "CREATE TRIGGER reset_failure BEFORE DELETE ON password_reset_grants BEGIN SELECT RAISE(ABORT,'injected grant failure'); END",
-  );
+  const removeFailure = await injectStorageFailure(f.store.db, {
+    name: 'reset_failure',
+    before: 'DELETE',
+    table: 'password_reset_grants',
+    message: 'injected grant failure',
+  });
   await expect(f.grants.resetPassword(grant.token, newPassword)).rejects.toThrow(
     'injected grant failure',
   );
@@ -290,7 +294,7 @@ it('rolls back password, sessions and capability together on a late storage fail
     (await f.store.db.prepare('SELECT token_hash FROM password_reset_grants').get())?.token_hash,
   ).toBe(hash(grant.token));
 
-  await f.store.db.exec('DROP TRIGGER reset_failure');
+  await removeFailure();
   await expect(f.grants.resetPassword(grant.token, newPassword)).resolves.toEqual({ ok: true });
 });
 

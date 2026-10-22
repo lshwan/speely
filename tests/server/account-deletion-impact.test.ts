@@ -1,11 +1,11 @@
 import { it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { Store } from '../../server/store';
 import { accountDeletionImpact } from '../../server/account/account-deletion-impact';
 import type { TransactionInput } from '../../domain/contracts';
+import { ledgerSnapshot, openTestStore } from './test-store';
 
 it('counts each author separately and identifies shared ownership and people references without writing data', async () => {
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
 
   try {
@@ -45,7 +45,7 @@ it('counts each author separately and identifies shared ownership and people ref
     await store.import(b, shared, [row({ merchant: '별도 합성 가게', payerId: a, consumerId: a })]);
     await store.import(b, privateB, [row()]);
 
-    const before = await store.db.prepare('SELECT total_changes() AS n').get();
+    const before = await ledgerSnapshot(store.db);
 
     expect(await accountDeletionImpact(store, a)).toEqual({
       ownedTransactions: 2,
@@ -68,7 +68,7 @@ it('counts each author separately and identifies shared ownership and people ref
     });
 
     expect(Object.values(await accountDeletionImpact(store, c))).toEqual(Array(8).fill(0));
-    expect(await store.db.prepare('SELECT total_changes() AS n').get()).toEqual(before);
+    expect(await ledgerSnapshot(store.db)).toEqual(before);
     expect(await store.transactions(b, shared)).toHaveLength(2);
   } finally {
     await store.close();
@@ -76,7 +76,7 @@ it('counts each author separately and identifies shared ownership and people ref
 });
 
 it('rejects a missing account rather than presenting an empty deletion impact', async () => {
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
 
   try {
     await expect(accountDeletionImpact(store, 'missing')).rejects.toThrow(

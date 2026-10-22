@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { createApp } from '../../server/app';
 import { hash } from '../../server/hashing';
 import { registerDeviceErasureKey } from '../../server/account/deletion-receipts';
+import { foreignKeyViolations, injectStorageFailure, openTestStore } from './test-store';
 
 const origin = 'http://127.0.0.1:5173',
   password = 'test-password-123!';
@@ -17,7 +18,7 @@ afterEach(async () => {
 });
 
 async function fixture(barrier?: { entered: () => void; wait: Promise<void> }) {
-  const server = await createApp();
+  const server = await createApp({ store: await openTestStore() });
   servers.push(server);
 
   if (barrier)
@@ -148,7 +149,7 @@ it('publishes anonymous completion for all linked devices only on deletion, pres
   expect(JSON.stringify(receipts)).not.toContain(one);
 
   expect((await f.link(f.b, one)).statusCode).toBe(409);
-  expect(await f.store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  expect(await foreignKeyViolations(f.store.db)).toEqual([]);
 });
 
 it('rolls back device completion together with a late failed account deletion', async () => {
@@ -157,9 +158,12 @@ it('rolls back device completion together with a late failed account deletion', 
 
   await f.link(f.a, key);
 
-  await f.store.db.exec(
-    "CREATE TRIGGER fail_device_delete BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT,'injected device deletion failure'); END",
-  );
+  const removeFailure = await injectStorageFailure(f.store.db, {
+    name: 'fail_device_delete',
+    before: 'DELETE',
+    table: 'users',
+    message: 'injected device deletion failure',
+  });
   expect((await f.remove()).statusCode).toBe(500);
   expect((await f.check(key)).json()).toEqual({ completed: false });
   expect((await f.store.db.prepare('SELECT COUNT(*) AS n FROM device_erasure_keys').get())?.n).toBe(
@@ -167,7 +171,7 @@ it('rolls back device completion together with a late failed account deletion', 
   );
   expect((await f.app.inject({ url: '/api/me', headers: f.a.headers })).statusCode).toBe(200);
 
-  await f.store.db.exec('DROP TRIGGER fail_device_delete');
+  await removeFailure();
   expect((await f.remove()).statusCode).toBe(200);
 
   expect((await f.check(key)).json()).toEqual({ completed: true });

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { Store } from '../../server/store';
+import type { Store } from '../../server/store';
 import { capturedLog } from './captured-log';
 import {
   JevClient,
@@ -7,6 +7,7 @@ import {
   jevAccountDailyRequestLimit,
 } from '../../server/model/jev-client';
 import { jevModel, type JevQuestions } from '../../domain/jev-model';
+import { openTestStore } from './test-store';
 
 const stores: Store[] = [];
 
@@ -41,7 +42,7 @@ function reply(body: unknown) {
 
 async function client(request: typeof fetch) {
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   stores.push(store);
   return { jev: new JevClient(store, request), store };
 }
@@ -171,7 +172,7 @@ it('counts a failed request and never sends without a key', async () => {
 it('reports a non-JSON answer as a contract failure', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   stores.push(store);
   const jev = new JevClient(store, async () => new Response('<html>busy</html>'), logger);
 
@@ -189,7 +190,7 @@ it('reports a non-JSON answer as a contract failure', async () => {
 it('reports a body cut off mid-read as a network failure, not a contract failure', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   stores.push(store);
   const cutOff = new ReadableStream({
     start(controller) {
@@ -217,7 +218,7 @@ it('reports a body cut off mid-read as a network failure, not a contract failure
 it('reports an answer that fails the distribution check as invalid, once', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   stores.push(store);
   const skewed = {
     ...validAnswers,
@@ -248,7 +249,7 @@ it('reports an answer that fails the distribution check as invalid, once', async
 it('logs sizes and token counts for every feature but category', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   stores.push(store);
   const jev = new JevClient(
     store,
@@ -305,7 +306,7 @@ it('logs sizes and token counts for every feature but category', async () => {
 it('reports an anonymous job by its first failure, once', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   stores.push(store);
   const jev = new JevClient(store, async () => new Response('busy', { status: 503 }), logger);
   const budget = await jev.reserve('synthetic-user', 2, 'category');
@@ -329,7 +330,7 @@ it('reports an anonymous job by its first failure, once', async () => {
 it('reports an anonymous job stopped between calls as interrupted, not answered', async () => {
   const { logger, lines } = capturedLog();
   vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
-  const store = await Store.openSqlite();
+  const store = await openTestStore();
   stores.push(store);
   const jev = new JevClient(
     store,
