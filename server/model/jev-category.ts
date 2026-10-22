@@ -23,7 +23,7 @@ export class JevCategories {
     this.categorizationLog.recordOutcomes(categoryFeedbackSchema.parse(input));
   }
 
-  async classify(userId: string, input: unknown, stillAuthorized: () => boolean) {
+  async classify(userId: string, input: unknown, stillAuthorized: () => Promise<boolean>) {
     const { merchants, batchId } = categoryRequestSchema.parse(input);
     if (!this.jev.configured())
       throw new ApiError(
@@ -36,11 +36,11 @@ export class JevCategories {
       unique = [...new Set(redacted)],
       results = new Map<string, Omit<CategorySuggestionRecord, 'position' | 'merchant'>>(),
       signal = AbortSignal.timeout(jevRequestTimeoutMs),
-      budget = this.jev.reserve(userId, unique.length, 'category');
+      budget = await this.jev.reserve(userId, unique.length, 'category');
 
     try {
       for (const merchant of unique) {
-        if (!stillAuthorized()) throw new ApiError(401, '로그인이 만료되었습니다.');
+        if (!(await stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
 
         const answers = await budget.ask(
           {
@@ -66,7 +66,7 @@ export class JevCategories {
         });
       }
 
-      if (!stillAuthorized()) throw new ApiError(401, '로그인이 만료되었습니다.');
+      if (!(await stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
 
       const suggestions = redacted.map((merchant, position) => {
         const suggestion = results.get(merchant);
@@ -92,7 +92,7 @@ export class JevCategories {
         'Jev 분류를 완료하지 못했어요. 내역은 유지됩니다. 잠시 후 다시 시도하거나 직접 분류하세요.',
       );
     } finally {
-      budget.finish();
+      await budget.finish();
     }
   }
 }

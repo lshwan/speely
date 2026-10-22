@@ -12,7 +12,7 @@ const servers: Awaited<ReturnType<typeof createApp>>[] = [];
 afterEach(async () => {
   for (const server of servers.splice(0)) {
     await server.app.close();
-    server.store.close();
+    await server.store.close();
   }
 });
 
@@ -95,7 +95,7 @@ it('binds each capability to the authenticated owner and survives retry without 
 
   expect((await f.link(f.b, key)).statusCode).toBe(409);
   expect((await f.link(f.b, f.token(), f.a.id)).statusCode).toBe(409);
-  expect(f.store.db.prepare('SELECT * FROM device_erasure_keys').all()).toEqual([
+  expect(await f.store.db.prepare('SELECT * FROM device_erasure_keys').all()).toEqual([
     { token_hash: hash(key), user_id: f.a.id },
   ]);
 
@@ -135,11 +135,11 @@ it('publishes anonymous completion for all linked devices only on deletion, pres
   expect((await f.remove(one)).statusCode).toBe(200);
   for (const key of [one, two]) expect((await f.check(key)).json()).toEqual({ completed: true });
   expect((await f.check(peer)).json()).toEqual({ completed: false });
-  expect(f.store.db.prepare('SELECT * FROM device_erasure_keys').all()).toEqual([
+  expect(await f.store.db.prepare('SELECT * FROM device_erasure_keys').all()).toEqual([
     { token_hash: hash(peer), user_id: f.b.id },
   ]);
 
-  const receipts = f.store.db.prepare('SELECT * FROM deletion_receipts').all();
+  const receipts = await f.store.db.prepare('SELECT * FROM deletion_receipts').all();
   expect(receipts).toHaveLength(2);
 
   for (const row of receipts) expect(Object.keys(row).sort()).toEqual(['expires', 'token_hash']);
@@ -148,7 +148,7 @@ it('publishes anonymous completion for all linked devices only on deletion, pres
   expect(JSON.stringify(receipts)).not.toContain(one);
 
   expect((await f.link(f.b, one)).statusCode).toBe(409);
-  expect(f.store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  expect(await f.store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
 });
 
 it('rolls back device completion together with a late failed account deletion', async () => {
@@ -157,15 +157,17 @@ it('rolls back device completion together with a late failed account deletion', 
 
   await f.link(f.a, key);
 
-  f.store.db.exec(
+  await f.store.db.exec(
     "CREATE TRIGGER fail_device_delete BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT,'injected device deletion failure'); END",
   );
   expect((await f.remove()).statusCode).toBe(500);
   expect((await f.check(key)).json()).toEqual({ completed: false });
-  expect(f.store.db.prepare('SELECT COUNT(*) AS n FROM device_erasure_keys').get()?.n).toBe(1);
+  expect((await f.store.db.prepare('SELECT COUNT(*) AS n FROM device_erasure_keys').get())?.n).toBe(
+    1,
+  );
   expect((await f.app.inject({ url: '/api/me', headers: f.a.headers })).statusCode).toBe(200);
 
-  f.store.db.exec('DROP TRIGGER fail_device_delete');
+  await f.store.db.exec('DROP TRIGGER fail_device_delete');
   expect((await f.remove()).statusCode).toBe(200);
 
   expect((await f.check(key)).json()).toEqual({ completed: true });
@@ -182,24 +184,33 @@ it('does not equate logout or an expired completion receipt with permission to e
       .statusCode,
   ).toBe(200);
   expect((await f.check(key)).json()).toEqual({ completed: false });
-  f.store.db.prepare('INSERT INTO deletion_receipts VALUES(?,?)').run(hash(key), Date.now() - 1);
+  await f.store.db
+    .prepare('INSERT INTO deletion_receipts VALUES(?,?)')
+    .run(hash(key), Date.now() - 1);
   expect((await f.check(key)).json()).toEqual({ completed: false });
-  expect(f.store.db.prepare('SELECT COUNT(*) AS n FROM device_erasure_keys').get()?.n).toBe(1);
-  expect(f.store.db.prepare('SELECT COUNT(*) AS n FROM deletion_receipts').get()?.n).toBe(0);
+  expect((await f.store.db.prepare('SELECT COUNT(*) AS n FROM device_erasure_keys').get())?.n).toBe(
+    1,
+  );
+  expect((await f.store.db.prepare('SELECT COUNT(*) AS n FROM deletion_receipts').get())?.n).toBe(
+    0,
+  );
 });
 
 it('bounds stored capabilities per account while allowing an idempotent retry at the limit', async () => {
   const f = await fixture(),
     first = f.token();
 
-  registerDeviceErasureKey(f.store, f.a.id, first);
-  for (let i = 1; i < 100; i++) registerDeviceErasureKey(f.store, f.a.id, f.token());
-  expect(() => registerDeviceErasureKey(f.store, f.a.id, f.token())).toThrow('한도');
-  expect(registerDeviceErasureKey(f.store, f.a.id, first)).toEqual({ ok: true });
-  expect(registerDeviceErasureKey(f.store, f.b.id, f.token())).toEqual({ ok: true });
+  await registerDeviceErasureKey(f.store, f.a.id, first);
+  for (let i = 1; i < 100; i++) await registerDeviceErasureKey(f.store, f.a.id, f.token());
+  await expect(registerDeviceErasureKey(f.store, f.a.id, f.token())).rejects.toThrow('한도');
+  expect(await registerDeviceErasureKey(f.store, f.a.id, first)).toEqual({ ok: true });
+  expect(await registerDeviceErasureKey(f.store, f.b.id, f.token())).toEqual({ ok: true });
   expect(
-    f.store.db.prepare('SELECT COUNT(*) AS n FROM device_erasure_keys WHERE user_id=?').get(f.a.id)
-      ?.n,
+    (
+      await f.store.db
+        .prepare('SELECT COUNT(*) AS n FROM device_erasure_keys WHERE user_id=?')
+        .get(f.a.id)
+    )?.n,
   ).toBe(100);
 });
 
@@ -228,5 +239,7 @@ it('rejects registration when its session is revoked after initial middleware au
   }
 
   expect((await pending).statusCode).toBe(401);
-  expect(f.store.db.prepare('SELECT COUNT(*) AS n FROM device_erasure_keys').get()?.n).toBe(0);
+  expect((await f.store.db.prepare('SELECT COUNT(*) AS n FROM device_erasure_keys').get())?.n).toBe(
+    0,
+  );
 });

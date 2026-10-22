@@ -18,21 +18,21 @@ let outsider: string;
 
 let group: string;
 
-beforeEach(() => {
-  store = new Store();
+beforeEach(async () => {
+  store = await Store.openSqlite();
   [a, b, outsider] = [randomUUID(), randomUUID(), randomUUID()];
 
   for (const id of [a, b, outsider])
-    store.db
+    await store.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, id + '@example.test', id === a ? '승환' : '가족', 'unused');
 
-  group = store.createGroup(a, '가족').id;
-  store.join(b, store.invite(a, group).token);
+  group = (await store.createGroup(a, '가족')).id;
+  await store.join(b, (await store.invite(a, group)).token);
 });
 
-afterEach(() => {
-  store.close();
+afterEach(async () => {
+  await store.close();
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
@@ -81,8 +81,8 @@ it('computes totals from authorized records and never sends the ledger to Jev', 
     refundOf: null,
   };
 
-  store.import(a, group, [row]);
-  store.import(b, group, [{ ...row, clientId: randomUUID(), amount: 50000 }]);
+  await store.import(a, group, [row]);
+  await store.import(b, group, [{ ...row, clientId: randomUUID(), amount: 50000 }]);
 
   const request = chatJevDouble({ person: 'me', role: 'recorder' });
   const result = await chatAi(request).chat(a, group, '내 소비만 010-1234-5678');
@@ -114,7 +114,7 @@ it('counts chat against the Jev daily limit persistently across service instance
   const request = chatJevDouble();
 
   await chatAi(request).chat(a, group, '합계');
-  store.db
+  await store.db
     .prepare('UPDATE category_usage SET requests=? WHERE user_id=?')
     .run(jevAccountDailyRequestLimit, a);
   await expect(chatAi(request).chat(a, group, '합계')).rejects.toThrow('한도');
@@ -141,12 +141,14 @@ it('uses distinct spender filters and reports unknown people without exposing th
     consumerId: b,
   };
 
-  const purchase = store.import(a, group, [row])[0].transaction;
-  store.import(a, group, [
+  const purchase = (await store.import(a, group, [row]))[0].transaction;
+  await store.import(a, group, [
     { ...row, clientId: randomUUID(), kind: 'refund', amount: 1000, refundOf: purchase.id },
   ]);
-  store.import(a, group, [{ ...row, clientId: randomUUID(), amount: 3000, consumerId: null }]);
-  const alias = 'member' + store.members(a, group).findIndex(member => member.id === b);
+  await store.import(a, group, [
+    { ...row, clientId: randomUUID(), amount: 3000, consumerId: null },
+  ]);
+  const alias = 'member' + (await store.members(a, group)).findIndex(member => member.id === b);
   const request = chatJevDouble({ person: alias });
   const result = await chatAi(request).chat(a, group, '가족이 쓴 돈');
 
@@ -161,10 +163,10 @@ it('uses distinct spender filters and reports unknown people without exposing th
 });
 
 it('offers Jev only the household names typed in the request', async () => {
-  store.addGroupCategory(a, group, { name: '간식', baseCategory: '식비' });
+  await store.addGroupCategory(a, group, { name: '간식', baseCategory: '식비' });
 
-  const foreign = store.createGroup(outsider, '외부').id;
-  store.addGroupCategory(outsider, foreign, { name: '비밀 분류', baseCategory: '쇼핑' });
+  const foreign = (await store.createGroup(outsider, '외부')).id;
+  await store.addGroupCategory(outsider, foreign, { name: '비밀 분류', baseCategory: '쇼핑' });
 
   const request = chatJevDouble();
   const ai = chatAi(request);
@@ -177,7 +179,7 @@ it('offers Jev only the household names typed in the request', async () => {
   expect(Object.keys(typed.questions.person.criteria ?? {})).toEqual([
     'all',
     'me',
-    'member' + store.members(a, group).findIndex(member => member.id === b),
+    'member' + (await store.members(a, group)).findIndex(member => member.id === b),
   ]);
   expect(Object.keys(typed.questions.groupCategory.criteria ?? {})).toEqual(['group0', 'none']);
   expect(JSON.stringify(sentRequests(request))).not.toContain('비밀 분류');

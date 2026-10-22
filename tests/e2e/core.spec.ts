@@ -851,7 +851,7 @@ test('community pattern hint comes from consented DB contributions and needs exp
   await signup(page);
   const { Store } = await import('../../server/store');
 
-  const store = new Store(e2eDatabasePath());
+  const store = await Store.openSqlite(e2eDatabasePath());
   const donors: string[] = [];
 
   try {
@@ -877,26 +877,28 @@ test('community pattern hint comes from consented DB contributions and needs exp
       const id = crypto.randomUUID();
       donors.push(id);
 
-      store.db
+      await store.db
         .prepare('INSERT INTO users VALUES(?,?,?,?)')
         .run(id, `${id}@example.test`, '합성 패턴 기여자', 'unused');
 
-      const group = store.createGroup(id, '시험 기여 원장').id;
-      store.setConsent(id, true);
+      const group = (await store.createGroup(id, '시험 기여 원장')).id;
+      await store.setConsent(id, true);
 
-      store.import(id, group, [{ ...base, clientId: crypto.randomUUID() }]);
+      await store.import(id, group, [{ ...base, clientId: crypto.randomUUID() }]);
     }
 
     // Hints depend only on amount and hour bands; today's date puts the confirmed row in this month's diary.
-    const target = store.import(me.user.id, me.groups[0].id, [
-      {
-        ...base,
-        clientId: crypto.randomUUID(),
-        date: seoulToday(),
-        category: '기타',
-        classification: 'suggested',
-      },
-    ])[0].transaction;
+    const target = (
+      await store.import(me.user.id, me.groups[0].id, [
+        {
+          ...base,
+          clientId: crypto.randomUUID(),
+          date: seoulToday(),
+          category: '기타',
+          classification: 'suggested',
+        },
+      ])
+    )[0].transaction;
     await page.reload();
     await page.getByRole('button', { name: /^분류 확인(?: \d+)?$/ }).click();
     await expect(
@@ -905,18 +907,18 @@ test('community pattern hint comes from consented DB contributions and needs exp
     await expect(page.getByRole('combobox', { name: '공통패턴시험점 분류' })).toHaveValue('기타');
     await page.getByRole('button', { name: '카페 제안 선택', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '공통패턴시험점 분류' })).toHaveValue('카페');
-    expect(store.transactions(me.user.id, me.groups[0].id)[0].category).toBe('기타');
+    expect((await store.transactions(me.user.id, me.groups[0].id))[0].category).toBe('기타');
     await page.getByRole('button', { name: '공통패턴시험점 확인', exact: true }).click();
     await expect(page.getByRole('heading', { name: '모두 확인했어요' })).toBeVisible();
     expect(
-      store
-        .transactions(me.user.id, me.groups[0].id)
-        .find(transaction => transaction.id === target.id)?.classification,
+      (await store.transactions(me.user.id, me.groups[0].id)).find(
+        transaction => transaction.id === target.id,
+      )?.classification,
     ).toBe('confirmed');
     expect(
-      store
-        .transactions(me.user.id, me.groups[0].id)
-        .find(transaction => transaction.id === target.id)?.category,
+      (await store.transactions(me.user.id, me.groups[0].id)).find(
+        transaction => transaction.id === target.id,
+      )?.category,
     ).toBe('카페');
     await expectLedgerViews(page, {
       state: {
@@ -935,8 +937,8 @@ test('community pattern hint comes from consented DB contributions and needs exp
       viewer: '테스터',
     });
   } finally {
-    for (const donor of donors) store.setConsent(donor, false);
-    store.close();
+    for (const donor of donors) await store.setConsent(donor, false);
+    await store.close();
   }
 });
 
@@ -946,17 +948,17 @@ test('card holder and spender can differ from recorder and their dashboard filte
   await signup(page);
 
   const { Store } = await import('../../server/store');
-  const store = new Store(e2eDatabasePath());
+  const store = await Store.openSqlite(e2eDatabasePath());
 
   try {
     const me = await page.evaluate(async () => await (await fetch('/api/me')).json());
 
     const spouse = crypto.randomUUID();
-    store.db
+    await store.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(spouse, `${spouse}@example.test`, '배우자', 'unused');
 
-    store.join(spouse, store.invite(me.user.id, me.groups[0].id).token);
+    await store.join(spouse, (await store.invite(me.user.id, me.groups[0].id)).token);
     await page.reload();
     await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
     await page.getByRole('button', { name: '직접 기록', exact: true }).click();
@@ -968,7 +970,7 @@ test('card holder and spender can differ from recorder and their dashboard filte
     await page.getByRole('button', { name: '기록 저장', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    let saved = store.transactions(me.user.id, me.groups[0].id)[0];
+    let saved = (await store.transactions(me.user.id, me.groups[0].id))[0];
     expect(saved).toMatchObject({
       ownerId: me.user.id,
       payerId: me.user.id,
@@ -993,7 +995,7 @@ test('card holder and spender can differ from recorder and their dashboard filte
     await page.getByRole('button', { name: '사람 정보 저장', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('사람 정보를 저장');
 
-    saved = store.transactions(me.user.id, me.groups[0].id)[0];
+    saved = (await store.transactions(me.user.id, me.groups[0].id))[0];
     expect(saved.consumerId).toBe(me.user.id);
     expect(saved.classification).toBe('confirmed');
 
@@ -1036,12 +1038,12 @@ test('card holder and spender can differ from recorder and their dashboard filte
       viewer: '테스터',
     });
 
-    const doc = store.dashboards(me.user.id, me.groups[0].id)[0].document;
+    const doc = (await store.dashboards(me.user.id, me.groups[0].id))[0].document;
     expect(
       doc.widgets.find((widget: { kind: string }) => widget.kind === 'total').query,
     ).toMatchObject({ payerId: me.user.id, consumerId: me.user.id });
   } finally {
-    store.close();
+    await store.close();
   }
 });
 
@@ -1222,12 +1224,12 @@ test('password settings retain current access, revoke a second session and accep
   });
 
   const { Store } = await import('../../server/store');
-  const store = new Store(e2eDatabasePath());
+  const store = await Store.openSqlite(e2eDatabasePath());
 
-  const user = store.db.prepare('SELECT email FROM users WHERE id=?').get(email);
+  const user = await store.db.prepare('SELECT email FROM users WHERE id=?').get(email);
   if (!user) throw new Error('The registered user is missing from the e2e database.');
   const address = String(user.email);
-  store.close();
+  await store.close();
 
   const context = await browser.newContext({ baseURL: e2eOrigin() });
 

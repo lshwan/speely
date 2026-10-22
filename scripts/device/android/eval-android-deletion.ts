@@ -148,10 +148,12 @@ try {
   await page.getByRole('button', { name: '내 가계부 만들기', exact: true }).click();
   await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();
 
-  store = new Store(dbPath);
+  store = await Store.openSqlite(dbPath);
 
-  const user = String(store.db.prepare('SELECT id FROM users WHERE email=?').get(email)!.id),
-    group = String(store.groups(user)[0].id);
+  const user = String(
+      (await store.db.prepare('SELECT id FROM users WHERE email=?').get(email))!.id,
+    ),
+    group = String((await store.groups(user))[0].id);
 
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await page.getByRole('button', { name: '직접 기록', exact: true }).click();
@@ -163,8 +165,8 @@ try {
   await page.getByRole('button', { name: '기록 저장', exact: true }).click();
   await expect(page.locator('.big-money')).toContainText('6,500');
 
-  expect(store.transactions(user, group)).toHaveLength(1);
-  expect(store.transactions(user, group)[0].amount).toBe(6500);
+  expect(await store.transactions(user, group)).toHaveLength(1);
+  expect((await store.transactions(user, group))[0].amount).toBe(6500);
 
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await page.getByRole('button', { name: '직접 기록', exact: true }).click();
@@ -305,7 +307,7 @@ try {
   });
 
   // Revoke only the isolated test session: expiry/revocation must not erase data.
-  store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(user);
+  await store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(user);
 
   await expect(async () => {
     const paused = (
@@ -332,7 +334,7 @@ try {
       )
     ).stdout,
   ).toBe(encrypted);
-  expect(store.transactions(user, group)).toHaveLength(1);
+  expect(await store.transactions(user, group)).toHaveLength(1);
   await expect(
     page.getByText('로그인 상태가 바뀌어 새 알림 수집을 멈췄어요.', { exact: false }),
   ).toBeVisible();
@@ -400,10 +402,9 @@ try {
       store!.db.prepare('SELECT token_hash FROM device_erasure_keys WHERE user_id=?').all(user),
     )
     .toHaveLength(1);
-  deviceErasureHashes = store.db
-    .prepare('SELECT token_hash FROM device_erasure_keys WHERE user_id=?')
-    .all(user)
-    .map(row => String(row.token_hash));
+  deviceErasureHashes = (
+    await store.db.prepare('SELECT token_hash FROM device_erasure_keys WHERE user_id=?').all(user)
+  ).map(row => String(row.token_hash));
 
   if (remoteErasure) {
     // Reactivate collection so remote deletion must stop a live collector.
@@ -491,7 +492,7 @@ try {
   }
 
   for (const table of ['users', 'sessions', 'transactions', 'members', 'groups'])
-    expect(store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n).toBe(0);
+    expect((await store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get())?.n).toBe(0);
 
   const config = (
     await runAdb(
@@ -597,7 +598,7 @@ try {
   );
 
   try {
-    store?.close();
+    await store?.close();
     await device?.close();
     if (port) await runAdb('reverse', '--remove', `tcp:${port}`).catch(() => {});
   } finally {

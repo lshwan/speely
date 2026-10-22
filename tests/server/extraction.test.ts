@@ -11,7 +11,7 @@ const running: { server?: Awaited<ReturnType<typeof createApp>> } = {};
 
 afterEach(async () => {
   await running.server?.app.close();
-  running.server?.store.close();
+  await running.server?.store.close();
   running.server = undefined;
   vi.unstubAllEnvs();
 });
@@ -70,8 +70,9 @@ function read(headers: Record<string, string>, payload: Record<string, unknown>)
     payload,
   });
 }
-const usage = () =>
-  running.server?.store.db.prepare('SELECT SUM(requests) AS n FROM category_usage').get()?.n;
+const usage = async () =>
+  (await running.server?.store.db.prepare('SELECT SUM(requests) AS n FROM category_usage').get())
+    ?.n;
 
 it('requires a session, CSRF and strict input before calling Jev', async () => {
   const request = syntheticJev({ multiple: 0.02 });
@@ -114,7 +115,7 @@ it('reads one payment in one request from redacted text and returns validated in
   expect(sent.model).toBe(jevModel);
   expect(segmentStateSchema.parse(sent.state).text).toContain('[전화번호]');
   expect(JSON.stringify(sent)).not.toContain('010-1234-5678');
-  expect(usage()).toBe(1);
+  expect(await usage()).toBe(1);
 });
 
 it('re-reads a section holding several payments line by line and returns unused reservations', async () => {
@@ -135,13 +136,13 @@ it('re-reads a section holding several payments line by line and returns unused 
     ['사과택시', 12000, '2026-10-02'],
   ]);
   expect(request).toHaveBeenCalledTimes(2);
-  expect(usage()).toBe(2);
+  expect(await usage()).toBe(2);
 
   answers.multiple = 0.02;
   request.mockClear();
   await read(headers, { text: '하나카드 승인 4,500원 2026-10-01 가나다커피' });
   expect(request).toHaveBeenCalledTimes(1);
-  expect(usage()).toBe(3);
+  expect(await usage()).toBe(3);
 });
 
 it('drops message header lines Jev counts as part of a payment but holds no payment value', async () => {
@@ -207,13 +208,13 @@ it('asks one more request to choose the amount inside a span that holds several 
     }),
   ]);
   expect(request).toHaveBeenCalledTimes(2);
-  expect(usage()).toBe(2);
+  expect(await usage()).toBe(2);
 });
 
 it('keeps the read row for manual entry when the span choice has no quota left or fails', async () => {
   const choosing = joinedSpanJev(choices => (choices.includes('6,800') ? '6,800' : '2026/10/21'));
   const request = vi.fn<typeof fetch>(async (url, init) => {
-    running.server?.store.db
+    await running.server?.store.db
       .prepare('INSERT OR REPLACE INTO category_usage VALUES(?,?,?)')
       .run('other-synthetic-user', seoulDate(new Date()), jevServiceDailyRequestLimit);
     return choosing(url, init);
@@ -232,7 +233,7 @@ it('keeps the read row for manual entry when the span choice has no quota left o
   ]);
   expect(request).toHaveBeenCalledTimes(1);
 
-  running.server?.store.db.prepare('DELETE FROM category_usage').run();
+  await running.server?.store.db.prepare('DELETE FROM category_usage').run();
   const failing = joinedSpanJev(() => 'not-offered');
   request.mockClear();
   request.mockImplementation(failing);
@@ -242,7 +243,7 @@ it('keeps the read row for manual entry when the span choice has no quota left o
     expect.objectContaining({ amount: null, date: null, merchant: '가나다커피' }),
   ]);
   expect(request).toHaveBeenCalledTimes(2);
-  expect(usage()).toBe(2);
+  expect(await usage()).toBe(2);
 });
 
 it('refuses a line too long to ask about without calling Jev', async () => {
@@ -316,7 +317,7 @@ it('suggests table columns from redacted headers in one request', async () => {
   const sent = request.mock.calls[0][1]?.body;
   if (typeof sent !== 'string') throw new Error('Jev request body must be a JSON string');
   expect(sent).not.toContain('010-1234-5678');
-  expect(usage()).toBe(1);
+  expect(await usage()).toBe(1);
 });
 
 it('answers null without a merchant or amount and refuses a reused column', async () => {

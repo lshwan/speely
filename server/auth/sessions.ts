@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../../db/database';
 import { randomBytes } from 'node:crypto';
 import { hash } from '../hashing';
 
@@ -16,23 +16,23 @@ export function sessionTokenHash(token: string): string {
   return hash(token);
 }
 
-export function issueSession(database: DatabaseSync, userId: string): IssuedSession {
+export async function issueSession(database: Database, userId: string): Promise<IssuedSession> {
   const token = randomBytes(32).toString('base64url');
   const csrf = randomBytes(32).toString('base64url');
   const now = Date.now();
 
-  database.prepare('DELETE FROM sessions WHERE expires<=?').run(now);
-  database
+  await database.prepare('DELETE FROM sessions WHERE expires<=?').run(now);
+  await database
     .prepare('INSERT INTO sessions VALUES(?,?,?,?)')
     .run(hash(token), userId, csrf, now + sessionLifetimeMs);
   return { token, csrf };
 }
 
-export function findActiveSession(
-  database: DatabaseSync,
+export async function findActiveSession(
+  database: Database,
   tokenHash: string,
-): ActiveSession | undefined {
-  const row = database
+): Promise<ActiveSession | undefined> {
+  const row = await database
     .prepare('SELECT user_id,csrf,expires FROM sessions WHERE token_hash=? AND expires>?')
     .get(tokenHash, Date.now());
   return row
@@ -44,16 +44,19 @@ export function findActiveSession(
     : undefined;
 }
 
-export function hasLiveSession(database: DatabaseSync, check: LiveSessionCheck): boolean {
-  const session = findActiveSession(database, check.tokenHash);
+export async function hasLiveSession(
+  database: Database,
+  check: LiveSessionCheck,
+): Promise<boolean> {
+  const session = await findActiveSession(database, check.tokenHash);
   if (!session || session.userId !== check.userId) return false;
   return check.csrf === undefined || session.csrf === check.csrf;
 }
 
-export function revokeSession(database: DatabaseSync, tokenHash: string): void {
-  database.prepare('DELETE FROM sessions WHERE token_hash=?').run(tokenHash);
+export async function revokeSession(database: Database, tokenHash: string): Promise<void> {
+  await database.prepare('DELETE FROM sessions WHERE token_hash=?').run(tokenHash);
 }
 
-export function revokeUserSessions(database: DatabaseSync, userId: string): void {
-  database.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
+export async function revokeUserSessions(database: Database, userId: string): Promise<void> {
+  await database.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
 }

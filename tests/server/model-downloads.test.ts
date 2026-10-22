@@ -21,12 +21,12 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const s of stores.splice(0)) s.close();
+  for (const s of stores.splice(0)) await s.close();
   await rm(directory, { recursive: true, force: true });
 });
 
-function store(path = ':memory:') {
-  const s = new Store(path);
+async function store(path = ':memory:') {
+  const s = await Store.openSqlite(path);
   stores.push(s);
   return s;
 }
@@ -52,7 +52,7 @@ async function login(app: Awaited<ReturnType<typeof createApp>>['app']) {
 }
 
 it('reserves before concurrent streams, counts range requests and leaves HEAD free', async () => {
-  const s = store();
+  const s = await store();
   const { app } = await createApp({ store: s });
 
   const data = Buffer.alloc(128, 42);
@@ -66,7 +66,7 @@ it('reserves before concurrent streams, counts range requests and leaves HEAD fr
       (await app.inject({ method: 'HEAD', url: '/models/extractor.gguf', headers: { cookie } }))
         .statusCode,
     ).toBe(200);
-    expect(s.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
+    expect(await s.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
     const range = await app.inject({
       url: '/models/extractor.gguf',
       headers: { cookie, range: 'bytes=0-7' },
@@ -87,7 +87,7 @@ it('reserves before concurrent streams, counts range requests and leaves HEAD fr
     ).toBeGreaterThan(0);
     expect(responses.find(r => r.statusCode === 200)!.rawPayload).toEqual(data);
     expect(
-      s.db.prepare('SELECT reserved_bytes FROM model_download_usage').get()?.reserved_bytes,
+      (await s.db.prepare('SELECT reserved_bytes FROM model_download_usage').get())?.reserved_bytes,
     ).toBe(256);
   } finally {
     await app.close();
@@ -95,7 +95,7 @@ it('reserves before concurrent streams, counts range requests and leaves HEAD fr
 });
 
 it('logs what each download delivered: the whole file, a range or nothing new', async () => {
-  const ledgerStore = store();
+  const ledgerStore = await store();
   const { logger, lines } = capturedLog();
   const { app } = await createApp({ store: ledgerStore, logger });
   await writeFile(join(directory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), Buffer.alloc(64, 7));
@@ -129,26 +129,28 @@ it('logs what each download delivered: the whole file, a range or nothing new', 
   ]);
 });
 
-it('retains limits across connections and separates calendar months', () => {
+it('retains limits across connections and separates calendar months', async () => {
   const path = join(directory, 'usage.sqlite');
-  const first = store(path);
+  const first = await store(path);
 
-  first.db
+  await first.db
     .prepare('INSERT INTO users VALUES(?,?,?,?)')
     .run('test-user', 'budget@example.test', 'Budget', 'not-a-real-password');
-  const a = new ModelDownloadBudget(first, 200, 200);
+  const a = await ModelDownloadBudget.create(first, 200, 200);
 
   const now = new Date('2026-09-30T23:59:59Z');
-  a.reserve('test-user', 150, now);
+  await a.reserve('test-user', 150, { now });
 
-  const b = new ModelDownloadBudget(store(path), 200);
-  expect(() => b.reserve('test-user', 51, now)).toThrow('한도');
-  expect(b.reserve('test-user', 50, now).reservedBytes).toBe(200);
-  expect(b.reserve('test-user', 200, new Date('2026-10-01T00:00:00Z')).reservedBytes).toBe(200);
+  const b = await ModelDownloadBudget.create(await store(path), 200);
+  await expect(b.reserve('test-user', 51, { now })).rejects.toThrow('한도');
+  expect((await b.reserve('test-user', 50, { now })).reservedBytes).toBe(200);
+  expect(
+    (await b.reserve('test-user', 200, { now: new Date('2026-10-01T00:00:00Z') })).reservedBytes,
+  ).toBe(200);
 });
 
 it('returns an unavailable model without spending budget and supports disabling new downloads', async () => {
-  const s = store(),
+  const s = await store(),
     { app } = await createApp({ store: s });
 
   await registerModelDownloads(app, s, { root: directory, monthlyBytes: 0 });
@@ -159,7 +161,7 @@ it('returns an unavailable model without spending budget and supports disabling 
     expect(
       (await app.inject({ url: '/models/extractor.gguf', headers: { cookie } })).statusCode,
     ).toBe(503);
-    expect(s.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
+    expect(await s.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
     await writeFile(join(directory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), Buffer.alloc(10));
     expect(
       (await app.inject({ url: '/models/extractor.gguf', headers: { cookie } })).statusCode,
@@ -184,7 +186,7 @@ it('fails closed for malformed operator limits', () => {
 });
 
 it('shares a user budget across sessions and tickets without charging other users for rejected attempts', async () => {
-  const s = store(),
+  const s = await store(),
     { app } = await createApp({ store: s });
 
   await writeFile(join(directory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), Buffer.alloc(16, 42));
@@ -226,10 +228,10 @@ it('shares a user budget across sessions and tickets without charging other user
     expect(rejected.json().error).toContain('내 계정');
     expect(Number(rejected.headers['retry-after'])).toBeGreaterThan(0);
     expect(
-      s.db.prepare('SELECT reserved_bytes,requests FROM model_download_usage').get(),
+      await s.db.prepare('SELECT reserved_bytes,requests FROM model_download_usage').get(),
     ).toMatchObject({ reserved_bytes: 32, requests: 2 });
     expect(
-      s.db
+      await s.db
         .prepare('SELECT reserved_bytes,requests FROM model_download_user_usage WHERE user_id=?')
         .get(a.userId),
     ).toMatchObject({ reserved_bytes: 32, requests: 2 });
@@ -242,46 +244,49 @@ it('shares a user budget across sessions and tickets without charging other user
         .statusCode,
     ).toBe(200);
     expect(
-      s.db.prepare('SELECT reserved_bytes FROM model_download_usage').get()?.reserved_bytes,
+      (await s.db.prepare('SELECT reserved_bytes FROM model_download_usage').get())?.reserved_bytes,
     ).toBe(48);
     expect(
-      s.db
-        .prepare('SELECT reserved_bytes FROM model_download_user_usage WHERE user_id=?')
-        .get(b.userId)?.reserved_bytes,
+      (
+        await s.db
+          .prepare('SELECT reserved_bytes FROM model_download_user_usage WHERE user_id=?')
+          .get(b.userId)
+      )?.reserved_bytes,
     ).toBe(16);
   } finally {
     await app.close();
   }
 });
 
-it('retains per-user usage after restart, rolls over UTC months and rolls back invalid users', () => {
+it('retains per-user usage after restart, rolls over UTC months and rolls back invalid users', async () => {
   const path = join(directory, 'per-user.sqlite'),
-    a = store(path);
+    a = await store(path);
 
-  a.db
+  await a.db
     .prepare('INSERT INTO users VALUES(?,?,?,?)')
     .run('test-user', 'budget@example.test', 'Budget', 'not-a-real-password');
   const now = new Date('2026-09-30T23:59:59Z');
-  new ModelDownloadBudget(a, 1000, 100).reserve('test-user', 100, now);
+  await (await ModelDownloadBudget.create(a, 1000, 100)).reserve('test-user', 100, { now });
 
-  const b = store(path),
-    budget = new ModelDownloadBudget(b, 1000, 100);
+  const b = await store(path),
+    budget = await ModelDownloadBudget.create(b, 1000, 100);
 
-  expect(() => budget.reserve('test-user', 1, now)).toThrow('내 계정');
-  expect(() => budget.reserve('unknown-user', 10, now)).toThrow();
+  await expect(budget.reserve('test-user', 1, { now })).rejects.toThrow('내 계정');
+  await expect(budget.reserve('unknown-user', 10, { now })).rejects.toThrow();
   expect(
-    b.db.prepare('SELECT reserved_bytes FROM model_download_usage').get()?.reserved_bytes,
+    (await b.db.prepare('SELECT reserved_bytes FROM model_download_usage').get())?.reserved_bytes,
   ).toBe(100);
-  expect(budget.reserve('test-user', 100, new Date('2026-10-01T00:00:00Z')).reservedBytes).toBe(
-    100,
-  );
-  expect(b.db.prepare('SELECT COUNT(*) AS count FROM model_download_user_usage').get()?.count).toBe(
-    2,
-  );
+  expect(
+    (await budget.reserve('test-user', 100, { now: new Date('2026-10-01T00:00:00Z') }))
+      .reservedBytes,
+  ).toBe(100);
+  expect(
+    (await b.db.prepare('SELECT COUNT(*) AS count FROM model_download_user_usage').get())?.count,
+  ).toBe(2);
 });
 
 it('blocks anonymous requests before charging budget and binds one-use tickets to live sessions', async () => {
-  const s = store(),
+  const s = await store(),
     { app } = await createApp({ store: s });
 
   await writeFile(join(directory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), Buffer.alloc(16, 42));
@@ -291,7 +296,7 @@ it('blocks anonymous requests before charging budget and binds one-use tickets t
     for (const method of ['GET', 'HEAD'] as const)
       expect((await app.inject({ method, url: '/models/extractor.gguf' })).statusCode).toBe(401);
 
-    expect(s.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
+    expect(await s.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
     expect(
       (
         await app.inject({
@@ -354,7 +359,7 @@ it('blocks anonymous requests before charging budget and binds one-use tickets t
       (await app.inject({ url: '/models/extractor.gguf', headers: { cookie } })).statusCode,
     ).toBe(401);
     expect(
-      s.db.prepare('SELECT reserved_bytes FROM model_download_usage').get()?.reserved_bytes,
+      (await s.db.prepare('SELECT reserved_bytes FROM model_download_usage').get())?.reserved_bytes,
     ).toBe(16);
   } finally {
     await app.close();
@@ -362,7 +367,7 @@ it('blocks anonymous requests before charging budget and binds one-use tickets t
 });
 
 it('expires and replaces tickets, rejects forged tickets and cross-site cookie downloads', async () => {
-  const s = store(),
+  const s = await store(),
     { app } = await createApp({ store: s });
 
   await writeFile(join(directory, 'hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), Buffer.alloc(16));
@@ -416,7 +421,7 @@ it('expires and replaces tickets, rejects forged tickets and cross-site cookie d
       Date.now = original;
     }
 
-    expect(s.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
+    expect(await s.db.prepare('SELECT * FROM model_download_usage').all()).toHaveLength(0);
     expect(
       (await app.inject({ url: '/models/extractor.gguf', headers: { cookie } })).statusCode,
     ).toBe(200);

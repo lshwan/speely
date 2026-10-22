@@ -14,12 +14,12 @@ const origin = 'http://127.0.0.1:5173',
   password = 'original-password-123!';
 
 async function fixture(delivery?: VerificationMailDelivery) {
-  const store = new Store();
+  const store = await Store.openSqlite();
   const { app } = await createApp({ store, verificationMail: delivery });
 
   cleanups.push(async () => {
     await app.close();
-    store.close();
+    await store.close();
   });
 
   const signup = async (name: string) => {
@@ -65,7 +65,9 @@ it('reports unavailable without mail configuration and never claims a message wa
   ).toBe(503);
 
   expect(
-    f.store.db.prepare("SELECT 1 FROM sqlite_master WHERE name='email_verification_grants'").get(),
+    await f.store.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='email_verification_grants'")
+      .get(),
   ).toBeUndefined();
 });
 
@@ -144,7 +146,7 @@ it('redacts provider errors and retires a possibly sent failed link', async () =
   expect(r.statusCode).toBe(503);
   expect(r.body).not.toContain(token);
   expect(r.body).not.toContain('secret-provider');
-  expect(f.store.db.prepare('SELECT * FROM email_verification_grants').all()).toEqual([]);
+  expect(await f.store.db.prepare('SELECT * FROM email_verification_grants').all()).toEqual([]);
 });
 
 it('a failed older delivery does not erase the newer verification link', async () => {
@@ -185,7 +187,8 @@ it('a failed older delivery does not erase the newer verification link', async (
   expect((await old).statusCode).toBe(503);
 
   expect(
-    f.store.db.prepare('SELECT token_hash FROM email_verification_grants').get()?.token_hash,
+    (await f.store.db.prepare('SELECT token_hash FROM email_verification_grants').get())
+      ?.token_hash,
   ).toBe(hash(newToken));
 
   expect(
@@ -224,5 +227,5 @@ it('times out a hanging provider, aborts it and retires its link', async () => {
   expect(signal?.aborted).toBe(true);
   expect(token).toHaveLength(64);
   expect(response.body).not.toContain(token);
-  expect(f.store.db.prepare('SELECT * FROM email_verification_grants').all()).toEqual([]);
+  expect(await f.store.db.prepare('SELECT * FROM email_verification_grants').all()).toEqual([]);
 }, 15000);

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../../db/database';
 import type { FastifyBaseLogger } from 'fastify';
 import { logEvent, silentLogger } from '../telemetry/server-logger';
 import { traceAsyncStep } from '../telemetry/tracing';
@@ -11,23 +11,22 @@ import { prunePrivacyLog, writePrivacyLogEntry } from './privacy-log-files';
 type WithoutId<Entry> = Entry extends PrivacyLogEntry ? Omit<Entry, 'id'> : never;
 
 /** Queues an entry in the ledger's outbox; call it inside the Store.atomic that makes the change. */
-export function queuePrivacyLogEntry(
-  database: DatabaseSync,
+export async function queuePrivacyLogEntry(
+  database: Database,
   entry: WithoutId<PrivacyLogEntry>,
-): void {
+): Promise<void> {
   const id = randomUUID();
-  database
+  await database
     .prepare('INSERT INTO privacy_log_outbox(id,entry) VALUES(?,?)')
     .run(id, JSON.stringify({ ...entry, id }));
 }
 
 /** Moves queued entries into the log directory, then drops log files past the retention period; returns how many it moved. */
-export async function deliverPrivacyLog(
-  database: DatabaseSync,
-  directory: string,
-): Promise<number> {
+export async function deliverPrivacyLog(database: Database, directory: string): Promise<number> {
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  const rows = database.prepare('SELECT id,entry FROM privacy_log_outbox ORDER BY rowid').all();
+  const rows = await database
+    .prepare('SELECT id,entry FROM privacy_log_outbox ORDER BY rowid')
+    .all();
 
   for (const row of rows) {
     await writePrivacyLogEntry(
@@ -35,7 +34,7 @@ export async function deliverPrivacyLog(
       privacyLogEntrySchema.parse(JSON.parse(String(row.entry))),
     );
     // Removed only after the file is durable, so a crash re-delivers instead of losing the entry.
-    database.prepare('DELETE FROM privacy_log_outbox WHERE id=?').run(String(row.id));
+    await database.prepare('DELETE FROM privacy_log_outbox WHERE id=?').run(String(row.id));
   }
 
   await prunePrivacyLog(directory, Date.now());
@@ -53,7 +52,7 @@ function failureCode(error: unknown): string {
 
 /** Delivers now (throwing if the log cannot be written) and then hourly, one delivery at a time. */
 export async function startPrivacyLogDelivery(
-  database: DatabaseSync,
+  database: Database,
   directory: string,
   reporting: { onFailure?: (error: unknown) => void; logger?: FastifyBaseLogger },
 ): Promise<PrivacyLogDelivery> {

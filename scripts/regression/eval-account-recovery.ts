@@ -12,7 +12,7 @@ const results: Array<Record<string, unknown>> = [];
 
 try {
   for (const mobile of [false, true]) {
-    const store = new Store(),
+    const store = await Store.openSqlite(),
       mail: Array<{ kind: string; to: string; token: string }> = [];
 
     const provider = transactionalMail(
@@ -41,7 +41,7 @@ try {
       },
     )!;
 
-    const delivery = budgetedMail(store, provider, 10);
+    const delivery = await budgetedMail(store, provider, 10);
     const { app } = await createApp({
       store,
       origins: ['http://127.0.0.1:4194'],
@@ -71,7 +71,9 @@ try {
       await page.getByRole('button', { name: '내 가계부 만들기' }).click();
 
       await expect(page.locator('.big-money')).toHaveText('0원');
-      const owner = String(store.db.prepare('SELECT id FROM users WHERE email=?').get(email)!.id);
+      const owner = String(
+        (await store.db.prepare('SELECT id FROM users WHERE email=?').get(email))!.id,
+      );
       await page.getByRole('button', { name: mobile ? '설정 열기' : '설정', exact: true }).click();
 
       await page.getByLabel('인증 요청용 현재 비밀번호').fill(password);
@@ -95,7 +97,8 @@ try {
       await expect(page.getByText('이메일 인증 완료', { exact: true })).toBeVisible();
 
       expect(
-        store.db.prepare('SELECT email FROM verified_emails WHERE user_id=?').get(owner)?.email,
+        (await store.db.prepare('SELECT email FROM verified_emails WHERE user_id=?').get(owner))
+          ?.email,
       ).toBe(email);
 
       await page.getByRole('button', { name: '가계부로 돌아가기' }).click();
@@ -117,9 +120,12 @@ try {
       await expect(page.getByRole('status')).toContainText('비밀번호를 변경했어요');
 
       expect(
-        store.db.prepare('SELECT count(*) AS n FROM sessions WHERE user_id=?').get(owner)?.n,
+        (await store.db.prepare('SELECT count(*) AS n FROM sessions WHERE user_id=?').get(owner))
+          ?.n,
       ).toBe(0);
-      expect(store.db.prepare('SELECT count(*) AS n FROM password_reset_grants').get()?.n).toBe(0);
+      expect(
+        (await store.db.prepare('SELECT count(*) AS n FROM password_reset_grants').get())?.n,
+      ).toBe(0);
 
       await page.getByRole('button', { name: '로그인 화면으로 돌아가기' }).click();
       await page.getByLabel('이메일', { exact: true }).fill(email);
@@ -132,9 +138,9 @@ try {
       await expect(page.locator('.big-money')).toHaveText('0원');
       expect(errors).toEqual([]);
 
-      expect(store.db.prepare('SELECT attempts FROM mail_budget WHERE id=1').get()?.attempts).toBe(
-        2,
-      );
+      expect(
+        (await store.db.prepare('SELECT attempts FROM mail_budget WHERE id=1').get())?.attempts,
+      ).toBe(2);
 
       results.push({
         mailBudgetAttempts: 2,
@@ -153,7 +159,7 @@ try {
     } finally {
       await context.close();
       await app.close();
-      store.close();
+      await store.close();
     }
   }
 } finally {

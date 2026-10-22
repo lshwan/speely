@@ -28,7 +28,7 @@ export async function createAuthService(store: Store) {
   async function register(input: Registration): Promise<SignedIn> {
     const hashedPassword = await passwordHash(input.password);
     const userId = randomUUID();
-    const session = store.registerAccount(
+    const session = await store.registerAccount(
       { id: userId, email: input.email, name: input.name, password: hashedPassword },
       () => issueSession(store.db, userId),
     );
@@ -36,18 +36,21 @@ export async function createAuthService(store: Store) {
   }
 
   async function login(input: Credentials): Promise<SignedIn> {
-    const account = findAccountByEmail(store.db, input.email);
+    const account = await findAccountByEmail(store.db, input.email);
     const valid = await passwordMatches(input.password, account?.passwordHash ?? absentAccountHash);
 
-    // Hashing yields: a concurrent password change must invalidate this attempt.
-    if (!account || !valid || storedPasswordHash(store.db, account.id) !== account.passwordHash) {
-      throw new ApiError(401, '이메일 또는 비밀번호를 확인하세요.');
-    }
+    if (!account || !valid) throw new ApiError(401, '이메일 또는 비밀번호를 확인하세요.');
 
-    return {
-      user: { id: account.id, name: account.name },
-      session: issueSession(store.db, account.id),
-    };
+    return store.atomic(async () => {
+      // Hashing yields: a concurrent password change must invalidate this attempt.
+      if ((await storedPasswordHash(store.db, account.id)) !== account.passwordHash)
+        throw new ApiError(401, '이메일 또는 비밀번호를 확인하세요.');
+
+      return {
+        user: { id: account.id, name: account.name },
+        session: await issueSession(store.db, account.id),
+      };
+    });
   }
 
   async function changePassword(
@@ -55,7 +58,7 @@ export async function createAuthService(store: Store) {
     tokenHash: string,
     change: PasswordChange,
   ): Promise<IssuedSession> {
-    const currentHash = storedPasswordHash(store.db, userId);
+    const currentHash = await storedPasswordHash(store.db, userId);
 
     if (!currentHash || !(await passwordMatches(change.currentPassword, currentHash)))
       throw new ApiError(400, '현재 비밀번호를 확인하세요.');
@@ -64,21 +67,21 @@ export async function createAuthService(store: Store) {
       throw new ApiError(400, '기존과 다른 새 비밀번호를 입력하세요.');
     const nextHash = await passwordHash(change.newPassword);
 
-    return store.atomic(() => {
+    return store.atomic(async () => {
       // Hashing yields to concurrent logout/password changes. Re-authorize here.
-      if (!hasLiveSession(store.db, { tokenHash, userId }))
+      if (!(await hasLiveSession(store.db, { tokenHash, userId })))
         throw new ApiError(401, '로그인이 만료되었습니다. 다시 로그인하세요.');
 
-      if (!replacePasswordHash(store.db, userId, currentHash, nextHash))
+      if (!(await replacePasswordHash(store.db, userId, currentHash, nextHash)))
         throw new ApiError(409, '비밀번호가 다른 기기에서 변경되었습니다. 다시 로그인하세요.');
 
-      revokeUserSessions(store.db, userId);
+      await revokeUserSessions(store.db, userId);
       return issueSession(store.db, userId);
     });
   }
 
-  function logout(tokenHash: string): void {
-    revokeSession(store.db, tokenHash);
+  async function logout(tokenHash: string): Promise<void> {
+    await revokeSession(store.db, tokenHash);
   }
 
   return { register, login, changePassword, logout };

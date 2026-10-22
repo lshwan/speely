@@ -126,20 +126,20 @@ export type PatternPurchase = {
 };
 
 /** Accounts in ledgers of their own who consented to pattern sharing and each confirmed this purchase's category. */
-export function seedPatternDonors(
+export async function seedPatternDonors(
   databasePath: string,
   { donors, purchase }: { donors: number; purchase: PatternPurchase },
-): void {
-  const store = new Store(databasePath);
+): Promise<void> {
+  const store = await Store.openSqlite(databasePath);
   try {
     for (let i = 0; i < donors; i++) {
       const donorId = randomUUID();
-      store.db
+      await store.db
         .prepare('INSERT INTO users VALUES(?,?,?,?)')
         .run(donorId, `${donorId}@example.test`, '합성 패턴 기여자', 'unused');
-      const groupId = store.createGroup(donorId, '합성 기여 가계부').id;
-      store.setConsent(donorId, true);
-      store.import(donorId, groupId, [
+      const groupId = (await store.createGroup(donorId, '합성 기여 가계부')).id;
+      await store.setConsent(donorId, true);
+      await store.import(donorId, groupId, [
         {
           clientId: randomUUID(),
           merchant: purchase.merchant,
@@ -159,7 +159,7 @@ export function seedPatternDonors(
       ]);
     }
   } finally {
-    store.close();
+    await store.close();
   }
 }
 

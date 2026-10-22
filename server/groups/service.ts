@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from '../../db/database';
 import { dashboardSchema } from '../../domain/contracts';
 import { withoutMemberFilters } from '../../domain/departed-member';
 import { othersDashboardsFilteringMember, replaceDashboardPayload } from '../diary/dashboards';
@@ -7,20 +7,20 @@ import { clearMemberFromOthersTransactions } from '../ledger/transaction-people'
 export type DepartureScope = { type: 'group'; groupId: string } | { type: 'everyGroup' };
 
 /** Clears a departing member from the remaining members' records; run it inside the departure's Store.atomic. */
-export function clearDepartedMemberReferences(
-  database: DatabaseSync,
+export async function clearDepartedMemberReferences(
+  database: Database,
   memberId: string,
   scope: DepartureScope,
-): void {
+): Promise<void> {
   const groupId = scopedGroupId(scope);
-  clearMemberFromOthersTransactions(database, memberId, groupId);
+  await clearMemberFromOthersTransactions(database, memberId, groupId);
 
-  for (const dashboard of othersDashboardsFilteringMember(database, memberId, groupId)) {
+  for (const dashboard of await othersDashboardsFilteringMember(database, memberId, groupId)) {
     const document = withoutMemberFilters(
       dashboardSchema.parse(JSON.parse(dashboard.payload)),
       memberId,
     );
-    replaceDashboardPayload(database, dashboard.id, JSON.stringify(document));
+    await replaceDashboardPayload(database, dashboard.id, JSON.stringify(document));
   }
 }
 

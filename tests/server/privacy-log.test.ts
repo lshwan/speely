@@ -11,40 +11,45 @@ import { readPrivacyLog } from '../../server/backup/privacy-log-files';
 import { backupRetentionMs } from '../../server/backup/backup-retention';
 import { capturedLog } from './captured-log';
 
-type Fixture = { directory: string; store: Store; addUser: () => string; outboxSize: () => number };
+type Fixture = {
+  directory: string;
+  store: Store;
+  addUser: () => Promise<string>;
+  outboxSize: () => Promise<number>;
+};
 
 async function withFixture(run: (fixture: Fixture) => Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), 'speely-privacy-log-'));
-  const store = new Store();
+  const store = await Store.openSqlite();
 
-  const addUser = () => {
+  const addUser = async () => {
     const id = randomUUID();
-    store.db
+    await store.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, '합성 사용자', 'unused');
     return id;
   };
 
-  const outboxSize = () =>
-    Number(store.db.prepare('SELECT COUNT(*) AS n FROM privacy_log_outbox').get()?.n);
+  const outboxSize = async () =>
+    Number((await store.db.prepare('SELECT COUNT(*) AS n FROM privacy_log_outbox').get())?.n);
 
   try {
     await run({ directory, store, addUser, outboxSize });
   } finally {
     vi.useRealTimers();
-    store.close();
+    await store.close();
     await rm(directory, { recursive: true, force: true });
   }
 }
 
 it('logs an account deletion with only ids, the time and the successors actually chosen', async () => {
   await withFixture(async ({ directory, store, addUser, outboxSize }) => {
-    const owner = addUser(),
-      successor = addUser();
+    const owner = await addUser(),
+      successor = await addUser();
 
-    const shared = store.createGroup(owner, '공유').id;
-    store.join(successor, store.invite(owner, shared).token);
-    deleteAccount(store, owner, { [shared]: successor, [randomUUID()]: successor });
+    const shared = (await store.createGroup(owner, '공유')).id;
+    await store.join(successor, (await store.invite(owner, shared)).token);
+    await deleteAccount(store, owner, { [shared]: successor, [randomUUID()]: successor });
 
     const log = join(directory, 'log');
     await deliverPrivacyLog(store.db, log);
@@ -59,17 +64,17 @@ it('logs an account deletion with only ids, the time and the successors actually
 
     const [file] = await readdir(log);
     expect(await readFile(join(log, file), 'utf8')).not.toContain('@example.test');
-    expect(outboxSize()).toBe(0);
+    expect(await outboxSize()).toBe(0);
   });
 });
 
 it('logs a consent withdrawal only when consent was on', async () => {
   await withFixture(async ({ directory, store, addUser }) => {
-    const user = addUser();
-    store.setConsent(user, false);
-    store.setConsent(user, true);
-    const withdrawn = store.setConsent(user, false);
-    store.setConsent(user, false);
+    const user = await addUser();
+    await store.setConsent(user, false);
+    await store.setConsent(user, true);
+    const withdrawn = await store.setConsent(user, false);
+    await store.setConsent(user, false);
 
     await deliverPrivacyLog(store.db, directory);
     expect(await readPrivacyLog(directory)).toEqual([
@@ -80,34 +85,34 @@ it('logs a consent withdrawal only when consent was on', async () => {
 
 it('keeps an entry queued until it is stored, and stores a redelivered entry once', async () => {
   await withFixture(async ({ directory, store, addUser, outboxSize }) => {
-    const user = addUser();
-    store.setConsent(user, true);
-    store.setConsent(user, false);
+    const user = await addUser();
+    await store.setConsent(user, true);
+    await store.setConsent(user, false);
 
     const blocked = join(directory, 'not-a-directory');
     await writeFile(blocked, '');
     await expect(deliverPrivacyLog(store.db, blocked)).rejects.toThrow();
-    expect(outboxSize()).toBe(1);
+    expect(await outboxSize()).toBe(1);
 
-    const [queued] = store.db.prepare('SELECT id,entry FROM privacy_log_outbox').all();
+    const [queued] = await store.db.prepare('SELECT id,entry FROM privacy_log_outbox').all();
     const log = join(directory, 'log');
     await deliverPrivacyLog(store.db, log);
-    store.db
+    await store.db
       .prepare('INSERT INTO privacy_log_outbox VALUES(?,?)')
       .run(String(queued.id), String(queued.entry));
     await deliverPrivacyLog(store.db, log);
     expect(await readdir(log)).toHaveLength(1);
-    expect(outboxSize()).toBe(0);
+    expect(await outboxSize()).toBe(0);
   });
 });
 
 it('drops entries once every backup older than them has expired', async () => {
   await withFixture(async ({ directory, store, addUser }) => {
-    const user = addUser();
+    const user = await addUser();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.UTC(2026, 9, 1));
-    store.setConsent(user, true);
-    store.setConsent(user, false);
+    await store.setConsent(user, true);
+    await store.setConsent(user, false);
     await deliverPrivacyLog(store.db, directory);
 
     vi.setSystemTime(Date.UTC(2026, 9, 1) + backupRetentionMs - 1);
@@ -177,7 +182,7 @@ it('writes the log entry before the consent and deletion routes answer', async (
       expect(onFailure).not.toHaveBeenCalled();
     } finally {
       await server.app.close();
-      server.store.close();
+      await server.store.close();
     }
   });
 });
@@ -200,14 +205,14 @@ it('reports a later delivery failure and keeps the entry queued', async () => {
     const delivery = await startPrivacyLogDelivery(store.db, log, { onFailure, logger });
 
     try {
-      const user = addUser();
-      store.setConsent(user, true);
-      store.setConsent(user, false);
+      const user = await addUser();
+      await store.setConsent(user, true);
+      await store.setConsent(user, false);
       await rm(log, { recursive: true });
       await writeFile(log, '');
       await delivery.deliver();
       expect(onFailure).toHaveBeenCalledOnce();
-      expect(outboxSize()).toBe(1);
+      expect(await outboxSize()).toBe(1);
       const failure = lines.find(line => line.event === 'privacy_log.delivery_failed');
       expect(failure).toMatchObject({ severity: 'WARNING', code: expect.any(String) });
       expect(Object.keys(failure ?? {}).sort()).toEqual(
@@ -225,13 +230,13 @@ it('publishes each queued entry once when deliveries overlap', async () => {
     const delivery = await startPrivacyLogDelivery(store.db, directory, { onFailure });
 
     try {
-      const user = addUser();
-      store.setConsent(user, true);
-      store.setConsent(user, false);
+      const user = await addUser();
+      await store.setConsent(user, true);
+      await store.setConsent(user, false);
       await Promise.all([delivery.deliver(), delivery.deliver(), delivery.deliver()]);
       expect(await readPrivacyLog(directory)).toHaveLength(1);
       expect(await readdir(directory)).toHaveLength(1);
-      expect(outboxSize()).toBe(0);
+      expect(await outboxSize()).toBe(0);
       expect(onFailure).not.toHaveBeenCalled();
     } finally {
       delivery.stop();

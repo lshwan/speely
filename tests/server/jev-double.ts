@@ -74,10 +74,12 @@ const chatDefaults: Readonly<Record<string, string | number>> = Object.freeze({
 /** A synthetic Jev for ledger chat: unnamed questions answer the defaults, optional filters answer none. */
 export function chatJevDouble(
   choices: Readonly<Record<string, string | number>> = {},
-  beforeAnswer?: () => void,
+  beforeAnswer?: () => Promise<void>,
 ) {
-  return jevDouble(name => {
-    beforeAnswer?.();
-    return choices[name] ?? chatDefaults[name] ?? 'none';
+  const answer = jevDouble(name => choices[name] ?? chatDefaults[name] ?? 'none');
+
+  return vi.fn<typeof fetch>(async (url, init) => {
+    await beforeAnswer?.();
+    return answer(url, init);
   });
 }

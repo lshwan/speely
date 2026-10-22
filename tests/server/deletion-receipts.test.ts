@@ -16,7 +16,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await server.app.close();
-  server.store.close();
+  await server.store.close();
 });
 
 async function register() {
@@ -69,7 +69,7 @@ it('reports completion without a valid session and stores only a hashed capabili
   expect(result.json()).toEqual({ completed: true });
   expect(result.headers['cache-control']).toBe('no-store');
 
-  const stored = server.store.db.prepare('SELECT * FROM deletion_receipts').all();
+  const stored = await server.store.db.prepare('SELECT * FROM deletion_receipts').all();
   expect(stored).toEqual([{ token_hash: hash(receiptToken), expires: expect.any(Number) }]);
 
   expect(JSON.stringify(stored)).not.toContain(a.id);
@@ -85,14 +85,14 @@ it('never reports a deletion rejected by password verification', async () => {
 
   expect((await remove(a.headers, receiptToken, 'incorrect-password')).statusCode).toBe(400);
   expect((await status(receiptToken)).json()).toEqual({ completed: false });
-  expect(server.store.db.prepare('SELECT 1 FROM users WHERE id=?').get(a.id)).toBeTruthy();
+  expect(await server.store.db.prepare('SELECT 1 FROM users WHERE id=?').get(a.id)).toBeTruthy();
 });
 
 it('rolls the entire deletion back when its receipt cannot be committed', async () => {
   const a = await register(),
     receiptToken = token();
 
-  server.store.db.exec(
+  await server.store.db.exec(
     "CREATE TRIGGER fail_receipt BEFORE INSERT ON deletion_receipts BEGIN SELECT RAISE(ABORT,'test failure'); END",
   );
   expect((await remove(a.headers, receiptToken)).statusCode).toBe(500);
@@ -130,7 +130,7 @@ it('requires the unpredictable capability and an allowed origin and suppresses e
     ).statusCode,
   ).toBe(400);
 
-  server.store.db.prepare('UPDATE deletion_receipts SET expires=?').run(Date.now() - 1);
+  await server.store.db.prepare('UPDATE deletion_receipts SET expires=?').run(Date.now() - 1);
   expect((await status(receiptToken)).json()).toEqual({ completed: false });
-  expect(server.store.db.prepare('SELECT * FROM deletion_receipts').all()).toEqual([]);
+  expect(await server.store.db.prepare('SELECT * FROM deletion_receipts').all()).toEqual([]);
 });

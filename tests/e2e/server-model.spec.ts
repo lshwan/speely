@@ -83,15 +83,15 @@ test('real on-device design behind the Jev guard edits a diary and Jev answers a
   expect(saved[0].document.widgets.at(-1).query.payerId ?? null).toBeNull();
 
   const { Store } = await import('../../server/store');
-  const store = new Store(e2eDatabasePath());
+  const store = await Store.openSqlite(e2eDatabasePath());
 
   const spouse = crypto.randomUUID();
 
   try {
-    store.db
+    await store.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(spouse, `${spouse}@example.test`, '배우자', 'unused');
-    store.join(spouse, store.invite(me.user.id, me.groups[0].id).token);
+    await store.join(spouse, (await store.invite(me.user.id, me.groups[0].id)).token);
     const { seoulDate } = await import('../../domain/ledger');
 
     const row = {
@@ -113,19 +113,19 @@ test('real on-device design behind the Jev guard edits a diary and Jev answers a
       consumerId: spouse,
     };
 
-    store.import(me.user.id, me.groups[0].id, [
+    await store.import(me.user.id, me.groups[0].id, [
       row,
       { ...row, clientId: crypto.randomUUID(), amount: 3000, consumerId: null },
     ]);
-    const own = store
-      .transactions(me.user.id, me.groups[0].id)
-      .find(transaction => transaction.amount === 5500)!;
-    store.updatePeople(me.user.id, me.groups[0].id, own.id, own.revision, {
+    const own = (await store.transactions(me.user.id, me.groups[0].id)).find(
+      transaction => transaction.amount === 5500,
+    )!;
+    await store.updatePeople(me.user.id, me.groups[0].id, own.id, own.revision, {
       payerId: spouse,
       consumerId: me.user.id,
     });
   } finally {
-    store.close();
+    await store.close();
   }
 
   await page.reload();

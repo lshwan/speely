@@ -16,7 +16,7 @@ async function withApp(
     await check(server.app);
   } finally {
     await server.app.close();
-    server.store.close();
+    await server.store.close();
   }
 }
 

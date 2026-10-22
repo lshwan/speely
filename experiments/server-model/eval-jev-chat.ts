@@ -12,18 +12,18 @@ if (!process.env.TYPESAFE_API_KEY) throw new Error('TYPESAFE_API_KEY is required
 
 type Expected = Partial<Record<keyof LedgerQuery, string | null>> | 'clarify';
 
-const store = new Store();
+const store = await Store.openSqlite();
 const me = randomUUID();
 const spouse = randomUUID();
-store.db
+await store.db
   .prepare('INSERT INTO users VALUES(?,?,?,?)')
   .run(me, 'me@example.test', '합성사용자', 'unused');
-store.db
+await store.db
   .prepare('INSERT INTO users VALUES(?,?,?,?)')
   .run(spouse, 'spouse@example.test', '배우자', 'unused');
-const group = store.createGroup(me, '가족').id;
-store.join(spouse, store.invite(me, group).token);
-const snack = store.addGroupCategory(me, group, { name: '아이 간식', baseCategory: '식비' });
+const group = (await store.createGroup(me, '가족')).id;
+await store.join(spouse, (await store.invite(me, group)).token);
+const snack = await store.addGroupCategory(me, group, { name: '아이 간식', baseCategory: '식비' });
 
 const syntheticRow = ({
   merchant,
@@ -48,7 +48,7 @@ const syntheticRow = ({
   ...people,
 });
 
-store.import(me, group, [
+await store.import(me, group, [
   syntheticRow({
     merchant: '스타벅스 역삼점',
     amount: 5500,
@@ -135,5 +135,5 @@ try {
   console.log(`${jevModel}: ${passed}/${cases.length}`);
   if (passed !== cases.length) process.exitCode = 1;
 } finally {
-  store.close();
+  await store.close();
 }

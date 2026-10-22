@@ -14,7 +14,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await server.app.close();
-  server.store.close();
+  await server.store.close();
 });
 
 async function register(email: string) {
@@ -61,7 +61,7 @@ it('requires authentication and rejects cross-origin and missing-CSRF writes', a
     ).statusCode,
   ).toBe(403);
 
-  expect(server.store.consent(a.userId).enabled).toBe(false);
+  expect((await server.store.consent(a.userId)).enabled).toBe(false);
 });
 
 it('serves account and member responses that satisfy the shared client contracts', async () => {
@@ -158,15 +158,15 @@ it('authorizes AI routes before model invocation and restricts rule deletion to 
   const a = await register('owner@example.test');
   const b = await register('outsider@example.test');
 
-  const group = String(server.store.groups(a.userId)[0].id);
-  const rule = server.store.addRule(a.userId, group, {
+  const group = String((await server.store.groups(a.userId))[0].id);
+  const rule = await server.store.addRule(a.userId, group, {
     merchantContains: '카페',
     maxAmount: null,
     startHour: null,
     endHour: null,
     category: '카페',
   });
-  server.store.join(b.userId, server.store.invite(a.userId, group).token);
+  await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
   expect(
     (
       await server.app.inject({
@@ -185,7 +185,7 @@ it('authorizes AI routes before model invocation and restricts rule deletion to 
       })
     ).statusCode,
   ).toBe(200);
-  server.store.leave(b.userId, group);
+  await server.store.leave(b.userId, group);
   expect(
     (
       await server.app.inject({
@@ -224,7 +224,7 @@ it('budgets signed-in requests per account across devices, apart from neighbours
   const sharedAddress = '198.51.100.20';
   const owner = await register('two-devices@example.test');
   const neighbour = await register('neighbour@example.test');
-  const groupId = String(server.store.groups(owner.userId)[0].id);
+  const groupId = String((await server.store.groups(owner.userId))[0].id);
 
   const read = (headers: Record<string, string>, remoteAddress: string, resource: string) =>
     server.app.inject({ url: `/api/groups/${groupId}/${resource}`, headers, remoteAddress });
@@ -243,7 +243,7 @@ it('budgets signed-in requests per account across devices, apart from neighbours
     await read(owner.headers, sharedAddress, 'transactions');
   expect((await read(owner.headers, '192.0.2.77', 'transactions')).statusCode).toBe(429);
 
-  const neighbourGroup = String(server.store.groups(neighbour.userId)[0].id);
+  const neighbourGroup = String((await server.store.groups(neighbour.userId))[0].id);
   expect(
     (
       await server.app.inject({
@@ -296,7 +296,7 @@ it('budgets signed-in requests per account across devices, apart from neighbours
 
 it('returns structured duplicate review without inserting and accepts cross-source confirmation', async () => {
   const a = await register('duplicate@example.test');
-  const group = String(server.store.groups(a.userId)[0].id);
+  const group = String((await server.store.groups(a.userId))[0].id);
 
   const row = {
     clientId: crypto.randomUUID(),
@@ -336,7 +336,7 @@ it('returns structured duplicate review without inserting and accepts cross-sour
     type: 'existing',
     id: original.json()[0].transaction.id,
   });
-  expect(server.store.transactions(a.userId, group)).toHaveLength(1);
+  expect(await server.store.transactions(a.userId, group)).toHaveLength(1);
 
   const saved = await post({
     transactions: [file],
@@ -354,15 +354,15 @@ it('returns structured duplicate review without inserting and accepts cross-sour
   const replay = await post({ transactions: [{ ...file, clientId: crypto.randomUUID() }] });
   expect(replay.statusCode).toBe(200);
   expect(replay.json()[0].transaction.id).toBe(original.json()[0].transaction.id);
-  expect(server.store.transactions(a.userId, group)).toHaveLength(1);
+  expect(await server.store.transactions(a.userId, group)).toHaveLength(1);
 });
 
 it('guards people updates at HTTP boundaries and preserves the ledger after rejected writes', async () => {
   const a = await register('recorder@example.test');
   const b = await register('spender@example.test');
   const c = await register('external@example.test');
-  const group = String(server.store.groups(a.userId)[0].id);
-  server.store.join(b.userId, server.store.invite(a.userId, group).token);
+  const group = String((await server.store.groups(a.userId))[0].id);
+  await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
 
   const created = await server.app.inject({
     method: 'POST',
@@ -396,7 +396,8 @@ it('guards people updates at HTTP boundaries and preserves the ledger after reje
   const original = created.json()[0].transaction;
   const url = `/api/groups/${group}/transactions/${original.id}/people`;
   const payload = { revision: original.revision, payerId: a.userId, consumerId: a.userId };
-  const unchanged = () => expect(server.store.transactions(a.userId, group)).toEqual([original]);
+  const unchanged = async () =>
+    expect(await server.store.transactions(a.userId, group)).toEqual([original]);
 
   for (const [headers, status] of [
     [{ origin }, 401],
@@ -408,7 +409,7 @@ it('guards people updates at HTTP boundaries and preserves the ledger after reje
     expect((await server.app.inject({ method: 'PUT', url, headers, payload })).statusCode).toBe(
       status,
     );
-    unchanged();
+    await unchanged();
   }
 
   for (const invalid of [
@@ -419,7 +420,7 @@ it('guards people updates at HTTP boundaries and preserves the ledger after reje
       (await server.app.inject({ method: 'PUT', url, headers: a.headers, payload: invalid }))
         .statusCode,
     ).toBe(404);
-    unchanged();
+    await unchanged();
   }
 
   for (const invalid of [
@@ -432,7 +433,7 @@ it('guards people updates at HTTP boundaries and preserves the ledger after reje
       (await server.app.inject({ method: 'PUT', url, headers: a.headers, payload: invalid }))
         .statusCode,
     ).toBe(400);
-    unchanged();
+    await unchanged();
   }
 
   const saved = await server.app.inject({ method: 'PUT', url, headers: a.headers, payload });
@@ -449,7 +450,7 @@ it('guards people updates at HTTP boundaries and preserves the ledger after reje
   expect(
     (await server.app.inject({ method: 'PUT', url, headers: a.headers, payload })).statusCode,
   ).toBe(409);
-  expect(server.store.transactions(a.userId, group)).toEqual([saved.json()]);
+  expect(await server.store.transactions(a.userId, group)).toEqual([saved.json()]);
 });
 
 it('only lets the issuing member revoke an invite and keeps joined members intact', async () => {
@@ -457,9 +458,9 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
   const b = await register('invite-member@example.test');
   const c = await register('invite-guest@example.test');
 
-  const group = String(server.store.groups(a.userId)[0].id);
-  server.store.join(b.userId, server.store.invite(a.userId, group).token);
-  const invite = server.store.invite(a.userId, group);
+  const group = String((await server.store.groups(a.userId))[0].id);
+  await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
+  const invite = await server.store.invite(a.userId, group);
   const url = `/api/groups/${group}/invites/revoke`;
   const payload = { token: invite.token };
 
@@ -492,8 +493,8 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
   expect(
     (await server.app.inject({ method: 'POST', url, headers: a.headers, payload })).statusCode,
   ).toBe(200);
-  expect(server.store.members(a.userId, group)).toHaveLength(3);
-  const next = server.store.invite(a.userId, group);
+  expect(await server.store.members(a.userId, group)).toHaveLength(3);
+  const next = await server.store.invite(a.userId, group);
   const cancel = () =>
     server.app.inject({ method: 'POST', url, headers: a.headers, payload: { token: next.token } });
 
@@ -510,7 +511,7 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
       })
     ).statusCode,
   ).toBe(400);
-  const another = String(server.store.groups(b.userId).find(g => g.id !== group)!.id);
+  const another = String((await server.store.groups(b.userId)).find(g => g.id !== group)!.id);
 
   expect(
     (
@@ -529,10 +530,10 @@ it('enforces category write CSRF, group scope and revision conflicts at the HTTP
     b = await register('category-member@example.test'),
     c = await register('category-outsider@example.test');
 
-  const group = String(server.store.groups(a.userId)[0].id),
-    foreign = String(server.store.groups(c.userId)[0].id);
+  const group = String((await server.store.groups(a.userId))[0].id),
+    foreign = String((await server.store.groups(c.userId))[0].id);
 
-  server.store.join(b.userId, server.store.invite(a.userId, group).token);
+  await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
 
   const url = `/api/groups/${group}/categories`,
     payload = { name: '아이 간식', baseCategory: '식비' };
@@ -648,7 +649,7 @@ it('keys rate limits by the forwarded client only behind a trusted proxy', async
     expect((await recoveryStatuses(proxied.app, spoofedChain)).at(-1)).toBe(429);
   } finally {
     await proxied.app.close();
-    proxied.store.close();
+    await proxied.store.close();
   }
 
   // Behind the Google load balancer: the peer is a Google front end and the LB appends
@@ -690,7 +691,7 @@ it('keys rate limits by the forwarded client only behind a trusted proxy', async
     expect((await recoveryStatuses(behindLoadBalancer.app, spoofedInternal)).at(-1)).toBe(429);
   } finally {
     await behindLoadBalancer.app.close();
-    behindLoadBalancer.store.close();
+    await behindLoadBalancer.store.close();
   }
 
   expect((await recoveryStatuses(server.app, viaCaddy('203.0.113.1', 4))).at(-1)).toBe(429);
@@ -732,6 +733,6 @@ it('budgets unauthenticated traffic per real client behind the production load b
     expect((await health('203.0.113.32')).statusCode).toBe(200);
   } finally {
     await behindLoadBalancer.app.close();
-    behindLoadBalancer.store.close();
+    await behindLoadBalancer.store.close();
   }
 });

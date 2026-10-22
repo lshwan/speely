@@ -464,7 +464,7 @@
     "typescript(consistent-type-imports)": 1
   },
   "server/store.ts": {
-    "eslint(id-length)": 36,
+    "eslint(id-length)": 33,
     "eslint(max-params)": 6,
     "eslint(no-nested-ternary)": 1,
     "typescript(no-non-null-assertion)": 1

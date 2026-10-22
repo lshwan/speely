@@ -115,14 +115,16 @@ try {
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
   await page.getByRole('button', { name: '내 가계부 만들기' }).click();
   await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();
-  store = new Store(dbPath);
-  const user = String(store.db.prepare('SELECT id FROM users WHERE email=?').get(email)!.id);
-  const group = String(store.groups(user)[0].id);
+  store = await Store.openSqlite(dbPath);
+  const user = String(
+    (await store.db.prepare('SELECT id FROM users WHERE email=?').get(email))!.id,
+  );
+  const group = String((await store.groups(user))[0].id);
   const spouse = crypto.randomUUID();
-  store.db
+  await store.db
     .prepare('INSERT INTO users VALUES(?,?,?,?)')
     .run(spouse, `${spouse}@example.test`, '배우자', 'unused');
-  store.join(spouse, store.invite(user, group).token);
+  await store.join(spouse, (await store.invite(user, group)).token);
   await page.reload();
   await expect(
     page.getByRole('heading', { name: '우리의 소비 다이어리', exact: true }),
@@ -134,7 +136,7 @@ try {
   await page.getByRole('button', { name: '공통 카테고리 추가', exact: true }).click();
   await expect(page.getByLabel('아이 간식 이름', { exact: true })).toBeVisible();
 
-  const category = store.groupCategories(spouse, group)[0];
+  const category = (await store.groupCategories(spouse, group))[0];
   expect(category).toMatchObject({ name: '아이 간식', baseCategory: '식비' });
 
   await page.screenshot({ path: 'reports/android-categories-settings.png' });
@@ -148,7 +150,7 @@ try {
     .selectOption(`group:${category.id}`);
   await page.getByRole('button', { name: '기록 저장', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(store.transactions(user, group)[0]).toMatchObject({
+  expect((await store.transactions(user, group))[0]).toMatchObject({
     amount: 6500,
     category: '식비',
     groupCategoryId: category.id,
@@ -162,7 +164,7 @@ try {
   await page.getByLabel('아이 간식 이름', { exact: true }).fill('학교 간식');
   await page.getByRole('button', { name: '이름 저장', exact: true }).click();
   await expect(page.getByLabel('학교 간식 이름', { exact: true })).toBeVisible();
-  expect(store.groupCategories(spouse, group)[0]).toMatchObject({
+  expect((await store.groupCategories(spouse, group))[0]).toMatchObject({
     id: category.id,
     name: '학교 간식',
     revision: 2,
@@ -186,7 +188,7 @@ try {
   await settings.click();
   await page.getByRole('button', { name: '보관', exact: true }).click();
   await expect(page.getByRole('button', { name: '다시 사용', exact: true })).toBeVisible();
-  expect(store.groupCategories(spouse, group)[0].archived).toBe(true);
+  expect((await store.groupCategories(spouse, group))[0].archived).toBe(true);
 
   results.push({
     flow: 'native rename/archive and saved dashboard preserve category identity; seeded second member reads same category',
@@ -200,7 +202,7 @@ try {
   page.setDefaultTimeout(30000);
 
   await expect(page.locator('.big-money')).toContainText('6,500');
-  const document = store.dashboards(user, group)[0].document;
+  const document = (await store.dashboards(user, group))[0].document;
   expect(
     document.widgets.find((widget: { kind: string }) => widget.kind === 'total').query
       .groupCategoryId,
@@ -251,7 +253,7 @@ try {
   );
 
   try {
-    store?.close();
+    await store?.close();
     await device?.close();
     if (port) await runAdb('reverse', '--remove', `tcp:${port}`).catch(() => {});
   } finally {

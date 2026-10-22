@@ -1,8 +1,35 @@
-import { it, expect, afterEach } from 'vitest';
+import { it, expect, afterEach, vi } from 'vitest';
 import { createApp } from '../../server/app';
 import { Store } from '../../server/store';
 import { EmailVerification } from '../../server/account/email-verification';
 import type { RecoveryMailDelivery } from '../../server/account/password-recovery-api';
+import type * as Passwords from '../../server/account/passwords';
+
+const passwordHashSpy = vi.hoisted(() => vi.fn<(password: string) => Promise<string>>());
+
+vi.mock('../../server/account/passwords', async importOriginal => {
+  const passwords = await importOriginal<typeof Passwords>();
+  passwordHashSpy.mockImplementation(passwords.passwordHash);
+  return { ...passwords, passwordHash: passwordHashSpy };
+});
+
+/** Holds the next password hash, which a reset starts only after its first authorization check, until released. */
+function holdNextPasswordHash(): { hashing: Promise<void>; release: () => void } {
+  const hashPassword = passwordHashSpy.getMockImplementation();
+  if (!hashPassword) throw new Error('passwordHash mock has no implementation');
+  let release = () => {};
+  const released = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const hashing = new Promise<void>(resolve => {
+    passwordHashSpy.mockImplementationOnce(async password => {
+      resolve();
+      await released;
+      return hashPassword(password);
+    });
+  });
+  return { hashing, release };
+}
 
 const origin = 'http://127.0.0.1:5173',
   password = 'original-password-123!',
@@ -15,12 +42,12 @@ afterEach(async () => {
 });
 
 async function fixture(delivery?: RecoveryMailDelivery) {
-  const store = new Store(),
+  const store = await Store.openSqlite(),
     { app } = await createApp({ store, recoveryMail: delivery });
 
   cleanup.push(async () => {
     await app.close();
-    store.close();
+    await store.close();
   });
 
   const register = async (name: string) => {
@@ -50,11 +77,11 @@ async function fixture(delivery?: RecoveryMailDelivery) {
       payload: { token, newPassword: next },
     });
 
-  const verify = (id: string) => {
-    const proof = new EmailVerification(store),
-      grant = proof.issue(id, () => true);
+  const verify = async (id: string) => {
+    const proof = await EmailVerification.create(store),
+      grant = await proof.issue(id, async () => true);
 
-    proof.confirm(id, grant.token);
+    await proof.confirm(id, grant.token);
   };
 
   return { app, store, register, request, confirm, verify };
@@ -85,7 +112,7 @@ it('only delivers to verified accounts, consumes once and revokes existing sessi
   const owner = await f.register('owner'),
     peer = await f.register('peer');
 
-  f.verify(owner.id);
+  await f.verify(owner.id);
 
   const absent = await f.request('absent@example.test'),
     unverified = await f.request('peer@example.test'),
@@ -108,9 +135,11 @@ it('only delivers to verified accounts, consumes once and revokes existing sessi
   expect((await f.confirm(mail[0].token)).statusCode).toBe(400);
 
   expect(
-    f.store.db.prepare('SELECT 1 FROM sessions WHERE user_id=?').get(owner.id),
+    await f.store.db.prepare('SELECT 1 FROM sessions WHERE user_id=?').get(owner.id),
   ).toBeUndefined();
-  expect(f.store.db.prepare('SELECT 1 FROM sessions WHERE user_id=?').get(peer.id)).toBeDefined();
+  expect(
+    await f.store.db.prepare('SELECT 1 FROM sessions WHERE user_id=?').get(peer.id),
+  ).toBeDefined();
 
   const login = async (p: string) =>
     f.app.inject({
@@ -135,7 +164,7 @@ it('retires links after delivery failure without revealing provider secrets', as
     }),
     owner = await f.register('owner');
 
-  f.verify(owner.id);
+  await f.verify(owner.id);
 
   const absent = await f.request('absent@example.test'),
     failed = await f.request('owner@example.test');
@@ -156,24 +185,32 @@ it('invalidates a delivered reset link when the email changes, including while h
     }),
     owner = await f.register('owner');
 
-  f.verify(owner.id);
+  await f.verify(owner.id);
   await f.request('owner@example.test');
 
-  f.store.db.prepare('UPDATE users SET email=? WHERE id=?').run('new@example.test', owner.id);
+  await f.store.db.prepare('UPDATE users SET email=? WHERE id=?').run('new@example.test', owner.id);
   expect((await f.confirm(token)).statusCode).toBe(400);
 
-  f.verify(owner.id);
-  f.store.db.prepare('DELETE FROM recovery_mail_cooldowns WHERE user_id=?').run(owner.id);
+  await f.verify(owner.id);
+  await f.store.db.prepare('DELETE FROM recovery_mail_cooldowns WHERE user_id=?').run(owner.id);
   await f.request('new@example.test');
 
   // Start the real asynchronous hash directly, then change the email before commit.
   const { PasswordResetGrants } = await import('../../server/account/password-reset-grants');
-  const pending = new PasswordResetGrants(f.store).resetPassword(token, next);
+  const grants = await PasswordResetGrants.create(f.store),
+    hold = holdNextPasswordHash(),
+    pending = grants.resetPassword(token, next);
+  await hold.hashing;
 
-  f.store.db.prepare('UPDATE users SET email=? WHERE id=?').run('newer@example.test', owner.id);
+  await f.store.db
+    .prepare('UPDATE users SET email=? WHERE id=?')
+    .run('newer@example.test', owner.id);
+  hold.release();
   await expect(pending).rejects.toThrow();
 
-  expect(f.store.db.prepare('SELECT 1 FROM sessions WHERE user_id=?').get(owner.id)).toBeDefined();
+  expect(
+    await f.store.db.prepare('SELECT 1 FROM sessions WHERE user_id=?').get(owner.id),
+  ).toBeDefined();
 });
 
 it('limits public requests before sending additional messages', async () => {
@@ -186,7 +223,7 @@ it('limits public requests before sending additional messages', async () => {
     }),
     owner = await f.register('owner');
 
-  f.verify(owner.id);
+  await f.verify(owner.id);
 
   for (let i = 0; i < 3; i++) expect((await f.request('owner@example.test')).statusCode).toBe(200);
 
@@ -209,7 +246,7 @@ it('returns while delivery is pending, preserves the link on rapid retries and r
     }),
     owner = await f.register('owner');
 
-  f.verify(owner.id);
+  await f.verify(owner.id);
 
   expect((await f.request('owner@example.test')).statusCode).toBe(200);
   expect(token).toHaveLength(64);
@@ -218,12 +255,12 @@ it('returns while delivery is pending, preserves the link on rapid retries and r
   expect(sent).toBe(1);
 
   expect(
-    f.store.db.prepare('SELECT 1 FROM password_reset_grants WHERE user_id=?').get(owner.id),
+    await f.store.db.prepare('SELECT 1 FROM password_reset_grants WHERE user_id=?').get(owner.id),
   ).toBeDefined();
 
   await f.app.close();
   expect(signal?.aborted).toBe(true);
   expect(
-    f.store.db.prepare('SELECT 1 FROM password_reset_grants WHERE user_id=?').get(owner.id),
+    await f.store.db.prepare('SELECT 1 FROM password_reset_grants WHERE user_id=?').get(owner.id),
   ).toBeUndefined();
 });

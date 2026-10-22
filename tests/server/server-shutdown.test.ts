@@ -93,10 +93,10 @@ it('drains an in-flight design check before closing the database', async () => {
 
     await closing;
     expect(closed).toBe(true);
-    expect(store.db.prepare('SELECT COUNT(*) AS n FROM users').get()?.n).toBe(1);
+    expect((await store.db.prepare('SELECT COUNT(*) AS n FROM users').get())?.n).toBe(1);
   } finally {
     upstream.release();
     await (closing ?? app.close());
-    store.close();
+    await store.close();
   }
 });

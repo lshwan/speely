@@ -109,7 +109,7 @@ describe('load-test rate-limit probe', () => {
       });
     } finally {
       await server.app.close();
-      server.store.close();
+      await server.store.close();
     }
   }
 

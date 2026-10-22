@@ -21,18 +21,18 @@ export const recoveryRequestPath = '/api/auth/recovery/request';
 
 export const recoveryConfirmPath = '/api/auth/recovery/confirm';
 
-export function registerPasswordRecoveryApi(
+export async function registerPasswordRecoveryApi(
   app: FastifyInstance,
   store: Store,
   delivery?: RecoveryMailDelivery,
 ) {
-  const grants = delivery ? new PasswordResetGrants(store) : null;
-  const proof = delivery ? new EmailVerification(store) : null;
+  const grants = delivery ? await PasswordResetGrants.create(store) : null;
+  const proof = delivery ? await EmailVerification.create(store) : null;
   const tasks = new MailTasks();
   app.addHook('onClose', () => tasks.close());
 
   if (delivery)
-    store.db.exec(`CREATE TABLE IF NOT EXISTS recovery_mail_cooldowns(
+    await store.db.exec(`CREATE TABLE IF NOT EXISTS recovery_mail_cooldowns(
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,next_at INTEGER NOT NULL)`);
 
   const available = () => {
@@ -52,25 +52,25 @@ export function registerPasswordRecoveryApi(
       })
       .strict()
       .parse(req.body);
-    const user = store.db.prepare('SELECT id FROM users WHERE email=?').get(email);
+    const user = await store.db.prepare('SELECT id FROM users WHERE email=?').get(email);
 
     // Identical public response for absent, unverified and deliverable accounts.
     // Delivery errors must not disclose whether an address is registered.
-    if (user && tasks.available && proof.isVerified(String(user.id))) {
+    if (user && tasks.available && (await proof.isVerified(String(user.id)))) {
       const userId = String(user.id);
       const throttled = new Error('Recovery cooldown');
       let grant: { token: string; expiresAt: number } | null = null;
 
       try {
-        grant = grants.issue(userId, Date.now() + 30 * 60_000, () => {
+        grant = await grants.issue(userId, Date.now() + 30 * 60_000, async () => {
           const now = Date.now(),
-            previous = store.db
+            previous = await store.db
               .prepare('SELECT next_at FROM recovery_mail_cooldowns WHERE user_id=?')
               .get(userId);
 
           if (previous && Number(previous.next_at) > now) throw throttled;
-          if (!proof.isVerified(userId)) return false;
-          store.db
+          if (!(await proof.isVerified(userId))) return false;
+          await store.db
             .prepare(
               'INSERT INTO recovery_mail_cooldowns VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET next_at=excluded.next_at',
             )
@@ -82,8 +82,8 @@ export function registerPasswordRecoveryApi(
       }
 
       if (grant) {
-        const retire = () => {
-          store.db
+        const retire = async () => {
+          await store.db
             .prepare('DELETE FROM password_reset_grants WHERE token_hash=? AND user_id=?')
             .run(hash(grant.token), userId);
         };
@@ -98,7 +98,7 @@ export function registerPasswordRecoveryApi(
             retire,
           )
         )
-          retire();
+          await retire();
       }
     }
 

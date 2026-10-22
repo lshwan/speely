@@ -133,13 +133,13 @@ describe('restoring a managed backup', () => {
     const root = await mkdtemp(join(tmpdir(), 'speely-restore-drill-test-'));
     temporaryRoots.push(root);
     const ledgerPath = join(root, 'live.sqlite');
-    const store = new Store(ledgerPath);
+    const store = await Store.openSqlite(ledgerPath);
 
     for (const id of [randomUUID(), randomUUID()])
-      store.db
+      await store.db
         .prepare('INSERT INTO users VALUES(?,?,?,?)')
         .run(id, `${id}@example.test`, 'SYNTHETIC_PRIVATE_NAME', 'passwordhash');
-    store.close();
+    await store.close();
 
     const key = randomBytes(32);
     const backups = join(root, 'backups');
@@ -287,7 +287,7 @@ esac
     const root = await mkdtemp(join(tmpdir(), 'speely-restore-drill-hangup-'));
     temporaryRoots.push(root);
     const ledgerPath = join(root, 'live.sqlite');
-    new Store(ledgerPath).close();
+    await (await Store.openSqlite(ledgerPath)).close();
     const key = randomBytes(32);
     const bucket = join(root, 'bucket');
     await createManagedBackup(ledgerPath, bucket, key, Date.now() - 60_000);

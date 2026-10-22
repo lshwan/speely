@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
 import { createApp } from '../../server/app';
+import type { SqlRow } from '../../db/database';
 
 for (const failedTable of ['users', 'groups', 'members', 'sessions'])
   it(`rolls back registration after ${failedTable} storage failure and permits retry`, async () => {
@@ -18,13 +19,10 @@ for (const failedTable of ['users', 'groups', 'members', 'sessions'])
       const existing = await signup('existing@example.test');
       expect(existing.statusCode).toBe(200);
 
-      const before = Object.fromEntries(
-        ['users', 'groups', 'members', 'sessions'].map(table => [
-          table,
-          store.db.prepare(`SELECT * FROM ${table}`).all(),
-        ]),
-      );
-      store.db.exec(
+      const before: Record<string, SqlRow[]> = {};
+      for (const table of ['users', 'groups', 'members', 'sessions'])
+        before[table] = await store.db.prepare(`SELECT * FROM ${table}`).all();
+      await store.db.exec(
         `CREATE TRIGGER registration_failure BEFORE INSERT ON ${failedTable} BEGIN SELECT RAISE(ABORT,'synthetic storage failure'); END`,
       );
       const failed = await signup('retry@example.test');
@@ -33,9 +31,9 @@ for (const failedTable of ['users', 'groups', 'members', 'sessions'])
       expect(failed.cookies).toHaveLength(0);
 
       for (const [table, rows] of Object.entries(before))
-        expect(store.db.prepare(`SELECT * FROM ${table}`).all()).toEqual(rows);
+        expect(await store.db.prepare(`SELECT * FROM ${table}`).all()).toEqual(rows);
 
-      store.db.exec('DROP TRIGGER registration_failure');
+      await store.db.exec('DROP TRIGGER registration_failure');
 
       const retried = await signup('retry@example.test');
       expect(retried.statusCode).toBe(200);
@@ -47,10 +45,10 @@ for (const failedTable of ['users', 'groups', 'members', 'sessions'])
       expect(me.json().groups).toHaveLength(1);
 
       expect(me.json().user.id).toBe(retried.json().user.id);
-      expect(store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      expect(await store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
     } finally {
       await app.close();
-      store.close();
+      await store.close();
     }
   });
 
@@ -75,11 +73,11 @@ it('creates one account, ledger and session when the same email registers concur
     expect(results.find(r => r.statusCode === 409)!.cookies).toHaveLength(0);
 
     for (const table of ['users', 'groups', 'members', 'sessions'])
-      expect(store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n).toBe(1);
+      expect((await store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get())?.n).toBe(1);
 
-    expect(store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    expect(await store.db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   } finally {
     await app.close();
-    store.close();
+    await store.close();
   }
 });

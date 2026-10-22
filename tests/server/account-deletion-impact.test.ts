@@ -4,22 +4,22 @@ import { Store } from '../../server/store';
 import { accountDeletionImpact } from '../../server/account/account-deletion-impact';
 import type { TransactionInput } from '../../domain/contracts';
 
-it('counts each author separately and identifies shared ownership and people references without writing data', () => {
-  const store = new Store();
+it('counts each author separately and identifies shared ownership and people references without writing data', async () => {
+  const store = await Store.openSqlite();
   const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
 
   try {
     for (const id of [a, b, c])
-      store.db
+      await store.db
         .prepare('INSERT INTO users VALUES(?,?,?,?)')
         .run(id, `${id}@example.test`, id, 'unused');
 
-    const shared = store.createGroup(a, '공유').id,
-      privateA = store.createGroup(a, '개인 A').id,
-      privateB = store.createGroup(b, '개인 B').id;
+    const shared = (await store.createGroup(a, '공유')).id,
+      privateA = (await store.createGroup(a, '개인 A')).id,
+      privateB = (await store.createGroup(b, '개인 B')).id;
 
-    store.join(b, store.invite(a, shared).token);
-    store.setConsent(a, true);
+    await store.join(b, (await store.invite(a, shared)).token);
+    await store.setConsent(a, true);
 
     const row = (extra: Partial<TransactionInput> = {}): TransactionInput => ({
       clientId: randomUUID(),
@@ -39,15 +39,15 @@ it('counts each author separately and identifies shared ownership and people ref
       ...extra,
     });
 
-    store.import(a, shared, [row()]);
-    store.import(a, privateA, [row()]);
+    await store.import(a, shared, [row()]);
+    await store.import(a, privateA, [row()]);
 
-    store.import(b, shared, [row({ merchant: '별도 합성 가게', payerId: a, consumerId: a })]);
-    store.import(b, privateB, [row()]);
+    await store.import(b, shared, [row({ merchant: '별도 합성 가게', payerId: a, consumerId: a })]);
+    await store.import(b, privateB, [row()]);
 
-    const before = store.db.prepare('SELECT total_changes() AS n').get();
+    const before = await store.db.prepare('SELECT total_changes() AS n').get();
 
-    expect(accountDeletionImpact(store, a)).toEqual({
+    expect(await accountDeletionImpact(store, a)).toEqual({
       ownedTransactions: 2,
       ownedSharedTransactions: 1,
       ownedGroupsWithOtherMembers: 1,
@@ -58,7 +58,7 @@ it('counts each author separately and identifies shared ownership and people ref
       patternContributions: 2,
     });
 
-    expect(accountDeletionImpact(store, b)).toMatchObject({
+    expect(await accountDeletionImpact(store, b)).toMatchObject({
       ownedTransactions: 2,
       ownedSharedTransactions: 1,
       ownedGroupsWithOtherMembers: 0,
@@ -67,20 +67,22 @@ it('counts each author separately and identifies shared ownership and people ref
       patternContributions: 0,
     });
 
-    expect(Object.values(accountDeletionImpact(store, c))).toEqual(Array(8).fill(0));
-    expect(store.db.prepare('SELECT total_changes() AS n').get()).toEqual(before);
-    expect(store.transactions(b, shared)).toHaveLength(2);
+    expect(Object.values(await accountDeletionImpact(store, c))).toEqual(Array(8).fill(0));
+    expect(await store.db.prepare('SELECT total_changes() AS n').get()).toEqual(before);
+    expect(await store.transactions(b, shared)).toHaveLength(2);
   } finally {
-    store.close();
+    await store.close();
   }
 });
 
-it('rejects a missing account rather than presenting an empty deletion impact', () => {
-  const store = new Store();
+it('rejects a missing account rather than presenting an empty deletion impact', async () => {
+  const store = await Store.openSqlite();
 
   try {
-    expect(() => accountDeletionImpact(store, 'missing')).toThrow('계정을 찾을 수 없습니다.');
+    await expect(accountDeletionImpact(store, 'missing')).rejects.toThrow(
+      '계정을 찾을 수 없습니다.',
+    );
   } finally {
-    store.close();
+    await store.close();
   }
 });

@@ -9,7 +9,7 @@ const running: { server?: Awaited<ReturnType<typeof createApp>> } = {};
 
 afterEach(async () => {
   await running.server?.app.close();
-  running.server?.store.close();
+  await running.server?.store.close();
   running.server = undefined;
   vi.unstubAllEnvs();
 });
@@ -119,7 +119,7 @@ it('fails closed when Jev is not configured, errors or returns a malformed answe
   expect(unconfigured).not.toHaveBeenCalled();
 
   await running.server?.app.close();
-  running.server?.store.close();
+  await running.server?.store.close();
 
   const down = vi.fn<typeof fetch>(
     async () => new Response('upstream secret body', { status: 502 }),
@@ -134,7 +134,7 @@ it('fails closed when Jev is not configured, errors or returns a malformed answe
   expect(failed.body).not.toContain('upstream secret body');
 
   await running.server?.app.close();
-  running.server?.store.close();
+  await running.server?.store.close();
 
   const malformed = vi.fn<typeof fetch>(
     async () =>
@@ -188,11 +188,14 @@ it('counts each check against the per-user Jev day and refuses with a design mes
     ).statusCode,
   ).toBe(200);
   expect(
-    server.store.db.prepare('SELECT requests FROM category_usage WHERE user_id=?').get(userId)
-      ?.requests,
+    (
+      await server.store.db
+        .prepare('SELECT requests FROM category_usage WHERE user_id=?')
+        .get(userId)
+    )?.requests,
   ).toBe(1);
 
-  server.store.db
+  await server.store.db
     .prepare('UPDATE category_usage SET requests=? WHERE user_id=?')
     .run(jevAccountDailyRequestLimit, userId);
   const limited = await post({
@@ -245,7 +248,7 @@ it('requires a session, CSRF, group membership and strict input before asking Je
 it('reviews only new free text, masking household names the request did not contain', async () => {
   const request = guardJev();
   const { headers, group, userId, server } = await setup(request);
-  server.store.addGroupCategory(userId, group, { name: '아이 간식', baseCategory: '식비' });
+  await server.store.addGroupCategory(userId, group, { name: '아이 간식', baseCategory: '식비' });
 
   const response = await post({
     headers,

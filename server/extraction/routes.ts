@@ -11,7 +11,7 @@ const extractionRequestsPerMinute = 90;
 const columnRequestsPerMinute = 30;
 
 /** Re-checks the caller's session between and after Jev requests. */
-function liveSessionCheck(store: Store, request: FastifyRequest): () => boolean {
+function liveSessionCheck(store: Store, request: FastifyRequest): () => Promise<boolean> {
   const token = request.cookies[sessionCookieName];
   if (!token) throw new ApiError(401, '로그인이 필요합니다.');
   const tokenHash = sessionTokenHash(token);

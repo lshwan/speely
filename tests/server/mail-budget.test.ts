@@ -22,8 +22,8 @@ it('shares a persistent budget across verification, recovery, connections and de
   let b: Store | undefined;
 
   try {
-    a = new Store(path);
-    b = new Store(path);
+    a = await Store.openSqlite(path);
+    b = await Store.openSqlite(path);
     let calls = 0;
 
     const delivery = {
@@ -36,25 +36,27 @@ it('shares a persistent budget across verification, recovery, connections and de
       },
     };
 
-    await expect(budgetedMail(a, delivery, 2).sendVerification(message, options)).rejects.toThrow();
-    await budgetedMail(b, delivery, 2).sendPasswordReset(message, options);
+    await expect(
+      (await budgetedMail(a, delivery, 2)).sendVerification(message, options),
+    ).rejects.toThrow();
+    await (await budgetedMail(b, delivery, 2)).sendPasswordReset(message, options);
 
-    a.close();
-    a = new Store(path);
-    await expect(budgetedMail(a, delivery, 2).sendPasswordReset(message, options)).rejects.toThrow(
-      'limit',
-    );
+    await a.close();
+    a = await Store.openSqlite(path);
+    await expect(
+      (await budgetedMail(a, delivery, 2)).sendPasswordReset(message, options),
+    ).rejects.toThrow('limit');
     expect(calls).toBe(2);
-    expect(a.db.prepare('SELECT attempts FROM mail_budget').get()?.attempts).toBe(2);
+    expect((await a.db.prepare('SELECT attempts FROM mail_budget').get())?.attempts).toBe(2);
   } finally {
-    a?.close();
-    b?.close();
+    await a?.close();
+    await b?.close();
     await rm(dir, { recursive: true, force: true });
   }
 });
 
 it('opens a new UTC day but does not reset on clock rollback, cancellation or recovery quarantine', async () => {
-  const store = new Store();
+  const store = await Store.openSqlite();
 
   try {
     let day = 20000,
@@ -68,7 +70,7 @@ it('opens a new UTC day but does not reset on clock rollback, cancellation or re
           calls++;
         },
       },
-      mail = budgetedMail(store, delivery, 1, () => day * 86400_000);
+      mail = await budgetedMail(store, delivery, 1, () => day * 86400_000);
 
     await mail.sendVerification(message, options);
     day++;
@@ -81,10 +83,10 @@ it('opens a new UTC day but does not reset on clock rollback, cancellation or re
     controller.abort();
     await expect(mail.sendVerification(message, { signal: controller.signal })).rejects.toThrow();
 
-    store.db.exec('CREATE TABLE recovery_quarantine(id INTEGER)');
+    await store.db.exec('CREATE TABLE recovery_quarantine(id INTEGER)');
     await expect(mail.sendPasswordReset(message, options)).rejects.toThrow('recovery');
     expect(calls).toBe(2);
   } finally {
-    store.close();
+    await store.close();
   }
 });
