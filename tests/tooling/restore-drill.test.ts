@@ -1,6 +1,5 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { once } from 'node:events';
 import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
@@ -227,11 +226,46 @@ esac
     );
   }
 
-  async function restoredCopyAppears(temporaryDirectory: string): Promise<void> {
-    for (;;) {
+  const restoredCopyTimeoutMs = 30_000;
+
+  const drillStopTimeoutMs = 5_000;
+
+  type DrillExit = { readonly code: number | null; readonly signal: string | null };
+
+  function isRunning(drill: ChildProcess): boolean {
+    return drill.exitCode === null && drill.signalCode === null;
+  }
+
+  /** Resolves only, so a spawn error can never become an unhandled rejection. */
+  function drillExit(drill: ChildProcess): Promise<DrillExit> {
+    return new Promise(resolve => {
+      drill.once('exit', (code, signal) => resolve({ code, signal }));
+      drill.once('error', () => resolve({ code: null, signal: null }));
+    });
+  }
+
+  async function restoredCopyAppears(
+    temporaryDirectory: string,
+    drill: ChildProcess,
+  ): Promise<boolean> {
+    const deadline = Date.now() + restoredCopyTimeoutMs;
+
+    while (isRunning(drill) && Date.now() < deadline) {
       for (const workspace of await drillWorkspaces(temporaryDirectory))
-        if (await exists(join(temporaryDirectory, workspace, 'server', 'speely.sqlite'))) return;
+        if (await exists(join(temporaryDirectory, workspace, 'server', 'speely.sqlite')))
+          return true;
       await delay(20);
+    }
+
+    return false;
+  }
+
+  /** Two interrupts more than the repeat window apart reach process.exit, which kills the drill's server. */
+  async function stopDrill(drill: ChildProcess, exited: Promise<DrillExit>): Promise<void> {
+    for (const signal of ['SIGTERM', 'SIGTERM', 'SIGKILL'] as const) {
+      if (!isRunning(drill)) return;
+      drill.kill(signal);
+      await Promise.race([exited, delay(repeatedInterruptMs + drillStopTimeoutMs)]);
     }
   }
 
@@ -272,24 +306,32 @@ esac
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
-    const exited = once(drill, 'exit');
+    const exited = drillExit(drill);
     let stderr = '';
-    drill.stderr.setEncoding('utf8');
-    drill.stderr.on('data', (chunk: string) => {
+    drill.stderr?.setEncoding('utf8');
+    drill.stderr?.on('data', (chunk: string) => {
       stderr += chunk;
     });
 
-    await restoredCopyAppears(temporaryDirectory);
-    drill.kill('SIGHUP');
-    const [exitCode] = await exited;
+    try {
+      const appeared = await restoredCopyAppears(temporaryDirectory, drill);
+      expect(appeared, `the drill never restored a copy: ${stderr}`).toBe(true);
+      drill.kill('SIGHUP');
+      const exit = await Promise.race([exited, delay(drillStopTimeoutMs * 4, undefined)]);
 
-    expect(exitCode).toBe(1);
-    expect(JSON.parse(stderr)).toEqual({
-      passed: false,
-      error: 'Interrupted by SIGHUP; erasing the restored copy.',
-      workspaceErased: true,
-    });
-    expect(await drillWorkspaces(temporaryDirectory)).toEqual([]);
-    expect(stderr).not.toContain(key.toString('hex'));
+      expect(exit, `the drill did not exit after SIGHUP: ${stderr}`).toEqual({
+        code: 1,
+        signal: null,
+      });
+      expect(JSON.parse(stderr)).toEqual({
+        passed: false,
+        error: 'Interrupted by SIGHUP; erasing the restored copy.',
+        workspaceErased: true,
+      });
+      expect(await drillWorkspaces(temporaryDirectory)).toEqual([]);
+      expect(stderr).not.toContain(key.toString('hex'));
+    } finally {
+      await stopDrill(drill, exited);
+    }
   }, 60_000);
 });
