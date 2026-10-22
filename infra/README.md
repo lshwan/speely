@@ -39,7 +39,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
 - **연결 유지**: 부하 분산기의 백엔드 keepalive는 600초다. 서버가 먼저 연결을 닫으면 재사용과 겹쳐 502가 날 수 있어서 서버 keepalive를 620초로 둔다(`server/app.ts`).
 - **응답 시간 제한**: HTTP에서 백엔드 시간 제한은 첫 바이트가 아니라 응답 전체에 적용된다. 동적 백엔드는 약 640 MB 모델 다운로드를 위해 1,800초다. Jev 호출은 서버 안에서 20초로 끊는다. 해시된 빌드 파일 백엔드는 기본 30초다.
 
-- **DNS**: Cloud DNS 영역에 apex A 레코드를 둔다. 값은 부하 분산기 전역 IP다(전환 중 `vm_serves_apex` 단계에서만 VM 고정 IP). 인증서용 DNS 승인 CNAME(`_acme-challenge.<domain>`)도 이 영역에 둔다. 그래서 A 레코드가 어디를 가리키든 인증서를 발급할 수 있다. Resend의 DKIM·SPF·반송 MX 레코드는 변수 값을 넣었을 때만 만들어진다.
+- **DNS**: Cloud DNS 영역에 apex A 레코드를 둔다. 값은 부하 분산기 전역 IP다(전환 중 `vm_serves_apex` 단계에서만 VM 고정 IP). 인증서용 DNS 승인 CNAME(`_acme-challenge.<domain>`)도 이 영역에 둔다. 그래서 A 레코드가 어디를 가리키든 인증서를 발급할 수 있다. Resend의 DKIM TXT와 발신용 CNAME(`send`, `rsend`) 레코드는 변수 값을 넣었을 때만 만들어진다.
 - **이미지**: Artifact Registry `asia-northeast3-docker.pkg.dev/<project>/speely/server`에 저장한다. 배포는 `<git sha>` 태그와 `production` 태그를 함께 올리고, VM은 시작할 때마다 `production`을 받는다. 정리 정책은 최신 5개를 항상 남기고, 그 밖의 이미지는 30일이 지나면 지운다.
 - **비밀값**: Secret Manager에 빈 슬롯 3개를 만든다. 값은 Terraform 파일과 state를 거치지 않는다.
 
@@ -247,10 +247,11 @@ curl -sI https://speely.app/api/health | head -1   # HTTP/2 200
    | Resend의 레코드 | 변수 |
    | --- | --- |
    | TXT `resend._domainkey`: `p=...` 값 전체 | `resend_dkim_public_key` |
-   | TXT `send`: `v=spf1 include:amazonses.com ~all` | `resend_spf_value` |
-   | MX `send`: 우선순위와 호스트를 함께, 예 `10 feedback-smtp.ap-northeast-1.amazonses.com` | `resend_bounce_mx_value` |
+   | CNAME `send` → `send.forge.rmta.net` | `resend_cname_records`의 `send` |
+   | CNAME `rsend` → `rsend-apne1.forge.rmta.net`(Tokyo 리전) | `resend_cname_records`의 `rsend` |
 
-   호스트 이름이 `send`가 아니면 `resend_records_subdomain`을 바꾼다.
+   `resend_cname_records`는 `{ 호스트 = "대상" }` 형식이다. Resend가 보여 주는 호스트와 대상을 그대로 옮긴다. SPF TXT와 반송 MX는 Resend가 CNAME 대상 쪽에 두므로 이 영역에는 만들지 않는다. CNAME은 같은 이름의 다른 레코드와 함께 둘 수 없다.
+
 3. plan과 apply를 다시 실행한 뒤 Resend에서 **Verify**를 누른다.
 4. Resend → **API Keys** → **Create**로 키를 만든다. 권한은 *Sending access*, 도메인은 `speely.app`으로 한정한다.
 

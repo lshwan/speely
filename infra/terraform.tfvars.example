@@ -15,10 +15,11 @@ edge_cutover_stage = "load_balancer_only"
 # alert_email  = "you@example.com"
 
 # Fill after adding the domain in Resend (Domains > speely.app > DNS records).
-resend_records_subdomain = "send"
-resend_dkim_public_key   = ""
-resend_spf_value         = ""
-resend_bounce_mx_value   = ""
+resend_dkim_public_key = ""
+resend_cname_records = {
+  # send  = "send.forge.rmta.net"
+  # rsend = "rsend-apne1.forge.rmta.net"
+}
 
 # Android signing certificates whose app opens mail links (keytool -list -v … | grep SHA256).
 # The debug key covers a debug build made with SPEELY_PUBLIC_WEB_ORIGIN=https://<domain>, but only until a release key exists:
