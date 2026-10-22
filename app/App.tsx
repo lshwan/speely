@@ -59,6 +59,7 @@ import {
   type GroupCategory,
 } from '../domain/contracts';
 import { newWidget, template } from '../domain/templates';
+import { widgetInk } from '../domain/widget-ink';
 import { bounds, selectTransactions, summarize, seoulDate } from '../domain/ledger';
 import { chatDisclosure } from '../domain/jev-chat';
 import { designDisclosure, designRequestLimit } from '../domain/jev-design-guard';
@@ -1370,7 +1371,7 @@ function App() {
                     {designConflict.latest.document.widgets.map(widget => (
                       <article
                         key={widget.id}
-                        className={`preview-card ${widget.width === 'full' ? 'full' : ''}`}
+                        className={`preview-card ink-${widgetInk(widget.color)} ${widget.width === 'full' ? 'full' : ''}`}
                         style={{
                           backgroundColor: widget.color,
                           transform: `rotate(${widget.rotation}deg)`,
@@ -1474,7 +1475,7 @@ function App() {
                 {pendingDesign.widgets.map(widget => (
                   <article
                     key={widget.id}
-                    className={`preview-card ${widget.width === 'full' ? 'full' : ''}`}
+                    className={`preview-card ink-${widgetInk(widget.color)} ${widget.width === 'full' ? 'full' : ''}`}
                     style={{
                       backgroundColor: widget.color,
                       transform: `rotate(${widget.rotation}deg)`,
@@ -1629,7 +1630,7 @@ function App() {
               {doc.widgets.map((w, index) => (
                 <article
                   key={w.id}
-                  className={`widget widget-${w.kind} ${w.width === 'full' ? 'full' : ''} ${selected === w.id ? 'selected' : ''}`}
+                  className={`widget widget-${w.kind} ink-${widgetInk(w.color)} ${w.width === 'full' ? 'full' : ''} ${selected === w.id ? 'selected' : ''}`}
                   style={{ backgroundColor: w.color, transform: `rotate(${w.rotation}deg)` }}
                   onClick={() => editing && setSelected(w.id)}
                 >

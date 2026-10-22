@@ -78,3 +78,5 @@ fieldset.drafts{border:0;padding:0;min-width:0;margin-left:0;margin-right:0}
   label:has(> input[type=checkbox]),label:has(> input[type=radio]){min-height:44px}
   .widget-tools{position:static;justify-content:flex-end;flex-wrap:wrap;margin-bottom:8px}
 }
+
+:is(.widget,.preview-card).ink-black,:is(.widget,.preview-card).ink-black *{color:#000}:is(.widget,.preview-card).ink-white,:is(.widget,.preview-card).ink-white *{color:#fff}:is(.widget,.preview-card)[class*=ink-] .widget-tools button{color:#343a30}
