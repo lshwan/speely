@@ -17,6 +17,8 @@ private let authenticatedRestartCount = 8
 private let focusAttempts = 3
 private let revealDrags = 8
 private let revealTimeout: TimeInterval = 20
+/// Holding still before lifting the finger leaves no momentum scroll, which would swallow the next tap.
+private let dragSettleSeconds: TimeInterval = 0.3
 
 private enum ScrollDirection {
   case up
@@ -824,7 +826,7 @@ final class SpeelyUITests: XCTestCase {
     let approvalLabel = "선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다."
     let approval = firstElement(in: webView.descendants(matching: .any), labelled: approvalLabel)
     XCTAssertTrue(approval.waitForExistence(timeout: 15))
-    scrollAndTap(approval, in: webView, direction: .up, maximumSwipes: 8)
+    tapVisibleControl(app, approval)
     if options.selectsRowBatches { selectNextRowBatch(app, webView, approval: approval) }
     if options.cancelsCategorySuggestion {
       cancelCategorySuggestionAndReselect(
@@ -1176,9 +1178,11 @@ final class SpeelyUITests: XCTestCase {
     let visibleArea = app.frame.insetBy(dx: 20, dy: 50)
     let maximumDrags = 12
     let gutterX = 0.96
+    // The diary editor is wider than a phone screen, so only the control's center must be on screen.
+    let isOnScreen = { visibleArea.contains(CGPoint(x: control.frame.midX, y: control.frame.midY)) }
     for _ in 0..<maximumDrags {
       let controlFrame = control.frame
-      if control.isHittable && visibleArea.contains(controlFrame) { break }
+      if control.isHittable && isOnScreen() { break }
 
       // Drag the dialog gutter, outside the separately scrolling table rows.
       let isAboveVisibleArea = controlFrame.minY < visibleArea.minY
@@ -1186,12 +1190,13 @@ final class SpeelyUITests: XCTestCase {
         withNormalizedOffset: CGVector(dx: gutterX, dy: isAboveVisibleArea ? 0.3 : 0.75))
       let dragEnd = app.coordinate(
         withNormalizedOffset: CGVector(dx: gutterX, dy: isAboveVisibleArea ? 0.75 : 0.3))
-      dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+      dragStart.press(
+        forDuration: 0.05, thenDragTo: dragEnd, withVelocity: .default,
+        thenHoldForDuration: dragSettleSeconds)
     }
 
     XCTAssertTrue(control.isHittable)
-    XCTAssertTrue(
-      visibleArea.contains(control.frame), "Control must be fully inside the visible screen")
+    XCTAssertTrue(isOnScreen(), "The control's center must be on the visible screen")
     let controlFrame = control.frame
     let controlCenter = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(
       CGVector(dx: controlFrame.midX, dy: controlFrame.midY))
@@ -1299,7 +1304,9 @@ final class SpeelyUITests: XCTestCase {
           withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveCenter ? 0.35 : 0.65))
         let dragEnd = webView.coordinate(
           withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveCenter ? 0.65 : 0.35))
-        dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+        dragStart.press(
+          forDuration: 0.05, thenDragTo: dragEnd, withVelocity: .default,
+          thenHoldForDuration: dragSettleSeconds)
       }
     }
     element.tap()
