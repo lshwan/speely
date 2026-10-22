@@ -1,3 +1,6 @@
+/** How often a running capture session re-reads the signed-in account. */
+export const captureSessionTickMs = 10_000;
+
 // Authentication failure is not proof of deletion. Suspend new collection only;
 // preserve encrypted drafts/inbox until ownership or deletion is established.
 export async function checkCaptureSession(options: {

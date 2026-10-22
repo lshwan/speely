@@ -20,6 +20,8 @@ const startupTimeoutMs = 30_000;
 
 const healthPollMs = 250;
 
+const healthCheckTimeoutMs = 1_000;
+
 const stopTimeoutMs = 5_000;
 
 const stderrTailCharacters = 4_000;
@@ -37,7 +39,9 @@ async function freeLoopbackPort(): Promise<number> {
 
 async function isHealthy(origin: string): Promise<boolean> {
   try {
-    const response = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(1000) });
+    const response = await fetch(`${origin}/api/health`, {
+      signal: AbortSignal.timeout(healthCheckTimeoutMs),
+    });
     return response.ok;
   } catch {
     // Not listening yet.

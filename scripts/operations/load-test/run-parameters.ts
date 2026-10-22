@@ -105,6 +105,7 @@ export function parseRunParameters(argv: ReadonlyArray<string>): RunParameters {
       'The temporary server trusts this generator; --client-addresses real needs --target.',
     );
 
+  if (values.target === '') throw new Error('--target needs an origin, e.g. https://host.');
   if (values.uncapped && !values.target) throw new Error('--uncapped needs --target.');
   if (values.target)
     checkTarget(values.target, {

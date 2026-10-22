@@ -144,6 +144,7 @@ describe('load-test targets', () => {
   });
 
   it('refuses every --target, loopback tunnels included, unless confirmed by its host name', () => {
+    expect(() => parseRunParameters(['--target='])).toThrow('--target needs an origin');
     expect(parse('--target https://speely.app')).toThrow('--confirm-remote speely.app');
     expect(parse('--target https://speely.app --confirm-remote example.test')).toThrow(
       '--confirm-remote speely.app',

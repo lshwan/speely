@@ -2,12 +2,10 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { liveRefreshIntervalMs } from '../../../app/ledger/live-refresh';
 import { accountSummarySchema, type TransactionInput } from '../../../domain/contracts';
+import { captureSessionTickMs } from '../../../domain/capture-session';
 import { seoulDate } from '../../../domain/ledger';
 import type { LoadResponse, SessionClient } from './load-client';
 import { waitUnlessStopped } from './stoppable-delay';
-
-/** The Android capture session reads /api/me on this tick while capture is on. */
-const captureTickMs = 10_000;
 
 const manualSaveIntervalMs = 60_000;
 
@@ -15,6 +13,9 @@ const importIntervalMs = 180_000;
 
 /** Registration and sign-in share the generator's address under `real` client addresses: wait out a 429 this many times. */
 const rateLimitedRetries = 6;
+
+/** A 429 without Retry-After waits out one whole rate-limit window. */
+const rateLimitFallbackWaitSeconds = 60;
 
 const syntheticPassword = 'load-test-password-123!';
 
@@ -39,7 +40,7 @@ async function retryRateLimited(
   let response = await send();
 
   for (let attempt = 0; attempt < rateLimitedRetries && response.status === 429; attempt++) {
-    const waitMs = (response.retryAfterSeconds ?? 60) * 1000;
+    const waitMs = (response.retryAfterSeconds ?? rateLimitFallbackWaitSeconds) * 1000;
     if (!(await waitUnlessStopped(waitMs, signal))) return response;
     response = await send();
   }
@@ -189,7 +190,7 @@ export async function runVirtualUser(options: {
 
   await Promise.all([
     repeatEvery(
-      captureTickMs,
+      captureSessionTickMs,
       async () => void (await client.request({ route: 'GET /api/me', path: '/api/me' })),
       signal,
     ),

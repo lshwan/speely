@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiGet } from '../api';
 import { accountSummarySchema } from '../../domain/contracts';
 import { capture, isAndroid } from './capture';
-import { checkCaptureSession } from '../../domain/capture-session';
+import { captureSessionTickMs, checkCaptureSession } from '../../domain/capture-session';
 
 export function useCaptureSession(ownerId: string | undefined, erasing: boolean) {
   const [verifiedOwner, setVerifiedOwner] = useState<string>();
@@ -53,7 +53,7 @@ export function useCaptureSession(ownerId: string | undefined, erasing: boolean)
     };
 
     void tick();
-    const timer = setInterval(() => void tick(), 10000);
+    const timer = setInterval(() => void tick(), captureSessionTickMs);
 
     document.addEventListener('visibilitychange', tick);
     window.addEventListener('focus', tick);

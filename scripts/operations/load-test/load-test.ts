@@ -217,7 +217,8 @@ const server = parameters.target
       throw error;
     });
 
-const targetOrigin = parameters.target ?? server?.origin ?? '';
+const targetOrigin = parameters.target ?? server?.origin;
+if (!targetOrigin) throw new Error('No --target was given and no temporary server started.');
 
 try {
   const report = await runLoadTest({
