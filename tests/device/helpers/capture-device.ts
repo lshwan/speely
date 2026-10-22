@@ -3,6 +3,7 @@ import {
   failedCommandOutput,
   speelyPackage,
 } from '../../../scripts/device/android/physical-device';
+import type { CaptureSettings, FinancialCapturePlugin } from '../../../app/native/capture';
 import type { DeviceAdb } from './adb';
 import { stopApp } from './app';
 
@@ -95,9 +96,12 @@ export async function postCardNotification(
       shellQuoted(text),
     ].join(' '),
   );
-  const { stdout } = await adb.run('shell', 'dumpsys', 'notification');
-  // The dump lists the user's own notifications: compare without printing it.
-  expect(stdout.includes(`|${tag}|`), `Android holds ${tag}`).toBe(true);
+  // The dump lists the user's own notifications and can outgrow adb.run's buffer: match it on the phone.
+  const { stdout } = await adb.run(
+    'shell',
+    `dumpsys notification | grep -cF ${shellQuoted(`|${tag}|`)} || true`,
+  );
+  expect(Number(stdout.trim()), `Android holds ${tag}`).toBeGreaterThan(0);
 }
 
 /** Try to hand the app an SMS the way only the telephony stack may; returns what Android answered. */
@@ -120,8 +124,9 @@ export async function sendSpoofedSmsBroadcast(adb: DeviceAdb): Promise<string> {
 
 /** The window Android has focused, as `dumpsys window` names it. */
 async function focusedWindow(adb: DeviceAdb): Promise<string> {
-  const { stdout } = await adb.run('shell', 'dumpsys', 'window');
-  return stdout.split('\n').find(line => line.includes('mCurrentFocus')) ?? '';
+  // Samsung's window dump can outgrow adb.run's buffer: keep only the focus line on the phone.
+  const { stdout } = await adb.run('shell', 'dumpsys window | grep mCurrentFocus || true');
+  return stdout.trim();
 }
 
 /** Whether a window of this owner takes the focus within the time allowed. */
@@ -215,28 +220,15 @@ export async function backupCaptureFiles(adb: DeviceAdb): Promise<CaptureFilesBa
   };
 }
 
-type CaptureSettings = {
-  ownerId: string;
-  enabled: boolean;
-  autoRead: boolean;
-  packages: string[];
-  senders: string[];
-};
-
-/** The installed app's own FinancialCapture plugin, as the page registered it at start. */
-type CaptureBridge = {
-  configure: (settings: CaptureSettings) => Promise<void>;
-  sources: () => Promise<{ ownerId: string }>;
-  pending: (owner: { ownerId: string }) => Promise<{ records: unknown[] }>;
-};
-
 /** Apply capture settings through the native plugin the settings screen calls. */
 export function configureCapture(page: Page, settings: CaptureSettings): Promise<void> {
   return page.evaluate(
     // The page's window type does not know the plugin bridge Capacitor injects.
     options =>
       (
-        window as unknown as { Capacitor: { Plugins: { FinancialCapture: CaptureBridge } } }
+        window as unknown as {
+          Capacitor: { Plugins: { FinancialCapture: FinancialCapturePlugin } };
+        }
       ).Capacitor.Plugins.FinancialCapture.configure(options),
     settings,
   );
@@ -247,7 +239,7 @@ export function captureInbox(page: Page): Promise<{ ownerId: string; pending: nu
   return page.evaluate(async () => {
     // The page's window type does not know the plugin bridge Capacitor injects.
     const bridge = (
-      window as unknown as { Capacitor: { Plugins: { FinancialCapture: CaptureBridge } } }
+      window as unknown as { Capacitor: { Plugins: { FinancialCapture: FinancialCapturePlugin } } }
     ).Capacitor.Plugins.FinancialCapture;
     const { ownerId } = await bridge.sources();
     if (!ownerId) return { ownerId, pending: 0 };

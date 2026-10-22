@@ -114,13 +114,12 @@ function requireJev(): void {
     );
 }
 
-/** Sign up and select the shell package as a source; the picker lists launcher apps, which the shell is not. */
+/** Select the shell package as the signed-in account's source; the picker lists launcher apps, which the shell is not. */
 async function selectShellSource(
   phone: PhoneSession,
   onPhone: Device,
   account: SyntheticAccount,
 ): Promise<void> {
-  await signUp(onPhone, account);
   await configureCapture(phone.page(), {
     ownerId: accountIdOf(phone.settings.databasePath, account.email),
     enabled: false,
@@ -133,13 +132,14 @@ async function selectShellSource(
   await openCapturePanel(onPhone);
 }
 
-/** Switch capture on from the panel with notification access already allowed, and wait for the listener. */
-async function startCapture(
+/** Sign up, then switch capture on from the panel with notification access already allowed, and wait for the listener. */
+async function signUpAndStartCapture(
   phone: PhoneSession,
   onPhone: Device,
   { account, autoRead }: { account: SyntheticAccount; autoRead: boolean },
 ): Promise<void> {
   await allowNotificationAccess(phone.adb);
+  await signUp(onPhone, account);
   await selectShellSource(phone, onPhone, account);
   await setCaptureOption(onPhone, { name: '새 결제 알림 모으기', checked: true });
   await setCaptureOption(onPhone, { name: '앱을 보고 있을 때 자동으로 읽기', checked: autoRead });
@@ -172,6 +172,7 @@ test('asks for notification access in the phone settings, then a posted card not
   requireJev();
   const account = syntheticAccount('알림 수집');
   const amountWon = 12340;
+  await signUp(onPhone, account);
   await selectShellSource(phone, onPhone, account);
   const panel = capturePanel(onPhone.page());
   await expect(panel).toContainText(
@@ -212,7 +213,7 @@ test('a notification Android delivers again when the listener reconnects stays o
   requireJev();
   const account = syntheticAccount('알림 재전달');
   const [firstWon, secondWon, thirdWon] = [12340, 8900, 4500];
-  await startCapture(phone, onPhone, { account, autoRead: true });
+  await signUpAndStartCapture(phone, onPhone, { account, autoRead: true });
   await postCardNotification(phone.adb, cardNotification(firstWon));
   await expectInbox(onPhone, [firstWon]);
 
@@ -252,7 +253,7 @@ test('consent saved under an older disclosure keeps auto-read off until it is sa
   const account = syntheticAccount('공개 버전');
   const amountWon = 7700;
   const autoRead = '앱을 보고 있을 때 자동으로 읽기';
-  await startCapture(phone, onPhone, { account, autoRead: true });
+  await signUpAndStartCapture(phone, onPhone, { account, autoRead: true });
 
   await saveConsentUnderOlderDisclosure(phone.adb, olderDisclosure);
   await phone.relaunch();
@@ -278,7 +279,7 @@ test('consent saved under an older disclosure keeps auto-read off until it is sa
 test('revoking notification access stops capture', async ({ phone, onPhone }) => {
   const account = syntheticAccount('알림 접근 철회');
   const [capturedWon, revokedWon] = [6600, 3300];
-  await startCapture(phone, onPhone, { account, autoRead: false });
+  await signUpAndStartCapture(phone, onPhone, { account, autoRead: false });
   await postCardNotification(phone.adb, cardNotification(capturedWon));
   await expectInbox(onPhone, [capturedWon]);
 
