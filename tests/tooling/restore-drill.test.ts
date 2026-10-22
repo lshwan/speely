@@ -244,6 +244,20 @@ esac
     });
   }
 
+  /** Races `promise` against a timer that is cancelled once either settles. */
+  async function withinMs<Settled>(
+    promise: Promise<Settled>,
+    timeoutMs: number,
+  ): Promise<Settled | undefined> {
+    const timer = new AbortController();
+
+    try {
+      return await Promise.race([promise, delay(timeoutMs, undefined, { signal: timer.signal })]);
+    } finally {
+      timer.abort();
+    }
+  }
+
   async function restoredCopyAppears(
     temporaryDirectory: string,
     drill: ChildProcess,
@@ -265,7 +279,7 @@ esac
     for (const signal of ['SIGTERM', 'SIGTERM', 'SIGKILL'] as const) {
       if (!isRunning(drill)) return;
       drill.kill(signal);
-      await Promise.race([exited, delay(repeatedInterruptMs + drillStopTimeoutMs)]);
+      await withinMs(exited, repeatedInterruptMs + drillStopTimeoutMs);
     }
   }
 
@@ -308,8 +322,8 @@ esac
     );
     const exited = drillExit(drill);
     let stderr = '';
-    drill.stderr?.setEncoding('utf8');
-    drill.stderr?.on('data', (chunk: string) => {
+    drill.stderr.setEncoding('utf8');
+    drill.stderr.on('data', (chunk: string) => {
       stderr += chunk;
     });
 
@@ -317,7 +331,7 @@ esac
       const appeared = await restoredCopyAppears(temporaryDirectory, drill);
       expect(appeared, `the drill never restored a copy: ${stderr}`).toBe(true);
       drill.kill('SIGHUP');
-      const exit = await Promise.race([exited, delay(drillStopTimeoutMs * 4, undefined)]);
+      const exit = await withinMs(exited, drillStopTimeoutMs * 4);
 
       expect(exit, `the drill did not exit after SIGHUP: ${stderr}`).toEqual({
         code: 1,
