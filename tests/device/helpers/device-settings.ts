@@ -7,17 +7,21 @@ export const deviceWebPort = 8792;
 export const deviceWebOrigin = `http://127.0.0.1:${deviceWebPort}`;
 
 // A keyless server a spec starts on a ledger of its own: the real statements', or a restored backup's.
-// tests/e2e/helpers/e2e-servers.ts reserves 8791-8794.
+// tests/e2e/helpers/e2e-servers.ts reserves 8791-8795.
 export const isolatedServerPort = 8793;
 
 // The offline spec's relay to deviceServerPort, which it cuts to take the phone offline while the web device stays connected.
 export const offlineRelayPort = 8794;
+
+// The on-device design spec's recording proxy to deviceServerPort, which can cut the model download once.
+export const modelProxyPort = 8795;
 
 /** Every host port this suite may map the app's API port to; a mapping left on one of them is a killed run's. */
 export const deviceSuitePorts: ReadonlyArray<number> = Object.freeze([
   deviceServerPort,
   isolatedServerPort,
   offlineRelayPort,
+  modelProxyPort,
 ]);
 
 // Mail links point at this origin; the suite opens them on the web device instead.

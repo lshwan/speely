@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { modelDirectory, modelFileName } from '../../server/model/model-downloads';
 
 const port = Number(process.env.SPEELY_LOCAL_PORT ?? 4180);
 
@@ -9,7 +10,7 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535)
 if (process.env.NODE_ENV === 'production')
   throw new Error('이 명령은 PC 로컬 사용성 시험용입니다. 운영 배포에는 사용할 수 없습니다.');
 
-for (const path of [resolve('.models/hf_Qwen_Qwen3-0.6B.Q8_0.gguf'), resolve('dist/index.html')]) {
+for (const path of [resolve(modelDirectory, modelFileName), resolve('dist/index.html')]) {
   const info = await stat(path).catch(() => null);
   if (!info?.isFile() || info.size === 0)
     throw new Error(

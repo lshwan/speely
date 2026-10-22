@@ -77,6 +77,35 @@ export function savedAmounts(
   );
 }
 
+/** This account's saved diary designs, as the server stored them. */
+export function savedDashboards(
+  databasePath: string,
+  email: string,
+): { revision: number; document: unknown }[] {
+  return withLedger(databasePath, database =>
+    database
+      .prepare('SELECT revision, payload FROM dashboards WHERE user_id=?')
+      .all(userIdOf(database, email))
+      .map(row => ({
+        revision: Number(row.revision),
+        document: JSON.parse(String(row.payload)),
+      })),
+  );
+}
+
+/** Model bytes the server reserved for this account across months: every download it started counts in full. */
+export function reservedModelBytes(databasePath: string, email: string): number {
+  return withLedger(databasePath, database =>
+    Number(
+      database
+        .prepare(
+          'SELECT COALESCE(SUM(reserved_bytes),0) AS bytes FROM model_download_user_usage WHERE user_id=?',
+        )
+        .get(userIdOf(database, email))?.bytes ?? 0,
+    ),
+  );
+}
+
 /** How many merchants this account sent to Jev today (Seoul day), as the server's quota counts them. */
 export function jevMerchantsToday(databasePath: string, email: string): number {
   return withLedger(databasePath, database =>
