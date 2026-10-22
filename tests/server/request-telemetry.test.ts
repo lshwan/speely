@@ -48,6 +48,7 @@ afterEach(async () => {
   state.server = undefined;
   exporter.reset();
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 async function start(options: { jevFetch?: typeof fetch } = {}) {
@@ -153,6 +154,8 @@ it('starts a new trace when no header arrives and leaves health probes out', asy
 });
 
 it('records account events and spans without credentials, names or bodies', async () => {
+  // A frozen clock, advanced a fixed step below, keeps sessionAgeSeconds exact however slow the host is.
+  vi.useFakeTimers({ toFake: ['Date'] });
   const { app, lines, raw } = await start();
   const registered = await app.inject({
     method: 'POST',
@@ -169,6 +172,7 @@ it('records account events and spans without credentials, names or bodies', asyn
     headers: { origin },
     payload: { email: secrets.email, password: 'wrong-password-123!' },
   });
+  vi.setSystemTime(Date.now() + 2_400);
   const ledger = await app.inject({
     method: 'POST',
     url: '/api/groups',
@@ -192,7 +196,7 @@ it('records account events and spans without credentials, names or bodies', asyn
     accountId,
     status: 200,
     hasSessionCookie: true,
-    sessionAgeSeconds: 0,
+    sessionAgeSeconds: 2,
     rateLimit: { limit: 300, remaining: 299 },
   });
 
