@@ -87,21 +87,19 @@ for (const mode of ['confirm', 'people'] as const)
       releasePromise = new Promise<void>(resolve => (release = resolve));
 
     let dropped = false;
+    const droppedWrite = `**${path}/${original.id}${mode === 'people' ? '/people' : ''}`;
 
-    await page.route(
-      `**${path}/${original.id}${mode === 'people' ? '/people' : ''}`,
-      async route => {
-        if (dropped || route.request().method() !== (mode === 'people' ? 'PUT' : 'PATCH'))
-          return route.continue();
+    await page.route(droppedWrite, async route => {
+      if (dropped || route.request().method() !== (mode === 'people' ? 'PUT' : 'PATCH'))
+        return route.continue();
 
-        dropped = true;
-        const response = await route.fetch();
-        expect(response.status()).toBe(200);
-        committed();
-        await releasePromise;
-        await route.abort('failed');
-      },
-    );
+      dropped = true;
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      committed();
+      await releasePromise;
+      await route.abort('failed');
+    });
 
     const save = page.getByRole('button', {
       name: mode === 'confirm' ? '응답유실카페 확인' : '사람 정보 저장',
@@ -119,6 +117,8 @@ for (const mode of ['confirm', 'people'] as const)
     }
 
     await expect(field).toBeEnabled();
+    // An active route disables the HTTP cache and holds every request for the matcher.
+    await page.unroute(droppedWrite);
     await expect(field).toHaveValue(selected);
     await expect(page.getByRole('alert')).toContainText('연결');
 
