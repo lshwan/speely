@@ -5,12 +5,50 @@ import { createEncryptedBackup } from './backup';
 
 export const backupRetentionMs = 7 * 24 * 60 * 60_000;
 
-const namePattern = /^speely-\d{1,16}-[a-f0-9-]{36}\.backup$/;
+export const managedBackupNamePattern = /^speely-\d{1,16}-[a-f0-9-]{36}\.backup$/;
+
+export const backupReceiptByteLimit = 4096;
+
+export type BackupReceipt = { readonly createdAt: number; readonly sha256: string };
 
 function signature(body: string, key: Buffer) {
   return createHmac('sha256', key)
     .update('speely-backup-retention-v1\n' + body)
     .digest('hex');
+}
+
+/** Verifies a receipt's HMAC and that it names this archive; throws on anything else. */
+export function authenticateBackupReceipt(text: string, name: string, key: Buffer): BackupReceipt {
+  const envelope = JSON.parse(text);
+
+  if (
+    typeof envelope.body !== 'string' ||
+    typeof envelope.signature !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(envelope.signature)
+  )
+    throw Error('Envelope');
+
+  if (
+    !timingSafeEqual(
+      Buffer.from(envelope.signature, 'hex'),
+      Buffer.from(signature(envelope.body, key), 'hex'),
+    )
+  )
+    throw Error('Authentication');
+
+  const data = JSON.parse(envelope.body);
+
+  if (
+    data.version !== 1 ||
+    data.name !== name ||
+    !Number.isSafeInteger(data.createdAt) ||
+    data.createdAt < 0 ||
+    !name.startsWith(`speely-${data.createdAt}-`) ||
+    typeof data.sha256 !== 'string'
+  )
+    throw Error('Metadata');
+
+  return { createdAt: data.createdAt, sha256: data.sha256 };
 }
 
 async function privateDirectory(directory: string) {
@@ -69,7 +107,7 @@ export async function pruneManagedBackups(
   // A crash after publishing an archive but before writing its receipt leaves
   // no authenticated creation time. Surface it; never guess expiry from its name.
   for (const name of entries)
-    if (namePattern.test(name) && !present.has(name + '.json')) skipped.push(name);
+    if (managedBackupNamePattern.test(name) && !present.has(name + '.json')) skipped.push(name);
 
   for (const receipt of entries) {
     if (!receipt.endsWith('.backup.json')) continue;
@@ -78,38 +116,13 @@ export async function pruneManagedBackups(
       name = receipt.slice(0, -5);
 
     try {
-      if (!namePattern.test(name)) throw Error('Name');
+      if (!managedBackupNamePattern.test(name)) throw Error('Name');
 
       const info = await lstat(path);
-      if (!info.isFile() || info.isSymbolicLink() || info.size > 4096) throw Error('Receipt');
+      if (!info.isFile() || info.isSymbolicLink() || info.size > backupReceiptByteLimit)
+        throw Error('Receipt');
 
-      const envelope = JSON.parse(await readFile(path, 'utf8'));
-
-      if (
-        typeof envelope.body !== 'string' ||
-        typeof envelope.signature !== 'string' ||
-        !/^[a-f0-9]{64}$/.test(envelope.signature)
-      )
-        throw Error('Envelope');
-
-      if (
-        !timingSafeEqual(
-          Buffer.from(envelope.signature, 'hex'),
-          Buffer.from(signature(envelope.body, key), 'hex'),
-        )
-      )
-        throw Error('Authentication');
-
-      const data = JSON.parse(envelope.body);
-
-      if (
-        data.version !== 1 ||
-        data.name !== name ||
-        !Number.isSafeInteger(data.createdAt) ||
-        data.createdAt < 0 ||
-        !name.startsWith(`speely-${data.createdAt}-`)
-      )
-        throw Error('Metadata');
+      const data = authenticateBackupReceipt(await readFile(path, 'utf8'), name, key);
 
       if (data.createdAt > now || now - data.createdAt < backupRetentionMs) continue;
 
