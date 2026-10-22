@@ -22,7 +22,14 @@ const credentialsSchema = z
   })
   .strict();
 
-const registrationSchema = credentialsSchema.extend({ name: z.string().trim().min(1).max(40) });
+const registrationSchema = credentialsSchema.extend({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .refine(name => !name.includes('\u0000')),
+});
 
 const passwordChangeSchema = z
   .object({ currentPassword: passwordInput, newPassword: passwordInput })

@@ -35,6 +35,25 @@ async function register(email: string) {
   };
 }
 
+it('refuses account and ledger names holding a NUL character, which Postgres text cannot store', async () => {
+  const registration = await server.app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: { name: '테스\u0000트', email: 'nul@example.test', password: 'test-password-123!' },
+  });
+  expect(registration.statusCode).toBe(400);
+
+  const owner = await register('owner@example.test');
+  const group = await server.app.inject({
+    method: 'POST',
+    url: '/api/groups',
+    headers: owner.headers,
+    payload: { name: '가계\u0000부' },
+  });
+  expect(group.statusCode).toBe(400);
+});
+
 it('requires authentication and rejects cross-origin and missing-CSRF writes', async () => {
   expect((await server.app.inject('/api/me')).statusCode).toBe(401);
   const a = await register('a@example.test');
