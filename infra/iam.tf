@@ -11,6 +11,8 @@ resource "google_secret_manager_secret_iam_member" "runtime_reads" {
     typesafe_api_key = google_secret_manager_secret.typesafe_api_key.id
     resend_api_key   = google_secret_manager_secret.resend_api_key.id
     backup_key       = google_secret_manager_secret.backup_key.id
+    # Unused until the cutover points the server at Postgres.
+    database_password = google_secret_manager_secret.database_password.id
   }
 
   secret_id = each.value

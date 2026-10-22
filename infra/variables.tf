@@ -44,6 +44,24 @@ variable "machine_type" {
   default     = "e2-micro"
 }
 
+variable "database_machine_type" {
+  description = "Machine type of the Postgres VM (database.tf). e2-micro (1 GB) holds the ledger with room to spare."
+  type        = string
+  default     = "e2-micro"
+}
+
+variable "database_disk_size_gb" {
+  description = "Persistent disk for the Postgres data directory."
+  type        = number
+  default     = 10
+}
+
+variable "database_max_connections" {
+  description = "Postgres max_connections: the server pool, plus room for a backup dump, the data copy and an operator psql session."
+  type        = number
+  default     = 30
+}
+
 variable "cloud_armor_policy" {
   description = "Name or self link of an existing Cloud Armor backend security policy, attached to both load balancer backend services. Null attaches none."
   type        = string

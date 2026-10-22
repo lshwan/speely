@@ -16,6 +16,15 @@ output "instance_zone" {
   value = google_compute_instance.server.zone
 }
 
+output "database_instance_name" {
+  value = google_compute_instance.database.name
+}
+
+output "database_address" {
+  description = "Private address the app VM connects to Postgres on."
+  value       = "${google_compute_address.database.address}:${local.database_port}"
+}
+
 output "server_image" {
   description = "Image repository; deploys push <image>:<git sha> and move the production tag."
   value       = local.server_image
@@ -35,6 +44,7 @@ output "secret_ids" {
     google_secret_manager_secret.typesafe_api_key.secret_id,
     google_secret_manager_secret.resend_api_key.secret_id,
     google_secret_manager_secret.backup_key.secret_id,
+    google_secret_manager_secret.database_password.secret_id,
   ]
 }
 

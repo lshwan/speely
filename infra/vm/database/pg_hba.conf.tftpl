@@ -1,0 +1,4 @@
+# Superuser only from inside the container, as the postgres OS user (docker exec -u postgres).
+local   all          postgres                     peer
+# The app's role, from the app subnet, to its own database, with a password.
+host    ${database}  ${role}  ${server_subnet}  scram-sha-256
