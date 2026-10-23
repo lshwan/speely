@@ -6,6 +6,7 @@ import { hash } from '../hashing';
 import { passwordHash, passwordInput } from './passwords';
 import { revokeUserSessions } from '../auth/sessions';
 import { overwritePasswordHash } from '../auth/credentials';
+import type { Database } from '../../db/database';
 
 const invalid = () => new ApiError(400, '복구 권한이 유효하지 않습니다. 다시 복구를 시작하세요.');
 
@@ -21,9 +22,7 @@ export class PasswordResetGrants {
   ) {}
 
   static async create(store: Store, now = () => Date.now()): Promise<PasswordResetGrants> {
-    await store.db.exec(`CREATE TABLE IF NOT EXISTS password_reset_grants(
-   token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-   credential_binding TEXT NOT NULL,expires BIGINT NOT NULL)`);
+    await createPasswordResetGrantTable(store.db);
     return new PasswordResetGrants(store, now);
   }
 
@@ -108,4 +107,10 @@ export class PasswordResetGrants {
       return { ok: true as const };
     });
   }
+}
+
+export async function createPasswordResetGrantTable(database: Database): Promise<void> {
+  await database.exec(`CREATE TABLE IF NOT EXISTS password_reset_grants(
+   token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+   credential_binding TEXT NOT NULL,expires BIGINT NOT NULL)`);
 }

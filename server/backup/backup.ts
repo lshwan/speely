@@ -9,6 +9,13 @@ const magic = Buffer.from('SPEELYB1');
 
 const maxBytes = 256 * 1024 * 1024;
 
+/** Only a restore creates it; the ledger copy recreates it when it copies a quarantined ledger. */
+export async function createRecoveryQuarantineTable(database: Database): Promise<void> {
+  await database.exec(
+    'CREATE TABLE IF NOT EXISTS recovery_quarantine (id INTEGER PRIMARY KEY CHECK(id=1), restored_at TEXT NOT NULL)',
+  );
+}
+
 export async function isRecoveryQuarantined(database: Database): Promise<boolean> {
   return hasTable(database, 'recovery_quarantine');
 }

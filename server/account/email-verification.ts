@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { type Store } from '../store';
 import { ApiError } from '../api-errors';
 import { hash } from '../hashing';
+import type { Database } from '../../db/database';
 
 export const emailVerificationLifetimeMs = 30 * 60_000;
 
@@ -16,11 +17,7 @@ export class EmailVerification {
   ) {}
 
   static async create(store: Store, now = () => Date.now()): Promise<EmailVerification> {
-    await store.db.exec(`CREATE TABLE IF NOT EXISTS verified_emails(
-   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,email TEXT NOT NULL,verified_at BIGINT NOT NULL);
-   CREATE TABLE IF NOT EXISTS email_verification_grants(
-   token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-   email TEXT NOT NULL,credential_binding TEXT NOT NULL,expires BIGINT NOT NULL);`);
+    await createEmailVerificationTables(store.db);
     return new EmailVerification(store, now);
   }
 
@@ -91,4 +88,12 @@ export class EmailVerification {
       )
       .get(userId));
   }
+}
+
+export async function createEmailVerificationTables(database: Database): Promise<void> {
+  await database.exec(`CREATE TABLE IF NOT EXISTS verified_emails(
+   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,email TEXT NOT NULL,verified_at BIGINT NOT NULL);
+   CREATE TABLE IF NOT EXISTS email_verification_grants(
+   token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+   email TEXT NOT NULL,credential_binding TEXT NOT NULL,expires BIGINT NOT NULL);`);
 }
