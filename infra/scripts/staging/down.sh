@@ -4,6 +4,7 @@
 
 remove_staging_delegation() {
   local record
+  require_staging_subdomain
   record="$(staging_delegation_record)"
   [ -n "$record" ] || return 0
   gcloud dns record-sets delete "${staging_domain}." --project "$production_project_id" \
@@ -120,11 +121,14 @@ step_down() {
     # shellcheck source=/dev/null
     source "$prepared_variables"
     run_down_stage "delegation removal" remove_staging_delegation
+    local failures_before_destroy="$failed_down_stages"
     run_down_stage "terraform destroy" destroy_staging_resources
-    rm -rf "$run_directory"
+    # Kept after a failed destroy: a rerun of down and the operator need the run's records.
+    [ "$failed_down_stages" != "$failures_before_destroy" ] || rm -rf "$run_directory"
   else
     staging_domain="$(staging_domain_from_tfvars)"
-    echo "down: skipped the delegation removal and destroy; listing what is left"
+    echo "down: skipped the destroy; removing the delegation and listing what is left"
+    run_down_stage "delegation removal" remove_staging_delegation
   fi
   rm -f "$prepared_variables"
   run_down_stage "leftover listing" check_nothing_billable_left

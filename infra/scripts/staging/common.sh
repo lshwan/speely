@@ -174,12 +174,16 @@ prepare_staging_run() {
   assemble_staging_config
   load_terraform_variables
   staging_domain="$(staging_value var.domain)"
-  # Up and down write this name into production's zone; the apex would take production offline.
-  case "$staging_domain" in
+  require_staging_subdomain
+  export_run_environment
+}
+
+# Up and down write this name into production's zone; the apex would take production offline.
+require_staging_subdomain() {
+  case "${staging_domain:-}" in
     ?*".$production_domain") ;;
     *) fail "the staging domain must be a subdomain of $production_domain, got: ${staging_domain:-nothing}" ;;
   esac
-  export_run_environment
 }
 
 run_tsx() {

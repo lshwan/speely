@@ -460,7 +460,7 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
 - 출력은 처음부터 `.cache/staging-infra/run.log`에 쓰이고, 터미널은 그 로그를 따라 보여 준다.
 - 터미널이 닫히거나 SSH가 끊겨도(SIGHUP) 아무 단계도 멈추지 않는다. 실행은 끝까지 가고 down까지 돈다. 결과는 로그 끝에 남는다.
 - up이나 점검 중의 Ctrl-C나 `kill`(SIGTERM)은 지금 단계에 한 번만 전달되어 Terraform이 깨끗이 멈추고, 그다음 down이 돈다.
-- down은 Ctrl-C와 SIGTERM을 무시한다. 세 단계(위임 삭제, `terraform destroy`, 남은 과금 자원 점검)는 앞 단계가 실패해도 모두 돌고, destroy는 실패하면 한 번 다시 시도한다. 준비(Terraform 설정 조립, init)가 실패하면 위임 삭제와 destroy는 건너뛰고 남은 자원 점검만 돈다. 하나라도 실패하면 down은 실패로 끝난다. 그때는 `infra/scripts/staging.sh down`을 다시 돌린다. 점검 하나라도 실패하거나 down이 실패하면 0이 아닌 값으로 끝난다.
+- down은 Ctrl-C와 SIGTERM을 무시한다. 세 단계(위임 삭제, `terraform destroy`, 남은 과금 자원 점검)는 앞 단계가 실패해도 모두 돌고, destroy는 실패하면 한 번 다시 시도한다. 준비(Terraform 설정 조립, init)가 실패하면 destroy만 건너뛰고, 위임 삭제(`staging.tfvars`의 도메인으로)와 남은 자원 점검은 돈다. destroy가 실패하면 `.cache/staging-infra/run/`(합성 계정, 원장 종류, 시작 시각)을 지우지 않고 남긴다. 하나라도 실패하면 down은 실패로 끝난다. 그때는 `infra/scripts/staging.sh down`을 다시 돌린다. 점검 하나라도 실패하거나 down이 실패하면 0이 아닌 값으로 끝난다.
 
 | 명령 | 하는 일 |
 | --- | --- |
