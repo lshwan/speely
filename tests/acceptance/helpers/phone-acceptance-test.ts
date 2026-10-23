@@ -1,0 +1,111 @@
+import type { AndroidDevice, AndroidSelector, Page, TestInfo } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
+import { ensureSignedOut } from '../../device/helpers/account-screens';
+import { admittedDeviceAdb, type DeviceAdb } from '../../device/helpers/adb';
+import { connectDevice, relaunchApp, tap } from '../../device/helpers/app';
+import type { Device } from '../../device/helpers/devices';
+import { expect, test as acceptanceTest } from './acceptance-test';
+import {
+  attachRateLimitedCounts,
+  unexpectedAppErrors,
+  watchAppErrors,
+  type AppError,
+} from './browser-guards';
+import { phoneNetwork, type PhoneNetwork } from './phone-network';
+import { phoneAdbPath } from './phone-settings';
+
+/** The admitted phone for one worker: the app page it shows and the app errors seen since the last check. */
+export type AcceptancePhone = {
+  adb: DeviceAdb;
+  network: PhoneNetwork;
+  /** Press a button of Android's own UI, such as a permission dialog, which the app's page cannot reach. */
+  pressSystemButton: (selector: AndroidSelector) => Promise<void>;
+  page: () => Page;
+  relaunch: () => Promise<Page>;
+  takeAppErrors: () => AppError[];
+};
+
+async function openAcceptancePhone(
+  adb: DeviceAdb,
+  { device, origin }: { device: AndroidDevice; origin: string },
+): Promise<AcceptancePhone> {
+  const appErrors: AppError[] = [];
+  const launch = async (): Promise<Page> => {
+    const launched = await relaunchApp(adb, device);
+    // The app's API calls go through native HTTP, out of the page's sight; its own loads and logs do not.
+    watchAppErrors(launched, { origin, appErrors });
+    return launched;
+  };
+  let current = await launch();
+  return {
+    adb,
+    network: phoneNetwork(adb),
+    pressSystemButton: selector => device.tap(selector),
+    page: () => current,
+    relaunch: async () => {
+      current = await launch();
+      return current;
+    },
+    takeAppErrors: () => appErrors.splice(0),
+  };
+}
+
+function phoneScreen(phone: AcceptancePhone): Device {
+  return {
+    name: 'phone',
+    page: () => phone.page(),
+    press: target => tap(phone.adb, target),
+    restart: async () => {
+      await phone.relaunch();
+    },
+  };
+}
+
+/** Screens show synthetic data only, but stay files under test-results like every other attachment. */
+export async function attachPhoneScreen(
+  phone: AcceptancePhone,
+  testInfo: TestInfo,
+  name: string,
+): Promise<void> {
+  const path = testInfo.outputPath(`${name}.png`);
+  await writeFile(path, await phone.adb.screenshot());
+  await testInfo.attach(name, { path, contentType: 'image/png' });
+}
+
+type PhoneFixtures = { onPhone: Device };
+type PhoneWorkerFixtures = { phone: AcceptancePhone };
+
+/** The acceptance fixtures plus the installed app on the phone global setup admitted. */
+export const test = acceptanceTest.extend<PhoneFixtures, PhoneWorkerFixtures>({
+  phone: [
+    async ({ playwright, target }, providePhone) => {
+      const adb = admittedDeviceAdb(phoneAdbPath(process.env));
+      const device = await connectDevice(playwright._android, adb.serial);
+      try {
+        const phone = await openAcceptancePhone(adb, { device, origin: target.origin });
+        await providePhone(phone);
+        await phone.network.restore();
+        // The cases' accounts are gone by now; the app is left on the sign-in screen, holding no session.
+        await phone.relaunch();
+        await ensureSignedOut(phoneScreen(phone));
+      } finally {
+        await device.close();
+      }
+    },
+    { scope: 'worker' },
+  ],
+  // Each case signs up from whatever screen the last one left; its accounts are deleted after it.
+  onPhone: async ({ phone }, provideDevice, testInfo) => {
+    const device = phoneScreen(phone);
+    await provideDevice(device);
+    if (testInfo.status !== testInfo.expectedStatus)
+      await attachPhoneScreen(phone, testInfo, 'phone-screen');
+    // A case cut off by its timeout or Ctrl-C skips its own clean-up; the phone must not stay offline.
+    await phone.network.restore();
+    const appErrors = phone.takeAppErrors();
+    await attachRateLimitedCounts(testInfo, { name: 'phone-rate-limited', appErrors });
+    expect(unexpectedAppErrors(appErrors, testInfo.annotations), 'phone app errors').toEqual([]);
+  },
+});
+
+export { expect };

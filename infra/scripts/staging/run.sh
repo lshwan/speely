@@ -93,10 +93,12 @@ run_acceptance() {
     echo "staging: teardown failed; billable resources may be left in $staging_project_id. Run: infra/scripts/staging.sh down"
   elif [ "$run_status" -ne 0 ]; then
     echo "staging: the acceptance run failed (see the step above); staging was torn down"
+  elif [ "${phone_cases:-required}" = skipped ]; then
+    echo "staging: every check that ran passed, but the phone cases were skipped (--without-phone): this run is NOT an acceptance pass; staging was torn down"
   else
     echo "the acceptance run passed, and staging was torn down"
   fi
   sleep 1
   kill "$log_follower" 2>/dev/null || true
-  [ "$down_status" -eq 0 ] && [ "$run_status" -eq 0 ]
+  [ "$down_status" -eq 0 ] && [ "$run_status" -eq 0 ] && [ "${phone_cases:-required}" != skipped ]
 }

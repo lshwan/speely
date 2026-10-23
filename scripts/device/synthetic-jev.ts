@@ -5,7 +5,8 @@ import { jevModel } from '../../domain/jev-model';
  * A stand-in for TypeSafe Jev that device suites put behind the server's own Jev client, so the server, its
  * quotas, answer checks and logs all run while no text leaves the machine. It reads the suite's synthetic data
  * by rule: merchants name their kind (식당, 카페, 커피, 마트, 택시, CAFE, SHOP), amounts end in 원, dates are
- * YYYY-MM-DD or MM/DD and times HH:MM.
+ * YYYY-MM-DD or MM/DD and times HH:MM. A ledger-chat question is read for its period, result kind and a category it
+ * names; it never names a person, shop or shared category.
  */
 
 /** The placeholder key a server with the synthetic Jev preloaded must carry; it is never a provider key. */
@@ -33,6 +34,25 @@ type Question = z.infer<typeof questionSchema>;
 const segmentStateSchema = z.object({ text: z.string(), segments: z.array(z.string()) });
 
 const merchantStateSchema = z.object({ merchant: z.string() });
+
+const chatStateSchema = z.object({ request: z.string(), today: z.string() });
+
+const chatPeriods: ReadonlyArray<{ pattern: RegExp; period: string }> = Object.freeze([
+  { pattern: /이번\s*달|이달/, period: 'this-month' },
+  { pattern: /지난\s*달|저번\s*달/, period: 'last-month' },
+  { pattern: /이번\s*주/, period: 'this-week' },
+]);
+
+const chatKinds: ReadonlyArray<{ pattern: RegExp; kind: string }> = Object.freeze([
+  { pattern: /분류별|카테고리별/, kind: 'bars' },
+  { pattern: /내역|목록/, kind: 'receipt' },
+  { pattern: /날짜별|달력/, kind: 'calendar' },
+]);
+
+const chatChoiceDefaults: Readonly<Record<string, string>> = Object.freeze({
+  person: 'all',
+  role: 'spender',
+});
 
 type SegmentField = 'merchant' | 'amount' | 'date' | 'time';
 
@@ -135,6 +155,19 @@ function columnOf(name: string, options: readonly string[], request: JevRequest)
   return column && options.includes(column) ? column : 'none';
 }
 
+function chatChoice(question: string, name: string, choices: readonly string[]): string {
+  switch (name) {
+    case 'period':
+      return chatPeriods.find(({ pattern }) => pattern.test(question))?.period ?? 'all';
+    case 'kind':
+      return chatKinds.find(({ pattern }) => pattern.test(question))?.kind ?? 'total';
+    case 'category':
+      return choices.find(choice => choice !== 'none' && question.includes(choice)) ?? 'none';
+    default:
+      return chatChoiceDefaults[name] ?? 'none';
+  }
+}
+
 function choiceAnswer(options: {
   request: JevRequest;
   name: string;
@@ -142,6 +175,8 @@ function choiceAnswer(options: {
   choices: readonly string[];
 }): string {
   const { request, name, question, choices } = options;
+  const chat = chatStateSchema.safeParse(request.state);
+  if (chat.success) return chatChoice(chat.data.request, name, choices);
   if (name === 'category') return categoryOf(merchantStateSchema.parse(request.state).merchant);
   if (name in columnKeywords) return columnOf(name, choices, request);
 

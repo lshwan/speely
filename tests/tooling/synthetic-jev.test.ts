@@ -4,6 +4,7 @@ import { createApp } from '../../server/app';
 import { extractionReadResponseSchema } from '../../domain/extraction/jev-extraction';
 import { columnSuggestionResponseSchema } from '../../domain/extraction/jev-table-mapping';
 import { syntheticJevKey, syntheticJevResponse } from '../../scripts/device/synthetic-jev';
+import { seoulDate } from '../../domain/ledger';
 
 type SuiteServer = Awaited<ReturnType<typeof createApp>>;
 
@@ -144,6 +145,44 @@ it('reads the first row of the iOS unreadable-row table and finds no payment in 
   expect(
     await readRow('9,000원\t합성가맹\t2026-10-23\t12:30\t삼성카드\t승인\t일시불\tKRW\n'),
   ).toEqual([]);
+});
+
+it('answers a ledger-chat question with the total the ledger holds for the category it names', async () => {
+  const started = await startSignedIn(syntheticJevFetch);
+  const me = z
+    .object({ groups: z.array(z.object({ id: z.string() })) })
+    .parse((await started.server.app.inject({ url: '/api/me', headers: started.headers })).json());
+  const groupId = me.groups[0].id;
+  const purchase = (merchant: string, amount: number, category: string) => ({
+    clientId: crypto.randomUUID(),
+    merchant,
+    issuer: '합성카드',
+    amount,
+    currency: 'KRW',
+    date: seoulDate(new Date()),
+    time: '12:00',
+    kind: 'purchase',
+    installments: 1,
+    category,
+    classification: 'confirmed',
+    source: 'manual',
+    sourceKey: null,
+    refundOf: null,
+  });
+  await postTo(started, `/api/groups/${groupId}/transactions`, {
+    transactions: [
+      purchase('아침카페', 5600, '카페'),
+      purchase('오후카페', 4400, '카페'),
+      purchase('점심식당', 9000, '식비'),
+    ],
+  });
+
+  const answer = z
+    .object({ text: z.string() })
+    .parse(
+      await postTo(started, `/api/groups/${groupId}/chat`, { prompt: '이번 달 카페에 얼마 썼어?' }),
+    );
+  expect(answer.text).toContain('10,000원');
 });
 
 it('refuses to preload into a server that holds any key but the placeholder', async () => {

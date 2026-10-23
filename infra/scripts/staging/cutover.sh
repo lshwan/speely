@@ -54,12 +54,14 @@ step_cutover() {
   [ "$(current_ledger_database)" = sqlite ] \
     || fail "the ledger is already on Postgres; the rehearsal starts from SQLite (staging.sh down, then up)"
 
+  begin_planned_outage
   staging_ssh 'sudo systemctl stop speely-backup.timer speely-server.service'
   echo "cutover: a last SQLite backup with the server stopped"
   run_backup_and_expect_upload
   copy_ledger_to_postgres
   apply_postgres_switch
   reboot_app_vm
+  end_planned_outage
 
   expect_text "server start on Postgres" '"database":"postgres"' \
     "$(staging_ssh 'sudo journalctl -u speely-server -b --no-pager -o cat | grep -m1 server.started')"

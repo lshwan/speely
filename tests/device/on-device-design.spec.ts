@@ -11,9 +11,15 @@ import {
   removeInstalledModel,
 } from './helpers/device-model';
 import { deviceServerPort, modelProxyPort } from './helpers/device-settings';
-import type { Device } from './helpers/devices';
 import { seoulToday } from './helpers/ledger-screens';
-import { saveDiary, startEditing } from './helpers/diary-screens';
+import {
+  designRequest,
+  expectDesignApplied,
+  expectDesignShown,
+  requestDesign,
+  saveDiary,
+  startEditing,
+} from './helpers/diary-screens';
 import { redirectPhoneApi, test as deviceTest } from './helpers/phone-session';
 import {
   startRecordingProxy,
@@ -34,9 +40,7 @@ const downloadFailureTimeoutMs = 5 * 60 * 1000;
 // The whole model download over USB, then loading it and generating on the phone.
 const designTimeoutMs = 25 * 60 * 1000;
 
-const designRequest = '복숭아 테마와 손글씨 글꼴로 바꾸고 제목을 봄 소비 다이어리로 해 줘';
 const downloadFailure = '모델을 설치하지 못했어요. 연결과 저장 공간을 확인해 주세요.';
-const designApplied = '디자인을 만들었어요. 확인하고 저장하세요.';
 
 const test = deviceTest.extend<{ modelProxy: RecordingProxy }>({
   modelProxy: async ({ phone }, provideProxy) => {
@@ -80,12 +84,6 @@ function durationMs(request: ProxiedRequest): number {
   return Math.round(request.finishedAtMs - request.startedAtMs);
 }
 
-async function requestDesign(device: Device, request: string): Promise<void> {
-  const page = device.page();
-  await page.getByRole('textbox', { name: '원하는 다이어리 디자인', exact: true }).fill(request);
-  await device.press(page.getByRole('button', { name: '디자인 생성', exact: true }));
-}
-
 test('downloads the model again after an interrupted download, designs the diary on the phone behind the Jev guard and review, and keeps the design after a restart', async ({
   onPhone,
   phone,
@@ -119,9 +117,7 @@ test('downloads the model again after an interrupted download, designs the diary
   const retriedAtMs = performance.now();
   const appMemory = await sampleAppMemoryDuring(phone.adb, async () => {
     await requestDesign(onPhone, designRequest);
-    await expect(page().getByRole('status').filter({ hasText: designApplied })).toBeVisible({
-      timeout: designTimeoutMs,
-    });
+    await expectDesignApplied(onPhone, designTimeoutMs);
   });
   const appliedAfterMs = Math.round(performance.now() - retriedAtMs);
   await saveDiary(onPhone);
@@ -161,13 +157,7 @@ test('downloads the model again after an interrupted download, designs the diary
   await phone.relaunch();
   expect(await waitForStart(onPhone)).toBe('signed-in');
   await startEditing(onPhone);
-  await expect(page().getByRole('combobox', { name: '테마', exact: true })).toHaveValue(
-    design.theme,
-  );
-  await expect(page().getByRole('combobox', { name: '글꼴', exact: true })).toHaveValue(
-    design.font,
-  );
-  await expect(page().getByRole('heading', { level: 1, name: design.title })).toBeVisible();
+  await expectDesignShown(onPhone, design);
 
   // Evidence, not thresholds: how long each step took on this phone and how much memory the app reached.
   await testInfo.attach('on-device-design-evidence', {

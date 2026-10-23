@@ -1,18 +1,32 @@
 import { defineConfig, devices } from '@playwright/test';
+import type { AcceptanceOptions } from './tests/acceptance/helpers/acceptance-test';
+import {
+  acceptanceUrlVariable,
+  parseAcceptanceTarget,
+} from './tests/acceptance/helpers/acceptance-target';
 
-// The acceptance suite runs against a deployed Speely: staging (infra/scripts/staging.sh) or any
-// base URL it is given. It starts no server of its own.
-const baseURL = process.env.SPEELY_ACCEPTANCE_BASE_URL;
+// The acceptance suite's web cases (tests/acceptance/web): a deployed URL in, no local server, proxy or database.
+// Pass means every case passed once: no retries, no skips.
+const target = parseAcceptanceTarget(process.env[acceptanceUrlVariable]);
 
-if (!baseURL) throw new Error('Set SPEELY_ACCEPTANCE_BASE_URL to the deployment under test.');
-
-export default defineConfig({
-  reporter: [['list'], ['json', { outputFile: 'reports/acceptance-results.json' }]],
-  testDir: './tests/acceptance',
+export default defineConfig<object, AcceptanceOptions>({
+  testDir: './tests/acceptance/web',
+  // One client address shares the deployment's per-address limits; cases run one at a time.
+  fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 120000,
-  use: { baseURL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+  forbidOnly: true,
+  failOnFlakyTests: true,
+  timeout: 240000,
+  expect: { timeout: 20000 },
+  reporter: [['list'], ['json', { outputFile: 'reports/acceptance-results.json' }]],
+  metadata: { target: target.origin },
+  use: {
+    baseURL: target.origin,
+    acceptanceTarget: target,
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } },

@@ -1,0 +1,92 @@
+# Acceptance suite
+
+The staging acceptance test (`docs/process/environments.md`, "The acceptance test"). It runs against a deployed base
+URL with what a real client has: the web UI, the HTTP API and the installed Android app. It uses no local server,
+proxy or database access. `coverage-map.md` maps every feature and MVP flow to its cases.
+
+Pass means every case passed once. Retries are off, `test.only` fails the run, and a flaky case fails it too.
+
+## Inputs
+
+| Variable                           | Used by                 | Value                                                                                                                                                                                                                                                  |
+| ---------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SPEELY_ACCEPTANCE_BASE_URL`       | everything              | The deployment, e.g. `https://staging.speely.app`. Production (`speely.app`, `www.speely.app`) is refused, as is anything with a path, query or credentials. Plain HTTP is accepted only for `http://localhost:<port>`, the local verification server. |
+| `SPEELY_ACCEPTANCE_RESEND_API_KEY` | a deployment            | A Resend key that can read sent mail (full access). [W04] reads the verification and recovery mail the deployment sent through Resend.                                                                                                                 |
+| `SPEELY_ACCEPTANCE_MAIL_OUTBOX`    | local verification only | The outbox file the local server writes instead of sending mail.                                                                                                                                                                                       |
+| `SPEELY_PHYSICAL_SERIAL`           | phone cases             | The test phone's serial (`adb devices`). It's required: the suite never picks a phone itself.                                                                                                                                                          |
+| `SPEELY_ADB`                       | phone cases             | Optional path to `adb`.                                                                                                                                                                                                                                |
+
+## Running it against staging
+
+A staging run (`infra/scripts/staging.sh`) runs the web cases as its `acceptance` step and the phone cases as its required `phone` step (the test phone attached by USB, `SPEELY_PHYSICAL_SERIAL` set; only `--without-phone` skips it, and that run is not an acceptance pass). It passes staging's own Resend key, which must have full access, as `SPEELY_ACCEPTANCE_RESEND_API_KEY`. To run them by hand:
+
+```sh
+# Web, desktop and mobile projects
+SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> npm run test:acceptance
+
+# Phone: build the debug app with the staging URL built in, install it, run the phone cases
+SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app npm run acceptance:android-build
+SPEELY_PHYSICAL_SERIAL=<serial> npm run acceptance:android-install
+SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> \
+  SPEELY_PHYSICAL_SERIAL=<serial> npm run test:acceptance:phone
+```
+
+Results go to `reports/acceptance-results.json` and `reports/acceptance-phone-results.json`. Traces, screenshots and the phone's
+screen on a failure go to `test-results/`.
+
+The phone cases fail on the app's page errors and console errors, as the web cases do, but the app's API calls are
+native (CapacitorHttp) and out of the page's sight: a 5xx answered to the phone is caught by the staging run's `logs`
+step, which fails on any 5xx the load balancer or the server answered in the run, not by the case. For the same reason
+a phone case's `phone-rate-limited` counts, and its failure on a 429, cover the WebView's page and static loads only.
+
+The phone run's global setup refuses to start unless the installed app's built-in API origin is the URL under test,
+so a build for another server, or one that would need `adb reverse`, never runs a case. It also refuses an emulator.
+When the run ends, the app is left signed out. [P16] removes the design model the phone has installed, then has the app download the whole file (about 640 MB)
+from the deployment and design the diary on the phone. It runs in its own project after every other phone case and
+adds about 25 minutes to a staging cycle; when an earlier phone case fails, Playwright reports it as not run, and the
+run has already failed. Run the phone cases on a test phone (the Fold), whose installed model may be replaced.
+[P07] puts the phone in airplane mode to save a record offline and
+turns it off again, so the phone must be attached by USB and not already in airplane mode.
+
+### What staging must provide
+
+- The Android app's origin `https://localhost` in `SPEELY_ORIGINS`, as production has it.
+- The design model file installed on the server, as production has it (the staging up step installs it from
+  `.models/`), so [W01] can check that a signed-in account and a native download ticket are served it.
+- Real Jev (`TYPESAFE_API_KEY`) and Resend with a staging sender.
+- The model download budget production uses. Every model GET reserves the whole file (about 640 MB), however few
+  bytes it asks for. [W01] downloads in the `desktop` project only (two reservations) and [P16] downloads the whole
+  file once: three reservations for a run of both suites, two for the web alone. Under the default 8 GiB monthly
+  budget (thirteen reservations), four full runs fit on one deployment; the fifth fails [W01] or [P16] with 429
+  until the month turns.
+- The rate limits production uses. The suite waits for the per-address budget before each case and honours
+  `Retry-After`, so it passes under them, just more slowly.
+
+## Synthetic data and clean-up
+
+- Card and statement text is synthetic (`helpers/synthetic-card-text.ts`): the only text sent to the real Jev. The
+  suite never reads `.orca/drops/`.
+- Each case creates its own accounts. Against a deployment, their addresses are Resend test recipients,
+  `delivered+acceptance-<uuid>@resend.dev`. Resend accepts mail to them and delivers it to no inbox. [W04] completes
+  email verification and password recovery with the token from the link the deployment mailed, read back through
+  Resend's API, after checking the link points at the URL under test.
+- After each case, pass or fail, every account it created and didn't delete itself is deleted through the API,
+  signing in with each password the case gave it (a case records a new password before it submits one). An account
+  the deployment refuses to delete fails the case.
+  The account's shared-ledger records go with it. A re-run on the same deployment starts from nothing the last run
+  left. [W17]'s pattern hint uses an amount no other case uses, and its consenting accounts' contributions are
+  deleted with them.
+
+## Verifying the suite locally
+
+Staging may not be up. The suite can run against a production-mode server on this Mac (`NODE_ENV=production`, a
+temporary database, the built web app, the synthetic Jev and a mail outbox in place of Resend):
+
+```sh
+npm run acceptance:local-server   # needs .models/ with the design model; prints the run command
+SPEELY_ACCEPTANCE_BASE_URL=http://localhost:4297 SPEELY_ACCEPTANCE_MAIL_OUTBOX=<printed path> npm run test:acceptance
+```
+
+That proves the cases, the production build, the security headers, the service worker and the mail token flow work
+together. It doesn't prove the cloud edge (TLS, redirect, load balancer), real Jev, reading mail from Resend, or the
+phone cases: those need a staging run. The phone cases refuse a loopback URL.

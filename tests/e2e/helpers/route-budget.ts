@@ -32,9 +32,12 @@ export async function waitForDeletionResultBudget(apiRequest: APIRequestContext)
 }
 
 /** Waits for a fresh window when earlier tests on this server left fewer than `required` requests of the global budget. */
-export async function waitForGlobalBudget(required = globalRequiredBudget): Promise<void> {
-  // The running config's server: compiled-file runs target local-beta, not an e2e slot.
-  const context = await request.newContext({ baseURL: test.info().project.use.baseURL });
+export async function waitForGlobalBudget(
+  required = globalRequiredBudget,
+  // The running config's server by default: compiled-file runs target local-beta, not an e2e slot.
+  origin = test.info().project.use.baseURL,
+): Promise<void> {
+  const context = await request.newContext({ baseURL: origin });
 
   try {
     await waitWhenBudgetBelow(await context.get('/api/health'), required);
