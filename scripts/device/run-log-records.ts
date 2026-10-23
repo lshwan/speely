@@ -224,7 +224,8 @@ const loadBalancerStatusSchema = z.object({ httpRequest: z.object({ status: z.nu
 
 const requestStatusSchema = z.object({ event: z.literal('http.request'), status: z.number() });
 
-function responseStatusOf(record: RunLogRecord): number | undefined {
+/** The HTTP status a server request record or load-balancer entry reports. */
+export function responseStatusOf(record: RunLogRecord): number | undefined {
   if (record.source === 'load-balancer')
     return loadBalancerStatusSchema.safeParse(record.record).data?.httpRequest.status;
   return requestStatusSchema.safeParse(record.record).data?.status;

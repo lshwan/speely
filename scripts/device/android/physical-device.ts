@@ -103,7 +103,7 @@ export type ApiRedirectOptions = {
 };
 
 /** The mapping to put back: what was there, or the live port when that is a killed run's leftover. */
-function restoreTarget({
+export function restoreTarget({
   existing,
   devicePort,
   leftoverPorts,
