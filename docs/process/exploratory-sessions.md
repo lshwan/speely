@@ -41,7 +41,7 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
   npx tsx scripts/device/exploratory/restore-phone.ts reports/exploratory/<session>
   ```
 
-  It puts every recorded value back, removes the pushed fixtures, and grants the SMS permission
+  It puts every recorded value back, removes the pushed fixtures and any screenshot left on the phone, and grants the SMS permission
   back only after confirming capture is off. Once everything is restored it renames the file to
   `phone-restore.restored.json`, so a later run never overwrites settings the owner changed since.
 
@@ -82,7 +82,7 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
    Not Disturb, the edge panels, the autofill and credential services, airplane mode, rotation
    and fold state, checks capture is
    still off before giving the SMS permission back (it stays revoked otherwise, and teardown
-   reports it), removes the pushed fixtures,
+   reports it), removes the pushed fixtures and any screenshot left on the phone,
    puts back the previous adb reverse mapping (the live beta's, if there was one), copies the
    evidence and deletes the workspace.
 
@@ -121,8 +121,10 @@ also refused while any visible window (`dumpsys window`) belongs to something ot
 the picker, the session keyboard or the status and navigation bars: an edge panel, a clipboard
 preview, a toast, a system dialog. The agent is told only `blocked: overlay`; the action log
 keeps the window names (`note`). An unreadable window list blocks too, and a visible window whose
-header cannot be parsed is still judged by its package rather than skipped. The windows are read again right after each screenshot, so a toast
-or heads-up that appeared while it was taken discards the image instead of handing it over. Permission prompts are off
+header cannot be parsed is still judged by its package rather than skipped. A screenshot is taken in one shell on the phone: read the windows, capture to a file on the
+phone, read the windows again. The image leaves the phone only when both reads are clean and
+were less than two seconds apart (Android's shortest toast), as measured from the host; the file
+is deleted after each screenshot either way. Permission prompts are off
 limits on purpose: granting SMS access would let capture read real card messages. Swipes down
 from the status bar are refused too. `ui` lists only those packages' elements. Text reaches the WebView through
 Playwright's `insertText`, never the phone's shell; outside Speely only shell-safe ASCII can be
@@ -143,6 +145,11 @@ times.
 A phone whose setting holds a value the session could not write back verbatim refuses to start.
 
 **What the guards do not cover**, for whoever runs a session to accept or prevent:
+
+- A window shorter than the two window reads around a screenshot can be captured without being
+  seen. Toasts last at least two seconds, so this leaves windows that live less than that,
+  such as a heads-up that is dismissed at once or an animation's first frames, and anything
+  whose window is listed late by `dumpsys window`.
 
 - The screen recordings capture the whole screen, so a heads-up notification that gets past Do
   Not Disturb, or the launcher after `phone home`, is recorded. Recordings stay local and never

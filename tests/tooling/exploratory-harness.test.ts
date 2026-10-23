@@ -1031,7 +1031,9 @@ it('puts the whole phone back from a saved plan, the SMS grant last and only wit
     'shell ime set com.samsung.android.honeyboard/.service.HoneyBoardService',
   );
   expect(phone.calls).toContain('shell settings put secure edge_enable 1');
-  expect(phone.calls).toContain('shell rm -rf /sdcard/Download/speely-test-files');
+  expect(phone.calls).toContain(
+    'shell rm -rf /sdcard/Download/speely-test-files /data/local/tmp/speely-session-shot.png',
+  );
   expect(phone.calls).toContain('reverse tcp:4183 tcp:4183');
   expect(phone.calls.at(-1)).toBe('shell pm grant app.speely.diary android.permission.RECEIVE_SMS');
 
@@ -1208,24 +1210,48 @@ it('tells the agent only "blocked: overlay" and keeps the window names in the ac
   });
 });
 
-it('discards a screenshot when a window appears while it is taken', async () => {
+const speelyOnScreen = windowDump([
+  {
+    title: 'app.speely.diary/app.speely.diary.MainActivity',
+    line: 'package=app.speely.diary',
+    visible: true,
+  },
+]);
+
+const toastOnScreen = windowDump([
+  {
+    title: 'app.speely.diary/app.speely.diary.MainActivity',
+    line: 'package=app.speely.diary',
+    visible: true,
+  },
+  { title: 'Toast', line: 'package=com.kakao.talk', visible: true },
+]);
+
+/** A phone whose one-shell capture prints these window lists before and after it; records every adb call. */
+async function bracketedCaptureDriver(options: {
+  windowsBefore: string;
+  windowsAfter: string;
+  clockReadingsMs?: ReadonlyArray<number>;
+}) {
   const screensDirectory = await scratchDirectory('speely-screens-');
-  // The daemon's check before the action passed; this is the read after the capture.
-  const covered = windowDump([
-    {
-      title: 'app.speely.diary/app.speely.diary.MainActivity',
-      line: 'package=app.speely.diary',
-      visible: true,
-    },
-    { title: 'Toast', line: 'package=com.kakao.talk', visible: true },
-  ]);
+  const calls: string[] = [];
+  const clock = { readings: [...(options.clockReadingsMs ?? [0, 900])] };
   const adb: SessionAdb = {
     serial: 'R3CX20RKAED',
     adbPath: 'adb',
-    runBinary: async () => Buffer.from('png'),
-    run: async (...args) => ({
-      stdout: args.join(' ') === 'shell dumpsys window windows' ? covered : '',
-    }),
+    runBinary: async (...args) => {
+      calls.push(args.join(' '));
+      return Buffer.from('png');
+    },
+    run: async (...args) => {
+      const command = args.join(' ');
+      calls.push(command);
+      const marker = /echo (\S+)/.exec(command)?.[1];
+      if (marker === undefined || !command.includes('screencap')) return { stdout: '' };
+      return {
+        stdout: `${options.windowsBefore}\n${marker}\n${marker}\n${options.windowsAfter}`,
+      };
+    },
   };
   const driver = await createAdbPhoneDriver({
     adb,
@@ -1233,9 +1259,49 @@ it('discards a screenshot when a window appears while it is taken', async () => 
     screensDirectory,
     serverPort: 8797,
     keyboardPackage: 'com.android.adbkeyboard',
+    now: () => clock.readings.shift() ?? Number.POSITIVE_INFINITY,
+  });
+  return { driver, calls, screensDirectory };
+}
+
+it('reads the windows before and after the capture in the same phone shell, and hands over a clean capture', async () => {
+  const { driver, calls, screensDirectory } = await bracketedCaptureDriver({
+    windowsBefore: speelyOnScreen,
+    windowsAfter: speelyOnScreen,
+  });
+  expect(await driver.perform({ action: 'screenshot' }, 7)).toBe('saved screens/0007.png');
+  expect(await readdir(screensDirectory)).toEqual(['0007.png']);
+  const capture = calls.find(call => call.includes('screencap')) ?? '';
+  expect(capture.indexOf('dumpsys window windows')).toBeLessThan(capture.indexOf('screencap'));
+  expect(capture.lastIndexOf('dumpsys window windows')).toBeGreaterThan(
+    capture.indexOf('screencap'),
+  );
+  expect(calls.slice(-2)).toEqual([
+    'exec-out cat /data/local/tmp/speely-session-shot.png',
+    'shell rm -f /data/local/tmp/speely-session-shot.png',
+  ]);
+});
+
+it('discards a screenshot when a window appears while it is taken, before it leaves the phone', async () => {
+  const { driver, calls, screensDirectory } = await bracketedCaptureDriver({
+    windowsBefore: speelyOnScreen,
+    windowsAfter: toastOnScreen,
   });
   await expect(driver.perform({ action: 'screenshot' }, 7)).rejects.toThrow(ScreenCoveredError);
   expect(await readdir(screensDirectory)).toEqual([]);
+  expect(calls.some(call => call.startsWith('exec-out cat'))).toBe(false);
+  expect(calls.at(-1)).toBe('shell rm -f /data/local/tmp/speely-session-shot.png');
+});
+
+it('discards a screenshot whose window reads were further apart than the shortest toast', async () => {
+  const { driver, calls, screensDirectory } = await bracketedCaptureDriver({
+    windowsBefore: speelyOnScreen,
+    windowsAfter: speelyOnScreen,
+    clockReadingsMs: [0, 2500],
+  });
+  await expect(driver.perform({ action: 'screenshot' }, 7)).rejects.toThrow(ScreenCoveredError);
+  expect(await readdir(screensDirectory)).toEqual([]);
+  expect(calls.some(call => call.startsWith('exec-out cat'))).toBe(false);
 });
 
 it('refuses a screenshot that the driver found covered, without telling the agent what covered it', async () => {

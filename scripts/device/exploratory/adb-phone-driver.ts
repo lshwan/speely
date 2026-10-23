@@ -13,7 +13,12 @@ import {
   shellInputText,
   visibleWindows,
 } from './android-readings';
-import { launchSpeely, type PhoneFacts, type SessionAdb } from './android-phone-setup';
+import {
+  launchSpeely,
+  phoneScreenshotPath,
+  type PhoneFacts,
+  type SessionAdb,
+} from './android-phone-setup';
 import {
   allowedForegroundPackages,
   inputEventArguments,
@@ -47,9 +52,16 @@ export type AdbPhoneDriverOptions = {
   serverPort: number;
   /** The session keyboard's package: its window may be on screen during a screenshot. */
   keyboardPackage: string;
+  /** Milliseconds on a monotonic clock; tests pass their own. */
+  now?: () => number;
 };
 
 const clipboardScratchId = 'speely-session-clipboard';
+
+const captureBracketMarker = '--speely-capture-bracket--';
+
+// Android's shortest toast: two window reads closer together than this cannot both miss one shown at capture.
+const shortestToastMs = 2000;
 
 function pause(milliseconds: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -59,7 +71,7 @@ function pause(milliseconds: number): Promise<void> {
 export async function createAdbPhoneDriver(
   options: AdbPhoneDriverOptions,
 ): Promise<AdbPhoneDriver> {
-  const { adb, facts, screensDirectory, serverPort } = options;
+  const { adb, facts, screensDirectory, serverPort, now = () => performance.now() } = options;
   const shell = (...args: string[]) => adb.run('shell', ...args);
   const capturePackages: ReadonlySet<string> = new Set([
     ...allowedForegroundPackages,
@@ -125,14 +137,48 @@ export async function createAdbPhoneDriver(
     return copied ? 'overwritten' : 'not-confirmed';
   }
 
+  /**
+   * Reads the windows, captures to a file on the phone and reads the windows again in one shell, so nothing
+   * crosses USB between the reads; returns what blocked the capture, empty when both reads were clean.
+   */
+  async function bracketedCapture(): Promise<string[]> {
+    const display = await displayArguments();
+    const startedMs = now();
+    const output = (
+      await shell(
+        [
+          'dumpsys window windows',
+          `echo ${captureBracketMarker}`,
+          `screencap -p ${[...display, phoneScreenshotPath].join(' ')}`,
+          `echo ${captureBracketMarker}`,
+          'dumpsys window windows',
+        ].join(' && '),
+      )
+    ).stdout;
+    const bracketMs = now() - startedMs;
+    const [before, , after, ...rest] = output.split(captureBracketMarker);
+    if (before === undefined || after === undefined || rest.length > 0)
+      return ['the capture bracket was unreadable'];
+    const blocking = [
+      ...windowsBlockingCapture(visibleWindows(before), capturePackages),
+      ...windowsBlockingCapture(visibleWindows(after), capturePackages),
+    ];
+    if (bracketMs > shortestToastMs)
+      return [...blocking, `the capture took ${Math.round(bracketMs)} ms`];
+    return blocking;
+  }
+
   async function screenshot(step: number): Promise<string> {
     const fileName = `${String(step).padStart(4, '0')}.png`;
-    const image = await adb.runBinary('exec-out', 'screencap', '-p', ...(await displayArguments()));
-    // A toast or heads-up can appear between the daemon's check and the capture; checked again, it is discarded.
-    const appeared = await blockingWindows();
-    if (appeared.length > 0) throw new ScreenCoveredError(appeared);
-    await writeFile(join(screensDirectory, fileName), image);
-    return `saved screens/${fileName}`;
+    try {
+      const blocking = await bracketedCapture();
+      if (blocking.length > 0) throw new ScreenCoveredError(blocking);
+      const image = await adb.runBinary('exec-out', 'cat', phoneScreenshotPath);
+      await writeFile(join(screensDirectory, fileName), image);
+      return `saved screens/${fileName}`;
+    } finally {
+      await shell('rm', '-f', phoneScreenshotPath);
+    }
   }
 
   async function screenText(): Promise<string> {

@@ -167,6 +167,9 @@ export const phoneFixtureDirectory = '/sdcard/Download/speely-test-files';
 
 export const phoneFixtureLabel = 'Download › speely-test-files';
 
+/** Where a screenshot waits on the phone between capture and transfer; removed after each one and at teardown. */
+export const phoneScreenshotPath = '/data/local/tmp/speely-session-shot.png';
+
 async function shellText(adb: SessionAdb, ...args: string[]): Promise<string> {
   return (await adb.run('shell', ...args)).stdout.trim();
 }
@@ -346,8 +349,9 @@ export async function pushFixtures(
     );
 }
 
-export async function removeFixtures(adb: SessionAdb): Promise<void> {
-  await adb.run('shell', 'rm', '-rf', phoneFixtureDirectory);
+/** Removes the pushed fixtures and any screenshot left between capture and transfer. */
+export async function removeSessionFiles(adb: SessionAdb): Promise<void> {
+  await adb.run('shell', 'rm', '-rf', phoneFixtureDirectory, phoneScreenshotPath);
 }
 
 /** Put back what the session changes on the phone: Do Not Disturb, edge panels, airplane mode, rotation and fold state. */

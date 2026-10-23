@@ -16,7 +16,7 @@ import {
   pushFixtures,
   readPhoneFacts,
   readReverseTargetBefore,
-  removeFixtures,
+  removeSessionFiles,
   restorePhoneSettings,
   restoreSmsGrant,
   isolatePhone,
@@ -453,7 +453,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     const phone = record.phone;
     if (phone !== undefined) {
       await pushFixtures(phone.adb, workspace.fixturesDirectory, fixtures);
-      teardown.defer('fixtures on the phone', () => removeFixtures(phone.adb));
+      teardown.defer('session files on the phone', () => removeSessionFiles(phone.adb));
       if (stopping.signal.aborted) throw new Error(stopReasons.join('; '));
       await offlineFirstLaunch(phone.adb);
       await launchSpeely(phone.adb);

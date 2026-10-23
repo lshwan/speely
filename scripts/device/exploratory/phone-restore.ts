@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import {
   phoneFactsSchema,
-  removeFixtures,
+  removeSessionFiles,
   restorePhoneSettings,
   restoreReverseMapping,
   restoreSmsGrant,
@@ -74,7 +74,7 @@ export async function restorePhoneFromPlan(
   // Teardown runs its steps in reverse: the SMS grant is deferred first so it runs last.
   steps.defer('capture check and SMS grant', () => restoreSmsGrant(adb, plan.facts));
   steps.defer('adb reverse mapping', () => restoreReverseMapping(adb, plan.reverseTargetBefore));
-  steps.defer('fixtures on the phone', () => removeFixtures(adb));
+  steps.defer('session files on the phone', () => removeSessionFiles(adb));
   steps.defer('phone settings', () => restorePhoneSettings(adb, plan.facts));
   steps.defer("owner's keyboard", () => restoreKeyboard(adb, plan.keyboard));
   return steps.run();
