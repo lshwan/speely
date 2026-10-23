@@ -88,14 +88,32 @@ export function accountRegistry(mailbox: Mailbox): {
     },
   };
 
-  const cleanUp = async (origin: string, { casePassed }: { casePassed: boolean }) => {
-    for (const account of [...live.values()].reverse()) {
+  /** Delete one account, or say why it is still on the deployment. */
+  const cleanUpAccount = async (
+    origin: string,
+    { account, casePassed }: { account: SyntheticAccount; casePassed: boolean },
+  ): Promise<string | undefined> => {
+    try {
       const outcome = await deleteRemotely(origin, account);
       // A failed case may stop before signing up; a passing case that leaves an unknown password is a suite bug.
       if (outcome === 'refused-credentials' && casePassed)
-        throw new Error(`Cleanup could not sign in as ${account.name}; record password changes`);
+        return `${account.name}: cleanup could not sign in; record password changes`;
       live.delete(account.email);
+      return undefined;
+    } catch (error) {
+      return `${account.name}: ${error instanceof Error ? error.message : String(error)}`;
     }
+  };
+
+  // Every account is attempted before one failure is reported, so a refused deletion leaves no others behind.
+  const cleanUp = async (origin: string, { casePassed }: { casePassed: boolean }) => {
+    const failures: string[] = [];
+    for (const account of [...live.values()].reverse()) {
+      const failure = await cleanUpAccount(origin, { account, casePassed });
+      if (failure) failures.push(failure);
+    }
+    if (failures.length > 0)
+      throw new Error(`Cleanup left accounts on the deployment:\n${failures.join('\n')}`);
   };
 
   return { registry, cleanUp };
