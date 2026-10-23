@@ -9,6 +9,10 @@ export type LedgerDatabaseSettings =
 
 const defaultSqlitePath = '.data/speely.sqlite';
 
+const defaultMaxConnections = 10;
+
+const maxConnectionsLimit = 100;
+
 const environmentSchema = z.object({
   SPEELY_DB: z.string().min(1).optional(),
   SPEELY_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
@@ -17,7 +21,12 @@ const environmentSchema = z.object({
     .string()
     .regex(/^[a-z_][a-z0-9_]{0,62}$/)
     .optional(),
-  SPEELY_DATABASE_MAX_CONNECTIONS: z.coerce.number().int().min(1).max(100).default(10),
+  SPEELY_DATABASE_MAX_CONNECTIONS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(maxConnectionsLimit)
+    .default(defaultMaxConnections),
 });
 
 const postgresOnlySettings = [

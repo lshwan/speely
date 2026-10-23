@@ -181,6 +181,22 @@ describe.each(testDialects)('copying a SQLite ledger into %s', dialect => {
   });
 });
 
+it.runIf(testDialects.includes('postgres'))(
+  'names the table but not the value when Postgres refuses a written row',
+  async () => {
+    const { store } = await populatedSqliteLedger();
+    await store.db.prepare('UPDATE transactions SET revision=?').run('비밀금액');
+    const target = await emptyTarget('postgres');
+
+    const refusal = copyLedger(store.db, target);
+
+    await expect(refusal).rejects.toThrow(LedgerCopyError);
+    await expect(refusal).rejects.toThrow('Writing transactions failed');
+    await expect(refusal).rejects.not.toThrow(/비밀금액/);
+    for (const rows of Object.values(await ledgerRows(target))) expect(rows).toEqual([]);
+  },
+);
+
 it('refuses text holding a NUL character, naming only tables, columns and counts', async () => {
   const { store } = await populatedSqliteLedger();
   await store.db.prepare('UPDATE users SET name=?').run('비밀\u0000이름');

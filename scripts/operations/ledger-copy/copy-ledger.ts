@@ -53,7 +53,7 @@ export async function copyLedger(source: Database, target: Database): Promise<Le
   );
 
   const digests = await target.atomic(async () => {
-    for (const name of order) await insertRows(target, requireTable(tables, name));
+    for (const name of order) await insertTableRows(target, requireTable(tables, name));
 
     const copied: TableDigest[] = [];
     for (const table of tables) {
@@ -147,6 +147,17 @@ async function insertionOrder(target: Database, names: readonly string[]): Promi
   return ordered;
 }
 
+/** A driver's message can quote the offending value, so the refusal keeps only its class and SQLSTATE. */
+async function insertTableRows(target: Database, table: SourceTable): Promise<void> {
+  try {
+    await insertRows(target, table);
+  } catch (error) {
+    throw new LedgerCopyError(
+      `Writing ${table.name} failed (${describeDriverError(error)}); nothing was kept.`,
+    );
+  }
+}
+
 async function insertRows(target: Database, table: SourceTable): Promise<void> {
   const rowsPerStatement = Math.max(1, Math.floor(parametersPerStatement / table.columns.length));
   const columnList = table.columns.map(quoted).join(',');
@@ -172,4 +183,10 @@ function requireTable(tables: readonly SourceTable[], name: string): SourceTable
 function describeNulText(found: readonly NulText[]): string {
   const lines = found.map(entry => `${entry.table}.${entry.column}: ${entry.rows} row(s)`);
   return `Text holding a NUL character, which Postgres cannot store; fix these rows before copying:\n${lines.join('\n')}`;
+}
+
+export function describeDriverError(error: unknown): string {
+  if (!(error instanceof Error)) return 'unknown error';
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+  return code ? `${error.name} ${code}` : error.name;
 }

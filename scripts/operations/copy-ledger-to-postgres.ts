@@ -1,7 +1,10 @@
 import { stat } from 'node:fs/promises';
+import { DatabaseUsageError } from '../../db/database';
+import { DatabaseSchemaError } from '../../db/migrate';
 import { openSqliteDatabase } from '../../db/sqlite-database';
 import { ledgerDatabaseSettings, openLedgerDatabase } from '../../server/ledger-database';
-import { copyLedger } from './ledger-copy/copy-ledger';
+import { copyLedger, describeDriverError } from './ledger-copy/copy-ledger';
+import { LedgerCopyError } from './ledger-copy/ledger-catalog';
 
 const usage =
   'Usage: SPEELY_DATABASE_URL=… SPEELY_DATABASE_PASSWORD=… SPEELY_DATABASE_SCHEMA=… npx tsx scripts/operations/copy-ledger-to-postgres.ts SQLITE_LEDGER';
@@ -9,14 +12,14 @@ const usage =
 const [sourcePath, ...extra] = process.argv.slice(2);
 
 try {
-  if (!sourcePath || extra.length) throw new Error(usage);
+  if (!sourcePath || extra.length) throw new LedgerCopyError(usage);
   // Opening a mistyped path would create an empty SQLite ledger and copy nothing.
   if (!(await stat(sourcePath).catch(() => undefined))?.isFile())
-    throw new Error(`${sourcePath} is not a SQLite ledger file.`);
+    throw new LedgerCopyError(`${sourcePath} is not a SQLite ledger file.`);
 
-  const targetSettings = ledgerDatabaseSettings(process.env);
+  const targetSettings = targetLedgerSettings();
   if (targetSettings.type !== 'postgres')
-    throw new Error(`Name the target Postgres ledger in the environment.\n${usage}`);
+    throw new LedgerCopyError(`Name the target Postgres ledger in the environment.\n${usage}`);
 
   const source = openSqliteDatabase(sourcePath);
   try {
@@ -45,6 +48,27 @@ try {
     await source.close();
   }
 } catch (error) {
-  console.error(error instanceof Error ? error.message : 'The ledger copy failed.');
+  console.error(
+    isOwnRefusal(error) ? error.message : `The ledger copy failed (${describeDriverError(error)}).`,
+  );
   process.exitCode = 1;
+}
+
+/** The settings' refusals name only variables; a driver's message can quote a value. */
+function targetLedgerSettings(): ReturnType<typeof ledgerDatabaseSettings> {
+  try {
+    return ledgerDatabaseSettings(process.env);
+  } catch (error) {
+    throw new LedgerCopyError(
+      error instanceof Error ? error.message : 'Invalid database settings.',
+    );
+  }
+}
+
+function isOwnRefusal(error: unknown): error is Error {
+  return (
+    error instanceof LedgerCopyError ||
+    error instanceof DatabaseSchemaError ||
+    error instanceof DatabaseUsageError
+  );
 }

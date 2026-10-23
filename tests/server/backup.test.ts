@@ -13,6 +13,7 @@ import { hash } from '../../server/hashing';
 import {
   backupKey,
   createEncryptedBackup,
+  createRecoveryQuarantineTable,
   restoreEncryptedBackup,
 } from '../../server/backup/backup';
 import type { TransactionInput } from '../../domain/contracts';
@@ -150,6 +151,12 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
   expect(
     await recovered.db.prepare('SELECT restored_at FROM recovery_quarantine WHERE id=1').get(),
   ).toBeDefined();
+  const created = await store(join(directory, 'created.sqlite'));
+  await createRecoveryQuarantineTable(created.db);
+  const quarantineColumns = 'SELECT * FROM pragma_table_info(?) ORDER BY cid';
+  expect(await recovered.db.prepare(quarantineColumns).all('recovery_quarantine')).toEqual(
+    await created.db.prepare(quarantineColumns).all('recovery_quarantine'),
+  );
   expect(await recovered.transactions(b, group)).toHaveLength(1);
   expect(await recovered.groupCategories(b, group)).toEqual([category]);
   expect(await recovered.dashboards(a, group)).toEqual([dashboard]);
