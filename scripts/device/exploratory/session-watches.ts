@@ -232,7 +232,12 @@ export function startLogcatWatch(options: {
     eventsFile.write(chunk);
     const lines = (state.pending + chunk).split('\n');
     state.pending = lines.pop() ?? '';
-    state.writes = state.writes.then(() => sink(logcatOracleHits(lines.join('\n'), speelyPackage)));
+    // Each write stands alone: one that fails is a gap, and later crashes are still recorded.
+    state.writes = state.writes
+      .then(() => sink(logcatOracleHits(lines.join('\n'), speelyPackage)))
+      .catch(async (error: unknown) =>
+        sink([watchFailedHit('logcat', errorDetail(error))]).catch(() => undefined),
+      );
   });
   return {
     stop: async () => {
@@ -465,6 +470,8 @@ export function startCaptureWatch({
     } catch (error) {
       if (state.reported) return;
       state.reported = true;
+      // The stop comes first: a failed hit write must never leave capture running.
+      onCaptureOn();
       await sink([
         {
           source: 'phone',
@@ -472,8 +479,7 @@ export function startCaptureWatch({
           timeMs: Date.now(),
           detail: error instanceof Error ? error.message : 'capture state unreadable',
         },
-      ]);
-      onCaptureOn();
+      ]).catch(() => undefined);
     }
   }
 

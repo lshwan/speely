@@ -46,6 +46,7 @@ import {
   shellInputText,
 } from '../../scripts/device/exploratory/android-readings';
 import {
+  startCaptureWatch,
   startLogcatWatch,
   startScreenRecording,
   type LogcatFiles,
@@ -810,6 +811,49 @@ const facts: PhoneFacts = {
   doNotDisturbWasOff: true,
   edgePanelsOn: [{ namespace: 'secure', key: 'edge_enable' }],
 };
+
+it('stops the session when capture turns on, even when the hit cannot be written', async () => {
+  vi.useFakeTimers();
+  try {
+    const stops: string[] = [];
+    const capture = startCaptureWatch({
+      adb: recordingAdb(capturedOn),
+      sink: async () => {
+        throw new Error('disk full');
+      },
+      onCaptureOn: () => stops.push('capture on'),
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    await capture.stop();
+    expect(stops).toEqual(['capture on']);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps recording logcat crashes after a hit write fails', async () => {
+  const directory = await scratchDirectory('speely-logcat-writes-');
+  const adbPath = join(directory, 'adb');
+  const crash =
+    '1792800000.123  1000  1500 I am_crash: [4242,0,app.speely.diary,948452934,java.lang.IllegalStateException,boom,App.java,12,0]';
+  await writeFile(adbPath, `#!/bin/sh\necho '${crash}'\nsleep 0.2\necho '${crash}'\n`);
+  await chmod(adbPath, 0o755);
+  const kinds: string[] = [];
+  const logcat = startLogcatWatch({
+    adb: sessionAdb(adbPath, 'R3CX20RKAED'),
+    speelyUid: 10234,
+    sinceMs: Date.now(),
+    files: logcatFiles(directory),
+    sink: async found => {
+      kinds.push(...found.map(hit => hit.kind));
+      if (found.some(hit => hit.kind === 'app-crash')) throw new Error('disk full');
+    },
+  });
+  await vi.waitFor(() => expect(kinds.filter(kind => kind === 'app-crash')).toHaveLength(2), {
+    timeout: 5000,
+  });
+  await logcat.stop();
+});
 
 it('gives the SMS grant back only when the session left capture off', async () => {
   const off = recordingAdb('<map>\n    <boolean name="enabled" value="false" />\n</map>');
