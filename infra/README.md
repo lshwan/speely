@@ -403,8 +403,8 @@ run_tool() {
 
 ### 되돌리기
 
-- **아직 Postgres에 쓰기가 없을 때**(6단계에서 멈췄을 때): `ledger_database = "sqlite"`로 되돌려 apply하고 재부팅한다. SQLite 파일은 복사 때 바뀌지 않았으므로 전환 전과 같다. 다시 전환하려면 데이터베이스 VM의 psql(운영 메모)에서 `DROP SCHEMA ledger CASCADE; CREATE SCHEMA ledger AUTHORIZATION speely;`로 대상을 비운다. 복사 도구는 행이 있는 대상을 거부한다.
-- **Postgres에 쓰기가 있은 뒤**: 서버를 멈추고 `systemctl start speely-backup.service`로 최신 Postgres 백업을 만든다. 그 백업을 `docs/features/backup-recovery.md`의 복원 절차(복원, 대조, `reconcile`)로 새 SQLite 파일에 복원한다. 복원은 세션과 초대를 폐기하므로 사용자는 다시 로그인한다. 기존 `speely.sqlite`는 다른 이름으로 보관하고, 복원본을 `$DATA_MOUNT/ledger/speely.sqlite`(소유자 `$APP_UID`, 0600)에 둔다. 그다음 `ledger_database = "sqlite"`로 apply하고 재부팅한다.
+- **서버가 아직 Postgres로 한 번도 시작하지 않았을 때**(1~5단계에서 멈췄을 때: 복사가 실패했거나, plan이 예상과 달라 apply 전에 멈췄을 때): `ledger_database`가 이미 `postgres`라면 `sqlite`로 되돌려 apply하고 재부팅한다. 아니면 `systemctl start speely-server.service speely-backup.timer`로 다시 연다. SQLite 파일은 복사 때 바뀌지 않았으므로 전환 전과 같다. 다시 전환하려면 데이터베이스 VM의 psql(운영 메모)에서 `DROP SCHEMA ledger CASCADE; CREATE SCHEMA ledger AUTHORIZATION speely;`로 대상을 비운다. 복사 도구는 행이 있는 대상을 거부한다.
+- **서버가 Postgres로 한 번이라도 시작한 뒤**(5단계의 재부팅 이후, 6단계의 확인 중을 포함해): 로그인 하나도 쓰기이므로 쓰기가 없었다고 가정하지 않고 항상 이 경로를 쓴다. 전환 전 SQLite 파일로 그냥 돌아가면 그 뒤의 거래·계정·동의 변경이 조용히 사라진다. 서버를 멈추고 `systemctl start speely-backup.service`로 최신 Postgres 백업을 만든다. 그 백업을 `docs/features/backup-recovery.md`의 복원 절차(복원, 대조, `reconcile`)로 새 SQLite 파일에 복원한다. 복원은 세션과 초대를 폐기하므로 사용자는 다시 로그인한다. 기존 `speely.sqlite`는 다른 이름으로 보관한다. 옆에 `speely.sqlite-wal`이나 `-shm`이 남아 있으면 같은 이름 규칙으로 함께 옮긴다. 남겨 두면 SQLite가 그 내용을 같은 경로의 복원본에 덮어쓴다. 그다음 복원본을 `$DATA_MOUNT/ledger/speely.sqlite`(소유자 `$APP_UID`, 0600)에 둔다. 그다음 `ledger_database = "sqlite"`로 apply하고 재부팅한다.
 
 ## 운영 서버에 연결하는 네이티브 앱 빌드
 
