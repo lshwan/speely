@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer, type Server } from 'node:http';
+import { createServer, request, type Server } from 'node:http';
 import { once } from 'node:events';
 import { afterEach, expect, it } from 'vitest';
 import { startApiSwitchboard, type ApiSwitchboard } from '../../scripts/device/ios/api-switchboard';
@@ -55,6 +55,43 @@ it('passes a dropped upstream response on as a lost connection, never a made-up 
   switchboard.routeTo(dropping);
 
   await expect(fetch(`${switchboard.origin}/api/groups/g/transactions`)).rejects.toThrow();
+});
+
+/** Sends a raw request target, which fetch would normalise, and resolves with the status. */
+async function statusForTarget(origin: string, requestTarget: string): Promise<number> {
+  const outgoing = request(origin, { path: requestTarget });
+  outgoing.end();
+  const [response] = await once(outgoing, 'response');
+  response.resume();
+  return response.statusCode;
+}
+
+it('keeps every request on the connected upstream, whatever host the request target names', async () => {
+  const reached: string[] = [];
+  const upstream = await startUpstream((incoming, response) => {
+    reached.push(incoming.url ?? '');
+    response.end();
+  });
+  const elsewhere = await startUpstream((_request, response) => {
+    reached.push('elsewhere');
+    response.end();
+  });
+  const switchboard = await startSwitchboard();
+  switchboard.routeTo(upstream);
+  const elsewhereHost = new URL(elsewhere).host;
+
+  expect(await statusForTarget(switchboard.origin, `//${elsewhereHost}/api/me?a=1`)).toBe(200);
+  expect(await statusForTarget(switchboard.origin, `${elsewhere}/api/me`)).toBe(200);
+  expect(reached).toEqual(['/api/me?a=1', '/api/me']);
+});
+
+it('answers 400 to a request target that is not a URL, and keeps serving', async () => {
+  const upstream = await startUpstream((_request, response) => response.end('up'));
+  const switchboard = await startSwitchboard();
+  switchboard.routeTo(upstream);
+
+  expect(await statusForTarget(switchboard.origin, 'http://[')).toBe(400);
+  expect(await (await fetch(`${switchboard.origin}/api/health`)).text()).toBe('up');
 });
 
 it('names each case once, and every case runs a test method and verifier that exist', async () => {

@@ -11,6 +11,19 @@ export type ApiSwitchboard = {
 };
 
 /**
+ * Keeps only the path and query of the app's request target, so a `//host/…` or absolute-form target
+ * can never send it anywhere but this test's upstream.
+ */
+function upstreamTarget(upstream: URL, requestTarget: string): URL | undefined {
+  if (!URL.canParse(requestTarget, upstream)) return undefined;
+  const requested = new URL(requestTarget, upstream);
+  const target = new URL(upstream.origin);
+  target.pathname = requested.pathname;
+  target.search = requested.search;
+  return target;
+}
+
+/**
  * The fixed loopback origin the suite's single app build is pointed at. Each test reroutes it to its own
  * server or fault fixture, so the app is built once while every test keeps its own ledger.
  */
@@ -26,8 +39,16 @@ export async function startApiSwitchboard(port: number): Promise<ApiSwitchboard>
       return;
     }
 
+    const target = upstreamTarget(upstream, incoming.url ?? '/');
+    if (!target) {
+      incoming.resume();
+      outgoing.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      outgoing.end(JSON.stringify({ error: 'The request target is not a URL path' }));
+      return;
+    }
+
     const forward = request(
-      new URL(incoming.url ?? '/', upstream),
+      target,
       { method: incoming.method, headers: { ...incoming.headers, host: upstream.host } },
       response => {
         outgoing.writeHead(response.statusCode ?? 502, response.headers);
