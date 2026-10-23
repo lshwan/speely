@@ -1,5 +1,5 @@
 #!/bin/bash
-# Nightly: online encrypted backup with 7-day local rotation, then upload of the new files.
+# Nightly: encrypted backup of the ledger with 7-day local rotation, then upload of the new files.
 set -euo pipefail
 source /etc/speely/host.env
 
@@ -7,12 +7,21 @@ secrets="${RUNTIME_DIRECTORY}/backup-secrets.env"
 # shellcheck disable=SC2086 # BACKUP_SECRETS is a space-separated list of NAME=secret-id pairs.
 bash /etc/speely/fetch-secrets.sh "$secrets" $BACKUP_SECRETS
 
+# The SQLite file is backed up offline; the Postgres ledger is read over the private network,
+# in one read-only snapshot, and copied into a SQLite file before it is sealed.
+case "$LEDGER_DATABASE" in
+  sqlite) network=none; rotate=(rotate "$LEDGER_FILE" /backups) ;;
+  postgres) network=host; rotate=(rotate-postgres /backups) ;;
+  *) echo "Unknown LEDGER_DATABASE $LEDGER_DATABASE" >&2; exit 1 ;;
+esac
+
 # Exit 2 means a backup was created but some old files were not prunable; upload, then fail.
+# Any other failure, a failed copy included, publishes no archive, so nothing new is uploaded.
 rotate_status=0
-docker run --rm --network none --read-only --tmpfs /tmp --user "${APP_UID}:${APP_UID}" \
-  --env-file "$secrets" \
+docker run --rm --network "$network" --read-only --tmpfs /tmp --user "${APP_UID}:${APP_UID}" \
+  --env-file /etc/speely/ledger.env --env-file "$secrets" \
   -v "${DATA_MOUNT}/ledger:${LEDGER_DIRECTORY}" -v "${DATA_MOUNT}/backups:/backups" \
-  "$SERVER_IMAGE" tsx scripts/operations/backup-retention.ts rotate "$LEDGER_FILE" /backups \
+  "$SERVER_IMAGE" tsx scripts/operations/backup-retention.ts "${rotate[@]}" \
   || rotate_status=$?
 rm -f "$secrets"
 

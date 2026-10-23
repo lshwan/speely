@@ -27,6 +27,7 @@ locals {
     DATA_DEVICE_NAME      = local.data_device_name
     LEDGER_DIRECTORY      = local.ledger_container_directory
     LEDGER_FILE           = local.ledger_container_file
+    LEDGER_DATABASE       = var.ledger_database
     PRIVACY_LOG_DIRECTORY = local.privacy_log_container_directory
     APP_UID               = "1000"
     COLLECTOR_IMAGE       = local.collector_image
@@ -38,10 +39,12 @@ locals {
 
   # Docker --env-file format: KEY=value taken literally, no quotes.
   server_environment_file = join("\n", [for key, value in local.server_environment : "${key}=${value}"])
+  ledger_environment_file = join("\n", [for key, value in local.ledger_environment : "${key}=${value}"])
 
   cloud_init = templatefile("${path.module}/vm/cloud-init.yaml.tftpl", {
     host_environment           = local.host_environment
     server_environment         = local.server_environment_file
+    ledger_environment         = local.ledger_environment_file
     prepare_host_script        = file("${path.module}/vm/prepare-host.sh")
     fetch_secrets_script       = file("${path.module}/vm/fetch-secrets.sh")
     backup_script              = file("${path.module}/vm/backup.sh")

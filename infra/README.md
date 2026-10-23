@@ -46,7 +46,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
 
 - **DNS**: Cloud DNS 영역에 apex A 레코드를 둔다. 값은 부하 분산기 전역 IP다. 인증서용 DNS 승인 CNAME(`_acme-challenge.<domain>`)도 이 영역에 둔다. Resend의 DKIM TXT와 발신용 CNAME(`send`, `rsend`) 레코드는 `variables.tf`의 기본값으로 만든다.
 - **이미지**: Artifact Registry `asia-northeast3-docker.pkg.dev/<project>/speely/server`에 저장한다. 배포는 `<git sha>` 태그와 `production` 태그를 함께 올리고, VM은 시작할 때마다 `production`을 받는다. 정리 정책은 최신 5개를 항상 남기고, 그 밖의 이미지는 30일이 지나면 지운다.
-- **데이터베이스 VM**: 원장을 옮겨 갈 PostgreSQL 서버다(`database.tf`). 아직 서버는 SQLite를 쓰고, 전환은 별도의 이전 절차로 한다. 그때까지 이 VM의 데이터베이스는 비어 있다.
+- **데이터베이스 VM**: 원장을 옮겨 갈 PostgreSQL 서버다(`database.tf`). 서버와 야간 백업이 어느 원장을 여는지는 변수 `ledger_database`(`sqlite` 기본값, `postgres`)가 정한다. 전환과 되돌리기는 [원장을 Postgres로 옮기기](#원장을-postgres로-옮기기)를 따른다. 전환 전까지 이 VM의 데이터베이스는 비어 있다.
   - 수신은 두 겹으로 막는다. VPC 방화벽은 앱 VM 태그(`speely`)에서 오는 5432만 받고, VM의 iptables는 앱 서브넷에서 고정 내부 IP의 5432로 오는 것만 받는다. `pg_hba.conf`는 앱 서브넷의 역할 `speely`가 데이터베이스 `speely`에 비밀번호(scram-sha-256)로 접속하는 것만 허용한다. 슈퍼유저 `postgres`는 컨테이너 안에서 `postgres` OS 사용자로만(peer) 접속한다. 이미지가 처음 초기화할 때 요구하는 슈퍼유저 비밀번호는 시작할 때마다 무작위로 만들고 어디에도 두지 않는다.
   - 처음 빈 디스크로 시작할 때 `vm/database/create-ledger.sh`가 역할 `speely`(슈퍼유저·DB 생성·역할 생성 권한 없음), C 정렬·UTF-8 데이터베이스 `speely`, 그 안의 유일한 스키마 `ledger`를 만든다. 서버의 Postgres 어댑터는 이 정렬·인코딩과 스키마가 있어야만 연다.
   - 로그에는 오류 문장과 SQL이 남지 않는다(`log_min_messages=log`, `log_min_error_statement=panic`, `log_error_verbosity=terse`). 오류 문장에 원장 값(이메일, 가맹점명)이 들어갈 수 있기 때문이다. 시작·종료·체크포인트와 접속 거부(역할·데이터베이스 이름과 앱 VM의 내부 IP)만 남는다. 오류는 서버 로그가 코드로 남긴다.
@@ -360,6 +360,52 @@ gcloud storage ls gs://speely-speely-backups
 
 종료 코드 2는 새 백업은 만들었지만 일부 오래된 파일을 정리하지 못했다는 뜻이다. 이때 유닛은 실패로 표시된다. 출력의 `skipped`를 확인한다. 복원 절차와 격리(quarantine)는 `docs/features/backup-recovery.md`를 따른다. 버킷 객체는 런타임 계정으로 읽을 수 없다. 내려받기는 소유자 계정으로 한다.
 
+## 원장을 Postgres로 옮기기
+
+전환은 서버를 잠시 멈추고 한 번에 한다. 실제 인프라에서 실행하기 전에 사용자의 승인을 받는다. 아래 `<database_address>`는 `terraform output -raw database_address`(내부 IP:5432)다.
+
+### 준비 (전환 전, 서버는 SQLite 그대로)
+
+1. 데이터베이스 VM이 적용돼 있고(`sudo journalctl -u speely-database`), `database-password`에 버전이 있다(7단계).
+2. 이 변경이 들어간 이미지를 배포한다(9단계). 이미지에 복사 도구(`copy-ledger-to-postgres.ts`)와 `backup-retention.ts rotate-postgres`가 들어 있다.
+3. `ledger_database = "sqlite"`인 채로 이 변경을 `terraform apply`한다. `user-data`가 바뀌므로(`/etc/speely/ledger.env`, 백업 스크립트) 앱 VM을 한 번 재부팅하고, 11단계로 SQLite 백업이 그대로 도는지 확인한다. 이렇게 하면 전환 당일에는 변수 하나만 바뀐다.
+
+앱 VM 안에서 서버 이미지로 운영 도구를 돌리는 방법(데이터베이스는 앱 VM에서만 닿는다):
+
+```sh
+gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap
+sudo -i
+source /etc/speely/host.env
+bash /etc/speely/fetch-secrets.sh /run/speely-operator.env SPEELY_DATABASE_PASSWORD=database-password
+run_tool() {
+  docker run --rm --network host --read-only --tmpfs /tmp --user "$APP_UID:$APP_UID" \
+    --env-file /run/speely-operator.env \
+    -e SPEELY_DATABASE_URL="postgres://speely@<database_address>/speely" -e SPEELY_DATABASE_SCHEMA=ledger \
+    -v "$DATA_MOUNT/ledger:$LEDGER_DIRECTORY" "$SERVER_IMAGE" tsx "$@"
+}
+# 끝나면: rm -f /run/speely-operator.env
+```
+
+### 전환
+
+1. 서버와 백업 타이머를 멈춘다: `systemctl stop speely-backup.timer speely-server.service`.
+2. 멈춘 상태의 마지막 SQLite 백업을 만든다: `systemctl start speely-backup.service`, `journalctl -u speely-backup -n 20 --no-pager`. 버킷에 새 파일이 올라갔는지 확인한다.
+3. 원장을 복사한다: `run_tool scripts/operations/copy-ledger-to-postgres.ts "$LEDGER_FILE"`.
+   - 원본은 읽기 전용으로 열어 바꾸지 않는다. 대상 스키마 `ledger`가 비어 있어야 한다.
+   - 버전이 최신이 아닌 원장, NUL 문자가 든 텍스트(표·열·행 수만 출력), 모르는 표, 이미 행이 있는 대상은 거부한다. 표마다 행 수와 SHA-256을 대조한 뒤에만 커밋하고, 어긋나면 아무것도 남기지 않는다.
+   - 종료 코드 0과 출력의 표별 행 수를 확인해 기록한다. 출력에는 행 내용이 없다.
+4. `rm -f /run/speely-operator.env`.
+5. `terraform.tfvars`에 `ledger_database = "postgres"`를 넣고 `terraform plan`을 본다. 앱 VM(`google_compute_instance.server`)의 메타데이터 제자리 갱신만 있어야 한다. `terraform apply` 뒤 앱 VM에서 `sudo reboot`.
+6. 확인:
+   - `journalctl -u speely-server`의 `server.started`에 `"database":"postgres"`가 있다. `/api/health`가 응답하고, 로그인과 거래 조회가 된다.
+   - `systemctl start speely-backup.service`로 Postgres 백업을 한 번 만들고, 버킷에 새 파일이 올라갔는지 본다. 그다음 `docs/features/backup-recovery.md`의 운영 백업 복원 훈련을 돌린다(복원본은 SQLite로 나온다).
+   - `$DATA_MOUNT/ledger/speely.sqlite`는 그대로 남는다. 되돌리기에 쓰므로 지우지 않는다.
+
+### 되돌리기
+
+- **아직 Postgres에 쓰기가 없을 때**(6단계에서 멈췄을 때): `ledger_database = "sqlite"`로 되돌려 apply하고 재부팅한다. SQLite 파일은 복사 때 바뀌지 않았으므로 전환 전과 같다. 다시 전환하려면 데이터베이스 VM의 psql(운영 메모)에서 `DROP SCHEMA ledger CASCADE; CREATE SCHEMA ledger AUTHORIZATION speely;`로 대상을 비운다. 복사 도구는 행이 있는 대상을 거부한다.
+- **Postgres에 쓰기가 있은 뒤**: 서버를 멈추고 `systemctl start speely-backup.service`로 최신 Postgres 백업을 만든다. 그 백업을 `docs/features/backup-recovery.md`의 복원 절차(복원, 대조, `reconcile`)로 새 SQLite 파일에 복원한다. 복원은 세션과 초대를 폐기하므로 사용자는 다시 로그인한다. 기존 `speely.sqlite`는 다른 이름으로 보관하고, 복원본을 `$DATA_MOUNT/ledger/speely.sqlite`(소유자 `$APP_UID`, 0600)에 둔다. 그다음 `ledger_database = "sqlite"`로 apply하고 재부팅한다.
+
 ## 운영 서버에 연결하는 네이티브 앱 빌드
 
 웹은 같은 출처를 쓰지만, Android와 iOS 앱은 빌드할 때 서버 주소를 넣는다. `scripts/build/native-release.ts`가 `SPEELY_API_ORIGIN` 하나로 다음 두 곳을 함께 설정한다.
@@ -410,5 +456,5 @@ steps:
 - 첫 초기화가 중간에 멈췄을 때(재부팅·종료로 역할, 데이터베이스, `ledger` 스키마 가운데 일부만 생긴 경우), 서버의 Postgres 어댑터가 이 데이터베이스를 열지 않는다. 데이터베이스가 아직 비어 있는 전환 전에만, `sudo systemctl stop speely-database`, `sudo find /mnt/disks/speely-database/postgres -mindepth 1 -delete`, `sudo systemctl start speely-database` 순서로 처음부터 다시 초기화한다. 원장을 옮긴 뒤에는 이 절차를 쓰지 않는다.
 - 적용 직후 한 번: Postgres는 LOG 줄을 stderr로 쓴다. Logs Explorer에서 `logName="projects/<project>/logs/cos_containers" AND labels."compute.googleapis.com/resource_name"="speely-database"`로 Postgres 줄 하나의 심각도를 확인한다. ERROR로 들어온다면 평소 줄이 ERROR로 보이는 것이므로, 기기 실행 감시(`.claude/rules/device-cloud-logs.md`)의 "모든 ERROR 기록" 질의에 `-labels."compute.googleapis.com/resource_name"="speely-database"`를 더해 데이터베이스 VM을 뺀다.
 - `database-password` 교체: 새 버전을 넣고, 위 psql에서 `\password speely`로 같은 값을 입력한 뒤, 서버를 재시작한다. 비밀번호가 셸 기록에 남지 않는다.
-- 데이터베이스 백업은 전환할 때 같은 버킷의 SPEELYB1 암호화 덤프로 시작한다. 그전까지 데이터베이스 VM에는 백업할 데이터가 없다.
+- `ledger_database = "postgres"`이면 야간 백업은 Postgres 원장을 한 읽기 전용 스냅샷(`REPEATABLE READ READ ONLY`)으로 읽어 새 SQLite 파일로 복사하고(표마다 행 수·SHA-256 대조), 그 파일을 같은 SPEELYB1 형식으로 봉인해 같은 버킷에 올린다. 복사가 실패하거나 어긋나면 백업 파일을 만들지 않으므로 아무것도 올라가지 않는다. 출력은 표 이름·행 수·해시뿐이고, 드라이버 오류는 종류와 SQLSTATE만 남긴다.
 - 백업 실패 알림은 아직 없다. 업타임 알림은 `alert_email`을 설정할 때만 동작한다.
