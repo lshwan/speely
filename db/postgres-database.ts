@@ -121,8 +121,27 @@ export async function openPostgresDatabase(options: PostgresOptions): Promise<Da
   }
 
   async function atomic<Result>(work: () => Promise<Result>): Promise<Result> {
+    return transact('Database.atomic', work, async client => {
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await client.query('SELECT pg_advisory_xact_lock($1, hashtext(current_schema()))', [
+        writerLockKey,
+      ]);
+    });
+  }
+
+  async function snapshot<Result>(work: () => Promise<Result>): Promise<Result> {
+    return transact('Database.snapshot', work, async client => {
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    });
+  }
+
+  async function transact<Result>(
+    name: string,
+    work: () => Promise<Result>,
+    begin: (client: pg.PoolClient) => Promise<void>,
+  ): Promise<Result> {
     if (currentTransaction.getStore()?.active)
-      throw new DatabaseUsageError('Database.atomic cannot nest inside another transaction.');
+      throw new DatabaseUsageError(`${name} cannot nest inside another transaction.`);
 
     const client = await pool.connect();
     const transaction: Transaction = { client, active: true };
@@ -134,10 +153,7 @@ export async function openPostgresDatabase(options: PostgresOptions): Promise<Da
     client.on('error', markBroken);
 
     try {
-      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-      await client.query('SELECT pg_advisory_xact_lock($1, hashtext(current_schema()))', [
-        writerLockKey,
-      ]);
+      await begin(client);
       const result = await currentTransaction.run(transaction, work);
       await client.query('COMMIT');
       return result;
@@ -191,6 +207,8 @@ export async function openPostgresDatabase(options: PostgresOptions): Promise<Da
     },
 
     atomic,
+
+    snapshot,
 
     close: async () => pool.end(),
   };

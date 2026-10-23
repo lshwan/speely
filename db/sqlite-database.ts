@@ -68,6 +68,29 @@ export function openSqliteDatabase(path: string): Database {
       });
     },
 
+    async snapshot(work) {
+      if (currentTransaction.getStore()?.active)
+        throw new DatabaseUsageError('Database.snapshot cannot nest inside another transaction.');
+
+      return enqueue(async () => {
+        const transaction: Transaction = { active: true };
+        // A deferred transaction reads one WAL snapshot from its first read; query_only refuses writes.
+        connection.exec('BEGIN; PRAGMA query_only=ON;');
+
+        try {
+          const result = await currentTransaction.run(transaction, work);
+          connection.exec('COMMIT');
+          return result;
+        } catch (error) {
+          connection.exec('ROLLBACK');
+          throw error;
+        } finally {
+          transaction.active = false;
+          connection.exec('PRAGMA query_only=OFF');
+        }
+      });
+    },
+
     close: async () => enqueue(() => connection.close()),
   };
 }
