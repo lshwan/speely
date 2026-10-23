@@ -1,20 +1,16 @@
 ---
-title: "Accessibility audit: contrast, touch targets and the axe e2e spec"
+title: "Accessibility audit: contrast, touch targets, widget ink and the axe e2e spec"
 author: Shlee472
-date: 2026-10-22
+date: 2026-10-23
 branch: lshwan/a11y-store
-cost: { minutes: 49, tokens: 292898 }
+cost: { minutes: 120, tokens: 2317 }
 touches:
-  - package-lock.json
   - package.json
   - tests/e2e/accessibility.spec.ts
-  - tests/e2e/helpers/ledger-views.ts
   - app/App.tsx
   - app/import/ImportDialog.tsx
   - app/style.css
-  - infra/README.md
-  - infra/network.tf
-  - infra/variables.tf
+  - domain/widget-ink.ts
 ---
 
 ## Decided
@@ -32,3 +28,7 @@ touches:
 - Hash links (#recover=, #verify=) are cleared from the address on mount. Go to about:blank first, then to the hash URL; don't reload.
 - At 44px, the widget edit toolbar would cover widget titles on narrow screens. It is position:static there.
 - Running core.spec alongside other specs gives mobile timeouts from the registration rate limit; they pass alone.
+- Widget backgrounds are any #rrggbb (inspector colour input, Jev setWidgetColor). domain/widget-ink.ts picks the ink: the tuned greys on light backgrounds, black or white otherwise. Elements with their own background inside a widget (gauge circle, calendar today badge, widget-tools buttons and their svg icons) get their ink back at higher specificity.
+- axe checks neither non-text contrast nor obscured focus. The spec checks field border contrast, the focus-ring offset on painted widgets, and elementFromPoint at the focused tool button's centre.
+- Chrome does not scroll a focused control that is already in the viewport, even under a fixed sheet and even with scroll-padding. App.tsx scrolls widget tools out from under the inspector on focus, and again in a layout effect when the selection or widget order changes, since those move no focus.
+- Focusing with element.focus() after a mouse click does not match :focus-visible. Use Tab/Shift+Tab when a test asserts on focus styling.
