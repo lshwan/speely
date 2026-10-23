@@ -109,11 +109,47 @@ copy_release_candidate() {
   echo "release candidate $digest is ${image}:${release_tag}"
 }
 
+# The design model file production serves (infra/README.md, 8), from this checkout's .models/.
+design_model_path() {
+  local name
+  name="$(run_tsx -e "import('./server/model/model-downloads.ts').then(m => console.log(m.modelFileName))")"
+  echo "$repository_directory/.models/$name"
+}
+
 # Everything up needs from the operator, checked before anything is created.
 check_up_inputs() {
   [[ "$1" =~ ^[a-z0-9.-]+/[^@[:space:]]+@sha256:[a-f0-9]{64}$ ]] \
     || fail "the release candidate must be an image by digest (REGISTRY/PATH@sha256:…), got: ${1:-nothing}"
+  local model_path
+  model_path="$(design_model_path)"
+  [ -s "$model_path" ] \
+    || fail "no design model at $model_path: staging serves it as production does (infra/README.md, 8). Nothing was created."
   read_staging_keys
+}
+
+# Installs the design model on the staging disk as production's runbook does: copied over IAP,
+# then installed only if its SHA-256 matches the local file's.
+install_design_model() {
+  local model_path name checksum
+  model_path="$(design_model_path)"
+  name="$(basename "$model_path")"
+  checksum="$(shasum -a 256 "$model_path" | cut -d' ' -f1)"
+  gcloud compute scp --zone "$(staging_output instance_zone)" --tunnel-through-iap --quiet \
+    "$model_path" "$(staging_output instance_name):/tmp/$name"
+  staging_ssh_script "$name" "$checksum" <<'REMOTE'
+set -euo pipefail
+source /etc/speely/host.env
+name="$1" expected="$2"
+actual="$(sha256sum "/tmp/$name" | cut -d' ' -f1)"
+if [ "$actual" != "$expected" ]; then
+  rm -f "/tmp/$name"
+  echo "the copied design model has SHA-256 $actual, not $expected" >&2
+  exit 1
+fi
+install -m 0644 -o "$APP_UID" -g "$APP_UID" "/tmp/$name" "$DATA_MOUNT/models/$name"
+rm "/tmp/$name"
+REMOTE
+  echo "design model $name installed (sha256 $checksum)"
 }
 
 step_up() {
@@ -134,5 +170,6 @@ step_up() {
   echo "waiting for the managed certificate, issued once the delegation resolves (usually 10-30 minutes)"
   wait_until "$health_timeout_seconds" "the managed certificate" staging_certificate_active
   wait_until "$health_timeout_seconds" "$(staging_origin)/api/health" staging_health_answers
+  install_design_model
   echo "staging is up at $(staging_origin)"
 }

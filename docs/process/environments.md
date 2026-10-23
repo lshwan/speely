@@ -35,6 +35,8 @@ A staging run is Speely's acceptance test. When every check passes, the app and 
 
 - **The release candidate is what's tested.** Staging runs the exact server image (by digest) and the exact app builds (web bundle, Android APK, iOS build) that would ship. Production then receives those same artifacts, promoted, never rebuilt. A change after the run needs a new run.
 - **Every user-facing feature is covered.** Each feature in `docs/features/` and each MVP flow in `docs/status/mvp-plan.md` maps to at least one acceptance case run against staging, on the web (desktop and mobile) and on a real phone. A feature without an acceptance case is a gap to fill before the release.
+- **iOS: not yet gated on staging; tracked as the ios-acceptance unit.** Until it lands, the web (desktop and mobile) and Android phone cases gate a staging run, and the iOS rows in `tests/acceptance/coverage-map.md` stay open.
+- **The design model is production's file.** The up step copies the same `.models/` file production runs to the staging VM's data disk over IAP and installs it only after its SHA-256 matches, as `infra/README.md` describes for production. The suite checks that a signed-in account is served it.
 - **Fault injection stays local.** Response loss, retries, conflicts and outages produced by proxies are covered by the local suites. Staging covers each feature's real end-to-end path.
 - **Pass means all of it.** Every case passes, and the logs, backups and teardown checks pass too. Nothing is skipped or marked "known failure". A flaky case is a defect to fix, not to rerun until it's green.
 

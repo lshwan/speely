@@ -464,7 +464,7 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `up --image …` | API 사용 설정 → 비밀 슬롯·레지스트리·DNS 영역 생성 → DNS 위임 → 비밀값 → 후보 이미지 복사 → 전체 apply → 인증서 ACTIVE와 health 대기 |
+| `up --image …` | API 사용 설정 → 비밀 슬롯·레지스트리·DNS 영역 생성 → DNS 위임 → 비밀값 → 후보 이미지 복사 → 전체 apply → 인증서 ACTIVE와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다) |
 | `check [--from STEP]` | 점검 단계를 차례로. 실패하면 다시 시작할 명령을 출력한다 |
 | `STEP` | 점검 단계 하나 |
 | `down` | DNS 위임 삭제 → `terraform destroy` → 남은 과금 자원 점검 |
