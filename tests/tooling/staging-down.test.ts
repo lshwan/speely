@@ -39,7 +39,7 @@ function runDownScript(stubs: string, command: string): ShellOutcome {
 
 // Runs down to its end, then reports whether the run's records survived it.
 const downThenRunRecords =
-  'set +e; (step_down); down_status=$?; if [ -e "$run_directory/ledger-database" ]; then echo "RUN RECORDS KEPT"; else echo "RUN RECORDS REMOVED"; fi; exit $down_status';
+  'set +e; ( set -e; step_down ); down_status=$?; if [ -e "$run_directory/ledger-database" ]; then echo "RUN RECORDS KEPT"; else echo "RUN RECORDS REMOVED"; fi; exit $down_status';
 
 function calls(output: string): string[] {
   return output.split('\n').filter(line => line.startsWith('CALL '));
