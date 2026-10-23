@@ -162,7 +162,6 @@ it('keeps the production watch alive after a failed read, and still stops on a p
       async () => [],
     ];
     const watch = startProductionWatch({
-      settleMs: 0,
       phoneModel: 'SM-S921N',
       sinceMs: Date.parse('2026-10-24T01:00:00Z'),
       logPath: join(directory, 'production-watch.jsonl'),
@@ -198,7 +197,6 @@ it('moves past a full page of production entries instead of rereading it, and re
       jsonPayload: { event: 'server.error' },
     }));
     const watch = startProductionWatch({
-      settleMs: 0,
       phoneModel: 'SM-S921N',
       sinceMs: Date.parse('2026-10-24T01:00:00Z'),
       logPath: join(directory, 'production-watch.jsonl'),
@@ -227,7 +225,6 @@ it('stops on a phone request in a full page even when the gap cannot be written'
       httpRequest: { status: 200, userAgent: `Mozilla/5.0 (Linux; Android 14; SM-S921N) ${index}` },
     }));
     const watch = startProductionWatch({
-      settleMs: 0,
       phoneModel: 'SM-S921N',
       sinceMs: Date.parse('2026-10-24T01:00:00Z'),
       logPath: join(directory, 'production-watch.jsonl'),
@@ -276,12 +273,16 @@ it('keeps reading production after the phone is closed, for requests ingested la
     expect(Date.now() - settleStartMs).toBeGreaterThanOrEqual(300);
     expect(reads.length).toBeGreaterThanOrEqual(2);
     expect(phoneRequests).toHaveLength(1);
+  });
+});
 
+it('stops the production watch at once when the phone was never pointed anywhere', async () => {
+  await inScratch('speely-production-watch-', async directory => {
     const neverPointed = startProductionWatch({
       settleMs: 60000,
       phoneModel: 'SM-S921N',
       sinceMs: Date.now(),
-      logPath: join(directory, 'production-watch-2.jsonl'),
+      logPath: join(directory, 'production-watch.jsonl'),
       sink: async () => {},
       onPhoneRequest: () => {},
       readEntries: async () => [],
@@ -297,7 +298,6 @@ it('stops on a phone request even when its report cannot be written', async () =
     const phoneRequests: unknown[] = [];
     const hits: { kind: string }[] = [];
     const watch = startProductionWatch({
-      settleMs: 0,
       phoneModel: 'SM-S921N',
       sinceMs: Date.parse('2026-10-24T01:00:00Z'),
       logPath: join(directory, 'missing-directory', 'production-watch.jsonl'),
