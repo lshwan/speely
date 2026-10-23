@@ -66,6 +66,11 @@ export function ledgerDatabaseSettings(
   const url = new URL(settings.SPEELY_DATABASE_URL);
   if (url.password)
     throw new Error('Keep the password out of SPEELY_DATABASE_URL; set SPEELY_DATABASE_PASSWORD.');
+  // pg copies every query parameter into its config, and `?password=` outranks the URL's own.
+  if (url.search || url.hash)
+    throw new Error(
+      'SPEELY_DATABASE_URL takes no query parameters; set the password in SPEELY_DATABASE_PASSWORD.',
+    );
   if (settings.SPEELY_DATABASE_PASSWORD)
     url.password = encodeURIComponent(settings.SPEELY_DATABASE_PASSWORD);
 

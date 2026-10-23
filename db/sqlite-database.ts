@@ -19,6 +19,17 @@ function createTaskQueue() {
 export function openSqliteDatabase(path: string): Database {
   const connection = new DatabaseSync(path);
   connection.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
+  return sqliteDatabase(connection);
+}
+
+/** Opens a ledger file for reading only: its contents and journal mode stay as they were. */
+export function openReadOnlySqliteDatabase(path: string): Database {
+  const connection = new DatabaseSync(path, { readOnly: true });
+  connection.exec('PRAGMA busy_timeout=5000;');
+  return sqliteDatabase(connection);
+}
+
+function sqliteDatabase(connection: DatabaseSync): Database {
   const enqueue = createTaskQueue();
   const currentTransaction = new AsyncLocalStorage<Transaction>();
 

@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { DatabaseUsageError } from '../../db/database';
 import { DatabaseSchemaError } from '../../db/migrate';
-import { openSqliteDatabase } from '../../db/sqlite-database';
+import { openReadOnlySqliteDatabase } from '../../db/sqlite-database';
 import { ledgerDatabaseSettings, openLedgerDatabase } from '../../server/ledger-database';
 import { copyLedger, describeDriverError } from './ledger-copy/copy-ledger';
 import { LedgerCopyError } from './ledger-copy/ledger-catalog';
@@ -21,7 +21,7 @@ try {
   if (targetSettings.type !== 'postgres')
     throw new LedgerCopyError(`Name the target Postgres ledger in the environment.\n${usage}`);
 
-  const source = openSqliteDatabase(sourcePath);
+  const source = openReadOnlySqliteDatabase(sourcePath);
   try {
     // An idle connection that drops mid-copy fails the copy's own transaction; report it too.
     const target = await openLedgerDatabase(targetSettings, () => {

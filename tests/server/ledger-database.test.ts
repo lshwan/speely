@@ -50,6 +50,31 @@ describe('ledger database settings', () => {
     ],
     ['Postgres settings without a server', { SPEELY_DATABASE_PASSWORD: password }, 'not set'],
     [
+      'a password as a query parameter',
+      {
+        SPEELY_DATABASE_URL: `postgres://speely@db/speely?password=${encodeURIComponent(password)}`,
+        SPEELY_DATABASE_PASSWORD: 'from-secret-manager',
+        SPEELY_DATABASE_SCHEMA: 'ledger',
+      },
+      'no query parameters',
+    ],
+    [
+      'a query parameter that redirects the connection',
+      {
+        SPEELY_DATABASE_URL: 'postgres://speely@db/speely?host=elsewhere&sslmode=disable',
+        SPEELY_DATABASE_SCHEMA: 'ledger',
+      },
+      'no query parameters',
+    ],
+    [
+      'a URL fragment',
+      {
+        SPEELY_DATABASE_URL: 'postgres://speely@db/speely#ledger',
+        SPEELY_DATABASE_SCHEMA: 'ledger',
+      },
+      'no query parameters',
+    ],
+    [
       'a schema that is not a plain name',
       {
         SPEELY_DATABASE_URL: 'postgres://speely@db/speely',

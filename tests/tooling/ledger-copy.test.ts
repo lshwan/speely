@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -301,6 +301,32 @@ describe('the copy command', () => {
       const target = await openPostgresTestDatabase(ledger);
       onTestFinished(() => target.close());
       expect(await ledgerRows(target)).toEqual(before);
+    },
+  );
+
+  it.runIf(testDialects.includes('postgres'))(
+    'reads a rollback-journal ledger file without changing a byte or adding a file beside it',
+    { timeout: 30_000 },
+    async () => {
+      const directory = await temporaryDirectory();
+      const path = join(directory, 'ledger.sqlite');
+      const { store } = await populatedSqliteLedger(path);
+      await store.db.exec('PRAGMA journal_mode=DELETE');
+      const original = await readFile(path);
+      const ledger = await createPostgresTestLedger();
+      const url = new URL(ledger.connectionString);
+      const password = decodeURIComponent(url.password);
+      url.password = '';
+
+      const run = await runCopyCommand([path], {
+        SPEELY_DATABASE_URL: url.toString(),
+        SPEELY_DATABASE_PASSWORD: password,
+        SPEELY_DATABASE_SCHEMA: ledger.schema,
+      });
+
+      expect(run.exitCode).toBe(0);
+      expect(await readdir(directory)).toEqual(['ledger.sqlite']);
+      expect((await readFile(path)).equals(original)).toBe(true);
     },
   );
 });
