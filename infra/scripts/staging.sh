@@ -58,7 +58,7 @@ run_acceptance() {
   local candidate="$1" run_status down_status
   check_up_inputs "$candidate"
   trap 'echo "interrupted; tearing staging down" >&2' INT TERM
-  # A closed terminal fails every write, and under set -e the first failed echo would stop down.
+  # After a hangup the parent writes to the log, so a dead terminal or pipe reader cannot kill it before down.
   trap 'mkdir -p "$staging_directory" && exec >>"$teardown_log" 2>&1 && echo "hangup; tearing staging down"' HUP
   set +e
   (
