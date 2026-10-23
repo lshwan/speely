@@ -33,9 +33,9 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
   never sees your keychain, `~/.claude`, memory or plugins.
 - Ctrl-C stops the session and still tears down. Before its first change to the phone, the
   session writes the owner's previous values (keyboard, settings, SMS grant, adb reverse mapping)
-  to `phone-restore.json` in the report directory. When teardown did not finish (a second Ctrl-C,
-  SIGKILL, a crash, or a failed teardown step), the harness prints the recovery command; run it
-  with the phone attached:
+  to `phone-restore.json` in the report directory, and prints the recovery command then, since a
+  second Ctrl-C, SIGKILL or a crash ends the harness with no chance to print anything later. A
+  teardown step that fails to put the phone back prints it again. Run it with the phone attached:
 
   ```sh
   npx tsx scripts/device/exploratory/restore-phone.ts reports/exploratory/<session>
@@ -44,6 +44,8 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
   It puts every recorded value back, removes the pushed fixtures and any screenshot left on the phone, and grants the SMS permission
   back only after confirming capture is off. Once everything is restored it renames the file to
   `phone-restore.restored.json`, so a later run never overwrites settings the owner changed since.
+  A new session refuses a phone that an earlier session's plan still waits on, or one still on the
+  session keyboard: what it would save then is that session's values, not the owner's.
 
 ## What a session does
 

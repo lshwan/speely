@@ -9,6 +9,7 @@ import {
   assertPhysicalHardware,
   physicalDeviceSerial,
   redirectApi,
+  restoreTarget,
   reverseTarget,
   speelyPackage,
   type ApiRedirect,
@@ -63,7 +64,7 @@ const androidSettingSchema = z
 export type AndroidSetting = z.infer<typeof androidSettingSchema>;
 
 // A component name or list of them: anything else could not be passed back to `settings put` safely.
-const restorableSettingValue = /^[\w./:$-]+$/;
+const restorableSettingValue = /^[\w./:-]+$/;
 
 const foldStatesSchema: z.ZodType<FoldStates> = z.discriminatedUnion('type', [
   z.object({ type: z.literal('foldable'), foldedId: z.number(), unfoldedId: z.number() }).strict(),
@@ -244,8 +245,11 @@ export async function readReverseTargetBefore(
   adb: SessionAdb,
   serverPort: number,
 ): Promise<string | undefined> {
-  const before = reverseTarget((await adb.run('reverse', '--list')).stdout, defaultAppApiPort);
-  return before === `tcp:${serverPort}` ? `tcp:${defaultAppApiPort}` : before;
+  return restoreTarget({
+    existing: reverseTarget((await adb.run('reverse', '--list')).stdout, defaultAppApiPort),
+    devicePort: defaultAppApiPort,
+    leftoverPorts: [serverPort],
+  });
 }
 
 /** Puts the app's port back on the target it had before the session, or removes the mapping it did not have. */
@@ -253,8 +257,13 @@ export async function restoreReverseMapping(
   adb: SessionAdb,
   targetBefore: string | undefined,
 ): Promise<void> {
-  if (targetBefore === undefined) await adb.run('reverse', '--remove', `tcp:${defaultAppApiPort}`);
-  else await adb.run('reverse', `tcp:${defaultAppApiPort}`, targetBefore);
+  if (targetBefore !== undefined) {
+    await adb.run('reverse', `tcp:${defaultAppApiPort}`, targetBefore);
+    return;
+  }
+  // adb refuses to remove a mapping that is already gone (airplane mode, a replug, an earlier restore).
+  const current = reverseTarget((await adb.run('reverse', '--list')).stdout, defaultAppApiPort);
+  if (current !== undefined) await adb.run('reverse', '--remove', `tcp:${defaultAppApiPort}`);
 }
 
 async function settingsSetTo(

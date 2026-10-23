@@ -14,8 +14,6 @@ import {
   phoneFixtureLabel,
   pointPhoneAtServer,
   pushFixtures,
-  readPhoneFacts,
-  readReverseTargetBefore,
   removeSessionFiles,
   restorePhoneSettings,
   restoreSmsGrant,
@@ -36,9 +34,8 @@ import type { OracleHit } from './log-oracles';
 import { startPhoneDaemon, type PhoneDaemon, type PhoneDriver } from './phone-daemon';
 import { parseFindings, sessionSummary, type RecordingChunk } from './session-report';
 import { startSessionServer } from './session-server';
-import { markPhoneRestored, readPhoneRestorePlan, writePhoneRestorePlan } from './phone-restore';
+import { phoneRestoreSteps, recordPhoneBeforeSession, settlePhoneRestore } from './phone-restore';
 import {
-  readKeyboardState,
   restoreKeyboard,
   sessionKeyboardPackage,
   switchToSessionKeyboard,
@@ -157,15 +154,8 @@ async function setUpPhone(options: {
 }): Promise<PhoneSetup> {
   const { mode, teardown, reportDirectory, serverPort, sink } = options;
   const adb = await admitPhone({ adbPath: mode.adbPath, requestedSerial: mode.requestedSerial });
-  const facts = await readPhoneFacts(adb);
-  const keyboard = await readKeyboardState(adb);
-  // Before the first change: a harness killed mid-session leaves this for `restore-phone.ts`.
-  await writePhoneRestorePlan(reportDirectory, {
-    serial: adb.serial,
-    facts,
-    keyboard,
-    reverseTargetBefore: await readReverseTargetBefore(adb, serverPort),
-  });
+  // Before the first change: a harness killed mid-session leaves the plan for `restore-phone.ts`.
+  const { facts, keyboard } = await recordPhoneBeforeSession({ adb, reportDirectory, serverPort });
   const sinceMs = Date.now();
   const production = startProductionWatch({
     phoneModel: facts.model,
@@ -186,13 +176,13 @@ async function setUpPhone(options: {
     process.stderr.write('Reading production logs for a few more minutes, for late entries…\n');
     await production.settle();
   });
-  teardown.defer('adb reverse mapping', redirect.restore);
+  teardown.defer(phoneRestoreSteps.reverseMapping, redirect.restore);
   // Its own step, after the settings step in teardown's reverse order: a failed setting never skips the capture check.
-  teardown.defer('capture check and SMS grant', () => restoreSmsGrant(adb, facts));
-  teardown.defer('phone settings', () => restorePhoneSettings(adb, facts));
+  teardown.defer(phoneRestoreSteps.smsGrant, () => restoreSmsGrant(adb, facts));
+  teardown.defer(phoneRestoreSteps.settings, () => restorePhoneSettings(adb, facts));
   await isolatePhone(adb, facts);
   await switchToSessionKeyboard(adb, keyboard);
-  teardown.defer("owner's keyboard", () => restoreKeyboard(adb, keyboard));
+  teardown.defer(phoneRestoreSteps.keyboard, () => restoreKeyboard(adb, keyboard));
   const capture = startCaptureWatch({
     adb,
     sink,
@@ -353,26 +343,6 @@ async function runAgentPhase(options: {
   return { outcome, verdict: verdictHolder.verdict };
 }
 
-/**
- * After teardown: a phone that was fully put back has its restore plan marked done; otherwise the plan stays for
- * `restore-phone.ts`, and stderr says so.
- */
-async function settlePhoneRestore(
-  reportDirectory: string,
-  teardownFailureCount: number,
-): Promise<'restored' | 'needs-restore-phone' | 'phone-untouched'> {
-  const plan = await readPhoneRestorePlan(reportDirectory);
-  if (plan.type !== 'pending') return 'phone-untouched';
-  if (teardownFailureCount > 0) {
-    process.stderr.write(
-      `Teardown did not finish; put the phone back with: npx tsx scripts/device/exploratory/restore-phone.ts ${reportDirectory}\n`,
-    );
-    return 'needs-restore-phone';
-  }
-  await markPhoneRestored(reportDirectory);
-  return 'restored';
-}
-
 /** One exploratory session end to end: set up, run the blind agent, record, and always tear down. */
 export async function runExploratorySession(options: SessionOptions): Promise<SessionResult> {
   const { repoRoot, mode } = options;
@@ -453,7 +423,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     const phone = record.phone;
     if (phone !== undefined) {
       await pushFixtures(phone.adb, workspace.fixturesDirectory, fixtures);
-      teardown.defer('session files on the phone', () => removeSessionFiles(phone.adb));
+      teardown.defer(phoneRestoreSteps.sessionFiles, () => removeSessionFiles(phone.adb));
       if (stopping.signal.aborted) throw new Error(stopReasons.join('; '));
       await offlineFirstLaunch(phone.adb);
       await launchSpeely(phone.adb);
@@ -493,7 +463,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
 
   record.daemon?.close('the session has ended');
   const teardownFailures = await teardown.run();
-  const phoneRestore = await settlePhoneRestore(paths.reportDirectory, teardownFailures.length);
+  const phoneRestore = await settlePhoneRestore(paths.reportDirectory, teardownFailures);
   const findingsPath = join(paths.reportDirectory, evidenceFiles.findings);
   // Missing only when setup failed before the workspace existed, or its evidence copy failed (listed in teardownFailures).
   const findingsText = existsSync(findingsPath) ? await readFile(findingsPath, 'utf8') : '';

@@ -31,6 +31,7 @@ import {
   pointPhoneAtServer,
   readOwnerDataServices,
   restorePhoneSettings,
+  restoreReverseMapping,
   restoreSmsGrant,
   sessionAdb,
   type PhoneFacts,
@@ -87,7 +88,9 @@ import {
 import {
   markPhoneRestored,
   readPhoneRestorePlan,
+  recordPhoneBeforeSession,
   restorePhoneFromPlan,
+  settlePhoneRestore,
   writePhoneRestorePlan,
   type PhoneRestorePlan,
 } from '../../scripts/device/exploratory/phone-restore';
@@ -1005,6 +1008,10 @@ it('reads the autofill and credential services to turn off, refusing one it cann
   await expect(
     readOwnerDataServices(settingsAdb({ autofill_service: 'x;reboot' })),
   ).rejects.toThrow('cannot be restored exactly');
+  // The phone's shell would expand `$Service` on the way back and write a different value.
+  await expect(
+    readOwnerDataServices(settingsAdb({ autofill_service: 'com.example/.Outer$Service' })),
+  ).rejects.toThrow('cannot be restored exactly');
 });
 
 it('puts the whole phone back from a saved plan, the SMS grant last and only with capture off', async () => {
@@ -1049,6 +1056,119 @@ it('puts the whole phone back from a saved plan, the SMS grant last and only wit
   });
 });
 
+it('removes the app port mapping at restore only while it is still there', async () => {
+  const withoutMapping = recordingAdb('');
+  await restoreReverseMapping(withoutMapping, undefined);
+  expect(withoutMapping.calls).toEqual(['reverse --list']);
+
+  const mappedCalls: string[] = [];
+  const withMapping: SessionAdb = {
+    ...recordingAdb(''),
+    run: async (...args) => {
+      mappedCalls.push(args.join(' '));
+      return { stdout: args.includes('--list') ? 'R3CX20RKAED tcp:4183 tcp:8797\n' : '' };
+    },
+  };
+  await restoreReverseMapping(withMapping, undefined);
+  expect(mappedCalls).toEqual(['reverse --list', 'reverse --remove tcp:4183']);
+});
+
+it('marks the plan restored only when every phone step of teardown succeeded', async () => {
+  const plan: PhoneRestorePlan = {
+    serial: 'R3CX20RKAED',
+    facts,
+    keyboard: {
+      ownerKeyboard: 'com.samsung.android.honeyboard/.service.HoneyBoardService',
+      sessionKeyboard: 'com.android.adbkeyboard/.AdbIME',
+      sessionKeyboardWasEnabled: false,
+    },
+  };
+  const clean = await scratchDirectory('speely-settle-clean-');
+  await writePhoneRestorePlan(clean, plan);
+  // A step that does not touch the phone leaves nothing for recovery to put back.
+  expect(await settlePhoneRestore(clean, [{ label: 'session server', message: 'exit 1' }])).toBe(
+    'restored',
+  );
+  expect(await readPhoneRestorePlan(clean)).toEqual({ type: 'restored' });
+
+  const failed = await scratchDirectory('speely-settle-failed-');
+  await writePhoneRestorePlan(failed, plan);
+  expect(
+    await settlePhoneRestore(failed, [{ label: 'phone settings', message: 'device offline' }]),
+  ).toBe('needs-restore-phone');
+  expect(await readPhoneRestorePlan(failed)).toEqual({ type: 'pending', plan });
+
+  expect(await settlePhoneRestore(await scratchDirectory('speely-settle-none-'), [])).toBe(
+    'phone-untouched',
+  );
+});
+
+/** A phone with Speely installed, whose keyboard follows `keyboardAdb`; every call is recorded. */
+function readablePhone(
+  options: { currentKeyboard?: string } = {},
+): SessionAdb & { calls: string[] } {
+  const keyboards = keyboardAdb({ installed: [adbKeyboard], ...options });
+  return {
+    ...keyboards,
+    run: async (...args) => {
+      if (args.join(' ').startsWith('shell cmd package list packages')) {
+        keyboards.calls.push(args.join(' '));
+        return { stdout: 'package:app.speely.diary uid:10234\n' };
+      }
+      return keyboards.run(...args);
+    },
+  };
+}
+
+const phoneChanges =
+  /settings (put|delete)|pm (grant|revoke)|ime (set|enable|disable)|reverse (tcp:|--remove)|set_dnd|airplane-mode|rm /;
+
+it('writes the restore plan from reads alone, before the session changes anything', async () => {
+  const reportsRoot = await scratchDirectory('speely-reports-');
+  const reportDirectory = join(reportsRoot, 'session-a');
+  await mkdir(reportDirectory);
+  const phone = readablePhone();
+  const { keyboard } = await recordPhoneBeforeSession({
+    adb: phone,
+    reportDirectory,
+    serverPort: 8797,
+  });
+  expect(keyboard.ownerKeyboard).toBe(ownerKeyboard);
+  expect(phone.calls.filter(call => phoneChanges.test(call))).toEqual([]);
+  expect(await readPhoneRestorePlan(reportDirectory)).toMatchObject({
+    type: 'pending',
+    plan: { serial: 'R3CX20RKAED', keyboard },
+  });
+});
+
+it('refuses a phone that an earlier session left unrestored', async () => {
+  const reportsRoot = await scratchDirectory('speely-reports-');
+  const earlier = join(reportsRoot, 'session-a');
+  const later = join(reportsRoot, 'session-b');
+  await mkdir(earlier);
+  await mkdir(later);
+  await recordPhoneBeforeSession({
+    adb: readablePhone(),
+    reportDirectory: earlier,
+    serverPort: 8797,
+  });
+  await expect(
+    recordPhoneBeforeSession({ adb: readablePhone(), reportDirectory: later, serverPort: 8797 }),
+  ).rejects.toThrow(`restore-phone.ts ${earlier}`);
+  expect(await readPhoneRestorePlan(later)).toEqual({ type: 'missing' });
+
+  await markPhoneRestored(earlier);
+  const stillOnSessionKeyboard = readablePhone({ currentKeyboard: adbKeyboard });
+  await expect(
+    recordPhoneBeforeSession({
+      adb: stillOnSessionKeyboard,
+      reportDirectory: later,
+      serverPort: 8797,
+    }),
+  ).rejects.toThrow('still on the session keyboard');
+  expect(await readPhoneRestorePlan(later)).toEqual({ type: 'missing' });
+});
+
 const ownerKeyboard = 'com.samsung.android.honeyboard/.service.HoneyBoardService';
 
 const adbKeyboard = 'com.android.adbkeyboard/.AdbIME';
@@ -1057,9 +1177,10 @@ const adbKeyboard = 'com.android.adbkeyboard/.AdbIME';
 function keyboardAdb(options: {
   installed: ReadonlyArray<string>;
   failOn?: string;
+  currentKeyboard?: string;
 }): SessionAdb & { calls: string[] } {
   const calls: string[] = [];
-  const state = { current: ownerKeyboard, enabled: [ownerKeyboard] };
+  const state = { current: options.currentKeyboard ?? ownerKeyboard, enabled: [ownerKeyboard] };
   return {
     calls,
     serial: 'R3CX20RKAED',

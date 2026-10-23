@@ -8,8 +8,8 @@ import { enabledInputMethods, inputMethodIds } from './android-readings';
  */
 const sessionKeyboards: ReadonlyArray<string> = Object.freeze(['com.android.adbkeyboard/.AdbIME']);
 
-// An input method component; anything else could not be passed back to `ime set` safely.
-const keyboardIdPattern = /^[\w.]+\/[\w.$]+$/;
+// An input method component; anything else (`$` included) the phone's shell could change on the way back.
+const keyboardIdPattern = /^[\w.]+\/[\w.]+$/;
 
 /** The owner's keyboard and the session's, saved before the switch so any later run can put them back. */
 export const keyboardStateSchema = z
@@ -37,6 +37,10 @@ export async function readKeyboardState(adb: SessionAdb): Promise<KeyboardState>
   const ownerKeyboard = await secureSetting(adb, 'default_input_method');
   if (!keyboardIdPattern.test(ownerKeyboard))
     throw new Error(`Cannot read the keyboard on ${adb.serial}, so it could not be put back`);
+  if (sessionKeyboards.includes(ownerKeyboard))
+    throw new Error(
+      `${adb.serial} is still on the session keyboard: an earlier session never put it back; set the owner's keyboard first`,
+    );
   const installed = inputMethodIds((await adb.run('shell', 'ime', 'list', '-a', '-s')).stdout);
   const sessionKeyboard = sessionKeyboards.find(id => installed.includes(id));
   if (sessionKeyboard === undefined)
