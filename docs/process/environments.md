@@ -29,6 +29,15 @@ Local proves the code: logic, UI flows, the native shells against a local server
 
 A short-lived copy of production in its own GCP project, `speely-staging`, built from the same `infra/` Terraform with separate state. It mimics all of production's infrastructure and every third party: Jev (Typesafe), Resend mail, and DNS with a managed HTTPS certificate. It exists only for the length of one staging test.
 
+### The acceptance test (인수테스트)
+
+A staging run is Speely's acceptance test. When every check passes, the app and the server are deployable to production without a known bug or issue. A failure blocks the release until it is fixed and the run passes again.
+
+- **The release candidate is what's tested.** Staging runs the exact server image (by digest) and the exact app builds (web bundle, Android APK, iOS build) that would ship. Production then receives those same artifacts, promoted, never rebuilt. A change after the run needs a new run.
+- **Every user-facing feature is covered.** Each feature in `docs/features/` and each MVP flow in `docs/status/mvp-plan.md` maps to at least one acceptance case run against staging, on the web (desktop and mobile) and on a real phone. A feature without an acceptance case is a gap to fill before the release.
+- **Fault injection stays local.** Response loss, retries, conflicts and outages produced by proxies are covered by the local suites. Staging covers each feature's real end-to-end path.
+- **Pass means all of it.** Every case passes, and the logs, backups and teardown checks pass too. Nothing is skipped or marked "known failure". A flaky case is a defect to fix, not to rerun until it's green.
+
 ### Rules
 
 - **Create, test, destroy.** A staging test applies the infrastructure into `speely-staging`, runs the tests, then destroys every resource. The teardown ends with a check that nothing billable is left (instances, disks, addresses, forwarding rules, buckets, secrets), and the test isn't finished until that check passes. The empty project stays and costs nothing.
@@ -65,7 +74,7 @@ Not covered by staging: app-store builds, and anything that needs real user data
 
 The live service: the GCP project `speely`, served at `speely.app`. It holds real users' ledgers and the production secrets.
 
-- **Changes:** only through merged PRs. After an `infra/` PR merges, the orchestrator runs `terraform plan`, reads it, and applies only what the PR intends. A change to the VM's `user-data` needs one app VM reboot to take effect.
+- **Changes:** only through merged PRs. A release, a new server image or app build, ships only after it passed the staging acceptance test. After an `infra/` PR merges, the orchestrator runs `terraform plan`, reads it, and applies only what the PR intends. A change to the VM's `user-data` needs one app VM reboot to take effect.
 - **Tests:** none run against production. Device runs and tests never point at it (`device-runs.md`). After a change, the orchestrator only checks health, backups and logs.
 - **The user's call:** deleting production data or accounts, load tests against production, the Postgres cutover, and deployments outside a merged PR.
 - **Watch:** a device run watches production's Cloud Logging for stray phone traffic, 5xx, ERROR and `log.rejected` records (`.claude/rules/device-cloud-logs.md`).
