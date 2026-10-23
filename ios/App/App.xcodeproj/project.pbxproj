@@ -21,6 +21,7 @@
 		BCDDE33945721CD76E19A974 /* NativeModelFilesPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2892BD47B61CF9148AEADF44 /* NativeModelFilesPlugin.swift */; };
 		BF8D35A0DB4546BB7716D315 /* NativeOutboxKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13AD7BAC5E9478E52C06892D /* NativeOutboxKeyStore.swift */; };
 		CD709FFBE8A253659A24555E /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4FEE835F133B4A31B78F8EC0 /* Foundation.framework */; };
+		E9A2F4C9AAFFF45C641ED266 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9FE6609464C057899B829266 /* PrivacyInfo.xcprivacy */; };
 		EE2A3141434B34FC4A936047 /* SpeelyCryptoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14028D09F44489222E058E3A /* SpeelyCryptoTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -56,6 +57,7 @@
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		645E0F1598293219CC83D51F /* SpeelyUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeelyUITests.swift; sourceTree = "<group>"; };
+		9FE6609464C057899B829266 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AF127DF79B48A65834AF2DD0 /* SpeelyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpeelyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_App.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		AF51FD2D460BCFE21FA515B2 /* Pods-App.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.release.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig"; sourceTree = "<group>"; };
@@ -135,6 +137,7 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 				2892BD47B61CF9148AEADF44 /* NativeModelFilesPlugin.swift */,
 				13AD7BAC5E9478E52C06892D /* NativeOutboxKeyStore.swift */,
+				9FE6609464C057899B829266 /* PrivacyInfo.xcprivacy */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -289,6 +292,7 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+				E9A2F4C9AAFFF45C641ED266 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

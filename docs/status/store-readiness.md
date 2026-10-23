@@ -1,0 +1,145 @@
+---
+description: "Google Play and App Store readiness checklist: icons and splash, versioning, SDK and deployment targets, permissions and the SMS declaration, data-safety and privacy-manifest answers, policy and deletion URLs, content rating, screenshots, and what only the user can do."
+---
+
+# 스토어 제출 준비 점검표
+
+기준일 2026-10-23. 각 항목은 **저장소에서 완료**, **사용자 필요**(무엇을 해야 하는지 포함), **미완료**(저장소 작업이 남음) 중 하나로 표시한다. 이 문서는 심사 통과를 보장하지 않으며 제출·업로드·서명 키 생성은 하지 않았다. 배경과 이전 판단은 [스토어 제출 준비](store-submission.md)를 따른다.
+
+## 한눈에 보기
+
+| 항목 | Google Play | App Store |
+| --- | --- | --- |
+| 앱 아이콘 | 사용자 필요 | 사용자 필요 |
+| 스플래시 | 사용자 필요 | 사용자 필요 |
+| 버전·빌드 번호 | 저장소에서 완료(1.0 / 1), 올리는 규칙은 아래 | 저장소에서 완료(1.0 / 1) |
+| 대상/최소 SDK | 저장소에서 완료(target 36, min 23) | 사용자 필요(Xcode 26 빌드 호스트) |
+| 권한 선언과 근거 | 사용자 필요(SMS 권한 신고서) | 해당 권한 없음 |
+| 데이터 보안 양식 / 개인정보 라벨 | 사용자 필요(아래 답변으로 입력) | 저장소에서 완료(`PrivacyInfo.xcprivacy`), 라벨 입력은 사용자 필요 |
+| 개인정보 처리방침 URL | 미완료 + 사용자 필요 | 미완료 + 사용자 필요 |
+| 계정 삭제 URL·앱 내 경로 | 앱 내 완료, 웹 URL 미완료 | 앱 내 완료 |
+| 콘텐츠 등급 | 사용자 필요(아래 답변) | 사용자 필요(아래 답변) |
+| 스크린샷 | 사용자 필요(목록 아래) | 사용자 필요(목록 아래) |
+| 접근성 | PR #57 병합 대기(아래) | PR #57 병합 대기(아래) |
+
+## 아이콘과 스플래시 — 사용자 필요
+
+현재 Android `mipmap-*`와 iOS `AppIcon.appiconset`, 두 플랫폼의 스플래시는 Capacitor 기본 이미지(파란 X 모양)다. Speely 브랜드 이미지가 아니므로 그대로 제출하면 안 된다. 브랜드 원본은 사용자가 정한다.
+
+필요한 원본과 크기:
+
+- Android 적응형 아이콘: 전경 432×432(안전 영역 지름 264) + 배경색, 각 밀도 `mdpi 108`·`hdpi 162`·`xhdpi 216`·`xxhdpi 324`·`xxxhdpi 432`. 기존 `ic_launcher.png`/`ic_launcher_round.png`(48~192px)도 함께 교체. Play 등록정보 아이콘 512×512 PNG(32비트, 1 MB 이하).
+- iOS: 1024×1024 단일 아이콘(투명도 없음). 현재 `AppIcon-512@2x.png` 자리.
+- 스플래시: Android `drawable-port-*`/`drawable-land-*`의 `splash.png`, iOS `Splash.imageset` 2732×2732. 배경 `#f7f4ee`와 같은 색 위 로고를 권장.
+
+원본(SVG 또는 1024px PNG)을 받으면 각 크기 생성은 저장소 작업으로 처리할 수 있다.
+
+## 버전·빌드 번호 — 저장소에서 완료
+
+| | 사용자 표시 버전 | 빌드 번호 | 위치 |
+| --- | --- | --- | --- |
+| Android | `versionName "1.0"` | `versionCode 1` | `android/app/build.gradle` |
+| iOS | `MARKETING_VERSION = 1.0` | `CURRENT_PROJECT_VERSION = 1` | `ios/App/App.xcodeproj/project.pbxproj` |
+
+첫 제출은 이대로 쓸 수 있다. 업로드마다 빌드 번호(`versionCode`, `CURRENT_PROJECT_VERSION`)를 1씩 올려야 하며 같은 번호는 다시 올릴 수 없다. 두 플랫폼의 표시 버전은 같게 유지한다. `package.json`의 `0.1.0`은 스토어에 쓰이지 않는다.
+
+## 대상 SDK와 배포 대상
+
+- **Android — 저장소에서 완료.** `compileSdk`/`targetSdk` 36, `minSdk` 23(`android/variables.gradle`). Play는 2026-08-31부터 신규 앱·업데이트에 API 36 이상을 요구한다(연장 신청 시 2026-11-01). [Google 대상 API 요건](https://developer.android.com/google/play/requirements/target-sdk)
+- **iOS — 사용자 필요.** 배포 대상 iOS 14.0(Capacitor 7 최소). App Store Connect는 2026-04-28부터 Xcode 26·iOS 26 SDK로 빌드한 업로드만 받는다. 이 Mac은 macOS 15.5/Xcode 16.2이고 Xcode 26은 macOS 15.6 이상이 필요하다. 사용자는 macOS·Xcode를 올리거나 다른 빌드 호스트를 준비해야 한다. 이후 Xcode 26에서 시뮬레이터 빌드·UI 시험을 다시 돌려야 한다. [Apple SDK 요건](https://developer.apple.com/news/upcoming-requirements/)
+
+## 권한
+
+### Android 병합 Manifest(릴리스)
+
+| 권한/구성요소 | 용도 | 상태 |
+| --- | --- | --- |
+| `INTERNET` | Speely 서버 통신 | 일반 권한, 신고 불필요 |
+| `RECEIVE_SMS` | 새로 도착한 카드 승인 문자 읽기(사용자가 켠 경우) | **제한 권한 — 사용자 필요(신고서)** |
+| `FinancialNotificationListener`(`BIND_NOTIFICATION_LISTENER_SERVICE`) | 사용자가 고른 카드·은행 앱 알림 읽기 | 사용자가 OS 설정에서 직접 허용; Play 권한 신고서 대상 아님, 사용자 데이터 정책의 공개·동의 요건은 적용 |
+| `SmsCaptureReceiver`(`BROADCAST_SMS` 보호) | 문자 수신 브로드캐스트 | 시스템만 보낼 수 있음 |
+| `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` | `androidx.work:work-runtime`이 병합해 넣음 — `CaptureReadScheduler`가 WorkManager로 수집함 읽기를 예약 | 일반 권한, 신고 불필요 |
+
+앞의 네 행은 앱 소스 Manifest, 마지막 행은 라이브러리 Manifest에서 온다. 제출 전 Play Console의 App bundle explorer에서 최종 목록이 이 표와 같은지 확인한다(사용자 필요). `READ_SMS`, `SEND_SMS`, 통화 기록, 위치, 연락처, 카메라, `POST_NOTIFICATIONS`는 요청하지 않는다. 알림 발행 권한은 debug Manifest의 시험용으로만 있다.
+
+### SMS 권한에 대한 Play 정책 — 사용자 필요
+
+Play는 SMS 권한 그룹을 제한하며 Play Console의 **권한 신고서(Permissions Declaration Form)** 로 신고해야 한다. 해당 예외는 **SMS 기반 자금 관리**(예: 예산을 추적·관리하는 앱)이고 `RECEIVE_SMS`가 포함되지만 Play 심사·승인을 거쳐야 한다. 예산 앱은 금융 문자가 아닌 문자나 개인 문자 이력을 외부로 보내거나 공유하면 안 되며, 시장조사·데이터 판매 용도는 금지다. 사용 방식이 바뀌면 다시 신고한다. [Google Play SMS 권한 정책](https://support.google.com/googleplay/android-developer/answer/10208820?hl=en)
+
+앱이 이미 하는 것(신고서에 그대로 쓸 수 있는 근거):
+
+- 기본은 꺼짐. 설정의 수집 화면에서 사용자가 자동 읽기를 켜야 하고, 켜기 전에 무엇을 읽고 어디로 보내는지 안내한다. 자동 업로드는 현재 안내문 버전(`AUTO_READ_DISCLOSURE` = `jev-1`)으로 저장한 동의에서만 동작한다.
+- 새로 도착한 문자만 받는다. 기존 문자함은 읽지 않는다(`READ_SMS` 없음).
+- 사용자가 고른 발신 번호의 문자만 받고, 그중 `승인`·`결제`·`취소`·`환불`이 없는 문자는 저장하지 않는다(알림도 같은 조건과 사용자가 고른 앱만). 원문은 기기 안에 암호화해 최대 7일/500건 보관한다.
+- 원문은 Jev 읽기를 위해서만 Speely 서버를 거쳐 보내고 서버는 저장하지 않는다. 보내기 전 `redactIdentifiers`로 식별자를 가린다. 저장되는 것은 사용자가 확인한 거래 항목과 SHA-256 `sourceKey`뿐이다.
+
+사용자가 할 일: 신고서에서 "SMS 기반 자금 관리"를 선택하고 위 근거를 적는다. 심사용 동영상(수집 안내 → OS 권한 요청 → 문자 도착 → Jev 읽기 → 사용자 확인 → 등록, 거절·철회 시 동작)을 실제 기기로 촬영하고, 심사용 계정을 준비한다.
+
+## Android 데이터 보안 양식 답변 — 사용자 필요(입력)
+
+코드 기준 답변이다(`.claude/rules/coding-style.md`의 개인정보 규칙과 일치). 서비스 제공자(TypeSafe Jev, 클라우드 호스팅)에게 Speely를 대신해 처리하도록 보내는 것은 Play 기준 "공유"가 아니다.
+
+- 데이터 수집: 예. 공유: 아니요. 전송 중 암호화: 예(HTTPS만, `usesCleartextTraffic=false`). 삭제 요청: 예(앱 내 계정 삭제, 웹 URL은 아래).
+
+| 데이터 유형 | 수집 | 처리 방식 | 필수/선택 | 목적 |
+| --- | --- | --- | --- | --- |
+| 개인 정보 › 이름 | 예 | 저장 | 필수 | 앱 기능, 계정 관리 |
+| 개인 정보 › 이메일 주소 | 예 | 저장 | 필수 | 앱 기능, 계정 관리 |
+| 개인 정보 › 사용자 ID | 예 | 저장 | 필수 | 앱 기능, 계정 관리 |
+| 금융 정보 › 구매 기록(거래: 가맹점·금액·날짜·시간·카드사·할부·분류) | 예 | 저장 | 필수 | 앱 기능 |
+| 금융 정보 › 기타 금융 정보(같은 거래 항목, 보수적으로 함께 신고) | 예 | 저장 | 필수 | 앱 기능 |
+| 금융 정보 › 기타 금융 정보(분류용 가맹점 이름 익명 기록, 최대 90일) | 예 | 저장, 계정과 연결 안 함 | 선택(분류 제안을 켤 때) | 분석(분류 품질 개선) |
+| 메시지 › SMS | 예 | 일시적 처리 | 선택 | 앱 기능 |
+| 메시지 › 기타 인앱 메시지(카드·은행 앱 알림 원문) | 예 | 일시적 처리 | 선택 | 앱 기능 |
+| 앱 활동 › 기타 사용자 생성 콘텐츠(다이어리 디자인, 가계부 질문, 카드 원문 붙여넣기) | 예 | 디자인은 저장, 질문·원문은 일시적 처리 | 선택 | 앱 기능 |
+| 앱 정보 및 성능 › 기타 진단 데이터(요청 상태·지연·오류 분류, 계정 ID) | 예 | 저장 | 필수 | 앱 기능 |
+| 앱 활동 › 앱 상호작용(요청 기록의 경로·결과, 계정 ID — 어떤 기능을 언제 썼는지) | 예 | 저장 | 필수 | 앱 기능 |
+
+수집하지 않음: 위치, 연락처, 사진·동영상, 오디오, 파일(선택한 명세서 파일은 기기 안에서 읽고 열 머리글만 보냄 → 위 사용자 생성 콘텐츠에 포함), 캘린더, 건강, 웹 기록, 기기 ID·광고 ID, 비정상 종료 로그. 공통 소비 패턴 참여(`patterns-v1`, 선택)는 금액 구간·시간대·확정 분류만 가명 기여로 쓰며 위 거래 항목에 포함된다.
+
+사용자 확인 필요: 분류 익명 기록의 목적을 "분석"으로 둘지, 로드밸런서가 보관하는 IP 주소를 어떻게 신고할지(현재 위치로 파생하지 않음).
+
+## iOS 개인정보 매니페스트와 라벨
+
+**저장소에서 완료**: `ios/App/App/PrivacyInfo.xcprivacy`를 App 대상에 추가했다.
+
+- 추적 없음, 추적 도메인 없음.
+- 수집 유형: 이름, 이메일, 사용자 ID, 구매 기록(연결됨, 앱 기능), 기타 금융 정보(연결됨, 앱 기능), 기타 금융 정보(연결 안 됨, 분석 — 분류 익명 기록), 기타 사용자 콘텐츠(디자인), 기타 진단 데이터, 제품 상호작용(요청 기록, 연결됨, 앱 기능) — 모두 추적 아님.
+- 필수 사유 API: 파일 타임스탬프 `C617.1`(앱 컨테이너 안의 파일). `NativeModelFilesPlugin`의 `attributesOfItem`과 기기 모델 프레임워크(`capllama`)의 `stat`이 내려받은 모델 파일 크기를 읽는다. Capacitor와 CapacitorCordova는 자체 매니페스트를 포함한다. `CantooCapacitorLlama`에는 매니페스트가 없어 앱 매니페스트에 함께 선언했다. `CapacitorApp`도 매니페스트가 없지만 필수 사유 API를 쓰지 않아 선언할 것이 없다.
+
+**사용자 필요**: Xcode 26 보관(archive)에서 `App.app/PrivacyInfo.xcprivacy`가 들어 있는지 확인하고 "Generate Privacy Report"로 합쳐진 보고서를 본다. App Store Connect의 앱 개인정보 라벨을 위 매니페스트와 같게 입력한다. Apple은 서버를 거쳐 실시간으로만 처리하고 저장하지 않는 데이터(카드 원문, 가계부 질문)를 "수집"으로 보지 않는다. 수출 규정 질문: 앱은 OS 표준 암호화(HTTPS, 기기 저장 암호화)만 쓰므로 면제 대상으로 답할 수 있다 — 법적 답변이므로 사용자가 확인 후 입력한다(`ITSAppUsesNonExemptEncryption`는 추가하지 않았다).
+
+## 개인정보 처리방침과 계정 삭제 URL — 미완료 + 사용자 필요
+
+2026-10-23 확인: `https://speely.app/privacy`, `/privacy-policy`, `/account-deletion`, `/delete-account`는 모두 404다. 두 스토어 모두 공개 접근 가능한 개인정보 처리방침 URL을 요구하고, Play는 앱 밖에서도 계정·데이터 삭제를 요청할 수 있는 웹 URL을 요구한다.
+
+- 앱 내 삭제: **저장소에서 완료.** 설정 › 계정 탈퇴(재인증, 공유 가계부 승계 선택, 본인 거래 삭제). [탈퇴 검토](../reviews/account-deletion-review.md)
+- 사용자 필요: 운영 주체 이름·연락처·보관 기간·국외 이전(Jev 공급자) 등 처리방침 본문을 확정한다. 내용이 정해지면 정적 페이지 두 개(처리방침, 삭제 방법 안내 — 웹에서 로그인 후 설정 › 계정 탈퇴, 또는 지원 이메일)를 서버에 추가하는 것은 저장소 작업이다.
+- `/.well-known/assetlinks.json`과 `apple-app-site-association`도 현재 403이다. 메일 링크를 앱으로 여는 App Link/Universal Link에 필요하며 서명 키 지문과 Team ID가 있어야 만들 수 있다(사용자 필요).
+
+## 콘텐츠 등급 — 사용자 필요(설문 입력)
+
+IARC(Play)·Apple 설문 예상 답변: 폭력·성적 콘텐츠·욕설·약물·도박·공포 없음; 위치 공유 없음; 디지털 상품 구매 없음; 광고 없음; 사용자 간 상호작용은 초대한 사람끼리 가계부를 함께 쓰는 것뿐(공개 채팅·프로필 없음); 무제한 웹 접근 없음. 예상 등급: Play 전체이용가(IARC 3+), App Store 4+. 카테고리: 금융(Finance).
+
+## 스크린샷 — 사용자 필요(촬영)
+
+합성 계정과 합성 거래로 찍는다(실제 카드 내역 금지).
+
+- Play: 휴대전화 스크린샷 2~8장(16:9 또는 9:16, 짧은 변 320px 이상), 그래픽 이미지 1024×500. 태블릿을 지원 대상으로 표시하면 7·10인치 스크린샷 추가.
+- App Store: 6.9인치 iPhone(1320×2868 등) 필수; iPad 지원(`project.pbxproj`의 `TARGETED_DEVICE_FAMILY = "1,2"`)을 유지하면 13인치 iPad(2064×2752)도 필수. iPhone 전용으로 바꾸려면 이 값을 `1`로 바꾼다(사용자 결정).
+- 권장 화면: 나의 다이어리, 소비 내역, 소비 가져오기(붙여넣기), 분류 확인, 함께 쓰기, 소비 이야기, 다이어리 꾸미기, 설정의 수집 안내(Android).
+
+## 접근성 — PR #57 병합 대기
+
+PR #57이 병합되면 `tests/e2e/accessibility.spec.ts`가 데스크톱·모바일 프로젝트에서 가입·로그인·비밀번호 찾기/재설정, 빈 가계부와 기록이 있는 가계부의 모든 화면, 공유 분류, 다이어리 꾸미기·위젯 편집·모든 테마·임의 위젯 색, 가져오기(붙여넣기·직접 기록·미리보기·등록 알림), 탈퇴 확인을 axe WCAG 2.2 AA 규칙으로 검사한다. axe가 보지 않는 입력란 테두리 대비(3:1), 위젯 도구의 초점 가림, 모바일 44px 터치 영역, 데스크톱 200%·400% 확대에서 가로 스크롤 없음도 확인한다. 가져오기 대화상자의 초점 가두기·복원은 `tests/e2e/import-keyboard.spec.ts`가 검사한다. Android·iOS 셸은 WebView 하나뿐이라 TalkBack·VoiceOver는 같은 웹 의미 구조를 읽는다. 실제 기기에서 TalkBack·VoiceOver로 훑어보는 수동 점검은 남아 있다(사용자 필요, 물리 기기).
+
+## 사용자만 할 수 있는 일
+
+1. Google Play 개발자 계정과 Apple Developer Program 가입(사업자/개인 결정 포함).
+2. 서명 키: Play 앱 서명 업로드 키, Apple 배포 인증서·프로비저닝 프로필. 키 지문과 Team ID로 App Link/Universal Link 파일을 만든다.
+3. Xcode 26 빌드 환경.
+4. 브랜드 아이콘·스플래시 원본.
+5. 개인정보 처리방침 본문과 운영 주체·연락처, 지원 이메일.
+6. 스토어 등록정보(이름, 짧은·긴 설명, 카테고리, 스크린샷), 데이터 보안 양식·개인정보 라벨·콘텐츠 등급·SMS 권한 신고서 입력.
+7. 심사용 계정·서버와 SMS 심사 동영상.
+8. 심사 제출.
