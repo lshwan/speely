@@ -7,6 +7,9 @@ import { hasTable } from '../../db/table-presence';
 
 const magic = Buffer.from('SPEELYB1');
 
+/** Plaintext snapshots live in directories with this prefix beside their destination. */
+export const recoveryScratchPrefix = '.speely-recovery-';
+
 const maxBytes = 256 * 1024 * 1024;
 
 /** The ledger copy's quarantine table; the restore creates the same table inline in its own transaction. */
@@ -65,7 +68,7 @@ async function publish(temporary: string, destination: string) {
 
 async function scratchFor(destination: string) {
   await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
-  const directory = await mkdtemp(join(dirname(destination), '.speely-recovery-'));
+  const directory = await mkdtemp(join(dirname(destination), recoveryScratchPrefix));
 
   await chmod(directory, 0o700);
   return directory;

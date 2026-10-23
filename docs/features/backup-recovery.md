@@ -1,5 +1,5 @@
 ---
-description: "Encrypted SQLite backup and restore procedure (AES-256-GCM, SPEELYB1 format), restore drills, automated checks, and the quarantine that blocks production start after a restore."
+description: "Encrypted SQLite backup and restore procedure, including the SQLite copies of a Postgres ledger (AES-256-GCM, SPEELYB1 format), restore drills, automated checks, and the quarantine that blocks production start after a restore."
 ---
 
 # 암호화 백업·복원 절차
@@ -52,6 +52,7 @@ npx tsx scripts/operations/backup.ts reconcile .data/restored-2026-09-08.sqlite 
 `reconcile`은 이력에 있는 계정 중 복원본에 아직 남은 계정을 실제 탈퇴와 같은 `deleteAccount`로 다시 삭제한다. 이때 탈퇴 당시 고른 공유 가계부 승계자를 그대로 쓴다. 동의 철회는 복원본의 동의가 켜져 있고 마지막 변경이 철회보다 이전일 때만 다시 적용한다. 모두 성공해야 `recovery_quarantine` 표를 지운다. 하나라도 실패하면(예: 백업 시점에 승계자가 아직 가입 전이라 회원이 아님) 계정 ID와 함께 오류를 내고 격리를 유지한다. 원인을 해결한 뒤 다시 실행하면 되고, 이미 적용한 항목은 건너뛴다. 승계 문제는 먼저 더 최근 백업으로 다시 복원해 본다. 그래도 남으면 운영자가 사용자(제품 책임자)와 정한 뒤, 격리된 복원본에서만 고친다: 기록된 승계자 계정이 복원본에 있으면 그 가계부의 `members` 행을 추가하고, 없으면 그 가계부의 `groups.owner_id`를 복원본에 있는 다른 참여자로 바꾼다(삭제할 계정이 더는 소유자가 아니므로 `reconcile`이 승계 없이 진행한다). 어느 쪽이든 결정과 이유를 기록한다. 출력은 읽은 이력 항목 수(`entriesRead`), 다시 삭제한 계정 수, 다시 철회한 동의 수뿐이다. 표식을 SQL로 지우거나 개발 모드로 운영해 우회하지 않는다.
 
 7. `reconcile`이 다루지 않는 백업 이후 변경은 운영자가 따로 확인한다: 그룹 탈퇴(과거 회원 자격이 되살아남), 비밀번호·이메일 변경, 백업 이후 새로 생긴 거래·계정. 확인한 뒤 운영 서버를 멈추고 새 DB 경로로 전환한다. 기존 DB는 롤백이 가능하도록 별도 보관한다. 공개 운영 전환은 사용자 검토 후 진행한다.
+8. 운영 원장이 Postgres일 때(`ledger_database = "postgres"`)는 백업도 SQLite 복사본이므로 1~6단계와 7단계의 확인까지 거친다. 7단계의 "새 DB 경로로 전환"은 하지 않고, 이 단계가 그 전환을 대신한다. `reconcile`로 격리가 풀린 SQLite 파일을 **새 스키마**로 복사한다. 격리된 파일을 복사하지 않는다. 데이터베이스 VM의 psql에서 `CREATE SCHEMA ledger_restored AUTHORIZATION speely;`를 만들고, 앱 VM에서 `infra/README.md`의 `run_tool`을 `SPEELY_DATABASE_SCHEMA=ledger_restored`로 고쳐 `run_tool scripts/operations/copy-ledger-to-postgres.ts <복원본 경로>`를 실행한다. 복원본은 앱 VM의 `$DATA_MOUNT/ledger/` 아래에 두고, 경로는 컨테이너 안의 `$LEDGER_DIRECTORY/…`로 쓴다. 복사 도구가 표마다 행 수와 SHA-256을 대조하고, 어긋나면 아무것도 남기지 않는다. 서버를 멈춘 뒤 psql에서 `ALTER SCHEMA ledger RENAME TO ledger_before_<날짜>; ALTER SCHEMA ledger_restored RENAME TO ledger;`로 바꾸고 서버를 시작한다. 이전 스키마는 롤백을 위해 남겨 둔다.
 
 ## 운영 백업 복원 훈련
 

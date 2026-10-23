@@ -31,19 +31,27 @@ locals {
   # Web origin plus the Capacitor shells: Android (androidScheme https) and iOS.
   allowed_origins = ["https://${var.domain}", "https://localhost", "capacitor://localhost"]
 
-  server_secret_environment = {
+  # The server and the nightly backup open the same ledger; the SQLite file stays on disk either way.
+  ledger_environment = var.ledger_database == "postgres" ? tomap({
+    SPEELY_DATABASE_URL    = "postgres://${local.database_role}@${google_compute_address.database.address}:${local.database_port}/${local.database_ledger}"
+    SPEELY_DATABASE_SCHEMA = local.database_schema
+    }) : tomap({
+    SPEELY_DB = local.ledger_container_file
+  })
+  ledger_secret_environment = var.ledger_database == "postgres" ? local.database_secret_environment : {}
+
+  server_secret_environment = merge({
     TYPESAFE_API_KEY    = google_secret_manager_secret.typesafe_api_key.secret_id
     SPEELY_MAIL_API_KEY = google_secret_manager_secret.resend_api_key.secret_id
-  }
+  }, local.ledger_secret_environment)
 
-  backup_secret_environment = {
+  backup_secret_environment = merge({
     SPEELY_BACKUP_KEY = google_secret_manager_secret.backup_key.secret_id
-  }
+  }, local.ledger_secret_environment)
 
-  server_environment = {
+  server_environment = merge(local.ledger_environment, {
     NODE_ENV                         = "production"
     PORT                             = tostring(local.server_port)
-    SPEELY_DB                        = local.ledger_container_file
     SPEELY_PRIVACY_LOG_DIRECTORY     = local.privacy_log_container_directory
     SPEELY_ORIGINS                   = join(",", local.allowed_origins)
     SPEELY_LISTEN_HOST               = "0.0.0.0"
@@ -59,5 +67,5 @@ locals {
     SPEELY_GCP_PROJECT               = var.project_id
     SPEELY_OTLP_TRACES_ENDPOINT      = "http://127.0.0.1:${local.collector_otlp_port}/v1/traces"
     SPEELY_TRACE_SAMPLE_RATIO        = tostring(var.trace_sample_ratio)
-  }
+  })
 }

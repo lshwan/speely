@@ -56,8 +56,19 @@ variable "database_disk_size_gb" {
   default     = 10
 }
 
+variable "ledger_database" {
+  description = "Where the server and the nightly backup open the ledger: sqlite (the file on the app VM's disk) or postgres (the database VM). Changing it changes user-data, so the app VM reboots; see infra/README.md for the cutover and rollback."
+  type        = string
+  default     = "sqlite"
+
+  validation {
+    condition     = contains(["sqlite", "postgres"], var.ledger_database)
+    error_message = "ledger_database must be sqlite or postgres."
+  }
+}
+
 variable "database_max_connections" {
-  description = "Postgres max_connections: the server pool, plus room for a backup dump, the data copy and an operator psql session."
+  description = "Postgres max_connections: the server pool, plus room for the nightly backup copy, the cutover copy and an operator psql session."
   type        = number
   default     = 30
 }

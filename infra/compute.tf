@@ -14,19 +14,16 @@ resource "google_compute_disk" "data" {
 
 locals {
   host_environment = join("\n", [for key, value in {
-    PROJECT_ID    = var.project_id
-    REGISTRY_HOST = local.registry_host
-    SERVER_IMAGE  = "${local.server_image}:${local.release_tag}"
-    # CADDY_IMAGE, PUBLIC_WEB_PORTS and their uses in vm/prepare-host.sh are dead; remove them together
-    # with the next user-data change (removing them alone changes user-data).
-    CADDY_IMAGE           = ""
+    PROJECT_ID            = var.project_id
+    REGISTRY_HOST         = local.registry_host
+    SERVER_IMAGE          = "${local.server_image}:${local.release_tag}"
     SERVER_PORT           = tostring(local.server_port)
-    PUBLIC_WEB_PORTS      = ""
     LOAD_BALANCER_RANGES  = join(" ", local.google_front_end_ranges)
     DATA_MOUNT            = local.data_mount
     DATA_DEVICE_NAME      = local.data_device_name
     LEDGER_DIRECTORY      = local.ledger_container_directory
     LEDGER_FILE           = local.ledger_container_file
+    LEDGER_DATABASE       = var.ledger_database
     PRIVACY_LOG_DIRECTORY = local.privacy_log_container_directory
     APP_UID               = "1000"
     COLLECTOR_IMAGE       = local.collector_image
@@ -38,10 +35,12 @@ locals {
 
   # Docker --env-file format: KEY=value taken literally, no quotes.
   server_environment_file = join("\n", [for key, value in local.server_environment : "${key}=${value}"])
+  ledger_environment_file = join("\n", [for key, value in local.ledger_environment : "${key}=${value}"])
 
   cloud_init = templatefile("${path.module}/vm/cloud-init.yaml.tftpl", {
     host_environment           = local.host_environment
     server_environment         = local.server_environment_file
+    ledger_environment         = local.ledger_environment_file
     prepare_host_script        = file("${path.module}/vm/prepare-host.sh")
     fetch_secrets_script       = file("${path.module}/vm/fetch-secrets.sh")
     backup_script              = file("${path.module}/vm/backup.sh")

@@ -11,6 +11,10 @@ write_files:
     permissions: "0644"
     content: |
       ${indent(6, server_environment)}
+  - path: /etc/speely/ledger.env
+    permissions: "0644"
+    content: |
+      ${indent(6, ledger_environment)}
   - path: /etc/speely/otel-collector.yaml
     permissions: "0644"
     content: |

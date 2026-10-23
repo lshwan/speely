@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { it, expect, afterEach } from 'vitest';
-import { mkdtemp, rm, readFile, writeFile, symlink, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile, writeFile, symlink, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -151,4 +151,32 @@ it('runs the managed CLI without exposing keys and leaves the source unchanged',
   );
   expect(JSON.parse(inspected.stdout).dryRun).toBe(true);
   expect((await readFile(f.source)).equals(before)).toBe(true);
+});
+
+it('removes the plaintext scratch a killed run left before rotating, and nothing else', async () => {
+  const backups = await fixture();
+  const leftovers = ['.speely-recovery-AbC123', '.speely-ledger-copy-xYz789'];
+  for (const name of leftovers) {
+    await mkdir(join(backups.directory, name), { recursive: true, mode: 0o700 });
+    await writeFile(join(backups.directory, name, 'ledger.sqlite'), 'plaintext ledger');
+  }
+  await mkdir(join(backups.directory, '.operator-notes'), { mode: 0o700 });
+
+  const rotated = await promisify(execFile)(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      'scripts/operations/backup-retention.ts',
+      'rotate',
+      backups.source,
+      backups.directory,
+    ],
+    { env: { ...process.env, SPEELY_BACKUP_KEY: backups.key.toString('hex') } },
+  );
+
+  expect(JSON.parse(rotated.stdout).created.removedStaleScratch.sort()).toEqual(leftovers.sort());
+  const remaining = await readdir(backups.directory);
+  expect(remaining.filter(name => name.startsWith('.'))).toEqual(['.operator-notes']);
+  expect(remaining.filter(name => name.endsWith('.backup'))).toHaveLength(1);
 });
