@@ -4,6 +4,8 @@ description: "App store submission preparation: Android SMS permission justifica
 
 # 스토어 제출 준비 — 미완료 초안
 
+항목별 완료/사용자 필요 표는 [스토어 제출 준비 점검표](store-readiness.md)를 따른다.
+
 정책 대조 기준일은2026-09-09이며, 구현 상태 설명은2026-09-23에 갱신했다. 이번 갱신은 정책 재조회가 아니다. 아래 항목은 심사 통과 증거가 아니며 실제 제출은 사용자 검토 후 진행한다.
 
 ## Android 수집 권한
