@@ -78,6 +78,9 @@ export const phoneFactsSchema = z
     speelyUid: z.number().int(),
     fold: foldStatesSchema,
     airplaneWasOn: z.boolean(),
+    /** Turned off for the offline first launch and back on after. */
+    wifiWasOn: z.boolean(),
+    mobileDataWasOn: z.boolean(),
     autoRotateWasOn: z.boolean(),
     userRotation: z.string(),
     smsPermissionWasGranted: z.boolean(),
@@ -157,11 +160,11 @@ export async function isolatePhone(adb: SessionAdb, facts: PhoneFacts): Promise<
   }
 }
 
-/** Teardown's check that the session left capture off: Speely stopped first, so nothing is mid-write. */
 export async function stopSpeely(adb: SessionAdb): Promise<void> {
   await adb.run('shell', 'am', 'force-stop', speelyPackage);
 }
 
+/** Teardown's check that the session left capture off: Speely stopped first, so nothing is mid-write. */
 async function assertCaptureLeftOff(adb: SessionAdb): Promise<void> {
   await stopSpeely(adb);
   await assertCaptureIdle(adb.run);
@@ -227,6 +230,8 @@ export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
     airplaneWasOn: isSettingOn(
       await shellText(adb, 'settings', 'get', 'global', 'airplane_mode_on'),
     ),
+    wifiWasOn: isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'wifi_on')),
+    mobileDataWasOn: isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'mobile_data')),
     autoRotateWasOn: isSettingOn(
       await shellText(adb, 'settings', 'get', 'system', 'accelerometer_rotation'),
     ),
@@ -330,9 +335,12 @@ function pause(milliseconds: number): Promise<void> {
  * clears it; with Wi-Fi and mobile data off it cannot reach production. Done on every session: which build was
  * installed before cannot be read back.
  */
-export async function offlineFirstLaunch(adb: SessionAdb): Promise<void> {
-  const wifiWasOn = isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'wifi_on'));
-  const dataWasOn = isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'mobile_data'));
+async function restoreRadios(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
+  if (facts.wifiWasOn) await adb.run('shell', 'svc', 'wifi', 'enable');
+  if (facts.mobileDataWasOn) await adb.run('shell', 'svc', 'data', 'enable');
+}
+
+export async function offlineFirstLaunch(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
   await adb.run('shell', 'svc', 'wifi', 'disable');
   await adb.run('shell', 'svc', 'data', 'disable');
   try {
@@ -343,8 +351,7 @@ export async function offlineFirstLaunch(adb: SessionAdb): Promise<void> {
     await pause(firstLaunchSettleMs);
     await adb.run('shell', 'am', 'force-stop', speelyPackage);
   } finally {
-    if (wifiWasOn) await adb.run('shell', 'svc', 'wifi', 'enable');
-    if (dataWasOn) await adb.run('shell', 'svc', 'data', 'enable');
+    await restoreRadios(adb, facts);
   }
 }
 
@@ -381,6 +388,7 @@ export async function restorePhoneSettings(adb: SessionAdb, facts: PhoneFacts): 
     'airplane-mode',
     facts.airplaneWasOn ? 'enable' : 'disable',
   );
+  await restoreRadios(adb, facts);
   await adb.run(
     'shell',
     'settings',

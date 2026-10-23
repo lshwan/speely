@@ -12,8 +12,6 @@ import {
   launchSpeely,
   offlineFirstLaunch,
   phoneFixtureLabel,
-  pushFixtures,
-  removeSessionFiles,
   type PhoneFacts,
   type SessionAdb,
 } from './android-phone-setup';
@@ -32,7 +30,7 @@ import { parseFindings, sessionSummary, type RecordingChunk } from './session-re
 import { startSessionServer } from './session-server';
 import {
   isolateOwnerData,
-  phoneRestoreSteps,
+  pushSessionFiles,
   recordPhoneBeforeSession,
   redirectPhoneToSession,
   settlePhoneRestore,
@@ -403,7 +401,6 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
         sink,
         onStop: stopSession,
       });
-    record.phoneSetup = 'completed';
 
     const fixtures = syntheticFixtures(seoulDate(startedAt));
     const workspace = await createBlindWorkspace({
@@ -424,11 +421,17 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
 
     const phone = record.phone;
     if (phone !== undefined) {
-      await pushFixtures(phone.adb, workspace.fixturesDirectory, fixtures);
-      teardown.defer(phoneRestoreSteps.sessionFiles, () => removeSessionFiles(phone.adb));
+      await pushSessionFiles({
+        adb: phone.adb,
+        teardown,
+        fixturesDirectory: workspace.fixturesDirectory,
+        fixtures,
+      });
       if (stopping.signal.aborted) throw new Error(stopReasons.join('; '));
-      await offlineFirstLaunch(phone.adb);
+      // Undoes its own radio changes; a failure there leaves the plan for `restore-phone.ts`.
+      await offlineFirstLaunch(phone.adb, phone.facts);
       await launchSpeely(phone.adb);
+      record.phoneSetup = 'completed';
     }
 
     const phoneDriver =

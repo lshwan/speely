@@ -84,7 +84,7 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
    the logcat watch, and launches the agent.
 8. **Tears down**, always: closes the phone, stops the agent, the recordings, the watches and
    the server, puts the owner's keyboard back (and checks it is the default again), restores Do
-   Not Disturb, the edge panels, the autofill and credential services, airplane mode, rotation
+   Not Disturb, the edge panels, the autofill and credential services, airplane mode, Wi-Fi and mobile data, rotation
    and fold state, checks capture is
    still off before giving the SMS permission back (it stays revoked otherwise, and teardown
    reports it), removes the pushed fixtures and any screenshot left on the phone,

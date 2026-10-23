@@ -6,6 +6,7 @@ import {
   isolatePhone,
   phoneFactsSchema,
   pointPhoneAtServer,
+  pushFixtures,
   readPhoneFacts,
   readReverseTargetBefore,
   removeSessionFiles,
@@ -24,6 +25,7 @@ import {
   type KeyboardState,
 } from './session-keyboard';
 import { createTeardown, type Teardown, type TeardownFailure } from './session-teardown';
+import type { FixtureFile } from './synthetic-fixtures';
 
 /** Everything the session changes on the phone, as it was before: written before the first change, for recovery. */
 export const phoneRestorePlanSchema = z
@@ -177,6 +179,18 @@ export async function isolateOwnerData(options: {
   teardown.defer(phoneRestoreSteps.keyboard, () => restoreKeyboard(adb, keyboard));
   await isolatePhone(adb, facts);
   await switchToSessionKeyboard(adb, keyboard);
+}
+
+/** Pushes the fixtures to the phone; their removal is deferred first, so a push that fails halfway is cleaned up. */
+export async function pushSessionFiles(options: {
+  adb: SessionAdb;
+  teardown: Teardown;
+  fixturesDirectory: string;
+  fixtures: ReadonlyArray<FixtureFile>;
+}): Promise<void> {
+  const { adb, teardown, fixturesDirectory, fixtures } = options;
+  teardown.defer(phoneRestoreSteps.sessionFiles, () => removeSessionFiles(adb));
+  await pushFixtures(adb, fixturesDirectory, fixtures);
 }
 
 /** Whether the session's phone setup ran to its end; one cut short may have left a change its own undo missed. */

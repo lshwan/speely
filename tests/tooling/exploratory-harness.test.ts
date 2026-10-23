@@ -89,6 +89,7 @@ import {
 import {
   markPhoneRestored,
   isolateOwnerData,
+  pushSessionFiles,
   readPhoneRestorePlan,
   recordPhoneBeforeSession,
   redirectPhoneToSession,
@@ -884,6 +885,8 @@ const facts: PhoneFacts = {
   speelyUid: 10234,
   fold: { type: 'unsupported' },
   airplaneWasOn: false,
+  wifiWasOn: true,
+  mobileDataWasOn: false,
   autoRotateWasOn: true,
   userRotation: '0',
   smsPermissionWasGranted: true,
@@ -955,6 +958,9 @@ it('restores the phone settings the session changed', async () => {
   await restorePhoneSettings(phone, facts);
   expect(phone.calls).toContain('shell cmd notification set_dnd off');
   expect(phone.calls).toContain('shell cmd connectivity airplane-mode disable');
+  // Wi-Fi was on and mobile data off before the session: only Wi-Fi comes back on.
+  expect(phone.calls).toContain('shell svc wifi enable');
+  expect(phone.calls).not.toContain('shell svc data enable');
   expect(phone.calls).toContain('shell settings put secure edge_enable 1');
   expect(phone.calls).toContain(
     'shell settings put secure autofill_service com.google.android.gms/com.google.android.gms.autofill.service.AutofillService',
@@ -1199,6 +1205,32 @@ it('undoes the port mapping at teardown when the session server was refused and 
     'reverse --list',
     'reverse --remove tcp:4183',
   ]);
+});
+
+it('removes the session files at teardown when the fixture push failed halfway', async () => {
+  const calls: string[] = [];
+  const adb: SessionAdb = {
+    ...recordingAdb(''),
+    run: async (...args) => {
+      calls.push(args.join(' '));
+      if (args[0] === 'push' && calls.filter(call => call.startsWith('push')).length === 2)
+        throw new Error('device offline');
+      return { stdout: '' };
+    },
+  };
+  const teardown = createTeardown();
+  await expect(
+    pushSessionFiles({
+      adb,
+      teardown,
+      fixturesDirectory: '/tmp/fixtures',
+      fixtures: syntheticFixtures('2026-10-24'),
+    }),
+  ).rejects.toThrow('device offline');
+  expect(await teardown.run()).toEqual([]);
+  expect(calls.at(-1)).toBe(
+    'shell rm -rf /sdcard/Download/speely-test-files /data/local/tmp/speely-session-shot.png',
+  );
 });
 
 it('names the report directory whose restore plan cannot be read', async () => {
