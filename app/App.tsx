@@ -24,7 +24,7 @@ import { PeopleFields } from './ledger/PeopleFields';
 import { useCaptureReader } from './native/useCaptureReader';
 import { useLiveRefresh } from './ledger/useLiveRefresh';
 import { keepUnsavedRows } from '../domain/unsaved-rows';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -59,6 +59,7 @@ import {
   type GroupCategory,
 } from '../domain/contracts';
 import { newWidget, template } from '../domain/templates';
+import { widgetInk } from '../domain/widget-ink';
 import { bounds, selectTransactions, summarize, seoulDate } from '../domain/ledger';
 import { chatDisclosure } from '../domain/jev-chat';
 import { designDisclosure, designRequestLimit } from '../domain/jev-design-guard';
@@ -83,6 +84,8 @@ type Page = 'dashboard' | 'transactions' | 'review' | 'share' | 'chat' | 'settin
 type DesignRefresh = 'keep' | 'replace' | 'unless-edited';
 
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
+
+const inspectorClearancePx = 16;
 
 const themeNames = {
   paper: '종이 위의 일상',
@@ -179,7 +182,7 @@ function Auth({ onLogin, verifyEmail = false }: { onLogin: () => void; verifyEma
           <br />
           오늘부터 가벼운 마음으로 시작해요.
         </p>
-        <div className="paper-sample">
+        <div className="paper-sample" aria-hidden="true">
           <span>DEAR DIARY</span>
           <h3>
             작은 소비에도
@@ -480,6 +483,7 @@ function App() {
   const [loadedLedgerScope, setLoadedLedgerScope] = useState<string | null>(null);
   const refreshVersion = useRef(0);
   const userRefreshes = useRef(0);
+  const inspectorRef = useRef<HTMLElement>(null);
   const unsavedRowIds = useRef<ReadonlySet<string>>(new Set());
   const [pendingDesign, setPendingDesign] = useState<Dashboard | null>(null);
 
@@ -500,6 +504,13 @@ function App() {
 
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+
+  // Opening the inspector or reordering widgets moves no focus, so no focus event re-checks it.
+  useLayoutEffect(() => {
+    if (document.activeElement instanceof HTMLElement)
+      revealFromUnderInspector(document.activeElement);
+  }, [selected, doc.widgets]);
+
   const [importOpen, setImportOpen] = useState(false);
   const [importRetained, setImportRetained] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -739,6 +750,19 @@ function App() {
     latestDoc.current = next;
     setDoc(next);
     setDirty(true);
+  }
+
+  function revealFromUnderInspector(focused: HTMLElement) {
+    const sheet = inspectorRef.current?.getBoundingClientRect();
+    if (!sheet || !focused.closest('.widget-tools')) return;
+    const box = focused.getBoundingClientRect();
+    const isCovered =
+      box.bottom > sheet.top &&
+      box.top < sheet.bottom &&
+      box.right > sheet.left &&
+      box.left < sheet.right;
+    // Focus never scrolls a control that is already inside the viewport, even under the sheet.
+    if (isCovered) window.scrollBy({ top: box.bottom - sheet.top + inspectorClearancePx });
   }
 
   function updateWidget(id: string, patch: Partial<Widget>) {
@@ -1086,7 +1110,7 @@ function App() {
 
   return (
     <div className={`app theme-${doc.theme} page-${page}`}>
-      <aside className="sidebar">
+      <aside className="sidebar" aria-label="가계부 메뉴">
         <a
           className="brand"
           href="#"
@@ -1120,7 +1144,12 @@ function App() {
         </label>
         <nav>
           {nav.map(([key, icon, label]) => (
-            <button key={key} onClick={() => setPage(key)} className={page === key ? 'active' : ''}>
+            <button
+              key={key}
+              onClick={() => setPage(key)}
+              className={page === key ? 'active' : ''}
+              aria-current={page === key ? 'page' : undefined}
+            >
               {icon}
               <span>{label}</span>
               {key === 'review' && pending.length > 0 && <b>{pending.length}</b>}
@@ -1365,7 +1394,7 @@ function App() {
                     {designConflict.latest.document.widgets.map(widget => (
                       <article
                         key={widget.id}
-                        className={`preview-card ${widget.width === 'full' ? 'full' : ''}`}
+                        className={`preview-card ink-${widgetInk(widget.color)} ${widget.width === 'full' ? 'full' : ''}`}
                         style={{
                           backgroundColor: widget.color,
                           transform: `rotate(${widget.rotation}deg)`,
@@ -1469,7 +1498,7 @@ function App() {
                 {pendingDesign.widgets.map(widget => (
                   <article
                     key={widget.id}
-                    className={`preview-card ${widget.width === 'full' ? 'full' : ''}`}
+                    className={`preview-card ink-${widgetInk(widget.color)} ${widget.width === 'full' ? 'full' : ''}`}
                     style={{
                       backgroundColor: widget.color,
                       transform: `rotate(${widget.rotation}deg)`,
@@ -1620,11 +1649,14 @@ function App() {
                 </button>
               </div>
             )}
-            <div className={`diary-grid font-${doc.font}`}>
+            <div
+              className={`diary-grid font-${doc.font}`}
+              onFocus={event => revealFromUnderInspector(event.target)}
+            >
               {doc.widgets.map((w, index) => (
                 <article
                   key={w.id}
-                  className={`widget widget-${w.kind} ${w.width === 'full' ? 'full' : ''} ${selected === w.id ? 'selected' : ''}`}
+                  className={`widget widget-${w.kind} ink-${widgetInk(w.color)} ${w.width === 'full' ? 'full' : ''} ${selected === w.id ? 'selected' : ''}`}
                   style={{ backgroundColor: w.color, transform: `rotate(${w.rotation}deg)` }}
                   onClick={() => editing && setSelected(w.id)}
                 >
@@ -1974,7 +2006,7 @@ function App() {
         )}
       </main>
       {editing && active && page === 'dashboard' && (
-        <aside className="inspector">
+        <aside ref={inspectorRef} className="inspector" aria-label="위젯 편집">
           <div className="panel-heading">
             <h2>내 취향으로</h2>
             <button

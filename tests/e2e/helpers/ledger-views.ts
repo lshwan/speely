@@ -81,7 +81,7 @@ const seoulCalendar = new Intl.DateTimeFormat('en-CA', {
 });
 const viewTimeoutMs = 15000;
 
-type AppPage = 'dashboard' | 'transactions' | 'review' | 'share' | 'chat' | 'settings';
+export type AppPage = 'dashboard' | 'transactions' | 'review' | 'share' | 'chat' | 'settings';
 
 const navigationNames: Record<AppPage, RegExp> = {
   dashboard: /^나의 다이어리$/,
