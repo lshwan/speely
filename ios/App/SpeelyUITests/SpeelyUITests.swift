@@ -15,7 +15,7 @@ private let manualEntryIssuer = "Samsung"
 private let authenticatedRestartCount = 8
 
 private let focusAttempts = 3
-private let revealDrags = 8
+private let revealDrags = 16
 private let revealTimeout: TimeInterval = 20
 /// Holding still before lifting the finger leaves no momentum scroll, which would swallow the next tap.
 private let dragSettleSeconds: TimeInterval = 0.3
