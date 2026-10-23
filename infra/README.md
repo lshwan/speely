@@ -406,6 +406,96 @@ run_tool() {
 - **서버가 아직 Postgres로 한 번도 시작하지 않았을 때**(1~5단계에서 멈췄을 때: 복사가 실패했거나, plan이 예상과 달라 apply 전에 멈췄을 때): `ledger_database`가 이미 `postgres`라면 `sqlite`로 되돌려 apply하고 재부팅한다. 아니면 `systemctl start speely-server.service speely-backup.timer`로 다시 연다. SQLite 파일은 복사 때 바뀌지 않았으므로 전환 전과 같다. 다시 전환하려면 데이터베이스 VM의 psql(운영 메모)에서 `DROP SCHEMA ledger CASCADE; CREATE SCHEMA ledger AUTHORIZATION speely;`로 대상을 비운다. 복사 도구는 행이 있는 대상을 거부한다.
 - **서버가 Postgres로 한 번이라도 시작한 뒤**(5단계의 재부팅 이후, 6단계의 확인 중을 포함해): 로그인 하나도 쓰기이므로 쓰기가 없었다고 가정하지 않고 항상 이 경로를 쓴다. 전환 전 SQLite 파일로 그냥 돌아가면 그 뒤의 거래·계정·동의 변경이 조용히 사라진다. 서버를 멈추고 `systemctl start speely-backup.service`로 최신 Postgres 백업을 만든다. 그 백업을 `docs/features/backup-recovery.md`의 복원 절차(복원, 대조, `reconcile`)로 새 SQLite 파일에 복원한다. 복원은 세션과 초대를 폐기하므로 사용자는 다시 로그인한다. 기존 `speely.sqlite`는 다른 이름으로 보관한다. 옆에 `speely.sqlite-wal`이나 `-shm`이 남아 있으면 같은 이름 규칙으로 함께 옮긴다. 남겨 두면 SQLite가 그 내용을 같은 경로의 복원본에 덮어쓴다. 그다음 복원본을 `$DATA_MOUNT/ledger/speely.sqlite`(소유자 `$APP_UID`, 0600)에 둔다. 그다음 `ledger_database = "sqlite"`로 apply하고 재부팅한다.
 
+## 스테이징 (인수테스트)
+
+스테이징은 GCP 프로젝트 `speely-staging`에 운영과 같은 `infra/`를 잠깐 올려 인수테스트를 돌리고 모두 지우는 환경이다. 목적과 규칙은 `docs/process/environments.md`에 있다. 진입점은 하나다: `infra/scripts/staging.sh`.
+
+### 운영과 나누는 방법
+
+- Terraform 코드는 운영과 같다. `infra/staging/`의 override 파일(`staging_override.tf`)과 `staging.tfvars`만 더한다. 스크립트가 `infra/*.tf`, `infra/vm/`, 잠금 파일, `infra/staging/*.tf`를 git에 올라가지 않는 `.cache/staging-infra/config/`에 모아 그곳에서 Terraform을 돌린다.
+- override는 그 복사본에서만 local backend(`.cache/staging-infra/terraform.tfstate`)를 쓰고, 두 디스크의 `prevent_destroy`를 끄고, 백업 버킷에 `force_destroy`를 켠다. `infra/` 자체의 GCS backend와 `prevent_destroy`는 그대로다. `infra/`에 `*_override.tf`가 있으면 스크립트가 멈춘다. 이 파일을 `infra/`로 복사하지 않는다.
+- 모든 gcloud 호출은 `CLOUDSDK_CORE_PROJECT=speely-staging`로 스테이징을 향한다. 운영 프로젝트에 쓰는 것은 아래 DNS 위임 레코드 하나뿐이다.
+
+### 준비 (사용자가 직접)
+
+- `gcloud auth login`. 계정에 `speely-staging`의 소유자 권한, 운영 프로젝트 `speely`의 DNS 관리자 권한(영역 `speely`), 운영 Artifact Registry 읽기 권한이 있어야 한다. `speely-staging`에는 결제 계정이 연결되어 있어야 한다.
+- 로컬 도구: Terraform, Docker(buildx), jq, dig, openssl, `npm ci`를 마친 저장소.
+- 스테이징 전용 키 두 개. 운영 키 값은 쓰지 않는다. 각 키는 환경변수가 있으면 그것을, 없으면 macOS 키체인을 읽는다. 둘 다 없으면 무엇도 만들기 전에 멈춘다.
+
+| 키 | 환경변수 | 키체인 서비스 이름 |
+| --- | --- | --- |
+| Typesafe(Jev) | `SPEELY_STAGING_TYPESAFE_API_KEY` | `speely-staging-typesafe-api-key` |
+| Resend | `SPEELY_STAGING_RESEND_API_KEY` | `speely-staging-resend-api-key` |
+
+키체인에는 값이 명령줄에 남지 않도록 프롬프트로 넣는다(`-w`를 마지막에 두면 값을 묻는다):
+
+```sh
+security add-generic-password -a "$USER" -s speely-staging-typesafe-api-key -w
+security add-generic-password -a "$USER" -s speely-staging-resend-api-key -w
+```
+
+up 단계는 키를 stdin으로만 `gcloud secrets versions add --data-file=-`에 넘기고, 출력하거나 파일·tfvars에 쓰지 않는다. `backup-key`와 `database-password`는 운영과 같은 방법(`openssl rand -hex 32`)으로 새로 만든다.
+
+- (선택) `SPEELY_STAGING_ALERT_EMAIL`: 업타임·오류 알림을 받을 주소. 없으면 알림 채널을 만들지 않는다. 로그 점검이 오류 지표를 확인하려고 ERROR 기록 하나를 일부러 쓰므로, 주소를 주면 알림 메일이 한 통 올 수 있다.
+
+### 릴리스 후보
+
+스테이징은 빌드하지 않는다. 시험할 서버 이미지를 digest로 받아 스테이징 레지스트리에 그대로 복사하고(`docker buildx imagetools create`, digest 대조), 그 이미지가 내장한 웹 번들을 그대로 서빙한다. 예를 들어 운영에서 지금 도는 이미지의 digest는 읽기만으로 얻는다:
+
+```sh
+image=asia-northeast3-docker.pkg.dev/speely/speely/server
+echo "$image@$(gcloud artifacts docker images describe "$image:production" --project speely --format='value(image_summary.digest)')"
+```
+
+### 실행
+
+```sh
+infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
+```
+
+`run`은 up → 점검 단계 전부 → down 순서로 돌고, 어느 단계가 실패하거나 Ctrl-C로 끊겨도 down을 실행한다. 점검 하나라도 실패하거나 down이 실패하면 0이 아닌 값으로 끝난다.
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `up --image …` | API 사용 설정 → 비밀 슬롯·레지스트리·DNS 영역 생성 → DNS 위임 → 비밀값 → 후보 이미지 복사 → 전체 apply → 인증서 ACTIVE와 health 대기 |
+| `check [--from STEP]` | 점검 단계를 차례로. 실패하면 다시 시작할 명령을 출력한다 |
+| `STEP` | 점검 단계 하나 |
+| `down` | DNS 위임 삭제 → `terraform destroy` → 남은 과금 자원 점검 |
+
+점검 단계 (`docs/process/environments.md`의 범위 순서):
+
+| 단계 | 확인 |
+| --- | --- |
+| `provision` | 빈 프로젝트에서 첫 부팅: 서비스 유닛, 비밀 이름(값은 보지 않는다), 재시작 0회, 후보 digest로 실행 중, 데이터베이스 VM 첫 초기화와 스키마 소유자 |
+| `edge` | 공개 DNS가 부하 분산기 IP, 관리형 인증서 ACTIVE, HTTP→HTTPS, 보안 헤더, 웹 앱과 서비스 워커, health |
+| `seed` | 합성 계정 가입, 합성 거래 3건 저장, 실제 Jev로 카테고리 요청과 결과 보고 |
+| `acceptance` | `SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app npm run test:acceptance` |
+| `operations` | 백업 실행과 업로드, 스테이징 버킷에서 복원해 합성 거래까지 대조, 계정 삭제 후 개인정보 로그 업로드 |
+| `logs` | 서버를 정상 종료해 분류 로그를 내보낸 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만 |
+| `reboot` | 앱 VM 리셋 → 새 boot id, health, 데이터 유지 |
+| `cutover` | 아래 Postgres 전환 절차를 그대로 리허설하고, 같은 데이터와 `rotate-postgres` 백업 복원을 확인 |
+
+`acceptance`는 앱 기능 인수테스트(acceptance-suite)를 부르는 자리다. 그 묶음이 들어오기 전에는 health와 가입·로그인 한 건(`tests/acceptance/`)만 돈다.
+
+### DNS와 인증서
+
+`speely.app`은 운영 Cloud DNS 영역에 위임되어 있다. 스테이징은 자기 프로젝트에 `staging.speely.app` 영역을 만들고(Terraform), up이 운영 영역에 그 영역을 가리키는 NS 레코드 하나만 더한다. down이 그 레코드를 지운다. 그래서 스테이징의 A 레코드와 인증서 확인 CNAME은 운영과 똑같이 Terraform이 관리한다. 운영 영역의 다른 레코드는 건드리지 않는다.
+
+관리형 인증서는 위임이 퍼진 뒤 발급된다. 보통 15~60분이고, up은 최대 1시간 기다린다.
+
+### 운영과 다른 점
+
+- 상태는 local backend다. 한 번 쓰고 지우므로 원격 state 버킷을 만들지 않는다.
+- 메일은 Resend에 확인된 `speely.app` 도메인의 `staging@speely.app`에서 나간다. `staging.speely.app`은 Resend 도메인이 아니라 DKIM·Resend CNAME을 두지 않는다.
+- 기기 디자인 모델 파일을 올리지 않는다.
+- `alert_email`은 `SPEELY_STAGING_ALERT_EMAIL`을 줄 때만 있다.
+
+### 비용 (1회, 부가세 전)
+
+과금은 up부터 down까지만 생긴다. 위 월 비용 표의 시간 단가로 계산하면 시간당 약 $0.06(약 85원)이다: VM 2대 $0.021, 전달 규칙 $0.025, Cloud NAT $0.008, 디스크 40 GB $0.003, 나머지(DNS 영역, 로그, 레지스트리, Secret Manager) 무료 한도 안이거나 1센트 미만. 인증서 대기를 포함해 한 사이클 1.5~3시간이면 약 $0.1~0.2(150~300원)다. Jev와 Resend 호출은 몇 건뿐이라 무시할 만하다. 빈 프로젝트는 비용이 없다.
+
+down이 끝에 인스턴스, 디스크, 스냅샷, 이미지, 주소, 전달 규칙, 라우터, 버킷, 비밀, Artifact 저장소, DNS 영역, 위임 레코드를 나열해 하나라도 남으면 실패한다. 실패하면 `infra/scripts/staging.sh down`을 다시 돌린다.
+
 ## 운영 서버에 연결하는 네이티브 앱 빌드
 
 웹은 같은 출처를 쓰지만, Android와 iOS 앱은 빌드할 때 서버 주소를 넣는다. `scripts/build/native-release.ts`가 `SPEELY_API_ORIGIN` 하나로 다음 두 곳을 함께 설정한다.
