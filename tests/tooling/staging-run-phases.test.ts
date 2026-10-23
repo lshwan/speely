@@ -42,7 +42,12 @@ type StagingRun = {
   readonly exited: Promise<number | null>;
 };
 
-function startRun(upSeconds: number): StagingRun {
+type RunSetup = { readonly checks?: string; readonly phoneCases?: 'required' | 'skipped' };
+
+function startRun(
+  upSeconds: number,
+  { checks = 'run_check_steps() { echo "checks: ran"; }', phoneCases = 'required' }: RunSetup = {},
+): StagingRun {
   const root = mkdtempSync(join(tmpdir(), 'speely-staging-phases-'));
   temporaryRoots.push(root);
   const fakeTerraformPath = join(root, 'fake-terraform.pl');
@@ -54,9 +59,10 @@ function startRun(upSeconds: number): StagingRun {
     `source "${stagingScripts}/run.sh"`,
     `staging_directory="${root}"`,
     `run_log="${runLog}"`,
+    `phone_cases=${phoneCases}`,
     'check_up_inputs() { :; }',
     `step_up() { echo "up: start"; /usr/bin/perl "${fakeTerraformPath}" ${String(upSeconds)}; echo "up: done"; }`,
-    'run_check_steps() { echo "checks: ran"; }',
+    checks,
     `step_down() { echo "down: start"; /usr/bin/perl "${fakeTerraformPath}" 2; echo "down: done"; }`,
     'run_acceptance candidate',
   ].join('\n');
@@ -162,6 +168,38 @@ describe('staging run phases', () => {
       const log = run.log();
       expect(log).toContain('up: done');
       expect(log).toContain('down: done');
+    },
+    runTimeoutMs,
+  );
+
+  it(
+    'tears down and ends as NOT an acceptance pass when the checks skipped the phone cases',
+    async () => {
+      const run = startRun(1, { phoneCases: 'skipped' });
+
+      expect(await run.exited).toBe(1);
+      const log = run.log();
+      expect(log).toContain('down: done');
+      expect(log).toContain('this run is NOT an acceptance pass');
+      expect(log).not.toContain('the acceptance run passed');
+    },
+    runTimeoutMs,
+  );
+
+  it(
+    'reports a step that failed with status 3 as a failed run, whether or not the phone cases were skipped',
+    async () => {
+      for (const phoneCases of ['required', 'skipped'] as const) {
+        const run = startRun(1, {
+          checks: 'run_check_steps() { echo "checks: edge failed"; return 3; }',
+          phoneCases,
+        });
+
+        expect(await run.exited).toBe(1);
+        const log = run.log();
+        expect(log).toContain('the acceptance run failed');
+        expect(log).not.toContain('NOT an acceptance pass');
+      }
     },
     runTimeoutMs,
   );

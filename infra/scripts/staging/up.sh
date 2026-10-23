@@ -159,6 +159,7 @@ step_up() {
   gcloud services enable --project "$staging_project_id" "${staging_bootstrap_apis[@]}"
   prepare_staging_run
   [ -s "$started_at_file" ] || date -u +%Y-%m-%dT%H:%M:%SZ >"$started_at_file"
+  begin_planned_outage
 
   adopt_categorization_log_bucket
   staging_terraform apply -input=false -auto-approve "${terraform_variables[@]}" "${first_stage_targets[@]}"
@@ -170,6 +171,7 @@ step_up() {
   echo "waiting for the managed certificate, issued once the delegation resolves (usually 10-30 minutes)"
   wait_until "$health_timeout_seconds" "the managed certificate" staging_certificate_active
   wait_until "$health_timeout_seconds" "$(staging_origin)/api/health" staging_health_answers
+  end_planned_outage
   install_design_model
   echo "staging is up at $(staging_origin)"
 }

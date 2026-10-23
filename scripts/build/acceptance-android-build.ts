@@ -1,7 +1,8 @@
 /** Where Gradle leaves the debug app scripts/build/acceptance-android.ts builds. */
 export const acceptanceApkPath = 'android/app/build/outputs/apk/debug/app-debug.apk';
 
-export const acceptanceInstallCommand = `adb -s "$SPEELY_PHYSICAL_SERIAL" install -r ${acceptanceApkPath}`;
+export const acceptanceInstallCommand =
+  'SPEELY_PHYSICAL_SERIAL=<serial> npm run acceptance:android-install';
 
 /** What to run when the phone's installed app is not built for the deployment under test. */
 export function acceptanceBuildInstructions(origin: string): string {

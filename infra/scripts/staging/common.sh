@@ -21,6 +21,7 @@ run_log="$staging_directory/run.log"
 run_directory="$staging_directory/run"
 ledger_database_file="$run_directory/ledger-database"
 started_at_file="$run_directory/started-at"
+planned_outages_file="$run_directory/planned-outages"
 release_candidate_file="$run_directory/release-candidate"
 staging_tfvars="$infra_directory/staging/staging.tfvars"
 
@@ -135,6 +136,20 @@ wait_until() {
     [ "$SECONDS" -lt "$deadline" ] || fail "timed out after ${timeout_seconds}s waiting for $description"
     sleep "$poll_interval_seconds"
   done
+}
+
+# The load balancer answers 502/503 while a step keeps the server down on purpose; the logs step excuses
+# its answers inside these windows and fails on any other 5xx. The EXIT trap closes a window a failing step left open.
+begin_planned_outage() {
+  planned_outage_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  trap end_planned_outage EXIT
+}
+
+end_planned_outage() {
+  [ -n "${planned_outage_started_at:-}" ] || return 0
+  echo "$planned_outage_started_at $(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$planned_outages_file"
+  planned_outage_started_at=""
+  trap - EXIT
 }
 
 staging_certificate_active() {

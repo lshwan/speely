@@ -1,10 +1,12 @@
 #!/bin/bash
 # The staging acceptance run on speely-staging (docs/process/environments.md, infra/README.md 스테이징).
 # Usage:
-#   infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
-#       up, every check, the acceptance suite, the cutover rehearsal, then down, whatever failed.
+#   infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST [--without-phone]
+#       up, every check, the acceptance suite on the web and the phone, the cutover rehearsal, then
+#       down, whatever failed. The phone step needs SPEELY_PHYSICAL_SERIAL; --without-phone skips it,
+#       and the run then ends as NOT an acceptance pass.
 #   infra/scripts/staging.sh up --image REGISTRY/PATH@sha256:DIGEST
-#   infra/scripts/staging.sh check [--from STEP]   the steps in order, without down
+#   infra/scripts/staging.sh check [--from STEP] [--without-phone]   the steps in order, without down
 #   infra/scripts/staging.sh STEP                   one step
 #   infra/scripts/staging.sh down
 set -euo pipefail
@@ -14,6 +16,16 @@ staging_resend_key_from_environment="${SPEELY_STAGING_RESEND_API_KEY:-}"
 staging_typesafe_key_from_environment="${SPEELY_STAGING_TYPESAFE_API_KEY:-}"
 unset SPEELY_STAGING_RESEND_API_KEY SPEELY_STAGING_TYPESAFE_API_KEY
 
+# --without-phone, anywhere among the arguments, is the only way to skip the phone cases. Such a run
+# is never an acceptance pass: run exits 1, and check exits with this status once every other step passed.
+phone_cases=required
+not_an_acceptance_pass_status=3
+arguments=()
+for argument in "$@"; do
+  if [ "$argument" = --without-phone ]; then phone_cases=skipped; else arguments+=("$argument"); fi
+done
+set -- ${arguments[@]+"${arguments[@]}"}
+
 staging_scripts="$(cd "$(dirname "$0")/staging" && pwd)"
 for library in common up steps cutover down run; do
   # shellcheck source=/dev/null
@@ -21,8 +33,8 @@ for library in common up steps cutover down run; do
 done
 
 # logs runs last, so its ERROR and log.rejected checks cover every step before it.
-check_steps=(provision edge seed acceptance operations reboot cutover logs)
-usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST | up --image IMAGE@sha256:DIGEST | check [--from STEP] | STEP | down (STEP: ${check_steps[*]})"
+check_steps=(provision edge seed acceptance phone operations reboot cutover logs)
+usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST [--without-phone] | up --image IMAGE@sha256:DIGEST | check [--from STEP] [--without-phone] | STEP | down (STEP: ${check_steps[*]})"
 
 run_check_steps() {
   local from="${1:-${check_steps[0]}}" started=0 step status
@@ -44,7 +56,11 @@ run_check_steps() {
     fi
   done
   [ "$started" -eq 1 ] || fail "unknown step $from. $usage"
-  echo "every staging check passed"
+  if [ "$phone_cases" = skipped ]; then
+    echo "every other staging check passed, but --without-phone skipped the phone cases: NOT an acceptance pass" >&2
+  else
+    echo "every staging check passed"
+  fi
 }
 
 is_check_step() {
@@ -72,6 +88,7 @@ case "$command" in
       --from) run_check_steps "${3:?$usage}" ;;
       *) fail "$usage" ;;
     esac
+    [ "$phone_cases" != skipped ] || exit "$not_an_acceptance_pass_status"
     ;;
   *)
     is_check_step "$command" || fail "$usage"

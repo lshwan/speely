@@ -452,7 +452,7 @@ echo "$image@$(gcloud artifacts docker images describe "$image:production" --pro
 릴리스 후보의 커밋을 체크아웃한 상태에서 돌린다. 복원 점검은 백업의 스키마 버전을 이 체크아웃의 마이그레이션과 비교하고, `provision`이 둘이 다르면 멈춘다.
 
 ```sh
-infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
+infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 폰을 USB로 연결하고 SPEELY_PHYSICAL_SERIAL을 설정한 뒤
 ```
 
 `run`은 up → 점검 단계 전부 → down 순서로 돌고, 어느 단계가 실패하거나 Ctrl-C로 끊겨도 down을 실행한다.
@@ -466,10 +466,11 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
 | --- | --- |
 | `up --image …` | API 사용 설정 → 비밀 슬롯·레지스트리·DNS 영역 생성 → DNS 위임 → 비밀값 → 후보 이미지 복사 → 전체 apply → 인증서 ACTIVE와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다) |
 | `check [--from STEP]` | 점검 단계를 차례로. 실패하면 다시 시작할 명령을 출력한다 |
+| `--without-phone` | `run`·`check`에서 `phone` 단계를 건너뛴다. 그 실행은 나머지가 모두 통과해도 인수테스트 통과가 아니다(`run`은 종료 코드 1과 요약의 NOT an acceptance pass, `check`는 나머지 단계가 모두 통과하면 종료 코드 3) |
 | `STEP` | 점검 단계 하나 |
 | `down` | DNS 위임 삭제 → `terraform destroy` → 남은 과금 자원 점검 |
 
-점검 단계 (`logs`는 앞 단계 전부의 ERROR와 `log.rejected`를 보도록 마지막에 돈다):
+점검 단계 (`logs`는 앞 단계 전부의 ERROR, `log.rejected`, 5xx를 보도록 마지막에 돈다):
 
 | 단계 | 확인 |
 | --- | --- |
@@ -477,12 +478,13 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
 | `edge` | 공개 DNS가 부하 분산기 IP, 관리형 인증서 ACTIVE, HTTP→HTTPS, 보안 헤더, 웹 앱과 서비스 워커, health |
 | `seed` | 합성 계정 가입, 합성 거래 3건 저장, 실제 Jev로 카테고리 요청과 결과 보고 |
 | `acceptance` | `npm run test:acceptance`: 웹 인수테스트 전부(데스크톱·모바일, `tests/acceptance/web`)를 `SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app`과 스테이징 Resend 키로 |
+| `phone` | 필수. 스테이징 주소로 디버그 앱을 빌드해 `SPEELY_PHYSICAL_SERIAL` 테스트 폰(USB)에 설치하고 `npm run test:acceptance:phone`. 시리얼이 없으면 실패한다. 마지막 케이스 [P16]이 모델 전체를 받아 폰에서 디자인하므로 약 25분이 더 걸린다 |
 | `operations` | 백업 실행과 업로드, 스테이징 버킷에서 복원해 합성 거래까지 대조, 계정 삭제 후 개인정보 로그 업로드 |
 | `reboot` | 앱 VM 리셋 → 새 boot id, health, 데이터 유지 |
 | `cutover` | 아래 Postgres 전환 절차를 그대로 리허설하고, 같은 데이터와 `rotate-postgres` 백업 복원을 확인 |
-| `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보낸 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만 |
+| `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보낸 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만, 부하 분산기·서버(`http.request`)의 5xx 0건(심각도와 무관: 처리된 503은 WARNING `request.refused`로도 남는다). `up`·`reboot`·`cutover`·`logs`가 서버를 일부러 내린 구간(실행 디렉터리의 `planned-outages`, 앞뒤 1분 여유)의 부하 분산기 5xx만 제외하고, 그 구간에도 서버가 직접 답한 5xx는 실패다 |
 
-`acceptance`는 앱 기능 인수테스트를 돌린다. 케이스와 기능별 범위는 `tests/acceptance/README.md`와 `tests/acceptance/coverage-map.md`에 있다. 실제 폰 케이스(`npm run test:acceptance:phone`)는 스테이징 주소로 빌드한 앱을 테스트 폰에 설치해 따로 돌린다.
+`acceptance`는 앱 기능 인수테스트를 돌린다. 케이스와 기능별 범위는 `tests/acceptance/README.md`와 `tests/acceptance/coverage-map.md`에 있다. 실제 폰 케이스(`npm run test:acceptance:phone`)는 `phone` 단계가 스테이징 주소로 빌드한 앱을 테스트 폰에 설치해 돌린다.
 
 ### DNS와 인증서
 

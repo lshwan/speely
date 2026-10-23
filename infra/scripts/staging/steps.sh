@@ -79,18 +79,47 @@ step_seed() {
   run_tsx scripts/operations/staging/seed-staging-ledger.ts
 }
 
+# The staging Resend key for the acceptance suites: the one the up step holds, or the operator's.
+acceptance_resend_key() {
+  if [ -n "${staging_resend_key:-}" ]; then
+    echo "$staging_resend_key"
+    return
+  fi
+  read_staging_key SPEELY_STAGING_RESEND_API_KEY staging_resend_key_from_environment \
+    "$resend_keychain_service" "$1"
+}
+
 # The app-level acceptance suite against the staging URL (docs/process/environments.md). Its email
 # cases read the mail staging sent back from Resend with the same full-access staging key, which
 # reaches the suite only through that child's environment.
 step_acceptance() {
-  local origin resend_key="${staging_resend_key:-}"
+  local origin resend_key
   origin="$(staging_origin)"
-  if [ -z "$resend_key" ]; then
-    resend_key="$(read_staging_key SPEELY_STAGING_RESEND_API_KEY staging_resend_key_from_environment \
-      "$resend_keychain_service" "The acceptance suite reads staging's mail back with it; no case ran.")"
-  fi
+  resend_key="$(acceptance_resend_key "The acceptance suite reads staging's mail back with it; no case ran.")"
   (cd "$repository_directory" && SPEELY_ACCEPTANCE_BASE_URL="$origin" \
     SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" npm run test:acceptance)
+}
+
+# The acceptance suite's phone cases: a debug app built for the staging URL, installed on the test phone
+# SPEELY_PHYSICAL_SERIAL names (attached by USB), then the cases. A required step: only --without-phone
+# skips it, and such a run is not an acceptance pass.
+step_phone() {
+  if [ "${phone_cases:-required}" = skipped ]; then
+    echo "phone: skipped by --without-phone; this run is NOT an acceptance pass"
+    return 0
+  fi
+  [ -n "${SPEELY_PHYSICAL_SERIAL:-}" ] \
+    || fail "SPEELY_PHYSICAL_SERIAL names no test phone. The phone cases are a required step of the acceptance run: attach the test phone by USB and set it to its serial. No phone case ran."
+  local origin resend_key
+  origin="$(staging_origin)"
+  resend_key="$(acceptance_resend_key "The phone cases' accounts use staging's mail with it; no phone case ran.")"
+  (
+    cd "$repository_directory"
+    SPEELY_ACCEPTANCE_BASE_URL="$origin" npm run acceptance:android-build
+    npm run acceptance:android-install
+    SPEELY_ACCEPTANCE_BASE_URL="$origin" SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" \
+      npm run test:acceptance:phone
+  )
 }
 
 # Backup, restore of that backup from the bucket with its contents checked, privacy-log upload.
@@ -119,18 +148,23 @@ privacy_log_grew() {
 step_logs() {
   # The reboot step's reset drops categorization entries not yet flushed, so make fresh ones first.
   run_tsx scripts/operations/staging/categorize-staging-merchants.ts
+  begin_planned_outage
   staging_ssh 'sudo systemctl restart speely-server.service'
   wait_until "$server_unit_timeout_seconds" "health after the restart" staging_health_answers
+  end_planned_outage
   run_tsx scripts/operations/staging/check-staging-logs.ts \
-    --since "$(cat "$started_at_file")" --region "$(staging_value var.region)"
+    --since "$(cat "$started_at_file")" --region "$(staging_value var.region)" \
+    --planned-outages "$planned_outages_file"
 }
 
 # Reset the app VM; the service must come back with the ledger intact.
 step_reboot() {
   local boot_before boot_after
   boot_before="$(staging_ssh 'cat /proc/sys/kernel/random/boot_id')"
+  begin_planned_outage
   gcloud compute instances reset "$(staging_output instance_name)" --zone "$(staging_output instance_zone)" --quiet
   wait_until "$server_unit_timeout_seconds" "health after the reset" staging_health_answers
+  end_planned_outage
   boot_after="$(staging_ssh 'cat /proc/sys/kernel/random/boot_id')"
   [ "$boot_before" != "$boot_after" ] || fail "the app VM did not reboot"
   run_tsx scripts/operations/staging/verify-staging-ledger.ts

@@ -1,7 +1,14 @@
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { parseArgs, promisify } from 'node:util';
 import { z } from 'zod';
 import { readLogEntries, type LogEntry } from './cloud-logging';
+import {
+  parsePlannedOutages,
+  serverErrorResponseFilter,
+  serverErrorResponses,
+  type PlannedOutage,
+} from './server-error-responses';
 import { stagingSettings, type StagingSettings } from './staging-run';
 
 // The logging checks of a staging run, on staging's own Cloud Logging since the run started.
@@ -36,6 +43,7 @@ type LogCheckContext = {
   readonly settings: StagingSettings;
   readonly since: string;
   readonly region: string;
+  readonly plannedOutages: readonly PlannedOutage[];
 };
 
 function sinceFilter(context: LogCheckContext): string {
@@ -140,6 +148,23 @@ async function noUnexpectedErrors(context: LogCheckContext): Promise<CheckResult
   };
 }
 
+/** No 5xx answered since the run started, whether the load balancer or the server gave it, at any severity. */
+async function noServerErrorResponses(context: LogCheckContext): Promise<CheckResult> {
+  const responses = serverErrorResponses(
+    await readLogEntries({
+      project: context.settings.project,
+      filter: serverErrorResponseFilter(context.since, context.plannedOutages),
+      limit: listedEntryLimit,
+    }),
+    context.plannedOutages,
+  );
+  return {
+    check: 'no 5xx from the load balancer or the server',
+    passed: responses.length === 0,
+    detail: `${responses.map(describeEntry).join('; ') || 'none'} (load balancer answers excused in ${String(context.plannedOutages.length)} planned outages)`,
+  };
+}
+
 async function accessToken(): Promise<string> {
   const { stdout } = await execFileAsync('gcloud', ['auth', 'print-access-token'], {
     timeout: requestTimeoutMs,
@@ -233,17 +258,24 @@ async function categorizationKeptApart(context: LogCheckContext): Promise<CheckR
 }
 
 const { values } = parseArgs({
-  options: { since: { type: 'string' }, region: { type: 'string' } },
+  options: {
+    since: { type: 'string' },
+    region: { type: 'string' },
+    'planned-outages': { type: 'string' },
+  },
   strict: true,
 });
 
-if (!values.since || !values.region)
-  throw new Error('Usage: check-staging-logs.ts --since ISO_TIMESTAMP --region REGION');
+if (!values.since || !values.region || !values['planned-outages'])
+  throw new Error(
+    'Usage: check-staging-logs.ts --since ISO_TIMESTAMP --region REGION --planned-outages FILE',
+  );
 
 const context: LogCheckContext = {
   settings: stagingSettings(process.env),
   since: values.since,
   region: values.region,
+  plannedOutages: parsePlannedOutages(await readFile(values['planned-outages'], 'utf8')),
 };
 
 const presenceResults = await Promise.all([
@@ -255,7 +287,11 @@ const presenceResults = await Promise.all([
 
 await new Promise(resolve => setTimeout(resolve, ingestionMarginMs));
 
-const absenceResults = await Promise.all([noRejectedRecords(context), noUnexpectedErrors(context)]);
+const absenceResults = await Promise.all([
+  noRejectedRecords(context),
+  noUnexpectedErrors(context),
+  noServerErrorResponses(context),
+]);
 
 const results = [...presenceResults, ...absenceResults];
 

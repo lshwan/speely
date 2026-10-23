@@ -24,6 +24,7 @@
     "test:acceptance:phone": "playwright test -c playwright.acceptance-phone.config.ts",
     "acceptance:local-server": "tsx scripts/regression/acceptance-local-server.ts",
     "acceptance:android-build": "tsx scripts/build/acceptance-android.ts",
+    "acceptance:android-install": "tsx scripts/build/acceptance-android-install.ts",
     "check": "npm run typecheck && npm test && npm run build",
     "postinstall": "node scripts/build/patch-native.mjs",
     "beta:local": "npm run build && tsx scripts/operations/local-beta.ts"

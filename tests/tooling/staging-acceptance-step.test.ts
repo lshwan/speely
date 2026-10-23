@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Runs the acceptance step of infra/scripts/staging/steps.sh under /bin/bash with npm, the Keychain and
@@ -10,7 +12,7 @@ const syntheticKey = 're_synthetic_staging_key';
 
 type ShellOutcome = { readonly status: number | null; readonly output: string };
 
-function runAcceptanceStep(setup: string): ShellOutcome {
+function runAcceptanceStep(setup: string, step = 'step_acceptance'): ShellOutcome {
   const script = [
     'set -euo pipefail',
     'exec 2>&1',
@@ -23,7 +25,7 @@ function runAcceptanceStep(setup: string): ShellOutcome {
     // printenv sees only the environment npm was given, never a shell variable.
     'npm() { echo "CALL npm $*"; echo "URL $(printenv SPEELY_ACCEPTANCE_BASE_URL)"; echo "KEY $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"; }',
     setup,
-    'step_acceptance',
+    step,
     'echo "AFTER $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"',
   ].join('\n');
   const outcome = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
@@ -73,5 +75,90 @@ describe('staging acceptance step', () => {
     );
     expect(output).not.toContain('CALL npm');
     expect(status).toBe(1);
+  });
+});
+
+describe('staging phone step', () => {
+  it('builds the app for staging, installs it on the named phone, and runs the phone cases with the key in their environment only', () => {
+    const { status, output } = runAcceptanceStep(
+      `staging_resend_key=${syntheticKey}; export SPEELY_PHYSICAL_SERIAL=R5SYNTHETIC`,
+      'step_phone',
+    );
+    expect(output.split('\n').filter(line => line.startsWith('CALL '))).toEqual([
+      'CALL npm run acceptance:android-build',
+      'CALL npm run acceptance:android-install',
+      'CALL npm run test:acceptance:phone',
+    ]);
+    expect(output).toContain('CALL npm run acceptance:android-install\nURL \nKEY none');
+    expect(output).toContain(`KEY ${syntheticKey}`);
+    expect(output).toContain('AFTER none');
+    expect(status).toBe(0);
+  });
+
+  it('fails the run before building anything when no test phone is named', () => {
+    const { status, output } = runAcceptanceStep(
+      `staging_resend_key=${syntheticKey}; unset SPEELY_PHYSICAL_SERIAL`,
+      'step_phone',
+    );
+    expect(output).toContain('staging: SPEELY_PHYSICAL_SERIAL names no test phone.');
+    expect(output).toContain('No phone case ran.');
+    expect(output).not.toContain('CALL ');
+    expect(status).toBe(1);
+  });
+
+  it('runs nothing and says the run is not an acceptance pass when --without-phone skipped it', () => {
+    const { status, output } = runAcceptanceStep(
+      'phone_cases=skipped; unset SPEELY_PHYSICAL_SERIAL',
+      'step_phone',
+    );
+    expect(output).toContain('NOT an acceptance pass');
+    expect(output).not.toContain('CALL ');
+    expect(status).toBe(0);
+  });
+});
+
+describe('staging planned outages', () => {
+  function recordedOutages(step: string): { status: number | null; lines: string[] } {
+    const directory = mkdtempSync(join(tmpdir(), 'speely-planned-outages-'));
+    try {
+      const outagesFile = join(directory, 'planned-outages');
+      const outcome = spawnSync(
+        '/bin/bash',
+        [
+          '-c',
+          [
+            'set -euo pipefail',
+            `source "${stagingScripts}/common.sh"`,
+            `planned_outages_file="${outagesFile}"`,
+            `(set -e; ${step})`,
+          ].join('\n'),
+        ],
+        { encoding: 'utf8' },
+      );
+      const lines = existsSync(outagesFile)
+        ? readFileSync(outagesFile, 'utf8').split('\n').filter(Boolean)
+        : [];
+      return { status: outcome.status, lines };
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
+  const window = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+
+  it('records one window from the start of an outage to its end', () => {
+    const { status, lines } = recordedOutages(
+      'begin_planned_outage; end_planned_outage; end_planned_outage',
+    );
+    expect(status).toBe(0);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(window);
+  });
+
+  it('still closes the window when the step fails while the server is down', () => {
+    const { status, lines } = recordedOutages('begin_planned_outage; fail "the reboot timed out"');
+    expect(status).toBe(1);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(window);
   });
 });
