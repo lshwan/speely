@@ -24,7 +24,7 @@ import { PeopleFields } from './ledger/PeopleFields';
 import { useCaptureReader } from './native/useCaptureReader';
 import { useLiveRefresh } from './ledger/useLiveRefresh';
 import { keepUnsavedRows } from '../domain/unsaved-rows';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -504,6 +504,13 @@ function App() {
 
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+
+  // Opening the inspector or reordering widgets moves no focus, so no focus event re-checks it.
+  useLayoutEffect(() => {
+    if (document.activeElement instanceof HTMLElement)
+      revealFromUnderInspector(document.activeElement);
+  }, [selected, doc.widgets]);
+
   const [importOpen, setImportOpen] = useState(false);
   const [importRetained, setImportRetained] = useState(false);
   const [busy, setBusy] = useState(false);

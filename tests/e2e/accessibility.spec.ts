@@ -122,22 +122,47 @@ async function faintFieldBorders(page: Page, screen: string): Promise<string[]> 
 }
 
 /** WCAG 2.4.11: a focused tool button must not sit under the widget inspector. */
+function isFocusVisibleAtCenter(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const focused = document.activeElement;
+    if (!(focused instanceof HTMLElement)) return false;
+    const box = focused.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return hit !== null && focused.contains(hit);
+  });
+}
+
+async function focusedLabel(page: Page): Promise<string> {
+  return page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+}
+
 async function obscuredToolButtons(page: Page): Promise<string[]> {
   const buttons = page.locator('.widget-tools button:enabled');
   const problems: string[] = [];
   for (let i = 0; i < (await buttons.count()); i++) {
-    const button = buttons.nth(i);
-    await button.evaluate(element => {
+    await buttons.nth(i).evaluate(element => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       element.focus();
     });
-    const isVisibleAtCenter = await button.evaluate(element => {
-      const box = element.getBoundingClientRect();
-      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      return hit !== null && element.contains(hit);
-    });
-    if (!isVisibleAtCenter)
-      problems.push(`inspector covers focused ${(await button.getAttribute('aria-label')) ?? ''}`);
+    if (!(await isFocusVisibleAtCenter(page)))
+      problems.push(`inspector covers focused ${await focusedLabel(page)}`);
+  }
+  return problems;
+}
+
+/** Opening the inspector or moving a widget from the keyboard moves no focus; the button must stay visible. */
+async function keyboardOpenedToolsHidden(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  const keyboardActions = [
+    page.locator('.widget-tools button[aria-label$=" 편집"]').last(),
+    page.locator('.widget-tools button[aria-label$=" 앞으로 이동"]:enabled').last(),
+  ];
+  for (const button of keyboardActions) {
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.inspector')).toBeVisible();
+    if (!(await isFocusVisibleAtCenter(page)))
+      problems.push(`inspector covers ${await focusedLabel(page)} after Enter`);
   }
   return problems;
 }
@@ -188,6 +213,7 @@ async function auditDiaryDesign(page: Page): Promise<string[]> {
   await page.getByRole('button', { name: '다이어리 꾸미기' }).click();
   for (const kindName of widgetKindsMissingFromTemplate) await addWidget(page, kindName);
   const problems = await auditScreen(page, 'diary-design');
+  problems.push(...(await keyboardOpenedToolsHidden(page)));
   await page.locator('.widget-tools button[aria-label$=" 편집"]').first().click();
   await expect(page.locator('.inspector')).toBeVisible();
   problems.push(...(await auditScreen(page, 'diary-widget-inspector')));
