@@ -27,6 +27,13 @@ export type LogSettings = {
 
 export const serverServiceName = 'speely-server';
 
+/** Fastify logs its listening address as free text; this fixed text is dropped, and `server.listening` carries the port. */
+const droppedListeningText = 'fastify.listening';
+
+export function listeningTextResolver(): string {
+  return droppedListeningText;
+}
+
 const severityByLevel: Readonly<Record<string, string>> = Object.freeze({
   trace: 'DEBUG',
   debug: 'DEBUG',
@@ -121,6 +128,7 @@ export function createServerLogger(
     onChild: child => Reflect.set(child, symbols.chindingsSym, ''),
     hooks: {
       logMethod(arguments_, method) {
+        if (arguments_[0] === droppedListeningText) return;
         const { fields, message } = writtenLine(arguments_);
         const operation = activeOperationScope();
         method.call(

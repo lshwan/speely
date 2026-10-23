@@ -16,6 +16,7 @@ import { telemetrySettings } from './telemetry/telemetry-settings';
 import {
   createServerLogger,
   logError,
+  listeningTextResolver,
   logEvent,
   logLostDatabaseConnection,
 } from './telemetry/server-logger';
@@ -124,6 +125,7 @@ if (process.env.SPEELY_WEB_ROOT) await registerStaticWeb(app, process.env.SPEELY
 const address = await app.listen({
   port: Number(process.env.PORT ?? 8787),
   host: process.env.SPEELY_LISTEN_HOST ?? '127.0.0.1',
+  listenTextResolver: listeningTextResolver,
 });
 
 logEvent(logger, {
