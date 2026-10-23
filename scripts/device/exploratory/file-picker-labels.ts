@@ -76,19 +76,36 @@ function isSessionFolderLabelPart(part: string, fixtureNames: ReadonlySet<string
   );
 }
 
+const sessionFolderName = 'speely-test-files';
+
+/** What the picker shows, judged from a `uiautomator dump`; only `session-folder` may be captured. */
+export type PickerScreen =
+  | { type: 'session-folder' }
+  | { type: 'unreadable' }
+  | { type: 'not-session-folder' }
+  | { type: 'outside-session-folder'; unknownLabelCount: number };
+
 /**
- * How many of the picker's labels in a `uiautomator dump` are not the session folder's: its fixture names,
- * the picker's own words, or file metadata. Zero means the picker shows nothing but the session's folder.
+ * Judges the picker by positive evidence: its labels must be readable, name the session folder or a fixture,
+ * and hold nothing but fixture names, the picker's own words and file metadata.
  */
-export function pickerLabelsOutsideSessionFolder(
+export function judgePickerScreen(
   uiDumpXml: string,
   fixtureNames: ReadonlySet<string>,
-): number {
-  return screenLabels(uiDumpXml, filePickerPackages).filter(
-    label =>
-      !label
-        .trim()
-        .split(labelPartSeparator)
-        .every(part => part === '' || isSessionFolderLabelPart(part, fixtureNames)),
+): PickerScreen {
+  const labelParts = screenLabels(uiDumpXml, filePickerPackages).map(label =>
+    label
+      .trim()
+      .split(labelPartSeparator)
+      .filter(part => part !== ''),
+  );
+  if (labelParts.length === 0) return { type: 'unreadable' };
+  const unknownLabelCount = labelParts.filter(
+    parts => !parts.every(part => isSessionFolderLabelPart(part, fixtureNames)),
   ).length;
+  if (unknownLabelCount > 0) return { type: 'outside-session-folder', unknownLabelCount };
+  const namesSessionFolder = labelParts
+    .flat()
+    .some(part => part === sessionFolderName || fixtureNames.has(part));
+  return namesSessionFolder ? { type: 'session-folder' } : { type: 'not-session-folder' };
 }

@@ -160,7 +160,10 @@ A phone whose setting holds a value the session could not write back verbatim re
 - The file picker can browse the phone's real storage. `ui` and screenshots are refused while it
   shows any label other than the fixture names, the picker's own words (English and Korean) and
   file sizes, dates and times, so a recent file, a drive root or the account's email blocks them.
-  The labels are read once more after the capture, before the image leaves the phone. What the
+  It passes only on positive proof: the picker's labels must be readable and name the session's
+  folder or a fixture, so a failed UI dump, a picker beside another window, or a folder still
+  loading blocks too. The labels are read once more after the capture, before the image leaves
+  the phone, whenever either window read saw the picker. What the
   check cannot see: thumbnails without a name, labels that load after that read, and an owner's
   file that happens to share a fixture's name. Taps still work there, so a real statement can still
   be picked and opened in Speely. Keep real statements off the test phone, or use one that holds

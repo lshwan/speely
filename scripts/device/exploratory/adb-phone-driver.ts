@@ -9,6 +9,7 @@ import { screenDisplayId, speelyPackage } from '../android/physical-device';
 import {
   foregroundPackage,
   screenElements,
+  screenLabels,
   screenSize,
   shellInputText,
   visibleWindows,
@@ -28,7 +29,7 @@ import {
   type PhoneRequest,
   type ScreenFacts,
 } from './phone-commands';
-import { filePickerPackages, pickerLabelsOutsideSessionFolder } from './file-picker-labels';
+import { filePickerPackages, judgePickerScreen } from './file-picker-labels';
 import type { PhoneDriver } from './phone-daemon';
 
 const userRotationByOrientation: Readonly<Record<Orientation, string>> = Object.freeze({
@@ -104,27 +105,40 @@ export async function createAdbPhoneDriver(
     return (await adb.run('exec-out', 'uiautomator', 'dump', '/dev/tty')).stdout;
   }
 
-  /** The picker browses the phone's real storage: anything but the session's folder blocks capture. */
-  function pickerOutsideSessionFolder(dump: string): string[] {
-    const count = pickerLabelsOutsideSessionFolder(dump, options.fixtureNames);
-    // A count only: the labels themselves may be the owner's file names or account.
-    return count === 0
-      ? []
-      : [`the file picker shows ${count} labels outside the session's folder`];
+  /** The picker browses the phone's real storage: anything but positive proof of the session's folder blocks capture. */
+  function pickerBlocking(dump: string): string[] {
+    const screen = judgePickerScreen(dump, options.fixtureNames);
+    switch (screen.type) {
+      case 'session-folder':
+        return [];
+      case 'unreadable':
+        return ["the file picker's labels could not be read"];
+      case 'not-session-folder':
+        return ["the file picker does not show the session's folder"];
+      case 'outside-session-folder':
+        // A count only: the labels themselves may be the owner's file names or account.
+        return [
+          `the file picker shows ${screen.unknownLabelCount} labels outside the session's folder`,
+        ];
+      default: {
+        const unhandled: never = screen;
+        return unhandled;
+      }
+    }
   }
 
   async function screenFacts(): Promise<ScreenFacts> {
     const size = screenSize((await shell('wm', 'size')).stdout);
     if (size === undefined) throw new Error('cannot read the screen size');
     const front = foregroundPackage((await shell('dumpsys', 'activity', 'activities')).stdout);
-    const pickerBlocking =
-      front !== undefined && filePickerPackages.has(front)
-        ? pickerOutsideSessionFolder(await uiDump())
-        : [];
+    const pickerInFront = front !== undefined && filePickerPackages.has(front);
     return {
       foregroundPackage: front,
       heightPx: size.heightPx,
-      blockingWindows: [...(await blockingWindows()), ...pickerBlocking],
+      blockingWindows: [
+        ...(await blockingWindows()),
+        ...(pickerInFront ? pickerBlocking(await uiDump()) : []),
+      ],
     };
   }
 
@@ -178,19 +192,20 @@ export async function createAdbPhoneDriver(
     const [before, , after, ...rest] = output.split(captureBracketMarker);
     if (before === undefined || after === undefined || rest.length > 0)
       return ['the capture bracket was unreadable'];
+    const windowsBefore = visibleWindows(before);
     const windowsAfter = visibleWindows(after);
     const blocking = [
-      ...windowsBlockingCapture(visibleWindows(before), capturePackages),
+      ...windowsBlockingCapture(windowsBefore, capturePackages),
       ...windowsBlockingCapture(windowsAfter, capturePackages),
     ];
     if (bracketMs > shortestToastMs)
       return [...blocking, `the capture took ${Math.round(bracketMs)} ms`];
     if (blocking.length > 0) return blocking;
-    const pickerVisible = windowsAfter.some(
+    const pickerVisible = [...windowsBefore, ...windowsAfter].some(
       window => window.packageName !== undefined && filePickerPackages.has(window.packageName),
     );
     // Read after the capture and before the image leaves the phone.
-    return pickerVisible ? pickerOutsideSessionFolder(await uiDump()) : [];
+    return pickerVisible ? pickerBlocking(await uiDump()) : [];
   }
 
   async function screenshot(step: number): Promise<string> {
@@ -208,8 +223,9 @@ export async function createAdbPhoneDriver(
 
   async function screenText(): Promise<string> {
     const dump = await uiDump();
-    const pickerBlocking = pickerOutsideSessionFolder(dump);
-    if (pickerBlocking.length > 0) throw new ScreenCoveredError(pickerBlocking);
+    const pickerShown = screenLabels(dump, filePickerPackages).length > 0;
+    const blocking = pickerShown ? pickerBlocking(dump) : [];
+    if (blocking.length > 0) throw new ScreenCoveredError(blocking);
     const elements = screenElements(dump, allowedForegroundPackages);
     return elements.length === 0 ? 'no Speely elements on screen' : elements.join('\n');
   }

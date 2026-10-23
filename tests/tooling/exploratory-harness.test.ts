@@ -73,7 +73,7 @@ import {
   type BlindnessExpectation,
 } from '../../scripts/device/exploratory/blindness';
 import { createAdbPhoneDriver } from '../../scripts/device/exploratory/adb-phone-driver';
-import { pickerLabelsOutsideSessionFolder } from '../../scripts/device/exploratory/file-picker-labels';
+import { judgePickerScreen } from '../../scripts/device/exploratory/file-picker-labels';
 import {
   parsePhoneCommand,
   ScreenCoveredError,
@@ -1481,18 +1481,30 @@ const pickerInOwnerFiles = [
   pickerNode('owner@example.com'),
 ].join('');
 
-it("counts the picker labels that are not the session folder, and only the picker's", () => {
+it('passes the picker only on positive proof of the session folder', () => {
   const fixtureNames = new Set(['statement.xlsx']);
-  expect(pickerLabelsOutsideSessionFolder(pickerInSessionFolder, fixtureNames)).toBe(0);
-  expect(pickerLabelsOutsideSessionFolder(pickerInOwnerFiles, fixtureNames)).toBe(3);
+  expect(judgePickerScreen(pickerInSessionFolder, fixtureNames)).toEqual({
+    type: 'session-folder',
+  });
+  expect(judgePickerScreen(pickerInOwnerFiles, fixtureNames)).toEqual({
+    type: 'outside-session-folder',
+    unknownLabelCount: 3,
+  });
   // A name that only looks like a date is still a name.
-  expect(pickerLabelsOutsideSessionFolder(pickerNode('Mom 12'), fixtureNames)).toBe(1);
+  expect(judgePickerScreen(pickerNode('Mom 12'), fixtureNames)).toMatchObject({
+    unknownLabelCount: 1,
+  });
+  // A failed dump, or one holding only another app's window, proves nothing.
+  expect(judgePickerScreen('ERROR: could not get idle state.', fixtureNames)).toEqual({
+    type: 'unreadable',
+  });
   expect(
-    pickerLabelsOutsideSessionFolder(
-      '<node package="app.speely.diary" text="anything" />',
-      fixtureNames,
-    ),
-  ).toBe(0);
+    judgePickerScreen('<node package="app.speely.diary" text="anything" />', fixtureNames),
+  ).toEqual({ type: 'unreadable' });
+  // Only the picker's own words: some other folder, still loading or empty.
+  expect(judgePickerScreen(pickerNode('Search') + pickerNode('12 kB'), fixtureNames)).toEqual({
+    type: 'not-session-folder',
+  });
 });
 
 it('refuses ui and screenshots while the picker shows anything but the session folder, naming no label', async () => {
@@ -1513,6 +1525,22 @@ it('refuses ui and screenshots while the picker shows anything but the session f
   );
   expect(owner.calls.some(call => call.startsWith('exec-out cat'))).toBe(false);
   expect(await readdir(owner.screensDirectory)).toEqual([]);
+
+  // The picker seen only before the capture, and a dump that proves nothing about it.
+  for (const uiDump of [
+    'ERROR: null root node returned by UiTestAutomationBridge.',
+    '<node package="app.speely.diary" text="Speely" />',
+  ]) {
+    const unproven = await bracketedCaptureDriver({
+      windowsBefore: pickerOnScreen,
+      windowsAfter: speelyOnScreen,
+      uiDump,
+    });
+    await expect(unproven.driver.perform({ action: 'screenshot' }, 3)).rejects.toThrow(
+      ScreenCoveredError,
+    );
+    expect(unproven.calls.some(call => call.startsWith('exec-out cat'))).toBe(false);
+  }
 
   const session = await bracketedCaptureDriver({
     windowsBefore: pickerOnScreen,
