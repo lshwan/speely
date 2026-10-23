@@ -64,18 +64,31 @@ export type PhoneFacts = {
   userRotation: string;
   smsPermissionWasGranted: boolean;
   doNotDisturbWasOff: boolean;
+  /** Edge panel switches that were on; the session turns them off and back on. */
+  edgePanelsOn: ReadonlyArray<AndroidSetting>;
 };
+
+export type AndroidSetting = { namespace: 'system' | 'secure' | 'global'; key: string };
+
+// Samsung's edge panel switch, read in each namespace One UI versions have used; phones without it are left alone.
+const edgePanelSettings: ReadonlyArray<AndroidSetting> = Object.freeze([
+  { namespace: 'secure', key: 'edge_enable' },
+  { namespace: 'system', key: 'edge_enable' },
+]);
 
 const smsPermission = 'android.permission.RECEIVE_SMS';
 
 /**
- * For the session: no SMS permission (so capture cannot receive the owner's card messages even if switched on)
- * and Do Not Disturb (so real notifications stay out of screenshots and recordings).
+ * For the session: no SMS permission (so capture cannot receive the owner's card messages even if switched on),
+ * Do Not Disturb (so real notifications stay out of screenshots and recordings) and no edge panels (which show
+ * the owner's apps, contacts and clipboard).
  */
 export async function isolatePhone(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
   if (facts.smsPermissionWasGranted)
     await adb.run('shell', 'pm', 'revoke', speelyPackage, smsPermission);
   await adb.run('shell', 'cmd', 'notification', 'set_dnd', 'on');
+  for (const setting of facts.edgePanelsOn)
+    await adb.run('shell', 'settings', 'put', setting.namespace, setting.key, '0');
 }
 
 /** Teardown's check that the session left capture off: Speely stopped first, so nothing is mid-write. */
@@ -150,7 +163,20 @@ export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
       smsPermission,
     ),
     doNotDisturbWasOff: !isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'zen_mode')),
+    edgePanelsOn: await settingsSetTo(adb, edgePanelSettings, '1'),
   };
+}
+
+async function settingsSetTo(
+  adb: SessionAdb,
+  settings: ReadonlyArray<AndroidSetting>,
+  expected: string,
+): Promise<AndroidSetting[]> {
+  const matching: AndroidSetting[] = [];
+  for (const setting of settings)
+    if ((await shellText(adb, 'settings', 'get', setting.namespace, setting.key)) === expected)
+      matching.push(setting);
+  return matching;
 }
 
 /** Point the app's built-in API port at the session server, and refuse when any other mapping remains. */
@@ -237,9 +263,11 @@ export async function removeFixtures(adb: SessionAdb): Promise<void> {
   await adb.run('shell', 'rm', '-rf', phoneFixtureDirectory);
 }
 
-/** Put back what the session changes on the phone: Do Not Disturb, airplane mode, rotation and fold state. */
+/** Put back what the session changes on the phone: Do Not Disturb, edge panels, airplane mode, rotation and fold state. */
 export async function restorePhoneSettings(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
   if (facts.doNotDisturbWasOff) await adb.run('shell', 'cmd', 'notification', 'set_dnd', 'off');
+  for (const setting of facts.edgePanelsOn)
+    await adb.run('shell', 'settings', 'put', setting.namespace, setting.key, '1');
   await adb.run(
     'shell',
     'cmd',

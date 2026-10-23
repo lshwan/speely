@@ -24,6 +24,11 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
   `phone wait 1` through it, and writes the report. Use it to check the harness.
 - The phone must already hold the device suite's native-debug build. The session refuses any
   other build, and its refusal says how to build and install the right one; it never installs.
+- The phone must also have [ADB Keyboard](https://github.com/senzhk/ADBKeyBoard)
+  (`com.android.adbkeyboard/.AdbIME`) installed. It is the session keyboard: no clipboard strip,
+  no learned or contact suggestions, nothing of the owner's. The session refuses a phone without
+  it and never installs it. Installing it once is enough; the session enables it, and disables it
+  again at teardown if it was off before.
 - The agent's login comes from the token above, because the agent runs with a fresh home: it
   never sees your keychain, `~/.claude`, memory or plugins.
 - Ctrl-C stops the session and still tears down. A second Ctrl-C kills the harness without
@@ -46,15 +51,19 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
 4. **Maps only the session server**: `adb reverse tcp:4183 → tcp:8797`, and refuses when any
    other mapping exists.
 5. **Isolates the owner's data**: revokes Speely's SMS permission for the session if it was
-   granted, turns on Do Not Disturb, and checks every 5 s that capture is still off. Capture
-   switched on stops the session.
+   granted, turns on Do Not Disturb, turns Samsung's edge panels off where the phone has that
+   switch (`edge_enable`), switches the keyboard to the session keyboard, and checks every 5 s that
+   capture is still off. Capture switched on stops the session. Once Speely is up, it copies a
+   single space from Speely's WebView, so a paste or a clipboard preview shows nothing of the
+   owner's; `summary.json` says whether the WebView accepted the copy (`clipboard`).
 6. **Launches offline once**, on every session (`docs/process/device-runs.md`): Wi-Fi and
    mobile data off, launch, stop, launch, stop, restore. Which build was installed before
    cannot be read back, so it is never skipped.
 7. **Builds the blind workspace**, pushes the fixtures to the phone, starts the recordings and
    the logcat watch, and launches the agent.
 8. **Tears down**, always: closes the phone, stops the agent, the recordings, the watches and
-   the server, restores Do Not Disturb, airplane mode, rotation and fold state, checks capture is
+   the server, puts the owner's keyboard back (and checks it is the default again), restores Do
+   Not Disturb, the edge panels, airplane mode, rotation and fold state, checks capture is
    still off before giving the SMS permission back (it stays revoked otherwise, and teardown
    reports it), removes the pushed fixtures,
    puts back the previous adb reverse mapping (the live beta's, if there was one), copies the
@@ -90,7 +99,11 @@ any extra tool, a cwd other than the workspace, or any mention of the repository
 `back`, `home`, `rotate`, `fold`/`unfold` (reported as unsupported where the phone cannot),
 `airplane on|off`, `relaunch`, `open` (bring Speely back to the front) and `wait`. Raw adb, shell,
 installs, settings and other packages are refused. Screenshots and screen input are refused
-while anything but Speely or the system file picker is in front. Permission prompts are off
+while anything but Speely or the system file picker is in front. Screenshots and UI dumps are
+also refused while any visible window (`dumpsys window`) belongs to something other than Speely,
+the picker, the session keyboard or the status and navigation bars: an edge panel, a clipboard
+preview, a toast, a system dialog. The agent is told only `blocked: overlay`; the action log
+keeps the window names (`note`). An unreadable window list blocks too. Permission prompts are off
 limits on purpose: granting SMS access would let capture read real card messages. Swipes down
 from the status bar are refused too. `ui` lists only those packages' elements. Text reaches the WebView through
 Playwright's `insertText`, never the phone's shell; outside Speely only shell-safe ASCII can be
@@ -106,6 +119,20 @@ times.
 - The file picker can browse the phone's real storage, not just the fixture folder, and a real
   statement picked there would reach the screen and the agent's screenshots. Before a session,
   keep real statements off the test phone, or use a phone that holds none.
+- The clipboard cannot be read back from adb. The session overwrites it through Speely's
+  WebView, and records `clipboard: "not-confirmed"` when the WebView refused the copy; then a
+  paste into a Speely field could still show the owner's clip. Clear it by hand before such a
+  session. Samsung's clipboard history lives in its keyboard and edge panel, both off for the
+  session.
+- Depending on the Android version, heads-up notifications can draw inside the status bar's
+  window, which the overlay check allows. Do Not Disturb keeps them off, but an app allowed to
+  break through Do Not Disturb could still show one. The recordings capture whatever is on screen regardless of the check.
+- The edge-panel switch is read under the `edge_enable` key, unverified on every One UI version.
+  Where it is missing the panel stays on, but an open panel is a visible window, so the overlay
+  check still blocks screenshots while it shows.
+- The overlay check knows the system bar window types (`STATUS_BAR`, `NAVIGATION_BAR`,
+  `NAVIGATION_BAR_PANEL`, `WALLPAPER`); a phone that draws other always-on system windows blocks
+  every screenshot until they are reviewed and added. The action log's `note` names them.
 
 ## Oracles
 

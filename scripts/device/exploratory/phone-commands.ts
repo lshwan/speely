@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { VisibleWindow } from './android-readings';
 
 const coordinate = z.coerce.number().int().min(0).max(10000);
 
@@ -84,6 +85,8 @@ export const phoneUsage = [
   'phone relaunch                        close Speely completely and start it again',
   'phone open                            bring Speely back to the front',
   `phone wait SECONDS                    1..${maximumWaitSeconds}`,
+  '',
+  'screenshot and ui answer "blocked: overlay" while anything covers Speely; try back or open.',
 ].join('\n');
 
 const defaultLongPressMs = 800;
@@ -176,7 +179,44 @@ export const allowedForegroundPackages: ReadonlySet<string> = new Set([
 ]);
 
 /** What the daemon reads from the phone before a screen-touching action. */
-export type ScreenFacts = { foregroundPackage: string | undefined; heightPx: number };
+export type ScreenFacts = {
+  foregroundPackage: string | undefined;
+  heightPx: number;
+  /** Visible windows that are neither Speely's, the picker's, the session keyboard's nor plain system bars. */
+  blockingWindows: ReadonlyArray<string>;
+};
+
+/** The reply for a screenshot or UI dump refused because something else is on screen. */
+export const overlayRefusal = 'blocked: overlay';
+
+// Status and navigation bars and the wallpaper are always on screen and show nothing of the owner's.
+const systemBarWindowTypes: ReadonlySet<string> = new Set([
+  'STATUS_BAR',
+  'NAVIGATION_BAR',
+  'NAVIGATION_BAR_PANEL',
+  'WALLPAPER',
+]);
+
+/**
+ * The visible windows a screenshot or UI dump must not capture: anything but the allowed apps' windows and
+ * the system bars. An unreadable window list blocks too.
+ */
+export function windowsBlockingCapture(
+  windows: ReadonlyArray<VisibleWindow>,
+  allowedPackages: ReadonlySet<string>,
+): string[] {
+  if (windows.length === 0) return ['the window list was unreadable'];
+  return windows
+    .filter(
+      window =>
+        !(window.packageName !== undefined && allowedPackages.has(window.packageName)) &&
+        !(window.windowType !== undefined && systemBarWindowTypes.has(window.windowType)),
+    )
+    .map(
+      window =>
+        `${window.title} (${window.packageName ?? 'no package'}, ${window.windowType ?? 'no type'})`,
+    );
+}
 
 // A swipe down from the top edge opens the notification shade: other apps' notifications.
 const statusBarFraction = 0.06;
@@ -190,18 +230,23 @@ const screenActions: ReadonlySet<PhoneAction> = new Set([
   'swipe',
 ]);
 
+// The owner's data can reach the agent through these: they are refused while any other window is visible.
+const captureActions: ReadonlySet<PhoneAction> = new Set(['screenshot', 'ui']);
+
 export function needsScreenFacts(request: PhoneRequest): boolean {
-  return screenActions.has(request.action);
+  return screenActions.has(request.action) || captureActions.has(request.action);
 }
 
 /** Why an allowed action must not run on the screen as it is now, or undefined when it may. */
 export function screenRefusal(request: PhoneRequest, screen: ScreenFacts): string | undefined {
   if (!needsScreenFacts(request)) return undefined;
-  if (
-    screen.foregroundPackage === undefined ||
-    !allowedForegroundPackages.has(screen.foregroundPackage)
-  )
+  const inFront =
+    screen.foregroundPackage !== undefined &&
+    allowedForegroundPackages.has(screen.foregroundPackage);
+  if (screenActions.has(request.action) && !inFront)
     return 'Speely is not in front (system prompts and other apps are off limits); use "phone back", "phone open" or "phone relaunch"';
+  if (captureActions.has(request.action) && screen.blockingWindows.length > 0)
+    return overlayRefusal;
   if (
     request.action === 'swipe' &&
     request.fromY < screen.heightPx * statusBarFraction &&

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { seoulDate } from '../../../domain/ledger';
 import { screenDisplayId } from '../android/physical-device';
-import { createAdbPhoneDriver } from './adb-phone-driver';
+import { createAdbPhoneDriver, type ClipboardOutcome } from './adb-phone-driver';
 import {
   admitPhone,
   launchSpeely,
@@ -35,6 +35,7 @@ import type { OracleHit } from './log-oracles';
 import { startPhoneDaemon, type PhoneDaemon, type PhoneDriver } from './phone-daemon';
 import { parseFindings, sessionSummary, type RecordingChunk } from './session-report';
 import { sessionServerPort, startSessionServer } from './session-server';
+import { switchToSessionKeyboard } from './session-keyboard';
 import { createTeardown, type Teardown } from './session-teardown';
 import {
   hitFileSink,
@@ -111,7 +112,11 @@ async function createSessionPaths(
 
 /** Stands in for the phone in a dry run: every action is logged and answered, none is sent anywhere. */
 const dryRunDriver: PhoneDriver = {
-  screenFacts: async () => ({ foregroundPackage: 'app.speely.diary', heightPx: 2400 }),
+  screenFacts: async () => ({
+    foregroundPackage: 'app.speely.diary',
+    heightPx: 2400,
+    blockingWindows: [],
+  }),
   perform: async request => `dry run: ${request.action} not sent to a phone`,
 };
 
@@ -123,6 +128,7 @@ function scrubber(paths: ReadonlyArray<string>): (message: string) => string {
 type PhoneSetup = {
   adb: SessionAdb;
   facts: PhoneFacts;
+  keyboardPackage: string;
   recordings: () => ReadonlyArray<RecordingChunk>;
 };
 
@@ -158,6 +164,8 @@ async function setUpPhone(options: {
   teardown.defer('capture check and SMS grant', () => restoreSmsGrant(adb, facts));
   teardown.defer('phone settings', () => restorePhoneSettings(adb, facts));
   await isolatePhone(adb, facts);
+  const keyboard = await switchToSessionKeyboard(adb);
+  teardown.defer("owner's keyboard", keyboard.restore);
   const capture = startCaptureWatch({
     adb,
     sink,
@@ -184,22 +192,23 @@ async function setUpPhone(options: {
     displayArguments: displayId === undefined ? [] : ['--display-id', displayId],
   });
   teardown.defer('screen recording', recording.stop);
-  return { adb, facts, recordings: recording.chunks };
+  return { adb, facts, keyboardPackage: keyboard.packageName, recordings: recording.chunks };
 }
 
 async function adbDriver(
   phone: PhoneSetup,
   workspace: BlindWorkspace,
   teardown: Teardown,
-): Promise<PhoneDriver> {
+): Promise<{ driver: PhoneDriver; clipboard: ClipboardOutcome }> {
   const driver = await createAdbPhoneDriver({
     adb: phone.adb,
     facts: phone.facts,
     screensDirectory: workspace.screensDirectory,
     serverPort: sessionServerPort,
+    keyboardPackage: phone.keyboardPackage,
   });
   teardown.defer('phone driver', driver.close);
-  return driver;
+  return { driver, clipboard: await driver.overwriteClipboard() };
 }
 
 async function runDryRunProbe(workspace: BlindWorkspace): Promise<string> {
@@ -322,6 +331,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     workspace?: BlindWorkspace;
     fixtures?: ReadonlyArray<FixtureFile>;
     phase?: AgentPhase;
+    clipboard?: ClipboardOutcome;
     error?: string;
   } = {};
   const stopSession = (reason: string) => {
@@ -391,7 +401,9 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       await launchSpeely(phone.adb);
     }
 
-    const driver = phone === undefined ? dryRunDriver : await adbDriver(phone, workspace, teardown);
+    const adb = phone === undefined ? undefined : await adbDriver(phone, workspace, teardown);
+    record.clipboard = adb?.clipboard;
+    const driver = adb?.driver ?? dryRunDriver;
     const daemon = await startPhoneDaemon({
       socketPath: workspace.socketPath,
       actionLogPath: join(paths.reportDirectory, evidenceFiles.actionLog),
@@ -450,6 +462,8 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       stopReasons,
       error: record.error ?? null,
       teardownFailures,
+      clipboard: record.clipboard ?? null,
+      edgePanelsTurnedOff: record.phone?.facts.edgePanelsOn ?? [],
       harnessErrors,
       watchGaps: watchGaps.length,
       passed,

@@ -26,6 +26,7 @@ import {
 } from '../../scripts/device/exploratory/agent-launch';
 import {
   admitPhone,
+  isolatePhone,
   pointPhoneAtServer,
   restorePhoneSettings,
   restoreSmsGrant,
@@ -34,8 +35,11 @@ import {
   type SessionAdb,
 } from '../../scripts/device/exploratory/android-phone-setup';
 import {
+  enabledInputMethods,
   foldStates,
   foregroundPackage,
+  inputMethodIds,
+  visibleWindows,
   hasNotificationListener,
   isPermissionGranted,
   screenElements,
@@ -59,7 +63,12 @@ import {
   judgeBlindness,
   type BlindnessExpectation,
 } from '../../scripts/device/exploratory/blindness';
-import { parsePhoneCommand, screenRefusal } from '../../scripts/device/exploratory/phone-commands';
+import {
+  parsePhoneCommand,
+  screenRefusal,
+  windowsBlockingCapture,
+} from '../../scripts/device/exploratory/phone-commands';
+import { switchToSessionKeyboard } from '../../scripts/device/exploratory/session-keyboard';
 import { startPhoneDaemon, type PhoneDriver } from '../../scripts/device/exploratory/phone-daemon';
 import type { OracleHit } from '../../scripts/device/exploratory/log-oracles';
 import { syntheticFixtures } from '../../scripts/device/exploratory/synthetic-fixtures';
@@ -124,7 +133,7 @@ it('refuses raw shell, installs, other packages and anything outside the fixed a
 });
 
 it('refuses screen input while another app is in front, and swipes that open the notification shade', () => {
-  const speely = { foregroundPackage: 'app.speely.diary', heightPx: 2000 };
+  const speely = { foregroundPackage: 'app.speely.diary', heightPx: 2000, blockingWindows: [] };
   const tap = { action: 'tap', x: 10, y: 10 } as const;
   expect(screenRefusal(tap, speely)).toBeUndefined();
   expect(
@@ -161,11 +170,16 @@ it('refuses screen input while another app is in front, and swipes that open the
 
 function fakeDriver(
   foregroundPackageName = 'app.speely.diary',
+  blockingWindows: ReadonlyArray<string> = [],
 ): PhoneDriver & { performed: string[] } {
   const performed: string[] = [];
   return {
     performed,
-    screenFacts: async () => ({ foregroundPackage: foregroundPackageName, heightPx: 2000 }),
+    screenFacts: async () => ({
+      foregroundPackage: foregroundPackageName,
+      heightPx: 2000,
+      blockingWindows,
+    }),
     perform: async (request, step) => {
       performed.push(`${step}:${request.action}`);
       if (request.action === 'ui') throw new Error(`adb failed in ${repoRoot}/scripts`);
@@ -794,6 +808,7 @@ const facts: PhoneFacts = {
   userRotation: '0',
   smsPermissionWasGranted: true,
   doNotDisturbWasOff: true,
+  edgePanelsOn: [{ namespace: 'secure', key: 'edge_enable' }],
 };
 
 it('gives the SMS grant back only when the session left capture off', async () => {
@@ -811,7 +826,183 @@ it('restores the phone settings the session changed', async () => {
   await restorePhoneSettings(phone, facts);
   expect(phone.calls).toContain('shell cmd notification set_dnd off');
   expect(phone.calls).toContain('shell cmd connectivity airplane-mode disable');
+  expect(phone.calls).toContain('shell settings put secure edge_enable 1');
   expect(phone.calls.some(call => call.includes('pm grant'))).toBe(false);
+});
+
+it('turns the edge panels off for the session along with SMS and notifications', async () => {
+  const phone = recordingAdb(capturedOn);
+  await isolatePhone(phone, facts);
+  expect(phone.calls).toEqual([
+    'shell pm revoke app.speely.diary android.permission.RECEIVE_SMS',
+    'shell cmd notification set_dnd on',
+    'shell settings put secure edge_enable 0',
+  ]);
+});
+
+const ownerKeyboard = 'com.samsung.android.honeyboard/.service.HoneyBoardService';
+
+const adbKeyboard = 'com.android.adbkeyboard/.AdbIME';
+
+/** A phone whose keyboard settings follow `ime enable/disable/set`, failing whatever `failOn` names. */
+function keyboardAdb(options: {
+  installed: ReadonlyArray<string>;
+  failOn?: string;
+}): SessionAdb & { calls: string[] } {
+  const calls: string[] = [];
+  const state = { current: ownerKeyboard, enabled: [ownerKeyboard] };
+  return {
+    calls,
+    serial: 'R3CX20RKAED',
+    adbPath: 'adb',
+    runBinary: async () => Buffer.alloc(0),
+    run: async (...args) => {
+      const call = args.join(' ');
+      calls.push(call);
+      if (options.failOn !== undefined && call === options.failOn) throw new Error('adb failed');
+      const [, command, verb, target] = args;
+      if (call === 'shell settings get secure default_input_method')
+        return { stdout: `${state.current}\n` };
+      if (call === 'shell settings get secure enabled_input_methods')
+        return { stdout: `${state.enabled.join(':')}\n` };
+      if (call === 'shell ime list -a -s')
+        return { stdout: `${[ownerKeyboard, ...options.installed].join('\n')}\n` };
+      if (command === 'ime' && verb === 'set' && target !== undefined) state.current = target;
+      if (command === 'ime' && verb === 'enable' && target !== undefined)
+        state.enabled = [...state.enabled, target];
+      if (command === 'ime' && verb === 'disable')
+        state.enabled = state.enabled.filter(id => id !== target);
+      return { stdout: '' };
+    },
+  };
+}
+
+it("switches to the session keyboard and puts the owner's back, or refuses without one", async () => {
+  const phone = keyboardAdb({ installed: [adbKeyboard] });
+  const keyboard = await switchToSessionKeyboard(phone);
+  expect(keyboard.packageName).toBe('com.android.adbkeyboard');
+  expect(phone.calls).toContain(`shell ime enable ${adbKeyboard}`);
+  expect(phone.calls).toContain(`shell ime set ${adbKeyboard}`);
+  await keyboard.restore();
+  expect(phone.calls.slice(-3)).toEqual([
+    `shell ime set ${ownerKeyboard}`,
+    `shell ime disable ${adbKeyboard}`,
+    'shell settings get secure default_input_method',
+  ]);
+
+  const bare = keyboardAdb({ installed: ['com.google.android.inputmethod.latin/.LatinIME'] });
+  await expect(switchToSessionKeyboard(bare)).rejects.toThrow('No session keyboard');
+  expect(bare.calls.some(call => call.startsWith('shell ime set'))).toBe(false);
+});
+
+it("puts the owner's keyboard back when switching fails halfway", async () => {
+  const phone = keyboardAdb({ installed: [adbKeyboard], failOn: `shell ime set ${adbKeyboard}` });
+  await expect(switchToSessionKeyboard(phone)).rejects.toThrow('adb failed');
+  expect(phone.calls.slice(-3)).toEqual([
+    `shell ime set ${ownerKeyboard}`,
+    `shell ime disable ${adbKeyboard}`,
+    'shell settings get secure default_input_method',
+  ]);
+});
+
+const windowDump = (windows: ReadonlyArray<{ title: string; line: string; visible: boolean }>) =>
+  [
+    'WINDOW MANAGER WINDOWS (dumpsys window windows)',
+    ...windows.map(
+      (window, position) =>
+        `  Window #${position} Window{a1b2c3 u0 ${window.title}}:\n    mDisplayId=0 rootTaskId=1\n    ${window.line}\n    mAttrs={(0,0)(fillxfill) ty=${window.title.includes('/') ? 'BASE_APPLICATION' : window.title.toUpperCase()} fmt=TRANSLUCENT}\n    isOnScreen=${window.visible}\n    isVisible=${window.visible}`,
+    ),
+  ].join('\n');
+
+it('refuses screenshots and UI dumps while any window beside Speely, the session keyboard and the bars is visible', () => {
+  const dump = windowDump([
+    { title: 'Status_Bar', line: 'mOwnerUid=10135 package=com.android.systemui', visible: true },
+    {
+      title: 'app.speely.diary/app.speely.diary.MainActivity',
+      line: 'mOwnerUid=10234 package=app.speely.diary',
+      visible: true,
+    },
+    {
+      title: 'InputMethod',
+      line: 'mOwnerUid=10301 package=com.android.adbkeyboard',
+      visible: true,
+    },
+    {
+      title: 'EdgePanel',
+      line: 'mOwnerUid=10140 package=com.samsung.android.app.cocktailbarservice',
+      visible: false,
+    },
+  ]);
+  const windows = visibleWindows(dump);
+  expect(windows.map(window => window.packageName)).toEqual([
+    'com.android.systemui',
+    'app.speely.diary',
+    'com.android.adbkeyboard',
+  ]);
+  const allowed = new Set(['app.speely.diary', 'com.android.adbkeyboard']);
+  expect(
+    windowsBlockingCapture(
+      windows.map(window =>
+        window.packageName === 'com.android.systemui'
+          ? { ...window, windowType: 'STATUS_BAR' }
+          : window,
+      ),
+      allowed,
+    ),
+  ).toEqual([]);
+  const withPanel = visibleWindows(dump.replace('isVisible=false', 'isVisible=true'));
+  expect(windowsBlockingCapture(withPanel, allowed)).toContainEqual(
+    'EdgePanel (com.samsung.android.app.cocktailbarservice, EDGEPANEL)',
+  );
+  expect(windowsBlockingCapture([], allowed)).toEqual(['the window list was unreadable']);
+
+  const covered = {
+    foregroundPackage: 'app.speely.diary',
+    heightPx: 2000,
+    blockingWindows: ['EdgePanel'],
+  };
+  expect(screenRefusal({ action: 'screenshot' }, covered)).toBe('blocked: overlay');
+  expect(screenRefusal({ action: 'ui' }, covered)).toBe('blocked: overlay');
+  expect(screenRefusal({ action: 'tap', x: 1, y: 1 }, covered)).toBeUndefined();
+});
+
+it('tells the agent only "blocked: overlay" and keeps the window names in the action log', async () => {
+  const workspace = await blindWorkspace();
+  const logDirectory = await scratchDirectory('speely-daemon-log-');
+  const actionLogPath = join(logDirectory, 'actions.jsonl');
+  const driver = fakeDriver('app.speely.diary', ['ClipboardOverlay (com.android.systemui, TOAST)']);
+  const daemon = await startPhoneDaemon({
+    socketPath: workspace.socketPath,
+    actionLogPath,
+    driver,
+    scrubError: message => message,
+  });
+  try {
+    daemon.open();
+    expect(await phone(workspace, 'screenshot')).toEqual({
+      code: 1,
+      output: '[step 1] refused: blocked: overlay\n',
+    });
+  } finally {
+    await daemon.stop();
+  }
+  expect(driver.performed).toEqual([]);
+  expect(JSON.parse(await readFile(actionLogPath, 'utf8'))).toMatchObject({
+    outcome: 'refused',
+    note: 'ClipboardOverlay (com.android.systemui, TOAST)',
+  });
+});
+
+it('reads the installed and enabled keyboards from adb output', () => {
+  expect(inputMethodIds(`${ownerKeyboard}\n${adbKeyboard}\nsome warning line\n`)).toEqual([
+    ownerKeyboard,
+    adbKeyboard,
+  ]);
+  expect(enabledInputMethods(`${ownerKeyboard};1234:${adbKeyboard}\n`)).toEqual([
+    ownerKeyboard,
+    adbKeyboard,
+  ]);
+  expect(enabledInputMethods('null\n')).toEqual([]);
 });
 
 it('reads the SMS grant and notification access from adb output', () => {

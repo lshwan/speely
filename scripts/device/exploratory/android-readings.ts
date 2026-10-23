@@ -69,6 +69,48 @@ export function isSettingOn(settingsGetOutput: string): boolean {
   return setting !== '' && setting !== '0' && setting !== 'null';
 }
 
+/** The input method ids `ime list -a -s` prints, one per line. */
+export function inputMethodIds(imeListOutput: string): string[] {
+  return imeListOutput
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(line => /^[\w.]+\/[\w.$]+$/.test(line));
+}
+
+/** The ids in `settings get secure enabled_input_methods`: colon-separated, each with optional `;subtype` ids. */
+export function enabledInputMethods(enabledSetting: string): string[] {
+  return enabledSetting
+    .trim()
+    .split(':')
+    .map(entry => entry.split(';')[0] ?? '')
+    .filter(id => id !== '' && id !== 'null');
+}
+
+/** A window `dumpsys window windows` reports as visible. */
+export type VisibleWindow = {
+  title: string;
+  packageName: string | undefined;
+  windowType: string | undefined;
+};
+
+/** The visible windows in `dumpsys window windows`; empty when the output has none it can read. */
+export function visibleWindows(dumpsysWindowOutput: string): VisibleWindow[] {
+  return dumpsysWindowOutput
+    .split(/^\s*Window #\d+ /m)
+    .slice(1)
+    .flatMap(block => {
+      const title = /^Window\{\S+ u\d+ ([^}]*)\}/.exec(block)?.[1];
+      if (title === undefined || !/^\s*isVisible=true\b/m.test(block)) return [];
+      return [
+        {
+          title,
+          packageName: /\bpackage=(\S+)/.exec(block)?.[1],
+          windowType: /\bty=(\w+)/.exec(block)?.[1],
+        },
+      ];
+    });
+}
+
 const xmlEntities: Readonly<Record<string, string>> = Object.freeze({
   '&amp;': '&',
   '&lt;': '<',

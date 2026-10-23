@@ -6,11 +6,18 @@ import { connectDevice, stopApp } from '../../../tests/device/helpers/app';
 import { defaultAppApiPort } from '../../../tests/device/helpers/device-settings';
 import { androidCurrentPage } from '../android/android-current-page';
 import { screenDisplayId, speelyPackage } from '../android/physical-device';
-import { foregroundPackage, screenElements, screenSize, shellInputText } from './android-readings';
+import {
+  foregroundPackage,
+  screenElements,
+  screenSize,
+  shellInputText,
+  visibleWindows,
+} from './android-readings';
 import { launchSpeely, type PhoneFacts, type SessionAdb } from './android-phone-setup';
 import {
   allowedForegroundPackages,
   inputEventArguments,
+  windowsBlockingCapture,
   type Orientation,
   type PhoneRequest,
   type ScreenFacts,
@@ -24,14 +31,24 @@ const userRotationByOrientation: Readonly<Record<Orientation, string>> = Object.
   'reverse-landscape': '3',
 });
 
-export type AdbPhoneDriver = PhoneDriver & { close: () => Promise<void> };
+/** Whether Speely's WebView accepted a copy that replaces the owner's clipboard; Android gives no way to read it back. */
+export type ClipboardOutcome = 'overwritten' | 'not-confirmed';
+
+export type AdbPhoneDriver = PhoneDriver & {
+  overwriteClipboard: () => Promise<ClipboardOutcome>;
+  close: () => Promise<void>;
+};
 
 export type AdbPhoneDriverOptions = {
   adb: SessionAdb;
   facts: PhoneFacts;
   screensDirectory: string;
   serverPort: number;
+  /** The session keyboard's package: its window may be on screen during a screenshot. */
+  keyboardPackage: string;
 };
+
+const clipboardScratchId = 'speely-session-clipboard';
 
 function pause(milliseconds: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -43,6 +60,10 @@ export async function createAdbPhoneDriver(
 ): Promise<AdbPhoneDriver> {
   const { adb, facts, screensDirectory, serverPort } = options;
   const shell = (...args: string[]) => adb.run('shell', ...args);
+  const capturePackages: ReadonlySet<string> = new Set([
+    ...allowedForegroundPackages,
+    options.keyboardPackage,
+  ]);
   const state: { device?: AndroidDevice } = {};
 
   async function webDevice(): Promise<AndroidDevice> {
@@ -64,7 +85,39 @@ export async function createAdbPhoneDriver(
         (await shell('dumpsys', 'activity', 'activities')).stdout,
       ),
       heightPx: size.heightPx,
+      blockingWindows: windowsBlockingCapture(
+        visibleWindows((await shell('dumpsys', 'window', 'windows')).stdout),
+        capturePackages,
+      ),
     };
+  }
+
+  async function speelyPage() {
+    return androidCurrentPage(await webDevice(), () => shell('pidof', speelyPackage));
+  }
+
+  /** Copies a single space from Speely's WebView, so a paste or a clipboard preview shows nothing of the owner's. */
+  async function overwriteClipboard(): Promise<ClipboardOutcome> {
+    const page = await speelyPage();
+    await page.evaluate(id => {
+      const area = document.createElement('textarea');
+      area.id = id;
+      area.value = ' ';
+      document.body.append(area);
+      area.focus();
+      area.select();
+    }, clipboardScratchId);
+    // A key press from Playwright counts as a user gesture, which the copy command requires.
+    await page.keyboard.press('Control+KeyC');
+    const copied = await page.evaluate(id => {
+      const area = document.getElementById(id);
+      if (!(area instanceof HTMLTextAreaElement)) return false;
+      area.select();
+      const accepted = document.execCommand('copy');
+      area.remove();
+      return accepted;
+    }, clipboardScratchId);
+    return copied ? 'overwritten' : 'not-confirmed';
   }
 
   async function screenshot(step: number): Promise<string> {
@@ -85,7 +138,7 @@ export async function createAdbPhoneDriver(
   async function typeText(text: string): Promise<string> {
     const { foregroundPackage: front } = await screenFacts();
     if (front === speelyPackage) {
-      const page = await androidCurrentPage(await webDevice(), () => shell('pidof', speelyPackage));
+      const page = await speelyPage();
       await page.keyboard.insertText(text);
       return `typed ${text.length} characters`;
     }
@@ -169,6 +222,7 @@ export async function createAdbPhoneDriver(
   return {
     screenFacts,
     perform,
+    overwriteClipboard,
     close: async () => {
       await state.device?.close();
     },

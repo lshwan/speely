@@ -3,6 +3,7 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { z } from 'zod';
 import {
   needsScreenFacts,
+  overlayRefusal,
   parsePhoneCommand,
   phoneUsage,
   screenRefusal,
@@ -28,6 +29,8 @@ export type ActionLogEntry = {
   action?: PhoneAction;
   outcome: ActionOutcome;
   output: string;
+  /** Harness-side detail the agent never sees: the windows behind an overlay refusal. */
+  note?: string;
 };
 
 export type PhoneDaemon = {
@@ -114,7 +117,7 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
   async function settle(
     argv: ReadonlyArray<string>,
     step: number,
-  ): Promise<Omit<Reply, 'step'> & { action?: PhoneAction }> {
+  ): Promise<Omit<Reply, 'step'> & { action?: PhoneAction; note?: string }> {
     const parsed = parsePhoneCommand(argv);
     switch (parsed.type) {
       case 'help':
@@ -133,7 +136,15 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
     if (closed !== undefined) return { action: request.action, outcome: 'refused', output: closed };
     try {
       if (needsScreenFacts(request)) {
-        const refusal = screenRefusal(request, await driver.screenFacts());
+        const screen = await driver.screenFacts();
+        const refusal = screenRefusal(request, screen);
+        if (refusal === overlayRefusal)
+          return {
+            action: request.action,
+            outcome: 'refused',
+            output: refusal,
+            note: screen.blockingWindows.join('; '),
+          };
         if (refusal !== undefined)
           return { action: request.action, outcome: 'refused', output: refusal };
       }
