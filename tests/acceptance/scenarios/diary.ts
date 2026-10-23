@@ -1,12 +1,23 @@
 import { expect, type Locator } from '@playwright/test';
-import { openTab, type SyntheticAccount } from '../../device/helpers/account-screens';
+import { openTab, waitForStart, type SyntheticAccount } from '../../device/helpers/account-screens';
 import type { Device } from '../../device/helpers/devices';
-import { chooseTheme, saveDiary, startEditing } from '../../device/helpers/diary-screens';
+import {
+  chooseTheme,
+  designRequest,
+  expectDesignApplied,
+  expectDesignShown,
+  requestDesign,
+  saveDiary,
+  startEditing,
+} from '../../device/helpers/diary-screens';
 import { recordManually, wonText } from '../../device/helpers/ledger-screens';
 import { expectLedgerViews } from '../../device/helpers/ledger-views';
+import { sameDesignContent } from '../../../domain/design-equality';
+import { savedDashboards, signInByApi, type SavedDashboard } from '../helpers/account-api';
 import type { DevicePair } from '../helpers/device-pair';
 
-// Steps shared by the web and phone cases: the encrypted design draft and the ledger chat through real Jev.
+// Steps shared by the web and phone cases: the encrypted design draft, the ledger chat through real Jev, and a
+// design generated on the device by its own model.
 
 const chatTimeoutMs = 120000;
 const diaryWidgetsWithAnswer = 6;
@@ -86,4 +97,49 @@ export async function answerSpendingQuestion(device: Device): Promise<void> {
   await openTab(device, '나의 다이어리');
   await expect(device.page().locator('.widget')).toHaveCount(diaryWidgetsWithAnswer);
   await expect(device.page().locator('.diary-grid')).toContainText(wonText(cafeTotalWon));
+}
+
+/** The account's one saved diary design, read through the API as the server stored it. */
+async function savedDesign(origin: string, account: SyntheticAccount): Promise<SavedDashboard> {
+  const session = await signInByApi(origin, account);
+  try {
+    const saved = await savedDashboards(session);
+    expect(saved).toHaveLength(1);
+    return saved[0];
+  } finally {
+    await session.context.dispose();
+  }
+}
+
+/**
+ * A design the actor's on-device model generates (downloading the model first, when it has none) is saved as a new
+ * revision, kept across the actor's restart, and shown on the observer.
+ */
+export async function designDiaryOnDevice(
+  { actor, observer }: DevicePair,
+  {
+    account,
+    origin,
+    designTimeoutMs,
+  }: { account: SyntheticAccount; origin: string; designTimeoutMs: number },
+): Promise<void> {
+  await startEditing(actor);
+  await saveDiary(actor);
+  const baseline = await savedDesign(origin, account);
+
+  await requestDesign(actor, designRequest);
+  await expectDesignApplied(actor, designTimeoutMs);
+  await saveDiary(actor);
+  const designed = await savedDesign(origin, account);
+  expect(designed.revision).toBe(baseline.revision + 1);
+  // The model's exact choices are its own; the saved design must differ from the one it replaced.
+  expect(sameDesignContent(baseline.document, designed.document)).toBe(false);
+
+  await actor.restart();
+  expect(await waitForStart(actor)).toBe('signed-in');
+  await startEditing(actor);
+  await expectDesignShown(actor, designed.document);
+  await observer.restart();
+  await startEditing(observer);
+  await expectDesignShown(observer, designed.document);
 }

@@ -19,6 +19,35 @@ export async function chooseTheme(device: Device, theme: Theme): Promise<void> {
   await device.page().getByRole('combobox', { name: '테마', exact: true }).selectOption(theme);
 }
 
+/** A request the on-device model turns into a design: a theme, a font and a title. */
+export const designRequest = '복숭아 테마와 손글씨 글꼴로 바꾸고 제목을 봄 소비 다이어리로 해 줘';
+const designApplied = '디자인을 만들었어요. 확인하고 저장하세요.';
+
+/** What the open editor shows of a design. */
+export type ShownDesign = { theme: string; font: string; title: string };
+
+/** Ask the on-device model for a design from the open editor; the first request downloads the model. */
+export async function requestDesign(device: Device, request: string): Promise<void> {
+  const page = device.page();
+  await page.getByRole('textbox', { name: '원하는 다이어리 디자인', exact: true }).fill(request);
+  await device.press(page.getByRole('button', { name: '디자인 생성', exact: true }));
+}
+
+/** Wait until the device has applied the design it generated, ready to review and save. */
+export async function expectDesignApplied(device: Device, timeoutMs: number): Promise<void> {
+  await expect(device.page().getByRole('status').filter({ hasText: designApplied })).toBeVisible({
+    timeout: timeoutMs,
+  });
+}
+
+/** The open editor shows this design. */
+export async function expectDesignShown(device: Device, design: ShownDesign): Promise<void> {
+  const page = device.page();
+  await expect(page.getByRole('combobox', { name: '테마', exact: true })).toHaveValue(design.theme);
+  await expect(page.getByRole('combobox', { name: '글꼴', exact: true })).toHaveValue(design.font);
+  await expect(page.getByRole('heading', { level: 1, name: design.title })).toBeVisible();
+}
+
 /** Press the heading's save button and wait for the save notice. */
 export async function saveDiary(device: Device): Promise<void> {
   const page = device.page();

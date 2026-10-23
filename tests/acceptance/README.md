@@ -40,7 +40,11 @@ step, which fails on any ERROR record in the window, not by the case.
 
 The phone run's global setup refuses to start unless the installed app's built-in API origin is the URL under test,
 so a build for another server, or one that would need `adb reverse`, never runs a case. It also refuses an emulator.
-When the run ends, the app is left signed out. [P07] puts the phone in airplane mode to save a record offline and
+When the run ends, the app is left signed out. [P16] removes the design model the phone has installed, then has the app download the whole file (about 640 MB)
+from the deployment and design the diary on the phone. It runs in its own project after every other phone case and
+adds about 25 minutes to a staging cycle; when an earlier phone case fails, Playwright reports it as not run, and the
+run has already failed. Run the phone cases on a test phone (the Fold), whose installed model may be replaced.
+[P07] puts the phone in airplane mode to save a record offline and
 turns it off again, so the phone must be attached by USB and not already in airplane mode.
 
 ### What staging must provide

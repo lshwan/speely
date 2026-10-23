@@ -11,6 +11,7 @@ import {
 // second device. Only an HTTPS deployment other than production is accepted.
 const origin = phoneAcceptanceOrigin(process.env[acceptanceUrlVariable]);
 const target = parseAcceptanceTarget(origin);
+const onDeviceDesignCase = /on-device-design\.spec\.ts$/;
 
 export default defineConfig<object, AcceptanceOptions>({
   testDir: './tests/acceptance/phone',
@@ -32,4 +33,9 @@ export default defineConfig<object, AcceptanceOptions>({
     screenshot: 'off',
     actionTimeout: 30000,
   },
+  // The full model download and on-device design take about 25 minutes, so that case runs after every other.
+  projects: [
+    { name: 'phone', testIgnore: onDeviceDesignCase },
+    { name: 'phone-model', testMatch: onDeviceDesignCase, dependencies: ['phone'] },
+  ],
 });

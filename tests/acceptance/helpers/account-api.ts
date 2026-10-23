@@ -1,7 +1,7 @@
 import { expect, request, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { TransactionInput } from '../../../domain/contracts';
+import { dashboardSchema, type Dashboard, type TransactionInput } from '../../../domain/contracts';
 import type { SyntheticAccount } from '../../device/helpers/account-screens';
 import { respectingRateLimit } from './synthetic-accounts';
 
@@ -59,6 +59,20 @@ export async function signInByApi(origin: string, account: SyntheticAccount): Pr
     }),
   );
   return sessionAfter(context, { origin, response, name: account.name });
+}
+
+const savedDashboardsSchema = z.array(
+  z.object({ id: z.string(), revision: z.number(), document: dashboardSchema }),
+);
+
+/** A diary design as the server stored it for the account's own ledger. */
+export type SavedDashboard = { id: string; revision: number; document: Dashboard };
+
+/** The account's saved diary designs in its own ledger. */
+export async function savedDashboards(session: ApiSession): Promise<SavedDashboard[]> {
+  const response = await session.context.get(`/api/groups/${session.personalGroupId}/dashboards`);
+  expect(response.status()).toBe(200);
+  return savedDashboardsSchema.parse(await response.json());
 }
 
 const savedTransactionsSchema = z.array(z.object({ amount: z.number() }));
