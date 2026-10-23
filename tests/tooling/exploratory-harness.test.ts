@@ -28,6 +28,7 @@ import {
 import {
   admitPhone,
   isolatePhone,
+  offlineFirstLaunch,
   pointPhoneAtServer,
   readOwnerDataServices,
   readPhoneFacts,
@@ -1260,7 +1261,7 @@ function readablePhone(
       const [, , , namespace, key] = args;
       const globalSetting =
         args.slice(0, 3).join(' ') === 'shell settings get' && namespace === 'global'
-          ? options.globalSettings?.[key ?? '']
+          ? { wifi_on: '1', ...options.globalSettings }[key ?? '']
           : undefined;
       if (globalSetting !== undefined) {
         keyboards.calls.push(args.join(' '));
@@ -1305,14 +1306,27 @@ it('records Wi-Fi as off when airplane mode is what keeps it off, and as on when
     wifiWasOn: false,
     mobileDataWasOn: true,
   });
+  // Wi-Fi remembered under airplane mode is never touched, so Android keeps bringing it back.
   const restoring = recordingAdb('');
   await restorePhoneSettings(restoring, offUnderAirplane);
-  expect(restoring.calls).not.toContain('shell svc wifi enable');
+  vi.useFakeTimers();
+  try {
+    const launched = offlineFirstLaunch(restoring, offUnderAirplane);
+    await vi.runAllTimersAsync();
+    await launched;
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(restoring.calls.filter(call => call.startsWith('shell svc wifi'))).toEqual([]);
+  expect(restoring.calls).toContain('shell svc data disable');
 
   const onDespiteAirplane = await readPhoneFacts(
     readablePhone({ globalSettings: { airplane_mode_on: '1', wifi_on: '2' } }),
   );
   expect(onDespiteAirplane.wifiWasOn).toBe(true);
+  await expect(
+    readPhoneFacts(readablePhone({ globalSettings: { wifi_on: 'null' } })),
+  ).rejects.toThrow('wifi_on');
 });
 
 it('refuses a phone that an earlier session left unrestored', async () => {

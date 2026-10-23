@@ -211,11 +211,19 @@ export async function admitPhone({
   return adb;
 }
 
-// `wifi_on`: 1 on, 2 on despite airplane mode, 3 off only because airplane mode is on.
+// `wifi_on`: 0 off, 1 on, 2 on despite airplane mode, 3 off only because airplane mode is on.
 const wifiOnValues: ReadonlySet<string> = new Set(['1', '2']);
 
+const wifiOffValues: ReadonlySet<string> = new Set(['0', '3']);
+
+/** Whether Wi-Fi is on; refuses a value it cannot place, since the offline launch relies on the answer. */
 function isWifiOn(wifiOnSetting: string): boolean {
-  return wifiOnValues.has(wifiOnSetting.trim());
+  const setting = wifiOnSetting.trim();
+  if (wifiOnValues.has(setting)) return true;
+  if (wifiOffValues.has(setting)) return false;
+  throw new Error(
+    `The phone's wifi_on setting reads ${JSON.stringify(setting)}, not a known state`,
+  );
 }
 
 export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
@@ -348,7 +356,8 @@ async function restoreRadios(adb: SessionAdb, facts: PhoneFacts): Promise<void> 
  * installed before cannot be read back.
  */
 export async function offlineFirstLaunch(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
-  await adb.run('shell', 'svc', 'wifi', 'disable');
+  // Wi-Fi already off is left alone: turning it off under airplane mode would forget it was remembered on.
+  if (facts.wifiWasOn) await adb.run('shell', 'svc', 'wifi', 'disable');
   await adb.run('shell', 'svc', 'data', 'disable');
   try {
     await launchSpeely(adb);
