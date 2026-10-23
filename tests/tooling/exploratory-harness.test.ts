@@ -1127,14 +1127,22 @@ it('marks the plan restored only when every phone step of teardown succeeded', a
   const interrupted = await scratchDirectory('speely-settle-interrupted-');
   await writePhoneRestorePlan(interrupted, plan);
   expect(
-    await settlePhoneRestore(interrupted, { teardownFailures: [], phoneSetup: 'interrupted' }),
+    await settlePhoneRestore(interrupted, { teardownFailures: [], phoneSetup: 'changing' }),
   ).toBe('needs-restore-phone');
   expect(await readPhoneRestorePlan(interrupted)).toEqual({ type: 'pending', plan });
+
+  // Refused before the first change (no gcloud login, say): nothing to restore, and later sessions go ahead.
+  const unchanged = await scratchDirectory('speely-settle-unchanged-');
+  await writePhoneRestorePlan(unchanged, plan);
+  expect(
+    await settlePhoneRestore(unchanged, { teardownFailures: [], phoneSetup: 'unchanged' }),
+  ).toBe('phone-untouched');
+  expect(await readPhoneRestorePlan(unchanged)).toEqual({ type: 'restored' });
 
   expect(
     await settlePhoneRestore(await scratchDirectory('speely-settle-none-'), {
       teardownFailures: [],
-      phoneSetup: 'interrupted',
+      phoneSetup: 'unchanged',
     }),
   ).toBe('phone-untouched');
   await expect(
@@ -1261,7 +1269,7 @@ function readablePhone(
       const [, , , namespace, key] = args;
       const globalSetting =
         args.slice(0, 3).join(' ') === 'shell settings get' && namespace === 'global'
-          ? { wifi_on: '1', ...options.globalSettings }[key ?? '']
+          ? { wifi_on: '1', mobile_data: '1', ...options.globalSettings }[key ?? '']
           : undefined;
       if (globalSetting !== undefined) {
         keyboards.calls.push(args.join(' '));
@@ -1327,6 +1335,10 @@ it('records Wi-Fi as off when airplane mode is what keeps it off, and as on when
   await expect(
     readPhoneFacts(readablePhone({ globalSettings: { wifi_on: 'null' } })),
   ).rejects.toThrow('wifi_on');
+  // A multi-SIM phone keeps data per subscription and reads `null` here while data is on.
+  await expect(
+    readPhoneFacts(readablePhone({ globalSettings: { mobile_data: 'null' } })),
+  ).rejects.toThrow('mobile_data');
 });
 
 it('refuses a phone that an earlier session left unrestored', async () => {

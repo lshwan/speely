@@ -193,25 +193,38 @@ export async function pushSessionFiles(options: {
   await pushFixtures(adb, fixturesDirectory, fixtures);
 }
 
-/** Whether the session's phone setup ran to its end; one cut short may have left a change its own undo missed. */
-export type PhoneSetupEnd = 'completed' | 'interrupted';
+/**
+ * How far the session's phone setup got: `unchanged` before its first change to the phone, `changing` once it
+ * started, `completed` when it ran to its end. Setup cut short may have left a change its own undo missed.
+ */
+export type PhoneSetupProgress = 'unchanged' | 'changing' | 'completed';
 
 /**
  * After teardown: marks the plan restored when setup completed and every step that puts the phone back
- * succeeded, or keeps it for `restore-phone.ts` and says so.
+ * succeeded, or never changed the phone at all; otherwise keeps it for `restore-phone.ts` and says why.
  */
 export async function settlePhoneRestore(
   reportDirectory: string,
-  options: { teardownFailures: ReadonlyArray<TeardownFailure>; phoneSetup: PhoneSetupEnd },
+  options: { teardownFailures: ReadonlyArray<TeardownFailure>; phoneSetup: PhoneSetupProgress },
 ): Promise<'restored' | 'needs-restore-phone' | 'phone-untouched'> {
   const saved = await readPhoneRestorePlan(reportDirectory);
   if (saved.type !== 'pending') return 'phone-untouched';
+  if (options.phoneSetup === 'unchanged') {
+    await markPhoneRestored(reportDirectory);
+    return 'phone-untouched';
+  }
   const phoneStepFailed = options.teardownFailures.some(failure =>
     phoneRestoreStepLabels.has(failure.label),
   );
-  if (options.phoneSetup === 'interrupted' || phoneStepFailed) {
+  if (phoneStepFailed) {
     process.stderr.write(
       `Teardown did not put the phone back; run: ${restorePhoneCommand(reportDirectory)}\n`,
+    );
+    return 'needs-restore-phone';
+  }
+  if (options.phoneSetup === 'changing') {
+    process.stderr.write(
+      `Setup ended early, after changing the phone; as a precaution, run: ${restorePhoneCommand(reportDirectory)}\n`,
     );
     return 'needs-restore-phone';
   }

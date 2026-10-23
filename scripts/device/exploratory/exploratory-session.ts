@@ -34,7 +34,7 @@ import {
   recordPhoneBeforeSession,
   redirectPhoneToSession,
   settlePhoneRestore,
-  type PhoneSetupEnd,
+  type PhoneSetupProgress,
 } from './phone-restore';
 import { sessionKeyboardPackage } from './session-keyboard';
 import { createTeardown, type Teardown } from './session-teardown';
@@ -148,6 +148,8 @@ async function setUpPhone(options: {
   sink: ReturnType<typeof hitFileSink>;
   /** Stops the session: a phone request reached production, or capture was switched on. */
   onStop: (reason: string) => void;
+  /** Called just before the first change to the phone; a refusal before it leaves nothing to restore. */
+  onFirstPhoneChange: () => void;
 }): Promise<PhoneSetup> {
   const { mode, teardown, reportDirectory, serverPort, sink } = options;
   const adb = await admitPhone({ adbPath: mode.adbPath, requestedSerial: mode.requestedSerial });
@@ -171,6 +173,7 @@ async function setUpPhone(options: {
     throw new Error(
       'The production log watch cannot read Cloud Logging; check `gcloud auth` first',
     );
+  options.onFirstPhoneChange();
   await redirectPhoneToSession({ adb, teardown, serverPort, reverseTargetBefore });
   // Only a phone that was pointed somewhere can have requests still on their way into Cloud Logging.
   teardown.defer('late production entries', async () => {
@@ -359,8 +362,8 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     phase?: AgentPhase;
     clipboard?: ClipboardOutcome;
     error?: string;
-    phoneSetup: PhoneSetupEnd;
-  } = { phoneSetup: 'interrupted' };
+    phoneSetup: PhoneSetupProgress;
+  } = { phoneSetup: 'unchanged' };
   const stopSession = (reason: string) => {
     stopReasons.push(reason);
     stopping.abort();
@@ -400,6 +403,9 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
         serverPort: options.serverPort,
         sink,
         onStop: stopSession,
+        onFirstPhoneChange: () => {
+          record.phoneSetup = 'changing';
+        },
       });
 
     const fixtures = syntheticFixtures(seoulDate(startedAt));

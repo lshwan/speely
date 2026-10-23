@@ -36,8 +36,9 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
   to `phone-restore.json` in the report directory, and prints the recovery command then, since a
   second Ctrl-C, SIGKILL or a crash ends the harness with no chance to print anything later. A
   teardown step that fails to put the phone back prints it again, and so does a setup that ended in
-  an error after the plan was written, since a change that failed halfway may have left its own
-  undo unfinished. Run it with the phone attached:
+  an error after its first change to the phone, as a precaution, since a change that failed halfway
+  may have left its own undo unfinished. A refusal before any change (no `gcloud` login, say)
+  leaves nothing to restore. Run it with the phone attached:
 
   ```sh
   npx tsx scripts/device/exploratory/restore-phone.ts reports/exploratory/<session>

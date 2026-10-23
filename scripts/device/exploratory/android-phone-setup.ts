@@ -226,6 +226,19 @@ function isWifiOn(wifiOnSetting: string): boolean {
   );
 }
 
+/**
+ * Whether mobile data is on; refuses anything but 0 or 1. A phone that keeps it per SIM reads `null` here
+ * while data is on, and the offline launch would turn it off for good.
+ */
+function isMobileDataOn(mobileDataSetting: string): boolean {
+  const setting = mobileDataSetting.trim();
+  if (setting === '1') return true;
+  if (setting === '0') return false;
+  throw new Error(
+    `The phone's mobile_data setting reads ${JSON.stringify(setting)}, not a known state; this phone cannot run a session`,
+  );
+}
+
 export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
   const speelyUid = packageUid(
     await shellText(adb, 'cmd', 'package', 'list', 'packages', '-U', speelyPackage),
@@ -246,7 +259,9 @@ export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
       await shellText(adb, 'settings', 'get', 'global', 'airplane_mode_on'),
     ),
     wifiWasOn: isWifiOn(await shellText(adb, 'settings', 'get', 'global', 'wifi_on')),
-    mobileDataWasOn: isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'mobile_data')),
+    mobileDataWasOn: isMobileDataOn(
+      await shellText(adb, 'settings', 'get', 'global', 'mobile_data'),
+    ),
     autoRotateWasOn: isSettingOn(
       await shellText(adb, 'settings', 'get', 'system', 'accelerometer_rotation'),
     ),
