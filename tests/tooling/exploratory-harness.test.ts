@@ -29,6 +29,7 @@ import {
   admitPhone,
   isolatePhone,
   pointPhoneAtServer,
+  readOwnerDataServices,
   restorePhoneSettings,
   restoreSmsGrant,
   sessionAdb,
@@ -77,7 +78,19 @@ import {
   screenRefusal,
   windowsBlockingCapture,
 } from '../../scripts/device/exploratory/phone-commands';
-import { switchToSessionKeyboard } from '../../scripts/device/exploratory/session-keyboard';
+import {
+  readKeyboardState,
+  restoreKeyboard,
+  sessionKeyboardPackage,
+  switchToSessionKeyboard,
+} from '../../scripts/device/exploratory/session-keyboard';
+import {
+  markPhoneRestored,
+  readPhoneRestorePlan,
+  restorePhoneFromPlan,
+  writePhoneRestorePlan,
+  type PhoneRestorePlan,
+} from '../../scripts/device/exploratory/phone-restore';
 import { startPhoneDaemon, type PhoneDriver } from '../../scripts/device/exploratory/phone-daemon';
 import type { OracleHit } from '../../scripts/device/exploratory/log-oracles';
 import { syntheticFixtures } from '../../scripts/device/exploratory/synthetic-fixtures';
@@ -869,6 +882,12 @@ const facts: PhoneFacts = {
   smsPermissionWasGranted: true,
   doNotDisturbWasOff: true,
   edgePanelsOn: [{ namespace: 'secure', key: 'edge_enable' }],
+  ownerDataServices: [
+    {
+      key: 'autofill_service',
+      value: 'com.google.android.gms/com.google.android.gms.autofill.service.AutofillService',
+    },
+  ],
 };
 
 it('stops the session when capture turns on, even when the hit cannot be written', async () => {
@@ -930,17 +949,102 @@ it('restores the phone settings the session changed', async () => {
   expect(phone.calls).toContain('shell cmd notification set_dnd off');
   expect(phone.calls).toContain('shell cmd connectivity airplane-mode disable');
   expect(phone.calls).toContain('shell settings put secure edge_enable 1');
+  expect(phone.calls).toContain(
+    'shell settings put secure autofill_service com.google.android.gms/com.google.android.gms.autofill.service.AutofillService',
+  );
   expect(phone.calls.some(call => call.includes('pm grant'))).toBe(false);
 });
 
-it('turns the edge panels off for the session along with SMS and notifications', async () => {
+it('turns the edge panels and autofill off for the session along with SMS and notifications', async () => {
   const phone = recordingAdb(capturedOn);
   await isolatePhone(phone, facts);
   expect(phone.calls).toEqual([
     'shell pm revoke app.speely.diary android.permission.RECEIVE_SMS',
     'shell cmd notification set_dnd on',
     'shell settings put secure edge_enable 0',
+    'shell settings delete secure autofill_service',
+    'shell settings get secure autofill_service',
   ]);
+});
+
+/** A phone whose `settings get secure <key>` answers from the given values, or fails for `unreadable`. */
+function settingsAdb(values: Readonly<Record<string, string>>, unreadable?: string): SessionAdb {
+  return {
+    serial: 'R3CX20RKAED',
+    adbPath: 'adb',
+    runBinary: async () => Buffer.alloc(0),
+    run: async (...args) => {
+      const key = args.at(-1) ?? '';
+      if (key === unreadable) throw new Error('adb: device offline');
+      return { stdout: `${values[key] ?? 'null'}\n` };
+    },
+  };
+}
+
+it('reads the autofill and credential services to turn off, refusing one it cannot read or put back', async () => {
+  const googleAutofill =
+    'com.google.android.gms/com.google.android.gms.autofill.service.AutofillService';
+  expect(
+    await readOwnerDataServices(
+      settingsAdb({
+        autofill_service: googleAutofill,
+        credential_service: 'com.samsung.android.samsungpass/.CredentialProviderService',
+      }),
+    ),
+  ).toEqual([
+    { key: 'autofill_service', value: googleAutofill },
+    {
+      key: 'credential_service',
+      value: 'com.samsung.android.samsungpass/.CredentialProviderService',
+    },
+  ]);
+  expect(await readOwnerDataServices(settingsAdb({}))).toEqual([]);
+  await expect(readOwnerDataServices(settingsAdb({}, 'autofill_service'))).rejects.toThrow(
+    'device offline',
+  );
+  await expect(
+    readOwnerDataServices(settingsAdb({ autofill_service: 'x;reboot' })),
+  ).rejects.toThrow('cannot be restored exactly');
+});
+
+it('puts the whole phone back from a saved plan, the SMS grant last and only with capture off', async () => {
+  const reportDirectory = await scratchDirectory('speely-restore-plan-');
+  const plan: PhoneRestorePlan = {
+    serial: 'R3CX20RKAED',
+    facts,
+    keyboard: {
+      ownerKeyboard: 'com.samsung.android.honeyboard/.service.HoneyBoardService',
+      sessionKeyboard: 'com.android.adbkeyboard/.AdbIME',
+      sessionKeyboardWasEnabled: false,
+    },
+    reverseTargetBefore: 'tcp:4183',
+  };
+  await writePhoneRestorePlan(reportDirectory, plan);
+  const saved = await readPhoneRestorePlan(reportDirectory);
+  expect(saved).toEqual({ type: 'pending', plan });
+
+  const phone = recordingAdb('<map>\n    <boolean name="enabled" value="false" />\n</map>');
+  const failures = await restorePhoneFromPlan(phone, plan);
+  // The stand-in phone never reports the owner's keyboard back, so that one step fails and the rest still run.
+  expect(failures.map(failure => failure.label)).toEqual(["owner's keyboard"]);
+  expect(phone.calls[0]).toBe(
+    'shell ime set com.samsung.android.honeyboard/.service.HoneyBoardService',
+  );
+  expect(phone.calls).toContain('shell settings put secure edge_enable 1');
+  expect(phone.calls).toContain('shell rm -rf /sdcard/Download/speely-test-files');
+  expect(phone.calls).toContain('reverse tcp:4183 tcp:4183');
+  expect(phone.calls.at(-1)).toBe('shell pm grant app.speely.diary android.permission.RECEIVE_SMS');
+
+  const captureOn = recordingAdb(capturedOn);
+  const refused = await restorePhoneFromPlan(captureOn, plan);
+  expect(refused.map(failure => failure.label)).toContain('capture check and SMS grant');
+  expect(captureOn.calls.some(call => call.includes('pm grant'))).toBe(false);
+
+  await markPhoneRestored(reportDirectory);
+  expect(await readPhoneRestorePlan(reportDirectory)).toEqual({ type: 'restored' });
+  expect(await readPhoneRestorePlan(await scratchDirectory('speely-no-plan-'))).toEqual({
+    type: 'missing',
+  });
 });
 
 const ownerKeyboard = 'com.samsung.android.honeyboard/.service.HoneyBoardService';
@@ -982,11 +1086,17 @@ function keyboardAdb(options: {
 
 it("switches to the session keyboard and puts the owner's back, or refuses without one", async () => {
   const phone = keyboardAdb({ installed: [adbKeyboard] });
-  const keyboard = await switchToSessionKeyboard(phone);
-  expect(keyboard.packageName).toBe('com.android.adbkeyboard');
+  const keyboard = await readKeyboardState(phone);
+  expect(keyboard).toEqual({
+    ownerKeyboard,
+    sessionKeyboard: adbKeyboard,
+    sessionKeyboardWasEnabled: false,
+  });
+  expect(sessionKeyboardPackage(keyboard)).toBe('com.android.adbkeyboard');
+  await switchToSessionKeyboard(phone, keyboard);
   expect(phone.calls).toContain(`shell ime enable ${adbKeyboard}`);
   expect(phone.calls).toContain(`shell ime set ${adbKeyboard}`);
-  await keyboard.restore();
+  await restoreKeyboard(phone, keyboard);
   expect(phone.calls.slice(-3)).toEqual([
     `shell ime set ${ownerKeyboard}`,
     `shell ime disable ${adbKeyboard}`,
@@ -994,13 +1104,15 @@ it("switches to the session keyboard and puts the owner's back, or refuses witho
   ]);
 
   const bare = keyboardAdb({ installed: ['com.google.android.inputmethod.latin/.LatinIME'] });
-  await expect(switchToSessionKeyboard(bare)).rejects.toThrow('No session keyboard');
+  await expect(readKeyboardState(bare)).rejects.toThrow('No session keyboard');
   expect(bare.calls.some(call => call.startsWith('shell ime set'))).toBe(false);
 });
 
 it("puts the owner's keyboard back when switching fails halfway", async () => {
   const phone = keyboardAdb({ installed: [adbKeyboard], failOn: `shell ime set ${adbKeyboard}` });
-  await expect(switchToSessionKeyboard(phone)).rejects.toThrow('adb failed');
+  await expect(switchToSessionKeyboard(phone, await readKeyboardState(phone))).rejects.toThrow(
+    'adb failed',
+  );
   expect(phone.calls.slice(-3)).toEqual([
     `shell ime set ${ownerKeyboard}`,
     `shell ime disable ${adbKeyboard}`,

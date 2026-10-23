@@ -31,8 +31,19 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
   again at teardown if it was off before.
 - The agent's login comes from the token above, because the agent runs with a fresh home: it
   never sees your keychain, `~/.claude`, memory or plugins.
-- Ctrl-C stops the session and still tears down. A second Ctrl-C kills the harness without
-  teardown; then restore the phone's adb reverse mapping by hand.
+- Ctrl-C stops the session and still tears down. Before its first change to the phone, the
+  session writes the owner's previous values (keyboard, settings, SMS grant, adb reverse mapping)
+  to `phone-restore.json` in the report directory. When teardown did not finish (a second Ctrl-C,
+  SIGKILL, a crash, or a failed teardown step), the harness prints the recovery command; run it
+  with the phone attached:
+
+  ```sh
+  npx tsx scripts/device/exploratory/restore-phone.ts reports/exploratory/<session>
+  ```
+
+  It puts every recorded value back, removes the pushed fixtures, and grants the SMS permission
+  back only after confirming capture is off. Once everything is restored it renames the file to
+  `phone-restore.restored.json`, so a later run never overwrites settings the owner changed since.
 
 ## What a session does
 
@@ -55,7 +66,9 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
    other mapping exists.
 5. **Isolates the owner's data**: revokes Speely's SMS permission for the session if it was
    granted, turns on Do Not Disturb, turns Samsung's edge panels off where the phone has that
-   switch (`edge_enable`), switches the keyboard to the session keyboard, and checks every 5 s that
+   switch (`edge_enable`), clears the autofill service (Google, Samsung Pass) and the credential
+   manager providers (`autofill_service`, `credential_service`, `credential_service_primary`) and
+   checks they read back unset, switches the keyboard to the session keyboard, and checks every 5 s that
    capture is still off. Capture switched on stops the session. Once Speely is up, it copies a
    single space from Speely's WebView, so a paste or a clipboard preview shows nothing of the
    owner's; `summary.json` says whether the WebView accepted the copy (`clipboard`).
@@ -66,7 +79,8 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
    the logcat watch, and launches the agent.
 8. **Tears down**, always: closes the phone, stops the agent, the recordings, the watches and
    the server, puts the owner's keyboard back (and checks it is the default again), restores Do
-   Not Disturb, the edge panels, airplane mode, rotation and fold state, checks capture is
+   Not Disturb, the edge panels, the autofill and credential services, airplane mode, rotation
+   and fold state, checks capture is
    still off before giving the SMS permission back (it stays revoked otherwise, and teardown
    reports it), removes the pushed fixtures,
    puts back the previous adb reverse mapping (the live beta's, if there was one), copies the
@@ -115,6 +129,18 @@ Playwright's `insertText`, never the phone's shell; outside Speely only shell-sa
 typed. Airplane mode also removes the adb reverse mapping, since USB would otherwise keep the
 server reachable. Every request, refused ones included, is logged with its step number and
 times.
+
+**Owner-data injectors**, the system features that put the owner's data on screen in any app:
+
+| Injector | How the session closes it |
+| --- | --- |
+| Autofill (Google, Samsung Pass) | `autofill_service` cleared, restored at teardown |
+| Credential manager providers (passkeys, Google one-tap and Smart Lock go through it or autofill) | `credential_service` and `credential_service_primary` cleared, restored at teardown |
+| Keyboard clipboard strip, learned and contact suggestions | The session keyboard |
+| Samsung clipboard edge panel | Edge panels off; an open panel blocks screenshots |
+| Smart text selection | Not closed: it suggests actions from the text already on screen only |
+
+A phone whose setting holds a value the session could not write back verbatim refuses to start.
 
 **What the guards do not cover**, for whoever runs a session to accept or prevent:
 
@@ -174,6 +200,7 @@ Under the ignored `reports/exploratory/<session>/`:
 | File | What |
 | --- | --- |
 | `summary.json` | For triage: each finding with its steps, the phone actions it cites and the recordings covering them; each oracle hit with the action that preceded it |
+| `phone-restore.json` | The owner's phone values before the session, for `restore-phone.ts`; renamed `phone-restore.restored.json` once they are back |
 | `action-log.jsonl` | Every phone request: step, times, words, outcome, output |
 | `agent-transcript.jsonl`, `agent-stderr.log`, `agent-plan.json` | The agent's stream-json transcript, its stderr, and the command line with the environment's keys |
 | `blindness.json` | The verdict on the init event and what the session loaded |

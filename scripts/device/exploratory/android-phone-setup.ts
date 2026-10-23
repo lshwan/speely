@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { z } from 'zod';
 import { appApiOrigin, defaultAppApiPort } from '../../../tests/device/helpers/device-settings';
 import { assertInstalledAppTargets } from '../android/installed-app-origin';
 import {
@@ -8,6 +9,7 @@ import {
   assertPhysicalHardware,
   physicalDeviceSerial,
   redirectApi,
+  reverseTarget,
   speelyPackage,
   type ApiRedirect,
   type RunAdb,
@@ -54,21 +56,79 @@ export function sessionAdb(adbPath: string, serial: string): SessionAdb {
   };
 }
 
-/** What the session reads from the phone once, to act on it and to put it back afterwards. */
-export type PhoneFacts = {
-  model: string;
-  speelyUid: number;
-  fold: FoldStates;
-  airplaneWasOn: boolean;
-  autoRotateWasOn: boolean;
-  userRotation: string;
-  smsPermissionWasGranted: boolean;
-  doNotDisturbWasOff: boolean;
-  /** Edge panel switches that were on; the session turns them off and back on. */
-  edgePanelsOn: ReadonlyArray<AndroidSetting>;
-};
+const androidSettingSchema = z
+  .object({ namespace: z.enum(['system', 'secure', 'global']), key: z.string().regex(/^\w+$/) })
+  .strict();
 
-export type AndroidSetting = { namespace: 'system' | 'secure' | 'global'; key: string };
+export type AndroidSetting = z.infer<typeof androidSettingSchema>;
+
+// A component name or list of them: anything else could not be passed back to `settings put` safely.
+const restorableSettingValue = /^[\w./:$-]+$/;
+
+const foldStatesSchema: z.ZodType<FoldStates> = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('foldable'), foldedId: z.number(), unfoldedId: z.number() }).strict(),
+  z.object({ type: z.literal('unsupported') }).strict(),
+]);
+
+/** What the session reads from the phone once, to act on it and to put it back afterwards; saved for recovery too. */
+export const phoneFactsSchema = z
+  .object({
+    model: z.string(),
+    speelyUid: z.number().int(),
+    fold: foldStatesSchema,
+    airplaneWasOn: z.boolean(),
+    autoRotateWasOn: z.boolean(),
+    userRotation: z.string(),
+    smsPermissionWasGranted: z.boolean(),
+    doNotDisturbWasOff: z.boolean(),
+    /** Edge panel switches that were on; the session turns them off and back on. */
+    edgePanelsOn: z.array(androidSettingSchema).readonly(),
+    /** Autofill and credential services that were set; the session clears them and sets them back. */
+    ownerDataServices: z
+      .array(
+        z
+          .object({
+            key: z.string().regex(/^\w+$/),
+            value: z.string().regex(restorableSettingValue),
+          })
+          .strict(),
+      )
+      .readonly(),
+  })
+  .strict();
+
+export type PhoneFacts = z.infer<typeof phoneFactsSchema>;
+
+/**
+ * Services that put the owner's saved data into another app's fields: autofill (Google, Samsung Pass) and the
+ * credential manager's providers. A tap on their suggestion would type the owner's email into Speely.
+ */
+const ownerDataServiceKeys: ReadonlyArray<string> = Object.freeze([
+  'autofill_service',
+  'credential_service',
+  'credential_service_primary',
+]);
+
+function isUnset(settingValue: string): boolean {
+  return settingValue === '' || settingValue === 'null';
+}
+
+/** The owner-data services set on the phone; refuses a value it could not put back exactly. */
+export async function readOwnerDataServices(
+  adb: SessionAdb,
+): Promise<Array<{ key: string; value: string }>> {
+  const services: Array<{ key: string; value: string }> = [];
+  for (const key of ownerDataServiceKeys) {
+    const value = await shellText(adb, 'settings', 'get', 'secure', key);
+    if (isUnset(value)) continue;
+    if (!restorableSettingValue.test(value))
+      throw new Error(
+        `The phone's ${key} setting cannot be restored exactly; clear it by hand before a session`,
+      );
+    services.push({ key, value });
+  }
+  return services;
+}
 
 // Samsung's edge panel switch, read in each namespace One UI versions have used; phones without it are left alone.
 const edgePanelSettings: ReadonlyArray<AndroidSetting> = Object.freeze([
@@ -89,6 +149,11 @@ export async function isolatePhone(adb: SessionAdb, facts: PhoneFacts): Promise<
   await adb.run('shell', 'cmd', 'notification', 'set_dnd', 'on');
   for (const setting of facts.edgePanelsOn)
     await adb.run('shell', 'settings', 'put', setting.namespace, setting.key, '0');
+  for (const service of facts.ownerDataServices) {
+    await adb.run('shell', 'settings', 'delete', 'secure', service.key);
+    if (!isUnset(await shellText(adb, 'settings', 'get', 'secure', service.key)))
+      throw new Error(`Could not turn off ${service.key} for the session`);
+  }
 }
 
 /** Teardown's check that the session left capture off: Speely stopped first, so nothing is mid-write. */
@@ -164,7 +229,29 @@ export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
     ),
     doNotDisturbWasOff: !isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'zen_mode')),
     edgePanelsOn: await settingsSetTo(adb, edgePanelSettings, '1'),
+    ownerDataServices: await readOwnerDataServices(adb),
   };
+}
+
+/**
+ * The host target the app's port pointed at before the session, as the session's own restore computes it: a
+ * killed session's leftover mapping to the session port means the live port.
+ */
+export async function readReverseTargetBefore(
+  adb: SessionAdb,
+  serverPort: number,
+): Promise<string | undefined> {
+  const before = reverseTarget((await adb.run('reverse', '--list')).stdout, defaultAppApiPort);
+  return before === `tcp:${serverPort}` ? `tcp:${defaultAppApiPort}` : before;
+}
+
+/** Puts the app's port back on the target it had before the session, or removes the mapping it did not have. */
+export async function restoreReverseMapping(
+  adb: SessionAdb,
+  targetBefore: string | undefined,
+): Promise<void> {
+  if (targetBefore === undefined) await adb.run('reverse', '--remove', `tcp:${defaultAppApiPort}`);
+  else await adb.run('reverse', `tcp:${defaultAppApiPort}`, targetBefore);
 }
 
 async function settingsSetTo(
@@ -268,6 +355,8 @@ export async function restorePhoneSettings(adb: SessionAdb, facts: PhoneFacts): 
   if (facts.doNotDisturbWasOff) await adb.run('shell', 'cmd', 'notification', 'set_dnd', 'off');
   for (const setting of facts.edgePanelsOn)
     await adb.run('shell', 'settings', 'put', setting.namespace, setting.key, '1');
+  for (const service of facts.ownerDataServices)
+    await adb.run('shell', 'settings', 'put', 'secure', service.key, service.value);
   await adb.run(
     'shell',
     'cmd',
