@@ -1,11 +1,16 @@
 import { expect, it } from 'vitest';
+import { dashboardSchema } from '../../domain/contracts';
+import { template } from '../../domain/templates';
 import { contrastRatio, relativeLuminance, widgetInk } from '../../domain/widget-ink';
 
 const inkLuminance = { black: 0, white: 1 } as const;
 
-it('keeps the stylesheet text on the light template colours', () => {
-  for (const templateColor of ['#ffffff', '#f0e9db', '#f4e5b4', '#e7eee5', '#dbe5cd'])
-    expect(widgetInk(templateColor)).toBe('tuned');
+it('keeps the stylesheet text on every template widget colour and the darkest tuned surface', () => {
+  const templateColors = dashboardSchema.shape.theme.options.flatMap(theme =>
+    template(theme).widgets.map(widget => widget.color),
+  );
+  for (const background of [...new Set(templateColors), '#dbe5cd'])
+    expect(widgetInk(background)).toBe('tuned');
 });
 
 it('switches to black or white ink at 4.5:1 or more on any darker background', () => {
