@@ -331,6 +331,27 @@ async function runCase(suiteCase: SuiteCase, context: SuiteContext): Promise<Cas
   return { name: suiteCase.name, method: suiteCase.method, passed: !failures.length, failures };
 }
 
+async function writeRunSummary(options: {
+  runDirectory: string;
+  simulator: SuiteSimulator | undefined;
+  cases: readonly SuiteCase[];
+  results: readonly CaseResult[];
+}): Promise<void> {
+  const swiftSources = Object.fromEntries(
+    await Promise.all(swiftTestSources.map(async path => [path, await sha256Of(path)])),
+  );
+  const summary = {
+    simulator: options.simulator,
+    swiftSources,
+    selected: options.cases.map(({ name }) => name),
+    results: options.results,
+  };
+  await writeFile(
+    join(options.runDirectory, 'summary.json'),
+    JSON.stringify(summary, null, 2) + '\n',
+  );
+}
+
 /** Runs the cases on one build and one erased simulator, and writes the run's summary whatever happens. */
 async function runSuite(options: {
   cases: readonly SuiteCase[];
@@ -371,24 +392,12 @@ async function runSuite(options: {
       for (const failure of result.failures) console.error(`    ${failure}`);
     }
   } finally {
-    await switchboard.close();
-    const swiftSources = Object.fromEntries(
-      await Promise.all(swiftTestSources.map(async path => [path, await sha256Of(path)])),
-    );
-    await writeFile(
-      join(runDirectory, 'summary.json'),
-      JSON.stringify(
-        {
-          simulator: prepared.simulator,
-          swiftSources,
-          selected: cases.map(({ name }) => name),
-          results,
-        },
-        null,
-        2,
-      ) + '\n',
-    );
-    if (prepared.simulator) await releaseSuiteSimulator(prepared.simulator);
+    try {
+      await switchboard.close();
+      await writeRunSummary({ runDirectory, simulator: prepared.simulator, cases, results });
+    } finally {
+      if (prepared.simulator) await releaseSuiteSimulator(prepared.simulator);
+    }
   }
   return results;
 }
