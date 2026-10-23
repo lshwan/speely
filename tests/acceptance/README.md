@@ -18,7 +18,7 @@ Pass means every case passed once. Retries are off, `test.only` fails the run, a
 
 ## Running it against staging
 
-A staging run (`infra/scripts/staging.sh`) runs the web cases as its `acceptance` step. It passes staging's own Resend key, which must have full access, as `SPEELY_ACCEPTANCE_RESEND_API_KEY`. To run them by hand:
+A staging run (`infra/scripts/staging.sh`) runs the web cases as its `acceptance` step and the phone cases as its required `phone` step (the test phone attached by USB, `SPEELY_PHYSICAL_SERIAL` set; only `--without-phone` skips it, and that run is not an acceptance pass). It passes staging's own Resend key, which must have full access, as `SPEELY_ACCEPTANCE_RESEND_API_KEY`. To run them by hand:
 
 ```sh
 # Web, desktop and mobile projects
@@ -26,7 +26,7 @@ SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_A
 
 # Phone: build the debug app with the staging URL built in, install it, run the phone cases
 SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app npm run acceptance:android-build
-adb -s "$SPEELY_PHYSICAL_SERIAL" install -r android/app/build/outputs/apk/debug/app-debug.apk
+SPEELY_PHYSICAL_SERIAL=<serial> npm run acceptance:android-install
 SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> \
   SPEELY_PHYSICAL_SERIAL=<serial> npm run test:acceptance:phone
 ```
@@ -36,7 +36,8 @@ screen on a failure go to `test-results/`.
 
 The phone cases fail on the app's page errors and console errors, as the web cases do, but the app's API calls are
 native (CapacitorHttp) and out of the page's sight: a 5xx answered to the phone is caught by the staging run's `logs`
-step, which fails on any ERROR record in the window, not by the case.
+step, which fails on any 5xx the load balancer or the server answered in the run, not by the case. For the same reason
+a phone case's `phone-rate-limited` counts, and its failure on a 429, cover the WebView's page and static loads only.
 
 The phone run's global setup refuses to start unless the installed app's built-in API origin is the URL under test,
 so a build for another server, or one that would need `adb reverse`, never runs a case. It also refuses an emulator.
@@ -54,8 +55,10 @@ turns it off again, so the phone must be attached by USB and not already in airp
   `.models/`), so [W01] can check that a signed-in account and a native download ticket are served it.
 - Real Jev (`TYPESAFE_API_KEY`) and Resend with a staging sender.
 - The model download budget production uses. Every model GET reserves the whole file (about 640 MB), however few
-  bytes it asks for, so [W01] downloads in the `desktop` project only: two reservations a run. Under the default
-  8 GiB monthly budget, six runs fit on one deployment; a seventh gets 429 and fails [W01] until the month turns.
+  bytes it asks for. [W01] downloads in the `desktop` project only (two reservations) and [P16] downloads the whole
+  file once: three reservations for a run of both suites, two for the web alone. Under the default 8 GiB monthly
+  budget (thirteen reservations), four full runs fit on one deployment; the fifth fails [W01] or [P16] with 429
+  until the month turns.
 - The rate limits production uses. The suite waits for the per-address budget before each case and honours
   `Retry-After`, so it passes under them, just more slowly.
 

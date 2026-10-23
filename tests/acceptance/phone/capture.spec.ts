@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { assertCaptureIdle } from '../../../scripts/device/android/physical-device';
+import { assertCaptureIdle, speelyPackage } from '../../../scripts/device/android/physical-device';
 import { openTab, signIn, signUp } from '../../device/helpers/account-screens';
 import {
   allowNotificationAccess,
@@ -7,9 +7,16 @@ import {
   captureInbox,
   configureCapture,
   disallowNotificationAccess,
+  dismissPermissionDialog,
+  expectFocusedWindow,
   isNotificationAccessAllowed,
+  isSmsAllowed,
   postCardNotification,
+  resetSmsPermissionAnswer,
+  restoreSmsPermissionAnswer,
+  revokeSmsPermission,
   shellPackage,
+  smsPermissionAnswer,
   type CardNotification,
 } from '../../device/helpers/capture-device';
 import {
@@ -85,6 +92,13 @@ const test = phoneTest.extend<{ phoneCaptureState: void }>({
   ],
 });
 
+const permissionController = 'permissioncontroller';
+// AOSP's permission dialog, which Samsung's keeps: the button that grants the permission asked for.
+const permissionAllowButton = {
+  res: 'com.android.permissioncontroller:id/permission_allow_button',
+};
+const syntheticSmsSender = '15880000';
+
 // A card issuer the extraction knows: an import cannot register a row without one.
 const syntheticIssuer = '삼성카드';
 
@@ -146,4 +160,46 @@ test('[P05] a captured card notification waits in the inbox, Jev reads it to its
   await signIn(onWeb, account);
   await openTab(onWeb, '소비 내역');
   await expect(transactionRow(onWeb.page(), merchant)).toContainText(wonText(amountWon));
+});
+
+// Receiving an SMS needs a forged input, an exemption docs/process/environments.md names: this case covers the
+// permission around it on the installed app, with Android's real permission dialog.
+test("[P17] SMS capture follows the real RECEIVE_SMS permission: the status in settings, the guidance without it, and granted through Android's dialog", async ({
+  phone,
+  onPhone,
+  accounts,
+}) => {
+  const answerBefore = await smsPermissionAnswer(phone.adb);
+  try {
+    await revokeSmsPermission(phone.adb);
+    await resetSmsPermissionAnswer(phone.adb);
+    await phone.relaunch();
+    await signUp(onPhone, accounts.create('폰 문자 권한'));
+    const panel = await openCapturePanel(onPhone);
+    await expect(panel.getByText('문자 권한: 허용 필요', { exact: true })).toBeVisible();
+
+    await setCaptureOption(onPhone, { name: '새 결제 알림 모으기', checked: true });
+    await panel
+      .getByRole('textbox', { name: '카드 문자 발신 번호 (쉼표로 구분)', exact: true })
+      .fill(syntheticSmsSender);
+    await saveCaptureSettings(onPhone);
+    await dismissPermissionDialog(phone.adb);
+    const noPermission = panel.getByText('문자 권한이 없어 새 문자를 가져올 수 없어요.');
+    await expect(noPermission).toBeVisible();
+
+    // Saving again asks again; Back was not a denial, so Android shows its dialog, and Allow grants it.
+    await saveCaptureSettings(onPhone);
+    await expectFocusedWindow(phone.adb, permissionController);
+    await phone.pressSystemButton(permissionAllowButton);
+    await expectFocusedWindow(phone.adb, speelyPackage);
+    expect(await isSmsAllowed(phone.adb)).toBe(true);
+    await expectPermissionLine(onPhone, {
+      check: '문자 권한 상태 확인',
+      line: '문자 권한: 허용됨',
+    });
+    await expect(noPermission).toBeHidden();
+  } finally {
+    // Revoking kills the app; the fixtures relaunch it.
+    await restoreSmsPermissionAnswer(phone.adb, answerBefore);
+  }
 });

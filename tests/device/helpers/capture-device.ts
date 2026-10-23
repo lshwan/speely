@@ -37,6 +37,33 @@ export function isSmsPermissionGranted(packageDump: string): boolean {
   return packageDump.includes(`${smsPermission}: granted=true`);
 }
 
+const userAnswerFlags = { USER_SET: 'user-set', USER_FIXED: 'user-fixed' } as const;
+
+type UserAnswerFlag = (typeof userAnswerFlags)[keyof typeof userAnswerFlags];
+
+/** The RECEIVE_SMS grant and the flags the user's past answer left ("don't ask again" is user-fixed). */
+export type SmsPermissionAnswer = {
+  readonly granted: boolean;
+  readonly userFlags: ReadonlyArray<UserAnswerFlag>;
+};
+
+export function smsPermissionAnswerOf(packageDump: string): SmsPermissionAnswer {
+  const line = packageDump
+    .split('\n')
+    .find(dumpLine => dumpLine.includes(`${smsPermission}: granted=`));
+  const flags =
+    /flags=\[([^\]]*)\]/
+      .exec(line ?? '')?.[1]
+      ?.split('|')
+      .map(flag => flag.trim()) ?? [];
+  return {
+    granted: isSmsPermissionGranted(line ?? ''),
+    userFlags: Object.entries(userAnswerFlags)
+      .filter(([dumpName]) => flags.includes(dumpName))
+      .map(([, flagName]) => flagName),
+  };
+}
+
 /** One argument for the phone's shell, which re-splits the words adb joins. */
 export function shellQuoted(text: string): string {
   return `'${text.replaceAll("'", `'\\''`)}'`;
@@ -75,6 +102,43 @@ export async function grantSmsPermission(adb: DeviceAdb): Promise<void> {
 /** Android kills the app's process when it revokes a runtime permission. */
 export async function revokeSmsPermission(adb: DeviceAdb): Promise<void> {
   await adb.run('shell', 'pm', 'revoke', speelyPackage, smsPermission);
+}
+
+/** Clear the flags a past answer left, so the app's next request shows Android's dialog again. */
+export async function resetSmsPermissionAnswer(adb: DeviceAdb): Promise<void> {
+  await adb.run(
+    'shell',
+    'pm',
+    'clear-permission-flags',
+    speelyPackage,
+    smsPermission,
+    ...Object.values(userAnswerFlags),
+  );
+}
+
+export async function smsPermissionAnswer(adb: DeviceAdb): Promise<SmsPermissionAnswer> {
+  return smsPermissionAnswerOf(
+    (await adb.run('shell', 'dumpsys', 'package', speelyPackage)).stdout,
+  );
+}
+
+/** Puts back a grant and the user's answer as smsPermissionAnswer read them. Revoking kills the app. */
+export async function restoreSmsPermissionAnswer(
+  adb: DeviceAdb,
+  answer: SmsPermissionAnswer,
+): Promise<void> {
+  if (answer.granted) await grantSmsPermission(adb);
+  else await revokeSmsPermission(adb);
+  await resetSmsPermissionAnswer(adb);
+  if (answer.userFlags.length > 0)
+    await adb.run(
+      'shell',
+      'pm',
+      'set-permission-flags',
+      speelyPackage,
+      smsPermission,
+      ...answer.userFlags,
+    );
 }
 
 export type CardNotification = { tag: string; title: string; text: string };

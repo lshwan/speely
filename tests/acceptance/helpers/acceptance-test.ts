@@ -3,6 +3,7 @@ import { webDevice, type Device } from '../../device/helpers/devices';
 import { waitForGlobalBudget } from '../../e2e/helpers/route-budget';
 import type { AcceptanceTarget } from './acceptance-target';
 import {
+  attachRateLimitedCounts,
   blockProduction,
   unexpectedAppErrors,
   watchAppErrors,
@@ -82,6 +83,7 @@ export const test = base.extend<AcceptanceFixtures, AcceptanceWorkerFixtures>({
     watchAppErrors(page, { origin: target.origin, appErrors });
     await page.goto('/');
     await provideDevice(webDevice(page));
+    await attachRateLimitedCounts(testInfo, { name: 'web-rate-limited', appErrors });
     expect(unexpectedAppErrors(appErrors, testInfo.annotations), 'web app errors').toEqual([]);
   },
   openWeb: async ({ browser, target }, provideOpener, testInfo) => {
@@ -96,6 +98,7 @@ export const test = base.extend<AcceptanceFixtures, AcceptanceWorkerFixtures>({
       return webDevice(page);
     });
     for (const page of pages) await page.context().close();
+    await attachRateLimitedCounts(testInfo, { name: 'second-browser-rate-limited', appErrors });
     expect(
       unexpectedAppErrors(appErrors, testInfo.annotations),
       'second browser app errors',

@@ -1,6 +1,5 @@
 import { signUpOnPhone } from '../helpers/device-pair';
 import { test } from '../helpers/phone-acceptance-test';
-import { whilePhoneOffline } from '../helpers/phone-network';
 import { keepImportDraft } from '../scenarios/imports';
 import {
   editPeopleFromStaleScreens,
@@ -20,7 +19,7 @@ test('[P07] keeps a record saved while the phone is offline in its native outbox
   const account = accounts.create('폰 오프라인 기록');
   await sendOfflineRecordOnce(await signUpOnPhone({ onPhone, onWeb }, account), {
     account,
-    whileOffline: work => whilePhoneOffline(phone.adb, work),
+    whileOffline: phone.network.whileOffline,
   });
 });
 

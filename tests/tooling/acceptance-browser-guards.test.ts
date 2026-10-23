@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { unexpectedAppErrors, type AppError } from '../acceptance/helpers/browser-guards';
+import {
+  rateLimitedCounts,
+  unexpectedAppErrors,
+  type AppError,
+} from '../acceptance/helpers/browser-guards';
 
 const conflict: AppError = { text: 'console error: 409', failedLoad: '409' };
 const offline: AppError = {
@@ -30,5 +34,26 @@ describe('unexpectedAppErrors', () => {
       'console error: 409',
       'console error: net::ERR_INTERNET_DISCONNECTED',
     ]);
+  });
+
+  it('excuses a 429 on a page or static file, but not on an API route the case did not expect', () => {
+    const page: AppError = { text: '429 from GET /', failedLoad: '429', rateLimitedPath: '/' };
+    const script: AppError = {
+      text: '429 from GET /assets/app.js',
+      failedLoad: '429',
+      rateLimitedPath: '/assets/app.js',
+    };
+    const login: AppError = {
+      text: '429 from POST /api/auth/login',
+      failedLoad: '429',
+      rateLimitedPath: '/api/auth/login',
+    };
+    expect(unexpectedAppErrors([page, script, login], [])).toEqual([
+      '429 from POST /api/auth/login',
+    ]);
+    expect(
+      unexpectedAppErrors([login], [expected('429: the case waits out the login limit')]),
+    ).toEqual([]);
+    expect(rateLimitedCounts([page, login, login])).toEqual({ '/': 1, '/api/auth/login': 2 });
   });
 });

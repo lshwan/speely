@@ -1,16 +1,25 @@
-import type { AndroidDevice, Page, TestInfo } from '@playwright/test';
+import type { AndroidDevice, AndroidSelector, Page, TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { ensureSignedOut } from '../../device/helpers/account-screens';
 import { admittedDeviceAdb, type DeviceAdb } from '../../device/helpers/adb';
 import { connectDevice, relaunchApp, tap } from '../../device/helpers/app';
 import type { Device } from '../../device/helpers/devices';
 import { expect, test as acceptanceTest } from './acceptance-test';
-import { unexpectedAppErrors, watchAppErrors, type AppError } from './browser-guards';
+import {
+  attachRateLimitedCounts,
+  unexpectedAppErrors,
+  watchAppErrors,
+  type AppError,
+} from './browser-guards';
+import { phoneNetwork, type PhoneNetwork } from './phone-network';
 import { phoneAdbPath } from './phone-settings';
 
 /** The admitted phone for one worker: the app page it shows and the app errors seen since the last check. */
 export type AcceptancePhone = {
   adb: DeviceAdb;
+  network: PhoneNetwork;
+  /** Press a button of Android's own UI, such as a permission dialog, which the app's page cannot reach. */
+  pressSystemButton: (selector: AndroidSelector) => Promise<void>;
   page: () => Page;
   relaunch: () => Promise<Page>;
   takeAppErrors: () => AppError[];
@@ -30,6 +39,8 @@ async function openAcceptancePhone(
   let current = await launch();
   return {
     adb,
+    network: phoneNetwork(adb),
+    pressSystemButton: selector => device.tap(selector),
     page: () => current,
     relaunch: async () => {
       current = await launch();
@@ -73,6 +84,7 @@ export const test = acceptanceTest.extend<PhoneFixtures, PhoneWorkerFixtures>({
       try {
         const phone = await openAcceptancePhone(adb, { device, origin: target.origin });
         await providePhone(phone);
+        await phone.network.restore();
         // The cases' accounts are gone by now; the app is left on the sign-in screen, holding no session.
         await phone.relaunch();
         await ensureSignedOut(phoneScreen(phone));
@@ -88,10 +100,11 @@ export const test = acceptanceTest.extend<PhoneFixtures, PhoneWorkerFixtures>({
     await provideDevice(device);
     if (testInfo.status !== testInfo.expectedStatus)
       await attachPhoneScreen(phone, testInfo, 'phone-screen');
-    expect(
-      unexpectedAppErrors(phone.takeAppErrors(), testInfo.annotations),
-      'phone app errors',
-    ).toEqual([]);
+    // A case cut off by its timeout or Ctrl-C skips its own clean-up; the phone must not stay offline.
+    await phone.network.restore();
+    const appErrors = phone.takeAppErrors();
+    await attachRateLimitedCounts(testInfo, { name: 'phone-rate-limited', appErrors });
+    expect(unexpectedAppErrors(appErrors, testInfo.annotations), 'phone app errors').toEqual([]);
   },
 });
 
