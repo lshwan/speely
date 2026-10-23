@@ -245,10 +245,13 @@ export function startLogcatWatch(options: {
       await Promise.all([stopChild(events), stopChild(crashes)]);
       await earlyEnds;
       await state.writes;
-      await sink(logcatOracleHits(state.pending, speelyPackage));
-      eventsFile.end();
-      if (!crashFile.writableEnded) crashFile.end();
-      await filesClosed;
+      try {
+        await sink(logcatOracleHits(state.pending, speelyPackage));
+      } finally {
+        eventsFile.end();
+        if (!crashFile.writableEnded) crashFile.end();
+        await filesClosed;
+      }
     },
   };
 }
@@ -355,8 +358,9 @@ export function startProductionWatch(options: {
     // Before any write: the entry is already marked seen, so a failed write must not cost the stop.
     const phoneRequest = hits.find(hit => hit.kind === 'phone-request');
     if (phoneRequest) onPhoneRequest(phoneRequest);
-    await appendFile(logPath, hits.map(hit => `${JSON.stringify(hit)}\n`).join(''));
+    // The sink collects before it writes, so the hits survive a failed log write.
     await sink(hits);
+    await appendFile(logPath, hits.map(hit => `${JSON.stringify(hit)}\n`).join(''));
   }
 
   const poll = serializedPoll(state, readOnce, error =>

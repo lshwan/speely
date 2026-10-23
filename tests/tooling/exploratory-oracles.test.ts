@@ -243,11 +243,14 @@ it('stops on a phone request in a full page even when the gap cannot be written'
 it('stops on a phone request even when its report cannot be written', async () => {
   await inScratch('speely-production-watch-', async directory => {
     const phoneRequests: unknown[] = [];
+    const hits: { kind: string }[] = [];
     const watch = startProductionWatch({
       phoneModel: 'SM-S921N',
       sinceMs: Date.parse('2026-10-24T01:00:00Z'),
       logPath: join(directory, 'missing-directory', 'production-watch.jsonl'),
-      sink: async () => {},
+      sink: async found => {
+        hits.push(...found);
+      },
       onPhoneRequest: hit => phoneRequests.push(hit),
       readEntries: async () => [
         {
@@ -259,6 +262,7 @@ it('stops on a phone request even when its report cannot be written', async () =
     expect(await watch.poll()).toBe('failed');
     await watch.stop();
     expect(phoneRequests).toHaveLength(1);
+    expect(hits.map(hit => hit.kind)).toEqual(['phone-request', 'watch-failed']);
   });
 });
 
