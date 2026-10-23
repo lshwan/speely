@@ -14,14 +14,10 @@ resource "google_compute_disk" "data" {
 
 locals {
   host_environment = join("\n", [for key, value in {
-    PROJECT_ID    = var.project_id
-    REGISTRY_HOST = local.registry_host
-    SERVER_IMAGE  = "${local.server_image}:${local.release_tag}"
-    # CADDY_IMAGE, PUBLIC_WEB_PORTS and their uses in vm/prepare-host.sh are dead; remove them together
-    # with the next user-data change (removing them alone changes user-data).
-    CADDY_IMAGE           = ""
+    PROJECT_ID            = var.project_id
+    REGISTRY_HOST         = local.registry_host
+    SERVER_IMAGE          = "${local.server_image}:${local.release_tag}"
     SERVER_PORT           = tostring(local.server_port)
-    PUBLIC_WEB_PORTS      = ""
     LOAD_BALANCER_RANGES  = join(" ", local.google_front_end_ranges)
     DATA_MOUNT            = local.data_mount
     DATA_DEVICE_NAME      = local.data_device_name
