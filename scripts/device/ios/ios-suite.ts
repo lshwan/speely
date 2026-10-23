@@ -393,8 +393,8 @@ async function runSuite(options: {
     }
   } finally {
     try {
-      await switchboard.close();
       await writeRunSummary({ runDirectory, simulator: prepared.simulator, cases, results });
+      await switchboard.close();
     } finally {
       if (prepared.simulator) await releaseSuiteSimulator(prepared.simulator);
     }
