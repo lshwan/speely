@@ -71,6 +71,7 @@ function startRun(upSeconds: number): StagingRun {
       try {
         return readFileSync(runLog, 'utf8');
       } catch {
+        // The run has not created its log yet.
         return '';
       }
     },
