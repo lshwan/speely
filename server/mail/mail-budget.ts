@@ -2,6 +2,7 @@ import { isRecoveryQuarantined } from '../backup/backup';
 import type { Store } from '../store';
 import type { VerificationMailDelivery } from '../account/email-verification-api';
 import type { RecoveryMailDelivery } from '../account/password-recovery-api';
+import type { Database } from '../../db/database';
 
 type Delivery = VerificationMailDelivery & RecoveryMailDelivery;
 
@@ -22,9 +23,7 @@ export async function budgetedMail(
 ): Promise<Delivery> {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw Error('Invalid mail budget');
   // Aggregate only: no recipients, tokens, email contents or financial data.
-  await store.db.exec(
-    'CREATE TABLE IF NOT EXISTS mail_budget(id INTEGER PRIMARY KEY CHECK(id=1),day BIGINT NOT NULL,attempts BIGINT NOT NULL)',
-  );
+  await createMailBudgetTable(store.db);
 
   const reserve = async (signal: AbortSignal) => {
     signal.throwIfAborted();
@@ -58,4 +57,10 @@ export async function budgetedMail(
       await delivery.sendPasswordReset(m, o);
     },
   };
+}
+
+export async function createMailBudgetTable(database: Database): Promise<void> {
+  await database.exec(
+    'CREATE TABLE IF NOT EXISTS mail_budget(id INTEGER PRIMARY KEY CHECK(id=1),day BIGINT NOT NULL,attempts BIGINT NOT NULL)',
+  );
 }

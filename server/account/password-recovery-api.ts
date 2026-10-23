@@ -9,6 +9,7 @@ import { PasswordResetGrants } from './password-reset-grants';
 import { passwordInput } from './passwords';
 import { MailTasks } from '../mail/mail-tasks';
 import { logEvent } from '../telemetry/server-logger';
+import type { Database } from '../../db/database';
 
 export interface RecoveryMailDelivery {
   sendPasswordReset(
@@ -31,9 +32,7 @@ export async function registerPasswordRecoveryApi(
   const tasks = new MailTasks();
   app.addHook('onClose', () => tasks.close());
 
-  if (delivery)
-    await store.db.exec(`CREATE TABLE IF NOT EXISTS recovery_mail_cooldowns(
-  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,next_at BIGINT NOT NULL)`);
+  if (delivery) await createRecoveryMailCooldownTable(store.db);
 
   const available = () => {
     if (!grants || !proof || !delivery)
@@ -119,4 +118,9 @@ export async function registerPasswordRecoveryApi(
     logEvent(req.log, { event: 'account.password_reset' });
     return reset;
   });
+}
+
+export async function createRecoveryMailCooldownTable(database: Database): Promise<void> {
+  await database.exec(`CREATE TABLE IF NOT EXISTS recovery_mail_cooldowns(
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,next_at BIGINT NOT NULL)`);
 }

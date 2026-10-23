@@ -32,6 +32,22 @@ export async function createPostgresTestLedger(): Promise<PostgresTestLedger> {
   return { connectionString, schema };
 }
 
+/** The server's settings for a test ledger, with the password kept out of the URL as it requires. */
+export function postgresLedgerEnvironment(ledger: PostgresTestLedger): {
+  SPEELY_DATABASE_URL: string;
+  SPEELY_DATABASE_PASSWORD: string;
+  SPEELY_DATABASE_SCHEMA: string;
+} {
+  const url = new URL(ledger.connectionString);
+  const password = decodeURIComponent(url.password);
+  url.password = '';
+  return {
+    SPEELY_DATABASE_URL: url.href,
+    SPEELY_DATABASE_PASSWORD: password,
+    SPEELY_DATABASE_SCHEMA: ledger.schema,
+  };
+}
+
 export function openPostgresTestDatabase(ledger: PostgresTestLedger): Promise<Database> {
   return openPostgresDatabase({
     ...ledger,

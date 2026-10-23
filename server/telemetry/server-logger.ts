@@ -146,6 +146,7 @@ export function silentLogger(): FastifyBaseLogger {
 /** Failures the server recovers from: worth a look, not an alert. */
 function isRecoveredFailure(event: BusinessEvent): boolean {
   if (event.event === 'privacy_log.delivery_failed') return true;
+  if (event.event === 'database.connection_lost') return true;
   if (event.event === 'jev.call') return event.outcome !== 'answered';
   if (event.event === 'mail.sent') return event.outcome !== 'accepted';
   return false;
@@ -197,6 +198,16 @@ function errorName(error: unknown): string {
   // Subclasses that keep the inherited name (ApiError) are told apart by their class.
   const name = error.name === 'Error' ? error.constructor.name : error.name;
   return errorNamePattern.test(name) ? name : 'Error';
+}
+
+/** An idle pooled connection died; the pool replaces it, so it is a warning, not a failed request. */
+export function logLostDatabaseConnection(logger: FastifyBaseLogger, error: unknown): void {
+  const sqlState = error instanceof Error && 'code' in error ? String(error.code) : '';
+  logEvent(logger, {
+    event: 'database.connection_lost',
+    errorName: errorName(error),
+    ...(/^[0-9A-Z]{5}$/.test(sqlState) ? { sqlState } : {}),
+  });
 }
 
 function errorCodeOf(error: unknown): { errorCode?: string } {

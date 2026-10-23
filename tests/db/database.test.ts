@@ -141,6 +141,55 @@ describe.each(testDialects)('%s database', dialect => {
     });
   });
 
+  it('reads one committed moment for the whole snapshot while a writer commits', async () => {
+    await withNotes(dialect, async database => {
+      await database.prepare('INSERT INTO notes(body) VALUES(?)').run('전');
+      const firstRead = hold();
+      const writerStarted = hold();
+
+      const snapshot = database.snapshot(async () => {
+        const before = await noteCount(database);
+        firstRead.release();
+        await writerStarted.held;
+        return [before, await noteCount(database)];
+      });
+
+      await firstRead.held;
+      const write = database.atomic(() =>
+        database.prepare('INSERT INTO notes(body) VALUES(?)').run('후'),
+      );
+      // Postgres commits the write meanwhile; SQLite's single connection holds it until the snapshot ends.
+      await Promise.race([write, new Promise(resolve => setTimeout(resolve, 200))]);
+      writerStarted.release();
+
+      expect(await snapshot).toEqual([1, 1]);
+      await write;
+      expect(await noteCount(database)).toBe(2);
+    });
+  });
+
+  it('refuses writes inside a snapshot and keeps the table as it was', async () => {
+    await withNotes(dialect, async database => {
+      await expect(
+        database.snapshot(() => database.prepare('INSERT INTO notes(body) VALUES(?)').run('쓰기')),
+      ).rejects.toThrow();
+      expect(await noteCount(database)).toBe(0);
+      await database.prepare('INSERT INTO notes(body) VALUES(?)').run('다음');
+      expect(await noteCount(database)).toBe(1);
+    });
+  });
+
+  it('refuses a snapshot and a transaction nested in each other', async () => {
+    await withNotes(dialect, async database => {
+      await expect(database.atomic(async () => database.snapshot(async () => 1))).rejects.toThrow(
+        DatabaseUsageError,
+      );
+      await expect(database.snapshot(async () => database.atomic(async () => 1))).rejects.toThrow(
+        DatabaseUsageError,
+      );
+    });
+  });
+
   it('refuses nested transactions and statements that outlive their transaction', async () => {
     await withNotes(dialect, async database => {
       await expect(database.atomic(async () => database.atomic(async () => 1))).rejects.toThrow(

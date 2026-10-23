@@ -19,6 +19,17 @@ function createTaskQueue() {
 export function openSqliteDatabase(path: string): Database {
   const connection = new DatabaseSync(path);
   connection.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
+  return sqliteDatabase(connection);
+}
+
+/** Opens a ledger file for reading only: its contents and journal mode stay as they were. */
+export function openReadOnlySqliteDatabase(path: string): Database {
+  const connection = new DatabaseSync(path, { readOnly: true });
+  connection.exec('PRAGMA busy_timeout=5000;');
+  return sqliteDatabase(connection);
+}
+
+function sqliteDatabase(connection: DatabaseSync): Database {
   const enqueue = createTaskQueue();
   const currentTransaction = new AsyncLocalStorage<Transaction>();
 
@@ -64,6 +75,29 @@ export function openSqliteDatabase(path: string): Database {
           throw error;
         } finally {
           transaction.active = false;
+        }
+      });
+    },
+
+    async snapshot(work) {
+      if (currentTransaction.getStore()?.active)
+        throw new DatabaseUsageError('Database.snapshot cannot nest inside another transaction.');
+
+      return enqueue(async () => {
+        const transaction: Transaction = { active: true };
+        // A deferred transaction reads one WAL snapshot from its first read; query_only refuses writes.
+        connection.exec('BEGIN; PRAGMA query_only=ON;');
+
+        try {
+          const result = await currentTransaction.run(transaction, work);
+          connection.exec('COMMIT');
+          return result;
+        } catch (error) {
+          connection.exec('ROLLBACK');
+          throw error;
+        } finally {
+          transaction.active = false;
+          connection.exec('PRAGMA query_only=OFF');
         }
       });
     },

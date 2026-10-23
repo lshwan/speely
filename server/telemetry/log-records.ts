@@ -125,8 +125,16 @@ export const businessEventSchema = z.discriminatedUnion('event', [
   event('privacy_log.delivered', { entryCount: count }),
   event('privacy_log.delivery_failed', { code: z.string().regex(/^[A-Z0-9_]{1,40}$|^unknown$/) }),
   event('server.listening', { port: z.number().int().min(0).max(65535) }),
+  event('database.connection_lost', {
+    errorName,
+    sqlState: z
+      .string()
+      .regex(/^[0-9A-Z]{5}$/)
+      .optional(),
+  }),
   event('server.started', {
     production: z.boolean(),
+    database: z.enum(['sqlite', 'postgres']),
     schemaVersion: count,
     logLevel: z.string().regex(/^[a-z]{1,10}$/),
     traceSampleRatio: z.number().min(0).max(1),

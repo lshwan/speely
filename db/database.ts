@@ -17,6 +17,8 @@ export type Database = {
   exec(sql: string): Promise<void>;
   /** Runs the work in one transaction that excludes every other writer; it cannot nest. */
   atomic<Result>(work: () => Promise<Result>): Promise<Result>;
+  /** Runs read-only work in one transaction whose every read sees the same committed moment; it cannot nest. */
+  snapshot<Result>(work: () => Promise<Result>): Promise<Result>;
   close(): Promise<void>;
 };
 

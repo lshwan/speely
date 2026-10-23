@@ -10,6 +10,7 @@ import { hash } from '../hashing';
 import { findActiveSession, sessionCookieName, sessionTokenHash } from '../auth/sessions';
 import { logEvent } from '../telemetry/server-logger';
 import { setSpanFields, traceAsyncStep } from '../telemetry/tracing';
+import type { Database } from '../../db/database';
 
 /** Where the server finds the device model, relative to its working directory. */
 export const modelDirectory = '.models';
@@ -58,12 +59,7 @@ export class ModelDownloadBudget {
       if (!Number.isSafeInteger(value) || value < 0 || value > 1024 ** 5)
         throw new Error('Invalid download budget.');
 
-    await store.db.exec(
-      'CREATE TABLE IF NOT EXISTS model_download_usage(month TEXT PRIMARY KEY,reserved_bytes BIGINT NOT NULL CHECK(reserved_bytes>=0),requests BIGINT NOT NULL CHECK(requests>=0))',
-    );
-    await store.db.exec(
-      'CREATE TABLE IF NOT EXISTS model_download_user_usage(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,month TEXT NOT NULL,reserved_bytes BIGINT NOT NULL CHECK(reserved_bytes>=0),requests BIGINT NOT NULL CHECK(requests>=0),PRIMARY KEY(user_id,month))',
-    );
+    await createModelDownloadUsageTables(store.db);
     return new ModelDownloadBudget(store, limit, userLimit);
   }
 
@@ -258,4 +254,13 @@ export async function registerModelDownloads(
       });
     return reply.sendFile(modelFileName);
   });
+}
+
+export async function createModelDownloadUsageTables(database: Database): Promise<void> {
+  await database.exec(
+    'CREATE TABLE IF NOT EXISTS model_download_usage(month TEXT PRIMARY KEY,reserved_bytes BIGINT NOT NULL CHECK(reserved_bytes>=0),requests BIGINT NOT NULL CHECK(requests>=0))',
+  );
+  await database.exec(
+    'CREATE TABLE IF NOT EXISTS model_download_user_usage(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,month TEXT NOT NULL,reserved_bytes BIGINT NOT NULL CHECK(reserved_bytes>=0),requests BIGINT NOT NULL CHECK(requests>=0),PRIMARY KEY(user_id,month))',
+  );
 }
