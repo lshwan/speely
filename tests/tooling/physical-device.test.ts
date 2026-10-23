@@ -14,6 +14,7 @@ import {
   baseApkPath,
   judgeInstalledOrigin,
 } from '../../scripts/device/android/installed-app-origin';
+import { acceptanceBuildInstructions } from '../../scripts/build/acceptance-android-build';
 import {
   appApiOrigin,
   deviceRunFilePath,
@@ -299,6 +300,22 @@ it('refuses before any test when the app is missing or its APK cannot be located
   const noBaseApk = vi.fn(async () => ({ stdout: 'package:/data/app/x/split_config.apk\n' }));
   await expect(assertInstalledAppTargets(noBaseApk, suiteOrigin)).rejects.toThrow('no base.apk');
   expect(noBaseApk).toHaveBeenCalledTimes(1);
+});
+
+it('names the acceptance build steps, not adb reverse, when the installed app targets another deployment', async () => {
+  const stagingOrigin = 'https://staging.speely.app';
+  const notInstalled = vi.fn(async () => {
+    throw Object.assign(new Error('exit 1'), { stdout: '', stderr: '' });
+  });
+  const refusal = assertInstalledAppTargets(
+    notInstalled,
+    stagingOrigin,
+    acceptanceBuildInstructions(stagingOrigin),
+  );
+  await expect(refusal).rejects.toThrow(
+    /SPEELY_ACCEPTANCE_URL=https:\/\/staging\.speely\.app npx tsx scripts\/build\/acceptance-android\.ts/,
+  );
+  await expect(refusal).rejects.not.toThrow(/adb reverse/);
 });
 
 it('captures the display that is on when a folding phone has two', () => {

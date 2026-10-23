@@ -25,6 +25,9 @@ export type InstalledAppFiles = { capacitorConfigJson: string; webBundleScripts:
 export type InstalledOriginVerdict =
   { type: 'suite' } | { type: 'other'; builtOrigin: string } | { type: 'unknown'; reason: string };
 
+/** The origin a suite needs the installed app built for, and how to build that app when it is not. */
+type InstalledOriginExpectation = { suiteOrigin: string; instructions: string };
+
 type InstalledOriginRefusal = Exclude<InstalledOriginVerdict, { type: 'suite' }>;
 
 /** The origin the installed app sends API requests to, from its own files, judged against the suite's. */
@@ -69,7 +72,7 @@ export function baseApkPath(pmPathOutput: string): string | undefined {
 
 function suiteBuildInstructions(suiteOrigin: string): string {
   return [
-    "Install the suite's build, which sends to the port adb reverse maps:",
+    "adb reverse cannot redirect another build. Install the suite's build, which sends to the port adb reverse maps:",
     `  SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=${suiteOrigin} npx tsx scripts/build/native-debug.ts`,
     '  android/gradlew -p android :app:assembleDebug',
     '  adb install -r android/app/build/outputs/apk/debug/app-debug.apk',
@@ -77,11 +80,13 @@ function suiteBuildInstructions(suiteOrigin: string): string {
   ].join('\n');
 }
 
-function refusalMessage(verdict: InstalledOriginRefusal, suiteOrigin: string): string {
-  const instructions = suiteBuildInstructions(suiteOrigin);
+function refusalMessage(
+  verdict: InstalledOriginRefusal,
+  { suiteOrigin, instructions }: InstalledOriginExpectation,
+): string {
   switch (verdict.type) {
     case 'other':
-      return `The installed Speely app is built for ${verdict.builtOrigin}, not the suite's ${suiteOrigin}; adb reverse cannot redirect it, so no test ran.\n${instructions}`;
+      return `The installed Speely app is built for ${verdict.builtOrigin}, not the suite's ${suiteOrigin}, so no test ran.\n${instructions}`;
     case 'unknown':
       return `Cannot tell which server the installed Speely app talks to (${verdict.reason}); no test ran.\n${instructions}`;
     default: {
@@ -147,13 +152,13 @@ async function assertUnzipAvailable(): Promise<void> {
 /** Run one step of reading the installed app; its failure means the app's target is unknown. */
 async function readOrRefuse<Contents>(
   step: () => Promise<Contents>,
-  suiteOrigin: string,
+  expectation: InstalledOriginExpectation,
 ): Promise<Contents> {
   try {
     return await step();
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'its APK could not be read';
-    throw new Error(refusalMessage({ type: 'unknown', reason }, suiteOrigin), { cause: error });
+    throw new Error(refusalMessage({ type: 'unknown', reason }, expectation), { cause: error });
   }
 }
 
@@ -161,11 +166,13 @@ async function readOrRefuse<Contents>(
 export async function assertInstalledAppTargets(
   runAdb: RunAdb,
   suiteOrigin: string,
+  instructions: string = suiteBuildInstructions(suiteOrigin),
 ): Promise<void> {
-  const devicePath = await readOrRefuse(() => locateBaseApk(runAdb), suiteOrigin);
+  const expectation = { suiteOrigin, instructions };
+  const devicePath = await readOrRefuse(() => locateBaseApk(runAdb), expectation);
   await assertUnzipAvailable();
-  const files = await readOrRefuse(() => pullInstalledAppFiles(runAdb, devicePath), suiteOrigin);
+  const files = await readOrRefuse(() => pullInstalledAppFiles(runAdb, devicePath), expectation);
 
   const verdict = judgeInstalledOrigin(files, suiteOrigin);
-  if (verdict.type !== 'suite') throw new Error(refusalMessage(verdict, suiteOrigin));
+  if (verdict.type !== 'suite') throw new Error(refusalMessage(verdict, expectation));
 }
