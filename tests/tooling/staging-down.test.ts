@@ -142,6 +142,23 @@ describe('staging down', () => {
     expect(output).not.toContain('nothing billable is left');
     expect(status).toBe(1);
   });
+
+  it('removes the run records when destroy succeeds, even after the delegation removal failed', () => {
+    const { status, output } = runDownScript(
+      [
+        'remove_staging_delegation() { echo "CALL delegation"; return 1; }',
+        'staging_terraform() { case "$1" in state) echo resource ;; destroy) echo "CALL destroy" ;; esac; }',
+        'check_nothing_billable_left() { echo "CALL listing"; }',
+      ].join('\n'),
+      downThenRunRecords,
+    );
+
+    expect(calls(output)).toEqual(['CALL delegation', 'CALL destroy', 'CALL listing']);
+    expect(output).toContain('down failed at: delegation removal;');
+    expect(output).toContain('RUN RECORDS REMOVED');
+    expect(status).toBe(1);
+  });
+
   it('refuses to delete a delegation for anything but a staging subdomain of speely.app', () => {
     const { status, output } = runDownScript(
       [
