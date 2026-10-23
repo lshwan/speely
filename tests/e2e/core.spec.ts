@@ -1468,3 +1468,54 @@ test('initial ledger categories failure hides unknown totals and restores saved 
   await expect(page.locator('.big-money')).toHaveText('9,000원');
   expect(retryWrites).toBe(0);
 });
+
+/** Marks the document once the unavailable-ledger screen has been rendered, however briefly. */
+async function recordUnavailableLedgerScreens(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('.ledger-unavailable'))
+        document.documentElement.dataset.ledgerUnavailableShown = 'true';
+    }).observe(document, { childList: true, subtree: true });
+  });
+}
+
+test('starting signed in, or after reconnecting, never flashes the unavailable-ledger alert', async ({
+  page,
+}) => {
+  await recordUnavailableLedgerScreens(page);
+  await signup(page);
+  const unavailableShown = page.locator('html[data-ledger-unavailable-shown]');
+
+  await page.reload();
+  await expect(page.locator('.big-money')).toBeVisible();
+  await expect(unavailableShown).toHaveCount(0);
+
+  const sessionPath = '**/api/me';
+  await page.route(sessionPath, route => route.abort('internetdisconnected'));
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('서버에 연결하지 못해');
+  await page.unroute(sessionPath);
+  await page.getByRole('button', { name: '연결 다시 시도', exact: true }).click();
+  await expect(page.locator('.big-money')).toBeVisible();
+  await expect(unavailableShown).toHaveCount(0);
+});
+
+test('a ledger that fails to load at start shows the unavailable alert with its error reference', async ({
+  page,
+}) => {
+  await signup(page);
+  const failedPath = '**/api/groups/*/transactions';
+  await page.route(failedPath, route =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      headers: { 'x-trace-id': '0af7651916cd43dd8448eb211c80319c' },
+      body: JSON.stringify({ error: 'temporarily unavailable' }),
+    }),
+  );
+  await page.reload();
+  const unavailable = page.locator('.ledger-unavailable');
+  await expect(unavailable.getByRole('alert')).toContainText('가계부를 불러오지 못했어요');
+  await expect(unavailable).toContainText('오류 번호 0af76519');
+  await page.unroute(failedPath);
+});

@@ -467,7 +467,7 @@ function App() {
 
   const [members, setMembers] = useState<Member[]>([]);
   const [groupCategories, setGroupCategories] = useState<GroupCategory[]>([]);
-  const [ledgerLoading, setLedgerLoading] = useState(true);
+  const [settledLedgerScope, setSettledLedgerScope] = useState<string | null>(null);
 
   const [group, setGroup] = useState('');
   const [rows, setRows] = useState<Transaction[]>([]);
@@ -527,6 +527,7 @@ function App() {
 
   const scope = useRef('');
   scope.current = `${me?.user.id ?? ''}:${group}`;
+  const ledgerLoading = settledLedgerScope !== scope.current;
   const generateDesign = useDesignGenerator(scope.current);
 
   designInUse.current = dirty || editing || !!designConflict || !!pendingDesign;
@@ -678,7 +679,6 @@ function App() {
     pendingSave.current = null;
     rejectedSave.current = null;
     setPendingDesign(null);
-    setLedgerLoading(true);
     unsavedRowIds.current = new Set();
     setRows([]);
     setMembers([]);
@@ -692,16 +692,21 @@ function App() {
     setImportOpen(false);
     setImportCapture(undefined);
     const startedScope = scope.current;
+    let isCurrentLoad = true;
 
     if (group)
       void refresh(group, 'replace')
         .catch(e => {
-          if (scope.current === startedScope) setError(e.message);
+          if (isCurrentLoad) setError(e.message);
         })
         .finally(() => {
-          if (scope.current === startedScope) setLedgerLoading(false);
+          if (isCurrentLoad) setSettledLedgerScope(startedScope);
         });
-    else setLedgerLoading(false);
+    else setSettledLedgerScope(startedScope);
+
+    return () => {
+      isCurrentLoad = false;
+    };
   }, [group, me?.user.id]);
 
   useEffect(() => {
