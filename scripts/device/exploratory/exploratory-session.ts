@@ -12,13 +12,8 @@ import {
   launchSpeely,
   offlineFirstLaunch,
   phoneFixtureLabel,
-  pointPhoneAtServer,
-  restoreReverseMapping,
   pushFixtures,
   removeSessionFiles,
-  restorePhoneSettings,
-  restoreSmsGrant,
-  isolatePhone,
   type PhoneFacts,
   type SessionAdb,
 } from './android-phone-setup';
@@ -35,12 +30,15 @@ import type { OracleHit } from './log-oracles';
 import { startPhoneDaemon, type PhoneDaemon, type PhoneDriver } from './phone-daemon';
 import { parseFindings, sessionSummary, type RecordingChunk } from './session-report';
 import { startSessionServer } from './session-server';
-import { phoneRestoreSteps, recordPhoneBeforeSession, settlePhoneRestore } from './phone-restore';
 import {
-  restoreKeyboard,
-  sessionKeyboardPackage,
-  switchToSessionKeyboard,
-} from './session-keyboard';
+  isolateOwnerData,
+  phoneRestoreSteps,
+  recordPhoneBeforeSession,
+  redirectPhoneToSession,
+  settlePhoneRestore,
+  type PhoneSetupEnd,
+} from './phone-restore';
+import { sessionKeyboardPackage } from './session-keyboard';
 import { createTeardown, type Teardown } from './session-teardown';
 import {
   hitFileSink,
@@ -175,22 +173,13 @@ async function setUpPhone(options: {
     throw new Error(
       'The production log watch cannot read Cloud Logging; check `gcloud auth` first',
     );
-  await pointPhoneAtServer(adb, serverPort);
+  await redirectPhoneToSession({ adb, teardown, serverPort, reverseTargetBefore });
   // Only a phone that was pointed somewhere can have requests still on their way into Cloud Logging.
   teardown.defer('late production entries', async () => {
     process.stderr.write('Reading production logs for a few more minutes, for late entries…\n');
     await production.settle();
   });
-  // The airplane action removes the mapping itself; the shared restore copes with it already gone.
-  teardown.defer(phoneRestoreSteps.reverseMapping, () =>
-    restoreReverseMapping(adb, reverseTargetBefore),
-  );
-  // Its own step, after the settings step in teardown's reverse order: a failed setting never skips the capture check.
-  teardown.defer(phoneRestoreSteps.smsGrant, () => restoreSmsGrant(adb, facts));
-  teardown.defer(phoneRestoreSteps.settings, () => restorePhoneSettings(adb, facts));
-  await isolatePhone(adb, facts);
-  await switchToSessionKeyboard(adb, keyboard);
-  teardown.defer(phoneRestoreSteps.keyboard, () => restoreKeyboard(adb, keyboard));
+  await isolateOwnerData({ adb, teardown, facts, keyboard });
   const capture = startCaptureWatch({
     adb,
     sink,
@@ -372,7 +361,8 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     phase?: AgentPhase;
     clipboard?: ClipboardOutcome;
     error?: string;
-  } = {};
+    phoneSetup: PhoneSetupEnd;
+  } = { phoneSetup: 'interrupted' };
   const stopSession = (reason: string) => {
     stopReasons.push(reason);
     stopping.abort();
@@ -413,6 +403,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
         sink,
         onStop: stopSession,
       });
+    record.phoneSetup = 'completed';
 
     const fixtures = syntheticFixtures(seoulDate(startedAt));
     const workspace = await createBlindWorkspace({
@@ -480,7 +471,10 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
 
   record.daemon?.close('the session has ended');
   const teardownFailures = await teardown.run();
-  const phoneRestore = await settlePhoneRestore(paths.reportDirectory, teardownFailures);
+  const phoneRestore = await settlePhoneRestore(paths.reportDirectory, {
+    teardownFailures,
+    phoneSetup: record.phoneSetup,
+  });
   const findingsPath = join(paths.reportDirectory, evidenceFiles.findings);
   // Missing only when setup failed before the workspace existed, or its evidence copy failed (listed in teardownFailures).
   const findingsText = existsSync(findingsPath) ? await readFile(findingsPath, 'utf8') : '';

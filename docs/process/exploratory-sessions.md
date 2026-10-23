@@ -35,14 +35,17 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
   session writes the owner's previous values (keyboard, settings, SMS grant, adb reverse mapping)
   to `phone-restore.json` in the report directory, and prints the recovery command then, since a
   second Ctrl-C, SIGKILL or a crash ends the harness with no chance to print anything later. A
-  teardown step that fails to put the phone back prints it again. Run it with the phone attached:
+  teardown step that fails to put the phone back prints it again, and so does a setup that ended in
+  an error after the plan was written, since a change that failed halfway may have left its own
+  undo unfinished. Run it with the phone attached:
 
   ```sh
   npx tsx scripts/device/exploratory/restore-phone.ts reports/exploratory/<session>
   ```
 
-  It puts every recorded value back, removes the pushed fixtures and any screenshot left on the phone, and grants the SMS permission
-  back only after confirming capture is off. Once everything is restored it renames the file to
+  It puts every recorded value back, removes the pushed fixtures and any screenshot left on the
+  phone, and grants the SMS permission back only after confirming capture is off. The adb reverse
+  mapping goes last, with Speely stopped first, so the session's app never reaches the live beta. Once everything is restored it renames the file to
   `phone-restore.restored.json`, so a later run never overwrites settings the owner changed since.
   A new session refuses a phone that an earlier session's plan still waits on, or one still on the
   session keyboard: what it would save then is that session's values, not the owner's.

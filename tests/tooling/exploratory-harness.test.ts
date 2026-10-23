@@ -88,14 +88,17 @@ import {
 } from '../../scripts/device/exploratory/session-keyboard';
 import {
   markPhoneRestored,
+  isolateOwnerData,
   readPhoneRestorePlan,
   recordPhoneBeforeSession,
+  redirectPhoneToSession,
   restorePhoneFromPlan,
   settlePhoneRestore,
   writePhoneRestorePlan,
   type PhoneRestorePlan,
 } from '../../scripts/device/exploratory/phone-restore';
 import { startPhoneDaemon, type PhoneDriver } from '../../scripts/device/exploratory/phone-daemon';
+import { createTeardown } from '../../scripts/device/exploratory/session-teardown';
 import type { OracleHit } from '../../scripts/device/exploratory/log-oracles';
 import { syntheticFixtures } from '../../scripts/device/exploratory/synthetic-fixtures';
 
@@ -1042,8 +1045,15 @@ it('puts the whole phone back from a saved plan, the SMS grant last and only wit
   expect(phone.calls).toContain(
     'shell rm -rf /sdcard/Download/speely-test-files /data/local/tmp/speely-session-shot.png',
   );
-  expect(phone.calls).toContain('reverse tcp:4183 tcp:4183');
-  expect(phone.calls.at(-1)).toBe('shell pm grant app.speely.diary android.permission.RECEIVE_SMS');
+  // Speely is stopped and capture shown off before the port can reach the live beta again.
+  const grant = phone.calls.indexOf(
+    'shell pm grant app.speely.diary android.permission.RECEIVE_SMS',
+  );
+  const stop = phone.calls.lastIndexOf('shell am force-stop app.speely.diary');
+  expect(phone.calls.at(-1)).toBe('reverse tcp:4183 tcp:4183');
+  expect(grant).toBeGreaterThan(0);
+  expect(phone.calls.indexOf('shell am force-stop app.speely.diary')).toBeLessThan(grant);
+  expect(stop).toBe(phone.calls.length - 2);
 
   const captureOn = recordingAdb(capturedOn);
   const refused = await restorePhoneFromPlan(captureOn, plan);
@@ -1087,21 +1097,120 @@ it('marks the plan restored only when every phone step of teardown succeeded', a
   const clean = await scratchDirectory('speely-settle-clean-');
   await writePhoneRestorePlan(clean, plan);
   // A step that does not touch the phone leaves nothing for recovery to put back.
-  expect(await settlePhoneRestore(clean, [{ label: 'session server', message: 'exit 1' }])).toBe(
-    'restored',
-  );
+  expect(
+    await settlePhoneRestore(clean, {
+      teardownFailures: [{ label: 'session server', message: 'exit 1' }],
+      phoneSetup: 'completed',
+    }),
+  ).toBe('restored');
   expect(await readPhoneRestorePlan(clean)).toEqual({ type: 'restored' });
 
   const failed = await scratchDirectory('speely-settle-failed-');
   await writePhoneRestorePlan(failed, plan);
   expect(
-    await settlePhoneRestore(failed, [{ label: 'phone settings', message: 'device offline' }]),
+    await settlePhoneRestore(failed, {
+      teardownFailures: [{ label: 'phone settings', message: 'device offline' }],
+      phoneSetup: 'completed',
+    }),
   ).toBe('needs-restore-phone');
   expect(await readPhoneRestorePlan(failed)).toEqual({ type: 'pending', plan });
 
-  expect(await settlePhoneRestore(await scratchDirectory('speely-settle-none-'), [])).toBe(
-    'phone-untouched',
-  );
+  // Setup cut short may have left a change whose own undo failed, though teardown reported nothing.
+  const interrupted = await scratchDirectory('speely-settle-interrupted-');
+  await writePhoneRestorePlan(interrupted, plan);
+  expect(
+    await settlePhoneRestore(interrupted, { teardownFailures: [], phoneSetup: 'interrupted' }),
+  ).toBe('needs-restore-phone');
+  expect(await readPhoneRestorePlan(interrupted)).toEqual({ type: 'pending', plan });
+
+  expect(
+    await settlePhoneRestore(await scratchDirectory('speely-settle-none-'), {
+      teardownFailures: [],
+      phoneSetup: 'interrupted',
+    }),
+  ).toBe('phone-untouched');
+  await expect(
+    readPhoneRestorePlan(join(await scratchDirectory('speely-settle-'), 'mistyped')),
+  ).rejects.toThrow('No such report directory');
+});
+
+it('undoes the keyboard switch at teardown when the switch and its own undo both failed', async () => {
+  const keyboards = keyboardAdb({ installed: [adbKeyboard] });
+  const phone = { ...keyboards, broken: true };
+  const failing: SessionAdb = {
+    ...keyboards,
+    run: async (...args) => {
+      if (phone.broken && args.join(' ').startsWith('shell ime set'))
+        throw new Error('device offline');
+      return keyboards.run(...args);
+    },
+  };
+  const teardown = createTeardown();
+  await expect(
+    isolateOwnerData({
+      adb: failing,
+      teardown,
+      facts,
+      keyboard: {
+        ownerKeyboard,
+        sessionKeyboard: adbKeyboard,
+        sessionKeyboardWasEnabled: false,
+      },
+    }),
+  ).rejects.toThrow('device offline');
+  phone.broken = false;
+  const failures = await teardown.run();
+  expect(failures.map(failure => failure.label)).not.toContain("owner's keyboard");
+  expect(keyboards.calls).toContain(`shell ime set ${ownerKeyboard}`);
+});
+
+it('undoes the port mapping at teardown when the session server was refused and its own undo failed', async () => {
+  const calls: string[] = [];
+  const phone = { mapped: false, broken: true };
+  const adb: SessionAdb = {
+    ...recordingAdb(''),
+    run: async (...args) => {
+      const call = args.join(' ');
+      calls.push(call);
+      if (call === 'reverse tcp:4183 tcp:8797') phone.mapped = true;
+      if (call === 'reverse --remove tcp:4183') {
+        if (phone.broken) throw new Error('device offline');
+        phone.mapped = false;
+      }
+      if (call !== 'reverse --list') return { stdout: '' };
+      const mappings = ['R3CX20RKAED tcp:5000 tcp:5000'];
+      return {
+        stdout: [...mappings, ...(phone.mapped ? ['R3CX20RKAED tcp:4183 tcp:8797'] : [])].join(
+          '\n',
+        ),
+      };
+    },
+  };
+  const teardown = createTeardown();
+  await expect(
+    redirectPhoneToSession({ adb, teardown, serverPort: 8797, reverseTargetBefore: undefined }),
+  ).rejects.toThrow('device offline');
+  expect(phone.mapped).toBe(true);
+  phone.broken = false;
+  expect(await teardown.run()).toEqual([]);
+  expect(phone.mapped).toBe(false);
+  expect(calls.slice(-3)).toEqual([
+    'shell am force-stop app.speely.diary',
+    'reverse --list',
+    'reverse --remove tcp:4183',
+  ]);
+});
+
+it('names the report directory whose restore plan cannot be read', async () => {
+  const reportsRoot = await scratchDirectory('speely-reports-');
+  const broken = join(reportsRoot, 'session-a');
+  const later = join(reportsRoot, 'session-b');
+  await mkdir(broken);
+  await mkdir(later);
+  await writeFile(join(broken, 'phone-restore.json'), '{"serial": 1}');
+  await expect(
+    recordPhoneBeforeSession({ adb: readablePhone(), reportDirectory: later, serverPort: 8797 }),
+  ).rejects.toThrow(join(broken, 'phone-restore.json'));
 });
 
 /** A phone with Speely installed, whose keyboard follows `keyboardAdb`; every call is recorded. */

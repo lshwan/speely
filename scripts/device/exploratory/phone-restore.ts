@@ -3,13 +3,16 @@ import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 import {
+  isolatePhone,
   phoneFactsSchema,
+  pointPhoneAtServer,
   readPhoneFacts,
   readReverseTargetBefore,
   removeSessionFiles,
   restorePhoneSettings,
   restoreReverseMapping,
   restoreSmsGrant,
+  stopSpeely,
   type PhoneFacts,
   type SessionAdb,
 } from './android-phone-setup';
@@ -17,9 +20,10 @@ import {
   keyboardStateSchema,
   readKeyboardState,
   restoreKeyboard,
+  switchToSessionKeyboard,
   type KeyboardState,
 } from './session-keyboard';
-import { createTeardown, type TeardownFailure } from './session-teardown';
+import { createTeardown, type Teardown, type TeardownFailure } from './session-teardown';
 
 /** Everything the session changes on the phone, as it was before: written before the first change, for recovery. */
 export const phoneRestorePlanSchema = z
@@ -64,18 +68,26 @@ export async function writePhoneRestorePlan(
   await writeFile(join(reportDirectory, planFile), `${JSON.stringify(checked, null, 2)}\n`);
 }
 
+async function parsePlanFile(path: string): Promise<PhoneRestorePlan> {
+  try {
+    return phoneRestorePlanSchema.parse(JSON.parse(await readFile(path, 'utf8')));
+  } catch (error) {
+    throw new Error(
+      `${path} is not a restore plan this harness can read; put that phone back by hand, then remove the file`,
+      { cause: error },
+    );
+  }
+}
+
 /** The plan a session left behind, `restored` when it was already put back, or `missing`. */
 export async function readPhoneRestorePlan(
   reportDirectory: string,
 ): Promise<
   { type: 'pending'; plan: PhoneRestorePlan } | { type: 'restored' } | { type: 'missing' }
 > {
+  if (!existsSync(reportDirectory)) throw new Error(`No such report directory: ${reportDirectory}`);
   const path = join(reportDirectory, planFile);
-  if (existsSync(path))
-    return {
-      type: 'pending',
-      plan: phoneRestorePlanSchema.parse(JSON.parse(await readFile(path, 'utf8'))),
-    };
+  if (existsSync(path)) return { type: 'pending', plan: await parsePlanFile(path) };
   return existsSync(join(reportDirectory, restoredPlanFile))
     ? { type: 'restored' }
     : { type: 'missing' };
@@ -125,17 +137,65 @@ export async function recordPhoneBeforeSession(options: {
   return { facts, keyboard, reverseTargetBefore };
 }
 
+// A session app still running would reach whatever the port maps to next: the owner's live beta.
+async function restoreReverseMappingWithSpeelyStopped(
+  adb: SessionAdb,
+  targetBefore: string | undefined,
+): Promise<void> {
+  await stopSpeely(adb);
+  await restoreReverseMapping(adb, targetBefore);
+}
+
+/** Points the app's port at the session server; its restore is deferred first, so a refusal halfway is undone too. */
+export async function redirectPhoneToSession(options: {
+  adb: SessionAdb;
+  teardown: Teardown;
+  serverPort: number;
+  reverseTargetBefore: string | undefined;
+}): Promise<void> {
+  const { adb, teardown, serverPort, reverseTargetBefore } = options;
+  teardown.defer(phoneRestoreSteps.reverseMapping, () =>
+    restoreReverseMappingWithSpeelyStopped(adb, reverseTargetBefore),
+  );
+  await pointPhoneAtServer(adb, serverPort);
+}
+
 /**
- * After teardown: marks the plan restored when every step that puts the phone back succeeded, or keeps it for
- * `restore-phone.ts` and says so.
+ * Takes the owner's data off screen: the SMS grant, the settings and the keyboard. Every restore is deferred
+ * before its change, so a change that fails halfway is still undone by teardown.
+ */
+export async function isolateOwnerData(options: {
+  adb: SessionAdb;
+  teardown: Teardown;
+  facts: PhoneFacts;
+  keyboard: KeyboardState;
+}): Promise<void> {
+  const { adb, teardown, facts, keyboard } = options;
+  // Its own step, after the settings step in teardown's reverse order: a failed setting never skips the capture check.
+  teardown.defer(phoneRestoreSteps.smsGrant, () => restoreSmsGrant(adb, facts));
+  teardown.defer(phoneRestoreSteps.settings, () => restorePhoneSettings(adb, facts));
+  teardown.defer(phoneRestoreSteps.keyboard, () => restoreKeyboard(adb, keyboard));
+  await isolatePhone(adb, facts);
+  await switchToSessionKeyboard(adb, keyboard);
+}
+
+/** Whether the session's phone setup ran to its end; one cut short may have left a change its own undo missed. */
+export type PhoneSetupEnd = 'completed' | 'interrupted';
+
+/**
+ * After teardown: marks the plan restored when setup completed and every step that puts the phone back
+ * succeeded, or keeps it for `restore-phone.ts` and says so.
  */
 export async function settlePhoneRestore(
   reportDirectory: string,
-  teardownFailures: ReadonlyArray<TeardownFailure>,
+  options: { teardownFailures: ReadonlyArray<TeardownFailure>; phoneSetup: PhoneSetupEnd },
 ): Promise<'restored' | 'needs-restore-phone' | 'phone-untouched'> {
   const saved = await readPhoneRestorePlan(reportDirectory);
   if (saved.type !== 'pending') return 'phone-untouched';
-  if (teardownFailures.some(failure => phoneRestoreStepLabels.has(failure.label))) {
+  const phoneStepFailed = options.teardownFailures.some(failure =>
+    phoneRestoreStepLabels.has(failure.label),
+  );
+  if (options.phoneSetup === 'interrupted' || phoneStepFailed) {
     process.stderr.write(
       `Teardown did not put the phone back; run: ${restorePhoneCommand(reportDirectory)}\n`,
     );
@@ -152,7 +212,8 @@ export async function markPhoneRestored(reportDirectory: string): Promise<void> 
 
 /**
  * Puts the phone back as the plan recorded it, each step attempted even when another failed: the keyboard, the
- * settings, the fixtures, the adb reverse mapping, and last the SMS grant, only once capture is shown off.
+ * settings, the session files, the SMS grant (only once capture is shown off), and last the adb reverse
+ * mapping, with Speely stopped first, as the session's own teardown does.
  * Returns the steps that failed.
  */
 export async function restorePhoneFromPlan(
@@ -160,11 +221,11 @@ export async function restorePhoneFromPlan(
   plan: PhoneRestorePlan,
 ): Promise<ReadonlyArray<TeardownFailure>> {
   const steps = createTeardown();
-  // Teardown runs its steps in reverse: the SMS grant is deferred first so it runs last.
-  steps.defer(phoneRestoreSteps.smsGrant, () => restoreSmsGrant(adb, plan.facts));
+  // Teardown runs its steps in reverse: the reverse mapping is deferred first so it runs last.
   steps.defer(phoneRestoreSteps.reverseMapping, () =>
-    restoreReverseMapping(adb, plan.reverseTargetBefore),
+    restoreReverseMappingWithSpeelyStopped(adb, plan.reverseTargetBefore),
   );
+  steps.defer(phoneRestoreSteps.smsGrant, () => restoreSmsGrant(adb, plan.facts));
   steps.defer(phoneRestoreSteps.sessionFiles, () => removeSessionFiles(adb));
   steps.defer(phoneRestoreSteps.settings, () => restorePhoneSettings(adb, plan.facts));
   steps.defer(phoneRestoreSteps.keyboard, () => restoreKeyboard(adb, plan.keyboard));

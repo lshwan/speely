@@ -158,8 +158,12 @@ export async function isolatePhone(adb: SessionAdb, facts: PhoneFacts): Promise<
 }
 
 /** Teardown's check that the session left capture off: Speely stopped first, so nothing is mid-write. */
-async function assertCaptureLeftOff(adb: SessionAdb): Promise<void> {
+export async function stopSpeely(adb: SessionAdb): Promise<void> {
   await adb.run('shell', 'am', 'force-stop', speelyPackage);
+}
+
+async function assertCaptureLeftOff(adb: SessionAdb): Promise<void> {
+  await stopSpeely(adb);
   await assertCaptureIdle(adb.run);
 }
 
