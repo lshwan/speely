@@ -2,9 +2,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
+import { suiteReportPaths } from './ios-suite-report';
 
-const sourceReport = 'reports/ios-categories-eval.json',
-  output = 'reports/ios-categories-persistence.json';
+const { sourceReport, output } = suiteReportPaths(process.argv);
 
 const evidence: Record<string, unknown> = { createdAt: new Date().toISOString(), sourceReport };
 

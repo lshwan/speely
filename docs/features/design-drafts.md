@@ -20,7 +20,7 @@ npx playwright test tests/e2e/design-draft.spec.ts tests/e2e/design-conflict.spe
 
 네이티브 프로세스 재시작, 실기기, 콜드 오프라인 시작은 별도 검증이 필요하다.
 
-iOS 후속검증(106): 실제테마/글꼴선택·앱프로세스재시작복원·서버저장·두번째재시작초안제거 XCTest/독립DB검증 통과. 네이티브응답의 객체키순서 차이로 초안정리가 누락되던 문제는 스키마정규화 비교로 수정했다. 키순서만다른 문서는 같게, 요소배열순서나 값이 다른문서는 다르게 판단한다. `SPEELY_IOS_SUITE=design-draft npx tsx scripts/device/ios/eval-ios.ts` 이후 `npx tsx scripts/device/ios/verify-ios-design-draft.ts`로 재현한다. Android/실기기/콜드오프라인은 별도다.
+iOS 후속검증(106): 실제테마/글꼴선택·앱프로세스재시작복원·서버저장·두번째재시작초안제거 XCTest/독립DB검증 통과. 네이티브응답의 객체키순서 차이로 초안정리가 누락되던 문제는 스키마정규화 비교로 수정했다. 키순서만다른 문서는 같게, 요소배열순서나 값이 다른문서는 다르게 판단한다. `npx tsx scripts/device/ios/ios-suite.ts --only design-draft`로 재현한다(전용 시뮬레이터·임시 서버·검증기까지 실행, 기록은 `reports/ios-suite/<실행>/design-draft/`). Android/실기기/콜드오프라인은 별도다.
 
 
 Android 후속 검증(107): 전용 `Speely_Test_API36_16K` 에뮬레이터를 포트 5556으로 실행한 상태에서 다음 명령으로 재현한다.

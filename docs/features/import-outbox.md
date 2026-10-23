@@ -16,12 +16,11 @@ description: "Encrypted transaction submission outbox (IndexedDB AES-GCM): retri
 - `npm test`
 - `npm run build`
 - `npx playwright test tests/e2e/core.spec.ts`
-- macOS + Xcode + CocoaPods: `PATH="$HOME/.rbenv/shims:$PATH" SPEELY_IOS_SUITE=outbox npx tsx scripts/device/ios/eval-ios.ts`
-- iOS XCTest 통과 후: `npx tsx scripts/device/ios/verify-ios-outbox.ts`
+- macOS + Xcode + CocoaPods: `npx tsx scripts/device/ios/ios-suite.ts --only outbox` (전용 시뮬레이터·임시 서버·검증기까지 실행, 기록은 `reports/ios-suite/<실행>/outbox/`)
 
 웹 E2E는 실제 API가 저장한 응답을 차단한 뒤 페이지를 새로고침하고 복구·재전송한다. 별도 테스트는 실제 IndexedDB에서 계정/그룹 필터, 낡은 수정 번호의 덮어쓰기/삭제 거절, 암호문 변조 시 인증 실패를 검사한다. 이 테스트에는 모델 추론이 없다.
 
-iOS 하네스는 격리된 실제 API/SQLite 앞에 시험용 HTTP 프록시를 둔다. 거래 저장 성공 응답을 끝까지 받은 후 클라이언트 연결을 끊는다. 앱 재실행의 `/api/me`가 관측되기 전에는 자동 네트워크 재시도가 결과를 가리지 않도록 성공 응답 차단을 유지한다. XCTest는 실제 앱 프로세스를 종료·재실행하고 보관 요청을 재전송한다. 별도 검증기는 동일 실행의 DB에서 정확히 한 거래인지 확인한다. 최신 실행 결과는 `reports/ios-outbox-eval.json`과 `reports/ios-outbox-persistence.json`을 확인한다.
+iOS 하네스는 격리된 실제 API/SQLite 앞에 시험용 HTTP 프록시를 둔다. 거래 저장 성공 응답을 끝까지 받은 후 클라이언트 연결을 끊는다. 앱 재실행의 `/api/me`가 관측되기 전에는 자동 네트워크 재시도가 결과를 가리지 않도록 성공 응답 차단을 유지한다. XCTest는 실제 앱 프로세스를 종료·재실행하고 보관 요청을 재전송한다. 별도 검증기는 동일 실행의 DB에서 정확히 한 거래인지 확인한다. 실행 결과는 `reports/ios-suite/<실행>/outbox/`의 report.json과 verification.json을 확인한다.
 
 ## 남은 범위
 

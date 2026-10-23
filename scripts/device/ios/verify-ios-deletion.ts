@@ -3,14 +3,13 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { suiteReportPaths } from './ios-suite-report';
 
-const remote = process.env.SPEELY_IOS_SUITE === 'remote-deletion';
-
-const sourceReport = remote
-  ? 'reports/ios-remote-deletion-eval.json'
-  : 'reports/ios-deletion-eval.json';
+const { sourceReport, output } = suiteReportPaths(process.argv);
 
 const report = JSON.parse(await readFile(sourceReport, 'utf8'));
+
+const remote = report.suite === 'remote-deletion';
 
 const method = remote ? 'testRemoteAccountDeletion' : 'testAccountDeletion';
 
@@ -102,9 +101,7 @@ try {
 }
 
 await writeFile(
-  remote
-    ? 'reports/ios-remote-deletion-verification.json'
-    : 'reports/ios-deletion-verification.json',
+  output,
   JSON.stringify(
     {
       passed: true,
@@ -121,7 +118,7 @@ await writeFile(
       ],
       limitations: [
         'Single synthetic account with one purchase and a draft; no shared financial transactions in this native scenario',
-        'Does not directly query post-deletion Keychain from the UI test; key store behavior is independently tested by eval-ios-crypto',
+        'Does not directly query post-deletion Keychain from the UI test; key store behavior is tested by the key-erasure case of the suite and, after remote deletion, its deleted-account-key check',
         'Not a physical device test',
       ],
     },

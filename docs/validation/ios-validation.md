@@ -1,59 +1,82 @@
 ---
-description: "iOS simulator validation guide: prerequisites, the integrated eval-ios harness, manual reproduction commands, scope and server-model tests."
+description: "iOS simulator suite: the one command, the dedicated simulator, the per-case servers and records, what each case covers, the latest results and what still needs a physical iPhone."
 ---
 
 # iOS 실행 검증
 
-상태: 실제 iOS 18.1 시뮬레이터에서 회원가입·수동 등록·재실행·기기 모델 추출·확인 후 합계 검증 1개 통과(77.4초). 웹의 모바일 화면 시험과 구분한다. 시뮬레이터 통과는 iPhone 실기기 성능·메모리·배터리 검증을 대신하지 않는다.
+iOS 시험은 명령 하나로 전체를 실행한다. 전용 시뮬레이터에서 실제 네이티브 앱과 WKWebView를 XCUITest로 조작하고, 각 사례는 자기 임시 서버와 SQLite를 쓴다. Jev는 합성 대역이 같은 Mac에서 답하며 운영 서버(`speely.app`)와 실제 Jev에는 요청하지 않는다. 시뮬레이터 통과는 iPhone 실기기 성능·메모리·배터리·서명 검증을 대신하지 않는다.
 
 ## 준비
 
-- Xcode 및 iOS 시뮬레이터 런타임, Node 24, CocoaPods가 필요하다.
-- `npm ci`는 고정된 기기 모델 플러그인의 금융 원문 로그 제거 패치를 적용한다.
-- 사용자용 기기와 분리된 `Speely_Test_iOS18` 시뮬레이터를 생성한다. 현재 로컬 테스트 UUID는 `289C949B-D212-4938-B4D2-2B8B795B413E`이며 다른 Mac에서는 `xcrun simctl list devices available`로 찾거나 새로 만든다.
-- `.data/ios-e2e.sqlite`는 합성 테스트용 DB다. 일반 개발 DB와 분리하며 실거래를 넣지 않는다.
+- Xcode 16.2(16C5032a), iOS 18.3 시뮬레이터 런타임, Node 24, CocoaPods, `xcodeproj` gem이 있는 Ruby.
+- `npm ci`가 기기 모델 플러그인 패치를 적용한다. `@cantoo/capacitor-llama` 0.1.6은 iOS 프레임워크를 포함하지 않으므로 네이티브 준비는 비교할 원본 없이 진행한다.
+- 실제 카드 원문, `.orca/drops/`, `TYPESAFE_API_KEY`는 쓰지 않는다. 실행 환경에 키가 있어도 서버 프로세스에는 전달하지 않는다.
 
-## 통합 실행 도구
-
-```sh
-SPEELY_NATIVE_PLATFORM=ios SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts
-```
-
-이 도구는 사용하지 않는 로컬 포트와 실행별 새 DB를 준비하고, 테스트 시뮬레이터를 찾아 네이티브 디버그 빌드·XCTest를 실행한다. 종료 시 테스트 API를 정리하고 `reports/ios-eval.json`에 Xcode 결과를 기록한다. 통과 여부는 결과 파일의 실제 테스트 식별자와 결과로 판단한다. 이전 테스트가 통과했거나 새 테스트가 건너뛰어진 결과는 인정하지 않는다. 네이티브 동기화가 프로젝트 설정을 임시 변경하므로 다른 네이티브 빌드와 동시에 실행하지 않는다.
-
-## 수동 재현 명령
-
-저장소 루트에서 별도 터미널에 테스트 API를 실행한다.
+## 실행
 
 ```sh
-PORT=8789 SPEELY_DB=.data/ios-e2e.sqlite SPEELY_ORIGINS=capacitor://localhost npm run dev:server
+npx tsx scripts/device/ios/ios-suite.ts                 # 전체
+npx tsx scripts/device/ios/ios-suite.ts --only csv,jev  # 일부 사례
+npx tsx scripts/device/ios/ios-suite.ts --ruby ~/.rbenv/shims/ruby
 ```
 
-서버가 실행된 상태에서 다음을 실행한다. `native-debug`는 네이티브 웹 자산을 개발용 API로 빌드한다. 공개 배포용 빌드로 사용하지 않는다.
+- **시뮬레이터**: `Speely_iOS_Suite`(iPhone 16, iOS 18.3)를 없으면 만들고, 시작 전 지우고 부팅한다. 끝나면(실패·SIGINT·SIGTERM 포함) 다시 지우고 종료한다. 사용자 기기와 다른 시뮬레이터는 건드리지 않는다. 다른 xcodebuild와 동시에 실행하지 않는다.
+- **빌드 한 번**: 앱을 고정 루프백 주소(`http://127.0.0.1:8796`, 시험 전환기)로 한 번 빌드한다. 사례마다 전환기를 그 사례의 서버나 장애 주입 프록시로 돌리고, 사례 사이에는 503을 답한다.
+- **API 주소 확인**: 빌드된 앱, 그리고 사례마다 설치한 앱의 `capacitor.config.json`과 웹 자산이 전환기 주소만 가리키는지 시험 전에 확인한다. 다르면 실행을 멈춘다.
+- **사례마다**: 앱과 시험 러너를 지우고 키체인을 초기화한 뒤 새 서버(`PORT=0`, 새 SQLite, `SPEELY_LOG_LEVEL=debug`, 합성 Jev)를 띄운다. 해당 테스트 메서드 하나만 실행하고, 결과 번들의 그 메서드가 `Passed`인지 확인한 뒤 검증기(`verify-ios-*.ts`)로 DB와 요청 기록을 따로 검사한다. 건너뛴 결과나 이전 결과는 통과로 세지 않는다.
 
-```sh
-SPEELY_NATIVE_PLATFORM=ios SPEELY_API_ORIGIN=http://127.0.0.1:8789 npx tsx scripts/build/native-debug.ts
-ruby scripts/build/setup-ios-tests.rb
-xcodebuild -workspace ios/App/App.xcworkspace \
-  -scheme SpeelyUITests \
-  -destination 'platform=iOS Simulator,id=289C949B-D212-4938-B4D2-2B8B795B413E' \
-  -configuration Debug -derivedDataPath .cache/ios-build \
-  -resultBundlePath .cache/ios-validation.xcresult \
-  -only-testing:SpeelyUITests/SpeelyUITests/testAccountManualAndLocalModel \
-  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual test
-```
+## 기록
 
-`ruby`에는 `xcodeproj` gem이 필요하다. 이 Mac에서는 `/Users/iseunghwan/.rbenv/shims/ruby`를 사용한다. 결과 디렉터리는 실행마다 다른 이름을 사용한다. XCTest의 접근성 트리와 실패 화면은 합성 데이터만 다루며 `.cache`에 저장한다.
+`reports/ios-suite/<실행 시각>/` 아래에 남는다(git 제외).
 
-현재 송신 대기함 암호화는 iOS Keychain을 사용한다. 무서명 시뮬레이터 앱은 Keychain 권한 오류(-34018)가 발생하므로 위 ad-hoc 서명과 `setup-ios-tests.rb`의 Debug 시뮬레이터 전용 entitlement가 필요하다. 실제 iPhone 배포 서명과는 별개다. 기본 수동 실행은 기기 추출 시험만 선택한다. 응답 유실 시험은 fault proxy가 필요하므로 전체 XCTest를 임의로 한 번에 실행하지 않는다.
+- `summary.json`: 시뮬레이터, Swift 소스 해시, 선택한 사례와 결과.
+- `native-debug.log`, `setup-tests.log`, `build-*.log`: 웹 자산·테스트 대상·빌드 로그.
+- `<사례>/server.log`: 그 사례 서버의 debug 기록 전체(`.claude/rules/device-cloud-logs.md`).
+- `<사례>/report.json`: 요청 경로·상태 추적, DB 경로, 픽스처 정보, 결과 요약.
+- `<사례>/test.xcresult`, `xcodebuild.log`, `verification.json`·`verification.log`.
 
-## 검증 범위
+## 사례
 
-`ios/App/SpeelyUITests/SpeelyUITests.swift`는 실제 WKWebView에서 회원가입 → 수동 소비 등록 → 합계 표시 → 앱 종료/재실행 → 세션·합계 유지를 검증한다. 이어서 한국어 합성 원문을 붙여넣고 실제 0.6B 모델을 실행하여 가맹점·9,000원을 확인 후 등록하고 총 15,500원을 검증한다. 파일 선택, 공유 및 서버 모델 채팅의 iOS 경로는 별도 추가 검증 대상이다.
+| 사례 | 확인하는 흐름 |
+|---|---|
+| `local` | 가입, 수동 기록, 붙여넣은 문자를 Jev로 읽어 등록, 재실행 후 합계; 설치된 비공개 네이티브 프레임워크 |
+| `session-restart`, `password` | 8회 재실행 세션 유지, 비밀번호 변경·재로그인 |
+| `draft`, `duplicate` | 수동 기록 초안 복구, 같은 거래 확인 화면(연결/별도 결제) |
+| `missing-year`, `file`, `file-utf16`, `import-draft` | 문자 파일 선택과 Jev 읽기, UTF-16, 연도 없는 날짜, 가져오기 초안 복구 |
+| `csv`, `table`, `jev`, `table-batch`, `table-draft`, `table-cancel` | CSV·XLSX 표의 열 지정·Jev 열 제안·행 묶음·초안·분류 제안 취소 |
+| `extraction-failure` | 일부 구간을 읽지 못한 원문 표시와 등록 0건 |
+| `categories`, `people`, 충돌 6종 | 공통 카테고리, 사람 정보, 거래·사람·디자인 충돌의 재저장과 최신값 선택 |
+| `design-save`, `design-draft` | 디자인 저장 응답 유실 후 재시도, 디자인 초안 복구 |
+| `outbox`, `refresh` | 저장 응답 유실 뒤 재실행 재전송, 새로고침 실패 복구 |
+| `deletion`, `remote-deletion`, `key-erasure` | 계정 탈퇴, 다른 기기 탈퇴 후 저장소 삭제, 계정별 키 삭제 |
 
-스토어 서명·업로드·공개 배포는 실행하지 않는다.
+Android 기기 시험에 있고 iOS에 없는 흐름: 개인 규칙, 분류 확인함에서의 카테고리 변경, 초대·공유 화면, 백업, 오프라인 첫 실행, Jev 사용량 거절. 앱에는 거래 한 건 삭제 기능이 없어 원장 삭제는 계정 탈퇴 사례로만 확인한다.
 
-## 실제 서버 모델 디자인·채팅 시험
+## 결과
+
+2026-10-23, 커밋 `d3f3592`·`11c693d`(`origin/dev` `d8032ec` 위), 전용 시뮬레이터 `Speely_iOS_Suite`(iPhone 16, iOS 18.3), Xcode 16.2(16C5032a), macOS 15.5. 같은 Mac에서 다른 작업 두 개가 함께 실행 중이었다.
+
+- **전체 실행** `reports/ios-suite/1792753185456/`(`d3f3592`): 31개 중 29개 통과. `remote-deletion`은 아래 키보드 정체로 실패했다. `table-draft`는 초안을 이어 쓴 뒤 가져오기 화면이 첫 화면보다 두 화면쯤 길어, 등록 버튼을 끌어 올리는 횟수 8번이 모자라 버튼이 드러나지 않았다는 검사에서 실패했다. 끌기 한도를 16번으로 늘렸다(`11c693d`).
+- **단독 재실행** `reports/ios-suite/1792758288496/`(`--only table-draft,remote-deletion`, `11c693d`): 2개 모두 통과. 이로써 31개 사례가 모두 이 브랜치에서 한 번 이상 통과했다.
+- 그 전 전체 실행 `reports/ios-suite/1792743869202/`(`2c35c52`)도 31개 중 29개 통과였다. 키보드 정체로 실패한 `conflict`와 `deletion`은 단독 재실행 `reports/ios-suite/1792747930593/`에서 통과했다.
+- **`categories` 수정**: 공통 카테고리를 보관한 뒤 "소비 가져오기"·"다이어리 꾸미기"를 누르면 열리지 않던 실패는 앱 결함이 아니었다. 끌어 올린 컨트롤이 상태 표시줄 아래에 있어도 XCUITest는 누를 수 있다고 판단하고, 그 위치를 누르면 iOS가 화면을 맨 위로 올릴 뿐 버튼은 눌리지 않았다(실패 녹화에서 확인). `tapRevealed`가 컨트롤 중심이 상태 표시줄 아래로 올 때까지 끌도록 고쳤고(`2c35c52`), 단독 실행 `reports/ios-suite/1792743649526/`과 위 전체 실행에서 통과했다. 원인과 배제한 가설은 `.trail/learnings/2026-10-23-ios-suite-a-tap-under-the-shlee472.md`에 있다.
+- **키보드 정체(환경 결함)**: 입력란을 눌러 키보드가 뜬 뒤 XCTest가 앱이 유휴가 되기를 기다리며 60초마다 "App animations complete notification not received"를 남기고 진행하지 못한다. 앱 메인 스레드는 유휴였고(spindump) 앱에 CSS 애니메이션은 없다. 공유 Mac의 전체 실행마다 31개 중 2–5개가 무작위로 걸렸고(`1792753185456` 1개, `1792743869202` 2개, `1792734207221` 5개), 걸린 사례는 모두 `--only`로 단독 재실행해 통과했다. 테스트 메서드의 XCTest 한도 15분이 정체를 실패로 끝내고, 메서드 밖의 설치·실행 시간까지 포함한 xcodebuild 실행은 25분이 지나면 중지해 실패로 기록한다. 재시도 코드는 두지 않는다. 실패가 정체인지는 사례의 `xcodebuild.log`에서 위 문구와 "exceeded execution time allowance"로 확인한다.
+- 더 이전 전체 실행(`1792734207221`)의 `csv`(표 미리보기 누름이 반영되지 않음)와 `table-batch`(선택 메뉴가 열리지 않음) 실패는 원인을 확정하지 못했다. 두 사례는 단독 재실행과 위 전체 실행에서 통과했다.
+- **서버 기록**: 사례마다 debug `server.log`가 남는다. 5xx와 ERROR 기록은 0건이다. 모든 사례 서버가 시작할 때 `log.rejected`를 2건 남긴다: Fastify의 "Server listening at …" 문자열(INFO)과 모델 파일 정적 경로(`.models`)가 없다는 문자열 경고(WARNING). 앱 서버 자체의 기록 결함으로, 이 브랜치는 `server/`를 바꾸지 않아 따로 맡긴다. 운영 서버 요청은 0건이다. 앱의 API 주소는 매 사례 루프백 전환기만 가리키는지 확인했고, 서버는 사례마다 임시로 띄웠다.
+- 실행이 끝날 때마다 전용 시뮬레이터를 지우고 종료했다.
+
+## 남은 검증
+
+- 실제 iPhone 실행(서명·Keychain·파일 앱·키보드·성능). 이 문서의 통과는 시뮬레이터 결과다.
+- 실제 Jev 응답. 합성 대역은 규칙으로 답하므로 추출·열 제안·분류 정확도를 보이지 않는다.
+- 기기 모델 디자인 생성. 디자인 사례는 저장·충돌만 다루며 iOS에서 모델을 실행하지 않는다.
+- CSV를 표가 아닌 원문으로 Jev에 읽히는 경로: 서버가 공백으로만 구간을 나누어 쉼표 행의 가맹점·금액을 따로 고를 수 없다. iOS 시험은 Android처럼 열 지정 경로로 CSV를 확인한다.
+
+## 이전 기록
+
+아래는 `scripts/device/ios/eval-ios.ts`(제거됨)와 사례별 환경변수로 실행하던 때의 기록이다. 그 명령은 위 `ios-suite.ts --only <사례>`로 대체되었고, 기록에 적힌 `reports/ios-*.json` 경로는 당시 결과다.
+
+### 실제 서버 모델 디자인·채팅 시험
 
 > 서버 모델과 이 iOS 시험(`SPEELY_IOS_SUITE=server`, `testNativeServerModel`)은 제거되었다. 디자인 AI는 기기 모델로, 가계부 질문은 Jev로 옮겼다. 아래는 당시 기록이다. 기기 디자인 경로(`@cantoo/capacitor-llama`)의 iOS 빌드·실행은 아직 검증하지 않았다.
 
@@ -80,12 +103,12 @@ Ruby/CocoaPods 경로가 필요한 환경에서는 기존 절차와 같이 `SPEE
 중간 재실행에서 XCTest의 키보드 유휴 대기가 반복되어 해당 실행을 중단하고 전용 시뮬레이터를 재시작했다. 이것만으로 그 지연의 원인을 확정하지 않는다. 이후 새 시험의 정확한 테스트 노드 통과와 DB 검증을 확인했다. 운영 기기 성능·다양한 질문·오프라인 복구는 여전히 별도 검증이다.
 
 
-## 2026-09-08 실제 iOS 역할 조회 재검증
+### 2026-09-08 실제 iOS 역할 조회 재검증
 
 `reports/ios-server-eval.json`의 XCTest와 별도 `reports/ios-server-persistence.json` DB 검증이 모두 통과했다. 실제 4B 모델이 본인 소비를 소비자 필터로 저장하고 기록자·카드 소유자는 제한하지 않는지, 6개 위젯/복숭아 테마/6,500원/로그아웃 세션 삭제를 확인했다. `.cache/ios-consumer-server-eval-v3.log`, `.cache/ios-1788876681878.xcresult`. 전용 시뮬레이터는 종료했다. 이 결과는 공통 카테고리 추가 전 빌드이며 실제 두 휴대폰 또는 공통 카테고리 검증으로 확대하지 않는다.
 
 
-## 공통 카테고리 — 2026-09-09
+### 공통 카테고리 — 2026-09-09
 
 `SPEELY_IOS_SUITE=categories SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts`로 실행한다. 이 하네스는 iOS 자산만 동기화하며 잘못된 suite 이름은 API/시뮬레이터 시작 전에 거절한다. 화면 시험 후 `npx tsx scripts/device/ios/verify-ios-categories.ts`로 해당 XCTest·소스 해시 및 실제 SQLite를 별도 검증한다.
 
@@ -102,7 +125,7 @@ Ruby/CocoaPods 경로가 필요한 환경에서는 기존 절차와 같이 `SPEE
 조회 실패 복구 시험: `SPEELY_IOS_SUITE=refresh SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts` 뒤 `npx tsx scripts/device/ios/verify-ios-refresh.ts`. 실제 거래 저장 직후 읽기 한 번만 실패시키며, 복구 UI/재실행/DB 한 건 및 쓰기 횟수를 검사한다. 모의 LLM을 쓰지 않는 수동 합성 거래의 실제 네이티브/API 시험이다. 실행 결과는 `reports/ios-refresh-eval.json`과 `reports/ios-refresh-persistence.json`을 함께 확인하며 파일/하네스 존재만으로 통과를 판단하지 않는다.
 
 
-## 실제 파일 선택과 기기 모델 (체크포인트 51)
+### 실제 파일 선택과 기기 모델 (체크포인트 51)
 
 ```sh
 SPEELY_IOS_SUITE=file SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts
@@ -118,7 +141,7 @@ npx tsx scripts/device/ios/verify-ios-file.ts
 이는 합성 두 문단 txt의 실제 iOS 파일 선택·기기 모델·저장 경로 검증이다. 실제 카드사 파일·표 형식, CSV/TSV·다른 인코딩, iCloud/타사 파일 제공자, 실제 iPhone은 추가 검증이다. 전용 시뮬레이터는 종료했다.
 
 
-## 2026-09-09 체크포인트 59: 최신 조회 수정 후 iOS 복구 회귀
+### 2026-09-09 체크포인트 59: 최신 조회 수정 후 iOS 복구 회귀
 
 체크포인트 58의 최신 조회 응답 제한이 포함된 코드를 새로 네이티브 빌드하고 전용 iOS 18.1 시뮬레이터의 testImportRefreshRecovery를 실행했다. XCTest 1개 통과, 건너뛴 시험 0개다. 실제 API가 7,300원 한 건을 저장한 다음 원장 조회 한 번만 503으로 실패시키고, 읽기 전용 복구 버튼과 앱 종료/재실행으로 합계 유지를 확인했다. 별도 SQLite 검증과 요청 계수 모두 저장 1회/정확한 거래 한 건을 확인했다.
 
@@ -127,7 +150,7 @@ reports/ios-refresh-eval.json 및 reports/ios-refresh-persistence.json, 실행 �
 이는 최신 조회 실패 복구의 네이티브 회귀이며, 이전 응답 순서 역전 자체의 iOS 시험이나 과거 간헐 오류 원인 확정은 아니다. 합성 수동 입력 시험으로 실제 카드사·LLM 품질·실기기 증거를 대체하지 않는다. 전체 베타는 미완료다.
 
 
-## 2026-09-09 체크포인트 66: 입력 유지의 iOS 실제 앱 회귀
+### 2026-09-09 체크포인트 66: 입력 유지의 iOS 실제 앱 회귀
 
 기존 testImportRefreshRecovery를 강화해 직접 기록 입력→붙여넣기 탭 왕복→가맹점 유지→닫기/재열기→가맹점/카드/금액 유지 검사를 추가했다. 최신 코드의 실제 iOS 18.1 네이티브 빌드에서 이 XCTest 1개가 통과했다. 이후 7,300원 실제 저장→강제 조회 503 한 번→읽기 전용 복구→앱 재실행까지 이어 통과했다. 별도 SQLite 검증은 정확한 가맹점/금액 한 건과 실제 쓰기 1회/실패 조회 1회를 확인했다.
 
@@ -136,7 +159,7 @@ reports/ios-refresh-eval.json, ios-refresh-persistence.json 및 checkpoint66-val
 미제출 입력은 같은 실행 세션의 창/탭 전환에 보존된다. 저장 전에 앱 프로세스를 종료했을 때 복구하는 기능을 구현·검증한 것이 아니다. 실제 iPhone·Android의 이번 변경 검증, 실제 카드사/모델 품질·오프라인 시작·운영 등 전체 완료 조건은 남아 있다.
 
 
-## 2026-09-09 체크포인트 69: iOS 초안의 앱 종료 후 복구
+### 2026-09-09 체크포인트 69: iOS 초안의 앱 종료 후 복구
 
 새 testManualDraftRestart와 SPEELY_IOS_SUITE=draft를 추가했다. 최신 앱의 실제 iOS 18.1 시뮬레이터에서 가맹점만 작성→명시적 초안 보관→앱 프로세스 종료/실행→초안 이어쓰기→카드/금액 보완→9,100원 저장→두 번째 종료/실행→합계 유지·복원할 초안 없음까지 XCTest 1개/45.233초 통과했다. scripts/device/ios/verify-ios-draft.ts로 별도 SQLite에 IOS DRAFT CAFE/9,100원 한 건임을 확인했다.
 
@@ -146,33 +169,33 @@ reports/ios-draft-eval.json, ios-draft-persistence.json, checkpoint69-validation
 
 최신 초안 회귀(체크포인트77): SPEELY_IOS_SUITE=draft 실행의 testManualDraftRestart 통과(57.871초), verify-ios-draft 독립 SQLite 한 건/9,100원 통과. xcresult .cache/ios-1788915461785.xcresult, screenshot reports/ios-draft-checkpoint77.png, reports/checkpoint77-validation.json. iOS18.1 전용 시뮬레이터이며 실제 모델 추론은 포함하지 않는다.
 
-## CSV 입력 경로 (81)
+### CSV 입력 경로 (81)
 
 `SPEELY_IOS_SUITE=csv SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts` 후 `SPEELY_IOS_SUITE=csv npx tsx scripts/device/ios/verify-ios-file.ts`. 실제 Files의 합성CSV 두 승인 행→기본 네이티브 모델→14,000원 저장/재실행 통과(108.588초). 설치모델 SHA/원문sourceKey와 독립SQLite필드를 확인했다. reports/checkpoint81-validation.json. iOS18.1 시뮬레이터이며 물리기기·실제카드사·환불CSV·여러 줄 셀·iCloud 검증은 아니다.
 
 2026-09-09 소스 증거 강화(102): 이후 eval-ios 결과는 빌드 직후의 웹소스manifest snapshot을 webBuildEvidence로 저장한다. verify-ios-file은 이를 현재 src/shared/빌드설정36개와 대조한다. snapshot 없는 구보고서는 이 강화된 검증에서 거절되며 과거시험이 무효라는 뜻은 아니다. 최신 import-draft 실제시뮬레이터/기기모델/독립DB와 해시대조 통과. 네이티브바이너리/환경/운영보안 전체에 대한 인증은 아니다.
 
 
-## 2026-09-09 Android 공통 화면 변경 이후 iOS 탈퇴 재검증
+### 2026-09-09 Android 공통 화면 변경 이후 iOS 탈퇴 재검증
 
 현재 웹 자산으로 iOS 앱을 새로 빌드·설치하고 전용 Speely_Test_iOS18에서 실제 XCTest 탈퇴 흐름을 재실행했다. 합성 계정 가입·6,500원 거래 저장·암호화 초안 보관·앱 재시작/복원·탈퇴·다시 시작한 앱의 이전 로그인 거절을 통과했다. 세션89198 종료0, .cache/ios-1788959669623.xcresult, reports/ios-deletion-eval.json. verify-ios-deletion.ts도 현재 웹 빌드/XCTest 해시, 실제 저장/탈퇴 HTTP200과 이전 로그인401, 격리 DB 계정/세션/거래 등0행·완료 기록1행·외래키 오류0을 확인했다.
 
 마지막 실제 화면 첨부를 내보내 직접 확인했다(.cache/ios-current-deletion-attachments/D6E51406-5CAB-49EC-BA2B-1DE010C1F4F5.png). 로그인 거절 문구와 입력/버튼은 표시되며, 브랜드의 문자✳가 iOS에서 녹색 이모지로 렌더링되는 플랫폼 차이를 발견했다. app/App.tsx의 브랜드 기호를 명시적인 도형으로 통일하는 시각 수정은 후속 작업으로 남긴다. 현재 전체 회귀의 대상 소스를 유지하기 위해 이 실행에서는 수정하지 않았다.
 
 전용 시뮬레이터289C949B-D212-4938-B4D2-2B8B795B413E 종료. 실제 iPhone·공유 거래 삭제·다른 기기 정리·직접 Keychain 사후 조회를 이번 UI 시험으로 주장하지 않는다. 전체 웹 회귀 세션31842는 진행 중이고 중간 점검에서148개 대상 소스 변경0을 확인했다. 제품 코드 변경 없이 현재 iOS 흐름의 재검증 증거를 추가했다.
-## 2026-09-12 최신 엑셀 자동 표 확인·원문 초안 복원
+### 2026-09-12 최신 엑셀 자동 표 확인·원문 초안 복원
 
 `SPEELY_IOS_SUITE=table-draft SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts`와 `SPEELY_IOS_SUITE=table-draft npx tsx scripts/device/ios/verify-ios-file.ts`가 통과했다. iOS18.1 전용 시뮬레이터의 testNativeTableDraftRestart는148.414초, XCTest1개/실패0이다. 결과는 reports/ios-table-draft-eval.json 및 .cache/ios-1789203542870.xcresult, 실행 로그는 .cache/ios-table-draft-current.log와 ios-table-draft-current-verify.log에 있다.
 
 실제 Files에서 합성 XLSX 선택→worker로 원문 읽기→자동 표 확인→원문 초안 보관→앱 종료/재실행→표 확인·원문 복원과 미리보기 비활성 확인→실제 기기 모델 열 제안→명시적 열 확인→실제 모델 식비/카페 제안→9000원을9100원으로 사용자가 수정→거래 초안 보관/재실행/복원→2건 등록→재실행 합계14100원 유지와 처리한 초안 제거를 검증했다.100개 빈 행 뒤 원본 행 번호도 독립 검증했다. 이 시험은 새 자동 표 확인 UX에 맞춰 수동 ‘표 구조 확인’ 열기 단계를 제거하고 원문 초안 재실행 단계를 추가했다.
 
 독립SQLite .cache/ios-1789203542870.sqlite의2건·원문 해시와 sourceKey·소유자·분류 suggested·합계14100원이 통과했다. 설치된 실제0.6B 모델639446688바이트와 SHA256도 확인했다. 열 제안 후 명시적 열 선택이 있으므로 무수정 열 추론 정확도 통과로 주장하지 않는다. 모델은 기존 설치 파일을 사용했으며 최초 다운로드 UI, 실제 아이폰·카드사별 XLS 명세서 전체는 이번 범위가 아니다. 종료 후 전용 시뮬레이터를 종료했고 사용자 S24·PC 베타·개인 원장은 변경하지 않았다.
-## 2026-09-12 모델 없는 상태의 다운로드·CSV 실제 추출
+### 2026-09-12 모델 없는 상태의 다운로드·CSV 실제 추출
 
 `SPEELY_IOS_SUITE=csv SPEELY_IOS_FRESH_MODEL=1 SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts` 후 `SPEELY_IOS_SUITE=csv npx tsx scripts/device/ios/verify-ios-file.ts`가 통과했다. testNativeCSVImport는43.376초/실패0이며 .cache/ios-1789203880082.xcresult, reports/ios-csv-eval.json에 기록됐다. 독립 검증은 실제 모델639446688바이트·지정SHA256, 다운로드 사용량1회/639446688바이트, 실제SQLite2건/14000원 및 각 거래의 원문해시sourceKey·소유자·날짜·금액을 확인했다. .cache/ios-fresh-csv.log와 ios-fresh-csv-verify.log가 실행 로그다.
 
 새 SPEELY_IOS_FRESH_MODEL=1 옵션은 csv/table/table-draft에만 허용하고, Speely_Test_iOS18의 앱 프로세스를 종료한 뒤 확인된 시뮬레이터 컨테이너의 지정 모델 파일만 삭제한다. 기존 테스트 앱이 설치된 전용 시뮬레이터가 필요하다. 계정·초안·설정 전체를 초기화하는 새 설치 시험이 아니라 모델 부재→실제 인증 다운로드→실제 native 추출 시험이다. 최초 다운로드는 기존 내역 읽기 버튼에서 시작하며 Android의 별도 다운로드 진행률 화면까지 iOS에서 검증했다고 주장하지 않는다. 종료 후 시험 API와 시뮬레이터는 종료했고 실제 사용자 기기는 변경하지 않았다.
-## 2026-09-12 설정의 모델 준비·진행률·재실행 사용 통과
+### 2026-09-12 설정의 모델 준비·진행률·재실행 사용 통과
 
 `SPEELY_IOS_SUITE=model-setup SPEELY_IOS_FRESH_MODEL=1 SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts` 후 `SPEELY_IOS_SUITE=model-setup npx tsx scripts/device/ios/verify-ios-file.ts`가 통과했다. 최종17131 종료0의 testNativeModelSetupCSV는74.677초, XCTest1개/실패0이다. reports/ios-model-setup-eval.json과 ios-model-setup-persistence.json, .cache/ios-1789204913686.xcresult, .cache/ios-model-setup-reboot.log 및 ios-model-setup-reboot-verify.log가 증거다.
 
@@ -181,7 +204,7 @@ iOS18.1 전용 시뮬레이터에서 새 합성 계정→설정→모델 부재 
 앞선 두 실패는 ProgressIndicator 유형을 찾던 시험 오류다. 실제 iOS 웹 progress는 접근성Other 유형/숫자값으로 노출됐고 화면 문구59%도 있었다.12943 실행은 이름/이메일 입력부터 XCTest의 애니메이션 완료 알림 대기가 매 동작60초씩 반복됐다. 앱·runner의1초 프로세스 샘플과 화면/진행 로그를 확인한 뒤 해당 xcodebuild만SIGINT로 중단했고 종료75/하네스1로 기록했다. 전용 시뮬레이터 재부팅 후 같은 제품/시험 소스로 최종 통과했다. 실패·중단 기록을 성공으로 덮지 않았다. 실제 iPhone, 느린 실제 통신망, 다운로드 중 사용자 취소/프로세스 사망 복구, 모든 카드사 정확도를 이번 결과로 주장하지 않는다.
 
 
-## 2026-09-12 뒤쪽 거래 묶음 선택 시험 추가 (진행 중)
+### 2026-09-12 뒤쪽 거래 묶음 선택 시험 추가 (진행 중)
 
 SPEELY_IOS_SUITE=table-batch와 testNativeTableBatch를 추가했다. 실제 XLSX에 앞쪽100개 거래와 마지막 식당/카페2개, 합계 행을 넣는다. 실제 Files 선택→기기 모델 열 제안/명시적 수정→100건 선택/확인→마지막2건 선택 시 확인 해제→재확인→기기 모델 분류→2건 저장/재실행14,000원을 검사하도록 했다. 독립 검증은 원본102/103행 sourceKey·실제SQLite2건·식비/카페 제안·기본 모델 SHA를 요구한다. 아직 이 새 흐름이 실제 통과한 것은 아니다.
 
@@ -195,27 +218,27 @@ SPEELY_IOS_SUITE=table-batch npx tsx scripts/device/ios/verify-ios-file.ts
 ```
 
 
-### iOS 묶음 선택 개수의 접근성 검사 수정
+#### iOS 묶음 선택 개수의 접근성 검사 수정
 
 50791은 실제 Files 입력·기기 모델 제안·열 확인·앞100건 선택/확인 뒤 XCTest968행에서 종료1했다(240.430초). ‘100개 선택 · 3개 제외’ 전체 StaticText를 찾지 못했다. xcresult(.cache/ios-1789209953872.xcresult)의 첨부를 .cache/ios-table-batch-failure-attachments로 내보내 실제 접근성 트리에서 숫자와 ‘개 선택 ·’ 문구가 별도 StaticText로 노출되는 것을 확인했다. 시험 종료 뒤 별도 스크린샷은 홈 화면이므로 실패 순간 앱 화면 증거로 쓰지 않는다.
 
 reports/ios-table-batch-count-label-failure.json과 .cache/ios-table-batch-recheck.log에 실패를 보존했다. 문구 전체 찾기를 실제 ‘행 포함’ Switch 중 value=1인 항목 수100→2로 바꿨다. 기존2행 해제/102·103행 선택 및 재확인 없이는 미리보기 비활성 조건은 유지한다. Swift 구문 검사 종료0. 수정 후9231/.cache/ios-table-batch-count-recheck.log가 실행 중이다. 최종 실제 통과·독립SQLite/출처 검증·전용 시뮬레이터 정리는 아직 남았다. 제품 소스는 바꾸지 않았다.
 
 
-### iOS 카드사 입력란 포커스 재현과 시험 수정
+#### iOS 카드사 입력란 포커스 재현과 시험 수정
 
 9231은222.396초에959행 typeText에서 keyboard focus 없음으로 종료1했다. 실패 당시 입력란 frame은 y798~844이고 대화상자 하단은814여서 일부가 가려졌지만 isHittable이었다. xcresult .cache/ios-1789210370550.xcresult와 .cache/ios-table-batch-focus-failure 첨부, reports/ios-table-batch-focus-failure.json에 보존했다. 이전 개수 검사에 도달하기 전의 별도 실패다.
 
 해당 입력을 기존 tapVisibleControl 도우미로 바꿔 화면 안에 전체 영역이 들어오도록 이동하고 중앙을 탭한다. 입력 후 시험카드 값 일치도 요구한다. Swift 구문 검사 종료0,7255/.cache/ios-table-batch-focus-recheck.log 재실행 중이다. 제품 변경 없이 시험 조작을 수정했으며 최종 통과·독립 검증은 아직 미완료다.
 
 
-### 2026-09-12 iOS 뒤쪽 묶음 실제 최종 통과
+#### 2026-09-12 iOS 뒤쪽 묶음 실제 최종 통과
 
 7255는 testNativeTableBatch를316.589초/실패0으로 완료해 종료0했다. Files XLSX→실제 기기 모델 열 제안과 명시적 열 확인→앞100건 선택/확인→뒤2건으로 교체/확인 해제→재확인→실제 모델 식비·카페 제안→등록→재실행까지 통과했다. 독립 검증36316도 종료0이며 원본104행 중102/103행 출처, 실제SQLite2건/14,000원, 소유자/미확정 소비자, suggested 분류와 기본 모델 SHA를 대조했다.
 
 보고서 reports/ios-table-batch-eval.json과 ios-table-batch-persistence.json, 로그 .cache/ios-table-batch-focus-recheck.log와 ios-table-batch-verify.log, .cache/ios-1789210693359.xcresult와 .cache/ios-1789210693359.sqlite가 근거다. 웹 소스68개도 현행 파일과 일치한다. 최종 검증 후 전용 Speely_Test_iOS18을 shutdown했고 시험API/합성파일은 하네스 finally가 정리했다. 앞선 실패 보고서/첨부는 보존했다. 실제 iPhone·다른 카드사·전체102건 분류 정확도를 이 성공으로 확대하지 않는다. iOS 시험 산출물은 종료된 격리 API를 사용하며 사용자 배포판이 아니다.
 
-### 2026-09-20 네이티브 가져오기 취소 경계 수정 후 CSV 회귀
+#### 2026-09-20 네이티브 가져오기 취소 경계 수정 후 CSV 회귀
 
 `SPEELY_IOS_SUITE=csv npx tsx scripts/device/ios/eval-ios.ts` 69564 종료0, testNativeCSVImport45.565초/1통과/실패0. 최신local-model.ts로 Files의 합성CSV를 선택하고 실제 기본GGUF 모델 추출→2건등록→14,000원 확인→앱재실행까지 통과했다. `.cache/ios-1789912812681.xcresult`, `reports/ios-csv-eval.json`이 근거다.
 
@@ -223,7 +246,7 @@ reports/ios-table-batch-count-label-failure.json과 .cache/ios-table-batch-reche
 
 XCTest 캡처 `.cache/ios-native-boundary-attachments/ADE6E326-E675-498E-B4B4-A2D3A65C670A.png`를 직접 열어14,000원/2건/분류확인2건 화면을 확인했다. 전용시뮬레이터는 종료했다. 이 정상흐름은실제모델 검증이며, 새 취소경합의 단위대역검증과 구분한다. 실물iPhone·새카드사 지원·사용자배포판을 입증하지 않는다.
 
-### 2026-09-20 최초 모델 설치부터 CSV 저장까지 재검증
+#### 2026-09-20 최초 모델 설치부터 CSV 저장까지 재검증
 
 취소 후 다운로드/추론 시작을 막는 8030668 수정 후, 최초 설치 시험을 다시 수행했다. 첫 실행은 XCTest의 탭 후 60초 idle 대기 때문에 다운로드가 끝난 다음 중간 진행률을 찾다가 실패했다. 실제 75% 화면 및 1회/639446688바이트 수신은 관측했으나 전체 성공으로 세지 않았다. 실패 보고서는 reports/ios-model-setup-idle-failure.json이다.
 
@@ -231,7 +254,7 @@ XCTest 캡처 `.cache/ios-native-boundary-attachments/ADE6E326-E675-498E-B4B4-A2
 
 XCTest 첨부 .cache/ios-model-setup-final-attachments/B89B7AF2-86F2-4339-B5DA-879319B9D750.png를 직접 열어 재실행 후14,000원/2건/분류 확인2건 화면을 확인했다. 전용 시뮬레이터는 종료했다. 이 결과는 합성 CSV와 iOS18.1 시뮬레이터 범위다. 실물 iPhone, 카드사별 품질, 로그아웃 경합 자체의 실기기 검증을 대신하지 않는다.
 
-## 카드사 일괄 수정 네이티브 검증 준비 (2026-09-21)
+### 카드사 일괄 수정 네이티브 검증 준비 (2026-09-21)
 
 `testNativeTableImport`에 실제 XLSX 미리보기의 카드사 일괄 수정→첫 거래 하나카드 유지→둘째 거래 우리카드 개별 수정→원문 보존 확인을 추가했다. `verify-ios-file.ts`의 table 경로도 두 거래의 수정된 카드사를 SQLite에서 확인하도록 바꿨다. 다른 CSV/표 초안/취소/batch 경로의 카드사 기대값은 기존대로다.
 
@@ -245,7 +268,7 @@ XCTest 첨부 .cache/ios-model-setup-final-attachments/B89B7AF2-86F2-4339-B5DA-8
 
 reports/ios-bulk-issuer-eval.json 및 ios-bulk-issuer-persistence.json에 결과 사본을 보존했다. .cache/ios-bulk-issuer-pass-attachments/2B65C95E-711F-480B-B445-E595F794C703.png를 직접 열어 재시작 후14,000원/2건 화면을 확인했고 전용 시뮬레이터를 종료했다. 새로 학습한 어댑터가 아니라 기존 앱 기본 모델을 사용한 iOS18.1 시뮬레이터 시험이다. 물리 iPhone 및 실제 카드사 지원으로 확대하지 않는다.
 
-## 2026-09-23 Jev 파일 분류·저장·재실행
+### 2026-09-23 Jev 파일 분류·저장·재실행
 
 `SPEELY_IOS_SUITE=jev SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts` 실행56662 종료0. 새 `testNativeJevTableImport`는 iOS18.1 arm64 시뮬레이터에서 실제 파일 선택기로 합성 XLSX를 열고 명시적으로 열을 선택한 뒤 실제 Jev 분류, 두 거래 등록, 프로세스 종료·재실행을 통과했다(87.277초). 이 시험은 로컬 모델 열 제안/추출을 실행하지 않으며 물리 iPhone 증거가 아니다.
 
@@ -253,7 +276,7 @@ reports/ios-bulk-issuer-eval.json 및 ios-bulk-issuer-persistence.json에 결과
 
 비공개 근거: `reports/ios-jev-eval.json`, `reports/ios-jev-eval-verified.json`, `.cache/ios-1790161276880.xcresult`. 보고서 SHA256 `a13d2c613e1935fd531bb0b9983064c2afdad58c189505a3abc63f12a090935e`. 시험 후 전용 시뮬레이터를 종료했고 native-debug의 임시 Capacitor 설정은 복원됐다. 이전 native 분류 취소/모델 결합 시험은 새 Jev 시험으로 대체 검증됐다고 간주하지 않는다.
 
-## 2026-09-23 Jev 분류 취소와 늦은 응답
+### 2026-09-23 Jev 분류 취소와 늦은 응답
 
 이전 `table-cancel` 하네스는 로컬 분류의 진행/취소 문구를 기다렸으므로 Jev 흐름에 맞게 수정했다. 현재는 기기 모델 추론 없이 열을 명시적으로 선택하고 실제 Jev API를 사용한다. 시험 전용 `category-delay-proxy.ts`가 첫 실제 응답을 요청 시작 후20초까지 보류한다. 공급자 응답이나 분류값을 대역으로 만들지 않으며, 키·본문을 기록하지 않는다.
 

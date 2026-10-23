@@ -2,6 +2,7 @@
 This does not query Keychain or claim physical-device erasure.
 """
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -9,10 +10,7 @@ import sqlite3
 import subprocess
 import uuid
 
-SIMULATOR_UDID = '289C949B-D212-4938-B4D2-2B8B795B413E'
 APP_BUNDLE_ID = 'app.speely.diary'
-SOURCE_REPORT_PATH = Path('reports/ios-remote-deletion-eval.json')
-OUTPUT_PATH = Path('reports/ios-erased-storage-verification.json')
 EXPECTED_DATABASES = {
     'speely-manual-drafts',
     'speely-import-drafts',
@@ -45,14 +43,14 @@ def erased_owner_id(source_report: dict) -> str:
     return owner
 
 
-def app_data_container() -> Path:
+def app_data_container(simulator_udid: str) -> Path:
     container = Path(
         subprocess.check_output(
-            ['xcrun', 'simctl', 'get_app_container', SIMULATOR_UDID, APP_BUNDLE_ID, 'data'],
+            ['xcrun', 'simctl', 'get_app_container', simulator_udid, APP_BUNDLE_ID, 'data'],
             text=True,
         ).strip()
     )
-    assert SIMULATOR_UDID in str(container) and container.is_dir()
+    assert simulator_udid in str(container) and container.is_dir()
     return container
 
 
@@ -115,20 +113,30 @@ def check_databases(container: Path, owner: str) -> dict:
     return results
 
 
+def parsed_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description='Run by scripts/device/ios/ios-suite.ts.')
+    parser.add_argument('simulator_udid')
+    parser.add_argument('source_report', type=Path)
+    parser.add_argument('output', type=Path)
+    return parser.parse_args()
+
+
 def main() -> None:
-    source_report = json.loads(SOURCE_REPORT_PATH.read_text())
+    arguments = parsed_arguments()
+    source_report = json.loads(arguments.source_report.read_text())
+    assert source_report['simulator']['udid'] == arguments.simulator_udid
     owner = erased_owner_id(source_report)
-    container = app_data_container()
+    container = app_data_container(arguments.simulator_udid)
     results = check_databases(container, owner)
 
     output = {
         'scope': SCOPE,
-        'sourceReportSha256': hashlib.sha256(SOURCE_REPORT_PATH.read_bytes()).hexdigest(),
+        'sourceReportSha256': hashlib.sha256(arguments.source_report.read_bytes()).hexdigest(),
         'ownerSha256': hashlib.sha256(owner.encode()).hexdigest(),
         'databases': results,
         'verifierSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
     }
-    OUTPUT_PATH.write_text(json.dumps(output, indent=2) + '\n')
+    arguments.output.write_text(json.dumps(output, indent=2) + '\n')
     print(
         'All five IndexedDB stores: owner records absent, owner keys absent, deletion markers present'
     )

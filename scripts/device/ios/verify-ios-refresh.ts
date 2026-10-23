@@ -3,14 +3,17 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
+import { suiteReportPaths } from './ios-suite-report';
+
+const { sourceReport, output } = suiteReportPaths(process.argv);
 
 const evidence: Record<string, unknown> = {
   createdAt: new Date().toISOString(),
-  sourceReport: 'reports/ios-refresh-eval.json',
+  sourceReport,
 };
 
 try {
-  const report = JSON.parse(await readFile('reports/ios-refresh-eval.json', 'utf8'));
+  const report = JSON.parse(await readFile(sourceReport, 'utf8'));
   Object.assign(evidence, { resultPath: report.resultPath, dbPath: report.dbPath });
 
   type Node = { nodeIdentifier?: string; result?: string; children?: Node[] };
@@ -61,7 +64,7 @@ try {
     assert.equal(design.font, 'hand');
 
     await writeFile(
-      'reports/ios-refresh-persistence.json',
+      output,
       JSON.stringify(
         {
           ...evidence,
@@ -84,7 +87,7 @@ try {
   }
 } catch (error) {
   await writeFile(
-    'reports/ios-refresh-persistence.json',
+    output,
     JSON.stringify({ ...evidence, passed: false, error: String(error) }, null, 2) + '\n',
   );
   throw error;

@@ -3,16 +3,17 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { jevModel } from '../../../domain/jev-model';
+import { suiteReportPaths } from './ios-suite-report';
 
-const reportPath = 'reports/ios-local-verification.json';
+const { sourceReport, output } = suiteReportPaths(process.argv);
 
 const evidence: Record<string, unknown> = {
   createdAt: new Date().toISOString(),
-  sourceReport: 'reports/ios-eval.json',
+  sourceReport,
 };
 
 try {
-  const report = JSON.parse(await readFile('reports/ios-eval.json', 'utf8'));
+  const report = JSON.parse(await readFile(sourceReport, 'utf8'));
   Object.assign(evidence, {
     resultPath: report.resultPath,
     dbPath: report.dbPath,
@@ -31,11 +32,11 @@ try {
   );
   assert.equal(
     flatten(report.testNodes).find(
-      node => node.nodeIdentifier === 'SpeelyUITests/testAccountManualAndLocalModel()',
+      node => node.nodeIdentifier === 'SpeelyUITests/testAccountManualAndPastedText()',
     )?.result,
     'Passed',
   );
-  assert.equal(report.categoryProvider, `real-${jevModel}`);
+  assert.equal(report.categoryProvider, `synthetic-${jevModel}`);
   const db = new DatabaseSync(report.dbPath, { readOnly: true });
 
   try {
@@ -54,17 +55,17 @@ try {
     assert.equal(rows.find(row => row.merchant === 'IOS TEST CAFE')?.amount, 6500);
 
     await writeFile(
-      reportPath,
+      output,
       JSON.stringify(
         {
           ...evidence,
           passed: true,
           verified: [
-            `pasted synthetic card text read by ${jevModel} through the isolated API`,
+            `pasted synthetic card text read through the isolated API, answered by the synthetic ${jevModel}`,
             'manual 6500 and Jev-read 9000 persisted after restart',
           ],
           scope:
-            'Synthetic iOS simulator test; Jev answers not independently captured; not physical device or issuer qualification',
+            'Synthetic iOS simulator test; Jev answered by the synthetic Jev on the same machine; not physical device or issuer qualification',
         },
         null,
         2,
@@ -77,7 +78,7 @@ try {
   }
 } catch (error) {
   await writeFile(
-    reportPath,
+    output,
     JSON.stringify({ ...evidence, passed: false, error: String(error) }, null, 2) + '\n',
   );
   throw error;

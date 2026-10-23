@@ -3,16 +3,19 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { suiteReportPaths } from './ios-suite-report';
+
+const { sourceReport, output } = suiteReportPaths(process.argv);
 
 const evidence: Record<string, unknown> = {
   createdAt: new Date().toISOString(),
-  sourceReport: 'reports/ios-conflict-latest-eval.json',
+  sourceReport,
   provenance:
     'Actual iOS simulator UI and native HTTP; one remote write via API, forwarded app responses, independent SQLite; synthetic fixtures, no model inference or physical device',
 };
 
 try {
-  const r = JSON.parse(await readFile('reports/ios-conflict-latest-eval.json', 'utf8'));
+  const r = JSON.parse(await readFile(sourceReport, 'utf8'));
   Object.assign(evidence, { dbPath: r.dbPath, resultPath: r.resultPath });
 
   assert.equal(r.requiredMethod, 'testTransactionConflictLatest');
@@ -105,14 +108,11 @@ try {
     db.close();
   }
 
-  await writeFile(
-    'reports/ios-conflict-latest-persistence.json',
-    JSON.stringify(evidence, null, 2) + '\n',
-  );
+  await writeFile(output, JSON.stringify(evidence, null, 2) + '\n');
   console.log(evidence);
 } catch (error) {
   await writeFile(
-    'reports/ios-conflict-latest-persistence.json',
+    output,
     JSON.stringify({ ...evidence, passed: false, error: String(error) }, null, 2) + '\n',
   );
   throw error;

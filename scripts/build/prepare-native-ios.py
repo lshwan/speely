@@ -69,7 +69,8 @@ def package_slice(guard, slice_name: str, folder: str) -> PackagedSlice:
 def back_up_upstream(guard, installed: pathlib.Path) -> None:
     """Preserve the original prebuilt control once, before dependencies are replaced."""
     backup = ROOT / '.cache/native-ios-upstream/capllama.xcframework'
-    if backup.exists():
+    # capacitor-llama 0.1.6 ships no iOS framework; there is no upstream control to keep.
+    if backup.exists() or not installed.exists():
         return
 
     guard.require(
@@ -92,7 +93,8 @@ def install_candidate(guard, candidate: pathlib.Path, files: dict) -> pathlib.Pa
         guard.tree(staged) == files,
         'Native artifact validation failed: guard.tree(staged) == files',
     )
-    shutil.rmtree(installed)
+    if installed.exists():
+        shutil.rmtree(installed)
     staged.rename(installed)
     return installed
 
