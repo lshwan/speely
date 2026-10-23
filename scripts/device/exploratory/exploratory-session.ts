@@ -166,6 +166,11 @@ async function setUpPhone(options: {
       'The production log watch cannot read Cloud Logging; check `gcloud auth` first',
     );
   const redirect = await pointPhoneAtServer(adb, serverPort);
+  // Only a phone that was pointed somewhere can have requests still on their way into Cloud Logging.
+  teardown.defer('late production entries', async () => {
+    process.stderr.write('Reading production logs for a few more minutes, for late entries…\n');
+    await production.settle();
+  });
   teardown.defer('adb reverse mapping', redirect.restore);
   // Its own step, after the settings step in teardown's reverse order: a failed setting never skips the capture check.
   teardown.defer('capture check and SMS grant', () => restoreSmsGrant(adb, facts));

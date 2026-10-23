@@ -254,7 +254,7 @@ it('keeps reading production after the phone is closed, for requests ingested la
       logPath: join(directory, 'production-watch.jsonl'),
       sink: async () => {},
       onPhoneRequest: hit => phoneRequests.push(hit),
-      // The phone's last request lands in Cloud Logging only on the second read after the stop.
+      // The phone's last request lands in Cloud Logging only on the second read after it is closed.
       readEntries: async () => {
         reads.push(Date.now());
         return reads.length < 2
@@ -270,11 +270,25 @@ it('keeps reading production after the phone is closed, for requests ingested la
             ];
       },
     });
-    const stoppedAtMs = Date.now();
+    const settleStartMs = Date.now();
+    await watch.settle();
     await watch.stop();
-    expect(Date.now() - stoppedAtMs).toBeGreaterThanOrEqual(300);
+    expect(Date.now() - settleStartMs).toBeGreaterThanOrEqual(300);
     expect(reads.length).toBeGreaterThanOrEqual(2);
     expect(phoneRequests).toHaveLength(1);
+
+    const neverPointed = startProductionWatch({
+      settleMs: 60000,
+      phoneModel: 'SM-S921N',
+      sinceMs: Date.now(),
+      logPath: join(directory, 'production-watch-2.jsonl'),
+      sink: async () => {},
+      onPhoneRequest: () => {},
+      readEntries: async () => [],
+    });
+    const stopStartMs = Date.now();
+    await neverPointed.stop();
+    expect(Date.now() - stopStartMs).toBeLessThan(1000);
   });
 });
 

@@ -317,9 +317,9 @@ export function startProductionWatch(options: {
   sink: HitSink;
   onPhoneRequest: (hit: OracleHit) => void;
   readEntries?: CloudLogReader;
-  /** How long stop keeps reading for late-ingested entries. */
+  /** How long `settle` keeps reading for late-ingested entries. */
   settleMs?: number;
-}): SessionWatch & { poll: () => Promise<PollOutcome> } {
+}): SessionWatch & { poll: () => Promise<PollOutcome>; settle: () => Promise<void> } {
   const {
     phoneModel,
     logPath,
@@ -380,16 +380,17 @@ export function startProductionWatch(options: {
 
   return {
     poll,
-    // Called once the phone is closed: its last requests may still be on their way into Cloud Logging.
-    stop: async () => {
-      clearInterval(timer);
+    // Once the phone that reached the session server is closed: its last requests may still be on their way.
+    settle: async () => {
       const settledAtMs = Date.now() + settleMs;
-      await poll();
-      for (let remainingMs = settledAtMs - Date.now(); remainingMs > 0;) {
+      for (let remainingMs = settleMs; remainingMs > 0; remainingMs = settledAtMs - Date.now()) {
         await pause(Math.min(productionPollMs, remainingMs));
         await poll();
-        remainingMs = settledAtMs - Date.now();
       }
+    },
+    stop: async () => {
+      clearInterval(timer);
+      await poll();
     },
   };
 }
