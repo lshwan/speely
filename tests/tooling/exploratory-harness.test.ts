@@ -1353,6 +1353,8 @@ async function bracketedCaptureDriver(options: {
   windowsBefore: string;
   windowsAfter: string;
   clockReadingsMs?: ReadonlyArray<number>;
+  /** The phone's `&&` chain stops at a failed screencap: only the first read and marker are printed. */
+  screencapFails?: boolean;
 }) {
   const screensDirectory = await scratchDirectory('speely-screens-');
   const calls: string[] = [];
@@ -1369,6 +1371,8 @@ async function bracketedCaptureDriver(options: {
       calls.push(command);
       const marker = /echo (\S+)/.exec(command)?.[1];
       if (marker === undefined || !command.includes('screencap')) return { stdout: '' };
+      if (options.screencapFails === true)
+        return { stdout: `${options.windowsBefore}\n${marker}\n` };
       return {
         stdout: `${options.windowsBefore}\n${marker}\n${marker}\n${options.windowsAfter}`,
       };
@@ -1412,6 +1416,25 @@ it('discards a screenshot when a window appears while it is taken, before it lea
   expect(await readdir(screensDirectory)).toEqual([]);
   expect(calls.some(call => call.startsWith('exec-out cat'))).toBe(false);
   expect(calls.at(-1)).toBe('shell rm -f /data/local/tmp/speely-session-shot.png');
+});
+
+it('discards a screenshot when the window read before the capture was already covered', async () => {
+  const { driver, calls } = await bracketedCaptureDriver({
+    windowsBefore: toastOnScreen,
+    windowsAfter: speelyOnScreen,
+  });
+  await expect(driver.perform({ action: 'screenshot' }, 7)).rejects.toThrow(ScreenCoveredError);
+  expect(calls.some(call => call.startsWith('exec-out cat'))).toBe(false);
+});
+
+it('discards a screenshot when the capture failed and the bracket output is cut short', async () => {
+  const { driver, calls } = await bracketedCaptureDriver({
+    windowsBefore: speelyOnScreen,
+    windowsAfter: speelyOnScreen,
+    screencapFails: true,
+  });
+  await expect(driver.perform({ action: 'screenshot' }, 7)).rejects.toThrow(ScreenCoveredError);
+  expect(calls.some(call => call.startsWith('exec-out cat'))).toBe(false);
 });
 
 it('discards a screenshot whose window reads were further apart than the shortest toast', async () => {

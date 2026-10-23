@@ -13,6 +13,7 @@ import {
   offlineFirstLaunch,
   phoneFixtureLabel,
   pointPhoneAtServer,
+  restoreReverseMapping,
   pushFixtures,
   removeSessionFiles,
   restorePhoneSettings,
@@ -155,7 +156,11 @@ async function setUpPhone(options: {
   const { mode, teardown, reportDirectory, serverPort, sink } = options;
   const adb = await admitPhone({ adbPath: mode.adbPath, requestedSerial: mode.requestedSerial });
   // Before the first change: a harness killed mid-session leaves the plan for `restore-phone.ts`.
-  const { facts, keyboard } = await recordPhoneBeforeSession({ adb, reportDirectory, serverPort });
+  const { facts, keyboard, reverseTargetBefore } = await recordPhoneBeforeSession({
+    adb,
+    reportDirectory,
+    serverPort,
+  });
   const sinceMs = Date.now();
   const production = startProductionWatch({
     phoneModel: facts.model,
@@ -170,13 +175,16 @@ async function setUpPhone(options: {
     throw new Error(
       'The production log watch cannot read Cloud Logging; check `gcloud auth` first',
     );
-  const redirect = await pointPhoneAtServer(adb, serverPort);
+  await pointPhoneAtServer(adb, serverPort);
   // Only a phone that was pointed somewhere can have requests still on their way into Cloud Logging.
   teardown.defer('late production entries', async () => {
     process.stderr.write('Reading production logs for a few more minutes, for late entries…\n');
     await production.settle();
   });
-  teardown.defer(phoneRestoreSteps.reverseMapping, redirect.restore);
+  // The airplane action removes the mapping itself; the shared restore copes with it already gone.
+  teardown.defer(phoneRestoreSteps.reverseMapping, () =>
+    restoreReverseMapping(adb, reverseTargetBefore),
+  );
   // Its own step, after the settings step in teardown's reverse order: a failed setting never skips the capture check.
   teardown.defer(phoneRestoreSteps.smsGrant, () => restoreSmsGrant(adb, facts));
   teardown.defer(phoneRestoreSteps.settings, () => restorePhoneSettings(adb, facts));

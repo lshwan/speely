@@ -103,7 +103,7 @@ export async function recordPhoneBeforeSession(options: {
   adb: SessionAdb;
   reportDirectory: string;
   serverPort: number;
-}): Promise<{ facts: PhoneFacts; keyboard: KeyboardState }> {
+}): Promise<{ facts: PhoneFacts; keyboard: KeyboardState; reverseTargetBefore?: string }> {
   const { adb, reportDirectory, serverPort } = options;
   const [unrestored] = await unrestoredSessionsFor(reportDirectory, adb.serial);
   if (unrestored !== undefined)
@@ -112,16 +112,17 @@ export async function recordPhoneBeforeSession(options: {
     );
   const facts = await readPhoneFacts(adb);
   const keyboard = await readKeyboardState(adb);
+  const reverseTargetBefore = await readReverseTargetBefore(adb, serverPort);
   await writePhoneRestorePlan(reportDirectory, {
     serial: adb.serial,
     facts,
     keyboard,
-    reverseTargetBefore: await readReverseTargetBefore(adb, serverPort),
+    reverseTargetBefore,
   });
   process.stderr.write(
     `Phone values saved; if this harness dies before teardown, run: ${restorePhoneCommand(reportDirectory)}\n`,
   );
-  return { facts, keyboard };
+  return { facts, keyboard, reverseTargetBefore };
 }
 
 /**
