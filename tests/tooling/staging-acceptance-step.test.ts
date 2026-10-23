@@ -40,6 +40,21 @@ describe('staging acceptance step', () => {
     expect(status).toBe(0);
   });
 
+  it('still has the key after staging.sh run read it from the environment and the up step stored it', () => {
+    const { status, output } = runAcceptanceStep(
+      [
+        `staging_resend_key_from_environment=${syntheticKey}`,
+        'staging_typesafe_key_from_environment=synthetic-typesafe-key',
+        'gcloud() { cat >/dev/null; }',
+        'openssl() { echo 0; }',
+        'read_staging_keys',
+        'fill_staging_secrets >/dev/null',
+      ].join('\n'),
+    );
+    expect(output).toContain(`KEY ${syntheticKey}`);
+    expect(status).toBe(0);
+  });
+
   it('reads the key from the variable staging.sh moved it into when the step runs on its own', () => {
     const { status, output } = runAcceptanceStep(
       `staging_resend_key_from_environment=${syntheticKey}`,

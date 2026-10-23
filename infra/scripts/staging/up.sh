@@ -83,7 +83,8 @@ add_secret_version() {
 fill_staging_secrets() {
   printf '%s' "$staging_resend_key" | add_secret_version resend-api-key
   printf '%s' "$staging_typesafe_key" | add_secret_version typesafe-api-key
-  unset staging_resend_key staging_typesafe_key
+  # The acceptance step later reads staging's mail back with the Resend key: it stays, unexported.
+  unset staging_typesafe_key
   secret_has_version backup-key || openssl rand -hex 32 | tr -d '\n' | add_secret_version backup-key
   secret_has_version database-password \
     || openssl rand -hex 32 | tr -d '\n' | add_secret_version database-password
