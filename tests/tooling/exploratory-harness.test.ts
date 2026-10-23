@@ -764,7 +764,7 @@ it('reports a session server that dies mid-session', async () => {
     logPath: join(fakeRepo, 'server.log'),
     onUnexpectedExit: description => exits.push(description),
   });
-  await new Promise(resolveWait => setTimeout(resolveWait, 1000));
+  await vi.waitFor(() => expect(exits).toEqual(['exit code 7']), { timeout: 5000 });
   await server.stop();
   expect(exits).toEqual(['exit code 7']);
 });

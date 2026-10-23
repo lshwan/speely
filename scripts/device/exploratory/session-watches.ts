@@ -163,7 +163,6 @@ export function startScreenRecording({
   };
 }
 
-/** Speely's crashes and ANRs from logcat, read on the phone filtered to Speely: other apps' lines never reach the host. */
 /** Where the logcat watch writes Speely's lines and what logcat itself reported. */
 export type LogcatFiles = {
   events: string;
@@ -172,6 +171,7 @@ export type LogcatFiles = {
   crashStderr: string;
 };
 
+/** Speely's crashes and ANRs from logcat, read on the phone filtered to Speely: other apps' lines never reach the host. */
 export function startLogcatWatch(options: {
   adb: SessionAdb;
   speelyUid: number;
@@ -329,10 +329,19 @@ export function startProductionWatch(options: {
     });
     const last = cloudEntryTimestampSchema.safeParse(entries.at(-1));
     const lastMs = last.success ? Date.parse(last.data.timestamp) : Number.NaN;
+    // A full page would come back whole from behind the overlap on every read, pinning the window.
+    const fullPage = entries.length >= productionEntryLimit;
     if (Number.isFinite(lastMs))
       state.sinceIso = new Date(
-        Math.max(options.sinceMs, lastMs - productionIngestionOverlapMs),
+        fullPage ? lastMs : Math.max(options.sinceMs, lastMs - productionIngestionOverlapMs),
       ).toISOString();
+    if (fullPage)
+      await sink([
+        watchFailedHit(
+          'production',
+          `a full page of ${productionEntryLimit} entries: late-ingested ones before it may be missed`,
+        ),
+      ]);
     if (fresh.length === 0) return;
     const hits = productionOracleHits(parseCloudLogEntries(fresh), phoneModel);
     // Before any write: the entry is already marked seen, so a failed write must not cost the stop.

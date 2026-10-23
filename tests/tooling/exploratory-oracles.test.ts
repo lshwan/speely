@@ -187,6 +187,36 @@ it('keeps the production watch alive after a failed read, and still stops on a p
   });
 });
 
+it('moves past a full page of production entries instead of rereading it, and records the gap', async () => {
+  await inScratch('speely-production-watch-', async directory => {
+    const hits: { kind: string }[] = [];
+    const filters: string[] = [];
+    const page = Array.from({ length: 5000 }, (_, index) => ({
+      timestamp: new Date(Date.parse('2026-10-24T01:00:00Z') + index * 10).toISOString(),
+      severity: 'ERROR',
+      jsonPayload: { event: 'server.error' },
+    }));
+    const watch = startProductionWatch({
+      phoneModel: 'SM-S921N',
+      sinceMs: Date.parse('2026-10-24T01:00:00Z'),
+      logPath: join(directory, 'production-watch.jsonl'),
+      sink: async found => {
+        hits.push(...found);
+      },
+      onPhoneRequest: () => {},
+      readEntries: async filter => {
+        filters.push(filter);
+        return filters.length === 1 ? page : [];
+      },
+    });
+    await watch.poll();
+    await watch.poll();
+    await watch.stop();
+    expect(filters[1]).toContain(page.at(-1)?.timestamp);
+    expect(hits.filter(hit => hit.kind === 'watch-failed')).toHaveLength(1);
+  });
+});
+
 it('stops on a phone request even when its report cannot be written', async () => {
   await inScratch('speely-production-watch-', async directory => {
     const phoneRequests: unknown[] = [];
