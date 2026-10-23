@@ -13,6 +13,9 @@ const derivedDataPath = '.cache/ios-build';
 /** About three times the slowest healthy case; a simulator that stops reaching idle fails the case instead. */
 const testTimeAllowanceSeconds = 900;
 
+/** The method's allowance plus time for xcodebuild to install, launch and tear down the test runner. */
+const testRunWallClockSeconds = testTimeAllowanceSeconds + 600;
+
 export type XcodeScheme = 'SpeelyUITests' | 'SpeelyCryptoTests';
 
 /** Simulator-only ad hoc signing; never device or release provisioning. */
@@ -79,7 +82,8 @@ export const builtAppPath = `${derivedDataPath}/Build/Products/Debug-iphonesimul
 
 /**
  * Runs one test method from the built products. A failing test still leaves its result bundle, so its
- * nonzero exit is not an error here; readTestOutcome reports it.
+ * nonzero exit is not an error here; readTestOutcome reports it. A run past the wall-clock limit is
+ * stopped and fails, since XCTest's allowance covers only the method itself.
  */
 export async function runTestMethod(options: {
   scheme: XcodeScheme;
@@ -89,6 +93,7 @@ export async function runTestMethod(options: {
   logPath: string;
   signal: AbortSignal;
 }): Promise<void> {
+  const runDeadline = AbortSignal.timeout(testRunWallClockSeconds * 1000);
   try {
     await runLogged(
       'xcodebuild',
@@ -115,10 +120,14 @@ export async function runTestMethod(options: {
         ...simulatorSigning,
         'test-without-building',
       ],
-      { logPath: options.logPath, signal: options.signal },
+      { logPath: options.logPath, signal: AbortSignal.any([options.signal, runDeadline]) },
     );
   } catch (error) {
     if (options.signal.aborted) throw error;
+    if (runDeadline.aborted)
+      throw new Error(
+        `xcodebuild ran past ${testRunWallClockSeconds / 60} minutes and was stopped; see ${options.logPath}`,
+      );
   }
 }
 
