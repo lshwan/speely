@@ -9,6 +9,11 @@
 #   infra/scripts/staging.sh down
 set -euo pipefail
 
+# Out of the environment before any child process starts, so none inherits a staging key.
+staging_resend_key_from_environment="${SPEELY_STAGING_RESEND_API_KEY:-}"
+staging_typesafe_key_from_environment="${SPEELY_STAGING_TYPESAFE_API_KEY:-}"
+unset SPEELY_STAGING_RESEND_API_KEY SPEELY_STAGING_TYPESAFE_API_KEY
+
 staging_scripts="$(cd "$(dirname "$0")/staging" && pwd)"
 for library in common up steps cutover down; do
   # shellcheck source=/dev/null
@@ -68,6 +73,16 @@ run_phase() {
     "$@"
   ) </dev/null &
   phase_group=$!
+  [ -z "$phase_interrupted" ] || stop_phase_group
+  # Polled rather than waited on: wait never returns for a group stopped by a read from the terminal.
+  while kill -0 "$phase_group" 2>/dev/null; do
+    if phase_stopped_on_terminal; then
+      echo "a step stopped waiting for terminal input; stopping the step"
+      phase_interrupted=1
+      stop_phase_group
+    fi
+    sleep 1
+  done
   while :; do
     wait "$phase_group"
     phase_status=$?
@@ -79,9 +94,26 @@ run_phase() {
   set -e
 }
 
+phase_stopped_on_terminal() {
+  ps -A -o pgid=,stat= | awk -v group="$phase_group" '$1 == group && $2 ~ /T/ { found = 1 } END { exit !found }'
+}
+
+# CONT as well, so a stopped process receives the TERM.
+stop_phase_group() {
+  [ -n "${phase_group:-}" ] || return 0
+  kill -TERM -- "-$phase_group" 2>/dev/null || true
+  kill -CONT -- "-$phase_group" 2>/dev/null || true
+}
+
+# Only the first interrupt is forwarded: a second signal makes terraform abandon its state mid-apply.
 interrupt_phase() {
+  if [ -n "$phase_interrupted" ]; then
+    echo "already stopping the running step; to force it, kill its process group by hand, then run down"
+    return
+  fi
+  phase_interrupted=1
   echo "interrupted; stopping the running step, then tearing staging down"
-  [ -z "${phase_group:-}" ] || kill -TERM -- "-$phase_group" 2>/dev/null || true
+  stop_phase_group
 }
 
 # Down runs after any failure, interrupt or hangup, so a failed run never leaves billable resources.
@@ -99,6 +131,8 @@ run_acceptance() {
   log_follower=$!
   exec >>"$run_log" 2>&1
 
+  phase_interrupted=""
+  phase_group=""
   trap interrupt_phase INT TERM
   run_phase up_and_check "$candidate"
   run_status=$phase_status

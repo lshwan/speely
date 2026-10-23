@@ -22,6 +22,7 @@ first_stage_targets=(
 
 # Each staging key comes from its environment variable, or else from the macOS Keychain; it is held
 # in this shell only, never printed, written to a file or passed as an argument.
+# variable names the copy staging.sh took of the environment variable before unsetting it.
 read_staging_key() {
   local variable="$1" keychain_service="$2" key
   key="${!variable:-}"
@@ -33,12 +34,12 @@ read_staging_key() {
   printf '%s' "$key"
 }
 
-# Kept in unexported shell variables, and the environment copies dropped, so no child inherits a key.
+# Kept in unexported shell variables, so no child inherits a key.
 read_staging_keys() {
   [ -n "${staging_resend_key:-}" ] && [ -n "${staging_typesafe_key:-}" ] && return 0
-  staging_resend_key="$(read_staging_key SPEELY_STAGING_RESEND_API_KEY "$resend_keychain_service")"
-  staging_typesafe_key="$(read_staging_key SPEELY_STAGING_TYPESAFE_API_KEY "$typesafe_keychain_service")"
-  unset SPEELY_STAGING_RESEND_API_KEY SPEELY_STAGING_TYPESAFE_API_KEY
+  staging_resend_key="$(read_staging_key staging_resend_key_from_environment "$resend_keychain_service")"
+  staging_typesafe_key="$(read_staging_key staging_typesafe_key_from_environment "$typesafe_keychain_service")"
+  unset staging_resend_key_from_environment staging_typesafe_key_from_environment
 }
 
 # A destroyed log bucket waits 7 days in DELETE_REQUESTED and blocks a new one of the same name.

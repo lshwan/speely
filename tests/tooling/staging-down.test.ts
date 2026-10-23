@@ -80,6 +80,37 @@ describe('staging down', () => {
     expect(status).toBe(0);
   });
 
+  it('still lists, with the domain from staging.tfvars, when preparation fails', () => {
+    const { status, output } = runDownScript(
+      [
+        'prepare_staging_run() { echo "CALL prepare"; return 1; }',
+        'remove_staging_delegation() { echo "CALL delegation"; }',
+        'staging_terraform() { echo "CALL terraform $1"; }',
+        'check_nothing_billable_left() { echo "CALL listing $staging_domain"; }',
+      ].join('\n'),
+      'step_down',
+    );
+
+    expect(calls(output)).toEqual(['CALL prepare', 'CALL listing staging.speely.app']);
+    expect(output).toContain('down failed at: preparation;');
+    expect(status).toBe(1);
+  });
+
+  it('fails the destroy stage, not skips it, when the state cannot be read', () => {
+    const { status, output } = runDownScript(
+      [
+        'remove_staging_delegation() { echo "CALL delegation"; }',
+        'staging_terraform() { echo "CALL terraform $1"; return 1; }',
+        'check_nothing_billable_left() { echo "CALL listing"; }',
+      ].join('\n'),
+      'step_down',
+    );
+
+    expect(calls(output)).toEqual(['CALL delegation', 'CALL listing']);
+    expect(output).toContain('down failed at: terraform destroy;');
+    expect(status).toBe(1);
+  });
+
   it('counts a failed listing of enabled APIs as a leftover and still lists every kind', () => {
     const { status, output } = runDownScript(
       [

@@ -3,7 +3,9 @@
 # staging resource and fails while anything billable is left in speely-staging.
 
 remove_staging_delegation() {
-  [ -n "$(staging_delegation_record)" ] || return 0
+  local record
+  record="$(staging_delegation_record)"
+  [ -n "$record" ] || return 0
   gcloud dns record-sets delete "${staging_domain}." --project "$production_project_id" \
     --zone "$production_dns_zone" --type NS >/dev/null
   echo "removed the $staging_domain delegation from the speely.app zone"
@@ -61,14 +63,21 @@ check_nothing_billable_left() {
   if service_enabled dns.googleapis.com; then
     report_leftovers "DNS zones" gcloud dns managed-zones list "${project[@]}" --format='value(name)'
   fi
-  report_leftovers "the $staging_domain delegation in the speely.app zone" staging_delegation_record
+  if [ -n "${staging_domain:-}" ]; then
+    report_leftovers "the $staging_domain delegation in the speely.app zone" staging_delegation_record
+  else
+    echo "could not list the delegation in the speely.app zone: the staging domain is unknown"
+    leftovers_found=1
+  fi
 
   [ "$leftovers_found" -eq 0 ] || fail "billable resources are left in $staging_project_id (listed above)"
   echo "nothing billable is left in $staging_project_id"
 }
 
 destroy_staging_resources() {
-  [ -n "$(staging_terraform state list)" ] || return 0
+  local resources
+  resources="$(staging_terraform state list)"
+  [ -n "$resources" ] || return 0
   staging_terraform destroy -input=false -auto-approve "${terraform_variables[@]}" && return 0
   echo "destroy failed; retrying once after ${destroy_retry_delay_seconds}s"
   sleep "$destroy_retry_delay_seconds"
@@ -91,12 +100,24 @@ run_down_stage() {
   failed_down_stages="$failed_down_stages $stage;"
 }
 
+# The listing needs only gcloud and the domain, so it still runs when the Terraform config cannot be prepared.
+staging_domain_from_tfvars() {
+  sed -n 's/^domain *= *"\(.*\)"$/\1/p' "$staging_tfvars"
+}
+
 step_down() {
   failed_down_stages=""
-  prepare_staging_run
-  run_down_stage "delegation removal" remove_staging_delegation
-  run_down_stage "terraform destroy" destroy_staging_resources
-  rm -rf "$run_directory"
+  run_down_stage "preparation" prepare_staging_run
+  if [ -z "$failed_down_stages" ]; then
+    # The check above ran in a subshell; this sets the run's variables here, as it just succeeded.
+    prepare_staging_run
+    run_down_stage "delegation removal" remove_staging_delegation
+    run_down_stage "terraform destroy" destroy_staging_resources
+    rm -rf "$run_directory"
+  else
+    staging_domain="$(staging_domain_from_tfvars)"
+    echo "down: skipped the delegation removal and destroy; listing what is left"
+  fi
   run_down_stage "leftover listing" check_nothing_billable_left
   [ -z "$failed_down_stages" ] || fail "down failed at:$failed_down_stages"
 }
