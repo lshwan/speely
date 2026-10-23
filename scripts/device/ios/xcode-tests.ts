@@ -10,6 +10,9 @@ const xcresultOutputBytes = 64 * 1024 * 1024;
 
 const derivedDataPath = '.cache/ios-build';
 
+/** About three times the slowest healthy case; a simulator that stops reaching idle fails the case instead. */
+const testTimeAllowanceSeconds = 900;
+
 export type XcodeScheme = 'SpeelyUITests' | 'SpeelyCryptoTests';
 
 /** Simulator-only ad hoc signing; never device or release provisioning. */
@@ -101,6 +104,10 @@ export async function runTestMethod(options: {
         `-only-testing:${options.scheme}/${options.scheme}/${options.method}`,
         '-parallel-testing-enabled',
         'NO',
+        '-test-timeouts-enabled',
+        'YES',
+        '-maximum-test-execution-time-allowance',
+        String(testTimeAllowanceSeconds),
         '-derivedDataPath',
         derivedDataPath,
         '-resultBundlePath',

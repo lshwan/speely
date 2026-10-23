@@ -372,7 +372,6 @@ async function runSuite(options: {
     }
   } finally {
     await switchboard.close();
-    if (prepared.simulator) await releaseSuiteSimulator(prepared.simulator);
     const swiftSources = Object.fromEntries(
       await Promise.all(swiftTestSources.map(async path => [path, await sha256Of(path)])),
     );
@@ -389,6 +388,7 @@ async function runSuite(options: {
         2,
       ) + '\n',
     );
+    if (prepared.simulator) await releaseSuiteSimulator(prepared.simulator);
   }
   return results;
 }
