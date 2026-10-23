@@ -1,0 +1,110 @@
+/** Readers for adb output the session acts on; pure, so they run on synthetic text. */
+
+export type ReverseMapping = { device: string; host: string };
+
+/** Every mapping `adb reverse --list` prints, as `tcp:<port>` pairs. */
+export function reverseMappings(reverseListOutput: string): ReverseMapping[] {
+  return reverseListOutput.split(/\r?\n/).flatMap(line => {
+    const [, device, host] = line.trim().split(/\s+/);
+    return device && host ? [{ device, host }] : [];
+  });
+}
+
+/** The package of the activity in front, from `dumpsys activity activities`. */
+export function foregroundPackage(dumpsysActivitiesOutput: string): string | undefined {
+  return /(?:topResumedActivity|mResumedActivity)[=:]\s*ActivityRecord\{\S+ u\d+ ([\w.]+)\//.exec(
+    dumpsysActivitiesOutput,
+  )?.[1];
+}
+
+/** The screen size apps draw at, from `wm size`: the override when one is set. */
+export function screenSize(
+  wmSizeOutput: string,
+): { widthPx: number; heightPx: number } | undefined {
+  const size =
+    /Override size: (\d+)x(\d+)/.exec(wmSizeOutput) ??
+    /Physical size: (\d+)x(\d+)/.exec(wmSizeOutput);
+  return size ? { widthPx: Number(size[1]), heightPx: Number(size[2]) } : undefined;
+}
+
+export type FoldStates =
+  { type: 'foldable'; foldedId: number; unfoldedId: number } | { type: 'unsupported' };
+
+/** The folded and fully open states from `cmd device_state print-states`; a phone without both cannot fold. */
+export function foldStates(printStatesOutput: string): FoldStates {
+  const states = [...printStatesOutput.matchAll(/identifier=(\d+),\s*name='([^']+)'/g)].map(
+    ([, id, name]) => ({
+      id: Number(id),
+      name: name.toUpperCase(),
+    }),
+  );
+  const folded = states.find(
+    state => /CLOSE|FOLDED/.test(state.name) && !/HALF|UNFOLD/.test(state.name),
+  );
+  const unfolded = states.find(
+    state => /OPEN|UNFOLD/.test(state.name) && !/HALF|CLOSE/.test(state.name),
+  );
+  return folded && unfolded
+    ? { type: 'foldable', foldedId: folded.id, unfoldedId: unfolded.id }
+    : { type: 'unsupported' };
+}
+
+/** Whether an Android setting read with `settings get` is on; `null` (never set) counts as off. */
+export function isSettingOn(settingsGetOutput: string): boolean {
+  const setting = settingsGetOutput.trim();
+  return setting !== '' && setting !== '0' && setting !== 'null';
+}
+
+const xmlEntities: Readonly<Record<string, string>> = Object.freeze({
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&apos;': "'",
+});
+
+function decodeXml(text: string): string {
+  return text
+    .replaceAll(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+    .replaceAll(/&(amp|lt|gt|quot|apos);/g, entity => xmlEntities[entity] ?? entity);
+}
+
+function attributesOf(tag: string): Map<string, string> {
+  return new Map(
+    [...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, text]) => [name, decodeXml(text)]),
+  );
+}
+
+/**
+ * The elements of a `uiautomator dump` that belong to the given packages, one line each:
+ * bounds, class, text, description, id and whether it reacts to a tap. Other apps' windows are dropped.
+ */
+export function screenElements(uiDumpXml: string, packages: ReadonlySet<string>): string[] {
+  return [...uiDumpXml.matchAll(/<node\b[^>]*>/g)].flatMap(([tag]) => {
+    const attributes = attributesOf(tag);
+    if (!packages.has(attributes.get('package') ?? '')) return [];
+    const text = attributes.get('text') ?? '';
+    const description = attributes.get('content-desc') ?? '';
+    const clickable = attributes.get('clickable') === 'true';
+    if (!text && !description && !clickable) return [];
+    const parts = [
+      attributes.get('bounds') ?? '',
+      (attributes.get('class') ?? '').split('.').at(-1) ?? '',
+      text ? JSON.stringify(text) : '',
+      description ? `desc=${JSON.stringify(description)}` : '',
+      attributes.get('resource-id') ? `id=${attributes.get('resource-id')}` : '',
+      clickable ? 'clickable' : '',
+      attributes.get('checked') === 'true' ? 'checked' : '',
+      attributes.get('enabled') === 'false' ? 'disabled' : '',
+    ];
+    return [parts.filter(Boolean).join(' ')];
+  });
+}
+
+/** Characters `adb shell input text` can carry through the phone's shell without quoting. */
+const shellSafeText = /^[A-Za-z0-9 .,@_-]+$/;
+
+/** `input text` arguments for plain ASCII, or undefined when the text needs a real keyboard. */
+export function shellInputText(text: string): string | undefined {
+  return shellSafeText.test(text) ? text.replaceAll(' ', '%s') : undefined;
+}

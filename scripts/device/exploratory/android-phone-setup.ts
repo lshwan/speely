@@ -1,0 +1,218 @@
+import { execFile } from 'node:child_process';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { appApiOrigin, defaultAppApiPort } from '../../../tests/device/helpers/device-settings';
+import { assertInstalledAppTargets } from '../android/installed-app-origin';
+import {
+  assertCaptureIdle,
+  assertPhysicalHardware,
+  physicalDeviceSerial,
+  redirectApi,
+  speelyPackage,
+  type ApiRedirect,
+  type RunAdb,
+} from '../android/physical-device';
+import { foldStates, isSettingOn, reverseMappings, type FoldStates } from './android-readings';
+import { packageUid } from './log-oracles';
+import type { FixtureFile } from './synthetic-fixtures';
+
+const execFileAsync = promisify(execFile);
+
+const adbTimeoutMs = 60000;
+
+const adbBinaryLimitBytes = 64 * 1024 * 1024;
+
+/** adb for the one admitted phone: text commands and the binary output of screencap. */
+export type SessionAdb = {
+  serial: string;
+  run: RunAdb;
+  runBinary: (...args: string[]) => Promise<Buffer>;
+  adbPath: string;
+};
+
+export function sessionAdb(adbPath: string, serial: string): SessionAdb {
+  return {
+    serial,
+    adbPath,
+    run: async (...args) =>
+      execFileAsync(adbPath, ['-s', serial, ...args], { timeout: adbTimeoutMs }),
+    runBinary: async (...args) =>
+      (
+        await execFileAsync(adbPath, ['-s', serial, ...args], {
+          timeout: adbTimeoutMs,
+          encoding: 'buffer',
+          maxBuffer: adbBinaryLimitBytes,
+        })
+      ).stdout,
+  };
+}
+
+/** What the session reads from the phone once, to act on it and to put it back afterwards. */
+export type PhoneFacts = {
+  model: string;
+  speelyUid: number;
+  fold: FoldStates;
+  airplaneWasOn: boolean;
+  autoRotateWasOn: boolean;
+  userRotation: string;
+};
+
+/** Where the fixtures go on the phone; the file picker shows it as Download › speely-test-files. */
+export const phoneFixtureDirectory = '/sdcard/Download/speely-test-files';
+
+export const phoneFixtureLabel = 'Download › speely-test-files';
+
+async function shellText(adb: SessionAdb, ...args: string[]): Promise<string> {
+  return (await adb.run('shell', ...args)).stdout.trim();
+}
+
+/** Admit the phone exactly as the device suite does: one physical phone, the suite's own debug build, capture off. */
+export async function admitPhone({
+  adbPath,
+  requestedSerial,
+}: {
+  adbPath: string;
+  requestedSerial: string | undefined;
+}): Promise<SessionAdb> {
+  const devices = (await execFileAsync(adbPath, ['devices'], { timeout: adbTimeoutMs })).stdout;
+  const adb = sessionAdb(adbPath, physicalDeviceSerial(devices, requestedSerial));
+  await assertPhysicalHardware(adb.run);
+  // A build with another origin built in ignores adb reverse: it would send the session to that server.
+  await assertInstalledAppTargets(adb.run, appApiOrigin(defaultAppApiPort));
+  // Capture on would read the owner's real card messages into the session.
+  await assertCaptureIdle(adb.run);
+  return adb;
+}
+
+export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
+  const speelyUid = packageUid(
+    await shellText(adb, 'cmd', 'package', 'list', 'packages', '-U', speelyPackage),
+    speelyPackage,
+  );
+  if (speelyUid === undefined)
+    throw new Error(`${speelyPackage} is not installed on ${adb.serial}`);
+  const printStates = await adb.run('shell', 'cmd', 'device_state', 'print-states').then(
+    result => result.stdout,
+    // Phones without the device-state service cannot fold; the action reports that.
+    () => '',
+  );
+  return {
+    model: await shellText(adb, 'getprop', 'ro.product.model'),
+    speelyUid,
+    fold: foldStates(printStates),
+    airplaneWasOn: isSettingOn(
+      await shellText(adb, 'settings', 'get', 'global', 'airplane_mode_on'),
+    ),
+    autoRotateWasOn: isSettingOn(
+      await shellText(adb, 'settings', 'get', 'system', 'accelerometer_rotation'),
+    ),
+    userRotation: await shellText(adb, 'settings', 'get', 'system', 'user_rotation'),
+  };
+}
+
+/** Point the app's built-in API port at the session server, and refuse when any other mapping remains. */
+export async function pointPhoneAtServer(
+  adb: SessionAdb,
+  serverPort: number,
+): Promise<ApiRedirect> {
+  const redirect = await redirectApi(adb.run, {
+    devicePort: defaultAppApiPort,
+    serverPort,
+    leftoverPorts: [serverPort],
+  });
+  const mappings = reverseMappings((await adb.run('reverse', '--list')).stdout);
+  const expected = { device: `tcp:${defaultAppApiPort}`, host: `tcp:${serverPort}` };
+  const others = mappings.filter(
+    mapping => mapping.device !== expected.device || mapping.host !== expected.host,
+  );
+  if (others.length > 0 || mappings.length !== 1) {
+    await redirect.restore();
+    throw new Error(
+      `adb reverse must map only ${expected.device} → ${expected.host}; also found ${others.map(mapping => `${mapping.device} → ${mapping.host}`).join(', ') || 'nothing'}`,
+    );
+  }
+  return redirect;
+}
+
+export async function launchSpeely(adb: SessionAdb): Promise<void> {
+  await adb.run('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
+  await adb.run(
+    'shell',
+    'monkey',
+    '-p',
+    speelyPackage,
+    '-c',
+    'android.intent.category.LAUNCHER',
+    '1',
+  );
+}
+
+const firstLaunchSettleMs = 8000;
+
+function pause(milliseconds: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
+
+/**
+ * The first launch after a production build runs that build's cached web code once, before the new build's worker
+ * clears it; with Wi-Fi and mobile data off it cannot reach production. Done on every session: which build was
+ * installed before cannot be read back.
+ */
+export async function offlineFirstLaunch(adb: SessionAdb): Promise<void> {
+  const wifiWasOn = isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'wifi_on'));
+  const dataWasOn = isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'mobile_data'));
+  await adb.run('shell', 'svc', 'wifi', 'disable');
+  await adb.run('shell', 'svc', 'data', 'disable');
+  try {
+    await launchSpeely(adb);
+    await pause(firstLaunchSettleMs);
+    await adb.run('shell', 'am', 'force-stop', speelyPackage);
+    await launchSpeely(adb);
+    await pause(firstLaunchSettleMs);
+    await adb.run('shell', 'am', 'force-stop', speelyPackage);
+  } finally {
+    if (wifiWasOn) await adb.run('shell', 'svc', 'wifi', 'enable');
+    if (dataWasOn) await adb.run('shell', 'svc', 'data', 'enable');
+  }
+}
+
+export async function pushFixtures(
+  adb: SessionAdb,
+  fixturesDirectory: string,
+  fixtures: ReadonlyArray<FixtureFile>,
+): Promise<void> {
+  await adb.run('shell', 'mkdir', '-p', phoneFixtureDirectory);
+  for (const fixture of fixtures)
+    await adb.run(
+      'push',
+      join(fixturesDirectory, fixture.name),
+      `${phoneFixtureDirectory}/${fixture.name}`,
+    );
+}
+
+export async function removeFixtures(adb: SessionAdb): Promise<void> {
+  await adb.run('shell', 'rm', '-rf', phoneFixtureDirectory);
+}
+
+/** Put back what the session's actions change on the phone: airplane mode, rotation and fold state. */
+export async function restorePhoneSettings(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
+  await adb.run(
+    'shell',
+    'cmd',
+    'connectivity',
+    'airplane-mode',
+    facts.airplaneWasOn ? 'enable' : 'disable',
+  );
+  await adb.run(
+    'shell',
+    'settings',
+    'put',
+    'system',
+    'accelerometer_rotation',
+    facts.autoRotateWasOn ? '1' : '0',
+  );
+  if (/^\d$/.test(facts.userRotation))
+    await adb.run('shell', 'settings', 'put', 'system', 'user_rotation', facts.userRotation);
+  if (facts.fold.type === 'foldable')
+    await adb.run('shell', 'cmd', 'device_state', 'state', 'reset');
+}

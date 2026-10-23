@@ -1,0 +1,245 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createWriteStream } from 'node:fs';
+import { isAbsolute, relative, delimiter } from 'node:path';
+import { createInterface } from 'node:readline';
+import { judgeBlindness, type BlindnessExpectation, type BlindnessVerdict } from './blindness';
+import type { BlindWorkspace } from './blind-workspace';
+
+/** The built-in tools the blind agent gets: Bash (only for ./phone, by permission) and file tools confined to the workspace. */
+export const blindAgentTools: ReadonlySet<string> = new Set([
+  'Bash',
+  'Read',
+  'Write',
+  'Edit',
+  'Glob',
+  'Grep',
+]);
+
+/** Host variables the claude CLI needs; everything else, provider keys and production settings included, stays behind. */
+const passedVariables = [
+  'PATH',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'LANG',
+  'LC_ALL',
+  'TERM',
+  'TMPDIR',
+] as const;
+
+const authVariables = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'] as const;
+
+const blindPrompt =
+  'You are testing a phone app. Read BRIEF.md in this folder first, then follow it until your budget runs out.';
+
+export type AgentLaunchPlan = {
+  command: string;
+  args: ReadonlyArray<string>;
+  env: Readonly<Record<string, string>>;
+  cwd: string;
+};
+
+export type AgentLaunchOptions = {
+  workspace: BlindWorkspace;
+  model: string;
+  /** A fresh home outside the workspace and repository: no user CLAUDE.md, memory, plugins or settings live there. */
+  agentHome: string;
+  settingsPath: string;
+  repoRoot: string;
+  hostEnvironment: Readonly<Record<string, string | undefined>>;
+};
+
+function isInside(child: string, parent: string): boolean {
+  const path = relative(parent, child);
+  return path === '' || (!path.startsWith('..') && !isAbsolute(path));
+}
+
+/** The environment the agent runs with: a minimal allow-list, a PATH without the repository's tools, and a fresh home. */
+export function agentEnvironment(
+  options: Pick<AgentLaunchOptions, 'agentHome' | 'repoRoot' | 'hostEnvironment'>,
+): Record<string, string> {
+  const { agentHome, repoRoot, hostEnvironment } = options;
+  const auth = authVariables.flatMap(name => {
+    const value = hostEnvironment[name];
+    return value ? [[name, value] as const] : [];
+  });
+  if (auth.length === 0)
+    throw new Error(
+      'The blind agent runs with a fresh home, so it cannot read your keychain login: export CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY',
+    );
+  const passed = passedVariables.flatMap(name => {
+    const value = hostEnvironment[name];
+    return value ? [[name, value] as const] : [];
+  });
+  const environment: Record<string, string> = {
+    ...Object.fromEntries(passed),
+    ...Object.fromEntries(auth),
+    HOME: agentHome,
+    CLAUDE_CONFIG_DIR: `${agentHome}/.claude`,
+    DISABLE_AUTOUPDATER: '1',
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+  };
+  environment.PATH = (environment.PATH ?? '')
+    .split(delimiter)
+    .filter(entry => entry !== '' && isAbsolute(entry) && !isInside(entry, repoRoot))
+    .join(delimiter);
+  return environment;
+}
+
+/** Claude Code settings for the session: the phone command and the workspace's files, nothing else. */
+export function agentSettings(workspace: BlindWorkspace): Record<string, unknown> {
+  const root = `/${workspace.directory}`;
+  return {
+    permissions: {
+      defaultMode: 'dontAsk',
+      allow: [
+        'Bash(./phone)',
+        'Bash(./phone *)',
+        `Read(${root}/**)`,
+        `Glob(${root}/**)`,
+        `Grep(${root}/**)`,
+        `Write(${root}/FINDINGS.md)`,
+        `Edit(${root}/FINDINGS.md)`,
+        `Write(${root}/notes/**)`,
+        `Edit(${root}/notes/**)`,
+      ],
+      deny: ['WebFetch', 'WebSearch', `Write(${root}/phone)`, `Edit(${root}/phone)`],
+    },
+  };
+}
+
+/** The claude command line: non-interactive, restricted, the harness's settings only, the transcript as stream-json. */
+export function planAgentLaunch(options: AgentLaunchOptions): AgentLaunchPlan {
+  return {
+    command: 'claude',
+    args: [
+      '-p',
+      blindPrompt,
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--model',
+      options.model,
+      '--restricted',
+      '--tools',
+      [...blindAgentTools].join(','),
+      '--permission-mode',
+      'dontAsk',
+      '--settings',
+      options.settingsPath,
+      '--setting-sources',
+      'project',
+      '--strict-mcp-config',
+      '--disable-slash-commands',
+      '--no-chrome',
+      '--no-session-persistence',
+    ],
+    env: agentEnvironment(options),
+    cwd: options.workspace.directory,
+  };
+}
+
+export type AgentOutcome =
+  | { type: 'finished'; exitCode: number | null; turns: number }
+  | { type: 'stopped'; reason: 'budget-minutes' | 'budget-turns' | 'aborted'; turns: number }
+  | { type: 'not-blind'; problems: ReadonlyArray<string> };
+
+export type AgentRunOptions = {
+  plan: AgentLaunchPlan;
+  transcriptPath: string;
+  stderrPath: string;
+  expectation: BlindnessExpectation;
+  /** Called with the verdict on the init event; the session opens the phone only for a blind one. */
+  onVerdict: (verdict: BlindnessVerdict) => Promise<void>;
+  budgetMs: number;
+  maxTurns: number;
+  signal: AbortSignal;
+};
+
+const agentStopGraceMs = 10000;
+
+type StopReason = Extract<AgentOutcome, { type: 'stopped' }>['reason'] | 'not-blind';
+
+/** Runs the agent to its end or its budget, saving every stream-json line as the transcript. */
+export async function runBlindAgent(options: AgentRunOptions): Promise<AgentOutcome> {
+  const { plan, expectation, onVerdict, budgetMs, maxTurns, signal } = options;
+  const transcript = createWriteStream(options.transcriptPath);
+  const stderr = createWriteStream(options.stderrPath);
+  const agent = spawn(plan.command, plan.args, {
+    cwd: plan.cwd,
+    env: plan.env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  agent.stderr.pipe(stderr);
+  const exited = once(agent, 'close');
+  const state: {
+    turns: number;
+    stopReason?: StopReason;
+    problems: ReadonlyArray<string>;
+    sawInit: boolean;
+  } = {
+    turns: 0,
+    problems: [],
+    sawInit: false,
+  };
+
+  const stop = (reason: StopReason) => {
+    state.stopReason ??= reason;
+    agent.kill('SIGTERM');
+    setTimeout(() => agent.kill('SIGKILL'), agentStopGraceMs).unref();
+  };
+  const budgetTimer = setTimeout(() => stop('budget-minutes'), budgetMs);
+  const handleAbort = () => stop('aborted');
+  signal.addEventListener('abort', handleAbort, { once: true });
+
+  try {
+    for await (const line of createInterface({ input: agent.stdout })) {
+      transcript.write(`${line}\n`);
+      let event: unknown;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        // A non-JSON line is kept in the transcript; it carries no event.
+        continue;
+      }
+      if (!state.sawInit) {
+        state.sawInit = true;
+        const verdict = judgeBlindness(event, expectation);
+        await onVerdict(verdict);
+        if (verdict.type === 'not-blind') {
+          state.problems = verdict.problems;
+          stop('not-blind');
+        }
+        continue;
+      }
+      if (
+        typeof event === 'object' &&
+        event !== null &&
+        'type' in event &&
+        event.type === 'assistant'
+      ) {
+        state.turns += 1;
+        if (state.turns > maxTurns) stop('budget-turns');
+      }
+    }
+    const [exitCode] = await exited;
+    if (state.stopReason === 'not-blind') return { type: 'not-blind', problems: state.problems };
+    if (state.stopReason !== undefined)
+      return { type: 'stopped', reason: state.stopReason, turns: state.turns };
+    if (!state.sawInit)
+      return { type: 'not-blind', problems: ['the agent exited before its init event'] };
+    return {
+      type: 'finished',
+      exitCode: typeof exitCode === 'number' ? exitCode : null,
+      turns: state.turns,
+    };
+  } finally {
+    clearTimeout(budgetTimer);
+    signal.removeEventListener('abort', handleAbort);
+    if (agent.exitCode === null && agent.signalCode === null) agent.kill('SIGKILL');
+    transcript.end();
+    stderr.end();
+    await Promise.all([once(transcript, 'close'), once(stderr, 'close')]);
+  }
+}

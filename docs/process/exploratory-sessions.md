@@ -1,0 +1,136 @@
+---
+description: "Blind exploratory sessions: a clean-context Claude agent drives the real phone with random and hostile scenarios through a guarded `phone` command; how to run one, what the agent can and cannot see, the harness-side oracles, and how findings are triaged into deterministic tests."
+---
+
+# Blind exploratory sessions
+
+The e2e, device and acceptance suites check the paths someone thought of. A blind session hands
+the phone to a Claude agent that knows Speely only as a user would, and asks it to break the
+app. The harness sets everything up, guards every action, watches with oracles the agent cannot
+see, records the evidence, and always tears down.
+
+The orchestrator runs sessions; workers don't.
+
+## Running one
+
+```sh
+export CLAUDE_CODE_OAUTH_TOKEN=…        # from `claude setup-token`, or ANTHROPIC_API_KEY
+SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.ts \
+  --model <model id> --budget-minutes 30 --max-turns 200
+```
+
+- `--dry-run` does everything except touch the phone and launch the agent: it starts the
+  server and its oracles, builds and removes the blind workspace, runs the daemon, sends one
+  `phone wait 1` through it, and writes the report. Use it to check the harness.
+- The phone must already hold the device suite's native-debug build. The session refuses any
+  other build, and its refusal says how to build and install the right one; it never installs.
+- The agent's login comes from the token above, because the agent runs with a fresh home: it
+  never sees your keychain, `~/.claude`, memory or plugins.
+- Ctrl-C stops the session and still tears down. A second Ctrl-C kills the harness without
+  teardown; then restore the phone's adb reverse mapping by hand.
+
+## What a session does
+
+1. **Admits the phone** with the device suite's own guards: one physical phone
+   (`SPEELY_PHYSICAL_SERIAL`), not an emulator, the installed app's built-in origin is the
+   suite's `http://127.0.0.1:4183` (`installed-app-origin.ts`), and capture is off.
+2. **Starts a temporary server** on port 8797 (refused when anything answers there, and never
+   4183), at `SPEELY_LOG_LEVEL=debug`, with a fresh ledger in `.cache/exploratory/<session>/`
+   and the synthetic Jev. No mail provider, no provider key.
+3. **Arms the production Cloud Logging watch** before the first phone action and polls it every
+   30 s until teardown. Any production request whose user agent names the phone's model stops
+   the session. Production 5xx, ERROR and `log.rejected` records are kept as hits.
+4. **Maps only the session server**: `adb reverse tcp:4183 → tcp:8797`, and refuses when any
+   other mapping exists.
+5. **Launches offline once**, on every session (`docs/process/device-runs.md`): Wi-Fi and
+   mobile data off, launch, stop, launch, stop, restore. Which build was installed before
+   cannot be read back, so it is never skipped.
+6. **Builds the blind workspace**, pushes the fixtures to the phone, starts the recordings and
+   the logcat watch, and launches the agent.
+7. **Tears down**, always: closes the phone, stops the agent, the recordings, the watches and
+   the server, restores airplane mode, rotation and fold state, removes the pushed fixtures,
+   puts back the previous adb reverse mapping (the live beta's, if there was one), copies the
+   evidence and deletes the workspace.
+
+## What the agent can and can't see
+
+It runs in a fresh directory under the OS temp directory, refused when it overlaps the
+repository or sits below any `CLAUDE.md`, `.claude`, `AGENTS.md` or `.git`. The directory holds:
+
+- `BRIEF.md`: Speely as an app-store page would describe it, the goal, the rules, the budget
+  and the findings format. No file names, endpoints, ports, test names or internals.
+- `phone`: a self-contained client of the harness daemon, read-only so the agent cannot
+  rewrite it.
+- `fixtures/`: invented card texts, CSV in UTF-8, UTF-8 with BOM, UTF-16 and EUC-KR, and an
+  XLSX, with mixed Korean and English, emoji, huge, zero and negative amounts and duplicates.
+  Never `.orca/drops` or any real data.
+- `FINDINGS.md`, which it writes, and `screens/`, where its screenshots land.
+
+The agent is `claude -p` with `--restricted`, the tools Bash, Read, Write, Edit, Glob and Grep,
+permission mode `dontAsk`, and harness settings that allow only `./phone` in Bash, reading the
+workspace, and writing `FINDINGS.md` and `notes/`; WebFetch and WebSearch are denied. No MCP
+servers, plugins, skills or slash commands. Its environment is an allow-list (PATH without the
+repository's tools, locale, the Claude token) with a fresh `HOME` and `CLAUDE_CONFIG_DIR`:
+`TYPESAFE_API_KEY` and every other secret stay behind.
+
+**Blindness is proved, not assumed.** The phone daemon starts locked. The agent's init event
+(cwd, tools, MCP servers, plugins, skills, model) is saved as `blindness.json` and judged:
+any extra tool, a cwd other than the workspace, or any mention of the repository, the real
+`~/.claude`, a `CLAUDE.md` or a memory file fails the session before a single phone action.
+
+**The phone command** allows only: `screenshot`, `ui`, `tap`, `long-press`, `type`, `swipe`,
+`back`, `home`, `rotate`, `fold`/`unfold` (reported as unsupported where the phone cannot),
+`airplane on|off`, `relaunch`, `open` (bring Speely back to the front) and `wait`. Raw adb, shell,
+installs, settings and other packages are refused. Screen input is refused while anything but
+Speely, the system file picker or a permission prompt is in front, and so are swipes down from
+the status bar. `ui` lists only those packages' elements. Text reaches the WebView through
+Playwright's `insertText`, never the phone's shell; outside Speely only shell-safe ASCII can be
+typed. Airplane mode also removes the adb reverse mapping, since USB would otherwise keep the
+server reachable. Every request, refused ones included, is logged with its step number and
+times.
+
+## Oracles
+
+Harness-side, invisible to the agent, timestamped against the action log:
+
+- **Server**: 5xx responses, ERROR records and `log.rejected` from the session server's debug
+  log.
+- **Phone**: Speely's crashes and ANRs from logcat, filtered on the phone (`-e` on Speely's
+  package for the events buffer, `--uid` for the crash buffer), so other apps' lines never
+  reach the host.
+- **Ledger**, read straight from the temporary database every 10 s: every payload holds to the
+  transaction contract (integer won within range), no orphan rows, refunds link to their own
+  purchase and never exceed it, ledger totals are exact, no purchase saved twice within two
+  minutes under another client id (a retried save), and no transaction disappears while its
+  account and ledger remain (it checks data surviving relaunches).
+- **Production**: the Cloud Logging watch above.
+
+## Evidence
+
+Under the ignored `reports/exploratory/<session>/`:
+
+| File | What |
+| --- | --- |
+| `summary.json` | For triage: each finding with its steps, the phone actions it cites and the recordings covering them; each oracle hit with the action that preceded it |
+| `action-log.jsonl` | Every phone request: step, times, words, outcome, output |
+| `agent-transcript.jsonl`, `agent-stderr.log`, `agent-plan.json` | The agent's stream-json transcript, its stderr, and the command line with the environment's keys |
+| `blindness.json` | The verdict on the init event and what the session loaded |
+| `FINDINGS.md`, `screens/`, `notes/` | Copied from the workspace before it is deleted |
+| `recordings/` | Raw H.264 chunks under screenrecord's 3-minute cap (play with VLC or `ffplay`) |
+| `server.log` | The session server's debug records |
+| `oracle-hits.jsonl`, `production-watch.jsonl` | Hits as they were found |
+| `logcat-speely-events.txt`, `logcat-speely-crash.txt` | Speely's logcat lines |
+
+The temporary ledger stays in `.cache/exploratory/<session>/ledger.sqlite` for triage.
+
+## Triage
+
+A repo-aware agent takes `summary.json` and works each finding and oracle hit:
+
+1. Reproduce it as a deterministic test before any fix: a Vitest or e2e test when it lives off
+   the phone, a device spec when it needs the phone. Synthetic data only.
+2. The test fails on `dev`; the fix makes it pass, through the normal worker and review loop.
+3. A finding that cannot be reproduced is recorded as such, with what was tried.
+
+The blind agent never sees code, tests, fixes or earlier findings: each session starts from the
+same brief.

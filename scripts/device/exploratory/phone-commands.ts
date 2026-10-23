@@ -1,0 +1,248 @@
+import { z } from 'zod';
+
+const coordinate = z.coerce.number().int().min(0).max(10000);
+
+const longPressMs = z.coerce.number().int().min(300).max(5000);
+
+const swipeMs = z.coerce.number().int().min(50).max(3000);
+
+const maximumTypedCharacters = 2000;
+
+const maximumWaitSeconds = 60;
+
+export const orientations = [
+  'portrait',
+  'landscape',
+  'reverse-portrait',
+  'reverse-landscape',
+] as const;
+
+export type Orientation = (typeof orientations)[number];
+
+/** Every action the blind agent may ask for; anything else never reaches adb. */
+export const phoneRequestSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('screenshot') }).strict(),
+  z.object({ action: z.literal('ui') }).strict(),
+  z.object({ action: z.literal('tap'), x: coordinate, y: coordinate }).strict(),
+  z
+    .object({
+      action: z.literal('long-press'),
+      x: coordinate,
+      y: coordinate,
+      durationMs: longPressMs,
+    })
+    .strict(),
+  z
+    .object({ action: z.literal('type'), text: z.string().min(1).max(maximumTypedCharacters) })
+    .strict(),
+  z
+    .object({
+      action: z.literal('swipe'),
+      fromX: coordinate,
+      fromY: coordinate,
+      toX: coordinate,
+      toY: coordinate,
+      durationMs: swipeMs,
+    })
+    .strict(),
+  z.object({ action: z.literal('back') }).strict(),
+  z.object({ action: z.literal('home') }).strict(),
+  z.object({ action: z.literal('rotate'), orientation: z.enum(orientations) }).strict(),
+  z.object({ action: z.literal('fold') }).strict(),
+  z.object({ action: z.literal('unfold') }).strict(),
+  z.object({ action: z.literal('airplane'), mode: z.enum(['on', 'off']) }).strict(),
+  z.object({ action: z.literal('relaunch') }).strict(),
+  z.object({ action: z.literal('open') }).strict(),
+  z
+    .object({
+      action: z.literal('wait'),
+      seconds: z.coerce.number().int().min(1).max(maximumWaitSeconds),
+    })
+    .strict(),
+]);
+
+export type PhoneRequest = z.infer<typeof phoneRequestSchema>;
+
+export type PhoneAction = PhoneRequest['action'];
+
+export type ParsedPhoneCommand =
+  | { type: 'request'; request: PhoneRequest }
+  | { type: 'help' }
+  | { type: 'refused'; reason: string };
+
+export const phoneUsage = [
+  'phone screenshot                      save a screenshot and print its path',
+  'phone ui                              list what is on screen, with tap bounds',
+  'phone tap X Y',
+  'phone long-press X Y [MS]',
+  'phone type TEXT...                    type into the focused field',
+  'phone swipe X1 Y1 X2 Y2 [MS]',
+  'phone back | phone home',
+  `phone rotate ${orientations.join('|')}`,
+  'phone fold | phone unfold',
+  'phone airplane on|off',
+  'phone relaunch                        close Speely completely and start it again',
+  'phone open                            bring Speely back to the front',
+  `phone wait SECONDS                    1..${maximumWaitSeconds}`,
+].join('\n');
+
+const defaultLongPressMs = 800;
+
+const defaultSwipeMs = 300;
+
+type Fields = Record<string, string | undefined>;
+
+const wordFields: ReadonlySet<string> = new Set(['text', 'orientation', 'mode']);
+
+/** Which words each command takes, in order; the extra ones are refused, never ignored. */
+const positionalFields: Readonly<Record<PhoneAction, ReadonlyArray<string>>> = Object.freeze({
+  screenshot: [],
+  ui: [],
+  tap: ['x', 'y'],
+  'long-press': ['x', 'y', 'durationMs'],
+  type: [],
+  swipe: ['fromX', 'fromY', 'toX', 'toY', 'durationMs'],
+  back: [],
+  home: [],
+  rotate: ['orientation'],
+  fold: [],
+  unfold: [],
+  airplane: ['mode'],
+  relaunch: [],
+  open: [],
+  wait: ['seconds'],
+});
+
+const optionalDefaults: Readonly<Partial<Record<PhoneAction, Fields>>> = Object.freeze({
+  'long-press': { durationMs: String(defaultLongPressMs) },
+  swipe: { durationMs: String(defaultSwipeMs) },
+});
+
+function isPhoneAction(word: string): word is PhoneAction {
+  return Object.hasOwn(positionalFields, word);
+}
+
+function fieldsOf(action: PhoneAction, words: ReadonlyArray<string>): Fields | undefined {
+  if (action === 'type') return { text: words.join(' ') };
+  const names = positionalFields[action];
+  if (words.length > names.length) return undefined;
+  const given = Object.fromEntries(
+    names.flatMap((name, index) => {
+      const word = words[index];
+      return word === undefined ? [] : [[name, word]];
+    }),
+  );
+  return { ...optionalDefaults[action], ...given };
+}
+
+/** The agent's `phone` words to one allowed request, or why it is refused. */
+export function parsePhoneCommand(argv: ReadonlyArray<string>): ParsedPhoneCommand {
+  const [command, ...words] = argv;
+  if (command === undefined || command === 'help' || command === '--help') return { type: 'help' };
+  if (!isPhoneAction(command))
+    return { type: 'refused', reason: `"${command}" is not a phone action` };
+
+  const fields = fieldsOf(command, words);
+  if (fields === undefined)
+    return {
+      type: 'refused',
+      reason: `${command} takes ${positionalFields[command].length} values`,
+    };
+  // Numbers come in as words: a word that is not a plain integer must not coerce to one.
+  if (
+    Object.entries(fields).some(
+      ([name, word]) => !wordFields.has(name) && !/^\d+$/.test(word ?? ''),
+    )
+  )
+    return { type: 'refused', reason: `${command}: values must be whole numbers` };
+
+  const parsed = phoneRequestSchema.safeParse({ action: command, ...fields });
+  if (!parsed.success)
+    return {
+      type: 'refused',
+      reason: `${command}: ${parsed.error.issues.map(issue => issue.path.join('.') || 'value').join(', ')} out of range`,
+    };
+  return { type: 'request', request: parsed.data };
+}
+
+/** Packages whose screens a user meets inside Speely's own flows: the file picker and permission prompts. */
+export const allowedForegroundPackages: ReadonlySet<string> = new Set([
+  'app.speely.diary',
+  'com.android.documentsui',
+  'com.google.android.documentsui',
+  'com.android.permissioncontroller',
+  'com.google.android.permissioncontroller',
+]);
+
+/** What the daemon reads from the phone before a screen-touching action. */
+export type ScreenFacts = { foregroundPackage: string | undefined; heightPx: number };
+
+// A swipe down from the top edge opens the notification shade: other apps' notifications.
+const statusBarFraction = 0.06;
+
+const screenInputActions: ReadonlySet<PhoneAction> = new Set([
+  'tap',
+  'long-press',
+  'type',
+  'swipe',
+]);
+
+export function needsScreenFacts(request: PhoneRequest): boolean {
+  return screenInputActions.has(request.action);
+}
+
+/** Why an allowed action must not run on the screen as it is now, or undefined when it may. */
+export function screenRefusal(request: PhoneRequest, screen: ScreenFacts): string | undefined {
+  if (!needsScreenFacts(request)) return undefined;
+  if (
+    screen.foregroundPackage === undefined ||
+    !allowedForegroundPackages.has(screen.foregroundPackage)
+  )
+    return 'Speely is not in front; use "phone open" or "phone relaunch" first';
+  if (
+    request.action === 'swipe' &&
+    request.fromY < screen.heightPx * statusBarFraction &&
+    request.toY > request.fromY
+  )
+    return 'swipes down from the status bar are not allowed (they open the notification shade)';
+  return undefined;
+}
+
+/** `adb shell input` arguments for the actions that are plain input events; the rest have their own steps. */
+export function inputEventArguments(request: PhoneRequest): ReadonlyArray<string> | undefined {
+  switch (request.action) {
+    case 'tap':
+      return ['input', 'tap', String(request.x), String(request.y)];
+    case 'long-press':
+      return [
+        'input',
+        'swipe',
+        ...[request.x, request.y, request.x, request.y, request.durationMs].map(String),
+      ];
+    case 'swipe':
+      return [
+        'input',
+        'swipe',
+        ...[request.fromX, request.fromY, request.toX, request.toY, request.durationMs].map(String),
+      ];
+    case 'back':
+      return ['input', 'keyevent', 'KEYCODE_BACK'];
+    case 'home':
+      return ['input', 'keyevent', 'KEYCODE_HOME'];
+    case 'screenshot':
+    case 'ui':
+    case 'type':
+    case 'rotate':
+    case 'fold':
+    case 'unfold':
+    case 'airplane':
+    case 'relaunch':
+    case 'open':
+    case 'wait':
+      return undefined;
+    default: {
+      const unhandled: never = request;
+      return unhandled;
+    }
+  }
+}

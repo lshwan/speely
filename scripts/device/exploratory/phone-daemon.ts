@@ -1,0 +1,207 @@
+import { appendFile, rm } from 'node:fs/promises';
+import { createServer, type Server, type Socket } from 'node:net';
+import { z } from 'zod';
+import {
+  needsScreenFacts,
+  parsePhoneCommand,
+  phoneUsage,
+  screenRefusal,
+  type PhoneAction,
+  type PhoneRequest,
+  type ScreenFacts,
+} from './phone-commands';
+
+/** What carries out an allowed action: adb on the real phone, or a stand-in for a dry run and tests. */
+export type PhoneDriver = {
+  screenFacts: () => Promise<ScreenFacts>;
+  perform: (request: PhoneRequest, step: number) => Promise<string>;
+};
+
+export type ActionOutcome = 'done' | 'refused' | 'failed';
+
+/** One line of the action log; every oracle hit is placed after the step that preceded it. */
+export type ActionLogEntry = {
+  step: number;
+  startMs: number;
+  endMs: number;
+  argv: ReadonlyArray<string>;
+  action?: PhoneAction;
+  outcome: ActionOutcome;
+  output: string;
+};
+
+export type PhoneDaemon = {
+  /** Let actions through: called once the session has proved the agent blind. */
+  open: () => void;
+  /** Refuse every later action, with this reason. */
+  close: (reason: string) => void;
+  actions: () => ReadonlyArray<ActionLogEntry>;
+  stop: () => Promise<void>;
+};
+
+export type PhoneDaemonOptions = {
+  socketPath: string;
+  actionLogPath: string;
+  driver: PhoneDriver;
+  /** Removes harness paths from driver errors before the agent reads them. */
+  scrubError: (message: string) => string;
+};
+
+type GateState = { type: 'locked' } | { type: 'open' } | { type: 'closed'; reason: string };
+
+const requestSchema = z.object({ argv: z.array(z.string().max(4000)).max(64) }).strict();
+
+const maximumRequestBytes = 64 * 1024;
+
+type Reply = { step: number; outcome: ActionOutcome; output: string };
+
+function gateRefusal(gate: GateState): string | undefined {
+  switch (gate.type) {
+    case 'open':
+      return undefined;
+    case 'locked':
+      return 'the phone is not ready yet';
+    case 'closed':
+      return gate.reason;
+    default: {
+      const unhandled: never = gate;
+      return unhandled;
+    }
+  }
+}
+
+function readRequest(socket: Socket): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let received = 0;
+    const handleData = (chunk: Buffer) => {
+      received += chunk.length;
+      if (received > maximumRequestBytes) {
+        reject(new Error('request too large'));
+        socket.destroy();
+        return;
+      }
+      chunks.push(chunk);
+      const text = Buffer.concat(chunks).toString('utf8');
+      const end = text.indexOf('\n');
+      if (end < 0) return;
+      socket.off('data', handleData);
+      try {
+        resolve(JSON.parse(text.slice(0, end)));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    socket.on('data', handleData);
+    socket.once('error', reject);
+  });
+}
+
+/** The harness side of the agent's `phone` command: one allowed action at a time, each logged with its times. */
+export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<PhoneDaemon> {
+  const { socketPath, actionLogPath, driver, scrubError } = options;
+  const entries: ActionLogEntry[] = [];
+  const state: { gate: GateState; queue: Promise<void> } = {
+    gate: { type: 'locked' },
+    queue: Promise.resolve(),
+  };
+
+  async function settle(
+    argv: ReadonlyArray<string>,
+    step: number,
+  ): Promise<Omit<Reply, 'step'> & { action?: PhoneAction }> {
+    const parsed = parsePhoneCommand(argv);
+    switch (parsed.type) {
+      case 'help':
+        return { outcome: 'done', output: phoneUsage };
+      case 'refused':
+        return { outcome: 'refused', output: `${parsed.reason}\n${phoneUsage}` };
+      case 'request':
+        break;
+      default: {
+        const unhandled: never = parsed;
+        return unhandled;
+      }
+    }
+    const { request } = parsed;
+    const closed = gateRefusal(state.gate);
+    if (closed !== undefined) return { action: request.action, outcome: 'refused', output: closed };
+    try {
+      if (needsScreenFacts(request)) {
+        const refusal = screenRefusal(request, await driver.screenFacts());
+        if (refusal !== undefined)
+          return { action: request.action, outcome: 'refused', output: refusal };
+      }
+      return {
+        action: request.action,
+        outcome: 'done',
+        output: await driver.perform(request, step),
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'unknown error';
+      return {
+        action: request.action,
+        outcome: 'failed',
+        output: `the action failed: ${scrubError(message)}`,
+      };
+    }
+  }
+
+  async function handle(argv: ReadonlyArray<string>): Promise<Reply> {
+    const step = entries.length + 1;
+    const startMs = Date.now();
+    const settled = await settle(argv, step);
+    const entry: ActionLogEntry = { step, startMs, endMs: Date.now(), argv, ...settled };
+    entries.push(entry);
+    await appendFile(actionLogPath, `${JSON.stringify(entry)}\n`);
+    return { step, outcome: entry.outcome, output: entry.output };
+  }
+
+  function serialized(argv: ReadonlyArray<string>): Promise<Reply> {
+    const reply = state.queue.then(() => handle(argv));
+    // The queue only orders actions; each caller sees its own reply or failure.
+    state.queue = reply.then(
+      () => undefined,
+      () => undefined,
+    );
+    return reply;
+  }
+
+  async function serve(socket: Socket): Promise<void> {
+    try {
+      const request = requestSchema.parse(await readRequest(socket));
+      const reply = await serialized(request.argv);
+      socket.end(`${JSON.stringify(reply)}\n`);
+    } catch {
+      socket.end(
+        `${JSON.stringify({ step: 0, outcome: 'refused', output: 'malformed request' })}\n`,
+      );
+    }
+  }
+
+  await rm(socketPath, { force: true });
+  const server: Server = createServer(socket => void serve(socket));
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(socketPath, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+
+  return {
+    open: () => {
+      if (state.gate.type === 'locked') state.gate = { type: 'open' };
+    },
+    close: reason => {
+      state.gate = { type: 'closed', reason };
+    },
+    actions: () => entries.slice(),
+    stop: async () => {
+      state.gate = { type: 'closed', reason: 'the session has ended' };
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      await state.queue;
+      await rm(socketPath, { force: true });
+    },
+  };
+}

@@ -1,0 +1,529 @@
+import { execFile } from 'node:child_process';
+import {
+  access,
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { createServer } from 'node:net';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { afterEach, expect, it } from 'vitest';
+import {
+  agentEnvironment,
+  agentSettings,
+  blindAgentTools,
+  planAgentLaunch,
+} from '../../scripts/device/exploratory/agent-launch';
+import {
+  admitPhone,
+  pointPhoneAtServer,
+  sessionAdb,
+} from '../../scripts/device/exploratory/android-phone-setup';
+import {
+  foldStates,
+  foregroundPackage,
+  screenElements,
+  shellInputText,
+} from '../../scripts/device/exploratory/android-readings';
+import {
+  assertBlindLocation,
+  createBlindWorkspace,
+  type BlindWorkspace,
+} from '../../scripts/device/exploratory/blind-workspace';
+import {
+  judgeBlindness,
+  type BlindnessExpectation,
+} from '../../scripts/device/exploratory/blindness';
+import { parsePhoneCommand, screenRefusal } from '../../scripts/device/exploratory/phone-commands';
+import { startPhoneDaemon, type PhoneDriver } from '../../scripts/device/exploratory/phone-daemon';
+import { assertPortFree } from '../../scripts/device/exploratory/session-server';
+import { syntheticFixtures } from '../../scripts/device/exploratory/synthetic-fixtures';
+
+const execFileAsync = promisify(execFile);
+
+const repoRoot = resolve(import.meta.dirname, '../..');
+
+const scratch: string[] = [];
+
+async function scratchDirectory(prefix: string): Promise<string> {
+  const directory = await mkdtemp(join(await realpath(tmpdir()), prefix));
+  scratch.push(directory);
+  return directory;
+}
+
+afterEach(async () => {
+  for (const directory of scratch.splice(0)) await rm(directory, { recursive: true, force: true });
+});
+
+const fixtures = syntheticFixtures('2026-10-24');
+
+async function blindWorkspace(): Promise<BlindWorkspace> {
+  const workspace = await createBlindWorkspace({
+    repoRoot,
+    budgetMinutes: 30,
+    maxTurns: 200,
+    fixtures,
+    phoneFolderLabel: 'Download › speely-test-files',
+  });
+  scratch.push(workspace.directory);
+  return workspace;
+}
+
+it('refuses raw shell, installs, other packages and anything outside the fixed actions', () => {
+  const refused = (argv: string[]) => parsePhoneCommand(argv).type === 'refused';
+  expect(refused(['shell', 'pm', 'list', 'packages'])).toBe(true);
+  expect(refused(['install', 'evil.apk'])).toBe(true);
+  expect(refused(['uninstall', 'app.speely.diary'])).toBe(true);
+  expect(refused(['settings', 'put', 'global', 'adb_enabled', '0'])).toBe(true);
+  expect(refused(['relaunch', 'com.android.settings'])).toBe(true);
+  expect(refused(['open', '--package', 'com.kakao.talk'])).toBe(true);
+  expect(refused(['tap', '1;reboot', '2'])).toBe(true);
+  expect(refused(['tap', '1e3', '2'])).toBe(true);
+  expect(refused(['tap', '100'])).toBe(true);
+  expect(refused(['wait', '61'])).toBe(true);
+  expect(refused(['rotate', 'sideways'])).toBe(true);
+  expect(refused(['airplane', 'maybe'])).toBe(true);
+  expect(parsePhoneCommand(['tap', '100', '200'])).toEqual({
+    type: 'request',
+    request: { action: 'tap', x: 100, y: 200 },
+  });
+  expect(parsePhoneCommand(['long-press', '5', '6'])).toEqual({
+    type: 'request',
+    request: { action: 'long-press', x: 5, y: 6, durationMs: 800 },
+  });
+  expect(parsePhoneCommand(['type', '스타벅스', '☕', '$(reboot)'])).toEqual({
+    type: 'request',
+    request: { action: 'type', text: '스타벅스 ☕ $(reboot)' },
+  });
+  expect(parsePhoneCommand(['help'])).toEqual({ type: 'help' });
+});
+
+it('refuses screen input while another app is in front, and swipes that open the notification shade', () => {
+  const speely = { foregroundPackage: 'app.speely.diary', heightPx: 2000 };
+  const tap = { action: 'tap', x: 10, y: 10 } as const;
+  expect(screenRefusal(tap, speely)).toBeUndefined();
+  expect(
+    screenRefusal(tap, { ...speely, foregroundPackage: 'com.google.android.documentsui' }),
+  ).toBeUndefined();
+  expect(screenRefusal(tap, { ...speely, foregroundPackage: 'com.kakao.talk' })).toMatch(
+    'not in front',
+  );
+  expect(screenRefusal(tap, { ...speely, foregroundPackage: undefined })).toMatch('not in front');
+  expect(
+    screenRefusal(
+      { action: 'screenshot' },
+      { ...speely, foregroundPackage: 'com.sec.android.app.launcher' },
+    ),
+  ).toBeUndefined();
+  const shade = {
+    action: 'swipe',
+    fromX: 500,
+    fromY: 20,
+    toX: 500,
+    toY: 1500,
+    durationMs: 300,
+  } as const;
+  expect(screenRefusal(shade, speely)).toMatch('notification shade');
+  expect(screenRefusal({ ...shade, fromY: 1500, toY: 20 }, speely)).toBeUndefined();
+});
+
+function fakeDriver(
+  foregroundPackageName = 'app.speely.diary',
+): PhoneDriver & { performed: string[] } {
+  const performed: string[] = [];
+  return {
+    performed,
+    screenFacts: async () => ({ foregroundPackage: foregroundPackageName, heightPx: 2000 }),
+    perform: async (request, step) => {
+      performed.push(`${step}:${request.action}`);
+      if (request.action === 'ui') throw new Error(`adb failed in ${repoRoot}/scripts`);
+      return `did ${request.action}`;
+    },
+  };
+}
+
+async function phone(
+  workspace: BlindWorkspace,
+  ...argv: string[]
+): Promise<{ code: number; output: string }> {
+  try {
+    const { stdout } = await execFileAsync(workspace.phonePath, argv, { cwd: workspace.directory });
+    return { code: 0, output: stdout };
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && 'stderr' in error)
+      return { code: Number(error.code), output: String(error.stderr) };
+    throw error;
+  }
+}
+
+it('passes only allowed actions to the driver, after the gate opens, logging every request with its step', async () => {
+  const workspace = await blindWorkspace();
+  const logDirectory = await scratchDirectory('speely-daemon-log-');
+  const actionLogPath = join(logDirectory, 'actions.jsonl');
+  const driver = fakeDriver();
+  const daemon = await startPhoneDaemon({
+    socketPath: workspace.socketPath,
+    actionLogPath,
+    driver,
+    scrubError: message => message.replaceAll(repoRoot, '<harness>'),
+  });
+  try {
+    expect(await phone(workspace, 'tap', '1', '2')).toEqual({
+      code: 1,
+      output: '[step 1] refused: the phone is not ready yet\n',
+    });
+    daemon.open();
+    expect((await phone(workspace, 'shell', 'reboot')).output).toMatch(
+      /^\[step 2\] refused: "shell" is not a phone action/,
+    );
+    expect((await phone(workspace, 'install', 'x.apk')).code).toBe(1);
+    expect(await phone(workspace, 'tap', '1', '2')).toEqual({
+      code: 0,
+      output: '[step 4] done: did tap\n',
+    });
+    const failed = await phone(workspace, 'ui');
+    expect(failed.output).toBe(
+      '[step 5] failed: the action failed: adb failed in <harness>/scripts\n',
+    );
+    daemon.close('the budget has run out');
+    expect((await phone(workspace, 'back')).output).toBe(
+      '[step 6] refused: the budget has run out\n',
+    );
+  } finally {
+    await daemon.stop();
+  }
+  expect(driver.performed).toEqual(['4:tap', '5:ui']);
+  const logged = (await readFile(actionLogPath, 'utf8'))
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line));
+  expect(logged.map(entry => [entry.step, entry.outcome, entry.argv[0]])).toEqual([
+    [1, 'refused', 'tap'],
+    [2, 'refused', 'shell'],
+    [3, 'refused', 'install'],
+    [4, 'done', 'tap'],
+    [5, 'failed', 'ui'],
+    [6, 'refused', 'back'],
+  ]);
+  expect(logged.every(entry => entry.endMs >= entry.startMs)).toBe(true);
+  await expect(access(workspace.socketPath)).rejects.toThrow();
+});
+
+it('keeps screen input away from other apps even when the gate is open', async () => {
+  const workspace = await blindWorkspace();
+  const logDirectory = await scratchDirectory('speely-daemon-log-');
+  const driver = fakeDriver('com.kakao.talk');
+  const daemon = await startPhoneDaemon({
+    socketPath: workspace.socketPath,
+    actionLogPath: join(logDirectory, 'actions.jsonl'),
+    driver,
+    scrubError: message => message,
+  });
+  daemon.open();
+  try {
+    expect((await phone(workspace, 'type', 'hello')).output).toMatch('Speely is not in front');
+    expect((await phone(workspace, 'home')).code).toBe(0);
+  } finally {
+    await daemon.stop();
+  }
+  expect(driver.performed).toEqual(['2:home']);
+});
+
+it('builds the workspace outside the repository with only the brief, the phone command, fixtures and findings', async () => {
+  const workspace = await blindWorkspace();
+  expect(workspace.directory.startsWith(repoRoot)).toBe(false);
+  expect((await readdir(workspace.directory)).toSorted()).toEqual([
+    'BRIEF.md',
+    'FINDINGS.md',
+    'fixtures',
+    'phone',
+    'screens',
+  ]);
+  expect((await readdir(workspace.fixturesDirectory)).toSorted()).toEqual(
+    fixtures.map(fixture => fixture.name).toSorted(),
+  );
+  expect((await stat(workspace.phonePath)).mode & 0o777).toBe(0o555);
+
+  const texts = await Promise.all(
+    [
+      'BRIEF.md',
+      'phone',
+      'FINDINGS.md',
+      ...fixtures.map(fixture => `fixtures/${fixture.name}`),
+    ].map(name => readFile(join(workspace.directory, name), 'latin1')),
+  );
+  const repositoryWords = [
+    repoRoot,
+    'server/',
+    'scripts/',
+    'domain/',
+    '/api/',
+    '4183',
+    '8797',
+    'Jev',
+    'TYPESAFE',
+    'adb',
+    'sqlite',
+    '.spec',
+    'trail',
+    'CLAUDE',
+  ];
+  for (const text of texts) for (const word of repositoryWords) expect(text).not.toContain(word);
+});
+
+it('refuses a workspace inside the repository or below agent context files', async () => {
+  const inside = join(repoRoot, '.cache', `blind-location-${process.pid}`);
+  await mkdir(inside, { recursive: true });
+  scratch.push(inside);
+  await expect(assertBlindLocation(inside, repoRoot)).rejects.toThrow('overlaps the repository');
+  await expect(assertBlindLocation(repoRoot, repoRoot)).rejects.toThrow('overlaps the repository');
+
+  const parent = await scratchDirectory('speely-context-parent-');
+  await writeFile(join(parent, 'CLAUDE.md'), '# instructions');
+  await mkdir(join(parent, 'workspace'));
+  await expect(assertBlindLocation(join(parent, 'workspace'), repoRoot)).rejects.toThrow(
+    'CLAUDE.md',
+  );
+  await expect(
+    createBlindWorkspace({
+      repoRoot,
+      budgetMinutes: 1,
+      maxTurns: 1,
+      fixtures,
+      phoneFolderLabel: 'x',
+      parentDirectory: parent,
+    }),
+  ).rejects.toThrow('agent context');
+  expect(await readdir(parent)).toEqual(['CLAUDE.md', 'workspace']);
+});
+
+const workspaceDirectory = '/private/var/folders/xy/T/speely-blind-abc';
+
+const expectation: BlindnessExpectation = {
+  workspaceDirectory,
+  allowedTools: blindAgentTools,
+  forbiddenPaths: [repoRoot, '/Users/someone/.claude'],
+};
+
+const cleanInit = {
+  type: 'system',
+  subtype: 'init',
+  cwd: workspaceDirectory,
+  session_id: '6f1c',
+  tools: ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep'],
+  mcp_servers: [],
+  model: 'claude-opus-5-5',
+  permissionMode: 'dontAsk',
+  slash_commands: [],
+  apiKeySource: 'none',
+};
+
+it('accepts an init event that loaded only the workspace and the phone tools', () => {
+  expect(judgeBlindness(cleanInit, expectation)).toMatchObject({
+    type: 'blind',
+    loaded: { cwd: workspaceDirectory, model: 'claude-opus-5-5' },
+  });
+});
+
+it('fails the session on a repository CLAUDE.md, user memory, extra tools or another cwd', () => {
+  const problems = (event: unknown) => {
+    const verdict = judgeBlindness(event, expectation);
+    return verdict.type === 'not-blind' ? verdict.problems.join(' | ') : '';
+  };
+  expect(problems({ ...cleanInit, memory_paths: { project: `${repoRoot}/CLAUDE.md` } })).toMatch(
+    /names .*speely|CLAUDE\.md/,
+  );
+  expect(
+    problems({
+      ...cleanInit,
+      memory_paths: ['/Users/someone/.claude/projects/x/memory/MEMORY.md'],
+    }),
+  ).toMatch('/Users/someone/.claude');
+  expect(problems({ ...cleanInit, claude_md: ['/tmp/elsewhere/CLAUDE.md'] })).toMatch('CLAUDE.md');
+  expect(problems({ ...cleanInit, tools: [...cleanInit.tools, 'WebFetch', 'Task'] })).toMatch(
+    'WebFetch, Task',
+  );
+  expect(problems({ ...cleanInit, mcp_servers: [{ name: 'slack', status: 'connected' }] })).toMatch(
+    '1 MCP servers',
+  );
+  expect(problems({ ...cleanInit, skills: ['trail'] })).toMatch('1 skills');
+  expect(problems({ ...cleanInit, cwd: repoRoot })).toMatch('not the blind workspace');
+  expect(problems({ type: 'assistant', message: {} })).toBe('the first event is not an init event');
+});
+
+it('hands the agent only what the claude CLI needs: no provider keys, no repository tools on PATH, a fresh home', () => {
+  const environment = agentEnvironment({
+    agentHome: '/tmp/agent-home',
+    repoRoot,
+    hostEnvironment: {
+      PATH: `${repoRoot}/node_modules/.bin:/usr/local/bin:/usr/bin:relative/bin`,
+      HOME: '/Users/someone',
+      TYPESAFE_API_KEY: 'production-key',
+      SPEELY_MAIL_API_KEY: 'mail-key',
+      GOOGLE_APPLICATION_CREDENTIALS: '/Users/someone/gcp.json',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-token',
+      LANG: 'ko_KR.UTF-8',
+    },
+  });
+  expect(environment).toEqual({
+    PATH: '/usr/local/bin:/usr/bin',
+    LANG: 'ko_KR.UTF-8',
+    CLAUDE_CODE_OAUTH_TOKEN: 'oauth-token',
+    HOME: '/tmp/agent-home',
+    CLAUDE_CONFIG_DIR: '/tmp/agent-home/.claude',
+    DISABLE_AUTOUPDATER: '1',
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+  });
+  expect(() =>
+    agentEnvironment({
+      agentHome: '/tmp/h',
+      repoRoot,
+      hostEnvironment: { PATH: '/usr/bin', TYPESAFE_API_KEY: 'k' },
+    }),
+  ).toThrow('CLAUDE_CODE_OAUTH_TOKEN');
+});
+
+it('launches the agent restricted to the phone and its own findings, with no web access', async () => {
+  const workspace = await blindWorkspace();
+  const plan = planAgentLaunch({
+    workspace,
+    model: 'claude-sonnet-5-5',
+    agentHome: '/tmp/h',
+    settingsPath: '/tmp/h/settings.json',
+    repoRoot,
+    hostEnvironment: { ANTHROPIC_API_KEY: 'k', PATH: '/usr/bin' },
+  });
+  expect(plan.cwd).toBe(workspace.directory);
+  expect(plan.args).toEqual(
+    expect.arrayContaining([
+      '--restricted',
+      '--strict-mcp-config',
+      '--disable-slash-commands',
+      '--no-session-persistence',
+    ]),
+  );
+  expect(plan.args[plan.args.indexOf('--model') + 1]).toBe('claude-sonnet-5-5');
+  expect(plan.args[plan.args.indexOf('--tools') + 1]).toBe('Bash,Read,Write,Edit,Glob,Grep');
+  expect(plan.args[plan.args.indexOf('--permission-mode') + 1]).toBe('dontAsk');
+  const settings = JSON.stringify(agentSettings(workspace));
+  expect(settings).toContain('"Bash(./phone *)"');
+  expect(settings).toContain('"WebFetch","WebSearch"');
+  expect(settings).toContain(`"Edit(/${workspace.directory}/phone)"`);
+  expect(settings).not.toMatch(/"Bash\((?!\.\/phone)/);
+});
+
+async function fakeAdb(
+  directory: string,
+  apkOrigin: string,
+): Promise<{ adbPath: string; callsPath: string }> {
+  const apkDirectory = join(directory, 'apk');
+  await mkdir(join(apkDirectory, 'assets/public'), { recursive: true });
+  await writeFile(
+    join(apkDirectory, 'assets/capacitor.config.json'),
+    JSON.stringify({
+      appId: 'app.speely.diary',
+      plugins: { NativeModelFiles: { apiOrigin: apkOrigin } },
+    }),
+  );
+  await writeFile(join(apkDirectory, 'assets/public/index.js'), `let n=\`${apkOrigin}\`;`);
+  const apkPath = join(directory, 'base.apk');
+  await execFileAsync('zip', ['-qr', apkPath, 'assets'], { cwd: apkDirectory });
+  const callsPath = join(directory, 'calls.log');
+  const adbPath = join(directory, 'adb');
+  await writeFile(
+    adbPath,
+    `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(callsPath)}, args.join(' ') + '\\n');
+const command = args[0] === '-s' ? args.slice(2) : args;
+const words = command.join(' ');
+if (words === 'devices') process.stdout.write('List of devices attached\\nR3CX20RKAED\\tdevice\\n');
+else if (words === 'shell getprop ro.hardware') process.stdout.write('qcom\\n');
+else if (words === 'shell pm path app.speely.diary') process.stdout.write('package:/data/app/x/base.apk\\n');
+else if (command[0] === 'pull') fs.copyFileSync(${JSON.stringify(apkPath)}, command[2]);
+else if (words === 'reverse --list') process.stdout.write('UsbFfs tcp:4183 tcp:8797\\nUsbFfs tcp:5000 tcp:5000\\n');
+else if (command[0] === 'reverse') {}
+else { process.stderr.write('unexpected: ' + words); process.exit(1); }
+`,
+  );
+  await chmod(adbPath, 0o755);
+  return { adbPath, callsPath };
+}
+
+it('refuses a phone whose installed app points at production, before any mapping or launch', async () => {
+  const directory = await scratchDirectory('speely-fake-adb-');
+  const { adbPath, callsPath } = await fakeAdb(directory, 'https://speely.app');
+  await expect(admitPhone({ adbPath, requestedSerial: undefined })).rejects.toThrow(/speely\.app/);
+  const calls = await readFile(callsPath, 'utf8');
+  expect(calls).not.toMatch(/reverse|monkey|am start|svc|input/);
+});
+
+it('refuses to run when adb reverse maps anything beside the session server, and puts the mapping back', async () => {
+  const directory = await scratchDirectory('speely-fake-adb-');
+  const { adbPath, callsPath } = await fakeAdb(directory, 'http://127.0.0.1:4183');
+  const adb = sessionAdb(adbPath, 'R3CX20RKAED');
+  await expect(pointPhoneAtServer(adb, 8797)).rejects.toThrow('also found tcp:5000 → tcp:5000');
+  const reverseCalls = (await readFile(callsPath, 'utf8'))
+    .split('\n')
+    .filter(line => line.includes('reverse'));
+  expect(reverseCalls).toEqual([
+    '-s R3CX20RKAED reverse --list',
+    '-s R3CX20RKAED reverse tcp:4183 tcp:8797',
+    '-s R3CX20RKAED reverse --list',
+    '-s R3CX20RKAED reverse tcp:4183 tcp:4183',
+  ]);
+});
+
+it('never takes the live beta port or a port another server answers on', async () => {
+  await expect(assertPortFree(4183)).rejects.toThrow("live beta's");
+  const server = createServer();
+  await new Promise<void>(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
+  const address = server.address();
+  try {
+    if (address === null || typeof address === 'string') throw new Error('no port');
+    await expect(assertPortFree(address.port)).rejects.toThrow('Another server listens');
+  } finally {
+    await new Promise(resolveClose => server.close(resolveClose));
+  }
+});
+
+it('reads the phone state the daemon acts on', () => {
+  expect(
+    foregroundPackage(
+      '  topResumedActivity=ActivityRecord{1a2b u0 app.speely.diary/.MainActivity t42}',
+    ),
+  ).toBe('app.speely.diary');
+  expect(
+    foregroundPackage('    mResumedActivity: ActivityRecord{9f u0 com.kakao.talk/.Main t7}'),
+  ).toBe('com.kakao.talk');
+  expect(foregroundPackage('nothing')).toBeUndefined();
+  expect(
+    foldStates(
+      "DeviceState{identifier=0, name='CLOSED'}, DeviceState{identifier=1, name='HALF_OPENED'}, DeviceState{identifier=2, name='OPENED'}",
+    ),
+  ).toEqual({ type: 'foldable', foldedId: 0, unfoldedId: 2 });
+  expect(foldStates("DeviceState{identifier=0, name='DEFAULT'}")).toEqual({ type: 'unsupported' });
+  expect(shellInputText('hello world.csv')).toBe('hello%sworld.csv');
+  expect(shellInputText('a;reboot')).toBeUndefined();
+  expect(shellInputText('스타벅스')).toBeUndefined();
+  const dump = [
+    '<hierarchy rotation="0">',
+    '<node index="0" text="12:30" resource-id="com.android.systemui:id/clock" class="android.widget.TextView" package="com.android.systemui" clickable="false" bounds="[0,0][100,50]" />',
+    '<node index="1" text="카카오톡 새 메시지" class="android.widget.TextView" package="com.kakao.talk" clickable="true" bounds="[0,50][100,90]" />',
+    '<node index="2" text="소비 가져오기 &amp; 기록" class="android.widget.Button" package="app.speely.diary" content-desc="" clickable="true" bounds="[10,100][300,180]" />',
+    '<node index="3" text="" class="android.view.View" package="app.speely.diary" clickable="false" bounds="[0,0][1,1]" />',
+    '</hierarchy>',
+  ].join('');
+  expect(screenElements(dump, new Set(['app.speely.diary']))).toEqual([
+    '[10,100][300,180] Button "소비 가져오기 & 기록" clickable',
+  ]);
+});
