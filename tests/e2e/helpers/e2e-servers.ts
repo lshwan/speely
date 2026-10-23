@@ -13,6 +13,9 @@ const highestPort = 65535;
 const defaultFirstPort = 4273;
 const defaultFirstApiPort = 8888;
 
+/** The production-mode server scripts/regression/acceptance-local-server.ts starts to verify the acceptance suite. */
+export const acceptanceLocalPort = 4297;
+
 // Ports other tools on this Mac use. A slot on the live beta's port would answer the S24 through adb reverse.
 const reservedPortRanges: ReadonlyArray<{ first: number; last: number; owner: string }> = [
   { first: 4180, last: 4182, owner: 'npm run beta:local and the local beta ports' },
@@ -23,6 +26,11 @@ const reservedPortRanges: ReadonlyArray<{ first: number; last: number; owner: st
   },
   { first: 4186, last: 4186, owner: 'playwright.compiled.config.ts' },
   { first: 4191, last: 4194, owner: 'the compiled-beta and regression eval servers' },
+  {
+    first: acceptanceLocalPort,
+    last: acceptanceLocalPort,
+    owner: 'scripts/regression/acceptance-local-server.ts',
+  },
   { first: 5037, last: 5037, owner: 'the adb server' },
   { first: 5173, last: 5173, owner: 'npm run dev' },
   { first: 5554, last: 5585, owner: 'the Android emulator ports adb scans (emulator-5556)' },

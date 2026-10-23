@@ -1,0 +1,35 @@
+import { defineConfig, devices } from '@playwright/test';
+import type { AcceptanceOptions } from './tests/acceptance/helpers/acceptance-test';
+import {
+  acceptanceUrlVariable,
+  parseAcceptanceTarget,
+  phoneAcceptanceOrigin,
+} from './tests/acceptance/helpers/acceptance-target';
+
+// The acceptance suite's real-phone cases: the installed app, built for the deployment under test
+// (scripts/build/acceptance-android.ts), on the phone SPEELY_PHYSICAL_SERIAL names, with a desktop browser as the
+// second device. Only an HTTPS deployment other than production is accepted.
+const origin = phoneAcceptanceOrigin(process.env[acceptanceUrlVariable]);
+const target = parseAcceptanceTarget(origin);
+
+export default defineConfig<object, AcceptanceOptions>({
+  testDir: './tests/acceptance/phone',
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  forbidOnly: true,
+  failOnFlakyTests: true,
+  timeout: 300000,
+  expect: { timeout: 20000 },
+  globalSetup: './tests/acceptance/helpers/phone-global-setup.ts',
+  reporter: [['list'], ['json', { outputFile: 'reports/acceptance/phone-results.json' }]],
+  // Page screenshots and traces stall on an attached Android WebView; failures attach an adb screencap instead.
+  use: {
+    ...devices['Desktop Chrome'],
+    baseURL: origin,
+    acceptanceTarget: target,
+    trace: 'off',
+    screenshot: 'off',
+    actionTimeout: 30000,
+  },
+});
