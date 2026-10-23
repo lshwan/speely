@@ -9,8 +9,8 @@ description: "The three environments — local development, staging (GCP project
 | Where          | This Mac                                            | GCP project `speely-staging`                    | GCP project `speely`, `speely.app`      |
 | Lifetime       | Always available                                    | Exists only during a staging test               | Always on                               |
 | Data           | Synthetic; the user's own beta ledgers (see below)  | Synthetic only                                  | Real users' ledgers                     |
-| Secrets        | None needed, or local test values                   | Test values made for staging                    | Production secrets in Secret Manager    |
-| Jev            | Synthetic Jev, or real Jev only when a run asks     | Synthetic Jev                                   | Real Jev                                |
+| Secrets        | None needed, or local test values                   | Staging's own keys for the same services        | Production secrets in Secret Manager    |
+| Jev            | Synthetic Jev, or real Jev only when a run asks     | Real Jev (Typesafe), staging key                | Real Jev                                |
 | Who changes it | Workers and the orchestrator                        | The orchestrator, after the infra PR merges     | The orchestrator, after a PR merges     |
 
 ## Local development
@@ -27,15 +27,16 @@ Local proves the code: logic, UI flows, the native shells against a local server
 
 ## Staging
 
-A short-lived copy of production's infrastructure in its own GCP project, `speely-staging`, built from the same `infra/` Terraform with separate state. It exists only for the length of one staging test.
+A short-lived copy of production in its own GCP project, `speely-staging`, built from the same `infra/` Terraform with separate state. It mimics all of production's infrastructure and every third party: Jev (Typesafe), Resend mail, and DNS with a managed HTTPS certificate. It exists only for the length of one staging test.
 
 ### Rules
 
 - **Create, test, destroy.** A staging test applies the infrastructure into `speely-staging`, runs the tests, then destroys every resource. The teardown ends with a check that nothing billable is left (instances, disks, addresses, forwarding rules, buckets, secrets), and the test isn't finished until that check passes. The empty project stays and costs nothing.
 - **Never production.** Staging changes are never applied to the `speely` project. Before and after the first staging cycle of an `infra/` change, the production `terraform plan` shows no changes.
-- **No production data or secrets.** Staging holds only synthetic accounts and data. Its secrets are test values made for staging. A production secret value is never read or copied into it.
-  - The staging Resend key is its own key. The operator provides it to the up step through `SPEELY_STAGING_RESEND_API_KEY`, and the up step stores it in staging without echoing it.
-- **Synthetic Jev.** Staging uses the synthetic Jev stub, so no card text or real provider call is involved.
+- **Same infrastructure and third parties as production.** Nothing in staging is stubbed. Jev calls go to Typesafe, mail goes through Resend, and the site is served at `staging.speely.app` with a Google-managed certificate, as production is at `speely.app`. A difference from production is a defect to fix, unless this document names it.
+- **No production data or secrets.** Staging holds only synthetic accounts and data. Card text sent to Jev is synthetic, never the user's real statements. Staging uses its own keys for each third party. A production secret value is never read or copied into it.
+  - The operator provides each staging key to the up step through an environment variable: `SPEELY_STAGING_TYPESAFE_API_KEY`, `SPEELY_STAGING_RESEND_API_KEY`. The up step stores them in staging's Secret Manager without echoing them, and stops before creating anything if one is missing.
+- **DNS.** The `staging.speely.app` records live in production's Cloud DNS zone, because the domain is delegated there. The up step adds only those records and the down step removes them. No other production DNS record is touched.
 - **Production's protections stay.** `prevent_destroy` and the other guards stay in force for production; staging turns them off its own way.
 - **Load tests** run on staging only, never on production without the user's explicit approval.
 - **Cost.** The README in `infra/` estimates the cost of one cycle. Billing exists only while staging is up.
@@ -45,12 +46,12 @@ A short-lived copy of production's infrastructure in its own GCP project, `speel
 Every staging run covers:
 
 1. **Provisioning from an empty project:** first boot, secret fetch, the database VM's first initialisation.
-2. **The edge:** HTTPS through the load balancer, the HTTP to HTTPS redirect, security headers, the web app and its service worker, health.
-3. **The app over the real network:** sign-up, email verification, sign-in with a synthetic account, a transaction save, an import with the synthetic Jev, categories. Session and CSRF cookies go through the load balancer.
+2. **The edge:** DNS and the managed certificate for `staging.speely.app`, HTTPS through the load balancer, the HTTP to HTTPS redirect, security headers, the web app and its service worker, health.
+3. **The app over the real network:** sign-up, email verification, sign-in with a synthetic account, a transaction save, and an import and categories through real Jev with synthetic card text. Session and CSRF cookies go through the load balancer.
 4. **Operations:** a backup run, a restore of that backup from the staging bucket with its contents verified, the privacy-log upload.
-5. **Logs** in staging's Cloud Logging: severity parsed, load balancer and server records joined by one trace, no `log.rejected`, no unexpected ERROR records, the server error metric counting.
+5. **Logs** in staging's Cloud Logging: severity parsed, load balancer and server records joined by one trace, no `log.rejected`, no unexpected ERROR records, the server error metric counting, and the anonymous categorization log written to its own bucket only.
 6. **Reboot:** reset the app VM; the service comes back and the data persists.
-7. **Teardown:** destroy everything, then check that nothing billable remains.
+7. **Teardown:** destroy everything, remove the `staging.speely.app` DNS records, then check that nothing billable remains.
 
 It also covers:
 
@@ -58,7 +59,7 @@ It also covers:
 - **A real phone against staging.** A native debug build pointing at the staging URL runs on a test phone (the Fold, SM-F971N): sign-in, then one transaction. The build refuses any origin but the staging URL, and no `adb reverse` is involved. It signs the phone out.
 - **Real email delivery** through Resend from a staging sender, using the staging key, to a Resend test recipient. No mail goes to a real person's inbox.
 
-Not covered by staging: real Jev accuracy, app-store builds, and anything that needs real user data.
+Not covered by staging: app-store builds, and anything that needs real user data. Jev accuracy is measured by the evals in `experiments/`, not by staging.
 
 ## Production
 
