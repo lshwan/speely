@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -366,6 +366,19 @@ describe.runIf(testDialects.includes('postgres'))('backing up a Postgres ledger'
     expect(await restorableRows(restored)).toEqual(await restorableRows(database));
   });
 
+  it('removes the plaintext copy a killed backup left behind', async () => {
+    const { database } = await populatedPostgresLedger();
+    const directory = join(await temporaryDirectory(), 'backups');
+    const leftover = join(directory, '.speely-ledger-copy-AbC123');
+    await mkdir(leftover, { recursive: true, mode: 0o700 });
+    await writeFile(join(leftover, 'ledger.sqlite'), 'plaintext ledger');
+
+    const backup = await createManagedLedgerBackup(database, directory, randomBytes(32));
+
+    expect(backup.removedStaleScratch).toEqual(['.speely-ledger-copy-AbC123']);
+    expect((await readdir(directory)).sort()).toEqual([backup.name, `${backup.name}.json`]);
+  });
+
   it('publishes nothing when the copy fails', async () => {
     const { database } = await populatedPostgresLedger();
     await database.exec('CREATE TABLE stray_notes(id TEXT PRIMARY KEY)');
@@ -399,6 +412,25 @@ describe.runIf(testDialects.includes('postgres'))('backing up a Postgres ledger'
         expect(run.stdout + run.stderr).not.toContain(secret);
       expect(run.stdout).not.toMatch(/O'Neil|공유 가계부|따옴표|example\.test/);
       expect(await readdir(directory)).toHaveLength(2);
+    },
+  );
+
+  it(
+    "prints the backup module's own refusal in full rather than reducing it to its class",
+    { timeout: 30_000 },
+    async () => {
+      const { environment } = await populatedPostgresLedger();
+      const directory = join(await temporaryDirectory(), 'backups');
+      await mkdir(directory, { mode: 0o755 });
+
+      const run = await runOperation(retentionCommand, ['rotate-postgres', directory], {
+        ...environment,
+        SPEELY_BACKUP_KEY: randomBytes(32).toString('hex'),
+      });
+
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr).toContain('must be a private directory (0700)');
+      expect(await readdir(directory)).toEqual([]);
     },
   );
 

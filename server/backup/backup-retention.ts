@@ -1,13 +1,18 @@
 import { createHmac, createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { mkdir, readdir, lstat, readFile, writeFile, unlink } from 'node:fs/promises';
+import { mkdir, readdir, lstat, readFile, writeFile, unlink, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { createEncryptedBackup } from './backup';
+import { createEncryptedBackup, recoveryScratchPrefix } from './backup';
 
 export const backupRetentionMs = 7 * 24 * 60 * 60_000;
 
 export const managedBackupNamePattern = /^speely-\d{1,16}-[a-f0-9-]{36}\.backup$/;
 
 export const backupReceiptByteLimit = 4096;
+
+/** Where a backup of the Postgres ledger writes its plaintext SQLite copy, beside the archives. */
+export const ledgerCopyScratchPrefix = '.speely-ledger-copy-';
+
+const scratchPrefixes = Object.freeze([recoveryScratchPrefix, ledgerCopyScratchPrefix]);
 
 export type BackupReceipt = { readonly createdAt: number; readonly sha256: string };
 
@@ -154,4 +159,25 @@ export async function pruneManagedBackups(
   }
 
   return { retentionDays: 7, dryRun: !apply, expired, removed, skipped };
+}
+
+/**
+ * Removes plaintext scratch that a killed backup left beside the archives; pruning skips dot
+ * entries, so without this a copy of the ledger would outlive every retention rule. Call it before
+ * a run creates its own scratch; the backup unit never runs twice at once.
+ */
+export async function removeStaleBackupScratch(directory: string): Promise<string[]> {
+  const entries = await readdir(resolve(directory), { withFileTypes: true }).catch(
+    (error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
+      throw error;
+    },
+  );
+  const stale = entries
+    .filter(entry => entry.isDirectory())
+    .map(entry => entry.name)
+    .filter(name => scratchPrefixes.some(prefix => name.startsWith(prefix)));
+  for (const name of stale)
+    await rm(join(resolve(directory), name), { recursive: true, force: true });
+  return stale;
 }
