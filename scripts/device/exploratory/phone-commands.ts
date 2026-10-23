@@ -189,6 +189,17 @@ export type ScreenFacts = {
 /** The reply for a screenshot or UI dump refused because something else is on screen. */
 export const overlayRefusal = 'blocked: overlay';
 
+/** A window that appeared while a screenshot was taken: the capture is discarded and refused as an overlay. */
+export class ScreenCoveredError extends Error {
+  readonly blockingWindows: ReadonlyArray<string>;
+
+  constructor(blockingWindows: ReadonlyArray<string>) {
+    super(overlayRefusal);
+    this.name = 'ScreenCoveredError';
+    this.blockingWindows = blockingWindows;
+  }
+}
+
 // Status and navigation bars and the wallpaper are always on screen and show nothing of the owner's.
 const systemBarWindowTypes: ReadonlySet<string> = new Set([
   'STATUS_BAR',

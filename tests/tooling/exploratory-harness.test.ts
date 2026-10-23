@@ -64,8 +64,10 @@ import {
   judgeBlindness,
   type BlindnessExpectation,
 } from '../../scripts/device/exploratory/blindness';
+import { createAdbPhoneDriver } from '../../scripts/device/exploratory/adb-phone-driver';
 import {
   parsePhoneCommand,
+  ScreenCoveredError,
   screenRefusal,
   windowsBlockingCapture,
 } from '../../scripts/device/exploratory/phone-commands';
@@ -1035,6 +1037,82 @@ it('tells the agent only "blocked: overlay" and keeps the window names in the ac
     outcome: 'refused',
     note: 'ClipboardOverlay (com.android.systemui, TOAST)',
   });
+});
+
+it('discards a screenshot when a window appears while it is taken', async () => {
+  const screensDirectory = await scratchDirectory('speely-screens-');
+  // The daemon's check before the action passed; this is the read after the capture.
+  const covered = windowDump([
+    {
+      title: 'app.speely.diary/app.speely.diary.MainActivity',
+      line: 'package=app.speely.diary',
+      visible: true,
+    },
+    { title: 'Toast', line: 'package=com.kakao.talk', visible: true },
+  ]);
+  const adb: SessionAdb = {
+    serial: 'R3CX20RKAED',
+    adbPath: 'adb',
+    runBinary: async () => Buffer.from('png'),
+    run: async (...args) => ({
+      stdout: args.join(' ') === 'shell dumpsys window windows' ? covered : '',
+    }),
+  };
+  const driver = await createAdbPhoneDriver({
+    adb,
+    facts,
+    screensDirectory,
+    serverPort: 8797,
+    keyboardPackage: 'com.android.adbkeyboard',
+  });
+  await expect(driver.perform({ action: 'screenshot' }, 7)).rejects.toThrow(ScreenCoveredError);
+  expect(await readdir(screensDirectory)).toEqual([]);
+});
+
+it('refuses a screenshot that the driver found covered, without telling the agent what covered it', async () => {
+  const workspace = await blindWorkspace();
+  const logDirectory = await scratchDirectory('speely-daemon-log-');
+  const actionLogPath = join(logDirectory, 'actions.jsonl');
+  const daemon = await startPhoneDaemon({
+    socketPath: workspace.socketPath,
+    actionLogPath,
+    driver: {
+      screenFacts: async () => ({
+        foregroundPackage: 'app.speely.diary',
+        heightPx: 2000,
+        blockingWindows: [],
+      }),
+      perform: async () => {
+        throw new ScreenCoveredError(['Toast (com.kakao.talk, TOAST)']);
+      },
+    },
+    scrubError: message => message,
+  });
+  try {
+    daemon.open();
+    expect((await phone(workspace, 'screenshot')).output).toBe(
+      '[step 1] refused: blocked: overlay\n',
+    );
+  } finally {
+    await daemon.stop();
+  }
+  expect(JSON.parse(await readFile(actionLogPath, 'utf8'))).toMatchObject({
+    note: 'Toast (com.kakao.talk, TOAST)',
+  });
+});
+
+it('counts a visible window with an unknown header as blocking', () => {
+  const windows = visibleWindows(
+    '  Window #0 Window{a1b2c3 EdgePanel}:\n    package=com.samsung.android.app.cocktailbarservice\n    isVisible=true',
+  );
+  expect(windows).toEqual([
+    {
+      title: 'unparsed window',
+      packageName: 'com.samsung.android.app.cocktailbarservice',
+      windowType: undefined,
+    },
+  ]);
+  expect(windowsBlockingCapture(windows, new Set(['app.speely.diary']))).toHaveLength(1);
 });
 
 it('reads the installed and enabled keyboards from adb output', () => {

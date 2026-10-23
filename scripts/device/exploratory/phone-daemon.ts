@@ -5,6 +5,7 @@ import {
   needsScreenFacts,
   overlayRefusal,
   parsePhoneCommand,
+  ScreenCoveredError,
   phoneUsage,
   screenRefusal,
   type PhoneAction,
@@ -154,6 +155,13 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
         output: await driver.perform(request, step),
       };
     } catch (error) {
+      if (error instanceof ScreenCoveredError)
+        return {
+          action: request.action,
+          outcome: 'refused',
+          output: overlayRefusal,
+          note: error.blockingWindows.join('; '),
+        };
       const message = error instanceof Error ? error.message : 'unknown error';
       return {
         action: request.action,

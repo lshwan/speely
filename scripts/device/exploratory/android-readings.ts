@@ -99,8 +99,9 @@ export function visibleWindows(dumpsysWindowOutput: string): VisibleWindow[] {
     .split(/^\s*Window #\d+ /m)
     .slice(1)
     .flatMap(block => {
-      const title = /^Window\{\S+ u\d+ ([^}]*)\}/.exec(block)?.[1];
-      if (title === undefined || !/^\s*isVisible=true\b/m.test(block)) return [];
+      if (!/^\s*isVisible=true\b/m.test(block)) return [];
+      // A header in an unknown shape still counts as a window, so it blocks instead of slipping through.
+      const title = /^Window\{\S+ u\d+ ([^}]*)\}/.exec(block)?.[1] ?? 'unparsed window';
       return [
         {
           title,

@@ -17,6 +17,7 @@ import { launchSpeely, type PhoneFacts, type SessionAdb } from './android-phone-
 import {
   allowedForegroundPackages,
   inputEventArguments,
+  ScreenCoveredError,
   windowsBlockingCapture,
   type Orientation,
   type PhoneRequest,
@@ -77,6 +78,13 @@ export async function createAdbPhoneDriver(
     return displayId === undefined ? [] : ['-d', displayId];
   }
 
+  async function blockingWindows(): Promise<string[]> {
+    return windowsBlockingCapture(
+      visibleWindows((await shell('dumpsys', 'window', 'windows')).stdout),
+      capturePackages,
+    );
+  }
+
   async function screenFacts(): Promise<ScreenFacts> {
     const size = screenSize((await shell('wm', 'size')).stdout);
     if (size === undefined) throw new Error('cannot read the screen size');
@@ -85,10 +93,7 @@ export async function createAdbPhoneDriver(
         (await shell('dumpsys', 'activity', 'activities')).stdout,
       ),
       heightPx: size.heightPx,
-      blockingWindows: windowsBlockingCapture(
-        visibleWindows((await shell('dumpsys', 'window', 'windows')).stdout),
-        capturePackages,
-      ),
+      blockingWindows: await blockingWindows(),
     };
   }
 
@@ -122,10 +127,11 @@ export async function createAdbPhoneDriver(
 
   async function screenshot(step: number): Promise<string> {
     const fileName = `${String(step).padStart(4, '0')}.png`;
-    await writeFile(
-      join(screensDirectory, fileName),
-      await adb.runBinary('exec-out', 'screencap', '-p', ...(await displayArguments())),
-    );
+    const image = await adb.runBinary('exec-out', 'screencap', '-p', ...(await displayArguments()));
+    // A toast or heads-up can appear between the daemon's check and the capture; checked again, it is discarded.
+    const appeared = await blockingWindows();
+    if (appeared.length > 0) throw new ScreenCoveredError(appeared);
+    await writeFile(join(screensDirectory, fileName), image);
     return `saved screens/${fileName}`;
   }
 

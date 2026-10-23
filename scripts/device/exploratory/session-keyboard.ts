@@ -5,9 +5,7 @@ import { enabledInputMethods, inputMethodIds } from './android-readings';
  * Keyboards a session may switch to: no clipboard strip, no learned or contact suggestions, nothing of the
  * owner's on screen. ADB Keyboard draws only a one-line status bar.
  */
-export const sessionKeyboards: ReadonlyArray<string> = Object.freeze([
-  'com.android.adbkeyboard/.AdbIME',
-]);
+const sessionKeyboards: ReadonlyArray<string> = Object.freeze(['com.android.adbkeyboard/.AdbIME']);
 
 export type SessionKeyboard = {
   /** The session keyboard's package, whose window the screen checks allow. */

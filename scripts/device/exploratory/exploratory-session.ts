@@ -401,9 +401,10 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       await launchSpeely(phone.adb);
     }
 
-    const adb = phone === undefined ? undefined : await adbDriver(phone, workspace, teardown);
-    record.clipboard = adb?.clipboard;
-    const driver = adb?.driver ?? dryRunDriver;
+    const phoneDriver =
+      phone === undefined ? undefined : await adbDriver(phone, workspace, teardown);
+    record.clipboard = phoneDriver?.clipboard;
+    const driver = phoneDriver?.driver ?? dryRunDriver;
     const daemon = await startPhoneDaemon({
       socketPath: workspace.socketPath,
       actionLogPath: join(paths.reportDirectory, evidenceFiles.actionLog),
