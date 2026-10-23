@@ -20,7 +20,7 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 | 계정 삭제 URL·앱 내 경로 | 앱 내 완료, 웹 URL 미완료 | 앱 내 완료 |
 | 콘텐츠 등급 | 사용자 필요(아래 답변) | 사용자 필요(아래 답변) |
 | 스크린샷 | 사용자 필요(목록 아래) | 사용자 필요(목록 아래) |
-| 접근성 | 저장소에서 완료(PR #57, 아래) | 저장소에서 완료(PR #57, 아래) |
+| 접근성 | PR #57 병합 대기(아래) | PR #57 병합 대기(아래) |
 
 ## 아이콘과 스플래시 — 사용자 필요
 
@@ -50,7 +50,7 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 
 ## 권한
 
-### Android 릴리스 Manifest
+### Android 병합 Manifest(릴리스)
 
 | 권한/구성요소 | 용도 | 상태 |
 | --- | --- | --- |
@@ -58,8 +58,9 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 | `RECEIVE_SMS` | 새로 도착한 카드 승인 문자 읽기(사용자가 켠 경우) | **제한 권한 — 사용자 필요(신고서)** |
 | `FinancialNotificationListener`(`BIND_NOTIFICATION_LISTENER_SERVICE`) | 사용자가 고른 카드·은행 앱 알림 읽기 | 사용자가 OS 설정에서 직접 허용; Play 권한 신고서 대상 아님, 사용자 데이터 정책의 공개·동의 요건은 적용 |
 | `SmsCaptureReceiver`(`BROADCAST_SMS` 보호) | 문자 수신 브로드캐스트 | 시스템만 보낼 수 있음 |
+| `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` | `androidx.work:work-runtime`이 병합해 넣음 — `CaptureReadScheduler`가 WorkManager로 수집함 읽기를 예약 | 일반 권한, 신고 불필요 |
 
-`READ_SMS`, `SEND_SMS`, 통화 기록, 위치, 연락처, 카메라, `POST_NOTIFICATIONS`는 요청하지 않는다. 알림 발행 권한은 debug Manifest의 시험용으로만 있다.
+앞의 두 행은 앱 소스 Manifest, 마지막 행은 라이브러리 Manifest에서 온다. 제출 전 Play Console의 App bundle explorer에서 최종 목록이 이 표와 같은지 확인한다(사용자 필요). `READ_SMS`, `SEND_SMS`, 통화 기록, 위치, 연락처, 카메라, `POST_NOTIFICATIONS`는 요청하지 않는다. 알림 발행 권한은 debug Manifest의 시험용으로만 있다.
 
 ### SMS 권한에 대한 Play 정책 — 사용자 필요
 
@@ -85,12 +86,14 @@ Play는 SMS 권한 그룹을 제한하며 Play Console의 **권한 신고서(Per
 | 개인 정보 › 이름 | 예 | 저장 | 필수 | 앱 기능, 계정 관리 |
 | 개인 정보 › 이메일 주소 | 예 | 저장 | 필수 | 앱 기능, 계정 관리 |
 | 개인 정보 › 사용자 ID | 예 | 저장 | 필수 | 앱 기능, 계정 관리 |
-| 금융 정보 › 기타 금융 정보(거래: 가맹점·금액·날짜·분류) | 예 | 저장 | 필수 | 앱 기능 |
+| 금융 정보 › 구매 기록(거래: 가맹점·금액·날짜·시간·카드사·할부·분류) | 예 | 저장 | 필수 | 앱 기능 |
+| 금융 정보 › 기타 금융 정보(같은 거래 항목, 보수적으로 함께 신고) | 예 | 저장 | 필수 | 앱 기능 |
 | 금융 정보 › 기타 금융 정보(분류용 가맹점 이름 익명 기록, 최대 90일) | 예 | 저장, 계정과 연결 안 함 | 선택(분류 제안을 켤 때) | 분석(분류 품질 개선) |
 | 메시지 › SMS | 예 | 일시적 처리 | 선택 | 앱 기능 |
 | 메시지 › 기타 인앱 메시지(카드·은행 앱 알림 원문) | 예 | 일시적 처리 | 선택 | 앱 기능 |
 | 앱 활동 › 기타 사용자 생성 콘텐츠(다이어리 디자인, 가계부 질문, 카드 원문 붙여넣기) | 예 | 디자인은 저장, 질문·원문은 일시적 처리 | 선택 | 앱 기능 |
 | 앱 정보 및 성능 › 기타 진단 데이터(요청 상태·지연·오류 분류, 계정 ID) | 예 | 저장 | 필수 | 앱 기능 |
+| 앱 활동 › 앱 상호작용(요청 기록의 경로·결과, 계정 ID — 어떤 기능을 언제 썼는지) | 예 | 저장 | 필수 | 앱 기능 |
 
 수집하지 않음: 위치, 연락처, 사진·동영상, 오디오, 파일(선택한 명세서 파일은 기기 안에서 읽고 열 머리글만 보냄 → 위 사용자 생성 콘텐츠에 포함), 캘린더, 건강, 웹 기록, 기기 ID·광고 ID, 비정상 종료 로그. 공통 소비 패턴 참여(`patterns-v1`, 선택)는 금액 구간·시간대·확정 분류만 가명 기여로 쓰며 위 거래 항목에 포함된다.
 
@@ -101,17 +104,17 @@ Play는 SMS 권한 그룹을 제한하며 Play Console의 **권한 신고서(Per
 **저장소에서 완료**: `ios/App/App/PrivacyInfo.xcprivacy`를 App 대상에 추가했다.
 
 - 추적 없음, 추적 도메인 없음.
-- 수집 유형: 이름, 이메일, 사용자 ID, 기타 금융 정보(연결됨, 앱 기능), 기타 금융 정보(연결 안 됨, 분석 — 분류 익명 기록), 기타 사용자 콘텐츠(디자인), 기타 진단 데이터 — 모두 추적 아님.
-- 필수 사유 API: 파일 타임스탬프 `C617.1`(앱 컨테이너 안의 파일). `NativeModelFilesPlugin`의 `attributesOfItem`과 기기 모델 프레임워크(`capllama`)의 `stat`이 내려받은 모델 파일 크기를 읽는다. Capacitor와 CapacitorCordova는 자체 매니페스트를 포함한다. `CantooCapacitorLlama`에는 매니페스트가 없어 앱 매니페스트에 함께 선언했다.
+- 수집 유형: 이름, 이메일, 사용자 ID, 구매 기록(연결됨, 앱 기능), 기타 금융 정보(연결됨, 앱 기능), 기타 금융 정보(연결 안 됨, 분석 — 분류 익명 기록), 기타 사용자 콘텐츠(디자인), 기타 진단 데이터, 제품 상호작용(요청 기록, 연결됨, 앱 기능) — 모두 추적 아님.
+- 필수 사유 API: 파일 타임스탬프 `C617.1`(앱 컨테이너 안의 파일). `NativeModelFilesPlugin`의 `attributesOfItem`과 기기 모델 프레임워크(`capllama`)의 `stat`이 내려받은 모델 파일 크기를 읽는다. Capacitor와 CapacitorCordova는 자체 매니페스트를 포함한다. `CantooCapacitorLlama`에는 매니페스트가 없어 앱 매니페스트에 함께 선언했다. `CapacitorApp`도 매니페스트가 없지만 필수 사유 API를 쓰지 않아 선언할 것이 없다.
 
-**사용자 필요**: App Store Connect의 앱 개인정보 라벨을 위 매니페스트와 같게 입력한다. Apple은 서버를 거쳐 실시간으로만 처리하고 저장하지 않는 데이터(카드 원문, 가계부 질문)를 "수집"으로 보지 않는다. 수출 규정 질문: 앱은 OS 표준 암호화(HTTPS, 기기 저장 암호화)만 쓰므로 면제 대상으로 답할 수 있다 — 법적 답변이므로 사용자가 확인 후 입력한다(`ITSAppUsesNonExemptEncryption`는 추가하지 않았다).
+**사용자 필요**: Xcode 26 보관(archive)에서 `App.app/PrivacyInfo.xcprivacy`가 들어 있는지 확인하고 "Generate Privacy Report"로 합쳐진 보고서를 본다. App Store Connect의 앱 개인정보 라벨을 위 매니페스트와 같게 입력한다. Apple은 서버를 거쳐 실시간으로만 처리하고 저장하지 않는 데이터(카드 원문, 가계부 질문)를 "수집"으로 보지 않는다. 수출 규정 질문: 앱은 OS 표준 암호화(HTTPS, 기기 저장 암호화)만 쓰므로 면제 대상으로 답할 수 있다 — 법적 답변이므로 사용자가 확인 후 입력한다(`ITSAppUsesNonExemptEncryption`는 추가하지 않았다).
 
 ## 개인정보 처리방침과 계정 삭제 URL — 미완료 + 사용자 필요
 
 2026-10-23 확인: `https://speely.app/privacy`, `/privacy-policy`, `/account-deletion`, `/delete-account`는 모두 404다. 두 스토어 모두 공개 접근 가능한 개인정보 처리방침 URL을 요구하고, Play는 앱 밖에서도 계정·데이터 삭제를 요청할 수 있는 웹 URL을 요구한다.
 
-- 앱 내 삭제: **저장소에서 완료.** 설정 › 계정 삭제(재인증, 공유 가계부 승계 선택, 본인 거래 삭제). [탈퇴 검토](../reviews/account-deletion-review.md)
-- 사용자 필요: 운영 주체 이름·연락처·보관 기간·국외 이전(Jev 공급자) 등 처리방침 본문을 확정한다. 내용이 정해지면 정적 페이지 두 개(처리방침, 삭제 방법 안내 — 웹에서 로그인 후 설정 › 계정 삭제, 또는 지원 이메일)를 서버에 추가하는 것은 저장소 작업이다.
+- 앱 내 삭제: **저장소에서 완료.** 설정 › 계정 탈퇴(재인증, 공유 가계부 승계 선택, 본인 거래 삭제). [탈퇴 검토](../reviews/account-deletion-review.md)
+- 사용자 필요: 운영 주체 이름·연락처·보관 기간·국외 이전(Jev 공급자) 등 처리방침 본문을 확정한다. 내용이 정해지면 정적 페이지 두 개(처리방침, 삭제 방법 안내 — 웹에서 로그인 후 설정 › 계정 탈퇴, 또는 지원 이메일)를 서버에 추가하는 것은 저장소 작업이다.
 - `/.well-known/assetlinks.json`과 `apple-app-site-association`도 현재 403이다. 메일 링크를 앱으로 여는 App Link/Universal Link에 필요하며 서명 키 지문과 Team ID가 있어야 만들 수 있다(사용자 필요).
 
 ## 콘텐츠 등급 — 사용자 필요(설문 입력)
@@ -126,9 +129,9 @@ IARC(Play)·Apple 설문 예상 답변: 폭력·성적 콘텐츠·욕설·약물
 - App Store: 6.9인치 iPhone(1320×2868 등) 필수; iPad 지원(`UISupportedInterfaceOrientations~ipad` 있음)을 유지하면 13인치 iPad(2064×2752)도 필수. iPhone 전용으로 바꿀지는 사용자 결정.
 - 권장 화면: 나의 다이어리, 소비 내역, 소비 가져오기(붙여넣기), 분류 확인, 함께 쓰기, 소비 이야기, 다이어리 꾸미기, 설정의 수집 안내(Android).
 
-## 접근성 — 저장소에서 완료(PR #57)
+## 접근성 — PR #57 병합 대기
 
-`tests/e2e/accessibility.spec.ts`가 데스크톱·모바일 프로젝트에서 가입·로그인·비밀번호 찾기/재설정, 빈 가계부와 기록이 있는 가계부의 모든 화면, 공유 분류, 다이어리 꾸미기·위젯 편집·모든 테마·임의 위젯 색, 가져오기(붙여넣기·직접 기록·미리보기·등록 알림), 탈퇴 확인을 axe WCAG 2.2 AA 규칙으로 검사한다. axe가 보지 않는 입력란 테두리 대비(3:1), 위젯 도구의 초점 가림, 모바일 44px 터치 영역, 데스크톱 200%·400% 확대에서 가로 스크롤 없음도 확인한다. 가져오기 대화상자의 초점 가두기·복원은 `tests/e2e/import-keyboard.spec.ts`가 검사한다. Android·iOS 셸은 WebView 하나뿐이라 TalkBack·VoiceOver는 같은 웹 의미 구조를 읽는다. 실제 기기에서 TalkBack·VoiceOver로 훑어보는 수동 점검은 남아 있다(사용자 필요, 물리 기기).
+PR #57이 병합되면 `tests/e2e/accessibility.spec.ts`가 데스크톱·모바일 프로젝트에서 가입·로그인·비밀번호 찾기/재설정, 빈 가계부와 기록이 있는 가계부의 모든 화면, 공유 분류, 다이어리 꾸미기·위젯 편집·모든 테마·임의 위젯 색, 가져오기(붙여넣기·직접 기록·미리보기·등록 알림), 탈퇴 확인을 axe WCAG 2.2 AA 규칙으로 검사한다. axe가 보지 않는 입력란 테두리 대비(3:1), 위젯 도구의 초점 가림, 모바일 44px 터치 영역, 데스크톱 200%·400% 확대에서 가로 스크롤 없음도 확인한다. 가져오기 대화상자의 초점 가두기·복원은 `tests/e2e/import-keyboard.spec.ts`가 검사한다. Android·iOS 셸은 WebView 하나뿐이라 TalkBack·VoiceOver는 같은 웹 의미 구조를 읽는다. 실제 기기에서 TalkBack·VoiceOver로 훑어보는 수동 점검은 남아 있다(사용자 필요, 물리 기기).
 
 ## 사용자만 할 수 있는 일
 
