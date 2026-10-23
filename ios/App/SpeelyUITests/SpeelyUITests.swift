@@ -478,8 +478,8 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS REFRESH CAFE", amount: "7300")
-    tapRevealed(webView.buttons["붙여넣기 · 파일"], in: webView)
-    tapRevealed(webView.buttons["직접 기록"], in: webView)
+    tapRevealed(importMode("붙여넣기 · 파일", in: webView), in: webView)
+    tapRevealed(importMode("직접 기록", in: webView), in: webView)
     XCTAssertEqual(webView.textFields["가맹점 이름"].value as? String, "IOS REFRESH CAFE")
     tapRevealed(webView.buttons["가져오기 닫기"], in: webView)
     XCTAssertFalse(webView.buttons["기록 저장"].isHittable)
@@ -542,7 +542,7 @@ final class SpeelyUITests: XCTestCase {
     resendRequest.tap()
     XCTAssertTrue(restored.staticTexts["7,300"].firstMatch.waitForExistence(timeout: 30))
     tapRevealed(restored.buttons["소비 가져오기"].firstMatch, in: restored)
-    XCTAssertTrue(restored.buttons["직접 기록"].waitForExistence(timeout: 15))
+    XCTAssertTrue(importMode("직접 기록", in: restored).waitForExistence(timeout: 15))
     XCTAssertFalse(restored.buttons["보관한 요청 다시 보내기"].exists)
   }
 
@@ -1069,9 +1069,14 @@ final class SpeelyUITests: XCTestCase {
     tapRevealed(webView.buttons["로그인"], in: webView)
   }
 
+  /// The import dialog's mode buttons carry aria-pressed, which WebKit exposes to XCUITest as switches.
+  private func importMode(_ label: String, in webView: XCUIElement) -> XCUIElement {
+    webView.switches[label]
+  }
+
   private func openManualEntry(_ webView: XCUIElement) {
     tapRevealed(webView.buttons["소비 가져오기"].firstMatch, in: webView)
-    tapAfterAppearing(webView.buttons["직접 기록"], timeout: 15)
+    tapAfterAppearing(importMode("직접 기록", in: webView), timeout: 15)
   }
 
   private func fillManualEntry(_ webView: XCUIElement, merchant: String, amount: String) {
