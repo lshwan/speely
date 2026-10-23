@@ -148,14 +148,10 @@ logEvent(logger, {
   modelUserMonthlyBytes,
 });
 
-logEvent(logger, { event: 'server.listening', port: Number(new URL(address).port) });
-
 const stopProcessHealthReports = startProcessHealthReports({
   logger,
   databasePath: ledgerDatabase.type === 'sqlite' ? ledgerDatabase.path : undefined,
 });
-
-process.send?.({ type: 'ready', address });
 
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.on(signal, async () => {
@@ -167,3 +163,7 @@ for (const signal of ['SIGINT', 'SIGTERM'])
     await tracing.shutdown();
     process.exit(0);
   });
+
+logEvent(logger, { event: 'server.listening', port: Number(new URL(address).port) });
+
+process.send?.({ type: 'ready', address });
