@@ -7,6 +7,7 @@ import { InMemorySpanExporter } from '@opentelemetry/sdk-trace-base';
 import { capturedLog } from './captured-log';
 import { ApiError } from '../../server/api-errors';
 import {
+  listeningTextResolver,
   logError,
   logEvent,
   logLostDatabaseConnection,
@@ -73,6 +74,19 @@ it('replaces anything that is not an allow-listed record, whatever the call shap
     ['DEBUG', 'log.rejected', 'object'],
   ]);
   for (const secret of [...secrets, 'req-1']) expect(raw.join('')).not.toContain(secret);
+});
+
+it("drops only Fastify's fixed listening text, never the address or any other string", () => {
+  const { logger, lines } = capturedLog('debug');
+
+  logger.info(listeningTextResolver());
+  logger.info('Server listening at http://127.0.0.1:8787');
+  logger.info({ address: 'http://127.0.0.1:8787' }, listeningTextResolver());
+
+  expect(lines.map(line => [line.event, line.rejectedShape])).toEqual([
+    ['log.rejected', 'string'],
+    ['log.rejected', 'object'],
+  ]);
 });
 
 it('logs 5xx requests at ERROR and others at INFO', () => {

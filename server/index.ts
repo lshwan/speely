@@ -16,6 +16,7 @@ import { telemetrySettings } from './telemetry/telemetry-settings';
 import {
   createServerLogger,
   logError,
+  listeningTextResolver,
   logEvent,
   logLostDatabaseConnection,
 } from './telemetry/server-logger';
@@ -124,6 +125,7 @@ if (process.env.SPEELY_WEB_ROOT) await registerStaticWeb(app, process.env.SPEELY
 const address = await app.listen({
   port: Number(process.env.PORT ?? 8787),
   host: process.env.SPEELY_LISTEN_HOST ?? '127.0.0.1',
+  listenTextResolver: listeningTextResolver,
 });
 
 logEvent(logger, {
@@ -146,14 +148,10 @@ logEvent(logger, {
   modelUserMonthlyBytes,
 });
 
-logEvent(logger, { event: 'server.listening', port: Number(new URL(address).port) });
-
 const stopProcessHealthReports = startProcessHealthReports({
   logger,
   databasePath: ledgerDatabase.type === 'sqlite' ? ledgerDatabase.path : undefined,
 });
-
-process.send?.({ type: 'ready', address });
 
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.on(signal, async () => {
@@ -165,3 +163,7 @@ for (const signal of ['SIGINT', 'SIGTERM'])
     await tracing.shutdown();
     process.exit(0);
   });
+
+logEvent(logger, { event: 'server.listening', port: Number(new URL(address).port) });
+
+process.send?.({ type: 'ready', address });

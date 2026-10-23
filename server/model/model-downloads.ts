@@ -166,7 +166,13 @@ export async function registerModelDownloads(
   );
 
   // Session-bound and budgeted: keep the app-wide no-store, never send's default `public`.
-  await app.register(staticFiles, { root, serve: false, cacheControl: false });
+  // Its missing-root warning is free text: the logger would make it log.rejected on every start.
+  await app.register(staticFiles, {
+    root,
+    serve: false,
+    cacheControl: false,
+    suppressWarning: true,
+  });
   // In-memory, session-bound grants disappear on restart. Never put them in URLs.
   const tickets = new Map<string, { session: string; expires: number }>();
 
