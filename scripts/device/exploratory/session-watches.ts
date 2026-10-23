@@ -335,15 +335,18 @@ export function startProductionWatch(options: {
       state.sinceIso = new Date(
         fullPage ? lastMs : Math.max(options.sinceMs, lastMs - productionIngestionOverlapMs),
       ).toISOString();
-    if (fullPage)
-      await sink([
-        watchFailedHit(
-          'production',
-          `a full page of ${productionEntryLimit} entries: late-ingested ones before it may be missed`,
-        ),
-      ]);
-    if (fresh.length === 0) return;
-    const hits = productionOracleHits(parseCloudLogEntries(fresh), phoneModel);
+    const hits = [
+      ...productionOracleHits(parseCloudLogEntries(fresh), phoneModel),
+      ...(fullPage
+        ? [
+            watchFailedHit(
+              'production',
+              `a full page of ${productionEntryLimit} entries: late-ingested ones before it may be missed`,
+            ),
+          ]
+        : []),
+    ];
+    if (hits.length === 0) return;
     // Before any write: the entry is already marked seen, so a failed write must not cost the stop.
     const phoneRequest = hits.find(hit => hit.kind === 'phone-request');
     if (phoneRequest) onPhoneRequest(phoneRequest);

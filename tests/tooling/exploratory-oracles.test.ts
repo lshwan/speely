@@ -217,6 +217,29 @@ it('moves past a full page of production entries instead of rereading it, and re
   });
 });
 
+it('stops on a phone request in a full page even when the gap cannot be written', async () => {
+  await inScratch('speely-production-watch-', async directory => {
+    const phoneRequests: unknown[] = [];
+    const page = Array.from({ length: 5000 }, (_, index) => ({
+      timestamp: new Date(Date.parse('2026-10-24T01:00:00Z') + index * 10).toISOString(),
+      httpRequest: { status: 200, userAgent: `Mozilla/5.0 (Linux; Android 14; SM-S921N) ${index}` },
+    }));
+    const watch = startProductionWatch({
+      phoneModel: 'SM-S921N',
+      sinceMs: Date.parse('2026-10-24T01:00:00Z'),
+      logPath: join(directory, 'production-watch.jsonl'),
+      sink: async () => {
+        throw new Error('disk full');
+      },
+      onPhoneRequest: hit => phoneRequests.push(hit),
+      readEntries: async () => page,
+    });
+    expect(await watch.poll()).toBe('failed');
+    await watch.stop();
+    expect(phoneRequests).toHaveLength(1);
+  });
+});
+
 it('stops on a phone request even when its report cannot be written', async () => {
   await inScratch('speely-production-watch-', async directory => {
     const phoneRequests: unknown[] = [];
