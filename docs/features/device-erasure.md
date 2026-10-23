@@ -70,9 +70,10 @@ npx tsx scripts/device/android/verify-android-deletion.ts
 첫 시도 세션40307은 존재하지 않는 Ruby 경로로 시험 시작 전에 종료1이었다(.cache/ios-current-deletion.log). 설치된 경로를 확인한 뒤 재실행한 성공 로그는 .cache/ios-current-deletion-retry.log이다.
 
 ```sh
-SPEELY_IOS_SUITE=deletion SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts
-npx tsx scripts/device/ios/verify-ios-deletion.ts
+npx tsx scripts/device/ios/ios-suite.ts --only deletion
 ```
+
+이 절의 실행 명령은 `scripts/device/ios/ios-suite.ts`로 바뀌었다. 아래 보고서 경로는 이전 `eval-ios.ts` 실행 기록이다. 준비와 범위는 [ios-validation.md](../validation/ios-validation.md) 참고.
 
 이번 검증은 합성 거래를 사용하는 시뮬레이터의 직접 탈퇴 경로다. 다른 기기의 탈퇴를 iOS가 주기 조회로 감지하는 경로, 물리 기기, 이번 UI 시험에서의 Keychain 직접 조회, 모델 추론 정확도는 검증 범위에 포함하지 않는다.
 
@@ -86,10 +87,8 @@ npx tsx scripts/device/ios/verify-ios-deletion.ts
 공통 Swift 시나리오 분리 후 직접 탈퇴도 같은 제품으로 재실행했다. 세션99198 종료0, .cache/ios-1788974679633.xcresult, reports/ios-deletion-eval.json 및 verification 통과. 직접 탈퇴는 완료 기록2개를 요구한다. 두 검증 모두 현재 Swift/웹 빌드 해시를 대조했다. 타입 검사 통과, 전용 시뮬레이터 종료. 제품 코드는 이번 체크포인트에서 변경하지 않았다.
 
 ```sh
-SPEELY_IOS_SUITE=remote-deletion SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts
-SPEELY_IOS_SUITE=remote-deletion npx tsx scripts/device/ios/verify-ios-deletion.ts
-SPEELY_IOS_SUITE=deletion SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby npx tsx scripts/device/ios/eval-ios.ts
-npx tsx scripts/device/ios/verify-ios-deletion.ts
+npx tsx scripts/device/ios/ios-suite.ts --only remote-deletion
+npx tsx scripts/device/ios/ios-suite.ts --only deletion
 ```
 
 제한: 활성 화면에서의 감지·가입 화면 복귀·재시작 로그인 거절 및 서버 자료 삭제를 입증한다. 이번 UI 시험에서 삭제 후 IndexedDB/Keychain을 직접 조회하지는 않았다. 물리 기기, 닫힌 앱의 즉시 감지, 완료 기록 만료/기기 키 유실, 실제 카드사 입력과 모델 추론 정확도는 별도 미완료 항목이다.
@@ -108,10 +107,7 @@ post-deletion Keychain 실행57865도 종료0, XCTest 1개 통과/실패0/생략
 재현 명령:
 
 ```sh
-SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby SPEELY_IOS_SUITE=remote-deletion npx tsx scripts/device/ios/eval-ios.ts
-SPEELY_IOS_SUITE=remote-deletion npx tsx scripts/device/ios/verify-ios-deletion.ts
-python3 scripts/device/ios/verify-ios-erased-storage.py
-SPEELY_RUBY=/Users/iseunghwan/.rbenv/shims/ruby SPEELY_IOS_CRYPTO_CASE=post-deletion npx tsx scripts/device/ios/eval-ios-crypto.ts
+npx tsx scripts/device/ios/ios-suite.ts --only remote-deletion
 ```
 
-저장소 조회 시 전용 시뮬레이터가 부팅되어 있어야 한다. Keychain 시험은 직전 성공 보고서의 합성 계정 UUID만 Documents의 임시 파일로 전달하고 finally에서 제거한다. 제품 조회 API는 추가하지 않았다. 일반 erasure 모드는 기존 독립 키 삭제 시험만 실행한다.
+suite의 remote-deletion 사례가 UI 시험, 서버 삭제 검증, IndexedDB 조회(`verify-ios-erased-storage.py`), 같은 계정의 Keychain 키 부재 확인을 한 번에 실행한다. 이전에는 저장소 조회 시 전용 시뮬레이터가 부팅되어 있어야 했다. Keychain 시험은 직전 성공 보고서의 합성 계정 UUID만 Documents의 임시 파일로 전달하고 finally에서 제거한다. 제품 조회 API는 추가하지 않았다. 일반 erasure 모드는 기존 독립 키 삭제 시험만 실행한다.

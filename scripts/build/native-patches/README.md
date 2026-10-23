@@ -137,17 +137,19 @@ Intel simulator packaging remains pending. The app currently requests zero GPU
 layers; source-built device Metal resources do not establish GPU/BF16/tensor
 inference compatibility. No preparation script installs the app on a phone.
 
-The simulator app integration check uses the actual Swift bridge and local GGUF:
+The simulator suite checks the installed app's private native framework in its
+`local` case, and the 102-row table selection in its `table-batch` case:
 
 ```
-SPEELY_IOS_SUITE=table-batch npx tsx scripts/device/ios/eval-ios.ts
-SPEELY_IOS_SUITE=table-batch npx tsx scripts/device/ios/verify-ios-file.ts
-python3 scripts/device/ios/verify-ios-installed-native.py
+npx tsx scripts/device/ios/ios-suite.ts --only local
+npx tsx scripts/device/ios/ios-suite.ts --only table-batch
 ```
 
-The UI selects the last two of 102 synthetic transactions, confirms columns,
-requests native categories, saves and restarts. Independent verification checks
-two persisted rows, 14,000 KRW, source identities and the installed model checksum.
+`table-batch` selects the last two of 102 synthetic transactions, confirms
+columns, requests categories from the suite's synthetic Jev, saves and restarts;
+its verifier checks two persisted rows, 14,000 KRW and source identities.
+Diary design is the only flow that still runs the on-device model, and no
+simulator case generates a design.
 The installed framework UUID must match the private build and differ from the
 upstream control; Metal resource bytes must match exactly. This is not physical
 iPhone, actual issuer-format or autonomous extraction accuracy qualification.
