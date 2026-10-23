@@ -60,7 +60,7 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 | `SmsCaptureReceiver`(`BROADCAST_SMS` 보호) | 문자 수신 브로드캐스트 | 시스템만 보낼 수 있음 |
 | `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` | `androidx.work:work-runtime`이 병합해 넣음 — `CaptureReadScheduler`가 WorkManager로 수집함 읽기를 예약 | 일반 권한, 신고 불필요 |
 
-앞의 두 행은 앱 소스 Manifest, 마지막 행은 라이브러리 Manifest에서 온다. 제출 전 Play Console의 App bundle explorer에서 최종 목록이 이 표와 같은지 확인한다(사용자 필요). `READ_SMS`, `SEND_SMS`, 통화 기록, 위치, 연락처, 카메라, `POST_NOTIFICATIONS`는 요청하지 않는다. 알림 발행 권한은 debug Manifest의 시험용으로만 있다.
+앞의 네 행은 앱 소스 Manifest, 마지막 행은 라이브러리 Manifest에서 온다. 제출 전 Play Console의 App bundle explorer에서 최종 목록이 이 표와 같은지 확인한다(사용자 필요). `READ_SMS`, `SEND_SMS`, 통화 기록, 위치, 연락처, 카메라, `POST_NOTIFICATIONS`는 요청하지 않는다. 알림 발행 권한은 debug Manifest의 시험용으로만 있다.
 
 ### SMS 권한에 대한 Play 정책 — 사용자 필요
 
@@ -126,7 +126,7 @@ IARC(Play)·Apple 설문 예상 답변: 폭력·성적 콘텐츠·욕설·약물
 합성 계정과 합성 거래로 찍는다(실제 카드 내역 금지).
 
 - Play: 휴대전화 스크린샷 2~8장(16:9 또는 9:16, 짧은 변 320px 이상), 그래픽 이미지 1024×500. 태블릿을 지원 대상으로 표시하면 7·10인치 스크린샷 추가.
-- App Store: 6.9인치 iPhone(1320×2868 등) 필수; iPad 지원(`UISupportedInterfaceOrientations~ipad` 있음)을 유지하면 13인치 iPad(2064×2752)도 필수. iPhone 전용으로 바꿀지는 사용자 결정.
+- App Store: 6.9인치 iPhone(1320×2868 등) 필수; iPad 지원(`project.pbxproj`의 `TARGETED_DEVICE_FAMILY = "1,2"`)을 유지하면 13인치 iPad(2064×2752)도 필수. iPhone 전용으로 바꾸려면 이 값을 `1`로 바꾼다(사용자 결정).
 - 권장 화면: 나의 다이어리, 소비 내역, 소비 가져오기(붙여넣기), 분류 확인, 함께 쓰기, 소비 이야기, 다이어리 꾸미기, 설정의 수집 안내(Android).
 
 ## 접근성 — PR #57 병합 대기
