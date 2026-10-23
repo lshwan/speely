@@ -101,6 +101,12 @@ async function serverHealthFailure(
   }
 }
 
+/** Where verifyRestoredBackup leaves the restored copy until the caller erases `directory`. */
+export function restoredCopyPath(directory: string): string {
+  // startTemporaryServer opens <server directory>/speely.sqlite, so the copy is restored to that name.
+  return join(directory, 'server', 'speely.sqlite');
+}
+
 /**
  * Authenticates a managed backup, restores it under `directory` and checks the copy: integrity,
  * schema version, a server boot answering health. Reports table row counts, never row contents.
@@ -110,9 +116,8 @@ export async function verifyRestoredBackup(input: RestoreDrillInput): Promise<Re
   const createdAt = await authenticatedCreatedAt(input);
   input.signal.throwIfAborted();
 
-  // startTemporaryServer opens <directory>/speely.sqlite, so the copy is restored to that name.
   const serverDirectory = join(input.directory, 'server');
-  const restoredPath = join(serverDirectory, 'speely.sqlite');
+  const restoredPath = restoredCopyPath(input.directory);
   await restoreEncryptedBackup(input.archivePath, restoredPath, input.key);
   input.signal.throwIfAborted();
 

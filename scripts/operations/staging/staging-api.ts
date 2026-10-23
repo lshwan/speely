@@ -1,0 +1,167 @@
+import { z } from 'zod';
+import { accountSummarySchema, type TransactionInput } from '../../../domain/contracts';
+import { categoryResponseSchema } from '../../../domain/jev-category';
+import type { SeededTransaction } from './staging-run';
+
+const requestTimeoutMs = 60000;
+
+const sessionCookieName = 'speely_session';
+
+/** A signed-in synthetic account: its session cookie and CSRF token, as a browser would hold them. */
+export type StagingSession = {
+  readonly origin: string;
+  readonly cookie: string;
+  readonly csrf: string;
+};
+
+const signedInSchema = z.looseObject({ csrf: z.string(), user: z.looseObject({ id: z.string() }) });
+
+const storedTransactionSchema = z.looseObject({
+  clientId: z.string(),
+  merchant: z.string(),
+  amount: z.number(),
+});
+
+class StagingApiError extends Error {}
+
+async function send(
+  origin: string,
+  path: string,
+  init: { method: 'GET' | 'POST'; body?: unknown; session?: StagingSession },
+): Promise<Response> {
+  const headers: Record<string, string> = { origin };
+  if (init.body !== undefined) headers['content-type'] = 'application/json';
+  if (init.session) {
+    headers.cookie = init.session.cookie;
+    headers['x-csrf-token'] = init.session.csrf;
+  }
+
+  const response = await fetch(new URL(path, origin), {
+    method: init.method,
+    headers,
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    redirect: 'error',
+    signal: AbortSignal.timeout(requestTimeoutMs),
+  });
+  if (!response.ok)
+    throw new StagingApiError(
+      `${init.method} ${path} answered ${response.status} (trace ${response.headers.get('x-trace-id') ?? 'none'})`,
+    );
+  return response;
+}
+
+/** The session cookie the load balancer passed back; it must keep the server's security attributes. */
+function sessionCookie(response: Response): string {
+  const setCookie = response.headers
+    .getSetCookie()
+    .find(cookie => cookie.startsWith(`${sessionCookieName}=`));
+  if (!setCookie) throw new StagingApiError('Sign-in set no session cookie.');
+
+  const attributes = setCookie.toLowerCase();
+  for (const attribute of ['secure', 'httponly', 'samesite=strict'])
+    if (!attributes.includes(`; ${attribute}`))
+      throw new StagingApiError(`The session cookie lost its ${attribute} attribute.`);
+  return setCookie.split(';')[0];
+}
+
+async function signedIn(
+  origin: string,
+  response: Response,
+): Promise<StagingSession & { userId: string }> {
+  const body = signedInSchema.parse(await response.json());
+  return { origin, cookie: sessionCookie(response), csrf: body.csrf, userId: body.user.id };
+}
+
+export async function signUp(
+  origin: string,
+  account: { name: string; email: string; password: string },
+): Promise<StagingSession & { userId: string }> {
+  return signedIn(
+    origin,
+    await send(origin, '/api/auth/register', { method: 'POST', body: account }),
+  );
+}
+
+export async function signIn(
+  origin: string,
+  account: { email: string; password: string },
+): Promise<StagingSession & { userId: string }> {
+  return signedIn(
+    origin,
+    await send(origin, '/api/auth/login', {
+      method: 'POST',
+      body: { email: account.email, password: account.password },
+    }),
+  );
+}
+
+/** The account's own ledger, which sign-up creates. */
+export async function personalGroupId(session: StagingSession, userId: string): Promise<string> {
+  const summary = accountSummarySchema.parse(
+    await (await send(session.origin, '/api/me', { method: 'GET', session })).json(),
+  );
+  const personal = summary.groups.find(group => group.ownerId === userId);
+  if (!personal) throw new StagingApiError('The new account has no personal ledger.');
+  return personal.id;
+}
+
+export async function saveTransactions(
+  session: StagingSession,
+  groupId: string,
+  transactions: readonly TransactionInput[],
+): Promise<void> {
+  await send(session.origin, `/api/groups/${groupId}/transactions`, {
+    method: 'POST',
+    session,
+    body: { transactions },
+  });
+}
+
+export async function listTransactions(
+  session: StagingSession,
+  groupId: string,
+): Promise<SeededTransaction[]> {
+  const response = await send(session.origin, `/api/groups/${groupId}/transactions`, {
+    method: 'GET',
+    session,
+  });
+  return z
+    .array(storedTransactionSchema)
+    .parse(await response.json())
+    .map(row => ({ clientId: row.clientId, merchant: row.merchant, amountWon: row.amount }));
+}
+
+/** Asks the real Jev for categories, then reports the kept ones, as the import screen does. */
+export async function categorizeMerchants(
+  session: StagingSession,
+  merchants: readonly string[],
+): Promise<void> {
+  const batchId = crypto.randomUUID();
+  const response = await send(session.origin, '/api/categories/suggest', {
+    method: 'POST',
+    session,
+    body: { merchants, batchId },
+  });
+  const { categories } = categoryResponseSchema.parse(await response.json());
+  await send(session.origin, '/api/categories/feedback', {
+    method: 'POST',
+    session,
+    body: {
+      batchId,
+      choices: categories.map((suggestion, position) => ({
+        position,
+        suggested: suggestion.category,
+        final: suggestion.category,
+      })),
+    },
+  });
+}
+
+/** Deletes the signed-in account; the server records the deletion in its privacy log. */
+export async function deleteAccount(session: StagingSession, password: string): Promise<void> {
+  await send(session.origin, '/api/account/delete', {
+    method: 'POST',
+    session,
+    body: { currentPassword: password, confirmation: '계정과 데이터 삭제' },
+  });
+}
