@@ -237,7 +237,7 @@ export async function removeFixtures(adb: SessionAdb): Promise<void> {
   await adb.run('shell', 'rm', '-rf', phoneFixtureDirectory);
 }
 
-/** Put back what the session changes on the phone: Do Not Disturb, airplane mode, rotation, fold state and, with capture still off, the SMS grant. */
+/** Put back what the session changes on the phone: Do Not Disturb, airplane mode, rotation and fold state. */
 export async function restorePhoneSettings(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
   if (facts.doNotDisturbWasOff) await adb.run('shell', 'cmd', 'notification', 'set_dnd', 'off');
   await adb.run(
@@ -259,7 +259,10 @@ export async function restorePhoneSettings(adb: SessionAdb, facts: PhoneFacts): 
     await adb.run('shell', 'settings', 'put', 'system', 'user_rotation', facts.userRotation);
   if (facts.fold.type === 'foldable')
     await adb.run('shell', 'cmd', 'device_state', 'state', 'reset');
-  // The SMS grant comes back only once capture is shown off; otherwise it stays revoked and teardown reports why.
+}
+
+/** Gives the SMS grant back only once capture is shown off; otherwise it stays revoked and the check's failure says why. */
+export async function restoreSmsGrant(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
   await assertCaptureLeftOff(adb);
   if (facts.smsPermissionWasGranted)
     await adb.run('shell', 'pm', 'grant', speelyPackage, smsPermission);

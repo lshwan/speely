@@ -17,6 +17,7 @@ import {
   readPhoneFacts,
   removeFixtures,
   restorePhoneSettings,
+  restoreSmsGrant,
   isolatePhone,
   type PhoneFacts,
   type SessionAdb,
@@ -145,7 +146,9 @@ async function setUpPhone(options: {
   await production.poll();
   const redirect = await pointPhoneAtServer(adb, serverPort);
   teardown.defer('adb reverse mapping', redirect.restore);
-  teardown.defer('phone settings and capture', () => restorePhoneSettings(adb, facts));
+  // Its own step, after the settings step in teardown's reverse order: a failed setting never skips the capture check.
+  teardown.defer('capture check and SMS grant', () => restoreSmsGrant(adb, facts));
+  teardown.defer('phone settings', () => restorePhoneSettings(adb, facts));
   await isolatePhone(adb, facts);
   const capture = startCaptureWatch({
     adb,
@@ -300,11 +303,6 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
   const sink = hitFileSink(join(paths.reportDirectory, evidenceFiles.oracleHits), hits);
   const stopping = new AbortController();
   const stopReasons: string[] = [];
-  const handleAbort = () => {
-    stopReasons.push('interrupted');
-    stopping.abort();
-  };
-  options.signal.addEventListener('abort', handleAbort, { once: true });
   const record: {
     daemon?: PhoneDaemon;
     phone?: PhoneSetup;
@@ -313,6 +311,13 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     phase?: AgentPhase;
     error?: string;
   } = {};
+  const stopSession = (reason: string) => {
+    stopReasons.push(reason);
+    stopping.abort();
+    record.daemon?.close(reason);
+  };
+  const handleAbort = () => stopSession('interrupted');
+  options.signal.addEventListener('abort', handleAbort, { once: true });
 
   try {
     if (options.signal.aborted) throw new Error('interrupted before setup');
@@ -337,10 +342,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
         reportDirectory: paths.reportDirectory,
         serverPort: sessionServerPort,
         sink,
-        onStop: reason => {
-          stopReasons.push(reason);
-          stopping.abort();
-        },
+        onStop: stopSession,
       });
 
     const fixtures = syntheticFixtures(seoulDate(startedAt));
@@ -378,6 +380,8 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     });
     record.daemon = daemon;
     teardown.defer('phone daemon', daemon.stop);
+    // A stop during setup fired before onStop could close the daemon.
+    if (stopping.signal.aborted) throw new Error(stopReasons.join('; '));
 
     record.phase = await runAgentPhase({
       ...options,

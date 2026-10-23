@@ -27,6 +27,7 @@ import {
   admitPhone,
   pointPhoneAtServer,
   restorePhoneSettings,
+  restoreSmsGrant,
   sessionAdb,
   type PhoneFacts,
   type SessionAdb,
@@ -596,6 +597,26 @@ it('reports an agent that cannot start instead of ending the harness', async () 
   expect(await readFile(join(directory, 'transcript.jsonl'), 'utf8')).toBe('');
 });
 
+it('never starts the agent once the session is already stopping', async () => {
+  const workspace = await blindWorkspace();
+  const directory = await scratchDirectory('speely-agent-run-');
+  const marker = join(directory, 'spawned');
+  const stopping = new AbortController();
+  stopping.abort();
+  const outcome = await runBlindAgent({
+    plan: { command: '/usr/bin/touch', args: [marker], env: {}, cwd: workspace.directory },
+    transcriptPath: join(directory, 'transcript.jsonl'),
+    stderrPath: join(directory, 'stderr.log'),
+    expectation,
+    onVerdict: async () => {},
+    budgetMs: 60000,
+    maxTurns: 10,
+    signal: stopping.signal,
+  });
+  expect(outcome).toEqual({ type: 'stopped', reason: 'aborted', turns: 0 });
+  await expect(access(marker)).rejects.toThrow('ENOENT');
+});
+
 async function exitingAdb(directory: string): Promise<SessionAdb> {
   const adbPath = join(directory, 'adb');
   await writeFile(adbPath, '#!/bin/sh\nexit 0\n');
@@ -662,14 +683,20 @@ const facts: PhoneFacts = {
 
 it('gives the SMS grant back only when the session left capture off', async () => {
   const off = recordingAdb('<map>\n    <boolean name="enabled" value="false" />\n</map>');
-  await restorePhoneSettings(off, facts);
+  await restoreSmsGrant(off, facts);
   expect(off.calls.at(-1)).toBe('shell pm grant app.speely.diary android.permission.RECEIVE_SMS');
-  expect(off.calls).toContain('shell cmd notification set_dnd off');
 
   const on = recordingAdb(capturedOn);
-  await expect(restorePhoneSettings(on, facts)).rejects.toThrow('capture is on');
+  await expect(restoreSmsGrant(on, facts)).rejects.toThrow('capture is on');
   expect(on.calls.some(call => call.includes('pm grant'))).toBe(false);
-  expect(on.calls).toContain('shell cmd connectivity airplane-mode disable');
+});
+
+it('restores the phone settings the session changed', async () => {
+  const phone = recordingAdb(capturedOn);
+  await restorePhoneSettings(phone, facts);
+  expect(phone.calls).toContain('shell cmd notification set_dnd off');
+  expect(phone.calls).toContain('shell cmd connectivity airplane-mode disable');
+  expect(phone.calls.some(call => call.includes('pm grant'))).toBe(false);
 });
 
 it('reads the SMS grant and notification access from adb output', () => {

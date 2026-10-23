@@ -166,6 +166,8 @@ type StopReason = Extract<AgentOutcome, { type: 'stopped' }>['reason'] | 'not-bl
 /** Runs the agent to its end or its budget, saving every stream-json line as the transcript. */
 export async function runBlindAgent(options: AgentRunOptions): Promise<AgentOutcome> {
   const { plan, expectation, onVerdict, budgetMs, maxTurns, signal } = options;
+  // An 'abort' listener never fires for a signal that is already aborted.
+  if (signal.aborted) return { type: 'stopped', reason: 'aborted', turns: 0 };
   const transcript = createWriteStream(options.transcriptPath);
   const stderr = createWriteStream(options.stderrPath);
   // Listened for from the start: an event that already fired never resolves a later once().
