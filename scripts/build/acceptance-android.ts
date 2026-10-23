@@ -6,7 +6,7 @@ import {
 import { acceptanceApkPath, acceptanceInstallCommand } from './acceptance-android-build';
 
 // Builds the Android debug app the acceptance suite's phone cases run: its API origin is the deployment named by
-// SPEELY_ACCEPTANCE_URL (HTTPS, never production), so the phone reaches it over the real network, without adb reverse.
+// SPEELY_ACCEPTANCE_BASE_URL (HTTPS, never production), so the phone reaches it over the real network, without adb reverse.
 
 const origin = phoneAcceptanceOrigin(process.env[acceptanceUrlVariable]);
 

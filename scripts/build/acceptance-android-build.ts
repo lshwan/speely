@@ -7,7 +7,7 @@ export const acceptanceInstallCommand = `adb -s "$SPEELY_PHYSICAL_SERIAL" instal
 export function acceptanceBuildInstructions(origin: string): string {
   return [
     'Build and install the acceptance build for this deployment:',
-    `  SPEELY_ACCEPTANCE_URL=${origin} npx tsx scripts/build/acceptance-android.ts`,
+    `  SPEELY_ACCEPTANCE_BASE_URL=${origin} npx tsx scripts/build/acceptance-android.ts`,
     `  ${acceptanceInstallCommand}`,
     'If adb install reports INSTALL_FAILED_UPDATE_INCOMPATIBLE, the installed build is signed differently; uninstalling it erases its on-device data.',
   ].join('\n');

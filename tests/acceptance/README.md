@@ -10,7 +10,7 @@ Pass means every case passed once. Retries are off, `test.only` fails the run, a
 
 | Variable                           | Used by                 | Value                                                                                                                                                                                                                                                  |
 | ---------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SPEELY_ACCEPTANCE_URL`            | everything              | The deployment, e.g. `https://staging.speely.app`. Production (`speely.app`, `www.speely.app`) is refused, as is anything with a path, query or credentials. Plain HTTP is accepted only for `http://localhost:<port>`, the local verification server. |
+| `SPEELY_ACCEPTANCE_BASE_URL`       | everything              | The deployment, e.g. `https://staging.speely.app`. Production (`speely.app`, `www.speely.app`) is refused, as is anything with a path, query or credentials. Plain HTTP is accepted only for `http://localhost:<port>`, the local verification server. |
 | `SPEELY_ACCEPTANCE_RESEND_API_KEY` | a deployment            | A Resend key that can read sent mail (full access). [W04] reads the verification and recovery mail the deployment sent through Resend.                                                                                                                 |
 | `SPEELY_ACCEPTANCE_MAIL_OUTBOX`    | local verification only | The outbox file the local server writes instead of sending mail.                                                                                                                                                                                       |
 | `SPEELY_PHYSICAL_SERIAL`           | phone cases             | The test phone's serial (`adb devices`). It's required: the suite never picks a phone itself.                                                                                                                                                          |
@@ -20,12 +20,12 @@ Pass means every case passed once. Retries are off, `test.only` fails the run, a
 
 ```sh
 # Web, desktop and mobile projects
-SPEELY_ACCEPTANCE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> npm run test:acceptance
+SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> npm run test:acceptance
 
 # Phone: build the debug app with the staging URL built in, install it, run the phone cases
-SPEELY_ACCEPTANCE_URL=https://staging.speely.app npm run acceptance:android-build
+SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app npm run acceptance:android-build
 adb -s "$SPEELY_PHYSICAL_SERIAL" install -r android/app/build/outputs/apk/debug/app-debug.apk
-SPEELY_ACCEPTANCE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> \
+SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> \
   SPEELY_PHYSICAL_SERIAL=<serial> npm run test:acceptance:phone
 ```
 
@@ -64,7 +64,7 @@ temporary database, the built web app, the synthetic Jev and a mail outbox in pl
 
 ```sh
 npm run acceptance:local-server   # needs .models/ with the design model; prints the run command
-SPEELY_ACCEPTANCE_URL=http://localhost:4297 SPEELY_ACCEPTANCE_MAIL_OUTBOX=<printed path> npm run test:acceptance
+SPEELY_ACCEPTANCE_BASE_URL=http://localhost:4297 SPEELY_ACCEPTANCE_MAIL_OUTBOX=<printed path> npm run test:acceptance
 ```
 
 That proves the cases, the production build, the security headers, the service worker and the mail token flow work

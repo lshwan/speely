@@ -313,7 +313,7 @@ it('names the acceptance build steps, not adb reverse, when the installed app ta
     acceptanceBuildInstructions(stagingOrigin),
   );
   await expect(refusal).rejects.toThrow(
-    /SPEELY_ACCEPTANCE_URL=https:\/\/staging\.speely\.app npx tsx scripts\/build\/acceptance-android\.ts/,
+    /SPEELY_ACCEPTANCE_BASE_URL=https:\/\/staging\.speely\.app npx tsx scripts\/build\/acceptance-android\.ts/,
   );
   await expect(refusal).rejects.not.toThrow(/adb reverse/);
 });

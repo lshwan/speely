@@ -1,5 +1,5 @@
 /** The base URL every acceptance case runs against, e.g. https://staging.speely.app. */
-export const acceptanceUrlVariable = 'SPEELY_ACCEPTANCE_URL';
+export const acceptanceUrlVariable = 'SPEELY_ACCEPTANCE_BASE_URL';
 
 // Real users' ledgers live here; no acceptance case, build or phone may ever point at it.
 const productionHosts: ReadonlySet<string> = new Set(['speely.app', 'www.speely.app']);
@@ -15,7 +15,7 @@ function hostOf(url: URL): string {
   return url.hostname.toLowerCase().replace(/\.$/, '');
 }
 
-/** The target named by SPEELY_ACCEPTANCE_URL; production, paths and anything not HTTPS or loopback are refused. */
+/** The target named by SPEELY_ACCEPTANCE_BASE_URL; production, paths and anything not HTTPS or loopback are refused. */
 export function parseAcceptanceTarget(value: string | undefined): AcceptanceTarget {
   if (!value)
     throw new Error(
