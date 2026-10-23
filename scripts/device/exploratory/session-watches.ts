@@ -5,7 +5,7 @@ import { appendFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
-import { speelyPackage } from '../android/physical-device';
+import { assertCaptureIdle, speelyPackage } from '../android/physical-device';
 import { parseCloudLogEntries, parseServerLogLines } from '../run-log-records';
 import type { SessionAdb } from './android-phone-setup';
 import {
@@ -31,13 +31,24 @@ export type SessionWatch = { stop: () => Promise<void> };
 
 const processStopGraceMs = 5000;
 
-async function stopChild(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const exited = once(child, 'close');
-  child.kill('SIGINT');
+/** A child process with its end listened for from the spawn on: a spawn failure or an early exit is never missed. */
+type WatchedChild = { child: ChildProcess; closed: Promise<void> };
+
+function spawnWatched(command: string, args: ReadonlyArray<string>): WatchedChild {
+  const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'ignore'] });
+  const closed = new Promise<void>(resolve => {
+    // A spawn failure (adb gone) ends the watch; the missing output shows in the evidence.
+    child.once('error', () => resolve());
+    child.once('close', () => resolve());
+  });
+  return { child, closed };
+}
+
+async function stopChild({ child, closed }: WatchedChild): Promise<void> {
+  if (child.exitCode === null && child.signalCode === null) child.kill('SIGINT');
   const timer = setTimeout(() => child.kill('SIGKILL'), processStopGraceMs);
   try {
-    await exited;
+    await closed;
   } finally {
     clearTimeout(timer);
   }
@@ -70,31 +81,30 @@ export function startScreenRecording({
   displayArguments: ReadonlyArray<string>;
 }): SessionWatch & { chunks: () => ReadonlyArray<RecordingChunk> } {
   const chunks: RecordingChunk[] = [];
-  const state: { stopped: boolean; current?: ChildProcess } = { stopped: false };
+  const state: { stopped: boolean; current?: WatchedChild } = { stopped: false };
 
   async function recordChunk(index: number): Promise<RecordingChunk> {
     const name = `recording-${String(index).padStart(3, '0')}.h264`;
     const output = createWriteStream(join(directory, name));
+    const written = once(output, 'close');
     const startMs = Date.now();
-    const recorder = spawn(
-      adb.adbPath,
-      [
-        '-s',
-        adb.serial,
-        'exec-out',
-        'screenrecord',
-        '--output-format=h264',
-        '--time-limit',
-        String(recordingChunkSeconds),
-        ...displayArguments,
-        '-',
-      ],
-      { stdio: ['ignore', 'pipe', 'ignore'] },
-    );
+    const recorder = spawnWatched(adb.adbPath, [
+      '-s',
+      adb.serial,
+      'exec-out',
+      'screenrecord',
+      '--output-format=h264',
+      '--time-limit',
+      String(recordingChunkSeconds),
+      ...displayArguments,
+      '-',
+    ]);
     state.current = recorder;
-    recorder.stdout.pipe(output);
-    await once(recorder, 'close');
-    await once(output, 'close');
+    recorder.child.stdout?.pipe(output);
+    await recorder.closed;
+    // A recorder that never started has no pipe to end the file.
+    if (!output.writableEnded) output.end();
+    await written;
     const chunk = { path: `recordings/${name}`, startMs, endMs: Date.now() };
     chunks.push(chunk);
     return chunk;
@@ -130,37 +140,42 @@ export function startLogcatWatch(options: {
 }): SessionWatch {
   const { adb, speelyUid, sinceMs, directory, sink } = options;
   const since = (sinceMs / 1000).toFixed(3);
-  const events = spawn(
-    adb.adbPath,
-    [
-      '-s',
-      adb.serial,
-      'logcat',
-      '-v',
-      'epoch',
-      '-b',
-      'events',
-      '-T',
-      since,
-      '-e',
-      speelyPackage.replaceAll('.', '\\.'),
-    ],
-    { stdio: ['ignore', 'pipe', 'ignore'] },
-  );
-  const crashes = spawn(
-    adb.adbPath,
-    ['-s', adb.serial, 'logcat', '-v', 'epoch', '-b', 'crash', '-T', since, `--uid=${speelyUid}`],
-    { stdio: ['ignore', 'pipe', 'ignore'] },
-  );
+  const events = spawnWatched(adb.adbPath, [
+    '-s',
+    adb.serial,
+    'logcat',
+    '-v',
+    'epoch',
+    '-b',
+    'events',
+    '-T',
+    since,
+    '-e',
+    speelyPackage.replaceAll('.', '\\.'),
+  ]);
+  const crashes = spawnWatched(adb.adbPath, [
+    '-s',
+    adb.serial,
+    'logcat',
+    '-v',
+    'epoch',
+    '-b',
+    'crash',
+    '-T',
+    since,
+    `--uid=${speelyUid}`,
+  ]);
   const eventsFile = createWriteStream(join(directory, 'logcat-speely-events.txt'));
   const crashFile = createWriteStream(join(directory, 'logcat-speely-crash.txt'));
-  crashes.stdout.pipe(crashFile);
+  // Ctrl-C reaches the adb children too, so these files may close long before teardown asks.
+  const filesClosed = Promise.all([once(eventsFile, 'close'), once(crashFile, 'close')]);
+  crashes.child.stdout?.pipe(crashFile);
   const state: { pending: string; writes: Promise<void> } = {
     pending: '',
     writes: Promise.resolve(),
   };
-  events.stdout.setEncoding('utf8');
-  events.stdout.on('data', (chunk: string) => {
+  events.child.stdout?.setEncoding('utf8');
+  events.child.stdout?.on('data', (chunk: string) => {
     eventsFile.write(chunk);
     const lines = (state.pending + chunk).split('\n');
     state.pending = lines.pop() ?? '';
@@ -172,8 +187,8 @@ export function startLogcatWatch(options: {
       await state.writes;
       await sink(logcatOracleHits(state.pending, speelyPackage));
       eventsFile.end();
-      await once(eventsFile, 'close');
-      await once(crashFile, 'close');
+      if (!crashFile.writableEnded) crashFile.end();
+      await filesClosed;
     },
   };
 }
@@ -337,6 +352,53 @@ export function startServerAndLedgerWatch({
       clearInterval(timer);
       await state.polling.catch(() => undefined);
       await poll();
+    },
+  };
+}
+
+const capturePollMs = 5000;
+
+/** Speely's capture setting during the session: switched on, it could read the owner's real card messages, so the session stops. */
+export function startCaptureWatch({
+  adb,
+  sink,
+  onCaptureOn,
+}: {
+  adb: SessionAdb;
+  sink: HitSink;
+  onCaptureOn: () => void;
+}): SessionWatch {
+  const state: { polling: Promise<void>; reported: boolean } = {
+    polling: Promise.resolve(),
+    reported: false,
+  };
+
+  async function check(): Promise<void> {
+    try {
+      await assertCaptureIdle(adb.run);
+    } catch (error) {
+      if (state.reported) return;
+      state.reported = true;
+      await sink([
+        {
+          source: 'phone',
+          kind: 'capture-on',
+          timeMs: Date.now(),
+          detail: error instanceof Error ? error.message : 'capture state unreadable',
+        },
+      ]);
+      onCaptureOn();
+    }
+  }
+
+  const timer = setInterval(() => {
+    state.polling = state.polling.then(check);
+  }, capturePollMs);
+
+  return {
+    stop: async () => {
+      clearInterval(timer);
+      await state.polling;
     },
   };
 }

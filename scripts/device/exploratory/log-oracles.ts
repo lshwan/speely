@@ -1,6 +1,6 @@
 import { responseStatusOf, type RunLogRecord } from '../run-log-records';
 
-export type OracleSource = 'server' | 'production' | 'logcat' | 'ledger';
+export type OracleSource = 'server' | 'production' | 'logcat' | 'ledger' | 'phone';
 
 /** Something a harness-side check saw, timed so it lines up with the action log. */
 export type OracleHit = {

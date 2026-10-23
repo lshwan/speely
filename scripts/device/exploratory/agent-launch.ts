@@ -78,6 +78,7 @@ export function agentEnvironment(
     HOME: agentHome,
     CLAUDE_CONFIG_DIR: `${agentHome}/.claude`,
     DISABLE_AUTOUPDATER: '1',
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
   };
   environment.PATH = (environment.PATH ?? '')
@@ -143,7 +144,8 @@ export function planAgentLaunch(options: AgentLaunchOptions): AgentLaunchPlan {
 export type AgentOutcome =
   | { type: 'finished'; exitCode: number | null; turns: number }
   | { type: 'stopped'; reason: 'budget-minutes' | 'budget-turns' | 'aborted'; turns: number }
-  | { type: 'not-blind'; problems: ReadonlyArray<string> };
+  | { type: 'not-blind'; problems: ReadonlyArray<string> }
+  | { type: 'failed-to-start'; message: string };
 
 export type AgentRunOptions = {
   plan: AgentLaunchPlan;
@@ -166,13 +168,19 @@ export async function runBlindAgent(options: AgentRunOptions): Promise<AgentOutc
   const { plan, expectation, onVerdict, budgetMs, maxTurns, signal } = options;
   const transcript = createWriteStream(options.transcriptPath);
   const stderr = createWriteStream(options.stderrPath);
+  // Listened for from the start: an event that already fired never resolves a later once().
+  const written = Promise.all([once(transcript, 'close'), once(stderr, 'close')]);
   const agent = spawn(plan.command, plan.args, {
     cwd: plan.cwd,
     env: plan.env,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   agent.stderr.pipe(stderr);
-  const exited = once(agent, 'close');
+  // A spawn failure (no claude on PATH) arrives as 'error'; unhandled, it would end the harness before teardown.
+  const exited = new Promise<{ exitCode: number | null; spawnError?: string }>(resolve => {
+    agent.once('error', error => resolve({ exitCode: null, spawnError: error.message }));
+    agent.once('close', code => resolve({ exitCode: code }));
+  });
   const state: {
     turns: number;
     stopReason?: StopReason;
@@ -223,7 +231,8 @@ export async function runBlindAgent(options: AgentRunOptions): Promise<AgentOutc
         if (state.turns > maxTurns) stop('budget-turns');
       }
     }
-    const [exitCode] = await exited;
+    const { exitCode, spawnError } = await exited;
+    if (spawnError !== undefined) return { type: 'failed-to-start', message: spawnError };
     if (state.stopReason === 'not-blind') return { type: 'not-blind', problems: state.problems };
     if (state.stopReason !== undefined)
       return { type: 'stopped', reason: state.stopReason, turns: state.turns };
@@ -231,15 +240,17 @@ export async function runBlindAgent(options: AgentRunOptions): Promise<AgentOutc
       return { type: 'not-blind', problems: ['the agent exited before its init event'] };
     return {
       type: 'finished',
-      exitCode: typeof exitCode === 'number' ? exitCode : null,
+      exitCode,
       turns: state.turns,
     };
   } finally {
     clearTimeout(budgetTimer);
     signal.removeEventListener('abort', handleAbort);
     if (agent.exitCode === null && agent.signalCode === null) agent.kill('SIGKILL');
+    // After 'close' (or a spawn failure, which destroys the pipe without ending it) nothing more is written.
+    await exited;
     transcript.end();
-    stderr.end();
-    await Promise.all([once(transcript, 'close'), once(stderr, 'close')]);
+    if (!stderr.writableEnded) stderr.end();
+    await written;
   }
 }

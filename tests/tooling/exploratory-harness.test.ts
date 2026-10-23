@@ -21,18 +21,28 @@ import {
   agentSettings,
   blindAgentTools,
   planAgentLaunch,
+  runBlindAgent,
 } from '../../scripts/device/exploratory/agent-launch';
 import {
   admitPhone,
   pointPhoneAtServer,
+  restorePhoneSettings,
   sessionAdb,
+  type PhoneFacts,
+  type SessionAdb,
 } from '../../scripts/device/exploratory/android-phone-setup';
 import {
   foldStates,
   foregroundPackage,
+  hasNotificationListener,
+  isPermissionGranted,
   screenElements,
   shellInputText,
 } from '../../scripts/device/exploratory/android-readings';
+import {
+  startLogcatWatch,
+  startScreenRecording,
+} from '../../scripts/device/exploratory/session-watches';
 import {
   assertBlindLocation,
   createBlindWorkspace,
@@ -122,6 +132,13 @@ it('refuses screen input while another app is in front, and swipes that open the
       { action: 'screenshot' },
       { ...speely, foregroundPackage: 'com.sec.android.app.launcher' },
     ),
+  ).toMatch('not in front');
+  expect(screenRefusal({ action: 'screenshot' }, speely)).toBeUndefined();
+  expect(
+    screenRefusal(tap, { ...speely, foregroundPackage: 'com.google.android.permissioncontroller' }),
+  ).toMatch('not in front');
+  expect(
+    screenRefusal({ action: 'home' }, { ...speely, foregroundPackage: 'com.kakao.talk' }),
   ).toBeUndefined();
   const shade = {
     action: 'swipe',
@@ -324,6 +341,8 @@ const cleanInit = {
   permissionMode: 'dontAsk',
   slash_commands: [],
   apiKeySource: 'none',
+  memory_paths: { auto: null },
+  additional_directories: [],
 };
 
 it('accepts an init event that loaded only the workspace and the phone tools', () => {
@@ -381,6 +400,7 @@ it('hands the agent only what the claude CLI needs: no provider keys, no reposit
     CLAUDE_CONFIG_DIR: '/tmp/agent-home/.claude',
     DISABLE_AUTOUPDATER: '1',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
   });
   expect(() =>
     agentEnvironment({
@@ -526,4 +546,148 @@ it('reads the phone state the daemon acts on', () => {
   expect(screenElements(dump, new Set(['app.speely.diary']))).toEqual([
     '[10,100][300,180] Button "소비 가져오기 & 기록" clickable',
   ]);
+});
+
+it('fails a session whose init event shows auto memory, extra directories or another permission mode', () => {
+  const problems = (event: unknown) => {
+    const verdict = judgeBlindness(event, expectation);
+    return verdict.type === 'not-blind' ? verdict.problems.join(' | ') : '';
+  };
+  expect(problems({ ...cleanInit, memory_paths: { auto: '/tmp/h/.claude/projects/x/' } })).toBe(
+    'memory paths are loaded',
+  );
+  expect(problems({ ...cleanInit, additional_directories: ['/Users/someone'] })).toBe(
+    'directories beyond the workspace are added',
+  );
+  expect(problems({ ...cleanInit, permissionMode: 'bypassPermissions' })).toBe(
+    'permission mode is bypassPermissions, not dontAsk',
+  );
+  expect(
+    problems({ ...cleanInit, memory_paths: undefined, additional_directories: undefined }),
+  ).toBe('');
+});
+
+it('reports an agent that cannot start instead of ending the harness', async () => {
+  const workspace = await blindWorkspace();
+  const directory = await scratchDirectory('speely-agent-run-');
+  const verdicts: unknown[] = [];
+  const outcome = await runBlindAgent({
+    plan: {
+      command: join(directory, 'no-such-claude'),
+      args: [],
+      env: { PATH: '/usr/bin' },
+      cwd: workspace.directory,
+    },
+    transcriptPath: join(directory, 'transcript.jsonl'),
+    stderrPath: join(directory, 'stderr.log'),
+    expectation,
+    onVerdict: async verdict => {
+      verdicts.push(verdict);
+    },
+    budgetMs: 60000,
+    maxTurns: 10,
+    signal: new AbortController().signal,
+  });
+  expect(outcome).toMatchObject({
+    type: 'failed-to-start',
+    message: expect.stringContaining('ENOENT'),
+  });
+  expect(verdicts).toEqual([]);
+  expect(await readFile(join(directory, 'transcript.jsonl'), 'utf8')).toBe('');
+});
+
+async function exitingAdb(directory: string): Promise<SessionAdb> {
+  const adbPath = join(directory, 'adb');
+  await writeFile(adbPath, '#!/bin/sh\nexit 0\n');
+  await chmod(adbPath, 0o755);
+  return sessionAdb(adbPath, 'R3CX20RKAED');
+}
+
+it('stops the logcat watch and the recordings even when their adb processes already ended (Ctrl-C, unplugged phone)', async () => {
+  const directory = await scratchDirectory('speely-ended-adb-');
+  const adb = await exitingAdb(directory);
+  const hits: unknown[] = [];
+  const logcat = startLogcatWatch({
+    adb,
+    speelyUid: 10234,
+    sinceMs: Date.now(),
+    directory,
+    sink: async found => {
+      hits.push(...found);
+    },
+  });
+  await mkdir(join(directory, 'recordings'));
+  const recording = startScreenRecording({
+    adb,
+    directory: join(directory, 'recordings'),
+    displayArguments: [],
+  });
+  await new Promise(resolveWait => setTimeout(resolveWait, 300));
+  await expect(
+    Promise.race([
+      Promise.all([logcat.stop(), recording.stop()]),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('teardown hung')), 5000)),
+    ]),
+  ).resolves.toBeDefined();
+  expect(recording.chunks()).toHaveLength(1);
+  expect(hits).toEqual([]);
+});
+
+const capturedOn = '<map>\n    <boolean name="enabled" value="true" />\n</map>';
+
+function recordingAdb(captureConfig: string): SessionAdb & { calls: string[] } {
+  const calls: string[] = [];
+  return {
+    calls,
+    serial: 'R3CX20RKAED',
+    adbPath: 'adb',
+    runBinary: async () => Buffer.alloc(0),
+    run: async (...args) => {
+      calls.push(args.join(' '));
+      return { stdout: args.includes('run-as') ? captureConfig : '' };
+    },
+  };
+}
+
+const facts: PhoneFacts = {
+  model: 'SM-F971N',
+  speelyUid: 10234,
+  fold: { type: 'unsupported' },
+  airplaneWasOn: false,
+  autoRotateWasOn: true,
+  userRotation: '0',
+  smsPermissionWasGranted: true,
+  doNotDisturbWasOff: true,
+};
+
+it('gives the SMS grant back only when the session left capture off', async () => {
+  const off = recordingAdb('<map>\n    <boolean name="enabled" value="false" />\n</map>');
+  await restorePhoneSettings(off, facts);
+  expect(off.calls.at(-1)).toBe('shell pm grant app.speely.diary android.permission.RECEIVE_SMS');
+  expect(off.calls).toContain('shell cmd notification set_dnd off');
+
+  const on = recordingAdb(capturedOn);
+  await expect(restorePhoneSettings(on, facts)).rejects.toThrow('capture is on');
+  expect(on.calls.some(call => call.includes('pm grant'))).toBe(false);
+  expect(on.calls).toContain('shell cmd connectivity airplane-mode disable');
+});
+
+it('reads the SMS grant and notification access from adb output', () => {
+  const dumpsys =
+    '    runtime permissions:\n      android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SET ]\n      android.permission.RECEIVE_SMS: granted=false, flags=[ USER_SET ]\n';
+  expect(isPermissionGranted(dumpsys, 'android.permission.RECEIVE_SMS')).toBe(false);
+  expect(
+    isPermissionGranted(
+      dumpsys.replace('RECEIVE_SMS: granted=false', 'RECEIVE_SMS: granted=true'),
+      'android.permission.RECEIVE_SMS',
+    ),
+  ).toBe(true);
+  expect(
+    hasNotificationListener(
+      'com.kakao.talk/.Listener:app.speely.diary/app.speely.diary.CaptureListener',
+      'app.speely.diary',
+    ),
+  ).toBe(true);
+  expect(hasNotificationListener('com.kakao.talk/.Listener', 'app.speely.diary')).toBe(false);
+  expect(hasNotificationListener('null', 'app.speely.diary')).toBe(false);
 });

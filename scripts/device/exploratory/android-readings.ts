@@ -49,6 +49,20 @@ export function foldStates(printStatesOutput: string): FoldStates {
     : { type: 'unsupported' };
 }
 
+/** Whether `dumpsys package` lists a runtime permission as granted to the package. */
+export function isPermissionGranted(dumpsysPackageOutput: string, permission: string): boolean {
+  return dumpsysPackageOutput
+    .split(/\r?\n/)
+    .some(line => line.trim().startsWith(`${permission}: granted=true`));
+}
+
+/** Whether `settings get secure enabled_notification_listeners` names one of the package's components. */
+export function hasNotificationListener(listenersSetting: string, packageName: string): boolean {
+  return listenersSetting
+    .split(':')
+    .some(component => component.trim().split('/')[0] === packageName);
+}
+
 /** Whether an Android setting read with `settings get` is on; `null` (never set) counts as off. */
 export function isSettingOn(settingsGetOutput: string): boolean {
   const setting = settingsGetOutput.trim();

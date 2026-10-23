@@ -33,7 +33,8 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
 
 1. **Admits the phone** with the device suite's own guards: one physical phone
    (`SPEELY_PHYSICAL_SERIAL`), not an emulator, the installed app's built-in origin is the
-   suite's `http://127.0.0.1:4183` (`installed-app-origin.ts`), and capture is off.
+   suite's `http://127.0.0.1:4183` (`installed-app-origin.ts`), and capture is off. It also
+   refuses a phone where Speely has notification access.
 2. **Starts a temporary server** on port 8797 (refused when anything answers there, and never
    4183), at `SPEELY_LOG_LEVEL=debug`, with a fresh ledger in `.cache/exploratory/<session>/`
    and the synthetic Jev. No mail provider, no provider key.
@@ -42,13 +43,18 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
    the session. Production 5xx, ERROR and `log.rejected` records are kept as hits.
 4. **Maps only the session server**: `adb reverse tcp:4183 → tcp:8797`, and refuses when any
    other mapping exists.
-5. **Launches offline once**, on every session (`docs/process/device-runs.md`): Wi-Fi and
+5. **Isolates the owner's data**: revokes Speely's SMS permission for the session if it was
+   granted, turns on Do Not Disturb, and checks every 5 s that capture is still off. Capture
+   switched on stops the session.
+6. **Launches offline once**, on every session (`docs/process/device-runs.md`): Wi-Fi and
    mobile data off, launch, stop, launch, stop, restore. Which build was installed before
    cannot be read back, so it is never skipped.
-6. **Builds the blind workspace**, pushes the fixtures to the phone, starts the recordings and
+7. **Builds the blind workspace**, pushes the fixtures to the phone, starts the recordings and
    the logcat watch, and launches the agent.
-7. **Tears down**, always: closes the phone, stops the agent, the recordings, the watches and
-   the server, restores airplane mode, rotation and fold state, removes the pushed fixtures,
+8. **Tears down**, always: closes the phone, stops the agent, the recordings, the watches and
+   the server, restores Do Not Disturb, airplane mode, rotation and fold state, checks capture is
+   still off before giving the SMS permission back (it stays revoked otherwise, and teardown
+   reports it), removes the pushed fixtures,
    puts back the previous adb reverse mapping (the live beta's, if there was one), copies the
    evidence and deletes the workspace.
 
@@ -81,13 +87,23 @@ any extra tool, a cwd other than the workspace, or any mention of the repository
 **The phone command** allows only: `screenshot`, `ui`, `tap`, `long-press`, `type`, `swipe`,
 `back`, `home`, `rotate`, `fold`/`unfold` (reported as unsupported where the phone cannot),
 `airplane on|off`, `relaunch`, `open` (bring Speely back to the front) and `wait`. Raw adb, shell,
-installs, settings and other packages are refused. Screen input is refused while anything but
-Speely, the system file picker or a permission prompt is in front, and so are swipes down from
-the status bar. `ui` lists only those packages' elements. Text reaches the WebView through
+installs, settings and other packages are refused. Screenshots and screen input are refused
+while anything but Speely or the system file picker is in front. Permission prompts are off
+limits on purpose: granting SMS access would let capture read real card messages. Swipes down
+from the status bar are refused too. `ui` lists only those packages' elements. Text reaches the WebView through
 Playwright's `insertText`, never the phone's shell; outside Speely only shell-safe ASCII can be
 typed. Airplane mode also removes the adb reverse mapping, since USB would otherwise keep the
 server reachable. Every request, refused ones included, is logged with its step number and
 times.
+
+**What the guards do not cover**, for whoever runs a session to accept or prevent:
+
+- The screen recordings capture the whole screen, so a heads-up notification that gets past Do
+  Not Disturb, or the launcher after `phone home`, is recorded. Recordings stay local and never
+  reach the agent.
+- The file picker can browse the phone's real storage, not just the fixture folder, and a real
+  statement picked there would reach the screen and the agent's screenshots. Before a session,
+  keep real statements off the test phone, or use a phone that holds none.
 
 ## Oracles
 
@@ -95,7 +111,8 @@ Harness-side, invisible to the agent, timestamped against the action log:
 
 - **Server**: 5xx responses, ERROR records and `log.rejected` from the session server's debug
   log.
-- **Phone**: Speely's crashes and ANRs from logcat, filtered on the phone (`-e` on Speely's
+- **Phone**: capture switched on (which also stops the session), and Speely's crashes and ANRs
+  from logcat, filtered on the phone (`-e` on Speely's
   package for the events buffer, `--uid` for the crash buffer), so other apps' lines never
   reach the host.
 - **Ledger**, read straight from the temporary database every 10 s: every payload holds to the

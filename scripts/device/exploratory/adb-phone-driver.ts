@@ -1,7 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { _android, type AndroidDevice } from '@playwright/test';
-import { connectDevice } from '../../../tests/device/helpers/app';
+import { deviceAdb } from '../../../tests/device/helpers/adb';
+import { connectDevice, stopApp } from '../../../tests/device/helpers/app';
 import { defaultAppApiPort } from '../../../tests/device/helpers/device-settings';
 import { androidCurrentPage } from '../android/android-current-page';
 import { screenDisplayId, speelyPackage } from '../android/physical-device';
@@ -22,8 +23,6 @@ const userRotationByOrientation: Readonly<Record<Orientation, string>> = Object.
   'reverse-portrait': '2',
   'reverse-landscape': '3',
 });
-
-const backgroundBeforeStopMs = 1000;
 
 export type AdbPhoneDriver = PhoneDriver & { close: () => Promise<void> };
 
@@ -98,10 +97,7 @@ export async function createAdbPhoneDriver(
   }
 
   async function relaunch(): Promise<string> {
-    // Leave the app before stopping it, as a user would: a foreground force-stop can drop unflushed WebView cookies.
-    await shell('input', 'keyevent', 'KEYCODE_HOME');
-    await pause(backgroundBeforeStopMs);
-    await shell('am', 'force-stop', speelyPackage);
+    await stopApp(deviceAdb(adb.adbPath, adb.serial));
     await launchSpeely(adb);
     return 'Speely restarted';
   }

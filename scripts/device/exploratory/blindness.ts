@@ -12,6 +12,8 @@ const initEventSchema = z
     skills: z.array(z.unknown()).default([]),
     model: z.string().optional(),
     permissionMode: z.string().optional(),
+    memory_paths: z.unknown().optional(),
+    additional_directories: z.unknown().optional(),
   })
   .loose();
 
@@ -23,6 +25,8 @@ export type LoadedContext = {
   skills: ReadonlyArray<unknown>;
   model?: string;
   permissionMode?: string;
+  memoryPaths: unknown;
+  additionalDirectories: unknown;
 };
 
 export type BlindnessExpectation = {
@@ -37,13 +41,14 @@ export type BlindnessVerdict =
   | { type: 'not-blind'; loaded: LoadedContext | undefined; problems: ReadonlyArray<string> };
 
 /** Words that only appear in an init event when memory or instruction files were loaded. */
-const contextFileMarkers = [
-  'CLAUDE.md',
-  'CLAUDE.local.md',
-  'AGENTS.md',
-  '/memory/',
-  'MEMORY.md',
-] as const;
+const contextFileMarkers = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'MEMORY.md'] as const;
+
+/** Absent, null, '', or an array or object holding only such values: no path in it. */
+function isEmpty(field: unknown): boolean {
+  if (field === undefined || field === null || field === '') return true;
+  if (Array.isArray(field)) return field.every(isEmpty);
+  return typeof field === 'object' && Object.values(field).every(isEmpty);
+}
 
 function problemsOf(
   loaded: LoadedContext,
@@ -61,6 +66,13 @@ function problemsOf(
     loaded.mcpServers.length === 0 ? undefined : `${loaded.mcpServers.length} MCP servers loaded`,
     loaded.plugins.length === 0 ? undefined : `${loaded.plugins.length} plugins loaded`,
     loaded.skills.length === 0 ? undefined : `${loaded.skills.length} skills loaded`,
+    loaded.permissionMode === 'dontAsk'
+      ? undefined
+      : `permission mode is ${loaded.permissionMode ?? 'unreported'}, not dontAsk`,
+    isEmpty(loaded.memoryPaths) ? undefined : 'memory paths are loaded',
+    isEmpty(loaded.additionalDirectories)
+      ? undefined
+      : 'directories beyond the workspace are added',
     ...expectation.forbiddenPaths.map(path =>
       serialized.includes(path) ? `the session names ${path}` : undefined,
     ),
@@ -91,6 +103,8 @@ export function judgeBlindness(
     skills: event.skills,
     model: event.model,
     permissionMode: event.permissionMode,
+    memoryPaths: event.memory_paths,
+    additionalDirectories: event.additional_directories,
   };
   const problems = problemsOf(loaded, JSON.stringify(initEvent), expectation);
   return problems.length === 0

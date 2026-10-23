@@ -165,13 +165,14 @@ export function parsePhoneCommand(argv: ReadonlyArray<string>): ParsedPhoneComma
   return { type: 'request', request: parsed.data };
 }
 
-/** Packages whose screens a user meets inside Speely's own flows: the file picker and permission prompts. */
+/**
+ * Speely and the system file picker its imports open. Permission prompts are left out on purpose: granting
+ * SMS access would let capture read the owner's real card messages into the session.
+ */
 export const allowedForegroundPackages: ReadonlySet<string> = new Set([
   'app.speely.diary',
   'com.android.documentsui',
   'com.google.android.documentsui',
-  'com.android.permissioncontroller',
-  'com.google.android.permissioncontroller',
 ]);
 
 /** What the daemon reads from the phone before a screen-touching action. */
@@ -180,7 +181,9 @@ export type ScreenFacts = { foregroundPackage: string | undefined; heightPx: num
 // A swipe down from the top edge opens the notification shade: other apps' notifications.
 const statusBarFraction = 0.06;
 
-const screenInputActions: ReadonlySet<PhoneAction> = new Set([
+// Screenshots too: another app's screen, a home screen or a notification must not reach the agent.
+const screenActions: ReadonlySet<PhoneAction> = new Set([
+  'screenshot',
   'tap',
   'long-press',
   'type',
@@ -188,7 +191,7 @@ const screenInputActions: ReadonlySet<PhoneAction> = new Set([
 ]);
 
 export function needsScreenFacts(request: PhoneRequest): boolean {
-  return screenInputActions.has(request.action);
+  return screenActions.has(request.action);
 }
 
 /** Why an allowed action must not run on the screen as it is now, or undefined when it may. */
@@ -198,7 +201,7 @@ export function screenRefusal(request: PhoneRequest, screen: ScreenFacts): strin
     screen.foregroundPackage === undefined ||
     !allowedForegroundPackages.has(screen.foregroundPackage)
   )
-    return 'Speely is not in front; use "phone open" or "phone relaunch" first';
+    return 'Speely is not in front (system prompts and other apps are off limits); use "phone back", "phone open" or "phone relaunch"';
   if (
     request.action === 'swipe' &&
     request.fromY < screen.heightPx * statusBarFraction &&

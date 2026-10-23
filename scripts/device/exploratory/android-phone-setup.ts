@@ -12,7 +12,14 @@ import {
   type ApiRedirect,
   type RunAdb,
 } from '../android/physical-device';
-import { foldStates, isSettingOn, reverseMappings, type FoldStates } from './android-readings';
+import {
+  foldStates,
+  hasNotificationListener,
+  isPermissionGranted,
+  isSettingOn,
+  reverseMappings,
+  type FoldStates,
+} from './android-readings';
 import { packageUid } from './log-oracles';
 import type { FixtureFile } from './synthetic-fixtures';
 
@@ -55,7 +62,27 @@ export type PhoneFacts = {
   airplaneWasOn: boolean;
   autoRotateWasOn: boolean;
   userRotation: string;
+  smsPermissionWasGranted: boolean;
+  doNotDisturbWasOff: boolean;
 };
+
+const smsPermission = 'android.permission.RECEIVE_SMS';
+
+/**
+ * For the session: no SMS permission (so capture cannot receive the owner's card messages even if switched on)
+ * and Do Not Disturb (so real notifications stay out of screenshots and recordings).
+ */
+export async function isolatePhone(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
+  if (facts.smsPermissionWasGranted)
+    await adb.run('shell', 'pm', 'revoke', speelyPackage, smsPermission);
+  await adb.run('shell', 'cmd', 'notification', 'set_dnd', 'on');
+}
+
+/** Teardown's check that the session left capture off: Speely stopped first, so nothing is mid-write. */
+async function assertCaptureLeftOff(adb: SessionAdb): Promise<void> {
+  await adb.run('shell', 'am', 'force-stop', speelyPackage);
+  await assertCaptureIdle(adb.run);
+}
 
 /** Where the fixtures go on the phone; the file picker shows it as Download › speely-test-files. */
 export const phoneFixtureDirectory = '/sdcard/Download/speely-test-files';
@@ -81,6 +108,17 @@ export async function admitPhone({
   await assertInstalledAppTargets(adb.run, appApiOrigin(defaultAppApiPort));
   // Capture on would read the owner's real card messages into the session.
   await assertCaptureIdle(adb.run);
+  const listeners = await shellText(
+    adb,
+    'settings',
+    'get',
+    'secure',
+    'enabled_notification_listeners',
+  );
+  if (hasNotificationListener(listeners, speelyPackage))
+    throw new Error(
+      `${speelyPackage} has notification access on ${adb.serial}; turn it off in system settings before a session, or capture could read real card notifications`,
+    );
   return adb;
 }
 
@@ -107,6 +145,11 @@ export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
       await shellText(adb, 'settings', 'get', 'system', 'accelerometer_rotation'),
     ),
     userRotation: await shellText(adb, 'settings', 'get', 'system', 'user_rotation'),
+    smsPermissionWasGranted: isPermissionGranted(
+      await shellText(adb, 'dumpsys', 'package', speelyPackage),
+      smsPermission,
+    ),
+    doNotDisturbWasOff: !isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'zen_mode')),
   };
 }
 
@@ -194,8 +237,9 @@ export async function removeFixtures(adb: SessionAdb): Promise<void> {
   await adb.run('shell', 'rm', '-rf', phoneFixtureDirectory);
 }
 
-/** Put back what the session's actions change on the phone: airplane mode, rotation and fold state. */
+/** Put back what the session changes on the phone: Do Not Disturb, airplane mode, rotation, fold state and, with capture still off, the SMS grant. */
 export async function restorePhoneSettings(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
+  if (facts.doNotDisturbWasOff) await adb.run('shell', 'cmd', 'notification', 'set_dnd', 'off');
   await adb.run(
     'shell',
     'cmd',
@@ -215,4 +259,8 @@ export async function restorePhoneSettings(adb: SessionAdb, facts: PhoneFacts): 
     await adb.run('shell', 'settings', 'put', 'system', 'user_rotation', facts.userRotation);
   if (facts.fold.type === 'foldable')
     await adb.run('shell', 'cmd', 'device_state', 'state', 'reset');
+  // The SMS grant comes back only once capture is shown off; otherwise it stays revoked and teardown reports why.
+  await assertCaptureLeftOff(adb);
+  if (facts.smsPermissionWasGranted)
+    await adb.run('shell', 'pm', 'grant', speelyPackage, smsPermission);
 }

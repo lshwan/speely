@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +17,7 @@ import {
   readPhoneFacts,
   removeFixtures,
   restorePhoneSettings,
+  isolatePhone,
   type PhoneFacts,
   type SessionAdb,
 } from './android-phone-setup';
@@ -35,6 +37,7 @@ import { sessionServerPort, startSessionServer } from './session-server';
 import { createTeardown, type Teardown } from './session-teardown';
 import {
   hitFileSink,
+  startCaptureWatch,
   startLogcatWatch,
   startProductionWatch,
   startScreenRecording,
@@ -123,7 +126,8 @@ async function setUpPhone(options: {
   reportDirectory: string;
   serverPort: number;
   sink: ReturnType<typeof hitFileSink>;
-  onProductionRequest: (hit: OracleHit) => void;
+  /** Stops the session: a phone request reached production, or capture was switched on. */
+  onStop: (reason: string) => void;
 }): Promise<PhoneSetup> {
   const { mode, teardown, reportDirectory, serverPort, sink } = options;
   const adb = await admitPhone({ adbPath: mode.adbPath, requestedSerial: mode.requestedSerial });
@@ -134,14 +138,21 @@ async function setUpPhone(options: {
     sinceMs,
     logPath: join(reportDirectory, evidenceFiles.productionWatch),
     sink,
-    onPhoneRequest: options.onProductionRequest,
+    onPhoneRequest: () => options.onStop('a phone request reached production'),
   });
   teardown.defer('production log watch', production.stop);
   // Before the first phone action: a stale production build would show up here, and stop the session.
   await production.poll();
   const redirect = await pointPhoneAtServer(adb, serverPort);
   teardown.defer('adb reverse mapping', redirect.restore);
-  teardown.defer('phone settings', () => restorePhoneSettings(adb, facts));
+  teardown.defer('phone settings and capture', () => restorePhoneSettings(adb, facts));
+  await isolatePhone(adb, facts);
+  const capture = startCaptureWatch({
+    adb,
+    sink,
+    onCaptureOn: () => options.onStop('capture was switched on'),
+  });
+  teardown.defer('capture watch', capture.stop);
   const logcat = startLogcatWatch({
     adb,
     speelyUid: facts.speelyUid,
@@ -185,9 +196,9 @@ async function runDryRunProbe(workspace: BlindWorkspace): Promise<string> {
 async function keepEvidence(workspace: BlindWorkspace, reportDirectory: string): Promise<void> {
   await cp(workspace.findingsPath, join(reportDirectory, evidenceFiles.findings));
   await cp(workspace.screensDirectory, join(reportDirectory, 'screens'), { recursive: true });
-  await cp(join(workspace.directory, 'notes'), join(reportDirectory, 'notes'), {
-    recursive: true,
-  }).catch(() => undefined);
+  const notes = join(workspace.directory, 'notes');
+  // The agent creates notes/ only when it wants them.
+  if (existsSync(notes)) await cp(notes, join(reportDirectory, 'notes'), { recursive: true });
 }
 
 type AgentPhase = {
@@ -326,8 +337,8 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
         reportDirectory: paths.reportDirectory,
         serverPort: sessionServerPort,
         sink,
-        onProductionRequest: () => {
-          stopReasons.push('a phone request reached production');
+        onStop: reason => {
+          stopReasons.push(reason);
           stopping.abort();
         },
       });
@@ -385,10 +396,9 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
 
   record.daemon?.close('the session has ended');
   const teardownFailures = await teardown.run();
-  const findingsText = await readFile(
-    join(paths.reportDirectory, evidenceFiles.findings),
-    'utf8',
-  ).catch(() => '');
+  const findingsPath = join(paths.reportDirectory, evidenceFiles.findings);
+  // Missing only when setup failed before the workspace existed, or its evidence copy failed (listed in teardownFailures).
+  const findingsText = existsSync(findingsPath) ? await readFile(findingsPath, 'utf8') : '';
   const outcome = record.phase?.outcome;
   const passed =
     record.error === undefined &&
