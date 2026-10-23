@@ -6,7 +6,12 @@ import { context, trace } from '@opentelemetry/api';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace-base';
 import { capturedLog } from './captured-log';
 import { ApiError } from '../../server/api-errors';
-import { logError, logEvent, logRequest } from '../../server/telemetry/server-logger';
+import {
+  logError,
+  logEvent,
+  logLostDatabaseConnection,
+  logRequest,
+} from '../../server/telemetry/server-logger';
 import { startTracing } from '../../server/telemetry/tracing';
 import { telemetrySettings } from '../../server/telemetry/telemetry-settings';
 import { runAsJob } from '../../server/telemetry/operation-scope';
@@ -89,6 +94,27 @@ it('logs 5xx requests at ERROR and others at INFO', () => {
     ['INFO', 'GET /api/me 401'],
     ['ERROR', 'GET /api/me 503'],
   ]);
+});
+
+it('warns of a lost database connection with its SQLSTATE and never its message', () => {
+  const { logger, lines } = capturedLog('info');
+  logLostDatabaseConnection(
+    logger,
+    Object.assign(new Error(`terminating connection for ${secrets[0]}`), { code: '57P01' }),
+  );
+  logLostDatabaseConnection(logger, new Error('Connection terminated unexpectedly'));
+
+  expect(lines).toMatchObject([
+    {
+      severity: 'WARNING',
+      event: 'database.connection_lost',
+      errorName: 'Error',
+      sqlState: '57P01',
+    },
+    { severity: 'WARNING', event: 'database.connection_lost', errorName: 'Error' },
+  ]);
+  expect(lines[1]).not.toHaveProperty('sqlState');
+  expect(JSON.stringify(lines)).not.toContain(secrets[0]);
 });
 
 it('rejects a request line carrying a concrete path instead of a route template', () => {

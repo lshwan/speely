@@ -13,7 +13,13 @@ import { createApp } from './app';
 import { appLinkConfig } from './app-links/app-link-config';
 import { Store } from './store';
 import { telemetrySettings } from './telemetry/telemetry-settings';
-import { createServerLogger, logError, logEvent } from './telemetry/server-logger';
+import {
+  createServerLogger,
+  logError,
+  logEvent,
+  logLostDatabaseConnection,
+} from './telemetry/server-logger';
+import { ledgerDatabaseSettings, openLedgerDatabase } from './ledger-database';
 import { startTracing } from './telemetry/tracing';
 import { startProcessHealthReports } from './telemetry/process-health';
 import {
@@ -38,9 +44,11 @@ const mailLimit = mailDailyLimit(process.env.SPEELY_MAIL_DAILY_LIMIT);
 
 mkdirSync('.data', { recursive: true, mode: 0o700 });
 
-const databasePath = process.env.SPEELY_DB ?? '.data/speely.sqlite';
+const ledgerDatabase = ledgerDatabaseSettings(process.env);
 
-const store = await Store.openSqlite(databasePath);
+const store = await Store.open(
+  await openLedgerDatabase(ledgerDatabase, error => logLostDatabaseConnection(logger, error)),
+);
 
 const privacyLogDirectory =
   process.env.SPEELY_PRIVACY_LOG_DIRECTORY ?? (production ? undefined : '.data/privacy-log');
@@ -121,6 +129,7 @@ const address = await app.listen({
 logEvent(logger, {
   event: 'server.started',
   production,
+  database: ledgerDatabase.type,
   schemaVersion: await schemaVersion(store.db),
   logLevel: telemetry.log.level,
   traceSampleRatio: telemetry.tracing.sampleRatio,
@@ -139,7 +148,10 @@ logEvent(logger, {
 
 logEvent(logger, { event: 'server.listening', port: Number(new URL(address).port) });
 
-const stopProcessHealthReports = startProcessHealthReports({ logger, databasePath });
+const stopProcessHealthReports = startProcessHealthReports({
+  logger,
+  databasePath: ledgerDatabase.type === 'sqlite' ? ledgerDatabase.path : undefined,
+});
 
 process.send?.({ type: 'ready', address });
 
