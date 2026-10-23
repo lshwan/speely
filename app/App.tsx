@@ -527,7 +527,7 @@ function App() {
 
   const scope = useRef('');
   scope.current = `${me?.user.id ?? ''}:${group}`;
-  const ledgerLoading = settledLedgerScope !== scope.current;
+  const ledgerLoading = group !== '' && settledLedgerScope !== scope.current;
   const generateDesign = useDesignGenerator(scope.current);
 
   designInUse.current = dirty || editing || !!designConflict || !!pendingDesign;
@@ -702,10 +702,10 @@ function App() {
         .finally(() => {
           if (isCurrentLoad) setSettledLedgerScope(startedScope);
         });
-    else setSettledLedgerScope(startedScope);
 
     return () => {
       isCurrentLoad = false;
+      setSettledLedgerScope(current => (current === startedScope ? null : current));
     };
   }, [group, me?.user.id]);
 

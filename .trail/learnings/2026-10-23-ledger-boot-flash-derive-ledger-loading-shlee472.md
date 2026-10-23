@@ -10,7 +10,7 @@ touches:
 ---
 
 ## Decided
-- The unavailable-ledger flash on every boot came from `ledgerLoading` as state: the mount-time ledger effect ran with no group and set it false, then `/me` set the group and one render hit the `loadedLedgerScope !== scope` branch before the effect re-armed loading. Fix: keep `settledLedgerScope` (the scope whose initial load finished, success or failure) and derive `ledgerLoading = settledLedgerScope !== scope.current` during render. The ledger effect's cleanup flag ignores a superseded load (A→B→A switches, StrictMode double effects).
+- The unavailable-ledger flash on every boot came from `ledgerLoading` as state: the mount-time ledger effect ran with no group and set it false, then `/me` set the group and one render hit the `loadedLedgerScope !== scope` branch before the effect re-armed loading. Fix: keep `settledLedgerScope` (the scope whose initial load finished, success or failure) and derive `ledgerLoading = group !== '' && settledLedgerScope !== scope.current` during render. The ledger effect's cleanup ignores a superseded load and un-settles the scope it leaves; without that, returning to the last settled scope before the one in between settles (A→B→A, e.g. a poll's 401 makes the scope ':A' and the same user signs back in) showed the alert for the whole reload. live-refresh.spec.ts drives that path with a fake-clock poll.
 - Boot-flash regression check: an `addInitScript` MutationObserver marks `<html data-ledger-unavailable-shown>` if `.ledger-unavailable` ever mounts; assert the attribute count is 0 after the ledger shows. It fails on both projects without the fix.
 
 ## Tried and ruled out

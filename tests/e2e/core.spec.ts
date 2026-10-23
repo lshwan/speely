@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { e2eDatabasePath, e2eOrigin } from './helpers/e2e-servers';
 import { routeDesignGuard, stubDesignModel } from './helpers/design-model';
+import { recordUnavailableLedgerScreens } from './helpers/ledger-accounts';
 import {
   expectLedgerViews,
   newDiaryWidgets,
@@ -1469,22 +1470,11 @@ test('initial ledger categories failure hides unknown totals and restores saved 
   expect(retryWrites).toBe(0);
 });
 
-/** Marks the document once the unavailable-ledger screen has been rendered, however briefly. */
-async function recordUnavailableLedgerScreens(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    new MutationObserver(() => {
-      if (document.querySelector('.ledger-unavailable'))
-        document.documentElement.dataset.ledgerUnavailableShown = 'true';
-    }).observe(document, { childList: true, subtree: true });
-  });
-}
-
 test('starting signed in, or after reconnecting, never flashes the unavailable-ledger alert', async ({
   page,
 }) => {
-  await recordUnavailableLedgerScreens(page);
+  const unavailableShown = await recordUnavailableLedgerScreens(page);
   await signup(page);
-  const unavailableShown = page.locator('html[data-ledger-unavailable-shown]');
 
   await page.reload();
   await expect(page.locator('.big-money')).toBeVisible();
