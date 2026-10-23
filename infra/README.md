@@ -449,6 +449,8 @@ echo "$image@$(gcloud artifacts docker images describe "$image:production" --pro
 
 ### 실행
 
+릴리스 후보의 커밋을 체크아웃한 상태에서 돌린다. 복원 점검은 백업의 스키마 버전을 이 체크아웃의 마이그레이션과 비교하고, `provision`이 둘이 다르면 멈춘다.
+
 ```sh
 infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
 ```
@@ -462,7 +464,7 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
 | `STEP` | 점검 단계 하나 |
 | `down` | DNS 위임 삭제 → `terraform destroy` → 남은 과금 자원 점검 |
 
-점검 단계 (`docs/process/environments.md`의 범위 순서):
+점검 단계 (`logs`는 앞 단계 전부의 ERROR와 `log.rejected`를 보도록 마지막에 돈다):
 
 | 단계 | 확인 |
 | --- | --- |
@@ -471,9 +473,9 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
 | `seed` | 합성 계정 가입, 합성 거래 3건 저장, 실제 Jev로 카테고리 요청과 결과 보고 |
 | `acceptance` | `SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app npm run test:acceptance` |
 | `operations` | 백업 실행과 업로드, 스테이징 버킷에서 복원해 합성 거래까지 대조, 계정 삭제 후 개인정보 로그 업로드 |
-| `logs` | 서버를 정상 종료해 분류 로그를 내보낸 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만 |
 | `reboot` | 앱 VM 리셋 → 새 boot id, health, 데이터 유지 |
 | `cutover` | 아래 Postgres 전환 절차를 그대로 리허설하고, 같은 데이터와 `rotate-postgres` 백업 복원을 확인 |
+| `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보낸 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만 |
 
 `acceptance`는 앱 기능 인수테스트(acceptance-suite)를 부르는 자리다. 그 묶음이 들어오기 전에는 health와 가입·로그인 한 건(`tests/acceptance/`)만 돈다.
 

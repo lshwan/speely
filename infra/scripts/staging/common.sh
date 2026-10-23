@@ -10,6 +10,7 @@ export CLOUDSDK_CORE_PROJECT="$staging_project_id"
 # The speely.app zone (infra/dns.tf in project speely). Staging touches only its delegation record there.
 production_project_id="speely"
 production_dns_zone="speely"
+production_domain="speely.app"
 
 infra_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 repository_directory="$(cd "$infra_directory/.." && pwd)"
@@ -43,7 +44,9 @@ use_gcloud_credentials() {
   export GOOGLE_OAUTH_ACCESS_TOKEN
 }
 
+# A fresh token per call: a run outlasts the hour one access token lives.
 staging_terraform() {
+  use_gcloud_credentials
   terraform -chdir="$config_directory" "$@"
 }
 
@@ -169,6 +172,11 @@ prepare_staging_run() {
   assemble_staging_config
   load_terraform_variables
   staging_domain="$(staging_value var.domain)"
+  # Up and down write this name into production's zone; the apex would take production offline.
+  case "$staging_domain" in
+    ?*".$production_domain") ;;
+    *) fail "the staging domain must be a subdomain of $production_domain, got: ${staging_domain:-nothing}" ;;
+  esac
   export_run_environment
 }
 

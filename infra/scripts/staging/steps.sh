@@ -29,8 +29,14 @@ step_provision() {
     staging_ssh 'sudo journalctl -u speely-server -b -n 40 --no-pager' || true
     fail "the server restarted $restarts times since boot; the first start should succeed"
   fi
-  expect_text "server start-up record" '"event":"server.started"' \
-    "$(staging_ssh 'sudo journalctl -u speely-server -b --no-pager -o cat | grep -m1 server.started')"
+  local started_record running_schema checkout_schema
+  started_record="$(staging_ssh 'sudo journalctl -u speely-server -b --no-pager -o cat | grep -m1 server.started')"
+  expect_text "server start-up record" '"event":"server.started"' "$started_record"
+  # The restore checks compare a backup's schema with this checkout's migrations.
+  running_schema="$(grep -o '"schemaVersion":[0-9]*' <<<"$started_record" | cut -d: -f2)"
+  checkout_schema="$(run_tsx -e "import('./db/migrations.ts').then(m => console.log(m.schemaMigrations.at(-1)?.version ?? 0))")"
+  [ "$running_schema" = "$checkout_schema" ] \
+    || fail "the candidate runs schema ${running_schema:-unknown}, this checkout migrates to $checkout_schema: run staging.sh from the candidate's commit"
 
   local candidate_digest
   candidate_digest="$(cat "$release_candidate_file")"
@@ -102,6 +108,8 @@ privacy_log_grew() {
 # Staging Cloud Logging since the run started. A graceful restart first flushes the categorization
 # log, which the server otherwise writes once a day.
 step_logs() {
+  # The reboot step's reset drops categorization entries not yet flushed, so make fresh ones first.
+  run_tsx scripts/operations/staging/categorize-staging-merchants.ts
   staging_ssh 'sudo systemctl restart speely-server.service'
   wait_until "$server_unit_timeout_seconds" "health after the restart" staging_health_answers
   run_tsx scripts/operations/staging/check-staging-logs.ts \

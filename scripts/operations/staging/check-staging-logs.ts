@@ -13,6 +13,9 @@ const ingestionTimeoutMs = 5 * 60 * 1000;
 
 const pollIntervalMs = 15000;
 
+// Cloud Logging lags ingestion; the absence checks wait this long after the other checks.
+const ingestionMarginMs = 2 * 60 * 1000;
+
 const listedEntryLimit = 50;
 
 const serverErrorMetric = 'logging.googleapis.com/user/speely_server_errors';
@@ -238,14 +241,18 @@ const context: LogCheckContext = {
   region: values.region,
 };
 
-const results = await Promise.all([
+const presenceResults = await Promise.all([
   severityParsed(context),
   traceJoined(context),
-  noRejectedRecords(context),
-  noUnexpectedErrors(context),
   errorMetricCounts(context),
   categorizationKeptApart(context),
 ]);
+
+await new Promise(resolve => setTimeout(resolve, ingestionMarginMs));
+
+const absenceResults = await Promise.all([noRejectedRecords(context), noUnexpectedErrors(context)]);
+
+const results = [...presenceResults, ...absenceResults];
 
 console.log(JSON.stringify(results, null, 2));
 

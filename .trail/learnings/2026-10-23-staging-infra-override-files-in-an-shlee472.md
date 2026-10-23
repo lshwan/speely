@@ -10,7 +10,6 @@ touches:
   - infra/scripts/staging.sh
   - infra/scripts/staging/common.sh
   - infra/scripts/staging/cutover.sh
-  - infra/scripts/staging/phone.sh
   - infra/scripts/staging/steps.sh
   - infra/scripts/staging/up.sh
   - package.json
@@ -27,6 +26,6 @@ touches:
 - Self-signed cert + host override, and a synthetic-Jev image overlay: rejected, staging must use production's real third parties and image.
 
 ## Watch out
-- macOS /bin/bash is 3.2: no `shopt -s inherit_errexit`, and a step run inside `if` or `||` has errexit off. Run steps as `set +e; (step); status=$?; set -e`.
+- macOS /bin/bash is 3.2: no `shopt -s inherit_errexit`, and errexit is off inside an `if` or `||`. A subshell inherits `set +e` too, so `set +e; (step); status=$?` runs the step WITHOUT errexit; write `set +e; ( set -e; step ); status=$?; set -e`.
 - Never leave a *_override.tf in infra/ — Terraform would merge it into production; the assembly refuses to run if one exists.
 - Export CLOUDSDK_CORE_PROJECT=speely-staging; the operator's gcloud default project is production.

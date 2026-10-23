@@ -15,7 +15,8 @@ for library in common up steps cutover down; do
   source "$staging_scripts/$library.sh"
 done
 
-check_steps=(provision edge seed acceptance operations logs reboot cutover)
+# logs runs last, so its ERROR and log.rejected checks cover every step before it.
+check_steps=(provision edge seed acceptance operations reboot cutover logs)
 usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST | up --image IMAGE@sha256:DIGEST | check [--from STEP] | STEP | down (STEP: ${check_steps[*]})"
 
 run_check_steps() {
@@ -24,9 +25,12 @@ run_check_steps() {
     [ "$step" = "$from" ] && started=1
     [ "$started" -eq 1 ] || continue
     echo "== staging step: $step"
-    # Not inside an if or a || list: either would switch errexit off within the step.
+    # set -e inside the subshell: it inherits the +e around it, and an if or || would switch it off.
     set +e
-    ("step_$step")
+    (
+      set -e
+      "step_$step"
+    )
     status=$?
     set -e
     if [ "$status" -ne 0 ]; then
@@ -53,7 +57,7 @@ candidate_argument() {
 run_acceptance() {
   local candidate="$1" run_status down_status
   check_up_inputs "$candidate"
-  trap 'echo "interrupted; tearing staging down" >&2' INT TERM
+  trap 'echo "interrupted; tearing staging down" >&2' INT TERM HUP
   set +e
   (
     set -e
@@ -61,10 +65,13 @@ run_acceptance() {
     run_check_steps
   )
   run_status=$?
-  (step_down)
+  (
+    set -e
+    step_down
+  )
   down_status=$?
   set -e
-  trap - INT TERM
+  trap - INT TERM HUP
 
   [ "$down_status" -eq 0 ] || fail "teardown failed; billable resources may be left in $staging_project_id"
   [ "$run_status" -eq 0 ] || fail "the acceptance run failed (see the step above); staging was torn down"
