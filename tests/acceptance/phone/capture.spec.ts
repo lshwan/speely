@@ -58,7 +58,7 @@ async function switchCaptureOff(phone: AcceptancePhone): Promise<void> {
   });
 }
 
-/** The phone's capture settings, store and notification access come back exactly as they were. */
+/** The phone's capture settings, store, notification access and SMS permission come back exactly as they were. */
 const test = phoneTest.extend<{ phoneCaptureState: void }>({
   phoneCaptureState: [
     async ({ phone }, provideState, testInfo) => {
@@ -70,6 +70,7 @@ const test = phoneTest.extend<{ phoneCaptureState: void }>({
           `The installed app holds ${inbox.pending} captured messages; read or clear them before running capture cases`,
         );
       const accessWasAllowed = await isNotificationAccessAllowed(adb);
+      const smsAnswerBefore = await smsPermissionAnswer(adb);
       const filesBackup = await backupCaptureFiles(adb);
       await disallowNotificationAccess(adb);
       try {
@@ -83,6 +84,8 @@ const test = phoneTest.extend<{ phoneCaptureState: void }>({
           await filesBackup.restore();
           if (accessWasAllowed) await allowNotificationAccess(adb);
           else await disallowNotificationAccess(adb);
+          // Revoking kills the app, so this comes before the relaunch.
+          await restoreSmsPermissionAnswer(adb, smsAnswerBefore);
           await phone.relaunch();
         }
         await assertCaptureIdle(adb.run);
@@ -169,37 +172,32 @@ test("[P17] SMS capture follows the real RECEIVE_SMS permission: the status in s
   onPhone,
   accounts,
 }) => {
-  const answerBefore = await smsPermissionAnswer(phone.adb);
-  try {
-    await revokeSmsPermission(phone.adb);
-    await resetSmsPermissionAnswer(phone.adb);
-    await phone.relaunch();
-    await signUp(onPhone, accounts.create('폰 문자 권한'));
-    const panel = await openCapturePanel(onPhone);
-    await expect(panel.getByText('문자 권한: 허용 필요', { exact: true })).toBeVisible();
+  // The phoneCaptureState fixture puts the phone's grant and its user-set/user-fixed flags back.
+  await revokeSmsPermission(phone.adb);
+  await resetSmsPermissionAnswer(phone.adb);
+  await phone.relaunch();
+  await signUp(onPhone, accounts.create('폰 문자 권한'));
+  const panel = await openCapturePanel(onPhone);
+  await expect(panel.getByText('문자 권한: 허용 필요', { exact: true })).toBeVisible();
 
-    await setCaptureOption(onPhone, { name: '새 결제 알림 모으기', checked: true });
-    await panel
-      .getByRole('textbox', { name: '카드 문자 발신 번호 (쉼표로 구분)', exact: true })
-      .fill(syntheticSmsSender);
-    await saveCaptureSettings(onPhone);
-    await dismissPermissionDialog(phone.adb);
-    const noPermission = panel.getByText('문자 권한이 없어 새 문자를 가져올 수 없어요.');
-    await expect(noPermission).toBeVisible();
+  await setCaptureOption(onPhone, { name: '새 결제 알림 모으기', checked: true });
+  await panel
+    .getByRole('textbox', { name: '카드 문자 발신 번호 (쉼표로 구분)', exact: true })
+    .fill(syntheticSmsSender);
+  await saveCaptureSettings(onPhone);
+  await dismissPermissionDialog(phone.adb);
+  const noPermission = panel.getByText('문자 권한이 없어 새 문자를 가져올 수 없어요.');
+  await expect(noPermission).toBeVisible();
 
-    // Saving again asks again; Back was not a denial, so Android shows its dialog, and Allow grants it.
-    await saveCaptureSettings(onPhone);
-    await expectFocusedWindow(phone.adb, permissionController);
-    await phone.pressSystemButton(permissionAllowButton);
-    await expectFocusedWindow(phone.adb, speelyPackage);
-    expect(await isSmsAllowed(phone.adb)).toBe(true);
-    await expectPermissionLine(onPhone, {
-      check: '문자 권한 상태 확인',
-      line: '문자 권한: 허용됨',
-    });
-    await expect(noPermission).toBeHidden();
-  } finally {
-    // Revoking kills the app; the fixtures relaunch it.
-    await restoreSmsPermissionAnswer(phone.adb, answerBefore);
-  }
+  // Saving again asks again; Back was not a denial, so Android shows its dialog, and Allow grants it.
+  await saveCaptureSettings(onPhone);
+  await expectFocusedWindow(phone.adb, permissionController);
+  await phone.pressSystemButton(permissionAllowButton);
+  await expectFocusedWindow(phone.adb, speelyPackage);
+  expect(await isSmsAllowed(phone.adb)).toBe(true);
+  await expectPermissionLine(onPhone, {
+    check: '문자 권한 상태 확인',
+    line: '문자 권한: 허용됨',
+  });
+  await expect(noPermission).toBeHidden();
 });
