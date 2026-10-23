@@ -17,7 +17,7 @@ repository_directory="$(cd "$infra_directory/.." && pwd)"
 staging_directory="$repository_directory/.cache/staging-infra"
 config_directory="$staging_directory/config"
 state_file="$staging_directory/terraform.tfstate"
-teardown_log="$staging_directory/teardown.log"
+run_log="$staging_directory/run.log"
 run_directory="$staging_directory/run"
 ledger_database_file="$run_directory/ledger-database"
 started_at_file="$run_directory/started-at"
@@ -33,6 +33,7 @@ server_unit_timeout_seconds=900
 # A new managed certificate is issued after the delegation resolves: usually 10-30 minutes.
 health_timeout_seconds=3600
 poll_interval_seconds=15
+destroy_retry_delay_seconds=30
 
 fail() {
   echo "staging: $*" >&2

@@ -13,6 +13,11 @@ const ingestionTimeoutMs = 5 * 60 * 1000;
 
 const pollIntervalMs = 15000;
 
+const requestTimeoutMs = 30000;
+
+// The error metric's window starts this far before the probe, so its point cannot fall outside it.
+const metricLookbackMs = 60000;
+
 // Cloud Logging lags ingestion; the absence checks wait this long after the other checks.
 const ingestionMarginMs = 2 * 60 * 1000;
 
@@ -87,7 +92,7 @@ async function severityParsed(context: LogCheckContext): Promise<CheckResult> {
 /** One request of this check's own, found in the load balancer's records and the server's by its trace id. */
 async function traceJoined(context: LogCheckContext): Promise<CheckResult> {
   const response = await fetch(new URL('/api/me', context.settings.origin), {
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(requestTimeoutMs),
   });
   const traceId = response.headers.get('x-trace-id');
   if (!traceId) return { check: 'trace join', passed: false, detail: 'no x-trace-id header' };
@@ -137,7 +142,7 @@ async function noUnexpectedErrors(context: LogCheckContext): Promise<CheckResult
 
 async function accessToken(): Promise<string> {
   const { stdout } = await execFileAsync('gcloud', ['auth', 'print-access-token'], {
-    timeout: 30000,
+    timeout: requestTimeoutMs,
   });
   return stdout.trim();
 }
@@ -162,7 +167,7 @@ async function metricCount(context: LogCheckContext, startTime: string): Promise
     `https://monitoring.googleapis.com/v3/projects/${context.settings.project}/timeSeries?${query.toString()}`,
     {
       headers: { authorization: `Bearer ${await accessToken()}` },
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(requestTimeoutMs),
     },
   );
   if (!response.ok) throw new Error(`Monitoring answered ${String(response.status)}`);
@@ -174,7 +179,7 @@ async function metricCount(context: LogCheckContext, startTime: string): Promise
 
 /** Writes one ERROR line shaped like the server's, then waits for the error metric to count it. */
 async function errorMetricCounts(context: LogCheckContext): Promise<CheckResult> {
-  const startTime = new Date(Date.now() - 60000).toISOString();
+  const startTime = new Date(Date.now() - metricLookbackMs).toISOString();
   await execFileAsync(
     'gcloud',
     [
@@ -186,7 +191,7 @@ async function errorMetricCounts(context: LogCheckContext): Promise<CheckResult>
       '--severity=ERROR',
       `--project=${context.settings.project}`,
     ],
-    { timeout: 30000 },
+    { timeout: requestTimeoutMs },
   );
   const counted = await pollUntil(
     () => metricCount(context, startTime),

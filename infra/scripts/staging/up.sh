@@ -33,9 +33,12 @@ read_staging_key() {
   printf '%s' "$key"
 }
 
+# Kept in unexported shell variables, and the environment copies dropped, so no child inherits a key.
 read_staging_keys() {
+  [ -n "${staging_resend_key:-}" ] && [ -n "${staging_typesafe_key:-}" ] && return 0
   staging_resend_key="$(read_staging_key SPEELY_STAGING_RESEND_API_KEY "$resend_keychain_service")"
   staging_typesafe_key="$(read_staging_key SPEELY_STAGING_TYPESAFE_API_KEY "$typesafe_keychain_service")"
+  unset SPEELY_STAGING_RESEND_API_KEY SPEELY_STAGING_TYPESAFE_API_KEY
 }
 
 # A destroyed log bucket waits 7 days in DELETE_REQUESTED and blocks a new one of the same name.
@@ -108,13 +111,11 @@ check_up_inputs() {
   [[ "$1" =~ ^[a-z0-9.-]+/[^@[:space:]]+@sha256:[a-f0-9]{64}$ ]] \
     || fail "the release candidate must be an image by digest (REGISTRY/PATH@sha256:…), got: ${1:-nothing}"
   read_staging_keys
-  unset staging_resend_key staging_typesafe_key
 }
 
 step_up() {
   local candidate="$1"
   check_up_inputs "$candidate"
-  read_staging_keys
   use_gcloud_credentials
   gcloud services enable --project "$staging_project_id" "${staging_bootstrap_apis[@]}"
   prepare_staging_run

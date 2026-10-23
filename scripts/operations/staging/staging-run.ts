@@ -11,6 +11,9 @@ export type StagingSettings = {
 
 const stagingRunFile = 'ledger.json';
 
+// The one project a run may touch: never production's backups, secrets or logs.
+const stagingProject = 'speely-staging';
+
 const seededTransactionSchema = z
   .object({ clientId: z.uuid(), merchant: z.string(), amountWon: z.number().int() })
   .strict();
@@ -29,7 +32,7 @@ export type StagingRun = z.infer<typeof stagingRunSchema>;
 
 export type SeededTransaction = z.infer<typeof seededTransactionSchema>;
 
-/** Refuses any origin but a bare HTTPS staging host, so a run never writes to production. */
+/** Refuses any origin but a bare HTTPS staging host and any project but speely-staging, so a run never touches production. */
 export function stagingSettings(environment: NodeJS.ProcessEnv): StagingSettings {
   const { SPEELY_STAGING_ORIGIN, SPEELY_STAGING_PROJECT, SPEELY_STAGING_RUN_DIRECTORY } =
     environment;
@@ -45,6 +48,8 @@ export function stagingSettings(environment: NodeJS.ProcessEnv): StagingSettings
     origin.href !== `${origin.origin}/`
   )
     throw new Error(`${SPEELY_STAGING_ORIGIN} is not a bare https://staging.… origin.`);
+  if (SPEELY_STAGING_PROJECT !== stagingProject)
+    throw new Error(`${SPEELY_STAGING_PROJECT} is not ${stagingProject}.`);
 
   return {
     origin: origin.origin,

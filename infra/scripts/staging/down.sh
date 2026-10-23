@@ -9,9 +9,17 @@ remove_staging_delegation() {
   echo "removed the $staging_domain delegation from the speely.app zone"
 }
 
+# Without a listing of enabled APIs every block is listed, and a disabled API's listing fails loudly.
+read_enabled_services() {
+  enabled_services="$(gcloud services list --enabled --project "$staging_project_id" \
+    --format='value(config.name)' 2>&1)" && return 0
+  echo "could not list the enabled APIs: $enabled_services"
+  leftovers_found=1
+  enabled_services=unknown
+}
+
 service_enabled() {
-  [ -n "$(gcloud services list --enabled --project "$staging_project_id" \
-    --filter="config.name=$1" --format='value(config.name)')" ]
+  [ "$enabled_services" = unknown ] || grep -qx "$1" <<<"$enabled_services"
 }
 
 # Prints what a listing found under a heading; any finding, or a failed listing, marks the check failed.
@@ -32,6 +40,7 @@ report_leftovers() {
 check_nothing_billable_left() {
   local project=(--project "$staging_project_id")
   leftovers_found=0
+  read_enabled_services
 
   if service_enabled compute.googleapis.com; then
     report_leftovers "instances" gcloud compute instances list "${project[@]}" --format='value(name,zone.basename())'
@@ -58,12 +67,36 @@ check_nothing_billable_left() {
   echo "nothing billable is left in $staging_project_id"
 }
 
+destroy_staging_resources() {
+  [ -n "$(staging_terraform state list)" ] || return 0
+  staging_terraform destroy -input=false -auto-approve "${terraform_variables[@]}" && return 0
+  echo "destroy failed; retrying once after ${destroy_retry_delay_seconds}s"
+  sleep "$destroy_retry_delay_seconds"
+  staging_terraform destroy -input=false -auto-approve "${terraform_variables[@]}"
+}
+
+# Each stage runs whatever the one before it did, so one failure cannot skip the destroy or the listing.
+run_down_stage() {
+  local stage="$1" status
+  shift
+  set +e
+  (
+    set -e
+    "$@"
+  )
+  status=$?
+  set -e
+  [ "$status" -eq 0 ] && return 0
+  echo "down: $stage failed (exit $status)"
+  failed_down_stages="$failed_down_stages $stage;"
+}
+
 step_down() {
+  failed_down_stages=""
   prepare_staging_run
-  remove_staging_delegation
-  if [ -n "$(staging_terraform state list)" ]; then
-    staging_terraform destroy -input=false -auto-approve "${terraform_variables[@]}"
-  fi
+  run_down_stage "delegation removal" remove_staging_delegation
+  run_down_stage "terraform destroy" destroy_staging_resources
   rm -rf "$run_directory"
-  check_nothing_billable_left
+  run_down_stage "leftover listing" check_nothing_billable_left
+  [ -z "$failed_down_stages" ] || fail "down failed at:$failed_down_stages"
 }

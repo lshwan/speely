@@ -60,6 +60,15 @@ describe('stagingSettings', () => {
     expect(() => stagingSettings(stagingEnvironment(origin))).toThrow(/not a bare https/);
   });
 
+  it.each(['speely', 'speely-staging-2'])(
+    'refuses project %j, so no backup key, secret or log outside staging is touched',
+    project => {
+      const environment = { ...stagingEnvironment('https://staging.speely.app') };
+      environment.SPEELY_STAGING_PROJECT = project;
+      expect(() => stagingSettings(environment)).toThrow(/is not speely-staging/);
+    },
+  );
+
   it('refuses to run without the environment staging.sh exports', () => {
     expect(() => stagingSettings({})).toThrow(/infra\/scripts\/staging\.sh/);
   });

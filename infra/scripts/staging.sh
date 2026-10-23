@@ -53,37 +53,72 @@ candidate_argument() {
   echo "$2"
 }
 
-# Down runs after any failure or interruption, so a failed run never leaves billable resources.
-run_acceptance() {
-  local candidate="$1" run_status down_status
-  check_up_inputs "$candidate"
-  trap 'echo "interrupted; tearing staging down" >&2' INT TERM
-  # After a hangup the parent writes to the log, so a dead terminal or pipe reader cannot kill it before down.
-  trap 'mkdir -p "$staging_directory" && exec >>"$teardown_log" 2>&1 && echo "hangup; tearing staging down"' HUP
+up_and_check() {
+  step_up "$1"
+  run_check_steps
+}
+
+# Runs a phase as its own process group (job control is on in run), so a terminal's Ctrl-C reaches
+# only this shell, which forwards one TERM: terraform stops cleanly on a single signal, not two.
+run_phase() {
   set +e
   (
+    trap 'exit 143' TERM
     set -e
-    step_up "$candidate"
-    run_check_steps
-  )
-  run_status=$?
-
-  # Down ignores hangups and writes only to its log, so a closed terminal cannot stop it halfway.
-  trap '' HUP
-  mkdir -p "$staging_directory"
-  echo "tearing staging down; follow it with: tail -f $teardown_log"
-  (
-    set -e
-    step_down
-  ) >>"$teardown_log" 2>&1
-  down_status=$?
-  tail -n 15 "$teardown_log"
+    "$@"
+  ) </dev/null &
+  phase_group=$!
+  while :; do
+    wait "$phase_group"
+    phase_status=$?
+    kill -0 "$phase_group" 2>/dev/null || break
+  done
+  # A step's children may still be stopping after the step's own shell exits; down needs the state lock.
+  while pgrep -g "$phase_group" >/dev/null; do sleep 1; done
+  phase_group=""
   set -e
-  trap - INT TERM HUP
+}
 
-  [ "$down_status" -eq 0 ] || fail "teardown failed; billable resources may be left in $staging_project_id"
-  [ "$run_status" -eq 0 ] || fail "the acceptance run failed (see the step above); staging was torn down"
-  echo "the acceptance run passed, and staging was torn down"
+interrupt_phase() {
+  echo "interrupted; stopping the running step, then tearing staging down"
+  [ -z "${phase_group:-}" ] || kill -TERM -- "-$phase_group" 2>/dev/null || true
+}
+
+# Down runs after any failure, interrupt or hangup, so a failed run never leaves billable resources.
+run_acceptance() {
+  local candidate="$1" run_status down_status log_follower
+  check_up_inputs "$candidate"
+
+  mkdir -p "$staging_directory"
+  : >"$run_log"
+  echo "the run logs to $run_log"
+  set -m
+  # Ignored before any child starts, so terraform and every step inherit it: a closed terminal stops nothing.
+  trap '' HUP
+  tail -n +1 -f "$run_log" &
+  log_follower=$!
+  exec >>"$run_log" 2>&1
+
+  trap interrupt_phase INT TERM
+  run_phase up_and_check "$candidate"
+  run_status=$phase_status
+
+  # Nothing interrupts down halfway; to stop it, kill its process group by hand and run down again.
+  trap '' INT TERM
+  echo "tearing staging down"
+  run_phase step_down
+  down_status=$phase_status
+
+  if [ "$down_status" -ne 0 ]; then
+    echo "staging: teardown failed; billable resources may be left in $staging_project_id. Run: infra/scripts/staging.sh down"
+  elif [ "$run_status" -ne 0 ]; then
+    echo "staging: the acceptance run failed (see the step above); staging was torn down"
+  else
+    echo "the acceptance run passed, and staging was torn down"
+  fi
+  sleep 1
+  kill "$log_follower" 2>/dev/null || true
+  [ "$down_status" -eq 0 ] && [ "$run_status" -eq 0 ]
 }
 
 command="${1:-}"
