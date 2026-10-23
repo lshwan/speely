@@ -194,8 +194,7 @@ TypeScript 검사와 `xcrun swiftc -frontend -parse ios/App/SpeelyUITests/Speely
 재현 명령:
 
 ```sh
-SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/eval-ios.ts
-SPEELY_IOS_SUITE=extraction-failure npx tsx scripts/device/ios/verify-ios-file.ts
+npx tsx scripts/device/ios/ios-suite.ts --only extraction-failure  # 검증기까지 실행; 아래 기록은 이전 eval-ios.ts 실행
 ```
 
 결과 경로는 `reports/ios-extraction-failure-eval.json` 및 `reports/ios-extraction-failure-verification.json`. 아직 해당 실제 실행 결과 없음. 통과하더라도 긴 표 추출 정확도·실기기·실제 카드사 지원으로 세지 않는다.
@@ -232,8 +231,7 @@ SPEELY_ANDROID_TABLE_CANCEL=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-
 ### iOS 실제 표 분류 중지·재시도 시험
 
 ```sh
-SPEELY_IOS_SUITE=table-cancel npx tsx scripts/device/ios/eval-ios.ts
-SPEELY_IOS_SUITE=table-cancel npx tsx scripts/device/ios/verify-ios-file.ts
+npx tsx scripts/device/ios/ios-suite.ts --only table-cancel  # 검증기까지 실행; 아래 기록은 이전 eval-ios.ts 실행
 ```
 
 전용 Speely_Test_iOS18 시뮬레이터에서 합성 XLSX 선택과 실제 모델 열 제안 후 사용자 열 확인을 수행한다. 실제 분류 진행 문구를 관측해 중지하고, 완료 안내·원문 유지·26개 행의 체크 상태·미리보기 부재와 재시도 가능 여부를 검사한다. 이어 재분류·두 거래 저장·앱 재시작 후 독립 SQLite와 모델 해시를 검증한다. 결과는 ios-table-cancel-eval.json 및 ios-table-cancel-persistence.json에 분리한다. 내부 추론 CPU 중단 시간이나 실물 기기 동작을 계측하는 시험은 아니다.
@@ -252,8 +250,7 @@ SPEELY_ANDROID_TABLE_DRAFT=1 SPEELY_ANDROID_TABLE_REPORT=reports/android-table-d
 ### iOS 100행 초과 표 초안 복원
 
 ```sh
-SPEELY_IOS_SUITE=table-draft npx tsx scripts/device/ios/eval-ios.ts
-SPEELY_IOS_SUITE=table-draft npx tsx scripts/device/ios/verify-ios-file.ts
+npx tsx scripts/device/ios/ios-suite.ts --only table-draft  # 검증기까지 실행; 아래 기록은 이전 eval-ios.ts 실행
 ```
 
 104행 합성 XLSX의102·103행 거래를 실제 파일 선택·기기 모델 제안·사용자 열 확인으로 가져온다. 첫 금액을9,100원으로 수정해 보관하고 재시작 후 전체 원문과 수정값을 확인한다. 두 거래14,100원을 저장한 뒤 다시 재시작해 초안 정리를 검사한다. 독립 검증기는 원문 행 위치와 DB의102·103행 기반sourceKey를 확인한다. 실제 카드사 정확도·104건 추출을 검증하는 시험은 아니다. 실행 결과는 별도 ios-table-draft-eval.json과 ios-table-draft-persistence.json에 기록한다.
