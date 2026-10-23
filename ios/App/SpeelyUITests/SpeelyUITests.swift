@@ -1305,19 +1305,20 @@ final class SpeelyUITests: XCTestCase {
     let isRevealed = {
       element.isHittable && element.frame.midY > webView.frame.minY + statusBarClearance
     }
-    if element.waitForExistence(timeout: revealTimeout) {
-      for _ in 0..<revealDrags {
-        if isRevealed() { break }
-        let isAboveCenter = element.frame.midY < webView.frame.midY
-        let dragStart = webView.coordinate(
-          withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveCenter ? 0.35 : 0.65))
-        let dragEnd = webView.coordinate(
-          withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveCenter ? 0.65 : 0.35))
-        dragStart.press(
-          forDuration: 0.05, thenDragTo: dragEnd, withVelocity: .default,
-          thenHoldForDuration: dragSettleSeconds)
-      }
+    XCTAssertTrue(element.waitForExistence(timeout: revealTimeout), "\(element) never appeared")
+    for _ in 0..<revealDrags {
+      if isRevealed() { break }
+      let isAboveCenter = element.frame.midY < webView.frame.midY
+      let dragStart = webView.coordinate(
+        withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveCenter ? 0.35 : 0.65))
+      let dragEnd = webView.coordinate(
+        withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveCenter ? 0.65 : 0.35))
+      dragStart.press(
+        forDuration: 0.05, thenDragTo: dragEnd, withVelocity: .default,
+        thenHoldForDuration: dragSettleSeconds)
     }
+
+    XCTAssertTrue(isRevealed(), "\(element.label) is not hittable below the status bar")
     element.tap()
   }
 
