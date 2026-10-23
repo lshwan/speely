@@ -434,7 +434,7 @@ security add-generic-password -a "$USER" -s speely-staging-typesafe-api-key -w
 security add-generic-password -a "$USER" -s speely-staging-resend-api-key -w
 ```
 
-up 단계는 키를 stdin으로만 `gcloud secrets versions add --data-file=-`에 넘기고, 출력하거나 파일·tfvars에 쓰지 않는다. `backup-key`와 `database-password`는 운영과 같은 방법(`openssl rand -hex 32`)으로 새로 만든다.
+up 단계는 키를 stdin으로만 `gcloud secrets versions add --data-file=-`에 넘기고, 출력하거나 파일·tfvars에 쓰지 않는다. Resend 키는 전체 권한(full access) 키여야 한다. 서버가 그 키로 메일을 보내고, `acceptance` 단계가 같은 키를 인수테스트 프로세스의 환경변수 `SPEELY_ACCEPTANCE_RESEND_API_KEY`로만 넘겨 보낸 인증·복구 메일을 Resend에서 다시 읽는다. 키가 없으면 `acceptance` 단계는 어떤 케이스도 돌리기 전에 멈춘다. `backup-key`와 `database-password`는 운영과 같은 방법(`openssl rand -hex 32`)으로 새로 만든다.
 
 - (선택) `SPEELY_STAGING_ALERT_EMAIL`: 업타임·오류 알림을 받을 주소. 없으면 알림 채널을 만들지 않는다. 로그 점검이 오류 지표를 확인하려고 ERROR 기록 하나를 일부러 쓰므로, 주소를 주면 알림 메일이 한 통 올 수 있다.
 
@@ -476,13 +476,13 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
 | `provision` | 빈 프로젝트에서 첫 부팅: 서비스 유닛, 비밀 이름(값은 보지 않는다), 재시작 0회, 후보 digest로 실행 중, 데이터베이스 VM 첫 초기화와 스키마 소유자 |
 | `edge` | 공개 DNS가 부하 분산기 IP, 관리형 인증서 ACTIVE, HTTP→HTTPS, 보안 헤더, 웹 앱과 서비스 워커, health |
 | `seed` | 합성 계정 가입, 합성 거래 3건 저장, 실제 Jev로 카테고리 요청과 결과 보고 |
-| `acceptance` | `SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app npm run test:acceptance` |
+| `acceptance` | `npm run test:acceptance`: 웹 인수테스트 전부(데스크톱·모바일, `tests/acceptance/web`)를 `SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app`과 스테이징 Resend 키로 |
 | `operations` | 백업 실행과 업로드, 스테이징 버킷에서 복원해 합성 거래까지 대조, 계정 삭제 후 개인정보 로그 업로드 |
 | `reboot` | 앱 VM 리셋 → 새 boot id, health, 데이터 유지 |
 | `cutover` | 아래 Postgres 전환 절차를 그대로 리허설하고, 같은 데이터와 `rotate-postgres` 백업 복원을 확인 |
 | `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보낸 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만 |
 
-`acceptance`는 앱 기능 인수테스트(acceptance-suite)를 부르는 자리다. 그 묶음이 들어오기 전에는 health와 가입·로그인 한 건(`tests/acceptance/`)만 돈다.
+`acceptance`는 앱 기능 인수테스트를 돌린다. 케이스와 기능별 범위는 `tests/acceptance/README.md`와 `tests/acceptance/coverage-map.md`에 있다. 실제 폰 케이스(`npm run test:acceptance:phone`)는 스테이징 주소로 빌드한 앱을 테스트 폰에 설치해 따로 돌린다.
 
 ### DNS와 인증서
 

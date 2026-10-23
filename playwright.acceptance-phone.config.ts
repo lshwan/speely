@@ -22,7 +22,7 @@ export default defineConfig<object, AcceptanceOptions>({
   timeout: 300000,
   expect: { timeout: 20000 },
   globalSetup: './tests/acceptance/helpers/phone-global-setup.ts',
-  reporter: [['list'], ['json', { outputFile: 'reports/acceptance/phone-results.json' }]],
+  reporter: [['list'], ['json', { outputFile: 'reports/acceptance-phone-results.json' }]],
   // Page screenshots and traces stall on an attached Android WebView; failures attach an adb screencap instead.
   use: {
     ...devices['Desktop Chrome'],

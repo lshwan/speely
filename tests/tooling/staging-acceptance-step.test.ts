@@ -1,0 +1,62 @@
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// Runs the acceptance step of infra/scripts/staging/steps.sh under /bin/bash with npm, the Keychain and
+// the staging origin stubbed as shell functions, so nothing reaches a cloud project or Resend.
+
+const stagingScripts = resolve(__dirname, '../../infra/scripts/staging');
+const syntheticKey = 're_synthetic_staging_key';
+
+type ShellOutcome = { readonly status: number | null; readonly output: string };
+
+function runAcceptanceStep(setup: string): ShellOutcome {
+  const script = [
+    'set -euo pipefail',
+    'exec 2>&1',
+    `source "${stagingScripts}/common.sh"`,
+    `source "${stagingScripts}/up.sh"`,
+    `source "${stagingScripts}/steps.sh"`,
+    'repository_directory="$PWD"',
+    'staging_origin() { echo https://staging.speely.app; }',
+    'security() { return 44; }',
+    // printenv sees only the environment npm was given, never a shell variable.
+    'npm() { echo "CALL npm $*"; echo "URL $(printenv SPEELY_ACCEPTANCE_BASE_URL)"; echo "KEY $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"; }',
+    setup,
+    'step_acceptance',
+    'echo "AFTER $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"',
+  ].join('\n');
+  const outcome = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
+  return { status: outcome.status, output: outcome.stdout + outcome.stderr };
+}
+
+describe('staging acceptance step', () => {
+  it('hands the key the up step holds to the suite through its environment only', () => {
+    const { status, output } = runAcceptanceStep(`staging_resend_key=${syntheticKey}`);
+    expect(output).toContain('CALL npm run test:acceptance\n');
+    expect(output).toContain('URL https://staging.speely.app');
+    expect(output).toContain(`KEY ${syntheticKey}`);
+    expect(output).toContain('AFTER none');
+    expect(status).toBe(0);
+  });
+
+  it('reads the key from the variable staging.sh moved it into when the step runs on its own', () => {
+    const { status, output } = runAcceptanceStep(
+      `staging_resend_key_from_environment=${syntheticKey}`,
+    );
+    expect(output).toContain(`KEY ${syntheticKey}`);
+    expect(status).toBe(0);
+  });
+
+  it('stops before the suite starts when no key can be found, and says which', () => {
+    const { status, output } = runAcceptanceStep('');
+    expect(output).toContain(
+      'staging: no SPEELY_STAGING_RESEND_API_KEY: export it or store it in the macOS Keychain as speely-staging-resend-api-key',
+    );
+    expect(output).toContain(
+      "The acceptance suite reads staging's mail back with it; no case ran.",
+    );
+    expect(output).not.toContain('CALL npm');
+    expect(status).toBe(1);
+  });
+});

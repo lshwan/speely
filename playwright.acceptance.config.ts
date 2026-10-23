@@ -19,7 +19,7 @@ export default defineConfig<object, AcceptanceOptions>({
   failOnFlakyTests: true,
   timeout: 240000,
   expect: { timeout: 20000 },
-  reporter: [['list'], ['json', { outputFile: 'reports/acceptance/web-results.json' }]],
+  reporter: [['list'], ['json', { outputFile: 'reports/acceptance-results.json' }]],
   metadata: { target: target.origin },
   use: {
     baseURL: target.origin,

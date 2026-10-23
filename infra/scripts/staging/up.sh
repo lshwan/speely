@@ -22,23 +22,24 @@ first_stage_targets=(
 
 # Each staging key comes from its environment variable, or else from the macOS Keychain; it is held
 # in this shell only, never printed, written to a file or passed as an argument.
-# copy names the shell variable staging.sh moved the environment variable into before unsetting it.
+# copy names the shell variable staging.sh moved the environment variable into before unsetting it;
+# consequence says what stopped for want of the key.
 read_staging_key() {
-  local variable="$1" copy="$2" keychain_service="$3" key
+  local variable="$1" copy="$2" keychain_service="$3" consequence="$4" key
   key="${!copy:-}"
   if [ -z "$key" ]; then
     key="$(security find-generic-password -s "$keychain_service" -w 2>/dev/null)" || key=""
   fi
   [ -n "$key" ] \
-    || fail "no $variable: export it or store it in the macOS Keychain as $keychain_service (infra/README.md, 스테이징). Nothing was created."
+    || fail "no $variable: export it or store it in the macOS Keychain as $keychain_service (infra/README.md, 스테이징). $consequence"
   printf '%s' "$key"
 }
 
 # Kept in unexported shell variables, so no child inherits a key.
 read_staging_keys() {
   [ -n "${staging_resend_key:-}" ] && [ -n "${staging_typesafe_key:-}" ] && return 0
-  staging_resend_key="$(read_staging_key SPEELY_STAGING_RESEND_API_KEY staging_resend_key_from_environment "$resend_keychain_service")"
-  staging_typesafe_key="$(read_staging_key SPEELY_STAGING_TYPESAFE_API_KEY staging_typesafe_key_from_environment "$typesafe_keychain_service")"
+  staging_resend_key="$(read_staging_key SPEELY_STAGING_RESEND_API_KEY staging_resend_key_from_environment "$resend_keychain_service" "Nothing was created.")"
+  staging_typesafe_key="$(read_staging_key SPEELY_STAGING_TYPESAFE_API_KEY staging_typesafe_key_from_environment "$typesafe_keychain_service" "Nothing was created.")"
   unset staging_resend_key_from_environment staging_typesafe_key_from_environment
 }
 

@@ -79,9 +79,18 @@ step_seed() {
   run_tsx scripts/operations/staging/seed-staging-ledger.ts
 }
 
-# The app-level acceptance suite against the staging URL (docs/process/environments.md).
+# The app-level acceptance suite against the staging URL (docs/process/environments.md). Its email
+# cases read the mail staging sent back from Resend with the same full-access staging key, which
+# reaches the suite only through that child's environment.
 step_acceptance() {
-  (cd "$repository_directory" && SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" npm run test:acceptance)
+  local origin resend_key="${staging_resend_key:-}"
+  origin="$(staging_origin)"
+  if [ -z "$resend_key" ]; then
+    resend_key="$(read_staging_key SPEELY_STAGING_RESEND_API_KEY staging_resend_key_from_environment \
+      "$resend_keychain_service" "The acceptance suite reads staging's mail back with it; no case ran.")"
+  fi
+  (cd "$repository_directory" && SPEELY_ACCEPTANCE_BASE_URL="$origin" \
+    SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" npm run test:acceptance)
 }
 
 # Backup, restore of that backup from the bucket with its contents checked, privacy-log upload.

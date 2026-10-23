@@ -18,6 +18,8 @@ Pass means every case passed once. Retries are off, `test.only` fails the run, a
 
 ## Running it against staging
 
+A staging run (`infra/scripts/staging.sh`) runs the web cases as its `acceptance` step. It passes staging's own Resend key, which must have full access, as `SPEELY_ACCEPTANCE_RESEND_API_KEY`. To run them by hand:
+
 ```sh
 # Web, desktop and mobile projects
 SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> npm run test:acceptance
@@ -29,7 +31,7 @@ SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_A
   SPEELY_PHYSICAL_SERIAL=<serial> npm run test:acceptance:phone
 ```
 
-Results go to `reports/acceptance/web-results.json` and `phone-results.json`. Traces, screenshots and the phone's
+Results go to `reports/acceptance-results.json` and `reports/acceptance-phone-results.json`. Traces, screenshots and the phone's
 screen on a failure go to `test-results/`.
 
 The phone run's global setup refuses to start unless the installed app's built-in API origin is the URL under test,
