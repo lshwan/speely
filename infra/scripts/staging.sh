@@ -67,11 +67,17 @@ run_acceptance() {
     run_check_steps
   )
   run_status=$?
+
+  # Down ignores hangups and writes only to its log, so a closed terminal cannot stop it halfway.
+  trap '' HUP
+  mkdir -p "$staging_directory"
+  echo "tearing staging down; follow it with: tail -f $teardown_log"
   (
     set -e
     step_down
-  )
+  ) >>"$teardown_log" 2>&1
   down_status=$?
+  tail -n 15 "$teardown_log"
   set -e
   trap - INT TERM HUP
 
