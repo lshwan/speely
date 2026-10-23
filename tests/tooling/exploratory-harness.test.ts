@@ -30,6 +30,7 @@ import {
   isolatePhone,
   pointPhoneAtServer,
   readOwnerDataServices,
+  readPhoneFacts,
   restorePhoneSettings,
   restoreReverseMapping,
   restoreSmsGrant,
@@ -1247,12 +1248,24 @@ it('names the report directory whose restore plan cannot be read', async () => {
 
 /** A phone with Speely installed, whose keyboard follows `keyboardAdb`; every call is recorded. */
 function readablePhone(
-  options: { currentKeyboard?: string } = {},
+  options: { currentKeyboard?: string; globalSettings?: Readonly<Record<string, string>> } = {},
 ): SessionAdb & { calls: string[] } {
-  const keyboards = keyboardAdb({ installed: [adbKeyboard], ...options });
+  const keyboards = keyboardAdb({
+    installed: [adbKeyboard],
+    currentKeyboard: options.currentKeyboard,
+  });
   return {
     ...keyboards,
     run: async (...args) => {
+      const [, , , namespace, key] = args;
+      const globalSetting =
+        args.slice(0, 3).join(' ') === 'shell settings get' && namespace === 'global'
+          ? options.globalSettings?.[key ?? '']
+          : undefined;
+      if (globalSetting !== undefined) {
+        keyboards.calls.push(args.join(' '));
+        return { stdout: `${globalSetting}\n` };
+      }
       if (args.join(' ').startsWith('shell cmd package list packages')) {
         keyboards.calls.push(args.join(' '));
         return { stdout: 'package:app.speely.diary uid:10234\n' };
@@ -1281,6 +1294,25 @@ it('writes the restore plan from reads alone, before the session changes anythin
     type: 'pending',
     plan: { serial: 'R3CX20RKAED', keyboard },
   });
+});
+
+it('records Wi-Fi as off when airplane mode is what keeps it off, and as on when it beat airplane mode', async () => {
+  const offUnderAirplane = await readPhoneFacts(
+    readablePhone({ globalSettings: { airplane_mode_on: '1', wifi_on: '3', mobile_data: '1' } }),
+  );
+  expect(offUnderAirplane).toMatchObject({
+    airplaneWasOn: true,
+    wifiWasOn: false,
+    mobileDataWasOn: true,
+  });
+  const restoring = recordingAdb('');
+  await restorePhoneSettings(restoring, offUnderAirplane);
+  expect(restoring.calls).not.toContain('shell svc wifi enable');
+
+  const onDespiteAirplane = await readPhoneFacts(
+    readablePhone({ globalSettings: { airplane_mode_on: '1', wifi_on: '2' } }),
+  );
+  expect(onDespiteAirplane.wifiWasOn).toBe(true);
 });
 
 it('refuses a phone that an earlier session left unrestored', async () => {

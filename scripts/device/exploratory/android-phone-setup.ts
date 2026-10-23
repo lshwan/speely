@@ -211,6 +211,13 @@ export async function admitPhone({
   return adb;
 }
 
+// `wifi_on`: 1 on, 2 on despite airplane mode, 3 off only because airplane mode is on.
+const wifiOnValues: ReadonlySet<string> = new Set(['1', '2']);
+
+function isWifiOn(wifiOnSetting: string): boolean {
+  return wifiOnValues.has(wifiOnSetting.trim());
+}
+
 export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
   const speelyUid = packageUid(
     await shellText(adb, 'cmd', 'package', 'list', 'packages', '-U', speelyPackage),
@@ -230,7 +237,7 @@ export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
     airplaneWasOn: isSettingOn(
       await shellText(adb, 'settings', 'get', 'global', 'airplane_mode_on'),
     ),
-    wifiWasOn: isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'wifi_on')),
+    wifiWasOn: isWifiOn(await shellText(adb, 'settings', 'get', 'global', 'wifi_on')),
     mobileDataWasOn: isSettingOn(await shellText(adb, 'settings', 'get', 'global', 'mobile_data')),
     autoRotateWasOn: isSettingOn(
       await shellText(adb, 'settings', 'get', 'system', 'accelerometer_rotation'),
@@ -330,16 +337,16 @@ function pause(milliseconds: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, milliseconds));
 }
 
-/**
- * The first launch after a production build runs that build's cached web code once, before the new build's worker
- * clears it; with Wi-Fi and mobile data off it cannot reach production. Done on every session: which build was
- * installed before cannot be read back.
- */
 async function restoreRadios(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
   if (facts.wifiWasOn) await adb.run('shell', 'svc', 'wifi', 'enable');
   if (facts.mobileDataWasOn) await adb.run('shell', 'svc', 'data', 'enable');
 }
 
+/**
+ * The first launch after a production build runs that build's cached web code once, before the new build's worker
+ * clears it; with Wi-Fi and mobile data off it cannot reach production. Done on every session: which build was
+ * installed before cannot be read back.
+ */
 export async function offlineFirstLaunch(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
   await adb.run('shell', 'svc', 'wifi', 'disable');
   await adb.run('shell', 'svc', 'data', 'disable');
@@ -374,7 +381,10 @@ export async function removeSessionFiles(adb: SessionAdb): Promise<void> {
   await adb.run('shell', 'rm', '-rf', phoneFixtureDirectory, phoneScreenshotPath);
 }
 
-/** Put back what the session changes on the phone: Do Not Disturb, edge panels, airplane mode, rotation and fold state. */
+/**
+ * Put back what the session changes on the phone: Do Not Disturb, edge panels, the autofill and credential
+ * services, airplane mode, Wi-Fi and mobile data, rotation and fold state.
+ */
 export async function restorePhoneSettings(adb: SessionAdb, facts: PhoneFacts): Promise<void> {
   if (facts.doNotDisturbWasOff) await adb.run('shell', 'cmd', 'notification', 'set_dnd', 'off');
   for (const setting of facts.edgePanelsOn)
