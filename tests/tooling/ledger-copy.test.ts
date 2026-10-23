@@ -17,6 +17,7 @@ import {
   createPostgresTestLedger,
   openEmptyTestDatabase,
   openPostgresTestDatabase,
+  postgresLedgerEnvironment,
   testDialects,
 } from '../db/test-databases';
 import { ledgerSnapshot } from '../server/test-store';
@@ -283,21 +284,15 @@ describe('the copy command', () => {
       const { store } = await populatedSqliteLedger(path);
       const before = await ledgerRows(store.db);
       const ledger = await createPostgresTestLedger();
-      const url = new URL(ledger.connectionString);
-      const password = decodeURIComponent(url.password);
-      url.password = '';
+      const environment = postgresLedgerEnvironment(ledger);
 
-      const run = await runCopyCommand([path], {
-        SPEELY_DATABASE_URL: url.toString(),
-        SPEELY_DATABASE_PASSWORD: password,
-        SPEELY_DATABASE_SCHEMA: ledger.schema,
-      });
+      const run = await runCopyCommand([path], environment);
 
       expect(run.exitCode).toBe(0);
       const report: unknown = JSON.parse(run.stdout);
       expect(report).toMatchObject({ operation: 'copy', from: 'sqlite', to: 'postgres' });
       expect(run.stdout).not.toMatch(/O'Neil|공유 가계부|따옴표|example\.test/);
-      expect(run.stdout).not.toContain(password);
+      expect(run.stdout).not.toContain(environment.SPEELY_DATABASE_PASSWORD);
       const target = await openPostgresTestDatabase(ledger);
       onTestFinished(() => target.close());
       expect(await ledgerRows(target)).toEqual(before);
@@ -314,15 +309,9 @@ describe('the copy command', () => {
       await store.db.exec('PRAGMA journal_mode=DELETE');
       const original = await readFile(path);
       const ledger = await createPostgresTestLedger();
-      const url = new URL(ledger.connectionString);
-      const password = decodeURIComponent(url.password);
-      url.password = '';
+      const environment = postgresLedgerEnvironment(ledger);
 
-      const run = await runCopyCommand([path], {
-        SPEELY_DATABASE_URL: url.toString(),
-        SPEELY_DATABASE_PASSWORD: password,
-        SPEELY_DATABASE_SCHEMA: ledger.schema,
-      });
+      const run = await runCopyCommand([path], environment);
 
       expect(run.exitCode).toBe(0);
       expect(await readdir(directory)).toEqual(['ledger.sqlite']);

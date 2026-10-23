@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { ledgerDatabaseSettings, openLedgerDatabase } from '../../server/ledger-database';
 import { Store } from '../../server/store';
-import { createPostgresTestLedger, testDialects } from '../db/test-databases';
+import {
+  createPostgresTestLedger,
+  postgresLedgerEnvironment,
+  testDialects,
+} from '../db/test-databases';
 
 const password = 'p@ss/word:with#marks';
 
@@ -100,15 +104,10 @@ describe('ledger database settings', () => {
 describe.runIf(testDialects.includes('postgres'))('ledger database on Postgres', () => {
   it('opens and migrates the named schema', async () => {
     const ledger = await createPostgresTestLedger();
-    const url = new URL(ledger.connectionString);
-    const clusterPassword = decodeURIComponent(url.password);
-    url.password = '';
     const store = await Store.open(
       await openLedgerDatabase(
         ledgerDatabaseSettings({
-          SPEELY_DATABASE_URL: url.href,
-          SPEELY_DATABASE_PASSWORD: clusterPassword,
-          SPEELY_DATABASE_SCHEMA: ledger.schema,
+          ...postgresLedgerEnvironment(ledger),
           SPEELY_DATABASE_MAX_CONNECTIONS: '2',
         }),
         () => {},
