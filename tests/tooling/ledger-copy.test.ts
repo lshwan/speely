@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,12 +7,14 @@ import { promisify } from 'node:util';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import type { Database } from '../../db/database';
 import type { TransactionInput } from '../../domain/contracts';
-import { createRecoveryQuarantineTable } from '../../server/backup/backup';
+import { createRecoveryQuarantineTable, restoreEncryptedBackup } from '../../server/backup/backup';
 import { createMailBudgetTable } from '../../server/mail/mail-budget';
 import { createModelDownloadUsageTables } from '../../server/model/model-downloads';
 import { Store } from '../../server/store';
 import { LedgerCopyError } from '../../scripts/operations/ledger-copy/ledger-catalog';
 import { copyLedger } from '../../scripts/operations/ledger-copy/copy-ledger';
+import { createManagedLedgerBackup } from '../../scripts/operations/ledger-copy/postgres-backup';
+import { openReadOnlySqliteDatabase } from '../../db/sqlite-database';
 import {
   createPostgresTestLedger,
   openEmptyTestDatabase,
@@ -227,15 +229,18 @@ async function alterInsertedUserNames(database: Database): Promise<void> {
 
 const copyCommand = 'scripts/operations/copy-ledger-to-postgres.ts';
 
+const retentionCommand = 'scripts/operations/backup-retention.ts';
+
 type CommandRun = { exitCode: number; stdout: string; stderr: string };
 
-async function runCopyCommand(
+async function runOperation(
+  command: string,
   args: readonly string[],
   environment: Record<string, string>,
 ): Promise<CommandRun> {
   const { SPEELY_DB: _sqlite, SPEELY_DATABASE_URL: _url, ...inherited } = process.env;
   try {
-    const { stdout, stderr } = await promisify(execFile)('npx', ['tsx', copyCommand, ...args], {
+    const { stdout, stderr } = await promisify(execFile)('npx', ['tsx', command, ...args], {
       env: { ...inherited, ...environment },
     });
     return { exitCode: 0, stdout, stderr };
@@ -256,7 +261,7 @@ describe('the copy command', () => {
   it('refuses a path that is not a ledger file instead of copying an empty ledger', async () => {
     const missing = join(await temporaryDirectory(), 'missing.sqlite');
 
-    const run = await runCopyCommand([missing], {
+    const run = await runOperation(copyCommand, [missing], {
       SPEELY_DATABASE_URL: 'postgres://speely@127.0.0.1:1/speely',
       SPEELY_DATABASE_SCHEMA: 'ledger',
     });
@@ -270,10 +275,10 @@ describe('the copy command', () => {
     const path = join(await temporaryDirectory(), 'ledger.sqlite');
     await (await Store.openSqlite(path)).close();
 
-    const run = await runCopyCommand([path], {});
+    const run = await runOperation(copyCommand, [path], {});
 
     expect(run.exitCode).toBe(1);
-    expect(run.stderr).toContain('Name the target Postgres ledger');
+    expect(run.stderr).toContain('Name the Postgres ledger');
   });
 
   it.runIf(testDialects.includes('postgres'))(
@@ -286,7 +291,7 @@ describe('the copy command', () => {
       const ledger = await createPostgresTestLedger();
       const environment = postgresLedgerEnvironment(ledger);
 
-      const run = await runCopyCommand([path], environment);
+      const run = await runOperation(copyCommand, [path], environment);
 
       expect(run.exitCode).toBe(0);
       const report: unknown = JSON.parse(run.stdout);
@@ -311,11 +316,111 @@ describe('the copy command', () => {
       const ledger = await createPostgresTestLedger();
       const environment = postgresLedgerEnvironment(ledger);
 
-      const run = await runCopyCommand([path], environment);
+      const run = await runOperation(copyCommand, [path], environment);
 
       expect(run.exitCode).toBe(0);
       expect(await readdir(directory)).toEqual(['ledger.sqlite']);
       expect((await readFile(path)).equals(original)).toBe(true);
+    },
+  );
+});
+
+/** A Postgres ledger holding every kind of row, made by the copy tested above. */
+async function populatedPostgresLedger(): Promise<{
+  database: Database;
+  environment: Record<string, string>;
+}> {
+  const { store } = await populatedSqliteLedger();
+  const ledger = await createPostgresTestLedger();
+  const database = await openPostgresTestDatabase(ledger);
+  onTestFinished(() => database.close());
+  await copyLedger(store.db, database);
+  return { database, environment: postgresLedgerEnvironment(ledger) };
+}
+
+/** What a restore keeps of a ledger: it drops sign-ins and invites and adds the quarantine. */
+async function restorableRows(database: Database): Promise<Record<string, string[]>> {
+  const {
+    sessions: _sessions,
+    invites: _invites,
+    recovery_quarantine: _quarantine,
+    ...rows
+  } = await ledgerRows(database);
+  return rows;
+}
+
+describe.runIf(testDialects.includes('postgres'))('backing up a Postgres ledger', () => {
+  it('seals every table into one archive that restores to the same rows', async () => {
+    const { database } = await populatedPostgresLedger();
+    const directory = join(await temporaryDirectory(), 'backups');
+    const key = randomBytes(32);
+
+    const backup = await createManagedLedgerBackup(database, directory, key);
+
+    expect(backup.format).toBe('SPEELYB1');
+    expect((await readdir(directory)).sort()).toEqual([backup.name, `${backup.name}.json`]);
+    const restoredPath = join(directory, '..', 'restored.sqlite');
+    await restoreEncryptedBackup(join(directory, backup.name), restoredPath, key);
+    const restored = openReadOnlySqliteDatabase(restoredPath);
+    onTestFinished(() => restored.close());
+    expect(await restorableRows(restored)).toEqual(await restorableRows(database));
+  });
+
+  it('publishes nothing when the copy fails', async () => {
+    const { database } = await populatedPostgresLedger();
+    await database.exec('CREATE TABLE stray_notes(id TEXT PRIMARY KEY)');
+    const directory = join(await temporaryDirectory(), 'backups');
+
+    await expect(createManagedLedgerBackup(database, directory, randomBytes(32))).rejects.toThrow(
+      'does not know (stray_notes)',
+    );
+    expect(await readdir(directory)).toEqual([]);
+  });
+
+  it(
+    'runs nightly from the environment without printing the key, the password or a row',
+    { timeout: 30_000 },
+    async () => {
+      const { environment } = await populatedPostgresLedger();
+      const directory = join(await temporaryDirectory(), 'backups');
+      const backupKey = randomBytes(32).toString('hex');
+
+      const run = await runOperation(retentionCommand, ['rotate-postgres', directory], {
+        ...environment,
+        SPEELY_BACKUP_KEY: backupKey,
+      });
+
+      expect(run.exitCode).toBe(0);
+      expect(JSON.parse(run.stdout)).toMatchObject({
+        created: { format: 'SPEELYB1', copied: { quarantined: false } },
+        retention: { removed: [], skipped: [] },
+      });
+      for (const secret of [backupKey, environment.SPEELY_DATABASE_PASSWORD])
+        expect(run.stdout + run.stderr).not.toContain(secret);
+      expect(run.stdout).not.toMatch(/O'Neil|공유 가계부|따옴표|example\.test/);
+      expect(await readdir(directory)).toHaveLength(2);
+    },
+  );
+
+  it(
+    'reports a refused sign-in by its SQLSTATE and uploads nothing',
+    { timeout: 30_000 },
+    async () => {
+      const { environment } = await populatedPostgresLedger();
+      const directory = join(await temporaryDirectory(), 'backups');
+      const wrongPassword = `wrong-${randomUUID()}`;
+
+      const run = await runOperation(retentionCommand, ['rotate-postgres', directory], {
+        ...environment,
+        SPEELY_DATABASE_PASSWORD: wrongPassword,
+        SPEELY_BACKUP_KEY: randomBytes(32).toString('hex'),
+      });
+
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr).toMatch(/The Postgres backup failed \(\w+ 28P01\)/);
+      expect(run.stderr).not.toContain(wrongPassword);
+      expect(run.stdout).toBe('');
+      expect(await readdir(directory).catch(() => [])).toEqual([]);
     },
   );
 });

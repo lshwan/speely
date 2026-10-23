@@ -25,6 +25,9 @@ COPY tsconfig.json ./
 COPY server ./server
 COPY db ./db
 COPY scripts/operations/backup-retention.ts scripts/operations/backup.ts ./scripts/operations/
+# The nightly Postgres backup and the cutover copy run inside this image, on the VM's private network.
+COPY scripts/operations/copy-ledger-to-postgres.ts ./scripts/operations/
+COPY scripts/operations/ledger-copy ./scripts/operations/ledger-copy
 COPY --from=web-build /build/domain ./domain
 COPY --from=web-build /build/dist ./dist
 RUN mkdir -p .data .models && chown node:node .data .models

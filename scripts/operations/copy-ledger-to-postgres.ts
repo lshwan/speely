@@ -1,10 +1,10 @@
 import { stat } from 'node:fs/promises';
-import { DatabaseUsageError } from '../../db/database';
-import { DatabaseSchemaError } from '../../db/migrate';
 import { openReadOnlySqliteDatabase } from '../../db/sqlite-database';
-import { ledgerDatabaseSettings, openLedgerDatabase } from '../../server/ledger-database';
-import { copyLedger, describeDriverError } from './ledger-copy/copy-ledger';
+import { openLedgerDatabase } from '../../server/ledger-database';
+import { copyLedger } from './ledger-copy/copy-ledger';
+import { describeCopyFailure } from './ledger-copy/copy-failure';
 import { LedgerCopyError } from './ledger-copy/ledger-catalog';
+import { postgresLedgerSettings } from './ledger-copy/postgres-settings';
 
 const usage =
   'Usage: SPEELY_DATABASE_URL=… SPEELY_DATABASE_PASSWORD=… SPEELY_DATABASE_SCHEMA=… npx tsx scripts/operations/copy-ledger-to-postgres.ts SQLITE_LEDGER';
@@ -17,9 +17,7 @@ try {
   if (!(await stat(sourcePath).catch(() => undefined))?.isFile())
     throw new LedgerCopyError(`${sourcePath} is not a SQLite ledger file.`);
 
-  const targetSettings = targetLedgerSettings();
-  if (targetSettings.type !== 'postgres')
-    throw new LedgerCopyError(`Name the target Postgres ledger in the environment.\n${usage}`);
+  const targetSettings = postgresLedgerSettings(process.env, usage);
 
   const source = openReadOnlySqliteDatabase(sourcePath);
   try {
@@ -48,27 +46,6 @@ try {
     await source.close();
   }
 } catch (error) {
-  console.error(
-    isOwnRefusal(error) ? error.message : `The ledger copy failed (${describeDriverError(error)}).`,
-  );
+  console.error(describeCopyFailure(error, 'ledger copy'));
   process.exitCode = 1;
-}
-
-/** The settings' refusals name only variables; a driver's message can quote a value. */
-function targetLedgerSettings(): ReturnType<typeof ledgerDatabaseSettings> {
-  try {
-    return ledgerDatabaseSettings(process.env);
-  } catch (error) {
-    throw new LedgerCopyError(
-      error instanceof Error ? error.message : 'Invalid database settings.',
-    );
-  }
-}
-
-function isOwnRefusal(error: unknown): error is Error {
-  return (
-    error instanceof LedgerCopyError ||
-    error instanceof DatabaseSchemaError ||
-    error instanceof DatabaseUsageError
-  );
 }
