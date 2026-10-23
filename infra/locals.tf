@@ -27,7 +27,7 @@ locals {
   # Images the VM runs; deploys move this tag (infra/scripts/deploy.sh).
   release_tag = "production"
 
-  mail_from = "${var.mail_sender_name} <noreply@${var.domain}>"
+  mail_from = "${var.mail_sender_name} <${coalesce(var.mail_sender_address, "noreply@${var.domain}")}>"
   # Web origin plus the Capacitor shells: Android (androidScheme https) and iOS.
   allowed_origins = ["https://${var.domain}", "https://localhost", "capacitor://localhost"]
 
