@@ -14,6 +14,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
+import { z } from 'zod';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -55,6 +56,11 @@ import {
   assertPortFree,
   startSessionServer,
 } from '../../scripts/device/exploratory/session-server';
+import {
+  runExploratorySession,
+  sessionExitCode,
+  type SessionResult,
+} from '../../scripts/device/exploratory/exploratory-session';
 import {
   assertBlindLocation,
   createBlindWorkspace,
@@ -763,20 +769,34 @@ it('reports a logcat the phone refuses as a watch gap, keeping its stderr', asyn
   );
 });
 
+/** A stand-in repository whose session server is the given script, run the way the harness runs the real one. */
+async function fakeRepository(serverScript: string): Promise<string> {
+  const root = await scratchDirectory('speely-fake-repo-');
+  await mkdir(join(root, 'server'));
+  await mkdir(join(root, 'scripts/device'), { recursive: true });
+  await writeFile(join(root, 'scripts/device/synthetic-jev-preload.ts'), '');
+  await writeFile(join(root, 'server/index.ts'), serverScript);
+  await symlink(join(repoRoot, 'node_modules'), join(root, 'node_modules'));
+  return root;
+}
+
+async function freePort(): Promise<number> {
+  const listener = createServer();
+  await new Promise<void>(resolveListen => listener.listen(0, '127.0.0.1', resolveListen));
+  const address = listener.address();
+  await new Promise(resolveClose => listener.close(resolveClose));
+  if (address === null || typeof address === 'string') throw new Error('no port');
+  return address.port;
+}
+
+const readyMessage = "process.send?.({ type: 'ready', address: 'x' });\n";
+
 it('reports a session server that dies mid-session', async () => {
-  const fakeRepo = await scratchDirectory('speely-dying-server-');
-  await mkdir(join(fakeRepo, 'server'));
-  await mkdir(join(fakeRepo, 'scripts/device'), { recursive: true });
-  await writeFile(join(fakeRepo, 'scripts/device/synthetic-jev-preload.ts'), '');
-  await writeFile(
-    join(fakeRepo, 'server/index.ts'),
-    "process.send?.({ type: 'ready', address: 'x' });\nsetTimeout(() => process.exit(7), 200);\n",
-  );
-  await symlink(join(repoRoot, 'node_modules'), join(fakeRepo, 'node_modules'));
+  const fakeRepo = await fakeRepository(`${readyMessage}setTimeout(() => process.exit(7), 200);\n`);
   const exits: string[] = [];
   const server = await startSessionServer({
     repoRoot: fakeRepo,
-    port: 8798,
+    port: await freePort(),
     dataDirectory: fakeRepo,
     logPath: join(fakeRepo, 'server.log'),
     onUnexpectedExit: description => exits.push(description),
@@ -784,6 +804,43 @@ it('reports a session server that dies mid-session', async () => {
   await vi.waitFor(() => expect(exits).toEqual(['exit code 7']), { timeout: 5000 });
   await server.stop();
   expect(exits).toEqual(['exit code 7']);
+});
+
+async function dryRunSession(serverScript: string): Promise<{
+  result: SessionResult;
+  hitKinds: string[];
+}> {
+  const result = await runExploratorySession({
+    repoRoot: await fakeRepository(serverScript),
+    mode: { type: 'dry-run' },
+    budgetMinutes: 1,
+    maxTurns: 1,
+    serverPort: await freePort(),
+    signal: new AbortController().signal,
+    hostEnvironment: { PATH: process.env.PATH },
+  });
+  const summary = z
+    .object({ oracleHits: z.array(z.object({ kind: z.string() })) })
+    .parse(JSON.parse(await readFile(result.summaryPath, 'utf8')));
+  return { result, hitKinds: summary.oracleHits.map(hit => hit.kind) };
+}
+
+it('fails a dry-run session whose server exits on its own, with a non-zero exit code', async () => {
+  const { result, hitKinds } = await dryRunSession(
+    `${readyMessage}setTimeout(() => process.exit(3), 10);\n`,
+  );
+  expect(hitKinds).toContain('server-exited');
+  expect(result.passed).toBe(false);
+  expect(sessionExitCode(result)).toBe(1);
+});
+
+it('fails a dry-run session whose ledger watch could not read, with a non-zero exit code', async () => {
+  const { result, hitKinds } = await dryRunSession(
+    `import { writeFileSync } from 'node:fs';\nwriteFileSync(process.env.SPEELY_DB ?? '', 'not a database');\n${readyMessage}setInterval(() => undefined, 1000);\n`,
+  );
+  expect(hitKinds).toEqual(['watch-failed']);
+  expect(result.passed).toBe(false);
+  expect(sessionExitCode(result)).toBe(1);
 });
 
 const capturedOn = '<map>\n    <boolean name="enabled" value="true" />\n</map>';

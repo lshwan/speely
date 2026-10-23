@@ -34,7 +34,7 @@ import { createBlindWorkspace, removeBlindWorkspace, type BlindWorkspace } from 
 import type { OracleHit } from './log-oracles';
 import { startPhoneDaemon, type PhoneDaemon, type PhoneDriver } from './phone-daemon';
 import { parseFindings, sessionSummary, type RecordingChunk } from './session-report';
-import { sessionServerPort, startSessionServer } from './session-server';
+import { startSessionServer } from './session-server';
 import { switchToSessionKeyboard } from './session-keyboard';
 import { createTeardown, type Teardown } from './session-teardown';
 import {
@@ -58,12 +58,19 @@ export type SessionOptions = {
   mode: SessionMode;
   budgetMinutes: number;
   maxTurns: number;
+  /** The session server's host port, `sessionServerPort` outside tests. */
+  serverPort: number;
   /** Aborted on SIGINT/SIGTERM; teardown still runs. */
   signal: AbortSignal;
   hostEnvironment: Readonly<Record<string, string | undefined>>;
 };
 
 export type SessionResult = { reportDirectory: string; summaryPath: string; passed: boolean };
+
+/** The harness's exit code for a session: non-zero unless it passed. */
+export function sessionExitCode(result: SessionResult): number {
+  return result.passed ? 0 : 1;
+}
 
 type SessionPaths = { sessionId: string; reportDirectory: string; dataDirectory: string };
 
@@ -195,16 +202,22 @@ async function setUpPhone(options: {
   return { adb, facts, keyboardPackage: keyboard.packageName, recordings: recording.chunks };
 }
 
-async function adbDriver(
-  phone: PhoneSetup,
-  workspace: BlindWorkspace,
-  teardown: Teardown,
-): Promise<{ driver: PhoneDriver; clipboard: ClipboardOutcome }> {
+async function adbDriver({
+  phone,
+  workspace,
+  teardown,
+  serverPort,
+}: {
+  phone: PhoneSetup;
+  workspace: BlindWorkspace;
+  teardown: Teardown;
+  serverPort: number;
+}): Promise<{ driver: PhoneDriver; clipboard: ClipboardOutcome }> {
   const driver = await createAdbPhoneDriver({
     adb: phone.adb,
     facts: phone.facts,
     screensDirectory: workspace.screensDirectory,
-    serverPort: sessionServerPort,
+    serverPort,
     keyboardPackage: phone.keyboardPackage,
   });
   teardown.defer('phone driver', driver.close);
@@ -346,7 +359,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     if (options.signal.aborted) throw new Error('interrupted before setup');
     const server = await startSessionServer({
       repoRoot,
-      port: sessionServerPort,
+      port: options.serverPort,
       dataDirectory: paths.dataDirectory,
       logPath: join(paths.reportDirectory, evidenceFiles.serverLog),
       onUnexpectedExit: description => {
@@ -370,7 +383,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
         mode,
         teardown,
         reportDirectory: paths.reportDirectory,
-        serverPort: sessionServerPort,
+        serverPort: options.serverPort,
         sink,
         onStop: stopSession,
       });
@@ -402,7 +415,9 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     }
 
     const phoneDriver =
-      phone === undefined ? undefined : await adbDriver(phone, workspace, teardown);
+      phone === undefined
+        ? undefined
+        : await adbDriver({ phone, workspace, teardown, serverPort: options.serverPort });
     record.clipboard = phoneDriver?.clipboard;
     const driver = phoneDriver?.driver ?? dryRunDriver;
     const daemon = await startPhoneDaemon({

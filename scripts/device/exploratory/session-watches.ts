@@ -262,8 +262,9 @@ const productionEntryLimit = 5000;
 
 const productionBufferBytes = 256 * 1024 * 1024;
 
-// Load-balancer entries can land in Cloud Logging minutes after newer ones; each read reaches back this far.
-const productionIngestionOverlapMs = 5 * 60 * 1000;
+// Load-balancer entries can land in Cloud Logging this long after the request: each read reaches back this far,
+// and the watch keeps reading this long after the phone is closed.
+const productionIngestionLagMs = 5 * 60 * 1000;
 
 /** Reads Cloud Logging entries matching a filter, oldest first. */
 export type CloudLogReader = (filter: string) => Promise<unknown[]>;
@@ -316,8 +317,17 @@ export function startProductionWatch(options: {
   sink: HitSink;
   onPhoneRequest: (hit: OracleHit) => void;
   readEntries?: CloudLogReader;
+  /** How long stop keeps reading for late-ingested entries. */
+  settleMs?: number;
 }): SessionWatch & { poll: () => Promise<PollOutcome> } {
-  const { phoneModel, logPath, sink, onPhoneRequest, readEntries = readCloudLog } = options;
+  const {
+    phoneModel,
+    logPath,
+    sink,
+    onPhoneRequest,
+    readEntries = readCloudLog,
+    settleMs = productionIngestionLagMs,
+  } = options;
   const state: { sinceIso: string; seen: Set<string>; polling: Promise<unknown> } = {
     sinceIso: new Date(options.sinceMs).toISOString(),
     seen: new Set(),
@@ -341,7 +351,7 @@ export function startProductionWatch(options: {
     const fullPage = entries.length >= productionEntryLimit;
     if (Number.isFinite(lastMs))
       state.sinceIso = new Date(
-        fullPage ? lastMs : Math.max(options.sinceMs, lastMs - productionIngestionOverlapMs),
+        fullPage ? lastMs : Math.max(options.sinceMs, lastMs - productionIngestionLagMs),
       ).toISOString();
     const hits = [
       ...productionOracleHits(parseCloudLogEntries(fresh), phoneModel),
@@ -370,11 +380,22 @@ export function startProductionWatch(options: {
 
   return {
     poll,
+    // Called once the phone is closed: its last requests may still be on their way into Cloud Logging.
     stop: async () => {
       clearInterval(timer);
+      const settledAtMs = Date.now() + settleMs;
       await poll();
+      for (let remainingMs = settledAtMs - Date.now(); remainingMs > 0;) {
+        await pause(Math.min(productionPollMs, remainingMs));
+        await poll();
+        remainingMs = settledAtMs - Date.now();
+      }
     },
   };
+}
+
+function pause(milliseconds: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, milliseconds));
 }
 
 const serverPollMs = 10000;

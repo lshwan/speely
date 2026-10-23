@@ -4,7 +4,8 @@
 // The phone comes from SPEELY_PHYSICAL_SERIAL (or the one attached); evidence lands in reports/exploratory/<session>/.
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { runExploratorySession, type SessionMode } from './exploratory-session';
+import { runExploratorySession, sessionExitCode, type SessionMode } from './exploratory-session';
+import { sessionServerPort } from './session-server';
 
 const defaultBudgetMinutes = 30;
 
@@ -52,6 +53,7 @@ const result = await runExploratorySession({
   mode,
   budgetMinutes,
   maxTurns,
+  serverPort: sessionServerPort,
   signal: interrupted.signal,
   hostEnvironment: process.env,
 });
@@ -60,4 +62,4 @@ process.stderr.write(
   `${result.passed ? 'Session finished' : 'Session failed'}; summary in ${result.summaryPath}\n`,
 );
 
-if (!result.passed) process.exitCode = 1;
+process.exitCode = sessionExitCode(result);

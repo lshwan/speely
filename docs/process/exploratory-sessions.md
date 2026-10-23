@@ -47,7 +47,9 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
    30 s until teardown; a first read that fails refuses the session. Any production request whose
    user agent names the phone's model stops the session. Production 5xx, ERROR and `log.rejected`
    records are kept as hits. Each read reaches five minutes behind the newest entry it has seen,
-   so a load-balancer entry ingested late is still caught.
+   so a load-balancer entry ingested late is still caught, and after the phone is closed the
+   watch keeps reading for five more minutes before the verdict: a phone request it finds then
+   still fails the session. Teardown takes that long.
 4. **Maps only the session server**: `adb reverse tcp:4183 → tcp:8797`, and refuses when any
    other mapping exists.
 5. **Isolates the owner's data**: revokes Speely's SMS permission for the session if it was
