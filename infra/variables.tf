@@ -91,6 +91,12 @@ variable "mail_sender_name" {
   default     = "Speely"
 }
 
+variable "mail_sender_address" {
+  description = "Sender address of transactional mail. Empty sends from noreply@<domain>; staging sends from the speely.app domain verified in Resend, since its own subdomain is not."
+  type        = string
+  default     = ""
+}
+
 variable "model_monthly_bytes" {
   description = "SPEELY_MODEL_MONTHLY_BYTES: server-wide monthly byte budget for on-device model downloads (each full download is ~640 MB of egress)."
   type        = number

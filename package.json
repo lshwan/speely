@@ -20,6 +20,7 @@
     "test:postgres": "SPEELY_TEST_DATABASE=postgres vitest run tests/db tests/server tests/tooling/ledger-copy.test.ts",
     "test:e2e": "playwright test",
     "test:device": "playwright test -c playwright.device.config.ts",
+    "test:acceptance": "playwright test -c playwright.acceptance.config.ts",
     "check": "npm run typecheck && npm test && npm run build",
     "postinstall": "node scripts/build/patch-native.mjs",
     "beta:local": "npm run build && tsx scripts/operations/local-beta.ts"

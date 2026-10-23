@@ -1,0 +1,191 @@
+#!/bin/bash
+# Sourced by infra/scripts/staging.sh; settings and functions only.
+# Every gcloud call of a staging run targets speely-staging through CLOUDSDK_CORE_PROJECT,
+# whatever project the operator's gcloud config names. The one exception is the NS record that
+# delegates the staging subdomain, which names the production project explicitly.
+
+staging_project_id="speely-staging"
+export CLOUDSDK_CORE_PROJECT="$staging_project_id"
+
+# The speely.app zone (infra/dns.tf in project speely). Staging touches only its delegation record there.
+production_project_id="speely"
+production_dns_zone="speely"
+production_domain="speely.app"
+
+infra_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+repository_directory="$(cd "$infra_directory/.." && pwd)"
+staging_directory="$repository_directory/.cache/staging-infra"
+config_directory="$staging_directory/config"
+state_file="$staging_directory/terraform.tfstate"
+run_log="$staging_directory/run.log"
+run_directory="$staging_directory/run"
+ledger_database_file="$run_directory/ledger-database"
+started_at_file="$run_directory/started-at"
+release_candidate_file="$run_directory/release-candidate"
+staging_tfvars="$infra_directory/staging/staging.tfvars"
+
+resend_keychain_service="speely-staging-resend-api-key"
+typesafe_keychain_service="speely-staging-typesafe-api-key"
+categorization_log_bucket="jev-categorization"
+categorization_log_address="google_logging_project_bucket_config.jev_categorization"
+
+server_unit_timeout_seconds=900
+# A new managed certificate is issued after the delegation resolves: usually 10-30 minutes.
+health_timeout_seconds=3600
+poll_interval_seconds=15
+destroy_retry_delay_seconds=30
+
+fail() {
+  echo "staging: $*" >&2
+  exit 1
+}
+
+# Terraform reads the operator's gcloud login, so a stale application-default login cannot stall a run.
+use_gcloud_credentials() {
+  GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" || fail "gcloud is not logged in: gcloud auth login"
+  export GOOGLE_OAUTH_ACCESS_TOKEN
+}
+
+# A fresh token per call: a run outlasts the hour one access token lives.
+staging_terraform() {
+  use_gcloud_credentials
+  terraform -chdir="$config_directory" "$@"
+}
+
+# The production *.tf files and vm/ plus the staging overlay, in a directory production never loads.
+assemble_staging_config() {
+  local stray_overrides
+  stray_overrides="$(find "$infra_directory" -maxdepth 1 \( -name '*_override.tf' -o -name '*_override.tf.json' \))"
+  [ -z "$stray_overrides" ] || fail "override files in infra/ would also change production: $stray_overrides"
+
+  mkdir -p "$config_directory" "$run_directory"
+  # Keeps .terraform/ so init does not download the provider again.
+  find "$config_directory" -maxdepth 1 -type f -name '*.tf' -delete
+  rm -rf "$config_directory/vm"
+  cp "$infra_directory"/*.tf "$infra_directory/.terraform.lock.hcl" "$config_directory/"
+  cp -R "$infra_directory/vm" "$config_directory/vm"
+  cp "$infra_directory"/staging/*.tf "$config_directory/"
+
+  staging_terraform init -input=false -reconfigure -backend-config="path=$state_file" >/dev/null
+}
+
+current_ledger_database() {
+  if [ -s "$ledger_database_file" ]; then cat "$ledger_database_file"; else echo sqlite; fi
+}
+
+load_terraform_variables() {
+  local billing_account
+  billing_account="$(gcloud billing projects describe "$staging_project_id" --format='value(billingAccountName)')"
+  billing_account="${billing_account#billingAccounts/}"
+  [ -n "$billing_account" ] || fail "$staging_project_id has no billing account"
+
+  terraform_variables=(
+    -var-file="$staging_tfvars"
+    -var "project_id=$staging_project_id"
+    -var "billing_account_id=$billing_account"
+    -var "ledger_database=$(current_ledger_database)"
+    # Production sets alert_email outside Git; staging creates its alert policies only when given one.
+    -var "alert_email=${SPEELY_STAGING_ALERT_EMAIL:-}"
+  )
+}
+
+# An expression as the staging configuration and state resolve it: a variable before anything
+# exists, or a local value once its resources do.
+staging_value() {
+  echo "$1" | staging_terraform console "${terraform_variables[@]}" | tr -d '"'
+}
+
+staging_output() {
+  staging_terraform output -raw "$1"
+}
+
+# Set once per run by prepare_staging_run, after the configuration is assembled.
+staging_origin() {
+  echo "https://$staging_domain"
+}
+
+# The NS record delegating the staging subdomain in the production zone; empty when absent.
+staging_delegation_record() {
+  gcloud dns record-sets list --project "$production_project_id" --zone "$production_dns_zone" \
+    --name "${staging_domain}." --type NS --format='value(name)'
+}
+
+staging_ssh() {
+  gcloud compute ssh "$(staging_output instance_name)" --zone "$(staging_output instance_zone)" \
+    --tunnel-through-iap --quiet --command "$1"
+}
+
+# Runs a script from stdin as root on the app VM, so nothing is re-quoted through ssh.
+staging_ssh_script() {
+  gcloud compute ssh "$(staging_output instance_name)" --zone "$(staging_output instance_zone)" \
+    --tunnel-through-iap --quiet --command "sudo bash -s -- $*"
+}
+
+staging_database_ssh() {
+  gcloud compute ssh "$(staging_output database_instance_name)" --zone "$(staging_output instance_zone)" \
+    --tunnel-through-iap --quiet --command "$1"
+}
+
+# Polls until the command succeeds, or fails with the description after the timeout.
+wait_until() {
+  local timeout_seconds="$1" description="$2"
+  shift 2
+  local deadline=$((SECONDS + timeout_seconds))
+  until "$@" >/dev/null 2>&1; do
+    [ "$SECONDS" -lt "$deadline" ] || fail "timed out after ${timeout_seconds}s waiting for $description"
+    sleep "$poll_interval_seconds"
+  done
+}
+
+staging_certificate_active() {
+  [ "$(gcloud certificate-manager certificates describe "$(staging_value google_certificate_manager_certificate.apex.name)" \
+    --format='value(managed.state)')" = ACTIVE ]
+}
+
+staging_health_answers() {
+  curl -fsS --max-time 10 "$(staging_origin)/api/health" | grep -q '"ok":true'
+}
+
+backup_object_count() {
+  { gcloud storage ls "gs://$(staging_output backup_bucket)/speely-*.backup" 2>/dev/null || true; } | grep -c . || true
+}
+
+# Starts the backup unit and waits for it; a failure shows its journal before failing the step.
+run_backup_and_expect_upload() {
+  local before after
+  before="$(backup_object_count)"
+  staging_ssh 'sudo systemctl start speely-backup.service' \
+    || { staging_ssh 'sudo journalctl -u speely-backup -n 40 --no-pager' || true; fail "the backup unit failed"; }
+  after="$(backup_object_count)"
+  [ "$after" -gt "$before" ] || fail "the backup ran but no new backup reached gs://$(staging_output backup_bucket)"
+  echo "backup uploaded ($before -> $after objects)"
+}
+
+# The staging tests and scripts read these; the run directory holds synthetic data only.
+export_run_environment() {
+  export SPEELY_STAGING_ORIGIN
+  SPEELY_STAGING_ORIGIN="$(staging_origin)"
+  export SPEELY_STAGING_RUN_DIRECTORY="$run_directory"
+  export SPEELY_STAGING_PROJECT="$staging_project_id"
+}
+
+prepare_staging_run() {
+  use_gcloud_credentials
+  assemble_staging_config
+  load_terraform_variables
+  staging_domain="$(staging_value var.domain)"
+  require_staging_subdomain
+  export_run_environment
+}
+
+# Up and down write this name into production's zone; the apex would take production offline.
+require_staging_subdomain() {
+  case "${staging_domain:-}" in
+    ?*".$production_domain") ;;
+    *) fail "the staging domain must be a subdomain of $production_domain, got: ${staging_domain:-nothing}" ;;
+  esac
+}
+
+run_tsx() {
+  (cd "$repository_directory" && npx tsx "$@")
+}

@@ -1,0 +1,136 @@
+#!/bin/bash
+# Sourced by infra/scripts/staging.sh: `staging.sh up` provisions speely-staging from an empty
+# project. The VMs are created last, once their secrets and server image exist, so the first boot
+# fetches every secret and starts the server without a retry.
+
+# What Terraform needs before its first plan; apis.tf enables the rest.
+staging_bootstrap_apis=(
+  cloudresourcemanager.googleapis.com serviceusage.googleapis.com storage.googleapis.com
+  billingbudgets.googleapis.com cloudbilling.googleapis.com compute.googleapis.com
+  monitoring.googleapis.com dns.googleapis.com
+)
+
+# Everything the app VM needs before it boots: secret slots, the image registry, the DNS zone.
+first_stage_targets=(
+  -target=google_dns_managed_zone.main
+  -target=google_secret_manager_secret.typesafe_api_key
+  -target=google_secret_manager_secret.resend_api_key
+  -target=google_secret_manager_secret.backup_key
+  -target=google_secret_manager_secret.database_password
+  -target=google_artifact_registry_repository.server
+)
+
+# Each staging key comes from its environment variable, or else from the macOS Keychain; it is held
+# in this shell only, never printed, written to a file or passed as an argument.
+# copy names the shell variable staging.sh moved the environment variable into before unsetting it.
+read_staging_key() {
+  local variable="$1" copy="$2" keychain_service="$3" key
+  key="${!copy:-}"
+  if [ -z "$key" ]; then
+    key="$(security find-generic-password -s "$keychain_service" -w 2>/dev/null)" || key=""
+  fi
+  [ -n "$key" ] \
+    || fail "no $variable: export it or store it in the macOS Keychain as $keychain_service (infra/README.md, 스테이징). Nothing was created."
+  printf '%s' "$key"
+}
+
+# Kept in unexported shell variables, so no child inherits a key.
+read_staging_keys() {
+  [ -n "${staging_resend_key:-}" ] && [ -n "${staging_typesafe_key:-}" ] && return 0
+  staging_resend_key="$(read_staging_key SPEELY_STAGING_RESEND_API_KEY staging_resend_key_from_environment "$resend_keychain_service")"
+  staging_typesafe_key="$(read_staging_key SPEELY_STAGING_TYPESAFE_API_KEY staging_typesafe_key_from_environment "$typesafe_keychain_service")"
+  unset staging_resend_key_from_environment staging_typesafe_key_from_environment
+}
+
+# A destroyed log bucket waits 7 days in DELETE_REQUESTED and blocks a new one of the same name.
+adopt_categorization_log_bucket() {
+  local region lifecycle
+  region="$(staging_value var.region)"
+  lifecycle="$(gcloud logging buckets describe "$categorization_log_bucket" --location="$region" \
+    --format='value(lifecycleState)' 2>/dev/null || true)"
+  [ -n "$lifecycle" ] || return 0
+  if [ "$lifecycle" = DELETE_REQUESTED ]; then
+    gcloud logging buckets undelete "$categorization_log_bucket" --location="$region"
+  fi
+  [ -z "$(staging_terraform state list "$categorization_log_address")" ] || return 0
+  staging_terraform import -input=false "${terraform_variables[@]}" "$categorization_log_address" \
+    "projects/$staging_project_id/locations/$region/buckets/$categorization_log_bucket"
+}
+
+# The only change staging makes in the speely.app zone; down removes it.
+delegate_staging_subdomain() {
+  local name_servers record_command=create
+  name_servers="$(gcloud dns managed-zones describe "$(staging_value google_dns_managed_zone.main.name)" \
+    --format='value(nameServers)' | tr ';' ',')"
+  [ -n "$name_servers" ] || fail "the staging DNS zone has no name servers"
+  if [ -n "$(staging_delegation_record)" ]; then record_command=update; fi
+  gcloud dns record-sets "$record_command" "${staging_domain}." --project "$production_project_id" \
+    --zone "$production_dns_zone" --type NS --ttl 300 --rrdatas "$name_servers" >/dev/null
+  echo "delegated $staging_domain to the staging zone"
+}
+
+secret_has_version() {
+  [ -n "$(gcloud secrets versions list "$1" --project "$staging_project_id" --filter='state=ENABLED' \
+    --limit=1 --format='value(name)')" ]
+}
+
+# Reads the value from stdin, so it never appears in an argument list.
+add_secret_version() {
+  gcloud secrets versions add "$1" --project "$staging_project_id" --data-file=- >/dev/null
+}
+
+fill_staging_secrets() {
+  printf '%s' "$staging_resend_key" | add_secret_version resend-api-key
+  printf '%s' "$staging_typesafe_key" | add_secret_version typesafe-api-key
+  unset staging_resend_key staging_typesafe_key
+  secret_has_version backup-key || openssl rand -hex 32 | tr -d '\n' | add_secret_version backup-key
+  secret_has_version database-password \
+    || openssl rand -hex 32 | tr -d '\n' | add_secret_version database-password
+  echo "secrets filled: the staging Resend and Typesafe keys, a new backup key and database password"
+}
+
+# The release candidate itself, by digest, never rebuilt: production later receives this same image.
+copy_release_candidate() {
+  local candidate="$1" digest image release_tag copied_digest
+  digest="${candidate##*@}"
+  image="$(staging_value local.server_image)"
+  release_tag="$(staging_value local.release_tag)"
+
+  gcloud auth configure-docker "${candidate%%/*},${image%%/*}" --quiet
+  # Copies the manifest as it is, so the digest that runs in staging is the candidate's own.
+  docker buildx imagetools create --tag "${image}:${release_tag}" "$candidate"
+  copied_digest="$(gcloud artifacts docker images describe "${image}:${release_tag}" \
+    --format='value(image_summary.digest)')"
+  [ "$copied_digest" = "$digest" ] \
+    || fail "the copy in staging has digest $copied_digest, not the candidate's $digest; the copy must keep the manifest unchanged"
+  echo "$candidate" >"$release_candidate_file"
+  echo "release candidate $digest is ${image}:${release_tag}"
+}
+
+# Everything up needs from the operator, checked before anything is created.
+check_up_inputs() {
+  [[ "$1" =~ ^[a-z0-9.-]+/[^@[:space:]]+@sha256:[a-f0-9]{64}$ ]] \
+    || fail "the release candidate must be an image by digest (REGISTRY/PATH@sha256:…), got: ${1:-nothing}"
+  read_staging_keys
+}
+
+step_up() {
+  local candidate="$1"
+  check_up_inputs "$candidate"
+  use_gcloud_credentials
+  gcloud services enable --project "$staging_project_id" "${staging_bootstrap_apis[@]}"
+  prepare_staging_run
+  [ -s "$started_at_file" ] || date -u +%Y-%m-%dT%H:%M:%SZ >"$started_at_file"
+
+  adopt_categorization_log_bucket
+  staging_terraform apply -input=false -auto-approve "${terraform_variables[@]}" "${first_stage_targets[@]}"
+  delegate_staging_subdomain
+  fill_staging_secrets
+  copy_release_candidate "$candidate"
+  staging_terraform apply -input=false -auto-approve "${terraform_variables[@]}"
+
+  echo "waiting for the managed certificate, issued once the delegation resolves (usually 10-30 minutes)"
+  wait_until "$health_timeout_seconds" "the managed certificate" staging_certificate_active
+  wait_until "$health_timeout_seconds" "$(staging_origin)/api/health" staging_health_answers
+  echo "staging is up at $(staging_origin)"
+}
