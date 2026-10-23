@@ -19,6 +19,8 @@ private let revealDrags = 8
 private let revealTimeout: TimeInterval = 20
 /// Holding still before lifting the finger leaves no momentum scroll, which would swallow the next tap.
 private let dragSettleSeconds: TimeInterval = 0.3
+/// A tap in the status bar scrolls the page to the top instead of reaching the control under it.
+private let statusBarClearance: CGFloat = 60
 
 private enum ScrollDirection {
   case up
@@ -1300,9 +1302,12 @@ final class SpeelyUITests: XCTestCase {
 
   /// The app's fixed tab bar covers the bottom of the page, so a control can exist yet sit under it.
   private func tapRevealed(_ element: XCUIElement, in webView: XCUIElement) {
+    let isRevealed = {
+      element.isHittable && element.frame.midY > webView.frame.minY + statusBarClearance
+    }
     if element.waitForExistence(timeout: revealTimeout) {
       for _ in 0..<revealDrags {
-        if element.isHittable { break }
+        if isRevealed() { break }
         let isAboveCenter = element.frame.midY < webView.frame.midY
         let dragStart = webView.coordinate(
           withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveCenter ? 0.35 : 0.65))
