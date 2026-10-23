@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createApp } from '../../server/app';
-import { accountSummarySchema, memberSchema } from '../../domain/contracts';
+import { accountSummarySchema, memberSchema, transactionSaveLimit } from '../../domain/contracts';
 import { recoveryRequestPath } from '../../server/account/password-recovery-api';
 import { openTestStore } from './test-store';
 
@@ -312,6 +312,50 @@ it('budgets signed-in requests per account across devices, apart from neighbours
 
   expect(passwordStatuses.slice(0, 5).every(status => status !== 429)).toBe(true);
   expect(passwordStatuses[5]).toBe(429);
+});
+
+it('refuses an over-limit transaction save by its size alone, with the fixed message and field path', async () => {
+  const owner = await register('save-limit@example.test');
+  const group = String((await server.store.groups(owner.userId))[0].id);
+  const validRow = {
+    merchant: '한도시험카페',
+    issuer: '삼성',
+    amount: 4500,
+    currency: 'KRW',
+    date: '2026-09-08',
+    time: '12:00',
+    kind: 'purchase',
+    installments: 1,
+    category: '카페',
+    classification: 'suggested',
+    source: 'manual',
+    sourceKey: null,
+    refundOf: null,
+  };
+  const rows = Array.from({ length: transactionSaveLimit + 1 }, (_, index) => ({
+    ...validRow,
+    clientId: crypto.randomUUID(),
+    amount: index === 1 ? 'not-an-amount' : validRow.amount,
+  }));
+  const post = (transactions: ReadonlyArray<Record<string, unknown>>) =>
+    server.app.inject({
+      method: 'POST',
+      url: `/api/groups/${group}/transactions`,
+      headers: owner.headers,
+      payload: { transactions },
+    });
+
+  const oversized = await post(rows);
+  expect(oversized.statusCode).toBe(400);
+  expect(oversized.json()).toEqual({ error: '입력 형식을 확인하세요.', fields: ['transactions'] });
+
+  const inBounds = await post(rows.slice(0, 2));
+  expect(inBounds.statusCode).toBe(400);
+  expect(inBounds.json()).toEqual({
+    error: '입력 형식을 확인하세요.',
+    fields: ['transactions.1.amount'],
+  });
+  expect(await server.store.transactions(owner.userId, group)).toHaveLength(0);
 });
 
 it('returns structured duplicate review without inserting and accepts cross-source confirmation', async () => {
