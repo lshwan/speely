@@ -1,4 +1,4 @@
-import { openTab, signIn, signUp } from '../../device/helpers/account-screens';
+import { openTab } from '../../device/helpers/account-screens';
 import type { Device } from '../../device/helpers/devices';
 import {
   csvColumns,
@@ -15,6 +15,8 @@ import {
   type LedgerRow,
 } from '../../device/helpers/ledger-views';
 import { expect, test } from '../helpers/acceptance-test';
+import { keepImportDraft } from '../scenarios/imports';
+import { signUpOnTwoBrowsers } from '../helpers/device-pair';
 import { jevReadTimeoutMs, readCardText, suggestedRows } from '../helpers/card-text-import';
 import {
   cardMessages,
@@ -25,16 +27,6 @@ import {
 
 // Imports through the deployment's real Jev: synthetic card text read in sections, category suggestions for a
 // table, card statement files, review, duplicates on a second import, and the encrypted import draft.
-
-async function twoBrowsers(
-  { onWeb, openWeb }: { onWeb: Device; openWeb: () => Promise<Device> },
-  account: { name: string; email: string; password: string },
-): Promise<{ actor: Device; observer: Device }> {
-  await signUp(onWeb, account);
-  const observer = await openWeb();
-  await signIn(observer, account);
-  return { actor: onWeb, observer };
-}
 
 async function previewCategories(device: Device): Promise<Record<string, string>> {
   const categories = await importDialog(device.page())
@@ -58,7 +50,7 @@ test('[W09] Jev reads synthetic card text in sections with exact amounts and sug
   accounts,
 }) => {
   const account = accounts.create('Jev 원문 읽기');
-  const devices = await twoBrowsers({ onWeb, openWeb }, account);
+  const devices = await signUpOnTwoBrowsers({ onWeb, openWeb }, account);
   const { actor } = devices;
   const rows = cardRows(seoulToday());
   const text = cardMessages(rows);
@@ -103,7 +95,7 @@ test('[W10] suggests categories for a pasted table through Jev, and review confi
   accounts,
 }) => {
   const account = accounts.create('Jev 표 분류');
-  const devices = await twoBrowsers({ onWeb, openWeb }, account);
+  const devices = await signUpOnTwoBrowsers({ onWeb, openWeb }, account);
   const { actor } = devices;
   const rows = cardRows(seoulToday());
 
@@ -148,37 +140,7 @@ test('[W11] keeps an encrypted import draft across a reload, resumes it, and del
   accounts,
 }) => {
   const account = accounts.create('가져오기 초안');
-  const devices = await twoBrowsers({ onWeb, openWeb }, account);
-  const { actor } = devices;
-  const source = cardMessages(cardRows(seoulToday()));
-  const dialog = await openImport(actor);
-  await pasteSource(actor, source);
-  await actor.press(dialog.getByRole('button', { name: '원문과 확인 내역 보관', exact: true }));
-  await expect(
-    dialog
-      .getByRole('status')
-      .filter({ hasText: '원문과 확인 내역을 이 기기에 암호화해 보관했어요.' }),
-  ).toBeVisible();
-  await actor.press(dialog.getByRole('button', { name: '가져오기 닫기', exact: true }));
-  await expectLedgerViewsOnBoth(devices, { state: { rows: [] }, viewer: account.name });
-
-  await actor.restart();
-  const resumed = await openImport(actor);
-  await actor.press(resumed.getByRole('button', { name: '가져오기 초안 이어 쓰기', exact: true }));
-  await expect(resumed.getByRole('textbox', { name: '카드 사용 원문', exact: true })).toHaveValue(
-    source,
-  );
-  await actor.press(resumed.getByRole('button', { name: '가져오기 초안 삭제', exact: true }));
-  await expect(
-    resumed.getByRole('status').filter({ hasText: '기기의 가져오기 초안을 삭제했어요.' }),
-  ).toBeVisible();
-
-  await actor.restart();
-  const reopened = await openImport(actor);
-  await expect(
-    reopened.getByRole('button', { name: '가져오기 초안 이어 쓰기', exact: true }),
-  ).toHaveCount(0);
-  await actor.press(reopened.getByRole('button', { name: '가져오기 닫기', exact: true }));
+  await keepImportDraft(await signUpOnTwoBrowsers({ onWeb, openWeb }, account), account);
 });
 
 async function expectFilePreview(
@@ -198,7 +160,7 @@ test('[W25] reads card statement files, an XLSX workbook and a CSV file, to thei
   accounts,
 }) => {
   const account = accounts.create('명세서 파일');
-  const devices = await twoBrowsers({ onWeb, openWeb }, account);
+  const devices = await signUpOnTwoBrowsers({ onWeb, openWeb }, account);
   const { actor } = devices;
   const [first, second, third] = cardRows(seoulToday());
   const workbookRows = [first, second];

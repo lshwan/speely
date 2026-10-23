@@ -9,7 +9,6 @@ import {
   waitForStart,
   type SyntheticAccount,
 } from '../../device/helpers/account-screens';
-import type { Device } from '../../device/helpers/devices';
 import { recordManually } from '../../device/helpers/ledger-screens';
 import {
   expectLedgerViews,
@@ -17,27 +16,11 @@ import {
   recordedRow,
 } from '../../device/helpers/ledger-views';
 import { expect, test } from '../helpers/acceptance-test';
+import { changePasswordEndingOtherSession } from '../scenarios/accounts';
+import { signUpOnTwoBrowsers } from '../helpers/device-pair';
 import { newPassword } from '../helpers/synthetic-accounts';
 
 // Sign-up, sign-in, sessions on two browsers, password change, email verification and recovery through real mail.
-
-async function changePassword(
-  device: Device,
-  { from, to }: { from: string; to: string },
-): Promise<void> {
-  await openSettings(device);
-  const page = device.page();
-  const panel = page
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: '비밀번호 변경', exact: true }) });
-  await panel.getByLabel('현재 비밀번호', { exact: true }).fill(from);
-  await panel.getByLabel('새 비밀번호', { exact: true }).fill(to);
-  await panel.getByLabel('새 비밀번호 확인', { exact: true }).fill(to);
-  await device.press(panel.getByRole('button', { name: '비밀번호 변경하기', exact: true }));
-  await expect(panel.getByRole('status')).toHaveText(
-    '비밀번호를 변경했어요. 다른 기기에서는 새 비밀번호로 로그인해 주세요.',
-  );
-}
 
 test('[W02] signs up, signs out and back in, refuses a wrong password, keeps the session across a reload, and a second browser shares the spending', async ({
   onWeb,
@@ -88,31 +71,8 @@ test("[W03] a password change ends the other browser's session and only the new 
   accounts,
 }) => {
   const account = accounts.create('비밀번호 변경');
-  await signUp(onWeb, account);
-  const pharmacy = {
-    merchant: '비밀번호 변경 약국',
-    issuer: '시험카드',
-    amountWon: 6600,
-    category: '의료',
-  };
-  await recordManually(onWeb, pharmacy);
-  const other = await openWeb();
-  await signIn(other, account);
-
-  const password = newPassword();
-  await changePassword(onWeb, { from: account.password, to: password });
-  const changed = accounts.passwordChanged(account, password);
-
-  await other.restart();
-  expect(await waitForStart(other)).toBe('signed-out');
-  await expectSignInRefused(other, account);
-  await signIn(other, changed);
-  await expectLedgerViews(other, {
-    state: { rows: [recordedRow(account.name, pharmacy)] },
-    viewer: account.name,
-  });
-  await onWeb.restart();
-  expect(await waitForStart(onWeb)).toBe('signed-in');
+  const devices = await signUpOnTwoBrowsers({ onWeb, openWeb }, account);
+  await changePasswordEndingOtherSession(devices, { account, accounts });
 });
 
 test('[W04] verifies the email from a really mailed link, then recovers a forgotten password the same way', async ({
@@ -161,16 +121,15 @@ test('[W04] verifies the email from a really mailed link, then recovers a forgot
   const recoveryBrowser = await openWeb();
   const linkPage = recoveryBrowser.page();
   await linkPage.goto(`/#recover=${recoverToken}`);
-  const password = newPassword();
-  await linkPage.getByLabel('새 비밀번호', { exact: true }).fill(password);
-  await linkPage.getByLabel('새 비밀번호 확인', { exact: true }).fill(password);
+  const recovered: SyntheticAccount = accounts.passwordChanging(account, newPassword());
+  await linkPage.getByLabel('새 비밀번호', { exact: true }).fill(recovered.password);
+  await linkPage.getByLabel('새 비밀번호 확인', { exact: true }).fill(recovered.password);
   await recoveryBrowser.press(
     linkPage.getByRole('button', { name: '새 비밀번호 저장', exact: true }),
   );
   await expect(linkPage.getByRole('status')).toHaveText(
     '비밀번호를 변경했어요. 새 비밀번호로 다시 로그인해 주세요.',
   );
-  const recovered: SyntheticAccount = accounts.passwordChanged(account, password);
 
   await onWeb.restart();
   await expectSignInRefused(onWeb, account);

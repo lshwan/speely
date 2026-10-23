@@ -11,6 +11,7 @@ import {
 } from '../../device/helpers/sharing-screens';
 import { confirmedPurchase, signUpByApi } from '../helpers/account-api';
 import { expect, test } from '../helpers/acceptance-test';
+import { expectFailedLoad } from '../helpers/browser-guards';
 import { chooseLedger } from '../helpers/ledger-choice';
 
 // Sharing between two synthetic accounts in two browsers, and a third account that must reach nothing of theirs.
@@ -20,6 +21,7 @@ test('[W12] shares a ledger with another account: exact shared totals, names, pe
   openWeb,
   accounts,
 }) => {
+  expectFailedLoad('400', 'the invite is refused when used a second time');
   const owner = accounts.create('공유 주인');
   const partner = accounts.create('공유 짝꿍');
   await signUp(onWeb, owner);
@@ -107,6 +109,7 @@ test("[W13] refuses a cancelled invite, switching ledgers shows only the chosen 
   accounts,
   target,
 }) => {
+  expectFailedLoad('400', 'the cancelled invite is refused');
   const host = accounts.create('초대한 쪽');
   const guest = accounts.create('초대받은 쪽');
   await signUp(onWeb, host);

@@ -5,6 +5,7 @@ import { admittedDeviceAdb, type DeviceAdb } from '../../device/helpers/adb';
 import { connectDevice, relaunchApp, tap } from '../../device/helpers/app';
 import type { Device } from '../../device/helpers/devices';
 import { expect, test as acceptanceTest } from './acceptance-test';
+import { unexpectedAppErrors, watchAppErrors, type AppError } from './browser-guards';
 import { phoneAdbPath } from './phone-settings';
 
 /** The admitted phone for one worker: the app page it shows and the app errors seen since the last check. */
@@ -12,26 +13,18 @@ export type AcceptancePhone = {
   adb: DeviceAdb;
   page: () => Page;
   relaunch: () => Promise<Page>;
-  takePageErrors: () => string[];
+  takeAppErrors: () => AppError[];
 };
-
-function watchAppErrors(page: Page, pageErrors: string[]): void {
-  page.on('pageerror', error => pageErrors.push(String(error)));
-  // Chromium reports expected HTTP failures (a signed-out 401) as console errors; only app errors count.
-  page.on('console', message => {
-    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource'))
-      pageErrors.push(message.text());
-  });
-}
 
 async function openAcceptancePhone(
   adb: DeviceAdb,
-  device: AndroidDevice,
+  { device, origin }: { device: AndroidDevice; origin: string },
 ): Promise<AcceptancePhone> {
-  const pageErrors: string[] = [];
+  const appErrors: AppError[] = [];
   const launch = async (): Promise<Page> => {
     const launched = await relaunchApp(adb, device);
-    watchAppErrors(launched, pageErrors);
+    // The app's API calls go through native HTTP, out of the page's sight; its own loads and logs do not.
+    watchAppErrors(launched, { origin, appErrors });
     return launched;
   };
   let current = await launch();
@@ -42,7 +35,7 @@ async function openAcceptancePhone(
       current = await launch();
       return current;
     },
-    takePageErrors: () => pageErrors.splice(0),
+    takeAppErrors: () => appErrors.splice(0),
   };
 }
 
@@ -74,11 +67,11 @@ type PhoneWorkerFixtures = { phone: AcceptancePhone };
 /** The acceptance fixtures plus the installed app on the phone global setup admitted. */
 export const test = acceptanceTest.extend<PhoneFixtures, PhoneWorkerFixtures>({
   phone: [
-    async ({ playwright }, providePhone) => {
+    async ({ playwright, target }, providePhone) => {
       const adb = admittedDeviceAdb(phoneAdbPath(process.env));
       const device = await connectDevice(playwright._android, adb.serial);
       try {
-        const phone = await openAcceptancePhone(adb, device);
+        const phone = await openAcceptancePhone(adb, { device, origin: target.origin });
         await providePhone(phone);
         // The cases' accounts are gone by now; the app is left on the sign-in screen, holding no session.
         await phone.relaunch();
@@ -95,7 +88,10 @@ export const test = acceptanceTest.extend<PhoneFixtures, PhoneWorkerFixtures>({
     await provideDevice(device);
     if (testInfo.status !== testInfo.expectedStatus)
       await attachPhoneScreen(phone, testInfo, 'phone-screen');
-    expect(phone.takePageErrors(), 'phone app page errors').toEqual([]);
+    expect(
+      unexpectedAppErrors(phone.takeAppErrors(), testInfo.annotations),
+      'phone app errors',
+    ).toEqual([]);
   },
 });
 

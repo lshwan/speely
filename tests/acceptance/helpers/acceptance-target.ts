@@ -15,6 +15,11 @@ function hostOf(url: URL): string {
   return url.hostname.toLowerCase().replace(/\.$/, '');
 }
 
+/** Whether a URL points at production, however its host is spelled. */
+export function isProductionUrl(url: URL): boolean {
+  return productionHosts.has(hostOf(url));
+}
+
 /** The target named by SPEELY_ACCEPTANCE_BASE_URL; production, paths and anything not HTTPS or loopback are refused. */
 export function parseAcceptanceTarget(value: string | undefined): AcceptanceTarget {
   if (!value)
@@ -30,7 +35,7 @@ export function parseAcceptanceTarget(value: string | undefined): AcceptanceTarg
   }
 
   const host = hostOf(url);
-  if (productionHosts.has(host))
+  if (isProductionUrl(url))
     throw new Error(
       `${acceptanceUrlVariable} names production (${host}); acceptance runs only against staging`,
     );

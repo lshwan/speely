@@ -2,6 +2,12 @@ import { expect, test as base, type Browser, type Page } from '@playwright/test'
 import { webDevice, type Device } from '../../device/helpers/devices';
 import { waitForGlobalBudget } from '../../e2e/helpers/route-budget';
 import type { AcceptanceTarget } from './acceptance-target';
+import {
+  blockProduction,
+  unexpectedAppErrors,
+  watchAppErrors,
+  type AppError,
+} from './browser-guards';
 import { mailboxSettings, openMailbox, type Mailbox } from './mailbox';
 import { accountRegistry, type AccountRegistry } from './synthetic-accounts';
 
@@ -22,11 +28,6 @@ type AcceptanceWorkerFixtures = AcceptanceOptions & {
   target: AcceptanceTarget;
   mailbox: Mailbox;
 };
-
-/** Page errors fail the case: an app that threw on the deployment is not accepted. */
-function watchPageErrors(page: Page, pageErrors: string[]): void {
-  page.on('pageerror', error => pageErrors.push(String(error)));
-}
 
 async function openProjectPage(browser: Browser, origin: string): Promise<Page> {
   const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = test.info().project.use;
@@ -69,30 +70,36 @@ export const test = base.extend<AcceptanceFixtures, AcceptanceWorkerFixtures>({
     },
     { scope: 'worker' },
   ],
-  accounts: async ({ mailbox, target }, provideAccounts, testInfo) => {
+  accounts: async ({ mailbox, target }, provideAccounts) => {
     const { registry, cleanUp } = accountRegistry(mailbox);
     await provideAccounts(registry);
-    await cleanUp(target.origin, { casePassed: testInfo.status === testInfo.expectedStatus });
+    await cleanUp(target.origin);
   },
-  onWeb: async ({ page }, provideDevice) => {
-    const pageErrors: string[] = [];
-    watchPageErrors(page, pageErrors);
+  // An app that threw, logged an error, met a 5xx or reached for production on the deployment is not accepted.
+  onWeb: async ({ page, target }, provideDevice, testInfo) => {
+    const appErrors: AppError[] = [];
+    await blockProduction(page.context(), { appErrors });
+    watchAppErrors(page, { origin: target.origin, appErrors });
     await page.goto('/');
     await provideDevice(webDevice(page));
-    expect(pageErrors, 'web page errors').toEqual([]);
+    expect(unexpectedAppErrors(appErrors, testInfo.annotations), 'web app errors').toEqual([]);
   },
-  openWeb: async ({ browser, target }, provideOpener) => {
+  openWeb: async ({ browser, target }, provideOpener, testInfo) => {
     const pages: Page[] = [];
-    const pageErrors: string[] = [];
+    const appErrors: AppError[] = [];
     await provideOpener(async () => {
       const page = await openProjectPage(browser, target.origin);
       pages.push(page);
-      watchPageErrors(page, pageErrors);
+      await blockProduction(page.context(), { appErrors });
+      watchAppErrors(page, { origin: target.origin, appErrors });
       await page.goto('/');
       return webDevice(page);
     });
     for (const page of pages) await page.context().close();
-    expect(pageErrors, 'second browser page errors').toEqual([]);
+    expect(
+      unexpectedAppErrors(appErrors, testInfo.annotations),
+      'second browser app errors',
+    ).toEqual([]);
   },
 });
 

@@ -34,15 +34,24 @@ SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_A
 Results go to `reports/acceptance-results.json` and `reports/acceptance-phone-results.json`. Traces, screenshots and the phone's
 screen on a failure go to `test-results/`.
 
+The phone cases fail on the app's page errors and console errors, as the web cases do, but the app's API calls are
+native (CapacitorHttp) and out of the page's sight: a 5xx answered to the phone is caught by the staging run's `logs`
+step, which fails on any ERROR record in the window, not by the case.
+
 The phone run's global setup refuses to start unless the installed app's built-in API origin is the URL under test,
 so a build for another server, or one that would need `adb reverse`, never runs a case. It also refuses an emulator.
-When the run ends, the app is left signed out.
+When the run ends, the app is left signed out. [P07] puts the phone in airplane mode to save a record offline and
+turns it off again, so the phone must be attached by USB and not already in airplane mode.
 
 ### What staging must provide
 
 - The Android app's origin `https://localhost` in `SPEELY_ORIGINS`, as production has it.
-- The design model file installed on the server, so [W01] can check that a signed-in account is served it.
+- The design model file installed on the server, as production has it (the staging up step installs it from
+  `.models/`), so [W01] can check that a signed-in account and a native download ticket are served it.
 - Real Jev (`TYPESAFE_API_KEY`) and Resend with a staging sender.
+- The model download budget production uses. Every model GET reserves the whole file (about 640 MB), however few
+  bytes it asks for, so [W01] downloads in the `desktop` project only: two reservations a run. Under the default
+  8 GiB monthly budget, six runs fit on one deployment; a seventh gets 429 and fails [W01] until the month turns.
 - The rate limits production uses. The suite waits for the per-address budget before each case and honours
   `Retry-After`, so it passes under them, just more slowly.
 
@@ -54,7 +63,9 @@ When the run ends, the app is left signed out.
   `delivered+acceptance-<uuid>@resend.dev`. Resend accepts mail to them and delivers it to no inbox. [W04] completes
   email verification and password recovery with the token from the link the deployment mailed, read back through
   Resend's API, after checking the link points at the URL under test.
-- After each case, pass or fail, every account it created and didn't delete itself is deleted through the API.
+- After each case, pass or fail, every account it created and didn't delete itself is deleted through the API,
+  signing in with each password the case gave it (a case records a new password before it submits one). An account
+  the deployment refuses to delete fails the case.
   The account's shared-ledger records go with it. A re-run on the same deployment starts from nothing the last run
   left. [W17]'s pattern hint uses an amount no other case uses, and its consenting accounts' contributions are
   deleted with them.

@@ -1,4 +1,4 @@
-import { expect, request, test, type APIResponse } from '@playwright/test';
+import { expect, request, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { SyntheticAccount } from '../../device/helpers/account-screens';
@@ -12,8 +12,8 @@ const rateLimitedAttempts = 3;
 export type AccountRegistry = {
   /** A new synthetic account at a mailbox address; the case signs it up. */
   create: (name: string) => SyntheticAccount;
-  /** Record the account's new password, so cleanup can still sign in. */
-  passwordChanged: (account: SyntheticAccount, password: string) => SyntheticAccount;
+  /** Call before submitting a new password: cleanup tries it as well as the old one, whichever took. */
+  passwordChanging: (account: SyntheticAccount, password: string) => SyntheticAccount;
   /** The case deleted it itself. */
   deleted: (account: SyntheticAccount) => void;
 };
@@ -36,80 +36,103 @@ export async function respectingRateLimit(send: () => Promise<APIResponse>): Pro
   }
 }
 
-type CleanupOutcome = 'deleted' | 'refused-credentials';
+/** An account the case created, with every password it may have now, newest first. */
+type TrackedAccount = { account: SyntheticAccount; passwords: string[] };
 
-/** Sign in from a context of its own and delete the account, as the settings panel does. */
-async function deleteRemotely(origin: string, account: SyntheticAccount): Promise<CleanupOutcome> {
-  const context = await request.newContext({ baseURL: origin });
+type SignedIn = { context: APIRequestContext; csrf: string; password: string };
+
+/** Sign in with the first candidate password the deployment accepts; undefined when it refuses them all. */
+async function signInWithAny(
+  origin: string,
+  { account, passwords }: TrackedAccount,
+): Promise<SignedIn | undefined> {
+  for (const password of passwords) {
+    const context = await request.newContext({ baseURL: origin });
+    let signedIn: SignedIn | undefined;
+    try {
+      const login = await respectingRateLimit(() =>
+        context.post('/api/auth/login', {
+          headers: { origin },
+          data: { email: account.email, password },
+        }),
+      );
+      if (login.status() === 200) {
+        const { csrf } = z.object({ csrf: z.string() }).parse(await login.json());
+        signedIn = { context, csrf, password };
+        return signedIn;
+      }
+      expect(login.status(), `cleanup sign-in for ${account.name}`).toBe(401);
+    } finally {
+      if (!signedIn) await context.dispose();
+    }
+  }
+  return undefined;
+}
+
+/** Delete the account as the settings panel does; a deployment that refuses every password fails loudly. */
+async function deleteRemotely(origin: string, tracked: TrackedAccount): Promise<void> {
+  const signedIn = await signInWithAny(origin, tracked);
+  if (!signedIn)
+    throw new Error(
+      'the deployment refused every password the case gave it, so the account may still be there',
+    );
   try {
-    const login = await respectingRateLimit(() =>
-      context.post('/api/auth/login', {
-        headers: { origin },
-        data: { email: account.email, password: account.password },
-      }),
-    );
-    if (login.status() === 401) return 'refused-credentials';
-    expect(login.status(), `cleanup sign-in for ${account.name}`).toBe(200);
-    const { csrf } = z.object({ csrf: z.string() }).parse(await login.json());
-
     const deletion = await respectingRateLimit(() =>
-      context.post('/api/account/delete', {
-        headers: { origin, 'x-csrf-token': csrf },
-        data: { currentPassword: account.password, confirmation: deletionConfirmation },
+      signedIn.context.post('/api/account/delete', {
+        headers: { origin, 'x-csrf-token': signedIn.csrf },
+        data: { currentPassword: signedIn.password, confirmation: deletionConfirmation },
       }),
     );
-    expect(deletion.status(), `cleanup deletion of ${account.name}`).toBe(200);
-    return 'deleted';
+    expect(deletion.status(), `cleanup deletion of ${tracked.account.name}`).toBe(200);
   } finally {
-    await context.dispose();
+    await signedIn.context.dispose();
   }
 }
 
 /** A registry whose cleanup deletes, newest first, every account the case left; joined members go before owners. */
 export function accountRegistry(mailbox: Mailbox): {
   registry: AccountRegistry;
-  cleanUp: (origin: string, { casePassed }: { casePassed: boolean }) => Promise<void>;
+  cleanUp: (origin: string) => Promise<void>;
 } {
-  const live = new Map<string, SyntheticAccount>();
+  const live = new Map<string, TrackedAccount>();
 
   const registry: AccountRegistry = {
     create: name => {
       const account = { name, email: mailbox.newAddress(), password: newPassword() };
-      live.set(account.email, account);
+      live.set(account.email, { account, passwords: [account.password] });
       return account;
     },
-    passwordChanged: (account, password) => {
-      const changed = { ...account, password };
-      live.set(account.email, changed);
-      return changed;
+    passwordChanging: (account, password) => {
+      const tracked = live.get(account.email);
+      if (!tracked) throw new Error(`${account.name} is not an account this case created`);
+      const changing = { ...account, password };
+      live.set(account.email, { account: changing, passwords: [password, ...tracked.passwords] });
+      return changing;
     },
     deleted: account => {
       live.delete(account.email);
     },
   };
 
-  /** Delete one account, or say why it is still on the deployment. */
+  /** Delete one account, or say why it may still be on the deployment. */
   const cleanUpAccount = async (
     origin: string,
-    { account, casePassed }: { account: SyntheticAccount; casePassed: boolean },
+    tracked: TrackedAccount,
   ): Promise<string | undefined> => {
     try {
-      const outcome = await deleteRemotely(origin, account);
-      // A failed case may stop before signing up; a passing case that leaves an unknown password is a suite bug.
-      if (outcome === 'refused-credentials' && casePassed)
-        return `${account.name}: cleanup could not sign in; record password changes`;
-      live.delete(account.email);
+      await deleteRemotely(origin, tracked);
+      live.delete(tracked.account.email);
       return undefined;
     } catch (error) {
-      return `${account.name}: ${error instanceof Error ? error.message : String(error)}`;
+      return `${tracked.account.name}: ${error instanceof Error ? error.message : String(error)}`;
     }
   };
 
   // Every account is attempted before one failure is reported, so a refused deletion leaves no others behind.
-  const cleanUp = async (origin: string, { casePassed }: { casePassed: boolean }) => {
+  const cleanUp = async (origin: string) => {
     const failures: string[] = [];
-    for (const account of [...live.values()].reverse()) {
-      const failure = await cleanUpAccount(origin, { account, casePassed });
+    for (const tracked of [...live.values()].reverse()) {
+      const failure = await cleanUpAccount(origin, tracked);
       if (failure) failures.push(failure);
     }
     if (failures.length > 0)
