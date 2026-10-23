@@ -21,6 +21,7 @@ import {
   productionWatchFilter,
   serverOracleHits,
   type OracleHit,
+  type OracleSource,
 } from './log-oracles';
 import type { RecordingChunk } from './session-report';
 
@@ -31,17 +32,48 @@ export type SessionWatch = { stop: () => Promise<void> };
 
 const processStopGraceMs = 5000;
 
-/** A child process with its end listened for from the spawn on: a spawn failure or an early exit is never missed. */
-type WatchedChild = { child: ChildProcess; closed: Promise<void> };
+/** How a watched child ended: its exit code or signal, or why it never started. */
+type ChildEnd = { exitCode: number | null; signal: NodeJS.Signals | null; spawnError?: string };
 
-function spawnWatched(command: string, args: ReadonlyArray<string>): WatchedChild {
-  const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'ignore'] });
-  const closed = new Promise<void>(resolve => {
-    // A spawn failure (adb gone) ends the watch; the missing output shows in the evidence.
-    child.once('error', () => resolve());
-    child.once('close', () => resolve());
+/** A child process with its end listened for from the spawn on: a spawn failure or an early exit is never missed. */
+type WatchedChild = { child: ChildProcess; closed: Promise<ChildEnd> };
+
+function spawnWatched(
+  command: string,
+  args: ReadonlyArray<string>,
+  options: { stderrPath?: string } = {},
+): WatchedChild {
+  const stderrFile =
+    options.stderrPath === undefined ? undefined : createWriteStream(options.stderrPath);
+  const stderrClosed = stderrFile === undefined ? Promise.resolve() : once(stderrFile, 'close');
+  const child = spawn(command, args, {
+    stdio: ['ignore', 'pipe', stderrFile === undefined ? 'ignore' : 'pipe'],
   });
+  if (stderrFile !== undefined) child.stderr?.pipe(stderrFile);
+  const ended = new Promise<ChildEnd>(resolve => {
+    child.once('error', error => {
+      // A spawn failure destroys the pipe without ending it.
+      if (stderrFile !== undefined && !stderrFile.writableEnded) stderrFile.end();
+      resolve({ exitCode: null, signal: null, spawnError: error.message });
+    });
+    child.once('close', (exitCode, signal) => resolve({ exitCode, signal }));
+  });
+  const closed = Promise.all([ended, stderrClosed]).then(([end]) => end);
   return { child, closed };
+}
+
+function describeEnd(end: ChildEnd): string {
+  if (end.spawnError !== undefined) return `did not start: ${end.spawnError}`;
+  return end.signal === null ? `exit code ${end.exitCode}` : `signal ${end.signal}`;
+}
+
+/** A watch that stopped seeing: not a clean window, so it fails the session. */
+export function watchFailedHit(source: OracleSource, detail: string): OracleHit {
+  return { source, kind: 'watch-failed', timeMs: Date.now(), detail };
+}
+
+function errorDetail(error: unknown): string {
+  return error instanceof Error ? error.message : 'unknown';
 }
 
 async function stopChild({ child, closed }: WatchedChild): Promise<void> {
@@ -124,6 +156,7 @@ export function startScreenRecording({
       state.stopped = true;
       if (state.current) await stopChild(state.current);
       // The phone's screenrecord outlives a killed adb client until its time limit; end it there too.
+      // pkill exits 1 when none is left, the usual case once the recorder ended on its own.
       await adb.run('shell', 'pkill', '-INT', 'screenrecord').catch(() => undefined);
       await loop;
     },
@@ -140,40 +173,49 @@ export function startLogcatWatch(options: {
 }): SessionWatch {
   const { adb, speelyUid, sinceMs, directory, sink } = options;
   const since = (sinceMs / 1000).toFixed(3);
-  const events = spawnWatched(adb.adbPath, [
-    '-s',
-    adb.serial,
-    'logcat',
-    '-v',
-    'epoch',
-    '-b',
-    'events',
-    '-T',
-    since,
-    '-e',
-    speelyPackage.replaceAll('.', '\\.'),
-  ]);
-  const crashes = spawnWatched(adb.adbPath, [
-    '-s',
-    adb.serial,
-    'logcat',
-    '-v',
-    'epoch',
-    '-b',
-    'crash',
-    '-T',
-    since,
-    `--uid=${speelyUid}`,
-  ]);
+  const events = spawnWatched(
+    adb.adbPath,
+    [
+      '-s',
+      adb.serial,
+      'logcat',
+      '-v',
+      'epoch',
+      '-b',
+      'events',
+      '-T',
+      since,
+      '-e',
+      speelyPackage.replaceAll('.', '\\.'),
+    ],
+    { stderrPath: join(directory, 'logcat-speely-events.stderr.txt') },
+  );
+  const crashes = spawnWatched(
+    adb.adbPath,
+    ['-s', adb.serial, 'logcat', '-v', 'epoch', '-b', 'crash', '-T', since, `--uid=${speelyUid}`],
+    { stderrPath: join(directory, 'logcat-speely-crash.stderr.txt') },
+  );
   const eventsFile = createWriteStream(join(directory, 'logcat-speely-events.txt'));
   const crashFile = createWriteStream(join(directory, 'logcat-speely-crash.txt'));
   // Ctrl-C reaches the adb children too, so these files may close long before teardown asks.
   const filesClosed = Promise.all([once(eventsFile, 'close'), once(crashFile, 'close')]);
   crashes.child.stdout?.pipe(crashFile);
-  const state: { pending: string; writes: Promise<void> } = {
+  const state: { pending: string; writes: Promise<void>; stopping: boolean } = {
     pending: '',
     writes: Promise.resolve(),
+    stopping: false,
   };
+  // A logcat refused by the phone or ended early would otherwise read as a session with no crashes.
+  const earlyEnds = Promise.all(
+    [
+      { name: 'events', child: events },
+      { name: 'crash', child: crashes },
+    ].map(async ({ name, child }) => {
+      const end = await child.closed;
+      if (!state.stopping)
+        await sink([watchFailedHit('logcat', `the ${name} logcat ended: ${describeEnd(end)}`)]);
+    }),
+  );
   events.child.stdout?.setEncoding('utf8');
   events.child.stdout?.on('data', (chunk: string) => {
     eventsFile.write(chunk);
@@ -183,7 +225,9 @@ export function startLogcatWatch(options: {
   });
   return {
     stop: async () => {
+      state.stopping = true;
       await Promise.all([stopChild(events), stopChild(crashes)]);
+      await earlyEnds;
       await state.writes;
       await sink(logcatOracleHits(state.pending, speelyPackage));
       eventsFile.end();
@@ -199,6 +243,47 @@ const productionEntryLimit = 5000;
 
 const productionBufferBytes = 256 * 1024 * 1024;
 
+// Load-balancer entries can land in Cloud Logging minutes after newer ones; each read reaches back this far.
+const productionIngestionOverlapMs = 5 * 60 * 1000;
+
+/** Reads Cloud Logging entries matching a filter, oldest first. */
+export type CloudLogReader = (filter: string) => Promise<unknown[]>;
+
+async function readCloudLog(filter: string): Promise<unknown[]> {
+  const { stdout } = await execFileAsync(
+    'gcloud',
+    ['logging', 'read', filter, '--format=json', '--order=asc', `--limit=${productionEntryLimit}`],
+    { maxBuffer: productionBufferBytes },
+  );
+  return z.array(z.unknown()).parse(JSON.parse(stdout || '[]'));
+}
+
+export type PollOutcome = 'read' | 'failed';
+
+/**
+ * One poll at a time, each independent of the last: a failed read is reported and the next one still runs.
+ * The returned promise never rejects; a report that cannot be written leaves its hit collected in memory.
+ */
+function serializedPoll(
+  state: { polling: Promise<unknown> },
+  readOnce: () => Promise<void>,
+  reportFailure: (error: unknown) => Promise<void>,
+): () => Promise<PollOutcome> {
+  return () => {
+    const polled = state.polling.then(async (): Promise<PollOutcome> => {
+      try {
+        await readOnce();
+        return 'read';
+      } catch (error) {
+        await reportFailure(error).catch(() => undefined);
+        return 'failed';
+      }
+    });
+    state.polling = polled;
+    return polled;
+  };
+}
+
 const cloudEntryTimestampSchema = z.object({ timestamp: z.string() }).loose();
 
 /**
@@ -211,29 +296,20 @@ export function startProductionWatch(options: {
   logPath: string;
   sink: HitSink;
   onPhoneRequest: (hit: OracleHit) => void;
-}): SessionWatch & { poll: () => Promise<void> } {
-  const { phoneModel, logPath, sink, onPhoneRequest } = options;
-  const state: { sinceIso: string; seen: Set<string>; polling: Promise<void> } = {
+  readEntries?: CloudLogReader;
+}): SessionWatch & { poll: () => Promise<PollOutcome> } {
+  const { phoneModel, logPath, sink, onPhoneRequest, readEntries = readCloudLog } = options;
+  const state: { sinceIso: string; seen: Set<string>; polling: Promise<unknown> } = {
     sinceIso: new Date(options.sinceMs).toISOString(),
     seen: new Set(),
     polling: Promise.resolve(),
   };
 
   async function readOnce(): Promise<void> {
-    const { stdout } = await execFileAsync(
-      'gcloud',
-      [
-        'logging',
-        'read',
-        productionWatchFilter({ sinceIso: state.sinceIso, phoneModel }),
-        '--format=json',
-        '--order=asc',
-        `--limit=${productionEntryLimit}`,
-      ],
-      { maxBuffer: productionBufferBytes },
+    const entries = await readEntries(
+      productionWatchFilter({ sinceIso: state.sinceIso, phoneModel }),
     );
-    const entries = z.array(z.unknown()).parse(JSON.parse(stdout || '[]'));
-    // The window start moves forward, but entries at the boundary arrive twice; each is kept once.
+    // Windows overlap, so an entry can arrive in several reads; each is kept once.
     const fresh = entries.filter(entry => {
       const key = JSON.stringify(entry);
       if (state.seen.has(key)) return false;
@@ -241,7 +317,11 @@ export function startProductionWatch(options: {
       return true;
     });
     const last = cloudEntryTimestampSchema.safeParse(entries.at(-1));
-    if (last.success) state.sinceIso = last.data.timestamp;
+    const lastMs = last.success ? Date.parse(last.data.timestamp) : Number.NaN;
+    if (Number.isFinite(lastMs))
+      state.sinceIso = new Date(
+        Math.max(options.sinceMs, lastMs - productionIngestionOverlapMs),
+      ).toISOString();
     if (fresh.length === 0) return;
     const hits = productionOracleHits(parseCloudLogEntries(fresh), phoneModel);
     await appendFile(logPath, hits.map(hit => `${JSON.stringify(hit)}\n`).join(''));
@@ -250,30 +330,15 @@ export function startProductionWatch(options: {
     if (phoneRequest) onPhoneRequest(phoneRequest);
   }
 
-  function poll(): Promise<void> {
-    state.polling = state.polling.then(readOnce);
-    return state.polling;
-  }
-
-  const timer = setInterval(() => {
-    void poll().catch(async (error: unknown) => {
-      // A failed read is a gap in the watch, not a clean window: it is recorded as a hit.
-      await sink([
-        {
-          source: 'production',
-          kind: 'watch-failed',
-          timeMs: Date.now(),
-          detail: error instanceof Error ? error.name : 'unknown',
-        },
-      ]);
-    });
-  }, productionPollMs);
+  const poll = serializedPoll(state, readOnce, error =>
+    sink([watchFailedHit('production', errorDetail(error))]),
+  );
+  const timer = setInterval(() => void poll(), productionPollMs);
 
   return {
     poll,
     stop: async () => {
       clearInterval(timer);
-      await state.polling.catch(() => undefined);
       await poll();
     },
   };
@@ -290,12 +355,12 @@ export function startServerAndLedgerWatch({
   logPath: string;
   databasePath: string;
   sink: HitSink;
-}): SessionWatch {
+}): SessionWatch & { poll: () => Promise<PollOutcome> } {
   const state: {
     reportedRecords: number;
     reportedViolations: Set<string>;
     previous: LedgerSnapshot;
-    polling: Promise<void>;
+    polling: Promise<unknown>;
   } = {
     reportedRecords: 0,
     reportedViolations: new Set(),
@@ -327,30 +392,17 @@ export function startServerAndLedgerWatch({
       });
   }
 
-  function poll(): Promise<void> {
-    state.polling = state.polling.then(async () =>
-      sink([...(await pollServer()), ...pollLedger()]),
-    );
-    return state.polling;
-  }
-
-  const timer = setInterval(() => {
-    void poll().catch(async (error: unknown) => {
-      await sink([
-        {
-          source: 'ledger',
-          kind: 'watch-failed',
-          timeMs: Date.now(),
-          detail: error instanceof Error ? error.message : 'unknown',
-        },
-      ]);
-    });
-  }, serverPollMs);
+  const poll = serializedPoll(
+    state,
+    async () => sink([...(await pollServer()), ...pollLedger()]),
+    error => sink([watchFailedHit('ledger', errorDetail(error))]),
+  );
+  const timer = setInterval(() => void poll(), serverPollMs);
 
   return {
+    poll,
     stop: async () => {
       clearInterval(timer);
-      await state.polling.catch(() => undefined);
       await poll();
     },
   };

@@ -142,7 +142,8 @@ export function planAgentLaunch(options: AgentLaunchOptions): AgentLaunchPlan {
 }
 
 export type AgentOutcome =
-  | { type: 'finished'; exitCode: number | null; turns: number }
+  | { type: 'finished'; turns: number }
+  | { type: 'exited-with-error'; exitCode: number | null; turns: number }
   | { type: 'stopped'; reason: 'budget-minutes' | 'budget-turns' | 'aborted'; turns: number }
   | { type: 'not-blind'; problems: ReadonlyArray<string> }
   | { type: 'failed-to-start'; message: string };
@@ -240,11 +241,8 @@ export async function runBlindAgent(options: AgentRunOptions): Promise<AgentOutc
       return { type: 'stopped', reason: state.stopReason, turns: state.turns };
     if (!state.sawInit)
       return { type: 'not-blind', problems: ['the agent exited before its init event'] };
-    return {
-      type: 'finished',
-      exitCode,
-      turns: state.turns,
-    };
+    if (exitCode !== 0) return { type: 'exited-with-error', exitCode, turns: state.turns };
+    return { type: 'finished', turns: state.turns };
   } finally {
     clearTimeout(budgetTimer);
     signal.removeEventListener('abort', handleAbort);

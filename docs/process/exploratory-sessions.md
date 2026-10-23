@@ -39,8 +39,10 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
    4183), at `SPEELY_LOG_LEVEL=debug`, with a fresh ledger in `.cache/exploratory/<session>/`
    and the synthetic Jev. No mail provider, no provider key.
 3. **Arms the production Cloud Logging watch** before the first phone action and polls it every
-   30 s until teardown. Any production request whose user agent names the phone's model stops
-   the session. Production 5xx, ERROR and `log.rejected` records are kept as hits.
+   30 s until teardown; a first read that fails refuses the session. Any production request whose
+   user agent names the phone's model stops the session. Production 5xx, ERROR and `log.rejected`
+   records are kept as hits. Each read reaches five minutes behind the newest entry it has seen,
+   so a load-balancer entry ingested late is still caught.
 4. **Maps only the session server**: `adb reverse tcp:4183 → tcp:8797`, and refuses when any
    other mapping exists.
 5. **Isolates the owner's data**: revokes Speely's SMS permission for the session if it was
@@ -122,6 +124,17 @@ Harness-side, invisible to the agent, timestamped against the action log:
   account and ledger remain (it checks data surviving relaunches).
 - **Production**: the Cloud Logging watch above.
 
+A failed read never ends a watch: the next poll still runs, and the gap is kept as a
+`watch-failed` hit. A logcat that the phone refuses or that ends before teardown is a
+`watch-failed` hit too, with its exit code and stderr kept. A session server that exits on its
+own is a `server-exited` hit and stops the session.
+
+**A session passes** only when setup and teardown succeeded, nothing stopped it, the agent
+exited 0 or ran out of budget, the phone daemon had no harness error (an action log it could
+not write closes the phone), and no oracle had a gap (`watch-failed`, `server-exited`). Oracle
+findings (5xx, crashes, broken invariants) do not fail a session: they are its results. The
+harness exits 1 for a session that did not pass.
+
 ## Evidence
 
 Under the ignored `reports/exploratory/<session>/`:
@@ -137,6 +150,7 @@ Under the ignored `reports/exploratory/<session>/`:
 | `server.log` | The session server's debug records |
 | `oracle-hits.jsonl`, `production-watch.jsonl` | Hits as they were found |
 | `logcat-speely-events.txt`, `logcat-speely-crash.txt` | Speely's logcat lines |
+| `logcat-speely-events.stderr.txt`, `logcat-speely-crash.stderr.txt` | What logcat itself reported, for a watch gap |
 
 The temporary ledger stays in `.cache/exploratory/<session>/ledger.sqlite` for triage.
 

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,6 +26,10 @@ import {
   recordingsCovering,
   sessionSummary,
 } from '../../scripts/device/exploratory/session-report';
+import {
+  startProductionWatch,
+  startServerAndLedgerWatch,
+} from '../../scripts/device/exploratory/session-watches';
 import { syntheticFixtures } from '../../scripts/device/exploratory/synthetic-fixtures';
 import { parseCloudLogEntries, parseServerLogLines } from '../../scripts/device/run-log-records';
 import type { ActionLogEntry } from '../../scripts/device/exploratory/phone-daemon';
@@ -125,6 +129,87 @@ it('flags any production request from the test phone, and production failures in
     'server-5xx',
     'server-error',
   ]);
+});
+
+async function inScratch(prefix: string, run: (directory: string) => Promise<void>): Promise<void> {
+  const directory = await mkdtemp(join(tmpdir(), prefix));
+  try {
+    await run(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+it('keeps the production watch alive after a failed read, and still stops on a phone request', async () => {
+  await inScratch('speely-production-watch-', async directory => {
+    const hits: { kind: string }[] = [];
+    const phoneRequests: unknown[] = [];
+    const filters: string[] = [];
+    const replies: Array<() => Promise<unknown[]>> = [
+      async () => {
+        throw new Error('gcloud: network unreachable');
+      },
+      async () => [
+        {
+          timestamp: '2026-10-24T01:10:00Z',
+          httpRequest: {
+            requestUrl: 'https://speely.app/api/me',
+            status: 200,
+            userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S921N) Speely/1.0',
+          },
+        },
+      ],
+      async () => [],
+    ];
+    const watch = startProductionWatch({
+      phoneModel: 'SM-S921N',
+      sinceMs: Date.parse('2026-10-24T01:00:00Z'),
+      logPath: join(directory, 'production-watch.jsonl'),
+      sink: async found => {
+        hits.push(...found);
+      },
+      onPhoneRequest: hit => phoneRequests.push(hit),
+      readEntries: async filter => {
+        filters.push(filter);
+        const reply = replies.shift();
+        if (reply === undefined) throw new Error('no more replies');
+        return reply();
+      },
+    });
+    expect(await watch.poll()).toBe('failed');
+    expect(await watch.poll()).toBe('read');
+    await watch.stop();
+    expect(hits.map(hit => hit.kind)).toEqual(['watch-failed', 'phone-request']);
+    expect(phoneRequests).toHaveLength(1);
+    expect(filters[0]).toContain('2026-10-24T01:00:00.000Z');
+    // Late-ingested entries stay reachable: the next read starts before the newest entry seen, not at it.
+    expect(filters[2]).toContain('2026-10-24T01:05:00.000Z');
+  });
+});
+
+it('keeps the server and ledger watch alive after a failed read', async () => {
+  await inScratch('speely-server-watch-', async directory => {
+    const hits: { kind: string }[] = [];
+    const logPath = join(directory, 'server.log');
+    const watch = startServerAndLedgerWatch({
+      logPath,
+      databasePath: join(directory, 'ledger.sqlite'),
+      sink: async found => {
+        hits.push(...found);
+      },
+    });
+    expect(await watch.poll()).toBe('failed');
+    await writeFile(logPath, `${serverLines}\n`);
+    expect(await watch.poll()).toBe('read');
+    await watch.stop();
+    expect(hits.map(hit => hit.kind)).toEqual([
+      'watch-failed',
+      'server-5xx',
+      'server-error',
+      'log-rejected',
+      'server-error',
+    ]);
+  });
 });
 
 it('builds the production watch query without letting a phone model or time inject filter terms', () => {

@@ -76,6 +76,8 @@ export type SessionServerOptions = {
   /** Holds the temporary ledger and privacy log; kept after the session for triage. */
   dataDirectory: string;
   logPath: string;
+  /** The server ended on its own during the session, with its exit code or signal. */
+  onUnexpectedExit: (description: string) => void;
 };
 
 /** A fresh ledger on a test port, Jev answered on this machine by the synthetic Jev, every record at debug. */
@@ -117,10 +119,16 @@ export async function startSessionServer(options: SessionServerOptions): Promise
     await closed;
     throw error;
   }
+  const state = { stopping: false };
+  server.once('exit', (code, signal) => {
+    if (!state.stopping)
+      options.onUnexpectedExit(signal === null ? `exit code ${code}` : `signal ${signal}`);
+  });
   return {
     databasePath,
     logPath,
     stop: async () => {
+      state.stopping = true;
       await stopProcess(server);
       await closed;
     },

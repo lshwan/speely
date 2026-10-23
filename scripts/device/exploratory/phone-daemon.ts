@@ -36,6 +36,8 @@ export type PhoneDaemon = {
   /** Refuse every later action, with this reason. */
   close: (reason: string) => void;
   actions: () => ReadonlyArray<ActionLogEntry>;
+  /** Failures of the daemon itself, such as an action log it could not write; any one fails the session. */
+  harnessErrors: () => ReadonlyArray<string>;
   stop: () => Promise<void>;
 };
 
@@ -52,6 +54,8 @@ type GateState = { type: 'locked' } | { type: 'open' } | { type: 'closed'; reaso
 const requestSchema = z.object({ argv: z.array(z.string().max(4000)).max(64) }).strict();
 
 const maximumRequestBytes = 64 * 1024;
+
+const harnessErrorReply = 'harness error: the phone is closed for this session';
 
 type Reply = { step: number; outcome: ActionOutcome; output: string };
 
@@ -101,6 +105,7 @@ function readRequest(socket: Socket): Promise<unknown> {
 export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<PhoneDaemon> {
   const { socketPath, actionLogPath, driver, scrubError } = options;
   const entries: ActionLogEntry[] = [];
+  const harnessErrors: string[] = [];
   const state: { gate: GateState; queue: Promise<void> } = {
     gate: { type: 'locked' },
     queue: Promise.resolve(),
@@ -153,7 +158,16 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
     const settled = await settle(argv, step);
     const entry: ActionLogEntry = { step, startMs, endMs: Date.now(), argv, ...settled };
     entries.push(entry);
-    await appendFile(actionLogPath, `${JSON.stringify(entry)}\n`);
+    try {
+      await appendFile(actionLogPath, `${JSON.stringify(entry)}\n`);
+    } catch (error) {
+      // An action the log cannot hold must not be followed by more: the phone closes.
+      harnessErrors.push(
+        `action log write failed: ${error instanceof Error ? error.message : 'unknown'}`,
+      );
+      state.gate = { type: 'closed', reason: harnessErrorReply };
+      return { step, outcome: 'failed', output: harnessErrorReply };
+    }
     return { step, outcome: entry.outcome, output: entry.output };
   }
 
@@ -168,14 +182,23 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
   }
 
   async function serve(socket: Socket): Promise<void> {
-    try {
-      const request = requestSchema.parse(await readRequest(socket));
-      const reply = await serialized(request.argv);
-      socket.end(`${JSON.stringify(reply)}\n`);
-    } catch {
+    const request = await readRequest(socket).then(
+      body => requestSchema.safeParse(body),
+      () => undefined,
+    );
+    if (request === undefined || !request.success) {
       socket.end(
         `${JSON.stringify({ step: 0, outcome: 'refused', output: 'malformed request' })}\n`,
       );
+      return;
+    }
+    try {
+      socket.end(`${JSON.stringify(await serialized(request.data.argv))}\n`);
+    } catch (error) {
+      harnessErrors.push(
+        `phone request failed: ${error instanceof Error ? error.message : 'unknown'}`,
+      );
+      socket.end(`${JSON.stringify({ step: 0, outcome: 'failed', output: harnessErrorReply })}\n`);
     }
   }
 
@@ -197,6 +220,7 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
       state.gate = { type: 'closed', reason };
     },
     actions: () => entries.slice(),
+    harnessErrors: () => harnessErrors.slice(),
     stop: async () => {
       state.gate = { type: 'closed', reason: 'the session has ended' };
       await new Promise<void>(resolve => server.close(() => resolve()));

@@ -9,6 +9,7 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -45,6 +46,10 @@ import {
   startScreenRecording,
 } from '../../scripts/device/exploratory/session-watches';
 import {
+  assertPortFree,
+  startSessionServer,
+} from '../../scripts/device/exploratory/session-server';
+import {
   assertBlindLocation,
   createBlindWorkspace,
   type BlindWorkspace,
@@ -55,7 +60,7 @@ import {
 } from '../../scripts/device/exploratory/blindness';
 import { parsePhoneCommand, screenRefusal } from '../../scripts/device/exploratory/phone-commands';
 import { startPhoneDaemon, type PhoneDriver } from '../../scripts/device/exploratory/phone-daemon';
-import { assertPortFree } from '../../scripts/device/exploratory/session-server';
+import type { OracleHit } from '../../scripts/device/exploratory/log-oracles';
 import { syntheticFixtures } from '../../scripts/device/exploratory/synthetic-fixtures';
 
 const execFileAsync = promisify(execFile);
@@ -597,6 +602,48 @@ it('reports an agent that cannot start instead of ending the harness', async () 
   expect(await readFile(join(directory, 'transcript.jsonl'), 'utf8')).toBe('');
 });
 
+it('does not count an agent that exits with an error as finished', async () => {
+  const workspace = await blindWorkspace();
+  const directory = await scratchDirectory('speely-agent-run-');
+  const outcome = await runBlindAgent({
+    plan: {
+      command: process.execPath,
+      args: ['-e', `console.log(${JSON.stringify(JSON.stringify(cleanInit))}); process.exit(3)`],
+      env: {},
+      cwd: workspace.directory,
+    },
+    transcriptPath: join(directory, 'transcript.jsonl'),
+    stderrPath: join(directory, 'stderr.log'),
+    expectation,
+    onVerdict: async () => {},
+    budgetMs: 60000,
+    maxTurns: 10,
+    signal: new AbortController().signal,
+  });
+  expect(outcome).toEqual({ type: 'exited-with-error', exitCode: 3, turns: 0 });
+});
+
+it('closes the phone and reports a harness error when the action log cannot be written', async () => {
+  const workspace = await blindWorkspace();
+  const driver = fakeDriver();
+  const daemon = await startPhoneDaemon({
+    socketPath: workspace.socketPath,
+    actionLogPath: join(workspace.directory, 'missing-directory', 'actions.jsonl'),
+    driver,
+    scrubError: message => message,
+  });
+  try {
+    daemon.open();
+    expect((await phone(workspace, 'tap', '1', '2')).output).toMatch(/failed: harness error/);
+    expect((await phone(workspace, 'tap', '1', '2')).output).toMatch(/harness error/);
+  } finally {
+    await daemon.stop();
+  }
+  expect(driver.performed).toEqual(['1:tap']);
+  expect(daemon.harnessErrors()).toHaveLength(2);
+  expect(daemon.harnessErrors()[0]).toMatch(/^action log write failed/);
+});
+
 it('never starts the agent once the session is already stopping', async () => {
   const workspace = await blindWorkspace();
   const directory = await scratchDirectory('speely-agent-run-');
@@ -617,6 +664,10 @@ it('never starts the agent once the session is already stopping', async () => {
   await expect(access(marker)).rejects.toThrow('ENOENT');
 });
 
+function byText(left: string, right: string): number {
+  return left.localeCompare(right);
+}
+
 async function exitingAdb(directory: string): Promise<SessionAdb> {
   const adbPath = join(directory, 'adb');
   await writeFile(adbPath, '#!/bin/sh\nexit 0\n');
@@ -627,7 +678,7 @@ async function exitingAdb(directory: string): Promise<SessionAdb> {
 it('stops the logcat watch and the recordings even when their adb processes already ended (Ctrl-C, unplugged phone)', async () => {
   const directory = await scratchDirectory('speely-ended-adb-');
   const adb = await exitingAdb(directory);
-  const hits: unknown[] = [];
+  const hits: OracleHit[] = [];
   const logcat = startLogcatWatch({
     adb,
     speelyUid: 10234,
@@ -651,7 +702,61 @@ it('stops the logcat watch and the recordings even when their adb processes alre
     ]),
   ).resolves.toBeDefined();
   expect(recording.chunks()).toHaveLength(1);
-  expect(hits).toEqual([]);
+  expect(hits.map(hit => hit.detail).toSorted(byText)).toEqual([
+    'the crash logcat ended: exit code 0',
+    'the events logcat ended: exit code 0',
+  ]);
+  expect(hits.every(hit => hit.source === 'logcat' && hit.kind === 'watch-failed')).toBe(true);
+});
+
+it('reports a logcat the phone refuses as a watch gap, keeping its stderr', async () => {
+  const directory = await scratchDirectory('speely-refused-logcat-');
+  const adbPath = join(directory, 'adb');
+  await writeFile(adbPath, "#!/bin/sh\necho 'error: device offline' >&2\nexit 1\n");
+  await chmod(adbPath, 0o755);
+  const hits: { kind: string; detail: string }[] = [];
+  const logcat = startLogcatWatch({
+    adb: sessionAdb(adbPath, 'R3CX20RKAED'),
+    speelyUid: 10234,
+    sinceMs: Date.now(),
+    directory,
+    sink: async found => {
+      hits.push(...found);
+    },
+  });
+  await new Promise(resolveWait => setTimeout(resolveWait, 300));
+  await logcat.stop();
+  expect(hits.map(hit => hit.detail).toSorted(byText)).toEqual([
+    'the crash logcat ended: exit code 1',
+    'the events logcat ended: exit code 1',
+  ]);
+  expect(hits.every(hit => hit.kind === 'watch-failed')).toBe(true);
+  expect(await readFile(join(directory, 'logcat-speely-crash.stderr.txt'), 'utf8')).toBe(
+    'error: device offline\n',
+  );
+});
+
+it('reports a session server that dies mid-session', async () => {
+  const fakeRepo = await scratchDirectory('speely-dying-server-');
+  await mkdir(join(fakeRepo, 'server'));
+  await mkdir(join(fakeRepo, 'scripts/device'), { recursive: true });
+  await writeFile(join(fakeRepo, 'scripts/device/synthetic-jev-preload.ts'), '');
+  await writeFile(
+    join(fakeRepo, 'server/index.ts'),
+    "process.send?.({ type: 'ready', address: 'x' });\nsetTimeout(() => process.exit(7), 200);\n",
+  );
+  await symlink(join(repoRoot, 'node_modules'), join(fakeRepo, 'node_modules'));
+  const exits: string[] = [];
+  const server = await startSessionServer({
+    repoRoot: fakeRepo,
+    port: 8798,
+    dataDirectory: fakeRepo,
+    logPath: join(fakeRepo, 'server.log'),
+    onUnexpectedExit: description => exits.push(description),
+  });
+  await new Promise(resolveWait => setTimeout(resolveWait, 1000));
+  await server.stop();
+  expect(exits).toEqual(['exit code 7']);
 });
 
 const capturedOn = '<map>\n    <boolean name="enabled" value="true" />\n</map>';

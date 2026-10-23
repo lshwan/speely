@@ -80,8 +80,13 @@ const evidenceFiles = Object.freeze({
   productionWatch: 'production-watch.jsonl',
   logcatEvents: 'logcat-speely-events.txt',
   logcatCrash: 'logcat-speely-crash.txt',
+  logcatEventsStderr: 'logcat-speely-events.stderr.txt',
+  logcatCrashStderr: 'logcat-speely-crash.stderr.txt',
   agentPlan: 'agent-plan.json',
 });
+
+/** Hits that mean an oracle stopped seeing or the session lost its server: the window cannot count as clean. */
+const sessionFailingHitKinds: ReadonlySet<string> = new Set(['watch-failed', 'server-exited']);
 
 async function createSessionPaths(
   repoRoot: string,
@@ -143,7 +148,10 @@ async function setUpPhone(options: {
   });
   teardown.defer('production log watch', production.stop);
   // Before the first phone action: a stale production build would show up here, and stop the session.
-  await production.poll();
+  if ((await production.poll()) === 'failed')
+    throw new Error(
+      'The production log watch cannot read Cloud Logging; check `gcloud auth` first',
+    );
   const redirect = await pointPhoneAtServer(adb, serverPort);
   teardown.defer('adb reverse mapping', redirect.restore);
   // Its own step, after the settings step in teardown's reverse order: a failed setting never skips the capture check.
@@ -326,6 +334,13 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       port: sessionServerPort,
       dataDirectory: paths.dataDirectory,
       logPath: join(paths.reportDirectory, evidenceFiles.serverLog),
+      onUnexpectedExit: description => {
+        // The hit is collected before its file write, so a failed write still fails the session.
+        void sink([
+          { source: 'server', kind: 'server-exited', timeMs: Date.now(), detail: description },
+        ]).catch(() => undefined);
+        stopSession('the session server exited');
+      },
     });
     teardown.defer('session server', server.stop);
     const serverWatch = startServerAndLedgerWatch({
@@ -404,10 +419,14 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
   // Missing only when setup failed before the workspace existed, or its evidence copy failed (listed in teardownFailures).
   const findingsText = existsSync(findingsPath) ? await readFile(findingsPath, 'utf8') : '';
   const outcome = record.phase?.outcome;
+  const harnessErrors = record.daemon?.harnessErrors() ?? [];
+  const watchGaps = hits.filter(hit => sessionFailingHitKinds.has(hit.kind));
   const passed =
     record.error === undefined &&
     teardownFailures.length === 0 &&
     stopReasons.length === 0 &&
+    harnessErrors.length === 0 &&
+    watchGaps.length === 0 &&
     (outcome?.type === 'dry-run' || outcome?.type === 'finished' || outcome?.type === 'stopped');
   const summary = sessionSummary({
     session: {
@@ -426,6 +445,8 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       stopReasons,
       error: record.error ?? null,
       teardownFailures,
+      harnessErrors,
+      watchGaps: watchGaps.length,
       passed,
     },
     findings: parseFindings(findingsText),

@@ -10,6 +10,10 @@ const defaultBudgetMinutes = 30;
 
 const defaultMaxTurns = 200;
 
+const maximumBudgetMinutes = 240;
+
+const maximumTurns = 2000;
+
 const { values: options } = parseArgs({
   options: {
     'dry-run': { type: 'boolean', default: false },
@@ -20,12 +24,12 @@ const { values: options } = parseArgs({
 });
 
 const budgetMinutes = Number(options['budget-minutes']);
-if (!Number.isInteger(budgetMinutes) || budgetMinutes < 1 || budgetMinutes > 240)
-  throw new Error('--budget-minutes must be a whole number of minutes, 1..240');
+if (!Number.isInteger(budgetMinutes) || budgetMinutes < 1 || budgetMinutes > maximumBudgetMinutes)
+  throw new Error(`--budget-minutes must be a whole number of minutes, 1..${maximumBudgetMinutes}`);
 
 const maxTurns = Number(options['max-turns']);
-if (!Number.isInteger(maxTurns) || maxTurns < 1 || maxTurns > 2000)
-  throw new Error('--max-turns must be a whole number, 1..2000');
+if (!Number.isInteger(maxTurns) || maxTurns < 1 || maxTurns > maximumTurns)
+  throw new Error(`--max-turns must be a whole number, 1..${maximumTurns}`);
 
 if (!options['dry-run'] && !options.model) throw new Error('Pass --model <id> (or --dry-run)');
 
