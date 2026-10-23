@@ -73,6 +73,7 @@ import {
   type BlindnessExpectation,
 } from '../../scripts/device/exploratory/blindness';
 import { createAdbPhoneDriver } from '../../scripts/device/exploratory/adb-phone-driver';
+import { pickerLabelsOutsideSessionFolder } from '../../scripts/device/exploratory/file-picker-labels';
 import {
   parsePhoneCommand,
   ScreenCoveredError,
@@ -1355,6 +1356,8 @@ async function bracketedCaptureDriver(options: {
   clockReadingsMs?: ReadonlyArray<number>;
   /** The phone's `&&` chain stops at a failed screencap: only the first read and marker are printed. */
   screencapFails?: boolean;
+  uiDump?: string;
+  foregroundActivities?: string;
 }) {
   const screensDirectory = await scratchDirectory('speely-screens-');
   const calls: string[] = [];
@@ -1369,6 +1372,11 @@ async function bracketedCaptureDriver(options: {
     run: async (...args) => {
       const command = args.join(' ');
       calls.push(command);
+      if (command === 'exec-out uiautomator dump /dev/tty') return { stdout: options.uiDump ?? '' };
+      if (command === 'shell wm size') return { stdout: 'Physical size: 1080x2340\n' };
+      if (command === 'shell dumpsys activity activities')
+        return { stdout: options.foregroundActivities ?? '' };
+      if (command === 'shell dumpsys window windows') return { stdout: options.windowsAfter };
       const marker = /echo (\S+)/.exec(command)?.[1];
       if (marker === undefined || !command.includes('screencap')) return { stdout: '' };
       if (options.screencapFails === true)
@@ -1384,6 +1392,7 @@ async function bracketedCaptureDriver(options: {
     screensDirectory,
     serverPort: 8797,
     keyboardPackage: 'com.android.adbkeyboard',
+    fixtureNames: new Set(['statement.xlsx']),
     now: () => clock.readings.shift() ?? Number.POSITIVE_INFINITY,
   });
   return { driver, calls, screensDirectory };
@@ -1446,6 +1455,72 @@ it('discards a screenshot whose window reads were further apart than the shortes
   await expect(driver.perform({ action: 'screenshot' }, 7)).rejects.toThrow(ScreenCoveredError);
   expect(await readdir(screensDirectory)).toEqual([]);
   expect(calls.some(call => call.startsWith('exec-out cat'))).toBe(false);
+});
+
+const pickerOnScreen = windowDump([
+  {
+    title: 'com.google.android.documentsui/com.android.documentsui.picker.PickActivity',
+    line: 'package=com.google.android.documentsui',
+    visible: true,
+  },
+]);
+
+const pickerNode = (text: string, description = '') =>
+  `<node package="com.google.android.documentsui" text="${text}" content-desc="${description}" />`;
+
+const pickerInSessionFolder = [
+  pickerNode('speely-test-files'),
+  pickerNode('statement.xlsx'),
+  pickerNode('', 'statement.xlsx, 12 kB, Oct 24'),
+  pickerNode('오후 3:21'),
+].join('');
+
+const pickerInOwnerFiles = [
+  pickerNode('Recent'),
+  pickerNode('IMG_2041.jpg'),
+  pickerNode('owner@example.com'),
+].join('');
+
+it("counts the picker labels that are not the session folder, and only the picker's", () => {
+  const fixtureNames = new Set(['statement.xlsx']);
+  expect(pickerLabelsOutsideSessionFolder(pickerInSessionFolder, fixtureNames)).toBe(0);
+  expect(pickerLabelsOutsideSessionFolder(pickerInOwnerFiles, fixtureNames)).toBe(3);
+  // A name that only looks like a date is still a name.
+  expect(pickerLabelsOutsideSessionFolder(pickerNode('Mom 12'), fixtureNames)).toBe(1);
+  expect(
+    pickerLabelsOutsideSessionFolder(
+      '<node package="app.speely.diary" text="anything" />',
+      fixtureNames,
+    ),
+  ).toBe(0);
+});
+
+it('refuses ui and screenshots while the picker shows anything but the session folder, naming no label', async () => {
+  const owner = await bracketedCaptureDriver({
+    windowsBefore: pickerOnScreen,
+    windowsAfter: pickerOnScreen,
+    uiDump: pickerInOwnerFiles,
+    foregroundActivities:
+      '  mResumedActivity: ActivityRecord{a1 u0 com.google.android.documentsui/.picker.PickActivity t9}',
+  });
+  const facts = await owner.driver.screenFacts();
+  expect(facts.blockingWindows).toEqual([
+    "the file picker shows 3 labels outside the session's folder",
+  ]);
+  await expect(owner.driver.perform({ action: 'ui' }, 1)).rejects.toThrow(ScreenCoveredError);
+  await expect(owner.driver.perform({ action: 'screenshot' }, 2)).rejects.toThrow(
+    ScreenCoveredError,
+  );
+  expect(owner.calls.some(call => call.startsWith('exec-out cat'))).toBe(false);
+  expect(await readdir(owner.screensDirectory)).toEqual([]);
+
+  const session = await bracketedCaptureDriver({
+    windowsBefore: pickerOnScreen,
+    windowsAfter: pickerOnScreen,
+    uiDump: pickerInSessionFolder,
+  });
+  expect(await session.driver.perform({ action: 'ui' }, 1)).toContain('statement.xlsx');
+  expect(await session.driver.perform({ action: 'screenshot' }, 2)).toBe('saved screens/0002.png');
 });
 
 it('refuses a screenshot that the driver found covered, without telling the agent what covered it', async () => {

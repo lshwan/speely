@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { VisibleWindow } from './android-readings';
+import { filePickerPackages } from './file-picker-labels';
 
 const coordinate = z.coerce.number().int().min(0).max(10000);
 
@@ -174,8 +175,7 @@ export function parsePhoneCommand(argv: ReadonlyArray<string>): ParsedPhoneComma
  */
 export const allowedForegroundPackages: ReadonlySet<string> = new Set([
   'app.speely.diary',
-  'com.android.documentsui',
-  'com.google.android.documentsui',
+  ...filePickerPackages,
 ]);
 
 /** What the daemon reads from the phone before a screen-touching action. */

@@ -28,6 +28,7 @@ import {
   type PhoneRequest,
   type ScreenFacts,
 } from './phone-commands';
+import { filePickerPackages, pickerLabelsOutsideSessionFolder } from './file-picker-labels';
 import type { PhoneDriver } from './phone-daemon';
 
 const userRotationByOrientation: Readonly<Record<Orientation, string>> = Object.freeze({
@@ -52,6 +53,8 @@ export type AdbPhoneDriverOptions = {
   serverPort: number;
   /** The session keyboard's package: its window may be on screen during a screenshot. */
   keyboardPackage: string;
+  /** The session's fixture files: the only file names the system picker may show. */
+  fixtureNames: ReadonlySet<string>;
   /** Milliseconds on a monotonic clock; tests pass their own. */
   now?: () => number;
 };
@@ -97,15 +100,31 @@ export async function createAdbPhoneDriver(
     );
   }
 
+  async function uiDump(): Promise<string> {
+    return (await adb.run('exec-out', 'uiautomator', 'dump', '/dev/tty')).stdout;
+  }
+
+  /** The picker browses the phone's real storage: anything but the session's folder blocks capture. */
+  function pickerOutsideSessionFolder(dump: string): string[] {
+    const count = pickerLabelsOutsideSessionFolder(dump, options.fixtureNames);
+    // A count only: the labels themselves may be the owner's file names or account.
+    return count === 0
+      ? []
+      : [`the file picker shows ${count} labels outside the session's folder`];
+  }
+
   async function screenFacts(): Promise<ScreenFacts> {
     const size = screenSize((await shell('wm', 'size')).stdout);
     if (size === undefined) throw new Error('cannot read the screen size');
+    const front = foregroundPackage((await shell('dumpsys', 'activity', 'activities')).stdout);
+    const pickerBlocking =
+      front !== undefined && filePickerPackages.has(front)
+        ? pickerOutsideSessionFolder(await uiDump())
+        : [];
     return {
-      foregroundPackage: foregroundPackage(
-        (await shell('dumpsys', 'activity', 'activities')).stdout,
-      ),
+      foregroundPackage: front,
       heightPx: size.heightPx,
-      blockingWindows: await blockingWindows(),
+      blockingWindows: [...(await blockingWindows()), ...pickerBlocking],
     };
   }
 
@@ -159,13 +178,19 @@ export async function createAdbPhoneDriver(
     const [before, , after, ...rest] = output.split(captureBracketMarker);
     if (before === undefined || after === undefined || rest.length > 0)
       return ['the capture bracket was unreadable'];
+    const windowsAfter = visibleWindows(after);
     const blocking = [
       ...windowsBlockingCapture(visibleWindows(before), capturePackages),
-      ...windowsBlockingCapture(visibleWindows(after), capturePackages),
+      ...windowsBlockingCapture(windowsAfter, capturePackages),
     ];
     if (bracketMs > shortestToastMs)
       return [...blocking, `the capture took ${Math.round(bracketMs)} ms`];
-    return blocking;
+    if (blocking.length > 0) return blocking;
+    const pickerVisible = windowsAfter.some(
+      window => window.packageName !== undefined && filePickerPackages.has(window.packageName),
+    );
+    // Read after the capture and before the image leaves the phone.
+    return pickerVisible ? pickerOutsideSessionFolder(await uiDump()) : [];
   }
 
   async function screenshot(step: number): Promise<string> {
@@ -182,7 +207,9 @@ export async function createAdbPhoneDriver(
   }
 
   async function screenText(): Promise<string> {
-    const dump = (await adb.run('exec-out', 'uiautomator', 'dump', '/dev/tty')).stdout;
+    const dump = await uiDump();
+    const pickerBlocking = pickerOutsideSessionFolder(dump);
+    if (pickerBlocking.length > 0) throw new ScreenCoveredError(pickerBlocking);
     const elements = screenElements(dump, allowedForegroundPackages);
     return elements.length === 0 ? 'no Speely elements on screen' : elements.join('\n');
   }

@@ -165,3 +165,14 @@ const shellSafeText = /^[A-Za-z0-9 .,@_-]+$/;
 export function shellInputText(text: string): string | undefined {
   return shellSafeText.test(text) ? text.replaceAll(' ', '%s') : undefined;
 }
+
+/** Every text and description of a `uiautomator dump`'s elements that belong to the given packages. */
+export function screenLabels(uiDumpXml: string, packages: ReadonlySet<string>): string[] {
+  return [...uiDumpXml.matchAll(/<node\b[^>]*>/g)].flatMap(([tag]) => {
+    const attributes = attributesOf(tag);
+    if (!packages.has(attributes.get('package') ?? '')) return [];
+    return [attributes.get('text') ?? '', attributes.get('content-desc') ?? ''].filter(
+      label => label.trim() !== '',
+    );
+  });
+}

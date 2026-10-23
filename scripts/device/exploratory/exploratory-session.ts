@@ -230,11 +230,13 @@ async function adbDriver({
   workspace,
   teardown,
   serverPort,
+  fixtures,
 }: {
   phone: PhoneSetup;
   workspace: BlindWorkspace;
   teardown: Teardown;
   serverPort: number;
+  fixtures: ReadonlyArray<FixtureFile>;
 }): Promise<{ driver: PhoneDriver; clipboard: ClipboardOutcome }> {
   const driver = await createAdbPhoneDriver({
     adb: phone.adb,
@@ -242,6 +244,7 @@ async function adbDriver({
     screensDirectory: workspace.screensDirectory,
     serverPort,
     keyboardPackage: phone.keyboardPackage,
+    fixtureNames: new Set(fixtures.map(fixture => fixture.name)),
   });
   teardown.defer('phone driver', driver.close);
   return { driver, clipboard: await driver.overwriteClipboard() };
@@ -440,7 +443,13 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     const phoneDriver =
       phone === undefined
         ? undefined
-        : await adbDriver({ phone, workspace, teardown, serverPort: options.serverPort });
+        : await adbDriver({
+            phone,
+            workspace,
+            teardown,
+            serverPort: options.serverPort,
+            fixtures,
+          });
     record.clipboard = phoneDriver?.clipboard;
     const driver = phoneDriver?.driver ?? dryRunDriver;
     const daemon = await startPhoneDaemon({

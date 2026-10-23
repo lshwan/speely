@@ -118,7 +118,8 @@ any extra tool, a cwd other than the workspace, or any mention of the repository
 `back`, `home`, `rotate`, `fold`/`unfold` (reported as unsupported where the phone cannot),
 `airplane on|off`, `relaunch`, `open` (bring Speely back to the front) and `wait`. Raw adb, shell,
 installs, settings and other packages are refused. Screenshots and screen input are refused
-while anything but Speely or the system file picker is in front. Screenshots and UI dumps are
+while anything but Speely or the system file picker is in front, and screenshots and `ui` while
+the picker shows anything but the session's folder (below). Screenshots and UI dumps are
 also refused while any visible window (`dumpsys window`) belongs to something other than Speely,
 the picker, the session keyboard or the status and navigation bars: an edge panel, a clipboard
 preview, a toast, a system dialog. The agent is told only `blocked: overlay`; the action log
@@ -156,9 +157,16 @@ A phone whose setting holds a value the session could not write back verbatim re
 - The screen recordings capture the whole screen, so a heads-up notification that gets past Do
   Not Disturb, or the launcher after `phone home`, is recorded. Recordings stay local and never
   reach the agent.
-- The file picker can browse the phone's real storage, not just the fixture folder, and a real
-  statement picked there would reach the screen and the agent's screenshots. Before a session,
-  keep real statements off the test phone, or use a phone that holds none.
+- The file picker can browse the phone's real storage. `ui` and screenshots are refused while it
+  shows any label other than the fixture names, the picker's own words (English and Korean) and
+  file sizes, dates and times, so a recent file, a drive root or the account's email blocks them.
+  The labels are read once more after the capture, before the image leaves the phone. What the
+  check cannot see: thumbnails without a name, labels that load after that read, and an owner's
+  file that happens to share a fixture's name. Taps still work there, so a real statement can still
+  be picked and opened in Speely. Keep real statements off the test phone, or use one that holds
+  none. The word list is a first guess: a picker that blocks inside the session folder names the
+  count of unknown labels in the action log's `note`, never the labels; review the screen by hand
+  and add its words to `file-picker-labels.ts`.
 - The clipboard cannot be read back from adb. The session overwrites it through Speely's
   WebView, and records `clipboard: "not-confirmed"` when the WebView refused the copy; then a
   paste into a Speely field could still show the owner's clip. Clear it by hand before such a
