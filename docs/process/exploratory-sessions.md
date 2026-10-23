@@ -103,8 +103,8 @@ while anything but Speely or the system file picker is in front. Screenshots and
 also refused while any visible window (`dumpsys window`) belongs to something other than Speely,
 the picker, the session keyboard or the status and navigation bars: an edge panel, a clipboard
 preview, a toast, a system dialog. The agent is told only `blocked: overlay`; the action log
-keeps the window names (`note`). An unreadable window list, or a visible window whose entry
-cannot be parsed, blocks too. The windows are read again right after each screenshot, so a toast
+keeps the window names (`note`). An unreadable window list blocks too, and a visible window whose
+header cannot be parsed is still judged by its package rather than skipped. The windows are read again right after each screenshot, so a toast
 or heads-up that appeared while it was taken discards the image instead of handing it over. Permission prompts are off
 limits on purpose: granting SMS access would let capture read real card messages. Swipes down
 from the status bar are refused too. `ui` lists only those packages' elements. Text reaches the WebView through

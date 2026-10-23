@@ -100,7 +100,7 @@ export function visibleWindows(dumpsysWindowOutput: string): VisibleWindow[] {
     .slice(1)
     .flatMap(block => {
       if (!/^\s*isVisible=true\b/m.test(block)) return [];
-      // A header in an unknown shape still counts as a window, so it blocks instead of slipping through.
+      // A header in an unknown shape still counts as a window, judged by its package instead of skipped.
       const title = /^Window\{\S+ u\d+ ([^}]*)\}/.exec(block)?.[1] ?? 'unparsed window';
       return [
         {
