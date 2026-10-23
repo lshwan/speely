@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   agentEnvironment,
   agentSettings,
@@ -44,6 +44,7 @@ import {
 import {
   startLogcatWatch,
   startScreenRecording,
+  type LogcatFiles,
 } from '../../scripts/device/exploratory/session-watches';
 import {
   assertPortFree,
@@ -664,6 +665,15 @@ it('never starts the agent once the session is already stopping', async () => {
   await expect(access(marker)).rejects.toThrow('ENOENT');
 });
 
+function logcatFiles(directory: string): LogcatFiles {
+  return {
+    events: join(directory, 'logcat-speely-events.txt'),
+    crash: join(directory, 'logcat-speely-crash.txt'),
+    eventsStderr: join(directory, 'logcat-speely-events.stderr.txt'),
+    crashStderr: join(directory, 'logcat-speely-crash.stderr.txt'),
+  };
+}
+
 function byText(left: string, right: string): number {
   return left.localeCompare(right);
 }
@@ -683,7 +693,7 @@ it('stops the logcat watch and the recordings even when their adb processes alre
     adb,
     speelyUid: 10234,
     sinceMs: Date.now(),
-    directory,
+    files: logcatFiles(directory),
     sink: async found => {
       hits.push(...found);
     },
@@ -694,7 +704,7 @@ it('stops the logcat watch and the recordings even when their adb processes alre
     directory: join(directory, 'recordings'),
     displayArguments: [],
   });
-  await new Promise(resolveWait => setTimeout(resolveWait, 300));
+  await vi.waitFor(() => expect(hits).toHaveLength(2), { timeout: 5000 });
   await expect(
     Promise.race([
       Promise.all([logcat.stop(), recording.stop()]),
@@ -719,12 +729,12 @@ it('reports a logcat the phone refuses as a watch gap, keeping its stderr', asyn
     adb: sessionAdb(adbPath, 'R3CX20RKAED'),
     speelyUid: 10234,
     sinceMs: Date.now(),
-    directory,
+    files: logcatFiles(directory),
     sink: async found => {
       hits.push(...found);
     },
   });
-  await new Promise(resolveWait => setTimeout(resolveWait, 300));
+  await vi.waitFor(() => expect(hits).toHaveLength(2), { timeout: 5000 });
   await logcat.stop();
   expect(hits.map(hit => hit.detail).toSorted(byText)).toEqual([
     'the crash logcat ended: exit code 1',

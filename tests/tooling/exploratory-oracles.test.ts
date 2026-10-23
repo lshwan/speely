@@ -187,6 +187,55 @@ it('keeps the production watch alive after a failed read, and still stops on a p
   });
 });
 
+it('stops on a phone request even when its report cannot be written', async () => {
+  await inScratch('speely-production-watch-', async directory => {
+    const phoneRequests: unknown[] = [];
+    const watch = startProductionWatch({
+      phoneModel: 'SM-S921N',
+      sinceMs: Date.parse('2026-10-24T01:00:00Z'),
+      logPath: join(directory, 'missing-directory', 'production-watch.jsonl'),
+      sink: async () => {},
+      onPhoneRequest: hit => phoneRequests.push(hit),
+      readEntries: async () => [
+        {
+          timestamp: '2026-10-24T01:10:00Z',
+          httpRequest: { status: 200, userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S921N)' },
+        },
+      ],
+    });
+    expect(await watch.poll()).toBe('failed');
+    await watch.stop();
+    expect(phoneRequests).toHaveLength(1);
+  });
+});
+
+it('keeps the server hits when the ledger cannot be read', async () => {
+  await inScratch('speely-server-watch-', async directory => {
+    const hits: { source: string; kind: string }[] = [];
+    const logPath = join(directory, 'server.log');
+    const databasePath = join(directory, 'ledger.sqlite');
+    await writeFile(logPath, `${serverLines}\n`);
+    await writeFile(databasePath, 'not a database');
+    const watch = startServerAndLedgerWatch({
+      logPath,
+      databasePath,
+      sink: async found => {
+        hits.push(...found);
+      },
+    });
+    expect(await watch.poll()).toBe('failed');
+    await watch.stop();
+    expect(hits.map(hit => `${hit.source}:${hit.kind}`)).toEqual([
+      'server:server-5xx',
+      'server:server-error',
+      'server:log-rejected',
+      'server:server-error',
+      'ledger:watch-failed',
+      'ledger:watch-failed',
+    ]);
+  });
+});
+
 it('keeps the server and ledger watch alive after a failed read', async () => {
   await inScratch('speely-server-watch-', async directory => {
     const hits: { kind: string }[] = [];

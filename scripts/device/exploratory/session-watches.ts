@@ -164,14 +164,22 @@ export function startScreenRecording({
 }
 
 /** Speely's crashes and ANRs from logcat, read on the phone filtered to Speely: other apps' lines never reach the host. */
+/** Where the logcat watch writes Speely's lines and what logcat itself reported. */
+export type LogcatFiles = {
+  events: string;
+  crash: string;
+  eventsStderr: string;
+  crashStderr: string;
+};
+
 export function startLogcatWatch(options: {
   adb: SessionAdb;
   speelyUid: number;
   sinceMs: number;
-  directory: string;
+  files: LogcatFiles;
   sink: HitSink;
 }): SessionWatch {
-  const { adb, speelyUid, sinceMs, directory, sink } = options;
+  const { adb, speelyUid, sinceMs, files, sink } = options;
   const since = (sinceMs / 1000).toFixed(3);
   const events = spawnWatched(
     adb.adbPath,
@@ -188,15 +196,15 @@ export function startLogcatWatch(options: {
       '-e',
       speelyPackage.replaceAll('.', '\\.'),
     ],
-    { stderrPath: join(directory, 'logcat-speely-events.stderr.txt') },
+    { stderrPath: files.eventsStderr },
   );
   const crashes = spawnWatched(
     adb.adbPath,
     ['-s', adb.serial, 'logcat', '-v', 'epoch', '-b', 'crash', '-T', since, `--uid=${speelyUid}`],
-    { stderrPath: join(directory, 'logcat-speely-crash.stderr.txt') },
+    { stderrPath: files.crashStderr },
   );
-  const eventsFile = createWriteStream(join(directory, 'logcat-speely-events.txt'));
-  const crashFile = createWriteStream(join(directory, 'logcat-speely-crash.txt'));
+  const eventsFile = createWriteStream(files.events);
+  const crashFile = createWriteStream(files.crash);
   // Ctrl-C reaches the adb children too, so these files may close long before teardown asks.
   const filesClosed = Promise.all([once(eventsFile, 'close'), once(crashFile, 'close')]);
   crashes.child.stdout?.pipe(crashFile);
@@ -212,8 +220,11 @@ export function startLogcatWatch(options: {
       { name: 'crash', child: crashes },
     ].map(async ({ name, child }) => {
       const end = await child.closed;
-      if (!state.stopping)
-        await sink([watchFailedHit('logcat', `the ${name} logcat ended: ${describeEnd(end)}`)]);
+      if (state.stopping) return;
+      // The hit is collected before its file write; a failed write must not end the harness before teardown.
+      await sink([watchFailedHit('logcat', `the ${name} logcat ended: ${describeEnd(end)}`)]).catch(
+        () => undefined,
+      );
     }),
   );
   events.child.stdout?.setEncoding('utf8');
@@ -324,10 +335,11 @@ export function startProductionWatch(options: {
       ).toISOString();
     if (fresh.length === 0) return;
     const hits = productionOracleHits(parseCloudLogEntries(fresh), phoneModel);
-    await appendFile(logPath, hits.map(hit => `${JSON.stringify(hit)}\n`).join(''));
-    await sink(hits);
+    // Before any write: the entry is already marked seen, so a failed write must not cost the stop.
     const phoneRequest = hits.find(hit => hit.kind === 'phone-request');
     if (phoneRequest) onPhoneRequest(phoneRequest);
+    await appendFile(logPath, hits.map(hit => `${JSON.stringify(hit)}\n`).join(''));
+    await sink(hits);
   }
 
   const poll = serializedPoll(state, readOnce, error =>
@@ -392,11 +404,21 @@ export function startServerAndLedgerWatch({
       });
   }
 
-  const poll = serializedPoll(
+  // Separate steps, so a ledger that cannot be read never costs the server hits already counted.
+  const pollServerLog = serializedPoll(
     state,
-    async () => sink([...(await pollServer()), ...pollLedger()]),
+    async () => sink(await pollServer()),
+    error => sink([watchFailedHit('server', errorDetail(error))]),
+  );
+  const pollLedgerFile = serializedPoll(
+    state,
+    async () => sink(pollLedger()),
     error => sink([watchFailedHit('ledger', errorDetail(error))]),
   );
+  const poll = async (): Promise<PollOutcome> => {
+    const outcomes = await Promise.all([pollServerLog(), pollLedgerFile()]);
+    return outcomes.includes('failed') ? 'failed' : 'read';
+  };
   const timer = setInterval(() => void poll(), serverPollMs);
 
   return {

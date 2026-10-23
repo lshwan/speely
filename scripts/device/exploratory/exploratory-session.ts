@@ -168,7 +168,12 @@ async function setUpPhone(options: {
     adb,
     speelyUid: facts.speelyUid,
     sinceMs,
-    directory: reportDirectory,
+    files: {
+      events: join(reportDirectory, evidenceFiles.logcatEvents),
+      crash: join(reportDirectory, evidenceFiles.logcatCrash),
+      eventsStderr: join(reportDirectory, evidenceFiles.logcatEventsStderr),
+      crashStderr: join(reportDirectory, evidenceFiles.logcatCrashStderr),
+    },
     sink,
   });
   teardown.defer('logcat watch', logcat.stop);
