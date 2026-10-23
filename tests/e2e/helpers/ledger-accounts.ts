@@ -4,6 +4,7 @@ import {
   type APIRequestContext,
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page,
 } from '@playwright/test';
 import { z } from 'zod';
@@ -154,6 +155,17 @@ export async function newProjectContext(browser: Browser): Promise<BrowserContex
     isMobile,
     hasTouch,
   });
+}
+
+/** Marks the document once the unavailable-ledger screen has rendered, however briefly; the locator matches if it ever did. */
+export async function recordUnavailableLedgerScreens(page: Page): Promise<Locator> {
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('.ledger-unavailable'))
+        document.documentElement.dataset.ledgerUnavailableShown = 'true';
+    }).observe(document, { childList: true, subtree: true });
+  });
+  return page.locator('html[data-ledger-unavailable-shown]');
 }
 
 /** Waits for the ledger to render; a load the server refused (e.g. a spent rate limit) fails now, not at the test timeout. */

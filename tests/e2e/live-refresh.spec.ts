@@ -1,6 +1,7 @@
-import { test, expect, type Page, type Request } from '@playwright/test';
+import { test, expect, type Page, type Request, type Route } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 import { e2eOrigin } from './helpers/e2e-servers';
+import { recordUnavailableLedgerScreens } from './helpers/ledger-accounts';
 
 const pollIntervalMs = 30_000;
 
@@ -125,4 +126,56 @@ test("a poll brings the other device's saved diary design and new rows without d
   } finally {
     await otherContext.close();
   }
+});
+
+test('signing back in before the signed-out ledger load settles shows loading, not the unavailable alert', async ({
+  page,
+}) => {
+  const unavailableShown = await recordUnavailableLedgerScreens(page);
+  await page.clock.install();
+  const email = `relogin-${crypto.randomUUID()}@example.test`;
+  await page.goto('/');
+  await page.getByLabel('이름', { exact: true }).fill('재로그인 시험');
+  await page.getByLabel('이메일', { exact: true }).fill(email);
+  await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+  await submitRegistration(page);
+  await expect(page.locator('.big-money')).toHaveText('0원');
+
+  // The next poll's first read is refused, and the signed-out ledger load it starts is held.
+  let ledgerReads: 'refuse' | 'hold' | 'pass' = 'refuse';
+  const heldReads: Route[] = [];
+  let interceptedTransactionsReads = 0;
+  await page.route('**/api/groups/*/**', async route => {
+    if (route.request().method() !== 'GET' || ledgerReads === 'pass') {
+      await route.continue();
+      return;
+    }
+
+    if (isTransactionsRead(route.request())) interceptedTransactionsReads++;
+
+    if (ledgerReads === 'hold') {
+      heldReads.push(route);
+      return;
+    }
+
+    ledgerReads = 'hold';
+    await route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'unauthorised' }),
+    });
+  });
+
+  await page.clock.fastForward(pollIntervalMs);
+  await page.getByRole('button', { name: '이미 계정이 있나요? 로그인' }).click();
+  // The poll reads transactions once; only the signed-out ledger load reads them a second time.
+  await expect.poll(() => interceptedTransactionsReads).toBe(2);
+  await page.getByLabel('이메일', { exact: true }).fill(email);
+  await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+  ledgerReads = 'pass';
+  await page.getByRole('button', { name: '로그인', exact: true }).click();
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await expect(unavailableShown).toHaveCount(0);
+
+  for (const route of heldReads) await route.abort();
 });

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { e2eDatabasePath, e2eOrigin } from './helpers/e2e-servers';
 import { routeDesignGuard, stubDesignModel } from './helpers/design-model';
+import { recordUnavailableLedgerScreens } from './helpers/ledger-accounts';
 import {
   expectLedgerViews,
   newDiaryWidgets,
@@ -1467,4 +1468,44 @@ test('initial ledger categories failure hides unknown totals and restores saved 
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.big-money')).toHaveText('9,000원');
   expect(retryWrites).toBe(0);
+});
+
+test('starting signed in, or after reconnecting, never flashes the unavailable-ledger alert', async ({
+  page,
+}) => {
+  const unavailableShown = await recordUnavailableLedgerScreens(page);
+  await signup(page);
+
+  await page.reload();
+  await expect(page.locator('.big-money')).toBeVisible();
+  await expect(unavailableShown).toHaveCount(0);
+
+  const sessionPath = '**/api/me';
+  await page.route(sessionPath, route => route.abort('internetdisconnected'));
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('서버에 연결하지 못해');
+  await page.unroute(sessionPath);
+  await page.getByRole('button', { name: '연결 다시 시도', exact: true }).click();
+  await expect(page.locator('.big-money')).toBeVisible();
+  await expect(unavailableShown).toHaveCount(0);
+});
+
+test('a ledger that fails to load at start shows the unavailable alert with its error reference', async ({
+  page,
+}) => {
+  await signup(page);
+  const failedPath = '**/api/groups/*/transactions';
+  await page.route(failedPath, route =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      headers: { 'x-trace-id': '0af7651916cd43dd8448eb211c80319c' },
+      body: JSON.stringify({ error: 'temporarily unavailable' }),
+    }),
+  );
+  await page.reload();
+  const unavailable = page.locator('.ledger-unavailable');
+  await expect(unavailable.getByRole('alert')).toContainText('가계부를 불러오지 못했어요');
+  await expect(unavailable).toContainText('오류 번호 0af76519');
+  await page.unroute(failedPath);
 });
