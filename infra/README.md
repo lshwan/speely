@@ -455,7 +455,7 @@ echo "$image@$(gcloud artifacts docker images describe "$image:production" --pro
 infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST
 ```
 
-`run`은 up → 점검 단계 전부 → down 순서로 돌고, 어느 단계가 실패하거나 Ctrl-C로 끊겨도 down을 실행한다. 점검 하나라도 실패하거나 down이 실패하면 0이 아닌 값으로 끝난다.
+`run`은 up → 점검 단계 전부 → down 순서로 돌고, 어느 단계가 실패하거나 Ctrl-C로 끊겨도 down을 실행한다. 터미널이 닫히거나 SSH가 끊겨도 down을 실행하고, 그 뒤 출력은 `.cache/staging-infra/teardown.log`에 남는다. 그 로그가 실패로 끝났으면 `infra/scripts/staging.sh down`을 다시 돌린다. 점검 하나라도 실패하거나 down이 실패하면 0이 아닌 값으로 끝난다.
 
 | 명령 | 하는 일 |
 | --- | --- |
