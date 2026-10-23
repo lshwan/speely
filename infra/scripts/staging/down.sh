@@ -105,12 +105,20 @@ staging_domain_from_tfvars() {
   sed -n 's/^domain *= *"\(.*\)"$/\1/p' "$staging_tfvars"
 }
 
+# Runs as a recorded stage; hands the variables down needs back on descriptor 3.
+prepare_down() {
+  prepare_staging_run
+  declare -p staging_domain terraform_variables >&3
+}
+
 step_down() {
+  local prepared_variables="$staging_directory/down-variables"
   failed_down_stages=""
-  run_down_stage "preparation" prepare_staging_run
+  mkdir -p "$staging_directory"
+  run_down_stage "preparation" prepare_down 3>"$prepared_variables"
   if [ -z "$failed_down_stages" ]; then
-    # The check above ran in a subshell; this sets the run's variables here, as it just succeeded.
-    prepare_staging_run
+    # shellcheck source=/dev/null
+    source "$prepared_variables"
     run_down_stage "delegation removal" remove_staging_delegation
     run_down_stage "terraform destroy" destroy_staging_resources
     rm -rf "$run_directory"
@@ -118,6 +126,7 @@ step_down() {
     staging_domain="$(staging_domain_from_tfvars)"
     echo "down: skipped the delegation removal and destroy; listing what is left"
   fi
+  rm -f "$prepared_variables"
   run_down_stage "leftover listing" check_nothing_billable_left
   [ -z "$failed_down_stages" ] || fail "down failed at:$failed_down_stages"
 }

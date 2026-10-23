@@ -25,6 +25,7 @@ function runDownScript(stubs: string, command: string): ShellOutcome {
     `source "${stagingScripts}/common.sh"`,
     `source "${stagingScripts}/down.sh"`,
     `run_directory="${runDirectory}"`,
+    `staging_directory="${runDirectory}"`,
     'prepare_staging_run() { staging_domain=staging.speely.app; terraform_variables=(-var=domain=staging.speely.app); }',
     'sleep() { echo "CALL sleep"; }',
     stubs,
