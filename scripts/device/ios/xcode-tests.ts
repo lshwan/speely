@@ -106,7 +106,7 @@ export async function runTestMethod(options: {
         'NO',
         '-test-timeouts-enabled',
         'YES',
-        '-maximum-test-execution-time-allowance',
+        '-default-test-execution-time-allowance',
         String(testTimeAllowanceSeconds),
         '-derivedDataPath',
         derivedDataPath,
