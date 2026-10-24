@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -237,5 +237,13 @@ describe('the upgrade snapshot file', () => {
     await expect(readUpgradeSnapshot(settings)).rejects.toThrow('No upgrade snapshot at');
     await expect(writeUpgradeSnapshot(settings, { accounts: [] })).rejects.toThrow();
     await expect(readUpgradeSnapshot(settings)).rejects.toThrow('No upgrade snapshot at');
+
+    await writeFile(join(runDirectory, 'upgrade-snapshot.json'), JSON.stringify({ accounts: [] }));
+    const malformed = await readUpgradeSnapshot(settings).then(
+      () => 'read',
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    expect(malformed).not.toContain('No upgrade snapshot');
+    expect(malformed).toContain('accounts');
   });
 });
