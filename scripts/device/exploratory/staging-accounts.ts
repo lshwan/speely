@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import {
   awaitMailedToken,
+  MailTimeoutError,
   resendTestAddress,
   sentMailIds,
+  type MailQuery,
 } from '../../operations/staging/resend-mail';
 import {
   confirmEmailVerification,
@@ -27,16 +29,22 @@ export type SignedInBlindAccount = {
   session: StagingSession;
 };
 
-/** Staging and the Resend key that reads back the mail staging sent its accounts. */
-export type StagingMail = { origin: string; resendKey: string };
+/** How long to wait for mail: a delivery, and the server's one-recovery-mail-a-minute limit per account. */
+export type MailWaits = { deliveryMs: number; recoveryCooldownMs: number };
 
-/** How an account left staging at teardown. */
-export type AccountRemoval = 'deleted' | 'already-gone';
+/** Staging and the Resend key that reads back the mail staging sent its accounts. */
+export type StagingMail = { origin: string; resendKey: string; waits?: MailWaits };
+
+/**
+ * How an account left staging at teardown. `taken-over`: the agent deleted it and signed up again at the same
+ * address, unverified, so no recovery mail can reach it; down destroys staging's ledger disks with it.
+ */
+export type AccountRemoval = 'deleted' | 'already-gone' | 'taken-over';
 
 /** Two accounts, so sharing a household can be explored between them. */
 export const blindAccountNames: ReadonlyArray<string> = Object.freeze(['합성 지민', '합성 서준']);
 
-const mailTimeoutMs = 90000;
+const defaultMailWaits: MailWaits = Object.freeze({ deliveryMs: 90000, recoveryCooldownMs: 65000 });
 
 const signInRefusedStatus = 401;
 
@@ -63,7 +71,7 @@ export async function registerBlindAccount(
   const token = await awaitMailedToken(
     mail.resendKey,
     { kind: 'verify', to: account.email, origin: mail.origin },
-    mailTimeoutMs,
+    (mail.waits ?? defaultMailWaits).deliveryMs,
   );
   await confirmEmailVerification(signedIn, token);
   const { userId, ...session } = signedIn;
@@ -95,25 +103,51 @@ async function addressIsFree(origin: string, account: BlindAccount): Promise<boo
   }
 }
 
-/** A new password set through the recovery mail, which reaches only a verified address. */
-async function recoverPassword(mail: StagingMail, email: string): Promise<string> {
+async function awaitTokenUnlessTimedOut(
+  resendKey: string,
+  query: MailQuery,
+  timeoutMs: number,
+): Promise<string | undefined> {
+  try {
+    return await awaitMailedToken(resendKey, query, timeoutMs);
+  } catch (error) {
+    if (error instanceof MailTimeoutError) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * A new password set through the recovery mail, or undefined when none arrives: recovery mails only a verified
+ * address. The server sends one recovery mail a minute per account, so an agent's recent request can swallow
+ * the first; the request is repeated once after that minute.
+ */
+async function recoverPassword(mail: StagingMail, email: string): Promise<string | undefined> {
+  const waits = mail.waits ?? defaultMailWaits;
   const password = newPassword();
   const query = { kind: 'recover', to: email, origin: mail.origin } as const;
   // A link the agent asked for earlier is already in the list, and the new request invalidates it.
   const excludeIds = await sentMailIds(mail.resendKey, query);
+  const fresh = { ...query, excludeIds };
   await requestPasswordRecovery(mail.origin, email);
-  const token = await awaitMailedToken(mail.resendKey, { ...query, excludeIds }, mailTimeoutMs);
+  let token = await awaitTokenUnlessTimedOut(mail.resendKey, fresh, waits.recoveryCooldownMs);
+  if (token === undefined) {
+    await requestPasswordRecovery(mail.origin, email);
+    token = await awaitTokenUnlessTimedOut(mail.resendKey, fresh, waits.deliveryMs);
+  }
+  if (token === undefined) return undefined;
   await confirmPasswordRecovery(mail.origin, { token, newPassword: password });
   return password;
 }
 
 type RegainedAccount =
   | { type: 'signed-in'; account: BlindAccount; session: StagingSession; password: string }
-  | { type: 'already-gone'; account: BlindAccount };
+  | { type: 'already-gone'; account: BlindAccount }
+  | { type: 'taken-over'; account: BlindAccount };
 
 /**
  * A session of the account, whatever the agent did to it: signed in with its password, or, when that is
- * refused, found gone (the agent deleted it) or taken back through the recovery mail (it changed the password).
+ * refused, found gone (the agent deleted it), taken back through the recovery mail (it changed the password),
+ * or found re-registered by the agent at the same address, which no recovery mail reaches.
  */
 async function regainAccount(mail: StagingMail, account: BlindAccount): Promise<RegainedAccount> {
   const session = await signInUnlessRefused(mail.origin, account);
@@ -121,6 +155,7 @@ async function regainAccount(mail: StagingMail, account: BlindAccount): Promise<
     return { type: 'signed-in', account, session, password: account.password };
   if (await addressIsFree(mail.origin, account)) return { type: 'already-gone', account };
   const password = await recoverPassword(mail, account.email);
+  if (password === undefined) return { type: 'taken-over', account };
   return {
     type: 'signed-in',
     account,
@@ -152,9 +187,8 @@ export async function removeBlindAccounts(
   for (const account of accounts) {
     try {
       const regained = await regainAccount(mail, account);
-      if (regained.type === 'already-gone')
-        removed.push({ email: account.email, removal: 'already-gone' });
-      else pending.push(regained);
+      if (regained.type === 'signed-in') pending.push(regained);
+      else removed.push({ email: account.email, removal: regained.type });
     } catch (error) {
       failures.push({ email: account.email, error });
     }

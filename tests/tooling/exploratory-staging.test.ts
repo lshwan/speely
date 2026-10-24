@@ -87,6 +87,8 @@ function fakeStaging() {
   const sharedLedgers: SharedLedger[] = [];
   const deletionSuccessors: Record<string, string>[] = [];
   const failures = { me: 0 };
+  // The server's one recovery mail a minute per account: a request inside that minute sends nothing.
+  const recoveryThrottle = { swallowNext: false };
 
   const json = (status: number, body: unknown, headers: [string, string][] = []) =>
     new Response(JSON.stringify(body), {
@@ -146,7 +148,8 @@ function fakeStaging() {
     }
     if (method === 'POST' && path === '/api/auth/recovery/request') {
       const user = byEmail(bodyOf(init).email);
-      if (user?.verified) mailTo(user, 'recover');
+      if (recoveryThrottle.swallowNext) recoveryThrottle.swallowNext = false;
+      else if (user?.verified) mailTo(user, 'recover');
       return json(200, { ok: true });
     }
     if (method === 'POST' && path === '/api/auth/recovery/confirm') {
@@ -252,6 +255,7 @@ function fakeStaging() {
     sharedLedgers,
     deletionSuccessors,
     failures,
+    recoveryThrottle,
     fetchStub,
     byEmail,
   };
@@ -333,6 +337,63 @@ it('deletes an account at teardown however the agent left it', async () => {
   // The probe sign-up that showed the address free is deleted too: nothing of the session is left.
   expect(staging.users.size).toBe(0);
   expect(staging.sent.filter(sent => sent.subject === 'Speely 비밀번호 재설정')).toHaveLength(2);
+});
+
+// Waits long enough for the fake's polls, short enough for a test.
+const quickMail: StagingMail = { ...mail, waits: { deliveryMs: 3000, recoveryCooldownMs: 3000 } };
+
+it("asks for recovery again once the minute an agent's recent request holds it back has passed", async () => {
+  const staging = fakeStaging();
+  const account = newBlindAccount('합성 지민');
+  await registerBlindAccount(mail, account);
+  const changed = staging.byEmail(account.email);
+  if (changed) changed.password = 'the agent typed this';
+  staging.recoveryThrottle.swallowNext = true;
+
+  expect(await removeBlindAccounts(quickMail, [account])).toEqual({
+    removed: [{ email: account.email, removal: 'deleted' }],
+    failures: [],
+  });
+  expect(staging.users.size).toBe(0);
+});
+
+it('leaves an address the agent signed up again at for down, without failing teardown', async () => {
+  const staging = fakeStaging();
+  const account = newBlindAccount('합성 지민');
+  await registerBlindAccount(mail, account);
+  // The agent deleted the account and registered again at the same address; it can never verify it.
+  const original = staging.byEmail(account.email);
+  if (original) staging.users.delete(original.id);
+  await fetch(`${origin}/api/auth/register`, {
+    method: 'POST',
+    body: JSON.stringify({ name: '새 이름', email: account.email, password: 'agent password' }),
+  });
+
+  expect(await removeBlindAccounts(quickMail, [account])).toEqual({
+    removed: [{ email: account.email, removal: 'taken-over' }],
+    failures: [],
+  });
+  expect(staging.byEmail(account.email)).toMatchObject({ verified: false });
+});
+
+it('still fails teardown when Resend cannot be read', async () => {
+  const staging = fakeStaging();
+  const account = newBlindAccount('합성 지민');
+  await registerBlindAccount(mail, account);
+  const changed = staging.byEmail(account.email);
+  if (changed) changed.password = 'the agent typed this';
+  const reachStaging = staging.fetchStub.getMockImplementation();
+  staging.fetchStub.mockImplementation(async (input: string | URL, init?: RequestInit) => {
+    if (new URL(String(input)).origin === 'https://api.resend.com')
+      return new Response('{}', { status: 500 });
+    if (!reachStaging) throw new Error('the fake staging has no handler');
+    return reachStaging(input, init);
+  });
+
+  const removals = await removeBlindAccounts(quickMail, [account]);
+  expect(removals.removed).toEqual([]);
+  expect(removals.failures.map(failure => failure.email)).toEqual([account.email]);
+  expect(String(removals.failures[0]?.error)).toContain('Resend answered 500');
 });
 
 it("hands a shared ledger on and retries a deletion other members' rows held up", async () => {

@@ -118,14 +118,21 @@ only. What changes from a local session:
   `delivered+blind-…@resend.dev` address, request email verification, read the link back from
   Resend, confirm. The brief lists their addresses and passwords, as a user who already signed up
   would know them. Teardown deletes them: signing in, or, when the agent changed the password,
-  through staging's password-recovery mail (only a link mailed after its own request). A shared
+  through staging's password-recovery mail (only a link mailed after its own request, asked for
+  again once after the server's one-mail-a-minute limit, in case the agent had just asked). An
+  address the agent deleted and signed up at again can't verify, so no recovery mail reaches it:
+  `summary.json` lists it as `taken-over` rather than failing teardown, and `down` removes it with
+  staging's ledger disks (staging drops their `prevent_destroy`, they are not on the kept list,
+  and down fails while any disk is left). A Resend or server error still fails teardown. A shared
   ledger a session account owns is handed to a remaining member, and a deletion refused over
   another member's rows is retried once the other session accounts are gone. The agent may sign up more accounts; it has no way to
   read their mail, and the phone refuses typing any email address outside `@resend.dev`, an
   address in pieces (`kim@`, `@gmail.com`) and any other host name (`gmail.com`). After every
   type, tap or long-press it also reads the field Speely has focused, and clears it with a refusal
-  when its text holds an address outside `@resend.dev` (typed over a selection, say), so no mail
-  leaves for a real inbox. Accounts it creates itself are not watched or deleted by the
+  when its text holds an address outside `@resend.dev` (typed over a selection, say). A field it
+  could not read leaves the action done and noted, and the next tap or long-press waits for a
+  successful read, refused until then; a field it cannot clear closes the phone. No mail leaves
+  for a real inbox. Accounts it creates itself are not watched or deleted by the
   harness; they go when `down` destroys staging's database disk.
 - **Server oracle**: staging's Cloud Logging, polled like the production watch (with the same
   ingestion-lag overlap and settle period): ERROR records, `log.rejected` and 5xx from the load

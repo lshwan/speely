@@ -216,6 +216,11 @@ export function canChangeFieldText(request: PhoneRequest): boolean {
   return request.action === 'type' || request.action === 'tap' || request.action === 'long-press';
 }
 
+/** Actions that can submit what a field holds: a tap or long-press on a button. */
+export function canSubmitField(request: PhoneRequest): boolean {
+  return request.action === 'tap' || request.action === 'long-press';
+}
+
 /**
  * Why the focused field's text breaks the policy, or undefined when it holds. Words typed in turn, or typed over a
  * selection, can assemble an address no single request showed; only the field's whole text tells.

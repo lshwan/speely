@@ -1937,11 +1937,16 @@ it('holds every typed email address to the test domain against staging, and lets
       outcome: 'done',
       note: 'focused field not checked: the page went away',
     });
-    // A refused field that will not clear closes the phone: the address must not be submitted.
+    // Until the field is read again, no tap may submit it.
+    expect((await phone(workspace, 'tap', '10', '10')).output).toBe(
+      '[step 13] refused: blocked: the field you typed in could not be checked, so this tap was not sent; try again in a moment\n',
+    );
     driver.field.unreadable = false;
+    expect((await phone(workspace, 'tap', '10', '10')).code).toBe(0);
+    // A refused field that will not clear closes the phone: the address must not be submitted.
     driver.field.text = 'kim@gmail.dev';
     driver.field.uncleared = true;
-    expect((await phone(workspace, 'tap', '10', '10')).code).toBe(1);
+    expect((await phone(workspace, 'type', 'x')).code).toBe(1);
     expect(daemon.harnessErrors()).toEqual([
       'a field holding an address outside the test domain could not be cleared: the field is gone',
     ]);
@@ -1956,7 +1961,8 @@ it('holds every typed email address to the test domain against staging, and lets
     'clear',
     '11:tap',
     '12:tap',
-    '13:tap',
+    '14:tap',
+    '15:type',
   ]);
   expect(
     typingRefusal({ action: 'type', text: 'jimin@gmail.com' }, { type: 'any-text' }),

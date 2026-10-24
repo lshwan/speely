@@ -96,6 +96,9 @@ export async function readMailedToken(
   return mailedToken(email.text, query);
 }
 
+/** No matching mail reached Resend within the wait: distinct from Resend refusing to answer. */
+export class MailTimeoutError extends Error {}
+
 /** Polls Resend until the link arrives, or fails after the timeout. */
 export async function awaitMailedToken(
   apiKey: string,
@@ -107,7 +110,9 @@ export async function awaitMailedToken(
     const token = await readMailedToken(apiKey, query);
     if (token !== undefined) return token;
     if (Date.now() >= deadlineMs)
-      throw new Error(`No ${query.kind} mail reached ${query.to} within ${timeoutMs} ms`);
+      throw new MailTimeoutError(
+        `No ${query.kind} mail reached ${query.to} within ${timeoutMs} ms`,
+      );
     await new Promise(resolve => setTimeout(resolve, mailPollIntervalMs));
   }
 }
