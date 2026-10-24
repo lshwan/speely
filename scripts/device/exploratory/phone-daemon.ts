@@ -160,9 +160,20 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
           return { action: request.action, outcome: 'refused', output: refusal };
       }
       const output = await driver.perform(request, step);
-      const fieldRefusal = await focusedFieldRefusal(request);
-      if (fieldRefusal !== undefined)
-        return { action: request.action, outcome: 'refused', output: fieldRefusal };
+      const field = await focusedFieldRefusal(request).then(
+        refusal => ({ type: 'checked', refusal }) as const,
+        (error: unknown) => ({ type: 'unreadable', error }) as const,
+      );
+      if (field.type === 'unreadable')
+        // The action happened: reporting it failed would invite the agent to repeat it.
+        return {
+          action: request.action,
+          outcome: 'done',
+          output,
+          note: `focused field not checked: ${scrubError(field.error instanceof Error ? field.error.message : 'unknown error')}`,
+        };
+      if (field.refusal !== undefined)
+        return { action: request.action, outcome: 'refused', output: field.refusal };
       return { action: request.action, outcome: 'done', output };
     } catch (error) {
       if (error instanceof ScreenCoveredError)

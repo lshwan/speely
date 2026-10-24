@@ -208,13 +208,16 @@ it('refuses screen input while another app is in front, and swipes that open the
 function fakeDriver(
   foregroundPackageName = 'app.speely.diary',
   blockingWindows: ReadonlyArray<string> = [],
-): PhoneDriver & { performed: string[]; field: { text?: string } } {
+): PhoneDriver & { performed: string[]; field: { text?: string; unreadable?: boolean } } {
   const performed: string[] = [];
-  const field: { text?: string } = {};
+  const field: { text?: string; unreadable?: boolean } = {};
   return {
     performed,
     field,
-    focusedFieldText: async () => field.text,
+    focusedFieldText: async () => {
+      if (field.unreadable === true) throw new Error('the page went away');
+      return field.text;
+    },
     clearFocusedField: async () => {
       performed.push('clear');
       field.text = '';
@@ -1923,10 +1926,17 @@ it('holds every typed email address to the test domain against staging, and lets
     expect(driver.field.text).toBe('');
     driver.field.text = 'delivered+me@resend.dev 합성 상점';
     expect((await phone(workspace, 'tap', '10', '10')).code).toBe(0);
+    // A field that cannot be read leaves the action done, with the gap noted harness-side; the next one checks again.
+    driver.field.unreadable = true;
+    expect((await phone(workspace, 'tap', '10', '10')).code).toBe(0);
+    expect(daemon.actions().at(-1)).toMatchObject({
+      outcome: 'done',
+      note: 'focused field not checked: the page went away',
+    });
   } finally {
     await daemon.stop();
   }
-  expect(driver.performed).toEqual(['3:type', '4:type', '10:type', 'clear', '11:tap']);
+  expect(driver.performed).toEqual(['3:type', '4:type', '10:type', 'clear', '11:tap', '12:tap']);
   expect(
     typingRefusal({ action: 'type', text: 'jimin@gmail.com' }, { type: 'any-text' }),
   ).toBeUndefined();
