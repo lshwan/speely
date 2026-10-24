@@ -118,7 +118,7 @@ try {
     evidence.fileBytesSha256 = report.fileFixture.bytesSha256;
   }
 
-  assert.equal(report.categoryProvider, `synthetic-${jevModel}`);
+  assert.equal(report.categoryProvider, jevModel);
 
   if (jevOnly) {
     assert.ok(
@@ -130,7 +130,7 @@ try {
       ),
     );
     evidence.provenance =
-      'Actual iOS XLSX picker, explicit column selection, the category API answered by the synthetic Jev, save/restart and independent SQLite checks. No local inference or physical iPhone qualification.';
+      'Actual iOS XLSX picker, explicit column selection, the category API answered by the real Jev, save/restart and independent SQLite checks. No local inference or physical iPhone qualification.';
 
     if (tableCancelSuite) {
       assert.equal(report.categoryDelay.requests, 2);
@@ -169,7 +169,7 @@ try {
 
     if (extractionFailureSuite) {
       assert.equal(raw.split('\n').length, 4);
-      assert.ok(raw.split('\n')[2]?.includes('합성가맹'));
+      assert.ok(raw.split('\n')[2]?.includes('고객센터'));
       evidence.ledgerRows = 0;
     } else {
       const expected = [

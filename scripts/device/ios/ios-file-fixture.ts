@@ -17,7 +17,7 @@ export type TextEncoding = 'utf8' | 'utf16le';
 export type SyntheticCardFile =
   | { type: 'text'; encoding: TextEncoding }
   | { type: 'csv' }
-  /** Three tab-separated rows whose second names no kind of merchant, so the synthetic Jev finds no payment in section 2 of 3. */
+  /** Three tab-separated rows whose second is a customer-service notice, so Jev finds no payment in section 2 of 3. */
   | { type: 'unreadable-row' }
   | { type: 'xlsx'; rows: WorkbookRows };
 
@@ -92,7 +92,7 @@ function textFile(
         raw: [
           '금액\t가맹점\t날짜\t시간\t카드사\t구분\t할부\t통화',
           `5,000원\t다정카페\t${date}\t10:20\t삼성카드\t승인\t일시불\tKRW`,
-          `9,000원\t합성가맹\t${date}\t12:30\t삼성카드\t승인\t일시불\tKRW`,
+          ['-', '고객센터 1588-0000 안내', '-', '-', '-', '-', '-', '-'].join('\t'),
           `2,000원\t테스트식당\t${date}\t13:00\t삼성카드\t부분취소\t일시불\tKRW`,
         ].join('\n'),
       };

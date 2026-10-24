@@ -4,7 +4,6 @@ import { createWriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { z } from 'zod';
-import { syntheticJevKey } from '../synthetic-jev';
 
 export const iosAppOrigin = 'capacitor://localhost';
 
@@ -74,36 +73,32 @@ function readyAddress(server: ChildProcess): Promise<string> {
 }
 
 /**
- * One test's own server: a fresh ledger, Jev answered on this machine by the synthetic Jev, no mail
+ * One test's own server: a fresh ledger, the real Jev behind the given non-production key, no mail
  * provider, and every record at debug written to the test's log file.
  */
-export async function startSuiteServer(directory: string): Promise<SuiteServer> {
+export async function startSuiteServer(directory: string, jevKey: string): Promise<SuiteServer> {
   await mkdir(directory, { recursive: true });
   const databasePath = resolve(directory, 'speely.sqlite');
   const logPath = resolve(directory, 'server.log');
   const log = createWriteStream(logPath);
   await once(log, 'open');
 
-  // A minimal environment: a provider key, mail key or production setting in the caller's shell never reaches it.
-  const server = spawn(
-    process.execPath,
-    ['--import', 'tsx', '--import', './scripts/device/synthetic-jev-preload.ts', 'server/index.ts'],
-    {
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        NODE_ENV: 'development',
-        PORT: '0',
-        SPEELY_DB: databasePath,
-        SPEELY_PRIVACY_LOG_DIRECTORY: resolve(directory, 'privacy-log'),
-        SPEELY_ORIGINS: iosAppOrigin,
-        SPEELY_LOG_LEVEL: 'debug',
-        SPEELY_TRACE_HTTP: '1',
-        TYPESAFE_API_KEY: syntheticJevKey,
-      },
-      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  // A minimal environment: a mail key or production setting in the caller's shell never reaches it.
+  const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      NODE_ENV: 'development',
+      PORT: '0',
+      SPEELY_DB: databasePath,
+      SPEELY_PRIVACY_LOG_DIRECTORY: resolve(directory, 'privacy-log'),
+      SPEELY_ORIGINS: iosAppOrigin,
+      SPEELY_LOG_LEVEL: 'debug',
+      SPEELY_TRACE_HTTP: '1',
+      TYPESAFE_API_KEY: jevKey,
     },
-  );
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
   server.stdout?.pipe(log, { end: false });
   server.stderr?.pipe(log, { end: false });
   // Output can still arrive after 'exit'; only 'close' means both pipes are drained.

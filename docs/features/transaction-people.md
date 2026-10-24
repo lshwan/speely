@@ -26,7 +26,7 @@ description: "Transaction people fields: ownerId (recorder), payerId (card owner
 
 - `npm test`: 기록자/소유자/소비자 분리, 타인·외부 멤버 수정 차단, 낡은 수정 번호, 재수집 시 수정 보존, 원 결제 사람 수정 후 환불 반영, 미확인 제외 및 모델에 원장 비전송. AI 서비스 단위 시험은 모델 대역을 사용한다.
 - `npx playwright test tests/e2e/core.spec.ts --grep 'card holder'`: 실제 API/SQLite와 PC·모바일 브라우저에서 지정 → 수정 → 필터 → 저장/재접속 통과.
-- `SPEELY_REAL_MODEL=1 SPEELY_REAL_JEV=1 npx playwright test tests/e2e/server-model.spec.ts --project=desktop`: 이제 기기 모델과 실제 Jev로 실행한다. 아래는 제거된 서버 4B 모델로 본인·배우자 소비 구분 및 미확인 제외 시험 통과(2026-09-08, `.cache/server-people-eval-v2.log`). 첫 실행에서는 소비자와 기록자 조건을 동시에 붙이는 오류가 있었고, 기록자 별칭과 지시를 수정한 뒤 같은 검증을 다시 통과했다. 이 제한된 질문의 성공이 모든 자연어 표현의 정확도를 보장하지는 않는다.
+- `SPEELY_REAL_MODEL=1 TYPESAFE_API_KEY=… npx playwright test tests/e2e/server-model.spec.ts --project=desktop`: 이제 기기 모델과 실제 Jev로 실행한다. 아래는 제거된 서버 4B 모델로 본인·배우자 소비 구분 및 미확인 제외 시험 통과(2026-09-08, `.cache/server-people-eval-v2.log`). 첫 실행에서는 소비자와 기록자 조건을 동시에 붙이는 오류가 있었고, 기록자 별칭과 지시를 수정한 뒤 같은 검증을 다시 통과했다. 이 제한된 질문의 성공이 모든 자연어 표현의 정확도를 보장하지는 않는다.
 
 추가 iOS DB 검증에서는 ‘내가 쓴 돈’에 카드 소유자 본인 조건도 붙이는 오류를 발견했다. 지시문을 보강한 실제 브라우저 재시험도 소비자 대신 카드 소유자 조건을 고르는 오류로 실패했다(`.cache/server-independent-people-eval.log`). 과거 시험 성공을 새 기준 성공으로 사용하지 않는다.
 

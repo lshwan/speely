@@ -10,12 +10,16 @@ import {
   e2eWorkerCount,
   fixedSpecOrigin,
 } from './tests/e2e/helpers/e2e-servers';
+import { requireJevKey } from './scripts/device/jev-key';
 
 // Workers re-evaluate this config; the inherited variable keeps one run directory per run.
 process.env.SPEELY_E2E_RUN ??= `.cache/e2e/browser-${Date.now()}`;
 mkdirSync(e2eRunDirectory(), { recursive: true });
 
 const workerCount = e2eWorkerCount();
+
+// The API servers inherit the key from the environment; it is never listed in env, since the JSON report records the config.
+requireJevKey(process.env, 'The browser suite');
 
 function apiServer(slot: number) {
   const port = e2eSlotApiPort(slot);
@@ -25,8 +29,6 @@ function apiServer(slot: number) {
     url: `http://127.0.0.1:${port}/api/health`,
     reuseExistingServer: false,
     env: {
-      TYPESAFE_API_KEY:
-        process.env.SPEELY_REAL_JEV === '1' ? (process.env.TYPESAFE_API_KEY ?? '') : '',
       PORT: String(port),
       SPEELY_DB: e2eSlotDatabase(slot),
       SPEELY_ORIGINS: [...new Set([e2eSlotOrigin(slot), fixedSpecOrigin])].join(','),

@@ -117,15 +117,15 @@ it('runs every UI test method in the Swift source', async () => {
   expect(methods.filter(method => !covered.has(method))).toEqual([]);
 });
 
-it('splits the unreadable-row file into three sections whose second names no kind of merchant', async () => {
+it('splits the unreadable-row file into three sections whose second is the notice', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'speely-ios-file-'));
   try {
     const written = await writeSyntheticCardFile(directory, { type: 'unreadable-row' });
     const sections = extractionInputs(written.raw);
 
     expect(sections).toHaveLength(3);
-    expect(sections[1]).toContain('합성가맹');
-    expect(sections.filter(section => section.includes('합성가맹'))).toHaveLength(1);
+    expect(sections[1]).toContain('고객센터');
+    expect(sections.filter(section => section.includes('고객센터'))).toHaveLength(1);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -80,13 +80,14 @@ turns it off again, so the phone must be attached by USB and not already in airp
 ## Verifying the suite locally
 
 Staging may not be up. The suite can run against a production-mode server on this Mac (`NODE_ENV=production`, a
-temporary database, the built web app, the synthetic Jev and a mail outbox in place of Resend):
+temporary database, the built web app, the real Jev behind a non-production `TYPESAFE_API_KEY` and a mail outbox in
+place of Resend; without the key it refuses to start):
 
 ```sh
-npm run acceptance:local-server   # needs .models/ with the design model; prints the run command
+TYPESAFE_API_KEY=… npm run acceptance:local-server   # needs .models/ with the design model; prints the run command
 SPEELY_ACCEPTANCE_BASE_URL=http://localhost:4297 SPEELY_ACCEPTANCE_MAIL_OUTBOX=<printed path> npm run test:acceptance
 ```
 
 That proves the cases, the production build, the security headers, the service worker and the mail token flow work
-together. It doesn't prove the cloud edge (TLS, redirect, load balancer), real Jev, reading mail from Resend, or the
+together. It doesn't prove the cloud edge (TLS, redirect, load balancer), reading mail from Resend, or the
 phone cases: those need a staging run. The phone cases refuse a loopback URL.

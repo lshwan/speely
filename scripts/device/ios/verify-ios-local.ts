@@ -36,7 +36,7 @@ try {
     )?.result,
     'Passed',
   );
-  assert.equal(report.categoryProvider, `synthetic-${jevModel}`);
+  assert.equal(report.categoryProvider, jevModel);
   const db = new DatabaseSync(report.dbPath, { readOnly: true });
 
   try {
@@ -61,11 +61,11 @@ try {
           ...evidence,
           passed: true,
           verified: [
-            `pasted synthetic card text read through the isolated API, answered by the synthetic ${jevModel}`,
+            `pasted synthetic card text read through the isolated API, answered by the real ${jevModel}`,
             'manual 6500 and Jev-read 9000 persisted after restart',
           ],
           scope:
-            'Synthetic iOS simulator test; Jev answered by the synthetic Jev on the same machine; not physical device or issuer qualification',
+            'Synthetic iOS simulator test; Jev answered by the real Jev behind a non-production key; not physical device or issuer qualification',
         },
         null,
         2,

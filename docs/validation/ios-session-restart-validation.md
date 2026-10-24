@@ -4,7 +4,7 @@ description: "How to run the iOS simulator repeated app-restart session case of 
 
 # iOS 인증 반복 재시작 검증
 
-전체 iOS 시험과 같이 `scripts/device/ios/ios-suite.ts`가 전용 시뮬레이터·사례별 임시 서버·합성 Jev로 실행하고 사례의 검증기까지 실행한다. 기록은 `reports/ios-suite/<실행>/<사례>/`(report.json, server.log, verification.json, xcresult)에 남는다. 아래의 체크포인트별 보고서 경로는 이전 `eval-ios.ts` 실행 기록이다. 준비와 범위는 [ios-validation.md](ios-validation.md) 참고.
+전체 iOS 시험과 같이 `scripts/device/ios/ios-suite.ts`가 전용 시뮬레이터·사례별 임시 서버·실제 Jev(운영 키가 아닌 `TYPESAFE_API_KEY`)로 실행하고 사례의 검증기까지 실행한다. 기록은 `reports/ios-suite/<실행>/<사례>/`(report.json, server.log, verification.json, xcresult)에 남는다. 아래의 체크포인트별 보고서 경로는 이전 `eval-ios.ts` 실행 기록이다. 준비와 범위는 [ios-validation.md](ios-validation.md) 참고.
 
 ```sh
 npx tsx scripts/device/ios/ios-suite.ts --only session-restart

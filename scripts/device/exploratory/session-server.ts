@@ -5,7 +5,6 @@ import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { androidAppOrigin, defaultAppApiPort } from '../../../tests/device/helpers/device-settings';
-import { syntheticJevKey } from '../synthetic-jev';
 
 /** The session server's host port; the device suite and e2e use 8791-8795 and the iOS suite 8796. */
 export const sessionServerPort = 8797;
@@ -76,38 +75,36 @@ export type SessionServerOptions = {
   /** Holds the temporary ledger and privacy log; kept after the session for triage. */
   dataDirectory: string;
   logPath: string;
+  /** The non-production Typesafe key the server reads card text with. */
+  jevKey: string;
   /** The server ended on its own during the session, with its exit code or signal. */
   onUnexpectedExit: (description: string) => void;
 };
 
-/** A fresh ledger on a test port, Jev answered on this machine by the synthetic Jev, every record at debug. */
+/** A fresh ledger on a test port, the real Jev behind the given key, every record at debug. */
 export async function startSessionServer(options: SessionServerOptions): Promise<SessionServer> {
-  const { repoRoot, port, dataDirectory, logPath } = options;
+  const { repoRoot, port, dataDirectory, logPath, jevKey } = options;
   await assertPortFree(port);
   const databasePath = join(dataDirectory, 'ledger.sqlite');
   const log = createWriteStream(logPath);
   await once(log, 'open');
-  // A minimal environment: a provider key, mail key or production setting in the caller's shell never reaches it.
-  const server = spawn(
-    process.execPath,
-    ['--import', 'tsx', '--import', './scripts/device/synthetic-jev-preload.ts', 'server/index.ts'],
-    {
-      cwd: repoRoot,
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        NODE_ENV: 'development',
-        PORT: String(port),
-        SPEELY_DB: databasePath,
-        SPEELY_PRIVACY_LOG_DIRECTORY: join(dataDirectory, 'privacy-log'),
-        SPEELY_ORIGINS: androidAppOrigin,
-        SPEELY_LOG_LEVEL: 'debug',
-        SPEELY_LOG_FORMAT: 'json',
-        TYPESAFE_API_KEY: syntheticJevKey,
-      },
-      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  // A minimal environment: a mail key or production setting in the caller's shell never reaches it.
+  const server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+    cwd: repoRoot,
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      NODE_ENV: 'development',
+      PORT: String(port),
+      SPEELY_DB: databasePath,
+      SPEELY_PRIVACY_LOG_DIRECTORY: join(dataDirectory, 'privacy-log'),
+      SPEELY_ORIGINS: androidAppOrigin,
+      SPEELY_LOG_LEVEL: 'debug',
+      SPEELY_LOG_FORMAT: 'json',
+      TYPESAFE_API_KEY: jevKey,
     },
-  );
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
   server.stdout?.pipe(log, { end: false });
   server.stderr?.pipe(log, { end: false });
   // Output can still arrive after 'exit'; only 'close' means both pipes are drained.

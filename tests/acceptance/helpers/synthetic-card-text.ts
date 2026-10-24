@@ -1,9 +1,8 @@
 import { utils, write } from 'xlsx';
 import type { TransactionInput } from '../../../domain/contracts';
 
-// Synthetic card payments, the only card text the acceptance suite sends to the deployment's real Jev. Each merchant
-// names its kind plainly, so the category is not in doubt for the real Jev, nor for the synthetic one a local
-// verification server uses (scripts/device/synthetic-jev.ts reads 카페, 택시 and 마트 by rule).
+// Synthetic card payments, the only card text the acceptance suite sends to the real Jev. Each merchant names its
+// kind plainly, so the category is not in doubt.
 
 export type SyntheticCardRow = {
   merchant: string;

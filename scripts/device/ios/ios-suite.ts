@@ -25,6 +25,7 @@ import {
   type SuiteCase,
 } from './ios-suite-cases';
 import { startSuiteServer, type HttpTraceEvent } from './ios-suite-server';
+import { requireJevKey } from '../jev-key';
 import {
   buildForTesting,
   builtAppPath,
@@ -52,6 +53,7 @@ type SuiteContext = {
   switchboard: ApiSwitchboard;
   buildFields: Record<string, unknown>;
   interrupted: AbortSignal;
+  jevKey: string;
 };
 
 async function sha256Of(path: string): Promise<string> {
@@ -249,7 +251,7 @@ async function runCase(suiteCase: SuiteCase, context: SuiteContext): Promise<Cas
   await resetAppState(context.simulator);
   await installApp(context.simulator, builtAppPath);
   await assertAppTargets(await installedAppBundle(context.simulator), context.switchboard.origin);
-  const server = await startSuiteServer(caseDirectory);
+  const server = await startSuiteServer(caseDirectory, context.jevKey);
   const cleanups: (() => Promise<void> | void)[] = [() => server.stop()];
 
   try {
@@ -283,7 +285,7 @@ async function runCase(suiteCase: SuiteCase, context: SuiteContext): Promise<Cas
         {
           suite: suiteCase.name,
           requiredMethod: suiteCase.method,
-          categoryProvider: `synthetic-${jevModel}`,
+          categoryProvider: jevModel,
           simulator: context.simulator,
           sourceSha256: await sha256Of(swiftTestSources[0]),
           ...context.buildFields,
@@ -297,7 +299,7 @@ async function runCase(suiteCase: SuiteCase, context: SuiteContext): Promise<Cas
           testNodes: outcome.testNodes,
           createdAt: new Date().toISOString(),
           provenance:
-            'Synthetic accounts, transactions and files; synthetic Jev on the same machine; actual iOS simulator and native app; per-test server and ledger',
+            'Synthetic accounts, transactions and files; the real Jev behind a non-production key; actual iOS simulator and native app; per-test server and ledger',
         },
         null,
         2,
@@ -358,8 +360,9 @@ async function runSuite(options: {
   runDirectory: string;
   ruby: string;
   interrupted: AbortSignal;
+  jevKey: string;
 }): Promise<CaseResult[]> {
-  const { cases, runDirectory, ruby, interrupted } = options;
+  const { cases, runDirectory, ruby, interrupted, jevKey } = options;
   const switchboard = await startApiSwitchboard(iosSuiteApiPort);
   const results: CaseResult[] = [];
   const prepared: { simulator?: SuiteSimulator } = {};
@@ -381,6 +384,7 @@ async function runSuite(options: {
       switchboard,
       buildFields,
       interrupted,
+      jevKey,
     };
 
     for (const suiteCase of cases) {
@@ -404,6 +408,8 @@ async function runSuite(options: {
 
 if (process.platform !== 'darwin') throw new Error('The iOS suite needs macOS with Xcode.');
 
+const jevKey = requireJevKey(process.env, 'The iOS suite');
+
 const { values: options } = parseArgs({
   options: { only: { type: 'string' }, ruby: { type: 'string' } },
 });
@@ -424,6 +430,7 @@ const results = await runSuite({
   runDirectory,
   ruby: options.ruby ?? 'ruby',
   interrupted: interrupted.signal,
+  jevKey,
 });
 
 const failed = results.filter(result => !result.passed);

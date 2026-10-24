@@ -944,7 +944,7 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertTrue(failedPosition.waitForExistence(timeout: 15))
     let positionFraction = failedPosition.label.components(separatedBy: " · ").last ?? ""
     let sectionNumbers = positionFraction.components(separatedBy: "/").compactMap { Int($0) }
-    // The synthetic Jev finds no payment in the second row, which names no kind of merchant.
+    // Jev finds no payment in the second row, a customer-service notice.
     XCTAssertEqual(sectionNumbers, [2, 3])
 
     let failedTextDisclosure = firstElement(
@@ -958,7 +958,7 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertTrue(
       firstElement(in: webView.staticTexts, labelled: excerpt).waitForExistence(timeout: 15))
     XCTAssertFalse(webView.textFields.matching(identifier: "가맹점").firstMatch.exists)
-    attachScreenshot(of: app, named: "Failed section the synthetic Jev could not read")
+    attachScreenshot(of: app, named: "Failed section Jev could not read")
 
     scrollAndTap(cardText, in: webView, direction: .down, maximumSwipes: 6)
     cardText.typeText(" ")

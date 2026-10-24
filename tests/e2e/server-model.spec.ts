@@ -5,8 +5,8 @@ test('real on-device design behind the Jev guard edits a diary and Jev answers a
   page,
 }) => {
   test.skip(
-    process.env.SPEELY_REAL_MODEL !== '1' || process.env.SPEELY_REAL_JEV !== '1',
-    'Requires SPEELY_REAL_MODEL=1 with the device GGUF in .models (design) and SPEELY_REAL_JEV=1 with TYPESAFE_API_KEY (guard and chat).',
+    process.env.SPEELY_REAL_MODEL !== '1',
+    'Requires SPEELY_REAL_MODEL=1 with the device GGUF in .models (design); the guard and chat ask the real Jev.',
   );
   test.setTimeout(600000);
   await page.goto('/');

@@ -59,7 +59,8 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
    refuses a phone where Speely has notification access.
 2. **Starts a temporary server** on port 8797 (refused when anything answers there, and never
    4183), at `SPEELY_LOG_LEVEL=debug`, with a fresh ledger in `.cache/exploratory/<session>/`
-   and the synthetic Jev. No mail provider, no provider key.
+   and the real Jev behind the non-production `TYPESAFE_API_KEY` from the environment (the session
+   refuses to start without it). No mail provider, and no other provider key.
 3. **Arms the production Cloud Logging watch** before the first phone action and polls it every
    30 s until teardown; a first read that fails refuses the session. Any production request whose
    user agent names the phone's model stops the session. Production 5xx, ERROR and `log.rejected`
@@ -170,14 +171,15 @@ A phone whose setting holds a value the session could not write back verbatim re
   the phone, whenever either window read saw the picker. What the
   check cannot see: thumbnails without a name, labels that load after that read, and an owner's
   file that happens to share a fixture's name. Taps still work there, so a real statement can still
-  be picked and opened in Speely. Keep real statements off the test phone, or use one that holds
-  none. The word list is a first guess: a picker that blocks inside the session folder names the
+  be picked and opened in Speely, and its text then goes to the real Jev through the session
+  server. Keep real statements off the test phone, or use one that holds none: this is required,
+  not advice. The word list is a first guess: a picker that blocks inside the session folder names the
   count of unknown labels in the action log's `note`, never the labels; review the screen by hand
   and add its words to `file-picker-labels.ts`.
 - The clipboard cannot be read back from adb. The session overwrites it through Speely's
   WebView, and records `clipboard: "not-confirmed"` when the WebView refused the copy; then a
-  paste into a Speely field could still show the owner's clip. Clear it by hand before such a
-  session. Samsung's clipboard history lives in its keyboard and edge panel, both off for the
+  paste into a Speely field could still show the owner's clip, and a paste into the import box
+  sends it to the real Jev. Clear it by hand before every session. Samsung's clipboard history lives in its keyboard and edge panel, both off for the
   session.
 - Depending on the Android version, heads-up notifications can draw inside the status bar's
   window, which the overlay check allows. Do Not Disturb keeps them off, but an app allowed to
