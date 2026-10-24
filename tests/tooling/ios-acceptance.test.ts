@@ -39,10 +39,11 @@ import {
   stallSummaryFileVariable,
 } from '../acceptance/helpers/ios-settings';
 import {
+  abandonedIdleWaitsForStall,
   assertAppTestPassed,
   judgeAppTestAttempt,
   type AppTestAttempt,
-} from '../acceptance/helpers/ios-test-verdict';
+} from '../../scripts/device/ios/xcode-test-verdict';
 
 const account = {
   name: 'iOS Tester',
@@ -111,6 +112,16 @@ function ran(methodResult: string, failureTexts: string[] = [], logText = ''): A
   return { type: 'ran', method: 'testSynthetic', outcome, logText };
 }
 
+function stalledLog(abandonedWaits: number): string {
+  return Array.from(
+    { length: abandonedWaits },
+    (_, i) =>
+      `    t = ${String(60 * (i + 1))}.04s App animations complete notification not received, will attempt to continue.`,
+  ).join('\n');
+}
+
+const idleStalls = stalledLog(abandonedIdleWaitsForStall);
+
 describe('iOS acceptance test verdict', () => {
   it('passes only a Passed method', () => {
     expect(() => assertAppTestPassed(judgeAppTestAttempt(ran('Passed')))).not.toThrow();
@@ -139,10 +150,21 @@ describe('iOS acceptance test verdict', () => {
     expect(() => assertAppTestPassed(verdict)).toThrow(/no readable test result/);
   });
 
-  it('calls the XCTest allowance running out a stall, in the result or only in the log', () => {
+  it('calls the XCTest allowance running out on an app that stopped going idle a stall, in the result or only in the log', () => {
     const allowance = 'Test exceeded execution time allowance of 11 minutes';
-    expect(judgeAppTestAttempt(ran('Failed', [allowance])).type).toBe('stalled');
-    expect(judgeAppTestAttempt(ran('Failed', [], `... ${allowance} ...`)).type).toBe('stalled');
+    expect(judgeAppTestAttempt(ran('Failed', [allowance], idleStalls)).type).toBe('stalled');
+    expect(judgeAppTestAttempt(ran('Failed', [], `${idleStalls}\n${allowance}`)).type).toBe(
+      'stalled',
+    );
+  });
+
+  it('fails an allowance overrun without the idle stalls, or with an assertion failure, without a retry', () => {
+    const allowance = 'Test exceeded execution time allowance of 11 minutes';
+    const fewStalls = stalledLog(abandonedIdleWaitsForStall - 1);
+    expect(judgeAppTestAttempt(ran('Failed', [allowance], fewStalls)).type).toBe('failed');
+    expect(
+      judgeAppTestAttempt(ran('Failed', [allowance, 'XCTAssertTrue failed'], idleStalls)).type,
+    ).toBe('failed');
   });
 
   it('calls a run stopped at its wall clock a stall, and a stall still fails when not retried', () => {

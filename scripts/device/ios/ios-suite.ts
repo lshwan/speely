@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { jevModel } from '../../../domain/jev-model';
@@ -24,6 +24,14 @@ import {
   type SuiteCase,
 } from './ios-suite-cases';
 import { startSuiteServer, type HttpTraceEvent } from './ios-suite-server';
+import {
+  describeSuiteStallRetries,
+  keepStalledAttempt,
+  runWithStallRetry,
+  stallRetriedCases,
+  type RetriedResult,
+  type SuiteCaseAttempt,
+} from './ios-suite-stall-retry';
 import { requireJevKey } from '../../operations/jev-key';
 import {
   describeSuiteRunRecording,
@@ -36,8 +44,13 @@ import {
   readTestOutcome,
   runLogged,
   runTestMethod,
-  type TestOutcome,
+  TestRunPastWallClockError,
 } from './xcode-tests';
+import {
+  judgeAppTestAttempt,
+  type AppTestAttempt,
+  type AppTestVerdict,
+} from './xcode-test-verdict';
 
 /** The switchboard's fixed loopback port, which the suite's app build is pointed at. */
 const iosSuiteApiPort = 8796;
@@ -49,7 +62,9 @@ const swiftTestSources = [
   'ios/App/SpeelyCryptoTests/SpeelyCryptoTests.swift',
 ] as const;
 
-type CaseResult = { name: string; method: string; passed: boolean; failures: string[] };
+type CaseAttemptResult = { name: string; method: string; passed: boolean; failures: string[] };
+
+type CaseResult = RetriedResult<CaseAttemptResult>;
 
 type SuiteContext = {
   runDirectory: string;
@@ -170,26 +185,31 @@ async function runCaseTest(
   suiteCase: SuiteCase,
   context: SuiteContext,
   caseDirectory: string,
-): Promise<TestOutcome & { resultPath: string }> {
+): Promise<{ attempt: AppTestAttempt; resultPath: string }> {
+  const { method } = suiteCase;
   const resultPath = join(caseDirectory, 'test.xcresult');
   const logPath = join(caseDirectory, 'xcodebuild.log');
-  await runTestMethod({
-    scheme: suiteCase.scheme,
-    method: suiteCase.method,
-    udid: context.simulator.udid,
-    resultPath,
-    logPath,
-    signal: context.interrupted,
-  });
   try {
-    const outcome = await readTestOutcome({
-      resultPath,
+    await runTestMethod({
       scheme: suiteCase.scheme,
-      method: suiteCase.method,
+      method,
+      udid: context.simulator.udid,
+      resultPath,
+      logPath,
+      signal: context.interrupted,
     });
-    return { ...outcome, resultPath };
   } catch (error) {
-    throw new Error(`No readable test result (${failureText(error)}); see ${logPath}`);
+    if (error instanceof TestRunPastWallClockError)
+      return { attempt: { type: 'past-wall-clock', method, reason: error.message }, resultPath };
+    throw error;
+  }
+  const logText = await readFile(logPath, 'utf8');
+  try {
+    const outcome = await readTestOutcome({ resultPath, scheme: suiteCase.scheme, method });
+    return { attempt: { type: 'ran', method, outcome, logText }, resultPath };
+  } catch (error) {
+    const reason = `${failureText(error)}; see ${logPath}`;
+    return { attempt: { type: 'unreadable', method, reason }, resultPath };
   }
 }
 
@@ -201,10 +221,14 @@ async function collectFailure(failures: string[], step: () => Promise<void> | vo
   }
 }
 
-/** Runs one case on its own server, fixture and clean app, and every check that follows it. */
-async function runCase(suiteCase: SuiteCase, context: SuiteContext): Promise<CaseResult> {
+/** Runs one attempt of a case on its own server, fixture and clean app, and every check that follows it. */
+async function runCase(
+  suiteCase: SuiteCase,
+  context: SuiteContext,
+): Promise<SuiteCaseAttempt<CaseAttemptResult>> {
   const caseDirectory = resolve(context.runDirectory, suiteCase.name);
   const failures: string[] = [];
+  const judged: { verdict?: AppTestVerdict } = {};
   await resetAppState(context.simulator);
   await installApp(context.simulator, builtAppPath);
   await assertAppTargets(await installedAppBundle(context.simulator), context.switchboard.origin);
@@ -223,11 +247,15 @@ async function runCase(suiteCase: SuiteCase, context: SuiteContext): Promise<Cas
     if (cardFile) cleanups.push(() => rm(cardFile.path, { force: true }));
 
     context.switchboard.routeTo(fixture.origin);
-    const outcome = await runCaseTest(suiteCase, context, caseDirectory);
+    const { attempt, resultPath } = await runCaseTest(suiteCase, context, caseDirectory);
     context.switchboard.disconnect();
 
-    if (outcome.methodResult !== 'Passed')
-      failures.push(`${suiteCase.method} ${outcome.methodResult}, not Passed`);
+    const verdict = judgeAppTestAttempt(attempt);
+    judged.verdict = verdict;
+    if (verdict.type !== 'passed') failures.push(verdict.reason);
+    if (attempt.type !== 'ran')
+      return { result: attemptResult(suiteCase, failures), verdict: judged.verdict };
+    const { outcome } = attempt;
     await collectFailure(failures, async () =>
       assertAppTargets(await installedAppBundle(context.simulator), context.switchboard.origin),
     );
@@ -251,7 +279,7 @@ async function runCase(suiteCase: SuiteCase, context: SuiteContext): Promise<Cas
           fileFixture: cardFile,
           dbPath: server.databasePath,
           serverLogPath: server.logPath,
-          resultPath: outcome.resultPath,
+          resultPath,
           summary: outcome.summary,
           testNodes: outcome.testNodes,
           createdAt: new Date().toISOString(),
@@ -264,7 +292,7 @@ async function runCase(suiteCase: SuiteCase, context: SuiteContext): Promise<Cas
     );
 
     if (failures.length)
-      return { name: suiteCase.name, method: suiteCase.method, passed: false, failures };
+      return { result: attemptResult(suiteCase, failures), verdict: judged.verdict };
 
     for (const check of suiteCase.simulatorChecks ?? [])
       await collectFailure(failures, () =>
@@ -287,7 +315,40 @@ async function runCase(suiteCase: SuiteCase, context: SuiteContext): Promise<Cas
     for (const cleanup of cleanups) await collectFailure(failures, cleanup);
   }
 
+  return { result: attemptResult(suiteCase, failures), verdict: judged.verdict };
+}
+
+function attemptResult(suiteCase: SuiteCase, failures: string[]): CaseAttemptResult {
   return { name: suiteCase.name, method: suiteCase.method, passed: !failures.length, failures };
+}
+
+/** Erases and reboots the suite simulator, whose idle handling a stall leaves suspect; the case reinstalls the app. */
+async function restartSuiteSimulator(simulator: SuiteSimulator): Promise<void> {
+  const restarted = await prepareSuiteSimulator(simulator.name);
+  if (restarted.udid !== simulator.udid)
+    throw new Error(`${restarted.name} came back as ${restarted.udid}, not ${simulator.udid}`);
+}
+
+async function runCaseWithStallRetry(options: {
+  suiteCase: SuiteCase;
+  context: SuiteContext;
+  retriedCases: number;
+}): Promise<CaseResult> {
+  const { suiteCase, context, retriedCases } = options;
+  const caseDirectory = resolve(context.runDirectory, suiteCase.name);
+  return runWithStallRetry({
+    runAttempt: () => runCase(suiteCase, context),
+    keepStalledAttempt: async attempt => {
+      const evidenceDirectory = await keepStalledAttempt(caseDirectory, attempt);
+      console.error(
+        `↻ ${suiteCase.name} stalled on attempt ${String(attempt)}; records kept in ${evidenceDirectory}; running it again on a restarted simulator`,
+      );
+      return evidenceDirectory;
+    },
+    restartSimulator: () => restartSuiteSimulator(context.simulator),
+    isInterrupted: () => context.interrupted.aborted,
+    retriedCases,
+  });
 }
 
 async function writeRunSummary(options: {
@@ -303,6 +364,7 @@ async function writeRunSummary(options: {
     simulator: options.simulator,
     swiftSources,
     selected: options.cases.map(({ name }) => name),
+    stallRetried: stallRetriedCases(options.results),
     results: options.results,
   };
   await writeFile(
@@ -348,7 +410,11 @@ async function runSuite(options: {
     for (const suiteCase of cases) {
       if (interrupted.aborted) break;
       console.error(`▶ ${suiteCase.name} (${suiteCase.method})`);
-      const result = await runCase(suiteCase, context);
+      const result = await runCaseWithStallRetry({
+        suiteCase,
+        context,
+        retriedCases: stallRetriedCases(results).length,
+      });
       results.push(result);
       console.error(`${result.passed ? '✓' : '✗'} ${suiteCase.name}`);
       for (const failure of result.failures) console.error(`    ${failure}`);
@@ -397,9 +463,13 @@ const failed = results.filter(result => !result.passed);
 
 const notRun = cases.length - results.length;
 
+const stallRetried = stallRetriedCases(results);
+
 console.error(
   `${results.length - failed.length} passed, ${failed.length} failed, ${notRun} not run; ${runDirectory}`,
 );
+
+console.error(describeSuiteStallRetries({ retried: stallRetried, ranCount: results.length }));
 
 const decision = iosSuiteOutcome({
   only: options.only,
@@ -407,6 +477,7 @@ const decision = iosSuiteOutcome({
   ranCount: results.length,
   casesCount: cases.length,
   allPassed: failed.length === 0,
+  stallRetried,
 });
 
 console.error(

@@ -22,6 +22,8 @@ const suiteRunSchema = z.strictObject({
   suite: z.enum(gatedSuites),
   outcome: z.enum(['passed', 'failed']),
   finishedAt: z.iso.datetime(),
+  /** iOS only: the cases that passed or failed after a bounded stall retry; a pass after one still passes. */
+  stallRetried: z.array(z.string()).optional(),
 });
 
 export type SuiteRun = z.infer<typeof suiteRunSchema>;
@@ -38,7 +40,8 @@ export type SuiteCheckout =
 
 /** What a finished run records: a full run's outcome, or why it records nothing. */
 export type SuiteRunDecision =
-  { type: 'record'; outcome: SuiteRun['outcome'] } | { type: 'skip'; reason: string };
+  | { type: 'record'; outcome: SuiteRun['outcome']; stallRetried?: readonly string[] }
+  | { type: 'skip'; reason: string };
 
 /** Playwright's FullResult status, the device suite's overall outcome. */
 export type DeviceRunStatus = 'passed' | 'failed' | 'timedout' | 'interrupted';
@@ -116,13 +119,14 @@ export function iosSuiteOutcome(options: {
   ranCount: number;
   casesCount: number;
   allPassed: boolean;
+  stallRetried: readonly string[];
 }): SuiteRunDecision {
-  const { only, interrupted, ranCount, casesCount, allPassed } = options;
+  const { only, interrupted, ranCount, casesCount, allPassed, stallRetried } = options;
   if (only !== undefined) return { type: 'skip', reason: '--only ran a subset of the cases' };
   if (interrupted) return { type: 'skip', reason: 'the run was interrupted' };
   if (ranCount === 0) return { type: 'skip', reason: 'no case ran' };
   const passed = ranCount === casesCount && allPassed;
-  return { type: 'record', outcome: passed ? 'passed' : 'failed' };
+  return { type: 'record', outcome: passed ? 'passed' : 'failed', stallRetried };
 }
 
 export async function suiteRunsDirectory(repositoryDirectory: string): Promise<string> {
@@ -165,9 +169,10 @@ export async function recordSuiteRun(options: {
   suite: GatedSuite;
   startedOn: SuiteCheckout;
   outcome: SuiteRun['outcome'];
+  stallRetried?: readonly string[];
   finishedAt: Date;
 }): Promise<SuiteRunRecording> {
-  const { repositoryDirectory, suite, startedOn, outcome, finishedAt } = options;
+  const { repositoryDirectory, suite, startedOn, outcome, stallRetried, finishedAt } = options;
   if (startedOn.type === 'modified')
     return {
       type: 'not-recorded',
@@ -189,6 +194,8 @@ export async function recordSuiteRun(options: {
     suite,
     outcome,
     finishedAt: finishedAt.toISOString(),
+    // Only when a case retried, so an older checkout's strict schema still reads an ordinary record.
+    ...(stallRetried?.length ? { stallRetried: [...stallRetried] } : {}),
   };
   const directory = await suiteRunsDirectory(repositoryDirectory);
   const path = suiteRunPath(directory, run.commit, suite);
@@ -210,13 +217,22 @@ export async function recordDecidedSuiteRun(options: {
 }): Promise<SuiteRunRecording> {
   const { decision, ...run } = options;
   if (decision.type === 'skip') return { type: 'not-recorded', reason: decision.reason };
-  return recordSuiteRun({ ...run, outcome: decision.outcome });
+  return recordSuiteRun({
+    ...run,
+    outcome: decision.outcome,
+    stallRetried: decision.stallRetried,
+  });
 }
 
 export function describeSuiteRunRecording(recording: SuiteRunRecording): string {
   switch (recording.type) {
-    case 'recorded':
-      return `recorded: ${recording.run.suite} ${recording.run.outcome} on ${recording.run.commit} (${recording.path})`;
+    case 'recorded': {
+      const { suite, outcome, commit, stallRetried = [] } = recording.run;
+      const retried = stallRetried.length
+        ? `, after a stall retry of ${stallRetried.join(', ')}`
+        : '';
+      return `recorded: ${suite} ${outcome} on ${commit}${retried} (${recording.path})`;
+    }
     case 'not-recorded':
       return `no suite run recorded for the staging gate: ${recording.reason}`;
     default: {

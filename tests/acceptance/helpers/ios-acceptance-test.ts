@@ -38,7 +38,7 @@ import {
   judgeAppTestAttempt,
   type AppTestAttempt,
   type AppTestVerdict,
-} from './ios-test-verdict';
+} from '../../../scripts/device/ios/xcode-test-verdict';
 
 /** The account one attempt's XCUITest runs as, and anything the case prepared with it. */
 export type PreparedAccount = {
