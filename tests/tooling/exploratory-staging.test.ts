@@ -28,6 +28,8 @@ import {
   startApiLedgerWatch,
   startStagingLogWatch,
 } from '../../scripts/device/exploratory/staging-watches';
+import { prepareStagingAccounts } from '../../scripts/device/exploratory/session-targets';
+import { createTeardown, type Teardown } from '../../scripts/device/exploratory/session-teardown';
 import { startProductionWatch } from '../../scripts/device/exploratory/session-watches';
 import type { OracleHit } from '../../scripts/device/exploratory/log-oracles';
 
@@ -454,6 +456,42 @@ it('still fails teardown when Resend stops answering during the wait', async () 
   expect(removals.removed).toEqual([]);
   expect(removals.failures.map(failure => failure.email)).toEqual([account.email]);
   expect(String(removals.failures[0]?.error)).toContain('Resend answered 500');
+});
+
+/** A teardown that also notes each step's label as it runs. */
+function recordingTeardown(): Teardown & { ran: string[] } {
+  const inner = createTeardown();
+  const ran: string[] = [];
+  return {
+    ran,
+    defer: (label, step) =>
+      inner.defer(label, async () => {
+        ran.push(label);
+        await step();
+      }),
+    run: inner.run,
+  };
+}
+
+it("reads staging's late log entries only after the accounts are removed, the ledger watch stopped first", async () => {
+  fakeStaging();
+  const teardown = recordingTeardown();
+  const settled: string[] = [];
+  await prepareStagingAccounts({
+    target: { type: 'staging', origin, project: 'speely-staging', resendKey },
+    settleLogs: async () => {
+      settled.push('settled');
+    },
+    teardown,
+    sink: async () => undefined,
+  });
+  expect(await teardown.run()).toEqual([]);
+  expect(teardown.ran).toEqual([
+    'staging ledger watch',
+    'staging accounts',
+    'late staging log entries',
+  ]);
+  expect(settled).toEqual(['settled']);
 });
 
 it("hands a shared ledger on and retries a deletion other members' rows held up", async () => {

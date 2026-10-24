@@ -167,7 +167,9 @@ only. What changes from a local session:
 Teardown puts the phone back before it removes the staging accounts (registered before the phone
 is touched, for that reason; the removal needs only staging's API and Resend, not the phone), and
 prints how long the removal may take: up to about four minutes an account when the agent changed a
-password and the recovery mail has to wait out the server's limit.
+password and the recovery mail has to wait out the server's limit. Staging's log watch then keeps
+reading for five more minutes, so late records of the removal's own requests (the candidate's
+deletion code) are still caught.
 
 `infra/scripts/staging.sh blind` runs the step alone, on a staging that is up and a phone that
 holds the candidate's build. `SPEELY_BLIND_MODEL` (default `claude-opus-5-5`),

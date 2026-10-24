@@ -123,11 +123,18 @@ export type StagingAccounts = {
  */
 export async function prepareStagingAccounts(options: {
   target: Extract<SessionTarget, { type: 'staging' }>;
+  /** Waits out staging's log ingestion; deferred first, so it runs after the accounts' removal. */
+  settleLogs: () => Promise<void>;
   teardown: Teardown;
   sink: HitSink;
 }): Promise<StagingAccounts> {
   const { target, teardown, sink } = options;
   const mail: StagingMail = { origin: target.origin, resendKey: target.resendKey };
+  // The removal's own requests run the candidate's deletion code; their records arrive late too.
+  teardown.defer('late staging log entries', async () => {
+    process.stderr.write("Reading staging's logs for a few more minutes, for late entries…\n");
+    await options.settleLogs();
+  });
   const accounts = blindAccountNames.map(newBlindAccount);
   const removals = new Map<string, AccountRemoval>();
   teardown.defer('staging accounts', async () => {

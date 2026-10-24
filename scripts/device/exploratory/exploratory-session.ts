@@ -168,8 +168,6 @@ async function setUpPhone(options: {
   teardown: Teardown;
   reportDirectory: string;
   route: PhoneRoute;
-  /** Reads the target server's logs for late entries, alongside production's, once the phone is closed. */
-  settleTargetLogs: () => Promise<void>;
   sink: ReturnType<typeof hitFileSink>;
   /** Stops the session: a phone request reached production, or capture was switched on. */
   onStop: (reason: string) => void;
@@ -213,7 +211,7 @@ async function setUpPhone(options: {
   // Only a phone that was pointed somewhere can have requests still on their way into Cloud Logging.
   teardown.defer('late log entries', async () => {
     process.stderr.write('Reading the logs for a few more minutes, for late entries…\n');
-    await Promise.all([production.settle(), options.settleTargetLogs()]);
+    await production.settle();
   });
   await isolateOwnerData({ adb, teardown, facts, keyboard });
   const capture = startCaptureWatch({
@@ -431,11 +429,17 @@ async function sessionAccounts(options: {
   mode: SessionMode;
   teardown: Teardown;
   sink: ReturnType<typeof hitFileSink>;
+  settleTargetLogs: () => Promise<void>;
 }): Promise<{ brief: BriefAccounts; staging?: StagingAccounts }> {
   const { target, mode } = options;
   if (target.type === 'local') return { brief: { type: 'sign-up-freely' } };
   if (mode.type === 'dry-run') return { brief: dryRunBriefAccounts };
-  const staging = await prepareStagingAccounts({ ...options, target });
+  const staging = await prepareStagingAccounts({
+    target,
+    settleLogs: options.settleTargetLogs,
+    teardown: options.teardown,
+    sink: options.sink,
+  });
   return { brief: staging.brief, staging };
 }
 
@@ -487,7 +491,13 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     });
 
     // Registered before the phone is touched, so teardown puts the phone back before the slow account removal.
-    const accounts = await sessionAccounts({ target, mode, teardown, sink });
+    const accounts = await sessionAccounts({
+      target,
+      mode,
+      teardown,
+      sink,
+      settleTargetLogs: oracles.settleLogs,
+    });
     record.staging = accounts.staging;
 
     if (mode.type === 'phone')
@@ -496,7 +506,6 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
         teardown,
         reportDirectory: paths.reportDirectory,
         route: oracles.route,
-        settleTargetLogs: oracles.settleLogs,
         sink,
         onStop: stopSession,
         onFirstPhoneChange: () => {
