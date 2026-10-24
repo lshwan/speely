@@ -7,13 +7,15 @@ import type {
 } from '@playwright/test/reporter';
 import {
   describeSuiteRunRecording,
+  deviceSuiteOutcome,
   readSuiteCheckout,
   recordSuiteRun,
   type SuiteCheckout,
   type SuiteRunRecording,
 } from '../../../scripts/device/suite-runs';
 import { verifyRecordedWebBuildEvidence } from '../../../scripts/build/web-build-evidence';
-import { readInstalledWebBuildEvidence } from '../../../scripts/device/android/installed-app-origin';
+import { verifyRecordedAndroidBuildEvidence } from '../../../scripts/build/native-build-evidence';
+import { readInstalledBuildEvidence } from '../../../scripts/device/android/installed-app-origin';
 import type { RunAdb } from '../../../scripts/device/android/physical-device';
 import { admittedDeviceAdb } from './adb';
 import { deviceRunSettings } from './device-settings';
@@ -34,37 +36,15 @@ export function narrowingArguments(argv: readonly string[]): string[] {
   return narrowing;
 }
 
-/** What a finished run records: a full run's outcome, or why it records nothing. */
-export function deviceSuiteOutcome(options: {
-  narrowing: readonly string[];
-  status: FullResult['status'];
-  ranCount: number;
-  skippedCount: number;
-}): { type: 'record'; outcome: 'passed' | 'failed' } | { type: 'skip'; reason: string } {
-  const { narrowing, status, ranCount, skippedCount } = options;
-  if (narrowing.length > 0)
-    return {
-      type: 'skip',
-      reason: `the run was narrowed by ${narrowing.join(' ')}; run plain npm run test:device`,
-    };
-  if (status === 'interrupted') return { type: 'skip', reason: 'the run was interrupted' };
-  if (ranCount === 0) return { type: 'skip', reason: 'no test ran' };
-  // A failure is conclusive even when the runner skipped the tests after it.
-  if (status !== 'passed') return { type: 'record', outcome: 'failed' };
-  if (skippedCount > 0) return { type: 'skip', reason: `${String(skippedCount)} test(s) skipped` };
-  return { type: 'record', outcome: 'passed' };
-}
-
-/** The suite tests the installed APK, which it never builds: why its web sources are not shown to be this tree's. */
+/** The suite tests the installed APK, which it never builds: why its web or Android sources are not shown to be this tree's. */
 export async function installedApkMismatch(
   runAdb: RunAdb,
   repositoryDirectory: string,
 ): Promise<string | undefined> {
   try {
-    await verifyRecordedWebBuildEvidence(
-      await readInstalledWebBuildEvidence(runAdb),
-      repositoryDirectory,
-    );
+    const evidence = await readInstalledBuildEvidence(runAdb);
+    await verifyRecordedWebBuildEvidence(evidence.web, repositoryDirectory);
+    await verifyRecordedAndroidBuildEvidence(evidence.android, repositoryDirectory);
     return undefined;
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'its build evidence could not be read';

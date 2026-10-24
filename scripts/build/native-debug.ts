@@ -1,5 +1,6 @@
 import { webSourceHashes, writeWebBuildEvidence } from './web-build-evidence';
 import { bareHttpsOrigin, recordNativeWebOrigin } from './native-web-origin';
+import { writeAndroidBuildEvidence } from './native-build-evidence';
 import { readFile, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 
@@ -54,3 +55,10 @@ try {
 } finally {
   await writeFile('capacitor.config.json', original);
 }
+
+// After the config is restored, so the evidence hashes the committed capacitor.config.json the build derived from.
+if (
+  syncsAndroid &&
+  (await writeAndroidBuildEvidence('android/app/src/main/assets/public')) === 'not-a-checkout'
+)
+  console.error('not a git checkout: the APK carries no Android build evidence');

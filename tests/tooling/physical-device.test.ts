@@ -18,7 +18,7 @@ import {
   assertInstalledAppTargets,
   baseApkPath,
   judgeInstalledOrigin,
-  readInstalledWebBuildEvidence,
+  readInstalledBuildEvidence,
 } from '../../scripts/device/android/installed-app-origin';
 import { acceptanceBuildInstructions } from '../../scripts/build/acceptance-android-build';
 import {
@@ -343,12 +343,16 @@ it('captures the display that is on when a folding phone has two', () => {
   ).toBeUndefined();
 });
 
-it('reads the web build evidence from the base APK the phone has installed', async () => {
+it('reads both kinds of build evidence from the base APK the phone has installed', async () => {
   const root = mkdtempSync(join(tmpdir(), 'speely-installed-apk-test-'));
   try {
     const evidence = { version: 1, sourceSha256: { 'app/app.ts': 'f'.repeat(64) } };
     mkdirSync(join(root, 'assets/public'), { recursive: true });
     writeFileSync(join(root, 'assets/public/speely-web-build.json'), JSON.stringify(evidence));
+    writeFileSync(
+      join(root, 'assets/public/speely-native-build.json'),
+      JSON.stringify({ native: 1 }),
+    );
     execFileSync('zip', ['-q', '-r', join(root, 'app.apk'), 'assets'], { cwd: root });
     const calls: string[] = [];
     const run: RunAdb = async (...args) => {
@@ -357,7 +361,10 @@ it('reads the web build evidence from the base APK the phone has installed', asy
       execFileSync('cp', [join(root, 'app.apk'), args[2]]);
       return { stdout: '' };
     };
-    expect(await readInstalledWebBuildEvidence(run)).toEqual(evidence);
+    expect(await readInstalledBuildEvidence(run)).toEqual({
+      web: evidence,
+      android: { native: 1 },
+    });
     expect(calls[1]).toMatch(/^pull \/data\/app\/speely\/base\.apk /);
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -28,10 +28,9 @@ import { startSuiteServer, type HttpTraceEvent } from './ios-suite-server';
 import { requireJevKey } from '../../operations/jev-key';
 import {
   describeSuiteRunRecording,
+  iosSuiteOutcome,
   readSuiteCheckout,
-  recordSuiteRun,
-  type SuiteCheckout,
-  type SuiteRunRecording,
+  recordDecidedSuiteRun,
 } from '../suite-runs';
 import {
   buildForTesting,
@@ -413,29 +412,6 @@ async function runSuite(options: {
   return results;
 }
 
-/** A full run that finished leaves its outcome on its commit, for the staging run's same-commit gate. */
-async function recordFullRun(options: {
-  only: string | undefined;
-  startedOn: SuiteCheckout;
-  interrupted: AbortSignal;
-  results: readonly CaseResult[];
-  casesCount: number;
-}): Promise<SuiteRunRecording> {
-  const { only, startedOn, interrupted, results, casesCount } = options;
-  if (only !== undefined)
-    return { type: 'not-recorded', reason: '--only ran a subset of the cases' };
-  if (interrupted.aborted) return { type: 'not-recorded', reason: 'the run was interrupted' };
-  if (results.length === 0) return { type: 'not-recorded', reason: 'no case ran' };
-  const passed = results.length === casesCount && results.every(result => result.passed);
-  return recordSuiteRun({
-    repositoryDirectory: process.cwd(),
-    suite: 'ios-simulator',
-    startedOn,
-    outcome: passed ? 'passed' : 'failed',
-    finishedAt: new Date(),
-  });
-}
-
 if (process.platform !== 'darwin') throw new Error('The iOS suite needs macOS with Xcode.');
 
 const jevKey = requireJevKey(process.env, 'The iOS suite');
@@ -473,14 +449,22 @@ console.error(
   `${results.length - failed.length} passed, ${failed.length} failed, ${notRun} not run; ${runDirectory}`,
 );
 
+const decision = iosSuiteOutcome({
+  only: options.only,
+  interrupted: interrupted.signal.aborted,
+  ranCount: results.length,
+  casesCount: cases.length,
+  allPassed: failed.length === 0,
+});
+
 console.error(
   describeSuiteRunRecording(
-    await recordFullRun({
-      only: options.only,
+    await recordDecidedSuiteRun({
+      repositoryDirectory: process.cwd(),
+      suite: 'ios-simulator',
       startedOn,
-      interrupted: interrupted.signal,
-      results,
-      casesCount: cases.length,
+      decision,
+      finishedAt: new Date(),
     }),
   ),
 );

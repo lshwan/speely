@@ -1,0 +1,103 @@
+import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { z } from 'zod';
+
+const exec = promisify(execFile);
+
+/** Beside the web build's speely-web-build.json in the APK's assets/public, which cap sync replaces each build. */
+export const androidBuildEvidenceFile = 'speely-native-build.json';
+
+/** Tracked sources Gradle builds the APK from; the capacitor config is the committed one the build derives from. */
+const androidSourceRoots = ['android', 'capacitor.config.json'] as const;
+
+/** Tests that never reach the APK. */
+const androidSourceExclusions = ['android/app/src/test/', 'android/app/src/androidTest/'] as const;
+
+const androidBuildEvidenceSchema = z.object({
+  version: z.literal(1),
+  sourceSha256: z.record(z.string(), z.string()),
+});
+
+/** The SHA-256 of each tracked Android source, as the files read now. */
+export async function androidSourceHashes(root = process.cwd()): Promise<Record<string, string>> {
+  const { stdout } = await exec(
+    'git',
+    ['-C', root, 'ls-files', '-z', '--', ...androidSourceRoots],
+    {
+      encoding: 'utf8',
+    },
+  );
+  const files = stdout
+    .split('\0')
+    .filter(file => file !== '')
+    .filter(file => !androidSourceExclusions.some(exclusion => file.startsWith(exclusion)))
+    .sort();
+  return Object.fromEntries(
+    await Promise.all(
+      files.map(async file => [
+        file,
+        createHash('sha256')
+          .update(await readFile(resolve(root, file)))
+          .digest('hex'),
+      ]),
+    ),
+  );
+}
+
+/** A git archive (the staging rehearsal's previous release) has no index to list its sources from. */
+async function isRepositoryTopLevel(root: string): Promise<boolean> {
+  try {
+    const { stdout } = await exec('git', ['-C', root, 'rev-parse', '--show-prefix'], {
+      encoding: 'utf8',
+    });
+    return stdout.trim() === '';
+  } catch {
+    // Not inside any git repository.
+    return false;
+  }
+}
+
+/**
+ * Writes the Android sources' hashes into the synced assets, after the web build and cap sync. Outside a checkout's
+ * top level it writes none, so such an APK never counts as built from a tree.
+ */
+export async function writeAndroidBuildEvidence(
+  assetsDirectory: string,
+  root = process.cwd(),
+): Promise<'written' | 'not-a-checkout'> {
+  if (!(await isRepositoryTopLevel(root))) return 'not-a-checkout';
+  await writeFile(
+    resolve(root, assetsDirectory, androidBuildEvidenceFile),
+    JSON.stringify(
+      {
+        version: 1,
+        createdAt: new Date().toISOString(),
+        scope:
+          'tracked Android sources and capacitor.config.json; not native libraries or the toolchain',
+        sourceSha256: await androidSourceHashes(root),
+      },
+      null,
+      2,
+    ) + '\n',
+  );
+  return 'written';
+}
+
+/** Throws, naming each file that differs, unless the recorded Android sources are this tree's. */
+export async function verifyRecordedAndroidBuildEvidence(
+  recorded: unknown,
+  root = process.cwd(),
+): Promise<void> {
+  const parsed = androidBuildEvidenceSchema.safeParse(recorded);
+  if (!parsed.success) throw new Error('Missing or invalid Android build evidence');
+  const current = await androidSourceHashes(root);
+  const recordedHashes = parsed.data.sourceSha256;
+  const changed = [...new Set([...Object.keys(current), ...Object.keys(recordedHashes)])]
+    .filter(file => current[file] !== recordedHashes[file])
+    .sort();
+  if (changed.length > 0)
+    throw new Error(`Android build differs from current source: ${changed.join(', ')}`);
+}

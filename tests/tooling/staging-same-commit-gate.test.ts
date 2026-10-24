@@ -4,9 +4,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  deviceSuiteOutcome,
+  iosSuiteOutcome,
   readSuiteCheckout,
   readSuiteRun,
+  recordDecidedSuiteRun,
   recordSuiteRun,
+  statusEntryPaths,
   suiteRunsDirectory,
   type SuiteRun,
 } from '../../scripts/device/suite-runs';
@@ -14,12 +18,9 @@ import {
   sameCommitGaps,
   type CheckWorkflowRun,
 } from '../../scripts/operations/staging/same-commit-gate';
-import {
-  deviceSuiteOutcome,
-  installedApkMismatch,
-  narrowingArguments,
-} from '../device/helpers/suite-run-reporter';
+import { installedApkMismatch, narrowingArguments } from '../device/helpers/suite-run-reporter';
 import { webSourceHashes } from '../../scripts/build/web-build-evidence';
+import { writeAndroidBuildEvidence } from '../../scripts/build/native-build-evidence';
 import type { RunAdb } from '../../scripts/device/android/physical-device';
 
 // The staging run's same-commit gate: CI and both local device suites must have passed on the commit the release
@@ -252,8 +253,77 @@ describe('suite run records', () => {
     });
     expect(recording).toEqual({
       type: 'not-recorded',
-      reason: `the checkout changed during the run, from ${head}`,
+      reason: `the checkout moved during the run, from ${head} to ${git(directory, 'rev-parse', 'HEAD')}`,
     });
+  });
+
+  it('records nothing when the tree changed during the run, naming the changed paths', async () => {
+    const { directory } = clone();
+    const startedOn = await readSuiteCheckout(directory);
+    writeFileSync(join(directory, 'app.ts'), 'export const changed = 1;\n');
+    const recording = await recordSuiteRun({
+      repositoryDirectory: directory,
+      suite: 'android-device',
+      startedOn,
+      outcome: 'passed',
+      finishedAt: new Date(finishedAt),
+    });
+    expect(recording).toEqual({
+      type: 'not-recorded',
+      reason: 'the tree changed during the run: app.ts',
+    });
+  });
+
+  it('counts a rename out of the harness files as a change to the tree', async () => {
+    const { directory, head } = clone();
+    mkdirSync(join(directory, '.claude'));
+    writeFileSync(join(directory, '.claude/notes.ts'), 'export {};\n');
+    git(directory, 'add', '.claude/notes.ts');
+    git(directory, 'commit', '-q', '-m', 'harness');
+    git(directory, 'mv', '.claude/notes.ts', 'notes.ts');
+    expect(await readSuiteCheckout(directory)).toEqual({
+      type: 'modified',
+      commit: git(directory, 'rev-parse', 'HEAD'),
+      paths: ['notes.ts', '.claude/notes.ts'],
+    });
+    expect(head).not.toBe(git(directory, 'rev-parse', 'HEAD'));
+  });
+
+  it('reads both paths of a rename or copy from porcelain -z output', () => {
+    expect(
+      statusEntryPaths(
+        'R  new name.ts\0old name.ts\0 M app.ts\0?? .claude/x.json\0C  copy.ts\0source.ts\0',
+      ),
+    ).toEqual([
+      ['new name.ts', 'old name.ts'],
+      ['app.ts'],
+      ['.claude/x.json'],
+      ['copy.ts', 'source.ts'],
+    ]);
+  });
+
+  it('records a decided run, and returns the reason of a skipped one without writing', async () => {
+    const { directory, head } = clone();
+    const options = {
+      repositoryDirectory: directory,
+      suite: 'android-device' as const,
+      startedOn: await readSuiteCheckout(directory),
+      finishedAt: new Date(finishedAt),
+    };
+    expect(
+      await recordDecidedSuiteRun({
+        ...options,
+        decision: { type: 'skip', reason: 'no test ran' },
+      }),
+    ).toEqual({ type: 'not-recorded', reason: 'no test ran' });
+    expect(
+      await readSuiteRun(await suiteRunsDirectory(directory), head, 'android-device'),
+    ).toBeUndefined();
+    const recording = await recordDecidedSuiteRun({
+      ...options,
+      decision: { type: 'record', outcome: 'failed' },
+    });
+    expect(recording.type === 'recorded' && recording.run.outcome).toBe('failed');
   });
 
   it('refuses a record filed under another commit or suite', async () => {
@@ -319,30 +389,84 @@ describe('the device suite reporter', () => {
   });
 });
 
+describe('iosSuiteOutcome', () => {
+  const full = {
+    only: undefined,
+    interrupted: false,
+    ranCount: 30,
+    casesCount: 30,
+    allPassed: true,
+  };
+
+  it('records a pass only when every case ran and passed', () => {
+    expect(iosSuiteOutcome(full)).toEqual({ type: 'record', outcome: 'passed' });
+    expect(iosSuiteOutcome({ ...full, allPassed: false })).toEqual({
+      type: 'record',
+      outcome: 'failed',
+    });
+    expect(iosSuiteOutcome({ ...full, ranCount: 29 })).toEqual({
+      type: 'record',
+      outcome: 'failed',
+    });
+  });
+
+  it('records nothing for an --only, interrupted or empty run', () => {
+    expect(iosSuiteOutcome({ ...full, only: 'jev' })).toEqual({
+      type: 'skip',
+      reason: '--only ran a subset of the cases',
+    });
+    expect(iosSuiteOutcome({ ...full, interrupted: true })).toEqual({
+      type: 'skip',
+      reason: 'the run was interrupted',
+    });
+    expect(iosSuiteOutcome({ ...full, ranCount: 0 })).toEqual({
+      type: 'skip',
+      reason: 'no case ran',
+    });
+  });
+});
+
 describe('the installed APK’s build evidence', () => {
-  /** A tree with the web sources build evidence hashes, and a phone whose base APK carries `evidence`. */
-  async function treeAndPhone(evidence: (root: string) => Promise<unknown> | undefined) {
+  const webSources = [
+    'app/app.ts',
+    'domain/ledger.ts',
+    'package.json',
+    'package-lock.json',
+    'index.html',
+    'vite.config.ts',
+    'scripts/build/offline-shell-plugin.ts',
+    'tsconfig.json',
+  ];
+  const androidSources = [
+    'android/build.gradle',
+    'android/app/src/main/java/app/speely/diary/MainActivity.java',
+    'android/app/src/test/java/app/speely/diary/QueueTest.java',
+    'capacitor.config.json',
+  ];
+
+  /**
+   * A checkout holding the sources both kinds of build evidence hash, and a phone whose base APK carries the
+   * evidence native-debug.ts would write from it now, without the kinds named in `omit`.
+   */
+  async function checkoutAndPhone(omit: ReadonlyArray<'web' | 'android'> = []) {
     const root = temporaryRoot();
-    for (const directory of ['app', 'domain', 'scripts/build', 'apk/assets/public'])
-      mkdirSync(join(root, directory), { recursive: true });
-    for (const file of [
-      'app/app.ts',
-      'domain/ledger.ts',
-      'package.json',
-      'package-lock.json',
-      'index.html',
-      'vite.config.ts',
-      'scripts/build/offline-shell-plugin.ts',
-      'tsconfig.json',
-    ])
+    for (const file of [...webSources, ...androidSources]) {
+      mkdirSync(join(root, file, '..'), { recursive: true });
       writeFileSync(join(root, file), `// ${file}\n`);
-    const recorded = await evidence(root);
-    if (recorded !== undefined)
+    }
+    execFileSync('git', ['init', '-q', root]);
+    git(root, 'add', '.');
+    git(root, 'commit', '-q', '-m', 'sources');
+    const assets = join(root, 'apk/assets/public');
+    mkdirSync(assets, { recursive: true });
+    writeFileSync(join(assets, 'index.js'), '');
+    if (!omit.includes('web'))
       writeFileSync(
-        join(root, 'apk/assets/public/speely-web-build.json'),
-        JSON.stringify(recorded),
+        join(assets, 'speely-web-build.json'),
+        JSON.stringify({ version: 1, sourceSha256: await webSourceHashes(root) }),
       );
-    writeFileSync(join(root, 'apk/assets/public/index.js'), '');
+    if (!omit.includes('android'))
+      expect(await writeAndroidBuildEvidence('apk/assets/public', root)).toBe('written');
     execFileSync('zip', ['-q', '-r', join(root, 'base.apk'), 'assets'], { cwd: join(root, 'apk') });
     const runAdb: RunAdb = async (...args) => {
       if (args[0] === 'shell') return { stdout: 'package:/data/app/speely/base.apk\n' };
@@ -352,28 +476,55 @@ describe('the installed APK’s build evidence', () => {
     return { root, runAdb };
   }
 
-  const matching = async (root: string) => ({
-    version: 1,
-    sourceSha256: await webSourceHashes(root),
-  });
+  const refusal = 'the installed APK was not shown to be built from this tree';
 
   it('passes an APK built from this tree', async () => {
-    const { root, runAdb } = await treeAndPhone(matching);
+    const { root, runAdb } = await checkoutAndPhone();
     expect(await installedApkMismatch(runAdb, root)).toBeUndefined();
   });
 
   it('refuses an APK built from other web sources, naming the file that differs', async () => {
-    const { root, runAdb } = await treeAndPhone(matching);
+    const { root, runAdb } = await checkoutAndPhone();
     writeFileSync(join(root, 'app/app.ts'), 'export const changed = 1;\n');
     expect(await installedApkMismatch(runAdb, root)).toMatch(
       /^the installed APK was not shown to be built from this tree \(.*app\/app\.ts.*\); build and install it/,
     );
   });
 
-  it('refuses an APK that carries no build evidence', async () => {
-    const { root, runAdb } = await treeAndPhone(() => undefined);
-    expect(await installedApkMismatch(runAdb, root)).toContain(
-      'the installed APK was not shown to be built from this tree',
+  it('refuses an APK whose web sources match but whose Java or Capacitor config do not', async () => {
+    for (const file of [
+      'android/app/src/main/java/app/speely/diary/MainActivity.java',
+      'capacitor.config.json',
+    ]) {
+      const { root, runAdb } = await checkoutAndPhone();
+      writeFileSync(join(root, file), '// changed on another commit\n');
+      expect(await installedApkMismatch(runAdb, root)).toBe(
+        `${refusal} (Android build differs from current source: ${file}); build and install it from this checkout (infra/README.md, 같은 커밋 게이트), then run again`,
+      );
+    }
+  });
+
+  it('ignores Android test sources, which never reach the APK', async () => {
+    const { root, runAdb } = await checkoutAndPhone();
+    writeFileSync(join(root, 'android/app/src/test/java/app/speely/diary/QueueTest.java'), '//\n');
+    expect(await installedApkMismatch(runAdb, root)).toBeUndefined();
+  });
+
+  it('refuses an APK that carries either kind of build evidence alone', async () => {
+    for (const omitted of ['web', 'android'] as const) {
+      const { root, runAdb } = await checkoutAndPhone([omitted]);
+      expect(await installedApkMismatch(runAdb, root)).toContain(refusal);
+    }
+  });
+
+  it('writes no Android evidence outside a checkout’s top level, such as a git archive', async () => {
+    const root = temporaryRoot();
+    mkdirSync(join(root, 'public'));
+    expect(await writeAndroidBuildEvidence('public', root)).toBe('not-a-checkout');
+    const { root: checkout } = await checkoutAndPhone();
+    mkdirSync(join(checkout, 'nested/public'), { recursive: true });
+    expect(await writeAndroidBuildEvidence('public', join(checkout, 'nested'))).toBe(
+      'not-a-checkout',
     );
   });
 });

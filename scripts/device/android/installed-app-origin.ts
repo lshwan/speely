@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import { androidBuildEvidenceFile } from '../../build/native-build-evidence';
 import { failedCommandOutput, speelyPackage, type RunAdb } from './physical-device';
 
 const execFileAsync = promisify(execFile);
@@ -13,6 +14,7 @@ const webBundleMaxBytes = 256 * 1024 * 1024;
 const capacitorConfigEntry = 'assets/capacitor.config.json';
 const webBundleEntries = 'assets/public/*.js';
 const webBuildEvidenceEntry = 'assets/public/speely-web-build.json';
+const androidBuildEvidenceEntry = `assets/public/${androidBuildEvidenceFile}`;
 
 // native-debug.ts and native-release.ts write this from the same origin as the bundle's VITE_API_ORIGIN.
 const capacitorConfigSchema = z.object({
@@ -147,13 +149,15 @@ async function pullInstalledAppFiles(
   }));
 }
 
-/** The web-build evidence native-debug.ts wrote into the installed APK: which web sources it was built from. */
-export async function readInstalledWebBuildEvidence(runAdb: RunAdb): Promise<unknown> {
+/** The build evidence native-debug.ts wrote into the installed APK: which web and Android sources it was built from. */
+export async function readInstalledBuildEvidence(
+  runAdb: RunAdb,
+): Promise<{ web: unknown; android: unknown }> {
   const devicePath = await locateBaseApk(runAdb);
-  const text = await readPulledBaseApk(runAdb, devicePath, apkPath =>
-    unzipEntries(apkPath, webBuildEvidenceEntry),
-  );
-  return JSON.parse(text);
+  return readPulledBaseApk(runAdb, devicePath, async apkPath => ({
+    web: JSON.parse(await unzipEntries(apkPath, webBuildEvidenceEntry)),
+    android: JSON.parse(await unzipEntries(apkPath, androidBuildEvidenceEntry)),
+  }));
 }
 
 /** A missing host tool is not the app's fault: say so instead of advising a reinstall that erases data. */
