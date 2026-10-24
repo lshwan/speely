@@ -2,7 +2,15 @@ import { extractionSectionCharacterLimit } from './import-limits';
 
 // CSV structure only. Keep original record text for model evidence; no financial
 // column names, issuers, amounts, dates or merchant meanings are interpreted.
-type RecordText = { raw: string; cells: string[] };
+type CellSpan = { readonly start: number; readonly end: number };
+
+type RecordText = { raw: string; cells: string[]; cellSpans: CellSpan[] };
+
+/** A cell's place in the text, inside its quotes when it has them. */
+function cellContent(text: string, start: number, end: number): CellSpan {
+  const quoted = end - start >= 2 && text[start] === '"' && text[end - 1] === '"';
+  return quoted ? { start: start + 1, end: end - 1 } : { start, end };
+}
 
 export function records(text: string, delimiter = ','): RecordText[] {
   const output: RecordText[] = [];
@@ -10,22 +18,29 @@ export function records(text: string, delimiter = ','): RecordText[] {
   let start = 0,
     value = '',
     cells: string[] = [],
+    cellSpans: CellSpan[] = [],
     quoted = false,
     closed = false;
 
   let index = text.startsWith('\uFEFF') ? 1 : 0;
 
-  const field = () => {
+  let cellStart = index;
+
+  const field = (end: number) => {
     cells.push(value);
+    cellSpans.push(cellContent(text, cellStart, end));
     value = '';
     closed = false;
+    cellStart = end + 1;
   };
 
-  const row = (end: number) => {
-    field();
-    output.push({ raw: text.slice(start, end), cells });
+  const row = (cellEnd: number, end: number) => {
+    field(cellEnd);
+    output.push({ raw: text.slice(start, end), cells, cellSpans });
     cells = [];
+    cellSpans = [];
     start = end;
+    cellStart = end;
   };
 
   for (; index < text.length; index++) {
@@ -46,14 +61,15 @@ export function records(text: string, delimiter = ','): RecordText[] {
     }
 
     if (char === delimiter) {
-      field();
+      field(index);
       continue;
     }
 
     if (char === '\n' || char === '\r') {
+      const cellEnd = index;
       if (char === '\r' && text[index + 1] === '\n') index++;
 
-      row(index + 1);
+      row(cellEnd, index + 1);
       continue;
     }
 
@@ -66,8 +82,19 @@ export function records(text: string, delimiter = ','): RecordText[] {
   }
 
   if (quoted) throw new Error('CSV의 닫히지 않은 따옴표를 확인해 주세요.');
-  if (start < text.length) row(text.length);
+  if (start < text.length) row(text.length, text.length);
   return output;
+}
+
+/** Every cell's span when the text is one framed CSV section (a label row, then rows of as many cells); otherwise undefined. */
+export function csvSectionCells(text: string): CellSpan[] | undefined {
+  try {
+    if (!csvInputs(text)) return undefined;
+  } catch {
+    // Text that only looks like CSV is read as plain text.
+    return undefined;
+  }
+  return records(text).flatMap(record => record.cellSpans);
 }
 
 export function csvInputs(raw: string): string[] | undefined {

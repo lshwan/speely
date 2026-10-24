@@ -7,6 +7,7 @@ import {
   type JevQuestions,
 } from '../jev-model';
 import { extractionSectionCharacterLimit } from './import-limits';
+import { csvSectionCells } from './csv-framing';
 import { prepareExtractionReview } from './extraction';
 
 /** Whitespace-separated pieces one payment may hold; a longer payment is refused rather than truncated. */
@@ -42,7 +43,13 @@ export const extractionDisclosure =
 
 export type ExtractedReview = z.infer<typeof extractedReviewSchema>;
 
-export type Segment = { readonly text: string; readonly start: number; readonly end: number };
+/** A whitespace-separated word of the text; `cell` numbers the CSV cell it lies in, 0 throughout plain text. */
+export type Segment = {
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+  readonly cell: number;
+};
 
 /** One payment's candidate span: segments [first, last) of the section, optionally confined to one line. */
 export type PaymentUnit = {
@@ -100,12 +107,17 @@ const installmentMonthLimit = 36;
 const foreignCurrencies = Object.freeze(['USD', 'JPY', 'EUR', 'CNY', 'GBP']);
 const otherCurrency = '기타';
 
+/** Words of the text; a framed CSV section is split at its cells too, so one cell can be picked without its row. */
 export function splitSegments(text: string): Segment[] {
-  return [...text.matchAll(/\S+/g)].map(match => ({
-    text: match[0],
-    start: match.index,
-    end: match.index + match[0].length,
-  }));
+  const cells = csvSectionCells(text) ?? [{ start: 0, end: text.length }];
+  return cells.flatMap((cell, cellIndex) =>
+    [...text.slice(cell.start, cell.end).matchAll(/\S+/g)].map(match => ({
+      text: match[0],
+      start: cell.start + match.index,
+      end: cell.start + match.index + match[0].length,
+      cell: cellIndex,
+    })),
+  );
 }
 
 /** The whole section as one payment, when it is short enough to ask about at once. */
@@ -286,6 +298,8 @@ function selectedSpan(options: {
   const first = selected[0];
   const last = selected[selected.length - 1];
   if (last - first + 1 !== selected.length) return null;
+  // A span across CSV cells (a whole row) is no single field's value.
+  if (options.segments[first].cell !== options.segments[last].cell) return null;
   return options.text.slice(options.segments[first].start, options.segments[last].end);
 }
 
