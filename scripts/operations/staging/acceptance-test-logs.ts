@@ -1,6 +1,8 @@
 // Each staging acceptance case's records, and whether its flow can be rebuilt from them alone
-// (.claude/rules/device-cloud-logs.md). infra/scripts/staging.sh runs it in the logs step:
-//   npx tsx scripts/operations/staging/acceptance-test-logs.ts --since ISO_TIMESTAMP --production-project ID
+// (.claude/rules/device-cloud-logs.md). infra/scripts/staging.sh runs it after the check steps, passed or failed
+// (check_and_trace in infra/scripts/staging/run.sh):
+//   npx tsx scripts/operations/staging/acceptance-test-logs.ts --since ISO_TIMESTAMP --production-project ID \
+//     --results required|optional
 // Cases come from this checkout's acceptance reports in reports/, results started since --since. Their records are
 // read from staging's Cloud Logging over the cases' span and matched by the trace and account ids the cases
 // recorded, never by time alone. Production is read only for load-balancer requests naming the test phone, which
@@ -9,6 +11,7 @@
 // reached production.
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import {
   parseCloudLogEntries,
@@ -24,6 +27,7 @@ import {
   type FlowGap,
 } from './acceptance-flows';
 import {
+  reportFileKind,
   reportedCases,
   withResultAttachments,
   type ReportedCase,
@@ -34,9 +38,8 @@ import { stagingSettings } from './staging-run';
 
 const reportsDirectory = 'reports';
 
-// The JSON reports acceptanceReportPath names: the web and the phone suites, with an optional run label.
-const acceptanceReportPattern =
-  /^(acceptance-results|acceptance-phone-results)(-[a-z0-9-]+)?\.json$/;
+// Cloud Logging lags its sources; a case that just failed has records still on their way.
+const ingestionMarginMs = 2 * 60 * 1000;
 
 // Pads the query for clock skew between this machine and Google's receive timestamps.
 const windowGraceMs = 5000;
@@ -49,23 +52,46 @@ const { values: options } = parseArgs({
   options: {
     since: { type: 'string' },
     'production-project': { type: 'string' },
+    results: { type: 'string' },
   },
   strict: true,
 });
 const sinceMs = Date.parse(options.since ?? '');
 const productionProject = options['production-project'];
-if (Number.isNaN(sinceMs) || !productionProject)
-  throw new Error('Usage: acceptance-test-logs.ts --since ISO_TIMESTAMP --production-project ID');
+const resultsRequirement = options.results;
+if (
+  Number.isNaN(sinceMs) ||
+  !productionProject ||
+  (resultsRequirement !== 'required' && resultsRequirement !== 'optional')
+)
+  throw new Error(
+    'Usage: acceptance-test-logs.ts --since ISO_TIMESTAMP --production-project ID --results required|optional',
+  );
 const settings = stagingSettings(process.env);
 if (productionProject === settings.project)
   throw new Error(`--production-project names staging's own project ${settings.project}`);
 
 type RunReport = { name: string; path: string; report: unknown; cases: ReportedCase[] };
 
+async function reportFileNames(): Promise<string[]> {
+  try {
+    return await readdir(reportsDirectory);
+  } catch (error) {
+    // A run whose suites never started has written no report.
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
 async function runReports(): Promise<RunReport[]> {
-  const names = (await readdir(reportsDirectory)).filter(name =>
-    acceptanceReportPattern.test(name),
-  );
+  const fileNames = await reportFileNames();
+  const unrecognised = fileNames.filter(name => reportFileKind(name) === 'unrecognised');
+  // A suite's results under a name the tracer does not know would go untraced and read as a clean run.
+  if (unrecognised.length > 0)
+    throw new Error(
+      `${reportsDirectory}/ holds acceptance JSON the case tracer does not recognise: ${unrecognised.join(', ')}. Name results as acceptanceReportPath does, or move the file out.`,
+    );
+  const names = fileNames.filter(name => reportFileKind(name) === 'results');
   const reports = await Promise.all(
     names.map(async (fileName): Promise<RunReport> => {
       const path = join(reportsDirectory, fileName);
@@ -135,23 +161,29 @@ type CaseOutcome = {
 
 const reports = await runReports();
 const cases = reports.flatMap(report => report.cases);
-if (cases.length === 0)
-  throw new Error(
-    `No acceptance results in ${reportsDirectory}/ started since ${options.since ?? ''}`,
-  );
+if (cases.length === 0) {
+  const nothingTraced = `No acceptance results in ${reportsDirectory}/ started since ${options.since ?? ''}`;
+  // After checks that passed, no results means the cases' flows went untraced: never a clean run.
+  if (resultsRequirement === 'required')
+    throw new Error(`${nothingTraced}, though the checks passed`);
+  process.stdout.write(`${nothingTraced}: the checks stopped before any case; nothing to trace\n`);
+  process.exit(0);
+}
 const phoneModels = [...new Set(cases.flatMap(entry => entry.phoneModel ?? []))];
 if (phoneModels.length > 1)
   throw new Error(`The reports name several test phones: ${phoneModels.join(', ')}`);
 const phoneModel = phoneModels.at(0);
 const phoneCases = cases.filter(entry => entry.phoneModel !== undefined);
 
-const records = await stagingRecords(spanOf(cases));
+const span = spanOf(cases);
+await delay(Math.max(0, span.endMs + ingestionMarginMs - Date.now()));
+const records = await stagingRecords(span);
 const productionRecords =
   phoneModel === undefined
     ? []
     : await productionPhoneRequests(productionProject, { phoneCases, phoneModel });
 
-// One directory per run; a rerun of the logs step replaces it whole, so no extract outlives its case's records.
+// One directory per run; a rerun replaces it whole, so no extract outlives its case's records.
 const outDirectory = join(
   reportsDirectory,
   'acceptance-test-logs',

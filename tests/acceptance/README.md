@@ -84,13 +84,14 @@ Each case annotates its result, in the JSON report under `reports/`, with the tr
 browser and API requests with (`web-trace-ids`), the ids of the accounts its clean-up signed in to (`created-ids`)
 and, on the phone, the phone's model (`phone-model`). Nothing new is sent to the server.
 
-The staging `logs` step then runs `scripts/operations/staging/acceptance-test-logs.ts`. It reads staging's records
+After the staging check steps, whether they passed or failed and before down, `infra/scripts/staging.sh` runs
+`scripts/operations/staging/acceptance-test-logs.ts`, so a failing case gets its records too. It reads staging's records
 over the run and selects each case's by those ids: its traces, the accounts they and its clean-up name, and staging
 load-balancer requests naming the test phone, inside the case's window; never by the window alone. It writes them to
 `reports/acceptance-test-logs/<run start>/<case>.jsonl`, attaches that file to the case's result in the report, and
 rebuilds each request (load balancer, route, status, latency, checkpoints in order) into `flows.json`. A case whose
 flow has a gap (a state change or refusal without its checkpoint, a request only one side logged, a trace with no
-records, or no records at all) is listed as `DEFECT` and fails the step, as does any request naming the test phone in
+records, or no records at all) is listed as `DEFECT` and fails the run, as does any request naming the test phone in
 production's load-balancer logs, which are counted and never copied.
 
 ## Verifying the suite locally

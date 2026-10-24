@@ -11,7 +11,8 @@ export type StagingSettings = {
 
 const stagingRunFile = 'ledger.json';
 
-// The one project a run may touch: never production's backups, secrets or logs.
+// The one project a run writes to or reads data from. Of production it reads only the load balancer's requests naming
+// the test phone, counted and never copied (acceptance-test-logs.ts); never its backups, secrets or other logs.
 const stagingProject = 'speely-staging';
 
 const seededTransactionSchema = z

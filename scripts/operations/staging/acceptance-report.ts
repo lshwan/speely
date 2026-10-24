@@ -22,6 +22,15 @@ export type ReportedCase = {
   phoneModel: string | undefined;
 };
 
+// The reports acceptanceReportPath names: acceptance-results, acceptance-<suite>-results, each with an optional label.
+const acceptanceResultsPattern = /^acceptance(-[a-z]+)?-results(-[a-z0-9-]+)?\.json$/;
+
+/** What a file in reports/ is to the case tracer: a suite's results, something else, or acceptance JSON it cannot read. */
+export function reportFileKind(fileName: string): 'results' | 'other' | 'unrecognised' {
+  if (acceptanceResultsPattern.test(fileName)) return 'results';
+  return fileName.startsWith('acceptance') && fileName.endsWith('.json') ? 'unrecognised' : 'other';
+}
+
 /** A file attached to one case's result in its report. */
 export type ResultAttachment = { name: string; path: string; contentType: string };
 

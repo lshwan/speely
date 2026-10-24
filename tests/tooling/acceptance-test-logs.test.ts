@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { request as playwrightRequest, type TestInfo } from '@playwright/test';
 import {
   parseCloudLogEntries,
@@ -14,6 +18,7 @@ import {
   type CaseLogRequest,
 } from '../../scripts/operations/staging/acceptance-flows';
 import {
+  reportFileKind,
   reportedCases,
   withResultAttachments,
 } from '../../scripts/operations/staging/acceptance-report';
@@ -334,6 +339,20 @@ function syntheticReport(model = phoneModel) {
 }
 
 describe('the acceptance report', () => {
+  it("recognises every suite's results, labelled or not, and flags other acceptance JSON", () => {
+    for (const name of [
+      'acceptance-results.json',
+      'acceptance-phone-results.json',
+      'acceptance-ios-results.json',
+      'acceptance-results-previous-release-seed.json',
+    ])
+      expect(reportFileKind(name)).toBe('results');
+    for (const name of ['acceptance-summary.json', 'acceptance_results.json'])
+      expect(reportFileKind(name)).toBe('unrecognised');
+    for (const name of ['acceptance-test-logs', 'acceptance-ios', 'device-results.json'])
+      expect(reportFileKind(name)).toBe('other');
+  });
+
   it('lists each result with its window, ids and phone model', () => {
     expect(reportedCases(syntheticReport(), 'acceptance-phone-results')).toEqual([
       {
@@ -464,5 +483,54 @@ describe("a case's traces", () => {
     const annotations: TestInfo['annotations'] = [];
     caseTraces(origin).annotate({ annotations });
     expect(annotations).toEqual([]);
+  });
+});
+
+describe('the case tracer with no case results', () => {
+  const entryPoint = resolve(__dirname, '../../scripts/operations/staging/acceptance-test-logs.ts');
+
+  function traceEmptyRun(results: 'required' | 'optional') {
+    const directory = mkdtempSync(join(tmpdir(), 'speely-acceptance-trace-'));
+    try {
+      const outcome = spawnSync(
+        process.execPath,
+        [
+          '--import',
+          import.meta.resolve('tsx'),
+          entryPoint,
+          '--since',
+          '2026-10-24T02:59:00Z',
+          '--production-project',
+          'speely',
+          '--results',
+          results,
+        ],
+        {
+          cwd: directory,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            SPEELY_STAGING_ORIGIN: origin,
+            SPEELY_STAGING_PROJECT: 'speely-staging',
+            SPEELY_STAGING_RUN_DIRECTORY: directory,
+          },
+        },
+      );
+      return { status: outcome.status, output: outcome.stdout + outcome.stderr };
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
+  it('fails after checks that passed, which must have left results', () => {
+    const { status, output } = traceEmptyRun('required');
+    expect(status).not.toBe(0);
+    expect(output).toContain('though the checks passed');
+  });
+
+  it('reads nothing and passes after checks that stopped before any case', () => {
+    const { status, output } = traceEmptyRun('optional');
+    expect(status).toBe(0);
+    expect(output).toContain('nothing to trace');
   });
 });

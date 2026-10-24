@@ -157,8 +157,14 @@ step_logs() {
   run_tsx scripts/operations/staging/check-staging-logs.ts \
     --since "$(cat "$started_at_file")" --region "$(staging_value var.region)" \
     --planned-outages "$planned_outages_file"
+}
+
+# Each acceptance case's records and whether its flow can be rebuilt from them (tests/acceptance/README.md).
+# It reads Cloud Logging only, so it needs no VM. $1 is required or optional: whether no case results since the
+# run started is a failure.
+trace_acceptance_cases() {
   run_tsx scripts/operations/staging/acceptance-test-logs.ts \
-    --since "$(cat "$started_at_file")" --production-project "$production_project_id"
+    --since "$(cat "$started_at_file")" --production-project "$production_project_id" --results "$1"
 }
 
 # A restart pulls the release tag again: after a rerun of up it names the previous release, which would

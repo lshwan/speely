@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -42,11 +42,21 @@ type StagingRun = {
   readonly exited: Promise<number | null>;
 };
 
-type RunSetup = { readonly checks?: string; readonly phoneCases?: 'required' | 'skipped' };
+type RunSetup = {
+  readonly checks?: string;
+  readonly trace?: string;
+  readonly phoneCases?: 'required' | 'skipped';
+};
+
+const tracePasses = 'trace_acceptance_cases() { echo "trace: ran ($1)"; }';
 
 function startRun(
   upSeconds: number,
-  { checks = 'run_check_steps() { echo "checks: ran"; }', phoneCases = 'required' }: RunSetup = {},
+  {
+    checks = 'run_check_steps() { echo "checks: ran"; }',
+    trace = tracePasses,
+    phoneCases = 'required',
+  }: RunSetup = {},
 ): StagingRun {
   const root = mkdtempSync(join(tmpdir(), 'speely-staging-phases-'));
   temporaryRoots.push(root);
@@ -63,6 +73,7 @@ function startRun(
     'check_up_inputs() { :; }',
     `step_up() { echo "up: start"; /usr/bin/perl "${fakeTerraformPath}" ${String(upSeconds)}; echo "up: done"; }`,
     checks,
+    trace,
     `step_down() { echo "down: start"; /usr/bin/perl "${fakeTerraformPath}" 2; echo "down: done"; }`,
     'run_acceptance candidate',
   ].join('\n');
@@ -203,4 +214,85 @@ describe('staging run phases', () => {
     },
     runTimeoutMs,
   );
+
+  it(
+    'traces the acceptance cases after a failed check step, before down',
+    async () => {
+      const run = startRun(1, {
+        checks: 'run_check_steps() { echo "checks: acceptance failed"; return 1; }',
+      });
+
+      expect(await run.exited).toBe(1);
+      const log = run.log();
+      expect(log).toContain('trace: ran (optional)');
+      expect(log.indexOf('checks: acceptance failed')).toBeLessThan(log.indexOf('trace: ran'));
+      expect(log.indexOf('trace: ran')).toBeLessThan(log.indexOf('down: start'));
+      expect(log).toContain('the acceptance run failed');
+    },
+    runTimeoutMs,
+  );
+
+  it(
+    'fails a run whose checks passed when a case flow has a gap, and still tears down',
+    async () => {
+      const run = startRun(1, {
+        trace: 'trace_acceptance_cases() { echo "trace: DEFECT"; return 1; }',
+      });
+
+      expect(await run.exited).toBe(1);
+      const log = run.log();
+      expect(log).toContain('down: done');
+      expect(log).toContain('the acceptance run failed');
+    },
+    runTimeoutMs,
+  );
+});
+
+describe('checks, then the trace', () => {
+  function checkAndTrace(checkStatus: number, traceStatus: number) {
+    const script = [
+      'set -euo pipefail',
+      `source "${stagingScripts}/common.sh"`,
+      `source "${stagingScripts}/run.sh"`,
+      `run_check_steps() { echo "checks: $*"; set -e; return ${String(checkStatus)}; }`,
+      'is_check_step() { [ "$1" = logs ]; }',
+      `trace_acceptance_cases() { echo "trace: $1"; return ${String(traceStatus)}; }`,
+      'check_and_trace logs',
+      'echo "after: $?"',
+    ].join('\n');
+    const outcome = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
+    return { status: outcome.status, output: outcome.stdout };
+  }
+
+  it("keeps the first failure's status, traces whatever failed, and requires results only after passing checks", () => {
+    expect(checkAndTrace(3, 1)).toEqual({
+      status: 3,
+      output: 'checks: logs\n== staging: tracing the acceptance cases\ntrace: optional\n',
+    });
+    expect(checkAndTrace(0, 1)).toEqual({
+      status: 1,
+      output: 'checks: logs\n== staging: tracing the acceptance cases\ntrace: required\n',
+    });
+    expect(checkAndTrace(0, 0)).toEqual({
+      status: 0,
+      output: 'checks: logs\n== staging: tracing the acceptance cases\ntrace: required\nafter: 0\n',
+    });
+  });
+
+  it('stops on an unknown step before the checks or the trace', () => {
+    const script = [
+      'set -euo pipefail',
+      `source "${stagingScripts}/common.sh"`,
+      `source "${stagingScripts}/run.sh"`,
+      'usage=usage',
+      'is_check_step() { [ "$1" = logs ]; }',
+      'run_check_steps() { echo "checks: ran"; }',
+      'trace_acceptance_cases() { echo "trace: ran"; }',
+      'check_and_trace lgos',
+    ].join('\n');
+    const outcome = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
+    expect(outcome.status).not.toBe(0);
+    expect(outcome.stdout).toBe('');
+    expect(outcome.stderr).toContain('unknown step lgos');
+  });
 });
