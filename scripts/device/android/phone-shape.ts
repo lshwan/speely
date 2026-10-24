@@ -51,19 +51,40 @@ export async function currentShape(runAdb: RunAdb): Promise<ShapeReading> {
   return readShape((await runAdb('shell', 'wm', 'size')).stdout);
 }
 
-/** Asks the device-state service for the shape; false when the phone has no such service or states. */
-async function requestShape(runAdb: RunAdb, shape: PhoneShape): Promise<boolean> {
+type ShapeRequest = { type: 'requested' } | { type: 'unavailable'; reason: string };
+
+const commandOutputLimit = 200;
+
+/** What a failed adb command printed, on one line, for the operator's log. */
+function failureLine(error: unknown): string {
+  const output = failedCommandOutput(error).replace(/\s+/g, ' ').trim();
+  return output === '' ? 'no output' : output.slice(0, commandOutputLimit);
+}
+
+type StatesListing = { type: 'listed'; output: string } | { type: 'failed'; reason: string };
+
+/** Asks the device-state service for the shape, or says why adb cannot set it. */
+async function requestShape(runAdb: RunAdb, shape: PhoneShape): Promise<ShapeRequest> {
+  // A phone adb cannot fold is folded by the operator: each failure is reported, never fatal.
   const printStates = await runAdb('shell', 'cmd', 'device_state', 'print-states').then(
-    result => result.stdout,
-    // Phones without the device-state service cannot be folded from adb; the operator folds them.
-    () => '',
+    (result): StatesListing => ({ type: 'listed', output: result.stdout }),
+    (error: unknown): StatesListing => ({ type: 'failed', reason: failureLine(error) }),
   );
-  const states = foldStates(printStates);
-  if (states.type === 'unsupported') return false;
-  const stateId = shape === 'folded' ? states.foldedId : states.unfoldedId;
-  return runAdb('shell', 'cmd', 'device_state', 'state', String(stateId)).then(
-    () => true,
-    () => false,
+  if (printStates.type === 'failed')
+    return {
+      type: 'unavailable',
+      reason: `device_state print-states failed: ${printStates.reason}`,
+    };
+  const states = foldStates(printStates.output);
+  if (states.type === 'unsupported')
+    return { type: 'unavailable', reason: 'the phone lists no folded and unfolded device states' };
+  const stateId = String(shape === 'folded' ? states.foldedId : states.unfoldedId);
+  return runAdb('shell', 'cmd', 'device_state', 'state', stateId).then(
+    (): ShapeRequest => ({ type: 'requested' }),
+    (error: unknown): ShapeRequest => ({
+      type: 'unavailable',
+      reason: `device_state state ${stateId} failed: ${failureLine(error)}`,
+    }),
   );
 }
 
@@ -127,12 +148,17 @@ export async function ensureShape(wait: ShapeWait): Promise<ShapeOutcome> {
   if (initial.type === 'confirmed' && initial.shape === wait.shape)
     return { type: 'confirmed', reading: initial, by: 'already' };
   wait.say(`phone: the phone reports ${describeReading(initial)}; asking it for ${wait.shape}`);
-  if (await requestShape(wait.runAdb, wait.shape)) {
+  const request = await requestShape(wait.runAdb, wait.shape);
+  if (request.type === 'requested') {
     const settled = await pollForShape(wait, wait.settleMs);
     if (settled.type === 'matched')
       return { type: 'confirmed', reading: settled.reading, by: 'adb' };
-    await releaseShape(wait.runAdb);
+    wait.say(`phone: the display did not follow the requested ${wait.shape} state`);
+  } else {
+    wait.say(`phone: adb cannot set the shape: ${request.reason}`);
   }
+  // An override left by an earlier pass would hold the screen whatever the operator does.
+  await releaseShape(wait.runAdb);
   wait.say(operatorInstruction(wait));
   const byHand = await pollForShape(wait, wait.operatorTimeoutMs);
   if (byHand.type === 'matched')

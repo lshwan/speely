@@ -182,6 +182,24 @@ describe('staging phone step', () => {
     expect(status).toBe(143);
   });
 
+  it('stops after a Ctrl-C the running pass survived, instead of starting the next shape', () => {
+    const { status, output } = runAcceptanceStep(
+      [
+        namedPhone,
+        // INT to the pass and the shape subshell around it, while the phone cases ignore it and run to the end.
+        'npm() { echo "CALL npm $*"; [ "$1 $2" != "run test:acceptance:phone" ] || sh -c \'trap "" INT; kill -INT $PPID $(ps -o ppid= -p $PPID); sleep 0.3\'; }',
+        'run_phone_pass() { npm run test:acceptance:phone; }',
+      ].join('\n'),
+      'step_phone',
+    );
+    expect(calls(output).slice(-2)).toEqual([
+      'CALL npm run test:acceptance:phone',
+      'CALL npx tsx scripts/device/android/set-phone-shape.ts release',
+    ]);
+    expect(output).not.toContain('ensure unfolded');
+    expect(status).not.toBe(0);
+  });
+
   it('fails a run whose passes passed when the fold could not be handed back', () => {
     const { status, output } = runAcceptanceStep(
       [

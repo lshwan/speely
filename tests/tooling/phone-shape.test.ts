@@ -65,11 +65,13 @@ function fakePhone({
   wants,
   deviceStates,
   foldsByHandAfterMs,
+  refusedStateIds = [],
 }: {
   shape: PhoneShape;
   wants: PhoneShape;
   deviceStates: 'followed' | 'ignored' | 'absent';
   foldsByHandAfterMs?: number;
+  refusedStateIds?: ReadonlyArray<string>;
 }): FakePhone {
   const commands: string[] = [];
   const said: string[] = [];
@@ -84,6 +86,11 @@ function fakePhone({
       if (command === 'shell wm size') return { stdout: screens[override ?? physical] };
       if (deviceStates === 'absent') throw missingServiceError;
       if (command === 'shell cmd device_state print-states') return { stdout: printStates };
+      if (refusedStateIds.some(stateId => command === `shell cmd device_state state ${stateId}`))
+        throw Object.assign(new Error('Command failed: adb shell cmd device_state state'), {
+          stdout: '',
+          stderr: 'Security exception: the state request was refused\n',
+        });
       if (command === 'shell cmd device_state state reset') override = undefined;
       else if (deviceStates === 'followed')
         override = command.endsWith(' 0') ? 'folded' : 'unfolded';
@@ -136,6 +143,29 @@ describe('putting the phone in a shape', () => {
     expect(instruction).toContain('테스트 폰(R5SYNTHETIC)을 접어 바깥 화면으로 두세요');
     expect(instruction).toContain('Fold the test phone R5SYNTHETIC closed');
     expect(instruction).toContain('waiting up to 60s');
+  });
+
+  it("releases the previous pass's override when adb refuses the next shape, then tells the operator why", async () => {
+    const phone = fakePhone({
+      shape: 'unfolded',
+      wants: 'folded',
+      deviceStates: 'followed',
+      refusedStateIds: ['2'],
+    });
+    expect(await ensureShape(phone.wait)).toMatchObject({ type: 'confirmed', by: 'adb' });
+    phone.commands.length = 0;
+    // The phone lies open under the folded override; once released it shows the inner screen again.
+    expect(await ensureShape({ ...phone.wait, shape: 'unfolded' })).toMatchObject({
+      type: 'confirmed',
+      by: 'operator',
+      reading: { shape: 'unfolded' },
+    });
+    const reset = phone.commands.indexOf('shell cmd device_state state reset');
+    expect(phone.commands.indexOf('shell cmd device_state state 2')).toBeLessThan(reset);
+    expect(phone.said).toContainEqual(
+      'phone: adb cannot set the shape: device_state state 2 failed: Security exception: the state request was refused',
+    );
+    expect(phone.said.at(-1)).toContain('Unfold the test phone R5SYNTHETIC fully');
   });
 
   it('asks the operator straight away on a phone without the device-state service', async () => {
