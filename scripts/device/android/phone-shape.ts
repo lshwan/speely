@@ -1,0 +1,141 @@
+import { foldStates, screenSize } from '../exploratory/android-readings';
+import { failedCommandOutput, type RunAdb } from './physical-device';
+
+/** The two screens of a foldable: the narrow cover screen, or the wide inner one. */
+export type PhoneShape = 'folded' | 'unfolded';
+
+export const phoneShapes: ReadonlyArray<PhoneShape> = Object.freeze(['folded', 'unfolded']);
+
+export type ShapeReading =
+  | { type: 'confirmed'; shape: PhoneShape; widthPx: number; heightPx: number }
+  | { type: 'unreadable'; reason: string };
+
+// A cover screen is tall and narrow (Galaxy Fold 720x1680, about 2.3); an inner screen near square (about 1.4).
+const coverScreenMinimumAspect = 1.8;
+const innerScreenMaximumAspect = 1.6;
+
+/** The shape the phone is in, from the panel `wm size` reports: never from what a run asked for. */
+export function readShape(wmSizeOutput: string): ShapeReading {
+  // The physical size follows the active panel; an override would stay the same across a fold.
+  if (/Override size:/.test(wmSizeOutput))
+    return { type: 'unreadable', reason: 'a wm size override hides the active panel' };
+  const size = screenSize(wmSizeOutput);
+  if (size === undefined || size.widthPx === 0 || size.heightPx === 0)
+    return { type: 'unreadable', reason: 'wm size reported no physical size' };
+  const aspect = Math.max(size.widthPx, size.heightPx) / Math.min(size.widthPx, size.heightPx);
+  const dimensions = { widthPx: size.widthPx, heightPx: size.heightPx };
+  if (aspect >= coverScreenMinimumAspect)
+    return { type: 'confirmed', shape: 'folded', ...dimensions };
+  if (aspect <= innerScreenMaximumAspect)
+    return { type: 'confirmed', shape: 'unfolded', ...dimensions };
+  return {
+    type: 'unreadable',
+    reason: `a ${String(size.widthPx)}x${String(size.heightPx)} screen is neither a cover nor an inner screen`,
+  };
+}
+
+export function describeReading(reading: ShapeReading): string {
+  switch (reading.type) {
+    case 'confirmed':
+      return `${reading.shape} (${String(reading.widthPx)}x${String(reading.heightPx)})`;
+    case 'unreadable':
+      return `unknown: ${reading.reason}`;
+    default: {
+      const unhandled: never = reading;
+      return unhandled;
+    }
+  }
+}
+
+export async function currentShape(runAdb: RunAdb): Promise<ShapeReading> {
+  return readShape((await runAdb('shell', 'wm', 'size')).stdout);
+}
+
+/** Asks the device-state service for the shape; false when the phone has no such service or states. */
+async function requestShape(runAdb: RunAdb, shape: PhoneShape): Promise<boolean> {
+  const printStates = await runAdb('shell', 'cmd', 'device_state', 'print-states').then(
+    result => result.stdout,
+    // Phones without the device-state service cannot be folded from adb; the operator folds them.
+    () => '',
+  );
+  const states = foldStates(printStates);
+  if (states.type === 'unsupported') return false;
+  const stateId = shape === 'folded' ? states.foldedId : states.unfoldedId;
+  return runAdb('shell', 'cmd', 'device_state', 'state', String(stateId)).then(
+    () => true,
+    () => false,
+  );
+}
+
+const missingDeviceStateService = /Can't find service: device_state/;
+
+/** Hands the fold back to the hinge: an override left behind would ignore the operator's folding. */
+export async function releaseShape(runAdb: RunAdb): Promise<void> {
+  try {
+    await runAdb('shell', 'cmd', 'device_state', 'state', 'reset');
+  } catch (error) {
+    // A phone without the device-state service holds no override to release.
+    if (missingDeviceStateService.test(failedCommandOutput(error))) return;
+    throw error;
+  }
+}
+
+export type ShapeWait = {
+  runAdb: RunAdb;
+  serial: string;
+  shape: PhoneShape;
+  /** How long a requested state may take to reach the display. */
+  settleMs: number;
+  /** How long the operator has to fold or unfold the phone by hand. */
+  operatorTimeoutMs: number;
+  pollMs: number;
+  sleep: (durationMs: number) => Promise<void>;
+  now: () => number;
+  say: (line: string) => void;
+};
+
+type ConfirmedShape = Extract<ShapeReading, { type: 'confirmed' }>;
+
+export type ShapeOutcome =
+  | { type: 'confirmed'; reading: ConfirmedShape; by: 'already' | 'adb' | 'operator' }
+  | { type: 'timed-out'; last: ShapeReading };
+
+type PollOutcome =
+  { type: 'matched'; reading: ConfirmedShape } | { type: 'timed-out'; last: ShapeReading };
+
+function operatorInstruction({ serial, shape, operatorTimeoutMs }: ShapeWait): string {
+  const seconds = String(Math.round(operatorTimeoutMs / 1000));
+  return shape === 'folded'
+    ? `phone: 테스트 폰(${serial})을 접어 바깥 화면으로 두세요. Fold the test phone ${serial} closed so its cover screen is in use; waiting up to ${seconds}s.`
+    : `phone: 테스트 폰(${serial})을 끝까지 펼쳐 안쪽 화면으로 두세요. Unfold the test phone ${serial} fully so its inner screen is in use; waiting up to ${seconds}s.`;
+}
+
+async function pollForShape(wait: ShapeWait, timeoutMs: number): Promise<PollOutcome> {
+  const deadline = wait.now() + timeoutMs;
+  for (;;) {
+    const last = await currentShape(wait.runAdb);
+    if (last.type === 'confirmed' && last.shape === wait.shape)
+      return { type: 'matched', reading: last };
+    if (wait.now() >= deadline) return { type: 'timed-out', last };
+    await wait.sleep(wait.pollMs);
+  }
+}
+
+/** Puts the phone in the shape, by adb when it can and by the operator otherwise, and confirms it from the display. */
+export async function ensureShape(wait: ShapeWait): Promise<ShapeOutcome> {
+  const initial = await currentShape(wait.runAdb);
+  if (initial.type === 'confirmed' && initial.shape === wait.shape)
+    return { type: 'confirmed', reading: initial, by: 'already' };
+  wait.say(`phone: the phone reports ${describeReading(initial)}; asking it for ${wait.shape}`);
+  if (await requestShape(wait.runAdb, wait.shape)) {
+    const settled = await pollForShape(wait, wait.settleMs);
+    if (settled.type === 'matched')
+      return { type: 'confirmed', reading: settled.reading, by: 'adb' };
+    await releaseShape(wait.runAdb);
+  }
+  wait.say(operatorInstruction(wait));
+  const byHand = await pollForShape(wait, wait.operatorTimeoutMs);
+  if (byHand.type === 'matched')
+    return { type: 'confirmed', reading: byHand.reading, by: 'operator' };
+  return byHand;
+}

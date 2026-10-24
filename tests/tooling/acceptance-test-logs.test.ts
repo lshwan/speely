@@ -377,6 +377,19 @@ describe('the acceptance report', () => {
     ]);
   });
 
+  it('keys each phone case apart by the shape its pass ran in, so a failure names the shape', () => {
+    const keys = ['acceptance-phone-results-folded', 'acceptance-phone-results-unfolded'].map(
+      name => {
+        expect(reportFileKind(`${name}.json`)).toBe('results');
+        return reportedCases(syntheticReport(), name)[0].key;
+      },
+    );
+    expect(keys).toEqual([
+      'acceptance-phone-results-folded-app-spec-ts-36-phone-0',
+      'acceptance-phone-results-unfolded-app-spec-ts-36-phone-0',
+    ]);
+  });
+
   it('reads a phone model with a space whole', () => {
     expect(
       reportedCases(syntheticReport('Pixel 8'), 'phone').map(entry => entry.phoneModel),
