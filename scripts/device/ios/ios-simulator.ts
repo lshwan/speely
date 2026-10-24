@@ -53,12 +53,42 @@ async function eraseSuiteSimulator(simulator: { name: string; udid: string }): P
   await simctl('erase', simulator.udid);
 }
 
-/** Finds or creates the named simulator, erases it and boots it. */
+/**
+ * Keyboard features that animate while a test types (the prediction bar, autocorrection, the slide-to-type
+ * introduction). A candidate cause of XCTest waiting forever for the app to go idle after a keyboard opens.
+ */
+const quietKeyboardPreferences: Readonly<Record<string, boolean>> = Object.freeze({
+  KeyboardAutocorrection: false,
+  KeyboardPrediction: false,
+  KeyboardShowPredictionBar: false,
+  KeyboardCheckSpelling: false,
+  KeyboardContinuousPathEnabled: false,
+  DidShowContinuousPathIntroduction: true,
+  KeyboardDidShowProductivityTutorial: true,
+});
+
+/** Set on the booted simulator before any app opens a keyboard; an erase puts them back. */
+async function quietKeyboard(udid: string): Promise<void> {
+  for (const [key, enabled] of Object.entries(quietKeyboardPreferences))
+    await simctl(
+      'spawn',
+      udid,
+      'defaults',
+      'write',
+      'com.apple.Preferences',
+      key,
+      '-bool',
+      String(enabled),
+    );
+}
+
+/** Finds or creates the named simulator, erases it, boots it and quiets its keyboard. */
 export async function prepareSuiteSimulator(name = suiteSimulatorName): Promise<SuiteSimulator> {
   const udid = await findOrCreateSuiteSimulator(name);
   await eraseSuiteSimulator({ name, udid });
   await simctl('boot', udid);
   await simctl('bootstatus', udid, '-b');
+  await quietKeyboard(udid);
   return { name, udid, runtime: suiteRuntime };
 }
 

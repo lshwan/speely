@@ -1,4 +1,4 @@
-import { signInByApi, signUpByApi } from '../helpers/account-api';
+import { savedDashboards, signInByApi, signUpByApi } from '../helpers/account-api';
 import { expect, test } from '../helpers/ios-acceptance-test';
 import {
   joinOwnersLedger,
@@ -15,8 +15,10 @@ test('[I05] keeps an encrypted manual draft in the iOS app across a relaunch, an
   accounts,
   target,
 }) => {
-  const account = accounts.create('iOS Draft Tester');
-  await onSimulator.runAppTest({ method: 'testManualDraftRestart', account });
+  const { account } = await onSimulator.runAppTest({
+    method: 'testManualDraftRestart',
+    prepare: () => ({ account: accounts.create('iOS Draft Tester') }),
+  });
 
   const session = await signInByApi(target.origin, account);
   expect(merchantAmounts(await savedTransactions(session))).toEqual(['IOS DRAFT CAFE:9100']);
@@ -27,8 +29,10 @@ test('[I06] holds the same payment for review in the iOS app: linked as a duplic
   accounts,
   target,
 }) => {
-  const account = accounts.create('iOS Duplicate Tester');
-  await onSimulator.runAppTest({ method: 'testDuplicatePaymentReview', account });
+  const { account } = await onSimulator.runAppTest({
+    method: 'testDuplicatePaymentReview',
+    prepare: () => ({ account: accounts.create('iOS Duplicate Tester') }),
+  });
 
   const session = await signInByApi(target.origin, account);
   expect(merchantAmounts(await savedTransactions(session))).toEqual([
@@ -42,8 +46,10 @@ test('[I07] leaves the date of card text without a year for the user in the iOS 
   accounts,
   target,
 }) => {
-  const account = accounts.create('iOS Missing Year Tester');
-  await onSimulator.runAppTest({ method: 'testNativeMissingYear', account });
+  const { account } = await onSimulator.runAppTest({
+    method: 'testNativeMissingYear',
+    prepare: () => ({ account: accounts.create('iOS Missing Year Tester') }),
+  });
 
   const session = await signInByApi(target.origin, account);
   expect(await savedTransactions(session)).toEqual([]);
@@ -54,8 +60,10 @@ test('[I08] adds, renames, uses and archives a shared category in the iOS app; t
   accounts,
   target,
 }) => {
-  const account = accounts.create('iOS Category Tester');
-  await onSimulator.runAppTest({ method: 'testSharedCategories', account });
+  const { account } = await onSimulator.runAppTest({
+    method: 'testSharedCategories',
+    prepare: () => ({ account: accounts.create('iOS Category Tester') }),
+  });
 
   const session = await signInByApi(target.origin, account);
   const [category, ...otherCategories] = await savedGroupCategories(session);
@@ -80,12 +88,17 @@ test('[I09] sets who paid and who spent in the iOS app on a ledger shared with a
   accounts,
   target,
 }) => {
-  const owner = accounts.create('iOS People Tester');
-  const partner = accounts.create('iOS Partner');
-  const ownerSession = await signUpByApi(target.origin, owner);
-  const partnerSession = await signUpByApi(target.origin, partner);
-  await joinOwnersLedger(ownerSession, partnerSession);
-  await onSimulator.runAppTest({ method: 'testTransactionPeople', account: owner });
+  const { ownerSession, partnerSession } = await onSimulator.runAppTest({
+    method: 'testTransactionPeople',
+    prepare: async () => {
+      const owner = accounts.create('iOS People Tester');
+      const partner = accounts.create('iOS Partner');
+      const owned = await signUpByApi(target.origin, owner);
+      const joining = await signUpByApi(target.origin, partner);
+      await joinOwnersLedger(owned, joining);
+      return { account: owner, ownerSession: owned, partnerSession: joining };
+    },
+  });
 
   const transactions = await savedTransactions(ownerSession);
   expect(merchantAmounts(transactions)).toEqual([
@@ -109,5 +122,17 @@ test('[I09] sets who paid and who spent in the iOS app on a ledger shared with a
     expect(transaction).toMatchObject({
       ownerId: ownerSession.userId,
       consumerId: ownerSession.userId,
+      classification: 'confirmed',
     });
+
+  // The last saved diary filter: card owner is the owner, every spender, this month.
+  const [dashboard, ...otherDashboards] = await savedDashboards(ownerSession);
+  expect(otherDashboards).toEqual([]);
+  const totalWidget = dashboard?.document.widgets.find(widget => widget.kind === 'total');
+  expect(totalWidget?.query).toMatchObject({
+    payerId: ownerSession.userId,
+    consumerId: null,
+    ownerId: null,
+    period: 'this-month',
+  });
 });

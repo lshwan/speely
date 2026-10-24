@@ -9,8 +9,10 @@ test('[I18] keeps a diary design as an encrypted draft in the iOS app across a r
   accounts,
   target,
 }) => {
-  const account = accounts.create('iOS Design Draft Tester');
-  await onSimulator.runAppTest({ method: 'testDesignDraftRestart', account });
+  const { account } = await onSimulator.runAppTest({
+    method: 'testDesignDraftRestart',
+    prepare: () => ({ account: accounts.create('iOS Design Draft Tester') }),
+  });
 
   const session = await signInByApi(target.origin, account);
   const [dashboard, ...otherDashboards] = await savedDashboards(session);

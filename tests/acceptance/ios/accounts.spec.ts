@@ -16,8 +16,10 @@ test('[I01] signs up in the iOS app, saves a manual record and reads pasted card
   accounts,
   target,
 }) => {
-  const account = accounts.create('iOS Tester');
-  await onSimulator.runAppTest({ method: 'testAccountManualAndPastedText', account });
+  const { account } = await onSimulator.runAppTest({
+    method: 'testAccountManualAndPastedText',
+    prepare: () => ({ account: accounts.create('iOS Tester') }),
+  });
 
   const session = await signInByApi(target.origin, account);
   expect(merchantAmounts(await savedTransactions(session))).toEqual([
@@ -31,8 +33,10 @@ test('[I02] keeps the iOS session through eight relaunches, each reading the rec
   accounts,
   target,
 }) => {
-  const account = accounts.create('iOS Session Tester');
-  await onSimulator.runAppTest({ method: 'testSessionRepeatedRestart', account });
+  const { account } = await onSimulator.runAppTest({
+    method: 'testSessionRepeatedRestart',
+    prepare: () => ({ account: accounts.create('iOS Session Tester') }),
+  });
 
   const session = await signInByApi(target.origin, account);
   const transactions = await savedTransactions(session);
@@ -45,12 +49,13 @@ test('[I03] changes the password in the iOS app; after a relaunch only the new o
   accounts,
   target,
 }) => {
-  const account = accounts.create('iOS Password Tester');
-  const changed = accounts.passwordChanging(account, newPassword());
-  await onSimulator.runAppTest({
+  const { account, changed } = await onSimulator.runAppTest({
     method: 'testPasswordChange',
-    account,
-    changedPassword: changed.password,
+    prepare: () => {
+      const original = accounts.create('iOS Password Tester');
+      const changing = accounts.passwordChanging(original, newPassword());
+      return { account: original, changedPassword: changing.password, changed: changing };
+    },
   });
 
   expect(await signInStatus(target.origin, account)).toBe(401);
@@ -65,8 +70,10 @@ test('[I04] deletes the account from the iOS app with a record and a draft on it
   accounts,
   target,
 }) => {
-  const account = accounts.create('iOS Deletion Tester');
-  await onSimulator.runAppTest({ method: 'testAccountDeletion', account });
+  const { account } = await onSimulator.runAppTest({
+    method: 'testAccountDeletion',
+    prepare: () => ({ account: accounts.create('iOS Deletion Tester') }),
+  });
 
   expect(await signInStatus(target.origin, account)).toBe(401);
   accounts.deleted(account);

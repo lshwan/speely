@@ -3,10 +3,25 @@ import {
   acceptanceSimulatorName,
   type SuiteSimulator,
 } from '../../../scripts/device/ios/ios-simulator';
+import { testRunWallClockSeconds } from '../../../scripts/device/ios/xcode-tests';
 import type { SyntheticAccount } from '../../device/helpers/account-screens';
 
 /** Set by the iOS global setup for the workers: the simulator it erased, booted and built for. */
 export const acceptanceSimulatorVariable = 'SPEELY_IOS_ACCEPTANCE_SIMULATOR';
+
+/** About twice the slowest healthy local case (testNativeTableBatch, 317 s), so a stall ends early. */
+export const acceptanceTestAllowanceSeconds = 660;
+
+/** A case runs its XCUITest at most twice: once, and once more only after a stall. */
+export const appTestAttempts = 2;
+
+// The API set-up and read-back around the XCUITest runs, with rate-limit waits.
+const caseApiChecksMs = 5 * 60 * 1000;
+
+/** Every attempt's xcodebuild wall clock plus the case's API work. */
+export const iosCaseTimeoutMs =
+  appTestAttempts * testRunWallClockSeconds(acceptanceTestAllowanceSeconds) * 1000 +
+  caseApiChecksMs;
 
 /** Optional Ruby with the xcodeproj gem, for the test-target setup scripts, as the local iOS suite takes it. */
 export const rubyVariable = 'SPEELY_RUBY';

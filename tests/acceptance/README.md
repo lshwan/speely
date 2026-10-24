@@ -4,7 +4,7 @@ The staging acceptance test (`docs/process/environments.md`, "The acceptance tes
 URL with what a real client has: the web UI, the HTTP API, the installed Android app and the iOS app on a simulator. It uses no local server,
 proxy or database access. `coverage-map.md` maps every feature and MVP flow to its cases.
 
-Pass means every case passed once. Retries are off, `test.only` fails the run, and a flaky case fails it too.
+Pass means every case passed once. Retries are off (the iOS cases' one exception, a stalled XCUITest, is below), `test.only` fails the run, and a flaky case fails it too.
 
 ## Inputs
 
@@ -61,7 +61,12 @@ It refuses a build that names any other origin, and only an HTTPS deployment is 
 that build on a clean app (uninstalled, keychain reset), runs one XCUITest from `ios/App/SpeelyUITests/` as an
 account the case created (its address and password reach the test through `TEST_RUNNER_` variables), and reads
 what the test left back through the API. A case whose XCUITest does not pass fails, with the `.xcresult` and the
-xcodebuild log under `test-results/`. When the run ends the simulator is erased again, so no session or synthetic
+xcodebuild log under `test-results/`. The one exception is a stall: when XCTest's 11-minute allowance or xcodebuild's
+wall clock runs out, the case runs once more on a clean app with fresh accounts and records an `ios-stall-retry`
+annotation in `reports/acceptance-ios-results.json`; a failed assertion is never retried, and a second stall fails the case.
+The simulator's software keyboard stalls a healthy run a few times in thirty cases. The suite turns the
+keyboard's autocorrection, prediction and tutorials off when it boots the simulator, which may prevent it;
+the retry is the bound either way. When the run ends the simulator is erased again, so no session or synthetic
 data stays on it. The app's API calls are native, as on the phone, so a 5xx answered to them is caught by the
 staging run's `logs` step. The cases take about an hour; the first clean native build compiles llama.cpp and adds
 to that. Don't run the local iOS suite (`scripts/device/ios/ios-suite.ts`) at the same time: both build into

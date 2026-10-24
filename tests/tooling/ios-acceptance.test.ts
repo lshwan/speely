@@ -1,15 +1,37 @@
+import { mkdtemp, rm } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { testRunnerEnvironment } from '../../scripts/device/ios/xcode-tests';
+import { writeSyntheticCardFile } from '../../scripts/device/ios/ios-file-fixture';
+import {
+  testRunnerEnvironment,
+  testRunWallClockSeconds,
+  type TestOutcome,
+} from '../../scripts/device/ios/xcode-tests';
 import {
   acceptanceSimulatorName,
   suiteSimulatorName,
 } from '../../scripts/device/ios/ios-simulator';
+import { settleAbandonedAccount } from '../acceptance/helpers/ios-abandoned-attempt';
+import {
+  expectedImportRows,
+  importedRowProblems,
+  type ExpectedImport,
+} from '../acceptance/helpers/ios-imported-rows';
 import {
   acceptanceSimulatorVariable,
+  acceptanceTestAllowanceSeconds,
   admittedSimulator,
+  appTestAttempts,
   caseRunnerVariables,
+  iosCaseTimeoutMs,
 } from '../acceptance/helpers/ios-settings';
+import {
+  assertAppTestPassed,
+  judgeAppTestAttempt,
+  type AppTestAttempt,
+} from '../acceptance/helpers/ios-test-verdict';
 
 const account = {
   name: 'iOS Tester',
@@ -61,5 +83,192 @@ describe('iOS acceptance simulator', () => {
     expect(() => admittedSimulator(recorded(suiteSimulatorName))).toThrow(
       `The iOS acceptance cases run only on ${acceptanceSimulatorName}`,
     );
+  });
+});
+
+function ran(methodResult: string, failureTexts: string[] = [], logText = ''): AppTestAttempt {
+  const outcome: TestOutcome = {
+    summary: {
+      passedTests: methodResult === 'Passed' ? 1 : 0,
+      failedTests: methodResult === 'Passed' ? 0 : 1,
+      skippedTests: 0,
+      testFailures: failureTexts.map(failureText => ({ failureText })),
+    },
+    testNodes: [],
+    methodResult,
+  };
+  return { type: 'ran', method: 'testSynthetic', outcome, logText };
+}
+
+describe('iOS acceptance test verdict', () => {
+  it('passes only a Passed method', () => {
+    expect(() => assertAppTestPassed(judgeAppTestAttempt(ran('Passed')))).not.toThrow();
+  });
+
+  it('fails a failed assertion without a retry', () => {
+    const verdict = judgeAppTestAttempt(ran('Failed', ['XCTAssertTrue failed']));
+    expect(verdict.type).toBe('failed');
+    expect(() => assertAppTestPassed(verdict)).toThrow(/testSynthetic Failed, not Passed/);
+  });
+
+  it('fails a skipped or missing method', () => {
+    for (const result of ['Skipped', 'Missing'])
+      expect(() => assertAppTestPassed(judgeAppTestAttempt(ran(result)))).toThrow(
+        `testSynthetic ${result}, not Passed`,
+      );
+  });
+
+  it('fails an unreadable result bundle without a retry', () => {
+    const verdict = judgeAppTestAttempt({
+      type: 'unreadable',
+      method: 'testSynthetic',
+      reason: 'xcresulttool exited 1',
+    });
+    expect(verdict.type).toBe('failed');
+    expect(() => assertAppTestPassed(verdict)).toThrow(/no readable test result/);
+  });
+
+  it('calls the XCTest allowance running out a stall, in the result or only in the log', () => {
+    const allowance = 'Test exceeded execution time allowance of 11 minutes';
+    expect(judgeAppTestAttempt(ran('Failed', [allowance])).type).toBe('stalled');
+    expect(judgeAppTestAttempt(ran('Failed', [], `... ${allowance} ...`)).type).toBe('stalled');
+  });
+
+  it('calls a run stopped at its wall clock a stall, and a stall still fails when not retried', () => {
+    const verdict = judgeAppTestAttempt({
+      type: 'past-wall-clock',
+      method: 'testSynthetic',
+      reason: 'xcodebuild ran past 21 minutes and was stopped',
+    });
+    expect(verdict.type).toBe('stalled');
+    expect(() => assertAppTestPassed(verdict)).toThrow('xcodebuild ran past 21 minutes');
+  });
+});
+
+describe('iOS acceptance case timeout', () => {
+  it('covers every attempt at the lowered allowance, with room for the API checks', () => {
+    const attemptsMs =
+      appTestAttempts * testRunWallClockSeconds(acceptanceTestAllowanceSeconds) * 1000;
+    expect(acceptanceTestAllowanceSeconds).toBeLessThan(900);
+    expect(iosCaseTimeoutMs).toBeGreaterThan(attemptsMs);
+  });
+});
+
+describe('iOS imported rows', () => {
+  const ownerId = 'synthetic-owner';
+  const cases: readonly {
+    file: Parameters<typeof writeSyntheticCardFile>[1];
+    expected: ExpectedImport;
+  }[] = [
+    {
+      file: { type: 'text', encoding: 'utf8' },
+      expected: { layout: { type: 'text' }, restaurantWon: 9100 },
+    },
+    {
+      file: { type: 'xlsx', rows: 'purchases-only' },
+      expected: {
+        layout: { type: 'table', issuers: ['하나카드', '우리카드'], firstPurchaseRow: 2 },
+        restaurantWon: 9000,
+      },
+    },
+  ];
+
+  async function writtenRaw(file: Parameters<typeof writeSyntheticCardFile>[1]): Promise<string> {
+    const directory = await mkdtemp(join(tmpdir(), 'speely-ios-rows-'));
+    try {
+      return (await writeSyntheticCardFile(directory, file)).raw;
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
+
+  for (const { file, expected } of cases)
+    it(`accepts exactly the expected rows of a ${expected.layout.type} import and names every broken field`, async () => {
+      const raw = await writtenRaw(file);
+      const rows = expectedImportRows(expected, { raw, ownerId });
+      expect(rows).toHaveLength(2);
+      expect(importedRowProblems(rows, rows)).toEqual([]);
+
+      for (const field of Object.keys(rows[0] ?? {})) {
+        if (field === 'merchant') continue;
+        const broken = [{ ...rows[0], [field]: 'broken-synthetic-value' }, rows[1] ?? {}];
+        expect(importedRowProblems(broken, rows).join('\n')).toContain(`.${field}:`);
+      }
+      for (const field of ['raw', 'sourceExcerpt'])
+        expect(
+          importedRowProblems([{ ...rows[0], [field]: 'synthetic text' }, rows[1] ?? {}], rows),
+        ).toEqual([`테스트식당.${field} was stored`]);
+      expect(importedRowProblems(rows.slice(0, 1), rows)).toContain('1 rows saved, 2 expected');
+      expect(importedRowProblems([...rows, rows[0] ?? {}], rows)).toContain(
+        '테스트식당: 2 rows saved, 1 expected',
+      );
+    });
+
+  it('checks the categories Jev suggested on a table import, and leaves them out of a text one', async () => {
+    const [table] = expectedImportRows(cases[1]?.expected ?? cases[0].expected, {
+      raw: await writtenRaw({ type: 'xlsx', rows: 'purchases-only' }),
+      ownerId,
+    });
+    expect(table).toMatchObject({
+      category: '식비',
+      classification: 'suggested',
+      issuer: '하나카드',
+      time: null,
+    });
+    const [text] = expectedImportRows(cases[0].expected, {
+      raw: await writtenRaw({ type: 'text', encoding: 'utf8' }),
+      ownerId,
+    });
+    expect(text).toMatchObject({ issuer: '삼성카드', time: '12:30', amount: 9100 });
+    expect(text).not.toHaveProperty('category');
+  });
+});
+
+describe('iOS stalled attempt accounts', () => {
+  const account = {
+    name: 'iOS Synthetic',
+    email: 'ios-synthetic@example.test',
+    password: 'first-password',
+  };
+
+  async function settled(options: {
+    changedPassword?: string;
+    accepted: readonly string[];
+  }): Promise<string[]> {
+    const deleted: string[] = [];
+    await settleAbandonedAccount(
+      { account, changedPassword: options.changedPassword },
+      {
+        accounts: { deleted: forgotten => deleted.push(forgotten.email) },
+        signInStatus: async ({ password }) => (options.accepted.includes(password) ? 200 : 401),
+      },
+    );
+    return deleted;
+  }
+
+  it('forgets an account the stalled test never signed up, so the passing retry cleans up', async () => {
+    expect(await settled({ accepted: [] })).toEqual([account.email]);
+    expect(await settled({ changedPassword: 'second-password', accepted: [] })).toEqual([
+      account.email,
+    ]);
+  });
+
+  it('keeps an account the deployment still signs in to, under either password, for cleanup to delete', async () => {
+    expect(await settled({ accepted: ['first-password'] })).toEqual([]);
+    expect(
+      await settled({ changedPassword: 'second-password', accepted: ['second-password'] }),
+    ).toEqual([]);
+  });
+
+  it('keeps it when the deployment answers anything but a refusal', async () => {
+    const deleted: string[] = [];
+    await settleAbandonedAccount(
+      { account },
+      {
+        accounts: { deleted: forgotten => deleted.push(forgotten.email) },
+        signInStatus: async () => 429,
+      },
+    );
+    expect(deleted).toEqual([]);
   });
 });

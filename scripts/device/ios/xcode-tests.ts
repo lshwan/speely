@@ -11,10 +11,18 @@ const xcresultOutputBytes = 64 * 1024 * 1024;
 const derivedDataPath = '.cache/ios-build';
 
 /** About three times the slowest healthy case; a simulator that stops reaching idle fails the case instead. */
-const testTimeAllowanceSeconds = 900;
+const defaultTestAllowanceSeconds = 900;
 
-/** The method's allowance plus time for xcodebuild to install, launch and tear down the test runner. */
-const testRunWallClockSeconds = testTimeAllowanceSeconds + 600;
+/** Time for xcodebuild to install, launch and tear down the test runner, outside the method's allowance. */
+const testRunnerOverheadSeconds = 600;
+
+/** The longest one xcodebuild test run may take before it is stopped. */
+export function testRunWallClockSeconds(allowanceSeconds: number): number {
+  return allowanceSeconds + testRunnerOverheadSeconds;
+}
+
+/** xcodebuild ran past its wall clock and was stopped: the simulator stopped answering, not an assertion. */
+export class TestRunPastWallClockError extends Error {}
 
 export type XcodeScheme = 'SpeelyUITests' | 'SpeelyCryptoTests';
 
@@ -106,8 +114,12 @@ export async function runTestMethod(options: {
   signal: AbortSignal;
   /** Variables the test methods read from their own process, such as the case's account. */
   runnerVariables?: Readonly<Record<string, string>>;
+  /** XCTest's limit for the method itself. */
+  allowanceSeconds?: number;
 }): Promise<void> {
-  const runDeadline = AbortSignal.timeout(testRunWallClockSeconds * 1000);
+  const allowanceSeconds = options.allowanceSeconds ?? defaultTestAllowanceSeconds;
+  const wallClockSeconds = testRunWallClockSeconds(allowanceSeconds);
+  const runDeadline = AbortSignal.timeout(wallClockSeconds * 1000);
   try {
     await runLogged(
       'xcodebuild',
@@ -126,7 +138,7 @@ export async function runTestMethod(options: {
         '-test-timeouts-enabled',
         'YES',
         '-default-test-execution-time-allowance',
-        String(testTimeAllowanceSeconds),
+        String(allowanceSeconds),
         '-derivedDataPath',
         derivedDataPath,
         '-resultBundlePath',
@@ -143,8 +155,8 @@ export async function runTestMethod(options: {
   } catch (error) {
     if (options.signal.aborted) throw error;
     if (runDeadline.aborted)
-      throw new Error(
-        `xcodebuild ran past ${testRunWallClockSeconds / 60} minutes and was stopped; see ${options.logPath}`,
+      throw new TestRunPastWallClockError(
+        `xcodebuild ran past ${wallClockSeconds / 60} minutes and was stopped; see ${options.logPath}`,
       );
   }
 }
