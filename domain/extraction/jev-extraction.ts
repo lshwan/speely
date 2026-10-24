@@ -358,18 +358,42 @@ function kindEvidence(unitSource: string, kind: 'purchase' | 'refund'): string |
 
 const evidenceShape = extractedTransactionSchema.shape.evidence.shape;
 
-/** Separators that split fields in a delimited line: , ; or tab outside quotes, except a comma between digits (5,000). */
+/** A comma that groups digits: a digit before it and exactly three after (5,000; not 5000,2026 or 15000,3). */
+function isThousandsComma(span: string, index: number): boolean {
+  return /\d/.test(span[index - 1] ?? '') && /^\d{3}(?!\d)/.test(span.slice(index + 1));
+}
+
+function isFieldSeparator(span: string, index: number): boolean {
+  const character = span[index];
+  if (character === '\t' || character === ';') return true;
+  return character === ',' && !isThousandsComma(span, index);
+}
+
+/** Separators that split fields in a delimited line: , ; or tab outside quoted cells, a thousands comma excepted. A " opens a quoted cell only where a cell starts. */
 function fieldSeparatorCount(span: string): number {
   let count = 0;
   let quoted = false;
+  let atCellStart = true;
 
   for (let i = 0; i < span.length; i++) {
     const character = span[i];
-    if (character === '"') quoted = !quoted;
-    else if (quoted) continue;
-    else if (character === '\t' || character === ';') count++;
-    else if (character === ',' && !(/\d/.test(span[i - 1] ?? '') && /\d/.test(span[i + 1] ?? '')))
-      count++;
+
+    if (quoted) {
+      if (character !== '"') continue;
+      if (span[i + 1] === '"') i++;
+      else quoted = false;
+      continue;
+    }
+
+    if (character === '"' && atCellStart) {
+      quoted = true;
+      atCellStart = false;
+      continue;
+    }
+
+    const separator = isFieldSeparator(span, i);
+    if (separator) count++;
+    atCellStart = separator || character === '\n';
   }
 
   return count;

@@ -178,6 +178,9 @@ it.each([
 it.each([
   ['a headerless comma line', '삼성카드,다정카페,"5,000원",2026-09-09,12:30'],
   ['a semicolon file', '카드사;가맹점;금액;날짜\n삼성카드;다정카페;5000원;2026-09-09'],
+  ['numeric columns beside a text column', '다정카페,5000,2026-09-09 12:30'],
+  ['a comma before a short number', '다정카페,15000,3 2026-09-09'],
+  ['an unpaired inch mark inside a cell', '삼성카드,모니터 27" 매장,5000원,2026-09-09'],
 ])('refuses a merchant that is a whole delimited line: %s', async (_input, text) => {
   const response = await read(await setup(rowWideMerchantJev(csvLabels)), { text });
 
@@ -186,6 +189,24 @@ it.each([
     .parse(response.json())
     .transactions.map(row => row.merchant);
   expect(merchants.filter(merchant => merchant !== null)).toEqual([]);
+});
+
+it('keeps a merchant whose only commas group the digits of a number', async () => {
+  const request = syntheticJev({
+    multiple: 0.02,
+    isField: (segment, field) =>
+      field === 'merchant'
+        ? ['다정카페', '1,000,000'].includes(segment)
+        : fieldOf(segment) === field,
+  });
+  const response = await read(await setup(request), {
+    text: '삼성카드 승인 다정카페 1,000,000 5,000원 2026-09-09 12:30',
+  });
+
+  expect(response.statusCode).toBe(200);
+  expect(extractionReadResponseSchema.parse(response.json()).transactions).toEqual([
+    expect.objectContaining({ merchant: '다정카페 1,000,000', amount: 5000 }),
+  ]);
 });
 
 it('shows Jev a quoted CSV cell unescaped and keeps its escaped text as the evidence', async () => {
