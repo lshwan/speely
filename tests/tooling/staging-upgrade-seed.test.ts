@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readJson } from '../../scripts/operations/staging/staging-api';
+import { readAgainThroughSession } from '../../scripts/operations/staging/upgrade-seed';
 import {
   missingFromView,
   upgradeSeedDifferences,
@@ -33,7 +34,7 @@ const purchase = { clientId: 'c-1', merchant: '스타벅스 강남역점', amoun
 const refund = { clientId: 'c-2', merchant: '스타벅스 강남역점', amount: -5600, refundOf: 'c-1' };
 
 describe('upgrade seed comparison', () => {
-  it('holds when everything read before is still there, in any order, with fields added', () => {
+  it('holds when every record read before is still there, in any order, with fields added', () => {
     expect(
       missingFromView(
         [purchase, refund],
@@ -46,7 +47,8 @@ describe('upgrade seed comparison', () => {
   });
 
   it('names a lost record, a changed amount and a dropped field by their paths', () => {
-    expect(missingFromView([purchase, refund], [purchase])).toEqual(['$[1]']);
+    expect(missingFromView([purchase, refund], [purchase])).toEqual(['$ has 1 entries, not 2']);
+    expect(missingFromView([purchase, refund], [purchase, purchase])).toEqual(['$[1]']);
     expect(
       missingFromView({ rows: [purchase] }, { rows: [{ ...purchase, amount: 5601 }] }),
     ).toEqual(['$.rows[0]']);
@@ -55,15 +57,25 @@ describe('upgrade seed comparison', () => {
     expect(missingFromView({ verified: true }, { verified: false })).toEqual(['$.verified']);
   });
 
-  it('matches repeated records one to one', () => {
-    expect(missingFromView([purchase, purchase], [purchase])).toEqual(['$[1]']);
+  it('fails a migration that duplicated a transaction, whose totals would double', () => {
+    expect(
+      missingFromView({ rows: [purchase, refund] }, { rows: [purchase, purchase, refund] }),
+    ).toEqual(['$.rows has 3 entries, not 2']);
   });
 
   it('reports an account or a view the check did not read again', () => {
     const snapshot: UpgradeSnapshot = {
       accounts: [
-        { email: 'a@resend.dev', views: { '/api/me': { user: { id: 'u-1' } }, '/api/x': [] } },
-        { email: 'b@resend.dev', views: { '/api/me': {} } },
+        {
+          email: 'a@resend.dev',
+          session: { cookie: 'speely_session=a', csrf: 'a' },
+          views: { '/api/me': { user: { id: 'u-1' } }, '/api/x': [] },
+        },
+        {
+          email: 'b@resend.dev',
+          session: { cookie: 'speely_session=b', csrf: 'b' },
+          views: { '/api/me': {} },
+        },
       ],
     };
     expect(
@@ -175,5 +187,37 @@ describe('staging API rate limits', () => {
     const requested = answering(new Response('', { status: 429 }), Response.json({ ok: true }));
     await expect(readJson(session, '/api/me')).rejects.toThrow('answered 429');
     expect(requested).toEqual(['/api/me']);
+  });
+});
+
+describe('reading the seed again after the switch', () => {
+  const account = {
+    email: 'a@resend.dev',
+    session: { cookie: 'speely_session=before-the-switch', csrf: 'csrf-before' },
+    views: {},
+  };
+
+  it('reads through the session from before the switch, and reports it signed out when refused', async () => {
+    const sentCookies: Array<string | null> = [];
+    vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+      sentCookies.push(new Headers(init.headers).get('cookie'));
+      return new Response('', { status: 401 });
+    });
+    expect(await readAgainThroughSession('https://staging.speely.app', account)).toBe(
+      'a@resend.dev: the session from before the switch is signed out',
+    );
+    expect(sentCookies).toEqual(['speely_session=before-the-switch']);
+  });
+
+  it('reads every view, leaving out the session token', async () => {
+    vi.stubGlobal('fetch', async (url: URL) =>
+      url.pathname === '/api/me'
+        ? Response.json({ csrf: 'new', user: { id: 'u-1' }, groups: [{ id: 'g-1' }] })
+        : Response.json([]),
+    );
+    const read = await readAgainThroughSession('https://staging.speely.app', account);
+    if (typeof read === 'string') throw new Error(read);
+    expect(read.views['/api/me']).toEqual({ user: { id: 'u-1' }, groups: [{ id: 'g-1' }] });
+    expect(Object.keys(read.views)).toContain('/api/groups/g-1/transactions');
   });
 });

@@ -56,6 +56,8 @@ function rehearsal(): Rehearsal {
       `previous_release_build_directory="${root}/previous-release"`,
       'mkdir -p "$run_directory"',
       'staging_origin() { echo https://staging.speely.app; }',
+      // Terraform's answers for the two expressions the production image is read from.
+      'staging_value() { echo "VALUE $1" >&2; case "$1" in local.release_tag) echo production ;; *local.registry_host*) echo asia-northeast3-docker.pkg.dev/speely/speely/server ;; esac; }',
       'staging_resend_key=re_synthetic_staging_key',
       'run_tsx() { echo "CALL tsx $*"; }',
       'speely_android_package() { echo app.speely.diary; }',
@@ -92,6 +94,8 @@ describe('staging upgrade rehearsal: the previous release', () => {
     expect(output).toContain(
       'GCLOUD artifacts docker images describe asia-northeast3-docker.pkg.dev/speely/speely/server:production --project speely',
     );
+    expect(output).toContain('VALUE local.release_tag');
+    expect(output).toContain('VALUE "${local.registry_host}/speely/${local.name}/server"');
     expect(output).toContain(`DOCKER buildx imagetools inspect ${previousImage}`);
     expect(
       output.match(/^GCLOUD .*/gm)?.every(call => /describe|configure-docker/.test(call)),
@@ -118,12 +122,8 @@ describe('staging upgrade rehearsal: the previous release', () => {
     expect(status).toBe(0);
   });
 
-  it('stops before anything is created when the image records no release, or one this checkout lacks', () => {
-    for (const [release, message] of [
-      [undefined, 'records no git revision in SPEELY_RELEASE'],
-      ['unknown', 'records no git revision in SPEELY_RELEASE'],
-      ['0123456789ab', 'is not in this checkout: git fetch origin'],
-    ] as const) {
+  it('stops before anything is created when the image records no release', () => {
+    for (const release of [undefined, 'unknown']) {
       const { run } = rehearsal();
       const { status, output } = run(
         [
@@ -132,42 +132,63 @@ describe('staging upgrade rehearsal: the previous release', () => {
           'resolve_previous_release',
         ].join('\n'),
       );
-      expect(output).toContain(message);
+      expect(output).toContain('records no git revision in SPEELY_RELEASE');
       expect(output).toContain('Nothing was created.');
       expect(status).toBe(1);
     }
   });
 
-  it('stops when the previous release is not an ancestor of this checkout', () => {
-    const repository = mkdtempSync(join(tmpdir(), 'speely-staging-upgrade-git-'));
-    temporaryRoots.push(repository);
-    const git = (...args: string[]) =>
+  /** A clone whose origin holds one commit the clone has not fetched, on a branch it does not have. */
+  function cloneBehindOrigin(): { clone: string; unfetched: string } {
+    const root = mkdtempSync(join(tmpdir(), 'speely-staging-upgrade-git-'));
+    temporaryRoots.push(root);
+    const git = (directory: string, ...args: string[]) =>
       execFileSync(
         'git',
-        ['-C', repository, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
-        {
-          encoding: 'utf8',
-        },
+        ['-C', directory, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+        { encoding: 'utf8' },
       ).trim();
-    git('init', '-q');
-    git('commit', '-q', '--allow-empty', '-m', 'candidate base');
-    git('checkout', '-q', '-b', 'elsewhere');
-    git('commit', '-q', '--allow-empty', '-m', 'not an ancestor');
-    const elsewhere = git('rev-parse', 'HEAD');
-    git('checkout', '-q', '-');
+    const origin = join(root, 'origin');
+    const clone = join(root, 'clone');
+    execFileSync('git', ['init', '-q', origin]);
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'dev');
+    execFileSync('git', ['clone', '-q', origin, clone]);
+    git(origin, 'checkout', '-q', '-b', 'main');
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'promoted from main');
+    return { clone, unfetched: git(origin, 'rev-parse', 'HEAD') };
+  }
 
-    const { run } = rehearsal();
+  it('fetches a previous release this checkout lacks, and needs it to exist only, not to be an ancestor', () => {
+    const { clone, unfetched } = cloneBehindOrigin();
+    const { run, runDirectory } = rehearsal();
     const { status, output } = run(
       [
-        `repository_directory="${repository}"`,
+        `repository_directory="${clone}"`,
         productionRegistry,
-        dockerAnswering(imageConfig(elsewhere.slice(0, 12))),
+        dockerAnswering(imageConfig(unfetched.slice(0, 12))),
         'resolve_previous_release',
       ].join('\n'),
     );
-    expect(output).toContain(
-      `the previous release ${elsewhere} is not an ancestor of this checkout`,
+    expect(output).toContain(`the previous release is ${unfetched}`);
+    expect(readFileSync(join(runDirectory, 'previous-release-commit'), 'utf8').trim()).toBe(
+      unfetched,
     );
+    expect(status).toBe(0);
+  });
+
+  it('stops when the previous release is not found even after a fetch', () => {
+    const { clone } = cloneBehindOrigin();
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        `repository_directory="${clone}"`,
+        productionRegistry,
+        dockerAnswering(imageConfig('0123456789ab')),
+        'resolve_previous_release',
+      ].join('\n'),
+    );
+    expect(output).toContain('is not in this checkout, even after git fetch origin');
+    expect(output).toContain('Nothing was created.');
     expect(status).toBe(1);
   });
 
@@ -244,7 +265,9 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
     expect(output).toContain(
       `CALL npm run test:acceptance:phone -- --project=phone --grep \\[(P90)\\] KEEP=${keptFile} LABEL=previous-release-phone-seed`,
     );
-    expect(output).toContain('CALL tsx scripts/operations/staging/snapshot-upgrade-seed.ts');
+    expect(output).toContain(
+      `CALL tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts ${keptFile}`,
+    );
     expect(readFileSync(join(runDirectory, 'previous-app-sha256'), 'utf8').trim()).toBe('c0ffee');
     expect(status).toBe(0);
   });
@@ -264,7 +287,7 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
       "the candidate's acceptance specs drive its apps; a failure in them may be a screen the candidate changed",
     );
     expect(output).toContain(
-      `--grep \\[(W04|W05|W06|W08|W09|W10|W12|W14|W15|W16|W18|W22)\\] KEEP=`,
+      `--grep \\[(W04|W05|W06|W08|W09|W10|W12|W14|W15|W16|W18|W20|W22|W25)\\] KEEP=`,
     );
     expect(output).toContain(`IN=${repositoryDirectory}\n`);
     expect(status).toBe(0);
@@ -319,7 +342,8 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
 describe('staging upgrade rehearsal: the switch and after it', () => {
   const switching = [
     'copy_server_image() { echo "COPY $1"; }',
-    'staging_ssh() { echo "SSH $1"; }',
+    'staging_ssh_script() { echo "PULL $* $(grep -c "docker pull" || true) OUTAGE=${planned_outage_started_at:-none}"; }',
+    'staging_ssh() { echo "SSH $1 OUTAGE=${planned_outage_started_at:-none}"; }',
     'staging_health_answers() { return 0; }',
   ].join('\n');
 
@@ -329,8 +353,10 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
       [recordedRelease(candidateImage), switching, 'step_switch'].join('\n'),
     );
     expect(output).toContain(`COPY ${candidateImage}`);
-    expect(output).toContain('SSH sudo systemctl restart speely-server.service');
-    expect(output.indexOf('COPY')).toBeLessThan(output.indexOf('SSH'));
+    expect(output).toContain('PULL 900 1 OUTAGE=none');
+    expect(output).toMatch(/SSH sudo systemctl restart speely-server\.service OUTAGE=\S+Z/);
+    expect(output.indexOf('COPY')).toBeLessThan(output.indexOf('PULL'));
+    expect(output.indexOf('PULL')).toBeLessThan(output.indexOf('SSH'));
     expect(readFileSync(join(runDirectory, 'planned-outages'), 'utf8')).toMatch(/^\S+Z \S+Z\n$/);
     expect(status).toBe(0);
   });
@@ -378,6 +404,27 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
     );
     expect(output).toContain("the test phone no longer holds the previous release's app");
     expect(output).not.toContain('CALL npm');
+    expect(status).toBe(1);
+  });
+});
+
+describe('staging upgrade rehearsal: bounded builds', () => {
+  it('stops a command past its timeout, with the processes it started, and fails naming it', () => {
+    const { run } = rehearsal();
+    const started = Date.now();
+    const { status, output } = run(
+      'run_within 1 "a slow build" bash -c "sleep 30; echo finished"\necho "not reached"',
+    );
+    expect(output).toContain('timed out after 1s: a slow build');
+    expect(output).not.toContain('finished');
+    expect(output).not.toContain('not reached');
+    expect(Date.now() - started).toBeLessThan(15000);
+    expect(status).toBe(1);
+  });
+
+  it("passes a command's own failure through", () => {
+    const { run } = rehearsal();
+    const { status } = run('run_within 30 "a failing build" false');
     expect(status).toBe(1);
   });
 });

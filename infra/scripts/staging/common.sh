@@ -11,10 +11,6 @@ export CLOUDSDK_CORE_PROJECT="$staging_project_id"
 production_project_id="speely"
 production_dns_zone="speely"
 production_domain="speely.app"
-# The image production runs (infra/locals.tf server_image and release_tag, in project speely). Staging only
-# reads its digest and config, for the upgrade rehearsal's previous release.
-production_server_image="asia-northeast3-docker.pkg.dev/$production_project_id/speely/server"
-production_release_tag="production"
 
 infra_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 repository_directory="$(cd "$infra_directory/.." && pwd)"
@@ -30,7 +26,6 @@ release_candidate_file="$run_directory/release-candidate"
 previous_release_image_file="$run_directory/previous-release-image"
 previous_release_commit_file="$run_directory/previous-release-commit"
 previous_app_sha256_file="$run_directory/previous-app-sha256"
-# scripts/operations/staging/upgrade-seed.ts reads it under the same name.
 upgrade_accounts_file="$run_directory/upgrade-accounts.jsonl"
 # The previous release's sources and its Android build, outside the run directory down removes.
 previous_release_build_directory="$staging_directory/previous-release"
@@ -47,6 +42,10 @@ server_unit_timeout_seconds=900
 # A new managed certificate is issued after the delegation resolves: usually 10-30 minutes.
 health_timeout_seconds=3600
 poll_interval_seconds=15
+# The previous release's npm ci and Android build; its native libraries alone can take most of it.
+previous_release_build_timeout_seconds=2700
+# The candidate's pull on the app VM before the switch restarts the server.
+image_pull_timeout_seconds=900
 destroy_retry_delay_seconds=30
 # A deletion Terraform reported complete can still show in a listing for a while; the leftover
 # check lists a kind again up to this many times in all, this far apart, before it counts as left.

@@ -126,7 +126,7 @@ design_model_path() {
   echo "$repository_directory/.models/$name"
 }
 
-# Everything up needs from the operator, and the previous release, checked before anything is created.
+# Everything up needs from the operator, checked before anything is created.
 check_up_inputs() {
   [[ "$1" =~ ^[a-z0-9.-]+/[^@[:space:]]+@sha256:[a-f0-9]{64}$ ]] \
     || fail "the release candidate must be an image by digest (REGISTRY/PATH@sha256:…), got: ${1:-nothing}"
@@ -135,7 +135,6 @@ check_up_inputs() {
   [ -s "$model_path" ] \
     || fail "no design model at $model_path: staging serves it as production does (infra/README.md, 8). Nothing was created."
   read_staging_keys
-  resolve_previous_release
 }
 
 # Installs the design model on the staging disk as production's runbook does: copied over IAP into
@@ -178,6 +177,7 @@ step_up() {
   use_gcloud_credentials
   gcloud services enable --project "$staging_project_id" "${staging_bootstrap_apis[@]}"
   prepare_staging_run
+  resolve_previous_release
   [ -s "$started_at_file" ] || date -u +%Y-%m-%dT%H:%M:%SZ >"$started_at_file"
   begin_planned_outage
 

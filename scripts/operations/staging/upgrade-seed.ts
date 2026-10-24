@@ -6,10 +6,8 @@ import { readJson, signIn, StagingApiError, type StagingSession } from './stagin
 import type { StagingSettings } from './staging-run';
 
 // The upgrade rehearsal's seed: what the previous release's apps left on staging, read through the API before
-// the switch to the candidate, and read again after it. Every value read before must still be there after.
-
-/** The accounts the seeding cases kept, one JSON line each (tests/acceptance/helpers/kept-accounts.ts). */
-export const upgradeAccountsFile = 'upgrade-accounts.jsonl';
+// the switch to the candidate, and read again after it through the same sessions. Every value read before must
+// still be there after, and every session must still be signed in.
 
 const upgradeSnapshotFile = 'upgrade-snapshot.json';
 
@@ -30,10 +28,19 @@ const accountViewsSchema = z
   .object({ email: z.email(), views: z.record(z.string(), z.unknown()) })
   .strict();
 
-const upgradeSnapshotSchema = z.object({ accounts: z.array(accountViewsSchema).min(1) }).strict();
+const snapshotAccountSchema = accountViewsSchema
+  .extend({ session: z.object({ cookie: z.string(), csrf: z.string() }).strict() })
+  .strict();
+
+const upgradeSnapshotSchema = z
+  .object({ accounts: z.array(snapshotAccountSchema).min(1) })
+  .strict();
 
 /** One kept account's API views, by path. */
 export type AccountViews = z.infer<typeof accountViewsSchema>;
+
+/** One kept account's views before the switch, with the session that read them, to read them again after it. */
+export type SnapshotAccount = z.infer<typeof snapshotAccountSchema>;
 
 export type UpgradeSnapshot = z.infer<typeof upgradeSnapshotSchema>;
 
@@ -55,7 +62,7 @@ export async function signInKeptAccount(
 /** Everything the API shows the account of what it stores: the summary, then each ledger's records. */
 export async function readAccountViews(
   session: StagingSession,
-  account: KeptAccount,
+  email: string,
 ): Promise<AccountViews> {
   const summary = storedSummarySchema.parse(await readJson(session, '/api/me'));
   // The CSRF token is the session's, and every sign-in starts a new one.
@@ -69,16 +76,19 @@ export async function readAccountViews(
       const path = `/api/groups/${group.id}/${view}`;
       views[path] = await readJson(session, path);
     }
-  return { email: account.email, views };
+  return { email, views };
 }
 
 /**
  * Where actual lost or changed something expected holds, as JSON paths; empty when it holds all of it.
- * Objects may gain keys and arrays may gain elements; array elements match in any order, one to one.
+ * Objects may gain keys. Arrays keep their length, so a duplicated or lost record shows; their elements
+ * match in any order, one to one.
  */
 export function missingFromView(expected: unknown, actual: unknown, path = '$'): string[] {
   if (Array.isArray(expected)) {
     if (!Array.isArray(actual)) return [path];
+    if (actual.length !== expected.length)
+      return [`${path} has ${String(actual.length)} entries, not ${String(expected.length)}`];
     const unmatched = [...actual];
     const missing: string[] = [];
     expected.forEach((element, index) => {
@@ -120,7 +130,21 @@ export function upgradeSeedDifferences(
   });
 }
 
-/** The run directory is git-ignored and holds synthetic data only. */
+/** The views again through the session that read them before the switch; an upgrade that signed it out fails. */
+export async function readAgainThroughSession(
+  origin: string,
+  { email, session }: SnapshotAccount,
+): Promise<AccountViews | string> {
+  try {
+    return await readAccountViews({ origin, ...session }, email);
+  } catch (error) {
+    if (error instanceof StagingApiError && error.status === 401)
+      return `${email}: the session from before the switch is signed out`;
+    throw error;
+  }
+}
+
+/** The run directory is git-ignored and holds synthetic data only, its sessions included. */
 export async function writeUpgradeSnapshot(
   settings: StagingSettings,
   snapshot: UpgradeSnapshot,

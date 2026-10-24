@@ -14,7 +14,9 @@ export const webSeedCases: readonly string[] = Object.freeze([
   'W15',
   'W16',
   'W18',
+  'W20',
   'W22',
+  'W25',
 ]);
 
 export const phoneSeedCases: readonly string[] = Object.freeze(['P01', 'P03']);

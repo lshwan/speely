@@ -14,17 +14,22 @@ case_pattern() {
 release_from_image_config='(if has("config") then . else (.["linux/amd64"] // {}) end)
   | (.config.Env // [])[] | select(startswith("SPEELY_RELEASE=")) | ltrimstr("SPEELY_RELEASE=")'
 
-# Read only: production's registry is never written to.
+# The image production runs: staging's server_image and release_tag (infra/locals.tf) as they resolve for the
+# production project. Read only: production's registry is never written to.
 production_release_image() {
-  local digest
-  digest="$(gcloud artifacts docker images describe "$production_server_image:$production_release_tag" \
+  local image release_tag digest
+  image="$(staging_value "\"\${local.registry_host}/$production_project_id/\${local.name}/server\"")"
+  release_tag="$(staging_value local.release_tag)"
+  digest="$(gcloud artifacts docker images describe "$image:$release_tag" \
     --project "$production_project_id" --format='value(image_summary.digest)')"
   [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] \
-    || fail "could not read the digest production runs ($production_server_image:$production_release_tag), got: ${digest:-nothing}. Nothing was created."
-  echo "$production_server_image@$digest"
+    || fail "could not read the digest production runs ($image:$release_tag), got: ${digest:-nothing}. Nothing was created."
+  echo "$image@$digest"
 }
 
 # The previous release is the commit production's image was built from; its app builds derive from it.
+# Production is promoted from main and candidates come from dev, so the commit need not be an ancestor of
+# this checkout; it only has to exist here for git archive.
 release_commit_of() {
   local image="$1" release commit
   gcloud auth configure-docker "${image%%/*}" --quiet >&2
@@ -33,9 +38,9 @@ release_commit_of() {
   [[ "$release" =~ ^[0-9a-f]{7,40}$ ]] \
     || fail "$image records no git revision in SPEELY_RELEASE (got: ${release:-nothing}), so the previous release's app builds cannot be derived. Nothing was created."
   commit="$(git -C "$repository_directory" rev-parse --verify --quiet "$release^{commit}")" \
-    || fail "the previous release $release is not in this checkout: git fetch origin, then run again. Nothing was created."
-  git -C "$repository_directory" merge-base --is-ancestor "$commit" HEAD \
-    || fail "the previous release $commit is not an ancestor of this checkout: run staging.sh from the candidate's commit. Nothing was created."
+    || { git -C "$repository_directory" fetch --quiet origin >&2 \
+      && commit="$(git -C "$repository_directory" rev-parse --verify --quiet "$release^{commit}")"; } \
+    || fail "the previous release $release is not in this checkout, even after git fetch origin. Nothing was created."
   echo "$commit"
 }
 
@@ -76,7 +81,7 @@ prepare_previous_release_tree() {
   if [ -f "$repository_directory/android/local.properties" ]; then
     cp "$repository_directory/android/local.properties" "$tree/android/"
   fi
-  (cd "$tree" && npm ci)
+  (cd "$tree" && run_within "$previous_release_build_timeout_seconds" "the previous release's npm ci" npm ci)
   echo "prepared the previous release's sources ($commit)"
 }
 
@@ -108,18 +113,43 @@ upgrade_cases() {
 # The previous release's Android debug app for the staging URL, built by that release's own build script,
 # or by the steps that script runs for a release older than it.
 build_previous_release_android() {
-  local tree
-  tree="$(previous_release_tree)"
-  (
-    cd "$tree"
-    if [ -f scripts/build/acceptance-android.ts ]; then
-      SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" npm run acceptance:android-build
-    else
-      SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN="$(staging_origin)" npx tsx scripts/build/native-debug.ts
-      android/gradlew -p android :app:assembleDebug
-    fi
-  )
+  run_within "$previous_release_build_timeout_seconds" "the previous release's Android build" \
+    build_previous_release_android_in_tree
   echo "built the previous release's Android app for $(staging_origin)"
+}
+
+build_previous_release_android_in_tree() (
+  cd "$(previous_release_tree)"
+  if [ -f scripts/build/acceptance-android.ts ]; then
+    SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" npm run acceptance:android-build
+  else
+    SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN="$(staging_origin)" npx tsx scripts/build/native-debug.ts
+    android/gradlew -p android :app:assembleDebug
+  fi
+)
+
+# Runs a command, and past the timeout stops it with everything it started and fails.
+run_within() {
+  local timeout_seconds="$1" description="$2" command_process deadline
+  shift 2
+  deadline=$((SECONDS + timeout_seconds))
+  "$@" &
+  command_process=$!
+  while kill -0 "$command_process" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      stop_process_tree "$command_process"
+      wait "$command_process" || true
+      fail "timed out after ${timeout_seconds}s: $description"
+    fi
+    sleep 1
+  done
+  wait "$command_process"
+}
+
+stop_process_tree() {
+  local child
+  for child in $(pgrep -P "$1" || true); do stop_process_tree "$child"; done
+  kill -TERM "$1" 2>/dev/null || true
 }
 
 # The adb the phone cases use (tests/acceptance/helpers/phone-settings.ts), on the phone the run names only.
@@ -202,8 +232,21 @@ step_previous() {
       previous-release-phone-seed "$upgrade_accounts_file"
   fi
 
-  run_tsx scripts/operations/staging/snapshot-upgrade-seed.ts
+  run_tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts "$upgrade_accounts_file"
   echo "previous: the previous release's apps seeded staging"
+}
+
+# The release tag's new image on the app VM, pulled before the restart, so the unit's own pull inside its start
+# window only finds it there and the outage lasts the restart alone.
+pull_release_on_server() {
+  staging_ssh_script "$image_pull_timeout_seconds" <<'REMOTE'
+set -euo pipefail
+source /etc/speely/host.env
+# The server unit's HOME, where its ExecStartPre keeps the registry credentials.
+export HOME=/var/lib/speely
+docker-credential-gcr configure-docker --registries="$REGISTRY_HOST" >/dev/null
+timeout "$1" docker pull "$SERVER_IMAGE"
+REMOTE
 }
 
 # As infra/scripts/deploy.sh updates production: the release tag moves to the candidate, then the server restarts.
@@ -211,6 +254,7 @@ step_switch() {
   local candidate
   candidate="$(cat "$release_candidate_file")"
   copy_server_image "$candidate"
+  pull_release_on_server
   begin_planned_outage
   staging_ssh 'sudo systemctl restart speely-server.service'
   wait_until "$server_unit_timeout_seconds" "health after the switch to the candidate" staging_health_answers
