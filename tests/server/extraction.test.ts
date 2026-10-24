@@ -148,6 +148,35 @@ it('reads a CSV row cell by cell, so the merchant is its own cell and the quoted
   ]);
 });
 
+/** Each column label's field, as the real Jev marks a label row's cells alongside their values. */
+const labelFields: Readonly<Record<string, string>> = {
+  가맹점: 'merchant',
+  금액: 'amount',
+  날짜: 'date',
+  시간: 'time',
+};
+
+it('reads a CSV row whose label cells Jev also marks as their fields, with kind evidence from the row', async () => {
+  const request = syntheticJev({
+    multiple: 0.02,
+    isField: (segment, field) =>
+      labelFields[segment] === field ||
+      (field === 'merchant' ? segment === '다정카페' : fieldOf(segment) === field),
+  });
+  const response = await read(await setup(request), { text: csvSection });
+
+  expect(response.statusCode).toBe(200);
+  expect(extractionReadResponseSchema.parse(response.json()).transactions).toEqual([
+    expect.objectContaining({
+      merchant: '다정카페',
+      amount: 5000,
+      date: '2026-09-09',
+      time: '12:30',
+      evidence: expect.objectContaining({ kind: '승인' }),
+    }),
+  ]);
+});
+
 /** A Jev that marks every non-label segment as the merchant, as the real Jev did when a CSV row was one segment. */
 function rowWideMerchantJev(labels: readonly string[]) {
   return syntheticJev({

@@ -43,13 +43,17 @@ export const extractionDisclosure =
 
 export type ExtractedReview = z.infer<typeof extractedReviewSchema>;
 
-/** A whitespace-separated word of the text; `cell` numbers the CSV or TSV cell it lies in, null in plain text. `text` reads a quoted cell's "" as ". */
+/**
+ * A whitespace-separated word of the text; `cell` numbers the CSV or TSV cell it lies in, null in plain text.
+ * `text` reads a quoted cell's "" as "; `isLabel` marks a word of the label row, which is no field's value.
+ */
 export type Segment = {
   readonly text: string;
   readonly start: number;
   readonly end: number;
   readonly cell: number | null;
   readonly quoted: boolean;
+  readonly isLabel: boolean;
 };
 
 /** One payment's candidate span: segments [first, last) of the section, optionally confined to one line. */
@@ -116,7 +120,7 @@ function unescapedCellText(text: string, quoted: boolean): string {
 /** Words of the text; a framed CSV or TSV section is split at its cells too, so one cell can be picked without its row. */
 export function splitSegments(text: string): Segment[] {
   const framed = delimitedSectionCells(text);
-  const cells = framed ?? [{ start: 0, end: text.length, quoted: false }];
+  const cells = framed ?? [{ start: 0, end: text.length, quoted: false, isLabel: false }];
   return cells.flatMap((cell, cellIndex) =>
     [...text.slice(cell.start, cell.end).matchAll(/\S+/g)].map(match => ({
       text: unescapedCellText(match[0], cell.quoted),
@@ -124,6 +128,7 @@ export function splitSegments(text: string): Segment[] {
       end: cell.start + match.index + match[0].length,
       cell: framed ? cellIndex : null,
       quoted: cell.quoted,
+      isLabel: cell.isLabel,
     })),
   );
 }
@@ -219,6 +224,15 @@ function unitText(text: string, segments: readonly Segment[], unit: PaymentUnit)
   return text.slice(segments[unit.first].start, segments[unit.last - 1].end);
 }
 
+/** The unit's words outside a label row, so a column named 할부 or 취소여부 is no payment's kind. */
+function unitValueWords(segments: readonly Segment[], unit: PaymentUnit) {
+  return segments
+    .slice(unit.first, unit.last)
+    .filter(segment => !segment.isLabel)
+    .map(segment => segment.text)
+    .join(' ');
+}
+
 export function unitQuestions(options: {
   text: string;
   segments: readonly Segment[];
@@ -280,12 +294,15 @@ export function unitQuestions(options: {
       },
     };
 
-  for (let index = unit.first; index < unit.last; index++)
+  for (let index = unit.first; index < unit.last; index++) {
+    // Real Jev marks a column label (가맹점, 금액) as its field too; labels stay context only.
+    if (segments[index].isLabel) continue;
     for (const field of segmentFields)
       questions[segmentKey(unitIndex, index, field)] = {
         type: 'noul',
         instructions: `Segment #${index} "${segments[index].text}" is part of ${segmentFieldDescriptions[field]} in ${scope}.`,
       };
+  }
 
   return questions;
 }
@@ -303,7 +320,7 @@ function selectedSpan(options: {
   const selected: number[] = [];
 
   for (let index = options.unit.first; index < options.unit.last; index++)
-    if (options.yes(index)) selected.push(index);
+    if (!options.segments[index].isLabel && options.yes(index)) selected.push(index);
 
   if (!selected.length) return null;
   const first = selected[0];
@@ -355,10 +372,10 @@ export function parseClockTime(evidence: string): string | null {
 const refundWords = /부분취소|승인취소|취소|환불/;
 
 /** The source word behind the kind; a purchase in text that also says 취소/환불 gets none, so the row asks for review. */
-function kindEvidence(unitSource: string, kind: 'purchase' | 'refund'): string | null {
-  if (kind === 'refund') return unitSource.match(refundWords)?.[0] ?? null;
-  if (refundWords.test(unitSource)) return null;
-  return unitSource.match(/승인|결제|사용|일시불|할부/)?.[0] ?? null;
+function kindEvidence(unitWords: string, kind: 'purchase' | 'refund'): string | null {
+  if (kind === 'refund') return unitWords.match(refundWords)?.[0] ?? null;
+  if (refundWords.test(unitWords)) return null;
+  return unitWords.match(/승인|결제|사용|일시불|할부/)?.[0] ?? null;
 }
 
 const evidenceShape = extractedTransactionSchema.shape.evidence.shape;
@@ -453,7 +470,7 @@ export function readPaymentUnit(options: {
       amount: amount?.evidence ?? null,
       date: date?.evidence ?? null,
       time: time?.evidence ?? null,
-      kind: kind === null ? null : kindEvidence(unitSource, kind),
+      kind: kind === null ? null : kindEvidence(unitValueWords(segments, unit), kind),
     },
   };
   if (!holdsPaymentValue(row)) return null;

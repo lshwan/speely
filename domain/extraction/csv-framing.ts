@@ -88,8 +88,11 @@ export function records(text: string, delimiter = ','): RecordText[] {
 
 const sectionDelimiters = Object.freeze([',', '\t']);
 
+/** A cell of a framed section; `isLabel` for the cells of its label row. */
+export type SectionCell = CellSpan & { readonly isLabel: boolean };
+
 /** The cells of a label row (three or more labels without digits) and rows of as many cells, or undefined. */
-function labelledCells(text: string, delimiter: string): CellSpan[] | undefined {
+function labelledCells(text: string, delimiter: string): SectionCell[] | undefined {
   let rows: RecordText[];
   try {
     rows = records(text, delimiter);
@@ -106,11 +109,13 @@ function labelledCells(text: string, delimiter: string): CellSpan[] | undefined 
     values.some(row => row.cells.length !== labels.cells.length)
   )
     return undefined;
-  return rows.flatMap(row => row.cellSpans);
+  return rows.flatMap((row, rowIndex) =>
+    row.cellSpans.map(cell => ({ ...cell, isLabel: rowIndex === 0 })),
+  );
 }
 
 /** Every cell's span when the text is a framed CSV or TSV section (a label row, then rows of as many cells); otherwise undefined. */
-export function delimitedSectionCells(text: string): CellSpan[] | undefined {
+export function delimitedSectionCells(text: string): SectionCell[] | undefined {
   for (const delimiter of sectionDelimiters) {
     const cells = labelledCells(text, delimiter);
     if (cells) return cells;
