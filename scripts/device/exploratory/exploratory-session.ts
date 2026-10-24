@@ -147,6 +147,8 @@ const dryRunDriver: PhoneDriver = {
     blockingWindows: [],
   }),
   perform: async request => `dry run: ${request.action} not sent to a phone`,
+  focusedFieldText: async () => undefined,
+  clearFocusedField: async () => undefined,
 };
 
 function scrubber(paths: ReadonlyArray<string>): (message: string) => string {

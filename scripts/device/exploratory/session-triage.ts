@@ -53,23 +53,44 @@ export function untriagedRecord(sessionId: string, findings: ReadonlyArray<Findi
 }
 
 /**
- * Whether the findings let the release through: every one triaged, none a confirmed defect. A dismissal
- * without a note says nothing about why, so it still counts as untriaged.
+ * Whether the findings let the release through: the triage lists exactly the session's findings, every one
+ * triaged, none a confirmed defect. A dismissal without a note says nothing about why, so it still counts as
+ * untriaged; a finding dropped from the record, or one it names that the session never reported, blocks too.
  */
 export type TriageStatus =
   | { type: 'clear' }
-  | { type: 'blocked'; untriaged: ReadonlyArray<string>; confirmed: ReadonlyArray<string> };
+  | {
+      type: 'blocked';
+      untriaged: ReadonlyArray<string>;
+      confirmed: ReadonlyArray<string>;
+      missing: ReadonlyArray<string>;
+      unexpected: ReadonlyArray<string>;
+    };
 
-export function triageStatus(triage: Triage): TriageStatus {
+/** The titles in `wanted` that `available` does not cover, counting repeats. */
+function titlesNotIn(wanted: ReadonlyArray<string>, available: ReadonlyArray<string>): string[] {
+  const remaining = [...available];
+  return wanted.filter(title => {
+    const index = remaining.indexOf(title);
+    if (index === -1) return true;
+    remaining.splice(index, 1);
+    return false;
+  });
+}
+
+export function triageStatus(triage: Triage, findingTitles: ReadonlyArray<string>): TriageStatus {
+  const triagedTitles = triage.findings.map(finding => finding.title);
+  const missing = titlesNotIn(findingTitles, triagedTitles);
+  const unexpected = titlesNotIn(triagedTitles, findingTitles);
   const untriaged = triage.findings
     .filter(finding => finding.verdict === 'untriaged' || finding.note.trim() === '')
     .map(finding => finding.title);
   const confirmed = triage.findings
     .filter(finding => finding.verdict === 'confirmed-defect')
     .map(finding => finding.title);
-  return untriaged.length === 0 && confirmed.length === 0
+  return [untriaged, confirmed, missing, unexpected].every(titles => titles.length === 0)
     ? { type: 'clear' }
-    : { type: 'blocked', untriaged, confirmed };
+    : { type: 'blocked', untriaged, confirmed, missing, unexpected };
 }
 
 export async function writeTriage(reportDirectory: string, triage: Triage): Promise<void> {

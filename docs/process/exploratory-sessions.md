@@ -122,12 +122,16 @@ only. What changes from a local session:
   ledger a session account owns is handed to a remaining member, and a deletion refused over
   another member's rows is retried once the other session accounts are gone. The agent may sign up more accounts; it has no way to
   read their mail, and the phone refuses typing any email address outside `@resend.dev`, an
-  address in pieces (`kim@`, `@gmail.com`) and any other host name (`gmail.com`), so no mail
+  address in pieces (`kim@`, `@gmail.com`) and any other host name (`gmail.com`). After every
+  type, tap or long-press it also reads the field Speely has focused, and clears it with a refusal
+  when its text holds an address outside `@resend.dev` (typed over a selection, say), so no mail
   leaves for a real inbox. Accounts it creates itself are not watched or deleted by the
   harness; they go when `down` destroys staging's database disk.
 - **Server oracle**: staging's Cloud Logging, polled like the production watch (with the same
   ingestion-lag overlap and settle period): ERROR records, `log.rejected` and 5xx from the load
-  balancer or the server, outside the categorization stream. A first read that fails refuses the
+  balancer or the server, outside the categorization stream. An error-level entry the record
+  parser has no shape for (a text stack on stderr, JSON without an event) is a hit too, named by
+  its severity, resource type, log name and time only; its payload is never kept. A first read that fails refuses the
   session.
 - **Ledger oracle**, read through staging's API with the session accounts' own sessions every
   30 s, never the database. What survives: every payload holds to the transaction contract
@@ -321,7 +325,8 @@ untriaged. For a staging session,
 npx tsx scripts/device/exploratory/check-triage.ts [reports/exploratory/<session>]
 ```
 
-exits 0 only when the session passed and every finding is triaged with none a confirmed defect;
+exits 0 only when the session passed, `triage.json` lists exactly the findings in `summary.json`
+(none dropped or renamed), and every one is triaged with none a confirmed defect;
 without an argument it reads the latest staging session from `reports/staging-blind-session.json`.
 Until then the release is not promotable. A confirmed defect blocks it like a failed case, until a
 new run passes with the fix.

@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { responseStatusOf, type RunLogRecord } from '../run-log-records';
 
 export type OracleSource = 'server' | 'production' | 'logcat' | 'ledger' | 'phone';
@@ -143,4 +144,34 @@ export function packageUid(listOutput: string, packageName: string): number | un
  */
 export function isReleaseBlockingHit(hit: OracleHit): boolean {
   return hit.source !== 'production' || hit.kind === 'phone-request';
+}
+
+const errorEntryFieldsSchema = z.looseObject({
+  timestamp: z.string().optional(),
+  severity: z.string().optional(),
+  logName: z.string().optional(),
+  resource: z.looseObject({ type: z.string().optional() }).optional(),
+});
+
+/**
+ * An error-level entry the record parser has no shape for (a text stack on stderr, JSON without an event), as a
+ * hit named by its fixed fields only: its payload may hold anything, so none of it is kept.
+ */
+export function unparsedErrorHit(entry: unknown): OracleHit | undefined {
+  const fields = errorEntryFieldsSchema.safeParse(entry);
+  if (!fields.success || !errorSeverities.has(fields.data.severity ?? '')) return undefined;
+  const { timestamp, severity, logName, resource } = fields.data;
+  const timeMs = Date.parse(timestamp ?? '');
+  return {
+    source: 'server',
+    kind: 'server-error',
+    timeMs: Number.isNaN(timeMs) ? Date.now() : timeMs,
+    detail: [
+      `severity=${String(severity)}`,
+      `resource=${resource?.type ?? 'unknown'}`,
+      `log=${logName?.split('/').at(-1) ?? 'unknown'}`,
+      `timestamp=${timestamp ?? 'unknown'}`,
+      'payload=unparsed',
+    ].join(' '),
+  };
 }

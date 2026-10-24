@@ -6,7 +6,7 @@ import {
   type LedgerSnapshot,
 } from './ledger-invariants';
 import { readApiLedgerSnapshot, type LedgerView } from './ledger-api-snapshot';
-import { serverOracleHits, stagingWatchFilter } from './log-oracles';
+import { serverOracleHits, stagingWatchFilter, unparsedErrorHit } from './log-oracles';
 import {
   cloudLogReader,
   errorDetail,
@@ -34,7 +34,12 @@ export function startStagingLogWatch(options: {
     source: 'server',
     readEntries: options.readEntries ?? cloudLogReader(options.project),
     filterSince: stagingWatchFilter,
-    hitsOf: entries => serverOracleHits(parseCloudLogEntries(entries)),
+    hitsOf: entries =>
+      entries.flatMap(entry => {
+        const parsed = serverOracleHits(parseCloudLogEntries([entry]));
+        const unparsed = parsed.length === 0 ? unparsedErrorHit(entry) : undefined;
+        return unparsed === undefined ? parsed : [unparsed];
+      }),
   });
 }
 

@@ -9,6 +9,8 @@ import {
   phoneUsage,
   screenRefusal,
   typingRefusal,
+  canChangeFieldText,
+  fieldTextRefusal,
   type PhoneAction,
   type PhoneRequest,
   type ScreenFacts,
@@ -19,6 +21,9 @@ import {
 export type PhoneDriver = {
   screenFacts: () => Promise<ScreenFacts>;
   perform: (request: PhoneRequest, step: number) => Promise<string>;
+  /** The text of the field Speely has focused; undefined when none (or a password field) is focused. */
+  focusedFieldText: () => Promise<string | undefined>;
+  clearFocusedField: () => Promise<void>;
 };
 
 export type ActionOutcome = 'done' | 'refused' | 'failed';
@@ -154,11 +159,11 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
         if (refusal !== undefined)
           return { action: request.action, outcome: 'refused', output: refusal };
       }
-      return {
-        action: request.action,
-        outcome: 'done',
-        output: await driver.perform(request, step),
-      };
+      const output = await driver.perform(request, step);
+      const fieldRefusal = await focusedFieldRefusal(request);
+      if (fieldRefusal !== undefined)
+        return { action: request.action, outcome: 'refused', output: fieldRefusal };
+      return { action: request.action, outcome: 'done', output };
     } catch (error) {
       if (error instanceof ScreenCoveredError)
         return {
@@ -174,6 +179,14 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
         output: `the action failed: ${scrubError(message)}`,
       };
     }
+  }
+
+  async function focusedFieldRefusal(request: PhoneRequest): Promise<string | undefined> {
+    if (typingPolicy.type === 'any-text' || !canChangeFieldText(request)) return undefined;
+    const text = await driver.focusedFieldText();
+    const refusal = text === undefined ? undefined : fieldTextRefusal(text, typingPolicy);
+    if (refusal !== undefined) await driver.clearFocusedField();
+    return refusal;
   }
 
   async function handle(argv: ReadonlyArray<string>): Promise<Reply> {

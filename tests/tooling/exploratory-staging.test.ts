@@ -466,6 +466,18 @@ it("turns staging's 5xx, error-level records and log.rejected into hits, never t
           severity: 'INFO',
           jsonPayload: { event: 'log.rejected' },
         },
+        {
+          timestamp: '2026-10-24T01:00:06Z',
+          severity: 'ERROR',
+          logName: 'projects/speely-staging/logs/speely-server',
+          resource: { type: 'gce_instance' },
+          textPayload: 'TypeError: boom at merchant 합성 상점',
+        },
+        {
+          timestamp: '2026-10-24T01:00:07Z',
+          severity: 'CRITICAL',
+          jsonPayload: { message: 'runtime failure for 합성 지민' },
+        },
       ];
     },
   });
@@ -479,7 +491,14 @@ it("turns staging's 5xx, error-level records and log.rejected into hits, never t
     'server:server-5xx',
     'server:server-error',
     'server:log-rejected',
+    'server:server-error',
+    'server:server-error',
   ]);
+  // An entry the parser has no shape for is named by its fixed fields; its payload never reaches the report.
+  expect(hits.at(-2)?.detail).toBe(
+    'severity=ERROR resource=gce_instance log=speely-server timestamp=2026-10-24T01:00:06Z payload=unparsed',
+  );
+  expect(JSON.stringify(hits)).not.toMatch(/boom|합성/);
   expect(filters[0]).toBe(stagingWatchFilter('2026-10-24T01:00:00.000Z'));
   expect(filters[0]).toContain('NOT jsonPayload.logStream:*');
   expect(() => stagingWatchFilter('" OR true')).toThrow('Unexpected watch start');
@@ -526,10 +545,13 @@ it('starts every finding untriaged and lets the release through only when each h
     },
     { title: 'Typo on the import screen', steps: [], phoneSteps: [], screens: [] },
   ]);
-  expect(triageStatus(triage)).toEqual({
+  const titles = ['Totals drift after a refund', 'Typo on the import screen'];
+  expect(triageStatus(triage, titles)).toEqual({
     type: 'blocked',
     untriaged: ['Totals drift after a refund', 'Typo on the import screen'],
     confirmed: [],
+    missing: [],
+    unexpected: [],
   });
   const triaged = (verdicts: Triage['findings']): Triage => ({ ...triage, findings: verdicts });
   const [drift, typo] = triage.findings;
@@ -539,8 +561,15 @@ it('starts every finding untriaged and lets the release through only when each h
         { ...drift, verdict: 'cannot-reproduce', note: 'tried 3 times on the Fold' },
         { ...typo, verdict: 'not-a-defect', note: '' },
       ]),
+      titles,
     ),
-  ).toEqual({ type: 'blocked', untriaged: ['Typo on the import screen'], confirmed: [] });
+  ).toEqual({
+    type: 'blocked',
+    untriaged: ['Typo on the import screen'],
+    confirmed: [],
+    missing: [],
+    unexpected: [],
+  });
   expect(
     triageStatus(
       triaged([
@@ -551,16 +580,44 @@ it('starts every finding untriaged and lets the release through only when each h
         },
         { ...typo, verdict: 'not-a-defect', note: 'intended wording' },
       ]),
+      titles,
     ),
-  ).toEqual({ type: 'blocked', untriaged: [], confirmed: ['Totals drift after a refund'] });
+  ).toEqual({
+    type: 'blocked',
+    untriaged: [],
+    confirmed: ['Totals drift after a refund'],
+    missing: [],
+    unexpected: [],
+  });
   expect(
     triageStatus(
       triaged([
         { ...drift, verdict: 'cannot-reproduce', note: 'tried 3 times on the Fold' },
         { ...typo, verdict: 'not-a-defect', note: 'intended wording' },
       ]),
+      titles,
     ),
   ).toEqual({ type: 'clear' });
+  // Deleting a finding from the record, or renaming it, does not let the release through.
+  expect(
+    triageStatus(
+      triaged([{ ...drift, verdict: 'cannot-reproduce', note: 'tried 3 times on the Fold' }]),
+      titles,
+    ),
+  ).toMatchObject({ type: 'blocked', missing: ['Typo on the import screen'], unexpected: [] });
+  expect(
+    triageStatus(
+      triaged([
+        { ...drift, verdict: 'cannot-reproduce', note: 'tried 3 times on the Fold' },
+        { ...typo, title: 'Something else', verdict: 'not-a-defect', note: 'fine' },
+      ]),
+      titles,
+    ),
+  ).toMatchObject({
+    type: 'blocked',
+    missing: ['Typo on the import screen'],
+    unexpected: ['Something else'],
+  });
 });
 
 it('names every missing prerequisite without changing anything on the phone', async () => {

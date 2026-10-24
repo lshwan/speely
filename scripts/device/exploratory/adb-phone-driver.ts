@@ -245,6 +245,31 @@ export async function createAdbPhoneDriver(
     return `typed ${text.length} characters`;
   }
 
+  async function focusedFieldText(): Promise<string | undefined> {
+    const { foregroundPackage } = await screenFacts();
+    if (foregroundPackage !== speelyPackage) return undefined;
+    return (await speelyPage()).evaluate(() => {
+      const field = document.activeElement;
+      if (field instanceof HTMLInputElement)
+        return field.type === 'password' ? undefined : field.value;
+      if (field instanceof HTMLTextAreaElement) return field.value;
+      return field instanceof HTMLElement && field.isContentEditable
+        ? (field.textContent ?? '')
+        : undefined;
+    });
+  }
+
+  /** Selects the focused field's text and deletes it as a key press, so the app's own input handlers see it. */
+  async function clearFocusedField(): Promise<void> {
+    const page = await speelyPage();
+    await page.evaluate(() => {
+      const field = document.activeElement;
+      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.select();
+      else document.execCommand('selectAll');
+    });
+    await page.keyboard.press('Backspace');
+  }
+
   async function relaunch(): Promise<string> {
     await stopApp(deviceAdb(adb.adbPath, adb.serial));
     await launchSpeely(adb);
@@ -319,6 +344,8 @@ export async function createAdbPhoneDriver(
   return {
     screenFacts,
     perform,
+    focusedFieldText,
+    clearFocusedField,
     overwriteClipboard,
     close: async () => {
       await state.device?.close();

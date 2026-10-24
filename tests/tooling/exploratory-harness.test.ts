@@ -208,10 +208,17 @@ it('refuses screen input while another app is in front, and swipes that open the
 function fakeDriver(
   foregroundPackageName = 'app.speely.diary',
   blockingWindows: ReadonlyArray<string> = [],
-): PhoneDriver & { performed: string[] } {
+): PhoneDriver & { performed: string[]; field: { text?: string } } {
   const performed: string[] = [];
+  const field: { text?: string } = {};
   return {
     performed,
+    field,
+    focusedFieldText: async () => field.text,
+    clearFocusedField: async () => {
+      performed.push('clear');
+      field.text = '';
+    },
     screenFacts: async () => ({
       foregroundPackage: foregroundPackageName,
       heightPx: 2000,
@@ -1091,6 +1098,30 @@ it('puts the whole phone back from a saved plan, the SMS grant last and only wit
   });
 });
 
+it('reads a pending plan an older harness wrote, before the API route had a type', async () => {
+  const reportDirectory = await scratchDirectory('speely-legacy-plan-');
+  const keyboard = {
+    ownerKeyboard: 'com.samsung.android.honeyboard/.service.HoneyBoardService',
+    sessionKeyboard: 'com.android.adbkeyboard/.AdbIME',
+    sessionKeyboardWasEnabled: false,
+  };
+  const legacy = { serial: 'R3CX20RKAED', facts, keyboard };
+  await writeFile(
+    join(reportDirectory, 'phone-restore.json'),
+    JSON.stringify({ ...legacy, reverseTargetBefore: 'tcp:4183' }),
+  );
+  expect(await readPhoneRestorePlan(reportDirectory)).toEqual({
+    type: 'pending',
+    plan: { ...legacy, apiRoute: { type: 'adb-reverse', targetBefore: 'tcp:4183' } },
+  });
+  // A session that found no mapping wrote no reverseTargetBefore at all.
+  await writeFile(join(reportDirectory, 'phone-restore.json'), JSON.stringify(legacy));
+  expect(await readPhoneRestorePlan(reportDirectory)).toEqual({
+    type: 'pending',
+    plan: { ...legacy, apiRoute: { type: 'adb-reverse' } },
+  });
+});
+
 it('removes the app port mapping at restore only while it is still there', async () => {
   const withoutMapping = recordingAdb('');
   await restoreReverseMapping(withoutMapping, undefined);
@@ -1793,6 +1824,8 @@ it('refuses a screenshot that the driver found covered, without telling the agen
       perform: async () => {
         throw new ScreenCoveredError(['Toast (com.kakao.talk, TOAST)']);
       },
+      focusedFieldText: async () => undefined,
+      clearFocusedField: async () => undefined,
     },
     scrubError: message => message,
     typingPolicy: { type: 'any-text' },
@@ -1884,10 +1917,16 @@ it('holds every typed email address to the test domain against staging, and lets
     // An address typed in pieces, each piece harmless alone.
     for (const piece of ['kim@', '@gmail.com', 'gmail.com', '.co.kr', 'kim@resend.dev@x'])
       expect((await phone(workspace, 'type', piece)).code).toBe(1);
+    // Typed over a selection, a harmless word turns the field's address into a real one: the field is cleared.
+    driver.field.text = 'a@gmail';
+    expect((await phone(workspace, 'type', 'gmail')).output).toContain('the field was cleared');
+    expect(driver.field.text).toBe('');
+    driver.field.text = 'delivered+me@resend.dev 합성 상점';
+    expect((await phone(workspace, 'tap', '10', '10')).code).toBe(0);
   } finally {
     await daemon.stop();
   }
-  expect(driver.performed).toEqual(['3:type', '4:type']);
+  expect(driver.performed).toEqual(['3:type', '4:type', '10:type', 'clear', '11:tap']);
   expect(
     typingRefusal({ action: 'type', text: 'jimin@gmail.com' }, { type: 'any-text' }),
   ).toBeUndefined();

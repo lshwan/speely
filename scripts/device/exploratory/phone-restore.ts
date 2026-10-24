@@ -28,8 +28,14 @@ import {
 import { createTeardown, type Teardown, type TeardownFailure } from './session-teardown';
 import type { FixtureFile } from './synthetic-fixtures';
 
-/** Everything the session changes on the phone, as it was before: written before the first change, for recovery. */
-export const phoneRestorePlanSchema = z
+/** A plan an older harness wrote, before the API route had a type: it always meant an adb reverse mapping. */
+function adoptLegacyPlan(plan: unknown): unknown {
+  if (typeof plan !== 'object' || plan === null || 'apiRoute' in plan) return plan;
+  const { reverseTargetBefore, ...rest } = z.record(z.string(), z.unknown()).parse(plan);
+  return { ...rest, apiRoute: { type: 'adb-reverse', targetBefore: reverseTargetBefore } };
+}
+
+const currentPhoneRestorePlanSchema = z
   .object({
     serial: z.string().regex(/^[\w.:-]+$/),
     facts: phoneFactsSchema,
@@ -49,6 +55,9 @@ export const phoneRestorePlanSchema = z
     ]),
   })
   .strict();
+
+/** Everything the session changes on the phone, as it was before: written before the first change, for recovery. */
+export const phoneRestorePlanSchema = z.preprocess(adoptLegacyPlan, currentPhoneRestorePlanSchema);
 
 export type PhoneRestorePlan = z.infer<typeof phoneRestorePlanSchema>;
 

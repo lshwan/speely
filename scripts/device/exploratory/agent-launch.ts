@@ -58,6 +58,10 @@ function isInside(child: string, parent: string): boolean {
   return path === '' || (!path.startsWith('..') && !isAbsolute(path));
 }
 
+/** What to do when the host has no login the agent can use. */
+export const agentLoginHint =
+  'The blind agent runs with a fresh home, so it cannot read your keychain login: export CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY';
+
 /** Whether the host environment holds a login the agent can use from its fresh home. */
 export function hasAgentLogin(
   hostEnvironment: Readonly<Record<string, string | undefined>>,
@@ -70,14 +74,11 @@ export function agentEnvironment(
   options: Pick<AgentLaunchOptions, 'agentHome' | 'repoRoot' | 'hostEnvironment'>,
 ): Record<string, string> {
   const { agentHome, repoRoot, hostEnvironment } = options;
+  if (!hasAgentLogin(hostEnvironment)) throw new Error(agentLoginHint);
   const auth = authVariables.flatMap(name => {
     const value = hostEnvironment[name];
     return value ? [[name, value] as const] : [];
   });
-  if (auth.length === 0)
-    throw new Error(
-      'The blind agent runs with a fresh home, so it cannot read your keychain login: export CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY',
-    );
   const passed = passedVariables.flatMap(name => {
     const value = hostEnvironment[name];
     return value ? [[name, value] as const] : [];

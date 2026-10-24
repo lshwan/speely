@@ -1,17 +1,14 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { physicalDeviceSerial } from '../android/physical-device';
-import { hasAgentLogin } from './agent-launch';
+import { agentLoginHint, hasAgentLogin } from './agent-launch';
 import { sessionAdb } from './android-phone-setup';
 import { isSessionKeyboardInstalled } from './session-keyboard';
+import { errorDetail } from './session-watches';
 
 const execFileAsync = promisify(execFile);
 
 const commandTimeoutMs = 30000;
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'unknown error';
-}
 
 async function phoneProblems(adbPath: string, requestedSerial: string): Promise<string[]> {
   let serial: string;
@@ -20,7 +17,7 @@ async function phoneProblems(adbPath: string, requestedSerial: string): Promise<
       .stdout;
     serial = physicalDeviceSerial(devices, requestedSerial);
   } catch (error) {
-    return [`The test phone ${requestedSerial} is not attached: ${errorMessage(error)}`];
+    return [`The test phone ${requestedSerial} is not attached: ${errorDetail(error)}`];
   }
   if (await isSessionKeyboardInstalled(sessionAdb(adbPath, serial))) return [];
   return [
@@ -37,14 +34,10 @@ export async function blindSessionPrerequisiteProblems(options: {
   adbPath: string;
   requestedSerial: string;
 }): Promise<string[]> {
-  const login = hasAgentLogin(options.hostEnvironment)
-    ? []
-    : [
-        'The blind agent runs with a fresh home, so it cannot use your keychain login: export CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY.',
-      ];
+  const login = hasAgentLogin(options.hostEnvironment) ? [] : [agentLoginHint];
   const cli = await execFileAsync('claude', ['--version'], { timeout: commandTimeoutMs }).then(
     () => [],
-    (error: unknown) => [`The claude CLI does not run here: ${errorMessage(error)}`],
+    (error: unknown) => [`The claude CLI does not run here: ${errorDetail(error)}`],
   );
   return [...login, ...cli, ...(await phoneProblems(options.adbPath, options.requestedSerial))];
 }
