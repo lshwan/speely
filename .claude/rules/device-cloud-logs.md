@@ -18,8 +18,10 @@ window, from the first phone action to teardown.
 ## Logs must be enough to debug the run
 
 Watching for stray traffic is half of it. The other half: the logs a run
-produces must let someone who was not watching trace and debug any problem it
-hits.
+produces must let someone who was not watching follow what every test did and
+debug any problem it hits. This half applies to every test run against a
+server — device runs, the temporary servers of local suites, and the staging
+acceptance run (whose records live in staging's Cloud Logging).
 
 - **The levels each carry their part** (defined in `coding-style.md`): `info`
   shows normal operation and the checkpoints of the logic — where a flow decides
@@ -44,6 +46,17 @@ hits.
   string. The extract is attached to the test's result, always on failure, and
   kept only in the ignored `test-results/` and `reports/`. No test name or new
   data reaches the server.
+- **Every test, passing or failing, is traced through those records.** Normal
+  operation must be followable, not only errors: from the records alone,
+  rebuild each test's flow — load-balancer request, server request (route,
+  status, latency), the `info` checkpoints in order (each decision and its
+  reason class, each Jev, mail or backup call and its result, each step of a
+  multi-step job) and the outcome — and compare it with what the test did.
+  The phone's requests are identifiable as the phone (app kind and version,
+  user-agent family), and its behaviour reads off them: an offline save resent
+  exactly once, a model download's ticket then ranged requests, a sign-in, a
+  password change ending the other sessions. A passing test whose flow the
+  records cannot show is a defect, the same as an unexplained failure.
 - **Every failure, every refusal, every 5xx and every unexpected state in the
   run is checked against those records**: from them alone, can you tell which
   request, route, outcome, reason class and trace it was, and where it went
@@ -63,5 +76,6 @@ hits.
   statuses — never a channel that carries the user's data.
 - **Report it with the run's results**: "0 phone requests reached production",
   or exactly what did; any 5xx, ERROR-severity or `log.rejected` records in the
-  window; which problems the logs explained, and which records were added or
-  delegated for the ones they did not.
+  window; per test, whether its flow could be rebuilt from the records alone;
+  which problems the logs explained, and which records were added or delegated
+  for the flows and problems they did not.
