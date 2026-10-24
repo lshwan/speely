@@ -582,15 +582,17 @@ describe('staging upgrade rehearsal: every restart after the switch checks the c
   });
 
   it('fails a restart check that has no recorded candidate to compare with', () => {
-    const { status, output } = rehearsal().run(
-      [
-        recordedRelease(candidateImage),
-        'rm "$release_candidate_file"',
-        'expect_release_candidate_after_restart reboot',
-      ].join('\n'),
-    );
-    expect(output).toContain('reboot: no release candidate recorded');
-    expect(status).toBe(1);
+    for (const unrecorded of ['rm "$release_candidate_file"', ': >"$release_candidate_file"']) {
+      const { status, output } = rehearsal().run(
+        [
+          recordedRelease(candidateImage),
+          unrecorded,
+          'expect_release_candidate_after_restart reboot',
+        ].join('\n'),
+      );
+      expect(output).toContain('reboot: no release candidate recorded');
+      expect(status).toBe(1);
+    }
   });
 });
 
