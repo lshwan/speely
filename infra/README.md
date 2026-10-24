@@ -514,7 +514,7 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 | `down` | 남기는 비밀 슬롯의 값 폐기 → 남기는 자원과 그 의존 대상(API 사용 설정)을 뺀 나머지를 `terraform destroy -target` → 남은 자원 점검 |
 | `down --all` | DNS 위임 삭제 → 전체 `terraform destroy` → 남은 자원 점검(아무것도 남지 않아야 한다) |
 
-점검 단계 (`logs`는 앞 단계 전부의 ERROR, `log.rejected`, 5xx를 보도록 마지막에 돈다):
+점검 단계 (`logs`는 앞 단계 전부의 ERROR, `log.rejected`, 5xx를 보도록 케이스 뒤에 돌고, `blind`가 점검을 끝낸다):
 
 | 단계 | 확인 |
 | --- | --- |
@@ -531,6 +531,9 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 | `reboot` | 앱 VM 리셋 → 새 boot id, health, 여전히 기록된 후보 digest로 실행 중, 데이터 유지 |
 | `cutover` | 아래 Postgres 전환 절차를 그대로 리허설하고, 재부팅 뒤에도 기록된 후보 digest로 실행 중인지, 같은 데이터와 `rotate-postgres` 백업 복원을 확인 |
 | `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보내고, 재시작한 서버가 여전히 기록된 후보 digest로 실행 중인지 본 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만, 부하 분산기·서버(`http.request`)의 5xx 0건(심각도와 무관: 처리된 503은 WARNING `request.refused`로도 남는다). `up`·`switch`·`reboot`·`cutover`·`logs`가 서버를 일부러 내린 구간(실행 디렉터리의 `planned-outages`, 앞뒤 1분 여유)의 부하 분산기 5xx만 제외하고, 그 구간에도 서버가 직접 답한 5xx는 실패다 |
+| `blind` | 블라인드 탐색 세션(`docs/process/exploratory-sessions.md`, Against staging). `phone` 단계가 설치한 후보의 스테이징 빌드가 폰에 그대로 있는지(SHA-256) 확인하고, `run-session.ts --target staging`으로 에이전트가 스테이징을 향한 폰을 몰게 한다. 합성 계정 둘을 스테이징의 실제 메일 흐름(Resend 테스트 수신 주소, 인증 메일)으로 가입시켜 브리프에 주고, 끝나면 지운다. 오라클은 스테이징 Cloud Logging(5xx, ERROR, `log.rejected`), 폰의 크래시·ANR, API로 읽는 원장 불변식, 운영 감시이고 하나라도 걸리면 실패다. 에이전트의 발견은 세션의 `triage.json`에 미분류로 남고, 모두 분류되기 전에는 요약이 승격 불가(NOT promotable)라고 적는다(`check-triage.ts`). 비용을 출력한다. 모델은 `SPEELY_BLIND_MODEL`(기본 `claude-opus-5-5`), 예산은 `SPEELY_BLIND_BUDGET_MINUTES`·`SPEELY_BLIND_MAX_TURNS`·`SPEELY_BLIND_MAX_BUDGET_USD`(기본 30분, 200턴, $20). `--without-phone`이면 건너뛴다 |
+
+`run`은 무엇도 만들기 전에 블라인드 세션의 준비물을 읽기만으로 확인하고, 없으면 멈춘다: `CLAUDE_CODE_OAUTH_TOKEN`(`claude setup-token`) 또는 `ANTHROPIC_API_KEY`, `claude` CLI, 테스트 폰의 [ADB Keyboard](https://github.com/senzhk/ADBKeyBoard). 폰에 아무것도 설치하지 않는다.
 
 `acceptance`는 앱 기능 인수테스트를 돌린다. 케이스와 기능별 범위는 `tests/acceptance/README.md`와 `tests/acceptance/coverage-map.md`에 있다. 실제 폰 케이스(`npm run test:acceptance:phone`)는 `phone` 단계가 스테이징 주소로 빌드한 앱을 테스트 폰에 설치해 돌린다. iOS 케이스(`npm run test:acceptance:ios`)는 `ios` 단계가 스테이징 주소로 빌드한 iOS 앱을 시뮬레이터에 설치해 돌린다.
 

@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
 import { isAbsolute, relative, delimiter } from 'node:path';
 import { createInterface } from 'node:readline';
+import { z } from 'zod';
 import { judgeBlindness, type BlindnessExpectation, type BlindnessVerdict } from './blindness';
 import type { BlindWorkspace } from './blind-workspace';
 
@@ -48,6 +49,8 @@ export type AgentLaunchOptions = {
   settingsPath: string;
   repoRoot: string;
   hostEnvironment: Readonly<Record<string, string | undefined>>;
+  /** The CLI stops the agent once its API calls have cost this much. */
+  maxBudgetUsd: number;
 };
 
 function isInside(child: string, parent: string): boolean {
@@ -55,19 +58,27 @@ function isInside(child: string, parent: string): boolean {
   return path === '' || (!path.startsWith('..') && !isAbsolute(path));
 }
 
+/** What to do when the host has no login the agent can use. */
+export const agentLoginHint =
+  'The blind agent runs with a fresh home, so it cannot read your keychain login: export CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY';
+
+/** Whether the host environment holds a login the agent can use from its fresh home. */
+export function hasAgentLogin(
+  hostEnvironment: Readonly<Record<string, string | undefined>>,
+): boolean {
+  return authVariables.some(name => Boolean(hostEnvironment[name]));
+}
+
 /** The environment the agent runs with: a minimal allow-list, a PATH without the repository's tools, and a fresh home. */
 export function agentEnvironment(
   options: Pick<AgentLaunchOptions, 'agentHome' | 'repoRoot' | 'hostEnvironment'>,
 ): Record<string, string> {
   const { agentHome, repoRoot, hostEnvironment } = options;
+  if (!hasAgentLogin(hostEnvironment)) throw new Error(agentLoginHint);
   const auth = authVariables.flatMap(name => {
     const value = hostEnvironment[name];
     return value ? [[name, value] as const] : [];
   });
-  if (auth.length === 0)
-    throw new Error(
-      'The blind agent runs with a fresh home, so it cannot read your keychain login: export CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY',
-    );
   const passed = passedVariables.flatMap(name => {
     const value = hostEnvironment[name];
     return value ? [[name, value] as const] : [];
@@ -122,6 +133,8 @@ export function planAgentLaunch(options: AgentLaunchOptions): AgentLaunchPlan {
       '--verbose',
       '--model',
       options.model,
+      '--max-budget-usd',
+      String(options.maxBudgetUsd),
       '--restricted',
       '--tools',
       [...blindAgentTools].join(','),
@@ -141,10 +154,17 @@ export function planAgentLaunch(options: AgentLaunchOptions): AgentLaunchPlan {
   };
 }
 
+/** What the agent's API calls cost, as its closing result event reports; absent when it was stopped before one. */
+type ReportedCost = { costUsd?: number };
+
 export type AgentOutcome =
-  | { type: 'finished'; turns: number }
-  | { type: 'exited-with-error'; exitCode: number | null; turns: number }
-  | { type: 'stopped'; reason: 'budget-minutes' | 'budget-turns' | 'aborted'; turns: number }
+  | ({ type: 'finished'; turns: number } & ReportedCost)
+  | ({ type: 'exited-with-error'; exitCode: number | null; turns: number } & ReportedCost)
+  | ({
+      type: 'stopped';
+      reason: 'budget-minutes' | 'budget-turns' | 'budget-usd' | 'aborted';
+      turns: number;
+    } & ReportedCost)
   | { type: 'not-blind'; problems: ReadonlyArray<string> }
   | { type: 'failed-to-start'; message: string };
 
@@ -163,6 +183,15 @@ export type AgentRunOptions = {
 const agentStopGraceMs = 10000;
 
 type StopReason = Extract<AgentOutcome, { type: 'stopped' }>['reason'] | 'not-blind';
+
+// The CLI's closing event; `error_max_budget_usd` means it stopped itself at --max-budget-usd.
+const resultEventSchema = z.looseObject({
+  type: z.literal('result'),
+  subtype: z.string().optional(),
+  total_cost_usd: z.number().nonnegative().optional(),
+});
+
+const budgetSpentSubtype = 'error_max_budget_usd';
 
 /** Runs the agent to its end or its budget, saving every stream-json line as the transcript. */
 export async function runBlindAgent(options: AgentRunOptions): Promise<AgentOutcome> {
@@ -189,10 +218,13 @@ export async function runBlindAgent(options: AgentRunOptions): Promise<AgentOutc
     stopReason?: StopReason;
     problems: ReadonlyArray<string>;
     sawInit: boolean;
+    costUsd?: number;
+    spentBudget: boolean;
   } = {
     turns: 0,
     problems: [],
     sawInit: false,
+    spentBudget: false,
   };
 
   const stop = (reason: StopReason) => {
@@ -224,6 +256,12 @@ export async function runBlindAgent(options: AgentRunOptions): Promise<AgentOutc
         }
         continue;
       }
+      const result = resultEventSchema.safeParse(event);
+      if (result.success) {
+        state.costUsd = result.data.total_cost_usd;
+        state.spentBudget = result.data.subtype === budgetSpentSubtype;
+        continue;
+      }
       if (
         typeof event === 'object' &&
         event !== null &&
@@ -237,12 +275,14 @@ export async function runBlindAgent(options: AgentRunOptions): Promise<AgentOutc
     const { exitCode, spawnError } = await exited;
     if (spawnError !== undefined) return { type: 'failed-to-start', message: spawnError };
     if (state.stopReason === 'not-blind') return { type: 'not-blind', problems: state.problems };
+    const { turns, costUsd } = state;
     if (state.stopReason !== undefined)
-      return { type: 'stopped', reason: state.stopReason, turns: state.turns };
+      return { type: 'stopped', reason: state.stopReason, turns, costUsd };
     if (!state.sawInit)
       return { type: 'not-blind', problems: ['the agent exited before its init event'] };
-    if (exitCode !== 0) return { type: 'exited-with-error', exitCode, turns: state.turns };
-    return { type: 'finished', turns: state.turns };
+    if (state.spentBudget) return { type: 'stopped', reason: 'budget-usd', turns, costUsd };
+    if (exitCode !== 0) return { type: 'exited-with-error', exitCode, turns, costUsd };
+    return { type: 'finished', turns, costUsd };
   } finally {
     clearTimeout(budgetTimer);
     signal.removeEventListener('abort', handleAbort);

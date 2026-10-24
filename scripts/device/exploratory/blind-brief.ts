@@ -1,13 +1,65 @@
 import { phoneUsage } from './phone-commands';
 import type { FixtureFile } from './synthetic-fixtures';
 
+/** A ready account, as a user would type it to sign in. */
+export type BriefAccount = { name: string; email: string; password: string };
+
+/**
+ * How the agent gets accounts: it signs up freely against a server that sends no mail, or it is handed ready
+ * accounts on a server that does, where every address it types is held to a test domain no one reads.
+ */
+export type BriefAccounts =
+  | { type: 'sign-up-freely' }
+  | { type: 'provided'; accounts: ReadonlyArray<BriefAccount>; emailDomain: string };
+
 export type BriefOptions = {
   budgetMinutes: number;
   maxTurns: number;
   fixtures: ReadonlyArray<FixtureFile>;
   /** Where the same files sit on the phone, as the phone's file picker shows it. */
   phoneFolderLabel: string;
+  accounts: BriefAccounts;
 };
+
+function accountFeature(accounts: BriefAccounts): string {
+  switch (accounts.type) {
+    case 'sign-up-freely':
+      return `- **Account**: sign up with a name, email and password (any invented email works; no mail is
+  sent), sign in and out, change the password, delete the account.`;
+    case 'provided':
+      return `- **Account**: sign up with a name, email and password, sign in and out, change the password,
+  verify the email address, recover a forgotten password by email, delete the account.`;
+    default: {
+      const unhandled: never = accounts;
+      return unhandled;
+    }
+  }
+}
+
+function accountSection(accounts: BriefAccounts): string {
+  switch (accounts.type) {
+    case 'sign-up-freely':
+      return '';
+    case 'provided':
+      return `
+## Your accounts
+
+These accounts are ready for you, with their email addresses already verified. Use them, sign
+up more, or do anything else to them a user could:
+
+${accounts.accounts.map(account => `- ${account.name}: \`${account.email}\`, password \`${account.password}\``).join('\n')}
+
+Mail Speely sends goes to an inbox you cannot read, so links in it cannot be opened. Every email
+address you type must end in \`@${accounts.emailDomain}\` (invent the part before it) and go in
+whole, in one type action; other host names (\`example.com\`) can't be typed either. The phone
+refuses them.
+`;
+    default: {
+      const unhandled: never = accounts;
+      return unhandled;
+    }
+  }
+}
 
 /** BRIEF.md: Speely as a user meets it, the goal, the rules and the findings format; nothing about how it is built. */
 export function blindBrief({
@@ -15,6 +67,7 @@ export function blindBrief({
   maxTurns,
   fixtures,
   phoneFolderLabel,
+  accounts,
 }: BriefOptions): string {
   return `# Brief: break Speely
 
@@ -30,8 +83,7 @@ The app is in Korean.
 
 What a user can do, and the screens they meet:
 
-- **Account**: sign up with a name, email and password (any invented email works; no mail is
-  sent), sign in and out, change the password, delete the account.
+${accountFeature(accounts)}
 - **Ledger (가계부)**: the month's spending with totals by category and day, and each
   transaction (merchant, card company, amount in won, date and time, category, installments,
   who paid and who it was for). Refunds can be linked to the purchase they refund.
@@ -51,7 +103,7 @@ What a user can do, and the screens they meet:
   questions about your spending can be asked in words.
 - **Settings**: password, categories, backups, consent toggles, account deletion.
 - **Offline**: the app is meant to keep working without a connection and catch up later.
-
+${accountSection(accounts)}
 ## Your only way to act: \`./phone\`
 
 Run it from this folder with Bash. Each call prints a step number; cite those numbers in your

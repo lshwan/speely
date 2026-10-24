@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { responseStatusOf, type RunLogRecord } from '../run-log-records';
 
 export type OracleSource = 'server' | 'production' | 'logcat' | 'ledger' | 'phone';
@@ -87,6 +88,19 @@ export function productionWatchFilter({
   ].join(' AND ');
 }
 
+/**
+ * The Cloud Logging query for the session's server on staging: 5xx answered by the load balancer or the server,
+ * error-level records and log.rejected, never the categorization stream. The phone's own requests are expected there.
+ */
+export function stagingWatchFilter(sinceIso: string): string {
+  if (Number.isNaN(Date.parse(sinceIso))) throw new Error(`Unexpected watch start ${sinceIso}`);
+  return [
+    `timestamp>="${sinceIso}"`,
+    'NOT jsonPayload.logStream:*',
+    '(severity>=ERROR OR jsonPayload.event="log.rejected" OR (resource.type="http_load_balancer" AND httpRequest.status>=500) OR (jsonPayload.event="http.request" AND jsonPayload.status>=500))',
+  ].join(' AND ');
+}
+
 const logcatLinePattern = /^\s*(\d+)\.(\d{3})\s+\d+\s+\d+\s+[VDIWEFA]\s+([\w.-]+)\s*:\s?(.*)$/;
 
 const speelyEventTags: Readonly<Record<string, string>> = Object.freeze({
@@ -122,4 +136,42 @@ export function packageUid(listOutput: string, packageName: string): number | un
     if (match?.[1] === packageName) return Number(match[2]);
   }
   return undefined;
+}
+
+/**
+ * Against staging the session is the release gate, so its hits fail it; production's own 5xx and errors come
+ * from real users' traffic, not the candidate, and stay results. A phone request reaching production does not.
+ */
+export function isReleaseBlockingHit(hit: OracleHit): boolean {
+  return hit.source !== 'production' || hit.kind === 'phone-request';
+}
+
+const errorEntryFieldsSchema = z.looseObject({
+  timestamp: z.string().optional(),
+  severity: z.string().optional(),
+  logName: z.string().optional(),
+  resource: z.looseObject({ type: z.string().optional() }).optional(),
+});
+
+/**
+ * An error-level entry the record parser has no shape for (a text stack on stderr, JSON without an event), as a
+ * hit named by its fixed fields only: its payload may hold anything, so none of it is kept.
+ */
+export function unparsedErrorHit(entry: unknown): OracleHit | undefined {
+  const fields = errorEntryFieldsSchema.safeParse(entry);
+  if (!fields.success || !errorSeverities.has(fields.data.severity ?? '')) return undefined;
+  const { timestamp, severity, logName, resource } = fields.data;
+  const timeMs = Date.parse(timestamp ?? '');
+  return {
+    source: 'server',
+    kind: 'server-error',
+    timeMs: Number.isNaN(timeMs) ? Date.now() : timeMs,
+    detail: [
+      `severity=${String(severity)}`,
+      `resource=${resource?.type ?? 'unknown'}`,
+      `log=${logName?.split('/').at(-1) ?? 'unknown'}`,
+      `timestamp=${timestamp ?? 'unknown'}`,
+      'payload=unparsed',
+    ].join(' '),
+  };
 }

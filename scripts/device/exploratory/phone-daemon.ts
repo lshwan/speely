@@ -8,16 +8,31 @@ import {
   ScreenCoveredError,
   phoneUsage,
   screenRefusal,
+  typingRefusal,
+  canChangeFieldText,
+  canSubmitField,
+  fieldTextRefusal,
   type PhoneAction,
   type PhoneRequest,
   type ScreenFacts,
+  type TypingPolicy,
 } from './phone-commands';
 
 /** What carries out an allowed action: adb on the real phone, or a stand-in for a dry run and tests. */
 export type PhoneDriver = {
   screenFacts: () => Promise<ScreenFacts>;
   perform: (request: PhoneRequest, step: number) => Promise<string>;
+  readSpeelyFields: () => Promise<SpeelyFields>;
+  /** Clears the field at this index of the last read's `texts`. */
+  clearSpeelyField: (index: number) => Promise<void>;
 };
+
+/**
+ * The text fields on Speely's page, read whole: an address can sit in a field that has lost focus. Another app
+ * in front means nothing of Speely's was read.
+ */
+export type SpeelyFields =
+  { type: 'not-in-front' } | { type: 'read'; texts: ReadonlyArray<string> };
 
 export type ActionOutcome = 'done' | 'refused' | 'failed';
 
@@ -51,6 +66,7 @@ export type PhoneDaemonOptions = {
   driver: PhoneDriver;
   /** Removes harness paths from driver errors before the agent reads them. */
   scrubError: (message: string) => string;
+  typingPolicy: TypingPolicy;
 };
 
 type GateState = { type: 'locked' } | { type: 'open' } | { type: 'closed'; reason: string };
@@ -62,6 +78,23 @@ const maximumRequestBytes = 64 * 1024;
 const harnessErrorReply = 'harness error: the phone is closed for this session';
 
 type Reply = { step: number; outcome: ActionOutcome; output: string };
+
+/** How one request ended, before the action log gives it a step. */
+type Settled = Omit<Reply, 'step'> & { action?: PhoneAction; note?: string };
+
+/** What Speely's text fields held after an action that can change them, under the session's typing policy. */
+type FieldCheck =
+  | { type: 'holds' }
+  | { type: 'unreadable'; error: unknown }
+  | { type: 'cleared'; refusal: string }
+  | { type: 'not-cleared'; error: unknown };
+
+const uncheckedFieldRefusal =
+  'blocked: the field you typed in could not be checked, so this tap was not sent; try again in a moment';
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : 'unknown error';
+}
 
 function gateRefusal(gate: GateState): string | undefined {
   switch (gate.type) {
@@ -107,18 +140,17 @@ function readRequest(socket: Socket): Promise<unknown> {
 
 /** The harness side of the agent's `phone` command: one allowed action at a time, each logged with its times. */
 export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<PhoneDaemon> {
-  const { socketPath, actionLogPath, driver, scrubError } = options;
+  const { socketPath, actionLogPath, driver, scrubError, typingPolicy } = options;
   const entries: ActionLogEntry[] = [];
   const harnessErrors: string[] = [];
-  const state: { gate: GateState; queue: Promise<void> } = {
+  const state: { gate: GateState; queue: Promise<void>; fieldUnchecked: boolean } = {
     gate: { type: 'locked' },
     queue: Promise.resolve(),
+    // A field the last check could not read may hold an address no check has seen.
+    fieldUnchecked: false,
   };
 
-  async function settle(
-    argv: ReadonlyArray<string>,
-    step: number,
-  ): Promise<Omit<Reply, 'step'> & { action?: PhoneAction; note?: string }> {
+  async function settle(argv: ReadonlyArray<string>, step: number): Promise<Settled> {
     const parsed = parsePhoneCommand(argv);
     switch (parsed.type) {
       case 'help':
@@ -135,7 +167,31 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
     const { request } = parsed;
     const closed = gateRefusal(state.gate);
     if (closed !== undefined) return { action: request.action, outcome: 'refused', output: closed };
+    const typing = typingRefusal(request, typingPolicy);
+    if (typing !== undefined) return { action: request.action, outcome: 'refused', output: typing };
     try {
+      if (state.fieldUnchecked && canSubmitField(request)) {
+        const field = await inspectSpeelyFields();
+        switch (field.type) {
+          case 'holds':
+            break;
+          case 'unreadable':
+            return {
+              action: request.action,
+              outcome: 'refused',
+              output: uncheckedFieldRefusal,
+              note: `Speely's fields not checked: ${scrubError(errorText(field.error))}`,
+            };
+          case 'cleared':
+            return { action: request.action, outcome: 'refused', output: field.refusal };
+          case 'not-cleared':
+            return closeOverUnclearedField(request, field.error);
+          default: {
+            const unhandled: never = field;
+            return unhandled;
+          }
+        }
+      }
       if (needsScreenFacts(request)) {
         const screen = await driver.screenFacts();
         const refusal = screenRefusal(request, screen);
@@ -149,11 +205,31 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
         if (refusal !== undefined)
           return { action: request.action, outcome: 'refused', output: refusal };
       }
-      return {
-        action: request.action,
-        outcome: 'done',
-        output: await driver.perform(request, step),
-      };
+      const output = await driver.perform(request, step);
+      const field: FieldCheck =
+        typingPolicy.type === 'any-text' || !canChangeFieldText(request)
+          ? { type: 'holds' }
+          : await inspectSpeelyFields();
+      switch (field.type) {
+        case 'holds':
+          return { action: request.action, outcome: 'done', output };
+        case 'unreadable':
+          // The action happened: reporting it failed would invite the agent to repeat it.
+          return {
+            action: request.action,
+            outcome: 'done',
+            output,
+            note: `Speely's fields not checked: ${scrubError(errorText(field.error))}`,
+          };
+        case 'cleared':
+          return { action: request.action, outcome: 'refused', output: field.refusal };
+        case 'not-cleared':
+          return closeOverUnclearedField(request, field.error);
+        default: {
+          const unhandled: never = field;
+          return unhandled;
+        }
+      }
     } catch (error) {
       if (error instanceof ScreenCoveredError)
         return {
@@ -169,6 +245,41 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
         output: `the action failed: ${scrubError(message)}`,
       };
     }
+  }
+
+  /** Speely's text fields under the typing policy, cleared where they break it; remembers fields it could not read. */
+  async function inspectSpeelyFields(): Promise<FieldCheck> {
+    let fields: SpeelyFields;
+    try {
+      fields = await driver.readSpeelyFields();
+    } catch (error) {
+      state.fieldUnchecked = true;
+      return { type: 'unreadable', error };
+    }
+    // Speely is not in front: its fields were not read, so an earlier unread one stays unchecked.
+    if (fields.type === 'not-in-front') return { type: 'holds' };
+    state.fieldUnchecked = false;
+    const offending = fields.texts.flatMap((text, index) => {
+      const refusal = fieldTextRefusal(text, typingPolicy);
+      return refusal === undefined ? [] : [{ index, refusal }];
+    });
+    const [first] = offending;
+    if (first === undefined) return { type: 'holds' };
+    try {
+      for (const { index } of offending) await driver.clearSpeelyField(index);
+      return { type: 'cleared', refusal: first.refusal };
+    } catch (error) {
+      return { type: 'not-cleared', error };
+    }
+  }
+
+  /** An address outside the test domain stays in the field: nothing more may reach the phone. */
+  function closeOverUnclearedField(request: PhoneRequest, error: unknown): Settled {
+    harnessErrors.push(
+      `a field holding an address outside the test domain could not be cleared: ${scrubError(errorText(error))}`,
+    );
+    state.gate = { type: 'closed', reason: harnessErrorReply };
+    return { action: request.action, outcome: 'refused', output: harnessErrorReply };
   }
 
   async function handle(argv: ReadonlyArray<string>): Promise<Reply> {

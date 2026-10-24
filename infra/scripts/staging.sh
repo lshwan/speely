@@ -5,8 +5,10 @@
 #       refuses to start, creating nothing, unless CI and both device suites passed on the candidate's commit;
 #       then up on the image production runs now, the upgrade rehearsal's seed and switch to the candidate,
 #       every check, the acceptance suite on the web, the phone and the iOS simulator, the cutover rehearsal,
-#       then down, whatever failed. The phone steps need SPEELY_PHYSICAL_SERIAL; --without-phone skips them, and
-#       the run then ends as NOT an acceptance pass.
+#       a closing blind exploratory session on the phone, then down, whatever failed. The phone steps need
+#       SPEELY_PHYSICAL_SERIAL, and the blind session CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY and ADB
+#       Keyboard on the phone, all checked before anything is created; --without-phone skips them, and the
+#       run then ends as NOT an acceptance pass.
 #   infra/scripts/staging.sh up --image REGISTRY/PATH@sha256:DIGEST   up on production's image; the candidate waits for switch
 #   infra/scripts/staging.sh check [--from STEP] [--without-phone]   the steps in order, without down
 #   infra/scripts/staging.sh STEP                   one step
@@ -31,15 +33,16 @@ done
 set -- ${arguments[@]+"${arguments[@]}"}
 
 staging_scripts="$(cd "$(dirname "$0")/staging" && pwd)"
-for library in common up upgrade steps cutover down run; do
+for library in common up upgrade steps cutover down blind run; do
   # shellcheck source=/dev/null
   source "$staging_scripts/$library.sh"
 done
 
 # previous seeds the previous release staging comes up on, switch moves it to the candidate, and every later
-# step runs on that data. logs runs last, so its ERROR and log.rejected checks cover every step before it.
-# After the steps, passed or failed, check_and_trace (run.sh) traces every acceptance case.
-check_steps=(previous switch upgraded provision edge seed acceptance phone ios operations reboot cutover logs)
+# step runs on that data. logs comes after every scripted step, so its ERROR and log.rejected checks cover them;
+# blind ends the checks, its own oracles watching staging's logs for its window. After the steps, passed or
+# failed, check_and_trace (run.sh) traces every acceptance case.
+check_steps=(previous switch upgraded provision edge seed acceptance phone ios operations reboot cutover logs blind)
 usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST [--without-phone] | up --image IMAGE@sha256:DIGEST | check [--from STEP] [--without-phone] | STEP | down [--all] (STEP: ${check_steps[*]})"
 
 run_check_steps() {

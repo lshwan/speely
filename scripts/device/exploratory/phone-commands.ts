@@ -170,6 +170,80 @@ export function parsePhoneCommand(argv: ReadonlyArray<string>): ParsedPhoneComma
 }
 
 /**
+ * What the agent may type. Against a server that sends mail, an invented address at a real domain would put
+ * the session's mail in a real person's inbox, so addresses are held to one test domain no one reads.
+ */
+export type TypingPolicy = { type: 'any-text' } | { type: 'emails-at'; domain: string };
+
+const wordEdgePunctuation = /^['"(<[{]+|[.,;:!?)\]}>'"]+$/g;
+
+// A word naming a host (`gmail.com`, `.co.kr`) could finish an address typed in pieces across requests.
+const hostLikeWord = /\.[a-z]{2,}/i;
+
+function isOffDomainAddress(word: string, domain: string): boolean {
+  const [localPart, wordDomain, ...rest] = word.split('@');
+  return localPart === '' || rest.length > 0 || wordDomain?.toLowerCase() !== domain;
+}
+
+/** Whether a typed word could put an address outside the domain into a field. */
+function isOffDomainWord(word: string, domain: string): boolean {
+  const trimmed = word.replace(wordEdgePunctuation, '');
+  return trimmed.includes('@') ? isOffDomainAddress(trimmed, domain) : hostLikeWord.test(trimmed);
+}
+
+const addressRefusal = (domain: string) =>
+  `blocked: in this session email addresses must end in @${domain}, typed whole, and no other host names`;
+
+/** Why typing this text is refused under the policy, or undefined when it may be typed. */
+export function typingRefusal(request: PhoneRequest, policy: TypingPolicy): string | undefined {
+  if (request.action !== 'type') return undefined;
+  switch (policy.type) {
+    case 'any-text':
+      return undefined;
+    case 'emails-at':
+      return request.text.split(/\s+/).some(word => isOffDomainWord(word, policy.domain))
+        ? addressRefusal(policy.domain)
+        : undefined;
+    default: {
+      const unhandled: never = policy;
+      return unhandled;
+    }
+  }
+}
+
+/** Actions after which a field can hold new text: typing, and the taps that paste or edit a selection. */
+export function canChangeFieldText(request: PhoneRequest): boolean {
+  return request.action === 'type' || request.action === 'tap' || request.action === 'long-press';
+}
+
+/** Actions that can submit what a field holds: a tap or long-press on a button. */
+export function canSubmitField(request: PhoneRequest): boolean {
+  return request.action === 'tap' || request.action === 'long-press';
+}
+
+/**
+ * Why the focused field's text breaks the policy, or undefined when it holds. Words typed in turn, or typed over a
+ * selection, can assemble an address no single request showed; only the field's whole text tells.
+ */
+export function fieldTextRefusal(text: string, policy: TypingPolicy): string | undefined {
+  switch (policy.type) {
+    case 'any-text':
+      return undefined;
+    case 'emails-at':
+      return text
+        .split(/\s+/)
+        .map(word => word.replace(wordEdgePunctuation, ''))
+        .some(word => word.includes('@') && isOffDomainAddress(word, policy.domain))
+        ? `${addressRefusal(policy.domain)}; the field was cleared`
+        : undefined;
+    default: {
+      const unhandled: never = policy;
+      return unhandled;
+    }
+  }
+}
+
+/**
  * Speely and the system file picker its imports open. Permission prompts are left out on purpose: granting
  * SMS access would let capture read the owner's real card messages into the session.
  */

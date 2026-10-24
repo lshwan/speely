@@ -18,6 +18,7 @@ import {
   launchSpeely,
   phoneScreenshotPath,
   type PhoneFacts,
+  type PhoneRoute,
   type SessionAdb,
 } from './android-phone-setup';
 import {
@@ -30,7 +31,7 @@ import {
   type ScreenFacts,
 } from './phone-commands';
 import { filePickerPackages, judgePickerScreen } from './file-picker-labels';
-import type { PhoneDriver } from './phone-daemon';
+import type { PhoneDriver, SpeelyFields } from './phone-daemon';
 
 const userRotationByOrientation: Readonly<Record<Orientation, string>> = Object.freeze({
   portrait: '0',
@@ -51,7 +52,7 @@ export type AdbPhoneDriverOptions = {
   adb: SessionAdb;
   facts: PhoneFacts;
   screensDirectory: string;
-  serverPort: number;
+  route: PhoneRoute;
   /** The session keyboard's package: its window may be on screen during a screenshot. */
   keyboardPackage: string;
   /** The session's fixture files: the only file names the system picker may show. */
@@ -71,11 +72,19 @@ function pause(milliseconds: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, milliseconds));
 }
 
+// The fields that hold typed text, as one selector both page reads use, so an index from one finds the same
+// field in the other; a checkbox's or a date's value is not something the agent typed.
+const textFieldSelector = [
+  'textarea',
+  'input:not([type])',
+  ...['text', 'email', 'search', 'tel', 'url'].map(type => `input[type="${type}"]`),
+].join(', ');
+
 /** The real phone over adb. No text from the agent reaches the phone's shell except `input text` limited to shell-safe ASCII. */
 export async function createAdbPhoneDriver(
   options: AdbPhoneDriverOptions,
 ): Promise<AdbPhoneDriver> {
-  const { adb, facts, screensDirectory, serverPort, now = () => performance.now() } = options;
+  const { adb, facts, screensDirectory, route, now = () => performance.now() } = options;
   const shell = (...args: string[]) => adb.run('shell', ...args);
   const capturePackages: ReadonlySet<string> = new Set([
     ...allowedForegroundPackages,
@@ -244,6 +253,42 @@ export async function createAdbPhoneDriver(
     return `typed ${text.length} characters`;
   }
 
+  /** Every text field on Speely's page, password fields left out; refused unless Speely is in front. */
+  async function readSpeelyFields(): Promise<SpeelyFields> {
+    const { foregroundPackage } = await screenFacts();
+    if (foregroundPackage !== speelyPackage) return { type: 'not-in-front' };
+    const texts = await (
+      await speelyPage()
+    ).evaluate(
+      selector =>
+        [...document.querySelectorAll(selector)].flatMap(field =>
+          field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+            ? [field.value]
+            : [],
+        ),
+      textFieldSelector,
+    );
+    return { type: 'read', texts };
+  }
+
+  /** Selects one field's text and deletes it as a key press, so the app's own input handlers see it. */
+  async function clearSpeelyField(index: number): Promise<void> {
+    const page = await speelyPage();
+    const found = await page.evaluate(
+      ({ selector, wanted }) => {
+        const field = document.querySelectorAll(selector)[wanted];
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement))
+          return false;
+        field.focus();
+        field.select();
+        return true;
+      },
+      { selector: textFieldSelector, wanted: index },
+    );
+    if (!found) throw new Error('the field to clear is no longer on the page');
+    await page.keyboard.press('Backspace');
+  }
+
   async function relaunch(): Promise<string> {
     await stopApp(deviceAdb(adb.adbPath, adb.serial));
     await launchSpeely(adb);
@@ -252,9 +297,10 @@ export async function createAdbPhoneDriver(
 
   async function airplane(mode: 'on' | 'off'): Promise<string> {
     await shell('cmd', 'connectivity', 'airplane-mode', mode === 'on' ? 'enable' : 'disable');
+    if (route.type === 'built-in-origin') return `airplane mode ${mode}`;
     // The server is reached over USB, which airplane mode does not cut; the mapping goes with the radios.
     if (mode === 'on') await adb.run('reverse', '--remove', `tcp:${defaultAppApiPort}`);
-    else await adb.run('reverse', `tcp:${defaultAppApiPort}`, `tcp:${serverPort}`);
+    else await adb.run('reverse', `tcp:${defaultAppApiPort}`, `tcp:${route.serverPort}`);
     return `airplane mode ${mode}`;
   }
 
@@ -317,6 +363,8 @@ export async function createAdbPhoneDriver(
   return {
     screenFacts,
     perform,
+    readSpeelyFields,
+    clearSpeelyField,
     overwriteClipboard,
     close: async () => {
       await state.device?.close();

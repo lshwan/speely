@@ -72,7 +72,7 @@ export function watchFailedHit(source: OracleSource, detail: string): OracleHit 
   return { source, kind: 'watch-failed', timeMs: Date.now(), detail };
 }
 
-function errorDetail(error: unknown): string {
+export function errorDetail(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown';
 }
 
@@ -256,26 +256,40 @@ export function startLogcatWatch(options: {
   };
 }
 
-const productionPollMs = 30000;
+const cloudPollMs = 30000;
 
-const productionEntryLimit = 5000;
+const cloudEntryLimit = 5000;
 
-const productionBufferBytes = 256 * 1024 * 1024;
+const cloudBufferBytes = 256 * 1024 * 1024;
 
 // Load-balancer entries can land in Cloud Logging this long after the request: each read reaches back this far,
-// and the watch keeps reading this long after the phone is closed.
-const productionIngestionLagMs = 5 * 60 * 1000;
+// and a watch keeps reading this long after the phone is closed.
+const cloudIngestionLagMs = 5 * 60 * 1000;
+
+// Named on every read: a staging run exports CLOUDSDK_CORE_PROJECT=speely-staging, which would turn the production watch onto staging.
+const productionProject = 'speely';
 
 /** Reads Cloud Logging entries matching a filter, oldest first. */
 export type CloudLogReader = (filter: string) => Promise<unknown[]>;
 
-async function readCloudLog(filter: string): Promise<unknown[]> {
-  const { stdout } = await execFileAsync(
-    'gcloud',
-    ['logging', 'read', filter, '--format=json', '--order=asc', `--limit=${productionEntryLimit}`],
-    { maxBuffer: productionBufferBytes },
-  );
-  return z.array(z.unknown()).parse(JSON.parse(stdout || '[]'));
+/** Reads one project's Cloud Logging, whatever project gcloud's own configuration names. */
+export function cloudLogReader(project: string): CloudLogReader {
+  return async filter => {
+    const { stdout } = await execFileAsync(
+      'gcloud',
+      [
+        'logging',
+        'read',
+        filter,
+        `--project=${project}`,
+        '--format=json',
+        '--order=asc',
+        `--limit=${cloudEntryLimit}`,
+      ],
+      { maxBuffer: cloudBufferBytes },
+    );
+    return z.array(z.unknown()).parse(JSON.parse(stdout || '[]'));
+  };
 }
 
 export type PollOutcome = 'read' | 'failed';
@@ -284,7 +298,7 @@ export type PollOutcome = 'read' | 'failed';
  * One poll at a time, each independent of the last: a failed read is reported and the next one still runs.
  * The returned promise never rejects; a report that cannot be written leaves its hit collected in memory.
  */
-function serializedPoll(
+export function serializedPoll(
   state: { polling: Promise<unknown> },
   readOnce: () => Promise<void>,
   reportFailure: (error: unknown) => Promise<void>,
@@ -306,6 +320,94 @@ function serializedPoll(
 
 const cloudEntryTimestampSchema = z.object({ timestamp: z.string() }).loose();
 
+/** A Cloud Logging watch: polled through the session, then read for late entries once the phone is closed. */
+export type CloudLogWatch = SessionWatch & {
+  poll: () => Promise<PollOutcome>;
+  settle: () => Promise<void>;
+};
+
+/**
+ * One project's Cloud Logging for the whole session window, from `sinceMs` on, each read reaching back for
+ * late-ingested entries; the hits `hitsOf` finds go to `onHits` first, then to the sink and the log file.
+ */
+export function startCloudLogWatch(options: {
+  source: OracleSource;
+  filterSince: (sinceIso: string) => string;
+  hitsOf: (entries: ReadonlyArray<unknown>) => OracleHit[];
+  readEntries: CloudLogReader;
+  sinceMs: number;
+  logPath: string;
+  sink: HitSink;
+  /** Called before any write, so a failed write never costs the stop it asks for. */
+  onHits?: (hits: ReadonlyArray<OracleHit>) => void;
+  /** How long `settle` keeps reading for late-ingested entries. */
+  settleMs?: number;
+}): CloudLogWatch {
+  const { source, logPath, sink, readEntries, settleMs = cloudIngestionLagMs } = options;
+  const state: { sinceIso: string; seen: Set<string>; polling: Promise<unknown> } = {
+    sinceIso: new Date(options.sinceMs).toISOString(),
+    seen: new Set(),
+    polling: Promise.resolve(),
+  };
+
+  async function readOnce(): Promise<void> {
+    const entries = await readEntries(options.filterSince(state.sinceIso));
+    // Windows overlap, so an entry can arrive in several reads; each is kept once.
+    const fresh = entries.filter(entry => {
+      const key = JSON.stringify(entry);
+      if (state.seen.has(key)) return false;
+      state.seen.add(key);
+      return true;
+    });
+    const last = cloudEntryTimestampSchema.safeParse(entries.at(-1));
+    const lastMs = last.success ? Date.parse(last.data.timestamp) : Number.NaN;
+    // A full page would come back whole from behind the overlap on every read, pinning the window.
+    const fullPage = entries.length >= cloudEntryLimit;
+    if (Number.isFinite(lastMs))
+      state.sinceIso = new Date(
+        fullPage ? lastMs : Math.max(options.sinceMs, lastMs - cloudIngestionLagMs),
+      ).toISOString();
+    const hits = [
+      ...options.hitsOf(fresh),
+      ...(fullPage
+        ? [
+            watchFailedHit(
+              source,
+              `a full page of ${cloudEntryLimit} entries: late-ingested ones before it may be missed`,
+            ),
+          ]
+        : []),
+    ];
+    if (hits.length === 0) return;
+    // Before any write: the entry is already marked seen, so a failed write must not cost the stop.
+    options.onHits?.(hits);
+    // The sink collects before it writes, so the hits survive a failed log write.
+    await sink(hits);
+    await appendFile(logPath, hits.map(hit => `${JSON.stringify(hit)}\n`).join(''));
+  }
+
+  const poll = serializedPoll(state, readOnce, error =>
+    sink([watchFailedHit(source, errorDetail(error))]),
+  );
+  const timer = setInterval(() => void poll(), cloudPollMs);
+
+  return {
+    poll,
+    // Once the phone that reached the server is closed: its last requests may still be on their way.
+    settle: async () => {
+      const settledAtMs = Date.now() + settleMs;
+      for (let remainingMs = settleMs; remainingMs > 0; remainingMs = settledAtMs - Date.now()) {
+        await pause(Math.min(cloudPollMs, remainingMs));
+        await poll();
+      }
+    },
+    stop: async () => {
+      clearInterval(timer);
+      await poll();
+    },
+  };
+}
+
 /**
  * Production Cloud Logging for the whole session window: any request from the test phone's model calls
  * `onPhoneRequest`, which stops the session. 5xx, error-level and log.rejected records are kept as hits.
@@ -319,80 +421,19 @@ export function startProductionWatch(options: {
   readEntries?: CloudLogReader;
   /** How long `settle` keeps reading for late-ingested entries. */
   settleMs?: number;
-}): SessionWatch & { poll: () => Promise<PollOutcome>; settle: () => Promise<void> } {
-  const {
-    phoneModel,
-    logPath,
-    sink,
-    onPhoneRequest,
-    readEntries = readCloudLog,
-    settleMs = productionIngestionLagMs,
-  } = options;
-  const state: { sinceIso: string; seen: Set<string>; polling: Promise<unknown> } = {
-    sinceIso: new Date(options.sinceMs).toISOString(),
-    seen: new Set(),
-    polling: Promise.resolve(),
-  };
-
-  async function readOnce(): Promise<void> {
-    const entries = await readEntries(
-      productionWatchFilter({ sinceIso: state.sinceIso, phoneModel }),
-    );
-    // Windows overlap, so an entry can arrive in several reads; each is kept once.
-    const fresh = entries.filter(entry => {
-      const key = JSON.stringify(entry);
-      if (state.seen.has(key)) return false;
-      state.seen.add(key);
-      return true;
-    });
-    const last = cloudEntryTimestampSchema.safeParse(entries.at(-1));
-    const lastMs = last.success ? Date.parse(last.data.timestamp) : Number.NaN;
-    // A full page would come back whole from behind the overlap on every read, pinning the window.
-    const fullPage = entries.length >= productionEntryLimit;
-    if (Number.isFinite(lastMs))
-      state.sinceIso = new Date(
-        fullPage ? lastMs : Math.max(options.sinceMs, lastMs - productionIngestionLagMs),
-      ).toISOString();
-    const hits = [
-      ...productionOracleHits(parseCloudLogEntries(fresh), phoneModel),
-      ...(fullPage
-        ? [
-            watchFailedHit(
-              'production',
-              `a full page of ${productionEntryLimit} entries: late-ingested ones before it may be missed`,
-            ),
-          ]
-        : []),
-    ];
-    if (hits.length === 0) return;
-    // Before any write: the entry is already marked seen, so a failed write must not cost the stop.
-    const phoneRequest = hits.find(hit => hit.kind === 'phone-request');
-    if (phoneRequest) onPhoneRequest(phoneRequest);
-    // The sink collects before it writes, so the hits survive a failed log write.
-    await sink(hits);
-    await appendFile(logPath, hits.map(hit => `${JSON.stringify(hit)}\n`).join(''));
-  }
-
-  const poll = serializedPoll(state, readOnce, error =>
-    sink([watchFailedHit('production', errorDetail(error))]),
-  );
-  const timer = setInterval(() => void poll(), productionPollMs);
-
-  return {
-    poll,
-    // Once the phone that reached the session server is closed: its last requests may still be on their way.
-    settle: async () => {
-      const settledAtMs = Date.now() + settleMs;
-      for (let remainingMs = settleMs; remainingMs > 0; remainingMs = settledAtMs - Date.now()) {
-        await pause(Math.min(productionPollMs, remainingMs));
-        await poll();
-      }
+}): CloudLogWatch {
+  const { phoneModel, onPhoneRequest } = options;
+  return startCloudLogWatch({
+    ...options,
+    source: 'production',
+    readEntries: options.readEntries ?? cloudLogReader(productionProject),
+    filterSince: sinceIso => productionWatchFilter({ sinceIso, phoneModel }),
+    hitsOf: entries => productionOracleHits(parseCloudLogEntries(entries), phoneModel),
+    onHits: hits => {
+      const phoneRequest = hits.find(hit => hit.kind === 'phone-request');
+      if (phoneRequest) onPhoneRequest(phoneRequest);
     },
-    stop: async () => {
-      clearInterval(timer);
-      await poll();
-    },
-  };
+  });
 }
 
 function pause(milliseconds: number): Promise<void> {

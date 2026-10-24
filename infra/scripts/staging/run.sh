@@ -99,6 +99,7 @@ run_acceptance() {
   check_up_inputs "$candidate"
   check_same_commit_gate "$candidate"
   require_candidate_checkout "$candidate" "Nothing was created."
+  prepare_blind_session
 
   mkdir -p "$staging_directory"
   : >"$run_log"
@@ -135,6 +136,7 @@ run_acceptance() {
   else
     echo "the acceptance run passed ($ios_stall_count), and staging was torn down"
   fi
+  report_blind_session_triage
   sleep 1
   kill "$log_follower" 2>/dev/null || true
   [ "$down_status" -eq 0 ] && [ "$run_status" -eq 0 ] && [ "${phone_cases:-required}" != skipped ]

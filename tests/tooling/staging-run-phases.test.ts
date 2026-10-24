@@ -75,6 +75,8 @@ function startRun(
     'check_up_inputs() { :; }',
     'check_same_commit_gate() { :; }',
     'require_candidate_checkout() { :; }',
+    'prepare_blind_session() { :; }',
+    'report_blind_session_triage() { :; }',
     `step_up() { echo "up: start"; /usr/bin/perl "${fakeTerraformPath}" ${String(upSeconds)}; echo "up: done"; }`,
     checks,
     trace,
@@ -298,6 +300,34 @@ describe('checks, then the trace', () => {
       status: 0,
       output: 'checks: logs\n== staging: tracing the acceptance cases\ntrace: required\nafter: 0\n',
     });
+  });
+
+  it('refuses before up when the blind session could not start, so nothing billable is created', () => {
+    const root = mkdtempSync(join(tmpdir(), 'speely-staging-phases-'));
+    temporaryRoots.push(root);
+    const script = [
+      'set -euo pipefail',
+      `source "${stagingScripts}/common.sh"`,
+      `source "${stagingScripts}/run.sh"`,
+      `repository_directory="${root}"`,
+      `source "${stagingScripts}/blind.sh"`,
+      `staging_directory="${root}"`,
+      `run_log="${join(root, 'run.log')}"`,
+      'phone_cases=required',
+      'check_up_inputs() { :; }',
+      'check_same_commit_gate() { :; }',
+      'require_candidate_checkout() { :; }',
+      'require_test_phone() { :; }',
+      // The prerequisite check: no agent login.
+      'run_tsx() { echo "no login" >&2; return 1; }',
+      'step_up() { echo "up: ran"; }',
+      'step_down() { echo "down: ran"; }',
+      'run_acceptance candidate',
+    ].join('\n');
+    const outcome = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
+    expect(outcome.status).not.toBe(0);
+    expect(outcome.stdout).not.toContain('up: ran');
+    expect(outcome.stderr).toContain('Nothing was created.');
   });
 
   it('stops on an unknown step before the checks or the trace', () => {

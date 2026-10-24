@@ -3,12 +3,8 @@ import {
   parseAcceptanceTarget,
   phoneAcceptanceOrigin,
 } from '../acceptance/helpers/acceptance-target';
-import {
-  mailboxSettings,
-  mailedToken,
-  mailOutboxVariable,
-  resendReadKeyVariable,
-} from '../acceptance/helpers/mailbox';
+import { mailboxSettings, mailOutboxVariable } from '../acceptance/helpers/mailbox';
+import { mailedToken, resendReadKeyVariable } from '../../scripts/operations/staging/resend-mail';
 
 const staging = { kind: 'deployed', origin: 'https://staging.speely.app' } as const;
 const loopback = { kind: 'loopback', origin: 'http://localhost:4297' } as const;

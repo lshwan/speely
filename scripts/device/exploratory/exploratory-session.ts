@@ -13,6 +13,7 @@ import {
   offlineFirstLaunch,
   phoneFixtureLabel,
   type PhoneFacts,
+  type PhoneRoute,
   type SessionAdb,
 } from './android-phone-setup';
 import {
@@ -22,12 +23,22 @@ import {
   runBlindAgent,
   type AgentOutcome,
 } from './agent-launch';
+import type { BriefAccounts } from './blind-brief';
 import type { BlindnessVerdict } from './blindness';
 import { createBlindWorkspace, removeBlindWorkspace, type BlindWorkspace } from './blind-workspace';
-import type { OracleHit } from './log-oracles';
+import { isReleaseBlockingHit, type OracleHit } from './log-oracles';
 import { startPhoneDaemon, type PhoneDaemon, type PhoneDriver } from './phone-daemon';
 import { parseFindings, sessionSummary, type RecordingChunk } from './session-report';
-import { startSessionServer } from './session-server';
+import {
+  dryRunBriefAccounts,
+  prepareStagingAccounts,
+  startLocalTarget,
+  startStagingTarget,
+  type SessionTarget,
+  type StagingAccounts,
+  type TargetOracles,
+} from './session-targets';
+import { untriagedRecord, writeTriage } from './session-triage';
 import {
   isolateOwnerData,
   pushSessionFiles,
@@ -44,7 +55,6 @@ import {
   startLogcatWatch,
   startProductionWatch,
   startScreenRecording,
-  startServerAndLedgerWatch,
 } from './session-watches';
 import { syntheticFixtures, type FixtureFile } from './synthetic-fixtures';
 
@@ -57,18 +67,25 @@ export type SessionMode =
 export type SessionOptions = {
   repoRoot: string;
   mode: SessionMode;
+  target: SessionTarget;
   budgetMinutes: number;
   maxTurns: number;
-  /** The session server's host port, `sessionServerPort` outside tests. */
-  serverPort: number;
+  /** The agent's spend cap, passed to the claude CLI. */
+  maxBudgetUsd: number;
   /** Aborted on SIGINT/SIGTERM; teardown still runs. */
   signal: AbortSignal;
   hostEnvironment: Readonly<Record<string, string | undefined>>;
-  /** The non-production Typesafe key the session server reads card text with. */
-  jevKey: string;
 };
 
-export type SessionResult = { reportDirectory: string; summaryPath: string; passed: boolean };
+export type SessionResult = {
+  reportDirectory: string;
+  summaryPath: string;
+  passed: boolean;
+  findingCount: number;
+  oracleHitCount: number;
+  /** What the agent reported its API calls cost; undefined when it was stopped before it reported. */
+  agentCostUsd: number | undefined;
+};
 
 /** The harness's exit code for a session: non-zero unless it passed. */
 export function sessionExitCode(result: SessionResult): number {
@@ -89,6 +106,8 @@ const evidenceFiles = Object.freeze({
   serverLog: 'server.log',
   oracleHits: 'oracle-hits.jsonl',
   productionWatch: 'production-watch.jsonl',
+  stagingWatch: 'staging-watch.jsonl',
+  triage: 'triage.json',
   logcatEvents: 'logcat-speely-events.txt',
   logcatCrash: 'logcat-speely-crash.txt',
   logcatEventsStderr: 'logcat-speely-events.stderr.txt',
@@ -101,15 +120,15 @@ const sessionFailingHitKinds: ReadonlySet<string> = new Set(['watch-failed', 'se
 
 async function createSessionPaths(
   repoRoot: string,
-  mode: SessionMode,
+  { mode, target }: { mode: SessionMode; target: SessionTarget },
   startedAt: Date,
 ): Promise<SessionPaths> {
   const stamp = startedAt.toISOString().replace(/[:.]/g, '-');
-  const target =
+  const run =
     mode.type === 'dry-run'
       ? 'dry-run'
       : `${mode.requestedSerial ?? 'phone'}-${mode.model.replace(/[^\w.-]/g, '-')}`;
-  const sessionId = `${stamp}-${target}`;
+  const sessionId = `${stamp}-${target.type}-${run}`;
   const reportDirectory = join(repoRoot, 'reports/exploratory', sessionId);
   const dataDirectory = join(repoRoot, '.cache/exploratory', sessionId);
   await mkdir(join(repoRoot, 'reports/exploratory'), { recursive: true });
@@ -128,6 +147,8 @@ const dryRunDriver: PhoneDriver = {
     blockingWindows: [],
   }),
   perform: async request => `dry run: ${request.action} not sent to a phone`,
+  readSpeelyFields: async () => ({ type: 'read', texts: [] }),
+  clearSpeelyField: async () => undefined,
 };
 
 function scrubber(paths: ReadonlyArray<string>): (message: string) => string {
@@ -146,20 +167,24 @@ async function setUpPhone(options: {
   mode: Extract<SessionMode, { type: 'phone' }>;
   teardown: Teardown;
   reportDirectory: string;
-  serverPort: number;
+  route: PhoneRoute;
   sink: ReturnType<typeof hitFileSink>;
   /** Stops the session: a phone request reached production, or capture was switched on. */
   onStop: (reason: string) => void;
   /** Called just before the first change to the phone; a refusal before it leaves nothing to restore. */
   onFirstPhoneChange: () => void;
 }): Promise<PhoneSetup> {
-  const { mode, teardown, reportDirectory, serverPort, sink } = options;
-  const adb = await admitPhone({ adbPath: mode.adbPath, requestedSerial: mode.requestedSerial });
+  const { mode, teardown, reportDirectory, route, sink } = options;
+  const adb = await admitPhone({
+    adbPath: mode.adbPath,
+    requestedSerial: mode.requestedSerial,
+    route,
+  });
   // Before the first change: a harness killed mid-session leaves the plan for `restore-phone.ts`.
-  const { facts, keyboard, reverseTargetBefore } = await recordPhoneBeforeSession({
+  const { facts, keyboard, apiRoute } = await recordPhoneBeforeSession({
     adb,
     reportDirectory,
-    serverPort,
+    route,
   });
   const sinceMs = Date.now();
   const production = startProductionWatch({
@@ -176,10 +201,16 @@ async function setUpPhone(options: {
       'The production log watch cannot read Cloud Logging; check `gcloud auth` first',
     );
   options.onFirstPhoneChange();
-  await redirectPhoneToSession({ adb, teardown, serverPort, reverseTargetBefore });
+  if (route.type === 'adb-reverse' && apiRoute.type === 'adb-reverse')
+    await redirectPhoneToSession({
+      adb,
+      teardown,
+      serverPort: route.serverPort,
+      reverseTargetBefore: apiRoute.targetBefore,
+    });
   // Only a phone that was pointed somewhere can have requests still on their way into Cloud Logging.
-  teardown.defer('late production entries', async () => {
-    process.stderr.write('Reading production logs for a few more minutes, for late entries…\n');
+  teardown.defer('late log entries', async () => {
+    process.stderr.write('Reading the logs for a few more minutes, for late entries…\n');
     await production.settle();
   });
   await isolateOwnerData({ adb, teardown, facts, keyboard });
@@ -221,20 +252,20 @@ async function adbDriver({
   phone,
   workspace,
   teardown,
-  serverPort,
+  route,
   fixtures,
 }: {
   phone: PhoneSetup;
   workspace: BlindWorkspace;
   teardown: Teardown;
-  serverPort: number;
+  route: PhoneRoute;
   fixtures: ReadonlyArray<FixtureFile>;
 }): Promise<{ driver: PhoneDriver; clipboard: ClipboardOutcome }> {
   const driver = await createAdbPhoneDriver({
     adb: phone.adb,
     facts: phone.facts,
     screensDirectory: workspace.screensDirectory,
-    serverPort,
+    route,
     keyboardPackage: phone.keyboardPackage,
     fixtureNames: new Set(fixtures.map(fixture => fixture.name)),
   });
@@ -271,6 +302,7 @@ async function runAgentPhase(options: {
   teardown: Teardown;
   budgetMinutes: number;
   maxTurns: number;
+  maxBudgetUsd: number;
   signal: AbortSignal;
   hostEnvironment: SessionOptions['hostEnvironment'];
 }): Promise<AgentPhase> {
@@ -290,6 +322,7 @@ async function runAgentPhase(options: {
       settingsPath,
       repoRoot,
       hostEnvironment: { ...options.hostEnvironment, CLAUDE_CODE_OAUTH_TOKEN: 'dry-run' },
+      maxBudgetUsd: options.maxBudgetUsd,
     });
     await writeFile(
       join(paths.reportDirectory, evidenceFiles.agentPlan),
@@ -310,6 +343,7 @@ async function runAgentPhase(options: {
     settingsPath,
     repoRoot,
     hostEnvironment: options.hostEnvironment,
+    maxBudgetUsd: options.maxBudgetUsd,
   });
   await writeFile(
     join(paths.reportDirectory, evidenceFiles.agentPlan),
@@ -346,26 +380,96 @@ async function runAgentPhase(options: {
   return { outcome, verdict: verdictHolder.verdict };
 }
 
+/** Starts the session's server side: the temporary server and its oracles, or staging's log watch. */
+async function startTarget(options: {
+  target: SessionTarget;
+  repoRoot: string;
+  paths: SessionPaths;
+  teardown: Teardown;
+  sink: ReturnType<typeof hitFileSink>;
+  sinceMs: number;
+  onStop: (reason: string) => void;
+}): Promise<TargetOracles> {
+  const { target, paths, teardown, sink } = options;
+  switch (target.type) {
+    case 'local':
+      return startLocalTarget({
+        target,
+        repoRoot: options.repoRoot,
+        dataDirectory: paths.dataDirectory,
+        serverLogPath: join(paths.reportDirectory, evidenceFiles.serverLog),
+        teardown,
+        sink,
+        onUnexpectedExit: description => {
+          // The hit is collected before its file write, so a failed write still fails the session.
+          void sink([
+            { source: 'server', kind: 'server-exited', timeMs: Date.now(), detail: description },
+          ]).catch(() => undefined);
+          options.onStop('the session server exited');
+        },
+      });
+    case 'staging':
+      return startStagingTarget({
+        target,
+        sinceMs: options.sinceMs,
+        watchLogPath: join(paths.reportDirectory, evidenceFiles.stagingWatch),
+        teardown,
+        sink,
+      });
+    default: {
+      const unhandled: never = target;
+      return unhandled;
+    }
+  }
+}
+
+/** The accounts the brief hands the agent; on staging they are registered here, and removed at teardown. */
+async function sessionAccounts(options: {
+  target: SessionTarget;
+  mode: SessionMode;
+  teardown: Teardown;
+  sink: ReturnType<typeof hitFileSink>;
+  settleTargetLogs: () => Promise<void>;
+}): Promise<{ brief: BriefAccounts; staging?: StagingAccounts }> {
+  const { target, mode } = options;
+  if (target.type === 'local') return { brief: { type: 'sign-up-freely' } };
+  if (mode.type === 'dry-run') return { brief: dryRunBriefAccounts };
+  const staging = await prepareStagingAccounts({
+    target,
+    settleLogs: options.settleTargetLogs,
+    teardown: options.teardown,
+    sink: options.sink,
+  });
+  return { brief: staging.brief, staging };
+}
+
+type SessionRecord = {
+  daemon?: PhoneDaemon;
+  phone?: PhoneSetup;
+  workspace?: BlindWorkspace;
+  phase?: AgentPhase;
+  clipboard?: ClipboardOutcome;
+  staging?: StagingAccounts;
+  error?: string;
+  phoneSetup: PhoneSetupProgress;
+};
+
+function agentCostOf(outcome: AgentPhase['outcome'] | undefined): number | undefined {
+  if (outcome === undefined) return undefined;
+  return 'costUsd' in outcome ? outcome.costUsd : undefined;
+}
+
 /** One exploratory session end to end: set up, run the blind agent, record, and always tear down. */
 export async function runExploratorySession(options: SessionOptions): Promise<SessionResult> {
-  const { repoRoot, mode } = options;
+  const { repoRoot, mode, target } = options;
   const startedAt = new Date();
-  const paths = await createSessionPaths(repoRoot, mode, startedAt);
+  const paths = await createSessionPaths(repoRoot, { mode, target }, startedAt);
   const teardown = createTeardown();
   const hits: OracleHit[] = [];
   const sink = hitFileSink(join(paths.reportDirectory, evidenceFiles.oracleHits), hits);
   const stopping = new AbortController();
   const stopReasons: string[] = [];
-  const record: {
-    daemon?: PhoneDaemon;
-    phone?: PhoneSetup;
-    workspace?: BlindWorkspace;
-    fixtures?: ReadonlyArray<FixtureFile>;
-    phase?: AgentPhase;
-    clipboard?: ClipboardOutcome;
-    error?: string;
-    phoneSetup: PhoneSetupProgress;
-  } = { phoneSetup: 'unchanged' };
+  const record: SessionRecord = { phoneSetup: 'unchanged' };
   const stopSession = (reason: string) => {
     stopReasons.push(reason);
     stopping.abort();
@@ -376,34 +480,34 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
 
   try {
     if (options.signal.aborted) throw new Error('interrupted before setup');
-    const server = await startSessionServer({
+    const oracles = await startTarget({
+      target,
       repoRoot,
-      port: options.serverPort,
-      dataDirectory: paths.dataDirectory,
-      logPath: join(paths.reportDirectory, evidenceFiles.serverLog),
-      jevKey: options.jevKey,
-      onUnexpectedExit: description => {
-        // The hit is collected before its file write, so a failed write still fails the session.
-        void sink([
-          { source: 'server', kind: 'server-exited', timeMs: Date.now(), detail: description },
-        ]).catch(() => undefined);
-        stopSession('the session server exited');
-      },
-    });
-    teardown.defer('session server', server.stop);
-    const serverWatch = startServerAndLedgerWatch({
-      logPath: server.logPath,
-      databasePath: server.databasePath,
+      paths,
+      teardown,
       sink,
+      sinceMs: startedAt.getTime(),
+      onStop: stopSession,
     });
-    teardown.defer('server and ledger watch', serverWatch.stop);
+
+    // Registered before the phone is touched, so teardown puts the phone back before the slow account removal.
+    const accounts = await sessionAccounts({
+      target,
+      mode,
+      teardown,
+      sink,
+      settleTargetLogs: oracles.settleLogs,
+    });
+    record.staging = accounts.staging;
+    // Registration can wait minutes for mail; a stop meanwhile must leave the phone untouched.
+    if (stopping.signal.aborted) throw new Error(stopReasons.join('; '));
 
     if (mode.type === 'phone')
       record.phone = await setUpPhone({
         mode,
         teardown,
         reportDirectory: paths.reportDirectory,
-        serverPort: options.serverPort,
+        route: oracles.route,
         sink,
         onStop: stopSession,
         onFirstPhoneChange: () => {
@@ -418,6 +522,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       maxTurns: options.maxTurns,
       fixtures,
       phoneFolderLabel: phoneFixtureLabel,
+      accounts: accounts.brief,
     });
     record.workspace = workspace;
     teardown.defer('blind workspace', async () => {
@@ -446,13 +551,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     const phoneDriver =
       phone === undefined
         ? undefined
-        : await adbDriver({
-            phone,
-            workspace,
-            teardown,
-            serverPort: options.serverPort,
-            fixtures,
-          });
+        : await adbDriver({ phone, workspace, teardown, route: oracles.route, fixtures });
     record.clipboard = phoneDriver?.clipboard;
     const driver = phoneDriver?.driver ?? dryRunDriver;
     const daemon = await startPhoneDaemon({
@@ -460,6 +559,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       actionLogPath: join(paths.reportDirectory, evidenceFiles.actionLog),
       driver,
       scrubError: scrubber([repoRoot, paths.reportDirectory, paths.dataDirectory]),
+      typingPolicy: oracles.typingPolicy,
     });
     record.daemon = daemon;
     teardown.defer('phone daemon', daemon.stop);
@@ -489,29 +589,39 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
   });
   const findingsPath = join(paths.reportDirectory, evidenceFiles.findings);
   // Missing only when setup failed before the workspace existed, or its evidence copy failed (listed in teardownFailures).
-  const findingsText = existsSync(findingsPath) ? await readFile(findingsPath, 'utf8') : '';
+  const findings = parseFindings(
+    existsSync(findingsPath) ? await readFile(findingsPath, 'utf8') : '',
+  );
   const outcome = record.phase?.outcome;
+  const agentCostUsd = agentCostOf(outcome);
   const harnessErrors = record.daemon?.harnessErrors() ?? [];
   const watchGaps = hits.filter(hit => sessionFailingHitKinds.has(hit.kind));
+  const hitsFail = target.type === 'staging' && hits.some(isReleaseBlockingHit);
   const passed =
     record.error === undefined &&
     teardownFailures.length === 0 &&
     stopReasons.length === 0 &&
     harnessErrors.length === 0 &&
     watchGaps.length === 0 &&
+    !hitsFail &&
     (outcome?.type === 'dry-run' || outcome?.type === 'finished' || outcome?.type === 'stopped');
   const summary = sessionSummary({
     session: {
       sessionId: paths.sessionId,
       mode: mode.type,
+      target: target.type === 'staging' ? { type: 'staging', origin: target.origin } : target,
       model: mode.type === 'phone' ? mode.model : undefined,
       serial: record.phone?.adb.serial,
       phoneModel: record.phone?.facts.model,
       budgetMinutes: options.budgetMinutes,
       maxTurns: options.maxTurns,
+      maxBudgetUsd: options.maxBudgetUsd,
+      agentCostUsd: agentCostUsd ?? null,
       startedAt: startedAt.toISOString(),
       endedAt: new Date().toISOString(),
-      ledger: join(paths.dataDirectory, 'ledger.sqlite'),
+      ledger: target.type === 'local' ? join(paths.dataDirectory, 'ledger.sqlite') : null,
+      stagingAccounts: record.staging?.removals() ?? [],
+      ledgerViewsEnded: record.staging?.endedViews() ?? [],
       agentOutcome: outcome ?? null,
       blindness: record.phase?.verdict ?? null,
       stopReasons,
@@ -524,7 +634,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       watchGaps: watchGaps.length,
       passed,
     },
-    findings: parseFindings(findingsText),
+    findings,
     hits,
     actions: record.daemon?.actions() ?? [],
     recordings: record.phone?.recordings() ?? [],
@@ -532,5 +642,13 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
   });
   const summaryPath = join(paths.reportDirectory, 'summary.json');
   await writeFile(summaryPath, `${JSON.stringify(summary, null, 2)}\n`);
-  return { reportDirectory: paths.reportDirectory, summaryPath, passed };
+  await writeTriage(paths.reportDirectory, untriagedRecord(paths.sessionId, findings));
+  return {
+    reportDirectory: paths.reportDirectory,
+    summaryPath,
+    passed,
+    findingCount: findings.length,
+    oracleHitCount: hits.length,
+    agentCostUsd,
+  };
 }
