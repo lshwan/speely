@@ -35,6 +35,10 @@ server_unit_timeout_seconds=900
 health_timeout_seconds=3600
 poll_interval_seconds=15
 destroy_retry_delay_seconds=30
+# A deletion Terraform reported complete can still show in a listing for a while; the leftover
+# check lists a kind again up to this many times in all, this far apart, before it counts as left.
+leftover_relist_limit=4
+leftover_relist_delay_seconds=30
 
 fail() {
   echo "staging: $*" >&2

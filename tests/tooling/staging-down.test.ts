@@ -247,13 +247,15 @@ describe('staging down', () => {
   });
 });
 
-// The listing's gcloud: one line per kind it lists, as gcloud prints them; empty kinds print nothing.
+// The listing's gcloud: one line per kind it lists, as gcloud prints them; empty kinds print nothing
+// on stdout. Like the real one, every listing also writes a status line to stderr.
 function listingGcloud(found: Readonly<Record<string, string>>): string {
   const cases = Object.entries(found)
     .map(([command, lines]) => `    "${command}"*) printf '${lines}\\n' ;;`)
     .join('\n');
   return [
     'gcloud() {',
+    '  echo "Listing items under project speely-staging, across all locations." >&2',
     '  case "$*" in',
     '    "services list"*) printf "compute.googleapis.com\\nsecretmanager.googleapis.com\\nartifactregistry.googleapis.com\\ndns.googleapis.com\\ncertificatemanager.googleapis.com\\n" ;;',
     cases,
@@ -340,10 +342,10 @@ describe('staging leftover listing', () => {
   it('counts a failed listing of enabled APIs as a leftover and still lists every kind', () => {
     const { status, output } = runDownScript(
       [
-        'gcloud() { if [ "$1 $2" = "services list" ]; then echo "transient" >&2; return 1; fi; echo "CALL $1 $2" >&2; }',
+        'gcloud() { if [ "$1 $2" = "services list" ]; then echo "transient" >&2; return 1; fi; echo "CALL $1 $2" >&3; }',
         'staging_delegation_record() { :; }',
       ].join('\n'),
-      'prepare_staging_run; down_scope=billable; check_what_is_left',
+      'exec 3>&1; prepare_staging_run; down_scope=billable; check_what_is_left',
     );
 
     expect(output).toContain('could not list the enabled APIs');
@@ -352,6 +354,86 @@ describe('staging leftover listing', () => {
     expect(output).toContain('CALL dns managed-zones');
     expect(output).toContain('CALL certificate-manager certificates');
     expect(output).not.toContain('nothing but the kept resources is left');
+    expect(status).toBe(1);
+  });
+
+  it('lists a kind again before counting it as left, and passes once a deletion has settled', () => {
+    const { status, output } = runDownScript(
+      [
+        listingGcloud(keptOnly),
+        'staging_delegation_record() { :; }',
+        'original_gcloud="$(declare -f gcloud)"',
+        'eval "${original_gcloud/gcloud ()/listed_gcloud ()}"',
+        'gcloud() {',
+        '  if [ "$1 $2 $3" = "artifacts repositories list" ] && [ ! -f "$run_directory/settled" ]; then',
+        '    touch "$run_directory/settled"; printf "speely\\nspeely-old\\n"; return 0',
+        '  fi',
+        '  listed_gcloud "$@"',
+        '}',
+      ].join('\n'),
+      'prepare_staging_run; down_scope=billable; check_what_is_left',
+    );
+
+    expect(calls(output)).toEqual(['CALL sleep']);
+    expect(output).toContain('nothing but the kept resources is left in speely-staging');
+    expect(status).toBe(0);
+  });
+
+  it('counts a kind as left only after the shared relisting budget is spent', () => {
+    const { status, output } = runDownScript(
+      [
+        listingGcloud({
+          ...keptOnly,
+          'compute disks list': 'speely-data',
+          'compute instances list': 'speely',
+        }),
+        'staging_delegation_record() { :; }',
+      ].join('\n'),
+      'prepare_staging_run; down_scope=billable; check_what_is_left',
+    );
+
+    expect(calls(output)).toEqual(['CALL sleep', 'CALL sleep', 'CALL sleep', 'CALL sleep']);
+    expect(output).toContain('left in speely-staging: instances\n  speely');
+    expect(output).toContain('left in speely-staging: disks\n  speely-data');
+    expect(status).toBe(1);
+  });
+
+  it('treats a kind whose API is disabled as none of it, and says so', () => {
+    const { status, output } = runDownScript(
+      [
+        'gcloud() {',
+        '  case "$*" in',
+        '    "services list"*) echo compute.googleapis.com ;;',
+        '    "compute forwarding-rules list"*) echo "ERROR: (gcloud) Compute Engine API has not been used in project speely-staging before or it is disabled. SERVICE_DISABLED" >&2; return 1 ;;',
+        '  esac',
+        '}',
+        'staging_delegation_record() { :; }',
+      ].join('\n'),
+      'prepare_staging_run; down_scope=all; check_what_is_left',
+    );
+
+    expect(output).toContain('no forwarding rules: the API is disabled');
+    expect(output).toContain('no secrets: secretmanager.googleapis.com is disabled');
+    expect(output).toContain('no DNS zones: dns.googleapis.com is disabled');
+    expect(output).toContain('nothing is left in speely-staging');
+    expect(calls(output)).toEqual([]);
+    expect(status).toBe(0);
+  });
+
+  it('fails on a listing that keeps failing for another reason, with its error', () => {
+    const { status, output } = runDownScript(
+      [
+        listingGcloud(keptOnly),
+        'staging_delegation_record() { :; }',
+        'original_gcloud="$(declare -f gcloud)"',
+        'eval "${original_gcloud/gcloud ()/listed_gcloud ()}"',
+        'gcloud() { [ "$1 $2" = "storage buckets" ] && { echo "ERROR: 503 backend unavailable" >&2; return 1; }; listed_gcloud "$@"; }',
+      ].join('\n'),
+      'prepare_staging_run; down_scope=billable; check_what_is_left',
+    );
+
+    expect(output).toContain('could not list buckets: ERROR: 503 backend unavailable');
+    expect(calls(output)).toEqual(['CALL sleep', 'CALL sleep', 'CALL sleep', 'CALL sleep']);
     expect(status).toBe(1);
   });
 

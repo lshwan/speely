@@ -32,22 +32,48 @@ allowed_names() {
   kept_names "$1"
 }
 
-# Prints what a listing found under a heading, less the allowed names of the collection given (or "-"
-# for none); any other finding, or a failed listing, marks the check failed.
-report_leftovers() {
-  local kind="$1" collection="$2" listing allowed
-  shift 2
-  if ! listing="$("$@" 2>&1)"; then
-    echo "could not list $kind: $listing"
-    leftovers_found=1
-    return
-  fi
+# A listing refused because its API is disabled: nothing of that kind can exist.
+is_disabled_api_error() {
+  grep -qE 'SERVICE_DISABLED|has not been used in project|it is disabled' <<<"$1"
+}
+
+# Lists a kind once: its stdout less the allowed names of the collection (or "-" for none) in
+# found_leftovers; stderr is kept apart, so a gcloud status line never reads as a leftover.
+list_leftovers_once() {
+  local collection="$1" allowed
+  shift
+  found_leftovers=""
+  run_capturing "$@" || return 1
   allowed="$(allowed_names "$collection")"
-  listing="$(awk 'NR == FNR { allowed[$1] = 1; next } NF && !($1 in allowed)' \
-    <(printf '%s\n' "$allowed") - <<<"$listing")"
-  [ -n "$listing" ] || return 0
-  echo "left in $staging_project_id: $kind"
-  sed 's/^/  /' <<<"$listing"
+  found_leftovers="$(awk 'NR == FNR { allowed[$1] = 1; next } NF && !($1 in allowed)' \
+    <(printf '%s\n' "$allowed") - <<<"$captured_output")"
+}
+
+# Prints what a listing found under a heading, after relisting within the check's shared budget;
+# anything still found, or a listing that still fails, marks the check failed.
+report_leftovers() {
+  local kind="$1" collection="$2" listing_failed
+  shift 2
+  while :; do
+    listing_failed=0
+    if list_leftovers_once "$collection" "$@"; then
+      [ -n "$found_leftovers" ] || return 0
+    elif is_disabled_api_error "$captured_error"; then
+      echo "no $kind: the API is disabled"
+      return 0
+    else
+      listing_failed=1
+    fi
+    [ "$leftover_relists_left" -gt 0 ] || break
+    leftover_relists_left=$((leftover_relists_left - 1))
+    sleep "$leftover_relist_delay_seconds"
+  done
+  if [ "$listing_failed" -eq 1 ]; then
+    echo "could not list $kind: $captured_error"
+  else
+    echo "left in $staging_project_id: $kind"
+    sed 's/^/  /' <<<"$found_leftovers"
+  fi
   leftovers_found=1
 }
 
@@ -82,6 +108,7 @@ router_nats() {
 check_what_is_left() {
   local project=(--project "$staging_project_id")
   leftovers_found=0
+  leftover_relists_left="$leftover_relist_limit"
   read_enabled_services
 
   if service_enabled compute.googleapis.com; then
@@ -97,22 +124,32 @@ check_what_is_left() {
     report_leftovers "health checks" - gcloud compute health-checks list "${project[@]}" --format='value(name)'
     report_leftovers "Cloud Routers" - gcloud compute routers list "${project[@]}" --format='value(name)'
     report_leftovers "Cloud NAT gateways" - router_nats
+  else
+    echo "no Compute Engine resources: compute.googleapis.com is disabled"
   fi
   report_leftovers "buckets" - gcloud storage buckets list "${project[@]}" --format='value(name)'
   if service_enabled secretmanager.googleapis.com; then
     report_leftovers "secrets" secrets gcloud secrets list "${project[@]}" --format='value(name.basename())'
     report_kept_secret_values
+  else
+    echo "no secrets: secretmanager.googleapis.com is disabled"
   fi
   if service_enabled artifactregistry.googleapis.com; then
     report_leftovers "Artifact Registry repositories" repositories gcloud artifacts repositories list "${project[@]}" --format='value(name.basename())'
+  else
+    echo "no Artifact Registry repositories: artifactregistry.googleapis.com is disabled"
   fi
   if service_enabled dns.googleapis.com; then
     report_leftovers "DNS zones" managedZones gcloud dns managed-zones list "${project[@]}" --format='value(name)'
+  else
+    echo "no DNS zones: dns.googleapis.com is disabled"
   fi
   if service_enabled certificatemanager.googleapis.com; then
     report_leftovers "certificates" certificates gcloud certificate-manager certificates list "${project[@]}" --format='value(name.basename())'
     report_leftovers "certificate maps" certificateMaps gcloud certificate-manager maps list "${project[@]}" --format='value(name.basename())'
     report_leftovers "DNS authorizations" dnsAuthorizations gcloud certificate-manager dns-authorizations list "${project[@]}" --format='value(name.basename())'
+  else
+    echo "no certificates, certificate maps or DNS authorizations: certificatemanager.googleapis.com is disabled"
   fi
   if [ -z "${staging_domain:-}" ]; then
     echo "could not list the delegation in the speely.app zone: the staging domain is unknown"
