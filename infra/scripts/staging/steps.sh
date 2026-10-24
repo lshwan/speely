@@ -173,6 +173,16 @@ run_phone_pass() {
   set_phone_shape check "$shape"
 }
 
+# The acceptance suite's iOS cases: the candidate's iOS app built for the staging URL on a simulator of its
+# own, then the cases. Required like the phone step, and not skipped by --without-phone: it needs no phone.
+step_ios() {
+  local origin resend_key
+  origin="$(staging_origin)"
+  resend_key="$(acceptance_resend_key "The iOS cases' accounts use staging's mail with it; no iOS case ran.")"
+  (cd "$repository_directory" && SPEELY_ACCEPTANCE_BASE_URL="$origin" \
+    SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" npm run test:acceptance:ios)
+}
+
 # Backup, restore of that backup from the bucket with its contents checked, privacy-log upload.
 step_operations() {
   run_backup_and_expect_upload

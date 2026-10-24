@@ -526,12 +526,13 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 | `seed` | 합성 계정 가입, 합성 거래 3건 저장, 실제 Jev로 카테고리 요청과 결과 보고 |
 | `acceptance` | `npm run test:acceptance`: 웹 인수테스트 전부(데스크톱·모바일, `tests/acceptance/web`)를 `SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app`과 스테이징 Resend 키로 |
 | `phone` | 필수. 스테이징 주소로 디버그 앱을 빌드해 `SPEELY_PHYSICAL_SERIAL` 테스트 폰(USB)에 한 번 설치하고, 폰 케이스 전체를 접은 상태(바깥 화면)로 한 번, 펼친 상태(안쪽 화면)로 한 번 돌린다(`npm run test:acceptance:phone`, 리포트 `reports/acceptance-phone-results-folded.json`·`-unfolded.json`). 각 회차 전에 폰이 보고하는 화면 크기(`wm size`, 세로로 긴 바깥 화면이면 접힘, 정사각형에 가까운 안쪽 화면이면 펼침)로 모양을 확인한다. 요청한 값이 아니라 폰이 보고한 값으로 본다. 먼저 adb(`cmd device_state`)로 바꿔 보고, 안 되면 운영자에게 폰을 접거나 펼치라고 한국어와 영어로 안내한 뒤 최대 5분 기다린다. 그 안에 확인되지 않으면 그 모양의 케이스는 돌리지 않고 실패한다. 회차가 끝날 때도 같은 모양인지 다시 보고, 바뀌었으면 그 회차가 실패다. 한 회차가 실패해도 다른 회차는 돌고, 하나라도 실패하면 단계가 실패한다. 끝나면 adb로 건 접힘 상태를 풀어 힌지에 돌려준다. 시리얼이 없으면 실패한다. 회차마다 마지막 케이스 [P16]이 모델 전체를 받아 폰에서 디자인하므로 회차당 약 25분, 두 회차로 약 50분이 더 걸린다 |
+| `ios` | 필수(`--without-phone`과 무관). 후보 체크아웃의 iOS 앱을 스테이징 주소로 빌드해 전용 시뮬레이터 `Speely_iOS_Acceptance`(iPhone 16, iOS 18.3)에서 `npm run test:acceptance:ios`: 케이스마다 XCUITest 하나를 합성 계정으로 돌리고 남긴 기록을 API로 읽어 확인한다. macOS·Xcode가 필요하고, Ruby에 `xcodeproj` gem이 없으면 `SPEELY_RUBY`로 지정한다. 시뮬레이터는 시작 전과 끝난 뒤 지운다 |
 | `operations` | 백업 실행과 업로드, 스테이징 버킷에서 복원해 합성 거래까지 대조, 계정 삭제 후 개인정보 로그 업로드 |
 | `reboot` | 앱 VM 리셋 → 새 boot id, health, 여전히 기록된 후보 digest로 실행 중, 데이터 유지 |
 | `cutover` | 아래 Postgres 전환 절차를 그대로 리허설하고, 재부팅 뒤에도 기록된 후보 digest로 실행 중인지, 같은 데이터와 `rotate-postgres` 백업 복원을 확인 |
 | `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보내고, 재시작한 서버가 여전히 기록된 후보 digest로 실행 중인지 본 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만, 부하 분산기·서버(`http.request`)의 5xx 0건(심각도와 무관: 처리된 503은 WARNING `request.refused`로도 남는다). `up`·`switch`·`reboot`·`cutover`·`logs`가 서버를 일부러 내린 구간(실행 디렉터리의 `planned-outages`, 앞뒤 1분 여유)의 부하 분산기 5xx만 제외하고, 그 구간에도 서버가 직접 답한 5xx는 실패다 |
 
-`acceptance`는 앱 기능 인수테스트를 돌린다. 케이스와 기능별 범위는 `tests/acceptance/README.md`와 `tests/acceptance/coverage-map.md`에 있다. 실제 폰 케이스(`npm run test:acceptance:phone`)는 `phone` 단계가 스테이징 주소로 빌드한 앱을 테스트 폰에 설치해 돌린다.
+`acceptance`는 앱 기능 인수테스트를 돌린다. 케이스와 기능별 범위는 `tests/acceptance/README.md`와 `tests/acceptance/coverage-map.md`에 있다. 실제 폰 케이스(`npm run test:acceptance:phone`)는 `phone` 단계가 스테이징 주소로 빌드한 앱을 테스트 폰에 설치해 돌린다. iOS 케이스(`npm run test:acceptance:ios`)는 `ios` 단계가 스테이징 주소로 빌드한 iOS 앱을 시뮬레이터에 설치해 돌린다.
 
 ### DNS와 인증서
 

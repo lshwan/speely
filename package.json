@@ -22,6 +22,7 @@
     "test:device": "playwright test -c playwright.device.config.ts",
     "test:acceptance": "playwright test -c playwright.acceptance.config.ts",
     "test:acceptance:phone": "playwright test -c playwright.acceptance-phone.config.ts",
+    "test:acceptance:ios": "playwright test -c playwright.acceptance-ios.config.ts",
     "acceptance:local-server": "tsx scripts/regression/acceptance-local-server.ts",
     "acceptance:android-build": "tsx scripts/build/acceptance-android.ts",
     "acceptance:android-install": "tsx scripts/build/acceptance-android-install.ts",

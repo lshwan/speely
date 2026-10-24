@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { jevModel } from '../../../domain/jev-model';
-import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
 import { startApiSwitchboard, type ApiSwitchboard } from './api-switchboard';
+import { buildSimulatorTestApp, sha256Of } from './ios-app-build';
 import { assertAppTargets } from './ios-app-origin';
 import { writeSyntheticCardFile } from './ios-file-fixture';
 import {
@@ -33,7 +32,6 @@ import {
   recordDecidedSuiteRun,
 } from '../suite-runs';
 import {
-  buildForTesting,
   builtAppPath,
   readTestOutcome,
   runLogged,
@@ -62,12 +60,6 @@ type SuiteContext = {
   jevKey: string;
 };
 
-async function sha256Of(path: string): Promise<string> {
-  return createHash('sha256')
-    .update(await readFile(path))
-    .digest('hex');
-}
-
 function failureText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -78,47 +70,6 @@ function selectedCases(only: string | undefined): readonly SuiteCase[] {
   const unknown = [...names].filter(name => !suiteCases.some(suiteCase => suiteCase.name === name));
   if (unknown.length) throw new Error(`Unknown iOS suite cases: ${unknown.join(', ')}`);
   return suiteCases.filter(suiteCase => names.has(suiteCase.name));
-}
-
-/** Builds the web assets for the switchboard's origin, the app and both test bundles, once. */
-async function buildSuiteApp(context: {
-  runDirectory: string;
-  simulator: SuiteSimulator;
-  origin: string;
-  ruby: string;
-  interrupted: AbortSignal;
-}): Promise<Record<string, unknown>> {
-  const { runDirectory, simulator, origin, ruby, interrupted } = context;
-  await runLogged(process.execPath, ['--import', 'tsx', 'scripts/build/native-debug.ts'], {
-    logPath: join(runDirectory, 'native-debug.log'),
-    signal: interrupted,
-    env: { ...process.env, SPEELY_NATIVE_PLATFORM: 'ios', SPEELY_API_ORIGIN: origin },
-  });
-  const webBuildEvidence: unknown = JSON.parse(
-    await readFile('ios/App/App/public/speely-web-build.json', 'utf8'),
-  );
-  await verifyRecordedWebBuildEvidence(webBuildEvidence);
-  // Loads setup-ios-tests.rb too: both test targets and schemes exist after it.
-  await runLogged(ruby, ['scripts/build/setup-ios-crypto-tests.rb'], {
-    logPath: join(runDirectory, 'setup-tests.log'),
-    signal: interrupted,
-  });
-  for (const scheme of ['SpeelyUITests', 'SpeelyCryptoTests'] as const)
-    await buildForTesting({
-      scheme,
-      udid: simulator.udid,
-      logPath: join(runDirectory, `build-${scheme}.log`),
-      signal: interrupted,
-    });
-  await assertAppTargets(builtAppPath, origin);
-
-  return {
-    webBuildEvidence,
-    nativeHttpSha256: await sha256Of(
-      'node_modules/@capacitor/ios/Capacitor/Capacitor/Plugins/HttpRequestHandler.swift',
-    ),
-    patchScriptSha256: await sha256Of('scripts/build/patch-native.mjs'),
-  };
 }
 
 function missingResponses(
@@ -377,11 +328,12 @@ async function runSuite(options: {
     const simulator = await prepareSuiteSimulator();
     prepared.simulator = simulator;
     console.error(`iOS suite on ${simulator.name} (${simulator.udid}); records in ${runDirectory}`);
-    const buildFields = await buildSuiteApp({
-      runDirectory,
+    const buildFields = await buildSimulatorTestApp({
+      logDirectory: runDirectory,
       simulator,
       origin: switchboard.origin,
       ruby,
+      schemes: ['SpeelyUITests', 'SpeelyCryptoTests'],
       interrupted,
     });
     const context: SuiteContext = {

@@ -1,7 +1,7 @@
 # Acceptance suite
 
 The staging acceptance test (`docs/process/environments.md`, "The acceptance test"). It runs against a deployed base
-URL with what a real client has: the web UI, the HTTP API and the installed Android app. It uses no local server,
+URL with what a real client has: the web UI, the HTTP API, the installed Android app and the iOS app on a simulator. It uses no local server,
 proxy or database access. `coverage-map.md` maps every feature and MVP flow to its cases.
 
 Pass means every case passed once. Retries are off, `test.only` fails the run, and a flaky case fails it too.
@@ -15,10 +15,11 @@ Pass means every case passed once. Retries are off, `test.only` fails the run, a
 | `SPEELY_ACCEPTANCE_MAIL_OUTBOX`    | local verification only | The outbox file the local server writes instead of sending mail.                                                                                                                                                                                       |
 | `SPEELY_PHYSICAL_SERIAL`           | phone cases             | The test phone's serial (`adb devices`). It's required: the suite never picks a phone itself.                                                                                                                                                          |
 | `SPEELY_ADB`                       | phone cases             | Optional path to `adb`.                                                                                                                                                                                                                                |
+| `SPEELY_RUBY`                      | iOS cases               | Optional path to a Ruby with the `xcodeproj` gem, for the iOS test-target setup, as the local iOS suite takes it.                                                                                                                                      |
 
 ## Running it against staging
 
-A staging run (`infra/scripts/staging.sh`) runs the web cases as its `acceptance` step and the phone cases as its required `phone` step (the test phone attached by USB, `SPEELY_PHYSICAL_SERIAL` set; only `--without-phone` skips it, and that run is not an acceptance pass). It passes staging's own Resend key, which must have full access, as `SPEELY_ACCEPTANCE_RESEND_API_KEY`. To run them by hand:
+A staging run (`infra/scripts/staging.sh`) runs the web cases as its `acceptance` step, the phone cases as its required `phone` step (the test phone attached by USB, `SPEELY_PHYSICAL_SERIAL` set; only `--without-phone` skips it, and that run is not an acceptance pass), and the iOS cases as its required `ios` step. It passes staging's own Resend key, which must have full access, as `SPEELY_ACCEPTANCE_RESEND_API_KEY`. To run them by hand:
 
 ```sh
 # Web, desktop and mobile projects
@@ -29,9 +30,12 @@ SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app npm run acceptance:android
 SPEELY_PHYSICAL_SERIAL=<serial> npm run acceptance:android-install
 SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> \
   SPEELY_PHYSICAL_SERIAL=<serial> npm run test:acceptance:phone
+
+# iOS: build the app with the staging URL built in on its own simulator, then run the iOS cases
+SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> npm run test:acceptance:ios
 ```
 
-Results go to `reports/acceptance-results.json` and `reports/acceptance-phone-results.json` (a staging run's `phone` step runs the phone cases once folded and once unfolded, confirming the shape before and after each pass with `scripts/device/android/set-phone-shape.ts`, and labels the reports `acceptance-phone-results-folded.json` and `-unfolded.json`). Traces, screenshots and the phone's
+Results go to `reports/acceptance-results.json`, `reports/acceptance-phone-results.json` (a staging run's `phone` step runs the phone cases once folded and once unfolded, confirming the shape before and after each pass with `scripts/device/android/set-phone-shape.ts`, and labels the reports `acceptance-phone-results-folded.json` and `-unfolded.json`) and `reports/acceptance-ios-results.json`, and the iOS build logs to `reports/acceptance-ios/<run>/`. Traces, screenshots and the phone's
 screen on a failure go to `test-results/`; a labelled phone run keeps its own under `test-results/acceptance-phone-<label>/`, so the unfolded pass does not empty the folded pass's.
 
 The phone cases fail on the app's page errors and console errors, as the web cases do, but the app's API calls are
@@ -48,9 +52,25 @@ run has already failed. Run the phone cases on a test phone (the Fold), whose in
 [P07] puts the phone in airplane mode to save a record offline and
 turns it off again, so the phone must be attached by USB and not already in airplane mode.
 
+### The iOS cases
+
+The iOS global setup (`helpers/ios-global-setup.ts`) needs macOS with Xcode and the iOS 18.3 simulator runtime. It
+creates the `Speely_iOS_Acceptance` simulator (iPhone 16) if it is missing, erases and boots it, and builds this
+checkout's iOS app once with the URL under test as its API origin and nothing else changed, as the phone build is.
+It refuses a build that names any other origin, and only an HTTPS deployment is accepted. Each case then installs
+that build on a clean app (uninstalled, keychain reset), runs one XCUITest from `ios/App/SpeelyUITests/` as an
+account the case created (its address and password reach the test through `TEST_RUNNER_` variables), and reads
+what the test left back through the API. A case whose XCUITest does not pass fails, with the `.xcresult` and the
+xcodebuild log under `test-results/`. When the run ends the simulator is erased again, so no session or synthetic
+data stays on it. The app's API calls are native, as on the phone, so a 5xx answered to them is caught by the
+staging run's `logs` step. The cases take about an hour; the first clean native build compiles llama.cpp and adds
+to that. Don't run the local iOS suite (`scripts/device/ios/ios-suite.ts`) at the same time: both build into
+`ios/App` and `.cache/ios-build`.
+
 ### What staging must provide
 
-- The Android app's origin `https://localhost` in `SPEELY_ORIGINS`, as production has it.
+- The Android app's origin `https://localhost` and the iOS app's `capacitor://localhost` in `SPEELY_ORIGINS`, as
+  production has them.
 - The design model file installed on the server, as production has it (the staging up step installs it from
   `.models/`), so [W01] can check that a signed-in account and a native download ticket are served it.
 - Real Jev (`TYPESAFE_API_KEY`) and Resend with a staging sender.
@@ -107,4 +127,4 @@ SPEELY_ACCEPTANCE_BASE_URL=http://localhost:4297 SPEELY_ACCEPTANCE_MAIL_OUTBOX=<
 
 That proves the cases, the production build, the security headers, the service worker and the mail token flow work
 together. It doesn't prove the cloud edge (TLS, redirect, load balancer), reading mail from Resend, or the
-phone cases: those need a staging run. The phone cases refuse a loopback URL.
+phone and iOS cases: those need a staging run. The phone and iOS cases refuse a loopback URL.

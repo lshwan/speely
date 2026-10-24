@@ -235,6 +235,55 @@ describe('staging phone step', () => {
   });
 });
 
+describe('staging iOS step', () => {
+  it('runs the iOS cases against the staging URL with the key in their environment only', () => {
+    const { status, output } = runAcceptanceStep(`staging_resend_key=${syntheticKey}`, 'step_ios');
+    expect(output.split('\n').filter(line => line.startsWith('CALL '))).toEqual([
+      'CALL npm run test:acceptance:ios',
+    ]);
+    expect(output).toContain('URL https://staging.speely.app');
+    expect(output).toContain(`KEY ${syntheticKey}`);
+    expect(output).toContain('AFTER none');
+    expect(status).toBe(0);
+  });
+
+  it('still runs when --without-phone skipped the phone cases, since it needs no phone', () => {
+    const { status, output } = runAcceptanceStep(
+      `staging_resend_key=${syntheticKey}; phone_cases=skipped; unset SPEELY_PHYSICAL_SERIAL`,
+      'step_ios',
+    );
+    expect(output).toContain('CALL npm run test:acceptance:ios');
+    expect(status).toBe(0);
+  });
+
+  it('fails the step when an iOS case fails', () => {
+    const { status, output } = runAcceptanceStep(
+      `staging_resend_key=${syntheticKey}; npm() { echo "CALL npm $*"; return 1; }`,
+      'step_ios',
+    );
+    expect(output).toContain('CALL npm run test:acceptance:ios');
+    expect(output).not.toContain('AFTER');
+    expect(status).toBe(1);
+  });
+
+  it('stops before any iOS case when no key can be found, and says which', () => {
+    const { status, output } = runAcceptanceStep('', 'step_ios');
+    expect(output).toContain(
+      "The iOS cases' accounts use staging's mail with it; no iOS case ran.",
+    );
+    expect(output).not.toContain('CALL npm');
+    expect(status).toBe(1);
+  });
+
+  it('runs in every staging run, right after the phone cases', () => {
+    const stagingScript = readFileSync(resolve(stagingScripts, '../staging.sh'), 'utf8');
+    const checkSteps = /^check_steps=\(([^)]*)\)$/m.exec(stagingScript)?.[1]?.split(' ');
+    expect(checkSteps?.slice(checkSteps.indexOf('phone'), checkSteps.indexOf('phone') + 2)).toEqual(
+      ['phone', 'ios'],
+    );
+  });
+});
+
 describe('staging planned outages', () => {
   function recordedOutages(step: string): { status: number | null; lines: string[] } {
     const directory = mkdtempSync(join(tmpdir(), 'speely-planned-outages-'));

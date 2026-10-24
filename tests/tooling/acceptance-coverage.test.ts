@@ -6,9 +6,9 @@ import { expect, it } from 'vitest';
 
 const mapPath = 'tests/acceptance/coverage-map.md';
 const featuresDirectory = 'docs/features';
-const caseDirectories = ['tests/acceptance/web', 'tests/acceptance/phone'];
-const caseIdPattern = /\[([WP]\d{2})\]/g;
-const caseTitlePattern = /^test\(\s*['"`]\[([WP]\d{2})\]/gm;
+const caseDirectories = ['tests/acceptance/web', 'tests/acceptance/phone', 'tests/acceptance/ios'];
+const caseIdPattern = /\[([WPI]\d{2})\]/g;
+const caseTitlePattern = /^test\(\s*['"`]\[([WPI]\d{2})\]/gm;
 
 async function caseIdsInSpecs(): Promise<string[]> {
   const ids: string[] = [];

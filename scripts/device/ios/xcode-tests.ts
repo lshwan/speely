@@ -80,6 +80,18 @@ export async function buildForTesting(options: {
 /** The built app's bundle, whose web assets name the API origin it will call. */
 export const builtAppPath = `${derivedDataPath}/Build/Products/Debug-iphonesimulator/App.app`;
 
+// xcodebuild hands TEST_RUNNER_<name> to the test runner process as <name>.
+const testRunnerPrefix = 'TEST_RUNNER_';
+
+/** The environment xcodebuild needs so the test runner process sees exactly these variables. */
+export function testRunnerEnvironment(
+  runnerVariables: Readonly<Record<string, string>>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(runnerVariables).map(([name, value]) => [`${testRunnerPrefix}${name}`, value]),
+  );
+}
+
 /**
  * Runs one test method from the built products. A failing test still leaves its result bundle, so its
  * nonzero exit is not an error here; readTestOutcome reports it. A run past the wall-clock limit is
@@ -92,6 +104,8 @@ export async function runTestMethod(options: {
   resultPath: string;
   logPath: string;
   signal: AbortSignal;
+  /** Variables the test methods read from their own process, such as the case's account. */
+  runnerVariables?: Readonly<Record<string, string>>;
 }): Promise<void> {
   const runDeadline = AbortSignal.timeout(testRunWallClockSeconds * 1000);
   try {
@@ -120,7 +134,11 @@ export async function runTestMethod(options: {
         ...simulatorSigning,
         'test-without-building',
       ],
-      { logPath: options.logPath, signal: AbortSignal.any([options.signal, runDeadline]) },
+      {
+        logPath: options.logPath,
+        signal: AbortSignal.any([options.signal, runDeadline]),
+        env: { ...process.env, ...testRunnerEnvironment(options.runnerVariables ?? {}) },
+      },
     );
   } catch (error) {
     if (options.signal.aborted) throw error;
