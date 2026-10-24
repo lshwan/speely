@@ -175,30 +175,50 @@ it.each([
   },
 );
 
-it.each([
-  ['a headerless comma line', '삼성카드,다정카페,"5,000원",2026-09-09,12:30'],
-  ['a semicolon file', '카드사;가맹점;금액;날짜\n삼성카드;다정카페;5000원;2026-09-09'],
-  ['numeric columns beside a text column', '다정카페,5000,2026-09-09 12:30'],
-  ['a comma before a short number', '다정카페,15000,3 2026-09-09'],
-  ['an unpaired inch mark inside a cell', '삼성카드,모니터 27" 매장,5000원,2026-09-09'],
-])('refuses a merchant that is a whole delimited line: %s', async (_input, text) => {
-  const response = await read(await setup(rowWideMerchantJev(csvLabels)), { text });
-
-  expect(response.statusCode).toBe(200);
-  const merchants = extractionReadResponseSchema
-    .parse(response.json())
-    .transactions.map(row => row.merchant);
-  expect(merchants.filter(merchant => merchant !== null)).toEqual([]);
-});
-
-it('keeps a merchant whose only commas group the digits of a number', async () => {
-  const request = syntheticJev({
+/** A Jev that marks exactly the listed segments as the merchant. */
+function listedMerchantJev(merchantSegments: readonly string[]) {
+  return syntheticJev({
     multiple: 0.02,
     isField: (segment, field) =>
-      field === 'merchant'
-        ? ['다정카페', '1,000,000'].includes(segment)
-        : fieldOf(segment) === field,
+      field === 'merchant' ? merchantSegments.includes(segment) : fieldOf(segment) === field,
   });
+}
+
+it.each([
+  { input: 'a headerless comma line', text: '삼성카드,다정카페,"5,000원",2026-09-09,12:30' },
+  {
+    input: 'a semicolon file',
+    text: '카드사;가맹점;금액;날짜\n삼성카드;다정카페;5000원;2026-09-09',
+  },
+  { input: 'numeric columns beside a text column', text: '다정카페,5000,2026-09-09 12:30' },
+  { input: 'a comma before a short number', text: '다정카페,15000,3 2026-09-09' },
+  {
+    input: 'an unpaired inch mark inside a cell',
+    text: '삼성카드,모니터 27" 매장,5000원,2026-09-09',
+  },
+  {
+    input: 'a merchant starting on a quote that never closes',
+    text: '삼성카드,LG "울트라기어 모니터,5000원,2026-09-09',
+    merchantSegments: ['"울트라기어', '모니터,5000원,2026-09-09'],
+  },
+])(
+  'refuses a merchant that is a whole delimited line: $input',
+  async ({ text, merchantSegments }) => {
+    const request = merchantSegments
+      ? listedMerchantJev(merchantSegments)
+      : rowWideMerchantJev(csvLabels);
+    const response = await read(await setup(request), { text });
+
+    expect(response.statusCode).toBe(200);
+    const merchants = extractionReadResponseSchema
+      .parse(response.json())
+      .transactions.map(row => row.merchant);
+    expect(merchants.filter(merchant => merchant !== null)).toEqual([]);
+  },
+);
+
+it('keeps a merchant whose only commas group the digits of a number', async () => {
+  const request = listedMerchantJev(['다정카페', '1,000,000']);
   const response = await read(await setup(request), {
     text: '삼성카드 승인 다정카페 1,000,000 5,000원 2026-09-09 12:30',
   });

@@ -369,24 +369,26 @@ function isFieldSeparator(span: string, index: number): boolean {
   return character === ',' && !isThousandsComma(span, index);
 }
 
-/** Separators that split fields in a delimited line: , ; or tab outside quoted cells, a thousands comma excepted. A " opens a quoted cell only where a cell starts. */
-function fieldSeparatorCount(span: string): number {
+/** The separators counted, and where a quoted cell opened and never closed, if one did. */
+type SeparatorScan = { readonly count: number; readonly unclosedQuote: number | null };
+
+function scanSeparators(span: string): SeparatorScan {
   let count = 0;
-  let quoted = false;
+  let quoteStart: number | null = null;
   let atCellStart = true;
 
   for (let i = 0; i < span.length; i++) {
     const character = span[i];
 
-    if (quoted) {
+    if (quoteStart !== null) {
       if (character !== '"') continue;
       if (span[i + 1] === '"') i++;
-      else quoted = false;
+      else quoteStart = null;
       continue;
     }
 
     if (character === '"' && atCellStart) {
-      quoted = true;
+      quoteStart = i;
       atCellStart = false;
       continue;
     }
@@ -396,7 +398,21 @@ function fieldSeparatorCount(span: string): number {
     atCellStart = separator || character === '\n';
   }
 
+  return { count, unclosedQuote: quoteStart };
+}
+
+/** Every separator from `from` on, with quotes read as plain characters. */
+function unquotedSeparatorCount(span: string, from: number): number {
+  let count = 0;
+  for (let i = from; i < span.length; i++) if (isFieldSeparator(span, i)) count++;
   return count;
+}
+
+/** Separators that split fields in a delimited line: , ; or tab outside quoted cells, a thousands comma excepted. A " opens a quoted cell only where a cell starts; one that never closes quoted nothing. */
+function fieldSeparatorCount(span: string): number {
+  const scan = scanSeparators(span);
+  if (scan.unclosedQuote === null) return scan.count;
+  return scan.count + unquotedSeparatorCount(span, scan.unclosedQuote + 1);
 }
 
 /** A merchant with this many field separators is a whole delimited line, not a store name. */
