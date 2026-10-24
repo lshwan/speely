@@ -14,8 +14,12 @@ import {
   sameCommitGaps,
   type CheckWorkflowRun,
 } from '../../scripts/operations/staging/same-commit-gate';
-import { deviceSuiteOutcome, narrowingArguments } from '../device/helpers/suite-run-reporter';
-import { readInstalledWebBuildEvidence } from '../../scripts/device/android/installed-app-origin';
+import {
+  deviceSuiteOutcome,
+  installedApkMismatch,
+  narrowingArguments,
+} from '../device/helpers/suite-run-reporter';
+import { webSourceHashes } from '../../scripts/build/web-build-evidence';
 import type { RunAdb } from '../../scripts/device/android/physical-device';
 
 // The staging run's same-commit gate: CI and both local device suites must have passed on the commit the release
@@ -316,21 +320,61 @@ describe('the device suite reporter', () => {
 });
 
 describe('the installed APK’s build evidence', () => {
-  it('is read from the base APK the phone has installed', async () => {
+  /** A tree with the web sources build evidence hashes, and a phone whose base APK carries `evidence`. */
+  async function treeAndPhone(evidence: (root: string) => Promise<unknown> | undefined) {
     const root = temporaryRoot();
-    const evidence = { version: 1, sourceSha256: { 'app/app.ts': 'f'.repeat(64) } };
-    mkdirSync(join(root, 'assets/public'), { recursive: true });
-    writeFileSync(join(root, 'assets/public/speely-web-build.json'), JSON.stringify(evidence));
-    execFileSync('zip', ['-q', '-r', join(root, 'app.apk'), 'assets'], { cwd: root });
-    const calls: string[] = [];
+    for (const directory of ['app', 'domain', 'scripts/build', 'apk/assets/public'])
+      mkdirSync(join(root, directory), { recursive: true });
+    for (const file of [
+      'app/app.ts',
+      'domain/ledger.ts',
+      'package.json',
+      'package-lock.json',
+      'index.html',
+      'vite.config.ts',
+      'scripts/build/offline-shell-plugin.ts',
+      'tsconfig.json',
+    ])
+      writeFileSync(join(root, file), `// ${file}\n`);
+    const recorded = await evidence(root);
+    if (recorded !== undefined)
+      writeFileSync(
+        join(root, 'apk/assets/public/speely-web-build.json'),
+        JSON.stringify(recorded),
+      );
+    writeFileSync(join(root, 'apk/assets/public/index.js'), '');
+    execFileSync('zip', ['-q', '-r', join(root, 'base.apk'), 'assets'], { cwd: join(root, 'apk') });
     const runAdb: RunAdb = async (...args) => {
-      calls.push(args.join(' '));
-      if (args[0] === 'shell') return { stdout: 'package:/data/app/speely/base.apk\n', stderr: '' };
-      execFileSync('cp', [join(root, 'app.apk'), args[2]]);
-      return { stdout: '', stderr: '' };
+      if (args[0] === 'shell') return { stdout: 'package:/data/app/speely/base.apk\n' };
+      execFileSync('cp', [join(root, 'base.apk'), args[2]]);
+      return { stdout: '' };
     };
-    expect(await readInstalledWebBuildEvidence(runAdb)).toEqual(evidence);
-    expect(calls[1]).toMatch(/^pull \/data\/app\/speely\/base\.apk /);
+    return { root, runAdb };
+  }
+
+  const matching = async (root: string) => ({
+    version: 1,
+    sourceSha256: await webSourceHashes(root),
+  });
+
+  it('passes an APK built from this tree', async () => {
+    const { root, runAdb } = await treeAndPhone(matching);
+    expect(await installedApkMismatch(runAdb, root)).toBeUndefined();
+  });
+
+  it('refuses an APK built from other web sources, naming the file that differs', async () => {
+    const { root, runAdb } = await treeAndPhone(matching);
+    writeFileSync(join(root, 'app/app.ts'), 'export const changed = 1;\n');
+    expect(await installedApkMismatch(runAdb, root)).toMatch(
+      /^the installed APK was not shown to be built from this tree \(.*app\/app\.ts.*\); build and install it/,
+    );
+  });
+
+  it('refuses an APK that carries no build evidence', async () => {
+    const { root, runAdb } = await treeAndPhone(() => undefined);
+    expect(await installedApkMismatch(runAdb, root)).toContain(
+      'the installed APK was not shown to be built from this tree',
+    );
   });
 });
 
