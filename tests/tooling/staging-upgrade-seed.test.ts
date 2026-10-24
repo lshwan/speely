@@ -14,6 +14,7 @@ import {
   type UpgradeSnapshot,
 } from '../../scripts/operations/staging/upgrade-seed';
 import {
+  acceptanceOutputDirectory,
   acceptanceReportPath,
   appendKeptAccounts,
   readKeptAccounts,
@@ -139,6 +140,17 @@ describe('kept acceptance accounts', () => {
       'reports/acceptance-results-previous-release-seed.json',
     );
     expect(() => acceptanceReportPath('acceptance-results', '../x')).toThrow();
+  });
+
+  it("gives a labelled run its own attachments, so the next run's clean-up cannot delete them", () => {
+    expect(acceptanceOutputDirectory('acceptance-phone', undefined)).toBe('test-results');
+    expect(acceptanceOutputDirectory('acceptance-phone', 'folded')).toBe(
+      'test-results/acceptance-phone-folded',
+    );
+    expect(acceptanceOutputDirectory('acceptance-phone', 'unfolded')).toBe(
+      'test-results/acceptance-phone-unfolded',
+    );
+    expect(() => acceptanceOutputDirectory('acceptance-phone', '../x')).toThrow();
   });
 });
 

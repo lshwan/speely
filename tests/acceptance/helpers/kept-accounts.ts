@@ -24,9 +24,19 @@ export type KeptAccount = z.infer<typeof keptAccountSchema>;
 /** The JSON report a run writes: the default name, or one carrying the run's label. */
 export function acceptanceReportPath(defaultName: string, label: string | undefined): string {
   if (label === undefined || label === '') return `reports/${defaultName}.json`;
+  return `reports/${defaultName}-${checkedRunLabel(label)}.json`;
+}
+
+/** Where a run's attachments go: Playwright empties it as a run starts, so a labelled run keeps its own. */
+export function acceptanceOutputDirectory(defaultName: string, label: string | undefined): string {
+  if (label === undefined || label === '') return 'test-results';
+  return `test-results/${defaultName}-${checkedRunLabel(label)}`;
+}
+
+function checkedRunLabel(label: string): string {
   if (!runLabelPattern.test(label))
     throw new Error(`${runLabelVariable} must be lowercase letters, digits and dashes`);
-  return `reports/${defaultName}-${label}.json`;
+  return label;
 }
 
 /** The run directory is git-ignored and holds synthetic accounts only. */

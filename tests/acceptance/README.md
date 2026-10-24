@@ -31,8 +31,8 @@ SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_A
   SPEELY_PHYSICAL_SERIAL=<serial> npm run test:acceptance:phone
 ```
 
-Results go to `reports/acceptance-results.json` and `reports/acceptance-phone-results.json`. Traces, screenshots and the phone's
-screen on a failure go to `test-results/`.
+Results go to `reports/acceptance-results.json` and `reports/acceptance-phone-results.json` (a staging run's `phone` step runs the phone cases once folded and once unfolded, confirming the shape before and after each pass with `scripts/device/android/set-phone-shape.ts`, and labels the reports `acceptance-phone-results-folded.json` and `-unfolded.json`). Traces, screenshots and the phone's
+screen on a failure go to `test-results/`; a labelled phone run keeps its own under `test-results/acceptance-phone-<label>/`, so the unfolded pass does not empty the folded pass's.
 
 The phone cases fail on the app's page errors and console errors, as the web cases do, but the app's API calls are
 native (CapacitorHttp) and out of the page's sight: a 5xx answered to the phone is caught by the staging run's `logs`

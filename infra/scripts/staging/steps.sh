@@ -102,8 +102,8 @@ step_acceptance() {
 }
 
 # The acceptance suite's phone cases: a debug app built for the staging URL, installed on the test phone
-# SPEELY_PHYSICAL_SERIAL names (attached by USB), then the cases. A required step: only --without-phone
-# skips it, and such a run is not an acceptance pass.
+# SPEELY_PHYSICAL_SERIAL names (attached by USB), then the cases, a full pass folded and another unfolded. A
+# required step: only --without-phone skips it, and such a run is not an acceptance pass.
 step_phone() {
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "phone: skipped by --without-phone; this run is NOT an acceptance pass"
@@ -118,9 +118,59 @@ step_phone() {
     cd "$repository_directory"
     SPEELY_ACCEPTANCE_BASE_URL="$origin" npm run acceptance:android-build
     npm run acceptance:android-install
-    SPEELY_ACCEPTANCE_BASE_URL="$origin" SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" \
-      npm run test:acceptance:phone
   )
+  (
+    # An interrupted pass must still hand the fold back: an adb override outlives the run.
+    trap 'exit 143' TERM
+    trap 'exit 130' INT
+    trap release_phone_shape EXIT
+    run_phone_shapes "$origin" "$resend_key"
+  )
+}
+
+# The step's EXIT trap: a fold left forced by adb fails the step, even after passes that passed.
+release_phone_shape() {
+  local exit_status=$?
+  if ! set_phone_shape release; then
+    echo "staging: phone: could not hand the fold back to the hinge; run set-phone-shape.ts release or restart the phone" >&2
+    [ "$exit_status" -ne 0 ] || exit_status=1
+  fi
+  exit "$exit_status"
+}
+
+# Every phone case once folded and once unfolded, the phone confirmed in each shape before its pass.
+run_phone_shapes() {
+  local origin="$1" resend_key="$2" shape pass_status failed_shapes=""
+  for shape in folded unfolded; do
+    echo "== phone: the $shape pass"
+    set_phone_shape ensure "$shape" \
+      || fail "phone: the phone was not confirmed $shape, so the $shape pass did not run${failed_shapes:+ (and the${failed_shapes} pass failed)}"
+    set +e
+    (
+      set -e
+      run_phone_pass "$shape" "$origin" "$resend_key"
+    )
+    pass_status=$?
+    set -e
+    [ "$pass_status" -eq 0 ] || failed_shapes="$failed_shapes $shape"
+  done
+  [ -z "$failed_shapes" ] \
+    || fail "phone: the${failed_shapes} pass failed; each shape's results are in reports/acceptance-phone-results-<shape>.json"
+  echo "phone: every phone case passed folded and unfolded"
+}
+
+# The phone, its fold confirmed from what the display reports (scripts/device/android/set-phone-shape.ts).
+set_phone_shape() {
+  run_tsx scripts/device/android/set-phone-shape.ts "$@"
+}
+
+# One full pass of the phone cases, its report labelled with the shape, then the phone still in that shape.
+run_phone_pass() {
+  local shape="$1" origin="$2" resend_key="$3"
+  (cd "$repository_directory" && SPEELY_ACCEPTANCE_BASE_URL="$origin" \
+    SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" SPEELY_ACCEPTANCE_RUN_LABEL="$shape" \
+    npm run test:acceptance:phone)
+  set_phone_shape check "$shape"
 }
 
 # Backup, restore of that backup from the bucket with its contents checked, privacy-log upload.
