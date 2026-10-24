@@ -63,8 +63,9 @@ It refuses a build that names any other origin, and only an HTTPS deployment is 
 that build on a clean app (uninstalled, keychain reset), runs one XCUITest from `ios/App/SpeelyUITests/` as an
 account the case created (its address and password reach the test through `TEST_RUNNER_` variables), and reads
 what the test left back through the API. A case whose XCUITest does not pass fails, with the `.xcresult` and the
-xcodebuild log under `test-results/`. The one exception is a stall: when XCTest's 11-minute allowance or xcodebuild's
-wall clock runs out, the case runs once more on a clean app with fresh accounts and records an `ios-stall-retry`
+xcodebuild log under `test-results/`. The one exception is a stall: when XCTest's 11-minute allowance runs out, that overrun is the
+only failure and the xcodebuild log shows XCTest giving up waiting for the app to go idle at least 3 times, or
+xcodebuild's wall clock runs out (the rule the local iOS suite shares, `scripts/device/ios/xcode-test-verdict.ts`), the case runs once more on a clean app with fresh accounts and records an `ios-stall-retry`
 annotation in `reports/acceptance-ios-results.json`; a failed assertion is never retried, and a second stall fails the case.
 Every attempt that did not pass has its log and zipped `.xcresult` bundle attached to the case. The run ends with a line naming how many
 cases retried and which, and fails when more than 2 did: a release that stalls that often is investigated, not

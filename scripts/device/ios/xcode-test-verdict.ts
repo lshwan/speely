@@ -1,4 +1,4 @@
-import type { TestOutcome } from '../../../scripts/device/ios/xcode-tests';
+import type { TestOutcome } from './xcode-tests';
 
 /** What one xcodebuild run of a case's XCUITest left behind. */
 export type AppTestAttempt =
@@ -12,6 +12,30 @@ export type AppTestVerdict =
 
 // XCTest's words, in the result and the xcodebuild log, when a method outlives its allowance.
 const allowanceExceeded = 'exceeded execution time allowance';
+
+// XCTest's words in the xcodebuild log each time it gives up waiting (60 s) for the app to go idle.
+const idleWaitAbandoned = 'App animations complete notification not received';
+
+/** Idle waits XCTest must have abandoned before an allowance overrun counts as a hang, not a slow test. */
+export const abandonedIdleWaitsForStall = 3;
+
+function occurrences(text: string, phrase: string): number {
+  return text.split(phrase).length - 1;
+}
+
+/**
+ * A hang: the method overran its allowance, that overrun is its only recorded failure, and the log shows
+ * XCTest abandoning the wait for idle at least abandonedIdleWaitsForStall times.
+ */
+function isStalledRun(failures: readonly string[], logText: string): boolean {
+  const overran =
+    failures.some(failure => failure.includes(allowanceExceeded)) ||
+    logText.includes(allowanceExceeded);
+  const onlyOverran = failures.every(failure => failure.includes(allowanceExceeded));
+  return (
+    overran && onlyOverran && occurrences(logText, idleWaitAbandoned) >= abandonedIdleWaitsForStall
+  );
+}
 
 export function judgeAppTestAttempt(attempt: AppTestAttempt): AppTestVerdict {
   switch (attempt.type) {
@@ -27,10 +51,9 @@ export function judgeAppTestAttempt(attempt: AppTestAttempt): AppTestVerdict {
       if (outcome.methodResult === 'Passed') return { type: 'passed' };
       const failures = (outcome.summary.testFailures ?? []).map(failure => failure.failureText);
       const reason = [`${method} ${outcome.methodResult}, not Passed`, ...failures].join('\n');
-      const stalled =
-        failures.some(failure => failure.includes(allowanceExceeded)) ||
-        logText.includes(allowanceExceeded);
-      return stalled ? { type: 'stalled', reason } : { type: 'failed', reason };
+      return isStalledRun(failures, logText)
+        ? { type: 'stalled', reason }
+        : { type: 'failed', reason };
     }
     default: {
       const unhandled: never = attempt;

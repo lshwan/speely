@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  describeSuiteRunRecording,
   deviceSuiteOutcome,
   iosSuiteOutcome,
   readSuiteCheckout,
@@ -326,6 +327,23 @@ describe('suite run records', () => {
     expect(recording.type === 'recorded' && recording.run.outcome).toBe('failed');
   });
 
+  it('keeps the cases that passed after a stall retry in the record and its description', async () => {
+    const { directory, head } = clone();
+    const recording = await recordDecidedSuiteRun({
+      repositoryDirectory: directory,
+      suite: 'ios-simulator',
+      startedOn: await readSuiteCheckout(directory),
+      decision: { type: 'record', outcome: 'passed', stallRetried: ['password'] },
+      finishedAt: new Date(finishedAt),
+    });
+    expect(
+      await readSuiteRun(await suiteRunsDirectory(directory), head, 'ios-simulator'),
+    ).toMatchObject({ outcome: 'passed', stallRetried: ['password'] });
+    expect(describeSuiteRunRecording(recording)).toContain(
+      'ios-simulator passed on ' + head + ', after a stall retry of password',
+    );
+  });
+
   it('refuses a record filed under another commit or suite', async () => {
     const root = temporaryRoot();
     mkdirSync(join(root, commit));
@@ -396,17 +414,28 @@ describe('iosSuiteOutcome', () => {
     ranCount: 30,
     casesCount: 30,
     allPassed: true,
+    stallRetried: [],
   };
 
   it('records a pass only when every case ran and passed', () => {
-    expect(iosSuiteOutcome(full)).toEqual({ type: 'record', outcome: 'passed' });
+    expect(iosSuiteOutcome(full)).toEqual({ type: 'record', outcome: 'passed', stallRetried: [] });
     expect(iosSuiteOutcome({ ...full, allPassed: false })).toEqual({
       type: 'record',
       outcome: 'failed',
+      stallRetried: [],
     });
     expect(iosSuiteOutcome({ ...full, ranCount: 29 })).toEqual({
       type: 'record',
       outcome: 'failed',
+      stallRetried: [],
+    });
+  });
+
+  it('records a pass after a bounded stall retry as a pass that names the retried cases', () => {
+    expect(iosSuiteOutcome({ ...full, stallRetried: ['password'] })).toEqual({
+      type: 'record',
+      outcome: 'passed',
+      stallRetried: ['password'],
     });
   });
 
