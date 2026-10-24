@@ -88,7 +88,7 @@ export async function writeAndroidBuildEvidence(
         version: 1,
         createdAt: new Date().toISOString(),
         scope:
-          'tracked Android sources and capacitor.config.json; not native libraries or the toolchain',
+          'tracked and untracked, non-ignored Android sources and capacitor.config.json; not native libraries or the toolchain',
         sourceSha256: await androidSourceHashes(root),
       },
       null,
