@@ -101,22 +101,22 @@ fill_staging_secrets() {
   echo "secrets filled: the staging Resend and Typesafe keys, the backup key and database password"
 }
 
-# The release candidate itself, by digest, never rebuilt: production later receives this same image.
-copy_release_candidate() {
-  local candidate="$1" digest image release_tag copied_digest
-  digest="${candidate##*@}"
+# An image by digest, never rebuilt, as the release tag the VM runs: first the previous release, then at the
+# switch the candidate, which production later receives as it is.
+copy_server_image() {
+  local source="$1" digest image release_tag copied_digest
+  digest="${source##*@}"
   image="$(staging_value local.server_image)"
   release_tag="$(staging_value local.release_tag)"
 
-  gcloud auth configure-docker "${candidate%%/*},${image%%/*}" --quiet
-  # Copies the manifest as it is, so the digest that runs in staging is the candidate's own.
-  docker buildx imagetools create --tag "${image}:${release_tag}" "$candidate"
+  gcloud auth configure-docker "${source%%/*},${image%%/*}" --quiet
+  # Copies the manifest as it is, so the digest that runs in staging is the source's own.
+  docker buildx imagetools create --tag "${image}:${release_tag}" "$source"
   copied_digest="$(gcloud artifacts docker images describe "${image}:${release_tag}" \
     --format='value(image_summary.digest)')"
   [ "$copied_digest" = "$digest" ] \
-    || fail "the copy in staging has digest $copied_digest, not the candidate's $digest; the copy must keep the manifest unchanged"
-  echo "$candidate" >"$release_candidate_file"
-  echo "release candidate $digest is ${image}:${release_tag}"
+    || fail "the copy in staging has digest $copied_digest, not the source's $digest; the copy must keep the manifest unchanged"
+  echo "${image}:${release_tag} is $source"
 }
 
 # The design model file production serves (infra/README.md, 8), from this checkout's .models/.
@@ -177,6 +177,8 @@ step_up() {
   use_gcloud_credentials
   gcloud services enable --project "$staging_project_id" "${staging_bootstrap_apis[@]}"
   prepare_staging_run
+  resolve_previous_release
+  refuse_up_after_switch
   [ -s "$started_at_file" ] || date -u +%Y-%m-%dT%H:%M:%SZ >"$started_at_file"
   begin_planned_outage
 
@@ -185,7 +187,9 @@ step_up() {
   staging_terraform apply -input=false -auto-approve "${terraform_variables[@]}" "${first_stage_targets[@]}"
   delegate_staging_subdomain
   fill_staging_secrets
-  copy_release_candidate "$candidate"
+  # Staging first runs the previous release; the switch step moves it to the candidate.
+  copy_server_image "$(cat "$previous_release_image_file")"
+  echo "$candidate" >"$release_candidate_file"
   staging_terraform apply -input=false -auto-approve "${terraform_variables[@]}"
 
   local applied_after=$((SECONDS - up_started_at))
@@ -195,5 +199,5 @@ step_up() {
   wait_until "$health_timeout_seconds" "$(staging_origin)/api/health" staging_health_answers
   end_planned_outage
   install_design_model
-  echo "staging is up at $(staging_origin) after $((SECONDS - up_started_at))s (applied ${applied_after}s, certificate active ${certificate_after}s)"
+  echo "staging is up at $(staging_origin), running the previous release, after $((SECONDS - up_started_at))s (applied ${applied_after}s, certificate active ${certificate_after}s)"
 }

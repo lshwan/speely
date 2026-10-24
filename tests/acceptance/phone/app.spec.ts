@@ -15,6 +15,7 @@ import {
   type LedgerRow,
 } from '../../device/helpers/ledger-views';
 import { createInvite, joinLedger, ownedLedgerId } from '../../device/helpers/sharing-screens';
+import { savedAmountsWon, signUpByApi } from '../helpers/account-api';
 import {
   confirmDeletion,
   previewDeletion,
@@ -61,6 +62,38 @@ test('[P01] signs up, records a purchase and a linked refund on the phone, keeps
   await signOut(onPhone);
   await signIn(onPhone, account);
   await expectLedgerViews(onPhone, { state: { rows }, viewer: account.name });
+});
+
+// The phone and the HTTP API only: the upgrade rehearsal runs this with the previous release's app against the
+// candidate server, where a browser would be the candidate's web app.
+test('[P18] signs an existing account in on the phone, records a purchase the server stores to the won, and the session and the record survive a relaunch and a new sign-in', async ({
+  onPhone,
+  accounts,
+  target,
+}) => {
+  const account = accounts.create('폰 기존 계정');
+  const session = await signUpByApi(target.origin, account);
+  try {
+    await signIn(onPhone, account);
+    const dinner = {
+      merchant: '폰 기존 계정 칼국수',
+      issuer: '시험카드',
+      amountWon: 11300,
+      category: '식비',
+    };
+    await recordManually(onPhone, dinner);
+    const rows: LedgerRow[] = [recordedRow(account.name, dinner)];
+    await expectLedgerViews(onPhone, { state: { rows }, viewer: account.name });
+    expect(await savedAmountsWon(session)).toEqual([dinner.amountWon]);
+
+    await onPhone.restart();
+    await expectLedgerViews(onPhone, { state: { rows }, viewer: account.name });
+    await signOut(onPhone);
+    await signIn(onPhone, account);
+    await expectLedgerViews(onPhone, { state: { rows }, viewer: account.name });
+  } finally {
+    await session.context.dispose();
+  }
 });
 
 test('[P02] the phone reads synthetic card text through Jev with exact amounts, and review confirmed in the browser shows on the phone', async ({

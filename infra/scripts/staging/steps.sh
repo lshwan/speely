@@ -30,7 +30,8 @@ step_provision() {
     fail "the server restarted $restarts times since boot; the first start should succeed"
   fi
   local started_record running_schema checkout_schema
-  started_record="$(staging_ssh 'sudo journalctl -u speely-server -b --no-pager -o cat | grep -m1 server.started')"
+  # The last start: the first one this boot ran the previous release, before the switch.
+  started_record="$(staging_ssh 'sudo journalctl -u speely-server -b --no-pager -o cat | grep server.started | tail -n 1')"
   expect_text "server start-up record" '"event":"server.started"' "$started_record"
   # The restore checks compare a backup's schema with this checkout's migrations.
   running_schema="$(grep -o '"schemaVersion":[0-9]*' <<<"$started_record" | cut -d: -f2)"
@@ -152,9 +153,20 @@ step_logs() {
   staging_ssh 'sudo systemctl restart speely-server.service'
   wait_until "$server_unit_timeout_seconds" "health after the restart" staging_health_answers
   end_planned_outage
+  expect_release_candidate_after_restart "logs"
   run_tsx scripts/operations/staging/check-staging-logs.ts \
     --since "$(cat "$started_at_file")" --region "$(staging_value var.region)" \
     --planned-outages "$planned_outages_file"
+}
+
+# A restart pulls the release tag again: after a rerun of up it names the previous release, which would
+# then run on the data the candidate migrated.
+expect_release_candidate_after_restart() {
+  local candidate
+  candidate="$(cat "$release_candidate_file")" && [ -n "$candidate" ] \
+    || fail "$1: no release candidate recorded in $release_candidate_file: run infra/scripts/staging.sh up first"
+  expect_server_digest "$1: the server runs the recorded release candidate, or the checks from here would measure an older server on the candidate's data (a rerun of up after switch moves the release tag back); run infra/scripts/staging.sh down, then start again from up" \
+    "$candidate"
 }
 
 # Reset the app VM; the service must come back with the ledger intact.
@@ -167,6 +179,7 @@ step_reboot() {
   end_planned_outage
   boot_after="$(staging_ssh 'cat /proc/sys/kernel/random/boot_id')"
   [ "$boot_before" != "$boot_after" ] || fail "the app VM did not reboot"
+  expect_release_candidate_after_restart "reboot"
   run_tsx scripts/operations/staging/verify-staging-ledger.ts
   echo "reboot: the service came back and the ledger persisted"
 }

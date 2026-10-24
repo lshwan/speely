@@ -1,0 +1,309 @@
+#!/bin/bash
+# Sourced by infra/scripts/staging.sh: the upgrade rehearsal (docs/process/environments.md, "The upgrade is
+# rehearsed"). Up stands staging up on the image production runs now; the previous release's web app and its
+# installed Android app seed it; the switch then moves staging to the candidate as a deploy moves production.
+
+# A Playwright --grep matching the cases by their ids, e.g. \[(W04|W05)\].
+case_pattern() {
+  local IFS='|'
+  echo "\\[($*)\\]"
+}
+
+# The SPEELY_RELEASE build argument infra/scripts/deploy.sh stamps into the image, from its config.
+# An image with attestations is an index: its linux/amd64 image is the server.
+release_from_image_config='(if has("config") then . else (.["linux/amd64"] // {}) end)
+  | (.config.Env // [])[] | select(startswith("SPEELY_RELEASE=")) | ltrimstr("SPEELY_RELEASE=")'
+
+# The image production runs: infra/locals.tf's server_image rebuilt for the production project (its repository
+# is registry.tf's local.name; keep the two in step), at release_tag. Read only: production's registry is never
+# written to.
+production_release_image() {
+  local image release_tag digest
+  image="$(staging_value "\"\${local.registry_host}/$production_project_id/\${local.name}/server\"")"
+  release_tag="$(staging_value local.release_tag)"
+  digest="$(gcloud artifacts docker images describe "$image:$release_tag" \
+    --project "$production_project_id" --format='value(image_summary.digest)')"
+  [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] \
+    || fail "could not read the digest production runs ($image:$release_tag), got: ${digest:-nothing}. Nothing was created."
+  echo "$image@$digest"
+}
+
+# The previous release is the commit production's image was built from; its app builds derive from it.
+# Production is promoted from main and candidates come from dev, so the commit need not be an ancestor of
+# this checkout; it only has to exist here for git archive.
+release_commit_of() {
+  local image="$1" release commit
+  gcloud auth configure-docker "${image%%/*}" --quiet >&2
+  release="$(docker buildx imagetools inspect "$image" --format '{{json .Image}}' \
+    | jq -r "$release_from_image_config")"
+  [[ "$release" =~ ^[0-9a-f]{7,40}$ ]] \
+    || fail "$image records no git revision in SPEELY_RELEASE (got: ${release:-nothing}), so the previous release's app builds cannot be derived. Nothing was created."
+  commit="$(git -C "$repository_directory" rev-parse --verify --quiet "$release^{commit}")" \
+    || { git -C "$repository_directory" fetch --quiet origin >&2 \
+      && commit="$(git -C "$repository_directory" rev-parse --verify --quiet "$release^{commit}")"; } \
+    || fail "the previous release $release is not in this checkout, even after git fetch origin. Nothing was created."
+  echo "$commit"
+}
+
+# A rerun of up after the switch would move the release tag back to the previous release, under the data the
+# candidate migrated. No app VM (a first up, or one down destroyed) means nothing has switched; a VM that does
+# not answer stops up, since it may run the candidate.
+refuse_up_after_switch() {
+  local candidate instance=""
+  [ -s "$release_candidate_file" ] || return 0
+  candidate="$(cat "$release_candidate_file")"
+  if [ -s "$previous_release_image_file" ] \
+    && [ "$(cut -d@ -f2 <"$previous_release_image_file")" = "${candidate##*@}" ]; then
+    return 0
+  fi
+  if ! instance="$(staging_output instance_name)"; then
+    echo "up: terraform names no app VM, so staging has not switched to the candidate"
+    return 0
+  fi
+  local listed digests
+  listed="$(gcloud compute instances list --project "$staging_project_id" --filter="name=$instance" \
+    --format='value(name)')" \
+    || fail "could not list staging's instances, so up cannot tell whether $instance runs the candidate. Nothing was changed on staging: run up again once gcloud answers."
+  [ -n "$listed" ] || return 0
+  digests="$(server_image_digests)" \
+    || fail "could not ask the app VM $instance which release it runs, so up cannot tell whether staging has switched to the candidate. Nothing was changed on staging: run up again once it answers, or down first."
+  if grep -qF -- "${candidate##*@}" <<<"$digests"; then
+    fail "the app VM already runs the recorded release candidate $candidate: staging has switched, and up would put the previous release back on the candidate's data. Run infra/scripts/staging.sh down, then start again from up (or, after down and up, resume with check --from previous). Nothing was changed on staging."
+  fi
+}
+
+# Before anything is created: the previous release, recorded for every later step.
+resolve_previous_release() {
+  local image commit
+  image="$(production_release_image)"
+  commit="$(release_commit_of "$image")"
+  mkdir -p "$run_directory"
+  echo "$image" >"$previous_release_image_file"
+  echo "$commit" >"$previous_release_commit_file"
+  echo "the previous release is $commit, running in production as $image"
+}
+
+previous_release_commit() {
+  [ -s "$previous_release_commit_file" ] || fail "no previous release recorded: run infra/scripts/staging.sh up first"
+  cat "$previous_release_commit_file"
+}
+
+previous_release_tree() {
+  echo "$previous_release_build_directory/$(previous_release_commit)"
+}
+
+# The previous release's sources, with their own dependencies, for its app builds and its acceptance specs.
+# Its native preparation reuses this checkout's patched libraries only if they verify against its inputs.
+prepare_previous_release_tree() {
+  local commit tree cache
+  commit="$(previous_release_commit)"
+  tree="$(previous_release_tree)"
+  rm -rf "$previous_release_build_directory"
+  mkdir -p "$tree/.cache"
+  git -C "$repository_directory" archive --format=tar "$commit" | tar -x -C "$tree"
+  for cache in native-android-ready private-native-android; do
+    if [ -d "$repository_directory/.cache/$cache" ]; then
+      cp -R "$repository_directory/.cache/$cache" "$tree/.cache/"
+    fi
+  done
+  if [ -f "$repository_directory/android/local.properties" ]; then
+    cp "$repository_directory/android/local.properties" "$tree/android/"
+  fi
+  (cd "$tree" && run_within "$previous_release_build_timeout_seconds" "the previous release's npm ci" npm ci)
+  echo "prepared the previous release's sources ($commit)"
+}
+
+require_previous_release_tree() {
+  [ -d "$(previous_release_tree)/node_modules" ] \
+    || fail "the previous release's sources are not prepared: run the rehearsal again from previous"
+}
+
+# The tree whose acceptance specs drive the previous release's apps: that release's own, once it holds the
+# rehearsal's case list. An older release has neither the list nor the keep-accounts mode, so the
+# candidate's specs drive it, and a seed failure may then be a spec written for the candidate's screens.
+rehearsal_specs_tree() {
+  local tree
+  tree="$(previous_release_tree)"
+  if [ -f "$tree/$upgrade_cases_module" ]; then
+    echo "$tree"
+    return
+  fi
+  echo "upgrade rehearsal: the previous release has no $upgrade_cases_module, so the candidate's acceptance specs drive its apps; a failure in them may be a screen the candidate changed, not an upgrade defect" >&2
+  echo "$repository_directory"
+}
+
+# One of the case lists in tests/acceptance/upgrade-cases.ts, as that tree defines it.
+upgrade_cases() {
+  local tree="$1" list="$2"
+  (cd "$tree" && npx tsx -e "import('./$upgrade_cases_module').then(m => console.log(m.$list.join(' ')))")
+}
+
+# The previous release's Android debug app for the staging URL, built by that release's own build script,
+# or by the steps that script runs for a release older than it.
+build_previous_release_android() {
+  run_within "$previous_release_build_timeout_seconds" "the previous release's Android build" \
+    build_previous_release_android_in_tree
+  echo "built the previous release's Android app for $(staging_origin)"
+}
+
+build_previous_release_android_in_tree() (
+  cd "$(previous_release_tree)"
+  if [ -f scripts/build/acceptance-android.ts ]; then
+    SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" npm run acceptance:android-build
+  else
+    SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN="$(staging_origin)" npx tsx scripts/build/native-debug.ts
+    android/gradlew -p android :app:assembleDebug
+  fi
+)
+
+# Runs a command, and past the timeout stops it with everything it started and fails.
+run_within() {
+  local timeout_seconds="$1" description="$2" command_process deadline
+  shift 2
+  deadline=$((SECONDS + timeout_seconds))
+  "$@" &
+  command_process=$!
+  while kill -0 "$command_process" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      stop_process_tree "$command_process"
+      wait "$command_process" || true
+      fail "timed out after ${timeout_seconds}s: $description"
+    fi
+    sleep 1
+  done
+  wait "$command_process"
+}
+
+stop_process_tree() {
+  local child
+  for child in $(pgrep -P "$1" || true); do stop_process_tree "$child"; done
+  kill -TERM "$1" 2>/dev/null || true
+}
+
+# The adb the phone cases use (tests/acceptance/helpers/phone-settings.ts), on the phone the run names only.
+phone_adb() {
+  "${SPEELY_ADB:-adb}" -s "$SPEELY_PHYSICAL_SERIAL" "$@"
+}
+
+speely_android_package() {
+  run_tsx -e "import('./scripts/device/android/physical-device.ts').then(m => console.log(m.speelyPackage))"
+}
+
+installed_app_sha256() {
+  local package="$1"
+  phone_adb shell "sha256sum \"\$(pm path $package | sed -n 's/^package://p' | head -n 1)\"" | cut -d' ' -f1
+}
+
+# A user of the previous release starts from that app's own data: the test phone's app and its data are
+# replaced, and only an app built for staging is. The phone step later installs the candidate over it,
+# keeping that data, as an app update does.
+install_previous_release_android() {
+  (
+    cd "$repository_directory"
+    SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" npx tsx scripts/build/previous-release-android-install.ts \
+      "$(previous_release_tree)/android/app/build/outputs/apk/debug/app-debug.apk"
+  )
+  installed_app_sha256 "$(speely_android_package)" >"$previous_app_sha256_file"
+  [ -s "$previous_app_sha256_file" ] || fail "could not read back the app installed on $SPEELY_PHYSICAL_SERIAL"
+  echo "installed the previous release's app on $SPEELY_PHYSICAL_SERIAL"
+}
+
+require_test_phone() {
+  [ -n "${SPEELY_PHYSICAL_SERIAL:-}" ] \
+    || fail "SPEELY_PHYSICAL_SERIAL names no test phone. $1"
+}
+
+expect_server_digest() {
+  local description="$1" image="$2"
+  expect_text "$description" "${image##*@}" "$(server_image_digests)"
+}
+
+# One case list of the specs tree, against staging, its report under the label. kept_accounts names the
+# file the cases keep their accounts in instead of deleting them, or is empty.
+run_acceptance_cases() {
+  local tree="$1" list="$2" suite="$3" project="$4" label="$5" kept_accounts="$6" resend_key listed
+  local case_ids=()
+  resend_key="$(acceptance_resend_key "The $label cases use staging's mail with it; none of them ran.")"
+  listed="$(upgrade_cases "$tree" "$list")"
+  read -r -a case_ids <<<"$listed"
+  [ "${#case_ids[@]}" -gt 0 ] || fail "$tree/$upgrade_cases_module lists no $list"
+  (
+    cd "$tree"
+    SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" \
+      SPEELY_ACCEPTANCE_RUN_LABEL="$label" SPEELY_ACCEPTANCE_KEEP_ACCOUNTS="$kept_accounts" \
+      npm run "$suite" -- --project="$project" --grep "$(case_pattern "${case_ids[@]}")"
+  )
+}
+
+# Seeds staging through the previous release's apps while it still runs that release, then reads back what
+# they stored, for the check after the switch.
+step_previous() {
+  expect_server_digest "the server still runs the previous release" "$(cat "$previous_release_image_file")"
+  if [ "${phone_cases:-required}" != skipped ]; then
+    require_test_phone "The previous release's app seeds staging from the test phone: attach it by USB and set it to its serial. Nothing was seeded."
+  fi
+  : >"$upgrade_accounts_file"
+  prepare_previous_release_tree
+  local specs
+  specs="$(rehearsal_specs_tree)"
+  # The tree's own Playwright may want browsers this checkout's does not have.
+  (cd "$specs" && npx playwright install chromium)
+  run_acceptance_cases "$specs" webSeedCases test:acceptance desktop previous-release-seed \
+    "$upgrade_accounts_file"
+
+  if [ "${phone_cases:-required}" = skipped ]; then
+    echo "previous: the phone seed skipped by --without-phone; this run is NOT an acceptance pass"
+  else
+    build_previous_release_android
+    install_previous_release_android
+    run_acceptance_cases "$specs" phoneSeedCases test:acceptance:phone phone \
+      previous-release-phone-seed "$upgrade_accounts_file"
+  fi
+
+  run_tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts "$upgrade_accounts_file"
+  echo "previous: the previous release's apps seeded staging"
+}
+
+# The release tag's new image on the app VM, pulled before the restart, so the unit's own pull inside its start
+# window only finds it there and the outage lasts the restart alone.
+pull_release_on_server() {
+  staging_ssh_script "$image_pull_timeout_seconds" <<'REMOTE'
+set -euo pipefail
+source /etc/speely/host.env
+# The server unit's HOME, where its ExecStartPre keeps the registry credentials.
+export HOME=/var/lib/speely
+docker-credential-gcr configure-docker --registries="$REGISTRY_HOST" >/dev/null
+timeout "$1" docker pull "$SERVER_IMAGE"
+REMOTE
+}
+
+# As infra/scripts/deploy.sh updates production: the release tag moves to the candidate, then the server restarts.
+step_switch() {
+  local candidate
+  candidate="$(cat "$release_candidate_file")"
+  copy_server_image "$candidate"
+  pull_release_on_server
+  begin_planned_outage
+  staging_ssh 'sudo systemctl restart speely-server.service'
+  wait_until "$server_unit_timeout_seconds" "health after the switch to the candidate" staging_health_answers
+  end_planned_outage
+  expect_server_digest "the server runs the release candidate after the switch" "$candidate"
+  echo "switch: staging runs the release candidate on the previous release's data"
+}
+
+# After the switch: the seeded data, read again through the candidate, and the previous release's installed
+# app against the candidate server, since users update the app later than the server.
+step_upgraded() {
+  run_tsx scripts/operations/staging/verify-upgrade-seed.ts
+  if [ "${phone_cases:-required}" = skipped ]; then
+    echo "upgraded: the previous app's cases skipped by --without-phone; this run is NOT an acceptance pass"
+    return 0
+  fi
+  require_test_phone "The previous release's app runs against the candidate on the test phone. No phone case ran."
+  [ "$(installed_app_sha256 "$(speely_android_package)")" = "$(cat "$previous_app_sha256_file")" ] \
+    || fail "the test phone no longer holds the previous release's app (the phone step replaces it): run the rehearsal again from up"
+  require_previous_release_tree
+  run_acceptance_cases "$(rehearsal_specs_tree)" previousAppCases test:acceptance:phone phone \
+    previous-app ""
+  echo "upgraded: the seeded data is intact, and the previous release's app works against the candidate"
+}

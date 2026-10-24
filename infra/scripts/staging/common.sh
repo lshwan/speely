@@ -23,6 +23,14 @@ ledger_database_file="$run_directory/ledger-database"
 started_at_file="$run_directory/started-at"
 planned_outages_file="$run_directory/planned-outages"
 release_candidate_file="$run_directory/release-candidate"
+previous_release_image_file="$run_directory/previous-release-image"
+previous_release_commit_file="$run_directory/previous-release-commit"
+previous_app_sha256_file="$run_directory/previous-app-sha256"
+upgrade_accounts_file="$run_directory/upgrade-accounts.jsonl"
+# The previous release's sources and its Android build, outside the run directory down removes.
+previous_release_build_directory="$staging_directory/previous-release"
+# The rehearsal's case lists, in whichever tree drives the previous release.
+upgrade_cases_module="tests/acceptance/upgrade-cases.ts"
 staging_tfvars="$infra_directory/staging/staging.tfvars"
 
 resend_keychain_service="speely-staging-resend-api-key"
@@ -34,6 +42,10 @@ server_unit_timeout_seconds=900
 # A new managed certificate is issued after the delegation resolves: usually 10-30 minutes.
 health_timeout_seconds=3600
 poll_interval_seconds=15
+# The previous release's npm ci and Android build; its native libraries alone can take most of it.
+previous_release_build_timeout_seconds=2700
+# The candidate's pull on the app VM before the switch restarts the server.
+image_pull_timeout_seconds=900
 destroy_retry_delay_seconds=30
 # A deletion Terraform reported complete can still show in a listing for a while; the leftover
 # check lists a kind again up to this many times in all, this far apart, before it counts as left.

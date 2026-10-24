@@ -4,6 +4,11 @@ import {
   acceptanceUrlVariable,
   parseAcceptanceTarget,
 } from './tests/acceptance/helpers/acceptance-target';
+import {
+  acceptanceReportPath,
+  keptAccountsVariable,
+  runLabelVariable,
+} from './tests/acceptance/helpers/kept-accounts';
 
 // The acceptance suite's web cases (tests/acceptance/web): a deployed URL in, no local server, proxy or database.
 // Pass means every case passed once: no retries, no skips.
@@ -19,11 +24,18 @@ export default defineConfig<object, AcceptanceOptions>({
   failOnFlakyTests: true,
   timeout: 240000,
   expect: { timeout: 20000 },
-  reporter: [['list'], ['json', { outputFile: 'reports/acceptance-results.json' }]],
+  reporter: [
+    ['list'],
+    [
+      'json',
+      { outputFile: acceptanceReportPath('acceptance-results', process.env[runLabelVariable]) },
+    ],
+  ],
   metadata: { target: target.origin },
   use: {
     baseURL: target.origin,
     acceptanceTarget: target,
+    keptAccountsFile: process.env[keptAccountsVariable] || undefined,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
