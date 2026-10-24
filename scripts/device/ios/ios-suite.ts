@@ -27,6 +27,12 @@ import {
 import { startSuiteServer, type HttpTraceEvent } from './ios-suite-server';
 import { requireJevKey } from '../../operations/jev-key';
 import {
+  describeSuiteRunRecording,
+  iosSuiteOutcome,
+  readSuiteCheckout,
+  recordDecidedSuiteRun,
+} from '../suite-runs';
+import {
   buildForTesting,
   builtAppPath,
   readTestOutcome,
@@ -422,6 +428,8 @@ await mkdir(runDirectory, { recursive: true });
 
 const interrupted = new AbortController();
 
+const startedOn = await readSuiteCheckout(process.cwd());
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => interrupted.abort());
 
@@ -439,6 +447,26 @@ const notRun = cases.length - results.length;
 
 console.error(
   `${results.length - failed.length} passed, ${failed.length} failed, ${notRun} not run; ${runDirectory}`,
+);
+
+const decision = iosSuiteOutcome({
+  only: options.only,
+  interrupted: interrupted.signal.aborted,
+  ranCount: results.length,
+  casesCount: cases.length,
+  allPassed: failed.length === 0,
+});
+
+console.error(
+  describeSuiteRunRecording(
+    await recordDecidedSuiteRun({
+      repositoryDirectory: process.cwd(),
+      suite: 'ios-simulator',
+      startedOn,
+      decision,
+      finishedAt: new Date(),
+    }),
+  ),
 );
 
 if (failed.length || notRun) process.exitCode = 1;

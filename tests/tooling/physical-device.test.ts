@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import {
   assertCaptureIdle,
@@ -8,11 +12,13 @@ import {
   redirectApi,
   reverseTarget,
   screenDisplayId,
+  type RunAdb,
 } from '../../scripts/device/android/physical-device';
 import {
   assertInstalledAppTargets,
   baseApkPath,
   judgeInstalledOrigin,
+  readInstalledBuildEvidence,
 } from '../../scripts/device/android/installed-app-origin';
 import { acceptanceBuildInstructions } from '../../scripts/build/acceptance-android-build';
 import {
@@ -335,4 +341,29 @@ it('captures the display that is on when a folding phone has two', () => {
       ),
     ),
   ).toBeUndefined();
+});
+
+it('reads both kinds of build evidence from the base APK the phone has installed', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'speely-installed-apk-test-'));
+  try {
+    const evidence = { version: 1, sourceSha256: { 'app/app.ts': 'f'.repeat(64) } };
+    mkdirSync(join(root, 'assets/public'), { recursive: true });
+    writeFileSync(join(root, 'assets/public/speely-web-build.json'), JSON.stringify(evidence));
+    writeFileSync(join(root, 'assets/speely-native-build.json'), JSON.stringify({ native: 1 }));
+    execFileSync('zip', ['-q', '-r', join(root, 'app.apk'), 'assets'], { cwd: root });
+    const calls: string[] = [];
+    const run: RunAdb = async (...args) => {
+      calls.push(args.join(' '));
+      if (args[0] === 'shell') return { stdout: 'package:/data/app/speely/base.apk\n' };
+      execFileSync('cp', [join(root, 'app.apk'), args[2]]);
+      return { stdout: '' };
+    };
+    expect(await readInstalledBuildEvidence(run)).toEqual({
+      web: evidence,
+      android: { native: 1 },
+    });
+    expect(calls[1]).toMatch(/^pull \/data\/app\/speely\/base\.apk /);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

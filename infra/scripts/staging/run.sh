@@ -84,10 +84,20 @@ interrupt_phase() {
   stop_phase_group
 }
 
+# Fault injection is covered by the local suites only, so a run starts only on a commit where CI and both device
+# suites passed (docs/process/environments.md, "Fault injection stays local, on the same commit"). No override.
+check_same_commit_gate() {
+  local commit
+  commit="$(release_commit_of "$1" "the release candidate")"
+  run_tsx scripts/operations/staging/check-same-commit-gate.ts "$commit" \
+    || fail "the same-commit gate did not pass on $commit, the commit the release candidate $1 was built from. Nothing was created."
+}
+
 # Down runs after any failure, interrupt or hangup, so a failed run never leaves billable resources.
 run_acceptance() {
   local candidate="$1" run_status down_status log_follower
   check_up_inputs "$candidate"
+  check_same_commit_gate "$candidate"
 
   mkdir -p "$staging_directory"
   : >"$run_log"

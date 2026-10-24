@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import { androidBuildEvidenceFile } from '../../build/native-build-evidence';
 import { failedCommandOutput, speelyPackage, type RunAdb } from './physical-device';
 
 const execFileAsync = promisify(execFile);
@@ -12,6 +13,8 @@ const webBundleMaxBytes = 256 * 1024 * 1024;
 
 const capacitorConfigEntry = 'assets/capacitor.config.json';
 const webBundleEntries = 'assets/public/*.js';
+const webBuildEvidenceEntry = 'assets/public/speely-web-build.json';
+const androidBuildEvidenceEntry = `assets/${androidBuildEvidenceFile}`;
 
 // native-debug.ts and native-release.ts write this from the same origin as the bundle's VITE_API_ORIGIN.
 const capacitorConfigSchema = z.object({
@@ -120,21 +123,41 @@ async function locateBaseApk(runAdb: RunAdb): Promise<string> {
   return devicePath;
 }
 
-async function pullInstalledAppFiles(
+/** Pulls the installed base APK to a temporary file, reads it, and removes it. */
+async function readPulledBaseApk<Contents>(
   runAdb: RunAdb,
   devicePath: string,
-): Promise<InstalledAppFiles> {
+  read: (apkPath: string) => Promise<Contents>,
+): Promise<Contents> {
   const directory = await mkdtemp(join(tmpdir(), 'speely-installed-apk-'));
   try {
     const apkPath = join(directory, 'base.apk');
     await runAdb('pull', devicePath, apkPath);
-    return {
-      capacitorConfigJson: await unzipEntries(apkPath, capacitorConfigEntry),
-      webBundleScripts: await unzipEntries(apkPath, webBundleEntries),
-    };
+    return await read(apkPath);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+}
+
+async function pullInstalledAppFiles(
+  runAdb: RunAdb,
+  devicePath: string,
+): Promise<InstalledAppFiles> {
+  return readPulledBaseApk(runAdb, devicePath, async apkPath => ({
+    capacitorConfigJson: await unzipEntries(apkPath, capacitorConfigEntry),
+    webBundleScripts: await unzipEntries(apkPath, webBundleEntries),
+  }));
+}
+
+/** The build evidence in the installed APK: the web sources native-debug.ts built and the Android sources Gradle did. */
+export async function readInstalledBuildEvidence(
+  runAdb: RunAdb,
+): Promise<{ web: unknown; android: unknown }> {
+  const devicePath = await locateBaseApk(runAdb);
+  return readPulledBaseApk(runAdb, devicePath, async apkPath => ({
+    web: JSON.parse(await unzipEntries(apkPath, webBuildEvidenceEntry)),
+    android: JSON.parse(await unzipEntries(apkPath, androidBuildEvidenceEntry)),
+  }));
 }
 
 /** A missing host tool is not the app's fault: say so instead of advising a reinstall that erases data. */

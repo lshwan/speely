@@ -28,20 +28,20 @@ production_release_image() {
   echo "$image@$digest"
 }
 
-# The previous release is the commit production's image was built from; its app builds derive from it.
+# The commit an image was built from, which must exist in this checkout; the second argument names the image.
 # Production is promoted from main and candidates come from dev, so the commit need not be an ancestor of
-# this checkout; it only has to exist here for git archive.
+# this checkout; it only has to exist here (for the previous release, for git archive).
 release_commit_of() {
-  local image="$1" release commit
+  local image="$1" role="$2" release commit
   gcloud auth configure-docker "${image%%/*}" --quiet >&2
   release="$(docker buildx imagetools inspect "$image" --format '{{json .Image}}' \
     | jq -r "$release_from_image_config")"
   [[ "$release" =~ ^[0-9a-f]{7,40}$ ]] \
-    || fail "$image records no git revision in SPEELY_RELEASE (got: ${release:-nothing}), so the previous release's app builds cannot be derived. Nothing was created."
+    || fail "$role $image records no git revision in SPEELY_RELEASE (got: ${release:-nothing}), so its commit is unknown. Nothing was created."
   commit="$(git -C "$repository_directory" rev-parse --verify --quiet "$release^{commit}")" \
     || { git -C "$repository_directory" fetch --quiet origin >&2 \
       && commit="$(git -C "$repository_directory" rev-parse --verify --quiet "$release^{commit}")"; } \
-    || fail "the previous release $release is not in this checkout, even after git fetch origin. Nothing was created."
+    || fail "$role's commit $release is not in this checkout, even after git fetch origin. Nothing was created."
   echo "$commit"
 }
 
@@ -76,7 +76,7 @@ refuse_up_after_switch() {
 resolve_previous_release() {
   local image commit
   image="$(production_release_image)"
-  commit="$(release_commit_of "$image")"
+  commit="$(release_commit_of "$image" "the previous release")"
   mkdir -p "$run_directory"
   echo "$image" >"$previous_release_image_file"
   echo "$commit" >"$previous_release_commit_file"
