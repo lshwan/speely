@@ -472,7 +472,7 @@ echo "$image@$(gcloud artifacts docker images describe "$image:production" --pro
 
 - Android에서 폰에 설치된 앱이 이 트리에서 빌드됐다고 보이지 않는 실행. 기기 스위트는 앱을 빌드하지 않고 설치된 앱을 시험하므로, 기록하기 전에 설치된 APK가 담은 두 빌드 증거를 이 트리와 맞춰 본다. `native-debug.ts`가 웹 빌드 때 쓰는 `assets/public/speely-web-build.json`(웹 소스)과, Gradle이 디버그 빌드마다 시작할 때 쓰는 `assets/speely-native-build.json`(`android/app/build.gradle`의 `writeSpeelyBuildEvidence`. git이 추적하는 `android/` 파일: Java, 리소스, 매니페스트, Gradle 파일. `src/test`·`src/androidTest`는 APK에 들어가지 않으므로 뺀다. 그리고 커밋된 `capacitor.config.json`)이다. Android 증거는 그 빌드가 컴파일하는 소스를 해시하므로, `native-debug.ts` 뒤에 Java를 고쳐 다시 빌드한 APK도 고친 내용으로 기록된다. 하나라도 없거나 다르면 기록하지 않고 다른 파일을 적는다. 네이티브 라이브러리와 빌드 도구는 이 증거에 들어가지 않는다. git 체크아웃의 최상위가 아닌 곳(예: `git archive`로 푼 이전 릴리스)에서 빌드한 APK에는 Android 증거가 없어서 기록되지 않는다.
 
-그러므로 후보의 커밋을 깨끗하게 체크아웃한 곳(예: `git worktree add --detach <경로> <커밋>`)에서, Android는 먼저 그 체크아웃의 스위트 빌드를 설치하고(`SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/build/native-debug.ts`, `android/gradlew -p android :app:assembleDebug`, `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`; `docs/process/device-runs.md`의 확인을 먼저 한다), 두 스위트를 인자 없이 돌린다.
+그러므로 후보의 커밋을 깨끗하게 체크아웃한 곳(예: `git worktree add --detach <경로> <커밋>`)에서, Android는 먼저 그 체크아웃의 스위트 빌드를 설치하고(`SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/build/native-debug.ts`, `android/gradlew -p android :app:assembleDebug`, `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`. 디버그 Gradle 빌드는 `npx tsx`로 증거를 쓰므로 Gradle 프로세스의 `PATH`에 Node가 있어야 한다. Dock에서 연 Android Studio는 셸의 `PATH`를 받지 못할 수 있으니 터미널에서 빌드한다; `docs/process/device-runs.md`의 확인을 먼저 한다), 두 스위트를 인자 없이 돌린다.
 
 ### 업그레이드 리허설
 

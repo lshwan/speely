@@ -448,7 +448,10 @@ describe('the installed APK’s build evidence', () => {
    * A checkout holding the sources both kinds of build evidence hash, and a phone whose base APK carries the
    * evidence a build of it now would (web from native-debug.ts, Android from Gradle), without the kinds in `omit`.
    */
-  async function checkoutAndPhone(omit: ReadonlyArray<'web' | 'android'> = []) {
+  async function checkoutAndPhone(
+    omit: ReadonlyArray<'web' | 'android'> = [],
+    beforeBuild: (root: string) => void = () => undefined,
+  ) {
     const root = temporaryRoot();
     for (const file of [...webSources, ...androidSources]) {
       mkdirSync(join(root, file, '..'), { recursive: true });
@@ -457,6 +460,7 @@ describe('the installed APK’s build evidence', () => {
     execFileSync('git', ['init', '-q', root]);
     git(root, 'add', '.');
     git(root, 'commit', '-q', '-m', 'sources');
+    beforeBuild(root);
     const assets = join(root, 'apk/assets/public');
     mkdirSync(assets, { recursive: true });
     writeFileSync(join(assets, 'index.js'), '');
@@ -502,6 +506,17 @@ describe('the installed APK’s build evidence', () => {
         `${refusal} (Android build differs from current source: ${file}); build and install it from this checkout (infra/README.md, 같은 커밋 게이트), then run again`,
       );
     }
+  });
+
+  it('refuses an APK built with an untracked Android source the tree no longer has', async () => {
+    const extra = 'android/app/src/main/java/app/speely/diary/Extra.java';
+    const { root, runAdb } = await checkoutAndPhone([], checkout =>
+      writeFileSync(join(checkout, extra), '// built, never committed\n'),
+    );
+    rmSync(join(root, extra));
+    expect(await installedApkMismatch(runAdb, root)).toContain(
+      `Android build differs from current source: ${extra}`,
+    );
   });
 
   it('ignores Android test sources, which never reach the APK', async () => {

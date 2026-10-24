@@ -21,14 +21,23 @@ const androidBuildEvidenceSchema = z.object({
   sourceSha256: z.record(z.string(), z.string()),
 });
 
-/** The SHA-256 of each tracked Android source, as the files read now. */
+/** The SHA-256 of each Android source git would track, as the files read now. */
 async function androidSourceHashes(root = process.cwd()): Promise<Record<string, string>> {
+  // Untracked, unignored files too: Gradle compiles them, and the clean tree a suite runs from has none.
   const { stdout } = await exec(
     'git',
-    ['-C', root, 'ls-files', '-z', '--', ...androidSourceRoots],
-    {
-      encoding: 'utf8',
-    },
+    [
+      '-C',
+      root,
+      'ls-files',
+      '-z',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+      '--',
+      ...androidSourceRoots,
+    ],
+    { encoding: 'utf8' },
   );
   const files = stdout
     .split('\0')
