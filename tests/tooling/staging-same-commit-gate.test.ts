@@ -443,7 +443,6 @@ describe('the installed APK’s build evidence', () => {
     'android/app/src/test/java/app/speely/diary/QueueTest.java',
     'capacitor.config.json',
     'scripts/build/patch-native.mjs',
-    'scripts/build/native-patches/rn-log-before.json',
   ];
 
   /**
@@ -502,7 +501,6 @@ describe('the installed APK’s build evidence', () => {
       'android/app/src/main/java/app/speely/diary/MainActivity.java',
       'capacitor.config.json',
       'scripts/build/patch-native.mjs',
-      'scripts/build/native-patches/rn-log-before.json',
     ]) {
       const { root, runAdb } = await checkoutAndPhone();
       writeFileSync(join(root, file), '// changed on another commit\n');

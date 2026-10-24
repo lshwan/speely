@@ -12,13 +12,12 @@ export const androidBuildEvidenceFile = 'speely-native-build.json';
 
 /**
  * Sources the APK is built from: the Android project, the committed capacitor config the build derives from, and
- * the postinstall patch (with the fixtures it checks against) that rewrites plugin Java compiled into the APK.
+ * the postinstall patch that rewrites plugin Java compiled into the APK.
  */
 const androidSourceRoots = [
   'android',
   'capacitor.config.json',
   'scripts/build/patch-native.mjs',
-  'scripts/build/native-patches',
 ] as const;
 
 /** Tests that never reach the APK. */
