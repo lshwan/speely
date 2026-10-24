@@ -32,6 +32,8 @@ step_blind() {
     return 0
   fi
   require_test_phone "The blind session drives the test phone. No session ran."
+  # The harness and the APK it checks the phone against come from this checkout.
+  require_recorded_candidate_checkout "No session ran."
   local built installed resend_key
   built="$(shasum -a 256 "$repository_directory/$(acceptance_apk_path)" | cut -d' ' -f1)"
   installed="$(installed_app_sha256 "$(speely_android_package)")"

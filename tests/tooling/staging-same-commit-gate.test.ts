@@ -715,6 +715,8 @@ function stubbedRun(steps = ''): string {
     'step_down() { echo "DOWN CALLED"; }',
     'check_up_inputs() { :; }',
     'check_same_commit_gate() { :; }',
+    'prepare_blind_session() { :; }',
+    'report_blind_session_triage() { :; }',
     steps,
     `run_acceptance "${candidateImage}"`,
   ].join('\n');

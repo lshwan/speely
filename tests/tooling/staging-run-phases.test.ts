@@ -316,6 +316,7 @@ describe('checks, then the trace', () => {
       'phone_cases=required',
       'check_up_inputs() { :; }',
       'check_same_commit_gate() { :; }',
+      'require_candidate_checkout() { :; }',
       'require_test_phone() { :; }',
       // The prerequisite check: no agent login.
       'run_tsx() { echo "no login" >&2; return 1; }',

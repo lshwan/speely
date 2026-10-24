@@ -40,6 +40,7 @@ function runBlindStep(setup: string, body = 'step_blind'): ShellOutcome & { root
     // printenv sees only the environment npx was given, never a shell variable.
     'npx() { echo "CALL npx $*"; echo "KEY $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"; }',
     'SPEELY_PHYSICAL_SERIAL=R5KL805YSDK',
+    'require_recorded_candidate_checkout() { echo "CHECKOUT $1"; }',
     setup,
     body,
     'echo "AFTER $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"',
@@ -81,6 +82,20 @@ describe('staging blind step', () => {
     expect(output).toContain("the test phone does not hold the candidate's staging build");
     expect(output).not.toContain('CALL npx');
     expect(status).toBe(1);
+  });
+
+  it("refuses a checkout that is not the candidate's before the session starts", () => {
+    const passing = runBlindStep(`staging_resend_key=${syntheticKey}`);
+    expect(passing.output).toContain('CHECKOUT No session ran.\n');
+    const refused = runBlindStep(
+      [
+        `staging_resend_key=${syntheticKey}`,
+        'require_recorded_candidate_checkout() { fail "not the candidate\'s checkout. $1"; }',
+      ].join('\n'),
+    );
+    expect(refused.output).toContain("not the candidate's checkout. No session ran.");
+    expect(refused.output).not.toContain('CALL npx');
+    expect(refused.status).toBe(1);
   });
 
   it('skips with --without-phone and says the run is not an acceptance pass', () => {
