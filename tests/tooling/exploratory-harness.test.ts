@@ -208,9 +208,12 @@ it('refuses screen input while another app is in front, and swipes that open the
 function fakeDriver(
   foregroundPackageName = 'app.speely.diary',
   blockingWindows: ReadonlyArray<string> = [],
-): PhoneDriver & { performed: string[]; field: { text?: string; unreadable?: boolean } } {
+): PhoneDriver & {
+  performed: string[];
+  field: { text?: string; unreadable?: boolean; uncleared?: boolean };
+} {
   const performed: string[] = [];
-  const field: { text?: string; unreadable?: boolean } = {};
+  const field: { text?: string; unreadable?: boolean; uncleared?: boolean } = {};
   return {
     performed,
     field,
@@ -219,6 +222,7 @@ function fakeDriver(
       return field.text;
     },
     clearFocusedField: async () => {
+      if (field.uncleared === true) throw new Error('the field is gone');
       performed.push('clear');
       field.text = '';
     },
@@ -1933,10 +1937,27 @@ it('holds every typed email address to the test domain against staging, and lets
       outcome: 'done',
       note: 'focused field not checked: the page went away',
     });
+    // A refused field that will not clear closes the phone: the address must not be submitted.
+    driver.field.unreadable = false;
+    driver.field.text = 'kim@gmail.dev';
+    driver.field.uncleared = true;
+    expect((await phone(workspace, 'tap', '10', '10')).code).toBe(1);
+    expect(daemon.harnessErrors()).toEqual([
+      'a field holding an address outside the test domain could not be cleared: the field is gone',
+    ]);
+    expect((await phone(workspace, 'tap', '10', '10')).code).toBe(1);
   } finally {
     await daemon.stop();
   }
-  expect(driver.performed).toEqual(['3:type', '4:type', '10:type', 'clear', '11:tap', '12:tap']);
+  expect(driver.performed).toEqual([
+    '3:type',
+    '4:type',
+    '10:type',
+    'clear',
+    '11:tap',
+    '12:tap',
+    '13:tap',
+  ]);
   expect(
     typingRefusal({ action: 'type', text: 'jimin@gmail.com' }, { type: 'any-text' }),
   ).toBeUndefined();

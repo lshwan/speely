@@ -71,6 +71,17 @@ const harnessErrorReply = 'harness error: the phone is closed for this session';
 
 type Reply = { step: number; outcome: ActionOutcome; output: string };
 
+/** What the focused field held after an action that can change it, under the session's typing policy. */
+type FieldCheck =
+  | { type: 'holds' }
+  | { type: 'unreadable'; error: unknown }
+  | { type: 'cleared'; refusal: string }
+  | { type: 'not-cleared'; error: unknown };
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : 'unknown error';
+}
+
 function gateRefusal(gate: GateState): string | undefined {
   switch (gate.type) {
     case 'open':
@@ -160,21 +171,32 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
           return { action: request.action, outcome: 'refused', output: refusal };
       }
       const output = await driver.perform(request, step);
-      const field = await focusedFieldRefusal(request).then(
-        refusal => ({ type: 'checked', refusal }) as const,
-        (error: unknown) => ({ type: 'unreadable', error }) as const,
-      );
-      if (field.type === 'unreadable')
-        // The action happened: reporting it failed would invite the agent to repeat it.
-        return {
-          action: request.action,
-          outcome: 'done',
-          output,
-          note: `focused field not checked: ${scrubError(field.error instanceof Error ? field.error.message : 'unknown error')}`,
-        };
-      if (field.refusal !== undefined)
-        return { action: request.action, outcome: 'refused', output: field.refusal };
-      return { action: request.action, outcome: 'done', output };
+      const field = await checkFocusedField(request);
+      switch (field.type) {
+        case 'holds':
+          return { action: request.action, outcome: 'done', output };
+        case 'unreadable':
+          // The action happened: reporting it failed would invite the agent to repeat it.
+          return {
+            action: request.action,
+            outcome: 'done',
+            output,
+            note: `focused field not checked: ${scrubError(errorText(field.error))}`,
+          };
+        case 'cleared':
+          return { action: request.action, outcome: 'refused', output: field.refusal };
+        case 'not-cleared':
+          // An address outside the test domain stays in the field: nothing more may reach the phone.
+          harnessErrors.push(
+            `a field holding an address outside the test domain could not be cleared: ${scrubError(errorText(field.error))}`,
+          );
+          state.gate = { type: 'closed', reason: harnessErrorReply };
+          return { action: request.action, outcome: 'refused', output: harnessErrorReply };
+        default: {
+          const unhandled: never = field;
+          return unhandled;
+        }
+      }
     } catch (error) {
       if (error instanceof ScreenCoveredError)
         return {
@@ -192,12 +214,22 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
     }
   }
 
-  async function focusedFieldRefusal(request: PhoneRequest): Promise<string | undefined> {
-    if (typingPolicy.type === 'any-text' || !canChangeFieldText(request)) return undefined;
-    const text = await driver.focusedFieldText();
+  async function checkFocusedField(request: PhoneRequest): Promise<FieldCheck> {
+    if (typingPolicy.type === 'any-text' || !canChangeFieldText(request)) return { type: 'holds' };
+    let text: string | undefined;
+    try {
+      text = await driver.focusedFieldText();
+    } catch (error) {
+      return { type: 'unreadable', error };
+    }
     const refusal = text === undefined ? undefined : fieldTextRefusal(text, typingPolicy);
-    if (refusal !== undefined) await driver.clearFocusedField();
-    return refusal;
+    if (refusal === undefined) return { type: 'holds' };
+    try {
+      await driver.clearFocusedField();
+      return { type: 'cleared', refusal };
+    } catch (error) {
+      return { type: 'not-cleared', error };
+    }
   }
 
   async function handle(argv: ReadonlyArray<string>): Promise<Reply> {
