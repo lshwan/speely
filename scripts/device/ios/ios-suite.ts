@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { jevModel } from '../../../domain/jev-model';
@@ -25,9 +25,12 @@ import {
 } from './ios-suite-cases';
 import { startSuiteServer, type HttpTraceEvent } from './ios-suite-server';
 import {
-  decideStallRetry,
   describeSuiteStallRetries,
-  type StallRetryDecision,
+  keepStalledAttempt,
+  runWithStallRetry,
+  stallRetriedCases,
+  type RetriedResult,
+  type SuiteCaseAttempt,
 } from './ios-suite-stall-retry';
 import { requireJevKey } from '../../operations/jev-key';
 import {
@@ -59,18 +62,9 @@ const swiftTestSources = [
   'ios/App/SpeelyCryptoTests/SpeelyCryptoTests.swift',
 ] as const;
 
-/** An attempt that stalled and was retried, with where its logs, xcresult and server records were kept. */
-type StalledAttempt = { attempt: number; reason: string; evidenceDirectory: string };
+type CaseAttemptResult = { name: string; method: string; passed: boolean; failures: string[] };
 
-type CaseResult = {
-  name: string;
-  method: string;
-  passed: boolean;
-  failures: string[];
-  stalledAttempts: readonly StalledAttempt[];
-};
-
-type CaseAttemptResult = Omit<CaseResult, 'stalledAttempts'>;
+type CaseResult = RetriedResult<CaseAttemptResult>;
 
 type SuiteContext = {
   runDirectory: string;
@@ -231,7 +225,7 @@ async function collectFailure(failures: string[], step: () => Promise<void> | vo
 async function runCase(
   suiteCase: SuiteCase,
   context: SuiteContext,
-): Promise<{ result: CaseAttemptResult; verdict: AppTestVerdict | undefined }> {
+): Promise<SuiteCaseAttempt<CaseAttemptResult>> {
   const caseDirectory = resolve(context.runDirectory, suiteCase.name);
   const failures: string[] = [];
   const judged: { verdict?: AppTestVerdict } = {};
@@ -328,13 +322,6 @@ function attemptResult(suiteCase: SuiteCase, failures: string[]): CaseAttemptRes
   return { name: suiteCase.name, method: suiteCase.method, passed: !failures.length, failures };
 }
 
-/** Moves the stalled attempt's log, xcresult and server records beside the case, so the retry cannot overwrite them. */
-async function keepStalledAttempt(caseDirectory: string, attempt: number): Promise<string> {
-  const evidenceDirectory = `${caseDirectory}.stalled-attempt-${String(attempt)}`;
-  await rename(caseDirectory, evidenceDirectory);
-  return evidenceDirectory;
-}
-
 /** Erases and reboots the suite simulator, whose idle handling a stall leaves suspect; the case reinstalls the app. */
 async function restartSuiteSimulator(simulator: SuiteSimulator): Promise<void> {
   const restarted = await prepareSuiteSimulator(simulator.name);
@@ -342,29 +329,6 @@ async function restartSuiteSimulator(simulator: SuiteSimulator): Promise<void> {
     throw new Error(`${restarted.name} came back as ${restarted.udid}, not ${simulator.udid}`);
 }
 
-function finishedCase(
-  result: CaseAttemptResult,
-  decision: Exclude<StallRetryDecision, { type: 'retry' }>,
-  stalledAttempts: readonly StalledAttempt[],
-): CaseResult {
-  switch (decision.type) {
-    case 'keep':
-      return { ...result, stalledAttempts };
-    case 'refuse':
-      return {
-        ...result,
-        passed: false,
-        failures: [...result.failures, decision.reason],
-        stalledAttempts,
-      };
-    default: {
-      const unhandled: never = decision;
-      throw new Error(`Unknown stall retry decision ${JSON.stringify(unhandled)}`);
-    }
-  }
-}
-
-/** Runs a case, and once more after a stall, within the per-case and per-run bounds of ios-suite-stall-retry.ts. */
 async function runCaseWithStallRetry(options: {
   suiteCase: SuiteCase;
   context: SuiteContext;
@@ -372,31 +336,19 @@ async function runCaseWithStallRetry(options: {
 }): Promise<CaseResult> {
   const { suiteCase, context, retriedCases } = options;
   const caseDirectory = resolve(context.runDirectory, suiteCase.name);
-  const stalledAttempts: StalledAttempt[] = [];
-  for (let attempt = 1; ; attempt++) {
-    const { result, verdict } = await runCase(suiteCase, context);
-    const decision: StallRetryDecision =
-      verdict === undefined || context.interrupted.aborted
-        ? { type: 'keep' }
-        : decideStallRetry({ verdict, attempt, retriedCases });
-    if (decision.type !== 'retry') return finishedCase(result, decision, stalledAttempts);
-    try {
+  return runWithStallRetry({
+    runAttempt: () => runCase(suiteCase, context),
+    keepStalledAttempt: async attempt => {
       const evidenceDirectory = await keepStalledAttempt(caseDirectory, attempt);
-      stalledAttempts.push({ attempt, reason: decision.reason, evidenceDirectory });
       console.error(
         `↻ ${suiteCase.name} stalled on attempt ${String(attempt)}; records kept in ${evidenceDirectory}; running it again on a restarted simulator`,
       );
-      await restartSuiteSimulator(context.simulator);
-    } catch (error) {
-      const failures = [...result.failures, `stall retry not started: ${failureText(error)}`];
-      return { ...result, passed: false, failures, stalledAttempts };
-    }
-    if (context.interrupted.aborted) return { ...result, stalledAttempts };
-  }
-}
-
-function stallRetriedCases(results: readonly CaseResult[]): string[] {
-  return results.filter(result => result.stalledAttempts.length > 0).map(result => result.name);
+      return evidenceDirectory;
+    },
+    restartSimulator: () => restartSuiteSimulator(context.simulator),
+    isInterrupted: () => context.interrupted.aborted,
+    retriedCases,
+  });
 }
 
 async function writeRunSummary(options: {

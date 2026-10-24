@@ -194,7 +194,8 @@ export async function recordSuiteRun(options: {
     suite,
     outcome,
     finishedAt: finishedAt.toISOString(),
-    ...(stallRetried === undefined ? {} : { stallRetried: [...stallRetried] }),
+    // Only when a case retried, so an older checkout's strict schema still reads an ordinary record.
+    ...(stallRetried?.length ? { stallRetried: [...stallRetried] } : {}),
   };
   const directory = await suiteRunsDirectory(repositoryDirectory);
   const path = suiteRunPath(directory, run.commit, suite);

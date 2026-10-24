@@ -344,6 +344,24 @@ describe('suite run records', () => {
     );
   });
 
+  it('leaves stallRetried out of an iOS record when no case retried', async () => {
+    const { directory, head } = clone();
+    await recordDecidedSuiteRun({
+      repositoryDirectory: directory,
+      suite: 'ios-simulator',
+      startedOn: await readSuiteCheckout(directory),
+      decision: { type: 'record', outcome: 'passed', stallRetried: [] },
+      finishedAt: new Date(finishedAt),
+    });
+    const recordPath = join(await suiteRunsDirectory(directory), head, 'ios-simulator.json');
+    expect(Object.keys(JSON.parse(readFileSync(recordPath, 'utf8')))).toEqual([
+      'commit',
+      'suite',
+      'outcome',
+      'finishedAt',
+    ]);
+  });
+
   it('refuses a record filed under another commit or suite', async () => {
     const root = temporaryRoot();
     mkdirSync(join(root, commit));
