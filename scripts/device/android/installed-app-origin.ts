@@ -12,6 +12,7 @@ const webBundleMaxBytes = 256 * 1024 * 1024;
 
 const capacitorConfigEntry = 'assets/capacitor.config.json';
 const webBundleEntries = 'assets/public/*.js';
+const webBuildEvidenceEntry = 'assets/public/speely-web-build.json';
 
 // native-debug.ts and native-release.ts write this from the same origin as the bundle's VITE_API_ORIGIN.
 const capacitorConfigSchema = z.object({
@@ -120,21 +121,39 @@ async function locateBaseApk(runAdb: RunAdb): Promise<string> {
   return devicePath;
 }
 
-async function pullInstalledAppFiles(
+/** Pulls the installed base APK to a temporary file, reads it, and removes it. */
+async function readPulledBaseApk<Contents>(
   runAdb: RunAdb,
   devicePath: string,
-): Promise<InstalledAppFiles> {
+  read: (apkPath: string) => Promise<Contents>,
+): Promise<Contents> {
   const directory = await mkdtemp(join(tmpdir(), 'speely-installed-apk-'));
   try {
     const apkPath = join(directory, 'base.apk');
     await runAdb('pull', devicePath, apkPath);
-    return {
-      capacitorConfigJson: await unzipEntries(apkPath, capacitorConfigEntry),
-      webBundleScripts: await unzipEntries(apkPath, webBundleEntries),
-    };
+    return await read(apkPath);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+}
+
+async function pullInstalledAppFiles(
+  runAdb: RunAdb,
+  devicePath: string,
+): Promise<InstalledAppFiles> {
+  return readPulledBaseApk(runAdb, devicePath, async apkPath => ({
+    capacitorConfigJson: await unzipEntries(apkPath, capacitorConfigEntry),
+    webBundleScripts: await unzipEntries(apkPath, webBundleEntries),
+  }));
+}
+
+/** The web-build evidence native-debug.ts wrote into the installed APK: which web sources it was built from. */
+export async function readInstalledWebBuildEvidence(runAdb: RunAdb): Promise<unknown> {
+  const devicePath = await locateBaseApk(runAdb);
+  const text = await readPulledBaseApk(runAdb, devicePath, apkPath =>
+    unzipEntries(apkPath, webBuildEvidenceEntry),
+  );
+  return JSON.parse(text);
 }
 
 /** A missing host tool is not the app's fault: say so instead of advising a reinstall that erases data. */

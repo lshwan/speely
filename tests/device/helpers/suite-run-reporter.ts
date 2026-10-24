@@ -12,6 +12,10 @@ import {
   type SuiteCheckout,
   type SuiteRunRecording,
 } from '../../../scripts/device/suite-runs';
+import { verifyRecordedWebBuildEvidence } from '../../../scripts/build/web-build-evidence';
+import { readInstalledWebBuildEvidence } from '../../../scripts/device/android/installed-app-origin';
+import { admittedDeviceAdb } from './adb';
+import { deviceRunSettings } from './device-settings';
 
 const configFlags: ReadonlySet<string> = new Set(['-c', '--config']);
 
@@ -44,19 +48,23 @@ export function deviceSuiteOutcome(options: {
     };
   if (status === 'interrupted') return { type: 'skip', reason: 'the run was interrupted' };
   if (ranCount === 0) return { type: 'skip', reason: 'no test ran' };
+  // A failure is conclusive even when the runner skipped the tests after it.
+  if (status !== 'passed') return { type: 'record', outcome: 'failed' };
   if (skippedCount > 0) return { type: 'skip', reason: `${String(skippedCount)} test(s) skipped` };
-  return { type: 'record', outcome: status === 'passed' ? 'passed' : 'failed' };
+  return { type: 'record', outcome: 'passed' };
 }
 
 /** Records a full device-suite run on its commit, for the staging run's same-commit gate. */
 export default class SuiteRunReporter implements Reporter {
   private repositoryDirectory = '';
+  private adbPath = '';
   private startedOn: Promise<SuiteCheckout> | undefined;
   private ranCount = 0;
   private skippedCount = 0;
 
   onBegin(config: FullConfig): void {
     this.repositoryDirectory = config.rootDir;
+    this.adbPath = deviceRunSettings(config.metadata).adbPath;
     this.startedOn = readSuiteCheckout(config.rootDir);
     // Read again in onEnd; a rejection here is reported there, never left unhandled.
     this.startedOn.catch(() => undefined);
@@ -80,6 +88,8 @@ export default class SuiteRunReporter implements Reporter {
     });
     if (decision.type === 'skip') return { type: 'not-recorded', reason: decision.reason };
     if (this.startedOn === undefined) return { type: 'not-recorded', reason: 'no run began' };
+    const apkMismatch = await this.installedApkMismatch();
+    if (apkMismatch !== undefined) return { type: 'not-recorded', reason: apkMismatch };
     return recordSuiteRun({
       repositoryDirectory: this.repositoryDirectory,
       suite: 'android-device',
@@ -87,6 +97,19 @@ export default class SuiteRunReporter implements Reporter {
       outcome: decision.outcome,
       finishedAt: new Date(),
     });
+  }
+
+  /** The suite tests the installed APK, which it never builds: its web sources must be this tree's. */
+  private async installedApkMismatch(): Promise<string | undefined> {
+    try {
+      const evidence = await readInstalledWebBuildEvidence(admittedDeviceAdb(this.adbPath).run);
+      await verifyRecordedWebBuildEvidence(evidence, this.repositoryDirectory);
+      return undefined;
+    } catch (error) {
+      const reason =
+        error instanceof Error ? error.message : 'its build evidence could not be read';
+      return `the installed APK was not shown to be built from this tree (${reason}); build and install it from this checkout (infra/README.md, 같은 커밋 게이트), then run again`;
+    }
   }
 
   printsToStdio(): boolean {

@@ -15,6 +15,8 @@ import {
   type CheckWorkflowRun,
 } from '../../scripts/operations/staging/same-commit-gate';
 import { deviceSuiteOutcome, narrowingArguments } from '../device/helpers/suite-run-reporter';
+import { readInstalledWebBuildEvidence } from '../../scripts/device/android/installed-app-origin';
+import type { RunAdb } from '../../scripts/device/android/physical-device';
 
 // The staging run's same-commit gate: CI and both local device suites must have passed on the commit the release
 // candidate was built from. Suite records are written to throwaway git clones; gh and docker are stand-ins.
@@ -298,6 +300,11 @@ describe('the device suite reporter', () => {
       type: 'record',
       outcome: 'failed',
     });
+    // A worker crash or failed beforeAll reports the remaining tests as skipped; the failure still counts.
+    expect(deviceSuiteOutcome({ ...full, status: 'failed', skippedCount: 3 })).toEqual({
+      type: 'record',
+      outcome: 'failed',
+    });
     for (const narrowed of [
       { ...full, status: 'passed' as const, narrowing: ['--grep', 'x'] },
       { ...full, status: 'interrupted' as const },
@@ -308,7 +315,30 @@ describe('the device suite reporter', () => {
   });
 });
 
-type ShellOutcome = { readonly status: number | null; readonly output: string };
+describe('the installed APK’s build evidence', () => {
+  it('is read from the base APK the phone has installed', async () => {
+    const root = temporaryRoot();
+    const evidence = { version: 1, sourceSha256: { 'app/app.ts': 'f'.repeat(64) } };
+    mkdirSync(join(root, 'assets/public'), { recursive: true });
+    writeFileSync(join(root, 'assets/public/speely-web-build.json'), JSON.stringify(evidence));
+    execFileSync('zip', ['-q', '-r', join(root, 'app.apk'), 'assets'], { cwd: root });
+    const calls: string[] = [];
+    const runAdb: RunAdb = async (...args) => {
+      calls.push(args.join(' '));
+      if (args[0] === 'shell') return { stdout: 'package:/data/app/speely/base.apk\n', stderr: '' };
+      execFileSync('cp', [join(root, 'app.apk'), args[2]]);
+      return { stdout: '', stderr: '' };
+    };
+    expect(await readInstalledWebBuildEvidence(runAdb)).toEqual(evidence);
+    expect(calls[1]).toMatch(/^pull \/data\/app\/speely\/base\.apk /);
+  });
+});
+
+type ShellOutcome = {
+  readonly status: number | null;
+  readonly output: string;
+  readonly ghCalls: string;
+};
 
 /**
  * Sources the staging scripts with docker answering the candidate's SPEELY_RELEASE, a stand-in gh answering
@@ -354,7 +384,13 @@ function gateShell(options: {
     encoding: 'utf8',
     env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` },
   });
-  return { status: outcome.status, output: outcome.stdout + outcome.stderr };
+  let ghCalls = '';
+  try {
+    ghCalls = readFileSync(join(root, 'gh-calls'), 'utf8');
+  } catch {
+    // gh was never called.
+  }
+  return { status: outcome.status, output: outcome.stdout + outcome.stderr, ghCalls };
 }
 
 const pushRuns = {
@@ -381,7 +417,7 @@ describe('staging.sh run: the same-commit gate', () => {
     const { directory, head } = clone();
     await recordPass(directory, 'android-device');
     await recordPass(directory, 'ios-simulator');
-    const { status, output } = gateShell({
+    const { status, output, ghCalls } = gateShell({
       clone: directory,
       release: head.slice(0, 12),
       checkRuns: pushRuns,
@@ -390,6 +426,10 @@ describe('staging.sh run: the same-commit gate', () => {
     });
     expect(output).toContain(`the same-commit gate: CI and both device suites passed on ${head}`);
     expect(status).toBe(0);
+    expect(ghCalls).toContain(
+      `GH api repos/{owner}/{repo}/actions/workflows/check.yml/runs?head_sha=${head}&event=push&per_page=100`,
+    );
+    expect(ghCalls).toContain('GH api repos/{owner}/{repo}/actions/runs/41/jobs?per_page=100');
   });
 
   it('refuses before anything is created, naming every missing pass and its command', async () => {

@@ -470,7 +470,9 @@ echo "$image@$(gcloud artifacts docker images describe "$image:production" --pro
 - 시작할 때 작업 트리가 커밋과 다른 실행(추적 파일 변경이나 무시되지 않은 새 파일. `.claude/`·`.trail/`의 에이전트 하네스 파일만 예외), 실행 중 체크아웃이 바뀐 실행
 - 일부만 돈 실행: Android는 설정 파일 말고 다른 인자(파일, `--grep`, `--project` 등)를 준 실행, 건너뛴 테스트가 있는 실행, 테스트가 하나도 돌지 않은 실행(예: 폰 없이 준비 단계에서 실패). iOS는 `--only`를 준 실행. 둘 다 중단(Ctrl-C)된 실행. 커밋된 `.only`는 기기 설정의 `forbidOnly`가 막는다.
 
-그러므로 후보의 커밋을 깨끗하게 체크아웃한 곳(예: `git worktree add --detach <경로> <커밋>`)에서 두 스위트를 인자 없이 돌린다.
+- Android에서 폰에 설치된 앱이 이 트리에서 빌드됐다고 보이지 않는 실행. 기기 스위트는 앱을 빌드하지 않고 설치된 앱을 시험하므로, 기록하기 전에 설치된 APK의 `assets/public/speely-web-build.json`(`native-debug.ts`가 쓴다)이 이 트리의 웹 소스와 같은지 확인한다. 이 증거는 웹 소스만 다룬다. Java 코드가 그 커밋에서 빌드됐는지는 증명하지 못하므로, 아래처럼 그 체크아웃에서 빌드해 설치한다.
+
+그러므로 후보의 커밋을 깨끗하게 체크아웃한 곳(예: `git worktree add --detach <경로> <커밋>`)에서, Android는 먼저 그 체크아웃의 스위트 빌드를 설치하고(`SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/build/native-debug.ts`, `android/gradlew -p android :app:assembleDebug`, `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`; `docs/process/device-runs.md`의 확인을 먼저 한다), 두 스위트를 인자 없이 돌린다.
 
 ### 업그레이드 리허설
 
