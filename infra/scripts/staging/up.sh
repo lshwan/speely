@@ -137,27 +137,36 @@ check_up_inputs() {
   read_staging_keys
 }
 
-# Installs the design model on the staging disk as production's runbook does: copied over IAP,
-# then installed only if its SHA-256 matches the local file's.
+# Installs the design model on the staging disk as production's runbook does: copied over IAP into
+# an upload directory on the data disk (the VM's /tmp is a small tmpfs), then moved into models/
+# only if its SHA-256 matches the local file's.
 install_design_model() {
-  local model_path name checksum
+  local model_path name checksum upload_directory
   model_path="$(design_model_path)"
   name="$(basename "$model_path")"
   checksum="$(shasum -a 256 "$model_path" | cut -d' ' -f1)"
+  upload_directory="$(staging_value local.data_mount)/model-upload"
+  staging_ssh_script "$upload_directory" <<'REMOTE'
+set -euo pipefail
+install -d -m 0700 -o "$SUDO_USER" "$1"
+REMOTE
   gcloud compute scp --zone "$(staging_output instance_zone)" --tunnel-through-iap --quiet \
-    "$model_path" "$(staging_output instance_name):/tmp/$name"
-  staging_ssh_script "$name" "$checksum" <<'REMOTE'
+    "$model_path" "$(staging_output instance_name):$upload_directory/$name"
+  staging_ssh_script "$upload_directory" "$name" "$checksum" <<'REMOTE'
 set -euo pipefail
 source /etc/speely/host.env
-name="$1" expected="$2"
-actual="$(sha256sum "/tmp/$name" | cut -d' ' -f1)"
+upload="$1" name="$2" expected="$3"
+actual="$(sha256sum "$upload/$name" | cut -d' ' -f1)"
 if [ "$actual" != "$expected" ]; then
-  rm -f "/tmp/$name"
+  rm -r "$upload"
   echo "the copied design model has SHA-256 $actual, not $expected" >&2
   exit 1
 fi
-install -m 0644 -o "$APP_UID" -g "$APP_UID" "/tmp/$name" "$DATA_MOUNT/models/$name"
-rm "/tmp/$name"
+chown "$APP_UID:$APP_UID" "$upload/$name"
+chmod 0644 "$upload/$name"
+# A rename on the same disk: the server never sees a partly written model.
+mv -f "$upload/$name" "$DATA_MOUNT/models/$name"
+rmdir "$upload"
 REMOTE
   echo "design model $name installed (sha256 $checksum)"
 }

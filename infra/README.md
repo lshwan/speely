@@ -311,12 +311,20 @@ gcloud secrets versions access latest --secret=backup-key
 
 URL은 `/models/extractor.gguf`지만, 서버가 실제로 읽는 파일은 영구 디스크 `models/` 아래의 고정 이름 파일이다. 그 이름은 `server/model/model-downloads.ts`의 `registerModelDownloads` 안 `filename` 한 곳에서 정해진다. 현재 값은 `hf_Qwen_Qwen3-0.6B.Q8_0.gguf`다. 설치 전에 `grep -n "const filename=" server/model/model-downloads.ts`로 현재 이름을 확인한다. 다른 이름으로 두면 모든 모델 다운로드가 503으로 실패한다. 모델 가중치는 git과 이미지에 넣지 않는다.
 
+VM의 `/tmp`는 작은 tmpfs라 640 MB 파일이 들어가지 않는다. 그래서 데이터 디스크의 업로드 디렉터리에 복사하고, 같은 디스크 안에서 `models/`로 옮긴다.
+
 ```sh
 model_file="$(sed -n "s/.*const filename='\([^']*\)'.*/\1/p" server/model/model-downloads.ts)"   # hf_Qwen_Qwen3-0.6B.Q8_0.gguf
-gcloud compute scp --zone asia-northeast3-a --tunnel-through-iap ".models/$model_file" "speely:/tmp/$model_file"
+upload=/mnt/disks/speely/model-upload
 gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \
-  "sudo install -m 0644 -o 1000 -g 1000 /tmp/$model_file /mnt/disks/speely/models/$model_file && rm /tmp/$model_file"
+  "sudo install -d -m 0700 -o \"\$USER\" $upload"
+gcloud compute scp --zone asia-northeast3-a --tunnel-through-iap ".models/$model_file" "speely:$upload/$model_file"
+checksum="$(shasum -a 256 ".models/$model_file" | cut -d' ' -f1)"
+gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \
+  "echo '$checksum  $upload/$model_file' | sha256sum -c - && sudo chown 1000:1000 $upload/$model_file && sudo chmod 0644 $upload/$model_file && sudo mv -f $upload/$model_file /mnt/disks/speely/models/$model_file && sudo rmdir $upload"
 ```
+
+SHA-256이 다르면 `sha256sum -c`가 실패해 설치하지 않는다. 그때는 `sudo rm -r /mnt/disks/speely/model-upload`로 지우고 다시 복사한다.
 
 ### 9. 배포
 
