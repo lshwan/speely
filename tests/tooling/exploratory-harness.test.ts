@@ -796,8 +796,6 @@ it('reports a logcat the phone refuses as a watch gap, keeping its stderr', asyn
 async function fakeRepository(serverScript: string): Promise<string> {
   const root = await scratchDirectory('speely-fake-repo-');
   await mkdir(join(root, 'server'));
-  await mkdir(join(root, 'scripts/device'), { recursive: true });
-  await writeFile(join(root, 'scripts/device/synthetic-jev-preload.ts'), '');
   await writeFile(join(root, 'server/index.ts'), serverScript);
   await symlink(join(repoRoot, 'node_modules'), join(root, 'node_modules'));
   return root;
@@ -822,6 +820,7 @@ it('reports a session server that dies mid-session', async () => {
     port: await freePort(),
     dataDirectory: fakeRepo,
     logPath: join(fakeRepo, 'server.log'),
+    jevKey: 'test-key',
     onUnexpectedExit: description => exits.push(description),
   });
   await vi.waitFor(() => expect(exits).toEqual(['exit code 7']), { timeout: 5000 });
@@ -841,6 +840,7 @@ async function dryRunSession(serverScript: string): Promise<{
     serverPort: await freePort(),
     signal: new AbortController().signal,
     hostEnvironment: { PATH: process.env.PATH },
+    jevKey: 'test-key',
   });
   const summary = z
     .object({ oracleHits: z.array(z.object({ kind: z.string() })) })

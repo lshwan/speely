@@ -62,8 +62,8 @@ const evidence: Record<string, unknown> = {
   createdAt: new Date().toISOString(),
   sourceReport,
   provenance: extractionFailureSuite
-    ? 'Actual iOS document picker and synthetic-Jev empty-result failure UI plus independent zero-transaction SQLite checks; synthetic table, not extraction accuracy or physical/issuer qualification'
-    : 'Actual iOS document picker and synthetic-Jev reading XCTest plus independent SQLite checks; synthetic file, not issuer format or physical device qualification',
+    ? 'Actual iOS document picker and real-Jev empty-result failure UI plus independent zero-transaction SQLite checks; synthetic table, not extraction accuracy or physical/issuer qualification'
+    : 'Actual iOS document picker and real-Jev reading XCTest plus independent SQLite checks; synthetic file, not issuer format or physical device qualification',
 };
 
 try {
@@ -105,7 +105,7 @@ try {
 
     evidence.reportedFileBytesSha256 = report.fileFixture.bytesSha256;
     evidence.provenance =
-      'Actual iOS XLSX or CSV picker and column mapping, synthetic-Jev reading plus explicit user correction, independent SQLite/source-key checks; not autonomous extraction or issuer qualification. Fixture byte hash is reported by the runner, not independently re-read after cleanup.';
+      'Actual iOS XLSX or CSV picker and column mapping, real-Jev reading plus explicit user correction, independent SQLite/source-key checks; not autonomous extraction or issuer qualification. Fixture byte hash is reported by the runner, not independently re-read after cleanup.';
   } else if (report.fileFixture.encoding) {
     assert.ok(['utf8', 'utf16le'].includes(report.fileFixture.encoding));
     const bytes =
@@ -118,7 +118,7 @@ try {
     evidence.fileBytesSha256 = report.fileFixture.bytesSha256;
   }
 
-  assert.equal(report.categoryProvider, `synthetic-${jevModel}`);
+  assert.equal(report.categoryProvider, jevModel);
 
   if (jevOnly) {
     assert.ok(
@@ -130,7 +130,7 @@ try {
       ),
     );
     evidence.provenance =
-      'Actual iOS XLSX picker, explicit column selection, the category API answered by the synthetic Jev, save/restart and independent SQLite checks. No local inference or physical iPhone qualification.';
+      'Actual iOS XLSX picker, explicit column selection, the category API answered by the real Jev, save/restart and independent SQLite checks. No local inference or physical iPhone qualification.';
 
     if (tableCancelSuite) {
       assert.equal(report.categoryDelay.requests, 2);
@@ -169,7 +169,7 @@ try {
 
     if (extractionFailureSuite) {
       assert.equal(raw.split('\n').length, 4);
-      assert.ok(raw.split('\n')[2]?.includes('합성가맹'));
+      assert.ok(raw.split('\n')[2]?.includes('고객센터'));
       evidence.ledgerRows = 0;
     } else {
       const expected = [

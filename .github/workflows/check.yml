@@ -167,6 +167,9 @@ jobs:
       - run: npx tsx scripts/build/prepare-assets.ts
       - run: npx playwright install chromium
       - name: Run browser tests (one API and dev server per worker)
+        # A non-production Typesafe key, on this step only: the browser suite asks the real Jev and refuses to start without one.
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
         run: npm run test:e2e
       - name: Stop browser-suite servers left on the CI ports
         if: always()

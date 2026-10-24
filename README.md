@@ -16,10 +16,10 @@
 
 ```sh
 npx tsx scripts/operations/prepare-usability-fixture.ts
-npm run beta:local
+TYPESAFE_API_KEY=… npm run beta:local
 ```
 
-빌드 후 `http://127.0.0.1:4180/`에서 화면과 API를 함께 실행합니다. 서버는 언어 모델을 실행하지 않습니다. 원장은 `.data/local-beta.sqlite`에 저장되고 종료 후에도 유지됩니다. 터미널에서 Ctrl+C로 종료하며 같은 명령으로 다시 시작합니다. 기존 5173 개발 화면과 데이터는 별개입니다. 이 주소는 해당 PC에서만 접속할 수 있으며 휴대폰 배포 주소가 아닙니다.
+빌드 후 `http://127.0.0.1:4180/`에서 화면과 API를 함께 실행합니다. 서버는 언어 모델을 실행하지 않고, 카드 원문은 실제 Jev가 읽습니다. 운영 키가 아닌 스테이징·개발 `TYPESAFE_API_KEY`가 없으면 시작하지 않습니다. 원장은 `.data/local-beta.sqlite`에 저장되고 종료 후에도 유지됩니다. 터미널에서 Ctrl+C로 종료하며 같은 명령으로 다시 시작합니다. 기존 5173 개발 화면과 데이터는 별개입니다. 이 주소는 해당 PC에서만 접속할 수 있으며 휴대폰 배포 주소가 아닙니다.
 
 처음 받은 프로젝트라면 Node 24 이상에서 `npm ci`를 실행하고 다음 GGUF 파일을 준비해야 합니다. 실행 명령은 모델을 몰래 다운로드하거나 대역으로 바꾸지 않으며 파일이 없으면 시작 전에 이유를 표시합니다.
 
@@ -37,10 +37,10 @@ Node.js 24 이상이 필요합니다.
 npm ci
 npm run typecheck
 npm test
-npm run dev:server
+TYPESAFE_API_KEY=… npm run dev:server
 ```
 
-API는 `http://127.0.0.1:8787`에서 실행됩니다. 첫 실행 시 `.data/speely.sqlite`를 생성합니다. 개발 데이터는 Git에 포함하지 않습니다. 다른 터미널에서 `npm run dev`를 실행하면 `http://127.0.0.1:5173`의 웹 화면이 API에 연결됩니다.
+API는 `http://127.0.0.1:8787`에서 실행되고 카드 원문은 실제 Jev가 읽습니다. 운영 키가 아닌 스테이징·개발 `TYPESAFE_API_KEY`가 없으면 시작하지 않습니다. `npm test`에는 키를 넣지 마세요. 첫 실행 시 `.data/speely.sqlite`를 생성합니다. 개발 데이터는 Git에 포함하지 않습니다. 다른 터미널에서 `npm run dev`를 실행하면 `http://127.0.0.1:5173`의 웹 화면이 API에 연결됩니다.
 
 ```sh
 npm run build
@@ -55,10 +55,10 @@ npm run format
 npm run format:check
 ```
 
-웹 기본 E2E는 실제 테스트 DB/API에 연결하고 Jev 응답은 대역으로 바꿉니다. 실제 Jev E2E는 합성 원문으로만, 키를 넣고 별도로 실행합니다.
+웹 E2E는 실제 테스트 DB/API와 실제 Jev(Typesafe)에 연결합니다. 합성 원문만 보내며, 운영 키가 아닌 스테이징·개발 키를 환경 변수로 넣어야 하고 키가 없으면 바로 실패합니다. 합성 Jev는 없습니다. 다만 화면 흐름만 보는 일부 시험은 Speely API의 Jev 응답을 브라우저에서 대역으로 바꿉니다. 연결 실패·한도·취소·지연처럼 실제 Jev로 일부러 만들 수 없는 경우와, 정해진 읽기 결과나 디자인 확인 결과가 필요한 화면 시험(`tests/e2e/helpers/jev-extraction.ts`, `design-guard.spec.ts` 등)이 그렇습니다.
 
 ```sh
-SPEELY_REAL_JEV=1 TYPESAFE_API_KEY=… npx playwright test tests/e2e/csv-model.spec.ts --project=desktop
+TYPESAFE_API_KEY=… npx playwright test tests/e2e/csv-model.spec.ts --project=desktop
 ```
 
 카드 원문 읽기는 Jev가 맡습니다. Android 에뮬레이터의 SMS 수신·암호화 대기함과 iOS 시뮬레이터의 회원가입·재실행 검증은 [iOS 재현 방법](docs/validation/ios-validation.md)을 참고하세요. 실제 카드사 원문, 수집 권한 UX, 실기기와 운영 배포 검증은 남아 있으며 현재 빌드는 완성된 베타가 아닙니다.
@@ -72,7 +72,7 @@ SPEELY_REAL_JEV=1 TYPESAFE_API_KEY=… npx playwright test tests/e2e/csv-model.s
 실제 기기 모델과 실제 Jev로 디자인 품질을 확인하려면(합성 입력만, 키는 환경 변수로만):
 
 ```sh
-SPEELY_REAL_MODEL=1 SPEELY_REAL_JEV=1 TYPESAFE_API_KEY=… npx playwright test tests/e2e/server-model.spec.ts --project=desktop
+SPEELY_REAL_MODEL=1 TYPESAFE_API_KEY=… npx playwright test tests/e2e/server-model.spec.ts --project=desktop
 ```
 
 이전 서버 Qwen3-4B 모델과 비교한 0.6B의 디자인 품질은 아직 측정하지 않았습니다.

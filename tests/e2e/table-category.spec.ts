@@ -6,15 +6,14 @@ const jevQuotaMessage = '오늘의 Jev 사용 한도에 도달했어요. 직접 
 
 for (const scenario of ['success', 'cancel', 'quota'] as const)
   test(`table category suggestion ${scenario}`, async ({ page }) => {
-    const real = process.env.SPEELY_REAL_JEV === '1';
-    test.skip(real && scenario !== 'success', 'Fault scenarios use explicit API doubles');
-
+    if (scenario === 'success') test.setTimeout(420000);
     let markStopped = () => {};
     const stopped = new Promise<void>(resolve => {
       markStopped = resolve;
     });
 
-    if (!real)
+    // The real Jev answers the success scenario; cancel and quota are fault paths it cannot produce on demand.
+    if (scenario !== 'success')
       await page.route('**/api/categories/suggest', async route => {
         if (scenario === 'quota')
           return route.fulfill({
@@ -131,19 +130,17 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
 
     await expect(page.locator('.draft')).toHaveCount(3, { timeout: 360000 });
 
-    if (real) {
-      const diagnostics = await page.evaluate(
-        async () =>
-          (await import('/app/model/category-client.ts' as string)).tableCategoryDiagnostics,
-      );
-      expect(diagnostics.completed).toBe(true);
-      expect(diagnostics.uniqueMerchants).toBe(2);
-      expect(diagnostics.chunks).toBeGreaterThan(0);
-      await test.info().attach('actual-jev-category-runtime', {
-        body: JSON.stringify(diagnostics),
-        contentType: 'application/json',
-      });
-    }
+    const diagnostics = await page.evaluate(
+      async () =>
+        (await import('/app/model/category-client.ts' as string)).tableCategoryDiagnostics,
+    );
+    expect(diagnostics.completed).toBe(true);
+    expect(diagnostics.uniqueMerchants).toBe(2);
+    expect(diagnostics.chunks).toBeGreaterThan(0);
+    await test.info().attach('actual-jev-category-runtime', {
+      body: JSON.stringify(diagnostics),
+      contentType: 'application/json',
+    });
 
     expect(bodies.map(body => JSON.parse(body))).toEqual([
       {

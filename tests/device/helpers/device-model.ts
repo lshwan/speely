@@ -33,16 +33,12 @@ function modelFileSizeBytes(path: string): number | undefined {
   }
 }
 
-/** Fail the run before it starts when the opted-in spec could not pass: no model for the server, or no Jev key. */
-export function assertDeviceModelPrerequisites(environment: NodeJS.ProcessEnv): void {
+/** Fail the run before it starts when the opted-in spec could not pass: no model for the server. */
+export function assertDeviceModelPrerequisites(): void {
   const modelPath = join(modelDirectory, modelFileName);
   if (modelFileSizeBytes(modelPath) !== deviceModelSizeBytes)
     throw new Error(
       `${deviceModelOptIn}=1 needs the ${deviceModelSizeBytes}-byte model at ${modelPath}, where the suite server serves it`,
-    );
-  if (!environment.TYPESAFE_API_KEY)
-    throw new Error(
-      `${deviceModelOptIn}=1 needs TYPESAFE_API_KEY in the environment: the design guard and review ask the real Jev`,
     );
 }
 

@@ -64,6 +64,8 @@ export type SessionOptions = {
   /** Aborted on SIGINT/SIGTERM; teardown still runs. */
   signal: AbortSignal;
   hostEnvironment: Readonly<Record<string, string | undefined>>;
+  /** The non-production Typesafe key the session server reads card text with. */
+  jevKey: string;
 };
 
 export type SessionResult = { reportDirectory: string; summaryPath: string; passed: boolean };
@@ -379,6 +381,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       port: options.serverPort,
       dataDirectory: paths.dataDirectory,
       logPath: join(paths.reportDirectory, evidenceFiles.serverLog),
+      jevKey: options.jevKey,
       onUnexpectedExit: description => {
         // The hit is collected before its file write, so a failed write still fails the session.
         void sink([

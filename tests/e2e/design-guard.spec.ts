@@ -54,8 +54,8 @@ test('a refused request shows the guard message and never runs the model', async
 test('when Jev is unavailable design AI fails closed and manual editing still saves', async ({
   page,
 }) => {
-  // The e2e API runs without a Jev key, so the real guard route answers 503.
   await stubDesignModel(page, [peachPlan]);
+  await routeDesignGuard(page, () => ({ status: 503, error: unavailableMessage }));
   await openDesigner(page);
 
   await requestDesign(page, '복숭아 테마로 바꿔 줘');

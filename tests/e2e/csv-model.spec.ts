@@ -8,11 +8,9 @@ if (!['utf8', 'utf16le'].includes(encoding)) throw new Error('Unknown CSV test e
 test(`real Jev reads ${encoding} CSV purchase and refund then persists exact net total`, async ({
   page,
 }) => {
-  test.skip(
-    process.env.SPEELY_REAL_JEV !== '1',
-    'Requires SPEELY_REAL_JEV=1 with TYPESAFE_API_KEY; the card text is read by the real Jev.',
-  );
   test.setTimeout(420000);
+  // The home total counts the current month; the CSV rows are dated 2026-09-09.
+  await page.clock.setFixedTime(new Date('2026-09-20T12:00:00+09:00'));
   await page.goto('/');
   await page.getByLabel('이름', { exact: true }).fill('CSV Jev 시험');
   await page

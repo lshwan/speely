@@ -25,7 +25,12 @@ export function validateEvidence(row: ExtractedTransaction, raw: string): string
       continue;
     }
 
-    if ((field === 'issuer' || field === 'merchant') && !evidence.includes(String(row[field])))
+    // A quoted CSV cell writes " as "": the value reads it once, the evidence keeps the source text.
+    if (
+      (field === 'issuer' || field === 'merchant') &&
+      !evidence.includes(String(row[field])) &&
+      !evidence.replaceAll('""', '"').includes(String(row[field]))
+    )
       issues.push(`${field}:mismatch`);
 
     if (field === 'amount') {

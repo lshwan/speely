@@ -3,15 +3,15 @@ import { createWriteStream } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { modelDirectory, modelFileName } from '../../server/model/model-downloads';
-import { syntheticJevKey } from '../device/synthetic-jev';
+import { requireJevKey } from '../operations/jev-key';
 import { mailOutboxVariable as serverOutboxVariable } from '../../tests/device/helpers/mail-outbox';
 import { acceptanceLocalPort } from '../../tests/e2e/helpers/e2e-servers';
 import { acceptanceUrlVariable } from '../../tests/acceptance/helpers/acceptance-target';
 import { mailOutboxVariable } from '../../tests/acceptance/helpers/mailbox';
 
 // Verifies the acceptance suite itself: the built web app and the server in production mode on this Mac, with the
-// synthetic Jev and a mail outbox in place of Resend. It proves the cases and the production build work together;
-// it does not prove the cloud edge, real Jev or real mail, which only a staging run covers.
+// real Jev behind a non-production key and a mail outbox in place of Resend. It proves the cases and the production
+// build work together; it does not prove the cloud edge or real mail, which only a staging run covers.
 
 const webRoot = '.cache/acceptance-web';
 const runDirectory = resolve(`.cache/acceptance-local/run-${Date.now()}`);
@@ -23,6 +23,8 @@ function runStep(command: string, args: string[]): void {
   const result = spawnSync(command, args, { stdio: 'inherit' });
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed`);
 }
+
+const jevKey = requireJevKey(process.env, 'The local acceptance server');
 
 const modelPath = resolve(modelDirectory, modelFileName);
 if (!(await stat(modelPath).catch(() => null))?.isFile())
@@ -38,15 +40,7 @@ const outboxPath = resolve(runDirectory, 'mail.jsonl');
 const serverLog = createWriteStream(resolve(runDirectory, 'server.jsonl'));
 const server = spawn(
   'node',
-  [
-    '--import',
-    'tsx',
-    '--import',
-    './scripts/device/synthetic-jev-preload.ts',
-    '--import',
-    './tests/device/helpers/capture-mail.ts',
-    'server/index.ts',
-  ],
+  ['--import', 'tsx', '--import', './tests/device/helpers/capture-mail.ts', 'server/index.ts'],
   {
     env: {
       ...process.env,
@@ -58,7 +52,7 @@ const server = spawn(
       SPEELY_PRIVACY_LOG_DIRECTORY: resolve(runDirectory, 'privacy-log'),
       SPEELY_ORIGINS: origin,
       SPEELY_LOG_LEVEL: 'debug',
-      TYPESAFE_API_KEY: syntheticJevKey,
+      TYPESAFE_API_KEY: jevKey,
       SPEELY_MAIL_PROVIDER: 'resend',
       SPEELY_MAIL_API_KEY: 'acceptance-local-outbox',
       SPEELY_MAIL_FROM: 'sender@example.test',

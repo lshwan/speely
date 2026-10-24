@@ -113,13 +113,6 @@ function quietPeriod(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, quietPeriodMs));
 }
 
-function requireJev(): void {
-  if (!process.env.TYPESAFE_API_KEY)
-    throw new Error(
-      'Captured notifications are read by Jev: start npm run test:device with TYPESAFE_API_KEY in the environment',
-    );
-}
-
 /** Select the shell package as the signed-in account's source; the picker lists launcher apps, which the shell is not. */
 async function selectShellSource(
   phone: PhoneSession,
@@ -178,7 +171,6 @@ test('asks for notification access in the phone settings, then a posted card not
   phone,
   onPhone,
 }) => {
-  requireJev();
   const account = syntheticAccount('알림 수집');
   const amountWon = 12340;
   await signUp(onPhone, account);
@@ -219,7 +211,6 @@ test('a notification Android delivers again when the listener reconnects stays o
   onPhone,
 }) => {
   test.setTimeout(redeliveryTimeoutMs);
-  requireJev();
   const account = syntheticAccount('알림 재전달');
   const [firstWon, secondWon, thirdWon] = [12340, 8900, 4500];
   await signUpAndStartCapture(phone, onPhone, { account, autoRead: true });
@@ -258,7 +249,6 @@ test('consent saved under an older disclosure keeps auto-read off until it is sa
   phone,
   onPhone,
 }) => {
-  requireJev();
   const account = syntheticAccount('공개 버전');
   const amountWon = 7700;
   const autoRead = '앱을 보고 있을 때 자동으로 읽기';

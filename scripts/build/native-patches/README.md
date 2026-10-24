@@ -146,7 +146,7 @@ npx tsx scripts/device/ios/ios-suite.ts --only table-batch
 ```
 
 `table-batch` selects the last two of 102 synthetic transactions, confirms
-columns, requests categories from the suite's synthetic Jev, saves and restarts;
+columns, requests categories from the real Jev through the suite server, saves and restarts;
 its verifier checks two persisted rows, 14,000 KRW and source identities.
 Diary design is the only flow that still runs the on-device model, and no
 simulator case generates a design.

@@ -4,8 +4,7 @@ import { submitRegistration } from './helpers/registration';
 test('confirmed table columns preserve original amount, exclude summary and persist once', async ({
   page,
 }, testInfo) => {
-  const real = process.env.SPEELY_REAL_JEV === '1';
-
+  test.setTimeout(240000);
   await page.goto('/');
   await page.getByLabel('이름', { exact: true }).fill('표 확인 시험');
 
@@ -32,24 +31,11 @@ test('confirmed table columns preserve original amount, exclude summary and pers
   await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
   await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }).uncheck();
 
-  if (!real)
-    await page.route('**/api/extraction/columns', async route => {
-      expect(route.request().postDataJSON()).toEqual({
-        headers: ['가맹점', '결제원금', '이용일', '이용금액'],
-      });
-      await route.fulfill({
-        json: {
-          model: 'jev-1.14.0',
-          mapping: { merchantColumn: 1, amountColumn: 4, dateColumn: 3 },
-        },
-      });
-    });
-
+  // The real Jev's pick is not asserted: 결제원금 is a decoy, and the review below sets every column by hand.
+  const columnSuggestion = page.waitForResponse('**/api/extraction/columns', { timeout: 120000 });
   await page.getByRole('button', { name: 'Jev로 열 제안', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '이용금액 열', exact: true })).toHaveValue('4', {
-    timeout: real ? 30000 : 5000,
-  });
-  await expect(page.getByRole('combobox', { name: '가맹점 열', exact: true })).toHaveValue('1');
+  await columnSuggestion;
+  await expect(page.getByRole('combobox', { name: '이용금액 열', exact: true })).toBeEnabled();
 
   await page.getByRole('combobox', { name: '가맹점 열', exact: true }).selectOption('1');
   await page.getByRole('combobox', { name: '이용금액 열', exact: true }).selectOption('4');

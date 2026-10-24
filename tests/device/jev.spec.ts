@@ -44,13 +44,6 @@ const expectedCategories = Object.fromEntries(
   knownMerchants.map(row => [row.merchant, row.category]),
 );
 
-test.beforeEach(() => {
-  if (!process.env.TYPESAFE_API_KEY)
-    throw new Error(
-      'jev.spec.ts runs Jev for real: start npm run test:device with TYPESAFE_API_KEY in the environment',
-    );
-});
-
 for (const startedOn of startingDevices) {
   test(`suggests categories for a previewed table through the backend; the rows count under them and wait in review (started on the ${startedOn})`, async ({
     onPhone,

@@ -82,6 +82,42 @@ describe('Jev segment extraction', () => {
     });
   });
 
+  it('splits a framed CSV section at its cells, inside quotes, and plain text at whitespace only', () => {
+    const csv = '가맹점,금액,날짜\r\n다정 카페,"5,000원",2026-09-09';
+
+    expect(splitSegments(csv).map(segment => [segment.text, segment.cell])).toEqual([
+      ['가맹점', 0],
+      ['금액', 1],
+      ['날짜', 2],
+      ['다정', 3],
+      ['카페', 3],
+      ['5,000원', 4],
+      ['2026-09-09', 5],
+    ]);
+    expect(
+      splitSegments('가맹점\t금액\t날짜\n"다정 ""별"""\t5,000원\t2026-09-09').map(segment => [
+        segment.text,
+        segment.cell,
+      ]),
+    ).toEqual([
+      ['가맹점', 0],
+      ['금액', 1],
+      ['날짜', 2],
+      ['다정', 3],
+      ['"별"', 3],
+      ['5,000원', 4],
+      ['2026-09-09', 5],
+    ]);
+    expect(splitSegments('다정카페,5,000원 2026-09-09').map(segment => segment.text)).toEqual([
+      '다정카페,5,000원',
+      '2026-09-09',
+    ]);
+    expect(read(csv, answers({ fields: { merchant: [3, 4], amount: [4, 5] } }))).toMatchObject({
+      merchant: '다정 카페',
+      amount: null,
+    });
+  });
+
   it('keeps the original whitespace between merchant segments', () => {
     const row = read(
       '삼성카드 승인 4,500원 2026-10-01 10:00 바다  마트\t합정',

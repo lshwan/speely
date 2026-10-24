@@ -3,11 +3,15 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { requireJevKey } from '../operations/jev-key';
 
 const port = 4192,
   target = `http://127.0.0.1:${port}`;
 
 const db = `.cache/webkit-outage-${Date.now()}.sqlite`;
+
+// The local beta it starts refuses to run without the key; say so before anything starts.
+requireJevKey(process.env, 'The WebKit server-outage eval');
 
 await mkdir('reports', { recursive: true });
 

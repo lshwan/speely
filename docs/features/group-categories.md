@@ -17,7 +17,7 @@ description: "Shared ledger categories: members create, rename and archive subca
 - `tests/server/group-categories.test.ts`: 공유 권한, 수정 충돌, 보관/복구, 원본 재전송, 환불, 규칙 충돌, 외부 ID로 배치 변경 차단, 패턴 데이터 최소화, 모델 별칭(대역).
 - `tests/server/api.test.ts`: 실제 HTTP 처리 계층의 CSRF, 그룹 경계, 엄격한 입력과 수정 충돌.
 - `tests/e2e/core.spec.ts`의 `shared categories`: 두 계정으로 생성·가입·입력·이름 변경·조회 저장·보관·재접속 후 합계 보존. PC/모바일 Chromium 통과. 초기 시험의 선택 상자 locator 실패는 역할 기반 선택으로 고쳤다.
-- 서버 모델 평가 스크립트는 서버 모델 경로와 함께 제거되었다. 기기 모델 디자인은 `SPEELY_REAL_MODEL=1 SPEELY_REAL_JEV=1 npx playwright test tests/e2e/server-model.spec.ts`로 확인한다(합성 입력).
+- 서버 모델 평가 스크립트는 서버 모델 경로와 함께 제거되었다. 기기 모델 디자인은 `SPEELY_REAL_MODEL=1 TYPESAFE_API_KEY=… npx playwright test tests/e2e/server-model.spec.ts`로 확인한다(합성 입력).
 
 Android 35 전용 에뮬레이터에서 새 공통 카테고리 UI와 실제 API/SQLite를 연결한 생성·수정·보관·거래 지정·저장·앱 재실행 시험 3개 흐름이 통과했다(`reports/android-categories-eval.json`). 두 번째 멤버는 합성 DB로 만들었으며 실제 두 휴대폰 공유 시험은 아니다. iOS 18.1 전용 시뮬레이터에서도 생성·이름 변경·거래 선택·보관된 카테고리 조회 저장·앱 재실행 XCTest와 별도 SQLite 검증을 통과했다(`reports/ios-categories-eval.json`, `reports/ios-categories-persistence.json`). 실기기·실제 두 휴대폰 검증은 남아 있다.
 

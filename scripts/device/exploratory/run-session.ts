@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runExploratorySession, sessionExitCode, type SessionMode } from './exploratory-session';
 import { sessionServerPort } from './session-server';
+import { requireJevKey } from '../../operations/jev-key';
 
 const defaultBudgetMinutes = 30;
 
@@ -34,6 +35,8 @@ if (!Number.isInteger(maxTurns) || maxTurns < 1 || maxTurns > maximumTurns)
 
 if (!options['dry-run'] && !options.model) throw new Error('Pass --model <id> (or --dry-run)');
 
+const jevKey = requireJevKey(process.env, 'The exploratory session');
+
 const mode: SessionMode = options['dry-run']
   ? { type: 'dry-run' }
   : {
@@ -56,6 +59,7 @@ const result = await runExploratorySession({
   serverPort: sessionServerPort,
   signal: interrupted.signal,
   hostEnvironment: process.env,
+  jevKey,
 });
 
 process.stderr.write(

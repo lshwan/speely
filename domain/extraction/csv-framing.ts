@@ -2,7 +2,15 @@ import { extractionSectionCharacterLimit } from './import-limits';
 
 // CSV structure only. Keep original record text for model evidence; no financial
 // column names, issuers, amounts, dates or merchant meanings are interpreted.
-type RecordText = { raw: string; cells: string[] };
+type CellSpan = { readonly start: number; readonly end: number; readonly quoted: boolean };
+
+type RecordText = { raw: string; cells: string[]; cellSpans: CellSpan[] };
+
+/** A cell's place in the text, inside its quotes when it has them. */
+function cellContent(text: string, start: number, end: number): CellSpan {
+  const quoted = end - start >= 2 && text[start] === '"' && text[end - 1] === '"';
+  return quoted ? { start: start + 1, end: end - 1, quoted } : { start, end, quoted };
+}
 
 export function records(text: string, delimiter = ','): RecordText[] {
   const output: RecordText[] = [];
@@ -10,22 +18,29 @@ export function records(text: string, delimiter = ','): RecordText[] {
   let start = 0,
     value = '',
     cells: string[] = [],
+    cellSpans: CellSpan[] = [],
     quoted = false,
     closed = false;
 
   let index = text.startsWith('\uFEFF') ? 1 : 0;
 
-  const field = () => {
+  let cellStart = index;
+
+  const field = (end: number) => {
     cells.push(value);
+    cellSpans.push(cellContent(text, cellStart, end));
     value = '';
     closed = false;
+    cellStart = end + 1;
   };
 
-  const row = (end: number) => {
-    field();
-    output.push({ raw: text.slice(start, end), cells });
+  const row = (cellEnd: number, end: number) => {
+    field(cellEnd);
+    output.push({ raw: text.slice(start, end), cells, cellSpans });
     cells = [];
+    cellSpans = [];
     start = end;
+    cellStart = end;
   };
 
   for (; index < text.length; index++) {
@@ -46,14 +61,15 @@ export function records(text: string, delimiter = ','): RecordText[] {
     }
 
     if (char === delimiter) {
-      field();
+      field(index);
       continue;
     }
 
     if (char === '\n' || char === '\r') {
+      const cellEnd = index;
       if (char === '\r' && text[index + 1] === '\n') index++;
 
-      row(index + 1);
+      row(cellEnd, index + 1);
       continue;
     }
 
@@ -66,8 +82,45 @@ export function records(text: string, delimiter = ','): RecordText[] {
   }
 
   if (quoted) throw new Error('CSV의 닫히지 않은 따옴표를 확인해 주세요.');
-  if (start < text.length) row(text.length);
+  if (start < text.length) row(text.length, text.length);
   return output;
+}
+
+const sectionDelimiters = Object.freeze([',', '\t']);
+
+/** A cell of a framed section; `isLabel` for the cells of its label row. */
+export type SectionCell = CellSpan & { readonly isLabel: boolean };
+
+/** The cells of a label row (three or more labels without digits) and rows of as many cells, or undefined. */
+function labelledCells(text: string, delimiter: string): SectionCell[] | undefined {
+  let rows: RecordText[];
+  try {
+    rows = records(text, delimiter);
+  } catch {
+    // Text whose quotes do not frame cells is read as plain text.
+    return undefined;
+  }
+  const [labels, ...values] = rows;
+  if (
+    !labels ||
+    !values.length ||
+    labels.cells.length < 3 ||
+    labels.cells.some(label => !label.trim() || /\d/.test(label)) ||
+    values.some(row => row.cells.length !== labels.cells.length)
+  )
+    return undefined;
+  return rows.flatMap((row, rowIndex) =>
+    row.cellSpans.map(cell => ({ ...cell, isLabel: rowIndex === 0 })),
+  );
+}
+
+/** Every cell's span when the text is a framed CSV or TSV section (a label row, then rows of as many cells); otherwise undefined. */
+export function delimitedSectionCells(text: string): SectionCell[] | undefined {
+  for (const delimiter of sectionDelimiters) {
+    const cells = labelledCells(text, delimiter);
+    if (cells) return cells;
+  }
+  return undefined;
 }
 
 export function csvInputs(raw: string): string[] | undefined {
