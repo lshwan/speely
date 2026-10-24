@@ -52,7 +52,14 @@ const settings: DeviceRunSettings = {
 };
 
 export default defineConfig({
-  reporter: [['list'], ['json', { outputFile: deviceResultsReportPath }]],
+  // The last reporter records a full run on its commit for the staging run's same-commit gate.
+  reporter: [
+    ['list'],
+    ['json', { outputFile: deviceResultsReportPath }],
+    ['./tests/device/helpers/suite-run-reporter.ts'],
+  ],
+  // A committed .only would narrow a run the gate counts as full.
+  forbidOnly: true,
   testDir: './tests/device',
   testIgnore: modelRunRequested ? [] : [`**/${deviceModelSpecFile}`],
   fullyParallel: false,

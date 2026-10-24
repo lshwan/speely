@@ -458,6 +458,20 @@ image=asia-northeast3-docker.pkg.dev/speely/speely/server
 echo "$image@$(gcloud artifacts docker images describe "$image:production" --project speely --format='value(image_summary.digest)')"
 ```
 
+### 같은 커밋 게이트
+
+장애 주입(응답 유실, 재시도, 충돌, 중단, 한도)은 스테이징이 아니라 로컬 스위트가 다룬다. 그래서 `run`은 무엇도 만들기 전에 후보 이미지가 기록한 커밋(`SPEELY_RELEASE`, 위 이전 릴리스와 같은 방법으로 읽는다)에서 다음 셋이 모두 통과했는지 확인하고, 하나라도 없으면 빠진 것과 그것을 만들 명령을 적고 멈춘다. 우회 옵션은 없다(`docs/process/environments.md`가 허용하지 않는다).
+
+- **CI**: 그 커밋의 `check.yml`(Validate) 실행 중 가장 최근의 push 실행(`dev`·`main` push. PR 실행은 병합 결과를 시험하므로 세지 않는다)이 끝났고, 모든 작업이 success다. `gh api`로 읽으므로 `gh auth login`이 되어 있어야 한다.
+- **Android 기기 스위트**(`npm run test:device`)와 **iOS 시뮬레이터 스위트**(`npx tsx scripts/device/ios/ios-suite.ts`): 그 커밋에서 마지막으로 끝까지 돈 실행이 통과다.
+
+두 기기 스위트는 이 Mac에서 돌므로, 끝까지 돈 실행마다 결과를 이 클론의 git 공통 디렉터리(`git rev-parse --git-common-dir`, 보통 `.git/`)의 `speely-suite-runs/<커밋>/<스위트>.json`에 남긴다. 모든 worktree가 같은 기록을 읽고 쓴다. 기록에는 커밋, 스위트, 결과(passed/failed), 끝난 시각만 있다. 같은 커밋에서 다시 돌면 마지막 실행이 앞의 기록을 바꾼다(통과 뒤 실패하면 게이트는 닫힌다). 기록은 git에 올라가지 않는다. 다음 실행은 아무것도 기록하지 않는다(실행 끝에 이유를 출력한다):
+
+- 시작할 때 작업 트리가 커밋과 다른 실행(추적 파일 변경이나 무시되지 않은 새 파일. `.claude/`·`.trail/`의 에이전트 하네스 파일만 예외), 실행 중 체크아웃이 바뀐 실행
+- 일부만 돈 실행: Android는 설정 파일 말고 다른 인자(파일, `--grep`, `--project` 등)를 준 실행, 건너뛴 테스트가 있는 실행, 테스트가 하나도 돌지 않은 실행(예: 폰 없이 준비 단계에서 실패). iOS는 `--only`를 준 실행. 둘 다 중단(Ctrl-C)된 실행. 커밋된 `.only`는 기기 설정의 `forbidOnly`가 막는다.
+
+그러므로 후보의 커밋을 깨끗하게 체크아웃한 곳(예: `git worktree add --detach <경로> <커밋>`)에서 두 스위트를 인자 없이 돌린다.
+
 ### 업그레이드 리허설
 
 실제 사용자는 빈 데이터베이스가 아니라 이전 릴리스의 앱과 데이터를 가지고 온다. 그래서 `run`은 후보를 바로 띄우지 않는다.
@@ -482,7 +496,7 @@ echo "$image@$(gcloud artifacts docker images describe "$image:production" --pro
 infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 폰을 USB로 연결하고 SPEELY_PHYSICAL_SERIAL을 설정한 뒤
 ```
 
-`run`은 up → 점검 단계 전부 → down 순서로 돌고, 어느 단계가 실패하거나 Ctrl-C로 끊겨도 down을 실행한다.
+`run`은 먼저 위 같은 커밋 게이트를 확인하고(통과하지 않으면 아무것도 만들지 않고 멈춘다), up → 점검 단계 전부 → down 순서로 돌고, 어느 단계가 실패하거나 Ctrl-C로 끊겨도 down을 실행한다.
 
 - 출력은 처음부터 `.cache/staging-infra/run.log`에 쓰이고, 터미널은 그 로그를 따라 보여 준다.
 - 터미널이 닫히거나 SSH가 끊겨도(SIGHUP) 아무 단계도 멈추지 않는다. 실행은 끝까지 가고 down까지 돈다. 결과는 로그 끝에 남는다.

@@ -61,6 +61,7 @@ function startRun(
     `run_log="${runLog}"`,
     `phone_cases=${phoneCases}`,
     'check_up_inputs() { :; }',
+    'check_same_commit_gate() { :; }',
     `step_up() { echo "up: start"; /usr/bin/perl "${fakeTerraformPath}" ${String(upSeconds)}; echo "up: done"; }`,
     checks,
     `step_down() { echo "down: start"; /usr/bin/perl "${fakeTerraformPath}" 2; echo "down: done"; }`,

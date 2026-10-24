@@ -2,7 +2,8 @@
 # The staging acceptance run on speely-staging (docs/process/environments.md, infra/README.md 스테이징).
 # Usage:
 #   infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST [--without-phone]
-#       up on the image production runs now, the upgrade rehearsal's seed and switch to the candidate,
+#       refuses to start, creating nothing, unless CI and both device suites passed on the candidate's commit;
+#       then up on the image production runs now, the upgrade rehearsal's seed and switch to the candidate,
 #       every check, the acceptance suite on the web and the phone, the cutover rehearsal, then down,
 #       whatever failed. The phone steps need SPEELY_PHYSICAL_SERIAL; --without-phone skips them, and
 #       the run then ends as NOT an acceptance pass.

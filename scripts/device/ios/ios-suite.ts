@@ -27,6 +27,13 @@ import {
 import { startSuiteServer, type HttpTraceEvent } from './ios-suite-server';
 import { requireJevKey } from '../../operations/jev-key';
 import {
+  describeSuiteRunRecording,
+  readSuiteCheckout,
+  recordSuiteRun,
+  type SuiteCheckout,
+  type SuiteRunRecording,
+} from '../suite-runs';
+import {
   buildForTesting,
   builtAppPath,
   readTestOutcome,
@@ -406,6 +413,29 @@ async function runSuite(options: {
   return results;
 }
 
+/** A full run that finished leaves its outcome on its commit, for the staging run's same-commit gate. */
+async function recordFullRun(options: {
+  only: string | undefined;
+  startedOn: SuiteCheckout;
+  interrupted: AbortSignal;
+  results: readonly CaseResult[];
+  casesCount: number;
+}): Promise<SuiteRunRecording> {
+  const { only, startedOn, interrupted, results, casesCount } = options;
+  if (only !== undefined)
+    return { type: 'not-recorded', reason: '--only ran a subset of the cases' };
+  if (interrupted.aborted) return { type: 'not-recorded', reason: 'the run was interrupted' };
+  if (results.length === 0) return { type: 'not-recorded', reason: 'no case ran' };
+  const passed = results.length === casesCount && results.every(result => result.passed);
+  return recordSuiteRun({
+    repositoryDirectory: process.cwd(),
+    suite: 'ios-simulator',
+    startedOn,
+    outcome: passed ? 'passed' : 'failed',
+    finishedAt: new Date(),
+  });
+}
+
 if (process.platform !== 'darwin') throw new Error('The iOS suite needs macOS with Xcode.');
 
 const jevKey = requireJevKey(process.env, 'The iOS suite');
@@ -421,6 +451,8 @@ const runDirectory = resolve('reports/ios-suite', String(Date.now()));
 await mkdir(runDirectory, { recursive: true });
 
 const interrupted = new AbortController();
+
+const startedOn = await readSuiteCheckout(process.cwd());
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => interrupted.abort());
@@ -439,6 +471,18 @@ const notRun = cases.length - results.length;
 
 console.error(
   `${results.length - failed.length} passed, ${failed.length} failed, ${notRun} not run; ${runDirectory}`,
+);
+
+console.error(
+  describeSuiteRunRecording(
+    await recordFullRun({
+      only: options.only,
+      startedOn,
+      interrupted: interrupted.signal,
+      results,
+      casesCount: cases.length,
+    }),
+  ),
 );
 
 if (failed.length || notRun) process.exitCode = 1;
