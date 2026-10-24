@@ -149,15 +149,18 @@ export async function writeUpgradeSnapshot(
   settings: StagingSettings,
   snapshot: UpgradeSnapshot,
 ): Promise<void> {
-  await writeFile(join(settings.runDirectory, upgradeSnapshotFile), JSON.stringify(snapshot), {
+  // Refuses an empty seed here, where it happened, not after the switch.
+  const checked = upgradeSnapshotSchema.parse(snapshot);
+  await writeFile(join(settings.runDirectory, upgradeSnapshotFile), JSON.stringify(checked), {
     mode: 0o600,
   });
 }
 
 export async function readUpgradeSnapshot(settings: StagingSettings): Promise<UpgradeSnapshot> {
   const path = join(settings.runDirectory, upgradeSnapshotFile);
+  let text: string;
   try {
-    return upgradeSnapshotSchema.parse(JSON.parse(await readFile(path, 'utf8')));
+    text = await readFile(path, 'utf8');
   } catch (error) {
     throw new Error(
       `No upgrade snapshot at ${path}: run infra/scripts/staging.sh previous first.`,
@@ -166,4 +169,5 @@ export async function readUpgradeSnapshot(settings: StagingSettings): Promise<Up
       },
     );
   }
+  return upgradeSnapshotSchema.parse(JSON.parse(text));
 }

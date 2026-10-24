@@ -462,7 +462,7 @@ echo "$image@$(gcloud artifacts docker images describe "$image:production" --pro
 
 실제 사용자는 빈 데이터베이스가 아니라 이전 릴리스의 앱과 데이터를 가지고 온다. 그래서 `run`은 후보를 바로 띄우지 않는다.
 
-- **이전 릴리스**는 운영에서 지금 도는 이미지다. up이 운영 레지스트리에서 `production` 태그의 digest를 읽고(위 명령과 같다, 읽기만 한다), `docker buildx imagetools inspect`로 그 이미지 설정의 `SPEELY_RELEASE`(`deploy.sh`가 넣은 git 리비전)를 읽는다. 이미지 경로와 태그는 Terraform의 `server_image`·`release_tag`를 운영 프로젝트로 푼 값이다. 그 커밋이 이전 릴리스의 앱 빌드의 출처다. 이미지에 리비전이 없거나 fetch 뒤에도 커밋이 없으면 아무것도 만들기 전에 멈춘다.
+- **이전 릴리스**는 운영에서 지금 도는 이미지다. up이 운영 레지스트리에서 `production` 태그의 digest를 읽고(위 명령과 같다, 읽기만 한다), `docker buildx imagetools inspect`로 그 이미지 설정의 `SPEELY_RELEASE`(`deploy.sh`가 넣은 git 리비전)를 읽는다. 이미지 경로는 Terraform의 `server_image`와 같은 모양(`registry_host`/운영 프로젝트/`name`/server, `registry.tf`의 저장소 이름이 `local.name`인 동안)으로 만들고, 태그는 `release_tag`를 읽는다. 그 커밋이 이전 릴리스의 앱 빌드의 출처다. 이미지에 리비전이 없거나 fetch 뒤에도 커밋이 없으면 아무것도 만들기 전에 멈춘다.
 - up은 그 이전 이미지를 스테이징 레지스트리의 `production` 태그로 그대로 복사해(digest 대조) 띄운다. 후보는 기록만 해 둔다.
 - `previous`가 이전 릴리스의 앱으로 합성 데이터를 넣는다. 이전 커밋의 소스를 `git archive`로 `.cache/staging-infra/previous-release/<커밋>/`에 풀고 `npm ci`한다. 웹은 이전 이미지가 내장한 웹 번들을, 폰은 그 커밋의 빌드 스크립트(`acceptance:android-build`, 없는 오래된 커밋은 그 스크립트가 하는 `native-debug.ts`와 Gradle)로 만든 스테이징 주소의 디버그 앱을 쓴다. 폰에 설치된 앱이 스테이징 주소용 빌드일 때만 지우고(앱 데이터도 지워진다) 이전 앱을 설치한다. 다른 서버용 앱이 있으면(예: 사용자의 베타) 아무것도 지우지 않고 멈춘다.
   - 케이스는 `tests/acceptance/upgrade-cases.ts`의 목록이다: 웹 [W04][W05][W06][W08][W09][W10][W12][W14][W15][W16][W18][W20][W22][W25](데스크톱), 폰 [P01][P03]. 이 케이스들은 계정을 지우지 않고 `.cache/staging-infra/run/upgrade-accounts.jsonl`에 남긴다. 계정, 이메일 인증과 비밀번호 복구, 거래와 환불, 같은 결제 연결 결정, 사람, Jev 가져오기, 표 카테고리, 공유 원장과 멤버·초대, 이름을 바꾸고 보관했다 되살린 공유 카테고리, 규칙, 패턴 동의 기록, 다이어리와 다이어리에 저장한 Jev 답변, 명세서 파일(XLSX·CSV)에서 읽은 행, 탈퇴한 파트너가 넘긴 원장이 남는다. 동의한 계정들이 확정한 패턴 기여(W17)는 넣지 않는다: 남긴 계정의 API로 다시 읽을 수 없고, 남겨 두면 뒤의 W17이 보는 제안이 바뀐다.
@@ -491,7 +491,7 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `up --image …` | 이전 릴리스 확인(운영 이미지 digest와 `SPEELY_RELEASE`, 읽기만) → API 사용 설정 → 남겨 둔 자원 가져오기(이 체크아웃의 state에 없으면 `terraform import`) → 비밀 슬롯·레지스트리·DNS 영역(없을 때만) 생성 → DNS 위임 → 비밀값 → 이전 릴리스 이미지 복사(후보는 기록만) → 전체 apply → 인증서 ACTIVE(남겨 둔 인증서는 이미 ACTIVE)와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다). 끝에 걸린 시간(apply까지, 인증서 ACTIVE까지, 전체)을 출력한다 |
+| `up --image …` | API 사용 설정 → 이전 릴리스 확인(운영 이미지 digest와 `SPEELY_RELEASE`, 읽기만) → 남겨 둔 자원 가져오기(이 체크아웃의 state에 없으면 `terraform import`) → 비밀 슬롯·레지스트리·DNS 영역(없을 때만) 생성 → DNS 위임 → 비밀값 → 이전 릴리스 이미지 복사(후보는 기록만) → 전체 apply → 인증서 ACTIVE(남겨 둔 인증서는 이미 ACTIVE)와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다). 끝에 걸린 시간(apply까지, 인증서 ACTIVE까지, 전체)을 출력한다 |
 | `check [--from STEP]` | 점검 단계를 차례로. 실패하면 다시 시작할 명령을 출력한다 |
 | `--without-phone` | `run`·`check`에서 `phone` 단계와 업그레이드 리허설의 폰 부분(이전 앱 빌드·설치, 폰 시드, 이전 앱 케이스)을 건너뛴다. 그 실행은 나머지가 모두 통과해도 인수테스트 통과가 아니다(`run`은 종료 코드 1과 요약의 NOT an acceptance pass, `check`는 나머지 단계가 모두 통과하면 종료 코드 3) |
 | `STEP` | 점검 단계 하나 |

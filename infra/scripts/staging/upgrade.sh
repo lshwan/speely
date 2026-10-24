@@ -14,8 +14,9 @@ case_pattern() {
 release_from_image_config='(if has("config") then . else (.["linux/amd64"] // {}) end)
   | (.config.Env // [])[] | select(startswith("SPEELY_RELEASE=")) | ltrimstr("SPEELY_RELEASE=")'
 
-# The image production runs: staging's server_image and release_tag (infra/locals.tf) as they resolve for the
-# production project. Read only: production's registry is never written to.
+# The image production runs: infra/locals.tf's server_image rebuilt for the production project (its repository
+# is registry.tf's local.name; keep the two in step), at release_tag. Read only: production's registry is never
+# written to.
 production_release_image() {
   local image release_tag digest
   image="$(staging_value "\"\${local.registry_host}/$production_project_id/\${local.name}/server\"")"

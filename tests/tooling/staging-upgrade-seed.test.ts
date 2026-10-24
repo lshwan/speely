@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readJson } from '../../scripts/operations/staging/staging-api';
-import { readAgainThroughSession } from '../../scripts/operations/staging/upgrade-seed';
+import {
+  readAgainThroughSession,
+  readUpgradeSnapshot,
+  writeUpgradeSnapshot,
+} from '../../scripts/operations/staging/upgrade-seed';
 import {
   missingFromView,
   upgradeSeedDifferences,
@@ -219,5 +223,19 @@ describe('reading the seed again after the switch', () => {
     if (typeof read === 'string') throw new Error(read);
     expect(read.views['/api/me']).toEqual({ user: { id: 'u-1' }, groups: [{ id: 'g-1' }] });
     expect(Object.keys(read.views)).toContain('/api/groups/g-1/transactions');
+  });
+});
+
+describe('the upgrade snapshot file', () => {
+  it('refuses to write an empty seed, and tells a missing snapshot from a malformed one', async () => {
+    const runDirectory = (await temporaryFile('run')).replace(/\/run$/, '');
+    const settings = {
+      origin: 'https://staging.speely.app',
+      project: 'speely-staging',
+      runDirectory,
+    };
+    await expect(readUpgradeSnapshot(settings)).rejects.toThrow('No upgrade snapshot at');
+    await expect(writeUpgradeSnapshot(settings, { accounts: [] })).rejects.toThrow();
+    await expect(readUpgradeSnapshot(settings)).rejects.toThrow('No upgrade snapshot at');
   });
 });
