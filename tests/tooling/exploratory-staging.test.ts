@@ -82,13 +82,15 @@ function fakeStaging() {
   const sessions = new Map<string, string>();
   const transactions: FakeTransaction[] = [];
   const sent: SentMail[] = [];
-  const outbox: SentMail[] = [];
+  const outbox: Array<SentMail & { listingsLeft: number }> = [];
   const grants = new Map<string, { userId: string; kind: 'verify' | 'recover' }>();
   const sharedLedgers: SharedLedger[] = [];
   const deletionSuccessors: Record<string, string>[] = [];
   const failures = { me: 0 };
   // The server's one recovery mail a minute per account: a request inside that minute sends nothing.
   const recoveryThrottle = { swallowNext: false };
+  // How many more Resend listings the next recovery mail takes to appear in.
+  const slowDelivery = { nextRecoveryListings: 0 };
 
   const json = (status: number, body: unknown, headers: [string, string][] = []) =>
     new Response(JSON.stringify(body), {
@@ -110,13 +112,19 @@ function fakeStaging() {
     for (const [earlier, grant] of grants)
       if (grant.userId === user.id && grant.kind === kind) grants.delete(earlier);
     grants.set(token, { userId: user.id, kind });
-    // Resend lists a recovery mail only after one more listing, as its delivery is asynchronous.
-    (kind === 'recover' ? outbox : sent).unshift({
+    const email = {
       id: randomUUID(),
       to: user.email,
       subject: kind === 'verify' ? 'Speely 이메일 인증' : 'Speely 비밀번호 재설정',
       text: `링크: ${origin}/#${kind}=${token}`,
-    });
+    };
+    if (kind === 'verify') {
+      sent.unshift(email);
+      return;
+    }
+    // Resend lists a recovery mail only after one more listing, as its delivery is asynchronous.
+    outbox.push({ ...email, listingsLeft: 1 + slowDelivery.nextRecoveryListings });
+    slowDelivery.nextRecoveryListings = 0;
   };
 
   const sessionUser = (init: RequestInit | undefined): FakeUser | undefined => {
@@ -233,7 +241,15 @@ function fakeStaging() {
       const listed = json(200, {
         data: sent.map(({ id, to, subject }) => ({ id, to: [to], subject })),
       });
-      sent.unshift(...outbox.splice(0));
+      for (const pending of outbox) pending.listingsLeft -= 1;
+      const arrived = outbox.filter(pending => pending.listingsLeft <= 0);
+      for (const { id, to, subject, text } of arrived) {
+        outbox.splice(
+          outbox.findIndex(pending => pending.id === id),
+          1,
+        );
+        sent.unshift({ id, to, subject, text });
+      }
       return listed;
     }
     const email = sent.find(candidate => url.pathname === `/emails/${candidate.id}`);
@@ -256,6 +272,7 @@ function fakeStaging() {
     deletionSuccessors,
     failures,
     recoveryThrottle,
+    slowDelivery,
     fetchStub,
     byEmail,
   };
@@ -355,6 +372,21 @@ it("asks for recovery again once the minute an agent's recent request holds it b
     failures: [],
   });
   expect(staging.users.size).toBe(0);
+});
+
+it('ignores a first recovery mail that arrives after the wait, since asking again invalidated it', async () => {
+  const staging = fakeStaging();
+  const account = newBlindAccount('합성 지민');
+  await registerBlindAccount(mail, account);
+  const changed = staging.byEmail(account.email);
+  if (changed) changed.password = 'the agent typed this';
+  // The first mail appears only once the cooldown wait's three polls are over.
+  staging.slowDelivery.nextRecoveryListings = 2;
+
+  expect(await removeBlindAccounts(quickMail, [account])).toEqual({
+    removed: [{ email: account.email, removal: 'deleted' }],
+    failures: [],
+  });
 });
 
 it('leaves an address the agent signed up again at for down, without failing teardown', async () => {

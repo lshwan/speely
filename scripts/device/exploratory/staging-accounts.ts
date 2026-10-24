@@ -131,8 +131,14 @@ async function recoverPassword(mail: StagingMail, email: string): Promise<string
   await requestPasswordRecovery(mail.origin, email);
   let token = await awaitTokenUnlessTimedOut(mail.resendKey, fresh, waits.recoveryCooldownMs);
   if (token === undefined) {
+    // A first mail that arrives late carries a link the repeated request invalidates.
+    const sentBeforeRetry = await sentMailIds(mail.resendKey, query);
     await requestPasswordRecovery(mail.origin, email);
-    token = await awaitTokenUnlessTimedOut(mail.resendKey, fresh, waits.deliveryMs);
+    token = await awaitTokenUnlessTimedOut(
+      mail.resendKey,
+      { ...query, excludeIds: sentBeforeRetry },
+      waits.deliveryMs,
+    );
   }
   if (token === undefined) return undefined;
   await confirmPasswordRecovery(mail.origin, { token, newPassword: password });
