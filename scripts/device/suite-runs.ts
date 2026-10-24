@@ -69,6 +69,11 @@ function isHarnessPath(path: string): boolean {
   return harnessPathPrefixes.some(prefix => path.startsWith(prefix));
 }
 
+/** The top level of the checkout that holds `directory`, where build evidence hashes its sources. */
+export async function repositoryTopLevel(directory: string): Promise<string> {
+  return (await git(directory, ['rev-parse', '--show-toplevel'])).trim();
+}
+
 /** The commit checked out, and whether the tree a suite runs from is exactly that commit. */
 export async function readSuiteCheckout(repositoryDirectory: string): Promise<SuiteCheckout> {
   const commit = (await git(repositoryDirectory, ['rev-parse', 'HEAD'])).trim();
