@@ -451,6 +451,20 @@ describe('staging upgrade rehearsal: a rerun of up after the switch', () => {
     expect(status).toBe(1);
   });
 
+  it('stops up when gcloud cannot list the instances, since the app VM may run the candidate', () => {
+    const { status, output } = refusal(
+      [
+        recordedRelease(candidateImage),
+        'staging_output() { echo speely-staging-app; }',
+        'gcloud() { echo "ERROR: (gcloud.compute.instances.list) reauthentication required" >&2; return 1; }',
+      ].join('\n'),
+    );
+    expect(output).toContain("could not list staging's instances");
+    expect(output).toContain('reauthentication required');
+    expect(output).not.toContain('UP CONTINUED');
+    expect(status).toBe(1);
+  });
+
   it('lets up go on before the switch, with no recorded candidate, no app VM, or the candidate as the previous release', () => {
     const otherPathToPrevious = `europe-docker.pkg.dev/elsewhere/server@${previousDigest}`;
     for (const setup of [

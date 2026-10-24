@@ -56,10 +56,15 @@ refuse_up_after_switch() {
     && [ "$(cut -d@ -f2 <"$previous_release_image_file")" = "${candidate##*@}" ]; then
     return 0
   fi
-  instance="$(staging_output instance_name 2>/dev/null)" || return 0
-  [ -n "$(gcloud compute instances list --project "$staging_project_id" --filter="name=$instance" \
-    --format='value(name)')" ] || return 0
-  local digests
+  if ! instance="$(staging_output instance_name)"; then
+    echo "up: terraform names no app VM, so staging has not switched to the candidate"
+    return 0
+  fi
+  local listed digests
+  listed="$(gcloud compute instances list --project "$staging_project_id" --filter="name=$instance" \
+    --format='value(name)')" \
+    || fail "could not list staging's instances, so up cannot tell whether $instance runs the candidate. Nothing was changed on staging: run up again once gcloud answers."
+  [ -n "$listed" ] || return 0
   digests="$(server_image_digests)" \
     || fail "could not ask the app VM $instance which release it runs, so up cannot tell whether staging has switched to the candidate. Nothing was changed on staging: run up again once it answers, or down first."
   if grep -qF -- "${candidate##*@}" <<<"$digests"; then
