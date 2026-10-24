@@ -70,9 +70,10 @@ test('[P18] signs an existing account in on the phone, records a purchase the se
   onPhone,
   accounts,
   target,
+  traces,
 }) => {
   const account = accounts.create('폰 기존 계정');
-  const session = await signUpByApi(target.origin, account);
+  const session = await signUpByApi({ origin: target.origin, traces }, account);
   try {
     await signIn(onPhone, account);
     const dinner = {

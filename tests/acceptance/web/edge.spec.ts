@@ -2,6 +2,7 @@ import { request as playwrightRequest, type APIResponse } from '@playwright/test
 import { z } from 'zod';
 import { signUp } from '../../device/helpers/account-screens';
 import { signInByApi } from '../helpers/account-api';
+import { tracedApi } from '../helpers/case-traces';
 import { expect, test } from '../helpers/acceptance-test';
 
 const modelPath = '/models/extractor.gguf';
@@ -27,12 +28,14 @@ test('[W01] serves the app with its security headers and health, installs the of
   onWeb,
   accounts,
   target,
+  traces,
 }, testInfo) => {
-  const health = await request.get('/api/health');
+  const anonymous = tracedApi(request, traces);
+  const health = await anonymous.get('/api/health');
   expect(health.status()).toBe(200);
   expect(z.object({ ok: z.literal(true) }).parse(await health.json()).ok).toBe(true);
 
-  const index = await request.get('/');
+  const index = await anonymous.get('/');
   expect(index.status()).toBe(200);
   const headers = index.headers();
   expect(headers['content-type']).toContain('text/html');
@@ -44,8 +47,8 @@ test('[W01] serves the app with its security headers and health, installs the of
   expect(headers['cross-origin-opener-policy']).toBe('same-origin');
   expect(headers['cache-control']).toBe('no-store');
 
-  expect((await request.get('/api/me')).status()).toBe(401);
-  expect((await request.head(modelPath)).status()).toBe(401);
+  expect((await anonymous.get('/api/me')).status()).toBe(401);
+  expect((await anonymous.head(modelPath)).status()).toBe(401);
 
   // The shell worker installs on the first visit and controls the page after a reload.
   const shellScript = await page.evaluate(async () => {
@@ -59,18 +62,22 @@ test('[W01] serves the app with its security headers and health, installs the of
   // A HEAD reserves no download budget: it shows the deployment holds the design model.
   const account = accounts.create('모델 확인');
   await signUp(onWeb, account);
-  const model = await page.request.head(modelPath);
+  const signedIn = tracedApi(page.request, traces);
+  const model = await signedIn.head(modelPath);
   expect(model.status()).toBe(200);
   expect(Number(model.headers()['content-length'])).toBeGreaterThan(0);
 
   if (testInfo.project.name !== downloadingProject) return;
 
   // The web downloads with its session cookie, through the load balancer, a range at a time.
-  await expectModelStart(await page.request.get(modelPath, { headers: { range: firstKilobyte } }));
+  await expectModelStart(await signedIn.get(modelPath, { headers: { range: firstKilobyte } }));
 
   // The native app downloads with a one-time ticket in a header and no cookie.
-  const session = await signInByApi(target.origin, account);
-  const noCookies = await playwrightRequest.newContext({ baseURL: target.origin });
+  const session = await signInByApi({ origin: target.origin, traces }, account);
+  const noCookies = tracedApi(
+    await playwrightRequest.newContext({ baseURL: target.origin }),
+    traces,
+  );
   try {
     const ticketResponse = await session.context.post('/api/model-download-ticket', {
       headers: session.writeHeaders,

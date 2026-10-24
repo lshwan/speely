@@ -19,6 +19,7 @@ import {
   readKeptAccounts,
 } from '../acceptance/helpers/kept-accounts';
 import { accountRegistry, settleCaseAccounts } from '../acceptance/helpers/synthetic-accounts';
+import { caseTraces } from '../acceptance/helpers/case-traces';
 import type { Mailbox } from '../acceptance/helpers/mailbox';
 
 const temporaryRoots: string[] = [];
@@ -145,21 +146,17 @@ describe("settling a case's accounts", () => {
   it('keeps them in the named file and deletes nothing, or deletes them when no file is named', async () => {
     const calls: string[] = [];
     const handle = {
-      cleanUp: async (origin: string) => {
+      cleanUp: async ({ origin }: { origin: string }) => {
         calls.push(`cleanUp ${origin}`);
       },
       keep: async (path: string) => {
         calls.push(`keep ${path}`);
       },
     };
-    await settleCaseAccounts(handle, {
-      origin: 'https://staging.speely.app',
-      keptAccountsFile: '/run/kept.jsonl',
-    });
-    await settleCaseAccounts(handle, {
-      origin: 'https://staging.speely.app',
-      keptAccountsFile: undefined,
-    });
+    const origin = 'https://staging.speely.app';
+    const traces = caseTraces(origin);
+    await settleCaseAccounts(handle, { origin, traces, keptAccountsFile: '/run/kept.jsonl' });
+    await settleCaseAccounts(handle, { origin, traces, keptAccountsFile: undefined });
     expect(calls).toEqual(['keep /run/kept.jsonl', 'cleanUp https://staging.speely.app']);
   });
 });

@@ -4,7 +4,31 @@
 
 up_and_check() {
   step_up "$1"
-  run_check_steps
+  check_and_trace
+}
+
+# The checks, then every acceptance case traced whatever failed, so a failing case still gets its records.
+# The first failure's status wins; a trace that finds a gap fails a run whose checks passed.
+check_and_trace() {
+  local check_status trace_status results
+  # Inside the subshell below, an unknown step would end only the checks, and the trace would still wait on Cloud Logging.
+  if [ -n "${1:-}" ] && ! is_check_step "$1"; then fail "unknown step $1. $usage"; fi
+  set +e
+  # A subshell: run_check_steps switches -e back on, and its nonzero return would end this shell here.
+  (run_check_steps "$@")
+  check_status=$?
+  # Checks that passed ran every case, so they must have left results; failed ones may have stopped before any.
+  results=optional
+  [ "$check_status" -ne 0 ] || results=required
+  echo "== staging: tracing the acceptance cases"
+  (
+    set -e
+    trace_acceptance_cases "$results"
+  )
+  trace_status=$?
+  set -e
+  [ "$check_status" -eq 0 ] || return "$check_status"
+  return "$trace_status"
 }
 
 # Runs a phase as its own process group (job control is on in run), so a terminal's Ctrl-C reaches

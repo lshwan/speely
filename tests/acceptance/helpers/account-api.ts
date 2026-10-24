@@ -1,8 +1,9 @@
-import { expect, request, type APIRequestContext, type APIResponse } from '@playwright/test';
+import { expect, request, type APIResponse } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { dashboardSchema, type Dashboard, type TransactionInput } from '../../../domain/contracts';
 import type { SyntheticAccount } from '../../device/helpers/account-screens';
+import { tracedApi, type TracedApi, type TracedOrigin } from './case-traces';
 import { respectingRateLimit } from './synthetic-accounts';
 
 // The HTTP API as a client uses it, for accounts a case needs but never looks at on screen.
@@ -15,18 +16,19 @@ const summarySchema = z.object({
 
 /** A signed-in API session of one account. */
 export type ApiSession = {
-  context: APIRequestContext;
+  context: TracedApi;
   userId: string;
   personalGroupId: string;
   writeHeaders: Record<string, string>;
 };
 
 async function sessionAfter(
-  context: APIRequestContext,
-  { origin, response, name }: { origin: string; response: APIResponse; name: string },
+  context: TracedApi,
+  { origin, traces, response, name }: TracedOrigin & { response: APIResponse; name: string },
 ): Promise<ApiSession> {
   expect(response.status(), `API sign-in of ${name}`).toBe(200);
   const { csrf, user } = authenticationSchema.parse(await response.json());
+  traces.recordAccountId(user.id);
   const summary = summarySchema.parse(await (await context.get('/api/me')).json());
   const personal = summary.groups.find(group => group.ownerId === user.id);
   if (!personal) throw new Error(`${name} has no personal ledger`);
@@ -38,27 +40,33 @@ async function sessionAfter(
   };
 }
 
-export async function signUpByApi(origin: string, account: SyntheticAccount): Promise<ApiSession> {
-  const context = await request.newContext({ baseURL: origin });
+export async function signUpByApi(
+  { origin, traces }: TracedOrigin,
+  account: SyntheticAccount,
+): Promise<ApiSession> {
+  const context = tracedApi(await request.newContext({ baseURL: origin }), traces);
   const response = await respectingRateLimit(() =>
     context.post('/api/auth/register', {
       headers: { origin },
       data: { name: account.name, email: account.email, password: account.password },
     }),
   );
-  return sessionAfter(context, { origin, response, name: account.name });
+  return sessionAfter(context, { origin, traces, response, name: account.name });
 }
 
 /** Another session of an account the case already signed up, as a second device would hold. */
-export async function signInByApi(origin: string, account: SyntheticAccount): Promise<ApiSession> {
-  const context = await request.newContext({ baseURL: origin });
+export async function signInByApi(
+  { origin, traces }: TracedOrigin,
+  account: SyntheticAccount,
+): Promise<ApiSession> {
+  const context = tracedApi(await request.newContext({ baseURL: origin }), traces);
   const response = await respectingRateLimit(() =>
     context.post('/api/auth/login', {
       headers: { origin },
       data: { email: account.email, password: account.password },
     }),
   );
-  return sessionAfter(context, { origin, response, name: account.name });
+  return sessionAfter(context, { origin, traces, response, name: account.name });
 }
 
 const savedDashboardsSchema = z.array(

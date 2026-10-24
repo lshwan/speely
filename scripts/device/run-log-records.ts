@@ -22,6 +22,9 @@ export const webTraceIdsAnnotation = 'web-trace-ids';
 /** The Playwright annotation that carries the account and ledger ids a test created. */
 export const createdIdsAnnotation = 'created-ids';
 
+/** The Playwright annotation naming the test phone's model, which its load-balancer requests carry in their user agent. */
+export const phoneModelAnnotation = 'phone-model';
+
 /**
  * What ties a record to one test. The window only bounds the search: a server also serves others (production does),
  * so a record is the test's only when it carries a trace id the test saw or, inside the window, an account or ledger

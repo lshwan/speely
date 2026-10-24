@@ -106,6 +106,7 @@ export function registerAuthRoutes(
         requestSessionHash(request),
         passwordChangeSchema.parse(request.body),
       );
+      logEvent(request.log, { event: 'account.password_changed', accountId: request.userId });
       setSessionCookie(reply, session);
       return { ok: true, csrf: session.csrf };
     },
@@ -113,6 +114,7 @@ export function registerAuthRoutes(
 
   app.post('/api/auth/logout', async (request, reply) => {
     await auth.logout(requestSessionHash(request));
+    logEvent(request.log, { event: 'account.signed_out', accountId: request.userId });
     clearSessionCookie(reply);
     return { ok: true };
   });

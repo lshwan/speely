@@ -2,6 +2,7 @@ import { expect, request, test, type APIRequestContext, type APIResponse } from 
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { SyntheticAccount } from '../../device/helpers/account-screens';
+import type { TracedOrigin } from './case-traces';
 import { appendKeptAccounts } from './kept-accounts';
 import type { Mailbox } from './mailbox';
 
@@ -42,9 +43,11 @@ type TrackedAccount = { account: SyntheticAccount; passwords: string[] };
 
 type SignedIn = { context: APIRequestContext; csrf: string; password: string };
 
+const signedInSchema = z.object({ csrf: z.string(), user: z.object({ id: z.uuid() }) });
+
 /** Sign in with the first candidate password the deployment accepts; undefined when it refuses them all. */
 async function signInWithAny(
-  origin: string,
+  { origin, traces }: TracedOrigin,
   { account, passwords }: TrackedAccount,
 ): Promise<SignedIn | undefined> {
   for (const password of passwords) {
@@ -57,8 +60,11 @@ async function signInWithAny(
           data: { email: account.email, password },
         }),
       );
+      traces.recordResponse(login);
       if (login.status() === 200) {
-        const { csrf } = z.object({ csrf: z.string() }).parse(await login.json());
+        const { csrf, user } = signedInSchema.parse(await login.json());
+        // The phone's own requests show no trace id; its account's id is what ties them to the case.
+        traces.recordAccountId(user.id);
         signedIn = { context, csrf, password };
         return signedIn;
       }
@@ -71,8 +77,9 @@ async function signInWithAny(
 }
 
 /** Delete the account as the settings panel does; a deployment that refuses every password fails loudly. */
-async function deleteRemotely(origin: string, tracked: TrackedAccount): Promise<void> {
-  const signedIn = await signInWithAny(origin, tracked);
+async function deleteRemotely(target: TracedOrigin, tracked: TrackedAccount): Promise<void> {
+  const { origin } = target;
+  const signedIn = await signInWithAny(target, tracked);
   if (!signedIn)
     throw new Error(
       'the deployment refused every password the case gave it, so the account may still be there',
@@ -84,6 +91,7 @@ async function deleteRemotely(origin: string, tracked: TrackedAccount): Promise<
         data: { currentPassword: signedIn.password, confirmation: deletionConfirmation },
       }),
     );
+    target.traces.recordResponse(deletion);
     expect(deletion.status(), `cleanup deletion of ${tracked.account.name}`).toBe(200);
   } finally {
     await signedIn.context.dispose();
@@ -93,7 +101,7 @@ async function deleteRemotely(origin: string, tracked: TrackedAccount): Promise<
 /** A registry whose cleanup deletes, newest first, every account the case left; joined members go before owners. */
 export function accountRegistry(mailbox: Mailbox): {
   registry: AccountRegistry;
-  cleanUp: (origin: string) => Promise<void>;
+  cleanUp: (target: TracedOrigin) => Promise<void>;
   /** In place of cleanup: append every account the case left to the file, to be found again later. */
   keep: (path: string) => Promise<void>;
 } {
@@ -119,11 +127,11 @@ export function accountRegistry(mailbox: Mailbox): {
 
   /** Delete one account, or say why it may still be on the deployment. */
   const cleanUpAccount = async (
-    origin: string,
+    target: TracedOrigin,
     tracked: TrackedAccount,
   ): Promise<string | undefined> => {
     try {
-      await deleteRemotely(origin, tracked);
+      await deleteRemotely(target, tracked);
       live.delete(tracked.account.email);
       return undefined;
     } catch (error) {
@@ -132,10 +140,10 @@ export function accountRegistry(mailbox: Mailbox): {
   };
 
   // Every account is attempted before one failure is reported, so a refused deletion leaves no others behind.
-  const cleanUp = async (origin: string) => {
+  const cleanUp = async (target: TracedOrigin) => {
     const failures: string[] = [];
     for (const tracked of [...live.values()].reverse()) {
-      const failure = await cleanUpAccount(origin, tracked);
+      const failure = await cleanUpAccount(target, tracked);
       if (failure) failures.push(failure);
     }
     if (failures.length > 0)
@@ -158,8 +166,8 @@ export function accountRegistry(mailbox: Mailbox): {
 /** After a case: keep its accounts in the named file when the run asks for that, else delete them. */
 export async function settleCaseAccounts(
   { cleanUp, keep }: Pick<ReturnType<typeof accountRegistry>, 'cleanUp' | 'keep'>,
-  { origin, keptAccountsFile }: { origin: string; keptAccountsFile: string | undefined },
+  { keptAccountsFile, ...target }: TracedOrigin & { keptAccountsFile: string | undefined },
 ): Promise<void> {
   if (keptAccountsFile) await keep(keptAccountsFile);
-  else await cleanUp(origin);
+  else await cleanUp(target);
 }

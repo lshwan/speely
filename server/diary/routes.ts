@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Store } from '../store';
 import { id } from '../route-params';
+import { logEvent } from '../telemetry/server-logger';
 import type { AiService } from '../model/ai';
 import type { JevClient } from '../model/jev-client';
 import { checkDesignRequest, reviewDesignTexts } from './service';
@@ -27,13 +28,22 @@ export function registerDiaryRoutes(
         .object({ revision: z.number().int().nonnegative(), document: z.unknown() })
         .strict()
         .parse(req.body);
-      return store.saveDashboard(
+      const ledgerId = id.parse(req.params.groupId);
+      const saved = await store.saveDashboard(
         req.userId,
-        id.parse(req.params.groupId),
+        ledgerId,
         id.parse(req.params.dashboardId),
         body.revision,
         body.document,
       );
+      logEvent(req.log, {
+        event: 'dashboard.saved',
+        accountId: req.userId,
+        ledgerId,
+        dashboardId: saved.id,
+        revision: saved.revision,
+      });
+      return saved;
     },
   );
 

@@ -37,6 +37,7 @@ done
 
 # previous seeds the previous release staging comes up on, switch moves it to the candidate, and every later
 # step runs on that data. logs runs last, so its ERROR and log.rejected checks cover every step before it.
+# After the steps, passed or failed, check_and_trace (run.sh) traces every acceptance case.
 check_steps=(previous switch upgraded provision edge seed acceptance phone operations reboot cutover logs)
 usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST [--without-phone] | up --image IMAGE@sha256:DIGEST | check [--from STEP] [--without-phone] | STEP | down [--all] (STEP: ${check_steps[*]})"
 
@@ -88,8 +89,8 @@ case "$command" in
   check)
     prepare_staging_run
     case "${2:-}" in
-      '') run_check_steps ;;
-      --from) run_check_steps "${3:?$usage}" ;;
+      '') check_and_trace ;;
+      --from) check_and_trace "${3:?$usage}" ;;
       *) fail "$usage" ;;
     esac
     [ "$phone_cases" != skipped ] || exit "$not_an_acceptance_pass_status"

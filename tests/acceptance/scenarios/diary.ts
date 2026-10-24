@@ -14,6 +14,7 @@ import { recordManually, wonText } from '../../device/helpers/ledger-screens';
 import { expectLedgerViews } from '../../device/helpers/ledger-views';
 import { sameDesignContent } from '../../../domain/design-equality';
 import { savedDashboards, signInByApi, type SavedDashboard } from '../helpers/account-api';
+import type { TracedOrigin } from '../helpers/case-traces';
 import type { DevicePair } from '../helpers/device-pair';
 
 // Steps shared by the web and phone cases: the encrypted design draft, the ledger chat through real Jev, and a
@@ -100,8 +101,8 @@ export async function answerSpendingQuestion(device: Device): Promise<void> {
 }
 
 /** The account's one saved diary design, read through the API as the server stored it. */
-async function savedDesign(origin: string, account: SyntheticAccount): Promise<SavedDashboard> {
-  const session = await signInByApi(origin, account);
+async function savedDesign(api: TracedOrigin, account: SyntheticAccount): Promise<SavedDashboard> {
+  const session = await signInByApi(api, account);
   try {
     const saved = await savedDashboards(session);
     expect(saved).toHaveLength(1);
@@ -119,18 +120,18 @@ export async function designDiaryOnDevice(
   { actor, observer }: DevicePair,
   {
     account,
-    origin,
+    api,
     designTimeoutMs,
-  }: { account: SyntheticAccount; origin: string; designTimeoutMs: number },
+  }: { account: SyntheticAccount; api: TracedOrigin; designTimeoutMs: number },
 ): Promise<void> {
   await startEditing(actor);
   await saveDiary(actor);
-  const baseline = await savedDesign(origin, account);
+  const baseline = await savedDesign(api, account);
 
   await requestDesign(actor, designRequest);
   await expectDesignApplied(actor, designTimeoutMs);
   await saveDiary(actor);
-  const designed = await savedDesign(origin, account);
+  const designed = await savedDesign(api, account);
   expect(designed.revision).toBe(baseline.revision + 1);
   // The model's exact choices are its own; the saved design must differ from the one it replaced.
   expect(sameDesignContent(baseline.document, designed.document)).toBe(false);

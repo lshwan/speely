@@ -131,6 +131,29 @@ it('logs what each download delivered: the whole file, a range or nothing new', 
   ]);
 });
 
+it('logs each ticket it issues by account, never the ticket', async () => {
+  const ledgerStore = await store();
+  const { logger, lines, raw } = capturedLog();
+  const { app } = await createApp({ store: ledgerStore, logger });
+  await registerModelDownloads(app, ledgerStore, { root: directory });
+  const { cookie, csrf, userId } = await login(app);
+
+  try {
+    const ticket = await app.inject({
+      method: 'POST',
+      url: '/api/model-download-ticket',
+      headers: { origin: 'http://localhost:5173', cookie, 'x-csrf-token': csrf },
+    });
+    expect(ticket.statusCode).toBe(200);
+    expect(lines.filter(line => line.event === 'model.ticket_issued')).toEqual([
+      expect.objectContaining({ accountId: userId }),
+    ]);
+    expect(raw.join('')).not.toContain(ticket.json().token);
+  } finally {
+    await app.close();
+  }
+});
+
 it('retains limits across connections and separates calendar months', async () => {
   const path = join(directory, 'usage.sqlite');
   const first = await store(path);
