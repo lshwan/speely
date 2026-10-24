@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { requireJevKey } from '../../scripts/device/jev-key';
+import { requireJevKey } from '../../scripts/operations/jev-key';
 
 it('hands a harness the key from the environment', () => {
   expect(requireJevKey({ TYPESAFE_API_KEY: 'staging-key' }, 'The browser suite')).toBe(

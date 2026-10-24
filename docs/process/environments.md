@@ -17,8 +17,8 @@ description: "The three environments — local development, staging (GCP project
 
 Everything that runs on this Mac.
 
-- **Dev servers:** `npm run dev:server` (API on `127.0.0.1:8787`, ledger `.data/speely.sqlite`) and `npm run dev` (web on `127.0.0.1:5173`).
-- **Local beta:** `npm run beta:local` serves the built app on `127.0.0.1:4180`, ledger `.data/local-beta.sqlite`.
+- **Dev servers:** `npm run dev:server` (API on `127.0.0.1:8787`, ledger `.data/speely.sqlite`; reads card text with the real Jev and refuses to start without a non-production `TYPESAFE_API_KEY`) and `npm run dev` (web on `127.0.0.1:5173`).
+- **Local beta:** `npm run beta:local` serves the built app on `127.0.0.1:4180`, ledger `.data/local-beta.sqlite`; it too needs a non-production `TYPESAFE_API_KEY`.
 - **The user's physical beta:** the server on port `4183` with `.cache/physical-beta.sqlite`, used by the S24 install. It holds the user's live data. Agents never touch it.
 - **Tests:** Vitest, Playwright and `npm run test:postgres` start their own servers on test ports with temporary databases. Every Jev-backed server a harness starts (Playwright e2e, the device and iOS suites, exploratory sessions, the local acceptance server) reads card text with the real Jev through a non-production (staging or dev) `TYPESAFE_API_KEY` from the environment, and the run refuses to start without one; there is no synthetic Jev. Only synthetic text is sent. The device suite's second server (`tests/device/helpers/test-server.ts`, for the real-statement import and backup restore) stays keyless on purpose, so the user's statements never reach Jev. Some e2e specs still replace the Speely API's Jev answers in the browser, for fault paths and for screen flows that need a fixed answer. Vitest never reaches the network: its tests inject Jev doubles. The Android device suite (`npm run test:device`, see `device-runs.md`) and the iOS simulator suite (`scripts/device/ios/ios-suite.ts`) run against temporary local servers, never against staging or production.
 - **CI:** the self-hosted runner on this Mac runs the same checks on every PR.

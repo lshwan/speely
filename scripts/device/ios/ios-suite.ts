@@ -25,7 +25,7 @@ import {
   type SuiteCase,
 } from './ios-suite-cases';
 import { startSuiteServer, type HttpTraceEvent } from './ios-suite-server';
-import { requireJevKey } from '../jev-key';
+import { requireJevKey } from '../../operations/jev-key';
 import {
   buildForTesting,
   builtAppPath,

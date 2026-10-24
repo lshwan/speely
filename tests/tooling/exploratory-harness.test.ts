@@ -796,7 +796,6 @@ it('reports a logcat the phone refuses as a watch gap, keeping its stderr', asyn
 async function fakeRepository(serverScript: string): Promise<string> {
   const root = await scratchDirectory('speely-fake-repo-');
   await mkdir(join(root, 'server'));
-  await mkdir(join(root, 'scripts/device'), { recursive: true });
   await writeFile(join(root, 'server/index.ts'), serverScript);
   await symlink(join(repoRoot, 'node_modules'), join(root, 'node_modules'));
   return root;

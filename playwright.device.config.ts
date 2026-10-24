@@ -21,7 +21,7 @@ import {
 } from './tests/device/helpers/device-model';
 import { mailOutboxVariable } from './tests/device/helpers/mail-outbox';
 import { deviceResultsReportPath } from './scripts/device/run-log-records';
-import { requireJevKey } from './scripts/device/jev-key';
+import { requireJevKey } from './scripts/operations/jev-key';
 
 // Workers re-evaluate this config; the inherited variable keeps one database per run.
 process.env.SPEELY_DEVICE_DB ??= `${deviceLedgerDirectory}/device-${Date.now()}.sqlite`;
@@ -40,9 +40,9 @@ if (!Number.isInteger(appApiPort) || appApiPort < 1024 || appApiPort > 65535)
 requireJevKey(process.env, 'The device suite');
 
 // The on-device design spec downloads the real model to the phone and asks the real Jev, so it runs only when asked
-// for (SPEELY_DEVICE_MODEL=1), and then refuses to start without the model file or the key.
+// for (SPEELY_DEVICE_MODEL=1), and then refuses to start without the model file.
 const modelRunRequested = isDeviceModelRunRequested(process.env);
-if (modelRunRequested) assertDeviceModelPrerequisites(process.env);
+if (modelRunRequested) assertDeviceModelPrerequisites();
 
 const settings: DeviceRunSettings = {
   adbPath: process.env.SPEELY_ADB ?? 'adb',

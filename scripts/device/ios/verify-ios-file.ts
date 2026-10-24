@@ -62,8 +62,8 @@ const evidence: Record<string, unknown> = {
   createdAt: new Date().toISOString(),
   sourceReport,
   provenance: extractionFailureSuite
-    ? 'Actual iOS document picker and synthetic-Jev empty-result failure UI plus independent zero-transaction SQLite checks; synthetic table, not extraction accuracy or physical/issuer qualification'
-    : 'Actual iOS document picker and synthetic-Jev reading XCTest plus independent SQLite checks; synthetic file, not issuer format or physical device qualification',
+    ? 'Actual iOS document picker and real-Jev empty-result failure UI plus independent zero-transaction SQLite checks; synthetic table, not extraction accuracy or physical/issuer qualification'
+    : 'Actual iOS document picker and real-Jev reading XCTest plus independent SQLite checks; synthetic file, not issuer format or physical device qualification',
 };
 
 try {
@@ -105,7 +105,7 @@ try {
 
     evidence.reportedFileBytesSha256 = report.fileFixture.bytesSha256;
     evidence.provenance =
-      'Actual iOS XLSX or CSV picker and column mapping, synthetic-Jev reading plus explicit user correction, independent SQLite/source-key checks; not autonomous extraction or issuer qualification. Fixture byte hash is reported by the runner, not independently re-read after cleanup.';
+      'Actual iOS XLSX or CSV picker and column mapping, real-Jev reading plus explicit user correction, independent SQLite/source-key checks; not autonomous extraction or issuer qualification. Fixture byte hash is reported by the runner, not independently re-read after cleanup.';
   } else if (report.fileFixture.encoding) {
     assert.ok(['utf8', 'utf16le'].includes(report.fileFixture.encoding));
     const bytes =

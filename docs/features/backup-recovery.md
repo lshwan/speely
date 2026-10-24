@@ -40,7 +40,7 @@ npx tsx scripts/operations/backup.ts restore .data/backups/speely-2026-09-08.spe
 5. 격리된 시험 서버에서 새 DB를 열고 거래 건수·정수 합계·원 결제/환불 연결·중복 출처·공유 멤버·개인 디자인을 대조한다. 예시:
 
 ```sh
-PORT=8790 SPEELY_DB=.data/restored-2026-09-08.sqlite npm run dev:server
+TYPESAFE_API_KEY=… PORT=8790 SPEELY_DB=.data/restored-2026-09-08.sqlite npm run dev:server
 ```
 
 6. 삭제·철회 이력을 한 디렉터리에 모은다(아래 [복원 시 이력 모으기](#복원-시-이력-모으기)). 그다음 복원본에 이력을 다시 적용한다. 키는 필요 없다.

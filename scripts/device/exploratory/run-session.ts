@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runExploratorySession, sessionExitCode, type SessionMode } from './exploratory-session';
 import { sessionServerPort } from './session-server';
-import { requireJevKey } from '../jev-key';
+import { requireJevKey } from '../../operations/jev-key';
 
 const defaultBudgetMinutes = 30;
 

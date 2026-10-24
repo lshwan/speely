@@ -10,7 +10,7 @@ import {
   e2eWorkerCount,
   fixedSpecOrigin,
 } from './tests/e2e/helpers/e2e-servers';
-import { requireJevKey } from './scripts/device/jev-key';
+import { requireJevKey } from './scripts/operations/jev-key';
 
 // Workers re-evaluate this config; the inherited variable keeps one run directory per run.
 process.env.SPEELY_E2E_RUN ??= `.cache/e2e/browser-${Date.now()}`;

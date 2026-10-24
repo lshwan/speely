@@ -24,6 +24,7 @@ test('draft source survives reopening but is discarded across group and account 
   await routeJevExtraction(page, () => ({ status: 200, transactions: [extracted] }));
 
   const read = async () => {
+    await page.getByLabel('읽은 뒤 Jev로 분류 제안 받기', { exact: true }).uncheck();
     await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
     await expect(page.locator('.draft')).toHaveCount(1);
   };

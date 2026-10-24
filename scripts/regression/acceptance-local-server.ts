@@ -3,7 +3,7 @@ import { createWriteStream } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { modelDirectory, modelFileName } from '../../server/model/model-downloads';
-import { requireJevKey } from '../device/jev-key';
+import { requireJevKey } from '../operations/jev-key';
 import { mailOutboxVariable as serverOutboxVariable } from '../../tests/device/helpers/mail-outbox';
 import { acceptanceLocalPort } from '../../tests/e2e/helpers/e2e-servers';
 import { acceptanceUrlVariable } from '../../tests/acceptance/helpers/acceptance-target';

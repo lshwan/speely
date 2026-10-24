@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { requireJevKey } from './scripts/device/jev-key';
+import { requireJevKey } from './scripts/operations/jev-key';
 
 // table-review.spec.ts asks the real Jev; the local beta server inherits the key from the environment.
 requireJevKey(process.env, 'The compiled file suite');

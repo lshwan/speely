@@ -16,10 +16,10 @@
 
 ```sh
 npx tsx scripts/operations/prepare-usability-fixture.ts
-npm run beta:local
+TYPESAFE_API_KEY=… npm run beta:local
 ```
 
-빌드 후 `http://127.0.0.1:4180/`에서 화면과 API를 함께 실행합니다. 서버는 언어 모델을 실행하지 않습니다. 원장은 `.data/local-beta.sqlite`에 저장되고 종료 후에도 유지됩니다. 터미널에서 Ctrl+C로 종료하며 같은 명령으로 다시 시작합니다. 기존 5173 개발 화면과 데이터는 별개입니다. 이 주소는 해당 PC에서만 접속할 수 있으며 휴대폰 배포 주소가 아닙니다.
+빌드 후 `http://127.0.0.1:4180/`에서 화면과 API를 함께 실행합니다. 서버는 언어 모델을 실행하지 않고, 카드 원문은 실제 Jev가 읽습니다. 운영 키가 아닌 스테이징·개발 `TYPESAFE_API_KEY`가 없으면 시작하지 않습니다. 원장은 `.data/local-beta.sqlite`에 저장되고 종료 후에도 유지됩니다. 터미널에서 Ctrl+C로 종료하며 같은 명령으로 다시 시작합니다. 기존 5173 개발 화면과 데이터는 별개입니다. 이 주소는 해당 PC에서만 접속할 수 있으며 휴대폰 배포 주소가 아닙니다.
 
 처음 받은 프로젝트라면 Node 24 이상에서 `npm ci`를 실행하고 다음 GGUF 파일을 준비해야 합니다. 실행 명령은 모델을 몰래 다운로드하거나 대역으로 바꾸지 않으며 파일이 없으면 시작 전에 이유를 표시합니다.
 
@@ -37,10 +37,10 @@ Node.js 24 이상이 필요합니다.
 npm ci
 npm run typecheck
 npm test
-npm run dev:server
+TYPESAFE_API_KEY=… npm run dev:server
 ```
 
-API는 `http://127.0.0.1:8787`에서 실행됩니다. 첫 실행 시 `.data/speely.sqlite`를 생성합니다. 개발 데이터는 Git에 포함하지 않습니다. 다른 터미널에서 `npm run dev`를 실행하면 `http://127.0.0.1:5173`의 웹 화면이 API에 연결됩니다.
+API는 `http://127.0.0.1:8787`에서 실행되고 카드 원문은 실제 Jev가 읽습니다. 운영 키가 아닌 스테이징·개발 `TYPESAFE_API_KEY`가 없으면 시작하지 않습니다. `npm test`에는 키를 넣지 마세요. 첫 실행 시 `.data/speely.sqlite`를 생성합니다. 개발 데이터는 Git에 포함하지 않습니다. 다른 터미널에서 `npm run dev`를 실행하면 `http://127.0.0.1:5173`의 웹 화면이 API에 연결됩니다.
 
 ```sh
 npm run build
