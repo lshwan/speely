@@ -37,20 +37,20 @@ staging's Cloud Logging); the local Playwright and Vitest suites are outside it.
   (`SPEELY_LOG_LEVEL=debug`) and keeps its output for the run's window; a
   harness that discards it is the first gap to fix.
 - **Every test's records are reachable**, wherever they live — the temporary
-  server's log file or Cloud Logging (the production side: load balancer and any
-  stray request). The harness records each test's time window, the opaque ids of
-  what it created and the trace ids of its requests; the window only bounds the
-  query, and records are selected by those trace or created ids (load-balancer
-  records by trace id and the test phone's user agent together), never by the
-  window alone. Attached load-balancer records drop the client IP and query
+  server's log file, staging's Cloud Logging, or production's (load balancer and
+  any stray request). The harness records each test's time window, the opaque ids
+  of what it created and the trace ids of its requests; the window only bounds
+  the query, and records are selected by those trace or created ids
+  (load-balancer records by trace id, together with the test phone's user agent
+  for phone requests), never by the window alone. Attached load-balancer records drop the client IP and query
   string. The extract is attached to the test's result, always on failure, and
   kept only in the ignored `test-results/` and `reports/`. No test name or new
   data reaches the server.
 - **Every test, passing or failing, is traced through those records.** Normal
   operation must be followable, not only errors: from the records alone,
   rebuild each test's flow — the load-balancer request where there is one,
-  the server request (route,
-  status, latency), the `info` checkpoints in order (each decision and its
+  the server request (route, status, latency), the `info` checkpoints in
+  order (each decision and its
   reason class, each Jev, mail or backup call and its result, each step of a
   multi-step job) and the outcome — and compare it with what the test did.
   The phone's requests are identifiable as the phone (app kind and version,
