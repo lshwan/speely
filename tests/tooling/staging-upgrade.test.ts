@@ -419,27 +419,56 @@ describe('staging upgrade rehearsal: a rerun of up after the switch', () => {
     'staging_ssh() { echo x >>"$run_directory/boot-ids"; echo "boot-$(wc -l <"$run_directory/boot-ids")"; }',
   ].join('\n');
 
+  /** An app VM terraform names and gcloud lists: it exists, so up asks it what it runs. */
+  const existingVm = [
+    'staging_output() { echo speely-staging-app; }',
+    'gcloud() { echo "GCLOUD $*" >&2; echo speely-staging-app; }',
+  ].join('\n');
+
+  function refusal(setup: string): ShellOutcome {
+    return rehearsal().run([setup, 'refuse_up_after_switch', 'echo "UP CONTINUED"'].join('\n'));
+  }
+
   it('refuses up once the app VM runs the recorded candidate, before the release tag moves', () => {
-    const { run } = rehearsal();
-    const { status, output } = run(
-      [recordedRelease(candidateImage), 'refuse_up_after_switch', 'echo "UP CONTINUED"'].join('\n'),
-    );
+    const { status, output } = refusal([recordedRelease(candidateImage), existingVm].join('\n'));
     expect(output).toContain('the app VM already runs the recorded release candidate');
     expect(output).toContain('resume with check --from previous');
     expect(output).not.toContain('UP CONTINUED');
     expect(status).toBe(1);
   });
 
-  it('lets up go on before the switch, with no recorded candidate, or with no app VM to ask', () => {
+  it('stops up when the app VM exists but does not answer, since it may run the candidate', () => {
+    const { status, output } = refusal(
+      [
+        recordedRelease(candidateImage),
+        existingVm,
+        'server_image_digests() { echo "ERROR: (gcloud.compute.start-iap-tunnel) 4033" >&2; return 1; }',
+      ].join('\n'),
+    );
+    expect(output).toContain('could not ask the app VM speely-staging-app which release it runs');
+    expect(output).toContain('4033');
+    expect(output).not.toContain('UP CONTINUED');
+    expect(status).toBe(1);
+  });
+
+  it('lets up go on before the switch, with no recorded candidate, no app VM, or the candidate as the previous release', () => {
+    const otherPathToPrevious = `europe-docker.pkg.dev/elsewhere/server@${previousDigest}`;
     for (const setup of [
-      recordedRelease(previousImage),
-      `${recordedRelease(candidateImage)}\nrm "$release_candidate_file"`,
-      `${recordedRelease(candidateImage)}\nserver_image_digests() { return 1; }`,
+      [recordedRelease(previousImage), existingVm].join('\n'),
+      [recordedRelease(candidateImage), existingVm, 'rm "$release_candidate_file"'].join('\n'),
+      [recordedRelease(candidateImage), 'staging_output() { return 1; }'].join('\n'),
+      [
+        recordedRelease(candidateImage),
+        'staging_output() { echo speely-staging-app; }',
+        'gcloud() { :; }',
+      ].join('\n'),
+      [
+        recordedRelease(previousImage),
+        existingVm,
+        `echo "${otherPathToPrevious}" >"$release_candidate_file"`,
+      ].join('\n'),
     ]) {
-      const { run } = rehearsal();
-      const { status, output } = run(
-        [setup, 'refuse_up_after_switch', 'echo "UP CONTINUED"'].join('\n'),
-      );
+      const { status, output } = refusal(setup);
       expect(output).toContain('UP CONTINUED');
       expect(status).toBe(0);
     }
@@ -450,7 +479,9 @@ describe('staging upgrade rehearsal: a rerun of up after the switch', () => {
     const { status, output } = run(
       [recordedRelease(previousImage), resetting, 'step_reboot'].join('\n'),
     );
-    expect(output).toContain('reboot: the server no longer runs the recorded release candidate');
+    expect(output).toContain(
+      'reboot: the server runs the recorded release candidate, or the checks',
+    );
     expect(output).not.toContain('CALL tsx');
     expect(status).toBe(1);
   });

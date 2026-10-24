@@ -46,15 +46,22 @@ release_commit_of() {
 }
 
 # A rerun of up after the switch would move the release tag back to the previous release, under the data the
-# candidate migrated. No app VM to ask (a first up, or one down destroyed) means nothing has switched.
+# candidate migrated. No app VM (a first up, or one down destroyed) means nothing has switched; a VM that does
+# not answer stops up, since it may run the candidate.
 refuse_up_after_switch() {
-  local candidate digests
+  local candidate instance=""
   [ -s "$release_candidate_file" ] || return 0
   candidate="$(cat "$release_candidate_file")"
-  if [ -s "$previous_release_image_file" ] && [ "$(cat "$previous_release_image_file")" = "$candidate" ]; then
+  if [ -s "$previous_release_image_file" ] \
+    && [ "$(cut -d@ -f2 <"$previous_release_image_file")" = "${candidate##*@}" ]; then
     return 0
   fi
-  digests="$(server_image_digests 2>/dev/null)" || return 0
+  instance="$(staging_output instance_name 2>/dev/null)" || return 0
+  [ -n "$(gcloud compute instances list --project "$staging_project_id" --filter="name=$instance" \
+    --format='value(name)')" ] || return 0
+  local digests
+  digests="$(server_image_digests)" \
+    || fail "could not ask the app VM $instance which release it runs, so up cannot tell whether staging has switched to the candidate. Nothing was changed on staging: run up again once it answers, or down first."
   if grep -qF -- "${candidate##*@}" <<<"$digests"; then
     fail "the app VM already runs the recorded release candidate $candidate: staging has switched, and up would put the previous release back on the candidate's data. Run infra/scripts/staging.sh down, then start again from up (or, after down and up, resume with check --from previous). Nothing was changed on staging."
   fi
