@@ -31,7 +31,7 @@ import {
   type ScreenFacts,
 } from './phone-commands';
 import { filePickerPackages, judgePickerScreen } from './file-picker-labels';
-import type { PhoneDriver } from './phone-daemon';
+import type { PhoneDriver, SpeelyFields } from './phone-daemon';
 
 const userRotationByOrientation: Readonly<Record<Orientation, string>> = Object.freeze({
   portrait: '0',
@@ -71,6 +71,15 @@ const shortestToastMs = 2000;
 function pause(milliseconds: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, milliseconds));
 }
+
+// The input types that hold typed text; a checkbox's or a date's value is not something the agent typed.
+const textFieldTypes: ReadonlyArray<string> = Object.freeze([
+  'text',
+  'email',
+  'search',
+  'tel',
+  'url',
+]);
 
 /** The real phone over adb. No text from the agent reaches the phone's shell except `input text` limited to shell-safe ASCII. */
 export async function createAdbPhoneDriver(
@@ -245,28 +254,41 @@ export async function createAdbPhoneDriver(
     return `typed ${text.length} characters`;
   }
 
-  async function focusedFieldText(): Promise<string | undefined> {
+  /** Every text field on Speely's page, password fields left out; refused unless Speely is in front. */
+  async function readSpeelyFields(): Promise<SpeelyFields> {
     const { foregroundPackage } = await screenFacts();
-    if (foregroundPackage !== speelyPackage) return undefined;
-    return (await speelyPage()).evaluate(() => {
-      const field = document.activeElement;
-      if (field instanceof HTMLInputElement)
-        return field.type === 'password' ? undefined : field.value;
-      if (field instanceof HTMLTextAreaElement) return field.value;
-      return field instanceof HTMLElement && field.isContentEditable
-        ? (field.textContent ?? '')
-        : undefined;
-    });
+    if (foregroundPackage !== speelyPackage) return { type: 'not-in-front' };
+    const texts = await (
+      await speelyPage()
+    ).evaluate(types => {
+      return [...document.querySelectorAll('input, textarea')].flatMap(field => {
+        if (field instanceof HTMLTextAreaElement) return [field.value];
+        return field instanceof HTMLInputElement && types.includes(field.type) ? [field.value] : [];
+      });
+    }, textFieldTypes);
+    return { type: 'read', texts };
   }
 
-  /** Selects the focused field's text and deletes it as a key press, so the app's own input handlers see it. */
-  async function clearFocusedField(): Promise<void> {
+  /** Selects one field's text and deletes it as a key press, so the app's own input handlers see it. */
+  async function clearSpeelyField(index: number): Promise<void> {
     const page = await speelyPage();
-    await page.evaluate(() => {
-      const field = document.activeElement;
-      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.select();
-      else document.execCommand('selectAll');
-    });
+    const found = await page.evaluate(
+      ({ types, wanted }) => {
+        const fields = [...document.querySelectorAll('input, textarea')].filter(
+          field =>
+            field instanceof HTMLTextAreaElement ||
+            (field instanceof HTMLInputElement && types.includes(field.type)),
+        );
+        const field = fields[wanted];
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement))
+          return false;
+        field.focus();
+        field.select();
+        return true;
+      },
+      { types: textFieldTypes, wanted: index },
+    );
+    if (!found) throw new Error('the field to clear is no longer on the page');
     await page.keyboard.press('Backspace');
   }
 
@@ -344,8 +366,8 @@ export async function createAdbPhoneDriver(
   return {
     screenFacts,
     perform,
-    focusedFieldText,
-    clearFocusedField,
+    readSpeelyFields,
+    clearSpeelyField,
     overwriteClipboard,
     close: async () => {
       await state.device?.close();

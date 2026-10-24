@@ -22,10 +22,17 @@ import {
 export type PhoneDriver = {
   screenFacts: () => Promise<ScreenFacts>;
   perform: (request: PhoneRequest, step: number) => Promise<string>;
-  /** The text of the field Speely has focused; undefined when none (or a password field) is focused. */
-  focusedFieldText: () => Promise<string | undefined>;
-  clearFocusedField: () => Promise<void>;
+  readSpeelyFields: () => Promise<SpeelyFields>;
+  /** Clears the field at this index of the last read's `texts`. */
+  clearSpeelyField: (index: number) => Promise<void>;
 };
+
+/**
+ * The text fields on Speely's page, read whole: an address can sit in a field that has lost focus. Another app
+ * in front means nothing of Speely's was read.
+ */
+export type SpeelyFields =
+  { type: 'not-in-front' } | { type: 'read'; texts: ReadonlyArray<string> };
 
 export type ActionOutcome = 'done' | 'refused' | 'failed';
 
@@ -75,7 +82,7 @@ type Reply = { step: number; outcome: ActionOutcome; output: string };
 /** How one request ended, before the action log gives it a step. */
 type Settled = Omit<Reply, 'step'> & { action?: PhoneAction; note?: string };
 
-/** What the focused field held after an action that can change it, under the session's typing policy. */
+/** What Speely's text fields held after an action that can change them, under the session's typing policy. */
 type FieldCheck =
   | { type: 'holds' }
   | { type: 'unreadable'; error: unknown }
@@ -164,7 +171,7 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
     if (typing !== undefined) return { action: request.action, outcome: 'refused', output: typing };
     try {
       if (state.fieldUnchecked && canSubmitField(request)) {
-        const field = await inspectFocusedField();
+        const field = await inspectSpeelyFields();
         switch (field.type) {
           case 'holds':
             break;
@@ -173,7 +180,7 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
               action: request.action,
               outcome: 'refused',
               output: uncheckedFieldRefusal,
-              note: `focused field not checked: ${scrubError(errorText(field.error))}`,
+              note: `Speely's fields not checked: ${scrubError(errorText(field.error))}`,
             };
           case 'cleared':
             return { action: request.action, outcome: 'refused', output: field.refusal };
@@ -202,7 +209,7 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
       const field: FieldCheck =
         typingPolicy.type === 'any-text' || !canChangeFieldText(request)
           ? { type: 'holds' }
-          : await inspectFocusedField();
+          : await inspectSpeelyFields();
       switch (field.type) {
         case 'holds':
           return { action: request.action, outcome: 'done', output };
@@ -212,7 +219,7 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
             action: request.action,
             outcome: 'done',
             output,
-            note: `focused field not checked: ${scrubError(errorText(field.error))}`,
+            note: `Speely's fields not checked: ${scrubError(errorText(field.error))}`,
           };
         case 'cleared':
           return { action: request.action, outcome: 'refused', output: field.refusal };
@@ -240,21 +247,27 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
     }
   }
 
-  /** The focused field under the typing policy, cleared when it breaks it; remembers a field it could not read. */
-  async function inspectFocusedField(): Promise<FieldCheck> {
-    let text: string | undefined;
+  /** Speely's text fields under the typing policy, cleared where they break it; remembers fields it could not read. */
+  async function inspectSpeelyFields(): Promise<FieldCheck> {
+    let fields: SpeelyFields;
     try {
-      text = await driver.focusedFieldText();
+      fields = await driver.readSpeelyFields();
     } catch (error) {
       state.fieldUnchecked = true;
       return { type: 'unreadable', error };
     }
+    // Speely is not in front: its fields were not read, so an earlier unread one stays unchecked.
+    if (fields.type === 'not-in-front') return { type: 'holds' };
     state.fieldUnchecked = false;
-    const refusal = text === undefined ? undefined : fieldTextRefusal(text, typingPolicy);
-    if (refusal === undefined) return { type: 'holds' };
+    const offending = fields.texts.flatMap((text, index) => {
+      const refusal = fieldTextRefusal(text, typingPolicy);
+      return refusal === undefined ? [] : [{ index, refusal }];
+    });
+    const [first] = offending;
+    if (first === undefined) return { type: 'holds' };
     try {
-      await driver.clearFocusedField();
-      return { type: 'cleared', refusal };
+      for (const { index } of offending) await driver.clearSpeelyField(index);
+      return { type: 'cleared', refusal: first.refusal };
     } catch (error) {
       return { type: 'not-cleared', error };
     }

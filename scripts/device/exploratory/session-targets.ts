@@ -9,6 +9,7 @@ import {
   blindAccountNames,
   newBlindAccount,
   registerBlindAccount,
+  longestRemovalMs,
   removeBlindAccounts,
   type AccountRemoval,
   type SignedInBlindAccount,
@@ -130,6 +131,8 @@ export async function prepareStagingAccounts(options: {
   const accounts = blindAccountNames.map(newBlindAccount);
   const removals = new Map<string, AccountRemoval>();
   teardown.defer('staging accounts', async () => {
+    const minutes = Math.ceil(longestRemovalMs(accounts.length) / 60000);
+    process.stderr.write(`Removing the staging accounts, up to ~${minutes} min\n`);
     const { removed, failures } = await removeBlindAccounts(mail, accounts);
     for (const { email, removal } of removed) removals.set(email, removal);
     if (failures.length > 0)

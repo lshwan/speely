@@ -205,23 +205,27 @@ it('refuses screen input while another app is in front, and swipes that open the
   expect(screenRefusal({ ...shade, fromY: 1500, toY: 20 }, speely)).toBeUndefined();
 });
 
+/** Speely's one text field in the fake phone, and how reading or clearing it goes. */
+type FakeField = { text?: string; unreadable?: boolean; uncleared?: boolean; notInFront?: boolean };
+
 function fakeDriver(
   foregroundPackageName = 'app.speely.diary',
   blockingWindows: ReadonlyArray<string> = [],
 ): PhoneDriver & {
   performed: string[];
-  field: { text?: string; unreadable?: boolean; uncleared?: boolean };
+  field: FakeField;
 } {
   const performed: string[] = [];
-  const field: { text?: string; unreadable?: boolean; uncleared?: boolean } = {};
+  const field: FakeField = {};
   return {
     performed,
     field,
-    focusedFieldText: async () => {
+    readSpeelyFields: async () => {
       if (field.unreadable === true) throw new Error('the page went away');
-      return field.text;
+      if (field.notInFront === true) return { type: 'not-in-front' };
+      return { type: 'read', texts: field.text === undefined ? [] : [field.text] };
     },
-    clearFocusedField: async () => {
+    clearSpeelyField: async () => {
       if (field.uncleared === true) throw new Error('the field is gone');
       performed.push('clear');
       field.text = '';
@@ -1831,8 +1835,8 @@ it('refuses a screenshot that the driver found covered, without telling the agen
       perform: async () => {
         throw new ScreenCoveredError(['Toast (com.kakao.talk, TOAST)']);
       },
-      focusedFieldText: async () => undefined,
-      clearFocusedField: async () => undefined,
+      readSpeelyFields: async () => ({ type: 'read', texts: [] }),
+      clearSpeelyField: async () => undefined,
     },
     scrubError: message => message,
     typingPolicy: { type: 'any-text' },
@@ -1935,7 +1939,7 @@ it('holds every typed email address to the test domain against staging, and lets
     expect((await phone(workspace, 'tap', '10', '10')).code).toBe(0);
     expect(daemon.actions().at(-1)).toMatchObject({
       outcome: 'done',
-      note: 'focused field not checked: the page went away',
+      note: "Speely's fields not checked: the page went away",
     });
     // Until the field is read again, no tap may submit it.
     expect((await phone(workspace, 'tap', '10', '10')).output).toBe(
@@ -1967,6 +1971,47 @@ it('holds every typed email address to the test domain against staging, and lets
   expect(
     typingRefusal({ action: 'type', text: 'jimin@gmail.com' }, { type: 'any-text' }),
   ).toBeUndefined();
+});
+
+it('holds a tap that could submit a field no check has read, until Speely itself is read', async () => {
+  const workspace = await blindWorkspace();
+  const logDirectory = await scratchDirectory('speely-daemon-log-');
+  const driver = fakeDriver();
+  const daemon = await startPhoneDaemon({
+    socketPath: workspace.socketPath,
+    actionLogPath: join(logDirectory, 'actions.jsonl'),
+    driver,
+    scrubError: message => message,
+    typingPolicy: { type: 'emails-at', domain: 'resend.dev' },
+  });
+  try {
+    daemon.open();
+    driver.field.unreadable = true;
+    expect((await phone(workspace, 'type', 'x')).code).toBe(0);
+    // Away from Speely nothing of it is read, so leaving and coming back does not count as a check.
+    driver.field.unreadable = false;
+    driver.field.notInFront = true;
+    driver.field.text = 'kim@gmail.dev';
+    expect((await phone(workspace, 'home')).code).toBe(0);
+    expect((await phone(workspace, 'tap', '10', '10')).code).toBe(0);
+    expect((await phone(workspace, 'open')).code).toBe(0);
+    driver.field.notInFront = false;
+    expect((await phone(workspace, 'tap', '500', '1800')).output).toContain(
+      'the field was cleared',
+    );
+    expect(driver.field.text).toBe('');
+    // A field that will not clear before a tap closes the phone; the tap is never sent.
+    driver.field.unreadable = true;
+    expect((await phone(workspace, 'type', 'y')).code).toBe(0);
+    driver.field.unreadable = false;
+    driver.field.text = 'kim@gmail.dev';
+    driver.field.uncleared = true;
+    expect((await phone(workspace, 'tap', '500', '1800')).code).toBe(1);
+    expect(daemon.harnessErrors()).toHaveLength(1);
+  } finally {
+    await daemon.stop();
+  }
+  expect(driver.performed).toEqual(['1:type', '2:home', '3:tap', '4:open', 'clear', '6:type']);
 });
 
 it('hands the agent ready staging accounts and the address rule, or lets it sign up freely locally', () => {

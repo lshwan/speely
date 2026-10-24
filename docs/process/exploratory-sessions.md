@@ -121,17 +121,22 @@ only. What changes from a local session:
   through staging's password-recovery mail (only a link mailed after its own request, asked for
   again once after the server's one-mail-a-minute limit, in case the agent had just asked). An
   address the agent deleted and signed up at again can't verify, so no recovery mail reaches it:
-  `summary.json` lists it as `taken-over` rather than failing teardown, and `down` removes it with
+  `summary.json` lists it as `taken-over` rather than failing teardown, but only once a probe
+  account at a fresh test address has received and used its own verification mail (then deleted),
+  proving staging's mail is flowing; if the probe's mail does not come either, teardown fails with
+  the mail path unproven. `down` removes a taken-over account with
   staging's ledger disks (staging drops their `prevent_destroy`, they are not on the kept list,
   and down fails while any disk is left). A Resend or server error still fails teardown. A shared
   ledger a session account owns is handed to a remaining member, and a deletion refused over
   another member's rows is retried once the other session accounts are gone. The agent may sign up more accounts; it has no way to
   read their mail, and the phone refuses typing any email address outside `@resend.dev`, an
   address in pieces (`kim@`, `@gmail.com`) and any other host name (`gmail.com`). After every
-  type, tap or long-press it also reads the field Speely has focused, and clears it with a refusal
-  when its text holds an address outside `@resend.dev` (typed over a selection, say). A field it
-  could not read leaves the action done and noted, and the next tap or long-press waits for a
-  successful read, refused until then; a field it cannot clear closes the phone. No mail leaves
+  type, tap or long-press it also reads every text field on Speely's page (not only the focused
+  one, since an address can sit in a field that lost focus), and clears any whose text holds an
+  address outside `@resend.dev` (typed over a selection, say), with a refusal. Fields it could not
+  read leave the action done and noted, and the next tap or long-press waits for a successful
+  read of Speely's page, refused until then; with another app in front nothing of Speely's is
+  read, so that does not count. A field it cannot clear closes the phone. No mail leaves
   for a real inbox. Accounts it creates itself are not watched or deleted by the
   harness; they go when `down` destroys staging's database disk.
 - **Server oracle**: staging's Cloud Logging, polled like the production watch (with the same
@@ -158,6 +163,11 @@ only. What changes from a local session:
   `reports/staging-blind-session.json` names the session so the run's summary can say whether the
   release may be promoted.
 - Card text stays the invented fixtures; nothing from `.orca/drops` enters a session.
+
+Teardown puts the phone back before it removes the staging accounts (registered before the phone
+is touched, for that reason; the removal needs only staging's API and Resend, not the phone), and
+prints how long the removal may take: up to about four minutes an account when the agent changed a
+password and the recovery mail has to wait out the server's limit.
 
 `infra/scripts/staging.sh blind` runs the step alone, on a staging that is up and a phone that
 holds the candidate's build. `SPEELY_BLIND_MODEL` (default `claude-opus-5-5`),

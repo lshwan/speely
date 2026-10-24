@@ -89,6 +89,8 @@ function fakeStaging() {
   const failures = { me: 0 };
   // The server's one recovery mail a minute per account: a request inside that minute sends nothing.
   const recoveryThrottle = { swallowNext: false };
+  // Staging's mail stopped altogether (a spent daily budget, a Resend refusal): nothing is sent.
+  const mailPath = { stopped: false };
   // How many more Resend listings the next recovery mail takes to appear in.
   const slowDelivery = { nextRecoveryListings: 0 };
 
@@ -107,6 +109,7 @@ function fakeStaging() {
   };
 
   const mailTo = (user: FakeUser, kind: 'verify' | 'recover') => {
+    if (mailPath.stopped) return;
     const token = randomUUID().replaceAll('-', '').padEnd(64, '0');
     // A new link invalidates the account's earlier ones of the same kind, as the server's grants do.
     for (const [earlier, grant] of grants)
@@ -273,6 +276,7 @@ function fakeStaging() {
     failures,
     recoveryThrottle,
     slowDelivery,
+    mailPath,
     fetchStub,
     byEmail,
   };
@@ -406,23 +410,47 @@ it('leaves an address the agent signed up again at for down, without failing tea
     failures: [],
   });
   expect(staging.byEmail(account.email)).toMatchObject({ verified: false });
+  // The probe that showed mail flowing is gone again: only the agent's account is left for down.
+  expect(staging.users.size).toBe(1);
+  expect(staging.sent.filter(sent => sent.to.includes('blind-probe'))).toHaveLength(1);
 });
 
-it('still fails teardown when Resend cannot be read', async () => {
+it('fails teardown rather than call an account taken over while no mail reaches anyone', async () => {
+  const staging = fakeStaging();
+  const account = newBlindAccount('합성 지민');
+  await registerBlindAccount(mail, account);
+  const changed = staging.byEmail(account.email);
+  if (changed) changed.password = 'the agent typed this';
+  staging.mailPath.stopped = true;
+
+  const removals = await removeBlindAccounts(quickMail, [account]);
+  expect(removals.removed).toEqual([]);
+  expect(String(removals.failures[0]?.error)).toContain("staging's mail path is unproven");
+  // The probe is deleted even though its mail never came.
+  expect([...staging.users.values()].map(user => user.email)).toEqual([account.email]);
+});
+
+it('still fails teardown when Resend stops answering during the wait', async () => {
   const staging = fakeStaging();
   const account = newBlindAccount('합성 지민');
   await registerBlindAccount(mail, account);
   const changed = staging.byEmail(account.email);
   if (changed) changed.password = 'the agent typed this';
   const reachStaging = staging.fetchStub.getMockImplementation();
+  const mailReads = { count: 0 };
   staging.fetchStub.mockImplementation(async (input: string | URL, init?: RequestInit) => {
-    if (new URL(String(input)).origin === 'https://api.resend.com')
-      return new Response('{}', { status: 500 });
     if (!reachStaging) throw new Error('the fake staging has no handler');
+    // Listings answer; reading a listed mail, which only the wait does, fails.
+    const url = new URL(String(input));
+    if (url.origin === 'https://api.resend.com' && url.pathname.startsWith('/emails/')) {
+      mailReads.count += 1;
+      return new Response('{}', { status: 500 });
+    }
     return reachStaging(input, init);
   });
 
   const removals = await removeBlindAccounts(quickMail, [account]);
+  expect(mailReads.count).toBe(1);
   expect(removals.removed).toEqual([]);
   expect(removals.failures.map(failure => failure.email)).toEqual([account.email]);
   expect(String(removals.failures[0]?.error)).toContain('Resend answered 500');

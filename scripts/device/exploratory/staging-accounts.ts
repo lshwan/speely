@@ -145,6 +145,47 @@ async function recoverPassword(mail: StagingMail, email: string): Promise<string
   return password;
 }
 
+/**
+ * Missing recovery mail means a re-registered, unverified address only while staging's mail is flowing: a probe
+ * account receives and uses its verification mail now, and is deleted. Mail that stopped (a spent daily budget,
+ * a Resend refusal) must fail teardown, not pass as a take-over.
+ */
+async function proveMailFlows(mail: StagingMail, recoveryAddress: string): Promise<void> {
+  const deliveryMs = (mail.waits ?? defaultMailWaits).deliveryMs;
+  const probe = {
+    name: '합성 확인',
+    email: resendTestAddress('blind-probe'),
+    password: newPassword(),
+  };
+  const signedIn = await signUp(mail.origin, probe);
+  try {
+    await requestEmailVerification(signedIn, probe.password);
+    const token = await awaitTokenUnlessTimedOut(
+      mail.resendKey,
+      { kind: 'verify', to: probe.email, origin: mail.origin },
+      deliveryMs,
+    );
+    if (token === undefined)
+      throw new Error(
+        `No recovery mail reached ${recoveryAddress}, and staging's mail path is unproven: a probe account's verification mail did not arrive within ${deliveryMs} ms either`,
+      );
+    await confirmEmailVerification(signedIn, token);
+  } finally {
+    await deleteAccount(signedIn, probe.password);
+  }
+}
+
+/**
+ * The longest account removal can take: per account, a recovery attempt (the cooldown, then a full delivery
+ * wait) and a probe's delivery wait.
+ */
+export function longestRemovalMs(
+  accountCount: number,
+  waits: MailWaits = defaultMailWaits,
+): number {
+  return accountCount * (waits.recoveryCooldownMs + 2 * waits.deliveryMs);
+}
+
 type RegainedAccount =
   | { type: 'signed-in'; account: BlindAccount; session: StagingSession; password: string }
   | { type: 'already-gone'; account: BlindAccount }
@@ -161,7 +202,10 @@ async function regainAccount(mail: StagingMail, account: BlindAccount): Promise<
     return { type: 'signed-in', account, session, password: account.password };
   if (await addressIsFree(mail.origin, account)) return { type: 'already-gone', account };
   const password = await recoverPassword(mail, account.email);
-  if (password === undefined) return { type: 'taken-over', account };
+  if (password === undefined) {
+    await proveMailFlows(mail, account.email);
+    return { type: 'taken-over', account };
+  }
   return {
     type: 'signed-in',
     account,

@@ -147,8 +147,8 @@ const dryRunDriver: PhoneDriver = {
     blockingWindows: [],
   }),
   perform: async request => `dry run: ${request.action} not sent to a phone`,
-  focusedFieldText: async () => undefined,
-  clearFocusedField: async () => undefined,
+  readSpeelyFields: async () => ({ type: 'read', texts: [] }),
+  clearSpeelyField: async () => undefined,
 };
 
 function scrubber(paths: ReadonlyArray<string>): (message: string) => string {
@@ -486,6 +486,10 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       onStop: stopSession,
     });
 
+    // Registered before the phone is touched, so teardown puts the phone back before the slow account removal.
+    const accounts = await sessionAccounts({ target, mode, teardown, sink });
+    record.staging = accounts.staging;
+
     if (mode.type === 'phone')
       record.phone = await setUpPhone({
         mode,
@@ -500,8 +504,6 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
         },
       });
 
-    const accounts = await sessionAccounts({ target, mode, teardown, sink });
-    record.staging = accounts.staging;
     const fixtures = syntheticFixtures(seoulDate(startedAt));
     const workspace = await createBlindWorkspace({
       repoRoot,
