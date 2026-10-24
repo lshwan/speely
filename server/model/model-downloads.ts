@@ -194,6 +194,7 @@ export async function registerModelDownloads(
       if (tickets.size >= 1024) throw new ApiError(503, '잠시 후 모델 설치를 다시 시도하세요.');
       const token = randomBytes(32).toString('base64url');
       tickets.set(hash(token), { session, expires: Date.now() + 60000 });
+      logEvent(req.log, { event: 'model.ticket_issued', accountId: req.userId });
       return { token, expiresInSeconds: 60 };
     },
   );

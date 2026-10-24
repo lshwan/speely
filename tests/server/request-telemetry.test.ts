@@ -18,6 +18,7 @@ import {
 } from '../../server/telemetry/tracing';
 import { categorySchema } from '../../domain/contracts';
 import { jevModel } from '../../domain/jev-model';
+import { template } from '../../domain/templates';
 import { openTestStore } from './test-store';
 
 const origin = 'http://127.0.0.1:5173';
@@ -275,6 +276,90 @@ it('stamps events from deeper layers with the API call they serve, path ids incl
   });
   expect(raw(lines)).not.toContain('스타벅스');
   expect(raw(lines)).not.toContain('view=');
+});
+
+it('records a checkpoint, with only its ids, for each state change a flow is rebuilt from', async () => {
+  const { app, lines, raw } = await start();
+  const registered = await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: account,
+  });
+  const accountId = registered.json().user.id;
+  const cookieOf = (response: { cookies: { name: string; value: string }[] }) =>
+    response.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ');
+  const headers = { origin, cookie: cookieOf(registered), 'x-csrf-token': registered.json().csrf };
+  const ledgerId = (
+    await app.inject({ method: 'POST', url: '/api/groups', headers, payload: { name: '가계부' } })
+  ).json().id;
+  const ledgerUrl = `/api/groups/${ledgerId}`;
+  const send = (method: 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) =>
+    app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
+
+  const category = await send('POST', `${ledgerUrl}/categories`, {
+    name: secrets.merchant,
+    baseCategory: '식비',
+  });
+  await send('PUT', `${ledgerUrl}/categories/${category.json().id}`, {
+    name: '학교 간식',
+    archived: false,
+    revision: 1,
+  });
+  const invite = await send('POST', `${ledgerUrl}/invites`);
+  await send('POST', `${ledgerUrl}/invites/revoke`, { token: invite.json().token });
+  const rule = await send('POST', `${ledgerUrl}/rules`, {
+    merchantContains: secrets.merchant,
+    maxAmount: null,
+    startHour: null,
+    endHour: null,
+    category: '카페',
+  });
+  await send('DELETE', `${ledgerUrl}/rules/${rule.json().id}`);
+  const dashboardId = '6f1c3c4e-2b8a-4d5e-9f0a-1b2c3d4e5f60';
+  await send('PUT', `${ledgerUrl}/dashboards/${dashboardId}`, {
+    revision: 0,
+    document: template('paper'),
+  });
+  const newPassword = 'synthetic-password-456!';
+  const changed = await send('POST', '/api/auth/password', {
+    currentPassword: account.password,
+    newPassword,
+  });
+  await app.inject({
+    method: 'POST',
+    url: '/api/auth/logout',
+    headers: { ...headers, cookie: cookieOf(changed), 'x-csrf-token': changed.json().csrf },
+  });
+
+  const categoryId = category.json().id;
+  const ruleId = rule.json().id;
+  const checkpoints = lines.filter(
+    line => line.event !== 'http.request' && line.event !== 'account.registered',
+  );
+  expect(checkpoints).toEqual([
+    expect.objectContaining({ event: 'ledger.created' }),
+    expect.objectContaining({ event: 'ledger.category_added', accountId, ledgerId, categoryId }),
+    expect.objectContaining({ event: 'ledger.category_updated', accountId, ledgerId, categoryId }),
+    expect.objectContaining({ event: 'ledger.invite_created', accountId, ledgerId }),
+    expect.objectContaining({ event: 'ledger.invite_revoked', accountId, ledgerId }),
+    expect.objectContaining({ event: 'rule.added', accountId, ledgerId, ruleId }),
+    expect.objectContaining({ event: 'rule.deleted', accountId, ledgerId, ruleId }),
+    expect.objectContaining({
+      event: 'dashboard.saved',
+      accountId,
+      ledgerId,
+      dashboardId,
+      revision: 1,
+    }),
+    expect.objectContaining({ event: 'account.password_changed', accountId }),
+    expect.objectContaining({ event: 'account.signed_out', accountId }),
+  ]);
+  expect(lines.filter(line => line.event === 'http.request').map(line => line.status)).toEqual(
+    Array.from({ length: 11 }, () => 200),
+  );
+  for (const secret of [...Object.values(secrets), newPassword, invite.json().token])
+    expect(raw.join('')).not.toContain(secret);
 });
 
 it('keeps the typed path of a wildcard route out of every line', async () => {

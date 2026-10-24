@@ -146,9 +146,12 @@ export function registerLedgerRoutes(
   app.get<{ Params: { groupId: string } }>('/api/groups/:groupId/rules', async req =>
     store.rules(req.userId, id.parse(req.params.groupId)),
   );
-  app.post<{ Params: { groupId: string } }>('/api/groups/:groupId/rules', async req =>
-    store.addRule(req.userId, id.parse(req.params.groupId), req.body),
-  );
+  app.post<{ Params: { groupId: string } }>('/api/groups/:groupId/rules', async req => {
+    const ledgerId = id.parse(req.params.groupId);
+    const rule = await store.addRule(req.userId, ledgerId, req.body);
+    logEvent(req.log, { event: 'rule.added', accountId: req.userId, ledgerId, ruleId: rule.id });
+    return rule;
+  });
 
   app.delete<{ Params: { groupId: string; ruleId: string } }>(
     '/api/groups/:groupId/rules/:ruleId',
@@ -156,7 +159,14 @@ export function registerLedgerRoutes(
       const groupId = id.parse(req.params.groupId);
       await store.member(req.userId, groupId);
 
-      await store.deleteRule(req.userId, groupId, id.parse(req.params.ruleId));
+      const ruleId = id.parse(req.params.ruleId);
+      await store.deleteRule(req.userId, groupId, ruleId);
+      logEvent(req.log, {
+        event: 'rule.deleted',
+        accountId: req.userId,
+        ledgerId: groupId,
+        ruleId,
+      });
       return { ok: true };
     },
   );
