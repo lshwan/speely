@@ -232,10 +232,30 @@ export async function confirmPasswordRecovery(
 }
 
 /** Deletes the signed-in account; the server records the deletion in its privacy log. */
-export async function deleteAccount(session: StagingSession, password: string): Promise<void> {
+export async function deleteAccount(
+  session: StagingSession,
+  password: string,
+  successors: Readonly<Record<string, string>> = {},
+): Promise<void> {
   await send(session.origin, '/api/account/delete', {
     method: 'POST',
     session,
-    body: { currentPassword: password, confirmation: '계정과 데이터 삭제' },
+    body: { currentPassword: password, confirmation: '계정과 데이터 삭제', successors },
   });
+}
+
+const deletionImpactSchema = z.object({
+  groups: z.array(z.object({ id: z.string(), successors: z.array(z.object({ id: z.string() })) })),
+});
+
+/** For each shared ledger the account owns, a remaining member to hand it to, as the deletion screen asks. */
+export async function deletionSuccessors(session: StagingSession): Promise<Record<string, string>> {
+  const impact = deletionImpactSchema.parse(
+    await readJson(session, '/api/account/deletion-impact'),
+  );
+  return Object.fromEntries(
+    impact.groups.flatMap(group =>
+      group.successors[0] === undefined ? [] : [[group.id, group.successors[0].id]],
+    ),
+  );
 }

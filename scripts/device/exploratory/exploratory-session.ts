@@ -26,7 +26,7 @@ import {
 import type { BriefAccounts } from './blind-brief';
 import type { BlindnessVerdict } from './blindness';
 import { createBlindWorkspace, removeBlindWorkspace, type BlindWorkspace } from './blind-workspace';
-import type { OracleHit } from './log-oracles';
+import { isReleaseBlockingHit, type OracleHit } from './log-oracles';
 import { startPhoneDaemon, type PhoneDaemon, type PhoneDriver } from './phone-daemon';
 import { parseFindings, sessionSummary, type RecordingChunk } from './session-report';
 import {
@@ -581,8 +581,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
   const agentCostUsd = agentCostOf(outcome);
   const harnessErrors = record.daemon?.harnessErrors() ?? [];
   const watchGaps = hits.filter(hit => sessionFailingHitKinds.has(hit.kind));
-  // Against staging the run is the release gate, so any oracle hit fails it; locally the hits are the results.
-  const hitsFail = target.type === 'staging' && hits.length > 0;
+  const hitsFail = target.type === 'staging' && hits.some(isReleaseBlockingHit);
   const passed =
     record.error === undefined &&
     teardownFailures.length === 0 &&

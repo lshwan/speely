@@ -175,7 +175,18 @@ export function parsePhoneCommand(argv: ReadonlyArray<string>): ParsedPhoneComma
  */
 export type TypingPolicy = { type: 'any-text' } | { type: 'emails-at'; domain: string };
 
-const emailDomainPattern = /[^\s@]+@([^\s@]+)/g;
+const wordEdgePunctuation = /^['"(<[{]+|[.,;:!?)\]}>'"]+$/g;
+
+// A word naming a host (`gmail.com`, `.co.kr`) could finish an address typed in pieces across requests.
+const hostLikeWord = /\.[a-z]{2,}/i;
+
+/** Whether a typed word could put an address outside the domain into a field. */
+function isOffDomainWord(word: string, domain: string): boolean {
+  const trimmed = word.replace(wordEdgePunctuation, '');
+  const [localPart, wordDomain, ...rest] = trimmed.split('@');
+  if (wordDomain === undefined) return hostLikeWord.test(trimmed);
+  return localPart === '' || rest.length > 0 || wordDomain.toLowerCase() !== domain;
+}
 
 /** Why typing this text is refused under the policy, or undefined when it may be typed. */
 export function typingRefusal(request: PhoneRequest, policy: TypingPolicy): string | undefined {
@@ -183,14 +194,10 @@ export function typingRefusal(request: PhoneRequest, policy: TypingPolicy): stri
   switch (policy.type) {
     case 'any-text':
       return undefined;
-    case 'emails-at': {
-      const domains = [...request.text.matchAll(emailDomainPattern)].map(([, domain]) =>
-        domain.toLowerCase().replace(/[.,;:!?)\]}>'"]+$/, ''),
-      );
-      return domains.every(domain => domain === policy.domain)
-        ? undefined
-        : `blocked: in this session email addresses must end in @${policy.domain}`;
-    }
+    case 'emails-at':
+      return request.text.split(/\s+/).some(word => isOffDomainWord(word, policy.domain))
+        ? `blocked: in this session email addresses must end in @${policy.domain}, typed whole, and no other host names`
+        : undefined;
     default: {
       const unhandled: never = policy;
       return unhandled;

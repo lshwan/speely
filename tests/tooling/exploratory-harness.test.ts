@@ -1876,11 +1876,14 @@ it('holds every typed email address to the test domain against staging, and lets
   try {
     daemon.open();
     expect((await phone(workspace, 'type', 'jimin@gmail.com')).output).toBe(
-      '[step 1] refused: blocked: in this session email addresses must end in @resend.dev\n',
+      '[step 1] refused: blocked: in this session email addresses must end in @resend.dev, typed whole, and no other host names\n',
     );
     expect((await phone(workspace, 'type', 'a@resend.dev,', 'b@RESEND.DEV.co')).code).toBe(1);
     expect((await phone(workspace, 'type', 'delivered+me@resend.dev.')).code).toBe(0);
     expect((await phone(workspace, 'type', '스타벅스', '4,500원')).code).toBe(0);
+    // An address typed in pieces, each piece harmless alone.
+    for (const piece of ['kim@', '@gmail.com', 'gmail.com', '.co.kr', 'kim@resend.dev@x'])
+      expect((await phone(workspace, 'type', piece)).code).toBe(1);
   } finally {
     await daemon.stop();
   }

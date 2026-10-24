@@ -9,13 +9,13 @@ import {
   blindAccountNames,
   newBlindAccount,
   registerBlindAccount,
-  removeBlindAccount,
+  removeBlindAccounts,
   type AccountRemoval,
   type SignedInBlindAccount,
   type StagingMail,
 } from './staging-accounts';
 import { startApiLedgerWatch, startStagingLogWatch, type EndedView } from './staging-watches';
-import { startServerAndLedgerWatch, type HitSink } from './session-watches';
+import { errorDetail, startServerAndLedgerWatch, type HitSink } from './session-watches';
 
 /** The server a session drives the phone against: a temporary one on this Mac, or staging. */
 export type SessionTarget =
@@ -129,10 +129,14 @@ export async function prepareStagingAccounts(options: {
   const mail: StagingMail = { origin: target.origin, resendKey: target.resendKey };
   const accounts = blindAccountNames.map(newBlindAccount);
   const removals = new Map<string, AccountRemoval>();
-  for (const [index, account] of accounts.entries())
-    teardown.defer(`staging account ${index + 1}`, async () => {
-      removals.set(account.email, await removeBlindAccount(mail, account));
-    });
+  teardown.defer('staging accounts', async () => {
+    const { removed, failures } = await removeBlindAccounts(mail, accounts);
+    for (const { email, removal } of removed) removals.set(email, removal);
+    if (failures.length > 0)
+      throw new Error(
+        `Staging accounts left behind until down: ${failures.map(({ email, error }) => `${email} (${errorDetail(error)})`).join('; ')}`,
+      );
+  });
   const registered: SignedInBlindAccount[] = [];
   // One at a time: verification requests share a per-address limit of three a minute.
   for (const account of accounts) registered.push(await registerBlindAccount(mail, account));

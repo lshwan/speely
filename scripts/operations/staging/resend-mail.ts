@@ -6,8 +6,16 @@ export const resendReadKeyVariable = 'SPEELY_ACCEPTANCE_RESEND_API_KEY';
 
 export type MailKind = 'verify' | 'recover';
 
-/** Which link to look for: the newest of this kind mailed to this address, pointing at this deployment. */
-export type MailQuery = { kind: MailKind; to: string; origin: string };
+/**
+ * Which link to look for: the newest of this kind mailed to this address, pointing at this deployment, and
+ * none of the mails already seen (an earlier request's link, which a newer request invalidates).
+ */
+export type MailQuery = {
+  kind: MailKind;
+  to: string;
+  origin: string;
+  excludeIds?: ReadonlySet<string>;
+};
 
 const resendApi = 'https://api.resend.com/emails';
 
@@ -65,17 +73,26 @@ async function resendJson(apiKey: string, path: string): Promise<unknown> {
   return response.json();
 }
 
+async function matchingMailIds(apiKey: string, query: MailQuery): Promise<string[]> {
+  const list = resendListSchema.parse(await resendJson(apiKey, `?limit=${resendListLimit}`));
+  return list.data
+    .filter(email => email.to.includes(query.to) && email.subject === subjects[query.kind])
+    .map(email => email.id);
+}
+
+/** The ids of the mails of this kind already sent to this address, to exclude before asking for a new one. */
+export async function sentMailIds(apiKey: string, query: MailQuery): Promise<ReadonlySet<string>> {
+  return new Set(await matchingMailIds(apiKey, query));
+}
+
 /** The token of the newest matching link Resend has sent so far; undefined while none has gone out. */
 export async function readMailedToken(
   apiKey: string,
   query: MailQuery,
 ): Promise<string | undefined> {
-  const list = resendListSchema.parse(await resendJson(apiKey, `?limit=${resendListLimit}`));
-  const sent = list.data.find(
-    email => email.to.includes(query.to) && email.subject === subjects[query.kind],
-  );
-  if (!sent) return undefined;
-  const email = resendEmailSchema.parse(await resendJson(apiKey, `/${sent.id}`));
+  const sentId = (await matchingMailIds(apiKey, query)).find(id => !query.excludeIds?.has(id));
+  if (sentId === undefined) return undefined;
+  const email = resendEmailSchema.parse(await resendJson(apiKey, `/${sentId}`));
   return mailedToken(email.text, query);
 }
 

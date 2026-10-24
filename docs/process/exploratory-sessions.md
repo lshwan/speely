@@ -118,9 +118,12 @@ only. What changes from a local session:
   `delivered+blind-…@resend.dev` address, request email verification, read the link back from
   Resend, confirm. The brief lists their addresses and passwords, as a user who already signed up
   would know them. Teardown deletes them: signing in, or, when the agent changed the password,
-  through staging's password-recovery mail. The agent may sign up more accounts; it has no way to
-  read their mail, and the phone refuses typing any email address outside `@resend.dev`, so no
-  mail leaves for a real inbox. Accounts it creates itself are not watched or deleted by the
+  through staging's password-recovery mail (only a link mailed after its own request). A shared
+  ledger a session account owns is handed to a remaining member, and a deletion refused over
+  another member's rows is retried once the other session accounts are gone. The agent may sign up more accounts; it has no way to
+  read their mail, and the phone refuses typing any email address outside `@resend.dev`, an
+  address in pieces (`kim@`, `@gmail.com`) and any other host name (`gmail.com`), so no mail
+  leaves for a real inbox. Accounts it creates itself are not watched or deleted by the
   harness; they go when `down` destroys staging's database disk.
 - **Server oracle**: staging's Cloud Logging, polled like the production watch (with the same
   ingestion-lag overlap and settle period): ERROR records, `log.rejected` and 5xx from the load
@@ -138,7 +141,9 @@ only. What changes from a local session:
 - **Phone and production oracles** are unchanged: crashes and ANRs from logcat, and the production
   watch (always `--project=speely`, since the staging script points gcloud at `speely-staging`).
 - **Any oracle hit fails the session**, and so the run: here the hits are the gate, not just
-  results. The agent's findings start untriaged in `triage.json` (Triage, below), and
+  results. The exception is production's own 5xx, ERROR and `log.rejected` records, which come
+  from real users' traffic: they are kept as hits but fail nothing. A phone request reaching
+  production still does. The agent's findings start untriaged in `triage.json` (Triage, below), and
   `reports/staging-blind-session.json` names the session so the run's summary can say whether the
   release may be promoted.
 - Card text stays the invented fixtures; nothing from `.orca/drops` enters a session.

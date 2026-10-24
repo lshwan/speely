@@ -7,7 +7,10 @@ import { z } from 'zod';
 import type { TransactionInput } from '../../domain/contracts';
 import { blindSessionPrerequisiteProblems } from '../../scripts/device/exploratory/blind-prerequisites';
 import { runExploratorySession } from '../../scripts/device/exploratory/exploratory-session';
-import { stagingWatchFilter } from '../../scripts/device/exploratory/log-oracles';
+import {
+  isReleaseBlockingHit,
+  stagingWatchFilter,
+} from '../../scripts/device/exploratory/log-oracles';
 import {
   readTriage,
   triageStatus,
@@ -17,7 +20,7 @@ import {
 import {
   newBlindAccount,
   registerBlindAccount,
-  removeBlindAccount,
+  removeBlindAccounts,
   type BlindAccount,
   type StagingMail,
 } from '../../scripts/device/exploratory/staging-accounts';
@@ -65,13 +68,24 @@ type FakeTransaction = Omit<TransactionInput, 'amount'> & {
 
 type SentMail = { id: string; to: string; subject: string; text: string };
 
+/** A ledger shared between accounts: who belongs to it now, and whose rows are still in it. */
+type SharedLedger = {
+  id: string;
+  ownerId: string;
+  memberIds: Set<string>;
+  rowOwnerIds: Set<string>;
+};
+
 /** Staging's account, ledger and mail routes, as far as the session uses them, and Resend's sent-mail listing. */
 function fakeStaging() {
   const users = new Map<string, FakeUser>();
   const sessions = new Map<string, string>();
   const transactions: FakeTransaction[] = [];
   const sent: SentMail[] = [];
+  const outbox: SentMail[] = [];
   const grants = new Map<string, { userId: string; kind: 'verify' | 'recover' }>();
+  const sharedLedgers: SharedLedger[] = [];
+  const deletionSuccessors: Record<string, string>[] = [];
   const failures = { me: 0 };
 
   const json = (status: number, body: unknown, headers: [string, string][] = []) =>
@@ -90,8 +104,12 @@ function fakeStaging() {
 
   const mailTo = (user: FakeUser, kind: 'verify' | 'recover') => {
     const token = randomUUID().replaceAll('-', '').padEnd(64, '0');
+    // A new link invalidates the account's earlier ones of the same kind, as the server's grants do.
+    for (const [earlier, grant] of grants)
+      if (grant.userId === user.id && grant.kind === kind) grants.delete(earlier);
     grants.set(token, { userId: user.id, kind });
-    sent.unshift({
+    // Resend lists a recovery mail only after one more listing, as its delivery is asynchronous.
+    (kind === 'recover' ? outbox : sent).unshift({
       id: randomUUID(),
       to: user.email,
       subject: kind === 'verify' ? 'Speely 이메일 인증' : 'Speely 비밀번호 재설정',
@@ -153,8 +171,36 @@ function fakeStaging() {
       user.verified = true;
       return json(200, { verified: true });
     }
+    if (path === '/api/account/deletion-impact')
+      return json(200, {
+        groups: sharedLedgers
+          .filter(shared => shared.ownerId === user.id)
+          .map(shared => ({
+            id: shared.id,
+            successors: [...shared.memberIds]
+              .filter(memberId => memberId !== user.id)
+              .map(memberId => ({ id: memberId })),
+          })),
+      });
     if (method === 'POST' && path === '/api/account/delete') {
-      if (bodyOf(init).currentPassword !== user.password) return json(400, { error: 'password' });
+      const { currentPassword, successors } = z
+        .object({ currentPassword: z.string(), successors: z.record(z.string(), z.string()) })
+        .passthrough()
+        .parse(JSON.parse(typeof init?.body === 'string' ? init.body : '{}'));
+      if (currentPassword !== user.password) return json(400, { error: 'password' });
+      deletionSuccessors.push(successors);
+      for (const shared of sharedLedgers.filter(candidate => candidate.ownerId === user.id)) {
+        const others = [...shared.memberIds].filter(memberId => memberId !== user.id);
+        if (others.length > 0 && !others.includes(successors[shared.id] ?? ''))
+          return json(409, { error: '공유 가계부를 이어 관리할 참여자를 선택하세요.' });
+        if (others.length === 0 && [...shared.rowOwnerIds].some(id => id !== user.id))
+          return json(409, { error: '다른 작성자의 자료가 남은 가계부…' });
+      }
+      for (const shared of sharedLedgers) {
+        if (shared.ownerId === user.id) shared.ownerId = successors[shared.id] ?? '';
+        shared.memberIds.delete(user.id);
+        shared.rowOwnerIds.delete(user.id);
+      }
       users.delete(user.id);
       return json(200, { ok: true });
     }
@@ -180,10 +226,13 @@ function fakeStaging() {
   }
 
   function resend(url: URL): Response {
-    if (url.pathname === '/emails')
-      return json(200, {
+    if (url.pathname === '/emails') {
+      const listed = json(200, {
         data: sent.map(({ id, to, subject }) => ({ id, to: [to], subject })),
       });
+      sent.unshift(...outbox.splice(0));
+      return listed;
+    }
     const email = sent.find(candidate => url.pathname === `/emails/${candidate.id}`);
     return email ? json(200, { text: email.text }) : json(404, {});
   }
@@ -195,7 +244,17 @@ function fakeStaging() {
     throw new Error(`unexpected fetch to ${url.origin}`);
   });
   vi.stubGlobal('fetch', fetchStub);
-  return { users, sessions, transactions, sent, failures, fetchStub, byEmail };
+  return {
+    users,
+    sessions,
+    transactions,
+    sent,
+    sharedLedgers,
+    deletionSuccessors,
+    failures,
+    fetchStub,
+    byEmail,
+  };
 }
 
 function purchase(
@@ -253,15 +312,81 @@ it('deletes an account at teardown however the agent left it', async () => {
     await registerBlindAccount(mail, account);
   const agentsCopy = staging.byEmail(deletedByAgent.email);
   if (agentsCopy) staging.users.delete(agentsCopy.id);
+  // The agent asked for a recovery link it cannot read, then changed the password in settings.
+  await fetch(`${origin}/api/auth/recovery/request`, {
+    method: 'POST',
+    body: JSON.stringify({ email: passwordChanged.email }),
+  });
+  // Minutes pass before teardown: Resend has long listed that mail.
+  await fetch('https://api.resend.com/emails');
   const changed = staging.byEmail(passwordChanged.email);
   if (changed) changed.password = 'the agent typed this';
 
-  expect(await removeBlindAccount(mail, untouched)).toBe('deleted');
-  expect(await removeBlindAccount(mail, deletedByAgent)).toBe('already-gone');
-  expect(await removeBlindAccount(mail, passwordChanged)).toBe('deleted');
+  expect(await removeBlindAccounts(mail, [untouched, deletedByAgent, passwordChanged])).toEqual({
+    removed: [
+      { email: deletedByAgent.email, removal: 'already-gone' },
+      { email: untouched.email, removal: 'deleted' },
+      { email: passwordChanged.email, removal: 'deleted' },
+    ],
+    failures: [],
+  });
   // The probe sign-up that showed the address free is deleted too: nothing of the session is left.
   expect(staging.users.size).toBe(0);
-  expect(staging.sent.filter(sent => sent.subject === 'Speely 비밀번호 재설정')).toHaveLength(1);
+  expect(staging.sent.filter(sent => sent.subject === 'Speely 비밀번호 재설정')).toHaveLength(2);
+});
+
+it("hands a shared ledger on and retries a deletion other members' rows held up", async () => {
+  const staging = fakeStaging();
+  const owner = await registerBlindAccount(mail, newBlindAccount('합성 지민'));
+  const member = await registerBlindAccount(mail, newBlindAccount('합성 서준'));
+  const formerMember = await registerBlindAccount(mail, newBlindAccount('합성 하늘'));
+  staging.sharedLedgers.push(
+    {
+      id: 'household',
+      ownerId: owner.userId,
+      memberIds: new Set([owner.userId, member.userId]),
+      rowOwnerIds: new Set([owner.userId, member.userId]),
+    },
+    {
+      id: 'left-behind',
+      ownerId: owner.userId,
+      memberIds: new Set([owner.userId]),
+      rowOwnerIds: new Set([formerMember.userId]),
+    },
+  );
+
+  const removals = await removeBlindAccounts(mail, [
+    owner.account,
+    member.account,
+    formerMember.account,
+  ]);
+
+  expect(removals.failures).toEqual([]);
+  expect(removals.removed.map(removed => removed.email)).toEqual([
+    member.account.email,
+    formerMember.account.email,
+    owner.account.email,
+  ]);
+  expect(staging.deletionSuccessors[0]).toEqual({ household: member.userId });
+  expect(staging.users.size).toBe(0);
+});
+
+it('reports an account it could not remove and still removes the others', async () => {
+  const staging = fakeStaging();
+  const owner = await registerBlindAccount(mail, newBlindAccount('합성 지민'));
+  const member = await registerBlindAccount(mail, newBlindAccount('합성 서준'));
+  // Rows of an account the agent signed up itself, which the harness cannot remove.
+  staging.sharedLedgers.push({
+    id: 'left-behind',
+    ownerId: owner.userId,
+    memberIds: new Set([owner.userId]),
+    rowOwnerIds: new Set(['an account the agent made']),
+  });
+
+  const removals = await removeBlindAccounts(mail, [owner.account, member.account]);
+
+  expect(removals.removed).toEqual([{ email: member.account.email, removal: 'deleted' }]);
+  expect(removals.failures.map(failure => failure.email)).toEqual([owner.account.email]);
 });
 
 async function watchedAccount(staging: ReturnType<typeof fakeStaging>, account: BlindAccount) {
@@ -523,4 +648,17 @@ it("runs a staging dry run against staging's logs only, and fails it on any orac
   ]);
   expect(failing.summary.oracleHits.map(hit => hit.kind)).toEqual(['server-error']);
   expect(failing.result.passed).toBe(false);
+});
+
+it("keeps production's own errors as results, since real users' traffic is not the candidate's", () => {
+  const hit = (source: OracleHit['source'], kind: string): OracleHit => ({
+    source,
+    kind,
+    timeMs: 0,
+    detail: '',
+  });
+  expect(isReleaseBlockingHit(hit('production', 'server-error'))).toBe(false);
+  expect(isReleaseBlockingHit(hit('production', 'phone-request'))).toBe(true);
+  expect(isReleaseBlockingHit(hit('server', 'server-error'))).toBe(true);
+  expect(isReleaseBlockingHit(hit('ledger', 'refund-exceeds-purchase'))).toBe(true);
 });

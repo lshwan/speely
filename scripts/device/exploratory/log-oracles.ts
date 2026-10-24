@@ -136,3 +136,11 @@ export function packageUid(listOutput: string, packageName: string): number | un
   }
   return undefined;
 }
+
+/**
+ * Against staging the session is the release gate, so its hits fail it; production's own 5xx and errors come
+ * from real users' traffic, not the candidate, and stay results. A phone request reaching production does not.
+ */
+export function isReleaseBlockingHit(hit: OracleHit): boolean {
+  return hit.source !== 'production' || hit.kind === 'phone-request';
+}

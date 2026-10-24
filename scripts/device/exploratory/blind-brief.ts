@@ -50,8 +50,9 @@ up more, or do anything else to them a user could:
 ${accounts.accounts.map(account => `- ${account.name}: \`${account.email}\`, password \`${account.password}\``).join('\n')}
 
 Mail Speely sends goes to an inbox you cannot read, so links in it cannot be opened. Every email
-address you type must end in \`@${accounts.emailDomain}\` (invent the part before it); the phone
-refuses any other.
+address you type must end in \`@${accounts.emailDomain}\` (invent the part before it) and go in
+whole, in one type action; other host names (\`example.com\`) can't be typed either. The phone
+refuses them.
 `;
     default: {
       const unhandled: never = accounts;
