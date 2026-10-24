@@ -98,6 +98,7 @@ run_acceptance() {
   local candidate="$1" run_status down_status log_follower ios_stall_count
   check_up_inputs "$candidate"
   check_same_commit_gate "$candidate"
+  require_candidate_checkout "$candidate" "Nothing was created."
 
   mkdir -p "$staging_directory"
   : >"$run_log"

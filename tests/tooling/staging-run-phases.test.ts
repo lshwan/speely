@@ -74,6 +74,7 @@ function startRun(
     `phone_cases=${phoneCases}`,
     'check_up_inputs() { :; }',
     'check_same_commit_gate() { :; }',
+    'require_candidate_checkout() { :; }',
     `step_up() { echo "up: start"; /usr/bin/perl "${fakeTerraformPath}" ${String(upSeconds)}; echo "up: done"; }`,
     checks,
     trace,

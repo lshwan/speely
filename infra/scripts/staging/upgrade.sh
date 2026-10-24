@@ -45,6 +45,30 @@ release_commit_of() {
   echo "$commit"
 }
 
+# The phone and iOS app builds come from this checkout, so it must be exactly the candidate's commit with a clean
+# tree; harness paths are ignored, as the suite records ignore them. The second argument says what did not happen.
+require_candidate_checkout() {
+  local image="$1" consequence="$2" commit head changed
+  commit="$(release_commit_of "$image" "the release candidate")"
+  head="$(git -C "$repository_directory" rev-parse HEAD)"
+  changed="$(git -C "$repository_directory" status --porcelain=v1 --untracked-files=all --no-renames \
+    -- . ':(exclude).claude' ':(exclude).trail')"
+  if [ "$head" != "$commit" ]; then
+    fail "this checkout is at $head, not $commit, the commit the release candidate $image was built from, so its app builds would not be the candidate's. Run from a clean checkout of that commit (e.g. git worktree add --detach <path> $commit). $consequence"
+  fi
+  if [ -n "$changed" ]; then
+    fail "this checkout of $commit has changes, so its app builds would not be the candidate's: $(echo "$changed" | cut -c4- | paste -sd ' ' -). Run from a clean checkout of that commit (e.g. git worktree add --detach <path> $commit). $consequence"
+  fi
+}
+
+# The candidate a step's app build must match, recorded by up.
+require_recorded_candidate_checkout() {
+  local consequence="$1" candidate
+  candidate="$(cat "$release_candidate_file" 2>/dev/null)" && [ -n "$candidate" ] \
+    || fail "no release candidate recorded in $release_candidate_file: run infra/scripts/staging.sh up first. $consequence"
+  require_candidate_checkout "$candidate" "$consequence"
+}
+
 # A rerun of up after the switch would move the release tag back to the previous release, under the data the
 # candidate migrated. No app VM (a first up, or one down destroyed) means nothing has switched; a VM that does
 # not answer stops up, since it may run the candidate.

@@ -22,6 +22,8 @@ function runAcceptanceStep(setup: string, step = 'step_acceptance'): ShellOutcom
     'repository_directory="$PWD"',
     'staging_origin() { echo https://staging.speely.app; }',
     'security() { return 44; }',
+    // The candidate-checkout check has its own tests in staging-same-commit-gate.test.ts.
+    'require_recorded_candidate_checkout() { :; }',
     // printenv sees only the environment npm was given, never a shell variable.
     'npm() { echo "CALL npm $*"; echo "URL $(printenv SPEELY_ACCEPTANCE_BASE_URL)"; echo "KEY $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"; echo "LABEL $(printenv SPEELY_ACCEPTANCE_RUN_LABEL || echo none)"; }',
     // The phone's shape tool, as staging_origin is: it answers for a phone that is attached and confirmed.

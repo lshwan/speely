@@ -492,7 +492,7 @@ echo "$image@$(gcloud artifacts docker images describe "$image:production" --pro
 
 ### 실행
 
-릴리스 후보의 커밋을 체크아웃한 상태에서 돌린다. 복원 점검은 백업의 스키마 버전을 이 체크아웃의 마이그레이션과 비교하고, `provision`이 둘이 다르면 멈춘다.
+릴리스 후보의 커밋을 깨끗하게 체크아웃한 곳(예: `git worktree add --detach <경로> <커밋>`)에서 돌린다. `phone`과 `ios` 단계는 이 체크아웃에서 앱을 빌드하므로, `run`은 무엇도 만들기 전에(같은 커밋 게이트 바로 뒤) 체크아웃의 HEAD가 후보 이미지의 `SPEELY_RELEASE` 커밋과 정확히 같고 작업 트리가 깨끗한지(`.claude/`·`.trail/`의 에이전트 하네스 파일만 예외, 스위트 기록과 같다) 확인하고, 아니면 다른 커밋이나 바뀐 파일을 적고 멈춘다. `phone`과 `ios` 단계도 빌드 전에 같은 확인을 하므로, 다른 체크아웃에서 이어 돌린 `check --from …`도 멈춘다. 복원 점검은 백업의 스키마 버전을 이 체크아웃의 마이그레이션과 비교하고, `provision`이 둘이 다르면 멈춘다.
 
 ```sh
 infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 폰을 USB로 연결하고 SPEELY_PHYSICAL_SERIAL을 설정한 뒤

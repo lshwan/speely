@@ -12,11 +12,13 @@ import {
 export default class StallRetryReporter implements Reporter {
   private readonly finishedCases = new Map<string, FinishedCase>();
 
-  onTestEnd(test: TestCase, result: TestResult): void {
+  onTestEnd(test: Pick<TestCase, 'id' | 'title'>, result: Pick<TestResult, 'annotations'>): void {
     this.finishedCases.set(test.id, { title: test.title, annotations: result.annotations });
   }
 
-  async onEnd(result: FullResult): Promise<{ status?: FullResult['status'] } | undefined> {
+  async onEnd(
+    result: Pick<FullResult, 'status'>,
+  ): Promise<{ status?: FullResult['status'] } | undefined> {
     const tally = tallyStallRetries([...this.finishedCases.values()]);
     const summary = describeStallRetries(tally);
     process.stdout.write(`${summary}\n`);

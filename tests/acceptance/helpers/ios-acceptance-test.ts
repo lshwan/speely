@@ -1,7 +1,5 @@
 import type { TestInfo } from '@playwright/test';
-import { execFile } from 'node:child_process';
-import { access, readFile, rm } from 'node:fs/promises';
-import { promisify } from 'node:util';
+import { readFile, rm } from 'node:fs/promises';
 import { assertAppTargets } from '../../../scripts/device/ios/ios-app-origin';
 import {
   writeSyntheticCardFile,
@@ -25,6 +23,7 @@ import type { SyntheticAccount } from '../../device/helpers/account-screens';
 import { expect, test as acceptanceTest } from './acceptance-test';
 import type { CaseTraces } from './case-traces';
 import { settleAbandonedAccount } from './ios-abandoned-attempt';
+import { attachAttempt, attemptPaths } from './ios-attempt-evidence';
 import { signInStatus } from './ios-saved-records';
 import { stallRetryAnnotation } from './ios-stall-retries';
 import type { AccountRegistry } from './synthetic-accounts';
@@ -80,35 +79,6 @@ type CaseContext = {
 };
 
 const appTestScheme = 'SpeelyUITests';
-
-const exec = promisify(execFile);
-
-function attemptPaths(
-  testInfo: TestInfo,
-  method: string,
-  attempt: number,
-): { resultPath: string; logPath: string } {
-  return {
-    resultPath: testInfo.outputPath(`${method}-attempt-${attempt}.xcresult`),
-    logPath: testInfo.outputPath(`${method}-attempt-${attempt}.log`),
-  };
-}
-
-/** Attaches an attempt's xcodebuild log and, when xcodebuild wrote one, its result bundle zipped. */
-async function attachAttempt(testInfo: TestInfo, method: string, attempt: number): Promise<void> {
-  const { resultPath, logPath } = attemptPaths(testInfo, method, attempt);
-  const name = `${method}-attempt-${attempt}`;
-  await testInfo.attach(`${name}-log`, { path: logPath, contentType: 'text/plain' });
-  try {
-    await access(resultPath);
-  } catch {
-    // A run stopped before XCTest started leaves no result bundle; the log says why.
-    return;
-  }
-  const zipPath = `${resultPath}.zip`;
-  await exec('ditto', ['-c', '-k', '--keepParent', resultPath, zipPath]);
-  await testInfo.attach(`${name}-xcresult`, { path: zipPath, contentType: 'application/zip' });
-}
 
 /** Each attempt starts signed out, with no drafts, outbox or keys from the one before. */
 async function installCleanApp(simulator: SuiteSimulator, origin: string): Promise<void> {
@@ -220,13 +190,22 @@ export const test = acceptanceTest.extend<IOSFixtures>({
       signal: caseEnded.signal,
       accounts,
     };
+    const appTestRuns: Promise<unknown>[] = [];
     await installCleanApp(simulator, target.origin);
     try {
-      await provideSimulator({ runAppTest: run => runAppTest(run, context) });
+      await provideSimulator({
+        runAppTest: run => {
+          const running = runAppTest(run, context);
+          appTestRuns.push(running);
+          return running;
+        },
+      });
       await assertAppTargets(await installedAppBundle(simulator), target.origin);
     } finally {
       // A case cut off by its timeout must not leave xcodebuild driving the simulator into the next one.
       caseEnded.abort();
+      // The case already failed with any rejection; this only waits for the aborted xcodebuild to exit.
+      await Promise.allSettled(appTestRuns);
       await resetAppState(simulator);
     }
   },

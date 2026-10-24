@@ -1,8 +1,8 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeSyntheticCardFile } from '../../scripts/device/ios/ios-file-fixture';
 import {
   runLogged,
@@ -15,6 +15,8 @@ import {
   suiteSimulatorName,
 } from '../../scripts/device/ios/ios-simulator';
 import { settleAbandonedAccount } from '../acceptance/helpers/ios-abandoned-attempt';
+import { attachAttempt } from '../acceptance/helpers/ios-attempt-evidence';
+import StallRetryReporter from '../acceptance/helpers/ios-stall-reporter';
 import {
   describeStallRetries,
   isWithinStallBound,
@@ -34,6 +36,7 @@ import {
   appTestAttempts,
   caseRunnerVariables,
   iosCaseTimeoutMs,
+  stallSummaryFileVariable,
 } from '../acceptance/helpers/ios-settings';
 import {
   assertAppTestPassed,
@@ -299,6 +302,100 @@ describe('iOS stall retries in one run', () => {
     const cases = ['[I01]', '[I02]', '[I03]'].map(retried);
     expect(isWithinStallBound(tallyStallRetries(cases.slice(0, 2)))).toBe(true);
     expect(isWithinStallBound(tallyStallRetries(cases))).toBe(false);
+  });
+});
+
+describe('iOS stall-retry reporter', () => {
+  const temporaryDirectories: string[] = [];
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    for (const directory of temporaryDirectories.splice(0))
+      await rm(directory, { recursive: true, force: true });
+  });
+
+  async function summaryFile(): Promise<string> {
+    const directory = await mkdtemp(join(tmpdir(), 'speely-stall-summary-'));
+    temporaryDirectories.push(directory);
+    const path = join(directory, 'ios-stall-retries');
+    vi.stubEnv(stallSummaryFileVariable, path);
+    return path;
+  }
+
+  function reporterAfter(retriedCases: number): StallRetryReporter {
+    const reporter = new StallRetryReporter();
+    for (let i = 0; i < retriedCases; i++)
+      reporter.onTestEnd(
+        { id: `case-${i}`, title: `[I0${i + 1}] retried` },
+        { annotations: [{ type: stallRetryAnnotation, description: 'stalled' }] },
+      );
+    reporter.onTestEnd({ id: 'clean', title: '[I09] clean' }, { annotations: [] });
+    return reporter;
+  }
+
+  it('fails a passing run in which three cases retried a stall, and writes the line for staging', async () => {
+    const path = await summaryFile();
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    expect(await reporterAfter(3).onEnd({ status: 'passed' })).toEqual({ status: 'failed' });
+    expect(await readFile(path, 'utf8')).toBe(
+      `3 of 4 iOS cases retried a stall (at most ${maxStallRetriedCases} allowed): [I01] retried; [I02] retried; [I03] retried\n`,
+    );
+  });
+
+  it('leaves a run in which two cases retried as it was', async () => {
+    const path = await summaryFile();
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    expect(await reporterAfter(2).onEnd({ status: 'passed' })).toBeUndefined();
+    expect(await readFile(path, 'utf8')).toContain('2 of 3 iOS cases retried a stall');
+  });
+
+  it('is one of the iOS config reporters', async () => {
+    vi.stubEnv('SPEELY_ACCEPTANCE_BASE_URL', 'https://staging.speely.app');
+    const { default: config } = await import('../../playwright.acceptance-ios.config');
+    const reporterNames = (Array.isArray(config.reporter) ? config.reporter : []).map(
+      ([name]) => name,
+    );
+    expect(reporterNames).toContain('./tests/acceptance/helpers/ios-stall-reporter.ts');
+    expect(existsSync(join(__dirname, '../acceptance/helpers/ios-stall-reporter.ts'))).toBe(true);
+  });
+});
+
+describe('iOS attempt evidence', () => {
+  it("attaches a stalled attempt's xcodebuild log and its result bundle zipped", async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'speely-attempt-evidence-'));
+    try {
+      const attached: {
+        name: string;
+        path: string | undefined;
+        contentType: string | undefined;
+      }[] = [];
+      const testInfo = {
+        outputPath: (...segments: string[]) => join(directory, ...segments),
+        attach: async (name: string, options: { path?: string; contentType?: string } = {}) => {
+          attached.push({ name, path: options.path, contentType: options.contentType });
+        },
+      };
+      await writeFile(join(directory, 'testSignUp-attempt-1.log'), 'xcodebuild stalled\n');
+      await mkdir(join(directory, 'testSignUp-attempt-1.xcresult'));
+      await writeFile(join(directory, 'testSignUp-attempt-1.xcresult', 'Info.plist'), 'plist\n');
+      await attachAttempt(testInfo, 'testSignUp', 1);
+      expect(attached).toEqual([
+        {
+          name: 'testSignUp-attempt-1-log',
+          path: join(directory, 'testSignUp-attempt-1.log'),
+          contentType: 'text/plain',
+        },
+        {
+          name: 'testSignUp-attempt-1-xcresult',
+          path: join(directory, 'testSignUp-attempt-1.xcresult.zip'),
+          contentType: 'application/zip',
+        },
+      ]);
+      expect(existsSync(join(directory, 'testSignUp-attempt-1.xcresult.zip'))).toBe(true);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });
 

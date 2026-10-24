@@ -597,6 +597,7 @@ function gateShell(options: {
     `source "${stagingScripts}/common.sh"`,
     `source "${stagingScripts}/upgrade.sh"`,
     `source "${stagingScripts}/run.sh"`,
+    `source "${stagingScripts}/steps.sh"`,
     `repository_directory="${options.clone}"`,
     `staging_directory="${root}/staging"`,
     `run_log="${root}/staging/run.log"`,
@@ -696,4 +697,129 @@ describe('staging.sh run: the same-commit gate', () => {
     expect(output).toContain(`the release candidate ${candidateImage} records no git revision`);
     expect(status).toBe(1);
   });
+});
+
+/** The clone with a second commit on top, so the candidate (its first commit) is no longer HEAD. */
+function cloneMovedPastCandidate(): { directory: string; candidate: string } {
+  const { directory, head } = clone();
+  writeFileSync(join(directory, 'later.ts'), 'export {};\n');
+  git(directory, 'add', 'later.ts');
+  git(directory, 'commit', '-q', '-m', 'later');
+  return { directory, candidate: head };
+}
+
+/** run_acceptance with up, down and the gate as stand-ins; `steps` stands in for the checks after up. */
+function stubbedRun(steps = ''): string {
+  return [
+    'step_up() { echo "UP CALLED"; }',
+    'step_down() { echo "DOWN CALLED"; }',
+    'check_up_inputs() { :; }',
+    'check_same_commit_gate() { :; }',
+    steps,
+    `run_acceptance "${candidateImage}"`,
+  ].join('\n');
+}
+
+/** A resumed check's app step, with the candidate recorded as up records it and every build a stand-in. */
+function stubbedStep(step: 'step_phone' | 'step_ios'): string {
+  return [
+    'release_candidate_file="$(mktemp)"',
+    `echo "${candidateImage}" >"$release_candidate_file"`,
+    'npm() { echo "NPM CALLED"; }',
+    'staging_origin() { echo https://staging.speely.app; }',
+    'acceptance_resend_key() { echo key; }',
+    'SPEELY_PHYSICAL_SERIAL=serial',
+    step,
+  ].join('\n');
+}
+
+describe('staging.sh: the app builds come from the candidate commit', () => {
+  const refusalHint = 'Run from a clean checkout of that commit (e.g. git worktree add --detach';
+
+  it('refuses a run from a checkout at another commit before anything is created', () => {
+    const { directory, candidate } = cloneMovedPastCandidate();
+    const { status, output } = gateShell({
+      clone: directory,
+      release: candidate.slice(0, 12),
+      checkRuns: pushRuns,
+      checkJobs: passedJobs,
+      body: stubbedRun(),
+    });
+    expect(output).toContain(`not ${candidate}, the commit the release candidate`);
+    expect(output).toContain(`${refusalHint} <path> ${candidate}). Nothing was created.`);
+    expect(output).not.toContain('UP CALLED');
+    expect(output).not.toContain('DOWN CALLED');
+    expect(status).toBe(1);
+  });
+
+  it('refuses a run from a dirty checkout of the candidate, naming the changes', () => {
+    const { directory, head } = clone();
+    writeFileSync(join(directory, 'app.ts'), 'export const edited = 1;\n');
+    writeFileSync(join(directory, 'untracked.ts'), 'export {};\n');
+    const { status, output } = gateShell({
+      clone: directory,
+      release: head.slice(0, 12),
+      checkRuns: pushRuns,
+      checkJobs: passedJobs,
+      body: stubbedRun(),
+    });
+    expect(output).toContain(`this checkout of ${head} has changes`);
+    expect(output).toContain('app.ts untracked.ts.');
+    expect(output).toContain('Nothing was created.');
+    expect(output).not.toContain('UP CALLED');
+    expect(status).toBe(1);
+  });
+
+  it('runs from a clean checkout of the candidate, whatever the agent harness rewrote', () => {
+    const { directory, head } = clone();
+    mkdirSync(join(directory, '.claude'));
+    writeFileSync(join(directory, '.claude', 'settings.json'), '{}\n');
+    mkdirSync(join(directory, '.trail'));
+    writeFileSync(join(directory, '.trail', 'index'), 'x\n');
+    const { status, output } = gateShell({
+      clone: directory,
+      release: head.slice(0, 12),
+      checkRuns: pushRuns,
+      checkJobs: passedJobs,
+      body: stubbedRun('run_check_steps() { :; }\ntrace_acceptance_cases() { :; }'),
+    });
+    expect(output).toContain('UP CALLED');
+    expect(status).toBe(0);
+  });
+
+  it.each(['step_phone', 'step_ios'] as const)(
+    'refuses %s resumed from a checkout at another commit, building nothing',
+    step => {
+      const { directory, candidate } = cloneMovedPastCandidate();
+      const { status, output } = gateShell({
+        clone: directory,
+        release: candidate.slice(0, 12),
+        checkRuns: pushRuns,
+        checkJobs: passedJobs,
+        body: stubbedStep(step),
+      });
+      expect(output).toContain(`not ${candidate}, the commit the release candidate`);
+      expect(output).toContain(step === 'step_phone' ? 'No phone case ran.' : 'No iOS case ran.');
+      expect(output).not.toContain('NPM CALLED');
+      expect(status).toBe(1);
+    },
+  );
+
+  it.each(['step_phone', 'step_ios'] as const)(
+    'refuses %s resumed from a dirty checkout of the candidate, building nothing',
+    step => {
+      const { directory, head } = clone();
+      writeFileSync(join(directory, 'app.ts'), 'export const edited = 1;\n');
+      const { status, output } = gateShell({
+        clone: directory,
+        release: head.slice(0, 12),
+        checkRuns: pushRuns,
+        checkJobs: passedJobs,
+        body: stubbedStep(step),
+      });
+      expect(output).toContain(`this checkout of ${head} has changes`);
+      expect(output).not.toContain('NPM CALLED');
+      expect(status).toBe(1);
+    },
+  );
 });

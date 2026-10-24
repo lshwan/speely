@@ -105,6 +105,7 @@ step_acceptance() {
 # SPEELY_PHYSICAL_SERIAL names (attached by USB), then the cases, a full pass folded and another unfolded. A
 # required step: only --without-phone skips it, and such a run is not an acceptance pass.
 step_phone() {
+  require_recorded_candidate_checkout "No phone case ran."
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "phone: skipped by --without-phone; this run is NOT an acceptance pass"
     return 0
@@ -177,6 +178,7 @@ run_phone_pass() {
 # own, then the cases. Required like the phone step, and not skipped by --without-phone: it needs no phone.
 step_ios() {
   local origin resend_key stall_count
+  require_recorded_candidate_checkout "No iOS case ran."
   origin="$(staging_origin)"
   resend_key="$(acceptance_resend_key "The iOS cases' accounts use staging's mail with it; no iOS case ran.")"
   mkdir -p "$(dirname "$ios_stall_retries_file")"
