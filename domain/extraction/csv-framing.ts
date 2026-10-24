@@ -2,14 +2,14 @@ import { extractionSectionCharacterLimit } from './import-limits';
 
 // CSV structure only. Keep original record text for model evidence; no financial
 // column names, issuers, amounts, dates or merchant meanings are interpreted.
-type CellSpan = { readonly start: number; readonly end: number };
+type CellSpan = { readonly start: number; readonly end: number; readonly quoted: boolean };
 
 type RecordText = { raw: string; cells: string[]; cellSpans: CellSpan[] };
 
 /** A cell's place in the text, inside its quotes when it has them. */
 function cellContent(text: string, start: number, end: number): CellSpan {
   const quoted = end - start >= 2 && text[start] === '"' && text[end - 1] === '"';
-  return quoted ? { start: start + 1, end: end - 1 } : { start, end };
+  return quoted ? { start: start + 1, end: end - 1, quoted } : { start, end, quoted };
 }
 
 export function records(text: string, delimiter = ','): RecordText[] {
@@ -86,15 +86,36 @@ export function records(text: string, delimiter = ','): RecordText[] {
   return output;
 }
 
-/** Every cell's span when the text is one framed CSV section (a label row, then rows of as many cells); otherwise undefined. */
-export function csvSectionCells(text: string): CellSpan[] | undefined {
+const sectionDelimiters = Object.freeze([',', '\t']);
+
+/** The cells of a label row (three or more labels without digits) and rows of as many cells, or undefined. */
+function labelledCells(text: string, delimiter: string): CellSpan[] | undefined {
+  let rows: RecordText[];
   try {
-    if (!csvInputs(text)) return undefined;
+    rows = records(text, delimiter);
   } catch {
-    // Text that only looks like CSV is read as plain text.
+    // Text whose quotes do not frame cells is read as plain text.
     return undefined;
   }
-  return records(text).flatMap(record => record.cellSpans);
+  const [labels, ...values] = rows;
+  if (
+    !labels ||
+    !values.length ||
+    labels.cells.length < 3 ||
+    labels.cells.some(label => !label.trim() || /\d/.test(label)) ||
+    values.some(row => row.cells.length !== labels.cells.length)
+  )
+    return undefined;
+  return rows.flatMap(row => row.cellSpans);
+}
+
+/** Every cell's span when the text is a framed CSV or TSV section (a label row, then rows of as many cells); otherwise undefined. */
+export function delimitedSectionCells(text: string): CellSpan[] | undefined {
+  for (const delimiter of sectionDelimiters) {
+    const cells = labelledCells(text, delimiter);
+    if (cells) return cells;
+  }
+  return undefined;
 }
 
 export function csvInputs(raw: string): string[] | undefined {

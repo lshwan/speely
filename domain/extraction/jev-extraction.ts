@@ -7,7 +7,7 @@ import {
   type JevQuestions,
 } from '../jev-model';
 import { extractionSectionCharacterLimit } from './import-limits';
-import { csvSectionCells } from './csv-framing';
+import { delimitedSectionCells } from './csv-framing';
 import { prepareExtractionReview } from './extraction';
 
 /** Whitespace-separated pieces one payment may hold; a longer payment is refused rather than truncated. */
@@ -43,12 +43,13 @@ export const extractionDisclosure =
 
 export type ExtractedReview = z.infer<typeof extractedReviewSchema>;
 
-/** A whitespace-separated word of the text; `cell` numbers the CSV cell it lies in, 0 throughout plain text. */
+/** A whitespace-separated word of the text; `cell` numbers the CSV cell it lies in, 0 throughout plain text. `text` reads a quoted cell's "" as ". */
 export type Segment = {
   readonly text: string;
   readonly start: number;
   readonly end: number;
   readonly cell: number;
+  readonly quoted: boolean;
 };
 
 /** One payment's candidate span: segments [first, last) of the section, optionally confined to one line. */
@@ -107,15 +108,21 @@ const installmentMonthLimit = 36;
 const foreignCurrencies = Object.freeze(['USD', 'JPY', 'EUR', 'CNY', 'GBP']);
 const otherCurrency = '기타';
 
-/** Words of the text; a framed CSV section is split at its cells too, so one cell can be picked without its row. */
+/** A quoted CSV cell's text as written: an escaped "" is one ". */
+function unescapedCellText(text: string, quoted: boolean): string {
+  return quoted ? text.replaceAll('""', '"') : text;
+}
+
+/** Words of the text; a framed CSV or TSV section is split at its cells too, so one cell can be picked without its row. */
 export function splitSegments(text: string): Segment[] {
-  const cells = csvSectionCells(text) ?? [{ start: 0, end: text.length }];
+  const cells = delimitedSectionCells(text) ?? [{ start: 0, end: text.length, quoted: false }];
   return cells.flatMap((cell, cellIndex) =>
     [...text.slice(cell.start, cell.end).matchAll(/\S+/g)].map(match => ({
-      text: match[0],
+      text: unescapedCellText(match[0], cell.quoted),
       start: cell.start + match.index,
       end: cell.start + match.index + match[0].length,
       cell: cellIndex,
+      quoted: cell.quoted,
     })),
   );
 }
@@ -282,13 +289,16 @@ export function unitQuestions(options: {
   return questions;
 }
 
-/** The exact source text of the contiguous yes-segments, or null when none or a gap. */
+/** A field's pick: `evidence` is the exact source text, `value` reads a quoted cell's "" as ". */
+type SelectedSpan = { readonly evidence: string; readonly value: string };
+
+/** The contiguous yes-segments inside one cell, or null when none, a gap or several cells. */
 function selectedSpan(options: {
   text: string;
   segments: readonly Segment[];
   unit: PaymentUnit;
   yes: (index: number) => boolean;
-}): string | null {
+}): SelectedSpan | null {
   const selected: number[] = [];
 
   for (let index = options.unit.first; index < options.unit.last; index++)
@@ -300,7 +310,8 @@ function selectedSpan(options: {
   if (last - first + 1 !== selected.length) return null;
   // A span across CSV cells (a whole row) is no single field's value.
   if (options.segments[first].cell !== options.segments[last].cell) return null;
-  return options.text.slice(options.segments[first].start, options.segments[last].end);
+  const evidence = options.text.slice(options.segments[first].start, options.segments[last].end);
+  return { evidence, value: unescapedCellText(evidence, options.segments[first].quoted) };
 }
 
 /** A single whole-won integer in the evidence, or null for none, several, decimals or out of range. */
@@ -347,12 +358,32 @@ function kindEvidence(unitSource: string, kind: 'purchase' | 'refund'): string |
 
 const evidenceShape = extractedTransactionSchema.shape.evidence.shape;
 
-/** A span longer than its field allows is refused for that field alone. */
-function fitsField(field: SegmentField, span: string | null): string | null {
-  if (span === null || !evidenceShape[field].safeParse(span).success) return null;
-  if (field === 'merchant' && !extractedTransactionSchema.shape.merchant.safeParse(span).success)
-    return null;
-  return span;
+/** Separators that split fields in a delimited line: , ; or tab outside quotes, except a comma between digits (5,000). */
+function fieldSeparatorCount(span: string): number {
+  let count = 0;
+  let quoted = false;
+
+  for (let i = 0; i < span.length; i++) {
+    const character = span[i];
+    if (character === '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (character === '\t' || character === ';') count++;
+    else if (character === ',' && !(/\d/.test(span[i - 1] ?? '') && /\d/.test(span[i + 1] ?? '')))
+      count++;
+  }
+
+  return count;
+}
+
+/** A merchant with this many field separators is a whole delimited line, not a store name. */
+const delimitedLineSeparatorCount = 2;
+
+/** A span longer than its field allows, or a merchant that is a whole delimited line, is refused for that field alone. */
+function fitsField(field: SegmentField, span: SelectedSpan | null): SelectedSpan | null {
+  if (span === null || !evidenceShape[field].safeParse(span.evidence).success) return null;
+  if (field !== 'merchant') return span;
+  if (!extractedTransactionSchema.shape.merchant.safeParse(span.value).success) return null;
+  return fieldSeparatorCount(span.evidence) >= delimitedLineSeparatorCount ? null : span;
 }
 
 function paymentKind(choice: string): 'purchase' | 'refund' | null {
@@ -407,20 +438,20 @@ export function readPaymentUnit(options: {
 
   const row: ExtractedTransaction = {
     issuer,
-    merchant,
-    amount: amount === null ? null : parseWon(amount),
+    merchant: merchant?.value ?? null,
+    amount: amount === null ? null : parseWon(amount.value),
     currency: currencyChoice === otherCurrency ? null : currencyChoice,
-    date: date === null ? null : parseFullDate(date),
-    time: time === null ? null : parseClockTime(time),
+    date: date === null ? null : parseFullDate(date.value),
+    time: time === null ? null : parseClockTime(time.value),
     kind,
     installments: installmentsFrom(answers.choice(unitKey(unitIndex, 'installments'))),
     category: '기타',
     evidence: {
       issuer,
-      merchant,
-      amount,
-      date,
-      time,
+      merchant: merchant?.evidence ?? null,
+      amount: amount?.evidence ?? null,
+      date: date?.evidence ?? null,
+      time: time?.evidence ?? null,
       kind: kind === null ? null : kindEvidence(unitSource, kind),
     },
   };

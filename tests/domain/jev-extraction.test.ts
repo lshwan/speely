@@ -94,6 +94,20 @@ describe('Jev segment extraction', () => {
       ['5,000원', 4],
       ['2026-09-09', 5],
     ]);
+    expect(
+      splitSegments('가맹점\t금액\t날짜\n"다정 ""별"""\t5,000원\t2026-09-09').map(segment => [
+        segment.text,
+        segment.cell,
+      ]),
+    ).toEqual([
+      ['가맹점', 0],
+      ['금액', 1],
+      ['날짜', 2],
+      ['다정', 3],
+      ['"별"', 3],
+      ['5,000원', 4],
+      ['2026-09-09', 5],
+    ]);
     expect(splitSegments('다정카페,5,000원 2026-09-09').map(segment => segment.text)).toEqual([
       '다정카페,5,000원',
       '2026-09-09',

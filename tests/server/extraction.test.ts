@@ -148,18 +148,62 @@ it('reads a CSV row cell by cell, so the merchant is its own cell and the quoted
   ]);
 });
 
-it('refuses a merchant that spans every cell of a CSV row and keeps the other fields', async () => {
+/** A Jev that marks every non-label segment as the merchant, as the real Jev did when a CSV row was one segment. */
+function rowWideMerchantJev(labels: readonly string[]) {
+  return syntheticJev({
+    multiple: 0.02,
+    isField: (segment, field) =>
+      field === 'merchant' ? !labels.includes(segment) : fieldOf(segment) === field,
+  });
+}
+
+const tsvSection =
+  '카드사\t가맹점\t금액\t날짜\t시간\n삼성카드\t다정카페\t5,000원\t2026-09-09\t12:30';
+
+it.each([
+  ['CSV', csvSection],
+  ['TSV', tsvSection],
+])(
+  'refuses a merchant that spans every cell of a %s row and keeps the other fields',
+  async (_format, text) => {
+    const response = await read(await setup(rowWideMerchantJev(csvLabels)), { text });
+
+    expect(response.statusCode).toBe(200);
+    expect(extractionReadResponseSchema.parse(response.json()).transactions).toEqual([
+      expect.objectContaining({ merchant: null, amount: 5000, date: '2026-09-09', time: '12:30' }),
+    ]);
+  },
+);
+
+it.each([
+  ['a headerless comma line', '삼성카드,다정카페,"5,000원",2026-09-09,12:30'],
+  ['a semicolon file', '카드사;가맹점;금액;날짜\n삼성카드;다정카페;5000원;2026-09-09'],
+])('refuses a merchant that is a whole delimited line: %s', async (_input, text) => {
+  const response = await read(await setup(rowWideMerchantJev(csvLabels)), { text });
+
+  expect(response.statusCode).toBe(200);
+  const merchants = extractionReadResponseSchema
+    .parse(response.json())
+    .transactions.map(row => row.merchant);
+  expect(merchants.filter(merchant => merchant !== null)).toEqual([]);
+});
+
+it('shows Jev a quoted CSV cell unescaped and keeps its escaped text as the evidence', async () => {
   const request = syntheticJev({
     multiple: 0.02,
     isField: (segment, field) =>
-      field === 'merchant' ? !csvLabels.includes(segment) : fieldOf(segment) === field,
+      field === 'merchant'
+        ? ['다정', '"별"', '카페'].includes(segment)
+        : fieldOf(segment) === field,
   });
-  const response = await read(await setup(request), { text: csvSection });
+  const text = `${csvLabels.slice(0, 4).join(',')}\r\n삼성카드,"다정 ""별"" 카페","5,000원",2026-09-09`;
+  const response = await read(await setup(request), { text });
 
   expect(response.statusCode).toBe(200);
-  expect(extractionReadResponseSchema.parse(response.json()).transactions).toEqual([
-    expect.objectContaining({ merchant: null, amount: 5000, date: '2026-09-09', time: '12:30' }),
-  ]);
+  const [row] = extractionReadResponseSchema.parse(response.json()).transactions;
+  expect(row).toMatchObject({ merchant: '다정 "별" 카페', amount: 5000 });
+  expect(row.evidence.merchant).toBe('다정 ""별"" 카페');
+  expect(row.issues.filter(issue => issue.startsWith('merchant:'))).toEqual([]);
 });
 
 it('re-reads a section holding several payments line by line and returns unused reservations', async () => {
