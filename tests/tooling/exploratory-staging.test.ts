@@ -878,3 +878,42 @@ it("keeps production's own errors as results, since real users' traffic is not t
   expect(isReleaseBlockingHit(hit('server', 'server-error'))).toBe(true);
   expect(isReleaseBlockingHit(hit('ledger', 'refund-exceeds-purchase'))).toBe(true);
 });
+
+it('registers the accounts before touching the phone, and a stop meanwhile leaves the phone untouched', async () => {
+  const staging = fakeStaging();
+  const interrupted = new AbortController();
+  const reachStaging = staging.fetchStub.getMockImplementation();
+  staging.fetchStub.mockImplementation(async (input: string | URL, init?: RequestInit) => {
+    if (!reachStaging) throw new Error('the fake staging has no handler');
+    // Ctrl-C while the harness waits on staging's mail.
+    if (new URL(String(input)).pathname === '/api/auth/register') interrupted.abort();
+    return reachStaging(input, init);
+  });
+  const directory = await scratchDirectory('speely-staging-interrupted-');
+  const adbCalls = join(directory, 'adb-calls');
+  await fakeTools(directory, {
+    gcloud: "echo '[]'",
+    adb: `echo "$@" >> "${adbCalls}"`,
+  });
+
+  const result = await runExploratorySession({
+    repoRoot: await scratchDirectory('speely-staging-repo-'),
+    mode: {
+      type: 'phone',
+      adbPath: join(directory, 'adb'),
+      requestedSerial: 'R5KL805YSDK',
+      model: 'm',
+    },
+    target: { type: 'staging', origin, project: 'speely-staging', resendKey, logSettleMs: 0 },
+    budgetMinutes: 1,
+    maxTurns: 1,
+    maxBudgetUsd: 1,
+    signal: interrupted.signal,
+    hostEnvironment: { PATH: originalPath },
+  });
+
+  expect(result.passed).toBe(false);
+  // Registration comes first, so the phone is put back before the removal; here it was never reached.
+  await expect(readFile(adbCalls, 'utf8')).rejects.toThrow('ENOENT');
+  expect(staging.users.size).toBe(0);
+});

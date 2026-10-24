@@ -205,8 +205,13 @@ it('refuses screen input while another app is in front, and swipes that open the
   expect(screenRefusal({ ...shade, fromY: 1500, toY: 20 }, speely)).toBeUndefined();
 });
 
-/** Speely's one text field in the fake phone, and how reading or clearing it goes. */
-type FakeField = { text?: string; unreadable?: boolean; uncleared?: boolean; notInFront?: boolean };
+/** Speely's text fields in the fake phone, and how reading or clearing them goes. */
+type FakeField = {
+  texts: string[];
+  unreadable?: boolean;
+  uncleared?: boolean;
+  notInFront?: boolean;
+};
 
 function fakeDriver(
   foregroundPackageName = 'app.speely.diary',
@@ -216,19 +221,19 @@ function fakeDriver(
   field: FakeField;
 } {
   const performed: string[] = [];
-  const field: FakeField = {};
+  const field: FakeField = { texts: [] };
   return {
     performed,
     field,
     readSpeelyFields: async () => {
       if (field.unreadable === true) throw new Error('the page went away');
       if (field.notInFront === true) return { type: 'not-in-front' };
-      return { type: 'read', texts: field.text === undefined ? [] : [field.text] };
+      return { type: 'read', texts: [...field.texts] };
     },
-    clearSpeelyField: async () => {
+    clearSpeelyField: async index => {
       if (field.uncleared === true) throw new Error('the field is gone');
-      performed.push('clear');
-      field.text = '';
+      performed.push(`clear:${index}`);
+      field.texts[index] = '';
     },
     screenFacts: async () => ({
       foregroundPackage: foregroundPackageName,
@@ -1929,10 +1934,10 @@ it('holds every typed email address to the test domain against staging, and lets
     for (const piece of ['kim@', '@gmail.com', 'gmail.com', '.co.kr', 'kim@resend.dev@x'])
       expect((await phone(workspace, 'type', piece)).code).toBe(1);
     // Typed over a selection, a harmless word turns the field's address into a real one: the field is cleared.
-    driver.field.text = 'a@gmail';
+    driver.field.texts = ['a@gmail'];
     expect((await phone(workspace, 'type', 'gmail')).output).toContain('the field was cleared');
-    expect(driver.field.text).toBe('');
-    driver.field.text = 'delivered+me@resend.dev 합성 상점';
+    expect(driver.field.texts).toEqual(['']);
+    driver.field.texts = ['delivered+me@resend.dev 합성 상점'];
     expect((await phone(workspace, 'tap', '10', '10')).code).toBe(0);
     // A field that cannot be read leaves the action done, with the gap noted harness-side; the next one checks again.
     driver.field.unreadable = true;
@@ -1948,7 +1953,7 @@ it('holds every typed email address to the test domain against staging, and lets
     driver.field.unreadable = false;
     expect((await phone(workspace, 'tap', '10', '10')).code).toBe(0);
     // A refused field that will not clear closes the phone: the address must not be submitted.
-    driver.field.text = 'kim@gmail.dev';
+    driver.field.texts = ['kim@gmail.dev'];
     driver.field.uncleared = true;
     expect((await phone(workspace, 'type', 'x')).code).toBe(1);
     expect(daemon.harnessErrors()).toEqual([
@@ -1962,7 +1967,7 @@ it('holds every typed email address to the test domain against staging, and lets
     '3:type',
     '4:type',
     '10:type',
-    'clear',
+    'clear:0',
     '11:tap',
     '12:tap',
     '14:tap',
@@ -1971,6 +1976,30 @@ it('holds every typed email address to the test domain against staging, and lets
   expect(
     typingRefusal({ action: 'type', text: 'jimin@gmail.com' }, { type: 'any-text' }),
   ).toBeUndefined();
+});
+
+it('clears every field on the page that holds an off-domain address, not only the first', async () => {
+  const workspace = await blindWorkspace();
+  const logDirectory = await scratchDirectory('speely-daemon-log-');
+  const driver = fakeDriver();
+  const daemon = await startPhoneDaemon({
+    socketPath: workspace.socketPath,
+    actionLogPath: join(logDirectory, 'actions.jsonl'),
+    driver,
+    scrubError: message => message,
+    typingPolicy: { type: 'emails-at', domain: 'resend.dev' },
+  });
+  try {
+    daemon.open();
+    driver.field.texts = ['합성 지민', 'kim@gmail.dev', 'delivered+me@resend.dev', 'lee@naver.com'];
+    expect((await phone(workspace, 'tap', '500', '1800')).output).toContain(
+      'the field was cleared',
+    );
+  } finally {
+    await daemon.stop();
+  }
+  expect(driver.field.texts).toEqual(['합성 지민', '', 'delivered+me@resend.dev', '']);
+  expect(driver.performed).toEqual(['1:tap', 'clear:1', 'clear:3']);
 });
 
 it('holds a tap that could submit a field no check has read, until Speely itself is read', async () => {
@@ -1991,7 +2020,7 @@ it('holds a tap that could submit a field no check has read, until Speely itself
     // Away from Speely nothing of it is read, so leaving and coming back does not count as a check.
     driver.field.unreadable = false;
     driver.field.notInFront = true;
-    driver.field.text = 'kim@gmail.dev';
+    driver.field.texts = ['kim@gmail.dev'];
     expect((await phone(workspace, 'home')).code).toBe(0);
     expect((await phone(workspace, 'tap', '10', '10')).code).toBe(0);
     expect((await phone(workspace, 'open')).code).toBe(0);
@@ -1999,19 +2028,19 @@ it('holds a tap that could submit a field no check has read, until Speely itself
     expect((await phone(workspace, 'tap', '500', '1800')).output).toContain(
       'the field was cleared',
     );
-    expect(driver.field.text).toBe('');
+    expect(driver.field.texts).toEqual(['']);
     // A field that will not clear before a tap closes the phone; the tap is never sent.
     driver.field.unreadable = true;
     expect((await phone(workspace, 'type', 'y')).code).toBe(0);
     driver.field.unreadable = false;
-    driver.field.text = 'kim@gmail.dev';
+    driver.field.texts = ['kim@gmail.dev'];
     driver.field.uncleared = true;
     expect((await phone(workspace, 'tap', '500', '1800')).code).toBe(1);
     expect(daemon.harnessErrors()).toHaveLength(1);
   } finally {
     await daemon.stop();
   }
-  expect(driver.performed).toEqual(['1:type', '2:home', '3:tap', '4:open', 'clear', '6:type']);
+  expect(driver.performed).toEqual(['1:type', '2:home', '3:tap', '4:open', 'clear:0', '6:type']);
 });
 
 it('hands the agent ready staging accounts and the address rule, or lets it sign up freely locally', () => {
@@ -2123,4 +2152,21 @@ it('leaves the adb reverse mapping alone against staging: recorded, airplane mod
     apiRoute: { type: 'built-in-origin' },
   });
   expect(restored.calls.filter(call => call.startsWith('reverse'))).toEqual([]);
+});
+
+it('runs teardown steps in reverse, every one of them, so what was set up last is undone first', async () => {
+  const teardown = createTeardown();
+  const ran: string[] = [];
+  teardown.defer('staging accounts', async () => {
+    ran.push('staging accounts');
+  });
+  teardown.defer('phone restore', async () => {
+    ran.push('phone restore');
+    throw new Error('adb went away');
+  });
+  teardown.defer('screen recording', async () => {
+    ran.push('screen recording');
+  });
+  expect(await teardown.run()).toEqual([{ label: 'phone restore', message: 'adb went away' }]);
+  expect(ran).toEqual(['screen recording', 'phone restore', 'staging accounts']);
 });

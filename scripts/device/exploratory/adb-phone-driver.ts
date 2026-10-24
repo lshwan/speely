@@ -72,14 +72,13 @@ function pause(milliseconds: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, milliseconds));
 }
 
-// The input types that hold typed text; a checkbox's or a date's value is not something the agent typed.
-const textFieldTypes: ReadonlyArray<string> = Object.freeze([
-  'text',
-  'email',
-  'search',
-  'tel',
-  'url',
-]);
+// The fields that hold typed text, as one selector both page reads use, so an index from one finds the same
+// field in the other; a checkbox's or a date's value is not something the agent typed.
+const textFieldSelector = [
+  'textarea',
+  'input:not([type])',
+  ...['text', 'email', 'search', 'tel', 'url'].map(type => `input[type="${type}"]`),
+].join(', ');
 
 /** The real phone over adb. No text from the agent reaches the phone's shell except `input text` limited to shell-safe ASCII. */
 export async function createAdbPhoneDriver(
@@ -260,12 +259,15 @@ export async function createAdbPhoneDriver(
     if (foregroundPackage !== speelyPackage) return { type: 'not-in-front' };
     const texts = await (
       await speelyPage()
-    ).evaluate(types => {
-      return [...document.querySelectorAll('input, textarea')].flatMap(field => {
-        if (field instanceof HTMLTextAreaElement) return [field.value];
-        return field instanceof HTMLInputElement && types.includes(field.type) ? [field.value] : [];
-      });
-    }, textFieldTypes);
+    ).evaluate(
+      selector =>
+        [...document.querySelectorAll(selector)].flatMap(field =>
+          field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+            ? [field.value]
+            : [],
+        ),
+      textFieldSelector,
+    );
     return { type: 'read', texts };
   }
 
@@ -273,20 +275,15 @@ export async function createAdbPhoneDriver(
   async function clearSpeelyField(index: number): Promise<void> {
     const page = await speelyPage();
     const found = await page.evaluate(
-      ({ types, wanted }) => {
-        const fields = [...document.querySelectorAll('input, textarea')].filter(
-          field =>
-            field instanceof HTMLTextAreaElement ||
-            (field instanceof HTMLInputElement && types.includes(field.type)),
-        );
-        const field = fields[wanted];
+      ({ selector, wanted }) => {
+        const field = document.querySelectorAll(selector)[wanted];
         if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement))
           return false;
         field.focus();
         field.select();
         return true;
       },
-      { types: textFieldTypes, wanted: index },
+      { selector: textFieldSelector, wanted: index },
     );
     if (!found) throw new Error('the field to clear is no longer on the page');
     await page.keyboard.press('Backspace');

@@ -34,6 +34,8 @@ export type SessionTarget =
       project: string;
       /** A full-access staging Resend key: it reads back the mail staging sends the session's accounts. */
       resendKey: string;
+      /** How long staging's logs are read for late entries; Cloud Logging's ingestion lag outside tests. */
+      logSettleMs?: number;
     };
 
 /** What a started target gives the rest of the session. */
@@ -91,6 +93,7 @@ export async function startStagingTarget(options: {
     sinceMs: options.sinceMs,
     logPath: options.watchLogPath,
     sink: options.sink,
+    settleMs: target.logSettleMs,
   });
   teardown.defer('staging log watch', watch.stop);
   if ((await watch.poll()) === 'failed')

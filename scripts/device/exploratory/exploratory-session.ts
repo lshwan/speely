@@ -499,6 +499,8 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
       settleTargetLogs: oracles.settleLogs,
     });
     record.staging = accounts.staging;
+    // Registration can wait minutes for mail; a stop meanwhile must leave the phone untouched.
+    if (stopping.signal.aborted) throw new Error(stopReasons.join('; '));
 
     if (mode.type === 'phone')
       record.phone = await setUpPhone({
