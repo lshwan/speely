@@ -57,7 +57,7 @@ A staging run is Speely's acceptance test. When every check passes, the app and 
 - **DNS.** `speely.app` is delegated to production's Cloud DNS zone, so `staging.speely.app` starts there: the up step adds one NS record to it, delegating `staging.speely.app` to a zone in `speely-staging`. The record stays between runs with the zone it points to, and only the full teardown removes it. Staging's own A and certificate records then live in that zone, managed by the same Terraform as production's. No other production DNS record is touched.
 - **Production's protections stay.** `prevent_destroy` and the other guards stay in force for production; staging turns them off its own way.
 - **Load tests** run on staging only, never on production without the user's explicit approval.
-- **Cost.** The README in `infra/` estimates the cost of one cycle. Billing exists only while staging is up.
+- **Cost.** The README in `infra/` estimates the cost of one cycle. Hourly billing exists only while staging is up; the kept list costs about $0.21 a month until `down --all` removes it.
 
 ### Scope of a staging test
 

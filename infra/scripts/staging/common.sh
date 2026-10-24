@@ -224,6 +224,11 @@ kept_names() {
   kept_resources | awk -v collection="$1" '{ count = split($2, part, "/"); if (part[count - 1] == collection) print part[count] }'
 }
 
+# A request refused because its API is disabled: nothing of that kind can exist in the project.
+is_disabled_api_error() {
+  grep -qE 'SERVICE_DISABLED|has not been used in project|it is disabled' <<<"$1"
+}
+
 # A kept resource missing from this checkout's state (another worktree's run kept it) is imported,
 # so up reuses it instead of failing on a name that exists, and down --all destroys it.
 adopt_kept_resources() {
@@ -235,7 +240,7 @@ adopt_kept_resources() {
       continue
     fi
     # A disabled API means the resource was never created here: a cold up enables it in apply.
-    grep -qE 'Cannot import non-existent remote object|SERVICE_DISABLED' <<<"$output" \
+    grep -q 'Cannot import non-existent remote object' <<<"$output" || is_disabled_api_error "$output" \
       || fail "could not import the kept $address: $output"
   done < <(kept_resources)
 }

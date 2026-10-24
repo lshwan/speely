@@ -67,27 +67,42 @@ describe('staging destroy targets', () => {
         'google_certificate_manager_certificate_map.edge',
         'google_secret_manager_secret.backup_key',
       ]),
-    ).toEqual([
-      'google_compute_global_address.edge',
-      'google_dns_record_set.apex',
-      'google_compute_target_https_proxy.edge',
-      'google_compute_instance.server',
-    ]);
+    ).toEqual({
+      type: 'targets',
+      addresses: [
+        'google_compute_global_address.edge',
+        'google_dns_record_set.apex',
+        'google_compute_target_https_proxy.edge',
+        'google_compute_instance.server',
+      ],
+    });
   });
 
-  it('keeps a dependency of a kept resource, even a billable one, rather than destroying both', () => {
+  it('refuses, naming them, when a kept resource depends on anything that is neither kept nor an API', () => {
     const state = syntheticState([
+      { address: 'google_project_service.enabled' },
       { address: 'google_compute_global_address.edge' },
+      { address: 'google_kms_crypto_key.secrets' },
       { address: 'google_compute_router.main' },
       {
         address: 'google_dns_record_set.apex',
-        dependencies: ['google_compute_global_address.edge'],
+        dependencies: ['google_compute_global_address.edge', 'google_project_service.enabled'],
+      },
+      {
+        address: 'google_secret_manager_secret.backup_key',
+        dependencies: ['google_kms_crypto_key.secrets'],
       },
     ]);
 
-    expect(billableDestroyTargets(state, ['google_dns_record_set.apex'])).toEqual([
-      'google_compute_router.main',
-    ]);
+    expect(
+      billableDestroyTargets(state, [
+        'google_dns_record_set.apex',
+        'google_secret_manager_secret.backup_key',
+      ]),
+    ).toEqual({
+      type: 'unkept-dependencies',
+      addresses: ['google_compute_global_address.edge', 'google_kms_crypto_key.secrets'],
+    });
   });
 
   it('follows dependencies transitively and ignores kept addresses missing from the state', () => {
@@ -107,16 +122,17 @@ describe('staging destroy targets', () => {
     expect(
       billableDestroyTargets(state, [
         'google_certificate_manager_certificate.apex',
+        'google_certificate_manager_dns_authorization.apex',
         'google_artifact_registry_repository.server',
       ]),
-    ).toEqual(['google_compute_disk.data']);
+    ).toEqual({ type: 'targets', addresses: ['google_compute_disk.data'] });
   });
 
   it('destroys everything when nothing is kept, and never targets a data source', () => {
-    expect(billableDestroyTargets(stagingLikeState, [])).not.toContain(
-      'data.google_project.current',
-    );
-    expect(billableDestroyTargets(stagingLikeState, [])).toHaveLength(8);
+    const plan = billableDestroyTargets(stagingLikeState, []);
+    expect(plan.type).toBe('targets');
+    expect(plan.addresses).not.toContain('data.google_project.current');
+    expect(plan.addresses).toHaveLength(8);
   });
 
   it('rejects a state that is not Terraform state', () => {
@@ -145,5 +161,35 @@ describe('staging destroy targets', () => {
 
     expect(outcome.status).toBe(0);
     expect(outcome.stdout).toBe('google_compute_disk.data\n');
+  });
+
+  it('fails down, naming them, when kept resources depend on resources outside the kept list', () => {
+    const outcome = spawnSync(
+      'npx',
+      [
+        'tsx',
+        resolve(__dirname, '../../scripts/operations/staging/print-destroy-targets.ts'),
+        'google_secret_manager_secret.backup_key',
+      ],
+      {
+        encoding: 'utf8',
+        input: JSON.stringify({
+          version: 4,
+          resources: syntheticState([
+            { address: 'google_kms_crypto_key.secrets' },
+            {
+              address: 'google_secret_manager_secret.backup_key',
+              dependencies: ['google_kms_crypto_key.secrets'],
+            },
+          ]).resources,
+        }),
+      },
+    );
+
+    expect(outcome.status).toBe(1);
+    expect(outcome.stdout).toBe('');
+    expect(outcome.stderr).toContain(
+      'kept resources depend on resources outside the kept list; add them to kept_resources or remove the dependency: google_kms_crypto_key.secrets',
+    );
   });
 });

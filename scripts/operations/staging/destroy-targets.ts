@@ -47,17 +47,34 @@ function keptClosure(state: TerraformState, keptAddresses: readonly string[]): R
   return kept;
 }
 
+// Free to keep: enabling an API costs nothing, and disable_on_destroy is off in apis.tf.
+const keepableDependencyPrefix = 'google_project_service.';
+
+export type DestroyPlan =
+  | { readonly type: 'targets'; readonly addresses: readonly string[] }
+  | { readonly type: 'unkept-dependencies'; readonly addresses: readonly string[] };
+
 /**
- * The managed resources `terraform destroy -target` may remove without taking a kept one with it:
- * destroying a dependency of a kept resource would destroy that resource too.
+ * The managed resources `terraform destroy -target` may remove without taking a kept one with it,
+ * or, when a kept resource depends on a resource that is neither kept nor an API, those resources:
+ * keeping them silently would leave them, billable or not, through every down.
  */
 export function billableDestroyTargets(
   state: TerraformState,
   keptAddresses: readonly string[],
-): string[] {
+): DestroyPlan {
   const kept = keptClosure(state, keptAddresses);
-  return state.resources
+  const managedAddresses = state.resources
     .filter(resource => resource.mode === 'managed')
-    .map(resourceAddress)
-    .filter(address => !kept.has(address));
+    .map(resourceAddress);
+  const unkeptDependencies = managedAddresses.filter(
+    address =>
+      kept.has(address) &&
+      !keptAddresses.includes(address) &&
+      !address.startsWith(keepableDependencyPrefix),
+  );
+  if (unkeptDependencies.length > 0) {
+    return { type: 'unkept-dependencies', addresses: unkeptDependencies };
+  }
+  return { type: 'targets', addresses: managedAddresses.filter(address => !kept.has(address)) };
 }

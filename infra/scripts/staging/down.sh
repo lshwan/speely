@@ -32,11 +32,6 @@ allowed_names() {
   kept_names "$1"
 }
 
-# A listing refused because its API is disabled: nothing of that kind can exist.
-is_disabled_api_error() {
-  grep -qE 'SERVICE_DISABLED|has not been used in project|it is disabled' <<<"$1"
-}
-
 # Lists a kind once: its stdout less the allowed names of the collection (or "-" for none) in
 # found_leftovers; stderr is kept apart, so a gcloud status line never reads as a leftover.
 list_leftovers_once() {
@@ -118,7 +113,10 @@ check_what_is_left() {
     report_leftovers "images" - gcloud compute images list "${project[@]}" --no-standard-images --format='value(name)'
     report_leftovers "addresses" - gcloud compute addresses list "${project[@]}" --format='value(name,address)'
     report_leftovers "forwarding rules" - gcloud compute forwarding-rules list "${project[@]}" --format='value(name)'
-    report_leftovers "target proxies" - gcloud compute target-https-proxies list "${project[@]}" --format='value(name)'
+    report_leftovers "HTTPS target proxies" - gcloud compute target-https-proxies list "${project[@]}" --format='value(name)'
+    report_leftovers "HTTP target proxies" - gcloud compute target-http-proxies list "${project[@]}" --format='value(name)'
+    report_leftovers "SSL policies" - gcloud compute ssl-policies list "${project[@]}" --format='value(name)'
+    report_leftovers "instance groups" - gcloud compute instance-groups list "${project[@]}" --format='value(name,zone.basename())'
     report_leftovers "URL maps" - gcloud compute url-maps list "${project[@]}" --format='value(name)'
     report_leftovers "backend services" - gcloud compute backend-services list "${project[@]}" --format='value(name)'
     report_leftovers "health checks" - gcloud compute health-checks list "${project[@]}" --format='value(name)'

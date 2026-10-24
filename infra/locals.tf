@@ -26,8 +26,10 @@ locals {
   collector_otlp_port = 4318
   # Images the VM runs; deploys move this tag (infra/scripts/deploy.sh).
   release_tag = "production"
-  # systemd TimeoutStartSec for the units that pull an image before starting: a fresh VM pulls every
-  # layer, which outlasts systemd's default; an unreachable registry still fails the start.
+  # systemd TimeoutStartSec for the units that pull an image before starting. A fresh VM pulls every
+  # layer, which outlasts systemd's default start timeout; 10 min leaves a wide margin while an
+  # unreachable registry still fails the start. Staging's server_unit_timeout_seconds (900) must
+  # stay above this plus the units' RestartSec (30 s).
   container_start_timeout = "10min"
 
   mail_from = "${var.mail_sender_name} <${coalesce(var.mail_sender_address, "noreply@${var.domain}")}>"
