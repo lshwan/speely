@@ -8,6 +8,9 @@ const exec = promisify(execFile);
 /** The suite's own simulator: created on first use, erased before and after every run, never a user's device. */
 export const suiteSimulatorName = 'Speely_iOS_Suite';
 
+/** The staging acceptance run's own simulator, so it never erases a local suite run's simulator. */
+export const acceptanceSimulatorName = 'Speely_iOS_Acceptance';
+
 const suiteDeviceType = 'com.apple.CoreSimulator.SimDeviceType.iPhone-16';
 
 const suiteRuntime = 'com.apple.CoreSimulator.SimRuntime.iOS-18-3';
@@ -31,34 +34,67 @@ async function simctl(...args: string[]): Promise<string> {
   return (await exec('xcrun', ['simctl', ...args])).stdout;
 }
 
-async function findSuiteSimulator(): Promise<{ udid: string; state: string } | undefined> {
+async function findSuiteSimulator(
+  name: string,
+): Promise<{ udid: string; state: string } | undefined> {
   const listing = deviceListSchema.parse(JSON.parse(await simctl('list', 'devices', '--json')));
-  return (listing.devices[suiteRuntime] ?? []).find(device => device.name === suiteSimulatorName);
+  return (listing.devices[suiteRuntime] ?? []).find(device => device.name === name);
 }
 
-async function findOrCreateSuiteSimulator(): Promise<string> {
-  const existing = await findSuiteSimulator();
+async function findOrCreateSuiteSimulator(name: string): Promise<string> {
+  const existing = await findSuiteSimulator(name);
   if (existing) return existing.udid;
-  return (await simctl('create', suiteSimulatorName, suiteDeviceType, suiteRuntime)).trim();
+  return (await simctl('create', name, suiteDeviceType, suiteRuntime)).trim();
 }
 
-async function eraseSuiteSimulator(udid: string): Promise<void> {
-  if ((await findSuiteSimulator())?.state !== 'Shutdown') await simctl('shutdown', udid);
-  await simctl('erase', udid);
+async function eraseSuiteSimulator(simulator: { name: string; udid: string }): Promise<void> {
+  if ((await findSuiteSimulator(simulator.name))?.state !== 'Shutdown')
+    await simctl('shutdown', simulator.udid);
+  await simctl('erase', simulator.udid);
 }
 
-/** Finds or creates the suite simulator, erases it and boots it. */
-export async function prepareSuiteSimulator(): Promise<SuiteSimulator> {
-  const udid = await findOrCreateSuiteSimulator();
-  await eraseSuiteSimulator(udid);
+/**
+ * Keyboard features that animate while a test types (the prediction bar, autocorrection, the slide-to-type
+ * introduction). A candidate cause of XCTest waiting forever for the app to go idle after a keyboard opens.
+ */
+const quietKeyboardPreferences: Readonly<Record<string, boolean>> = Object.freeze({
+  KeyboardAutocorrection: false,
+  KeyboardPrediction: false,
+  KeyboardShowPredictionBar: false,
+  KeyboardCheckSpelling: false,
+  KeyboardContinuousPathEnabled: false,
+  DidShowContinuousPathIntroduction: true,
+  KeyboardDidShowProductivityTutorial: true,
+});
+
+/** Set on the booted simulator before any app opens a keyboard; an erase puts them back. */
+async function quietKeyboard(udid: string): Promise<void> {
+  for (const [key, enabled] of Object.entries(quietKeyboardPreferences))
+    await simctl(
+      'spawn',
+      udid,
+      'defaults',
+      'write',
+      'com.apple.Preferences',
+      key,
+      '-bool',
+      String(enabled),
+    );
+}
+
+/** Finds or creates the named simulator, erases it, boots it and quiets its keyboard. */
+export async function prepareSuiteSimulator(name = suiteSimulatorName): Promise<SuiteSimulator> {
+  const udid = await findOrCreateSuiteSimulator(name);
+  await eraseSuiteSimulator({ name, udid });
   await simctl('boot', udid);
   await simctl('bootstatus', udid, '-b');
-  return { name: suiteSimulatorName, udid, runtime: suiteRuntime };
+  await quietKeyboard(udid);
+  return { name, udid, runtime: suiteRuntime };
 }
 
-/** Erases the suite simulator's synthetic accounts, drafts and files and leaves it shut down. */
+/** Erases the simulator's synthetic accounts, drafts and files and leaves it shut down. */
 export async function releaseSuiteSimulator(simulator: SuiteSimulator): Promise<void> {
-  await eraseSuiteSimulator(simulator.udid);
+  await eraseSuiteSimulator(simulator);
 }
 
 async function uninstallIfPresent(udid: string, bundleId: string): Promise<void> {

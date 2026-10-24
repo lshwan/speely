@@ -23,6 +23,8 @@ import {
   withResultAttachments,
 } from '../../scripts/operations/staging/acceptance-report';
 import { caseTraces, tracedApi } from '../acceptance/helpers/case-traces';
+import { signInStatus } from '../acceptance/helpers/ios-saved-records';
+import { stallRetryAnnotation } from '../acceptance/helpers/ios-stall-retries';
 
 const origin = 'https://staging.speely.app';
 const project = 'projects/speely-staging/traces/';
@@ -545,5 +547,110 @@ describe('the case tracer with no case results', () => {
     const { status, output } = traceEmptyRun('optional');
     expect(status).toBe(0);
     expect(output).toContain('nothing to trace');
+  });
+});
+
+describe('an iOS case', () => {
+  async function withLocalDeployment<Outcome>(
+    status: number,
+    exercise: (localOrigin: string) => Promise<Outcome>,
+  ): Promise<Outcome> {
+    const server = createServer((_incoming, outgoing) => {
+      outgoing.statusCode = status;
+      outgoing.setHeader('x-trace-id', traceIdOf('a'));
+      outgoing.end(
+        status === 200 ? JSON.stringify({ csrf: 'x', user: { id: caseAccount } }) : '{}',
+      );
+    });
+    await new Promise<void>(resolveListening => server.listen(0, '127.0.0.1', resolveListening));
+    const address = server.address();
+    if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+    try {
+      return await exercise(`http://127.0.0.1:${String(address.port)}`);
+    } finally {
+      await new Promise(resolveClosed => server.close(resolveClosed));
+    }
+  }
+
+  const account = { email: 'ios-synthetic@example.test', password: 'synthetic-password' };
+
+  it("keeps the trace and account of the fixture's own sign-in, and only the trace of a refused one", async () => {
+    for (const [status, expected] of [
+      [
+        200,
+        [
+          { type: 'web-trace-ids', description: traceIdOf('a') },
+          { type: 'created-ids', description: caseAccount },
+        ],
+      ],
+      [401, [{ type: 'web-trace-ids', description: traceIdOf('a') }]],
+    ] as const) {
+      const annotations: TestInfo['annotations'] = [];
+      await withLocalDeployment(status, async localOrigin => {
+        const traces = caseTraces(localOrigin);
+        expect(await signInStatus({ origin: localOrigin, traces }, account)).toBe(status);
+        traces.annotate({ annotations });
+      });
+      expect(annotations).toEqual(expected);
+    }
+  });
+
+  it("rebuilds the flow of a retried iOS case from its report, the app's own save found through its account", () => {
+    const report = {
+      config: { metadata: { target: origin } },
+      suites: [
+        {
+          title: 'ledger.spec.ts',
+          file: 'ledger.spec.ts',
+          specs: [
+            {
+              id: 'ios-1',
+              title: '[I05] 합성 기록',
+              file: 'ledger.spec.ts',
+              line: 12,
+              ok: true,
+              tests: [
+                {
+                  projectName: 'ios',
+                  annotations: [],
+                  results: [
+                    {
+                      workerIndex: 0,
+                      status: 'passed',
+                      retry: 0,
+                      startTime: new Date(caseStartMs).toISOString(),
+                      duration: 60_000,
+                      annotations: [
+                        { type: 'xcresult', description: '/test-results/a.xcresult' },
+                        { type: stallRetryAnnotation, description: 'testSynthetic stalled' },
+                        { type: 'web-trace-ids', description: traceIdOf('a') },
+                        { type: 'created-ids', description: caseAccount },
+                      ],
+                      attachments: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      stats: { expected: 1 },
+    };
+    const [iosCase] = reportedCases(report, 'acceptance-ios-results');
+    expect(iosCase).toMatchObject({
+      key: 'acceptance-ios-results-ledger-spec-ts-12-ios-0',
+      project: 'ios',
+      traceIds: [traceIdOf('a')],
+      createdIds: [caseAccount],
+      phoneModel: undefined,
+    });
+    if (!iosCase) throw new Error('the iOS report lists no case');
+    const selected = selectCaseRecords(stagingRecords(), iosCase);
+    expect(requestFlowsOf(selected).map(describeFlow)).toEqual([
+      'aaaaaaaa POST /api/auth/register 200 9ms → account.registered',
+      'bbbbbbbb POST /api/groups/:groupId/transactions 200 9ms → transactions.saved',
+    ]);
+    expect(flowGapsOf(selected, { observedTraceIds: iosCase.traceIds })).toEqual([]);
   });
 });

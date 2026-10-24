@@ -4,8 +4,8 @@
 #   infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST [--without-phone]
 #       refuses to start, creating nothing, unless CI and both device suites passed on the candidate's commit;
 #       then up on the image production runs now, the upgrade rehearsal's seed and switch to the candidate,
-#       every check, the acceptance suite on the web and the phone, the cutover rehearsal, then down,
-#       whatever failed. The phone steps need SPEELY_PHYSICAL_SERIAL; --without-phone skips them, and
+#       every check, the acceptance suite on the web, the phone and the iOS simulator, the cutover rehearsal,
+#       then down, whatever failed. The phone steps need SPEELY_PHYSICAL_SERIAL; --without-phone skips them, and
 #       the run then ends as NOT an acceptance pass.
 #   infra/scripts/staging.sh up --image REGISTRY/PATH@sha256:DIGEST   up on production's image; the candidate waits for switch
 #   infra/scripts/staging.sh check [--from STEP] [--without-phone]   the steps in order, without down
@@ -39,7 +39,7 @@ done
 # previous seeds the previous release staging comes up on, switch moves it to the candidate, and every later
 # step runs on that data. logs runs last, so its ERROR and log.rejected checks cover every step before it.
 # After the steps, passed or failed, check_and_trace (run.sh) traces every acceptance case.
-check_steps=(previous switch upgraded provision edge seed acceptance phone operations reboot cutover logs)
+check_steps=(previous switch upgraded provision edge seed acceptance phone ios operations reboot cutover logs)
 usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST [--without-phone] | up --image IMAGE@sha256:DIGEST | check [--from STEP] [--without-phone] | STEP | down [--all] (STEP: ${check_steps[*]})"
 
 run_check_steps() {

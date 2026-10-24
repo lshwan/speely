@@ -69,13 +69,17 @@ function startRun(
     `source "${stagingScripts}/run.sh"`,
     `staging_directory="${root}"`,
     `run_log="${runLog}"`,
+    `run_directory="${root}/run"`,
+    'ios_stall_retries_file="$run_directory/ios-stall-retries"',
     `phone_cases=${phoneCases}`,
     'check_up_inputs() { :; }',
     'check_same_commit_gate() { :; }',
+    'require_candidate_checkout() { :; }',
     `step_up() { echo "up: start"; /usr/bin/perl "${fakeTerraformPath}" ${String(upSeconds)}; echo "up: done"; }`,
     checks,
     trace,
-    `step_down() { echo "down: start"; /usr/bin/perl "${fakeTerraformPath}" 2; echo "down: done"; }`,
+    // As the real down does after a clean destroy.
+    `step_down() { echo "down: start"; /usr/bin/perl "${fakeTerraformPath}" 2; rm -rf "$run_directory"; echo "down: done"; }`,
     'run_acceptance candidate',
   ].join('\n');
   const child = spawn('/bin/bash', ['-c', script], { detached: true, stdio: 'ignore' });
@@ -180,6 +184,22 @@ describe('staging run phases', () => {
       const log = run.log();
       expect(log).toContain('up: done');
       expect(log).toContain('down: done');
+    },
+    runTimeoutMs,
+  );
+
+  it(
+    'repeats how many iOS cases retried a stall in the pass line',
+    async () => {
+      const summary = '1 of 18 iOS cases retried a stall (at most 2 allowed): [I05] synthetic';
+      const run = startRun(1, {
+        checks: `run_check_steps() { mkdir -p "$run_directory"; echo "${summary}" > "$ios_stall_retries_file"; }`,
+      });
+
+      expect(await run.exited).toBe(0);
+      expect(run.log()).toContain(
+        `the acceptance run passed (${summary}), and staging was torn down`,
+      );
     },
     runTimeoutMs,
   );

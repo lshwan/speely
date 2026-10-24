@@ -105,6 +105,7 @@ step_acceptance() {
 # SPEELY_PHYSICAL_SERIAL names (attached by USB), then the cases, a full pass folded and another unfolded. A
 # required step: only --without-phone skips it, and such a run is not an acceptance pass.
 step_phone() {
+  require_recorded_candidate_checkout "No phone case ran."
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "phone: skipped by --without-phone; this run is NOT an acceptance pass"
     return 0
@@ -171,6 +172,27 @@ run_phone_pass() {
     SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" SPEELY_ACCEPTANCE_RUN_LABEL="$shape" \
     npm run test:acceptance:phone)
   set_phone_shape check "$shape"
+}
+
+# The acceptance suite's iOS cases: the candidate's iOS app built for the staging URL on a simulator of its
+# own, then the cases. Required like the phone step, and not skipped by --without-phone: it needs no phone.
+step_ios() {
+  local origin resend_key stall_count
+  require_recorded_candidate_checkout "No iOS case ran."
+  origin="$(staging_origin)"
+  resend_key="$(acceptance_resend_key "The iOS cases' accounts use staging's mail with it; no iOS case ran.")"
+  mkdir -p "$(dirname "$ios_stall_retries_file")"
+  rm -f "$ios_stall_retries_file"
+  # The suite fails itself when more cases retried a stall than it allows, and writes the count for the last line.
+  (cd "$repository_directory" && SPEELY_ACCEPTANCE_BASE_URL="$origin" \
+    SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" \
+    SPEELY_IOS_STALL_SUMMARY_FILE="$ios_stall_retries_file" npm run test:acceptance:ios)
+  if [ ! -f "$ios_stall_retries_file" ]; then
+    echo "ios: the suite passed but its stall-retry reporter wrote no count to SPEELY_IOS_STALL_SUMMARY_FILE" >&2
+    return 1
+  fi
+  stall_count="$(cat "$ios_stall_retries_file")"
+  echo "ios: $stall_count"
 }
 
 # Backup, restore of that backup from the bucket with its contents checked, privacy-log upload.

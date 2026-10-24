@@ -22,6 +22,8 @@ function runAcceptanceStep(setup: string, step = 'step_acceptance'): ShellOutcom
     'repository_directory="$PWD"',
     'staging_origin() { echo https://staging.speely.app; }',
     'security() { return 44; }',
+    // The candidate-checkout check has its own tests in staging-same-commit-gate.test.ts.
+    'require_recorded_candidate_checkout() { :; }',
     // printenv sees only the environment npm was given, never a shell variable.
     'npm() { echo "CALL npm $*"; echo "URL $(printenv SPEELY_ACCEPTANCE_BASE_URL)"; echo "KEY $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"; echo "LABEL $(printenv SPEELY_ACCEPTANCE_RUN_LABEL || echo none)"; }',
     // The phone's shape tool, as staging_origin is: it answers for a phone that is attached and confirmed.
@@ -232,6 +234,84 @@ describe('staging phone step', () => {
     expect(output).toContain('NOT an acceptance pass');
     expect(output).not.toContain('CALL ');
     expect(status).toBe(0);
+  });
+});
+
+describe('staging iOS step', () => {
+  const stallSummary = '1 of 18 iOS cases retried a stall (at most 2 allowed): [I05] synthetic';
+
+  function runIosStep(setup: string): ShellOutcome {
+    const directory = mkdtempSync(join(tmpdir(), 'speely-ios-step-'));
+    try {
+      return runAcceptanceStep(
+        [
+          `ios_stall_retries_file="${directory}/run/ios-stall-retries"`,
+          `npm() { echo "CALL npm $*"; echo "URL $(printenv SPEELY_ACCEPTANCE_BASE_URL)"; echo "KEY $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"; echo "${stallSummary}" > "$(printenv SPEELY_IOS_STALL_SUMMARY_FILE)"; }`,
+          setup,
+        ].join('\n'),
+        'step_ios',
+      );
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
+  it('runs the iOS cases against the staging URL with the key in their environment only', () => {
+    const { status, output } = runIosStep(`staging_resend_key=${syntheticKey}`);
+    expect(output.split('\n').filter(line => line.startsWith('CALL '))).toEqual([
+      'CALL npm run test:acceptance:ios',
+    ]);
+    expect(output).toContain('URL https://staging.speely.app');
+    expect(output).toContain(`KEY ${syntheticKey}`);
+    expect(output).toContain('AFTER none');
+    expect(status).toBe(0);
+  });
+
+  it('still runs when --without-phone skipped the phone cases, since it needs no phone', () => {
+    const { status, output } = runIosStep(
+      `staging_resend_key=${syntheticKey}; phone_cases=skipped; unset SPEELY_PHYSICAL_SERIAL`,
+    );
+    expect(output).toContain('CALL npm run test:acceptance:ios');
+    expect(status).toBe(0);
+  });
+
+  it('fails the step when an iOS case fails', () => {
+    const { status, output } = runIosStep(
+      `staging_resend_key=${syntheticKey}; npm() { echo "CALL npm $*"; return 1; }`,
+    );
+    expect(output).toContain('CALL npm run test:acceptance:ios');
+    expect(output).not.toContain('AFTER');
+    expect(status).toBe(1);
+  });
+
+  it('stops before any iOS case when no key can be found, and says which', () => {
+    const { status, output } = runIosStep('');
+    expect(output).toContain(
+      "The iOS cases' accounts use staging's mail with it; no iOS case ran.",
+    );
+    expect(output).not.toContain('CALL npm');
+    expect(status).toBe(1);
+  });
+
+  it('prints how many iOS cases retried a stall, from the count the suite wrote', () => {
+    const { status, output } = runIosStep(`staging_resend_key=${syntheticKey}`);
+    expect(output).toContain(`ios: ${stallSummary}`);
+    expect(status).toBe(0);
+  });
+
+  it('fails the step when the suite passed but wrote no stall count', () => {
+    const { status } = runIosStep(
+      `staging_resend_key=${syntheticKey}; npm() { echo "CALL npm $*"; }`,
+    );
+    expect(status).toBe(1);
+  });
+
+  it('runs in every staging run, right after the phone cases', () => {
+    const stagingScript = readFileSync(resolve(stagingScripts, '../staging.sh'), 'utf8');
+    const checkSteps = /^check_steps=\(([^)]*)\)$/m.exec(stagingScript)?.[1]?.split(' ');
+    expect(checkSteps?.slice(checkSteps.indexOf('phone'), checkSteps.indexOf('phone') + 2)).toEqual(
+      ['phone', 'ios'],
+    );
   });
 });
 

@@ -2,9 +2,18 @@ import XCTest
 
 private let appBundleIdentifier = "app.speely.diary"
 
-private let testPassword = "test-password-123!"
+/// The staging acceptance run hands each case its own account through the test runner's environment.
+private let runnerEnvironment = ProcessInfo.processInfo.environment
 
-private let changedPassword = "native-password-456!"
+private let testPassword = runnerEnvironment["SPEELY_ACCEPTANCE_PASSWORD"] ?? "test-password-123!"
+
+private let changedPassword =
+  runnerEnvironment["SPEELY_ACCEPTANCE_CHANGED_PASSWORD"] ?? "native-password-456!"
+
+/// The acceptance run's mailbox address, or the local suite's own address for the test.
+private func accountEmail(orLocal localEmail: @autoclosure () -> String) -> String {
+  runnerEnvironment["SPEELY_ACCEPTANCE_EMAIL"] ?? localEmail()
+}
 
 private let conflictAccountEmail = "ios-conflict@example.test"
 
@@ -106,7 +115,8 @@ final class SpeelyUITests: XCTestCase {
     let app = launchApp()
     var webView = app.webViews.firstMatch
     registerAccount(
-      webView, name: "iOS Session Tester", email: "ios-session-\(UUID().uuidString)@example.test",
+      webView, name: "iOS Session Tester",
+      email: accountEmail(orLocal: "ios-session-\(UUID().uuidString)@example.test"),
       fieldLookup: .placeholder)
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
     openManualEntry(webView)
@@ -206,7 +216,8 @@ final class SpeelyUITests: XCTestCase {
     var webView = app.webViews.firstMatch
     registerAccount(
       webView, name: "iOS Design Save Tester",
-      email: "ios-design-save-\(UUID().uuidString.lowercased())@example.test")
+      email: accountEmail(orLocal: "ios-design-save-\(UUID().uuidString.lowercased())@example.test")
+    )
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
     selectChoice(app, webView, "테마", "복숭아 다이어리")
     selectChoice(app, webView, "글꼴", "손글씨 느낌")
@@ -240,7 +251,8 @@ final class SpeelyUITests: XCTestCase {
     var webView = app.webViews.firstMatch
     registerAccount(
       webView, name: "iOS Design Draft Tester",
-      email: "ios-design-draft-\(UUID().uuidString.lowercased())@example.test")
+      email: accountEmail(
+        orLocal: "ios-design-draft-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
     selectChoice(app, webView, "테마", "복숭아 다이어리")
     selectChoice(app, webView, "글꼴", "손글씨 느낌")
@@ -275,7 +287,8 @@ final class SpeelyUITests: XCTestCase {
     let webView = app.webViews.firstMatch
     registerAccount(
       webView, name: "iOS Missing Year Tester",
-      email: "ios-missing-year-\(UUID().uuidString)@example.test", fieldLookup: .placeholder)
+      email: accountEmail(orLocal: "ios-missing-year-\(UUID().uuidString)@example.test"),
+      fieldLookup: .placeholder)
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
     tapRevealed(webView.buttons["소비 가져오기"].firstMatch, in: webView)
     let cardText = webView.textViews["카드 사용 원문"]
@@ -308,7 +321,8 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertTrue(webView.buttons["내 가계부 만들기"].waitForExistence(timeout: 30))
     XCTAssertEqual(webView.textFields.count, 2)
     registerAccount(
-      webView, name: "iOS Tester", email: "ios-\(UUID().uuidString.lowercased())@example.test")
+      webView, name: "iOS Tester",
+      email: accountEmail(orLocal: "ios-\(UUID().uuidString.lowercased())@example.test"))
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
     openManualEntry(webView)
     XCTAssertTrue(webView.textFields["가맹점 이름"].waitForExistence(timeout: 10))
@@ -343,7 +357,7 @@ final class SpeelyUITests: XCTestCase {
     let webView = app.webViews.firstMatch
     registerAccount(
       webView, name: "iOS Duplicate Tester",
-      email: "ios-duplicate-\(UUID().uuidString.lowercased())@example.test")
+      email: accountEmail(orLocal: "ios-duplicate-\(UUID().uuidString.lowercased())@example.test"))
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS DUP KIMBAP", amount: "6000")
@@ -382,8 +396,14 @@ final class SpeelyUITests: XCTestCase {
   private func deleteAccount(through deletionPath: AccountDeletionPath) throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
-    let email = "ios-delete-\(UUID().uuidString.lowercased())@example.test"
-    registerAccount(webView, name: "iOS Deletion Tester", email: email)
+    let acceptanceEmail = runnerEnvironment["SPEELY_ACCEPTANCE_EMAIL"]
+    let email = acceptanceEmail ?? "ios-delete-\(UUID().uuidString.lowercased())@example.test"
+    // The acceptance case signs the account up through the API first, so its id reaches the case's records.
+    if acceptanceEmail == nil {
+      registerAccount(webView, name: "iOS Deletion Tester", email: email)
+    } else {
+      logIn(webView, email: email, password: testPassword)
+    }
     XCTAssertTrue(webView.buttons["소비 가져오기"].firstMatch.waitForExistence(timeout: 30))
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS DELETE PURCHASE", amount: "6500")
@@ -442,7 +462,7 @@ final class SpeelyUITests: XCTestCase {
     let webView = app.webViews.firstMatch
     registerAccount(
       webView, name: "iOS Draft Tester",
-      email: "ios-draft-\(UUID().uuidString.lowercased())@example.test")
+      email: accountEmail(orLocal: "ios-draft-\(UUID().uuidString.lowercased())@example.test"))
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
     openManualEntry(webView)
     typeText("IOS DRAFT CAFE", into: webView.textFields["가맹점 이름"])
@@ -476,7 +496,7 @@ final class SpeelyUITests: XCTestCase {
     let webView = app.webViews.firstMatch
     registerAccount(
       webView, name: "iOS Refresh Tester",
-      email: "ios-refresh-\(UUID().uuidString.lowercased())@example.test")
+      email: accountEmail(orLocal: "ios-refresh-\(UUID().uuidString.lowercased())@example.test"))
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS REFRESH CAFE", amount: "7300")
@@ -528,7 +548,7 @@ final class SpeelyUITests: XCTestCase {
     let webView = app.webViews.firstMatch
     registerAccount(
       webView, name: "iOS Outbox Tester",
-      email: "ios-outbox-\(UUID().uuidString.lowercased())@example.test")
+      email: accountEmail(orLocal: "ios-outbox-\(UUID().uuidString.lowercased())@example.test"))
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS OUTBOX CAFE", amount: "7300")
@@ -553,7 +573,7 @@ final class SpeelyUITests: XCTestCase {
     let webView = app.webViews.firstMatch
     registerAccount(
       webView, name: "iOS Category Tester",
-      email: "ios-category-\(UUID().uuidString.lowercased())@example.test")
+      email: accountEmail(orLocal: "ios-category-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["설정 열기"], timeout: 30)
     let newCategoryName = webView.textFields["예: 아이 간식"]
     XCTAssertTrue(newCategoryName.waitForExistence(timeout: 15))
@@ -597,7 +617,7 @@ final class SpeelyUITests: XCTestCase {
   func testPasswordChange() throws {
     let app = launchApp()
     let webView = app.webViews.firstMatch
-    let email = "ios-password-\(UUID().uuidString.lowercased())@example.test"
+    let email = accountEmail(orLocal: "ios-password-\(UUID().uuidString.lowercased())@example.test")
     registerAccount(webView, name: "iOS Password Tester", email: email)
     tapAfterAppearing(webView.buttons["설정 열기"], timeout: 30)
     let currentPassword = webView.secureTextFields["현재 비밀번호"]
@@ -632,7 +652,7 @@ final class SpeelyUITests: XCTestCase {
   func testTransactionPeople() throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
-    logIn(webView, email: "ios-people@example.test", password: testPassword)
+    logIn(webView, email: accountEmail(orLocal: "ios-people@example.test"), password: testPassword)
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
 
     openManualEntry(webView)
@@ -730,7 +750,7 @@ final class SpeelyUITests: XCTestCase {
     var webView = app.webViews.firstMatch
     registerAccount(
       webView, name: "iOS File Tester",
-      email: "ios-file-\(UUID().uuidString.lowercased())@example.test")
+      email: accountEmail(orLocal: "ios-file-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["소비 가져오기"].firstMatch, timeout: 30)
     tapAfterAppearing(webView.staticTexts["내역 파일"], timeout: 15)
     pickSyntheticCardFile(app)
