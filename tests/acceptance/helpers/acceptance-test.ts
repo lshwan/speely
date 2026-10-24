@@ -9,12 +9,15 @@ import {
   watchAppErrors,
   type AppError,
 } from './browser-guards';
+import { caseTraces, watchContextTraces, type CaseTraces } from './case-traces';
 import { mailboxSettings, openMailbox, type Mailbox } from './mailbox';
 import { accountRegistry, settleCaseAccounts, type AccountRegistry } from './synthetic-accounts';
 
 type AcceptanceFixtures = {
   /** Before each case: room in the per-address request budget its browsers share. */
   requestBudget: void;
+  /** The trace ids and account ids the case's records are found by after the run. */
+  traces: CaseTraces;
   accounts: AccountRegistry;
   /** The web app in this project's browser, opened on the target. */
   onWeb: Device;
@@ -58,6 +61,14 @@ export const test = base.extend<AcceptanceFixtures, AcceptanceWorkerFixtures>({
     },
     { auto: true },
   ],
+  traces: [
+    async ({ target }, provideTraces, testInfo) => {
+      const traces = caseTraces(target.origin);
+      await provideTraces(traces);
+      traces.annotate(testInfo);
+    },
+    { auto: true },
+  ],
   acceptanceTarget: [undefined, { option: true, scope: 'worker' }],
   keptAccountsFile: [undefined, { option: true, scope: 'worker' }],
   target: [
@@ -76,14 +87,15 @@ export const test = base.extend<AcceptanceFixtures, AcceptanceWorkerFixtures>({
     },
     { scope: 'worker' },
   ],
-  accounts: async ({ mailbox, target, keptAccountsFile }, provideAccounts) => {
+  accounts: async ({ mailbox, target, keptAccountsFile, traces }, provideAccounts) => {
     const accounts = accountRegistry(mailbox);
     await provideAccounts(accounts.registry);
-    await settleCaseAccounts(accounts, { origin: target.origin, keptAccountsFile });
+    await settleCaseAccounts(accounts, { origin: target.origin, traces, keptAccountsFile });
   },
   // An app that threw, logged an error, met a 5xx or reached for production on the deployment is not accepted.
-  onWeb: async ({ page, target }, provideDevice, testInfo) => {
+  onWeb: async ({ page, target, traces }, provideDevice, testInfo) => {
     const appErrors: AppError[] = [];
+    watchContextTraces(page.context(), traces);
     await blockProduction(page.context(), { appErrors });
     watchAppErrors(page, { origin: target.origin, appErrors });
     await page.goto('/');
@@ -91,12 +103,13 @@ export const test = base.extend<AcceptanceFixtures, AcceptanceWorkerFixtures>({
     await attachRateLimitedCounts(testInfo, { name: 'web-rate-limited', appErrors });
     expect(unexpectedAppErrors(appErrors, testInfo.annotations), 'web app errors').toEqual([]);
   },
-  openWeb: async ({ browser, target }, provideOpener, testInfo) => {
+  openWeb: async ({ browser, target, traces }, provideOpener, testInfo) => {
     const pages: Page[] = [];
     const appErrors: AppError[] = [];
     await provideOpener(async () => {
       const page = await openProjectPage(browser, target.origin);
       pages.push(page);
+      watchContextTraces(page.context(), traces);
       await blockProduction(page.context(), { appErrors });
       watchAppErrors(page, { origin: target.origin, appErrors });
       await page.goto('/');

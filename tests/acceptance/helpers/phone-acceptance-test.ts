@@ -13,10 +13,13 @@ import {
 } from './browser-guards';
 import { phoneNetwork, type PhoneNetwork } from './phone-network';
 import { phoneAdbPath } from './phone-settings';
+import { phoneModelAnnotation } from '../../../scripts/device/run-log-records';
 
 /** The admitted phone for one worker: the app page it shows and the app errors seen since the last check. */
 export type AcceptancePhone = {
   adb: DeviceAdb;
+  /** As its load-balancer requests name it in their user agent. */
+  model: string;
   network: PhoneNetwork;
   /** Press a button of Android's own UI, such as a permission dialog, which the app's page cannot reach. */
   pressSystemButton: (selector: AndroidSelector) => Promise<void>;
@@ -37,8 +40,10 @@ async function openAcceptancePhone(
     return launched;
   };
   let current = await launch();
+  const model = (await adb.run('shell', 'getprop', 'ro.product.model')).stdout.trim();
   return {
     adb,
+    model,
     network: phoneNetwork(adb),
     pressSystemButton: selector => device.tap(selector),
     page: () => current,
@@ -96,6 +101,7 @@ export const test = acceptanceTest.extend<PhoneFixtures, PhoneWorkerFixtures>({
   ],
   // Each case signs up from whatever screen the last one left; its accounts are deleted after it.
   onPhone: async ({ phone }, provideDevice, testInfo) => {
+    testInfo.annotations.push({ type: phoneModelAnnotation, description: phone.model });
     const device = phoneScreen(phone);
     await provideDevice(device);
     if (testInfo.status !== testInfo.expectedStatus)

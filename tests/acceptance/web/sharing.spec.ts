@@ -108,6 +108,7 @@ test("[W13] refuses a cancelled invite, switching ledgers shows only the chosen 
   openWeb,
   accounts,
   target,
+  traces,
 }) => {
   expectFailedLoad('400', 'the cancelled invite is refused');
   const host = accounts.create('초대한 쪽');
@@ -157,7 +158,7 @@ test("[W13] refuses a cancelled invite, switching ledgers shows only the chosen 
   await expectLedgerViews(guestWeb, { state: { rows: guestOwn }, viewer: guest.name });
 
   // A third account knows the shared ledger's id and tries everything a member could do.
-  const outsider = await signUpByApi(target.origin, accounts.create('제3자'));
+  const outsider = await signUpByApi({ origin: target.origin, traces }, accounts.create('제3자'));
   try {
     const refused = [
       await outsider.context.get(`/api/groups/${hostLedger}/transactions`),

@@ -157,6 +157,8 @@ step_logs() {
   run_tsx scripts/operations/staging/check-staging-logs.ts \
     --since "$(cat "$started_at_file")" --region "$(staging_value var.region)" \
     --planned-outages "$planned_outages_file"
+  run_tsx scripts/operations/staging/acceptance-test-logs.ts \
+    --since "$(cat "$started_at_file")" --production-project "$production_project_id"
 }
 
 # A restart pulls the release tag again: after a rerun of up it names the previous release, which would

@@ -24,6 +24,7 @@ test('[P16] downloads the design model from the deployment, designs the diary on
   phone,
   accounts,
   target,
+  traces,
 }, testInfo) => {
   test.setTimeout(designTimeoutMs + caseSetupMarginMs);
   // The test phone's installed model is replaced: the app must download it from the deployment.
@@ -35,7 +36,11 @@ test('[P16] downloads the design model from the deployment, designs the diary on
   const devices = await signUpOnPhone({ onPhone, onWeb }, account);
   const startedAtMs = performance.now();
   const appMemory = await sampleAppMemoryDuring(phone.adb, () =>
-    designDiaryOnDevice(devices, { account, origin: target.origin, designTimeoutMs }),
+    designDiaryOnDevice(devices, {
+      account,
+      api: { origin: target.origin, traces },
+      designTimeoutMs,
+    }),
   );
   expect(await installedModelSizeBytes(phone.adb)).toBe(deviceModelSizeBytes);
 

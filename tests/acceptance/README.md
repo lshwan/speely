@@ -77,6 +77,22 @@ turns it off again, so the phone must be attached by USB and not already in airp
   left. [W17]'s pattern hint uses an amount no other case uses, and its consenting accounts' contributions are
   deleted with them.
 
+## Each case's records
+
+Every case, passing or failing, must be traceable from staging's logs alone (`.claude/rules/device-cloud-logs.md`).
+Each case annotates its result, in the JSON report under `reports/`, with the trace ids the deployment answered its
+browser and API requests with (`web-trace-ids`), the ids of the accounts its clean-up signed in to (`created-ids`)
+and, on the phone, the phone's model (`phone-model`). Nothing new is sent to the server.
+
+The staging `logs` step then runs `scripts/operations/staging/acceptance-test-logs.ts`. It reads staging's records
+over the run and selects each case's by those ids: its traces, the accounts they and its clean-up name, and staging
+load-balancer requests naming the test phone, inside the case's window; never by the window alone. It writes them to
+`reports/acceptance-test-logs/<run start>/<case>.jsonl`, attaches that file to the case's result in the report, and
+rebuilds each request (load balancer, route, status, latency, checkpoints in order) into `flows.json`. A case whose
+flow has a gap (a state change or refusal without its checkpoint, a request only one side logged, a trace with no
+records, or no records at all) is listed as `DEFECT` and fails the step, as does any request naming the test phone in
+production's load-balancer logs, which are counted and never copied.
+
 ## Verifying the suite locally
 
 Staging may not be up. The suite can run against a production-mode server on this Mac (`NODE_ENV=production`, a

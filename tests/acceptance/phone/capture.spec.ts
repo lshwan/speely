@@ -111,6 +111,7 @@ test('[P05] a captured card notification waits in the inbox, Jev reads it to its
   onWeb,
   accounts,
   target,
+  traces,
 }) => {
   const account = accounts.create('폰 알림 수집');
   const amountWon = 12340;
@@ -124,7 +125,7 @@ test('[P05] a captured card notification waits in the inbox, Jev reads it to its
 
   await allowNotificationAccess(phone.adb);
   await signUp(onPhone, account);
-  const session = await signInByApi(target.origin, account);
+  const session = await signInByApi({ origin: target.origin, traces }, account);
   try {
     // The source picker lists launcher apps, which the shell that posts the notification is not.
     await configureCapture(phone.page(), {

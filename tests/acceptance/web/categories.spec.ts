@@ -97,6 +97,7 @@ test('[W17] suggests the category consenting accounts confirmed for the same amo
   openWeb,
   accounts,
   target,
+  traces,
 }) => {
   const account = accounts.create('공통 패턴');
   const devices = await signUpOnTwoBrowsers({ onWeb, openWeb }, account);
@@ -110,7 +111,10 @@ test('[W17] suggests the category consenting accounts confirmed for the same amo
     category: '카페',
   };
   for (let i = 0; i < patternDonorCount; i++) {
-    const donor = await signUpByApi(target.origin, accounts.create(`패턴 기여 ${i + 1}`));
+    const donor = await signUpByApi(
+      { origin: target.origin, traces },
+      accounts.create(`패턴 기여 ${i + 1}`),
+    );
     try {
       await contributePattern(donor, purchase);
     } finally {
