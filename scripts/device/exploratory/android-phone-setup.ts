@@ -182,19 +182,31 @@ async function shellText(adb: SessionAdb, ...args: string[]): Promise<string> {
   return (await adb.run('shell', ...args)).stdout.trim();
 }
 
-/** Admit the phone exactly as the device suite does: one physical phone, the suite's own debug build, capture off. */
+/**
+ * How the installed app reaches the session's server: the device suite's build, whose loopback port adb reverse
+ * maps to a server on this Mac, or a build with a deployment's origin built in, reached over the phone's own network.
+ */
+export type PhoneRoute =
+  | { type: 'adb-reverse'; serverPort: number }
+  | { type: 'built-in-origin'; origin: string; buildInstructions: string };
+
+/** Admit the phone as the device suite does: one physical phone, a build that sends to the session's server, capture off. */
 export async function admitPhone({
   adbPath,
   requestedSerial,
+  route,
 }: {
   adbPath: string;
   requestedSerial: string | undefined;
+  route: PhoneRoute;
 }): Promise<SessionAdb> {
   const devices = (await execFileAsync(adbPath, ['devices'], { timeout: adbTimeoutMs })).stdout;
   const adb = sessionAdb(adbPath, physicalDeviceSerial(devices, requestedSerial));
   await assertPhysicalHardware(adb.run);
   // A build with another origin built in ignores adb reverse: it would send the session to that server.
-  await assertInstalledAppTargets(adb.run, appApiOrigin(defaultAppApiPort));
+  if (route.type === 'adb-reverse')
+    await assertInstalledAppTargets(adb.run, appApiOrigin(defaultAppApiPort));
+  else await assertInstalledAppTargets(adb.run, route.origin, route.buildInstructions);
   // Capture on would read the owner's real card messages into the session.
   await assertCaptureIdle(adb.run);
   const listeners = await shellText(

@@ -16,8 +16,17 @@ The orchestrator runs sessions; workers don't.
 ```sh
 export CLAUDE_CODE_OAUTH_TOKEN=…        # from `claude setup-token`, or ANTHROPIC_API_KEY
 SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.ts \
-  --model <model id> --budget-minutes 30 --max-turns 200
+  --model <model id> --budget-minutes 30 --max-turns 200 --max-budget-usd 20
 ```
+
+- The three budgets bound the agent: minutes and turns are enforced by the harness, dollars by
+  the claude CLI (`--max-budget-usd`). The run prints the agent's cost from its final result, or,
+  when the harness stopped it first, says it was not reported and names the dollar cap as the bound.
+- `--target staging` drives the phone against staging instead of a temporary server (Against
+  staging, below). `infra/scripts/staging.sh` runs it as the run's last check.
+- `npx tsx scripts/device/exploratory/check-prerequisites.ts` checks, read only, what a session
+  needs before anything billable: `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, the `claude`
+  CLI, the phone attached and ADB Keyboard on it.
 
 - `--dry-run` does everything except touch the phone and launch the agent: it starts the
   server and its oracles, builds and removes the blind workspace, runs the daemon, sends one
@@ -92,6 +101,52 @@ SPEELY_PHYSICAL_SERIAL=<serial> npx tsx scripts/device/exploratory/run-session.t
    reports it), removes the pushed fixtures and any screenshot left on the phone,
    puts back the previous adb reverse mapping (the live beta's, if there was one), copies the
    evidence and deletes the workspace.
+
+## Against staging
+
+`--target staging` is the closing check of a staging run (`docs/process/environments.md`, A blind
+session ends the run). It reads the staging origin and project from the same settings as the rest
+of `infra/scripts/staging.sh`, and the full-access staging Resend key from
+`SPEELY_ACCEPTANCE_RESEND_API_KEY`, which the staging step puts in that process's environment
+only. What changes from a local session:
+
+- **No temporary server and no adb reverse mapping.** The phone must hold the candidate's staging
+  build (its built-in origin is staging); the staging step also checks its SHA-256 against the APK
+  the phone step built, and refuses otherwise. The owner's reverse mappings are left alone.
+- **Accounts.** Before the agent starts, the harness registers two synthetic accounts through
+  staging's real mail flow, as the acceptance cases do: sign up at a fresh
+  `delivered+blind-…@resend.dev` address, request email verification, read the link back from
+  Resend, confirm. The brief lists their addresses and passwords, as a user who already signed up
+  would know them. Teardown deletes them: signing in, or, when the agent changed the password,
+  through staging's password-recovery mail. The agent may sign up more accounts; it has no way to
+  read their mail, and the phone refuses typing any email address outside `@resend.dev`, so no
+  mail leaves for a real inbox. Accounts it creates itself are not watched or deleted by the
+  harness; they go when `down` destroys staging's database disk.
+- **Server oracle**: staging's Cloud Logging, polled like the production watch (with the same
+  ingestion-lag overlap and settle period): ERROR records, `log.rejected` and 5xx from the load
+  balancer or the server, outside the categorization stream. A first read that fails refuses the
+  session.
+- **Ledger oracle**, read through staging's API with the session accounts' own sessions every
+  30 s, never the database. What survives: every payload holds to the transaction contract
+  (integer won within range), refunds link to their own purchase in the same ledger and never
+  exceed it, ledger totals are exact, no retried save stored twice, and no transaction disappears
+  while its ledger is still visible and its owner still a member. What doesn't: orphan rows and
+  duplicate-link (alias) checks, which need tables the API never shows; the stored payload as
+  stored, since the API rewrites refund fields; and ledgers only the agent's own accounts reach.
+  When the agent changes a session account's password or deletes it, that account's view ends
+  and is listed in `summary.json` (`ledgerViewsEnded`), not counted as a hit.
+- **Phone and production oracles** are unchanged: crashes and ANRs from logcat, and the production
+  watch (always `--project=speely`, since the staging script points gcloud at `speely-staging`).
+- **Any oracle hit fails the session**, and so the run: here the hits are the gate, not just
+  results. The agent's findings start untriaged in `triage.json` (Triage, below), and
+  `reports/staging-blind-session.json` names the session so the run's summary can say whether the
+  release may be promoted.
+- Card text stays the invented fixtures; nothing from `.orca/drops` enters a session.
+
+`infra/scripts/staging.sh blind` runs the step alone, on a staging that is up and a phone that
+holds the candidate's build. `SPEELY_BLIND_MODEL` (default `claude-opus-5-5`),
+`SPEELY_BLIND_BUDGET_MINUTES`, `SPEELY_BLIND_MAX_TURNS` and `SPEELY_BLIND_MAX_BUDGET_USD` override
+the defaults. `--without-phone` skips it with the phone step.
 
 ## What the agent can and can't see
 
@@ -216,7 +271,8 @@ own is a `server-exited` hit and stops the session.
 **A session passes** only when setup and teardown succeeded, nothing stopped it, the agent
 exited 0 or ran out of budget, the phone daemon had no harness error (an action log it could
 not write closes the phone), and no oracle had a gap (`watch-failed`, `server-exited`). Oracle
-findings (5xx, crashes, broken invariants) do not fail a session: they are its results. The
+findings (5xx, crashes, broken invariants) do not fail a local session: they are its results.
+Against staging any hit fails it. The
 harness exits 1 for a session that did not pass.
 
 ## Evidence
@@ -234,10 +290,13 @@ Under the ignored `reports/exploratory/<session>/`:
 | `recordings/` | Raw H.264 chunks under screenrecord's 3-minute cap (play with VLC or `ffplay`) |
 | `server.log` | The session server's debug records |
 | `oracle-hits.jsonl`, `production-watch.jsonl` | Hits as they were found |
+| `staging-watch.jsonl` | Staging's Cloud Logging hits, against staging |
+| `triage.json` | One entry per agent finding, its verdict and note (Triage, below) |
 | `logcat-speely-events.txt`, `logcat-speely-crash.txt` | Speely's logcat lines |
 | `logcat-speely-events.stderr.txt`, `logcat-speely-crash.stderr.txt` | What logcat itself reported, for a watch gap |
 
-The temporary ledger stays in `.cache/exploratory/<session>/ledger.sqlite` for triage.
+The temporary ledger stays in `.cache/exploratory/<session>/ledger.sqlite` for triage; a staging
+session has none, since staging's database is destroyed with it.
 
 ## Triage
 
@@ -247,6 +306,20 @@ A repo-aware agent takes `summary.json` and works each finding and oracle hit:
    the phone, a device spec when it needs the phone. Synthetic data only.
 2. The test fails on `dev`; the fix makes it pass, through the normal worker and review loop.
 3. A finding that cannot be reproduced is recorded as such, with what was tried.
+
+Triage is recorded in the session's `triage.json`: each agent finding starts `untriaged`, and
+whoever triages it sets `verdict` to `confirmed-defect`, `not-a-defect` or `cannot-reproduce`, and
+`note` to why (the reproducing test, or what was tried). A verdict without a note still counts as
+untriaged. For a staging session,
+
+```sh
+npx tsx scripts/device/exploratory/check-triage.ts [reports/exploratory/<session>]
+```
+
+exits 0 only when the session passed and every finding is triaged with none a confirmed defect;
+without an argument it reads the latest staging session from `reports/staging-blind-session.json`.
+Until then the release is not promotable. A confirmed defect blocks it like a failed case, until a
+new run passes with the fix.
 
 The blind agent never sees code, tests, fixes or earlier findings: each session starts from the
 same brief.

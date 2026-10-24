@@ -8,9 +8,11 @@ import {
   ScreenCoveredError,
   phoneUsage,
   screenRefusal,
+  typingRefusal,
   type PhoneAction,
   type PhoneRequest,
   type ScreenFacts,
+  type TypingPolicy,
 } from './phone-commands';
 
 /** What carries out an allowed action: adb on the real phone, or a stand-in for a dry run and tests. */
@@ -51,6 +53,7 @@ export type PhoneDaemonOptions = {
   driver: PhoneDriver;
   /** Removes harness paths from driver errors before the agent reads them. */
   scrubError: (message: string) => string;
+  typingPolicy: TypingPolicy;
 };
 
 type GateState = { type: 'locked' } | { type: 'open' } | { type: 'closed'; reason: string };
@@ -107,7 +110,7 @@ function readRequest(socket: Socket): Promise<unknown> {
 
 /** The harness side of the agent's `phone` command: one allowed action at a time, each logged with its times. */
 export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<PhoneDaemon> {
-  const { socketPath, actionLogPath, driver, scrubError } = options;
+  const { socketPath, actionLogPath, driver, scrubError, typingPolicy } = options;
   const entries: ActionLogEntry[] = [];
   const harnessErrors: string[] = [];
   const state: { gate: GateState; queue: Promise<void> } = {
@@ -135,6 +138,8 @@ export async function startPhoneDaemon(options: PhoneDaemonOptions): Promise<Pho
     const { request } = parsed;
     const closed = gateRefusal(state.gate);
     if (closed !== undefined) return { action: request.action, outcome: 'refused', output: closed };
+    const typing = typingRefusal(request, typingPolicy);
+    if (typing !== undefined) return { action: request.action, outcome: 'refused', output: typing };
     try {
       if (needsScreenFacts(request)) {
         const screen = await driver.screenFacts();

@@ -37,6 +37,7 @@ import {
   restoreSmsGrant,
   sessionAdb,
   type PhoneFacts,
+  type PhoneRoute,
   type SessionAdb,
 } from '../../scripts/device/exploratory/android-phone-setup';
 import {
@@ -80,8 +81,11 @@ import {
   parsePhoneCommand,
   ScreenCoveredError,
   screenRefusal,
+  typingRefusal,
   windowsBlockingCapture,
 } from '../../scripts/device/exploratory/phone-commands';
+import { blindBrief } from '../../scripts/device/exploratory/blind-brief';
+import { acceptanceBuildInstructions } from '../../scripts/build/acceptance-android-build';
 import {
   readKeyboardState,
   restoreKeyboard,
@@ -130,6 +134,7 @@ async function blindWorkspace(): Promise<BlindWorkspace> {
     maxTurns: 200,
     fixtures,
     phoneFolderLabel: 'Download › speely-test-files',
+    accounts: { type: 'sign-up-freely' },
   });
   scratch.push(workspace.directory);
   return workspace;
@@ -244,6 +249,7 @@ it('passes only allowed actions to the driver, after the gate opens, logging eve
     actionLogPath,
     driver,
     scrubError: message => message.replaceAll(repoRoot, '<harness>'),
+    typingPolicy: { type: 'any-text' },
   });
   try {
     expect(await phone(workspace, 'tap', '1', '2')).toEqual({
@@ -296,6 +302,7 @@ it('keeps screen input away from other apps even when the gate is open', async (
     actionLogPath: join(logDirectory, 'actions.jsonl'),
     driver,
     scrubError: message => message,
+    typingPolicy: { type: 'any-text' },
   });
   daemon.open();
   try {
@@ -368,6 +375,7 @@ it('refuses a workspace inside the repository or below agent context files', asy
       budgetMinutes: 1,
       maxTurns: 1,
       fixtures,
+      accounts: { type: 'sign-up-freely' },
       phoneFolderLabel: 'x',
       parentDirectory: parent,
     }),
@@ -473,6 +481,7 @@ it('launches the agent restricted to the phone and its own findings, with no web
     settingsPath: '/tmp/h/settings.json',
     repoRoot,
     hostEnvironment: { ANTHROPIC_API_KEY: 'k', PATH: '/usr/bin' },
+    maxBudgetUsd: 20,
   });
   expect(plan.cwd).toBe(workspace.directory);
   expect(plan.args).toEqual(
@@ -535,7 +544,13 @@ else { process.stderr.write('unexpected: ' + words); process.exit(1); }
 it('refuses a phone whose installed app points at production, before any mapping or launch', async () => {
   const directory = await scratchDirectory('speely-fake-adb-');
   const { adbPath, callsPath } = await fakeAdb(directory, 'https://speely.app');
-  await expect(admitPhone({ adbPath, requestedSerial: undefined })).rejects.toThrow(/speely\.app/);
+  await expect(
+    admitPhone({
+      adbPath,
+      requestedSerial: undefined,
+      route: { type: 'adb-reverse', serverPort: 8797 },
+    }),
+  ).rejects.toThrow(/speely\.app/);
   const calls = await readFile(callsPath, 'utf8');
   expect(calls).not.toMatch(/reverse|monkey|am start|svc|input/);
 });
@@ -678,6 +693,7 @@ it('closes the phone and reports a harness error when the action log cannot be w
     actionLogPath: join(workspace.directory, 'missing-directory', 'actions.jsonl'),
     driver,
     scrubError: message => message,
+    typingPolicy: { type: 'any-text' },
   });
   try {
     daemon.open();
@@ -835,12 +851,12 @@ async function dryRunSession(serverScript: string): Promise<{
   const result = await runExploratorySession({
     repoRoot: await fakeRepository(serverScript),
     mode: { type: 'dry-run' },
+    target: { type: 'local', serverPort: await freePort(), jevKey: 'test-key' },
     budgetMinutes: 1,
     maxTurns: 1,
-    serverPort: await freePort(),
+    maxBudgetUsd: 1,
     signal: new AbortController().signal,
     hostEnvironment: { PATH: process.env.PATH },
-    jevKey: 'test-key',
   });
   const summary = z
     .object({ oracleHits: z.array(z.object({ kind: z.string() })) })
@@ -1036,7 +1052,7 @@ it('puts the whole phone back from a saved plan, the SMS grant last and only wit
       sessionKeyboard: 'com.android.adbkeyboard/.AdbIME',
       sessionKeyboardWasEnabled: false,
     },
-    reverseTargetBefore: 'tcp:4183',
+    apiRoute: { type: 'adb-reverse', targetBefore: 'tcp:4183' },
   };
   await writePhoneRestorePlan(reportDirectory, plan);
   const saved = await readPhoneRestorePlan(reportDirectory);
@@ -1101,6 +1117,7 @@ it('marks the plan restored only when every phone step of teardown succeeded', a
       sessionKeyboard: 'com.android.adbkeyboard/.AdbIME',
       sessionKeyboardWasEnabled: false,
     },
+    apiRoute: { type: 'adb-reverse' },
   };
   const clean = await scratchDirectory('speely-settle-clean-');
   await writePhoneRestorePlan(clean, plan);
@@ -1251,7 +1268,11 @@ it('names the report directory whose restore plan cannot be read', async () => {
   await mkdir(later);
   await writeFile(join(broken, 'phone-restore.json'), '{"serial": 1}');
   await expect(
-    recordPhoneBeforeSession({ adb: readablePhone(), reportDirectory: later, serverPort: 8797 }),
+    recordPhoneBeforeSession({
+      adb: readablePhone(),
+      reportDirectory: later,
+      route: { type: 'adb-reverse', serverPort: 8797 },
+    }),
   ).rejects.toThrow(join(broken, 'phone-restore.json'));
 });
 
@@ -1295,7 +1316,7 @@ it('writes the restore plan from reads alone, before the session changes anythin
   const { keyboard } = await recordPhoneBeforeSession({
     adb: phone,
     reportDirectory,
-    serverPort: 8797,
+    route: { type: 'adb-reverse', serverPort: 8797 },
   });
   expect(keyboard.ownerKeyboard).toBe(ownerKeyboard);
   expect(phone.calls.filter(call => phoneChanges.test(call))).toEqual([]);
@@ -1350,10 +1371,14 @@ it('refuses a phone that an earlier session left unrestored', async () => {
   await recordPhoneBeforeSession({
     adb: readablePhone(),
     reportDirectory: earlier,
-    serverPort: 8797,
+    route: { type: 'adb-reverse', serverPort: 8797 },
   });
   await expect(
-    recordPhoneBeforeSession({ adb: readablePhone(), reportDirectory: later, serverPort: 8797 }),
+    recordPhoneBeforeSession({
+      adb: readablePhone(),
+      reportDirectory: later,
+      route: { type: 'adb-reverse', serverPort: 8797 },
+    }),
   ).rejects.toThrow(`restore-phone.ts ${earlier}`);
   expect(await readPhoneRestorePlan(later)).toEqual({ type: 'missing' });
 
@@ -1363,7 +1388,7 @@ it('refuses a phone that an earlier session left unrestored', async () => {
     recordPhoneBeforeSession({
       adb: stillOnSessionKeyboard,
       reportDirectory: later,
-      serverPort: 8797,
+      route: { type: 'adb-reverse', serverPort: 8797 },
     }),
   ).rejects.toThrow('still on the session keyboard');
   expect(await readPhoneRestorePlan(later)).toEqual({ type: 'missing' });
@@ -1514,6 +1539,7 @@ it('tells the agent only "blocked: overlay" and keeps the window names in the ac
     actionLogPath,
     driver,
     scrubError: message => message,
+    typingPolicy: { type: 'any-text' },
   });
   try {
     daemon.open();
@@ -1557,6 +1583,7 @@ async function bracketedCaptureDriver(options: {
   screencapFails?: boolean;
   uiDump?: string;
   foregroundActivities?: string;
+  route?: PhoneRoute;
 }) {
   const screensDirectory = await scratchDirectory('speely-screens-');
   const calls: string[] = [];
@@ -1589,7 +1616,7 @@ async function bracketedCaptureDriver(options: {
     adb,
     facts,
     screensDirectory,
-    serverPort: 8797,
+    route: options.route ?? { type: 'adb-reverse', serverPort: 8797 },
     keyboardPackage: 'com.android.adbkeyboard',
     fixtureNames: new Set(['statement.xlsx']),
     now: () => clock.readings.shift() ?? Number.POSITIVE_INFINITY,
@@ -1768,6 +1795,7 @@ it('refuses a screenshot that the driver found covered, without telling the agen
       },
     },
     scrubError: message => message,
+    typingPolicy: { type: 'any-text' },
   });
   try {
     daemon.open();
@@ -1826,4 +1854,149 @@ it('reads the SMS grant and notification access from adb output', () => {
   ).toBe(true);
   expect(hasNotificationListener('com.kakao.talk/.Listener', 'app.speely.diary')).toBe(false);
   expect(hasNotificationListener('null', 'app.speely.diary')).toBe(false);
+});
+
+const stagingRoute: PhoneRoute = {
+  type: 'built-in-origin',
+  origin: 'https://staging.speely.app',
+  buildInstructions: acceptanceBuildInstructions('https://staging.speely.app'),
+};
+
+it('holds every typed email address to the test domain against staging, and lets any text through locally', async () => {
+  const workspace = await blindWorkspace();
+  const logDirectory = await scratchDirectory('speely-daemon-log-');
+  const driver = fakeDriver();
+  const daemon = await startPhoneDaemon({
+    socketPath: workspace.socketPath,
+    actionLogPath: join(logDirectory, 'actions.jsonl'),
+    driver,
+    scrubError: message => message,
+    typingPolicy: { type: 'emails-at', domain: 'resend.dev' },
+  });
+  try {
+    daemon.open();
+    expect((await phone(workspace, 'type', 'jimin@gmail.com')).output).toBe(
+      '[step 1] refused: blocked: in this session email addresses must end in @resend.dev\n',
+    );
+    expect((await phone(workspace, 'type', 'a@resend.dev,', 'b@RESEND.DEV.co')).code).toBe(1);
+    expect((await phone(workspace, 'type', 'delivered+me@resend.dev.')).code).toBe(0);
+    expect((await phone(workspace, 'type', '스타벅스', '4,500원')).code).toBe(0);
+  } finally {
+    await daemon.stop();
+  }
+  expect(driver.performed).toEqual(['3:type', '4:type']);
+  expect(
+    typingRefusal({ action: 'type', text: 'jimin@gmail.com' }, { type: 'any-text' }),
+  ).toBeUndefined();
+});
+
+it('hands the agent ready staging accounts and the address rule, or lets it sign up freely locally', () => {
+  const options = { budgetMinutes: 30, maxTurns: 200, fixtures, phoneFolderLabel: 'Download' };
+  const staging = blindBrief({
+    ...options,
+    accounts: {
+      type: 'provided',
+      accounts: [{ name: '합성 지민', email: 'delivered+blind-1@resend.dev', password: 'pw-1' }],
+      emailDomain: 'resend.dev',
+    },
+  });
+  expect(staging).toContain('합성 지민: `delivered+blind-1@resend.dev`, password `pw-1`');
+  expect(staging).toContain('must end in `@resend.dev`');
+  expect(staging).not.toContain('no mail is');
+  const local = blindBrief({ ...options, accounts: { type: 'sign-up-freely' } });
+  expect(local).toContain('no mail is\n  sent');
+  expect(local).not.toContain('## Your accounts');
+  expect(`${staging}${local}`).not.toMatch(/staging|8797|4183|resend\.com|api\//i);
+});
+
+it('caps the agent in dollars and reports what it cost, or that the cap stopped it', async () => {
+  const workspace = await blindWorkspace();
+  const plan = planAgentLaunch({
+    workspace,
+    model: 'claude-sonnet-5-5',
+    agentHome: '/tmp/h',
+    settingsPath: '/tmp/h/settings.json',
+    repoRoot,
+    hostEnvironment: { ANTHROPIC_API_KEY: 'k', PATH: '/usr/bin' },
+    maxBudgetUsd: 12.5,
+  });
+  expect(plan.args[plan.args.indexOf('--max-budget-usd') + 1]).toBe('12.5');
+
+  const directory = await scratchDirectory('speely-agent-run-');
+  const agentPrinting = async (result: unknown, exitCode: number) =>
+    runBlindAgent({
+      plan: {
+        command: process.execPath,
+        args: [
+          '-e',
+          `console.log(${JSON.stringify(JSON.stringify(cleanInit))}); console.log(${JSON.stringify(JSON.stringify(result))}); process.exit(${exitCode})`,
+        ],
+        env: {},
+        cwd: workspace.directory,
+      },
+      transcriptPath: join(directory, 'transcript.jsonl'),
+      stderrPath: join(directory, 'stderr.log'),
+      expectation,
+      onVerdict: async () => {},
+      budgetMs: 60000,
+      maxTurns: 10,
+      signal: new AbortController().signal,
+    });
+  expect(
+    await agentPrinting({ type: 'result', subtype: 'success', total_cost_usd: 3.25 }, 0),
+  ).toEqual({ type: 'finished', turns: 0, costUsd: 3.25 });
+  expect(
+    await agentPrinting(
+      { type: 'result', subtype: 'error_max_budget_usd', total_cost_usd: 12.51 },
+      1,
+    ),
+  ).toEqual({ type: 'stopped', reason: 'budget-usd', turns: 0, costUsd: 12.51 });
+});
+
+it("admits only a phone holding the deployment's own build against staging, naming how to build it", async () => {
+  const directory = await scratchDirectory('speely-fake-adb-');
+  const { adbPath, callsPath } = await fakeAdb(directory, 'http://127.0.0.1:4183');
+  await expect(
+    admitPhone({ adbPath, requestedSerial: undefined, route: stagingRoute }),
+  ).rejects.toThrow(/built for http:\/\/127\.0\.0\.1:4183[\s\S]*acceptance-android\.ts/);
+  expect(await readFile(callsPath, 'utf8')).not.toMatch(/reverse|monkey|svc|input/);
+});
+
+it('leaves the adb reverse mapping alone against staging: recorded, airplane mode and restore', async () => {
+  const reportsRoot = await scratchDirectory('speely-reports-');
+  const reportDirectory = join(reportsRoot, 'session-a');
+  await mkdir(reportDirectory);
+  const recorded = readablePhone();
+  const { apiRoute } = await recordPhoneBeforeSession({
+    adb: recorded,
+    reportDirectory,
+    route: stagingRoute,
+  });
+  expect(apiRoute).toEqual({ type: 'built-in-origin' });
+  expect(recorded.calls.filter(call => call.startsWith('reverse'))).toEqual([]);
+
+  const { driver, calls } = await bracketedCaptureDriver({
+    windowsBefore: speelyOnScreen,
+    windowsAfter: speelyOnScreen,
+    route: stagingRoute,
+  });
+  await driver.perform({ action: 'airplane', mode: 'on' }, 1);
+  await driver.perform({ action: 'airplane', mode: 'off' }, 2);
+  expect(calls).toEqual([
+    'shell cmd connectivity airplane-mode enable',
+    'shell cmd connectivity airplane-mode disable',
+  ]);
+
+  const restored = recordingAdb('<map>\n    <boolean name="enabled" value="false" />\n</map>');
+  await restorePhoneFromPlan(restored, {
+    serial: 'R3CX20RKAED',
+    facts,
+    keyboard: {
+      ownerKeyboard: 'com.samsung.android.honeyboard/.service.HoneyBoardService',
+      sessionKeyboard: 'com.android.adbkeyboard/.AdbIME',
+      sessionKeyboardWasEnabled: false,
+    },
+    apiRoute: { type: 'built-in-origin' },
+  });
+  expect(restored.calls.filter(call => call.startsWith('reverse'))).toEqual([]);
 });

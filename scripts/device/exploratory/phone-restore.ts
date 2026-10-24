@@ -15,6 +15,7 @@ import {
   restoreSmsGrant,
   stopSpeely,
   type PhoneFacts,
+  type PhoneRoute,
   type SessionAdb,
 } from './android-phone-setup';
 import {
@@ -33,14 +34,25 @@ export const phoneRestorePlanSchema = z
     serial: z.string().regex(/^[\w.:-]+$/),
     facts: phoneFactsSchema,
     keyboard: keyboardStateSchema,
-    reverseTargetBefore: z
-      .string()
-      .regex(/^tcp:\d+$/)
-      .optional(),
+    /** How the app reached the session's server; only an adb reverse mapping has anything to put back. */
+    apiRoute: z.discriminatedUnion('type', [
+      z
+        .object({
+          type: z.literal('adb-reverse'),
+          targetBefore: z
+            .string()
+            .regex(/^tcp:\d+$/)
+            .optional(),
+        })
+        .strict(),
+      z.object({ type: z.literal('built-in-origin') }).strict(),
+    ]),
   })
   .strict();
 
 export type PhoneRestorePlan = z.infer<typeof phoneRestorePlanSchema>;
+
+export type PlannedApiRoute = PhoneRestorePlan['apiRoute'];
 
 const planFile = 'phone-restore.json';
 
@@ -116,9 +128,9 @@ async function unrestoredSessionsFor(reportDirectory: string, serial: string): P
 export async function recordPhoneBeforeSession(options: {
   adb: SessionAdb;
   reportDirectory: string;
-  serverPort: number;
-}): Promise<{ facts: PhoneFacts; keyboard: KeyboardState; reverseTargetBefore?: string }> {
-  const { adb, reportDirectory, serverPort } = options;
+  route: PhoneRoute;
+}): Promise<{ facts: PhoneFacts; keyboard: KeyboardState; apiRoute: PlannedApiRoute }> {
+  const { adb, reportDirectory, route } = options;
   const [unrestored] = await unrestoredSessionsFor(reportDirectory, adb.serial);
   if (unrestored !== undefined)
     throw new Error(
@@ -126,17 +138,18 @@ export async function recordPhoneBeforeSession(options: {
     );
   const facts = await readPhoneFacts(adb);
   const keyboard = await readKeyboardState(adb);
-  const reverseTargetBefore = await readReverseTargetBefore(adb, serverPort);
-  await writePhoneRestorePlan(reportDirectory, {
-    serial: adb.serial,
-    facts,
-    keyboard,
-    reverseTargetBefore,
-  });
+  const apiRoute: PlannedApiRoute =
+    route.type === 'adb-reverse'
+      ? {
+          type: 'adb-reverse',
+          targetBefore: await readReverseTargetBefore(adb, route.serverPort),
+        }
+      : { type: 'built-in-origin' };
+  await writePhoneRestorePlan(reportDirectory, { serial: adb.serial, facts, keyboard, apiRoute });
   process.stderr.write(
     `Phone values saved; if this harness dies before teardown, run: ${restorePhoneCommand(reportDirectory)}\n`,
   );
-  return { facts, keyboard, reverseTargetBefore };
+  return { facts, keyboard, apiRoute };
 }
 
 // A session app still running would reach whatever the port maps to next: the owner's live beta.
@@ -240,7 +253,8 @@ export async function markPhoneRestored(reportDirectory: string): Promise<void> 
 /**
  * Puts the phone back as the plan recorded it, each step attempted even when another failed: the keyboard, the
  * settings, the session files, the SMS grant (only once capture is shown off), and last the adb reverse
- * mapping, with Speely stopped first, as the session's own teardown does.
+ * mapping, with Speely stopped first, as the session's own teardown does (a session that left the mapping alone
+ * has none to put back).
  * Returns the steps that failed.
  */
 export async function restorePhoneFromPlan(
@@ -248,10 +262,12 @@ export async function restorePhoneFromPlan(
   plan: PhoneRestorePlan,
 ): Promise<ReadonlyArray<TeardownFailure>> {
   const steps = createTeardown();
+  const { apiRoute } = plan;
   // Teardown runs its steps in reverse: the reverse mapping is deferred first so it runs last.
-  steps.defer(phoneRestoreSteps.reverseMapping, () =>
-    restoreReverseMappingWithSpeelyStopped(adb, plan.reverseTargetBefore),
-  );
+  if (apiRoute.type === 'adb-reverse')
+    steps.defer(phoneRestoreSteps.reverseMapping, () =>
+      restoreReverseMappingWithSpeelyStopped(adb, apiRoute.targetBefore),
+    );
   steps.defer(phoneRestoreSteps.smsGrant, () => restoreSmsGrant(adb, plan.facts));
   steps.defer(phoneRestoreSteps.sessionFiles, () => removeSessionFiles(adb));
   steps.defer(phoneRestoreSteps.settings, () => restorePhoneSettings(adb, plan.facts));

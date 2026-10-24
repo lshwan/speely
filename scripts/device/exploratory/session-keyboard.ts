@@ -53,6 +53,12 @@ export async function readKeyboardState(adb: SessionAdb): Promise<KeyboardState>
   return { ownerKeyboard, sessionKeyboard, sessionKeyboardWasEnabled };
 }
 
+/** Whether a session keyboard is installed; a session refuses a phone without one and never installs it. */
+export async function isSessionKeyboardInstalled(adb: SessionAdb): Promise<boolean> {
+  const installed = inputMethodIds((await adb.run('shell', 'ime', 'list', '-a', '-s')).stdout);
+  return sessionKeyboards.some(id => installed.includes(id));
+}
+
 /** The session keyboard's package, whose window the screen checks allow. */
 export function sessionKeyboardPackage(state: KeyboardState): string {
   return state.sessionKeyboard.split('/')[0] ?? state.sessionKeyboard;

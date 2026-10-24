@@ -192,6 +192,45 @@ export async function categorizeMerchants(
   });
 }
 
+/** Asks the server to mail the account its verification link, as the settings panel does. */
+export async function requestEmailVerification(
+  session: StagingSession,
+  password: string,
+): Promise<void> {
+  await send(session.origin, '/api/account/email-verification/request', {
+    method: 'POST',
+    session,
+    body: { currentPassword: password },
+  });
+}
+
+/** Opens the mailed verification link's token with the account's session, as the app does. */
+export async function confirmEmailVerification(
+  session: StagingSession,
+  token: string,
+): Promise<void> {
+  await send(session.origin, '/api/account/email-verification/confirm', {
+    method: 'POST',
+    session,
+    body: { token },
+  });
+}
+
+/** Asks for a recovery mail to a verified address, signed out, as the sign-in screen does. */
+export async function requestPasswordRecovery(origin: string, email: string): Promise<void> {
+  await send(origin, '/api/auth/recovery/request', { method: 'POST', body: { email } });
+}
+
+export async function confirmPasswordRecovery(
+  origin: string,
+  { token, newPassword }: { token: string; newPassword: string },
+): Promise<void> {
+  await send(origin, '/api/auth/recovery/confirm', {
+    method: 'POST',
+    body: { token, newPassword },
+  });
+}
+
 /** Deletes the signed-in account; the server records the deletion in its privacy log. */
 export async function deleteAccount(session: StagingSession, password: string): Promise<void> {
   await send(session.origin, '/api/account/delete', {

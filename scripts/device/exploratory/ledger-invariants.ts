@@ -223,6 +223,20 @@ export function ledgerViolations(snapshot: LedgerSnapshot): InvariantViolation[]
   ];
 }
 
+/**
+ * The invariants that need only the transactions themselves, for a ledger seen through the API: everything
+ * `ledgerViolations` checks but orphans, which need the account, ledger and duplicate-link tables.
+ */
+export function transactionViolations(snapshot: LedgerSnapshot): InvariantViolation[] {
+  const { stored, violations } = decoded(snapshot);
+  return [
+    ...violations,
+    ...refundViolations(stored),
+    ...inexactSums(stored),
+    ...retryDuplicates(stored),
+  ];
+}
+
 /** Transactions gone since the previous snapshot while their account and ledger remain: nothing in the app deletes one alone. */
 export function vanishedTransactions(
   previous: LedgerSnapshot,

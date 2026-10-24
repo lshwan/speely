@@ -170,6 +170,35 @@ export function parsePhoneCommand(argv: ReadonlyArray<string>): ParsedPhoneComma
 }
 
 /**
+ * What the agent may type. Against a server that sends mail, an invented address at a real domain would put
+ * the session's mail in a real person's inbox, so addresses are held to one test domain no one reads.
+ */
+export type TypingPolicy = { type: 'any-text' } | { type: 'emails-at'; domain: string };
+
+const emailDomainPattern = /[^\s@]+@([^\s@]+)/g;
+
+/** Why typing this text is refused under the policy, or undefined when it may be typed. */
+export function typingRefusal(request: PhoneRequest, policy: TypingPolicy): string | undefined {
+  if (request.action !== 'type') return undefined;
+  switch (policy.type) {
+    case 'any-text':
+      return undefined;
+    case 'emails-at': {
+      const domains = [...request.text.matchAll(emailDomainPattern)].map(([, domain]) =>
+        domain.toLowerCase().replace(/[.,;:!?)\]}>'"]+$/, ''),
+      );
+      return domains.every(domain => domain === policy.domain)
+        ? undefined
+        : `blocked: in this session email addresses must end in @${policy.domain}`;
+    }
+    default: {
+      const unhandled: never = policy;
+      return unhandled;
+    }
+  }
+}
+
+/**
  * Speely and the system file picker its imports open. Permission prompts are left out on purpose: granting
  * SMS access would let capture read the owner's real card messages into the session.
  */

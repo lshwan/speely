@@ -87,6 +87,19 @@ export function productionWatchFilter({
   ].join(' AND ');
 }
 
+/**
+ * The Cloud Logging query for the session's server on staging: 5xx answered by the load balancer or the server,
+ * error-level records and log.rejected, never the categorization stream. The phone's own requests are expected there.
+ */
+export function stagingWatchFilter(sinceIso: string): string {
+  if (Number.isNaN(Date.parse(sinceIso))) throw new Error(`Unexpected watch start ${sinceIso}`);
+  return [
+    `timestamp>="${sinceIso}"`,
+    'NOT jsonPayload.logStream:*',
+    '(severity>=ERROR OR jsonPayload.event="log.rejected" OR (resource.type="http_load_balancer" AND httpRequest.status>=500) OR (jsonPayload.event="http.request" AND jsonPayload.status>=500))',
+  ].join(' AND ');
+}
+
 const logcatLinePattern = /^\s*(\d+)\.(\d{3})\s+\d+\s+\d+\s+[VDIWEFA]\s+([\w.-]+)\s*:\s?(.*)$/;
 
 const speelyEventTags: Readonly<Record<string, string>> = Object.freeze({

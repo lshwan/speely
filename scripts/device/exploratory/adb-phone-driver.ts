@@ -18,6 +18,7 @@ import {
   launchSpeely,
   phoneScreenshotPath,
   type PhoneFacts,
+  type PhoneRoute,
   type SessionAdb,
 } from './android-phone-setup';
 import {
@@ -51,7 +52,7 @@ export type AdbPhoneDriverOptions = {
   adb: SessionAdb;
   facts: PhoneFacts;
   screensDirectory: string;
-  serverPort: number;
+  route: PhoneRoute;
   /** The session keyboard's package: its window may be on screen during a screenshot. */
   keyboardPackage: string;
   /** The session's fixture files: the only file names the system picker may show. */
@@ -75,7 +76,7 @@ function pause(milliseconds: number): Promise<void> {
 export async function createAdbPhoneDriver(
   options: AdbPhoneDriverOptions,
 ): Promise<AdbPhoneDriver> {
-  const { adb, facts, screensDirectory, serverPort, now = () => performance.now() } = options;
+  const { adb, facts, screensDirectory, route, now = () => performance.now() } = options;
   const shell = (...args: string[]) => adb.run('shell', ...args);
   const capturePackages: ReadonlySet<string> = new Set([
     ...allowedForegroundPackages,
@@ -252,9 +253,10 @@ export async function createAdbPhoneDriver(
 
   async function airplane(mode: 'on' | 'off'): Promise<string> {
     await shell('cmd', 'connectivity', 'airplane-mode', mode === 'on' ? 'enable' : 'disable');
+    if (route.type === 'built-in-origin') return `airplane mode ${mode}`;
     // The server is reached over USB, which airplane mode does not cut; the mapping goes with the radios.
     if (mode === 'on') await adb.run('reverse', '--remove', `tcp:${defaultAppApiPort}`);
-    else await adb.run('reverse', `tcp:${defaultAppApiPort}`, `tcp:${serverPort}`);
+    else await adb.run('reverse', `tcp:${defaultAppApiPort}`, `tcp:${route.serverPort}`);
     return `airplane mode ${mode}`;
   }
 
