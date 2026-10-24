@@ -446,7 +446,7 @@ describe('the installed APK’s build evidence', () => {
 
   /**
    * A checkout holding the sources both kinds of build evidence hash, and a phone whose base APK carries the
-   * evidence native-debug.ts would write from it now, without the kinds named in `omit`.
+   * evidence a build of it now would (web from native-debug.ts, Android from Gradle), without the kinds in `omit`.
    */
   async function checkoutAndPhone(omit: ReadonlyArray<'web' | 'android'> = []) {
     const root = temporaryRoot();
@@ -466,7 +466,7 @@ describe('the installed APK’s build evidence', () => {
         JSON.stringify({ version: 1, sourceSha256: await webSourceHashes(root) }),
       );
     if (!omit.includes('android'))
-      expect(await writeAndroidBuildEvidence('apk/assets/public', root)).toBe('written');
+      expect(await writeAndroidBuildEvidence('apk/assets', root)).toBe('written');
     execFileSync('zip', ['-q', '-r', join(root, 'base.apk'), 'assets'], { cwd: join(root, 'apk') });
     const runAdb: RunAdb = async (...args) => {
       if (args[0] === 'shell') return { stdout: 'package:/data/app/speely/base.apk\n' };
@@ -517,13 +517,15 @@ describe('the installed APK’s build evidence', () => {
     }
   });
 
-  it('writes no Android evidence outside a checkout’s top level, such as a git archive', async () => {
+  it('writes no Android evidence outside a checkout’s top level, and removes an earlier build’s', async () => {
     const root = temporaryRoot();
-    mkdirSync(join(root, 'public'));
-    expect(await writeAndroidBuildEvidence('public', root)).toBe('not-a-checkout');
+    mkdirSync(join(root, 'generated'));
+    writeFileSync(join(root, 'generated/speely-native-build.json'), '{}');
+    expect(await writeAndroidBuildEvidence('generated', root)).toBe('not-a-checkout');
+    expect(() => readFileSync(join(root, 'generated/speely-native-build.json'))).toThrow('ENOENT');
     const { root: checkout } = await checkoutAndPhone();
-    mkdirSync(join(checkout, 'nested/public'), { recursive: true });
-    expect(await writeAndroidBuildEvidence('public', join(checkout, 'nested'))).toBe(
+    mkdirSync(join(checkout, 'nested'));
+    expect(await writeAndroidBuildEvidence('generated', join(checkout, 'nested'))).toBe(
       'not-a-checkout',
     );
   });

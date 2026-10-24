@@ -5,6 +5,16 @@ apply plugin: 'com.android.application'
 def nativeWebOrigin = rootProject.file('../.cache/native-web-origin')
 def appLinkHost = nativeWebOrigin.exists() ? new URI(nativeWebOrigin.text.trim()).host : 'app-links.invalid'
 
+// The device suite records a pass only for an APK whose speely-native-build.json matches the tree it ran from, so
+// the hashes are taken at the start of every debug build (scripts/build/native-build-evidence.ts).
+def buildEvidenceDirectory = layout.buildDirectory.dir('generated/speely-build-evidence').get().asFile
+def writeBuildEvidence = tasks.register('writeSpeelyBuildEvidence', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'npx', 'tsx', 'scripts/build/write-android-build-evidence.ts', buildEvidenceDirectory.path
+    outputs.upToDateWhen { false }
+}
+tasks.matching { it.name in ['preDebugBuild', 'mergeDebugAssets'] }.configureEach { dependsOn writeBuildEvidence }
+
 android {
     namespace "app.speely.diary"
     compileSdk rootProject.ext.compileSdkVersion
@@ -20,6 +30,11 @@ android {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    sourceSets {
+        debug {
+            assets.srcDir buildEvidenceDirectory
         }
     }
     buildTypes {

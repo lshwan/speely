@@ -14,7 +14,7 @@ const webBundleMaxBytes = 256 * 1024 * 1024;
 const capacitorConfigEntry = 'assets/capacitor.config.json';
 const webBundleEntries = 'assets/public/*.js';
 const webBuildEvidenceEntry = 'assets/public/speely-web-build.json';
-const androidBuildEvidenceEntry = `assets/public/${androidBuildEvidenceFile}`;
+const androidBuildEvidenceEntry = `assets/${androidBuildEvidenceFile}`;
 
 // native-debug.ts and native-release.ts write this from the same origin as the bundle's VITE_API_ORIGIN.
 const capacitorConfigSchema = z.object({
@@ -149,7 +149,7 @@ async function pullInstalledAppFiles(
   }));
 }
 
-/** The build evidence native-debug.ts wrote into the installed APK: which web and Android sources it was built from. */
+/** The build evidence in the installed APK: the web sources native-debug.ts built and the Android sources Gradle did. */
 export async function readInstalledBuildEvidence(
   runAdb: RunAdb,
 ): Promise<{ web: unknown; android: unknown }> {

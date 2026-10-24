@@ -349,10 +349,7 @@ it('reads both kinds of build evidence from the base APK the phone has installed
     const evidence = { version: 1, sourceSha256: { 'app/app.ts': 'f'.repeat(64) } };
     mkdirSync(join(root, 'assets/public'), { recursive: true });
     writeFileSync(join(root, 'assets/public/speely-web-build.json'), JSON.stringify(evidence));
-    writeFileSync(
-      join(root, 'assets/public/speely-native-build.json'),
-      JSON.stringify({ native: 1 }),
-    );
+    writeFileSync(join(root, 'assets/speely-native-build.json'), JSON.stringify({ native: 1 }));
     execFileSync('zip', ['-q', '-r', join(root, 'app.apk'), 'assets'], { cwd: root });
     const calls: string[] = [];
     const run: RunAdb = async (...args) => {

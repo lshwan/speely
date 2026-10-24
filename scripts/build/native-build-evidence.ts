@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 
 const exec = promisify(execFile);
 
-/** Beside the web build's speely-web-build.json in the APK's assets/public, which cap sync replaces each build. */
+/** At the root of the debug APK's assets, written by android/app/build.gradle on every debug build. */
 export const androidBuildEvidenceFile = 'speely-native-build.json';
 
 /** Tracked sources Gradle builds the APK from; the capacitor config is the committed one the build derives from. */
@@ -22,7 +22,7 @@ const androidBuildEvidenceSchema = z.object({
 });
 
 /** The SHA-256 of each tracked Android source, as the files read now. */
-export async function androidSourceHashes(root = process.cwd()): Promise<Record<string, string>> {
+async function androidSourceHashes(root = process.cwd()): Promise<Record<string, string>> {
   const { stdout } = await exec(
     'git',
     ['-C', root, 'ls-files', '-z', '--', ...androidSourceRoots],
@@ -61,16 +61,19 @@ async function isRepositoryTopLevel(root: string): Promise<boolean> {
 }
 
 /**
- * Writes the Android sources' hashes into the synced assets, after the web build and cap sync. Outside a checkout's
- * top level it writes none, so such an APK never counts as built from a tree.
+ * Writes the Android sources' hashes into the build's generated assets as the build reads them. Outside a checkout's
+ * top level it writes none and removes an earlier build's, so such an APK never counts as built from a tree.
  */
 export async function writeAndroidBuildEvidence(
   assetsDirectory: string,
   root = process.cwd(),
 ): Promise<'written' | 'not-a-checkout'> {
+  const path = resolve(root, assetsDirectory, androidBuildEvidenceFile);
+  await rm(path, { force: true });
   if (!(await isRepositoryTopLevel(root))) return 'not-a-checkout';
+  await mkdir(resolve(root, assetsDirectory), { recursive: true });
   await writeFile(
-    resolve(root, assetsDirectory, androidBuildEvidenceFile),
+    path,
     JSON.stringify(
       {
         version: 1,
