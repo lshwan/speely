@@ -1,4 +1,4 @@
-# Cloud logs during real-device runs
+# Logs during real-device and staging runs
 
 Every real-device run — `npm run test:device`, the opt-in device specs, or
 driving the phone by hand — is watched in production Cloud Logging for its whole
@@ -19,9 +19,9 @@ window, from the first phone action to teardown.
 
 Watching for stray traffic is half of it. The other half: the logs a run
 produces must let someone who was not watching follow what every test did and
-debug any problem it hits. This half applies to every test run against a
-server — device runs, the temporary servers of local suites, and the staging
-acceptance run (whose records live in staging's Cloud Logging).
+debug any problem it hits. This half applies to real-device runs (their
+temporary server's records) and to the staging acceptance run (its records in
+staging's Cloud Logging); the local Playwright and Vitest suites are outside it.
 
 - **The levels each carry their part** (defined in `coding-style.md`): `info`
   shows normal operation and the checkpoints of the logic — where a flow decides
@@ -48,7 +48,8 @@ acceptance run (whose records live in staging's Cloud Logging).
   data reaches the server.
 - **Every test, passing or failing, is traced through those records.** Normal
   operation must be followable, not only errors: from the records alone,
-  rebuild each test's flow — load-balancer request, server request (route,
+  rebuild each test's flow — the load-balancer request where there is one,
+  the server request (route,
   status, latency), the `info` checkpoints in order (each decision and its
   reason class, each Jev, mail or backup call and its result, each step of a
   multi-step job) and the outcome — and compare it with what the test did.
