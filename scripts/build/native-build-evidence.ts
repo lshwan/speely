@@ -10,8 +10,16 @@ const exec = promisify(execFile);
 /** At the root of the debug APK's assets, written by android/app/build.gradle on every debug build. */
 export const androidBuildEvidenceFile = 'speely-native-build.json';
 
-/** Tracked sources Gradle builds the APK from; the capacitor config is the committed one the build derives from. */
-const androidSourceRoots = ['android', 'capacitor.config.json'] as const;
+/**
+ * Sources the APK is built from: the Android project, the committed capacitor config the build derives from, and
+ * the postinstall patch (with the fixtures it checks against) that rewrites plugin Java compiled into the APK.
+ */
+const androidSourceRoots = [
+  'android',
+  'capacitor.config.json',
+  'scripts/build/patch-native.mjs',
+  'scripts/build/native-patches',
+] as const;
 
 /** Tests that never reach the APK. */
 const androidSourceExclusions = ['android/app/src/test/', 'android/app/src/androidTest/'] as const;
@@ -44,16 +52,24 @@ async function androidSourceHashes(root = process.cwd()): Promise<Record<string,
     .filter(file => file !== '')
     .filter(file => !androidSourceExclusions.some(exclusion => file.startsWith(exclusion)))
     .sort();
-  return Object.fromEntries(
-    await Promise.all(
-      files.map(async file => [
-        file,
-        createHash('sha256')
-          .update(await readFile(resolve(root, file)))
-          .digest('hex'),
-      ]),
-    ),
+  const hashes = await Promise.all(
+    files.map(async file => ({ file, sha256: await fileSha256(resolve(root, file)) })),
   );
+  return Object.fromEntries(
+    hashes.flatMap(({ file, sha256 }) => (sha256 === undefined ? [] : [[file, sha256]])),
+  );
+}
+
+/** Undefined for a tracked file deleted from the tree: the build goes on, and the tree no longer matches. */
+async function fileSha256(path: string): Promise<string | undefined> {
+  try {
+    return createHash('sha256')
+      .update(await readFile(path))
+      .digest('hex');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+    throw error;
+  }
 }
 
 /** A git archive (the staging rehearsal's previous release) has no index to list its sources from. */
@@ -88,7 +104,7 @@ export async function writeAndroidBuildEvidence(
         version: 1,
         createdAt: new Date().toISOString(),
         scope:
-          'tracked and untracked, non-ignored Android sources and capacitor.config.json; not native libraries or the toolchain',
+          'tracked and untracked, non-ignored Android sources, capacitor.config.json and the native postinstall patch; not native libraries or the toolchain',
         sourceSha256: await androidSourceHashes(root),
       },
       null,

@@ -442,6 +442,8 @@ describe('the installed APK’s build evidence', () => {
     'android/app/src/main/java/app/speely/diary/MainActivity.java',
     'android/app/src/test/java/app/speely/diary/QueueTest.java',
     'capacitor.config.json',
+    'scripts/build/patch-native.mjs',
+    'scripts/build/native-patches/rn-log-before.json',
   ];
 
   /**
@@ -495,10 +497,12 @@ describe('the installed APK’s build evidence', () => {
     );
   });
 
-  it('refuses an APK whose web sources match but whose Java or Capacitor config do not', async () => {
+  it('refuses an APK whose web sources match but whose Java, Capacitor config or native patch do not', async () => {
     for (const file of [
       'android/app/src/main/java/app/speely/diary/MainActivity.java',
       'capacitor.config.json',
+      'scripts/build/patch-native.mjs',
+      'scripts/build/native-patches/rn-log-before.json',
     ]) {
       const { root, runAdb } = await checkoutAndPhone();
       writeFileSync(join(root, file), '// changed on another commit\n');
@@ -516,6 +520,17 @@ describe('the installed APK’s build evidence', () => {
     rmSync(join(root, extra));
     expect(await installedApkMismatch(runAdb, root)).toContain(
       `Android build differs from current source: ${extra}`,
+    );
+  });
+
+  it('builds with a tracked Android source deleted from the tree, and that APK is refused once it is back', async () => {
+    const deleted = 'android/build.gradle';
+    const { root, runAdb } = await checkoutAndPhone([], checkout =>
+      rmSync(join(checkout, deleted)),
+    );
+    git(root, 'checkout', '--', deleted);
+    expect(await installedApkMismatch(runAdb, root)).toContain(
+      `Android build differs from current source: ${deleted}`,
     );
   });
 
