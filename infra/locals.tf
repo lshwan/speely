@@ -26,6 +26,9 @@ locals {
   collector_otlp_port = 4318
   # Images the VM runs; deploys move this tag (infra/scripts/deploy.sh).
   release_tag = "production"
+  # systemd TimeoutStartSec for the units that pull an image before starting: a fresh VM pulls every
+  # layer, which outlasts systemd's default; an unreachable registry still fails the start.
+  container_start_timeout = "10min"
 
   mail_from = "${var.mail_sender_name} <${coalesce(var.mail_sender_address, "noreply@${var.domain}")}>"
   # Web origin plus the Capacitor shells: Android (androidScheme https) and iOS.

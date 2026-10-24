@@ -60,6 +60,7 @@ write_files:
       ExecStartPre=-/usr/bin/docker rm -f speely-database
       ExecStart=/usr/bin/docker run --rm --name speely-database --network host --read-only --tmpfs /tmp --tmpfs /var/run/postgresql --shm-size 128m --env-file /etc/speely/database.env --env-file /run/speely-database/secrets.env -v $${DATA_MOUNT}/postgres:/var/lib/postgresql/data -v /etc/speely/pg_hba.conf:/etc/speely/pg_hba.conf:ro -v /etc/speely/initdb:/docker-entrypoint-initdb.d:ro $${POSTGRES_IMAGE} -c hba_file=/etc/speely/pg_hba.conf -c listen_addresses=$${DATABASE_ADDRESS} -c port=$${DATABASE_PORT} -c max_connections=$${DATABASE_MAX_CONNECTIONS} -c log_min_messages=log -c log_min_error_statement=panic -c log_error_verbosity=terse
       ExecStop=/usr/bin/docker stop -t 60 speely-database
+      TimeoutStartSec=${container_start_timeout}
       TimeoutStopSec=90
       Restart=always
       RestartSec=30

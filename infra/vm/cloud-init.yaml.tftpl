@@ -63,6 +63,7 @@ write_files:
       ExecStartPre=-/usr/bin/docker rm -f speely-otel-collector
       ExecStart=/usr/bin/docker run --rm --name speely-otel-collector --network host --read-only --memory 160m --user $${COLLECTOR_UID}:$${COLLECTOR_UID} -v /etc/speely/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro $${COLLECTOR_IMAGE}
       ExecStop=/usr/bin/docker stop -t 10 speely-otel-collector
+      TimeoutStartSec=${container_start_timeout}
       Restart=always
       RestartSec=30
 
@@ -75,7 +76,7 @@ write_files:
       [Unit]
       Description=Speely API and web server
       Requires=docker.service speely-host.service
-      After=docker.service speely-host.service network-online.target speely-otel-collector.service
+      After=docker.service speely-host.service network-online.target
       Wants=network-online.target speely-otel-collector.service
 
       [Service]
@@ -91,6 +92,7 @@ write_files:
       ExecStartPre=-/usr/bin/docker rm -f speely-server
       ExecStart=/usr/bin/docker run --rm --name speely-server --network host --read-only --tmpfs /tmp --user $${APP_UID}:$${APP_UID} --env-file /etc/speely/server.env --env-file /run/speely-server/secrets.env -v $${DATA_MOUNT}/ledger:$${LEDGER_DIRECTORY} -v $${DATA_MOUNT}/privacy-log:$${PRIVACY_LOG_DIRECTORY} -v $${DATA_MOUNT}/models:/app/.models:ro $${SERVER_IMAGE}
       ExecStop=/usr/bin/docker stop -t 20 speely-server
+      TimeoutStartSec=${container_start_timeout}
       Restart=always
       RestartSec=30
 

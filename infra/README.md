@@ -331,6 +331,8 @@ curl -s https://speely.app/api/health      # {"ok":true}
 2. `<sha>`와 `production` 태그로 푸시한다.
 3. IAP SSH로 `speely-server`를 재시작한다. VM은 재시작할 때 새 이미지를 받는다.
 
+재시작은 이미 받아 둔 레이어를 다시 쓰므로 바뀐 레이어만 받고 곧 끝난다. 이미지 pull은 시작 단계(`ExecStartPre`) 안에 있으므로 `TimeoutStartSec`(`locals.tf`의 `container_start_timeout`, 10분)이 그 시간을 묶는다. 아래 **부팅** 참고.
+
 작업 트리가 아니라 커밋된 `HEAD`만(`git archive`) 빌드하므로, 커밋하지 않은 파일은 이미지에 들어가지 않는다. 롤백하려면 이전 sha 이미지를 `production`으로 다시 태그하고 푸시한 뒤 재시작한다.
 
 ```sh
@@ -550,6 +552,7 @@ steps:
 - 부하 분산기 요청 로그는 `gcloud logging read 'resource.type="http_load_balancer"' --freshness=1h --limit=20`으로 본다.
 - 서버 로그는 `gcloud logging read 'logName="projects/<project>/logs/cos_containers" AND jsonPayload.runtime.instance:*' --freshness=1h --limit=20`으로 본다. 앱은 5xx 오류 메시지 끝에 "오류 번호"로 응답 `x-trace-id`의 앞 8자리(16진수)를 보여 준다. 사용자가 알려 준 이 8자리는 Logs Explorer에서 `trace:"<8자리>"`로 찾는다(`:`는 부분 일치라 `projects/…/traces/<32자리>`에 걸린다). 항목의 추적 링크를 열면 Cloud Trace waterfall이 나온다.
 - COS는 부팅할 때마다 `/etc`를 초기화하고 cloud-init(`user-data`)을 다시 적용한다. Terraform이 `user-data`를 바꾸면 메타데이터는 바로 갱신되지만, 반영하려면 VM을 재부팅해야 한다: `sudo reboot`.
+- **부팅**: 서버·수집기·데이터베이스 유닛은 시작 단계에서 이미지를 받는다(서버는 매번 pull해 `production` 태그의 새 이미지를 받고, 수집기와 데이터베이스는 digest로 고정한 이미지가 없을 때만 받는다). 서버는 수집기를 기다리지 않고 함께 시작한다(`Wants=`만 있고 `After=`는 없다). 수집기가 늦게 뜨는 동안의 span은 버린다. 새로 만든 VM(재생성, 부팅 디스크 교체, 관리형 인스턴스 그룹)에는 캐시된 레이어가 없어 전체 이미지를 받으므로 systemd 기본 시작 제한을 넘는다. 그래서 세 유닛 모두 `TimeoutStartSec`을 `container_start_timeout`(10분)으로 명시한다. 레지스트리에 닿지 않으면 pull이 바로 실패하거나 10분 뒤 `start-pre operation timed out`으로 실패하고, 유닛은 30초 뒤 다시 시도한다. 그동안 부하 분산기는 503을 준다. 원인은 `sudo journalctl -u speely-server`에서 본다.
 - 데이터 디스크 `speely-data`에는 `prevent_destroy`가 걸려 있다. `terraform destroy`로 원장을 지울 수 없다.
 - 데이터베이스 디스크 `speely-database-data`에도 `prevent_destroy`가 걸려 있다. 데이터베이스 VM 로그는 `sudo journalctl -u speely-database`로 본다. 운영자 psql은 `sudo docker exec -it -u postgres speely-database psql -d speely`로 연다.
 - 첫 초기화가 중간에 멈췄을 때(재부팅·종료로 역할, 데이터베이스, `ledger` 스키마 가운데 일부만 생긴 경우), 서버의 Postgres 어댑터가 이 데이터베이스를 열지 않는다. 데이터베이스가 아직 비어 있는 전환 전에만, `sudo systemctl stop speely-database`, `sudo find /mnt/disks/speely-database/postgres -mindepth 1 -delete`, `sudo systemctl start speely-database` 순서로 처음부터 다시 초기화한다. 원장을 옮긴 뒤에는 이 절차를 쓰지 않는다.

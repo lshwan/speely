@@ -48,9 +48,10 @@ locals {
       role          = local.database_role
       server_subnet = google_compute_subnetwork.main.ip_cidr_range
     })
-    create_ledger_script = file("${path.module}/vm/database/create-ledger.sh")
-    prepare_host_script  = file("${path.module}/vm/database/prepare-database-host.sh")
-    fetch_secrets_script = file("${path.module}/vm/fetch-secrets.sh")
+    create_ledger_script    = file("${path.module}/vm/database/create-ledger.sh")
+    prepare_host_script     = file("${path.module}/vm/database/prepare-database-host.sh")
+    fetch_secrets_script    = file("${path.module}/vm/fetch-secrets.sh")
+    container_start_timeout = local.container_start_timeout
   })
 }
 
