@@ -2,6 +2,7 @@ import { expect, request, test, type APIRequestContext, type APIResponse } from 
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { SyntheticAccount } from '../../device/helpers/account-screens';
+import { appendKeptAccounts } from './kept-accounts';
 import type { Mailbox } from './mailbox';
 
 const deletionConfirmation = '계정과 데이터 삭제';
@@ -93,6 +94,8 @@ async function deleteRemotely(origin: string, tracked: TrackedAccount): Promise<
 export function accountRegistry(mailbox: Mailbox): {
   registry: AccountRegistry;
   cleanUp: (origin: string) => Promise<void>;
+  /** In place of cleanup: append every account the case left to the file, to be found again later. */
+  keep: (path: string) => Promise<void>;
 } {
   const live = new Map<string, TrackedAccount>();
 
@@ -139,5 +142,15 @@ export function accountRegistry(mailbox: Mailbox): {
       throw new Error(`Cleanup left accounts on the deployment:\n${failures.join('\n')}`);
   };
 
-  return { registry, cleanUp };
+  const keep = (path: string) =>
+    appendKeptAccounts(
+      path,
+      [...live.values()].map(({ account, passwords }) => ({
+        name: account.name,
+        email: account.email,
+        passwords,
+      })),
+    );
+
+  return { registry, cleanUp, keep };
 }

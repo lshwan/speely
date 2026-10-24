@@ -430,6 +430,7 @@ run_tool() {
 
 - `gcloud auth login`. 계정에 `speely-staging`의 소유자 권한, 운영 프로젝트 `speely`의 DNS 관리자 권한(영역 `speely`), 운영 Artifact Registry 읽기 권한이 있어야 한다. `speely-staging`에는 결제 계정이 연결되어 있어야 한다.
 - 로컬 도구: Terraform, Docker(buildx), jq, dig, openssl, `npm ci`를 마친 저장소.
+- 업그레이드 리허설용: 운영 서버 이미지가 기록한 커밋(`SPEELY_RELEASE`)이 이 체크아웃의 조상으로 있어야 한다(없으면 `git fetch origin`). 그 커밋의 Android 디버그 앱을 이 Mac에서 빌드하므로 `phone` 단계와 같은 Android SDK와 JDK가 필요하다.
 - 스테이징 전용 키 두 개. 운영 키 값은 쓰지 않는다. 각 키는 환경변수가 있으면 그것을, 없으면 macOS 키체인을 읽는다. 둘 다 없으면 무엇도 만들기 전에 멈춘다.
 
 | 키 | 환경변수 | 키체인 서비스 이름 |
@@ -457,6 +458,19 @@ image=asia-northeast3-docker.pkg.dev/speely/speely/server
 echo "$image@$(gcloud artifacts docker images describe "$image:production" --project speely --format='value(image_summary.digest)')"
 ```
 
+### 업그레이드 리허설
+
+실제 사용자는 빈 데이터베이스가 아니라 이전 릴리스의 앱과 데이터를 가지고 온다. 그래서 `run`은 후보를 바로 띄우지 않는다.
+
+- **이전 릴리스**는 운영에서 지금 도는 이미지다. up이 운영 레지스트리에서 `production` 태그의 digest를 읽고(위 명령과 같다, 읽기만 한다), `docker buildx imagetools inspect`로 그 이미지 설정의 `SPEELY_RELEASE`(`deploy.sh`가 넣은 git 리비전)를 읽는다. 그 커밋이 이전 릴리스의 앱 빌드의 출처다. 이미지에 리비전이 없거나 커밋이 이 체크아웃의 조상이 아니면 아무것도 만들기 전에 멈춘다.
+- up은 그 이전 이미지를 스테이징 레지스트리의 `production` 태그로 그대로 복사해(digest 대조) 띄운다. 후보는 기록만 해 둔다.
+- `previous`가 이전 릴리스의 앱으로 합성 데이터를 넣는다. 웹은 이전 이미지가 내장한 웹 번들을 인수테스트 케이스 [W04][W05][W08][W09][W10][W12][W15][W16][W18][W22](데스크톱)가 그대로 쓰고, 폰은 이전 커밋의 소스를 `git archive`로 `.cache/staging-infra/previous-release/<커밋>/`에 풀어 그 커밋의 `native-debug.ts`와 Gradle로 스테이징 주소의 디버그 앱을 빌드한다. 테스트 폰의 앱을 지우고(폰의 앱 데이터도 지워진다) 그 앱을 설치해 [P01][P03]을 돌린다. 이 케이스들은 계정을 지우지 않고 `.cache/staging-infra/run/upgrade-accounts.jsonl`에 남긴다. 계정, 이메일 인증과 비밀번호 복구, 거래와 환불, 사람, Jev 가져오기, 표 카테고리, 공유 원장과 멤버·초대·카테고리, 규칙, 패턴 동의, 다이어리, 탈퇴한 파트너가 넘긴 원장이 남는다. 끝으로 남긴 계정마다 로그인해 API가 보여 주는 저장 내용(`/api/me`, 이메일 인증, 원장별 거래·규칙·멤버·카테고리·다이어리)을 `upgrade-snapshot.json`에 읽어 둔다.
+- `switch`는 `deploy.sh`가 운영을 바꾸듯 `production` 태그를 후보 digest로 옮기고 서버를 재시작한다. 재시작 구간은 계획된 중단으로 기록된다.
+- `upgraded`는 남긴 계정마다 후보에 다시 로그인해 읽어 둔 내용이 모두 그대로인지 본다(필드와 행이 늘어난 것은 괜찮고, 사라지거나 바뀐 것은 실패). 그다음 폰에 아직 이전 앱이 있는지(설치 파일 SHA-256) 확인하고, 앱을 늦게 업데이트하는 사용자처럼 이전 앱으로 후보 서버에 [P01][P11](가입, 저장, 조회, 비밀번호 변경 뒤 로그인)을 돌린다.
+- 이후 단계(`acceptance`, `phone` 등)는 모두 그 데이터 위에서 돈다. `phone`은 후보 앱을 이전 앱 위에 데이터를 남긴 채 설치한다(앱 업데이트와 같다).
+- 리포트는 실행마다 따로 남는다: `reports/acceptance-results-previous-release-seed.json`, `reports/acceptance-phone-results-previous-release-phone-seed.json`, `reports/acceptance-phone-results-previous-app.json`.
+- 아직 다루지 않는 것: 기기에만 저장되는 암호화 초안과 오프라인 보관함을 이전 앱에서 만들어 후보 앱이 이어받는지는 확인하지 않는다.
+
 ### 실행
 
 릴리스 후보의 커밋을 체크아웃한 상태에서 돌린다. 복원 점검은 백업의 스키마 버전을 이 체크아웃의 마이그레이션과 비교하고, `provision`이 둘이 다르면 멈춘다.
@@ -474,9 +488,9 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `up --image …` | API 사용 설정 → 남겨 둔 자원 가져오기(이 체크아웃의 state에 없으면 `terraform import`) → 비밀 슬롯·레지스트리·DNS 영역(없을 때만) 생성 → DNS 위임 → 비밀값 → 후보 이미지 복사 → 전체 apply → 인증서 ACTIVE(남겨 둔 인증서는 이미 ACTIVE)와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다). 끝에 걸린 시간(apply까지, 인증서 ACTIVE까지, 전체)을 출력한다 |
+| `up --image …` | 이전 릴리스 확인(운영 이미지 digest와 `SPEELY_RELEASE`, 읽기만) → API 사용 설정 → 남겨 둔 자원 가져오기(이 체크아웃의 state에 없으면 `terraform import`) → 비밀 슬롯·레지스트리·DNS 영역(없을 때만) 생성 → DNS 위임 → 비밀값 → 이전 릴리스 이미지 복사(후보는 기록만) → 전체 apply → 인증서 ACTIVE(남겨 둔 인증서는 이미 ACTIVE)와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다). 끝에 걸린 시간(apply까지, 인증서 ACTIVE까지, 전체)을 출력한다 |
 | `check [--from STEP]` | 점검 단계를 차례로. 실패하면 다시 시작할 명령을 출력한다 |
-| `--without-phone` | `run`·`check`에서 `phone` 단계를 건너뛴다. 그 실행은 나머지가 모두 통과해도 인수테스트 통과가 아니다(`run`은 종료 코드 1과 요약의 NOT an acceptance pass, `check`는 나머지 단계가 모두 통과하면 종료 코드 3) |
+| `--without-phone` | `run`·`check`에서 `phone` 단계와 업그레이드 리허설의 폰 부분(이전 앱 빌드·설치, 폰 시드, 이전 앱 케이스)을 건너뛴다. 그 실행은 나머지가 모두 통과해도 인수테스트 통과가 아니다(`run`은 종료 코드 1과 요약의 NOT an acceptance pass, `check`는 나머지 단계가 모두 통과하면 종료 코드 3) |
 | `STEP` | 점검 단계 하나 |
 | `down` | 남기는 비밀 슬롯의 값 폐기 → 남기는 자원과 그 의존 대상(API 사용 설정)을 뺀 나머지를 `terraform destroy -target` → 남은 자원 점검 |
 | `down --all` | DNS 위임 삭제 → 전체 `terraform destroy` → 남은 자원 점검(아무것도 남지 않아야 한다) |
@@ -485,7 +499,10 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 
 | 단계 | 확인 |
 | --- | --- |
-| `provision` | 새로 만든 VM의 첫 부팅(`down --all` 뒤나 처음 실행이면 빈 프로젝트에서, 그 밖에는 남겨 둔 자원 위에서): 서비스 유닛, 비밀 이름(값은 보지 않는다), 재시작 0회, 후보 digest로 실행 중, 데이터베이스 VM 첫 초기화와 스키마 소유자 |
+| `previous` | 서버가 아직 이전 릴리스 digest인지 확인 → 이전 웹 앱으로 시드 케이스 → 이전 커밋의 Android 앱을 빌드해 폰에 새로 설치하고 폰 시드 케이스 → 남긴 계정의 저장 내용을 읽어 둔다 (위 업그레이드 리허설) |
+| `switch` | `production` 태그를 후보로 옮기고(digest 대조) 서버 재시작(계획된 중단) → health → 후보 digest로 실행 중 |
+| `upgraded` | 읽어 둔 내용이 후보에서도 그대로인지 → 폰에 이전 앱이 그대로 있는지 → 이전 앱으로 [P01][P11] |
+| `provision` | 새로 만든 VM의 첫 부팅(`down --all` 뒤나 처음 실행이면 빈 프로젝트에서, 그 밖에는 남겨 둔 자원 위에서): 서비스 유닛, 비밀 이름(값은 보지 않는다), 재시작 0회, 후보 digest로 실행 중(마지막 `server.started`의 스키마가 이 체크아웃과 같다), 데이터베이스 VM 첫 초기화와 스키마 소유자 |
 | `edge` | 공개 DNS가 부하 분산기 IP, 관리형 인증서 ACTIVE, HTTP→HTTPS, 보안 헤더, 웹 앱과 서비스 워커, health |
 | `seed` | 합성 계정 가입, 합성 거래 3건 저장, 실제 Jev로 카테고리 요청과 결과 보고 |
 | `acceptance` | `npm run test:acceptance`: 웹 인수테스트 전부(데스크톱·모바일, `tests/acceptance/web`)를 `SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app`과 스테이징 Resend 키로 |
@@ -493,7 +510,7 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 | `operations` | 백업 실행과 업로드, 스테이징 버킷에서 복원해 합성 거래까지 대조, 계정 삭제 후 개인정보 로그 업로드 |
 | `reboot` | 앱 VM 리셋 → 새 boot id, health, 데이터 유지 |
 | `cutover` | 아래 Postgres 전환 절차를 그대로 리허설하고, 같은 데이터와 `rotate-postgres` 백업 복원을 확인 |
-| `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보낸 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만, 부하 분산기·서버(`http.request`)의 5xx 0건(심각도와 무관: 처리된 503은 WARNING `request.refused`로도 남는다). `up`·`reboot`·`cutover`·`logs`가 서버를 일부러 내린 구간(실행 디렉터리의 `planned-outages`, 앞뒤 1분 여유)의 부하 분산기 5xx만 제외하고, 그 구간에도 서버가 직접 답한 5xx는 실패다 |
+| `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보낸 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만, 부하 분산기·서버(`http.request`)의 5xx 0건(심각도와 무관: 처리된 503은 WARNING `request.refused`로도 남는다). `up`·`switch`·`reboot`·`cutover`·`logs`가 서버를 일부러 내린 구간(실행 디렉터리의 `planned-outages`, 앞뒤 1분 여유)의 부하 분산기 5xx만 제외하고, 그 구간에도 서버가 직접 답한 5xx는 실패다 |
 
 `acceptance`는 앱 기능 인수테스트를 돌린다. 케이스와 기능별 범위는 `tests/acceptance/README.md`와 `tests/acceptance/coverage-map.md`에 있다. 실제 폰 케이스(`npm run test:acceptance:phone`)는 `phone` 단계가 스테이징 주소로 빌드한 앱을 테스트 폰에 설치해 돌린다.
 
@@ -530,7 +547,7 @@ state는 체크아웃마다 `.cache/staging-infra/`에 있다. 다른 체크아�
 
 ### 비용 (1회, 부가세 전)
 
-시간당 과금은 up부터 down까지만 생긴다. 위 월 비용 표의 시간 단가로 계산하면 시간당 약 $0.06(약 85원)이다: VM 2대 $0.021, 전달 규칙 $0.025, Cloud NAT $0.008, 디스크 40 GB $0.003, 나머지(DNS 영역, 로그, 레지스트리, Secret Manager) 무료 한도 안이거나 1센트 미만. 한 사이클 1.5~3시간이면 약 $0.1~0.2(150~300원)다(새 인증서를 기다리는 첫 실행이 더 길다). Jev와 Resend 호출은 몇 건뿐이라 무시할 만하다.
+시간당 과금은 up부터 down까지만 생긴다. 위 월 비용 표의 시간 단가로 계산하면 시간당 약 $0.06(약 85원)이다: VM 2대 $0.021, 전달 규칙 $0.025, Cloud NAT $0.008, 디스크 40 GB $0.003, 나머지(DNS 영역, 로그, 레지스트리, Secret Manager) 무료 한도 안이거나 1센트 미만. 한 사이클 1.5~3시간이면 약 $0.1~0.2(150~300원)다(새 인증서를 기다리는 첫 실행이 더 길다). 업그레이드 리허설이 한 사이클에 약 30~35분을 더한다(추정, 아직 실측 전): 웹 시드 케이스 10개 약 15분, 이전 Android 앱 빌드 약 6분(이 체크아웃의 네이티브 라이브러리를 재사용하지 못하면 더 길다), 폰 시드 약 4분, 전환 약 2분, 대조 1분 남짓, 이전 앱 케이스 약 4분. 비용으로는 약 $0.03(약 45원)이다. Jev와 Resend 호출은 몇 건뿐이라 무시할 만하다.
 
 실행 사이에 남겨 두는 자원의 월 비용은 약 $0.21(약 300원)이다: DNS 영역 $0.20, Artifact Registry 저장 $0.10/GB-월(이미지 하나 약 0.14 GB, 최대 5개. 무료 0.5 GB는 결제 계정 단위라 운영 저장소가 이미 쓴다) 약 $0.01~0.07, 인증서(프로젝트당 100개까지 무료)와 인증서 맵 $0, 값을 폐기한 비밀 슬롯 $0(Secret Manager는 활성 버전에만 과금), 위임 레코드 $0. `down --all` 뒤의 빈 프로젝트는 비용이 없다.
 

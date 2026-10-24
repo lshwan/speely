@@ -30,7 +30,8 @@ step_provision() {
     fail "the server restarted $restarts times since boot; the first start should succeed"
   fi
   local started_record running_schema checkout_schema
-  started_record="$(staging_ssh 'sudo journalctl -u speely-server -b --no-pager -o cat | grep -m1 server.started')"
+  # The last start: the first one this boot ran the previous release, before the switch.
+  started_record="$(staging_ssh 'sudo journalctl -u speely-server -b --no-pager -o cat | grep server.started | tail -n 1')"
   expect_text "server start-up record" '"event":"server.started"' "$started_record"
   # The restore checks compare a backup's schema with this checkout's migrations.
   running_schema="$(grep -o '"schemaVersion":[0-9]*' <<<"$started_record" | cut -d: -f2)"

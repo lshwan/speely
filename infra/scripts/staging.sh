@@ -2,10 +2,11 @@
 # The staging acceptance run on speely-staging (docs/process/environments.md, infra/README.md 스테이징).
 # Usage:
 #   infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST [--without-phone]
-#       up, every check, the acceptance suite on the web and the phone, the cutover rehearsal, then
-#       down, whatever failed. The phone step needs SPEELY_PHYSICAL_SERIAL; --without-phone skips it,
-#       and the run then ends as NOT an acceptance pass.
-#   infra/scripts/staging.sh up --image REGISTRY/PATH@sha256:DIGEST
+#       up on the image production runs now, the upgrade rehearsal's seed and switch to the candidate,
+#       every check, the acceptance suite on the web and the phone, the cutover rehearsal, then down,
+#       whatever failed. The phone steps need SPEELY_PHYSICAL_SERIAL; --without-phone skips them, and
+#       the run then ends as NOT an acceptance pass.
+#   infra/scripts/staging.sh up --image REGISTRY/PATH@sha256:DIGEST   up on production's image; the candidate waits for switch
 #   infra/scripts/staging.sh check [--from STEP] [--without-phone]   the steps in order, without down
 #   infra/scripts/staging.sh STEP                   one step
 #   infra/scripts/staging.sh down [--all]
@@ -29,13 +30,14 @@ done
 set -- ${arguments[@]+"${arguments[@]}"}
 
 staging_scripts="$(cd "$(dirname "$0")/staging" && pwd)"
-for library in common up steps cutover down run; do
+for library in common up upgrade steps cutover down run; do
   # shellcheck source=/dev/null
   source "$staging_scripts/$library.sh"
 done
 
-# logs runs last, so its ERROR and log.rejected checks cover every step before it.
-check_steps=(provision edge seed acceptance phone operations reboot cutover logs)
+# previous seeds the previous release staging comes up on, switch moves it to the candidate, and every later
+# step runs on that data. logs runs last, so its ERROR and log.rejected checks cover every step before it.
+check_steps=(previous switch upgraded provision edge seed acceptance phone operations reboot cutover logs)
 usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST [--without-phone] | up --image IMAGE@sha256:DIGEST | check [--from STEP] [--without-phone] | STEP | down [--all] (STEP: ${check_steps[*]})"
 
 run_check_steps() {

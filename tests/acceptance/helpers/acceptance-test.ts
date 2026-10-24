@@ -23,7 +23,11 @@ type AcceptanceFixtures = {
 };
 
 /** Set by the acceptance configs, which parse the target once before any case starts. */
-export type AcceptanceOptions = { acceptanceTarget: AcceptanceTarget | undefined };
+export type AcceptanceOptions = {
+  acceptanceTarget: AcceptanceTarget | undefined;
+  /** When set, the cases keep their accounts and list them here: the staging upgrade rehearsal's seed. */
+  keptAccountsFile: string | undefined;
+};
 
 type AcceptanceWorkerFixtures = AcceptanceOptions & {
   target: AcceptanceTarget;
@@ -55,6 +59,7 @@ export const test = base.extend<AcceptanceFixtures, AcceptanceWorkerFixtures>({
     { auto: true },
   ],
   acceptanceTarget: [undefined, { option: true, scope: 'worker' }],
+  keptAccountsFile: [undefined, { option: true, scope: 'worker' }],
   target: [
     async ({ acceptanceTarget }, provideTarget) => {
       if (!acceptanceTarget)
@@ -71,10 +76,11 @@ export const test = base.extend<AcceptanceFixtures, AcceptanceWorkerFixtures>({
     },
     { scope: 'worker' },
   ],
-  accounts: async ({ mailbox, target }, provideAccounts) => {
-    const { registry, cleanUp } = accountRegistry(mailbox);
+  accounts: async ({ mailbox, target, keptAccountsFile }, provideAccounts) => {
+    const { registry, cleanUp, keep } = accountRegistry(mailbox);
     await provideAccounts(registry);
-    await cleanUp(target.origin);
+    if (keptAccountsFile) await keep(keptAccountsFile);
+    else await cleanUp(target.origin);
   },
   // An app that threw, logged an error, met a 5xx or reached for production on the deployment is not accepted.
   onWeb: async ({ page, target }, provideDevice, testInfo) => {

@@ -5,6 +5,11 @@ import type { SeededTransaction } from './staging-run';
 
 const requestTimeoutMs = 60000;
 
+// The server's per-minute limits are production's and stay on; a script waits them out.
+const rateLimitedAttempts = 3;
+
+const retryAfterLimitSeconds = 60;
+
 const sessionCookieName = 'speely_session';
 
 /** A signed-in synthetic account: its session cookie and CSRF token, as a browser would hold them. */
@@ -22,7 +27,22 @@ const storedTransactionSchema = z.looseObject({
   amount: z.number(),
 });
 
-class StagingApiError extends Error {}
+export class StagingApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
+
+/** Seconds a 429 asks the caller to wait; undefined when it names no usable wait. */
+function retryAfterSeconds(response: Response): number | undefined {
+  const seconds = Number(response.headers.get('retry-after'));
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds > retryAfterLimitSeconds)
+    return undefined;
+  return seconds;
+}
 
 async function send(
   origin: string,
@@ -36,18 +56,26 @@ async function send(
     headers['x-csrf-token'] = init.session.csrf;
   }
 
-  const response = await fetch(new URL(path, origin), {
-    method: init.method,
-    headers,
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    redirect: 'error',
-    signal: AbortSignal.timeout(requestTimeoutMs),
-  });
-  if (!response.ok)
-    throw new StagingApiError(
-      `${init.method} ${path} answered ${response.status} (trace ${response.headers.get('x-trace-id') ?? 'none'})`,
-    );
-  return response;
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(new URL(path, origin), {
+      method: init.method,
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(requestTimeoutMs),
+    });
+    const waitSeconds = response.status === 429 ? retryAfterSeconds(response) : undefined;
+    if (waitSeconds !== undefined && attempt < rateLimitedAttempts) {
+      await new Promise(resolve => setTimeout(resolve, (waitSeconds + 1) * 1000));
+      continue;
+    }
+    if (!response.ok)
+      throw new StagingApiError(
+        `${init.method} ${path} answered ${response.status} (trace ${response.headers.get('x-trace-id') ?? 'none'})`,
+        response.status,
+      );
+    return response;
+  }
 }
 
 /** The session cookie the load balancer passed back; it must keep the server's security attributes. */
@@ -129,6 +157,11 @@ export async function listTransactions(
     .array(storedTransactionSchema)
     .parse(await response.json())
     .map(row => ({ clientId: row.clientId, merchant: row.merchant, amountWon: row.amount }));
+}
+
+/** What an API path answers the signed-in account, as JSON. */
+export async function readJson(session: StagingSession, path: string): Promise<unknown> {
+  return (await send(session.origin, path, { method: 'GET', session })).json();
 }
 
 /** Asks the real Jev for categories, then reports the kept ones, as the import screen does. */

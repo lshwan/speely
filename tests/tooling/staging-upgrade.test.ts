@@ -1,0 +1,323 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+// Runs the upgrade rehearsal of infra/scripts/staging/upgrade.sh under /bin/bash with gcloud, docker, npm,
+// adb, ssh and the builds stubbed as shell functions, so nothing reaches a cloud project, a registry or a phone.
+
+const stagingScripts = resolve(__dirname, '../../infra/scripts/staging');
+const repositoryDirectory = resolve(__dirname, '../..');
+const previousDigest = `sha256:${'a'.repeat(64)}`;
+const candidateDigest = `sha256:${'b'.repeat(64)}`;
+const previousImage = `asia-northeast3-docker.pkg.dev/speely/speely/server@${previousDigest}`;
+const candidateImage = `asia-northeast3-docker.pkg.dev/speely/speely/server@${candidateDigest}`;
+const headCommit = execFileSync('git', ['-C', repositoryDirectory, 'rev-parse', 'HEAD'], {
+  encoding: 'utf8',
+}).trim();
+
+const temporaryRoots: string[] = [];
+
+afterEach(() => {
+  for (const root of temporaryRoots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+type ShellOutcome = { readonly status: number | null; readonly output: string };
+
+type Rehearsal = { readonly runDirectory: string; readonly run: (setup: string) => ShellOutcome };
+
+function imageConfig(release: string | undefined): string {
+  const environment = ['PATH=/usr/local/bin', ...(release ? [`SPEELY_RELEASE=${release}`] : [])];
+  return JSON.stringify({ config: { Env: environment } });
+}
+
+function rehearsal(): Rehearsal {
+  const root = mkdtempSync(join(tmpdir(), 'speely-staging-upgrade-'));
+  temporaryRoots.push(root);
+  const runDirectory = join(root, 'run');
+  const run = (setup: string): ShellOutcome => {
+    const script = [
+      'set -euo pipefail',
+      'exec 2>&1',
+      `source "${stagingScripts}/common.sh"`,
+      `source "${stagingScripts}/up.sh"`,
+      `source "${stagingScripts}/upgrade.sh"`,
+      `source "${stagingScripts}/steps.sh"`,
+      `repository_directory="${repositoryDirectory}"`,
+      `staging_directory="${root}"`,
+      `run_directory="${runDirectory}"`,
+      `previous_release_image_file="${runDirectory}/previous-release-image"`,
+      `previous_release_commit_file="${runDirectory}/previous-release-commit"`,
+      `previous_app_sha256_file="${runDirectory}/previous-app-sha256"`,
+      `upgrade_accounts_file="${runDirectory}/upgrade-accounts.jsonl"`,
+      `release_candidate_file="${runDirectory}/release-candidate"`,
+      `planned_outages_file="${runDirectory}/planned-outages"`,
+      `previous_release_build_directory="${root}/previous-release"`,
+      'mkdir -p "$run_directory"',
+      'staging_origin() { echo https://staging.speely.app; }',
+      'staging_resend_key=re_synthetic_staging_key',
+      'run_tsx() { echo "CALL tsx $*"; }',
+      'speely_android_package() { echo app.speely.diary; }',
+      // printenv sees only the environment npm was given, never a shell variable.
+      'npm() { echo "CALL npm $* KEEP=$(printenv SPEELY_ACCEPTANCE_KEEP_ACCOUNTS || echo unset) LABEL=$(printenv SPEELY_ACCEPTANCE_RUN_LABEL)"; }',
+      setup,
+    ].join('\n');
+    const outcome = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
+    return { status: outcome.status, output: outcome.stdout + outcome.stderr };
+  };
+  return { runDirectory, run };
+}
+
+/** gcloud answering production's digest read, recording every call it gets. */
+const productionRegistry = `gcloud() { echo "GCLOUD $*" >&2; [ "$1" = artifacts ] && echo ${previousDigest}; return 0; }`;
+
+function dockerAnswering(config: string): string {
+  return `docker() { echo "DOCKER $*" >&2; echo '${config}'; }`;
+}
+
+describe('staging upgrade rehearsal: the previous release', () => {
+  it('reads the digest production runs from its registry, then the commit its SPEELY_RELEASE records', () => {
+    const { run, runDirectory } = rehearsal();
+    const { status, output } = run(
+      [
+        productionRegistry,
+        dockerAnswering(imageConfig(headCommit.slice(0, 12))),
+        'resolve_previous_release',
+      ].join('\n'),
+    );
+
+    expect(output).toContain(
+      'GCLOUD artifacts docker images describe asia-northeast3-docker.pkg.dev/speely/speely/server:production --project speely',
+    );
+    expect(output).toContain(`DOCKER buildx imagetools inspect ${previousImage}`);
+    expect(
+      output.match(/^GCLOUD .*/gm)?.every(call => /describe|configure-docker/.test(call)),
+    ).toBe(true);
+    expect(status).toBe(0);
+    expect(readFileSync(join(runDirectory, 'previous-release-image'), 'utf8').trim()).toBe(
+      previousImage,
+    );
+    expect(readFileSync(join(runDirectory, 'previous-release-commit'), 'utf8').trim()).toBe(
+      headCommit,
+    );
+  });
+
+  it('reads SPEELY_RELEASE from the linux/amd64 image of an index with attestations', () => {
+    const { run } = rehearsal();
+    const index = JSON.stringify({
+      'linux/amd64': JSON.parse(imageConfig(headCommit.slice(0, 12))),
+      'unknown/unknown': {},
+    });
+    const { status, output } = run(
+      [productionRegistry, dockerAnswering(index), 'resolve_previous_release'].join('\n'),
+    );
+    expect(output).toContain(`the previous release is ${headCommit}`);
+    expect(status).toBe(0);
+  });
+
+  it('stops before anything is created when the image records no release, or one this checkout lacks', () => {
+    for (const [release, message] of [
+      [undefined, 'records no git revision in SPEELY_RELEASE'],
+      ['unknown', 'records no git revision in SPEELY_RELEASE'],
+      ['0123456789ab', 'is not in this checkout: git fetch origin'],
+    ] as const) {
+      const { run } = rehearsal();
+      const { status, output } = run(
+        [
+          productionRegistry,
+          dockerAnswering(imageConfig(release)),
+          'resolve_previous_release',
+        ].join('\n'),
+      );
+      expect(output).toContain(message);
+      expect(output).toContain('Nothing was created.');
+      expect(status).toBe(1);
+    }
+  });
+
+  it('stops when the previous release is not an ancestor of this checkout', () => {
+    const repository = mkdtempSync(join(tmpdir(), 'speely-staging-upgrade-git-'));
+    temporaryRoots.push(repository);
+    const git = (...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-C', repository, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+        {
+          encoding: 'utf8',
+        },
+      ).trim();
+    git('init', '-q');
+    git('commit', '-q', '--allow-empty', '-m', 'candidate base');
+    git('checkout', '-q', '-b', 'elsewhere');
+    git('commit', '-q', '--allow-empty', '-m', 'not an ancestor');
+    const elsewhere = git('rev-parse', 'HEAD');
+    git('checkout', '-q', '-');
+
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        `repository_directory="${repository}"`,
+        productionRegistry,
+        dockerAnswering(imageConfig(elsewhere.slice(0, 12))),
+        'resolve_previous_release',
+      ].join('\n'),
+    );
+    expect(output).toContain(
+      `the previous release ${elsewhere} is not an ancestor of this checkout`,
+    );
+    expect(status).toBe(1);
+  });
+
+  it('stops when production answers no digest', () => {
+    const { run } = rehearsal();
+    const { status, output } = run('gcloud() { :; }\nresolve_previous_release');
+    expect(output).toContain('could not read the digest production runs');
+    expect(status).toBe(1);
+  });
+});
+
+/** The previous release recorded by up, and a server answering the digest it runs. */
+function recordedRelease(runningImage: string): string {
+  return [
+    'echo "' + previousImage + '" >"$previous_release_image_file"',
+    'echo "' + headCommit + '" >"$previous_release_commit_file"',
+    'echo "' + candidateImage + '" >"$release_candidate_file"',
+    `server_image_digests() { echo "${runningImage}"; }`,
+  ].join('\n');
+}
+
+const stubbedPhone = [
+  'build_previous_release_android() { echo "CALL build previous android"; }',
+  'phone_adb() { echo "ADB $*" >&2; [ "$1" = shell ] && echo "c0ffee  /data/app/base.apk"; return 0; }',
+].join('\n');
+
+describe('staging upgrade rehearsal: seeding through the previous release', () => {
+  it('seeds through the web and the phone with the accounts kept, then snapshots them', () => {
+    const { run, runDirectory } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'step_previous',
+      ].join('\n'),
+    );
+
+    const keptFile = join(runDirectory, 'upgrade-accounts.jsonl');
+    expect(output).toContain(
+      `CALL npm run test:acceptance -- --project=desktop --grep \\[(W04|W05|W08|W09|W10|W12|W15|W16|W18|W22)\\] KEEP=${keptFile} LABEL=previous-release-seed`,
+    );
+    expect(output).toContain('CALL build previous android');
+    expect(output).toContain('ADB uninstall app.speely.diary');
+    expect(output).toMatch(/ADB install .*previous-release\/[0-9a-f]{40}\/android\/app\/build/);
+    expect(output).toContain(
+      `CALL npm run test:acceptance:phone -- --project=phone --grep \\[(P01|P03)\\] KEEP=${keptFile} LABEL=previous-release-phone-seed`,
+    );
+    expect(output).toContain('CALL tsx scripts/operations/staging/snapshot-upgrade-seed.ts');
+    expect(readFileSync(join(runDirectory, 'previous-app-sha256'), 'utf8').trim()).toBe('c0ffee');
+    expect(status).toBe(0);
+  });
+
+  it('refuses to seed once the server no longer runs the previous release', () => {
+    const { run } = rehearsal();
+    const { status, output } = run([recordedRelease(candidateImage), 'step_previous'].join('\n'));
+    expect(output).toContain('the server still runs the previous release');
+    expect(output).not.toContain('CALL npm');
+    expect(status).toBe(1);
+  });
+
+  it('fails without a named test phone, after the web seed and before any phone work', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        'unset SPEELY_PHYSICAL_SERIAL',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('SPEELY_PHYSICAL_SERIAL names no test phone');
+    expect(output).not.toContain('CALL build previous android');
+    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(status).toBe(1);
+  });
+
+  it('seeds through the web only under --without-phone, and says the run is not a pass', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [recordedRelease(previousImage), stubbedPhone, 'phone_cases=skipped', 'step_previous'].join(
+        '\n',
+      ),
+    );
+    expect(output).toContain('CALL npm run test:acceptance -- --project=desktop');
+    expect(output).not.toContain('test:acceptance:phone');
+    expect(output).toContain('NOT an acceptance pass');
+    expect(output).toContain('snapshot-upgrade-seed');
+    expect(status).toBe(0);
+  });
+});
+
+describe('staging upgrade rehearsal: the switch and after it', () => {
+  const switching = [
+    'copy_server_image() { echo "COPY $1"; }',
+    'staging_ssh() { echo "SSH $1"; }',
+    'staging_health_answers() { return 0; }',
+  ].join('\n');
+
+  it('moves the release tag to the candidate and restarts the server inside a planned outage', () => {
+    const { run, runDirectory } = rehearsal();
+    const { status, output } = run(
+      [recordedRelease(candidateImage), switching, 'step_switch'].join('\n'),
+    );
+    expect(output).toContain(`COPY ${candidateImage}`);
+    expect(output).toContain('SSH sudo systemctl restart speely-server.service');
+    expect(output.indexOf('COPY')).toBeLessThan(output.indexOf('SSH'));
+    expect(readFileSync(join(runDirectory, 'planned-outages'), 'utf8')).toMatch(/^\S+Z \S+Z\n$/);
+    expect(status).toBe(0);
+  });
+
+  it('fails the switch when the server still runs the previous release after the restart', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [recordedRelease(previousImage), switching, 'step_switch'].join('\n'),
+    );
+    expect(output).toContain('the server runs the release candidate after the switch');
+    expect(status).toBe(1);
+  });
+
+  it('checks the seeded data, then runs the previous app on the phone against the candidate', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(candidateImage),
+        stubbedPhone,
+        'echo c0ffee >"$previous_app_sha256_file"',
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'step_upgraded',
+      ].join('\n'),
+    );
+    expect(output).toContain('CALL tsx scripts/operations/staging/verify-upgrade-seed.ts');
+    expect(output).toContain(
+      'CALL npm run test:acceptance:phone -- --project=phone --grep \\[(P01|P11)\\] KEEP= LABEL=previous-app',
+    );
+    expect(output.indexOf('verify-upgrade-seed')).toBeLessThan(output.indexOf('CALL npm'));
+    expect(status).toBe(0);
+  });
+
+  it('refuses to run the previous app cases once the phone holds another build', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(candidateImage),
+        stubbedPhone,
+        'echo 0ther >"$previous_app_sha256_file"',
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'step_upgraded',
+      ].join('\n'),
+    );
+    expect(output).toContain("the test phone no longer holds the previous release's app");
+    expect(output).not.toContain('CALL npm');
+    expect(status).toBe(1);
+  });
+});
