@@ -43,12 +43,12 @@ export const extractionDisclosure =
 
 export type ExtractedReview = z.infer<typeof extractedReviewSchema>;
 
-/** A whitespace-separated word of the text; `cell` numbers the CSV cell it lies in, 0 throughout plain text. `text` reads a quoted cell's "" as ". */
+/** A whitespace-separated word of the text; `cell` numbers the CSV or TSV cell it lies in, null in plain text. `text` reads a quoted cell's "" as ". */
 export type Segment = {
   readonly text: string;
   readonly start: number;
   readonly end: number;
-  readonly cell: number;
+  readonly cell: number | null;
   readonly quoted: boolean;
 };
 
@@ -115,13 +115,14 @@ function unescapedCellText(text: string, quoted: boolean): string {
 
 /** Words of the text; a framed CSV or TSV section is split at its cells too, so one cell can be picked without its row. */
 export function splitSegments(text: string): Segment[] {
-  const cells = delimitedSectionCells(text) ?? [{ start: 0, end: text.length, quoted: false }];
+  const framed = delimitedSectionCells(text);
+  const cells = framed ?? [{ start: 0, end: text.length, quoted: false }];
   return cells.flatMap((cell, cellIndex) =>
     [...text.slice(cell.start, cell.end).matchAll(/\S+/g)].map(match => ({
       text: unescapedCellText(match[0], cell.quoted),
       start: cell.start + match.index,
       end: cell.start + match.index + match[0].length,
-      cell: cellIndex,
+      cell: framed ? cellIndex : null,
       quoted: cell.quoted,
     })),
   );
@@ -289,8 +290,8 @@ export function unitQuestions(options: {
   return questions;
 }
 
-/** A field's pick: `evidence` is the exact source text, `value` reads a quoted cell's "" as ". */
-type SelectedSpan = { readonly evidence: string; readonly value: string };
+/** A field's pick: `evidence` is the exact source text, `value` reads a quoted cell's "" as "; `inCell` when a CSV or TSV cell bounds it. */
+type SelectedSpan = { readonly evidence: string; readonly value: string; readonly inCell: boolean };
 
 /** The contiguous yes-segments inside one cell, or null when none, a gap or several cells. */
 function selectedSpan(options: {
@@ -311,7 +312,11 @@ function selectedSpan(options: {
   // A span across CSV cells (a whole row) is no single field's value.
   if (options.segments[first].cell !== options.segments[last].cell) return null;
   const evidence = options.text.slice(options.segments[first].start, options.segments[last].end);
-  return { evidence, value: unescapedCellText(evidence, options.segments[first].quoted) };
+  return {
+    evidence,
+    value: unescapedCellText(evidence, options.segments[first].quoted),
+    inCell: options.segments[first].cell !== null,
+  };
 }
 
 /** A single whole-won integer in the evidence, or null for none, several, decimals or out of range. */
@@ -358,71 +363,27 @@ function kindEvidence(unitSource: string, kind: 'purchase' | 'refund'): string |
 
 const evidenceShape = extractedTransactionSchema.shape.evidence.shape;
 
-/** A comma that groups digits: a digit before it and exactly three after (5,000; not 5000,2026 or 15000,3). */
-function isThousandsComma(span: string, index: number): boolean {
-  return /\d/.test(span[index - 1] ?? '') && /^\d{3}(?!\d)/.test(span.slice(index + 1));
-}
+/** One well-formed digit-grouped number (5,000; 1,000,000), whose commas separate no fields. */
+const groupedNumber = /(?<![\d,])\d{1,3}(?:,\d{3})+(?!\d)/g;
 
-function isFieldSeparator(span: string, index: number): boolean {
-  const character = span[index];
-  if (character === '\t' || character === ';') return true;
-  return character === ',' && !isThousandsComma(span, index);
-}
-
-/** The separators counted, and where a quoted cell opened and never closed, if one did. */
-type SeparatorScan = { readonly count: number; readonly unclosedQuote: number | null };
-
-function scanSeparators(span: string): SeparatorScan {
-  let count = 0;
-  let quoteStart: number | null = null;
-  let atCellStart = true;
-
-  for (let i = 0; i < span.length; i++) {
-    const character = span[i];
-
-    if (quoteStart !== null) {
-      if (character !== '"') continue;
-      if (span[i + 1] === '"') i++;
-      else quoteStart = null;
-      continue;
-    }
-
-    if (character === '"' && atCellStart) {
-      quoteStart = i;
-      atCellStart = false;
-      continue;
-    }
-
-    const separator = isFieldSeparator(span, i);
-    if (separator) count++;
-    atCellStart = separator || character === '\n';
-  }
-
-  return { count, unclosedQuote: quoteStart };
-}
-
-/** Every separator from `from` on, with quotes read as plain characters. */
-function unquotedSeparatorCount(span: string, from: number): number {
-  let count = 0;
-  for (let i = from; i < span.length; i++) if (isFieldSeparator(span, i)) count++;
-  return count;
-}
-
-/** Separators that split fields in a delimited line: , ; or tab outside quoted cells, a thousands comma excepted. A " opens a quoted cell only where a cell starts; one that never closes quoted nothing. */
+/** Every , ; and tab in the span, quotes included, except the commas inside a grouped number. */
 function fieldSeparatorCount(span: string): number {
-  const scan = scanSeparators(span);
-  if (scan.unclosedQuote === null) return scan.count;
-  return scan.count + unquotedSeparatorCount(span, scan.unclosedQuote + 1);
+  const ungrouped = span.replace(groupedNumber, number => number.replaceAll(',', ''));
+  return ungrouped.match(/[,;\t]/g)?.length ?? 0;
 }
 
 /** A merchant with this many field separators is a whole delimited line, not a store name. */
 const delimitedLineSeparatorCount = 2;
 
-/** A span longer than its field allows, or a merchant that is a whole delimited line, is refused for that field alone. */
+/**
+ * A span longer than its field allows, or a merchant that is a whole delimited line, is refused for that field alone.
+ * Outside a framed cell quotes prove nothing about where fields end, so every separator counts there.
+ */
 function fitsField(field: SegmentField, span: SelectedSpan | null): SelectedSpan | null {
   if (span === null || !evidenceShape[field].safeParse(span.evidence).success) return null;
   if (field !== 'merchant') return span;
   if (!extractedTransactionSchema.shape.merchant.safeParse(span.value).success) return null;
+  if (span.inCell) return span;
   return fieldSeparatorCount(span.evidence) >= delimitedLineSeparatorCount ? null : span;
 }
 

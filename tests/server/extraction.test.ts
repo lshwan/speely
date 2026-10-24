@@ -201,6 +201,12 @@ it.each([
     text: '삼성카드,LG "울트라기어 모니터,5000원,2026-09-09',
     merchantSegments: ['"울트라기어', '모니터,5000원,2026-09-09'],
   },
+  {
+    input: 'a quote that closes mid-cell',
+    text: '삼성카드,LG "울트라기어 모니터,"5,000원",2026-09-09',
+    merchantSegments: ['"울트라기어', '모니터,"5,000원",2026-09-09'],
+  },
+  { input: 'numeric columns that look like digit grouping', text: '다정카페,15000,150,300' },
 ])(
   'refuses a merchant that is a whole delimited line: $input',
   async ({ text, merchantSegments }) => {
@@ -226,6 +232,18 @@ it('keeps a merchant whose only commas group the digits of a number', async () =
   expect(response.statusCode).toBe(200);
   expect(extractionReadResponseSchema.parse(response.json()).transactions).toEqual([
     expect.objectContaining({ merchant: '다정카페 1,000,000', amount: 5000 }),
+  ]);
+});
+
+it('keeps a merchant that is one quoted cell with commas in a label-row CSV', async () => {
+  const text = `${csvLabels.slice(0, 4).join(',')}\r\n삼성카드,"다정카페, 합정점, 2층","5,000원",2026-09-09`;
+  const response = await read(await setup(listedMerchantJev(['다정카페,', '합정점,', '2층'])), {
+    text,
+  });
+
+  expect(response.statusCode).toBe(200);
+  expect(extractionReadResponseSchema.parse(response.json()).transactions).toEqual([
+    expect.objectContaining({ merchant: '다정카페, 합정점, 2층', amount: 5000 }),
   ]);
 });
 
