@@ -47,7 +47,7 @@ describe('staging acceptance step', () => {
       [
         `staging_resend_key_from_environment=${syntheticKey}`,
         'staging_typesafe_key_from_environment=synthetic-typesafe-key',
-        'gcloud() { cat >/dev/null; }',
+        'gcloud() { cat >/dev/null; [ "$3" != list ] || echo 1; }',
         'openssl() { echo 0; }',
         'read_staging_keys',
         'fill_staging_secrets >/dev/null',

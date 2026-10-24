@@ -410,7 +410,7 @@ run_tool() {
 
 ## 스테이징 (인수테스트)
 
-스테이징은 GCP 프로젝트 `speely-staging`에 운영과 같은 `infra/`를 잠깐 올려 인수테스트를 돌리고 모두 지우는 환경이다. 목적과 규칙은 `docs/process/environments.md`에 있다. 진입점은 하나다: `infra/scripts/staging.sh`.
+스테이징은 GCP 프로젝트 `speely-staging`에 운영과 같은 `infra/`를 잠깐 올려 인수테스트를 돌리고, 시간당 과금되는 자원을 모두 지우는 환경이다. 만드는 데 오래 걸리고 거의 무료인 자원 몇 가지는 다음 실행을 위해 남긴다(아래 **남겨 두는 자원**). 목적과 규칙은 `docs/process/environments.md`에 있다. 진입점은 하나다: `infra/scripts/staging.sh`.
 
 ### 운영과 나누는 방법
 
@@ -436,7 +436,7 @@ security add-generic-password -a "$USER" -s speely-staging-typesafe-api-key -w
 security add-generic-password -a "$USER" -s speely-staging-resend-api-key -w
 ```
 
-up 단계는 키를 stdin으로만 `gcloud secrets versions add --data-file=-`에 넘기고, 출력하거나 파일·tfvars에 쓰지 않는다. Resend 키는 전체 권한(full access) 키여야 한다. 서버가 그 키로 메일을 보내고, `acceptance` 단계가 같은 키를 인수테스트 프로세스의 환경변수 `SPEELY_ACCEPTANCE_RESEND_API_KEY`로만 넘겨 보낸 인증·복구 메일을 Resend에서 다시 읽는다. 키가 없으면 `acceptance` 단계는 어떤 케이스도 돌리기 전에 멈춘다. `backup-key`와 `database-password`는 운영과 같은 방법(`openssl rand -hex 32`)으로 새로 만든다.
+up 단계는 키를 stdin으로만 `gcloud secrets versions add --data-file=-`에 넘기고, 출력하거나 파일·tfvars에 쓰지 않는다. Resend 키는 전체 권한(full access) 키여야 한다. 서버가 그 키로 메일을 보내고, `acceptance` 단계가 같은 키를 인수테스트 프로세스의 환경변수 `SPEELY_ACCEPTANCE_RESEND_API_KEY`로만 넘겨 보낸 인증·복구 메일을 Resend에서 다시 읽는다. 키가 없으면 `acceptance` 단계는 어떤 케이스도 돌리기 전에 멈춘다. `backup-key`와 `database-password`는 운영과 같은 방법(`openssl rand -hex 32`)으로 새로 만든다. 같은 실행에서 up을 다시 돌리면 VM이 이미 쓰는 두 값은 그대로 둔다. 새 값을 넣을 때마다 그 비밀의 이전 버전은 폐기(destroy)한다. 사용 중지(disable)한 버전도 과금되기 때문이다.
 
 - (선택) `SPEELY_STAGING_ALERT_EMAIL`: 업타임·오류 알림을 받을 주소. 없으면 알림 채널을 만들지 않는다. 로그 점검이 오류 지표를 확인하려고 ERROR 기록 하나를 일부러 쓰므로, 주소를 주면 알림 메일이 한 통 올 수 있다.
 
@@ -462,15 +462,16 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 - 출력은 처음부터 `.cache/staging-infra/run.log`에 쓰이고, 터미널은 그 로그를 따라 보여 준다.
 - 터미널이 닫히거나 SSH가 끊겨도(SIGHUP) 아무 단계도 멈추지 않는다. 실행은 끝까지 가고 down까지 돈다. 결과는 로그 끝에 남는다.
 - up이나 점검 중의 Ctrl-C나 `kill`(SIGTERM)은 지금 단계에 한 번만 전달되어 Terraform이 깨끗이 멈추고, 그다음 down이 돈다.
-- down은 Ctrl-C와 SIGTERM을 무시한다. 세 단계(위임 삭제, `terraform destroy`, 남은 과금 자원 점검)는 앞 단계가 실패해도 모두 돌고, destroy는 실패하면 한 번 다시 시도한다. 준비(Terraform 설정 조립, init)가 실패하면 destroy만 건너뛰고, 위임 삭제(`staging.tfvars`의 도메인으로)와 남은 자원 점검은 돈다. destroy가 실패하면 `.cache/staging-infra/run/`(합성 계정, 원장 종류, 시작 시각)을 지우지 않고 남긴다. 하나라도 실패하면 down은 실패로 끝난다. 그때는 `infra/scripts/staging.sh down`을 다시 돌린다. 점검 하나라도 실패하거나 down이 실패하면 0이 아닌 값으로 끝난다.
+- down은 Ctrl-C와 SIGTERM을 무시한다. 각 단계(남기는 비밀 슬롯의 값 폐기, `terraform destroy`, 남은 자원 점검. `--all`이면 위임 삭제, 전체 `terraform destroy`, 남은 자원 점검)는 앞 단계가 실패해도 모두 돌고, destroy는 실패하면 한 번 다시 시도한다. 준비(Terraform 설정 조립, init)가 실패하면 destroy를 건너뛰고 남은 자원 점검(`--all`이면 `staging.tfvars`의 도메인으로 위임 삭제도)은 돈다. destroy가 실패하면 `.cache/staging-infra/run/`(합성 계정, 원장 종류, 시작 시각)을 지우지 않고 남긴다. 하나라도 실패하면 down은 실패로 끝난다. 그때는 `infra/scripts/staging.sh down`을 다시 돌린다. 점검 하나라도 실패하거나 down이 실패하면 0이 아닌 값으로 끝난다.
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `up --image …` | API 사용 설정 → 비밀 슬롯·레지스트리·DNS 영역 생성 → DNS 위임 → 비밀값 → 후보 이미지 복사 → 전체 apply → 인증서 ACTIVE와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다) |
+| `up --image …` | API 사용 설정 → 남겨 둔 자원 가져오기(이 체크아웃의 state에 없으면 `terraform import`) → 비밀 슬롯·레지스트리·DNS 영역(없을 때만) 생성 → DNS 위임 → 비밀값 → 후보 이미지 복사 → 전체 apply → 인증서 ACTIVE(남겨 둔 인증서는 이미 ACTIVE)와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다). 끝에 걸린 시간(apply까지, 인증서 ACTIVE까지, 전체)을 출력한다 |
 | `check [--from STEP]` | 점검 단계를 차례로. 실패하면 다시 시작할 명령을 출력한다 |
 | `--without-phone` | `run`·`check`에서 `phone` 단계를 건너뛴다. 그 실행은 나머지가 모두 통과해도 인수테스트 통과가 아니다(`run`은 종료 코드 1과 요약의 NOT an acceptance pass, `check`는 나머지 단계가 모두 통과하면 종료 코드 3) |
 | `STEP` | 점검 단계 하나 |
-| `down` | DNS 위임 삭제 → `terraform destroy` → 남은 과금 자원 점검 |
+| `down` | 남기는 비밀 슬롯의 값 폐기 → 남기는 자원과 그 의존 대상(API 사용 설정)을 뺀 나머지를 `terraform destroy -target` → 남은 자원 점검 |
+| `down --all` | DNS 위임 삭제 → 전체 `terraform destroy` → 남은 자원 점검(아무것도 남지 않아야 한다) |
 
 점검 단계 (`logs`는 앞 단계 전부의 ERROR, `log.rejected`, 5xx를 보도록 마지막에 돈다):
 
@@ -490,22 +491,42 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 
 ### DNS와 인증서
 
-`speely.app`은 운영 Cloud DNS 영역에 위임되어 있다. 스테이징은 자기 프로젝트에 `staging.speely.app` 영역을 만들고(Terraform), up이 운영 영역에 그 영역을 가리키는 NS 레코드 하나만 더한다. down이 그 레코드를 지운다. 그래서 스테이징의 A 레코드와 인증서 확인 CNAME은 운영과 똑같이 Terraform이 관리한다. 운영 영역의 다른 레코드는 건드리지 않는다.
+`speely.app`은 운영 Cloud DNS 영역에 위임되어 있다. 스테이징은 자기 프로젝트에 `staging.speely.app` 영역을 만들고(Terraform), up이 운영 영역에 그 영역을 가리키는 NS 레코드 하나만 더한다(이미 있으면 갱신). 이 레코드는 실행 사이에도 남고, `down --all`만 지운다. 그래서 스테이징의 A 레코드와 인증서 확인 CNAME은 운영과 똑같이 Terraform이 관리한다. 운영 영역의 다른 레코드는 건드리지 않는다.
 
-관리형 인증서는 위임이 퍼진 뒤 발급된다. 보통 15~60분이고, up은 최대 1시간 기다린다.
+새 관리형 인증서는 위임이 퍼진 뒤 발급된다. 보통 15~60분이고, up은 최대 1시간 기다린다. down은 인증서를 남기므로, 그다음 up은 이미 ACTIVE인 인증서를 쓰고 이 대기가 없다.
+
+### 남겨 두는 자원
+
+`down`은 만드는 데 오래 걸리고 거의 무료인 자원만 남긴다(`infra/scripts/staging/common.sh`의 `kept_resources`):
+
+- Certificate Manager 인증서 `speely-apex`, DNS 승인 `speely-apex`, 인증서 맵 `speely-edge`와 그 항목
+- 스테이징 DNS 영역 `speely`, 그 안의 인증서 확인 CNAME, 운영 영역의 NS 위임 레코드
+- Artifact Registry 저장소 `speely`(정리 정책이 최근 이미지 5개만 둔다)
+- Secret Manager 슬롯 네 개. 값은 down이 모두 폐기하고, up이 매번 운영자의 환경변수·키체인과 새 난수로 다시 쓴다.
+
+그 밖의 것, 특히 VM 2대, 디스크, 부하 분산기(전달 규칙, 프록시, URL 맵, 백엔드, 헬스 체크), 고정 IP, Cloud Router와 NAT, 백업 버킷은 매번 지운다. 남은 자원 점검은 시간당 과금되는 자원이나 이 목록 밖의 자원이 하나라도 있으면 실패한다.
+
+`infra/scripts/staging.sh down --all`은 남겨 둔 자원과 운영 영역의 위임까지 지운다. 다음 경우에 쓴다:
+
+- 주기적으로(한 달에 한 번쯤, 그리고 인증서·DNS·`edge.tf`·`dns.tf`를 바꾼 뒤): 다음 실행이 빈 프로젝트에서 인증서와 DNS 발급까지 다시 증명하도록.
+- 스테이징을 더 쓰지 않을 때.
+
+state는 체크아웃마다 `.cache/staging-infra/`에 있다. 다른 체크아웃(worktree)에서 남긴 자원은 up이 `terraform import`로 가져오고, 없는 자원은 새로 만든다.
 
 ### 운영과 다른 점
 
-- 상태는 local backend다. 한 번 쓰고 지우므로 원격 state 버킷을 만들지 않는다.
+- 상태는 local backend다. 원격 state 버킷을 만들지 않는다. 남겨 둔 자원이 state에 없으면 up이 가져온다(위 **남겨 두는 자원**).
 - 메일은 Resend에 확인된 `speely.app` 도메인의 `staging@speely.app`에서 나간다. `staging.speely.app`은 Resend 도메인이 아니라 DKIM·Resend CNAME을 두지 않는다.
 - 기기 디자인 모델 파일을 올리지 않는다.
 - `alert_email`은 `SPEELY_STAGING_ALERT_EMAIL`을 줄 때만 있다.
 
 ### 비용 (1회, 부가세 전)
 
-과금은 up부터 down까지만 생긴다. 위 월 비용 표의 시간 단가로 계산하면 시간당 약 $0.06(약 85원)이다: VM 2대 $0.021, 전달 규칙 $0.025, Cloud NAT $0.008, 디스크 40 GB $0.003, 나머지(DNS 영역, 로그, 레지스트리, Secret Manager) 무료 한도 안이거나 1센트 미만. 인증서 대기를 포함해 한 사이클 1.5~3시간이면 약 $0.1~0.2(150~300원)다. Jev와 Resend 호출은 몇 건뿐이라 무시할 만하다. 빈 프로젝트는 비용이 없다.
+시간당 과금은 up부터 down까지만 생긴다. 위 월 비용 표의 시간 단가로 계산하면 시간당 약 $0.06(약 85원)이다: VM 2대 $0.021, 전달 규칙 $0.025, Cloud NAT $0.008, 디스크 40 GB $0.003, 나머지(DNS 영역, 로그, 레지스트리, Secret Manager) 무료 한도 안이거나 1센트 미만. 한 사이클 1.5~3시간이면 약 $0.1~0.2(150~300원)다(새 인증서를 기다리는 첫 실행이 더 길다). Jev와 Resend 호출은 몇 건뿐이라 무시할 만하다.
 
-down이 끝에 인스턴스, 디스크, 스냅샷, 이미지, 주소, 전달 규칙, 라우터, 버킷, 비밀, Artifact 저장소, DNS 영역, 위임 레코드를 나열해 하나라도 남으면 실패한다. 실패하면 `infra/scripts/staging.sh down`을 다시 돌린다.
+실행 사이에 남겨 두는 자원의 월 비용은 약 $0.21(약 300원)이다: DNS 영역 $0.20, Artifact Registry 저장 $0.10/GB-월(이미지 하나 약 0.14 GB, 최대 5개. 무료 0.5 GB는 결제 계정 단위라 운영 저장소가 이미 쓴다) 약 $0.01~0.07, 인증서(프로젝트당 100개까지 무료)와 인증서 맵 $0, 값을 폐기한 비밀 슬롯 $0(Secret Manager는 활성 버전에만 과금), 위임 레코드 $0. `down --all` 뒤의 빈 프로젝트는 비용이 없다.
+
+down은 끝에 인스턴스, 디스크, 스냅샷, 이미지, 주소, 전달 규칙, 대상 프록시, URL 맵, 백엔드 서비스, 헬스 체크, Cloud Router, Cloud NAT, 버킷, 비밀(과 남긴 슬롯의 값), Artifact 저장소, DNS 영역, 인증서, 인증서 맵, DNS 승인을 나열한다. 남기는 자원이 아닌 것이 하나라도 있으면 실패한다(`--all`이면 남기는 자원과 위임 레코드도 실패). 실패하면 같은 down을 다시 돌린다.
 
 ## 운영 서버에 연결하는 네이티브 앱 빌드
 

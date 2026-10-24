@@ -1,7 +1,7 @@
 #!/bin/bash
-# Sourced by infra/scripts/staging.sh: `staging.sh up` provisions speely-staging from an empty
-# project. The VMs are created last, once their secrets and server image exist, so the first boot
-# fetches every secret and starts the server without a retry.
+# Sourced by infra/scripts/staging.sh: `staging.sh up` provisions speely-staging, reusing the resources
+# an earlier down kept, or from an empty project. The VMs are created last, once their secrets and
+# server image exist, so the first boot fetches every secret and starts the server without a retry.
 
 # What Terraform needs before its first plan; apis.tf enables the rest.
 staging_bootstrap_apis=(
@@ -58,7 +58,7 @@ adopt_categorization_log_bucket() {
     "projects/$staging_project_id/locations/$region/buckets/$categorization_log_bucket"
 }
 
-# The only change staging makes in the speely.app zone; down removes it.
+# The only change staging makes in the speely.app zone; down --all removes it.
 delegate_staging_subdomain() {
   local name_servers record_command=create
   name_servers="$(gcloud dns managed-zones describe "$(staging_value google_dns_managed_zone.main.name)" \
@@ -75,20 +75,30 @@ secret_has_version() {
     --limit=1 --format='value(name)')" ]
 }
 
-# Reads the value from stdin, so it never appears in an argument list.
-add_secret_version() {
-  gcloud secrets versions add "$1" --project "$staging_project_id" --data-file=- >/dev/null
+# Reads the value from stdin, so it never appears in an argument list. The new version becomes the
+# secret's only one: the kept slot would otherwise collect a billed version per run.
+replace_secret_version() {
+  local secret="$1" added versions version
+  gcloud secrets versions add "$secret" --project "$staging_project_id" --data-file=- >/dev/null
+  added="$(gcloud secrets versions list "$secret" --project "$staging_project_id" --filter='state=ENABLED' \
+    --sort-by=~createTime --limit=1 --format='value(name.basename())')"
+  [ -n "$added" ] || fail "the $secret secret has no enabled version after adding one"
+  versions="$(live_secret_versions "$secret")"
+  for version in $versions; do
+    [ "$version" = "$added" ] || destroy_secret_version "$secret" "$version"
+  done
 }
 
+# A rerun of up keeps the backup key and database password the running VMs already use.
 fill_staging_secrets() {
-  printf '%s' "$staging_resend_key" | add_secret_version resend-api-key
-  printf '%s' "$staging_typesafe_key" | add_secret_version typesafe-api-key
+  printf '%s' "$staging_resend_key" | replace_secret_version resend-api-key
+  printf '%s' "$staging_typesafe_key" | replace_secret_version typesafe-api-key
   # The acceptance step later reads staging's mail back with the Resend key: it stays, unexported.
   unset staging_typesafe_key
-  secret_has_version backup-key || openssl rand -hex 32 | tr -d '\n' | add_secret_version backup-key
+  secret_has_version backup-key || openssl rand -hex 32 | tr -d '\n' | replace_secret_version backup-key
   secret_has_version database-password \
-    || openssl rand -hex 32 | tr -d '\n' | add_secret_version database-password
-  echo "secrets filled: the staging Resend and Typesafe keys, a new backup key and database password"
+    || openssl rand -hex 32 | tr -d '\n' | replace_secret_version database-password
+  echo "secrets filled: the staging Resend and Typesafe keys, the backup key and database password"
 }
 
 # The release candidate itself, by digest, never rebuilt: production later receives this same image.
@@ -153,7 +163,7 @@ REMOTE
 }
 
 step_up() {
-  local candidate="$1"
+  local candidate="$1" up_started_at=$SECONDS
   check_up_inputs "$candidate"
   use_gcloud_credentials
   gcloud services enable --project "$staging_project_id" "${staging_bootstrap_apis[@]}"
@@ -162,16 +172,19 @@ step_up() {
   begin_planned_outage
 
   adopt_categorization_log_bucket
+  adopt_kept_resources
   staging_terraform apply -input=false -auto-approve "${terraform_variables[@]}" "${first_stage_targets[@]}"
   delegate_staging_subdomain
   fill_staging_secrets
   copy_release_candidate "$candidate"
   staging_terraform apply -input=false -auto-approve "${terraform_variables[@]}"
 
-  echo "waiting for the managed certificate, issued once the delegation resolves (usually 10-30 minutes)"
+  local applied_after=$((SECONDS - up_started_at))
+  echo "waiting for the managed certificate: a kept one is already active, a new one is issued once the delegation resolves (usually 10-30 minutes)"
   wait_until "$health_timeout_seconds" "the managed certificate" staging_certificate_active
+  local certificate_after=$((SECONDS - up_started_at))
   wait_until "$health_timeout_seconds" "$(staging_origin)/api/health" staging_health_answers
   end_planned_outage
   install_design_model
-  echo "staging is up at $(staging_origin)"
+  echo "staging is up at $(staging_origin) after $((SECONDS - up_started_at))s (applied ${applied_after}s, certificate active ${certificate_after}s)"
 }

@@ -1,5 +1,5 @@
 ---
-description: "The three environments — local development, staging (GCP project speely-staging, created per test and destroyed after) and production (GCP project speely, speely.app) — what each is for, what data it may hold, and the staging test scope and rules."
+description: "The three environments — local development, staging (GCP project speely-staging, its billable resources created per test and destroyed after) and production (GCP project speely, speely.app) — what each is for, what data it may hold, and the staging test scope and rules."
 ---
 
 # Environments: local, staging, production
@@ -27,7 +27,7 @@ Local proves the code: logic, UI flows, the native shells against a local server
 
 ## Staging
 
-A short-lived copy of production in its own GCP project, `speely-staging`, built from the same `infra/` Terraform with separate state. It mimics all of production's infrastructure and every third party: Jev (Typesafe), Resend mail, and DNS with a managed HTTPS certificate. It exists only for the length of one staging test.
+A short-lived copy of production in its own GCP project, `speely-staging`, built from the same `infra/` Terraform with separate state. It mimics all of production's infrastructure and every third party: Jev (Typesafe), Resend mail, and DNS with a managed HTTPS certificate. Everything billed by the hour exists only for the length of one staging test; a few slow-to-create, near-free resources stay between tests.
 
 ### The acceptance test (인수테스트)
 
@@ -48,12 +48,13 @@ A staging run is Speely's acceptance test. When every check passes, the app and 
 
 ### Rules
 
-- **Create, test, destroy.** A staging test applies the infrastructure into `speely-staging`, runs the tests, then destroys every resource. The teardown ends with a check that nothing billable is left (instances, disks, addresses, forwarding rules, buckets, secrets), and the test isn't finished until that check passes. The empty project stays and costs nothing.
+- **Create, test, destroy everything billable; keep the named list.** A staging test applies the infrastructure into `speely-staging`, runs the tests, then destroys every resource except the kept list: the Certificate Manager certificate, its DNS authorization and certificate map for `staging.speely.app`; the staging Cloud DNS zone and the NS delegation in production's zone; the Artifact Registry repository; and the Secret Manager secret slots, emptied of their values (the up step writes them again each run). They take 10–30 minutes to recreate (the certificate above all) and cost about $0.21 a month together (`infra/README.md`, 스테이징). Everything else goes, above all what is billed by the hour: both VMs, their disks, the load balancer, the static IP, Cloud Router and NAT, the backup bucket. The teardown ends with a check that nothing billable and nothing outside the kept list is left, and the test isn't finished until that check passes.
+- **A full teardown now and then.** `infra/scripts/staging.sh down --all` also destroys the kept list and removes the delegation, leaving an empty project that costs nothing. Run it about monthly, after changing the certificate or DNS Terraform, and before abandoning staging, so that the next run proves certificate and DNS issuance from an empty project again.
 - **Never production.** Staging changes are never applied to the `speely` project. Before and after the first staging cycle of an `infra/` change, the production `terraform plan` shows no changes.
 - **Same infrastructure and third parties as production.** Nothing in staging is stubbed. Jev calls go to Typesafe, mail goes through Resend, and the site is served at `staging.speely.app` with a Google-managed certificate, as production is at `speely.app`. A difference from production is a defect to fix, unless this document names it.
 - **No production data or secrets.** Staging holds only synthetic accounts and data. Card text sent to Jev is synthetic, never the user's real statements. Staging uses its own keys for each third party. A production secret value is never read or copied into it.
   - The operator provides each staging key to the up step through an environment variable, `SPEELY_STAGING_TYPESAFE_API_KEY` and `SPEELY_STAGING_RESEND_API_KEY`, or, when one is unset, the macOS Keychain (`infra/README.md`, 스테이징). The up step stores them in staging's Secret Manager without echoing them, and stops before creating anything if one is missing. The staging Resend key needs full access: the server sends with it, and the acceptance step passes it to the suite (as `SPEELY_ACCEPTANCE_RESEND_API_KEY`, in that process's environment only) to read the verification and recovery mail back from Resend. The acceptance step stops before any case runs if the key is missing.
-- **DNS.** `speely.app` is delegated to production's Cloud DNS zone, so `staging.speely.app` starts there: the up step adds one NS record to it, delegating `staging.speely.app` to a zone in `speely-staging`, and the down step removes it. Staging's own A and certificate records then live in that zone, managed by the same Terraform as production's. No other production DNS record is touched.
+- **DNS.** `speely.app` is delegated to production's Cloud DNS zone, so `staging.speely.app` starts there: the up step adds one NS record to it, delegating `staging.speely.app` to a zone in `speely-staging`. The record stays between runs with the zone it points to, and only the full teardown removes it. Staging's own A and certificate records then live in that zone, managed by the same Terraform as production's. No other production DNS record is touched.
 - **Production's protections stay.** `prevent_destroy` and the other guards stay in force for production; staging turns them off its own way.
 - **Load tests** run on staging only, never on production without the user's explicit approval.
 - **Cost.** The README in `infra/` estimates the cost of one cycle. Billing exists only while staging is up.
@@ -62,13 +63,13 @@ A staging run is Speely's acceptance test. When every check passes, the app and 
 
 Every staging run covers:
 
-1. **Provisioning from an empty project:** first boot, secret fetch, the database VM's first initialisation.
+1. **Provisioning** (from an empty project after a full teardown, otherwise from the kept list): first boot, secret fetch, the database VM's first initialisation.
 2. **The edge:** DNS and the managed certificate for `staging.speely.app`, HTTPS through the load balancer, the HTTP to HTTPS redirect, security headers, the web app and its service worker, health.
 3. **The app over the real network:** sign-up, email verification, sign-in with a synthetic account, a transaction save, and an import and categories through real Jev with synthetic card text. Session and CSRF cookies go through the load balancer.
 4. **Operations:** a backup run, a restore of that backup from the staging bucket with its contents verified, the privacy-log upload.
 5. **Logs** in staging's Cloud Logging: severity parsed, load balancer and server records joined by one trace, no `log.rejected`, no unexpected ERROR records, no 5xx outside the planned outages, the server error metric counting, and the anonymous categorization log written to its own bucket only. Beyond those checks, every acceptance case, passing or failing, web and phone, is traced from the records alone: its requests, the `info` checkpoints its flow passed and its outcome must match what the case did, and the phone's requests must be identifiable as the phone (`.claude/rules/device-cloud-logs.md`). A case whose flow the records cannot show fails the acceptance test like any other defect.
 6. **Reboot:** reset the app VM; the service comes back and the data persists.
-7. **Teardown:** destroy everything, remove the `staging.speely.app` DNS records, then check that nothing billable remains.
+7. **Teardown:** destroy everything but the kept list, empty the kept secret slots, then check that nothing billable and nothing outside the kept list remains. The full teardown also destroys the kept list and the delegation.
 
 It also covers:
 
