@@ -23,6 +23,7 @@ import {
 } from '../../../scripts/device/ios/xcode-tests';
 import type { SyntheticAccount } from '../../device/helpers/account-screens';
 import { expect, test as acceptanceTest } from './acceptance-test';
+import type { CaseTraces } from './case-traces';
 import { settleAbandonedAccount } from './ios-abandoned-attempt';
 import { signInStatus } from './ios-saved-records';
 import { stallRetryAnnotation } from './ios-stall-retries';
@@ -71,6 +72,8 @@ export type AcceptanceSimulator = {
 type CaseContext = {
   simulator: SuiteSimulator;
   origin: string;
+  /** The case's traces, kept for the sign-ins the fixture makes itself. */
+  traces: CaseTraces;
   testInfo: TestInfo;
   signal: AbortSignal;
   accounts: AccountRegistry;
@@ -196,7 +199,8 @@ async function runAppTest<Prepared extends PreparedAccount>(
     await installCleanApp(context.simulator, context.origin);
     await settleAbandonedAccount(pass, {
       accounts: context.accounts,
-      signInStatus: credentials => signInStatus(context.origin, credentials),
+      signInStatus: credentials =>
+        signInStatus({ origin: context.origin, traces: context.traces }, credentials),
     });
   }
 }
@@ -205,12 +209,13 @@ type IOSFixtures = { onSimulator: AcceptanceSimulator };
 
 /** The acceptance fixtures plus the app global setup built for the deployment, freshly installed per case. */
 export const test = acceptanceTest.extend<IOSFixtures>({
-  onSimulator: async ({ target, accounts }, provideSimulator, testInfo) => {
+  onSimulator: async ({ target, accounts, traces }, provideSimulator, testInfo) => {
     const simulator = admittedSimulator(process.env);
     const caseEnded = new AbortController();
     const context = {
       simulator,
       origin: target.origin,
+      traces,
       testInfo,
       signal: caseEnded.signal,
       accounts,

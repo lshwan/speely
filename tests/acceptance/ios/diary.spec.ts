@@ -8,13 +8,14 @@ test('[I18] keeps a diary design as an encrypted draft in the iOS app across a r
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   const { account } = await onSimulator.runAppTest({
     method: 'testDesignDraftRestart',
     prepare: () => ({ account: accounts.create('iOS Design Draft Tester') }),
   });
 
-  const session = await signInByApi(target.origin, account);
+  const session = await signInByApi({ origin: target.origin, traces }, account);
   const [dashboard, ...otherDashboards] = await savedDashboards(session);
   expect(otherDashboards).toEqual([]);
   expect(dashboard?.document).toMatchObject({ theme: 'peach', font: 'hand' });

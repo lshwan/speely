@@ -396,8 +396,14 @@ final class SpeelyUITests: XCTestCase {
   private func deleteAccount(through deletionPath: AccountDeletionPath) throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
-    let email = accountEmail(orLocal: "ios-delete-\(UUID().uuidString.lowercased())@example.test")
-    registerAccount(webView, name: "iOS Deletion Tester", email: email)
+    let acceptanceEmail = runnerEnvironment["SPEELY_ACCEPTANCE_EMAIL"]
+    let email = acceptanceEmail ?? "ios-delete-\(UUID().uuidString.lowercased())@example.test"
+    // The acceptance case signs the account up through the API first, so its id reaches the case's records.
+    if acceptanceEmail == nil {
+      registerAccount(webView, name: "iOS Deletion Tester", email: email)
+    } else {
+      logIn(webView, email: email, password: testPassword)
+    }
     XCTAssertTrue(webView.buttons["소비 가져오기"].firstMatch.waitForExistence(timeout: 30))
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS DELETE PURCHASE", amount: "6500")

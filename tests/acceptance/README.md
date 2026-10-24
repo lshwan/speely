@@ -112,7 +112,11 @@ to that. Don't run the local iOS suite (`scripts/device/ios/ios-suite.ts`) at th
 Every case, passing or failing, must be traceable from staging's logs alone (`.claude/rules/device-cloud-logs.md`).
 Each case annotates its result, in the JSON report under `reports/`, with the trace ids the deployment answered its
 browser and API requests with (`web-trace-ids`), the ids of the accounts its clean-up signed in to (`created-ids`)
-and, on the phone, the phone's model (`phone-model`). Nothing new is sent to the server.
+and, on the phone, the phone's model (`phone-model`). Nothing new is sent to the server. An iOS case's own sign-ins
+and read-backs keep their traces and the id of the account its XCUITest used, and the app's requests are found through
+that account. [I04] signs its account up through the API before the app deletes it, so it knows the id. The
+simulator's user agent names no model, so an app request that names no account (a refusal before the XCUITest signs
+in) is not found; its 5xx and ERROR records are still caught by the `logs` step.
 
 After the staging check steps, whether they passed or failed and before down, `infra/scripts/staging.sh` runs
 `scripts/operations/staging/acceptance-test-logs.ts`, so a failing case gets its records too. It reads staging's records

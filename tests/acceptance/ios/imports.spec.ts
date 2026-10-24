@@ -1,5 +1,6 @@
 import type { SyntheticCardFile } from '../../../scripts/device/ios/ios-file-fixture';
 import { signInByApi } from '../helpers/account-api';
+import type { TracedOrigin } from '../helpers/case-traces';
 import { expect, test, type AcceptanceSimulator } from '../helpers/ios-acceptance-test';
 import {
   expectedImportRows,
@@ -27,8 +28,8 @@ async function importAndCheck(
   {
     onSimulator,
     accounts,
-    origin,
-  }: { onSimulator: AcceptanceSimulator; accounts: AccountRegistry; origin: string },
+    api,
+  }: { onSimulator: AcceptanceSimulator; accounts: AccountRegistry; api: TracedOrigin },
   { method, file, expected }: { method: string; file: SyntheticCardFile; expected: ExpectedImport },
 ): Promise<void> {
   const { account, cardFile } = await onSimulator.runAppTest({
@@ -38,7 +39,7 @@ async function importAndCheck(
   });
   if (!cardFile) throw new Error(`${method} ran without its card file`);
 
-  const session = await signInByApi(origin, account);
+  const session = await signInByApi(api, account);
   const expectedRows = expectedImportRows(expected, { raw: cardFile.raw, ownerId: session.userId });
   expect(importedRowProblems(await savedTransactions(session), expectedRows)).toEqual([]);
 }
@@ -47,9 +48,10 @@ test('[I10] imports a UTF-8 card text file from the iOS Files app through Jev', 
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   await importAndCheck(
-    { onSimulator, accounts, origin: target.origin },
+    { onSimulator, accounts, api: { origin: target.origin, traces } },
     {
       method: 'testNativeFileImport',
       file: { type: 'text', encoding: 'utf8' },
@@ -62,9 +64,10 @@ test('[I11] imports a UTF-16 card text file from the iOS Files app through Jev',
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   await importAndCheck(
-    { onSimulator, accounts, origin: target.origin },
+    { onSimulator, accounts, api: { origin: target.origin, traces } },
     {
       method: 'testNativeFileImport',
       file: { type: 'text', encoding: 'utf16le' },
@@ -77,9 +80,10 @@ test('[I12] imports a CSV statement from the iOS Files app through its table che
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   await importAndCheck(
-    { onSimulator, accounts, origin: target.origin },
+    { onSimulator, accounts, api: { origin: target.origin, traces } },
     {
       method: 'testNativeCSVImport',
       file: { type: 'csv' },
@@ -92,9 +96,10 @@ test('[I13] keeps an encrypted import draft in the iOS app across a relaunch, an
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   await importAndCheck(
-    { onSimulator, accounts, origin: target.origin },
+    { onSimulator, accounts, api: { origin: target.origin, traces } },
     {
       method: 'testImportDraftRestart',
       file: { type: 'text', encoding: 'utf8' },
@@ -107,9 +112,10 @@ test('[I14] imports an XLSX statement in the iOS app with its columns mapped by 
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   await importAndCheck(
-    { onSimulator, accounts, origin: target.origin },
+    { onSimulator, accounts, api: { origin: target.origin, traces } },
     {
       method: 'testNativeTableImport',
       file: { type: 'xlsx', rows: 'purchases-only' },
@@ -122,9 +128,10 @@ test('[I15] imports an XLSX statement in the iOS app with categories from Jev', 
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   await importAndCheck(
-    { onSimulator, accounts, origin: target.origin },
+    { onSimulator, accounts, api: { origin: target.origin, traces } },
     {
       method: 'testNativeJevTableImport',
       file: { type: 'xlsx', rows: 'purchases-only' },
@@ -137,9 +144,10 @@ test('[I16] selects two rows past a hundred in an XLSX statement in the iOS app,
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   await importAndCheck(
-    { onSimulator, accounts, origin: target.origin },
+    { onSimulator, accounts, api: { origin: target.origin, traces } },
     {
       method: 'testNativeTableBatch',
       file: { type: 'xlsx', rows: 'hundred-rows-before' },
@@ -152,9 +160,10 @@ test('[I17] keeps an encrypted table draft in the iOS app across a relaunch, and
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   await importAndCheck(
-    { onSimulator, accounts, origin: target.origin },
+    { onSimulator, accounts, api: { origin: target.origin, traces } },
     {
       method: 'testNativeTableDraftRestart',
       file: { type: 'xlsx', rows: 'hundred-blank-rows-before' },

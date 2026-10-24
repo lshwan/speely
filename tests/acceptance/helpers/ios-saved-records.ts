@@ -2,6 +2,7 @@ import { expect, request } from '@playwright/test';
 import { z } from 'zod';
 import type { SyntheticAccount } from '../../device/helpers/account-screens';
 import type { ApiSession } from './account-api';
+import { tracedApi, type TracedOrigin } from './case-traces';
 import { respectingRateLimit } from './synthetic-accounts';
 
 // What an iOS case left on the deployment, read back through the API as the account's own client would.
@@ -53,16 +54,20 @@ export async function savedGroupCategories(session: ApiSession): Promise<SavedGr
   return z.array(groupCategorySchema).parse(await response.json());
 }
 
-/** The deployment's answer to a sign-in with this password: 200 signed in, 401 refused. */
+const signedInSchema = z.object({ user: z.object({ id: z.uuid() }) });
+
+/** The deployment's answer to a sign-in with this password: 200 signed in, 401 refused; its trace is kept. */
 export async function signInStatus(
-  origin: string,
+  { origin, traces }: TracedOrigin,
   { email, password }: Pick<SyntheticAccount, 'email' | 'password'>,
 ): Promise<number> {
-  const context = await request.newContext({ baseURL: origin });
+  const context = tracedApi(await request.newContext({ baseURL: origin }), traces);
   try {
     const response = await respectingRateLimit(() =>
       context.post('/api/auth/login', { headers: { origin }, data: { email, password } }),
     );
+    if (response.status() === 200)
+      traces.recordAccountId(signedInSchema.parse(await response.json()).user.id);
     return response.status();
   } finally {
     await context.dispose();

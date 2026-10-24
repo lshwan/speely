@@ -1,4 +1,4 @@
-import { signInByApi } from '../helpers/account-api';
+import { signInByApi, signUpByApi } from '../helpers/account-api';
 import { expect, test } from '../helpers/ios-acceptance-test';
 import {
   merchantAmounts,
@@ -15,13 +15,14 @@ test('[I01] signs up in the iOS app, saves a manual record and reads pasted card
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   const { account } = await onSimulator.runAppTest({
     method: 'testAccountManualAndPastedText',
     prepare: () => ({ account: accounts.create('iOS Tester') }),
   });
 
-  const session = await signInByApi(target.origin, account);
+  const session = await signInByApi({ origin: target.origin, traces }, account);
   expect(merchantAmounts(await savedTransactions(session))).toEqual([
     'IOS TEST CAFE:6500',
     'IOSMODELCAFE:9000',
@@ -32,13 +33,14 @@ test('[I02] keeps the iOS session through eight relaunches, each reading the rec
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   const { account } = await onSimulator.runAppTest({
     method: 'testSessionRepeatedRestart',
     prepare: () => ({ account: accounts.create('iOS Session Tester') }),
   });
 
-  const session = await signInByApi(target.origin, account);
+  const session = await signInByApi({ origin: target.origin, traces }, account);
   const transactions = await savedTransactions(session);
   expect(merchantAmounts(transactions)).toEqual(['IOS SESSION CAFE:7300']);
   expect(transactions[0]?.ownerId).toBe(session.userId);
@@ -48,6 +50,7 @@ test('[I03] changes the password in the iOS app; after a relaunch only the new o
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   const { account, changed } = await onSimulator.runAppTest({
     method: 'testPasswordChange',
@@ -58,8 +61,8 @@ test('[I03] changes the password in the iOS app; after a relaunch only the new o
     },
   });
 
-  expect(await signInStatus(target.origin, account)).toBe(401);
-  const session = await signInByApi(target.origin, changed);
+  expect(await signInStatus({ origin: target.origin, traces }, account)).toBe(401);
+  const session = await signInByApi({ origin: target.origin, traces }, changed);
   expect((await savedGroupCategories(session)).map(category => category.name)).toEqual([
     'PASSWORD SESSION',
   ]);
@@ -69,12 +72,18 @@ test('[I04] deletes the account from the iOS app with a record and a draft on it
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   const { account } = await onSimulator.runAppTest({
     method: 'testAccountDeletion',
-    prepare: () => ({ account: accounts.create('iOS Deletion Tester') }),
+    // Signed up here, not in the app, so the case knows the id of the account the app then deletes.
+    prepare: async () => {
+      const account = accounts.create('iOS Deletion Tester');
+      await signUpByApi({ origin: target.origin, traces }, account);
+      return { account };
+    },
   });
 
-  expect(await signInStatus(target.origin, account)).toBe(401);
+  expect(await signInStatus({ origin: target.origin, traces }, account)).toBe(401);
   accounts.deleted(account);
 });

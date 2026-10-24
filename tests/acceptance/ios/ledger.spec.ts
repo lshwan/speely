@@ -14,13 +14,14 @@ test('[I05] keeps an encrypted manual draft in the iOS app across a relaunch, an
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   const { account } = await onSimulator.runAppTest({
     method: 'testManualDraftRestart',
     prepare: () => ({ account: accounts.create('iOS Draft Tester') }),
   });
 
-  const session = await signInByApi(target.origin, account);
+  const session = await signInByApi({ origin: target.origin, traces }, account);
   expect(merchantAmounts(await savedTransactions(session))).toEqual(['IOS DRAFT CAFE:9100']);
 });
 
@@ -28,13 +29,14 @@ test('[I06] holds the same payment for review in the iOS app: linked as a duplic
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   const { account } = await onSimulator.runAppTest({
     method: 'testDuplicatePaymentReview',
     prepare: () => ({ account: accounts.create('iOS Duplicate Tester') }),
   });
 
-  const session = await signInByApi(target.origin, account);
+  const session = await signInByApi({ origin: target.origin, traces }, account);
   expect(merchantAmounts(await savedTransactions(session))).toEqual([
     'IOS DUP KIMBAP TWO:6000',
     'IOS DUP KIMBAP:6000',
@@ -45,13 +47,14 @@ test('[I07] leaves the date of card text without a year for the user in the iOS 
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   const { account } = await onSimulator.runAppTest({
     method: 'testNativeMissingYear',
     prepare: () => ({ account: accounts.create('iOS Missing Year Tester') }),
   });
 
-  const session = await signInByApi(target.origin, account);
+  const session = await signInByApi({ origin: target.origin, traces }, account);
   expect(await savedTransactions(session)).toEqual([]);
 });
 
@@ -59,13 +62,14 @@ test('[I08] adds, renames, uses and archives a shared category in the iOS app; t
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   const { account } = await onSimulator.runAppTest({
     method: 'testSharedCategories',
     prepare: () => ({ account: accounts.create('iOS Category Tester') }),
   });
 
-  const session = await signInByApi(target.origin, account);
+  const session = await signInByApi({ origin: target.origin, traces }, account);
   const [category, ...otherCategories] = await savedGroupCategories(session);
   expect(otherCategories).toEqual([]);
   expect(category).toMatchObject({
@@ -87,14 +91,15 @@ test('[I09] sets who paid and who spent in the iOS app on a ledger shared with a
   onSimulator,
   accounts,
   target,
+  traces,
 }) => {
   const { ownerSession, partnerSession } = await onSimulator.runAppTest({
     method: 'testTransactionPeople',
     prepare: async () => {
       const owner = accounts.create('iOS People Tester');
       const partner = accounts.create('iOS Partner');
-      const owned = await signUpByApi(target.origin, owner);
-      const joining = await signUpByApi(target.origin, partner);
+      const owned = await signUpByApi({ origin: target.origin, traces }, owner);
+      const joining = await signUpByApi({ origin: target.origin, traces }, partner);
       await joinOwnersLedger(owned, joining);
       return { account: owner, ownerSession: owned, partnerSession: joining };
     },
