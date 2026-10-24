@@ -35,6 +35,10 @@ server_unit_timeout_seconds=900
 health_timeout_seconds=3600
 poll_interval_seconds=15
 destroy_retry_delay_seconds=30
+# A deletion Terraform reported complete can still show in a listing for a while; the leftover
+# check lists a kind again up to this many times in all, this far apart, before it counts as left.
+leftover_relist_limit=4
+leftover_relist_delay_seconds=30
 
 fail() {
   echo "staging: $*" >&2
@@ -190,7 +194,76 @@ prepare_staging_run() {
   load_terraform_variables
   staging_domain="$(staging_value var.domain)"
   require_staging_subdomain
+  staging_resource_name="$(staging_value local.name)"
+  staging_region="$(staging_value var.region)"
   export_run_environment
+}
+
+# Slow to create and close to free, so down keeps them and the next up reuses them; down --all
+# destroys them too (docs/process/environments.md). One "address import-id" line each.
+kept_resources() {
+  [ -n "${staging_resource_name:-}" ] || return 0
+  local project="projects/$staging_project_id" name="$staging_resource_name"
+  local global="$project/locations/global"
+  printf '%s\n' \
+    "google_dns_managed_zone.main $project/managedZones/$name" \
+    "google_certificate_manager_dns_authorization.apex $global/dnsAuthorizations/$name-apex" \
+    "google_dns_record_set.certificate_authorization $project/managedZones/$name/rrsets/_acme-challenge.$staging_domain./CNAME" \
+    "google_certificate_manager_certificate.apex $global/certificates/$name-apex" \
+    "google_certificate_manager_certificate_map.edge $global/certificateMaps/$name-edge" \
+    "google_certificate_manager_certificate_map_entry.apex $global/certificateMaps/$name-edge/certificateMapEntries/$name-apex" \
+    "google_artifact_registry_repository.server $project/locations/$staging_region/repositories/$name" \
+    "google_secret_manager_secret.typesafe_api_key $project/secrets/typesafe-api-key" \
+    "google_secret_manager_secret.resend_api_key $project/secrets/resend-api-key" \
+    "google_secret_manager_secret.backup_key $project/secrets/backup-key" \
+    "google_secret_manager_secret.database_password $project/secrets/database-password"
+}
+
+# The kept resources' names in one collection of their import ids (secrets, certificateMaps, …).
+kept_names() {
+  kept_resources | awk -v collection="$1" '{ count = split($2, part, "/"); if (part[count - 1] == collection) print part[count] }'
+}
+
+# A request refused because its API is disabled: nothing of that kind can exist in the project.
+is_disabled_api_error() {
+  grep -qE 'SERVICE_DISABLED|has not been used in project|it is disabled' <<<"$1"
+}
+
+# A kept resource missing from this checkout's state (another worktree's run kept it) is imported,
+# so up reuses it instead of failing on a name that exists, and down --all destroys it.
+adopt_kept_resources() {
+  local address id output
+  while read -r address id; do
+    [ -z "$(staging_terraform state list "$address")" ] || continue
+    if output="$(staging_terraform import -input=false "${terraform_variables[@]}" "$address" "$id" 2>&1 </dev/null)"; then
+      echo "reusing the kept $address"
+      continue
+    fi
+    # A disabled API means the resource was never created here: a cold up enables it in apply.
+    grep -q 'Cannot import non-existent remote object' <<<"$output" || is_disabled_api_error "$output" \
+      || fail "could not import the kept $address: $output"
+  done < <(kept_resources)
+}
+
+# Runs a command with its stdout in captured_output and its stderr in captured_error, apart: gcloud
+# writes status lines to stderr that must never read as listed items.
+run_capturing() {
+  local error_file status=0
+  error_file="$(mktemp)"
+  captured_output="$("$@" 2>"$error_file")" || status=$?
+  captured_error="$(cat "$error_file")"
+  rm -f "$error_file"
+  return "$status"
+}
+
+live_secret_versions() {
+  gcloud secrets versions list "$1" --project "$staging_project_id" --filter='state!=DESTROYED' \
+    --format='value(name.basename())'
+}
+
+# Destroyed, not disabled: a disabled version is billed as an active one.
+destroy_secret_version() {
+  gcloud secrets versions destroy "$2" --secret "$1" --project "$staging_project_id" --quiet >/dev/null
 }
 
 # Up and down write this name into production's zone; the apex would take production offline.

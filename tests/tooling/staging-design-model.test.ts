@@ -35,6 +35,7 @@ function runUpFunctions(
     `design_model_path() { echo "${modelPath}"; }`,
     'read_staging_keys() { echo "CALL keys"; }',
     'staging_output() { echo "out-$1"; }',
+    'staging_value() { echo /mnt/disks/speely; }',
     ...stubs,
     command,
   ].join('\n');
@@ -57,14 +58,15 @@ function syntheticModel(name = 'synthetic.gguf'): string {
 const candidate = `registry.example/speely/server@sha256:${'a'.repeat(64)}`;
 
 describe('staging design model', () => {
-  it('copies the local model over IAP and installs it only against its own SHA-256', () => {
+  it('copies the local model over IAP onto the data disk, never /tmp, and installs it against its SHA-256', () => {
     const modelPath = syntheticModel();
     const checksum = createHash('sha256').update(syntheticModelBytes).digest('hex');
     const { status, output } = runUpFunctions(modelPath, 'install_design_model');
-    expect(output).toContain(
-      `CALL gcloud compute scp --zone out-instance_zone --tunnel-through-iap --quiet ${modelPath} out-instance_name:/tmp/synthetic.gguf`,
-    );
-    expect(output).toContain(`CALL vm synthetic.gguf ${checksum}`);
+    expect(output.split('\n').filter(line => line.startsWith('CALL'))).toEqual([
+      'CALL vm /mnt/disks/speely/model-upload',
+      `CALL gcloud compute scp --zone out-instance_zone --tunnel-through-iap --quiet ${modelPath} out-instance_name:/mnt/disks/speely/model-upload/synthetic.gguf`,
+      `CALL vm /mnt/disks/speely/model-upload synthetic.gguf ${checksum}`,
+    ]);
     expect(status).toBe(0);
   });
 
@@ -80,8 +82,9 @@ describe('staging design model', () => {
   });
 
   describe('on the VM', () => {
-    // The remote script runs here: the scp stub copies (or corrupts) the file into /tmp as the VM would
-    // hold it, host.env points at a temporary disk, and install drops the owner, which needs root.
+    // The remote scripts run here as the operator: the data disk is a temporary directory, the scp
+    // stub copies (or corrupts) the file into the upload directory, and chown, which needs root, is
+    // stubbed.
     function runRemoteInstall(copiedBytes: string) {
       const name = `speely-model-${randomUUID()}.gguf`;
       const modelPath = syntheticModel(name);
@@ -89,32 +92,34 @@ describe('staging design model', () => {
       mkdirSync(join(disk, 'models'));
       const hostEnv = join(disk, 'host.env');
       writeFileSync(hostEnv, `DATA_MOUNT=${disk}\nAPP_UID=1000\n`);
-      const copiedPath = join('/tmp', name);
-      temporaryRoots.push(copiedPath);
+      const uploadDirectory = join(disk, 'model-upload');
       const outcome = runUpFunctions(modelPath, 'install_design_model', [
-        `gcloud() { printf %s '${copiedBytes}' > "${copiedPath}"; }`,
-        'install() { command install -m "$2" "${@: -2:1}" "${@: -1}"; }',
-        'export -f install',
+        `staging_value() { echo "${disk}"; }`,
+        `gcloud() { printf %s '${copiedBytes}' > "${join(uploadDirectory, name)}"; }`,
+        'chown() { :; }',
+        'export -f chown',
+        'export SUDO_USER="$(id -un)"',
         `staging_ssh_script() { sed "s#/etc/speely/host.env#${hostEnv}#" | bash -s -- "$@"; }`,
       ]);
-      return { ...outcome, installedPath: join(disk, 'models', name), copiedPath };
+      return { ...outcome, installedPath: join(disk, 'models', name), uploadDirectory };
     }
 
-    it('installs a copy whose SHA-256 matches and removes it from /tmp', () => {
-      const { status, output, installedPath, copiedPath } = runRemoteInstall(syntheticModelBytes);
+    it('moves a copy whose SHA-256 matches into models/ and removes the upload directory', () => {
+      const { status, output, installedPath, uploadDirectory } =
+        runRemoteInstall(syntheticModelBytes);
       expect(output).toContain('installed (sha256');
       expect(status).toBe(0);
       expect(readFileSync(installedPath, 'utf8')).toBe(syntheticModelBytes);
-      expect(existsSync(copiedPath)).toBe(false);
+      expect(existsSync(uploadDirectory)).toBe(false);
     });
 
-    it('refuses a corrupted copy: nothing installed, the copy deleted, up fails', () => {
-      const { status, output, installedPath, copiedPath } = runRemoteInstall('GGUF corrupted');
+    it('refuses a corrupted copy: nothing installed, the upload removed, up fails', () => {
+      const { status, output, installedPath, uploadDirectory } = runRemoteInstall('GGUF corrupted');
       expect(output).toContain('the copied design model has SHA-256');
       expect(output).not.toContain('installed (sha256');
       expect(status).toBe(1);
       expect(existsSync(installedPath)).toBe(false);
-      expect(existsSync(copiedPath)).toBe(false);
+      expect(existsSync(uploadDirectory)).toBe(false);
     });
   });
 });

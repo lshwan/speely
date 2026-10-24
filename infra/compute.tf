@@ -47,6 +47,7 @@ locals {
     privacy_log_upload_script  = file("${path.module}/vm/privacy-log-upload.sh")
     collector_config           = templatefile("${path.module}/vm/otel-collector.yaml.tftpl", { project_id = var.project_id, otlp_port = local.collector_otlp_port })
     privacy_log_host_directory = "${local.data_mount}/privacy-log"
+    container_start_timeout    = local.container_start_timeout
     # 03:00 Asia/Seoul.
     backup_time_utc = "18:00:00"
   })

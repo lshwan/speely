@@ -311,12 +311,20 @@ gcloud secrets versions access latest --secret=backup-key
 
 URL은 `/models/extractor.gguf`지만, 서버가 실제로 읽는 파일은 영구 디스크 `models/` 아래의 고정 이름 파일이다. 그 이름은 `server/model/model-downloads.ts`의 `registerModelDownloads` 안 `filename` 한 곳에서 정해진다. 현재 값은 `hf_Qwen_Qwen3-0.6B.Q8_0.gguf`다. 설치 전에 `grep -n "const filename=" server/model/model-downloads.ts`로 현재 이름을 확인한다. 다른 이름으로 두면 모든 모델 다운로드가 503으로 실패한다. 모델 가중치는 git과 이미지에 넣지 않는다.
 
+VM의 `/tmp`는 작은 tmpfs라 640 MB 파일이 들어가지 않는다. 그래서 데이터 디스크의 업로드 디렉터리에 복사하고, 같은 디스크 안에서 `models/`로 옮긴다.
+
 ```sh
 model_file="$(sed -n "s/.*const filename='\([^']*\)'.*/\1/p" server/model/model-downloads.ts)"   # hf_Qwen_Qwen3-0.6B.Q8_0.gguf
-gcloud compute scp --zone asia-northeast3-a --tunnel-through-iap ".models/$model_file" "speely:/tmp/$model_file"
+upload=/mnt/disks/speely/model-upload
 gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \
-  "sudo install -m 0644 -o 1000 -g 1000 /tmp/$model_file /mnt/disks/speely/models/$model_file && rm /tmp/$model_file"
+  "sudo install -d -m 0700 -o \"\$USER\" $upload"
+gcloud compute scp --zone asia-northeast3-a --tunnel-through-iap ".models/$model_file" "speely:$upload/$model_file"
+checksum="$(shasum -a 256 ".models/$model_file" | cut -d' ' -f1)"
+gcloud compute ssh speely --zone asia-northeast3-a --tunnel-through-iap --command \
+  "echo '$checksum  $upload/$model_file' | sha256sum -c - && sudo chown 1000:1000 $upload/$model_file && sudo chmod 0644 $upload/$model_file && sudo mv -f $upload/$model_file /mnt/disks/speely/models/$model_file && sudo rmdir $upload"
 ```
+
+SHA-256이 다르면 `sha256sum -c`가 실패해 설치하지 않는다. 그때는 `sudo rm -r /mnt/disks/speely/model-upload`로 지우고 다시 복사한다.
 
 ### 9. 배포
 
@@ -330,6 +338,8 @@ curl -s https://speely.app/api/health      # {"ok":true}
 1. 커밋된 `HEAD`로 `linux/amd64` 이미지를 빌드한다.
 2. `<sha>`와 `production` 태그로 푸시한다.
 3. IAP SSH로 `speely-server`를 재시작한다. VM은 재시작할 때 새 이미지를 받는다.
+
+재시작은 이미 받아 둔 레이어를 다시 쓰므로 바뀐 레이어만 받고 곧 끝난다. 이미지 pull은 시작 단계(`ExecStartPre`) 안에 있으므로 `TimeoutStartSec`(`locals.tf`의 `container_start_timeout`, 10분)이 그 시간을 묶는다. 아래 **부팅** 참고.
 
 작업 트리가 아니라 커밋된 `HEAD`만(`git archive`) 빌드하므로, 커밋하지 않은 파일은 이미지에 들어가지 않는다. 롤백하려면 이전 sha 이미지를 `production`으로 다시 태그하고 푸시한 뒤 재시작한다.
 
@@ -408,7 +418,7 @@ run_tool() {
 
 ## 스테이징 (인수테스트)
 
-스테이징은 GCP 프로젝트 `speely-staging`에 운영과 같은 `infra/`를 잠깐 올려 인수테스트를 돌리고 모두 지우는 환경이다. 목적과 규칙은 `docs/process/environments.md`에 있다. 진입점은 하나다: `infra/scripts/staging.sh`.
+스테이징은 GCP 프로젝트 `speely-staging`에 운영과 같은 `infra/`를 잠깐 올려 인수테스트를 돌리고, 시간당 과금되는 자원을 모두 지우는 환경이다. 만드는 데 오래 걸리고 거의 무료인 자원 몇 가지는 다음 실행을 위해 남긴다(아래 **남겨 두는 자원**). 목적과 규칙은 `docs/process/environments.md`에 있다. 진입점은 하나다: `infra/scripts/staging.sh`.
 
 ### 운영과 나누는 방법
 
@@ -434,7 +444,7 @@ security add-generic-password -a "$USER" -s speely-staging-typesafe-api-key -w
 security add-generic-password -a "$USER" -s speely-staging-resend-api-key -w
 ```
 
-up 단계는 키를 stdin으로만 `gcloud secrets versions add --data-file=-`에 넘기고, 출력하거나 파일·tfvars에 쓰지 않는다. Resend 키는 전체 권한(full access) 키여야 한다. 서버가 그 키로 메일을 보내고, `acceptance` 단계가 같은 키를 인수테스트 프로세스의 환경변수 `SPEELY_ACCEPTANCE_RESEND_API_KEY`로만 넘겨 보낸 인증·복구 메일을 Resend에서 다시 읽는다. 키가 없으면 `acceptance` 단계는 어떤 케이스도 돌리기 전에 멈춘다. `backup-key`와 `database-password`는 운영과 같은 방법(`openssl rand -hex 32`)으로 새로 만든다.
+up 단계는 키를 stdin으로만 `gcloud secrets versions add --data-file=-`에 넘기고, 출력하거나 파일·tfvars에 쓰지 않는다. Resend 키는 전체 권한(full access) 키여야 한다. 서버가 그 키로 메일을 보내고, `acceptance` 단계가 같은 키를 인수테스트 프로세스의 환경변수 `SPEELY_ACCEPTANCE_RESEND_API_KEY`로만 넘겨 보낸 인증·복구 메일을 Resend에서 다시 읽는다. 키가 없으면 `acceptance` 단계는 어떤 케이스도 돌리기 전에 멈춘다. `backup-key`와 `database-password`는 운영과 같은 방법(`openssl rand -hex 32`)으로 새로 만든다. 같은 실행에서 up을 다시 돌리면 VM이 이미 쓰는 두 값은 그대로 둔다. 새 값을 넣을 때마다 그 비밀의 이전 버전은 폐기(destroy)한다. 사용 중지(disable)한 버전도 과금되기 때문이다.
 
 - (선택) `SPEELY_STAGING_ALERT_EMAIL`: 업타임·오류 알림을 받을 주소. 없으면 알림 채널을 만들지 않는다. 로그 점검이 오류 지표를 확인하려고 ERROR 기록 하나를 일부러 쓰므로, 주소를 주면 알림 메일이 한 통 올 수 있다.
 
@@ -460,21 +470,22 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 - 출력은 처음부터 `.cache/staging-infra/run.log`에 쓰이고, 터미널은 그 로그를 따라 보여 준다.
 - 터미널이 닫히거나 SSH가 끊겨도(SIGHUP) 아무 단계도 멈추지 않는다. 실행은 끝까지 가고 down까지 돈다. 결과는 로그 끝에 남는다.
 - up이나 점검 중의 Ctrl-C나 `kill`(SIGTERM)은 지금 단계에 한 번만 전달되어 Terraform이 깨끗이 멈추고, 그다음 down이 돈다.
-- down은 Ctrl-C와 SIGTERM을 무시한다. 세 단계(위임 삭제, `terraform destroy`, 남은 과금 자원 점검)는 앞 단계가 실패해도 모두 돌고, destroy는 실패하면 한 번 다시 시도한다. 준비(Terraform 설정 조립, init)가 실패하면 destroy만 건너뛰고, 위임 삭제(`staging.tfvars`의 도메인으로)와 남은 자원 점검은 돈다. destroy가 실패하면 `.cache/staging-infra/run/`(합성 계정, 원장 종류, 시작 시각)을 지우지 않고 남긴다. 하나라도 실패하면 down은 실패로 끝난다. 그때는 `infra/scripts/staging.sh down`을 다시 돌린다. 점검 하나라도 실패하거나 down이 실패하면 0이 아닌 값으로 끝난다.
+- down은 Ctrl-C와 SIGTERM을 무시한다. 각 단계(남기는 비밀 슬롯의 값 폐기, `terraform destroy`, 남은 자원 점검. `--all`이면 위임 삭제, 전체 `terraform destroy`, 남은 자원 점검)는 앞 단계가 실패해도 모두 돌고, destroy는 실패하면 한 번 다시 시도한다. 준비(Terraform 설정 조립, init)가 실패하면 destroy를 건너뛰고 남은 자원 점검(`--all`이면 `staging.tfvars`의 도메인으로 위임 삭제도)은 돈다. destroy가 실패하면 `.cache/staging-infra/run/`(합성 계정, 원장 종류, 시작 시각)을 지우지 않고 남긴다. 하나라도 실패하면 down은 실패로 끝난다. 그때는 `infra/scripts/staging.sh down`을 다시 돌린다. 점검 하나라도 실패하거나 down이 실패하면 0이 아닌 값으로 끝난다.
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `up --image …` | API 사용 설정 → 비밀 슬롯·레지스트리·DNS 영역 생성 → DNS 위임 → 비밀값 → 후보 이미지 복사 → 전체 apply → 인증서 ACTIVE와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다) |
+| `up --image …` | API 사용 설정 → 남겨 둔 자원 가져오기(이 체크아웃의 state에 없으면 `terraform import`) → 비밀 슬롯·레지스트리·DNS 영역(없을 때만) 생성 → DNS 위임 → 비밀값 → 후보 이미지 복사 → 전체 apply → 인증서 ACTIVE(남겨 둔 인증서는 이미 ACTIVE)와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다). 끝에 걸린 시간(apply까지, 인증서 ACTIVE까지, 전체)을 출력한다 |
 | `check [--from STEP]` | 점검 단계를 차례로. 실패하면 다시 시작할 명령을 출력한다 |
 | `--without-phone` | `run`·`check`에서 `phone` 단계를 건너뛴다. 그 실행은 나머지가 모두 통과해도 인수테스트 통과가 아니다(`run`은 종료 코드 1과 요약의 NOT an acceptance pass, `check`는 나머지 단계가 모두 통과하면 종료 코드 3) |
 | `STEP` | 점검 단계 하나 |
-| `down` | DNS 위임 삭제 → `terraform destroy` → 남은 과금 자원 점검 |
+| `down` | 남기는 비밀 슬롯의 값 폐기 → 남기는 자원과 그 의존 대상(API 사용 설정)을 뺀 나머지를 `terraform destroy -target` → 남은 자원 점검 |
+| `down --all` | DNS 위임 삭제 → 전체 `terraform destroy` → 남은 자원 점검(아무것도 남지 않아야 한다) |
 
 점검 단계 (`logs`는 앞 단계 전부의 ERROR, `log.rejected`, 5xx를 보도록 마지막에 돈다):
 
 | 단계 | 확인 |
 | --- | --- |
-| `provision` | 빈 프로젝트에서 첫 부팅: 서비스 유닛, 비밀 이름(값은 보지 않는다), 재시작 0회, 후보 digest로 실행 중, 데이터베이스 VM 첫 초기화와 스키마 소유자 |
+| `provision` | 새로 만든 VM의 첫 부팅(`down --all` 뒤나 처음 실행이면 빈 프로젝트에서, 그 밖에는 남겨 둔 자원 위에서): 서비스 유닛, 비밀 이름(값은 보지 않는다), 재시작 0회, 후보 digest로 실행 중, 데이터베이스 VM 첫 초기화와 스키마 소유자 |
 | `edge` | 공개 DNS가 부하 분산기 IP, 관리형 인증서 ACTIVE, HTTP→HTTPS, 보안 헤더, 웹 앱과 서비스 워커, health |
 | `seed` | 합성 계정 가입, 합성 거래 3건 저장, 실제 Jev로 카테고리 요청과 결과 보고 |
 | `acceptance` | `npm run test:acceptance`: 웹 인수테스트 전부(데스크톱·모바일, `tests/acceptance/web`)를 `SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app`과 스테이징 Resend 키로 |
@@ -488,22 +499,42 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 
 ### DNS와 인증서
 
-`speely.app`은 운영 Cloud DNS 영역에 위임되어 있다. 스테이징은 자기 프로젝트에 `staging.speely.app` 영역을 만들고(Terraform), up이 운영 영역에 그 영역을 가리키는 NS 레코드 하나만 더한다. down이 그 레코드를 지운다. 그래서 스테이징의 A 레코드와 인증서 확인 CNAME은 운영과 똑같이 Terraform이 관리한다. 운영 영역의 다른 레코드는 건드리지 않는다.
+`speely.app`은 운영 Cloud DNS 영역에 위임되어 있다. 스테이징은 자기 프로젝트에 `staging.speely.app` 영역을 만들고(Terraform), up이 운영 영역에 그 영역을 가리키는 NS 레코드 하나만 더한다(이미 있으면 갱신). 이 레코드는 실행 사이에도 남고, `down --all`만 지운다. 그래서 스테이징의 A 레코드와 인증서 확인 CNAME은 운영과 똑같이 Terraform이 관리한다. 운영 영역의 다른 레코드는 건드리지 않는다.
 
-관리형 인증서는 위임이 퍼진 뒤 발급된다. 보통 15~60분이고, up은 최대 1시간 기다린다.
+새 관리형 인증서는 위임이 퍼진 뒤 발급된다. 보통 15~60분이고, up은 최대 1시간 기다린다. down은 인증서를 남기므로, 그다음 up은 이미 ACTIVE인 인증서를 쓰고 이 대기가 없다.
+
+### 남겨 두는 자원
+
+`down`은 만드는 데 오래 걸리고 거의 무료인 자원만 남긴다(`infra/scripts/staging/common.sh`의 `kept_resources`):
+
+- Certificate Manager 인증서 `speely-apex`, DNS 승인 `speely-apex`, 인증서 맵 `speely-edge`와 그 항목
+- 스테이징 DNS 영역 `speely`, 그 안의 인증서 확인 CNAME, 운영 영역의 NS 위임 레코드
+- Artifact Registry 저장소 `speely`(정리 정책이 최근 이미지 5개만 둔다)
+- Secret Manager 슬롯 네 개. 값은 down이 모두 폐기하고, up이 매번 운영자의 환경변수·키체인과 새 난수로 다시 쓴다.
+
+그 밖의 것, 특히 VM 2대, 디스크, 부하 분산기(전달 규칙, 프록시, URL 맵, 백엔드, 헬스 체크), 고정 IP, Cloud Router와 NAT, 백업 버킷은 매번 지운다. 남은 자원 점검은 시간당 과금되는 자원이나 이 목록 밖의 자원이 하나라도 있으면 실패한다.
+
+`infra/scripts/staging.sh down --all`은 남겨 둔 자원과 운영 영역의 위임까지 지운다. 다음 경우에 쓴다:
+
+- 주기적으로(한 달에 한 번쯤, 그리고 인증서·DNS·`edge.tf`·`dns.tf`를 바꾼 뒤): 다음 실행이 빈 프로젝트에서 인증서와 DNS 발급까지 다시 증명하도록.
+- 스테이징을 더 쓰지 않을 때.
+
+state는 체크아웃마다 `.cache/staging-infra/`에 있다. 다른 체크아웃(worktree)에서 남긴 자원은 up이 `terraform import`로 가져오고, 없는 자원은 새로 만든다.
 
 ### 운영과 다른 점
 
-- 상태는 local backend다. 한 번 쓰고 지우므로 원격 state 버킷을 만들지 않는다.
+- 상태는 local backend다. 원격 state 버킷을 만들지 않는다. 남겨 둔 자원이 state에 없으면 up이 가져온다(위 **남겨 두는 자원**).
 - 메일은 Resend에 확인된 `speely.app` 도메인의 `staging@speely.app`에서 나간다. `staging.speely.app`은 Resend 도메인이 아니라 DKIM·Resend CNAME을 두지 않는다.
 - 기기 디자인 모델 파일을 올리지 않는다.
 - `alert_email`은 `SPEELY_STAGING_ALERT_EMAIL`을 줄 때만 있다.
 
 ### 비용 (1회, 부가세 전)
 
-과금은 up부터 down까지만 생긴다. 위 월 비용 표의 시간 단가로 계산하면 시간당 약 $0.06(약 85원)이다: VM 2대 $0.021, 전달 규칙 $0.025, Cloud NAT $0.008, 디스크 40 GB $0.003, 나머지(DNS 영역, 로그, 레지스트리, Secret Manager) 무료 한도 안이거나 1센트 미만. 인증서 대기를 포함해 한 사이클 1.5~3시간이면 약 $0.1~0.2(150~300원)다. Jev와 Resend 호출은 몇 건뿐이라 무시할 만하다. 빈 프로젝트는 비용이 없다.
+시간당 과금은 up부터 down까지만 생긴다. 위 월 비용 표의 시간 단가로 계산하면 시간당 약 $0.06(약 85원)이다: VM 2대 $0.021, 전달 규칙 $0.025, Cloud NAT $0.008, 디스크 40 GB $0.003, 나머지(DNS 영역, 로그, 레지스트리, Secret Manager) 무료 한도 안이거나 1센트 미만. 한 사이클 1.5~3시간이면 약 $0.1~0.2(150~300원)다(새 인증서를 기다리는 첫 실행이 더 길다). Jev와 Resend 호출은 몇 건뿐이라 무시할 만하다.
 
-down이 끝에 인스턴스, 디스크, 스냅샷, 이미지, 주소, 전달 규칙, 라우터, 버킷, 비밀, Artifact 저장소, DNS 영역, 위임 레코드를 나열해 하나라도 남으면 실패한다. 실패하면 `infra/scripts/staging.sh down`을 다시 돌린다.
+실행 사이에 남겨 두는 자원의 월 비용은 약 $0.21(약 300원)이다: DNS 영역 $0.20, Artifact Registry 저장 $0.10/GB-월(이미지 하나 약 0.14 GB, 최대 5개. 무료 0.5 GB는 결제 계정 단위라 운영 저장소가 이미 쓴다) 약 $0.01~0.07, 인증서(프로젝트당 100개까지 무료)와 인증서 맵 $0, 값을 폐기한 비밀 슬롯 $0(Secret Manager는 활성 버전에만 과금), 위임 레코드 $0. `down --all` 뒤의 빈 프로젝트는 비용이 없다.
+
+down은 끝에 인스턴스, 디스크, 스냅샷, 이미지, 주소, 전달 규칙, HTTPS·HTTP 대상 프록시, SSL 정책, 인스턴스 그룹, URL 맵, 백엔드 서비스, 헬스 체크, Cloud Router, Cloud NAT, 버킷, 비밀(과 남긴 슬롯의 값), Artifact 저장소, DNS 영역, 인증서, 인증서 맵, DNS 승인을 나열한다. 남기는 자원이 아닌 것이 하나라도 있으면 실패한다(`--all`이면 남기는 자원과 위임 레코드도 실패). 목록에는 gcloud의 표준 출력만 센다(상태 줄은 표준 오류로 나온다). 무엇이 보이거나 목록이 실패하면 30초 뒤 다시 본다. 다시 보는 횟수는 점검 전체에서 4번까지라 기다림은 2분을 넘지 않는다. API가 꺼져 있으면 그 종류는 없다고 출력한다. 실패하면 같은 down을 다시 돌린다.
 
 ## 운영 서버에 연결하는 네이티브 앱 빌드
 
@@ -550,6 +581,7 @@ steps:
 - 부하 분산기 요청 로그는 `gcloud logging read 'resource.type="http_load_balancer"' --freshness=1h --limit=20`으로 본다.
 - 서버 로그는 `gcloud logging read 'logName="projects/<project>/logs/cos_containers" AND jsonPayload.runtime.instance:*' --freshness=1h --limit=20`으로 본다. 앱은 5xx 오류 메시지 끝에 "오류 번호"로 응답 `x-trace-id`의 앞 8자리(16진수)를 보여 준다. 사용자가 알려 준 이 8자리는 Logs Explorer에서 `trace:"<8자리>"`로 찾는다(`:`는 부분 일치라 `projects/…/traces/<32자리>`에 걸린다). 항목의 추적 링크를 열면 Cloud Trace waterfall이 나온다.
 - COS는 부팅할 때마다 `/etc`를 초기화하고 cloud-init(`user-data`)을 다시 적용한다. Terraform이 `user-data`를 바꾸면 메타데이터는 바로 갱신되지만, 반영하려면 VM을 재부팅해야 한다: `sudo reboot`.
+- **부팅**: 서버·수집기·데이터베이스 유닛은 시작 단계에서 이미지를 받는다(서버는 매번 pull해 `production` 태그의 새 이미지를 받고, 수집기와 데이터베이스는 digest로 고정한 이미지가 없을 때만 받는다). 서버는 수집기를 기다리지 않고 함께 시작한다(`Wants=`만 있고 `After=`는 없다). 수집기가 늦게 뜨는 동안의 span은 버린다. 새로 만든 VM(재생성, 부팅 디스크 교체, 관리형 인스턴스 그룹)에는 캐시된 레이어가 없어 전체 이미지를 받으므로 systemd 기본 시작 제한을 넘는다. 그래서 세 유닛 모두 `TimeoutStartSec`을 `container_start_timeout`(10분)으로 명시한다. 레지스트리에 닿지 않으면 pull이 바로 실패하거나 10분 뒤 `start-pre operation timed out`으로 실패하고, 유닛은 30초 뒤 다시 시도한다. 그동안 부하 분산기는 503을 준다. 원인은 `sudo journalctl -u speely-server`에서 본다.
 - 데이터 디스크 `speely-data`에는 `prevent_destroy`가 걸려 있다. `terraform destroy`로 원장을 지울 수 없다.
 - 데이터베이스 디스크 `speely-database-data`에도 `prevent_destroy`가 걸려 있다. 데이터베이스 VM 로그는 `sudo journalctl -u speely-database`로 본다. 운영자 psql은 `sudo docker exec -it -u postgres speely-database psql -d speely`로 연다.
 - 첫 초기화가 중간에 멈췄을 때(재부팅·종료로 역할, 데이터베이스, `ledger` 스키마 가운데 일부만 생긴 경우), 서버의 Postgres 어댑터가 이 데이터베이스를 열지 않는다. 데이터베이스가 아직 비어 있는 전환 전에만, `sudo systemctl stop speely-database`, `sudo find /mnt/disks/speely-database/postgres -mindepth 1 -delete`, `sudo systemctl start speely-database` 순서로 처음부터 다시 초기화한다. 원장을 옮긴 뒤에는 이 절차를 쓰지 않는다.

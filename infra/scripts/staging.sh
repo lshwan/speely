@@ -8,7 +8,9 @@
 #   infra/scripts/staging.sh up --image REGISTRY/PATH@sha256:DIGEST
 #   infra/scripts/staging.sh check [--from STEP] [--without-phone]   the steps in order, without down
 #   infra/scripts/staging.sh STEP                   one step
-#   infra/scripts/staging.sh down
+#   infra/scripts/staging.sh down [--all]
+#       destroys everything billable and keeps the slow-to-create, near-free resources for the next
+#       up; --all destroys those too and removes the delegation from the speely.app zone.
 set -euo pipefail
 
 # Out of the environment before any child process starts, so none inherits a staging key.
@@ -34,7 +36,7 @@ done
 
 # logs runs last, so its ERROR and log.rejected checks cover every step before it.
 check_steps=(provision edge seed acceptance phone operations reboot cutover logs)
-usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST [--without-phone] | up --image IMAGE@sha256:DIGEST | check [--from STEP] [--without-phone] | STEP | down (STEP: ${check_steps[*]})"
+usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST [--without-phone] | up --image IMAGE@sha256:DIGEST | check [--from STEP] [--without-phone] | STEP | down [--all] (STEP: ${check_steps[*]})"
 
 run_check_steps() {
   local from="${1:-${check_steps[0]}}" started=0 step status
@@ -80,7 +82,7 @@ case "$command" in
     candidate="$(candidate_argument "${2:-}" "${3:-}")"
     if [ "$command" = run ]; then run_acceptance "$candidate"; else step_up "$candidate"; fi
     ;;
-  down) step_down ;;
+  down) step_down "${2:-}" ;;
   check)
     prepare_staging_run
     case "${2:-}" in
