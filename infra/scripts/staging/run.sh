@@ -88,7 +88,7 @@ interrupt_phase() {
 # suites passed (docs/process/environments.md, "Fault injection stays local, on the same commit"). No override.
 check_same_commit_gate() {
   local commit
-  commit="$(release_commit_of "$1" "the release candidate")"
+  commit="$(release_commit_of "$1" "the release candidate" "Nothing was created.")"
   run_tsx scripts/operations/staging/check-same-commit-gate.ts "$commit" \
     || fail "the same-commit gate did not pass on $commit, the commit the release candidate $1 was built from. Nothing was created."
 }

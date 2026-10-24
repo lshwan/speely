@@ -28,37 +28,31 @@ production_release_image() {
   echo "$image@$digest"
 }
 
-# The commit an image was built from, which must exist in this checkout; the second argument names the image.
+# The commit an image was built from, which must exist in this checkout; the second argument names the image,
+# the third says what a refusal leaves undone.
 # Production is promoted from main and candidates come from dev, so the commit need not be an ancestor of
 # this checkout; it only has to exist here (for the previous release, for git archive).
 release_commit_of() {
-  local image="$1" role="$2" release commit
+  local image="$1" role="$2" consequence="$3" release commit
   gcloud auth configure-docker "${image%%/*}" --quiet >&2
   release="$(docker buildx imagetools inspect "$image" --format '{{json .Image}}' \
     | jq -r "$release_from_image_config")"
   [[ "$release" =~ ^[0-9a-f]{7,40}$ ]] \
-    || fail "$role $image records no git revision in SPEELY_RELEASE (got: ${release:-nothing}), so its commit is unknown. Nothing was created."
+    || fail "$role $image records no git revision in SPEELY_RELEASE (got: ${release:-nothing}), so its commit is unknown. $consequence"
   commit="$(git -C "$repository_directory" rev-parse --verify --quiet "$release^{commit}")" \
     || { git -C "$repository_directory" fetch --quiet origin >&2 \
       && commit="$(git -C "$repository_directory" rev-parse --verify --quiet "$release^{commit}")"; } \
-    || fail "$role's commit $release is not in this checkout, even after git fetch origin. Nothing was created."
+    || fail "$role's commit $release is not in this checkout, even after git fetch origin. $consequence"
   echo "$commit"
 }
 
 # The phone and iOS app builds come from this checkout, so it must be exactly the candidate's commit with a clean
-# tree; harness paths are ignored, as the suite records ignore them. The second argument says what did not happen.
+# tree, by the suite records' rule. The second argument says what a refusal leaves undone.
 require_candidate_checkout() {
-  local image="$1" consequence="$2" commit head changed
-  commit="$(release_commit_of "$image" "the release candidate")"
-  head="$(git -C "$repository_directory" rev-parse HEAD)"
-  changed="$(git -C "$repository_directory" status --porcelain=v1 --untracked-files=all --no-renames \
-    -- . ':(exclude).claude' ':(exclude).trail')"
-  if [ "$head" != "$commit" ]; then
-    fail "this checkout is at $head, not $commit, the commit the release candidate $image was built from, so its app builds would not be the candidate's. Run from a clean checkout of that commit (e.g. git worktree add --detach <path> $commit). $consequence"
-  fi
-  if [ -n "$changed" ]; then
-    fail "this checkout of $commit has changes, so its app builds would not be the candidate's: $(echo "$changed" | cut -c4- | paste -sd ' ' -). Run from a clean checkout of that commit (e.g. git worktree add --detach <path> $commit). $consequence"
-  fi
+  local image="$1" consequence="$2" commit
+  commit="$(release_commit_of "$image" "the release candidate" "$consequence")"
+  run_tsx scripts/operations/staging/check-candidate-checkout.ts "$commit" \
+    || fail "the phone and iOS app builds come from this checkout, so it must be a clean checkout of $commit, the commit the release candidate $image was built from. Run from one (e.g. git worktree add --detach <path> $commit). $consequence"
 }
 
 # The candidate a step's app build must match, recorded by up.
@@ -100,7 +94,7 @@ refuse_up_after_switch() {
 resolve_previous_release() {
   local image commit
   image="$(production_release_image)"
-  commit="$(release_commit_of "$image" "the previous release")"
+  commit="$(release_commit_of "$image" "the previous release" "Nothing was created.")"
   mkdir -p "$run_directory"
   echo "$image" >"$previous_release_image_file"
   echo "$commit" >"$previous_release_commit_file"

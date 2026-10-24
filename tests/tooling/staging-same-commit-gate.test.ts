@@ -720,11 +720,11 @@ function stubbedRun(steps = ''): string {
   ].join('\n');
 }
 
-/** A resumed check's app step, with the candidate recorded as up records it and every build a stand-in. */
-function stubbedStep(step: 'step_phone' | 'step_ios'): string {
+/** A resumed check's app step, with `candidate` recorded as up records it and every build a stand-in. */
+function stubbedStep(step: 'step_phone' | 'step_ios', candidate = candidateImage): string {
   return [
     'release_candidate_file="$(mktemp)"',
-    `echo "${candidateImage}" >"$release_candidate_file"`,
+    `echo "${candidate}" >"$release_candidate_file"`,
     'npm() { echo "NPM CALLED"; }',
     'staging_origin() { echo https://staging.speely.app; }',
     'acceptance_resend_key() { echo key; }',
@@ -733,8 +733,14 @@ function stubbedStep(step: 'step_phone' | 'step_ios'): string {
   ].join('\n');
 }
 
+const stepConsequences = {
+  step_phone: 'No phone case ran.',
+  step_ios: 'No iOS case ran.',
+} as const;
+
 describe('staging.sh: the app builds come from the candidate commit', () => {
-  const refusalHint = 'Run from a clean checkout of that commit (e.g. git worktree add --detach';
+  const refusalHint = (commit: string): string =>
+    `Run from one (e.g. git worktree add --detach <path> ${commit}).`;
 
   it('refuses a run from a checkout at another commit before anything is created', () => {
     const { directory, candidate } = cloneMovedPastCandidate();
@@ -745,8 +751,10 @@ describe('staging.sh: the app builds come from the candidate commit', () => {
       checkJobs: passedJobs,
       body: stubbedRun(),
     });
-    expect(output).toContain(`not ${candidate}, the commit the release candidate`);
-    expect(output).toContain(`${refusalHint} <path> ${candidate}). Nothing was created.`);
+    expect(output).toContain(
+      `this checkout is at ${git(directory, 'rev-parse', 'HEAD')}, not ${candidate}`,
+    );
+    expect(output).toContain(`${refusalHint(candidate)} Nothing was created.`);
     expect(output).not.toContain('UP CALLED');
     expect(output).not.toContain('DOWN CALLED');
     expect(status).toBe(1);
@@ -763,9 +771,8 @@ describe('staging.sh: the app builds come from the candidate commit', () => {
       checkJobs: passedJobs,
       body: stubbedRun(),
     });
-    expect(output).toContain(`this checkout of ${head} has changes`);
-    expect(output).toContain('app.ts untracked.ts.');
-    expect(output).toContain('Nothing was created.');
+    expect(output).toContain(`this checkout of ${head} has changes: app.ts untracked.ts\n`);
+    expect(output).toContain(`${refusalHint(head)} Nothing was created.`);
     expect(output).not.toContain('UP CALLED');
     expect(status).toBe(1);
   });
@@ -783,6 +790,7 @@ describe('staging.sh: the app builds come from the candidate commit', () => {
       checkJobs: passedJobs,
       body: stubbedRun('run_check_steps() { :; }\ntrace_acceptance_cases() { :; }'),
     });
+    expect(output).toContain(`this checkout is a clean checkout of ${head}`);
     expect(output).toContain('UP CALLED');
     expect(status).toBe(0);
   });
@@ -798,8 +806,8 @@ describe('staging.sh: the app builds come from the candidate commit', () => {
         checkJobs: passedJobs,
         body: stubbedStep(step),
       });
-      expect(output).toContain(`not ${candidate}, the commit the release candidate`);
-      expect(output).toContain(step === 'step_phone' ? 'No phone case ran.' : 'No iOS case ran.');
+      expect(output).toContain(`not ${candidate}`);
+      expect(output).toContain(`${refusalHint(candidate)} ${stepConsequences[step]}`);
       expect(output).not.toContain('NPM CALLED');
       expect(status).toBe(1);
     },
@@ -817,7 +825,46 @@ describe('staging.sh: the app builds come from the candidate commit', () => {
         checkJobs: passedJobs,
         body: stubbedStep(step),
       });
-      expect(output).toContain(`this checkout of ${head} has changes`);
+      expect(output).toContain(`this checkout of ${head} has changes: app.ts\n`);
+      expect(output).toContain(stepConsequences[step]);
+      expect(output).not.toContain('NPM CALLED');
+      expect(status).toBe(1);
+    },
+  );
+
+  it.each(['step_phone', 'step_ios'] as const)(
+    'refuses check --from at %s with no release candidate recorded, building nothing',
+    step => {
+      const { directory, head } = clone();
+      const { status, output } = gateShell({
+        clone: directory,
+        release: head.slice(0, 12),
+        checkRuns: pushRuns,
+        checkJobs: passedJobs,
+        body: stubbedStep(step, ''),
+      });
+      expect(output).toContain('no release candidate recorded in ');
+      expect(output).toContain(`run infra/scripts/staging.sh up first. ${stepConsequences[step]}`);
+      expect(output).not.toContain('NPM CALLED');
+      expect(status).toBe(1);
+    },
+  );
+
+  it.each(['step_phone', 'step_ios'] as const)(
+    'says what %s left undone when the candidate image records no commit, not that nothing was created',
+    step => {
+      const { directory } = clone();
+      const { status, output } = gateShell({
+        clone: directory,
+        release: 'unknown',
+        checkRuns: pushRuns,
+        checkJobs: passedJobs,
+        body: stubbedStep(step),
+      });
+      expect(output).toContain(
+        `records no git revision in SPEELY_RELEASE (got: unknown), so its commit is unknown. ${stepConsequences[step]}`,
+      );
+      expect(output).not.toContain('Nothing was created.');
       expect(output).not.toContain('NPM CALLED');
       expect(status).toBe(1);
     },
