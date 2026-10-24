@@ -9,6 +9,8 @@ test(`real Jev reads ${encoding} CSV purchase and refund then persists exact net
   page,
 }) => {
   test.setTimeout(420000);
+  // The home total counts the current month; the CSV rows are dated 2026-09-09.
+  await page.clock.setFixedTime(new Date('2026-09-20T12:00:00+09:00'));
   await page.goto('/');
   await page.getByLabel('이름', { exact: true }).fill('CSV Jev 시험');
   await page
