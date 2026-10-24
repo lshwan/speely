@@ -60,7 +60,9 @@ function rehearsal(): Rehearsal {
       'run_tsx() { echo "CALL tsx $*"; }',
       'speely_android_package() { echo app.speely.diary; }',
       // printenv sees only the environment npm was given, never a shell variable.
-      'npm() { echo "CALL npm $* KEEP=$(printenv SPEELY_ACCEPTANCE_KEEP_ACCOUNTS || echo unset) LABEL=$(printenv SPEELY_ACCEPTANCE_RUN_LABEL)"; }',
+      'npm() { echo "CALL npm $* KEEP=$(printenv SPEELY_ACCEPTANCE_KEEP_ACCOUNTS || echo unset) LABEL=$(printenv SPEELY_ACCEPTANCE_RUN_LABEL) IN=$PWD"; }',
+      // tsx stays real, so the case lists are read from the tree's own module.
+      'npx() { case "$*" in playwright*|*previous-release-android-install*) echo "CALL npx $* IN=$PWD";; *) command npx "$@";; esac; }',
       setup,
     ].join('\n');
     const outcome = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
@@ -192,66 +194,122 @@ const stubbedPhone = [
   'phone_adb() { echo "ADB $*" >&2; [ "$1" = shell ] && echo "c0ffee  /data/app/base.apk"; return 0; }',
 ].join('\n');
 
+/** The previous release's prepared sources: with its own case list, or older than the list. */
+function preparedTree(caseList: 'own' | 'none'): string {
+  const ownList = [
+    "export const webSeedCases = ['W90', 'W91'];",
+    "export const phoneSeedCases = ['P90'];",
+    "export const previousAppCases = ['P91'];",
+  ].join(' ');
+  return [
+    'prepare_previous_release_tree() {',
+    '  mkdir -p "$(previous_release_tree)/node_modules" "$(previous_release_tree)/tests/acceptance"',
+    caseList === 'own'
+      ? `  echo "${ownList}" >"$(previous_release_tree)/$upgrade_cases_module"`
+      : '  :',
+    '  echo "CALL prepare previous tree"',
+    '}',
+  ].join('\n');
+}
+
 describe('staging upgrade rehearsal: seeding through the previous release', () => {
-  it('seeds through the web and the phone with the accounts kept, then snapshots them', () => {
+  it("seeds with the previous release's own specs and case lists, keeping the accounts, then snapshots them", () => {
     const { run, runDirectory } = rehearsal();
     const { status, output } = run(
       [
         recordedRelease(previousImage),
         stubbedPhone,
+        preparedTree('own'),
         'SPEELY_PHYSICAL_SERIAL=R5TEST',
         'step_previous',
       ].join('\n'),
     );
 
     const keptFile = join(runDirectory, 'upgrade-accounts.jsonl');
+    const previousTree = `previous-release/${headCommit}`;
     expect(output).toContain(
-      `CALL npm run test:acceptance -- --project=desktop --grep \\[(W04|W05|W08|W09|W10|W12|W15|W16|W18|W22)\\] KEEP=${keptFile} LABEL=previous-release-seed`,
+      `CALL npm run test:acceptance -- --project=desktop --grep \\[(W90|W91)\\] KEEP=${keptFile} LABEL=previous-release-seed IN=`,
     );
+    expect(output).toMatch(
+      new RegExp(`CALL npm run test:acceptance -- .* IN=\\S*${previousTree}\\n`),
+    );
+    expect(output).toMatch(
+      new RegExp(`CALL npx playwright install chromium IN=\\S*${previousTree}\\n`),
+    );
+    expect(output).not.toContain("the candidate's acceptance specs drive its apps");
     expect(output).toContain('CALL build previous android');
-    expect(output).toContain('ADB uninstall app.speely.diary');
-    expect(output).toMatch(/ADB install .*previous-release\/[0-9a-f]{40}\/android\/app\/build/);
+    expect(output).toMatch(
+      /CALL npx tsx scripts\/build\/previous-release-android-install\.ts \S*previous-release\/[0-9a-f]{40}\/android\/app\/build/,
+    );
     expect(output).toContain(
-      `CALL npm run test:acceptance:phone -- --project=phone --grep \\[(P01|P03)\\] KEEP=${keptFile} LABEL=previous-release-phone-seed`,
+      `CALL npm run test:acceptance:phone -- --project=phone --grep \\[(P90)\\] KEEP=${keptFile} LABEL=previous-release-phone-seed`,
     );
     expect(output).toContain('CALL tsx scripts/operations/staging/snapshot-upgrade-seed.ts');
     expect(readFileSync(join(runDirectory, 'previous-app-sha256'), 'utf8').trim()).toBe('c0ffee');
     expect(status).toBe(0);
   });
 
-  it('refuses to seed once the server no longer runs the previous release', () => {
-    const { run } = rehearsal();
-    const { status, output } = run([recordedRelease(candidateImage), 'step_previous'].join('\n'));
-    expect(output).toContain('the server still runs the previous release');
-    expect(output).not.toContain('CALL npm');
-    expect(status).toBe(1);
-  });
-
-  it('fails without a named test phone, after the web seed and before any phone work', () => {
+  it("falls back to the candidate's specs and lists for a release older than the case list, and says so", () => {
     const { run } = rehearsal();
     const { status, output } = run(
       [
         recordedRelease(previousImage),
         stubbedPhone,
+        preparedTree('none'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain(
+      "the candidate's acceptance specs drive its apps; a failure in them may be a screen the candidate changed",
+    );
+    expect(output).toContain(
+      `--grep \\[(W04|W05|W06|W08|W09|W10|W12|W14|W15|W16|W18|W22)\\] KEEP=`,
+    );
+    expect(output).toContain(`IN=${repositoryDirectory}\n`);
+    expect(status).toBe(0);
+  });
+
+  it('refuses to seed once the server no longer runs the previous release', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [recordedRelease(candidateImage), preparedTree('own'), 'step_previous'].join('\n'),
+    );
+    expect(output).toContain('the server still runs the previous release');
+    expect(output).not.toContain('CALL');
+    expect(status).toBe(1);
+  });
+
+  it('fails without a named test phone before anything is seeded', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('own'),
         'unset SPEELY_PHYSICAL_SERIAL',
         'step_previous',
       ].join('\n'),
     );
     expect(output).toContain('SPEELY_PHYSICAL_SERIAL names no test phone');
-    expect(output).not.toContain('CALL build previous android');
-    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(output).not.toContain('CALL');
     expect(status).toBe(1);
   });
 
   it('seeds through the web only under --without-phone, and says the run is not a pass', () => {
     const { run } = rehearsal();
     const { status, output } = run(
-      [recordedRelease(previousImage), stubbedPhone, 'phone_cases=skipped', 'step_previous'].join(
-        '\n',
-      ),
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('own'),
+        'phone_cases=skipped',
+        'step_previous',
+      ].join('\n'),
     );
     expect(output).toContain('CALL npm run test:acceptance -- --project=desktop');
     expect(output).not.toContain('test:acceptance:phone');
+    expect(output).not.toContain('CALL build previous android');
     expect(output).toContain('NOT an acceptance pass');
     expect(output).toContain('snapshot-upgrade-seed');
     expect(status).toBe(0);
@@ -292,6 +350,8 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
       [
         recordedRelease(candidateImage),
         stubbedPhone,
+        preparedTree('own'),
+        'prepare_previous_release_tree >/dev/null',
         'echo c0ffee >"$previous_app_sha256_file"',
         'SPEELY_PHYSICAL_SERIAL=R5TEST',
         'step_upgraded',
@@ -299,7 +359,7 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
     );
     expect(output).toContain('CALL tsx scripts/operations/staging/verify-upgrade-seed.ts');
     expect(output).toContain(
-      'CALL npm run test:acceptance:phone -- --project=phone --grep \\[(P01|P11)\\] KEEP= LABEL=previous-app',
+      'CALL npm run test:acceptance:phone -- --project=phone --grep \\[(P91)\\] KEEP= LABEL=previous-app',
     );
     expect(output.indexOf('verify-upgrade-seed')).toBeLessThan(output.indexOf('CALL npm'));
     expect(status).toBe(0);

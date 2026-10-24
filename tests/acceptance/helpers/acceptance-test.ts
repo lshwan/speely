@@ -10,7 +10,7 @@ import {
   type AppError,
 } from './browser-guards';
 import { mailboxSettings, openMailbox, type Mailbox } from './mailbox';
-import { accountRegistry, type AccountRegistry } from './synthetic-accounts';
+import { accountRegistry, settleCaseAccounts, type AccountRegistry } from './synthetic-accounts';
 
 type AcceptanceFixtures = {
   /** Before each case: room in the per-address request budget its browsers share. */
@@ -77,10 +77,9 @@ export const test = base.extend<AcceptanceFixtures, AcceptanceWorkerFixtures>({
     { scope: 'worker' },
   ],
   accounts: async ({ mailbox, target, keptAccountsFile }, provideAccounts) => {
-    const { registry, cleanUp, keep } = accountRegistry(mailbox);
-    await provideAccounts(registry);
-    if (keptAccountsFile) await keep(keptAccountsFile);
-    else await cleanUp(target.origin);
+    const accounts = accountRegistry(mailbox);
+    await provideAccounts(accounts.registry);
+    await settleCaseAccounts(accounts, { origin: target.origin, keptAccountsFile });
   },
   // An app that threw, logged an error, met a 5xx or reached for production on the deployment is not accepted.
   onWeb: async ({ page, target }, provideDevice, testInfo) => {

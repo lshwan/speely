@@ -38,7 +38,9 @@ export class StagingApiError extends Error {
 
 /** Seconds a 429 asks the caller to wait; undefined when it names no usable wait. */
 function retryAfterSeconds(response: Response): number | undefined {
-  const seconds = Number(response.headers.get('retry-after'));
+  const header = response.headers.get('retry-after');
+  if (header === null || header.trim() === '') return undefined;
+  const seconds = Number(header);
   if (!Number.isFinite(seconds) || seconds < 0 || seconds > retryAfterLimitSeconds)
     return undefined;
   return seconds;

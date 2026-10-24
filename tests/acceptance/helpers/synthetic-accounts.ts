@@ -154,3 +154,12 @@ export function accountRegistry(mailbox: Mailbox): {
 
   return { registry, cleanUp, keep };
 }
+
+/** After a case: keep its accounts in the named file when the run asks for that, else delete them. */
+export async function settleCaseAccounts(
+  { cleanUp, keep }: Pick<ReturnType<typeof accountRegistry>, 'cleanUp' | 'keep'>,
+  { origin, keptAccountsFile }: { origin: string; keptAccountsFile: string | undefined },
+): Promise<void> {
+  if (keptAccountsFile) await keep(keptAccountsFile);
+  else await cleanUp(origin);
+}

@@ -3,17 +3,6 @@
 # rehearsed"). Up stands staging up on the image production runs now; the previous release's web app and its
 # installed Android app seed it; the switch then moves staging to the candidate as a deploy moves production.
 
-# The acceptance cases that seed through the previous release's apps, between them every feature that stores
-# something: accounts, verified emails and recovered passwords, purchases and refunds, people, imports read by
-# Jev, table categories, a shared ledger with its members, invites and categories, rules, the pattern consent,
-# a saved diary, and a deleted partner's handed-over ledger. The phone adds its own sign-up, saves and a joined
-# shared ledger.
-upgrade_web_seed_cases=(W04 W05 W08 W09 W10 W12 W15 W16 W18 W22)
-upgrade_phone_seed_cases=(P01 P03)
-# A user who has not updated the app yet, against the candidate server: sign-up, a save and a read, then a
-# password change and sign-in.
-previous_app_cases=(P01 P11)
-
 # A Playwright --grep matching the cases by their ids, e.g. \[(W04|W05)\].
 case_pattern() {
   local IFS='|'
@@ -66,35 +55,71 @@ previous_release_commit() {
   cat "$previous_release_commit_file"
 }
 
-previous_release_apk() {
-  echo "$previous_release_build_directory/$(previous_release_commit)/android/app/build/outputs/apk/debug/app-debug.apk"
+previous_release_tree() {
+  echo "$previous_release_build_directory/$(previous_release_commit)"
 }
 
-# The previous release's Android debug app for the staging URL, built from that commit's own sources and
-# scripts. The patched native libraries are slow to build; that commit's preparation reuses this
-# checkout's only if they verify against its inputs.
-build_previous_release_android() {
-  local commit source cache
+# The previous release's sources, with their own dependencies, for its app builds and its acceptance specs.
+# Its native preparation reuses this checkout's patched libraries only if they verify against its inputs.
+prepare_previous_release_tree() {
+  local commit tree cache
   commit="$(previous_release_commit)"
-  source="$previous_release_build_directory/$commit"
+  tree="$(previous_release_tree)"
   rm -rf "$previous_release_build_directory"
-  mkdir -p "$source/.cache"
-  git -C "$repository_directory" archive --format=tar "$commit" | tar -x -C "$source"
+  mkdir -p "$tree/.cache"
+  git -C "$repository_directory" archive --format=tar "$commit" | tar -x -C "$tree"
   for cache in native-android-ready private-native-android; do
     if [ -d "$repository_directory/.cache/$cache" ]; then
-      cp -R "$repository_directory/.cache/$cache" "$source/.cache/"
+      cp -R "$repository_directory/.cache/$cache" "$tree/.cache/"
     fi
   done
   if [ -f "$repository_directory/android/local.properties" ]; then
-    cp "$repository_directory/android/local.properties" "$source/android/"
+    cp "$repository_directory/android/local.properties" "$tree/android/"
   fi
+  (cd "$tree" && npm ci)
+  echo "prepared the previous release's sources ($commit)"
+}
+
+require_previous_release_tree() {
+  [ -d "$(previous_release_tree)/node_modules" ] \
+    || fail "the previous release's sources are not prepared: run the rehearsal again from previous"
+}
+
+# The tree whose acceptance specs drive the previous release's apps: that release's own, once it holds the
+# rehearsal's case list. An older release has neither the list nor the keep-accounts mode, so the
+# candidate's specs drive it, and a seed failure may then be a spec written for the candidate's screens.
+rehearsal_specs_tree() {
+  local tree
+  tree="$(previous_release_tree)"
+  if [ -f "$tree/$upgrade_cases_module" ]; then
+    echo "$tree"
+    return
+  fi
+  echo "upgrade rehearsal: the previous release has no $upgrade_cases_module, so the candidate's acceptance specs drive its apps; a failure in them may be a screen the candidate changed, not an upgrade defect" >&2
+  echo "$repository_directory"
+}
+
+# One of the case lists in tests/acceptance/upgrade-cases.ts, as that tree defines it.
+upgrade_cases() {
+  local tree="$1" list="$2"
+  (cd "$tree" && npx tsx -e "import('./$upgrade_cases_module').then(m => console.log(m.$list.join(' ')))")
+}
+
+# The previous release's Android debug app for the staging URL, built by that release's own build script,
+# or by the steps that script runs for a release older than it.
+build_previous_release_android() {
+  local tree
+  tree="$(previous_release_tree)"
   (
-    cd "$source"
-    npm ci
-    SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN="$(staging_origin)" npx tsx scripts/build/native-debug.ts
-    android/gradlew -p android :app:assembleDebug
+    cd "$tree"
+    if [ -f scripts/build/acceptance-android.ts ]; then
+      SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" npm run acceptance:android-build
+    else
+      SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN="$(staging_origin)" npx tsx scripts/build/native-debug.ts
+      android/gradlew -p android :app:assembleDebug
+    fi
   )
-  echo "built the previous release's Android app ($commit) for $(staging_origin)"
+  echo "built the previous release's Android app for $(staging_origin)"
 }
 
 # The adb the phone cases use (tests/acceptance/helpers/phone-settings.ts), on the phone the run names only.
@@ -112,15 +137,15 @@ installed_app_sha256() {
 }
 
 # A user of the previous release starts from that app's own data: the test phone's app and its data are
-# replaced. The phone step later installs the candidate over it, keeping that data, as an app update does.
+# replaced, and only an app built for staging is. The phone step later installs the candidate over it,
+# keeping that data, as an app update does.
 install_previous_release_android() {
-  local package apk
-  package="$(speely_android_package)"
-  apk="$(previous_release_apk)"
-  # Fails when the app is not installed, which is the state the install wants.
-  phone_adb uninstall "$package" || true
-  phone_adb install "$apk"
-  installed_app_sha256 "$package" >"$previous_app_sha256_file"
+  (
+    cd "$repository_directory"
+    SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" npx tsx scripts/build/previous-release-android-install.ts \
+      "$(previous_release_tree)/android/app/build/outputs/apk/debug/app-debug.apk"
+  )
+  installed_app_sha256 "$(speely_android_package)" >"$previous_app_sha256_file"
   [ -s "$previous_app_sha256_file" ] || fail "could not read back the app installed on $SPEELY_PHYSICAL_SERIAL"
   echo "installed the previous release's app on $SPEELY_PHYSICAL_SERIAL"
 }
@@ -135,17 +160,20 @@ expect_server_digest() {
   expect_text "$description" "${image##*@}" "$(server_image_digests)"
 }
 
-# The acceptance cases named, against staging, their report under the label. kept_accounts names the file
-# the cases keep their accounts in instead of deleting them, or is empty.
+# One case list of the specs tree, against staging, its report under the label. kept_accounts names the
+# file the cases keep their accounts in instead of deleting them, or is empty.
 run_acceptance_cases() {
-  local suite="$1" project="$2" label="$3" kept_accounts="$4" resend_key
-  shift 4
+  local tree="$1" list="$2" suite="$3" project="$4" label="$5" kept_accounts="$6" resend_key listed
+  local case_ids=()
   resend_key="$(acceptance_resend_key "The $label cases use staging's mail with it; none of them ran.")"
+  listed="$(upgrade_cases "$tree" "$list")"
+  read -r -a case_ids <<<"$listed"
+  [ "${#case_ids[@]}" -gt 0 ] || fail "$tree/$upgrade_cases_module lists no $list"
   (
-    cd "$repository_directory"
+    cd "$tree"
     SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" \
       SPEELY_ACCEPTANCE_RUN_LABEL="$label" SPEELY_ACCEPTANCE_KEEP_ACCOUNTS="$kept_accounts" \
-      npm run "$suite" -- --project="$project" --grep "$(case_pattern "$@")"
+      npm run "$suite" -- --project="$project" --grep "$(case_pattern "${case_ids[@]}")"
   )
 }
 
@@ -153,18 +181,25 @@ run_acceptance_cases() {
 # they stored, for the check after the switch.
 step_previous() {
   expect_server_digest "the server still runs the previous release" "$(cat "$previous_release_image_file")"
+  if [ "${phone_cases:-required}" != skipped ]; then
+    require_test_phone "The previous release's app seeds staging from the test phone: attach it by USB and set it to its serial. Nothing was seeded."
+  fi
   : >"$upgrade_accounts_file"
-  run_acceptance_cases test:acceptance desktop previous-release-seed "$upgrade_accounts_file" \
-    "${upgrade_web_seed_cases[@]}"
+  prepare_previous_release_tree
+  local specs
+  specs="$(rehearsal_specs_tree)"
+  # The tree's own Playwright may want browsers this checkout's does not have.
+  (cd "$specs" && npx playwright install chromium)
+  run_acceptance_cases "$specs" webSeedCases test:acceptance desktop previous-release-seed \
+    "$upgrade_accounts_file"
 
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "previous: the phone seed skipped by --without-phone; this run is NOT an acceptance pass"
   else
-    require_test_phone "The previous release's app seeds staging from the test phone: attach it by USB and set it to its serial. Nothing was seeded from the phone."
     build_previous_release_android
     install_previous_release_android
-    run_acceptance_cases test:acceptance:phone phone previous-release-phone-seed \
-      "$upgrade_accounts_file" "${upgrade_phone_seed_cases[@]}"
+    run_acceptance_cases "$specs" phoneSeedCases test:acceptance:phone phone \
+      previous-release-phone-seed "$upgrade_accounts_file"
   fi
 
   run_tsx scripts/operations/staging/snapshot-upgrade-seed.ts
@@ -195,6 +230,8 @@ step_upgraded() {
   require_test_phone "The previous release's app runs against the candidate on the test phone. No phone case ran."
   [ "$(installed_app_sha256 "$(speely_android_package)")" = "$(cat "$previous_app_sha256_file")" ] \
     || fail "the test phone no longer holds the previous release's app (the phone step replaces it): run the rehearsal again from up"
-  run_acceptance_cases test:acceptance:phone phone previous-app "" "${previous_app_cases[@]}"
+  require_previous_release_tree
+  run_acceptance_cases "$(rehearsal_specs_tree)" previousAppCases test:acceptance:phone phone \
+    previous-app ""
   echo "upgraded: the seeded data is intact, and the previous release's app works against the candidate"
 }

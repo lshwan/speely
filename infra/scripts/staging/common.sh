@@ -34,6 +34,8 @@ previous_app_sha256_file="$run_directory/previous-app-sha256"
 upgrade_accounts_file="$run_directory/upgrade-accounts.jsonl"
 # The previous release's sources and its Android build, outside the run directory down removes.
 previous_release_build_directory="$staging_directory/previous-release"
+# The rehearsal's case lists, in whichever tree drives the previous release.
+upgrade_cases_module="tests/acceptance/upgrade-cases.ts"
 staging_tfvars="$infra_directory/staging/staging.tfvars"
 
 resend_keychain_service="speely-staging-resend-api-key"

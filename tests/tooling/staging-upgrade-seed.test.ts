@@ -1,7 +1,8 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readJson } from '../../scripts/operations/staging/staging-api';
 import {
   missingFromView,
   upgradeSeedDifferences,
@@ -12,12 +13,13 @@ import {
   appendKeptAccounts,
   readKeptAccounts,
 } from '../acceptance/helpers/kept-accounts';
-import { accountRegistry } from '../acceptance/helpers/synthetic-accounts';
+import { accountRegistry, settleCaseAccounts } from '../acceptance/helpers/synthetic-accounts';
 import type { Mailbox } from '../acceptance/helpers/mailbox';
 
 const temporaryRoots: string[] = [];
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   for (const root of temporaryRoots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
@@ -120,5 +122,58 @@ describe('kept acceptance accounts', () => {
       'reports/acceptance-results-previous-release-seed.json',
     );
     expect(() => acceptanceReportPath('acceptance-results', '../x')).toThrow();
+  });
+});
+
+describe("settling a case's accounts", () => {
+  it('keeps them in the named file and deletes nothing, or deletes them when no file is named', async () => {
+    const calls: string[] = [];
+    const handle = {
+      cleanUp: async (origin: string) => {
+        calls.push(`cleanUp ${origin}`);
+      },
+      keep: async (path: string) => {
+        calls.push(`keep ${path}`);
+      },
+    };
+    await settleCaseAccounts(handle, {
+      origin: 'https://staging.speely.app',
+      keptAccountsFile: '/run/kept.jsonl',
+    });
+    await settleCaseAccounts(handle, {
+      origin: 'https://staging.speely.app',
+      keptAccountsFile: undefined,
+    });
+    expect(calls).toEqual(['keep /run/kept.jsonl', 'cleanUp https://staging.speely.app']);
+  });
+});
+
+describe('staging API rate limits', () => {
+  const session = { origin: 'https://staging.speely.app', cookie: 'speely_session=s', csrf: 'c' };
+
+  function answering(...responses: Response[]): string[] {
+    const requested: string[] = [];
+    vi.stubGlobal('fetch', async (url: URL) => {
+      requested.push(url.pathname);
+      const response = responses.shift();
+      if (!response) throw new Error('no more answers');
+      return response;
+    });
+    return requested;
+  }
+
+  it('waits out a 429 that names its wait, then reads the answer', async () => {
+    const requested = answering(
+      new Response('', { status: 429, headers: { 'retry-after': '0' } }),
+      Response.json({ ok: true }),
+    );
+    expect(await readJson(session, '/api/me')).toEqual({ ok: true });
+    expect(requested).toEqual(['/api/me', '/api/me']);
+  });
+
+  it('fails at once on a 429 without Retry-After', async () => {
+    const requested = answering(new Response('', { status: 429 }), Response.json({ ok: true }));
+    await expect(readJson(session, '/api/me')).rejects.toThrow('answered 429');
+    expect(requested).toEqual(['/api/me']);
   });
 });
