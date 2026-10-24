@@ -19,5 +19,9 @@ export const webSeedCases: readonly string[] = Object.freeze([
 
 export const phoneSeedCases: readonly string[] = Object.freeze(['P01', 'P03']);
 
-/** The previous release's installed app against the candidate server: sign-up, a save, a read, sign-in. */
-export const previousAppCases: readonly string[] = Object.freeze(['P01', 'P11']);
+/**
+ * The previous release's installed app against the candidate server: sign-in, a save, a read. Only cases whose
+ * other side is the HTTP API belong here: after the switch a browser runs the candidate's web app, which the
+ * previous release's specs were not written for.
+ */
+export const previousAppCases: readonly string[] = Object.freeze(['P18']);
