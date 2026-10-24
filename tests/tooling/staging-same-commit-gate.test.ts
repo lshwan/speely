@@ -488,6 +488,13 @@ describe('the installed APK’s build evidence', () => {
     expect(await installedApkMismatch(runAdb, root)).toBeUndefined();
   });
 
+  it('checks the evidence against the checkout’s top level from the device config’s test directory', async () => {
+    const { root, runAdb } = await checkoutAndPhone();
+    const testDirectory = join(root, 'tests/device');
+    mkdirSync(testDirectory, { recursive: true });
+    expect(await installedApkMismatch(runAdb, testDirectory)).toBeUndefined();
+  });
+
   it('refuses an APK built from other web sources, naming the file that differs', async () => {
     const { root, runAdb } = await checkoutAndPhone();
     writeFileSync(join(root, 'app/app.ts'), 'export const changed = 1;\n');

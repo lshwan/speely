@@ -10,6 +10,7 @@ import {
   deviceSuiteOutcome,
   readSuiteCheckout,
   recordSuiteRun,
+  repositoryTopLevel,
   type SuiteCheckout,
   type SuiteRunRecording,
 } from '../../../scripts/device/suite-runs';
@@ -39,9 +40,10 @@ export function narrowingArguments(argv: readonly string[]): string[] {
 /** The suite tests the installed APK, which it never builds: why its web or Android sources are not shown to be this tree's. */
 export async function installedApkMismatch(
   runAdb: RunAdb,
-  repositoryDirectory: string,
+  checkoutDirectory: string,
 ): Promise<string | undefined> {
   try {
+    const repositoryDirectory = await repositoryTopLevel(checkoutDirectory);
     const evidence = await readInstalledBuildEvidence(runAdb);
     await verifyRecordedWebBuildEvidence(evidence.web, repositoryDirectory);
     await verifyRecordedAndroidBuildEvidence(evidence.android, repositoryDirectory);
@@ -54,14 +56,14 @@ export async function installedApkMismatch(
 
 /** Records a full device-suite run on its commit, for the staging run's same-commit gate. */
 export default class SuiteRunReporter implements Reporter {
-  private repositoryDirectory = '';
+  private checkoutDirectory = '';
   private adbPath = '';
   private startedOn: Promise<SuiteCheckout> | undefined;
   private ranCount = 0;
   private skippedCount = 0;
 
   onBegin(config: FullConfig): void {
-    this.repositoryDirectory = config.rootDir;
+    this.checkoutDirectory = config.rootDir;
     this.adbPath = deviceRunSettings(config.metadata).adbPath;
     this.startedOn = readSuiteCheckout(config.rootDir);
     // Read again in onEnd; a rejection here is reported there, never left unhandled.
@@ -88,11 +90,11 @@ export default class SuiteRunReporter implements Reporter {
     if (this.startedOn === undefined) return { type: 'not-recorded', reason: 'no run began' };
     const apkMismatch = await installedApkMismatch(
       admittedDeviceAdb(this.adbPath).run,
-      this.repositoryDirectory,
+      this.checkoutDirectory,
     );
     if (apkMismatch !== undefined) return { type: 'not-recorded', reason: apkMismatch };
     return recordSuiteRun({
-      repositoryDirectory: this.repositoryDirectory,
+      repositoryDirectory: this.checkoutDirectory,
       suite: 'android-device',
       startedOn: await this.startedOn,
       outcome: decision.outcome,
