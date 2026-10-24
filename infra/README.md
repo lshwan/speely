@@ -513,7 +513,7 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 | `operations` | 백업 실행과 업로드, 스테이징 버킷에서 복원해 합성 거래까지 대조, 계정 삭제 후 개인정보 로그 업로드 |
 | `reboot` | 앱 VM 리셋 → 새 boot id, health, 여전히 기록된 후보 digest로 실행 중, 데이터 유지 |
 | `cutover` | 아래 Postgres 전환 절차를 그대로 리허설하고, 재부팅 뒤에도 기록된 후보 digest로 실행 중인지, 같은 데이터와 `rotate-postgres` 백업 복원을 확인 |
-| `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보낸 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만, 부하 분산기·서버(`http.request`)의 5xx 0건(심각도와 무관: 처리된 503은 WARNING `request.refused`로도 남는다). `up`·`switch`·`reboot`·`cutover`·`logs`가 서버를 일부러 내린 구간(실행 디렉터리의 `planned-outages`, 앞뒤 1분 여유)의 부하 분산기 5xx만 제외하고, 그 구간에도 서버가 직접 답한 5xx는 실패다 |
+| `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보내고, 재시작한 서버가 여전히 기록된 후보 digest로 실행 중인지 본 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만, 부하 분산기·서버(`http.request`)의 5xx 0건(심각도와 무관: 처리된 503은 WARNING `request.refused`로도 남는다). `up`·`switch`·`reboot`·`cutover`·`logs`가 서버를 일부러 내린 구간(실행 디렉터리의 `planned-outages`, 앞뒤 1분 여유)의 부하 분산기 5xx만 제외하고, 그 구간에도 서버가 직접 답한 5xx는 실패다 |
 
 `acceptance`는 앱 기능 인수테스트를 돌린다. 케이스와 기능별 범위는 `tests/acceptance/README.md`와 `tests/acceptance/coverage-map.md`에 있다. 실제 폰 케이스(`npm run test:acceptance:phone`)는 `phone` 단계가 스테이징 주소로 빌드한 앱을 테스트 폰에 설치해 돌린다.
 

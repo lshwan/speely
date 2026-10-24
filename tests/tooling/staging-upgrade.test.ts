@@ -44,6 +44,7 @@ function rehearsal(): Rehearsal {
       `source "${stagingScripts}/up.sh"`,
       `source "${stagingScripts}/upgrade.sh"`,
       `source "${stagingScripts}/steps.sh"`,
+      `source "${stagingScripts}/cutover.sh"`,
       `repository_directory="${repositoryDirectory}"`,
       `staging_directory="${root}"`,
       `run_directory="${runDirectory}"`,
@@ -507,6 +508,89 @@ describe('staging upgrade rehearsal: a rerun of up after the switch', () => {
     );
     expect(output).toContain('CALL tsx scripts/operations/staging/verify-staging-ledger.ts');
     expect(status).toBe(0);
+  });
+});
+
+describe('staging upgrade rehearsal: every restart after the switch checks the candidate', () => {
+  const restarting = [
+    'begin_planned_outage() { :; }',
+    'end_planned_outage() { :; }',
+    'staging_health_answers() { return 0; }',
+    'staging_ssh() { echo "SSH $1"; }',
+    'staging_value() { echo asia-northeast3; }',
+    'started_at_file="$run_directory/started-at"',
+    'echo 2026-10-24T00:00:00Z >"$started_at_file"',
+  ].join('\n');
+  const cuttingOver = [
+    'current_ledger_database() { echo sqlite; }',
+    'run_backup_and_expect_upload() { echo "CALL backup"; }',
+    'copy_ledger_to_postgres() { :; }',
+    'apply_postgres_switch() { :; }',
+    'reboot_app_vm() { echo "CALL reboot"; }',
+  ].join('\n');
+
+  it('fails up before the release tag moves when the app VM runs the recorded candidate', () => {
+    const { status, output } = rehearsal().run(
+      [
+        recordedRelease(candidateImage),
+        'check_up_inputs() { :; }',
+        'use_gcloud_credentials() { :; }',
+        'prepare_staging_run() { :; }',
+        'resolve_previous_release() { echo "CALL resolve previous release"; }',
+        'staging_output() { echo speely-staging-app; }',
+        'gcloud() { echo "GCLOUD $*" >&2; echo speely-staging-app; }',
+        'docker() { echo "DOCKER $*"; }',
+        'copy_server_image() { echo "CALL copy $1"; }',
+        'begin_planned_outage() { echo "CALL outage"; }',
+        `step_up ${candidateImage}`,
+      ].join('\n'),
+    );
+    expect(output).toContain('CALL resolve previous release');
+    expect(output).toContain('the app VM already runs the recorded release candidate');
+    expect(output).not.toMatch(/CALL copy|imagetools create|CALL outage/);
+    expect(status).toBe(1);
+  });
+
+  it('fails logs before reading them when the restarted server no longer runs the candidate', () => {
+    const { status, output } = rehearsal().run(
+      [recordedRelease(previousImage), restarting, 'step_logs'].join('\n'),
+    );
+    expect(output).toContain('SSH sudo systemctl restart speely-server.service');
+    expect(output).toContain('logs: the server runs the recorded release candidate, or the checks');
+    expect(output).not.toContain('check-staging-logs');
+    expect(status).toBe(1);
+  });
+
+  it('reads the logs once the restarted server runs the candidate', () => {
+    const { status, output } = rehearsal().run(
+      [recordedRelease(candidateImage), restarting, 'step_logs'].join('\n'),
+    );
+    expect(output).toContain('CALL tsx scripts/operations/staging/check-staging-logs.ts');
+    expect(status).toBe(0);
+  });
+
+  it('fails cutover before verifying the ledger when the rebooted server no longer runs the candidate', () => {
+    const { status, output } = rehearsal().run(
+      [recordedRelease(previousImage), restarting, cuttingOver, 'step_cutover'].join('\n'),
+    );
+    expect(output).toContain('CALL reboot');
+    expect(output).toContain(
+      'cutover: the server runs the recorded release candidate, or the checks',
+    );
+    expect(output).not.toContain('verify-staging-ledger');
+    expect(status).toBe(1);
+  });
+
+  it('fails a restart check that has no recorded candidate to compare with', () => {
+    const { status, output } = rehearsal().run(
+      [
+        recordedRelease(candidateImage),
+        'rm "$release_candidate_file"',
+        'expect_release_candidate_after_restart reboot',
+      ].join('\n'),
+    );
+    expect(output).toContain('reboot: no release candidate recorded');
+    expect(status).toBe(1);
   });
 });
 

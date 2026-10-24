@@ -153,6 +153,7 @@ step_logs() {
   staging_ssh 'sudo systemctl restart speely-server.service'
   wait_until "$server_unit_timeout_seconds" "health after the restart" staging_health_answers
   end_planned_outage
+  expect_release_candidate_after_restart "logs"
   run_tsx scripts/operations/staging/check-staging-logs.ts \
     --since "$(cat "$started_at_file")" --region "$(staging_value var.region)" \
     --planned-outages "$planned_outages_file"
@@ -161,8 +162,11 @@ step_logs() {
 # A restart pulls the release tag again: after a rerun of up it names the previous release, which would
 # then run on the data the candidate migrated.
 expect_release_candidate_after_restart() {
+  local candidate
+  candidate="$(cat "$release_candidate_file")" && [ -n "$candidate" ] \
+    || fail "$1: no release candidate recorded in $release_candidate_file: run infra/scripts/staging.sh up first"
   expect_server_digest "$1: the server runs the recorded release candidate, or the checks from here would measure an older server on the candidate's data (a rerun of up after switch moves the release tag back); run infra/scripts/staging.sh down, then start again from up" \
-    "$(cat "$release_candidate_file")"
+    "$candidate"
 }
 
 # Reset the app VM; the service must come back with the ledger intact.

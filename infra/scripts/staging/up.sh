@@ -177,8 +177,8 @@ step_up() {
   use_gcloud_credentials
   gcloud services enable --project "$staging_project_id" "${staging_bootstrap_apis[@]}"
   prepare_staging_run
-  refuse_up_after_switch
   resolve_previous_release
+  refuse_up_after_switch
   [ -s "$started_at_file" ] || date -u +%Y-%m-%dT%H:%M:%SZ >"$started_at_file"
   begin_planned_outage
 
