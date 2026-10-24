@@ -4,7 +4,9 @@ The staging acceptance test (`docs/process/environments.md`, "The acceptance tes
 URL with what a real client has: the web UI, the HTTP API, the installed Android app and the iOS app on a simulator. It uses no local server,
 proxy or database access. `coverage-map.md` maps every feature and MVP flow to its cases.
 
-Pass means every case passed once. Retries are off (the iOS cases' one exception, a stalled XCUITest, is below), `test.only` fails the run, and a flaky case fails it too.
+Pass means every case passed once. Retries are off, with one exception below: an iOS case whose XCUITest stalled
+runs once more, at most 2 such cases per run, and the run prints which. `test.only` fails the run, and Playwright
+never reruns a case, so any other flaky case fails it too.
 
 ## Inputs
 
@@ -64,7 +66,10 @@ what the test left back through the API. A case whose XCUITest does not pass fai
 xcodebuild log under `test-results/`. The one exception is a stall: when XCTest's 11-minute allowance or xcodebuild's
 wall clock runs out, the case runs once more on a clean app with fresh accounts and records an `ios-stall-retry`
 annotation in `reports/acceptance-ios-results.json`; a failed assertion is never retried, and a second stall fails the case.
-The simulator's software keyboard stalls a healthy run a few times in thirty cases. The suite turns the
+Every attempt that did not pass has its log and zipped `.xcresult` bundle attached to the case. The run ends with a line naming how many
+cases retried and which, and fails when more than 2 did: a release that stalls that often is investigated, not
+passed. The simulator's software keyboard stalled 1–5 of the 31 cases in each of three full runs of the local iOS suite on the
+shared Mac (`docs/validation/ios-validation.md`). The suite turns the
 keyboard's autocorrection, prediction and tutorials off when it boots the simulator, which may prevent it;
 the retry is the bound either way. When the run ends the simulator is erased again, so no session or synthetic
 data stays on it. The app's API calls are native, as on the phone, so a 5xx answered to them is caught by the

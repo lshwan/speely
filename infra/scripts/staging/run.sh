@@ -95,7 +95,7 @@ check_same_commit_gate() {
 
 # Down runs after any failure, interrupt or hangup, so a failed run never leaves billable resources.
 run_acceptance() {
-  local candidate="$1" run_status down_status log_follower
+  local candidate="$1" run_status down_status log_follower ios_stall_count
   check_up_inputs "$candidate"
   check_same_commit_gate "$candidate"
 
@@ -114,6 +114,8 @@ run_acceptance() {
   trap interrupt_phase INT TERM
   run_phase up_and_check "$candidate"
   run_status=$phase_status
+  # Read before down, which removes the run directory it lives in.
+  ios_stall_count="$(cat "$ios_stall_retries_file" 2>/dev/null || echo "no iOS stall count recorded")"
 
   # Nothing interrupts down halfway; to stop it, kill its process group by hand and run down again.
   trap '' INT TERM
@@ -130,7 +132,7 @@ run_acceptance() {
   elif [ "${phone_cases:-required}" = skipped ]; then
     echo "staging: every check that ran passed, but the phone cases were skipped (--without-phone): this run is NOT an acceptance pass; staging was torn down"
   else
-    echo "the acceptance run passed, and staging was torn down"
+    echo "the acceptance run passed ($ios_stall_count), and staging was torn down"
   fi
   sleep 1
   kill "$log_follower" 2>/dev/null || true

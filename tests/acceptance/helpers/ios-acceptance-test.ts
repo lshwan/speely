@@ -1,5 +1,7 @@
 import type { TestInfo } from '@playwright/test';
-import { readFile, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { access, readFile, rm } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { assertAppTargets } from '../../../scripts/device/ios/ios-app-origin';
 import {
   writeSyntheticCardFile,
@@ -23,6 +25,7 @@ import type { SyntheticAccount } from '../../device/helpers/account-screens';
 import { expect, test as acceptanceTest } from './acceptance-test';
 import { settleAbandonedAccount } from './ios-abandoned-attempt';
 import { signInStatus } from './ios-saved-records';
+import { stallRetryAnnotation } from './ios-stall-retries';
 import type { AccountRegistry } from './synthetic-accounts';
 import {
   acceptanceTestAllowanceSeconds,
@@ -75,6 +78,35 @@ type CaseContext = {
 
 const appTestScheme = 'SpeelyUITests';
 
+const exec = promisify(execFile);
+
+function attemptPaths(
+  testInfo: TestInfo,
+  method: string,
+  attempt: number,
+): { resultPath: string; logPath: string } {
+  return {
+    resultPath: testInfo.outputPath(`${method}-attempt-${attempt}.xcresult`),
+    logPath: testInfo.outputPath(`${method}-attempt-${attempt}.log`),
+  };
+}
+
+/** Attaches an attempt's xcodebuild log and, when xcodebuild wrote one, its result bundle zipped. */
+async function attachAttempt(testInfo: TestInfo, method: string, attempt: number): Promise<void> {
+  const { resultPath, logPath } = attemptPaths(testInfo, method, attempt);
+  const name = `${method}-attempt-${attempt}`;
+  await testInfo.attach(`${name}-log`, { path: logPath, contentType: 'text/plain' });
+  try {
+    await access(resultPath);
+  } catch {
+    // A run stopped before XCTest started leaves no result bundle; the log says why.
+    return;
+  }
+  const zipPath = `${resultPath}.zip`;
+  await exec('ditto', ['-c', '-k', '--keepParent', resultPath, zipPath]);
+  await testInfo.attach(`${name}-xcresult`, { path: zipPath, contentType: 'application/zip' });
+}
+
 /** Each attempt starts signed out, with no drafts, outbox or keys from the one before. */
 async function installCleanApp(simulator: SuiteSimulator, origin: string): Promise<void> {
   await resetAppState(simulator);
@@ -87,8 +119,7 @@ async function runAttempt(
   context: CaseContext,
 ): Promise<AppTestAttempt> {
   const { method, prepared, attempt } = options;
-  const resultPath = context.testInfo.outputPath(`${method}-attempt-${attempt}.xcresult`);
-  const logPath = context.testInfo.outputPath(`${method}-attempt-${attempt}.log`);
+  const { resultPath, logPath } = attemptPaths(context.testInfo, method, attempt);
   try {
     await runTestMethod({
       scheme: appTestScheme,
@@ -145,16 +176,19 @@ async function runAppTest<Prepared extends PreparedAccount>(
   for (let attempt = 1; ; attempt++) {
     const { verdict, pass } = await attemptAppTest(run, { ...context, attempt });
     if (verdict.type === 'passed') return pass;
-    if (verdict.type === 'failed' || attempt === appTestAttempts) {
-      await context.testInfo.attach(`${run.method}-attempt-${attempt}-log`, {
-        path: context.testInfo.outputPath(`${run.method}-attempt-${attempt}.log`),
-        contentType: 'text/plain',
+    try {
+      await attachAttempt(context.testInfo, run.method, attempt);
+    } catch (error) {
+      // Missing evidence must not turn a retryable stall into a failure with the wrong reason.
+      context.testInfo.annotations.push({
+        type: 'ios-attachment-failed',
+        description: `${run.method} attempt ${attempt}: ${error instanceof Error ? error.message : String(error)}`,
       });
-      assertAppTestPassed(verdict);
     }
-    // Recorded in the run's JSON report: a retried stall is visible, never silently green.
+    if (verdict.type === 'failed' || attempt === appTestAttempts) assertAppTestPassed(verdict);
+    // Counted at the end of the run and bounded there: a retried stall is visible, never silently green.
     context.testInfo.annotations.push({
-      type: 'ios-stall-retry',
+      type: stallRetryAnnotation,
       description: `${run.method} stalled on attempt ${attempt} and ran again with fresh accounts: ${verdict.reason}`,
     });
     console.error(`${run.method} stalled; running it once more with fresh accounts`);

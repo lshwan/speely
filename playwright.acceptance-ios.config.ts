@@ -30,6 +30,7 @@ export default defineConfig<object, AcceptanceOptions>({
   globalSetup: './tests/acceptance/helpers/ios-global-setup.ts',
   reporter: [
     ['list'],
+    ['./tests/acceptance/helpers/ios-stall-reporter.ts'],
     [
       'json',
       { outputFile: acceptanceReportPath('acceptance-ios-results', process.env[runLabelVariable]) },

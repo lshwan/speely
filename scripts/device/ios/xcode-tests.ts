@@ -13,6 +13,12 @@ const derivedDataPath = '.cache/ios-build';
 /** About three times the slowest healthy case; a simulator that stops reaching idle fails the case instead. */
 const defaultTestAllowanceSeconds = 900;
 
+/** How long an aborted command gets to stop on SIGTERM before it is killed. */
+const defaultKillGraceMs = 30_000;
+
+/** How long output may stay open after the command exited, held by a process it left behind. */
+const pipeDrainMs = 5_000;
+
 /** Time for xcodebuild to install, launch and tear down the test runner, outside the method's allowance. */
 const testRunnerOverheadSeconds = 600;
 
@@ -33,22 +39,50 @@ const simulatorSigning = [
   'CODE_SIGN_STYLE=Manual',
 ] as const;
 
-/** Runs a command with its output in a log file; rejects with the log's path when it fails or is aborted. */
+/**
+ * Runs a command with its output in a log file; rejects with the log's path when it fails or is aborted.
+ * An aborted command is waited for until it has exited, killed if SIGTERM does not stop it; a process it
+ * started may outlive it, so its output is closed shortly after it exits.
+ */
 export async function runLogged(
   command: string,
   args: readonly string[],
-  options: { logPath: string; signal: AbortSignal; env?: NodeJS.ProcessEnv },
+  options: { logPath: string; signal: AbortSignal; env?: NodeJS.ProcessEnv; killGraceMs?: number },
 ): Promise<void> {
-  const { logPath, signal, env } = options;
+  const { logPath, signal, env, killGraceMs = defaultKillGraceMs } = options;
   const log = createWriteStream(logPath);
   await once(log, 'open');
   const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], env, signal });
   child.stdout.pipe(log, { end: false });
   child.stderr.pipe(log, { end: false });
+  const timers: NodeJS.Timeout[] = [];
+  const killAfterGrace = (): void => {
+    timers.push(setTimeout(() => child.kill('SIGKILL'), killGraceMs));
+  };
+  signal.addEventListener('abort', killAfterGrace, { once: true });
+  if (signal.aborted) killAfterGrace();
+  child.once('exit', () => {
+    timers.push(
+      setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+      }, pipeDrainMs),
+    );
+  });
+  // The abort's 'error' comes before the process exits; only a spawn failure has no exit to wait for.
+  const closed = new Promise<number | null>((resolve, reject) => {
+    child.once('close', resolve);
+    child.once('error', error => {
+      if (child.pid === undefined) reject(error);
+    });
+  });
   try {
-    const [code] = await once(child, 'close');
+    const code = await closed;
+    signal.throwIfAborted();
     if (code !== 0) throw new Error(`${command} exited ${code}; see ${logPath}`);
   } finally {
+    for (const timer of timers) clearTimeout(timer);
+    signal.removeEventListener('abort', killAfterGrace);
     log.end();
     await once(log, 'close');
   }

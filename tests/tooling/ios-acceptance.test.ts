@@ -1,10 +1,11 @@
 import { mkdtemp, rm } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { writeSyntheticCardFile } from '../../scripts/device/ios/ios-file-fixture';
 import {
+  runLogged,
   testRunnerEnvironment,
   testRunWallClockSeconds,
   type TestOutcome,
@@ -14,6 +15,13 @@ import {
   suiteSimulatorName,
 } from '../../scripts/device/ios/ios-simulator';
 import { settleAbandonedAccount } from '../acceptance/helpers/ios-abandoned-attempt';
+import {
+  describeStallRetries,
+  isWithinStallBound,
+  maxStallRetriedCases,
+  stallRetryAnnotation,
+  tallyStallRetries,
+} from '../acceptance/helpers/ios-stall-retries';
 import {
   expectedImportRows,
   importedRowProblems,
@@ -271,4 +279,77 @@ describe('iOS stalled attempt accounts', () => {
     );
     expect(deleted).toEqual([]);
   });
+});
+
+describe('iOS stall retries in one run', () => {
+  const retried = (title: string) => ({ title, annotations: [{ type: stallRetryAnnotation }] });
+  const clean = (title: string) => ({ title, annotations: [{ type: 'xcresult' }] });
+
+  it('names every case that retried, and counts each case once however it ended', () => {
+    const tally = tallyStallRetries([clean('[I01] a'), retried('[I05] b'), clean('[I06] c')]);
+    expect(describeStallRetries(tally)).toBe(
+      `1 of 3 iOS cases retried a stall (at most ${maxStallRetriedCases} allowed): [I05] b`,
+    );
+    expect(describeStallRetries(tallyStallRetries([clean('[I01] a')]))).toBe(
+      `0 of 1 iOS cases retried a stall (at most ${maxStallRetriedCases} allowed)`,
+    );
+  });
+
+  it('passes the bound at two retried cases and fails it at three', () => {
+    const cases = ['[I01]', '[I02]', '[I03]'].map(retried);
+    expect(isWithinStallBound(tallyStallRetries(cases.slice(0, 2)))).toBe(true);
+    expect(isWithinStallBound(tallyStallRetries(cases))).toBe(false);
+  });
+});
+
+describe('iOS logged commands', () => {
+  // The command writes 'started' after setting its TERM trap, so the abort never races the trap.
+  async function waitForLogLine(logPath: string, line: string): Promise<void> {
+    for (let i = 0; i < 100; i++) {
+      if (existsSync(logPath) && readFileSync(logPath, 'utf8').includes(line)) return;
+      await new Promise(resolvePoll => setTimeout(resolvePoll, 50));
+    }
+    throw new Error(`the command never logged "${line}"`);
+  }
+
+  it('waits for an aborted command to exit before it rejects', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'speely-run-logged-'));
+    try {
+      const logPath = join(directory, 'command.log');
+      const aborted = new AbortController();
+      // The shell takes half a second to exit after TERM, as xcodebuild takes time to stop.
+      const running = runLogged(
+        '/bin/sh',
+        [
+          '-c',
+          "trap 'sleep 0.5; echo stopped; exit 0' TERM; echo started; while :; do sleep 0.05; done",
+        ],
+        { logPath, signal: aborted.signal },
+      );
+      await waitForLogLine(logPath, 'started');
+      aborted.abort();
+      await expect(running).rejects.toThrow();
+      expect(readFileSync(logPath, 'utf8')).toContain('stopped');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('kills an aborted command that ignores SIGTERM once its grace has passed', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'speely-run-logged-'));
+    try {
+      const logPath = join(directory, 'command.log');
+      const aborted = new AbortController();
+      const running = runLogged(
+        '/bin/sh',
+        ['-c', "trap '' TERM; echo started; while :; do sleep 0.05; done"],
+        { logPath, signal: aborted.signal, killGraceMs: 200 },
+      );
+      await waitForLogLine(logPath, 'started');
+      aborted.abort();
+      await expect(running).rejects.toThrow();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 10_000);
 });

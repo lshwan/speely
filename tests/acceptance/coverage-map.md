@@ -14,8 +14,9 @@ feature and MVP flow is covered when it can't run against a deployed server.
   in it, on a simulator of its own (`Speely_iOS_Acceptance`). Each case runs one XCUITest from
   `ios/App/SpeelyUITests/` as an account the case created, then reads what it left back through the API. A case whose XCUITest
   stalls (XCTest's allowance or the xcodebuild wall clock ran out) runs once more with fresh accounts, recorded as an
-  `ios-stall-retry` annotation; a failed assertion or a second stall fails it. The simulator's software keyboard
-  stalls a healthy run a few times in thirty cases, so without the retry most healthy runs would fail. The local
+  `ios-stall-retry` annotation; a failed assertion or a second stall fails it, and more than 2 retried cases fail
+  the run. The simulator's software keyboard stalled 1–5 of the 31 cases in each of three full runs of the local iOS suite
+  (`docs/validation/ios-validation.md`), so without the retry most healthy runs would fail. The local
   iOS suite (`scripts/device/ios/ios-suite.ts`) keeps the iOS cases that need a fixture in front of a local server:
   lost responses, delays, conflicts made by a second writer at a set moment, and remote erasure.
 - **No iOS case** marks a feature the iOS app shows only through the web bundle a `W` case drives, with no XCUITest

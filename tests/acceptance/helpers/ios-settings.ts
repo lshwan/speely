@@ -9,7 +9,10 @@ import type { SyntheticAccount } from '../../device/helpers/account-screens';
 /** Set by the iOS global setup for the workers: the simulator it erased, booted and built for. */
 export const acceptanceSimulatorVariable = 'SPEELY_IOS_ACCEPTANCE_SIMULATOR';
 
-/** About twice the slowest healthy local case (testNativeTableBatch, 317 s), so a stall ends early. */
+/**
+ * About twice the longest healthy run recorded for an XCUITest (testNativeTableBatch, 316.6 s, in
+ * docs/validation/ios-validation.md), so a stall ends early.
+ */
 export const acceptanceTestAllowanceSeconds = 660;
 
 /** A case runs its XCUITest at most twice: once, and once more only after a stall. */
@@ -22,6 +25,9 @@ const caseApiChecksMs = 5 * 60 * 1000;
 export const iosCaseTimeoutMs =
   appTestAttempts * testRunWallClockSeconds(acceptanceTestAllowanceSeconds) * 1000 +
   caseApiChecksMs;
+
+/** Where the stall-retry reporter writes its one-line summary, for the staging run's last line. */
+export const stallSummaryFileVariable = 'SPEELY_IOS_STALL_SUMMARY_FILE';
 
 /** Optional Ruby with the xcodeproj gem, for the test-target setup scripts, as the local iOS suite takes it. */
 export const rubyVariable = 'SPEELY_RUBY';
