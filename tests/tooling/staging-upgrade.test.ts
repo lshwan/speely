@@ -408,6 +408,63 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
   });
 });
 
+describe('staging upgrade rehearsal: a rerun of up after the switch', () => {
+  const resetting = [
+    'begin_planned_outage() { :; }',
+    'end_planned_outage() { :; }',
+    'staging_output() { echo "$1"; }',
+    'gcloud() { echo "GCLOUD $*"; }',
+    'staging_health_answers() { return 0; }',
+    // Each boot id read is a new one: the call runs in a subshell, so its count lives in a file.
+    'staging_ssh() { echo x >>"$run_directory/boot-ids"; echo "boot-$(wc -l <"$run_directory/boot-ids")"; }',
+  ].join('\n');
+
+  it('refuses up once the app VM runs the recorded candidate, before the release tag moves', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [recordedRelease(candidateImage), 'refuse_up_after_switch', 'echo "UP CONTINUED"'].join('\n'),
+    );
+    expect(output).toContain('the app VM already runs the recorded release candidate');
+    expect(output).toContain('resume with check --from previous');
+    expect(output).not.toContain('UP CONTINUED');
+    expect(status).toBe(1);
+  });
+
+  it('lets up go on before the switch, with no recorded candidate, or with no app VM to ask', () => {
+    for (const setup of [
+      recordedRelease(previousImage),
+      `${recordedRelease(candidateImage)}\nrm "$release_candidate_file"`,
+      `${recordedRelease(candidateImage)}\nserver_image_digests() { return 1; }`,
+    ]) {
+      const { run } = rehearsal();
+      const { status, output } = run(
+        [setup, 'refuse_up_after_switch', 'echo "UP CONTINUED"'].join('\n'),
+      );
+      expect(output).toContain('UP CONTINUED');
+      expect(status).toBe(0);
+    }
+  });
+
+  it('fails the reboot when the restarted server no longer runs the recorded candidate', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [recordedRelease(previousImage), resetting, 'step_reboot'].join('\n'),
+    );
+    expect(output).toContain('reboot: the server no longer runs the recorded release candidate');
+    expect(output).not.toContain('CALL tsx');
+    expect(status).toBe(1);
+  });
+
+  it('passes the reboot on the recorded candidate', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [recordedRelease(candidateImage), resetting, 'step_reboot'].join('\n'),
+    );
+    expect(output).toContain('CALL tsx scripts/operations/staging/verify-staging-ledger.ts');
+    expect(status).toBe(0);
+  });
+});
+
 describe('staging upgrade rehearsal: bounded builds', () => {
   it('stops a command past its timeout, with the processes it started, and fails naming it', () => {
     const { run } = rehearsal();

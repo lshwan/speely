@@ -45,6 +45,21 @@ release_commit_of() {
   echo "$commit"
 }
 
+# A rerun of up after the switch would move the release tag back to the previous release, under the data the
+# candidate migrated. No app VM to ask (a first up, or one down destroyed) means nothing has switched.
+refuse_up_after_switch() {
+  local candidate digests
+  [ -s "$release_candidate_file" ] || return 0
+  candidate="$(cat "$release_candidate_file")"
+  if [ -s "$previous_release_image_file" ] && [ "$(cat "$previous_release_image_file")" = "$candidate" ]; then
+    return 0
+  fi
+  digests="$(server_image_digests 2>/dev/null)" || return 0
+  if grep -qF -- "${candidate##*@}" <<<"$digests"; then
+    fail "the app VM already runs the recorded release candidate $candidate: staging has switched, and up would put the previous release back on the candidate's data. Run infra/scripts/staging.sh down, then start again from up (or, after down and up, resume with check --from previous). Nothing was changed on staging."
+  fi
+}
+
 # Before anything is created: the previous release, recorded for every later step.
 resolve_previous_release() {
   local image commit

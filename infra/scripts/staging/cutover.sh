@@ -62,6 +62,7 @@ step_cutover() {
   apply_postgres_switch
   reboot_app_vm
   end_planned_outage
+  expect_release_candidate_after_restart "cutover"
 
   expect_text "server start on Postgres" '"database":"postgres"' \
     "$(staging_ssh 'sudo journalctl -u speely-server -b --no-pager -o cat | grep -m1 server.started')"

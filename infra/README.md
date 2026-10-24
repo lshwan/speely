@@ -491,7 +491,7 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `up --image …` | API 사용 설정 → 이전 릴리스 확인(운영 이미지 digest와 `SPEELY_RELEASE`, 읽기만) → 남겨 둔 자원 가져오기(이 체크아웃의 state에 없으면 `terraform import`) → 비밀 슬롯·레지스트리·DNS 영역(없을 때만) 생성 → DNS 위임 → 비밀값 → 이전 릴리스 이미지 복사(후보는 기록만) → 전체 apply → 인증서 ACTIVE(남겨 둔 인증서는 이미 ACTIVE)와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다). 끝에 걸린 시간(apply까지, 인증서 ACTIVE까지, 전체)을 출력한다 |
+| `up --image …` | API 사용 설정 → 앱 VM이 이미 기록된 후보로 돌고 있으면(전환 뒤의 up 재실행) 아무것도 바꾸지 않고 멈춤 → 이전 릴리스 확인(운영 이미지 digest와 `SPEELY_RELEASE`, 읽기만) → 남겨 둔 자원 가져오기(이 체크아웃의 state에 없으면 `terraform import`) → 비밀 슬롯·레지스트리·DNS 영역(없을 때만) 생성 → DNS 위임 → 비밀값 → 이전 릴리스 이미지 복사(후보는 기록만) → 전체 apply → 인증서 ACTIVE(남겨 둔 인증서는 이미 ACTIVE)와 health 대기 → 로컬 `.models/`의 디자인 모델을 IAP로 복사하고 SHA-256을 맞춰 본 뒤 데이터 디스크에 설치 (모델 파일이 없으면 아무것도 만들기 전에 멈춘다). 끝에 걸린 시간(apply까지, 인증서 ACTIVE까지, 전체)을 출력한다 |
 | `check [--from STEP]` | 점검 단계를 차례로. 실패하면 다시 시작할 명령을 출력한다 |
 | `--without-phone` | `run`·`check`에서 `phone` 단계와 업그레이드 리허설의 폰 부분(이전 앱 빌드·설치, 폰 시드, 이전 앱 케이스)을 건너뛴다. 그 실행은 나머지가 모두 통과해도 인수테스트 통과가 아니다(`run`은 종료 코드 1과 요약의 NOT an acceptance pass, `check`는 나머지 단계가 모두 통과하면 종료 코드 3) |
 | `STEP` | 점검 단계 하나 |
@@ -511,8 +511,8 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 | `acceptance` | `npm run test:acceptance`: 웹 인수테스트 전부(데스크톱·모바일, `tests/acceptance/web`)를 `SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app`과 스테이징 Resend 키로 |
 | `phone` | 필수. 스테이징 주소로 디버그 앱을 빌드해 `SPEELY_PHYSICAL_SERIAL` 테스트 폰(USB)에 설치하고 `npm run test:acceptance:phone`. 시리얼이 없으면 실패한다. 마지막 케이스 [P16]이 모델 전체를 받아 폰에서 디자인하므로 약 25분이 더 걸린다 |
 | `operations` | 백업 실행과 업로드, 스테이징 버킷에서 복원해 합성 거래까지 대조, 계정 삭제 후 개인정보 로그 업로드 |
-| `reboot` | 앱 VM 리셋 → 새 boot id, health, 데이터 유지 |
-| `cutover` | 아래 Postgres 전환 절차를 그대로 리허설하고, 같은 데이터와 `rotate-postgres` 백업 복원을 확인 |
+| `reboot` | 앱 VM 리셋 → 새 boot id, health, 여전히 기록된 후보 digest로 실행 중, 데이터 유지 |
+| `cutover` | 아래 Postgres 전환 절차를 그대로 리허설하고, 재부팅 뒤에도 기록된 후보 digest로 실행 중인지, 같은 데이터와 `rotate-postgres` 백업 복원을 확인 |
 | `logs` | 실제 Jev로 분류를 한 번 더 요청하고 서버를 정상 종료해 분류 로그를 내보낸 뒤: 심각도 파싱, 부하 분산기·서버 trace 연결, `log.rejected` 0건, 예상 밖 ERROR 0건, 오류 지표, 분류 로그는 자기 버킷에만, 부하 분산기·서버(`http.request`)의 5xx 0건(심각도와 무관: 처리된 503은 WARNING `request.refused`로도 남는다). `up`·`switch`·`reboot`·`cutover`·`logs`가 서버를 일부러 내린 구간(실행 디렉터리의 `planned-outages`, 앞뒤 1분 여유)의 부하 분산기 5xx만 제외하고, 그 구간에도 서버가 직접 답한 5xx는 실패다 |
 
 `acceptance`는 앱 기능 인수테스트를 돌린다. 케이스와 기능별 범위는 `tests/acceptance/README.md`와 `tests/acceptance/coverage-map.md`에 있다. 실제 폰 케이스(`npm run test:acceptance:phone`)는 `phone` 단계가 스테이징 주소로 빌드한 앱을 테스트 폰에 설치해 돌린다.

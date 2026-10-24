@@ -158,6 +158,15 @@ step_logs() {
     --planned-outages "$planned_outages_file"
 }
 
+# A restart pulls the release tag again: after a rerun of up it names the previous release, which would
+# then run on the data the candidate migrated.
+expect_release_candidate_after_restart() {
+  local candidate
+  candidate="$(cat "$release_candidate_file")"
+  grep -qF -- "${candidate##*@}" <<<"$(server_image_digests)" \
+    || fail "$1: the server no longer runs the recorded release candidate $candidate (a rerun of up after switch moves the release tag back to the previous release), so the checks from here would measure an older server on the candidate's data: run infra/scripts/staging.sh down, then start again from up"
+}
+
 # Reset the app VM; the service must come back with the ledger intact.
 step_reboot() {
   local boot_before boot_after
@@ -168,6 +177,7 @@ step_reboot() {
   end_planned_outage
   boot_after="$(staging_ssh 'cat /proc/sys/kernel/random/boot_id')"
   [ "$boot_before" != "$boot_after" ] || fail "the app VM did not reboot"
+  expect_release_candidate_after_restart "reboot"
   run_tsx scripts/operations/staging/verify-staging-ledger.ts
   echo "reboot: the service came back and the ledger persisted"
 }
