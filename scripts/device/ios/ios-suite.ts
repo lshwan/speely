@@ -11,6 +11,7 @@ import {
   installApp,
   installedAppBundle,
   prepareSuiteSimulator,
+  suiteSimulatorName,
   releaseSuiteSimulator,
   resetAppState,
   syntheticFileDirectory,
@@ -323,8 +324,11 @@ function attemptResult(suiteCase: SuiteCase, failures: string[]): CaseAttemptRes
 }
 
 /** Erases and reboots the suite simulator, whose idle handling a stall leaves suspect; the case reinstalls the app. */
-async function restartSuiteSimulator(simulator: SuiteSimulator): Promise<void> {
-  const restarted = await prepareSuiteSimulator(simulator.name);
+async function restartSuiteSimulator(
+  simulator: SuiteSimulator,
+  interrupted: AbortSignal,
+): Promise<void> {
+  const restarted = await prepareSuiteSimulator(simulator.name, interrupted);
   if (restarted.udid !== simulator.udid)
     throw new Error(`${restarted.name} came back as ${restarted.udid}, not ${simulator.udid}`);
 }
@@ -345,7 +349,7 @@ async function runCaseWithStallRetry(options: {
       );
       return evidenceDirectory;
     },
-    restartSimulator: () => restartSuiteSimulator(context.simulator),
+    restartSimulator: () => restartSuiteSimulator(context.simulator, context.interrupted),
     isInterrupted: () => context.interrupted.aborted,
     retriedCases,
   });
@@ -387,7 +391,7 @@ async function runSuite(options: {
   const prepared: { simulator?: SuiteSimulator } = {};
 
   try {
-    const simulator = await prepareSuiteSimulator();
+    const simulator = await prepareSuiteSimulator(suiteSimulatorName, interrupted);
     prepared.simulator = simulator;
     console.error(`iOS suite on ${simulator.name} (${simulator.udid}); records in ${runDirectory}`);
     const buildFields = await buildSimulatorTestApp({

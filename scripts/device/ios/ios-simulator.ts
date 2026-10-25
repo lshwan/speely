@@ -1,7 +1,13 @@
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import {
+  screenshotBrightness,
+  watchPostEraseBootScreen,
+  type PostEraseBootScreen,
+} from './post-erase-boot-screen';
 
 const exec = promisify(execFile);
 
@@ -82,13 +88,59 @@ async function quietKeyboard(udid: string): Promise<void> {
     );
 }
 
-/** Finds or creates the named simulator, erases it, boots it and quiets its keyboard. */
-export async function prepareSuiteSimulator(name = suiteSimulatorName): Promise<SuiteSimulator> {
+/** Measured 35–55 s after `bootstatus` returns; the bound leaves room for a loaded Mac. */
+const postEraseBootScreenTimeoutMs = 180_000;
+
+const bootScreenPollIntervalMs = 250;
+
+/** A 393×852 pt screen at 3× is about 12 MB as a 32-bit BMP. */
+const screenshotByteLimit = 64 * 1024 * 1024;
+
+async function screenBrightness(udid: string): Promise<number> {
+  const { stdout } = await exec('xcrun', ['simctl', 'io', udid, 'screenshot', '--type=bmp', '-'], {
+    encoding: 'buffer',
+    maxBuffer: screenshotByteLimit,
+  });
+  return screenshotBrightness(stdout);
+}
+
+/** Watches the screen until the erased simulator's late boot screen has come and gone, or the bound passes. */
+async function waitOutPostEraseBootScreen(
+  udid: string,
+  signal: AbortSignal | undefined,
+): Promise<PostEraseBootScreen> {
+  const deadline = Date.now() + postEraseBootScreenTimeoutMs;
+  let bootScreen: PostEraseBootScreen = 'awaited';
+  while (bootScreen !== 'passed' && Date.now() < deadline) {
+    signal?.throwIfAborted();
+    bootScreen = watchPostEraseBootScreen(bootScreen, await screenBrightness(udid));
+    await delay(bootScreenPollIntervalMs, undefined, { signal });
+  }
+  return bootScreen;
+}
+
+/**
+ * Finds or creates the named simulator, erases it, boots it, quiets its keyboard and waits out the
+ * boot screen an erase brings back, so no test tap lands on it. An aborted signal stops the wait.
+ */
+export async function prepareSuiteSimulator(
+  name = suiteSimulatorName,
+  signal?: AbortSignal,
+): Promise<SuiteSimulator> {
   const udid = await findOrCreateSuiteSimulator(name);
   await eraseSuiteSimulator({ name, udid });
   await simctl('boot', udid);
   await simctl('bootstatus', udid, '-b');
   await quietKeyboard(udid);
+  const bootScreen = await waitOutPostEraseBootScreen(udid, signal);
+  if (bootScreen === 'showing')
+    throw new Error(
+      `${name} still shows its boot screen ${String(postEraseBootScreenTimeoutMs / 1000)} s after booting`,
+    );
+  if (bootScreen === 'awaited')
+    console.error(
+      `${name}: no post-erase boot screen within ${String(postEraseBootScreenTimeoutMs / 1000)} s; continuing`,
+    );
   return { name, udid, runtime: suiteRuntime };
 }
 
