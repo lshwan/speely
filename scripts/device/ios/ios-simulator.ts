@@ -119,16 +119,12 @@ async function waitOutPostEraseBootScreen(
   return bootScreen;
 }
 
-/**
- * Finds or creates the named simulator, erases it, boots it, quiets its keyboard and waits out the
- * boot screen an erase brings back, so no test tap lands on it. An aborted signal stops the wait.
- */
-export async function prepareSuiteSimulator(
-  name = suiteSimulatorName,
-  signal?: AbortSignal,
-): Promise<SuiteSimulator> {
-  const udid = await findOrCreateSuiteSimulator(name);
-  await eraseSuiteSimulator({ name, udid });
+/** Boots the erased simulator and waits until a test may drive it; throws if it never settles. */
+async function bootErasedSimulator(
+  simulator: { name: string; udid: string },
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  const { name, udid } = simulator;
   await simctl('boot', udid);
   await simctl('bootstatus', udid, '-b');
   await quietKeyboard(udid);
@@ -141,7 +137,34 @@ export async function prepareSuiteSimulator(
     console.error(
       `${name}: no post-erase boot screen within ${String(postEraseBootScreenTimeoutMs / 1000)} s; continuing`,
     );
-  return { name, udid, runtime: suiteRuntime };
+}
+
+/**
+ * Finds or creates the named simulator, erases it, boots it, quiets its keyboard and waits out the
+ * boot screen an erase brings back, so no test tap lands on it. An aborted signal stops the wait.
+ * A simulator that fails to settle, abort included, is erased and shut down before the error is
+ * rethrown, since no caller holds it yet to release it.
+ */
+export async function prepareSuiteSimulator(
+  name = suiteSimulatorName,
+  signal?: AbortSignal,
+): Promise<SuiteSimulator> {
+  const simulator = { name, udid: await findOrCreateSuiteSimulator(name) };
+  await eraseSuiteSimulator(simulator);
+  try {
+    await bootErasedSimulator(simulator, signal);
+  } catch (error) {
+    try {
+      await eraseSuiteSimulator(simulator);
+    } catch (releaseError) {
+      throw new AggregateError(
+        [error, releaseError],
+        `${name} failed to boot and could not be erased afterwards`,
+      );
+    }
+    throw error;
+  }
+  return { ...simulator, runtime: suiteRuntime };
 }
 
 /** Erases the simulator's synthetic accounts, drafts and files and leaves it shut down. */
