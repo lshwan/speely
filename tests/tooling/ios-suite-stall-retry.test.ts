@@ -139,7 +139,8 @@ async function runScripted(options: {
   name: string;
   verdicts: readonly AppTestVerdict[];
   retriedCases: number;
-  interruptAfterRestart?: boolean;
+  /** The run is interrupted (SIGINT or SIGTERM) right after this step. */
+  interruptAfter?: 'attempt' | 'restart';
 }) {
   const steps: string[] = [];
   const remaining = [...options.verdicts];
@@ -149,6 +150,7 @@ async function runScripted(options: {
       const verdict = remaining.shift();
       if (!verdict) throw new Error(`${options.name} ran more attempts than scripted`);
       steps.push('attempt');
+      interrupted.value = interrupted.value || options.interruptAfter === 'attempt';
       return fakeAttempt(options.name, verdict);
     },
     keepStalledAttempt: async attempt => {
@@ -157,7 +159,7 @@ async function runScripted(options: {
     },
     restartSimulator: async () => {
       steps.push('restart');
-      interrupted.value = options.interruptAfterRestart ?? false;
+      interrupted.value = interrupted.value || options.interruptAfter === 'restart';
     },
     isInterrupted: () => interrupted.value,
     retriedCases: options.retriedCases,
@@ -232,11 +234,24 @@ describe('iOS suite stall retry loop', () => {
       name: 'password',
       verdicts: [hung, passed],
       retriedCases: 0,
-      interruptAfterRestart: true,
+      interruptAfter: 'restart',
     });
     expect(steps).toEqual(['attempt', 'keep 1', 'restart']);
     expect(result.passed).toBe(false);
     expect(result.stalledAttempts).toHaveLength(1);
+  });
+
+  it('neither keeps nor retries a stalled attempt when the run was interrupted during it', async () => {
+    const { result, steps } = await runScripted({
+      name: 'password',
+      verdicts: [hung, passed],
+      retriedCases: 0,
+      interruptAfter: 'attempt',
+    });
+    expect(steps).toEqual(['attempt']);
+    expect(result.passed).toBe(false);
+    expect(result.failures).toEqual([expect.stringContaining('exceeded execution time allowance')]);
+    expect(result.stalledAttempts).toEqual([]);
   });
 
   it('fails the case when the retry cannot start', async () => {
