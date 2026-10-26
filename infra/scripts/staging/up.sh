@@ -44,8 +44,11 @@ read_staging_keys() {
 }
 
 # A destroyed log bucket waits 7 days in DELETE_REQUESTED and blocks a new one of the same name.
-adopt_categorization_log_bucket() {
-  local region lifecycle
+# Undeleted, it is adopted by apply: the provider's create takes over an existing bucket. A state
+# entry apply would replace (imported with project "projects/<id>", or tainted by a failed adopt)
+# is dropped instead, since a replace deletes the bucket and the recreate then fails on it.
+reuse_categorization_log_bucket() {
+  local region lifecycle entry
   region="$(staging_value var.region)"
   lifecycle="$(gcloud logging buckets describe "$categorization_log_bucket" --location="$region" \
     --format='value(lifecycleState)' 2>/dev/null || true)"
@@ -53,9 +56,11 @@ adopt_categorization_log_bucket() {
   if [ "$lifecycle" = DELETE_REQUESTED ]; then
     gcloud logging buckets undelete "$categorization_log_bucket" --location="$region"
   fi
-  [ -z "$(staging_terraform state list "$categorization_log_address")" ] || return 0
-  staging_terraform import -input=false "${terraform_variables[@]}" "$categorization_log_address" \
-    "projects/$staging_project_id/locations/$region/buckets/$categorization_log_bucket"
+  [ -n "$(staging_terraform state list "$categorization_log_address")" ] || return 0
+  entry="$(staging_terraform state show -no-color "$categorization_log_address")" || return 1
+  if grep -q '^# .*: (tainted)$' <<<"$entry" || grep -qE '^ *project *= *"projects/' <<<"$entry"; then
+    staging_terraform state rm "$categorization_log_address"
+  fi
 }
 
 # The only change staging makes in the speely.app zone; down --all removes it.
@@ -182,7 +187,7 @@ step_up() {
   [ -s "$started_at_file" ] || date -u +%Y-%m-%dT%H:%M:%SZ >"$started_at_file"
   begin_planned_outage
 
-  adopt_categorization_log_bucket
+  reuse_categorization_log_bucket
   adopt_kept_resources
   staging_terraform apply -input=false -auto-approve "${terraform_variables[@]}" "${first_stage_targets[@]}"
   delegate_staging_subdomain
