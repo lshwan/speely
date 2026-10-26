@@ -44,11 +44,11 @@ read_staging_keys() {
 }
 
 # A destroyed log bucket waits 7 days in DELETE_REQUESTED and blocks a new one of the same name.
-# Undeleted, it is adopted by apply: the provider's create takes over an existing bucket. Never
-# import it: the importer stores project as "projects/<id>", and the config's bare id then forces
-# a replacement that deletes the bucket again.
+# Undeleted, it is adopted by apply: the provider's create takes over an existing bucket. A state
+# entry apply would replace (imported with project "projects/<id>", or tainted by a failed adopt)
+# is dropped instead, since a replace deletes the bucket and the recreate then fails on it.
 reuse_categorization_log_bucket() {
-  local region lifecycle project
+  local region lifecycle entry
   region="$(staging_value var.region)"
   lifecycle="$(gcloud logging buckets describe "$categorization_log_bucket" --location="$region" \
     --format='value(lifecycleState)' 2>/dev/null || true)"
@@ -57,11 +57,10 @@ reuse_categorization_log_bucket() {
     gcloud logging buckets undelete "$categorization_log_bucket" --location="$region"
   fi
   [ -n "$(staging_terraform state list "$categorization_log_address")" ] || return 0
-  project="$(staging_terraform state show -no-color "$categorization_log_address" \
-    | awk -F'"' '$1 ~ /^ *project *= *$/ { print $2 }')" || return 1
-  case "$project" in
-    projects/*) staging_terraform state rm "$categorization_log_address" ;;
-  esac
+  entry="$(staging_terraform state show -no-color "$categorization_log_address")" || return 1
+  if grep -q '^# .*: (tainted)$' <<<"$entry" || grep -qE '^ *project *= *"projects/' <<<"$entry"; then
+    staging_terraform state rm "$categorization_log_address"
+  fi
 }
 
 # The only change staging makes in the speely.app zone; down --all removes it.

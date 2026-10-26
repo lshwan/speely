@@ -84,9 +84,10 @@ describe('staging up reuses kept resources', () => {
 
     function reuseBucket(options: {
       readonly lifecycle: string;
-      readonly stateProject: string | undefined;
+      readonly stateEntry: { readonly project: string; readonly tainted: boolean } | undefined;
     }): ShellOutcome {
-      const stateEntry = options.stateProject === undefined ? '' : categorizationAddress;
+      const listed = options.stateEntry === undefined ? '' : categorizationAddress;
+      const heading = options.stateEntry?.tainted ? `# ${categorizationAddress}: (tainted)` : '';
       return runUpFunctions(
         [
           'staging_value() { echo asia-northeast3; }',
@@ -98,8 +99,8 @@ describe('staging up reuses kept resources', () => {
           '}',
           'staging_terraform() {',
           '  case "$1 ${2:-}" in',
-          `    "state list") echo "${stateEntry}" ;;`,
-          `    "state show") printf '%s\\n' "resource \\"x\\" \\"y\\" {" '    location         = "asia-northeast3"' '    project          = "${options.stateProject ?? ''}"' '}' ;;`,
+          `    "state list") echo "${listed}" ;;`,
+          `    "state show") printf '%s\\n' '${heading}' "resource \\"x\\" \\"y\\" {" '    location         = "asia-northeast3"' '    project          = "${options.stateEntry?.project ?? ''}"' '}' ;;`,
           '    *) echo "CALL terraform $*" >&3 ;;',
           '  esac',
           '}',
@@ -111,7 +112,7 @@ describe('staging up reuses kept resources', () => {
     it('undeletes a destroyed bucket and leaves it to apply, never importing it', () => {
       const { status, output } = reuseBucket({
         lifecycle: 'DELETE_REQUESTED',
-        stateProject: undefined,
+        stateEntry: undefined,
       });
 
       expect(calls(output)).toEqual([
@@ -123,7 +124,7 @@ describe('staging up reuses kept resources', () => {
     it('drops a state entry an import left in the projects/ form, so apply adopts the bucket', () => {
       const { status, output } = reuseBucket({
         lifecycle: 'ACTIVE',
-        stateProject: 'projects/speely-staging',
+        stateEntry: { project: 'projects/speely-staging', tainted: false },
       });
 
       expect(calls(output)).toEqual([`CALL terraform state rm ${categorizationAddress}`]);
@@ -133,10 +134,20 @@ describe('staging up reuses kept resources', () => {
     it('keeps a state entry already in the config’s bare project form', () => {
       const { status, output } = reuseBucket({
         lifecycle: 'ACTIVE',
-        stateProject: 'speely-staging',
+        stateEntry: { project: 'speely-staging', tainted: false },
       });
 
       expect(calls(output)).toEqual([]);
+      expect(status).toBe(0);
+    });
+
+    it('drops a tainted state entry, so apply adopts the bucket instead of replacing it', () => {
+      const { status, output } = reuseBucket({
+        lifecycle: 'ACTIVE',
+        stateEntry: { project: 'speely-staging', tainted: true },
+      });
+
+      expect(calls(output)).toEqual([`CALL terraform state rm ${categorizationAddress}`]);
       expect(status).toBe(0);
     });
   });
