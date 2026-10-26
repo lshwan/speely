@@ -79,6 +79,68 @@ describe('staging up reuses kept resources', () => {
     expect(status).toBe(1);
   });
 
+  describe('the categorization log bucket', () => {
+    const categorizationAddress = 'google_logging_project_bucket_config.jev_categorization';
+
+    function reuseBucket(options: {
+      readonly lifecycle: string;
+      readonly stateProject: string | undefined;
+    }): ShellOutcome {
+      const stateEntry = options.stateProject === undefined ? '' : categorizationAddress;
+      return runUpFunctions(
+        [
+          'staging_value() { echo asia-northeast3; }',
+          'gcloud() {',
+          '  case "$1 $2 $3" in',
+          `    "logging buckets describe") echo "${options.lifecycle}" ;;`,
+          '    *) echo "CALL gcloud $*" >&3 ;;',
+          '  esac',
+          '}',
+          'staging_terraform() {',
+          '  case "$1 ${2:-}" in',
+          `    "state list") echo "${stateEntry}" ;;`,
+          `    "state show") printf '%s\\n' "resource \\"x\\" \\"y\\" {" '    location         = "asia-northeast3"' '    project          = "${options.stateProject ?? ''}"' '}' ;;`,
+          '    *) echo "CALL terraform $*" >&3 ;;',
+          '  esac',
+          '}',
+        ],
+        'reuse_categorization_log_bucket',
+      );
+    }
+
+    it('undeletes a destroyed bucket and leaves it to apply, never importing it', () => {
+      const { status, output } = reuseBucket({
+        lifecycle: 'DELETE_REQUESTED',
+        stateProject: undefined,
+      });
+
+      expect(calls(output)).toEqual([
+        'CALL gcloud logging buckets undelete jev-categorization --location=asia-northeast3',
+      ]);
+      expect(status).toBe(0);
+    });
+
+    it('drops a state entry an import left in the projects/ form, so apply adopts the bucket', () => {
+      const { status, output } = reuseBucket({
+        lifecycle: 'ACTIVE',
+        stateProject: 'projects/speely-staging',
+      });
+
+      expect(calls(output)).toEqual([`CALL terraform state rm ${categorizationAddress}`]);
+      expect(status).toBe(0);
+    });
+
+    it('keeps a state entry already in the config’s bare project form', () => {
+      const { status, output } = reuseBucket({
+        lifecycle: 'ACTIVE',
+        stateProject: 'speely-staging',
+      });
+
+      expect(calls(output)).toEqual([]);
+      expect(status).toBe(0);
+    });
+  });
+
   it('writes each operator key as the only live version, and keeps a rerun’s generated secrets', () => {
     const { status, output } = runUpFunctions(
       [
