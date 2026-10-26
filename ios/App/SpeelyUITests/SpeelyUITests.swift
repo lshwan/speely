@@ -31,6 +31,10 @@ private let menuOptionTimeout: TimeInterval = 10
 private let dragSettleSeconds: TimeInterval = 0.3
 /// A tap in the status bar scrolls the page to the top instead of reaching the control under it.
 private let statusBarClearance: CGFloat = 60
+private let importModeTaps = 3
+private let importModeSettleTimeout: TimeInterval = 3
+/// WebKit labels the open import dialog "<title>, <localized role>"; the title alone is the page's open button.
+private let importDialogLabelPrefix = "소비 가져오기, "
 
 private enum ScrollDirection {
   case up
@@ -501,8 +505,8 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS REFRESH CAFE", amount: "7300")
-    tapRevealed(importMode("붙여넣기 · 파일", in: webView), in: webView)
-    tapRevealed(importMode("직접 기록", in: webView), in: webView)
+    selectImportMode("붙여넣기 · 파일", in: webView)
+    selectImportMode("직접 기록", in: webView)
     XCTAssertEqual(webView.textFields["가맹점 이름"].value as? String, "IOS REFRESH CAFE")
     tapRevealed(webView.buttons["가져오기 닫기"], in: webView)
     XCTAssertFalse(webView.buttons["기록 저장"].isHittable)
@@ -1099,7 +1103,20 @@ final class SpeelyUITests: XCTestCase {
 
   private func openManualEntry(_ webView: XCUIElement) {
     tapRevealed(webView.buttons["소비 가져오기"].firstMatch, in: webView)
-    tapAfterAppearing(importMode("직접 기록", in: webView), timeout: 15)
+    XCTAssertTrue(importMode("직접 기록", in: webView).waitForExistence(timeout: 15))
+    selectImportMode("직접 기록", in: webView)
+  }
+
+  /// WebKit can drop a tap that lands while a live refresh commits; choosing the same mode again is harmless.
+  private func selectImportMode(_ label: String, in webView: XCUIElement) {
+    let mode = importMode(label, in: webView)
+    let selected = NSPredicate(format: "value == %@", "1")
+    for _ in 0..<importModeTaps {
+      tapRevealed(mode, in: webView)
+      let modeTaken = XCTNSPredicateExpectation(predicate: selected, object: mode)
+      if XCTWaiter.wait(for: [modeTaken], timeout: importModeSettleTimeout) == .completed { return }
+    }
+    XCTFail("\(label) mode never took the tap")
   }
 
   private func fillManualEntry(_ webView: XCUIElement, merchant: String, amount: String) {
@@ -1316,10 +1333,19 @@ final class SpeelyUITests: XCTestCase {
     }
   }
 
+  /// The open import dialog clips its content; a tap below its frame lands on the backdrop and closes it.
+  private func visibleFrame(in webView: XCUIElement) -> CGRect {
+    let importDialog = webView.otherElements.matching(
+      NSPredicate(format: "label BEGINSWITH %@", importDialogLabelPrefix)
+    ).firstMatch
+    return importDialog.exists ? importDialog.frame : webView.frame
+  }
+
   /// The app's fixed tab bar covers the bottom of the page, so a control can exist yet sit under it.
   private func tapRevealed(_ element: XCUIElement, in webView: XCUIElement) {
     let isRevealed = {
       element.isHittable && element.frame.midY > webView.frame.minY + statusBarClearance
+        && element.frame.maxY <= self.visibleFrame(in: webView).maxY
     }
     XCTAssertTrue(element.waitForExistence(timeout: revealTimeout), "\(element) never appeared")
     for _ in 0..<revealDrags {
