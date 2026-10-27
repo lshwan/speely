@@ -20,6 +20,8 @@ export type ReportedCase = {
   traceIds: string[];
   createdIds: string[];
   phoneModel: string | undefined;
+  /** The result's error messages, as Playwright reported them. */
+  errors: string[];
 };
 
 // The reports acceptanceReportPath names: acceptance-results, acceptance-<suite>-results, each with an optional label.
@@ -43,6 +45,7 @@ const resultSchema = z.looseObject({
   duration: z.number().nonnegative(),
   annotations: z.array(annotationSchema).default([]),
   attachments: z.array(z.looseObject({ name: z.string() })).default([]),
+  errors: z.array(z.looseObject({ message: z.string().optional() })).default([]),
 });
 
 const testSchema = z.looseObject({
@@ -114,6 +117,7 @@ function reportedCase(reportName: string, { spec, test, result }: SpecResult): R
     phoneModel: annotations
       .find(annotation => annotation.type === phoneModelAnnotation)
       ?.description?.trim(),
+    errors: result.errors.flatMap(error => error.message ?? []),
   };
 }
 

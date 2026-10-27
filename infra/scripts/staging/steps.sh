@@ -235,8 +235,20 @@ step_logs() {
 # It reads Cloud Logging only, so it needs no VM. $1 is required or optional: whether no case results since the
 # run started is a failure.
 trace_acceptance_cases() {
+  local previous_release
+  previous_release="$(previous_release_to_trace)"
   run_tsx scripts/operations/staging/acceptance-test-logs.ts \
-    --since "$(cat "$started_at_file")" --production-project "$production_project_id" --results "$1"
+    --since "$(cat "$started_at_file")" --production-project "$production_project_id" --results "$1" \
+    ${previous_release:+--previous-release "$previous_release"}
+}
+
+# The previous release's commit, whose server's missing checkpoints the tracer lists apart; nothing when staging
+# came up on the candidate's own image, whose gaps are all the candidate's.
+previous_release_to_trace() {
+  [ -s "$previous_release_commit_file" ] && [ -s "$previous_release_image_file" ] \
+    && [ -s "$release_candidate_file" ] || return 0
+  [ "$(cut -d@ -f2 <"$previous_release_image_file")" != "$(cut -d@ -f2 <"$release_candidate_file")" ] || return 0
+  cat "$previous_release_commit_file"
 }
 
 # A restart pulls the release tag again: after a rerun of up it names the previous release, which would

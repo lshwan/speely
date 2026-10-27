@@ -13,6 +13,7 @@ import {
 import {
   describeFlow,
   flowGapsOf,
+  judgeFlowGaps,
   requestFlowsOf,
   selectCaseRecords,
   type CaseLogRequest,
@@ -286,6 +287,81 @@ describe("rebuilding a case's flow", () => {
   });
 });
 
+describe("judging a case's gaps across the upgrade rehearsal's switch", () => {
+  const previousCommit = '05775efadacb59e5409f371a0a4cca63501d627f';
+  const answeredBy = (release: string) => ({ runtime: { instance: 'speely', release } });
+
+  /** A state change the previous release answered without a checkpoint, the same after the switch, and a stray line. */
+  function rehearsalRecords(): RunLogRecord[] {
+    const route = { method: 'POST', route: '/api/account/device-erasure-key', status: 200 };
+    return parseCloudLogEntries([
+      loadBalancerEntry(traceIdOf('1'), {
+        offsetSeconds: 1,
+        path: '/api/account/device-erasure-key',
+        status: 200,
+        method: 'POST',
+      }),
+      serverEntry(traceIdOf('1'), 1, request(route, answeredBy('05775efadacb'))),
+      loadBalancerEntry(traceIdOf('2'), {
+        offsetSeconds: 2,
+        path: '/api/account/device-erasure-key',
+        status: 200,
+        method: 'POST',
+      }),
+      serverEntry(traceIdOf('2'), 2, request(route, answeredBy('3c60958abcde'))),
+      serverEntry(traceIdOf('3'), 3, {
+        ...request({ method: 'GET', route: '/api/me', status: 200 }),
+        ...answeredBy('05775efadacb'),
+      }),
+    ]);
+  }
+
+  it("lists apart a checkpoint missing on a request the previous release's server answered", () => {
+    const judged = judgeFlowGaps(rehearsalRecords(), {
+      observedTraceIds: [],
+      previousRelease: previousCommit,
+    });
+    expect(judged.previousReleaseGaps).toEqual([
+      expect.objectContaining({ type: 'missing-checkpoint', traceId: traceIdOf('1') }),
+    ]);
+    // The candidate's own missing checkpoint and a request the load balancer never logged stay defects.
+    expect(judged.defects).toEqual([
+      expect.objectContaining({ type: 'missing-checkpoint', traceId: traceIdOf('2') }),
+      { type: 'server-only', traceId: traceIdOf('3'), route: '/api/me', status: 200 },
+    ]);
+  });
+
+  it('keeps every gap a defect when no previous release is named', () => {
+    const records = rehearsalRecords();
+    expect(judgeFlowGaps(records, { observedTraceIds: [], previousRelease: undefined })).toEqual({
+      defects: flowGapsOf(records, { observedTraceIds: [] }),
+      previousReleaseGaps: [],
+    });
+  });
+
+  it('never matches a release name too short to identify a commit', () => {
+    const records = parseCloudLogEntries([
+      loadBalancerEntry(traceIdOf('1'), {
+        offsetSeconds: 1,
+        path: '/api/auth/logout',
+        status: 200,
+        method: 'POST',
+      }),
+      serverEntry(
+        traceIdOf('1'),
+        1,
+        request({ method: 'POST', route: '/api/auth/logout', status: 200 }, answeredBy('0577')),
+      ),
+    ]);
+    expect(
+      judgeFlowGaps(records, { observedTraceIds: [], previousRelease: previousCommit }),
+    ).toEqual({
+      defects: [expect.objectContaining({ type: 'missing-checkpoint' })],
+      previousReleaseGaps: [],
+    });
+  });
+});
+
 function syntheticReport(model = phoneModel) {
   const result = (retry: number, annotations: object[]) => ({
     workerIndex: 0,
@@ -294,6 +370,9 @@ function syntheticReport(model = phoneModel) {
     startTime: new Date(caseStartMs + retry * 120_000).toISOString(),
     duration: 60_000,
     annotations,
+    ...(retry === 0 && {
+      errors: [{ message: 'Error: 폰 화면이 다릅니다', stack: 'at app.spec.ts:40' }],
+    }),
     attachments: [
       { name: 'phone-screen', path: '/test-results/phone-screen.png', contentType: 'image/png' },
     ],
@@ -369,12 +448,14 @@ describe('the acceptance report', () => {
         traceIds: [traceIdOf('a'), traceIdOf('b')],
         createdIds: [caseAccount],
         phoneModel,
+        errors: ['Error: 폰 화면이 다릅니다'],
       },
       expect.objectContaining({
         key: 'acceptance-phone-results-app-spec-ts-36-phone-1',
         traceIds: [],
         createdIds: [],
         phoneModel,
+        errors: [],
       }),
     ]);
   });

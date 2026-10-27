@@ -15,6 +15,12 @@ const expectedFailedLoadAnnotation = 'expected failed load';
 const reasonSeparator = ': ';
 const serverErrorStatus = 500;
 
+/** Starts the app error a request to production leaves, so a failure's message can be read for it. */
+export const productionRequestError = 'request to production';
+
+/** Matches the app error a 5xx answer from the target leaves (`503 from POST /api/…`) in a failure's message. */
+export const serverErrorAnswerPattern = /\b5\d{2} from [A-Z]+ \//;
+
 /** The status code or network error a failed-load console message names, if it is one. */
 function failedLoadOf(text: string): string | undefined {
   if (!text.startsWith(failedLoadPrefix)) return undefined;
@@ -105,7 +111,7 @@ export async function blockProduction(
     url => isProductionUrl(url),
     async route => {
       appErrors.push({
-        text: `request to production: ${route.request().method()} ${new URL(route.request().url()).origin}`,
+        text: `${productionRequestError}: ${route.request().method()} ${new URL(route.request().url()).origin}`,
       });
       await route.abort('blockedbyclient');
     },

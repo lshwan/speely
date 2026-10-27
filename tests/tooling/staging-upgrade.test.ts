@@ -62,8 +62,9 @@ function rehearsal(): Rehearsal {
       'staging_resend_key=re_synthetic_staging_key',
       'run_tsx() { echo "CALL tsx $*"; }',
       'speely_android_package() { echo app.speely.diary; }',
-      // printenv sees only the environment npm was given, never a shell variable.
-      'npm() { echo "CALL npm $* KEEP=$(printenv SPEELY_ACCEPTANCE_KEEP_ACCOUNTS || echo unset) LABEL=$(printenv SPEELY_ACCEPTANCE_RUN_LABEL) IN=$PWD"; }',
+      // printenv sees only the environment npm was given, never a shell variable. A seed run keeps one account,
+      // unless keep_no_account is set; seed_suite_status is what the suite exits with.
+      'npm() { echo "CALL npm $* KEEP=$(printenv SPEELY_ACCEPTANCE_KEEP_ACCOUNTS || echo unset) LABEL=$(printenv SPEELY_ACCEPTANCE_RUN_LABEL) IN=$PWD"; keep="$(printenv SPEELY_ACCEPTANCE_KEEP_ACCOUNTS || true)"; [ -z "$keep" ] || [ -n "${keep_no_account:-}" ] || echo "{}" >>"$keep"; return "${seed_suite_status:-0}"; }',
       // tsx stays real, so the case lists are read from the tree's own module.
       'npx() { case "$*" in playwright*|*previous-release-android-install*) echo "CALL npx $* IN=$PWD";; *) command npx "$@";; esac; }',
       setup,
@@ -292,6 +293,82 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
     );
     expect(output).toContain(`IN=${repositoryDirectory}\n`);
     expect(status).toBe(0);
+  });
+
+  it("judges a failing seed run by the candidate's specs, reports it and goes on to the snapshot", () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('none'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'seed_suite_status=1',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toMatch(
+      /CALL tsx scripts\/operations\/staging\/check-previous-seed\.ts --suite acceptance-results --label previous-release-seed --cases W04 W05 W06 W08 W09 W10 W12 W14 W15 W16 W18 W20 W22 W25 --since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ --suite-status 1\n/,
+    );
+    expect(output).toMatch(
+      /CALL tsx scripts\/operations\/staging\/check-previous-seed\.ts --suite acceptance-phone-results --label previous-release-phone-seed --cases P01 P03 .* --suite-status 1\n/,
+    );
+    expect(output).toContain('snapshot-upgrade-seed');
+    expect(status).toBe(0);
+  });
+
+  it('stops before the snapshot when the seed check finds more than a changed screen', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('none'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'seed_suite_status=1',
+        'run_tsx() { echo "CALL tsx $*"; case "$1" in *check-previous-seed.ts) return 1 ;; esac; }',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('check-previous-seed.ts --suite acceptance-results');
+    expect(output).not.toContain('test:acceptance:phone');
+    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(status).toBe(1);
+  });
+
+  it("fails on the previous release's own specs failing, with no seed check to excuse them", () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('own'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'seed_suite_status=1',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('CALL npm run test:acceptance -- --project=desktop');
+    expect(output).not.toContain('check-previous-seed');
+    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(status).toBe(1);
+  });
+
+  it('fails before the snapshot when no seed case kept an account to check after the switch', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('none'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'keep_no_account=1',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('no seed case kept an account');
+    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(status).toBe(1);
   });
 
   it('refuses to seed once the server no longer runs the previous release', () => {
@@ -593,6 +670,35 @@ describe('staging upgrade rehearsal: every restart after the switch checks the c
       expect(output).toContain('reboot: no release candidate recorded');
       expect(status).toBe(1);
     }
+  });
+});
+
+describe("staging upgrade rehearsal: tracing the previous release's cases", () => {
+  const tracing = (candidate: string) =>
+    [
+      recordedRelease(previousImage),
+      `echo "${candidate}" >"$release_candidate_file"`,
+      'started_at_file="$run_directory/started-at"',
+      'echo 2026-10-27T12:47:12Z >"$started_at_file"',
+      'production_project_id=speely',
+      'trace_acceptance_cases required',
+    ].join('\n');
+
+  it("names the previous release's commit to the tracer, so its server's missing checkpoints are listed apart", () => {
+    const { run } = rehearsal();
+    const { status, output } = run(tracing(candidateImage));
+    expect(output).toContain(
+      `CALL tsx scripts/operations/staging/acceptance-test-logs.ts --since 2026-10-27T12:47:12Z --production-project speely --results required --previous-release ${headCommit}\n`,
+    );
+    expect(status).toBe(0);
+  });
+
+  it('names none when staging came up on the candidate itself', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(tracing(previousImage));
+    expect(output).toContain('--results required\n');
+    expect(output).not.toContain('--previous-release');
+    expect(status).toBe(0);
   });
 });
 
