@@ -59,13 +59,7 @@ async function eraseSuiteSimulator(simulator: { name: string; udid: string }): P
   await simctl('erase', simulator.udid);
 }
 
-/**
- * Keyboard features that animate while a test types, by preferences domain: the prediction bar,
- * autocorrection, the slide-to-type introduction, and the Password AutoFill bar the sign-in and
- * sign-up fields open. XCTest counts a UIView animation that never reports its end as running
- * until the app is relaunched, and every later interaction then waits 60 s for an idle app that
- * never comes; those stalls start at the AutoFill fields' keyboard.
- */
+/** Keyboard features that animate while a test types (prediction and AutoFill bars), by domain. */
 const quietKeyboardPreferences: Readonly<Record<string, Readonly<Record<string, boolean>>>> =
   Object.freeze({
     'com.apple.Preferences': Object.freeze({

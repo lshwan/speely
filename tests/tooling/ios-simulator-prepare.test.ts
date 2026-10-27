@@ -123,7 +123,7 @@ describe('preparing the suite simulator', () => {
     expect(fakeSimctl.state).toBe('Booted');
   });
 
-  it('turns Password AutoFill off before any test opens a keyboard', async () => {
+  it('turns Password AutoFill off once booted, before any test opens a keyboard', async () => {
     const screens = [flatScreenshot(200), flatScreenshot(0), flatScreenshot(200)];
     fakeSimctl.screenshot = () => screens.shift() ?? flatScreenshot(200);
 
@@ -134,8 +134,10 @@ describe('preparing the suite simulator', () => {
         args.join(' ') ===
         `spawn ${simulatorUdid} defaults write com.apple.WebUI AutoFillPasswords -bool false`,
     );
+    const bootFinished = fakeSimctl.calls.findIndex(args => args[0] === 'bootstatus');
     const firstScreenshot = fakeSimctl.calls.findIndex(args => args[0] === 'io');
-    expect(autoFillOff).toBeGreaterThan(-1);
+    expect(bootFinished).toBeGreaterThan(-1);
+    expect(autoFillOff).toBeGreaterThan(bootFinished);
     expect(autoFillOff).toBeLessThan(firstScreenshot);
   });
 });
