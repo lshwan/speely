@@ -26,7 +26,12 @@ private let authenticatedRestartCount = 8
 private let focusAttempts = 3
 private let revealDrags = 16
 private let revealTimeout: TimeInterval = 20
+/// iOS 18 opens a select as a menu of buttons, which a loaded simulator can take seconds to fill.
 private let menuOptionTimeout: TimeInterval = 10
+private let choiceAttempts = 3
+private let choiceSettleTimeout: TimeInterval = 5
+private let editMenuPresses = 3
+private let editMenuTimeout: TimeInterval = 10
 /// Holding still before lifting the finger leaves no momentum scroll, which would swallow the next tap.
 private let dragSettleSeconds: TimeInterval = 0.3
 /// A tap in the status bar scrolls the page to the top instead of reaching the control under it.
@@ -1200,12 +1205,20 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertTrue(webView.staticTexts["다이어리를 저장했어요."].waitForExistence(timeout: 20))
   }
 
+  /// A dropped long press shows no edit menu; pressing again is harmless. Callers check the replaced text.
   private func selectAllText(in field: XCUIElement, app: XCUIApplication) {
-    field.press(forDuration: 1.2)
     let selectAll = app.descendants(matching: .any).matching(
       NSPredicate(format: "label IN %@", ["Select All", "전체 선택"])
     ).firstMatch
-    tapAfterAppearing(selectAll, timeout: 10)
+    for _ in 0..<editMenuPresses {
+      field.press(forDuration: 1.2)
+      if selectAll.waitForExistence(timeout: editMenuTimeout) {
+        selectAll.tap()
+        return
+      }
+    }
+    XCTFail(
+      "\(field.label): the edit menu never showed Select All after \(editMenuPresses) presses")
   }
 
   private func tapTableButton(_ app: XCUIApplication, _ webView: XCUIElement, _ title: String) {
@@ -1247,32 +1260,45 @@ final class SpeelyUITests: XCTestCase {
     controlCenter.tap()
   }
 
+  /// WebKit can drop the tap that opens a select's menu, or the option tap, while a live refresh commits.
   private func selectChoice(
     _ app: XCUIApplication, _ webView: XCUIElement, _ label: String, _ value: String,
     expectedValue: String? = nil
   ) {
     let control = firstElement(in: webView.otherElements, labelled: label)
     XCTAssertTrue(control.waitForExistence(timeout: 15))
-    tapVisibleControl(app, control)
-    attachText(app.debugDescription, named: "Native selection accessibility: \(label)")
-
-    let pickerWheel = app.pickerWheels.firstMatch
-    if pickerWheel.waitForExistence(timeout: 3) {
-      pickerWheel.adjust(toPickerWheelValue: value)
-      let doneButton = app.buttons["Done"].firstMatch
-      if doneButton.exists { doneButton.tap() } else { app.buttons["완료"].firstMatch.tap() }
-    } else {
-      tapMenuOption(app, value)
+    let shownValue = expectedValue ?? value
+    // Every Button labelled with a choice in the recorded runs is a cell of the open select menu.
+    let option = app.buttons[value].firstMatch
+    var failedStep = ""
+    for _ in 0..<choiceAttempts {
+      if !option.exists {
+        tapVisibleControl(app, control)
+        attachText(app.debugDescription, named: "Native selection accessibility: \(label)")
+        guard option.waitForExistence(timeout: menuOptionTimeout) else {
+          failedStep = "the menu never showed \(value)"
+          continue
+        }
+      }
+      option.tap()
+      if hasTakenChoice(control, shownValue: shownValue, option: option) { return }
+      failedStep =
+        option.exists
+        ? "the menu stayed open after tapping \(value)"
+        : "it shows \((control.value as? String) ?? "nothing") instead of \(shownValue)"
     }
-
-    let selected = XCTNSPredicateExpectation(
-      predicate: NSPredicate(format: "value == %@", expectedValue ?? value), object: control)
-    XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 15), .completed)
+    XCTFail("\(label): \(failedStep) after \(choiceAttempts) attempts")
   }
 
-  /// iOS 18 opens a select as a menu of buttons, which a loaded simulator can take seconds to fill.
-  private func tapMenuOption(_ app: XCUIApplication, _ value: String) {
-    tapAfterAppearing(app.buttons[value].firstMatch, timeout: menuOptionTimeout)
+  /// A choice took once the control shows it and the menu has closed; the value alone can predate the tap.
+  private func hasTakenChoice(_ control: XCUIElement, shownValue: String, option: XCUIElement)
+    -> Bool
+  {
+    let shown = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "value == %@", shownValue), object: control)
+    let menuClosed = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "exists == false"), object: option)
+    return XCTWaiter.wait(for: [shown, menuClosed], timeout: choiceSettleTimeout) == .completed
   }
 
   private func choiceValue(_ webView: XCUIElement, _ label: String) -> String? {
