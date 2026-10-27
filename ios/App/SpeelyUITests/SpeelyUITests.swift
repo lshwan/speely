@@ -29,7 +29,8 @@ private let revealTimeout: TimeInterval = 20
 /// iOS 18 opens a select as a menu of buttons, which a loaded simulator can take seconds to fill.
 private let menuOptionTimeout: TimeInterval = 10
 private let choiceAttempts = 3
-private let choiceSettleTimeout: TimeInterval = 5
+private let menuCloseTimeout: TimeInterval = 5
+private let choiceValueTimeout: TimeInterval = 15
 private let editMenuPresses = 3
 private let editMenuTimeout: TimeInterval = 10
 /// Holding still before lifting the finger leaves no momentum scroll, which would swallow the next tap.
@@ -1281,24 +1282,25 @@ final class SpeelyUITests: XCTestCase {
         }
       }
       option.tap()
-      if hasTakenChoice(control, shownValue: shownValue, option: option) { return }
-      failedStep =
-        option.exists
-        ? "the menu stayed open after tapping \(value)"
-        : "it shows \((control.value as? String) ?? "nothing") instead of \(shownValue)"
+      guard hasClosed(menuShowing: option) else {
+        failedStep = "the menu stayed open after tapping \(value)"
+        continue
+      }
+      // A closed menu means the tap took; a wrong value then is the app's, so it is not retried.
+      let shown = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "value == %@", shownValue), object: control)
+      XCTAssertEqual(
+        XCTWaiter.wait(for: [shown], timeout: choiceValueTimeout), .completed,
+        "\(label): shows \((control.value as? String) ?? "nothing") instead of \(shownValue)")
+      return
     }
     XCTFail("\(label): \(failedStep) after \(choiceAttempts) attempts")
   }
 
-  /// A choice took once the control shows it and the menu has closed; the value alone can predate the tap.
-  private func hasTakenChoice(_ control: XCUIElement, shownValue: String, option: XCUIElement)
-    -> Bool
-  {
-    let shown = XCTNSPredicateExpectation(
-      predicate: NSPredicate(format: "value == %@", shownValue), object: control)
+  private func hasClosed(menuShowing option: XCUIElement) -> Bool {
     let menuClosed = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "exists == false"), object: option)
-    return XCTWaiter.wait(for: [shown, menuClosed], timeout: choiceSettleTimeout) == .completed
+    return XCTWaiter.wait(for: [menuClosed], timeout: menuCloseTimeout) == .completed
   }
 
   private func choiceValue(_ webView: XCUIElement, _ label: String) -> String? {
