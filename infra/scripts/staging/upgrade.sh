@@ -136,14 +136,16 @@ require_previous_release_tree() {
     || fail "the previous release's sources are not prepared: run the rehearsal again from previous"
 }
 
+previous_release_has_own_specs() {
+  [ -f "$(previous_release_tree)/$upgrade_cases_module" ]
+}
+
 # The tree whose acceptance specs drive the previous release's apps: that release's own, once it holds the
 # rehearsal's case list. An older release has neither the list nor the keep-accounts mode, so the
 # candidate's specs drive it, and a seed failure may then be a spec written for the candidate's screens.
 rehearsal_specs_tree() {
-  local tree
-  tree="$(previous_release_tree)"
-  if [ -f "$tree/$upgrade_cases_module" ]; then
-    echo "$tree"
+  if previous_release_has_own_specs; then
+    previous_release_tree
     return
   fi
   echo "upgrade rehearsal: the previous release has no $upgrade_cases_module, so the candidate's acceptance specs drive its apps; a failure in them may be a screen the candidate changed, not an upgrade defect" >&2
@@ -253,6 +255,25 @@ run_acceptance_cases() {
   )
 }
 
+# One seed suite, its accounts kept. The previous release's own specs must pass. The candidate's specs, driving an
+# older release, may fail on its screens: check-previous-seed.ts reports those and blocks on anything else.
+run_seed_cases() {
+  local tree="$1" list="$2" suite="$3" project="$4" label="$5" report="$6" since="$7" suite_status
+  if previous_release_has_own_specs; then
+    run_acceptance_cases "$tree" "$list" "$suite" "$project" "$label" "$upgrade_accounts_file"
+    return
+  fi
+  set +e
+  (
+    set -e
+    run_acceptance_cases "$tree" "$list" "$suite" "$project" "$label" "$upgrade_accounts_file"
+  )
+  suite_status=$?
+  set -e
+  run_tsx scripts/operations/staging/check-previous-seed.ts --suite "$report" --label "$label" \
+    --cases "$(upgrade_cases "$tree" "$list")" --since "$since" --suite-status "$suite_status"
+}
+
 # Seeds staging through the previous release's apps while it still runs that release, then reads back what
 # they stored, for the check after the switch.
 step_previous() {
@@ -262,22 +283,26 @@ step_previous() {
   fi
   : >"$upgrade_accounts_file"
   prepare_previous_release_tree
-  local specs
+  local specs seed_started_at
   specs="$(rehearsal_specs_tree)"
   # The tree's own Playwright may want browsers this checkout's does not have.
   (cd "$specs" && npx playwright install chromium)
-  run_acceptance_cases "$specs" webSeedCases test:acceptance desktop previous-release-seed \
-    "$upgrade_accounts_file"
+  seed_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  run_seed_cases "$specs" webSeedCases test:acceptance desktop previous-release-seed \
+    acceptance-results "$seed_started_at"
 
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "previous: the phone seed skipped by --without-phone; this run is NOT an acceptance pass"
   else
     build_previous_release_android
     install_previous_release_android
-    run_acceptance_cases "$specs" phoneSeedCases test:acceptance:phone phone \
-      previous-release-phone-seed "$upgrade_accounts_file"
+    run_seed_cases "$specs" phoneSeedCases test:acceptance:phone phone \
+      previous-release-phone-seed acceptance-phone-results "$seed_started_at"
   fi
 
+  # Without a kept account the check after the switch would compare nothing and pass.
+  [ -s "$upgrade_accounts_file" ] \
+    || fail "previous: no seed case kept an account in $upgrade_accounts_file, so nothing would be checked after the switch"
   run_tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts "$upgrade_accounts_file"
   echo "previous: the previous release's apps seeded staging"
 }

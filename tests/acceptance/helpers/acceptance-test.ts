@@ -1,6 +1,6 @@
 import { expect, test as base, type Browser, type Page } from '@playwright/test';
 import { webDevice, type Device } from '../../device/helpers/devices';
-import { waitForGlobalBudget } from '../../e2e/helpers/route-budget';
+import { waitForDeletionResultBudget, waitForGlobalBudget } from '../../e2e/helpers/route-budget';
 import type { AcceptanceTarget } from './acceptance-target';
 import {
   attachRateLimitedCounts,
@@ -14,7 +14,7 @@ import { mailboxSettings, openMailbox, type Mailbox } from './mailbox';
 import { accountRegistry, settleCaseAccounts, type AccountRegistry } from './synthetic-accounts';
 
 type AcceptanceFixtures = {
-  /** Before each case: room in the per-address request budget its browsers share. */
+  /** Before each case: room in the per-address request budgets its browsers share. */
   requestBudget: void;
   /** The trace ids and account ids the case's records are found by after the run. */
   traces: CaseTraces;
@@ -55,8 +55,10 @@ const requestsPerCaseBudget = 120;
 
 export const test = base.extend<AcceptanceFixtures, AcceptanceWorkerFixtures>({
   requestBudget: [
-    async ({ target }, provideBudget) => {
+    async ({ target, request }, provideBudget) => {
       await waitForGlobalBudget(requestsPerCaseBudget, target.origin);
+      // Every signed-in web app checks its erasure receipts on this anonymous route, under its own 20/min per address.
+      await waitForDeletionResultBudget(request, target.origin);
       await provideBudget();
     },
     { auto: true },

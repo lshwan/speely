@@ -127,7 +127,14 @@ load-balancer requests naming the test phone, inside the case's window; never by
 rebuilds each request (load balancer, route, status, latency, checkpoints in order) into `flows.json`. A case whose
 flow has a gap (a state change or refusal without its checkpoint, a request only one side logged, a trace with no
 records, or no records at all) is listed as `DEFECT` and fails the run, as does any request naming the test phone in
-production's load-balancer logs, which are counted and never copied.
+production's load-balancer logs, which are counted and never copied. A checkpoint missing on a request the upgrade
+rehearsal's previous release answered (its records' `runtime.release` names that commit) is listed apart, as one that
+server never logged, and fails nothing: the tracer holds the candidate's server to its own checkpoints only. Every
+other gap of the previous release's cases still fails the run.
+
+Each case waits, before it starts, for room in two per-address budgets its browsers share: the anonymous 180 requests
+a minute, and the 20 a minute of `/api/account/deletion-result`, which every signed-in web app calls on its own as it
+checks its devices' erasure receipts.
 
 ## Verifying the suite locally
 

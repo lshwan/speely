@@ -21,11 +21,14 @@ async function waitWhenBudgetBelow(response: APIResponse, required: number): Pro
   await new Promise(resolve => setTimeout(resolve, (seconds + 1) * 1000));
 }
 
-/** Waits for a fresh rate-limit window when earlier tests on this server slot used up the erasure-check budget. */
-export async function waitForDeletionResultBudget(apiRequest: APIRequestContext): Promise<void> {
+/** Waits for a fresh rate-limit window when earlier tests against this server used up the erasure-check budget. */
+export async function waitForDeletionResultBudget(
+  apiRequest: APIRequestContext,
+  origin = e2eOrigin(),
+): Promise<void> {
   // An empty body fails validation, so the probe only spends one request of the budget.
   const response = await apiRequest.post(deletionResultPath, {
-    headers: { origin: e2eOrigin() },
+    headers: { origin },
     data: {},
   });
   await waitWhenBudgetBelow(response, deletionResultRequiredBudget);

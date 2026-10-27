@@ -2,13 +2,15 @@
 // (.claude/rules/device-cloud-logs.md). infra/scripts/staging.sh runs it after the check steps, passed or failed
 // (check_and_trace in infra/scripts/staging/run.sh):
 //   npx tsx scripts/operations/staging/acceptance-test-logs.ts --since ISO_TIMESTAMP --production-project ID \
-//     --results required|optional
+//     --results required|optional [--previous-release COMMIT --candidate-release COMMIT]
 // Cases come from this checkout's acceptance reports in reports/, results started since --since. Their records are
 // read from staging's Cloud Logging over the cases' span and matched by the trace and account ids the cases
 // recorded, never by time alone. Production is read only for load-balancer requests naming the test phone, which
 // are counted, never copied. Output: reports/acceptance-test-logs/<since>/<case>.jsonl and flows.json, each
-// extract attached to its case's result in the report. Exits 1 when any case's flow has a gap or a phone request
-// reached production.
+// extract attached to its case's result in the report. With --previous-release, a checkpoint missing on a request
+// the upgrade rehearsal's previous release answered is listed apart, not a gap of the candidate's; it is refused
+// unless --candidate-release names another commit, since a candidate built from that commit logs the same release. Exits 1 when any
+// case's flow has another gap or a phone request reached production.
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -21,7 +23,7 @@ import {
 } from '../../device/run-log-records';
 import {
   describeFlow,
-  flowGapsOf,
+  judgeFlowGaps,
   requestFlowsOf,
   selectCaseRecords,
   type FlowGap,
@@ -48,24 +50,39 @@ const entryLimit = 50000;
 
 const phoneModelPattern = /^[\w .-]{2,40}$/;
 
+const commitPattern = /^[0-9a-f]{40}$/;
+
 const { values: options } = parseArgs({
   options: {
     since: { type: 'string' },
     'production-project': { type: 'string' },
     results: { type: 'string' },
+    'previous-release': { type: 'string' },
+    'candidate-release': { type: 'string' },
   },
   strict: true,
 });
 const sinceMs = Date.parse(options.since ?? '');
 const productionProject = options['production-project'];
 const resultsRequirement = options.results;
+const previousRelease = options['previous-release'];
+const candidateRelease = options['candidate-release'];
 if (
   Number.isNaN(sinceMs) ||
   !productionProject ||
-  (resultsRequirement !== 'required' && resultsRequirement !== 'optional')
+  (resultsRequirement !== 'required' && resultsRequirement !== 'optional') ||
+  (previousRelease !== undefined && !commitPattern.test(previousRelease)) ||
+  (candidateRelease !== undefined && !commitPattern.test(candidateRelease))
 )
   throw new Error(
-    'Usage: acceptance-test-logs.ts --since ISO_TIMESTAMP --production-project ID --results required|optional',
+    'Usage: acceptance-test-logs.ts --since ISO_TIMESTAMP --production-project ID --results required|optional [--previous-release COMMIT --candidate-release COMMIT]',
+  );
+if (
+  previousRelease !== undefined &&
+  (candidateRelease === undefined || candidateRelease === previousRelease)
+)
+  throw new Error(
+    `--previous-release needs --candidate-release naming another commit: the candidate's server logs its own commit as its release, so its gaps would be exempted too`,
   );
 const settings = stagingSettings(process.env);
 if (productionProject === settings.project)
@@ -156,6 +173,7 @@ type CaseOutcome = {
   recordCount: number;
   flows: string[];
   gaps: FlowGap[];
+  previousReleaseGaps: FlowGap[];
   productionPhoneRequestCount: number;
 };
 
@@ -199,6 +217,10 @@ for (const report of reports) {
   attachmentsByReport.set(report.name, attachments);
   for (const entry of report.cases) {
     const selected = selectCaseRecords(records, entry);
+    const { defects, previousReleaseGaps } = judgeFlowGaps(selected, {
+      observedTraceIds: entry.traceIds,
+      previousRelease,
+    });
     const path = join(outDirectory, `${entry.key}.jsonl`);
     await writeFile(path, selected.map(record => `${JSON.stringify(record.record)}\n`).join(''));
     // Attached on every result, so a failure always carries its records.
@@ -217,7 +239,8 @@ for (const report of reports) {
       status: entry.status,
       recordCount: selected.length,
       flows: requestFlowsOf(selected).map(describeFlow),
-      gaps: flowGapsOf(selected, { observedTraceIds: entry.traceIds }),
+      gaps: defects,
+      previousReleaseGaps,
       productionPhoneRequestCount:
         entry.phoneModel === undefined
           ? 0
@@ -238,14 +261,19 @@ for (const report of reports) {
 
 for (const outcome of outcomes) {
   const verdict = outcome.gaps.length === 0 ? 'rebuilt' : 'DEFECT';
+  const previousReleaseNote =
+    outcome.previousReleaseGaps.length > 0
+      ? `, ${String(outcome.previousReleaseGaps.length)} checkpoints the previous release's server never logged (not the candidate's): ${JSON.stringify(outcome.previousReleaseGaps)}`
+      : '';
   process.stdout.write(
-    `${verdict} ${outcome.file}:${String(outcome.line)} [${outcome.project}] ${outcome.status}: ${String(outcome.recordCount)} records, ${String(outcome.flows.length)} requests${outcome.gaps.length > 0 ? `, gaps ${JSON.stringify(outcome.gaps)}` : ''}\n`,
+    `${verdict} ${outcome.file}:${String(outcome.line)} [${outcome.project}] ${outcome.status}: ${String(outcome.recordCount)} records, ${String(outcome.flows.length)} requests${outcome.gaps.length > 0 ? `, gaps ${JSON.stringify(outcome.gaps)}` : ''}${previousReleaseNote}\n`,
   );
 }
 const defects = outcomes.filter(outcome => outcome.gaps.length > 0);
+const previousReleaseCases = outcomes.filter(outcome => outcome.previousReleaseGaps.length > 0);
 // Every one in the phone run's span counts, inside a case's window or between two.
 const strayPhoneRequests = productionRecords.length;
 process.stdout.write(
-  `${String(outcomes.length)} cases, ${String(defects.length)} whose flow the records cannot rebuild; ${phoneModel === undefined ? 'no phone cases' : `${String(strayPhoneRequests)} ${phoneModel} requests reached production`}; flows in ${join(outDirectory, 'flows.json')}\n`,
+  `${String(outcomes.length)} cases, ${String(defects.length)} whose flow the records cannot rebuild, ${String(previousReleaseCases.length)} with checkpoints only the previous release's server missed; ${phoneModel === undefined ? 'no phone cases' : `${String(strayPhoneRequests)} ${phoneModel} requests reached production`}; flows in ${join(outDirectory, 'flows.json')}\n`,
 );
 process.exitCode = defects.length === 0 && strayPhoneRequests === 0 ? 0 : 1;

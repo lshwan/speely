@@ -30,6 +30,8 @@ export type RequestFlow = {
   traceId: string;
   loadBalancer: LoadBalancerRequest | undefined;
   server: ServerRequest | undefined;
+  /** The release whose server answered it, as its request record names it. */
+  release: string | undefined;
   /** The `info` checkpoints the server logged while answering it, in time order. */
   checkpoints: string[];
 };
@@ -103,6 +105,8 @@ const serverRequestSchema = z.looseObject({
 
 const eventSchema = z.looseObject({ event: z.string() });
 
+const releaseSchema = z.looseObject({ runtime: z.looseObject({ release: z.string() }) });
+
 function loadBalancerRequestOf(record: RunLogRecord): LoadBalancerRequest | undefined {
   const parsed = loadBalancerRecordSchema.safeParse(record.record);
   if (!parsed.success) return undefined;
@@ -127,6 +131,10 @@ function eventOf(record: RunLogRecord): string | undefined {
   return eventSchema.safeParse(record.record).data?.event;
 }
 
+function releaseOf(record: RunLogRecord): string | undefined {
+  return releaseSchema.safeParse(record.record).data?.runtime.release;
+}
+
 /** The case's traced records as one flow per request, in the order the requests began. */
 export function requestFlowsOf(records: ReadonlyArray<RunLogRecord>): RequestFlow[] {
   const byTrace = new Map<string, RunLogRecord[]>();
@@ -137,12 +145,13 @@ export function requestFlowsOf(records: ReadonlyArray<RunLogRecord>): RequestFlo
     const loadBalancer = traced.find(record => record.source === 'load-balancer');
     const server = traced.flatMap(record => {
       const request = record.source === 'server' ? serverRequestOf(record) : undefined;
-      return request ? [request] : [];
+      return request ? [{ request, release: releaseOf(record) }] : [];
     });
     return {
       traceId,
       loadBalancer: loadBalancer && loadBalancerRequestOf(loadBalancer),
-      server: server.at(0),
+      server: server.at(0)?.request,
+      release: server.at(0)?.release,
       checkpoints: traced.flatMap(record => {
         const event = record.source === 'server' ? eventOf(record) : undefined;
         return event === undefined || event === 'http.request' ? [] : [event];
@@ -243,6 +252,41 @@ export function flowGapsOf(
       .map((record): FlowGap => ({ type: 'untraced-record', event: eventOf(record) ?? 'unknown' })),
     ...flows.flatMap(requestGapsOf),
   ];
+}
+
+/** A case's gaps, judged: the defects, and those of requests the previous release's server answered. */
+export type JudgedGaps = { defects: FlowGap[]; previousReleaseGaps: FlowGap[] };
+
+/** The shell's shortest accepted git revision (infra/scripts/staging/upgrade.sh, release_commit_of). */
+const shortestRevisionLength = 7;
+
+/** Whether a server's `runtime.release`, a prefix of its commit, names this commit. */
+function isReleaseOf(release: string | undefined, commit: string): boolean {
+  return (
+    release !== undefined && release.length >= shortestRevisionLength && commit.startsWith(release)
+  );
+}
+
+/**
+ * Splits off the checkpoints missing on requests the previous release's server answered: they show what that server
+ * could log, not what the candidate does. Every other gap, and every gap on a request the candidate answered, stays a
+ * defect.
+ */
+export function judgeFlowGaps(
+  records: ReadonlyArray<RunLogRecord>,
+  options: { observedTraceIds: ReadonlyArray<string>; previousRelease: string | undefined },
+): JudgedGaps {
+  const { previousRelease } = options;
+  const gaps = flowGapsOf(records, options);
+  if (previousRelease === undefined) return { defects: gaps, previousReleaseGaps: [] };
+  const releaseByTrace = new Map(requestFlowsOf(records).map(flow => [flow.traceId, flow.release]));
+  const isPreviousReleaseGap = (gap: FlowGap): boolean =>
+    gap.type === 'missing-checkpoint' &&
+    isReleaseOf(releaseByTrace.get(gap.traceId), previousRelease);
+  return {
+    defects: gaps.filter(gap => !isPreviousReleaseGap(gap)),
+    previousReleaseGaps: gaps.filter(isPreviousReleaseGap),
+  };
 }
 
 /** One line a reader can place: the request, its route and status, and the checkpoints in order. */

@@ -24,8 +24,9 @@ export function cardRows(date: string): SyntheticCardRow[] {
   ];
 }
 
+// A message without 일시불 leaves Jev to answer that the text does not say, and the row is refused at registration.
 function cardMessage(row: SyntheticCardRow): string {
-  return `[${issuer}] 승인 ${row.amountWon.toLocaleString('ko-KR')}원 ${row.date} ${row.time} ${row.merchant}`;
+  return `[${issuer}] 승인 ${row.amountWon.toLocaleString('ko-KR')}원 일시불 ${row.date} ${row.time} ${row.merchant}`;
 }
 
 /** The payments as card messages, the first two in one paragraph and the rest in the next: two sections to read. */
