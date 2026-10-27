@@ -2,13 +2,14 @@
 // (.claude/rules/device-cloud-logs.md). infra/scripts/staging.sh runs it after the check steps, passed or failed
 // (check_and_trace in infra/scripts/staging/run.sh):
 //   npx tsx scripts/operations/staging/acceptance-test-logs.ts --since ISO_TIMESTAMP --production-project ID \
-//     --results required|optional [--previous-release COMMIT]
+//     --results required|optional [--previous-release COMMIT --candidate-release COMMIT]
 // Cases come from this checkout's acceptance reports in reports/, results started since --since. Their records are
 // read from staging's Cloud Logging over the cases' span and matched by the trace and account ids the cases
 // recorded, never by time alone. Production is read only for load-balancer requests naming the test phone, which
 // are counted, never copied. Output: reports/acceptance-test-logs/<since>/<case>.jsonl and flows.json, each
 // extract attached to its case's result in the report. With --previous-release, a checkpoint missing on a request
-// the upgrade rehearsal's previous release answered is listed apart, not a gap of the candidate's. Exits 1 when any
+// the upgrade rehearsal's previous release answered is listed apart, not a gap of the candidate's; it is refused
+// unless --candidate-release names another commit, since a candidate built from that commit logs the same release. Exits 1 when any
 // case's flow has another gap or a phone request reached production.
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -57,6 +58,7 @@ const { values: options } = parseArgs({
     'production-project': { type: 'string' },
     results: { type: 'string' },
     'previous-release': { type: 'string' },
+    'candidate-release': { type: 'string' },
   },
   strict: true,
 });
@@ -64,14 +66,23 @@ const sinceMs = Date.parse(options.since ?? '');
 const productionProject = options['production-project'];
 const resultsRequirement = options.results;
 const previousRelease = options['previous-release'];
+const candidateRelease = options['candidate-release'];
 if (
   Number.isNaN(sinceMs) ||
   !productionProject ||
   (resultsRequirement !== 'required' && resultsRequirement !== 'optional') ||
-  (previousRelease !== undefined && !commitPattern.test(previousRelease))
+  (previousRelease !== undefined && !commitPattern.test(previousRelease)) ||
+  (candidateRelease !== undefined && !commitPattern.test(candidateRelease))
 )
   throw new Error(
-    'Usage: acceptance-test-logs.ts --since ISO_TIMESTAMP --production-project ID --results required|optional [--previous-release COMMIT]',
+    'Usage: acceptance-test-logs.ts --since ISO_TIMESTAMP --production-project ID --results required|optional [--previous-release COMMIT --candidate-release COMMIT]',
+  );
+if (
+  previousRelease !== undefined &&
+  (candidateRelease === undefined || candidateRelease === previousRelease)
+)
+  throw new Error(
+    `--previous-release needs --candidate-release naming another commit: the candidate's server logs its own commit as its release, so its gaps would be exempted too`,
   );
 const settings = stagingSettings(process.env);
 if (productionProject === settings.project)

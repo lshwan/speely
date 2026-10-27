@@ -674,9 +674,20 @@ describe('staging upgrade rehearsal: every restart after the switch checks the c
 });
 
 describe("staging upgrade rehearsal: tracing the previous release's cases", () => {
+  const rebuiltCandidateImage = `asia-northeast3-docker.pkg.dev/speely/speely/server@sha256:${'c'.repeat(64)}`;
+  const candidateCommit = 'd'.repeat(40);
+
+  /** The candidate's commit as its image records it: a rebuild of the previous release's commit records that one. */
+  const candidateCommits = [
+    'release_commit_of() {',
+    `  case "$1" in ${candidateImage}) echo ${candidateCommit} ;; *) echo ${headCommit} ;; esac`,
+    '}',
+  ].join('\n');
+
   const tracing = (candidate: string) =>
     [
       recordedRelease(previousImage),
+      candidateCommits,
       `echo "${candidate}" >"$release_candidate_file"`,
       'started_at_file="$run_directory/started-at"',
       'echo 2026-10-27T12:47:12Z >"$started_at_file"',
@@ -684,12 +695,20 @@ describe("staging upgrade rehearsal: tracing the previous release's cases", () =
       'trace_acceptance_cases required',
     ].join('\n');
 
-  it("names the previous release's commit to the tracer, so its server's missing checkpoints are listed apart", () => {
+  it("names the previous release's commit and the candidate's to the tracer, so the old server's missing checkpoints are listed apart", () => {
     const { run } = rehearsal();
     const { status, output } = run(tracing(candidateImage));
     expect(output).toContain(
-      `CALL tsx scripts/operations/staging/acceptance-test-logs.ts --since 2026-10-27T12:47:12Z --production-project speely --results required --previous-release ${headCommit}\n`,
+      `CALL tsx scripts/operations/staging/acceptance-test-logs.ts --since 2026-10-27T12:47:12Z --production-project speely --results required --previous-release ${headCommit} --candidate-release ${candidateCommit}\n`,
     );
+    expect(status).toBe(0);
+  });
+
+  it("names none for a candidate rebuilt from the previous release's commit, whose every gap is its own", () => {
+    const { run } = rehearsal();
+    const { status, output } = run(tracing(rebuiltCandidateImage));
+    expect(output).toContain('--results required\n');
+    expect(output).not.toContain('--previous-release');
     expect(status).toBe(0);
   });
 

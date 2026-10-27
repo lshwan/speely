@@ -585,7 +585,7 @@ describe("a case's traces", () => {
 describe('the case tracer with no case results', () => {
   const entryPoint = resolve(__dirname, '../../scripts/operations/staging/acceptance-test-logs.ts');
 
-  function traceEmptyRun(results: 'required' | 'optional') {
+  function traceEmptyRun(results: 'required' | 'optional', releases: readonly string[] = []) {
     const directory = mkdtempSync(join(tmpdir(), 'speely-acceptance-trace-'));
     try {
       const outcome = spawnSync(
@@ -600,6 +600,7 @@ describe('the case tracer with no case results', () => {
           'speely',
           '--results',
           results,
+          ...releases,
         ],
         {
           cwd: directory,
@@ -628,6 +629,19 @@ describe('the case tracer with no case results', () => {
     const { status, output } = traceEmptyRun('optional');
     expect(status).toBe(0);
     expect(output).toContain('nothing to trace');
+  });
+
+  it("refuses to exempt the previous release's gaps when it is the candidate's own commit, or the candidate is unnamed", () => {
+    const commit = 'a'.repeat(40);
+    for (const releases of [
+      ['--previous-release', commit, '--candidate-release', commit],
+      ['--previous-release', commit],
+    ]) {
+      const { status, output } = traceEmptyRun('optional', releases);
+      expect(status).not.toBe(0);
+      expect(output).toContain('--candidate-release');
+      expect(output).not.toContain('nothing to trace');
+    }
   });
 });
 

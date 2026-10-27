@@ -487,7 +487,7 @@ echo "$image@$(gcloud artifacts docker images describe "$image:production" --pro
 - `switch`는 `deploy.sh`가 운영을 바꾸듯 `production` 태그를 후보 digest로 옮기고 서버를 재시작한다. 재시작 전에 앱 VM에서 새 이미지를 SSH로 미리 받아 두므로(최대 15분), 재시작의 `ExecStartPre` pull은 받아 둔 레이어만 확인하고 시작 제한 시간 안에 끝난다. 재시작 구간만 계획된 중단으로 기록된다.
 - `upgraded`는 남긴 계정마다 전환 전의 세션 그대로 후보에서 다시 읽는다. 전환이 세션을 끊었으면 실패다. 읽어 둔 내용이 모두 그대로여야 한다: 필드가 늘어난 것은 괜찮지만, 목록(거래, 멤버, 규칙, 다이어리 등)은 개수까지 같아야 하고, 사라지거나 바뀌거나 중복된 행은 실패다. 그다음 폰에 아직 이전 앱이 있는지(설치 파일 SHA-256) 확인하고, 앱을 늦게 업데이트하는 사용자처럼 이전 앱으로 후보 서버에 목록의 이전 앱 케이스 [P18](기존 계정 로그인, 저장, 조회)을 돌린다. 이 목록에는 폰과 API만 쓰는 케이스만 넣는다. 전환 뒤 브라우저는 후보의 웹 앱이라 이전 릴리스의 케이스와 맞지 않기 때문이다.
 - 이후 단계(`acceptance`, `phone` 등)는 모두 그 데이터 위에서 돈다. `phone`은 후보 앱을 이전 앱 위에 데이터를 남긴 채 설치한다(앱 업데이트와 같다).
-- 케이스 추적(`acceptance-test-logs.ts`)에는 이전 릴리스의 커밋을 넘긴다(스테이징이 후보 이미지로 올라온 경우는 빼고). 서버 기록의 `runtime.release`가 그 커밋인 요청에서 빠진 체크포인트는 그 서버가 남기지 못한 것으로 따로 적고 실패로 세지 않는다. 후보가 응답한 요청과 다른 종류의 빈틈은 그대로 실패다.
+- 케이스 추적(`acceptance-test-logs.ts`)에는 이전 릴리스의 커밋과 후보의 커밋을 함께 넘긴다. 후보가 이전 릴리스와 같은 커밋에서 빌드됐으면(다시 빌드해 digest만 다른 경우 포함) 넘기지 않는다: 그 서버도 같은 `runtime.release`를 남기므로 빈틈이 모두 후보의 것이다. 추적기도 두 커밋이 같으면 거부한다. 서버 기록의 `runtime.release`가 그 커밋인 요청에서 빠진 체크포인트는 그 서버가 남기지 못한 것으로 따로 적고 실패로 세지 않는다. 후보가 응답한 요청과 다른 종류의 빈틈은 그대로 실패다.
 - 리포트는 실행마다 따로 남는다: 케이스를 돌린 트리의 `reports/acceptance-results-previous-release-seed.json`, `reports/acceptance-phone-results-previous-release-phone-seed.json`, `reports/acceptance-phone-results-previous-app.json`.
 - 아직 다루지 않는 것: 기기에만 저장되는 암호화 초안과 오프라인 보관함을 이전 앱에서 만들어 후보 앱이 이어받는지는 확인하지 않는다.
 
