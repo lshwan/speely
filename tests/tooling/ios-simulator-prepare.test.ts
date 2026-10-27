@@ -122,4 +122,20 @@ describe('preparing the suite simulator', () => {
     expect(callsAfterBoot()).not.toContain('erase');
     expect(fakeSimctl.state).toBe('Booted');
   });
+
+  it('turns Password AutoFill off before any test opens a keyboard', async () => {
+    const screens = [flatScreenshot(200), flatScreenshot(0), flatScreenshot(200)];
+    fakeSimctl.screenshot = () => screens.shift() ?? flatScreenshot(200);
+
+    await prepareSuiteSimulator(simulatorName);
+
+    const autoFillOff = fakeSimctl.calls.findIndex(
+      args =>
+        args.join(' ') ===
+        `spawn ${simulatorUdid} defaults write com.apple.WebUI AutoFillPasswords -bool false`,
+    );
+    const firstScreenshot = fakeSimctl.calls.findIndex(args => args[0] === 'io');
+    expect(autoFillOff).toBeGreaterThan(-1);
+    expect(autoFillOff).toBeLessThan(firstScreenshot);
+  });
 });

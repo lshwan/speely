@@ -60,32 +60,31 @@ async function eraseSuiteSimulator(simulator: { name: string; udid: string }): P
 }
 
 /**
- * Keyboard features that animate while a test types (the prediction bar, autocorrection, the slide-to-type
- * introduction). A candidate cause of XCTest waiting forever for the app to go idle after a keyboard opens.
+ * Keyboard features that animate while a test types, by preferences domain: the prediction bar,
+ * autocorrection, the slide-to-type introduction, and the Password AutoFill bar the sign-in and
+ * sign-up fields open. XCTest counts a UIView animation that never reports its end as running
+ * until the app is relaunched, and every later interaction then waits 60 s for an idle app that
+ * never comes; those stalls start at the AutoFill fields' keyboard.
  */
-const quietKeyboardPreferences: Readonly<Record<string, boolean>> = Object.freeze({
-  KeyboardAutocorrection: false,
-  KeyboardPrediction: false,
-  KeyboardShowPredictionBar: false,
-  KeyboardCheckSpelling: false,
-  KeyboardContinuousPathEnabled: false,
-  DidShowContinuousPathIntroduction: true,
-  KeyboardDidShowProductivityTutorial: true,
-});
+const quietKeyboardPreferences: Readonly<Record<string, Readonly<Record<string, boolean>>>> =
+  Object.freeze({
+    'com.apple.Preferences': Object.freeze({
+      KeyboardAutocorrection: false,
+      KeyboardPrediction: false,
+      KeyboardShowPredictionBar: false,
+      KeyboardCheckSpelling: false,
+      KeyboardContinuousPathEnabled: false,
+      DidShowContinuousPathIntroduction: true,
+      KeyboardDidShowProductivityTutorial: true,
+    }),
+    'com.apple.WebUI': Object.freeze({ AutoFillPasswords: false }),
+  });
 
 /** Set on the booted simulator before any app opens a keyboard; an erase puts them back. */
 async function quietKeyboard(udid: string): Promise<void> {
-  for (const [key, enabled] of Object.entries(quietKeyboardPreferences))
-    await simctl(
-      'spawn',
-      udid,
-      'defaults',
-      'write',
-      'com.apple.Preferences',
-      key,
-      '-bool',
-      String(enabled),
-    );
+  for (const [domain, preferences] of Object.entries(quietKeyboardPreferences))
+    for (const [key, enabled] of Object.entries(preferences))
+      await simctl('spawn', udid, 'defaults', 'write', domain, key, '-bool', String(enabled));
 }
 
 /** Measured 35–55 s after `bootstatus` returns; the bound leaves room for a loaded Mac. */
