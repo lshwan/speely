@@ -7,6 +7,13 @@ expect_text() {
   grep -qF -- "$expected" <<<"$actual" || fail "$description: expected \"$expected\", got: $actual"
 }
 
+# Whether curl's "<status> <redirect_url>" is a 301 to the HTTPS origin and path. Google's load
+# balancer writes the default port out (https://host:443/path), which names the same target.
+is_permanent_redirect_to() {
+  local origin="$1" path="$2" answer="$3"
+  [ "$answer" = "301 ${origin}${path}" ] || [ "$answer" = "301 ${origin}:443${path}" ]
+}
+
 server_image_digests() {
   staging_ssh_script <<'REMOTE'
 source /etc/speely/host.env
@@ -60,7 +67,7 @@ step_edge() {
   staging_health_answers || fail "$origin/api/health does not answer {\"ok\":true} over verified HTTPS"
 
   redirect="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://${staging_domain}/api/health")"
-  [ "$redirect" = "301 ${origin}/api/health" ] || fail "HTTP should redirect to HTTPS with 301, got: $redirect"
+  is_permanent_redirect_to "$origin" /api/health "$redirect" || fail "HTTP should redirect to HTTPS with 301, got: $redirect"
 
   headers="$(curl -fsS -D - -o /dev/null "$origin/" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
   expect_text "HSTS" "strict-transport-security: max-age=" "$headers"
