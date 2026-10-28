@@ -74,11 +74,31 @@ const quietKeyboardPreferences: Readonly<Record<string, Readonly<Record<string, 
     'com.apple.WebUI': Object.freeze({ AutoFillPasswords: false }),
   });
 
+/** WebKit's contact and card AutoFill, which the idle-stall experiment turns off on top of the quiet keyboard. */
+const formAutoFillOffPreferences: Readonly<Record<string, Readonly<Record<string, boolean>>>> =
+  Object.freeze({
+    'com.apple.WebUI': Object.freeze({
+      AutoFillFromAddressBook: false,
+      AutoFillCreditCardData: false,
+    }),
+  });
+
+/** The suite's quiet keyboard, or that with form AutoFill off too for the idle-stall experiment. */
+export type SuiteKeyboard = 'quiet' | 'quiet-without-form-autofill';
+
+const keyboardPreferenceSets: Readonly<
+  Record<SuiteKeyboard, readonly (typeof quietKeyboardPreferences)[]>
+> = Object.freeze({
+  quiet: [quietKeyboardPreferences],
+  'quiet-without-form-autofill': [quietKeyboardPreferences, formAutoFillOffPreferences],
+});
+
 /** Set on the booted simulator before any app opens a keyboard; an erase puts them back. */
-async function quietKeyboard(udid: string): Promise<void> {
-  for (const [domain, preferences] of Object.entries(quietKeyboardPreferences))
-    for (const [key, enabled] of Object.entries(preferences))
-      await simctl('spawn', udid, 'defaults', 'write', domain, key, '-bool', String(enabled));
+async function quietKeyboard(udid: string, keyboard: SuiteKeyboard): Promise<void> {
+  for (const preferenceSet of keyboardPreferenceSets[keyboard])
+    for (const [domain, preferences] of Object.entries(preferenceSet))
+      for (const [key, enabled] of Object.entries(preferences))
+        await simctl('spawn', udid, 'defaults', 'write', domain, key, '-bool', String(enabled));
 }
 
 /** Measured 35–55 s after `bootstatus` returns; the bound leaves room for a loaded Mac. */
@@ -113,14 +133,16 @@ async function waitOutPostEraseBootScreen(
 }
 
 /** Boots the erased simulator and waits until a test may drive it; throws if it never settles. */
-async function bootErasedSimulator(
-  simulator: { name: string; udid: string },
-  signal: AbortSignal | undefined,
-): Promise<void> {
+async function bootErasedSimulator(options: {
+  simulator: { name: string; udid: string };
+  keyboard: SuiteKeyboard;
+  signal: AbortSignal | undefined;
+}): Promise<void> {
+  const { simulator, keyboard, signal } = options;
   const { name, udid } = simulator;
   await simctl('boot', udid);
   await simctl('bootstatus', udid, '-b');
-  await quietKeyboard(udid);
+  await quietKeyboard(udid, keyboard);
   const bootScreen = await waitOutPostEraseBootScreen(udid, signal);
   if (bootScreen === 'showing')
     throw new Error(
@@ -141,11 +163,12 @@ async function bootErasedSimulator(
 export async function prepareSuiteSimulator(
   name = suiteSimulatorName,
   signal?: AbortSignal,
+  keyboard: SuiteKeyboard = 'quiet',
 ): Promise<SuiteSimulator> {
   const simulator = { name, udid: await findOrCreateSuiteSimulator(name) };
   await eraseSuiteSimulator(simulator);
   try {
-    await bootErasedSimulator(simulator, signal);
+    await bootErasedSimulator({ simulator, keyboard, signal });
   } catch (error) {
     try {
       await eraseSuiteSimulator(simulator);

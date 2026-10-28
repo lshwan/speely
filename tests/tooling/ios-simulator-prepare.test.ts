@@ -140,4 +140,25 @@ describe('preparing the suite simulator', () => {
     expect(autoFillOff).toBeGreaterThan(bootFinished);
     expect(autoFillOff).toBeLessThan(firstScreenshot);
   });
+
+  it('turns contact and card AutoFill off only for the form AutoFill experiment', async () => {
+    const screens = [flatScreenshot(200), flatScreenshot(0), flatScreenshot(200)];
+    fakeSimctl.screenshot = () => screens.shift() ?? flatScreenshot(200);
+    const contactAutoFillOff = `spawn ${simulatorUdid} defaults write com.apple.WebUI AutoFillFromAddressBook -bool false`;
+    const cardAutoFillOff = `spawn ${simulatorUdid} defaults write com.apple.WebUI AutoFillCreditCardData -bool false`;
+
+    await prepareSuiteSimulator(simulatorName);
+    const quietCalls = fakeSimctl.calls.map(args => args.join(' '));
+    fakeSimctl.calls = [];
+    fakeSimctl.state = 'Shutdown';
+    screens.push(flatScreenshot(200), flatScreenshot(0), flatScreenshot(200));
+    await prepareSuiteSimulator(simulatorName, undefined, 'quiet-without-form-autofill');
+    const experimentCalls = fakeSimctl.calls.map(args => args.join(' '));
+
+    expect(quietCalls).not.toContain(contactAutoFillOff);
+    expect(experimentCalls).toEqual(expect.arrayContaining([contactAutoFillOff, cardAutoFillOff]));
+    expect(experimentCalls.indexOf(contactAutoFillOff)).toBeLessThan(
+      experimentCalls.findIndex(call => call.startsWith('io ')),
+    );
+  });
 });

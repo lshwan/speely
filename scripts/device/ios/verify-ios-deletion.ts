@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { verifySuiteReportWebBuild } from './suite-build-evidence';
 import { suiteReportPaths } from './ios-suite-report';
 
 const { sourceReport, output } = suiteReportPaths(process.argv);
@@ -27,7 +27,7 @@ assert.equal(
     .digest('hex'),
 );
 
-await verifyRecordedWebBuildEvidence(report.webBuildEvidence);
+await verifySuiteReportWebBuild(report);
 
 type Node = { nodeIdentifier?: string; result?: string; children?: Node[] };
 

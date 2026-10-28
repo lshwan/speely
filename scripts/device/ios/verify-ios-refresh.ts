@@ -1,4 +1,4 @@
-import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { verifySuiteReportWebBuild } from './suite-build-evidence';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -32,7 +32,7 @@ try {
     )?.result,
     'Passed',
   );
-  await verifyRecordedWebBuildEvidence(report.webBuildEvidence);
+  await verifySuiteReportWebBuild(report);
   assert.equal(report.transportFault.failedStartupReads, 1);
   const db = new DatabaseSync(report.dbPath, { readOnly: true });
 

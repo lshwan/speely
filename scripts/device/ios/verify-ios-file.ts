@@ -1,5 +1,5 @@
 import { readImportTable } from '../../../domain/extraction/table-import';
-import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { verifySuiteReportWebBuild } from './suite-build-evidence';
 import { jevModel } from '../../../domain/jev-model';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -86,7 +86,7 @@ try {
     report.patchScriptSha256,
     hash(await readFile('scripts/build/patch-native.mjs', 'utf8')),
   );
-  evidence.webSource = await verifyRecordedWebBuildEvidence(report.webBuildEvidence);
+  evidence.webSource = await verifySuiteReportWebBuild(report);
   assert.equal(
     report.sourceSha256,
     hash(await readFile('ios/App/SpeelyUITests/SpeelyUITests.swift', 'utf8')),

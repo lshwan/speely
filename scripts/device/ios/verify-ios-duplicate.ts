@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { verifySuiteReportWebBuild } from './suite-build-evidence';
 import { suiteReportPaths } from './ios-suite-report';
 
 const { sourceReport, output } = suiteReportPaths(process.argv);
@@ -29,6 +29,7 @@ const reportSchema = z.object({
   requiredMethod: z.string(),
   sourceSha256: z.string(),
   webBuildEvidence: z.unknown(),
+  authFields: z.unknown(),
   resultPath: z.string(),
   dbPath: z.string(),
   testNodes: z.array(testNodeSchema),
@@ -57,7 +58,7 @@ try {
       .update(await readFile('ios/App/SpeelyUITests/SpeelyUITests.swift'))
       .digest('hex'),
   );
-  evidence.webSource = await verifyRecordedWebBuildEvidence(report.webBuildEvidence);
+  evidence.webSource = await verifySuiteReportWebBuild(report);
   assert.equal(
     flatten(report.testNodes).find(
       node => node.nodeIdentifier === 'SpeelyUITests/testDuplicatePaymentReview()',

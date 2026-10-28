@@ -1,4 +1,5 @@
 import { webSourceHashes, writeWebBuildEvidence } from './web-build-evidence';
+import { readSuiteAuthFields } from './suite-auth-fields-plugin';
 import { bareHttpsOrigin, recordNativeWebOrigin } from './native-web-origin';
 import { readFile, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
@@ -48,7 +49,9 @@ try {
   await writeFile('capacitor.config.json', JSON.stringify(config, null, 2) + '\n');
   const before = await webSourceHashes();
   run('npm', ['run', 'build', '--', '--mode', 'native-debug', '--outDir', '.cache/native-web']);
-  await writeWebBuildEvidence('.cache/native-web', before);
+  await writeWebBuildEvidence('.cache/native-web', before, {
+    authFields: readSuiteAuthFields(process.env),
+  });
   run('npx', ['cap', 'sync', ...(platform ? [platform] : [])]);
   if (syncsAndroid) await recordNativeWebOrigin(publicWebOrigin);
 } finally {

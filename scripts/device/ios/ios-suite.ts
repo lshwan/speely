@@ -49,6 +49,12 @@ import {
   TestRunPastWallClockError,
 } from './xcode-tests';
 import {
+  stallExperimentSchema,
+  stallExperimentSetup,
+  type StallExperiment,
+  type StallExperimentSetup,
+} from './stall-experiment';
+import {
   judgeAppTestAttempt,
   type AppTestAttempt,
   type AppTestVerdict,
@@ -73,6 +79,7 @@ type SuiteContext = {
   simulator: SuiteSimulator;
   switchboard: ApiSwitchboard;
   buildFields: Record<string, unknown>;
+  setup: StallExperimentSetup;
   interrupted: AbortSignal;
   jevKey: string;
 };
@@ -326,11 +333,9 @@ function attemptResult(suiteCase: SuiteCase, failures: string[]): CaseAttemptRes
 }
 
 /** Erases and reboots the suite simulator, whose idle handling a stall leaves suspect; the case reinstalls the app. */
-async function restartSuiteSimulator(
-  simulator: SuiteSimulator,
-  interrupted: AbortSignal,
-): Promise<void> {
-  const restarted = await prepareSuiteSimulator(simulator.name, interrupted);
+async function restartSuiteSimulator(context: SuiteContext): Promise<void> {
+  const { simulator, interrupted, setup } = context;
+  const restarted = await prepareSuiteSimulator(simulator.name, interrupted, setup.keyboard);
   if (restarted.udid !== simulator.udid)
     throw new Error(`${restarted.name} came back as ${restarted.udid}, not ${simulator.udid}`);
 }
@@ -351,7 +356,7 @@ async function runCaseWithStallRetry(options: {
       );
       return evidenceDirectory;
     },
-    restartSimulator: () => restartSuiteSimulator(context.simulator, context.interrupted),
+    restartSimulator: () => restartSuiteSimulator(context),
     isInterrupted: () => context.interrupted.aborted,
     retriedCases,
   });
@@ -360,6 +365,7 @@ async function runCaseWithStallRetry(options: {
 async function writeRunSummary(options: {
   runDirectory: string;
   simulator: SuiteSimulator | undefined;
+  experiment: StallExperiment | undefined;
   cases: readonly SuiteCase[];
   results: readonly CaseResult[];
 }): Promise<void> {
@@ -368,6 +374,7 @@ async function writeRunSummary(options: {
   );
   const summary = {
     simulator: options.simulator,
+    experiment: options.experiment ?? null,
     swiftSources,
     selected: options.cases.map(({ name }) => name),
     stallRetried: stallRetriedCases(options.results),
@@ -385,16 +392,18 @@ async function runSuite(options: {
   cases: readonly SuiteCase[];
   runDirectory: string;
   ruby: string;
+  experiment: StallExperiment | undefined;
   interrupted: AbortSignal;
   jevKey: string;
 }): Promise<CaseResult[]> {
-  const { cases, runDirectory, ruby, interrupted, jevKey } = options;
+  const { cases, runDirectory, ruby, experiment, interrupted, jevKey } = options;
+  const setup = stallExperimentSetup(experiment);
   const switchboard = await startApiSwitchboard(iosSuiteApiPort);
   const results: CaseResult[] = [];
   const prepared: { simulator?: SuiteSimulator } = {};
 
   try {
-    const simulator = await prepareSuiteSimulator(suiteSimulatorName, interrupted);
+    const simulator = await prepareSuiteSimulator(suiteSimulatorName, interrupted, setup.keyboard);
     prepared.simulator = simulator;
     console.error(`iOS suite on ${simulator.name} (${simulator.udid}); records in ${runDirectory}`);
     const buildFields = await buildSimulatorTestApp({
@@ -403,6 +412,7 @@ async function runSuite(options: {
       origin: switchboard.origin,
       ruby,
       schemes: ['SpeelyUITests', 'SpeelyCryptoTests'],
+      authFields: setup.authFields,
       interrupted,
     });
     const context: SuiteContext = {
@@ -410,6 +420,7 @@ async function runSuite(options: {
       simulator,
       switchboard,
       buildFields,
+      setup,
       interrupted,
       jevKey,
     };
@@ -428,7 +439,13 @@ async function runSuite(options: {
     }
   } finally {
     try {
-      await writeRunSummary({ runDirectory, simulator: prepared.simulator, cases, results });
+      await writeRunSummary({
+        runDirectory,
+        simulator: prepared.simulator,
+        experiment,
+        cases,
+        results,
+      });
       await switchboard.close();
     } finally {
       if (prepared.simulator) await releaseSuiteSimulator(prepared.simulator);
@@ -442,8 +459,11 @@ if (process.platform !== 'darwin') throw new Error('The iOS suite needs macOS wi
 const jevKey = requireJevKey(process.env, 'The iOS suite');
 
 const { values: options } = parseArgs({
-  options: { only: { type: 'string' }, ruby: { type: 'string' } },
+  options: { only: { type: 'string' }, ruby: { type: 'string' }, experiment: { type: 'string' } },
 });
+
+const experiment =
+  options.experiment === undefined ? undefined : stallExperimentSchema.parse(options.experiment);
 
 const cases = selectedCases(options.only);
 
@@ -462,6 +482,7 @@ const results = await runSuite({
   cases,
   runDirectory,
   ruby: options.ruby ?? 'ruby',
+  experiment,
   interrupted: interrupted.signal,
   jevKey,
 });
@@ -480,6 +501,7 @@ console.error(describeSuiteStallRetries({ retried: stallRetried, ranCount: resul
 
 const decision = iosSuiteOutcome({
   only: options.only,
+  experiment,
   interrupted: interrupted.signal.aborted,
   ranCount: results.length,
   casesCount: cases.length,

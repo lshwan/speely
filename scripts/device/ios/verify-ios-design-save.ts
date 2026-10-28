@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { verifySuiteReportWebBuild } from './suite-build-evidence';
 import { suiteReportPaths } from './ios-suite-report';
 
 const { sourceReport, output } = suiteReportPaths(process.argv);
@@ -47,7 +47,7 @@ try {
       .digest('hex'),
   );
   evidence.transportFault = r.designSaveFault;
-  evidence.webSource = await verifyRecordedWebBuildEvidence(r.webBuildEvidence);
+  evidence.webSource = await verifySuiteReportWebBuild(r);
 
   type Node = { nodeIdentifier?: string; result?: string; children?: Node[] };
   const flatten = (nodes: Node[]): Node[] =>

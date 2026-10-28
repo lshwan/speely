@@ -428,6 +428,7 @@ describe('the device suite reporter', () => {
 describe('iosSuiteOutcome', () => {
   const full = {
     only: undefined,
+    experiment: undefined,
     interrupted: false,
     ranCount: 30,
     casesCount: 30,
@@ -457,6 +458,13 @@ describe('iosSuiteOutcome', () => {
     });
   });
 
+  it('records nothing for a stall-experiment run, whose build or simulator is not the suite one', () => {
+    expect(iosSuiteOutcome({ ...full, experiment: 'bare-auth-fields' })).toEqual({
+      type: 'skip',
+      reason: '--experiment bare-auth-fields changed the build or simulator',
+    });
+  });
+
   it('records nothing for an --only, interrupted or empty run', () => {
     expect(iosSuiteOutcome({ ...full, only: 'jev' })).toEqual({
       type: 'skip',
@@ -482,6 +490,7 @@ describe('the installed APK’s build evidence', () => {
     'index.html',
     'vite.config.ts',
     'scripts/build/offline-shell-plugin.ts',
+    'scripts/build/suite-auth-fields-plugin.ts',
     'tsconfig.json',
   ];
   const androidSources = [
@@ -499,6 +508,7 @@ describe('the installed APK’s build evidence', () => {
   async function checkoutAndPhone(
     omit: ReadonlyArray<'web' | 'android'> = [],
     beforeBuild: (root: string) => void = () => undefined,
+    webEvidenceFields: Readonly<Record<string, unknown>> = {},
   ) {
     const root = temporaryRoot();
     for (const file of [...webSources, ...androidSources]) {
@@ -515,7 +525,11 @@ describe('the installed APK’s build evidence', () => {
     if (!omit.includes('web'))
       writeFileSync(
         join(assets, 'speely-web-build.json'),
-        JSON.stringify({ version: 1, sourceSha256: await webSourceHashes(root) }),
+        JSON.stringify({
+          version: 1,
+          sourceSha256: await webSourceHashes(root),
+          ...webEvidenceFields,
+        }),
       );
     if (!omit.includes('android'))
       expect(await writeAndroidBuildEvidence('apk/assets', root)).toBe('written');
@@ -533,6 +547,13 @@ describe('the installed APK’s build evidence', () => {
   it('passes an APK built from this tree', async () => {
     const { root, runAdb } = await checkoutAndPhone();
     expect(await installedApkMismatch(runAdb, root)).toBeUndefined();
+  });
+
+  it('refuses an APK whose web build is the iOS suite’s bare auth-field variant', async () => {
+    const { root, runAdb } = await checkoutAndPhone([], undefined, { authFields: 'bare' });
+    expect(await installedApkMismatch(runAdb, root)).toContain(
+      'Web build has bare auth fields, not the product ones this check expects',
+    );
   });
 
   it('checks the evidence against the checkout’s top level from the device config’s test directory', async () => {

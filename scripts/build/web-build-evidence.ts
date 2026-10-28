@@ -1,6 +1,7 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, relative } from 'node:path';
 import { createHash } from 'node:crypto';
+import { suiteAuthFieldsSchema, type SuiteAuthFields } from './suite-auth-fields-plugin';
 
 export async function webSourceHashes(root = process.cwd()) {
   const walk = async (path: string): Promise<string[]> => {
@@ -26,6 +27,7 @@ export async function webSourceHashes(root = process.cwd()) {
     'index.html',
     'vite.config.ts',
     'scripts/build/offline-shell-plugin.ts',
+    'scripts/build/suite-auth-fields-plugin.ts',
     'tsconfig.json',
   ];
   return Object.fromEntries(
@@ -43,8 +45,9 @@ export async function webSourceHashes(root = process.cwd()) {
 export async function writeWebBuildEvidence(
   outDir: string,
   before: Record<string, string>,
-  root = process.cwd(),
+  options: { root?: string; authFields?: SuiteAuthFields } = {},
 ) {
+  const { root = process.cwd(), authFields = 'product' } = options;
   const after = await webSourceHashes(root);
 
   if (JSON.stringify(before) !== JSON.stringify(after))
@@ -58,6 +61,7 @@ export async function writeWebBuildEvidence(
         createdAt: new Date().toISOString(),
         scope: 'web source only; not native binary, runtime, security or beta qualification',
         sourceSha256: after,
+        authFields,
       },
       null,
       2,
@@ -71,11 +75,29 @@ export async function verifyWebBuildEvidence(manifest: string, root = process.cw
   return { manifest: relative(root, resolve(root, manifest)), ...result };
 }
 
-export async function verifyRecordedWebBuildEvidence(parsed: any, root = process.cwd()) {
+/** Evidence written before the auth-field variant existed carries no setting, and was a product build. */
+function recordedAuthFields(parsed: { authFields?: unknown }): SuiteAuthFields {
+  const recorded = suiteAuthFieldsSchema.safeParse(parsed.authFields ?? 'product');
+  if (!recorded.success) throw new Error('Invalid web build evidence: unknown authFields');
+  return recorded.data;
+}
+
+/** A bare auth-field build passes only where the caller expects one: the iOS suite's stall experiment. */
+export async function verifyRecordedWebBuildEvidence(
+  parsed: any,
+  root = process.cwd(),
+  expectedAuthFields: SuiteAuthFields = 'product',
+) {
   if (!parsed || typeof parsed !== 'object') throw new Error('Missing recorded web build evidence');
 
   if (parsed.version !== 1 || !parsed.sourceSha256 || typeof parsed.sourceSha256 !== 'object')
     throw new Error('Invalid web build evidence');
+
+  const authFields = recordedAuthFields(parsed);
+  if (authFields !== expectedAuthFields)
+    throw new Error(
+      `Web build has ${authFields} auth fields, not the ${expectedAuthFields} ones this check expects`,
+    );
 
   const current = await webSourceHashes(root),
     recorded = parsed.sourceSha256;

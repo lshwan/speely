@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
+import { verifySuiteReportWebBuild } from './suite-build-evidence';
 import { jevModel } from '../../../domain/jev-model';
 import { suiteSimulatorName } from './ios-simulator';
 import { suiteReportPaths } from './ios-suite-report';
@@ -28,7 +28,7 @@ try {
       .update(await readFile('ios/App/SpeelyUITests/SpeelyUITests.swift'))
       .digest('hex'),
   );
-  await verifyRecordedWebBuildEvidence(report.webBuildEvidence);
+  await verifySuiteReportWebBuild(report);
   assert.equal(report.categoryProvider, jevModel);
   const db = new DatabaseSync(report.dbPath, { readOnly: true });
 
