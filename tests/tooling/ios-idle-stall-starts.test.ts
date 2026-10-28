@@ -29,12 +29,26 @@ const registrationThenStall = [
   step(0, 'Set Up'),
   ...launch(0.02),
   ...tapWithEvent(3.5, 'Tap TextField (Element at index 0)'),
-  step(5, 'Keyboard layout: keyboardTop=561.0 doneTop=517.0 fieldShift=-100.0'),
+  step(
+    5,
+    'Keyboard at focus: keyboardTop=561.0 doneTop=517.0 fieldShift=-100.0 secondsSinceFocus=1.5',
+  ),
   step(5.4, 'Type \'Synthetic Tester\' into "이름" TextField'),
+  step(
+    5.8,
+    'Keyboard at dismissal: keyboardTop=516.0 doneTop=472.0 fieldShift=none secondsSinceFocus=2.3',
+  ),
   ...tapWithEvent(5.9, 'Tap "Done" Button'),
   ...tapWithEvent(7.7, 'Tap TextField (Element at index 1)'),
   step(68.1, abandoned),
-  step(68.2, 'Keyboard layout: keyboardTop=561.0 doneTop=472.0 fieldShift=-82.0'),
+  step(
+    68.2,
+    'Keyboard at focus: keyboardTop=516.0 doneTop=472.0 fieldShift=-82.0 secondsSinceFocus=60.5',
+  ),
+  step(
+    68.9,
+    'Keyboard at dismissal: keyboardTop=516.0 doneTop=472.0 fieldShift=none secondsSinceFocus=61.2',
+  ),
   ...tapWithEvent(69, 'Tap "Done" Button'),
   step(129, abandoned),
   ...tapWithEvent(130, 'Tap SecureTextField (First Match)'),
@@ -83,10 +97,43 @@ describe('readIdleStallStarts', () => {
   it('attaches the recorded keyboard layout to the opening it followed, stalled or not', () => {
     const [first] = readIdleStallStarts(registrationThenStall.join('\n'));
 
-    expect(first?.keyboardOpenings.map(opening => opening.layout)).toEqual([
-      { keyboardTop: 561, doneTop: 517, fieldShift: -100 },
-      { keyboardTop: 561, doneTop: 472, fieldShift: -82 },
+    expect(first?.keyboardOpenings.map(opening => opening.layoutAtFocus)).toEqual([
+      { keyboardTop: 561, doneTop: 517, fieldShift: -100, secondsSinceFocus: 1.5 },
+      { keyboardTop: 516, doneTop: 472, fieldShift: -82, secondsSinceFocus: 60.5 },
     ]);
+    expect(first?.keyboardOpenings.map(opening => opening.layoutAtDismissal)).toEqual([
+      { keyboardTop: 516, doneTop: 472, fieldShift: null, secondsSinceFocus: 2.3 },
+      { keyboardTop: 516, doneTop: 472, fieldShift: null, secondsSinceFocus: 61.2 },
+    ]);
+  });
+
+  it('counts a coordinate tap inside a Focus field activity as a keyboard opening', () => {
+    const issuerFocusStall = [
+      ...launch(0.02),
+      ...tapWithEvent(3.5, 'Tap TextField (Element at index 0)'),
+      ...tapWithEvent(5.9, 'Tap "Done" Button'),
+      step(9, 'Focus field: 이 표의 카드사'),
+      ...tapWithEvent(
+        9.1,
+        "Tap Target Application 'app.speely.diary'[0.00, 0.00] -> (196.5, 450.5)",
+        1,
+      ),
+      step(70, abandoned),
+      step(
+        70.1,
+        'Keyboard at focus: keyboardTop=561.0 doneTop=517.0 fieldShift=0.0 secondsSinceFocus=61.0',
+      ),
+    ];
+    const [first] = readIdleStallStarts(issuerFocusStall.join('\n'));
+
+    expect(first?.stallStart).toMatchObject({
+      step: 'Focus field: 이 표의 카드사',
+      kind: 'keyboard-focus',
+      phase: 'after-event',
+      keyboardOpening: 2,
+    });
+    expect(first?.keyboardOpenings[1]?.layoutAtFocus?.doneTop).toBe(517);
+    expect(first?.stepsByKind['other']).toBe(0);
   });
 
   it('keeps a layout recorded after the stall off an opening that did not stall', () => {
@@ -103,12 +150,15 @@ describe('readIdleStallStarts', () => {
       step(68, abandoned),
       ...tapWithEvent(69, 'Tap TextField (Element at index 1)'),
       step(130, abandoned),
-      step(131, 'Keyboard layout: keyboardTop=561.0 doneTop=517.0 fieldShift=0.0'),
+      step(
+        131,
+        'Keyboard at focus: keyboardTop=561.0 doneTop=517.0 fieldShift=0.0 secondsSinceFocus=62.0',
+      ),
     ];
     const [first] = readIdleStallStarts(selectStallAfterFocus.join('\n'));
 
     expect(first?.keyboardOpenings).toHaveLength(1);
-    expect(first?.keyboardOpenings[0]?.layout).toBeNull();
+    expect(first?.keyboardOpenings[0]?.layoutAtFocus).toBeNull();
   });
 
   it('starts a new record at each launch and finds a stall that began at a select menu', () => {
@@ -191,8 +241,8 @@ describe('totalIdleStalls', () => {
       '2': { count: 1, stallStarts: 1 },
     });
     expect(totals.keyboardOpeningsByDoneTop).toEqual({
-      '517': { count: 1, stallStarts: 0 },
-      '472': { count: 1, stallStarts: 1 },
+      layoutAtFocus: { '517': { count: 1, stallStarts: 0 }, '472': { count: 1, stallStarts: 1 } },
+      layoutAtDismissal: { '472': { count: 2, stallStarts: 1 } },
     });
     expect(totals.stallStarts.map(start => start.attempt)).toEqual([
       'table-batch.stalled-attempt-1',

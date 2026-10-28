@@ -58,6 +58,12 @@ private enum AccountDeletionPath {
   case remote
 }
 
+/// When SpeelyUITests records the keyboard; idle-stall-starts.ts reads these words from the log.
+private enum KeyboardMoment: String {
+  case focus
+  case dismissal
+}
+
 private struct NativeImportOptions {
   var resumesDraft = false
   var expectsExtractionFailure = false
@@ -71,6 +77,9 @@ private struct NativeImportOptions {
 }
 
 final class SpeelyUITests: XCTestCase {
+  /// When the latest focusing tap began, so each keyboard record says how long it had to settle.
+  private var focusTappedAt: Date?
+
   func testDesignConflict() throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
@@ -458,7 +467,7 @@ final class SpeelyUITests: XCTestCase {
   private func confirmAccountDeletion(_ app: XCUIApplication, _ webView: XCUIElement) {
     let password = webView.secureTextFields["탈퇴 확인 비밀번호"]
     XCTAssertTrue(password.waitForExistence(timeout: 15))
-    tapVisibleControl(app, password)
+    focusVisibleField(app, password)
     password.typeText(testPassword)
     dismissKeyboard()
 
@@ -899,7 +908,7 @@ final class SpeelyUITests: XCTestCase {
     selectChoice(app, webView, "이용금액 열", "4열 · 이용금액")
     selectChoice(app, webView, "거래 날짜 열", "3열 · 거래일자")
     let tableIssuer = webView.textFields["이 표의 카드사"]
-    tapVisibleControl(app, tableIssuer)
+    focusVisibleField(app, tableIssuer)
     tableIssuer.typeText("시험카드")
     dismissKeyboard()
     XCTAssertEqual(tableIssuer.value as? String, "시험카드")
@@ -1003,7 +1012,7 @@ final class SpeelyUITests: XCTestCase {
     let applyBulkIssuer = webView.buttons["미리보기 2건의 카드사 변경"]
     XCTAssertTrue(bulkIssuer.waitForExistence(timeout: 15))
     XCTAssertFalse(applyBulkIssuer.isEnabled)
-    tapVisibleControl(app, bulkIssuer)
+    focusVisibleField(app, bulkIssuer)
     bulkIssuer.typeText("하나카드")
     dismissKeyboard()
     let issuers = webView.textFields.matching(identifier: "카드사")
@@ -1015,7 +1024,7 @@ final class SpeelyUITests: XCTestCase {
     }
 
     let secondIssuer = issuers.element(boundBy: 1)
-    tapVisibleControl(app, secondIssuer)
+    focusVisibleField(app, secondIssuer)
     // Put the caret beyond the short existing value, then use actual
     // keyboard deletion rather than a transient selection menu.
     secondIssuer.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
@@ -1233,6 +1242,22 @@ final class SpeelyUITests: XCTestCase {
   }
 
   private func tapVisibleControl(_ app: XCUIApplication, _ control: XCUIElement) {
+    revealVisibleControl(app, control)
+    tapCenter(of: control, in: app)
+  }
+
+  /// Focuses a field the dialog may have scrolled away, through its center as tapVisibleControl taps.
+  private func focusVisibleField(_ app: XCUIApplication, _ field: XCUIElement) {
+    revealVisibleControl(app, field)
+    let fieldTopBeforeTap = field.frame.minY
+    XCTContext.runActivity(named: "Focus field: \(field.label)") { _ in
+      focusTappedAt = Date()
+      tapCenter(of: field, in: app)
+    }
+    recordKeyboard(at: .focus, fieldShift: field.frame.minY - fieldTopBeforeTap)
+  }
+
+  private func revealVisibleControl(_ app: XCUIApplication, _ control: XCUIElement) {
     let visibleArea = app.frame.insetBy(dx: 20, dy: 50)
     let maximumDrags = 12
     let gutterX = 0.96
@@ -1255,6 +1280,9 @@ final class SpeelyUITests: XCTestCase {
 
     XCTAssertTrue(control.isHittable)
     XCTAssertTrue(isOnScreen(), "The control's center must be on the visible screen")
+  }
+
+  private func tapCenter(of control: XCUIElement, in app: XCUIApplication) {
     let controlFrame = control.frame
     let controlCenter = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(
       CGVector(dx: controlFrame.midX, dy: controlFrame.midY))
@@ -1329,6 +1357,8 @@ final class SpeelyUITests: XCTestCase {
   private func dismissKeyboard() {
     let keyboard = XCUIApplication().keyboards.firstMatch
     guard keyboard.exists else { return }
+    recordKeyboard(at: .dismissal, fieldShift: nil)
+    focusTappedAt = nil
     XCUIApplication().buttons["Done"].firstMatch.tap()
     waitForDisappearance(of: keyboard, timeout: 5)
   }
@@ -1338,27 +1368,31 @@ final class SpeelyUITests: XCTestCase {
     let focused = NSPredicate(format: "hasKeyboardFocus == true")
     let fieldTopBeforeTap = field.exists ? field.frame.minY : nil
     for _ in 0..<focusAttempts {
+      focusTappedAt = Date()
       field.tap()
       let gainedFocus = XCTNSPredicateExpectation(predicate: focused, object: field)
       if XCTWaiter.wait(for: [gainedFocus], timeout: 3) == .completed {
-        recordKeyboardLayout(of: field, fieldTopBeforeTap: fieldTopBeforeTap)
+        recordKeyboard(at: .focus, fieldShift: fieldTopBeforeTap.map { field.frame.minY - $0 })
         return
       }
     }
     XCTFail("\(field.label) never took keyboard focus")
   }
 
-  /// Logs where the keyboard and its Done bar sat and how far WebKit scrolled the field, for the idle-stall tallies.
-  private func recordKeyboardLayout(of field: XCUIElement, fieldTopBeforeTap: CGFloat?) {
+  /// Logs where the keyboard and its Done bar sat, for the idle-stall tallies; queries only, no taps.
+  private func recordKeyboard(at moment: KeyboardMoment, fieldShift: CGFloat?) {
     let keyboard = XCUIApplication().keyboards.firstMatch
     let done = XCUIApplication().buttons["Done"].firstMatch
     let keyboardTop = keyboard.exists ? keyboard.frame.minY : nil
     let doneTop = done.exists ? done.frame.minY : nil
-    let fieldShift = fieldTopBeforeTap.map { field.frame.minY - $0 }
-    let measured = { (points: CGFloat?) in points.map { String(format: "%.1f", $0) } ?? "none" }
+    let secondsSinceFocus = focusTappedAt.map { CGFloat(Date().timeIntervalSince($0)) }
+    let formatMeasurement = { (amount: CGFloat?) in
+      amount.map { String(format: "%.1f", $0) } ?? "none"
+    }
     XCTContext.runActivity(
-      named:
-        "Keyboard layout: keyboardTop=\(measured(keyboardTop)) doneTop=\(measured(doneTop)) fieldShift=\(measured(fieldShift))"
+      named: "Keyboard at \(moment.rawValue): keyboardTop=\(formatMeasurement(keyboardTop))"
+        + " doneTop=\(formatMeasurement(doneTop)) fieldShift=\(formatMeasurement(fieldShift))"
+        + " secondsSinceFocus=\(formatMeasurement(secondsSinceFocus))"
     ) { _ in }
   }
 

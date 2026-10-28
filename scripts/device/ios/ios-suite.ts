@@ -1,14 +1,9 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { jevModel } from '../../../domain/jev-model';
 import { startApiSwitchboard, type ApiSwitchboard } from './api-switchboard';
-import {
-  launchIdleRecordsSchema,
-  readIdleStallStarts,
-  totalIdleStalls,
-  type LaunchIdleRecord,
-} from './idle-stall-starts';
+import { summarizeIdleStalls, writeIdleStallStarts } from './idle-stall-files';
 import { buildSimulatorTestApp, sha256Of } from './ios-app-build';
 import { assertAppTargets } from './ios-app-origin';
 import { writeSyntheticCardFile } from './ios-file-fixture';
@@ -63,9 +58,6 @@ import {
 const iosSuiteApiPort = 8796;
 
 const deletedOwnerFixtureName = 'speely-test-deleted-owner.txt';
-
-/** Each attempt's launches read from its xcodebuild log, next to it, for the run summary's idle-stall tallies. */
-const idleStallsFileName = 'idle-stalls.json';
 
 const swiftTestSources = [
   'ios/App/SpeelyUITests/SpeelyUITests.swift',
@@ -189,41 +181,6 @@ async function runSimulatorCheck(options: {
       throw new Error(`Unknown simulator check ${String(unhandled)}`);
     }
   }
-}
-
-async function writeIdleStallStarts(caseDirectory: string, logText: string): Promise<void> {
-  await writeFile(
-    join(caseDirectory, idleStallsFileName),
-    JSON.stringify(readIdleStallStarts(logText), null, 2) + '\n',
-  );
-}
-
-/** Every attempt's idle-stall records, stalled attempts included; an attempt that never ran has none. */
-async function readAttemptIdleStalls(
-  runDirectory: string,
-  results: readonly CaseResult[],
-): Promise<{ attempt: string; launches: LaunchIdleRecord[] }[]> {
-  const directories = results.flatMap(result => [
-    ...result.stalledAttempts.map(stalled => stalled.evidenceDirectory),
-    resolve(runDirectory, result.name),
-  ]);
-  const attempts = await Promise.all(
-    directories.map(async directory => {
-      try {
-        const text = await readFile(join(directory, idleStallsFileName), 'utf8');
-        return [
-          {
-            attempt: basename(directory),
-            launches: launchIdleRecordsSchema.parse(JSON.parse(text)),
-          },
-        ];
-      } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
-        throw error;
-      }
-    }),
-  );
-  return attempts.flat();
 }
 
 async function runCaseTest(
@@ -414,7 +371,7 @@ async function writeRunSummary(options: {
     swiftSources,
     selected: options.cases.map(({ name }) => name),
     stallRetried: stallRetriedCases(options.results),
-    idleStalls: totalIdleStalls(await readAttemptIdleStalls(options.runDirectory, options.results)),
+    idleStalls: await summarizeIdleStalls(options.runDirectory, options.results),
     results: options.results,
   };
   await writeFile(

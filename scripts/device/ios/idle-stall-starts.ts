@@ -11,11 +11,15 @@ const suiteStepKindSchema = z.enum([
 /** What a top-level XCUITest step did, as far as the idle stall is concerned. */
 export type SuiteStepKind = z.infer<typeof suiteStepKindSchema>;
 
-/** Where the keyboard sat once a field took focus, as SpeelyUITests records it (points, screen space). */
+/**
+ * Where the keyboard sat, as SpeelyUITests records it (points, screen space) once a field took focus and
+ * again just before the Done tap, with how long after the focusing tap each was read.
+ */
 const keyboardLayoutSchema = z.object({
   keyboardTop: z.number().nullable(),
   doneTop: z.number().nullable(),
   fieldShift: z.number().nullable(),
+  secondsSinceFocus: z.number().nullable(),
 });
 
 export type KeyboardLayout = z.infer<typeof keyboardLayoutSchema>;
@@ -24,7 +28,8 @@ const keyboardOpeningSchema = z.object({
   ordinal: z.number().int().positive(),
   step: z.string(),
   secondsSinceLaunch: z.number(),
-  layout: keyboardLayoutSchema.nullable(),
+  layoutAtFocus: keyboardLayoutSchema.nullable(),
+  layoutAtDismissal: keyboardLayoutSchema.nullable(),
 });
 
 export type KeyboardOpening = z.infer<typeof keyboardOpeningSchema>;
@@ -63,16 +68,24 @@ const idleWaitAbandoned = 'App animations complete notification not received';
 /** The activity name SpeelyUITests wraps around the tap that opens a select's menu. */
 const selectMenuActivity = 'Open select menu';
 
-/** The activity name SpeelyUITests records once a field has keyboard focus. */
-const keyboardLayoutActivity = 'Keyboard layout';
+/** The activity name SpeelyUITests wraps around a coordinate tap that focuses a text field. */
+const focusFieldActivity = 'Focus field';
+
+/** The activity names SpeelyUITests records the keyboard under, by which layout they fill. */
+const keyboardLayoutActivities = Object.freeze({
+  layoutAtFocus: 'Keyboard at focus:',
+  layoutAtDismissal: 'Keyboard at dismissal:',
+} as const);
+
+type LayoutMoment = keyof typeof keyboardLayoutActivities;
 
 const activityLine = /^\s*t =\s+(\d+(?:\.\d+)?)s (\s*)(\S.*)$/;
 
-const keyboardLayoutFields =
-  /keyboardTop=(-?[\d.]+|none) doneTop=(-?[\d.]+|none) fieldShift=(-?[\d.]+|none)/;
+const layoutField = /(\w+)=(-?\d+(?:\.\d+)?|none)/g;
 
 function classifyStep(text: string): SuiteStepKind | null {
   if (text.startsWith(selectMenuActivity)) return 'select-menu';
+  if (text.startsWith(focusFieldActivity)) return 'keyboard-focus';
   if (text.startsWith('Tap "Done" Button')) return 'keyboard-dismiss';
   if (/^Tap .*\b(?:TextField|SecureTextField|TextView)\b/.test(text)) return 'keyboard-focus';
   if (text.startsWith('Type ')) return 'typing';
@@ -80,22 +93,27 @@ function classifyStep(text: string): SuiteStepKind | null {
   return null;
 }
 
-function measured(field: string | undefined): number | null {
-  return field === undefined || field === 'none' ? null : Number(field);
+function layoutMomentOf(text: string): LayoutMoment | null {
+  if (text.startsWith(keyboardLayoutActivities.layoutAtFocus)) return 'layoutAtFocus';
+  if (text.startsWith(keyboardLayoutActivities.layoutAtDismissal)) return 'layoutAtDismissal';
+  return null;
 }
 
 function parseKeyboardLayout(text: string): KeyboardLayout | null {
-  const fields = keyboardLayoutFields.exec(text);
-  if (!fields) return null;
-  return {
-    keyboardTop: measured(fields[1]),
-    doneTop: measured(fields[2]),
-    fieldShift: measured(fields[3]),
-  };
+  const fields = new Map(
+    [...text.matchAll(layoutField)].map(([, name, amount]) => [
+      name,
+      amount === 'none' ? null : Number(amount),
+    ]),
+  );
+  const parsed = keyboardLayoutSchema.safeParse(Object.fromEntries(fields));
+  return parsed.success ? parsed.data : null;
 }
 
+const stepCountsSchema = z.record(suiteStepKindSchema, z.number());
+
 function emptyStepCounts(): Record<SuiteStepKind, number> {
-  return { 'keyboard-focus': 0, 'select-menu': 0, 'keyboard-dismiss': 0, typing: 0, other: 0 };
+  return stepCountsSchema.parse(Object.fromEntries(suiteStepKinds.map(kind => [kind, 0])));
 }
 
 type LaunchReader = {
@@ -132,17 +150,18 @@ function readTopLevelStep(reader: LaunchReader, text: string, seconds: number): 
     ordinal: record.keyboardOpenings.length + 1,
     step: text,
     secondsSinceLaunch: seconds - reader.launchedAt,
-    layout: null,
+    layoutAtFocus: null,
+    layoutAtDismissal: null,
   });
 }
 
 /** A layout belongs to the latest opening; once a launch stalled, only to the opening that stalled. */
-function readKeyboardLayout(reader: LaunchReader, text: string): void {
+function readKeyboardLayout(reader: LaunchReader, moment: LayoutMoment, text: string): void {
   const { keyboardOpenings, stallStart } = reader.record;
   const lastOpening = keyboardOpenings.at(-1);
-  if (!lastOpening || lastOpening.layout !== null) return;
+  if (!lastOpening || lastOpening[moment] !== null) return;
   if (stallStart && stallStart.keyboardOpening !== lastOpening.ordinal) return;
-  lastOpening.layout = parseKeyboardLayout(text);
+  lastOpening[moment] = parseKeyboardLayout(text);
 }
 
 function recordStallStart(reader: LaunchReader, abandonedAt: number): void {
@@ -178,7 +197,8 @@ export function readIdleStallStarts(logText: string): LaunchIdleRecord[] {
       continue;
     }
     if (!reader) continue;
-    if (!nested && text.startsWith(keyboardLayoutActivity)) readKeyboardLayout(reader, text);
+    const layoutMoment = nested ? null : layoutMomentOf(text);
+    if (layoutMoment) readKeyboardLayout(reader, layoutMoment, text);
     else if (reader.record.stallStart) continue;
     else if (text.startsWith(idleWaitAbandoned)) recordStallStart(reader, seconds);
     else if (!nested) readTopLevelStep(reader, text, seconds);
@@ -196,9 +216,19 @@ export type IdleStallTotals = {
   launchesThatStalled: number;
   stepsByKind: Record<SuiteStepKind, Tally>;
   keyboardOpeningsByOrdinal: Record<string, Tally>;
-  keyboardOpeningsByDoneTop: Record<string, Tally>;
+  keyboardOpeningsByDoneTop: Record<LayoutMoment, Record<string, Tally>>;
   stallStarts: (IdleStallStart & { attempt: string })[];
 };
+
+const layoutMoments: readonly LayoutMoment[] = Object.freeze([
+  'layoutAtFocus',
+  'layoutAtDismissal',
+]);
+
+const stepTalliesSchema = z.record(
+  suiteStepKindSchema,
+  z.object({ count: z.number(), stallStarts: z.number() }),
+);
 
 /** Keyboard openings past this ordinal in a launch are counted together. */
 const countedOpeningOrdinals = 4;
@@ -223,11 +253,12 @@ function addLaunch(totals: IdleStallTotals, launch: LaunchIdleRecord, attempt: s
   for (const opening of launch.keyboardOpenings) {
     const stalled = stallStart?.keyboardOpening === opening.ordinal;
     addTo(totals.keyboardOpeningsByOrdinal, ordinalKey(opening.ordinal), stalled);
-    addTo(
-      totals.keyboardOpeningsByDoneTop,
-      String(opening.layout?.doneTop ?? 'unmeasured'),
-      stalled,
-    );
+    for (const moment of layoutMoments)
+      addTo(
+        totals.keyboardOpeningsByDoneTop[moment],
+        String(opening[moment]?.doneTop ?? 'unmeasured'),
+        stalled,
+      );
   }
   if (!stallStart) return;
   totals.launchesThatStalled++;
@@ -241,15 +272,11 @@ export function totalIdleStalls(
   const totals: IdleStallTotals = {
     launches: 0,
     launchesThatStalled: 0,
-    stepsByKind: {
-      'keyboard-focus': { count: 0, stallStarts: 0 },
-      'select-menu': { count: 0, stallStarts: 0 },
-      'keyboard-dismiss': { count: 0, stallStarts: 0 },
-      typing: { count: 0, stallStarts: 0 },
-      other: { count: 0, stallStarts: 0 },
-    },
+    stepsByKind: stepTalliesSchema.parse(
+      Object.fromEntries(suiteStepKinds.map(kind => [kind, { count: 0, stallStarts: 0 }])),
+    ),
     keyboardOpeningsByOrdinal: {},
-    keyboardOpeningsByDoneTop: {},
+    keyboardOpeningsByDoneTop: { layoutAtFocus: {}, layoutAtDismissal: {} },
     stallStarts: [],
   };
   for (const { attempt, launches } of attempts)
