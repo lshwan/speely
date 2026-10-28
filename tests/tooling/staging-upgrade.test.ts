@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -199,6 +199,142 @@ describe('staging upgrade rehearsal: the previous release', () => {
     const { status, output } = run('gcloud() { :; }\nresolve_previous_release');
     expect(output).toContain('could not read the digest production runs');
     expect(status).toBe(1);
+  });
+});
+
+describe("staging upgrade rehearsal: the previous release's native Android libraries", () => {
+  type Checkout = { readonly directory: string; readonly commit: string };
+
+  /** A checkout whose .cache holds verified libraries, a stale lock and a CMake build directory made in it. */
+  function checkoutWithNativeCache(): Checkout {
+    const directory = mkdtempSync(join(tmpdir(), 'speely-staging-upgrade-checkout-'));
+    temporaryRoots.push(directory);
+    const git = (...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-C', directory, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+        { encoding: 'utf8' },
+      ).trim();
+    execFileSync('git', ['init', '-q', directory]);
+    writeFileSync(join(directory, 'package.json'), '{}\n');
+    // The previous release's own check, standing in for the manifest's input hashes: a stale manifest fails it.
+    mkdirSync(join(directory, 'scripts/build'), { recursive: true });
+    writeFileSync(
+      join(directory, 'scripts/build/verify-native-android-ready.py'),
+      "import sys\nsys.exit('stale' in open('.cache/native-android-ready/manifest.json').read())\n",
+    );
+    git('add', 'package.json', 'scripts');
+    git('commit', '-q', '-m', 'previous release');
+    const ready = join(directory, '.cache/native-android-ready');
+    mkdirSync(join(ready, 'jni/arm64-v8a'), { recursive: true });
+    writeFileSync(join(ready, 'manifest.json'), 'checkout manifest\n');
+    writeFileSync(join(ready, 'jni/arm64-v8a/libcapllama_jni_v8.so'), 'checkout library\n');
+    writeFileSync(join(ready, 'prepare.lock'), '4242\n');
+    const build = join(directory, '.cache/private-native-android/arm64');
+    mkdirSync(build, { recursive: true });
+    writeFileSync(join(build, 'CMakeCache.txt'), `CMAKE_CACHEFILE_DIR:INTERNAL=${build}\n`);
+    return { directory, commit: git('rev-parse', 'HEAD') };
+  }
+
+  function preparing(checkout: Checkout, ...steps: string[]): ShellOutcome {
+    return rehearsal().run(
+      [
+        `repository_directory="${checkout.directory}"`,
+        `echo "${checkout.commit}" >"$previous_release_commit_file"`,
+        ...steps,
+        'echo "TREE $(previous_release_tree)"',
+      ].join('\n'),
+    );
+  }
+
+  function preparedTreeOf(outcome: ShellOutcome): string {
+    const tree = /^TREE (.+)$/m.exec(outcome.output)?.[1];
+    if (!tree) throw new Error(`no prepared tree in:\n${outcome.output}`);
+    return tree;
+  }
+
+  it('carries only the verified libraries, never the CMake build directories or a lock', () => {
+    const checkout = checkoutWithNativeCache();
+    const outcome = preparing(checkout, 'prepare_previous_release_tree');
+    const tree = preparedTreeOf(outcome);
+    expect(outcome.status).toBe(0);
+    expect(readFileSync(join(tree, '.cache/native-android-ready/manifest.json'), 'utf8')).toBe(
+      'checkout manifest\n',
+    );
+    expect(
+      readFileSync(
+        join(tree, '.cache/native-android-ready/jni/arm64-v8a/libcapllama_jni_v8.so'),
+        'utf8',
+      ),
+    ).toBe('checkout library\n');
+    expect(existsSync(join(tree, '.cache/native-android-ready/prepare.lock'))).toBe(false);
+    expect(existsSync(join(tree, '.cache/private-native-android'))).toBe(false);
+    expect(outcome.output).toMatch(new RegExp(`CALL npm ci .* IN=\\S*${checkout.commit}\\n`));
+  });
+
+  it("keeps the libraries an earlier preparation of the same release made over the checkout's", () => {
+    const checkout = checkoutWithNativeCache();
+    const outcome = preparing(
+      checkout,
+      'prepare_previous_release_tree >/dev/null',
+      'echo "rebuilt manifest" >"$(previous_release_tree)/.cache/native-android-ready/manifest.json"',
+      'echo "rebuilt library" >"$(previous_release_tree)/.cache/native-android-ready/jni/arm64-v8a/libcapllama_jni_v8.so"',
+      'echo 4242 >"$(previous_release_tree)/.cache/native-android-ready/prepare.lock"',
+      'prepare_previous_release_tree',
+    );
+    const tree = preparedTreeOf(outcome);
+    expect(outcome.status).toBe(0);
+    expect(readFileSync(join(tree, '.cache/native-android-ready/manifest.json'), 'utf8')).toBe(
+      'rebuilt manifest\n',
+    );
+    expect(
+      readFileSync(
+        join(tree, '.cache/native-android-ready/jni/arm64-v8a/libcapllama_jni_v8.so'),
+        'utf8',
+      ),
+    ).toBe('rebuilt library\n');
+    expect(existsSync(join(tree, '.cache/native-android-ready/prepare.lock'))).toBe(false);
+    expect(existsSync(join(tree, '../../previous-release-native-android-ready'))).toBe(false);
+  });
+
+  it("falls back to the checkout's libraries when an earlier preparation stopped before its manifest", () => {
+    const checkout = checkoutWithNativeCache();
+    const outcome = preparing(
+      checkout,
+      'prepare_previous_release_tree >/dev/null',
+      'rm "$(previous_release_tree)/.cache/native-android-ready/manifest.json"',
+      'echo "half built" >"$(previous_release_tree)/.cache/native-android-ready/jni/arm64-v8a/libcapllama_jni_v8.so"',
+      'prepare_previous_release_tree',
+    );
+    const tree = preparedTreeOf(outcome);
+    expect(outcome.status).toBe(0);
+    expect(
+      readFileSync(
+        join(tree, '.cache/native-android-ready/jni/arm64-v8a/libcapllama_jni_v8.so'),
+        'utf8',
+      ),
+    ).toBe('checkout library\n');
+  });
+
+  it("drops the checkout's libraries when they fail the previous release's check, so it rebuilds from empty", () => {
+    const checkout = checkoutWithNativeCache();
+    const ready = join(checkout.directory, '.cache/native-android-ready');
+    writeFileSync(join(ready, 'manifest.json'), 'stale manifest\n');
+    writeFileSync(join(ready, 'jni/arm64-v8a/libcapllama_jni_renamed.so'), 'unexpected library\n');
+    const outcome = preparing(checkout, 'prepare_previous_release_tree');
+    expect(outcome.status).toBe(0);
+    expect(outcome.output).toContain("do not verify against the previous release's inputs");
+    expect(existsSync(join(preparedTreeOf(outcome), '.cache/native-android-ready'))).toBe(false);
+    expect(existsSync(join(ready, 'jni/arm64-v8a/libcapllama_jni_renamed.so'))).toBe(true);
+  });
+
+  it('carries nothing when the checkout has no verified libraries, so the previous release builds its own', () => {
+    const checkout = checkoutWithNativeCache();
+    rmSync(join(checkout.directory, '.cache/native-android-ready'), { recursive: true });
+    const outcome = preparing(checkout, 'prepare_previous_release_tree');
+    expect(outcome.status).toBe(0);
+    expect(outcome.output).toContain('none to carry');
+    expect(existsSync(join(preparedTreeOf(outcome), '.cache/native-android-ready'))).toBe(false);
   });
 });
 
