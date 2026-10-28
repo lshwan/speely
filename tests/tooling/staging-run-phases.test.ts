@@ -67,10 +67,12 @@ function startRun(
     'set -euo pipefail',
     `source "${stagingScripts}/common.sh"`,
     `source "${stagingScripts}/run.sh"`,
+    `source "${stagingScripts}/upgrade.sh"`,
     `staging_directory="${root}"`,
     `run_log="${runLog}"`,
     `run_directory="${root}/run"`,
     'ios_stall_retries_file="$run_directory/ios-stall-retries"',
+    'previous_android_skipped_file="$run_directory/previous-android-skipped"',
     `phone_cases=${phoneCases}`,
     'check_up_inputs() { :; }',
     'check_same_commit_gate() { :; }',
@@ -202,6 +204,25 @@ describe('staging run phases', () => {
       expect(run.log()).toContain(
         `the acceptance run passed (${summary}), and staging was torn down`,
       );
+    },
+    runTimeoutMs,
+  );
+
+  it(
+    "passes but says it was not a full upgrade rehearsal when the previous release's Android app was skipped",
+    async () => {
+      const run = startRun(1, {
+        checks:
+          'run_check_steps() { mkdir -p "$run_directory"; echo 0ldc0mm1t > "$previous_android_skipped_file"; }',
+      });
+
+      expect(await run.exited).toBe(0);
+      const log = run.log();
+      expect(log).toContain('down: done');
+      expect(log).toContain(
+        "but NOT as a full upgrade rehearsal: the previous release's Android app was skipped (0ldc0mm1t predates the rehearsal)",
+      );
+      expect(log).not.toContain('), and staging was torn down');
     },
     runTimeoutMs,
   );

@@ -95,7 +95,7 @@ check_same_commit_gate() {
 
 # Down runs after any failure, interrupt or hangup, so a failed run never leaves billable resources.
 run_acceptance() {
-  local candidate="$1" run_status down_status log_follower ios_stall_count
+  local candidate="$1" run_status down_status log_follower ios_stall_count skipped_android_commit
   check_up_inputs "$candidate"
   check_same_commit_gate "$candidate"
   require_candidate_checkout "$candidate" "Nothing was created."
@@ -118,6 +118,7 @@ run_acceptance() {
   run_status=$phase_status
   # Read before down, which removes the run directory it lives in.
   ios_stall_count="$(cat "$ios_stall_retries_file" 2>/dev/null || echo "no iOS stall count recorded")"
+  skipped_android_commit="$(previous_android_skipped_commit)"
 
   # Nothing interrupts down halfway; to stop it, kill its process group by hand and run down again.
   trap '' INT TERM
@@ -133,6 +134,8 @@ run_acceptance() {
     echo "staging: the acceptance run failed (see the step above); staging was torn down"
   elif [ "${phone_cases:-required}" = skipped ]; then
     echo "staging: every check that ran passed, but the phone cases were skipped (--without-phone): this run is NOT an acceptance pass; staging was torn down"
+  elif [ -n "$skipped_android_commit" ]; then
+    echo "the acceptance run passed ($ios_stall_count), but NOT as a full upgrade rehearsal: the previous release's Android app was skipped ($skipped_android_commit predates the rehearsal), so on-device data surviving the app update went untested; staging was torn down"
   else
     echo "the acceptance run passed ($ios_stall_count), and staging was torn down"
   fi

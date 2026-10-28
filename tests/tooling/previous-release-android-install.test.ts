@@ -67,7 +67,10 @@ function fakeAdb(
   };
 }
 
-function install(installedOrigin: string | undefined): {
+function runOnPhone(
+  script: string,
+  installedOrigin: string | undefined,
+): {
   status: number | null;
   output: string;
   calls: string;
@@ -75,23 +78,55 @@ function install(installedOrigin: string | undefined): {
   const root = mkdtempSync(join(tmpdir(), 'speely-previous-install-'));
   temporaryRoots.push(root);
   const adb = fakeAdb(root, installedOrigin ? installedApk(root, installedOrigin) : undefined);
-  const outcome = spawnSync(
-    'npx',
-    ['tsx', 'scripts/build/previous-release-android-install.ts', join(root, 'previous.apk')],
-    {
-      cwd: repositoryDirectory,
-      encoding: 'utf8',
-      timeout: installTimeoutMs,
-      env: {
-        ...process.env,
-        SPEELY_ADB: adb.path,
-        SPEELY_PHYSICAL_SERIAL: 'R5TEST',
-        SPEELY_ACCEPTANCE_BASE_URL: stagingOrigin,
-      },
+  const outcome = spawnSync('npx', ['tsx', script, join(root, 'previous.apk')], {
+    cwd: repositoryDirectory,
+    encoding: 'utf8',
+    timeout: installTimeoutMs,
+    env: {
+      ...process.env,
+      SPEELY_ADB: adb.path,
+      SPEELY_PHYSICAL_SERIAL: 'R5TEST',
+      SPEELY_ACCEPTANCE_BASE_URL: stagingOrigin,
     },
-  );
+  });
   return { status: outcome.status, output: outcome.stdout + outcome.stderr, calls: adb.calls() };
 }
+
+function install(installedOrigin: string | undefined): ReturnType<typeof runOnPhone> {
+  return runOnPhone('scripts/build/previous-release-android-install.ts', installedOrigin);
+}
+
+function checkPhone(installedOrigin: string | undefined): ReturnType<typeof runOnPhone> {
+  return runOnPhone('scripts/build/staging-test-phone-check.ts', installedOrigin);
+}
+
+describe("checking the test phone's app when no previous app is installed", () => {
+  it(
+    'refuses a phone whose app is built for another server, changing nothing',
+    () => {
+      const { status, output, calls } = checkPhone('https://beta.example.test');
+      expect(output).toContain('The staging phone step installs the candidate over');
+      expect(calls).not.toContain('uninstall');
+      expect(calls).not.toContain(' install ');
+      expect(status).not.toBe(0);
+    },
+    installTimeoutMs,
+  );
+
+  it(
+    'admits a phone whose app is built for staging, or that has none, changing nothing',
+    () => {
+      for (const installedOrigin of [stagingOrigin, undefined]) {
+        const { status, calls } = checkPhone(installedOrigin);
+        expect(calls).toContain('-s R5TEST shell pm list packages app.speely.diary');
+        expect(calls).not.toContain('uninstall');
+        expect(calls).not.toContain(' install ');
+        expect(status).toBe(0);
+      }
+    },
+    installTimeoutMs,
+  );
+});
 
 describe('installing the previous release on the test phone', () => {
   it(

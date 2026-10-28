@@ -67,6 +67,8 @@ run_check_steps() {
   [ "$started" -eq 1 ] || fail "unknown step $from. $usage"
   if [ "$phone_cases" = skipped ]; then
     echo "every other staging check passed, but --without-phone skipped the phone cases: NOT an acceptance pass" >&2
+  elif [ -n "$(previous_android_skipped_commit)" ]; then
+    echo "every staging check passed, but the upgrade rehearsal skipped the previous release's Android app ($(previous_android_skipped_commit) predates the rehearsal): NOT a full upgrade rehearsal"
   else
     echo "every staging check passed"
   fi
