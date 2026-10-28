@@ -111,25 +111,60 @@ previous_release_tree() {
 }
 
 # The previous release's sources, with their own dependencies, for its app builds and its acceptance specs.
-# Its native preparation reuses this checkout's patched libraries only if they verify against its inputs.
 prepare_previous_release_tree() {
-  local commit tree cache
+  local commit tree kept_libraries
   commit="$(previous_release_commit)"
   tree="$(previous_release_tree)"
+  kept_libraries="$staging_directory/previous-release-native-android-ready"
+  rm -rf "$kept_libraries"
+  if [ -f "$tree/.cache/native-android-ready/manifest.json" ]; then
+    mv "$tree/.cache/native-android-ready" "$kept_libraries"
+  fi
   rm -rf "$previous_release_build_directory"
   mkdir -p "$tree/.cache"
   git -C "$repository_directory" archive --format=tar "$commit" | tar -x -C "$tree"
-  for cache in native-android-ready private-native-android; do
-    if [ -d "$repository_directory/.cache/$cache" ]; then
-      cp -R "$repository_directory/.cache/$cache" "$tree/.cache/"
-    fi
-  done
+  carry_native_android_libraries "$tree" "$kept_libraries"
+  rm -rf "$kept_libraries"
   if [ -f "$repository_directory/android/local.properties" ]; then
     cp "$repository_directory/android/local.properties" "$tree/android/"
   fi
   (cd "$tree" && run_within "$previous_release_build_timeout_seconds" "the previous release's npm ci" npm ci)
   echo "prepared the previous release's sources ($commit)"
 }
+
+# The patched Android libraries the previous release's native preparation starts from: the ones an earlier
+# preparation of the same commit left, else this checkout's. Only the verified outputs (manifest and libraries)
+# are carried, and only while they verify against the previous release's own inputs, so that its preparation
+# either reuses them or rebuilds from an empty directory. The build directories stay behind, since their CMake
+# caches name the checkout they were made in.
+carry_native_android_libraries() {
+  local tree="$1" kept_libraries="$2" libraries
+  libraries="$repository_directory/.cache/native-android-ready"
+  if [ -f "$kept_libraries/manifest.json" ]; then
+    libraries="$kept_libraries"
+  fi
+  if [ ! -f "$libraries/manifest.json" ] || [ ! -d "$libraries/jni" ]; then
+    echo "the previous release prepares its own native Android libraries: none to carry"
+    return
+  fi
+  mkdir -p "$tree/.cache/native-android-ready"
+  cp "$libraries/manifest.json" "$tree/.cache/native-android-ready/"
+  cp -R "$libraries/jni" "$tree/.cache/native-android-ready/"
+  if previous_release_native_android_libraries_verify "$tree"; then
+    echo "carried native Android libraries from $libraries"
+    return
+  fi
+  # A rebuild over the carried directory would keep files the previous release does not expect and fail its verify.
+  rm -rf "$tree/.cache/native-android-ready"
+  echo "the native Android libraries in $libraries do not verify against the previous release's inputs: it rebuilds them"
+}
+
+# Whether the carried libraries pass the previous release's own check, run in its tree.
+previous_release_native_android_libraries_verify() (
+  cd "$1"
+  [ -f scripts/build/verify-native-android-ready.py ] || return 0
+  python3 scripts/build/verify-native-android-ready.py >/dev/null
+)
 
 require_previous_release_tree() {
   [ -d "$(previous_release_tree)/node_modules" ] \
