@@ -37,6 +37,8 @@ private let editMenuTimeout: TimeInterval = 10
 private let dragSettleSeconds: TimeInterval = 0.3
 /// A tap in the status bar scrolls the page to the top instead of reaching the control under it.
 private let statusBarClearance: CGFloat = 60
+/// The keyboard's Done bar tops out near 60% of the screen; a field above it needs no reveal scroll.
+private let authFormRevealFraction: CGFloat = 0.55
 private let importModeTaps = 3
 private let importModeSettleTimeout: TimeInterval = 3
 /// WebKit labels the open import dialog "<title>, <localized role>"; the title alone is the page's open button.
@@ -1092,6 +1094,7 @@ final class SpeelyUITests: XCTestCase {
   ) {
     let createLedger = webView.buttons["내 가계부 만들기"]
     XCTAssertTrue(createLedger.waitForExistence(timeout: 30))
+    raiseAuthForm(in: webView)
     switch fieldLookup {
     case .position:
       typeText(name, into: webView.textFields.element(boundBy: 0))
@@ -1108,6 +1111,7 @@ final class SpeelyUITests: XCTestCase {
     _ webView: XCUIElement, email: String, password: String, appearanceTimeout: TimeInterval = 30
   ) {
     tapAfterAppearing(webView.buttons["이미 계정이 있나요? 로그인"], timeout: appearanceTimeout)
+    raiseAuthForm(in: webView)
     typeText(email, into: webView.textFields["hello@example.com"])
     typeText(password, into: webView.secureTextFields.firstMatch)
     tapRevealed(webView.buttons["로그인"], in: webView)
@@ -1387,6 +1391,25 @@ final class SpeelyUITests: XCTestCase {
     focusTappedAt = Date()
     field.tap()
     recordKeyboard(at: .focus, fieldShift: fieldTopBeforeTap.map { field.frame.minY - $0 })
+  }
+
+  /// The auth form, where nearly every idle stall began, sits low enough that WebKit scrolls each
+  /// field up as its keyboard opens; dragging the form up first leaves WebKit nothing to scroll.
+  private func raiseAuthForm(in webView: XCUIElement) {
+    let lowestField = webView.secureTextFields.firstMatch
+    XCTAssertTrue(lowestField.waitForExistence(timeout: revealTimeout))
+    let revealLine = webView.frame.minY + webView.frame.height * authFormRevealFraction
+    for _ in 0..<revealDrags {
+      let fieldBottom = lowestField.frame.maxY
+      if fieldBottom <= revealLine { return }
+      let dragStart = webView.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+      let dragEnd = webView.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+      dragStart.press(
+        forDuration: 0.05, thenDragTo: dragEnd, withVelocity: .default,
+        thenHoldForDuration: dragSettleSeconds)
+      // The page has reached its end once a drag leaves the field where it was.
+      if lowestField.frame.maxY == fieldBottom { return }
+    }
   }
 
   /// Logs where the keyboard and its Done bar sat, for the idle-stall tallies; queries only, no taps.
