@@ -26,6 +26,7 @@ export async function webSourceHashes(root = process.cwd()) {
     'index.html',
     'vite.config.ts',
     'scripts/build/offline-shell-plugin.ts',
+    'scripts/build/suite-auth-fields-plugin.ts',
     'tsconfig.json',
   ];
   return Object.fromEntries(

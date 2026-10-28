@@ -115,14 +115,17 @@ export function deviceSuiteOutcome(options: {
 /** The iOS simulator suite: a run of every case passes only when each case ran and passed. */
 export function iosSuiteOutcome(options: {
   only: string | undefined;
+  experiment: string | undefined;
   interrupted: boolean;
   ranCount: number;
   casesCount: number;
   allPassed: boolean;
   stallRetried: readonly string[];
 }): SuiteRunDecision {
-  const { only, interrupted, ranCount, casesCount, allPassed, stallRetried } = options;
+  const { only, experiment, interrupted, ranCount, casesCount, allPassed, stallRetried } = options;
   if (only !== undefined) return { type: 'skip', reason: '--only ran a subset of the cases' };
+  if (experiment !== undefined)
+    return { type: 'skip', reason: `--experiment ${experiment} changed the build or simulator` };
   if (interrupted) return { type: 'skip', reason: 'the run was interrupted' };
   if (ranCount === 0) return { type: 'skip', reason: 'no case ran' };
   const passed = ranCount === casesCount && allPassed;

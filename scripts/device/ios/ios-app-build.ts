@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import {
+  suiteAuthFieldsVariable,
+  type SuiteAuthFields,
+} from '../../build/suite-auth-fields-plugin';
 import { verifyRecordedWebBuildEvidence } from '../../build/web-build-evidence';
 import { assertAppTargets } from './ios-app-origin';
 import type { SuiteSimulator } from './ios-simulator';
@@ -22,13 +26,19 @@ export async function buildSimulatorTestApp(options: {
   origin: string;
   ruby: string;
   schemes: readonly XcodeScheme[];
+  authFields: SuiteAuthFields;
   interrupted: AbortSignal;
 }): Promise<Record<string, unknown>> {
-  const { logDirectory, simulator, origin, ruby, schemes, interrupted } = options;
+  const { logDirectory, simulator, origin, ruby, schemes, authFields, interrupted } = options;
   await runLogged(process.execPath, ['--import', 'tsx', 'scripts/build/native-debug.ts'], {
     logPath: join(logDirectory, 'native-debug.log'),
     signal: interrupted,
-    env: { ...process.env, SPEELY_NATIVE_PLATFORM: 'ios', SPEELY_API_ORIGIN: origin },
+    env: {
+      ...process.env,
+      SPEELY_NATIVE_PLATFORM: 'ios',
+      SPEELY_API_ORIGIN: origin,
+      [suiteAuthFieldsVariable]: authFields,
+    },
   });
   const webBuildEvidence: unknown = JSON.parse(
     await readFile('ios/App/App/public/speely-web-build.json', 'utf8'),
@@ -49,6 +59,7 @@ export async function buildSimulatorTestApp(options: {
   await assertAppTargets(builtAppPath, origin);
 
   return {
+    authFields,
     webBuildEvidence,
     nativeHttpSha256: await sha256Of(
       'node_modules/@capacitor/ios/Capacitor/Capacitor/Plugins/HttpRequestHandler.swift',

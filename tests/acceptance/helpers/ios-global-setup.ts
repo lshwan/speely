@@ -28,6 +28,7 @@ export default async function iosGlobalSetup(): Promise<() => Promise<void>> {
       origin,
       ruby: process.env[rubyVariable] || 'ruby',
       schemes: ['SpeelyUITests'],
+      authFields: 'product',
       // Nothing aborts the build from here: Ctrl-C and the staging run's TERM reach xcodebuild directly.
       interrupted: new AbortController().signal,
     });

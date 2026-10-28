@@ -24,6 +24,7 @@ it('artifact source evidence detects edits, added files and changes during build
       'index.html',
       'vite.config.ts',
       'scripts/build/offline-shell-plugin.ts',
+      'scripts/build/suite-auth-fields-plugin.ts',
       'tsconfig.json',
     ])
       await writeFile(join(root, file), 'original');

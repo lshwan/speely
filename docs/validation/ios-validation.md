@@ -27,6 +27,27 @@ npx tsx scripts/device/ios/ios-suite.ts --ruby ~/.rbenv/shims/ruby
 - **사례마다**: 앱과 시험 러너를 지우고 키체인을 초기화한 뒤 새 서버(`PORT=0`, 새 SQLite, `SPEELY_LOG_LEVEL=debug`, 실제 Jev)를 띄운다. 해당 테스트 메서드 하나만 실행하고, 결과 번들의 그 메서드가 `Passed`인지 확인한 뒤 검증기(`verify-ios-*.ts`)로 DB와 요청 기록을 따로 검사한다. 건너뛴 결과나 이전 결과는 통과로 세지 않는다.
 - **정체 재시도**: 시뮬레이터가 멈춘 사례만 한 번 다시 돌린다. 멈춤은 xcodebuild 증거로만 판단한다(`scripts/device/ios/xcode-test-verdict.ts`, 스테이징 iOS 인수테스트와 같은 규칙). 테스트 메서드가 XCTest 허용 시간(15분)을 넘겼고 결과 번들의 실패가 그 초과 하나뿐이며, `xcodebuild.log`에 "App animations complete notification not received"(XCTest가 앱 유휴를 60초 기다리다 포기한 기록)가 3번 이상 있을 때, 또는 xcodebuild가 제한 시간(25분)을 넘겨 중지됐을 때다. 단언 실패가 하나라도 있으면 다시 돌리지 않고 실패로 남는다. 다시 돌리기 전에 멈춘 시도의 사례 폴더(xcodebuild 기록, `test.xcresult`, 서버 기록과 SQLite)를 `<사례>.stalled-attempt-1/`로 옮겨 남기고, 전용 시뮬레이터를 지우고 다시 부팅한 뒤 새로 설치한 앱과 새 서버로 처음부터 돌린다. 한도는 사례마다 시도 2번(재시도 1번), 실행마다 재시도한 사례 2개다. 같은 사례가 다시 멈추거나 한도를 넘은 멈춤은 그 사례의 실패다. 실행 끝 줄과 `summary.json`의 `stallRetried`(사례별 `stalledAttempts`)가 다시 돌린 사례를 적는다. 재시도 하나는 xcodebuild 제한 시간(25분)에 시뮬레이터 재부팅·앱 설치를 더해 최대 약 27분이 걸리므로, 재시도 2번을 다 쓰는 실행은 최대 약 55분 길어진다.
 
+### 정체 원인 실험 (`--experiment`)
+
+인증 화면 입력란 정체의 용의자를 하나씩 뺀 전체 실행이다. 실험 실행은 같은 커밋 기록(`suite-runs`)에 남지 않고, `summary.json`의 `experiment`와 빌드 기록의 `authFields`가 어떤 변형이었는지 적는다.
+
+```sh
+npx tsx scripts/device/ios/ios-suite.ts --experiment bare-auth-fields   # 3번
+npx tsx scripts/device/ios/ios-suite.ts --experiment form-autofill-off  # 3번
+```
+
+- `bare-auth-fields`: 이 실행의 `native-debug` 빌드에서만 가입·로그인 입력란의 `autoComplete`(nickname, email, new/current-password)와 이메일의 `type="email"`을 뺀다(`scripts/build/suite-auth-fields-plugin.ts`). 비밀번호의 `type="password"`는 시험이 SecureTextField로 찾으므로 남는다. 다른 모드(`native-release`, 웹 빌드)에서 켜면 빌드가 멈춘다. 다음 일반 실행이 다시 빌드하면서 `ios/App/App/public`을 제품 입력란으로 되돌린다.
+- `form-autofill-off`: 조용한 키보드 설정에 더해 시뮬레이터의 WebKit 연락처·카드 자동 완성(`com.apple.WebUI` `AutoFillFromAddressBook`, `AutoFillCreditCardData`, iOS 18.3 런타임에 있는 키)을 끈다. 예측(QuickType)·자동 수정·예측 막대·비밀번호 자동 완성은 이미 모든 실행에서 꺼져 있다.
+- **세는 것**: 각 실행 `summary.json` → `idleStalls.stallStarts` 중 `Tap "이름"`, `Tap "이메일"`, `Tap "비밀번호"`로 시작한 것(인증 입력란 정체 시작). 전체 실행 하나에 인증 입력란 포커스가 약 90–95번 있다. 대조군은 PR #92 이후 같은 하네스의 일반 실행 `1793203995416`, `1793213593000`, `1793219889378`: 279번 중 10번(3.6%, 그 전 12번 실행 2.8%). 다른 입력란은 약 0.3%다.
+- **판정(변형마다 3번, 인증 포커스 약 280번)**: 원인이 그대로면 2.8%로도 약 8번이 기대된다.
+  - **1번 이하**: 그 용의자가 원인이다(원인이 그대로일 때 1번 이하일 확률 약 0.4%).
+  - **4번 이상**: 그 용의자만으로는 아니다(원인이 사라져 다른 입력란 수준 0.3%가 됐다면 4번 이상일 확률 약 1%).
+  - **2–3번**: 2번 더 돌려 5번으로 다시 본다. 2번 이하면 원인, 5번 이상이면 아니다.
+- **결과가 말하는 것**:
+  - `form-autofill-off`가 없앤다: 하네스만의 수정이다. 그 두 설정을 조용한 키보드에 넣는다.
+  - `bare-auth-fields`만 없앤다: 입력란의 자동 완성 힌트가 WebKit→UIKit 입력 종류로 넘어가며 시작하는 표시가 원인이고, 시뮬레이터 설정으로는 닿지 않는다. 제품 입력란을 바꾸면 실제 사용자의 비밀번호 자동 완성이 사라지므로 제품 결정이다. 이름·이메일 정체만 사라지고 비밀번호 정체가 남으면 비밀번호 칸(보안 입력)의 자동 완성 경로를 따로 의심한다.
+  - 둘 다 없애지 못한다: 힌트와 자동 완성이 아니다. 인증 화면에만 남는 차이는 비밀번호 칸이 있는 폼 자체(WebKit의 로그인 폼 인식)다.
+
 ## 기록
 
 `reports/ios-suite/<실행 시각>/` 아래에 남는다(git 제외).
