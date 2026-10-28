@@ -1274,7 +1274,9 @@ final class SpeelyUITests: XCTestCase {
     var failedStep = ""
     for _ in 0..<choiceAttempts {
       if !option.exists {
-        tapVisibleControl(app, control)
+        XCTContext.runActivity(named: "Open select menu: \(label)") { _ in
+          tapVisibleControl(app, control)
+        }
         attachText(app.debugDescription, named: "Native selection accessibility: \(label)")
         guard option.waitForExistence(timeout: menuOptionTimeout) else {
           failedStep = "the menu never showed \(value)"
@@ -1334,12 +1336,30 @@ final class SpeelyUITests: XCTestCase {
   /// A fresh simulator can hand focus back to the previous field after the first tap on a secure field.
   private func focus(_ field: XCUIElement) {
     let focused = NSPredicate(format: "hasKeyboardFocus == true")
+    let fieldTopBeforeTap = field.exists ? field.frame.minY : nil
     for _ in 0..<focusAttempts {
       field.tap()
       let gainedFocus = XCTNSPredicateExpectation(predicate: focused, object: field)
-      if XCTWaiter.wait(for: [gainedFocus], timeout: 3) == .completed { return }
+      if XCTWaiter.wait(for: [gainedFocus], timeout: 3) == .completed {
+        recordKeyboardLayout(of: field, fieldTopBeforeTap: fieldTopBeforeTap)
+        return
+      }
     }
     XCTFail("\(field.label) never took keyboard focus")
+  }
+
+  /// Logs where the keyboard and its Done bar sat and how far WebKit scrolled the field, for the idle-stall tallies.
+  private func recordKeyboardLayout(of field: XCUIElement, fieldTopBeforeTap: CGFloat?) {
+    let keyboard = XCUIApplication().keyboards.firstMatch
+    let done = XCUIApplication().buttons["Done"].firstMatch
+    let keyboardTop = keyboard.exists ? keyboard.frame.minY : nil
+    let doneTop = done.exists ? done.frame.minY : nil
+    let fieldShift = fieldTopBeforeTap.map { field.frame.minY - $0 }
+    let measured = { (points: CGFloat?) in points.map { String(format: "%.1f", $0) } ?? "none" }
+    XCTContext.runActivity(
+      named:
+        "Keyboard layout: keyboardTop=\(measured(keyboardTop)) doneTop=\(measured(doneTop)) fieldShift=\(measured(fieldShift))"
+    ) { _ in }
   }
 
   private func tapAfterAppearing(_ element: XCUIElement, timeout: TimeInterval) {
