@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { jevModel } from '../../../domain/jev-model';
 import { startApiSwitchboard, type ApiSwitchboard } from './api-switchboard';
+import { summarizeIdleStalls, writeIdleStallStarts } from './idle-stall-files';
 import { buildSimulatorTestApp, sha256Of } from './ios-app-build';
 import { assertAppTargets } from './ios-app-origin';
 import { writeSyntheticCardFile } from './ios-file-fixture';
@@ -200,11 +201,12 @@ async function runCaseTest(
       signal: context.interrupted,
     });
   } catch (error) {
-    if (error instanceof TestRunPastWallClockError)
-      return { attempt: { type: 'past-wall-clock', method, reason: error.message }, resultPath };
-    throw error;
+    if (!(error instanceof TestRunPastWallClockError)) throw error;
+    await writeIdleStallStarts(caseDirectory, await readFile(logPath, 'utf8'));
+    return { attempt: { type: 'past-wall-clock', method, reason: error.message }, resultPath };
   }
   const logText = await readFile(logPath, 'utf8');
+  await writeIdleStallStarts(caseDirectory, logText);
   try {
     const outcome = await readTestOutcome({ resultPath, scheme: suiteCase.scheme, method });
     return { attempt: { type: 'ran', method, outcome, logText }, resultPath };
@@ -369,6 +371,7 @@ async function writeRunSummary(options: {
     swiftSources,
     selected: options.cases.map(({ name }) => name),
     stallRetried: stallRetriedCases(options.results),
+    idleStalls: await summarizeIdleStalls(options.runDirectory, options.results),
     results: options.results,
   };
   await writeFile(

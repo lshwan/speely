@@ -58,6 +58,12 @@ private enum AccountDeletionPath {
   case remote
 }
 
+/// When SpeelyUITests records the keyboard; idle-stall-starts.ts reads these words from the log.
+private enum KeyboardMoment: String {
+  case focus
+  case dismissal
+}
+
 private struct NativeImportOptions {
   var resumesDraft = false
   var expectsExtractionFailure = false
@@ -71,6 +77,9 @@ private struct NativeImportOptions {
 }
 
 final class SpeelyUITests: XCTestCase {
+  /// When the latest focusing tap began, so each keyboard record says how long it had to settle.
+  private var focusTappedAt: Date?
+
   func testDesignConflict() throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
@@ -304,7 +313,7 @@ final class SpeelyUITests: XCTestCase {
     tapRevealed(webView.buttons["소비 가져오기"].firstMatch, in: webView)
     let cardText = webView.textViews["카드 사용 원문"]
     XCTAssertTrue(cardText.waitForExistence(timeout: 15))
-    cardText.tap()
+    tapToFocus(cardText)
     cardText.typeText("신한카드 승인 5,000원 KRW 카페테스트 09/08 12:00 일시불")
     dismissKeyboard()
     tapRevealed(webView.buttons["Jev로 내역 읽기"], in: webView)
@@ -346,7 +355,7 @@ final class SpeelyUITests: XCTestCase {
     tapRevealed(restarted.buttons["소비 가져오기"].firstMatch, in: restarted)
     let cardText = restarted.textViews["카드 사용 원문"]
     XCTAssertTrue(cardText.waitForExistence(timeout: 15))
-    cardText.tap()
+    tapToFocus(cardText)
     let dateFormatter = DateFormatter()
     dateFormatter.dateFormat = "yyyy-MM-dd"
     dateFormatter.timeZone = TimeZone(identifier: "Asia/Seoul")
@@ -458,7 +467,7 @@ final class SpeelyUITests: XCTestCase {
   private func confirmAccountDeletion(_ app: XCUIApplication, _ webView: XCUIElement) {
     let password = webView.secureTextFields["탈퇴 확인 비밀번호"]
     XCTAssertTrue(password.waitForExistence(timeout: 15))
-    tapVisibleControl(app, password)
+    focusVisibleField(app, password)
     password.typeText(testPassword)
     dismissKeyboard()
 
@@ -593,7 +602,7 @@ final class SpeelyUITests: XCTestCase {
 
     let renameField = webView.textFields["IOS SNACK 이름"]
     XCTAssertTrue(renameField.waitForExistence(timeout: 15))
-    renameField.tap()
+    tapToFocus(renameField)
     selectAllText(in: renameField, app: app)
     renameField.typeText("IOS SCHOOL")
     dismissKeyboard()
@@ -899,7 +908,7 @@ final class SpeelyUITests: XCTestCase {
     selectChoice(app, webView, "이용금액 열", "4열 · 이용금액")
     selectChoice(app, webView, "거래 날짜 열", "3열 · 거래일자")
     let tableIssuer = webView.textFields["이 표의 카드사"]
-    tapVisibleControl(app, tableIssuer)
+    focusVisibleField(app, tableIssuer)
     tableIssuer.typeText("시험카드")
     dismissKeyboard()
     XCTAssertEqual(tableIssuer.value as? String, "시험카드")
@@ -991,7 +1000,9 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertFalse(webView.textFields.matching(identifier: "가맹점").firstMatch.exists)
     attachScreenshot(of: app, named: "Failed section Jev could not read")
 
-    scrollAndTap(cardText, in: webView, direction: .down, maximumSwipes: 6)
+    scrollUntilHittable(cardText, in: webView, direction: .down, maximumSwipes: 6)
+    XCTAssertTrue(cardText.isHittable)
+    tapToFocus(cardText)
     cardText.typeText(" ")
     waitForDisappearance(of: failedPosition, timeout: 10)
   }
@@ -1003,7 +1014,7 @@ final class SpeelyUITests: XCTestCase {
     let applyBulkIssuer = webView.buttons["미리보기 2건의 카드사 변경"]
     XCTAssertTrue(bulkIssuer.waitForExistence(timeout: 15))
     XCTAssertFalse(applyBulkIssuer.isEnabled)
-    tapVisibleControl(app, bulkIssuer)
+    focusVisibleField(app, bulkIssuer)
     bulkIssuer.typeText("하나카드")
     dismissKeyboard()
     let issuers = webView.textFields.matching(identifier: "카드사")
@@ -1015,7 +1026,7 @@ final class SpeelyUITests: XCTestCase {
     }
 
     let secondIssuer = issuers.element(boundBy: 1)
-    tapVisibleControl(app, secondIssuer)
+    focusVisibleField(app, secondIssuer)
     // Put the caret beyond the short existing value, then use actual
     // keyboard deletion rather than a transient selection menu.
     secondIssuer.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
@@ -1035,7 +1046,7 @@ final class SpeelyUITests: XCTestCase {
   ) -> XCUIElement {
     let firstAmount = webView.textFields.matching(identifier: "금액").element(boundBy: 0)
     XCTAssertEqual(firstAmount.value as? String, "9000")
-    firstAmount.tap()
+    tapToFocus(firstAmount)
     selectAllText(in: firstAmount, app: app)
     firstAmount.typeText("9100")
     dismissKeyboard()
@@ -1233,6 +1244,22 @@ final class SpeelyUITests: XCTestCase {
   }
 
   private func tapVisibleControl(_ app: XCUIApplication, _ control: XCUIElement) {
+    revealVisibleControl(app, control)
+    tapCenter(of: control, in: app)
+  }
+
+  /// Focuses a field the dialog may have scrolled away, through its center as tapVisibleControl taps.
+  private func focusVisibleField(_ app: XCUIApplication, _ field: XCUIElement) {
+    revealVisibleControl(app, field)
+    let fieldTopBeforeTap = field.frame.minY
+    XCTContext.runActivity(named: "Focus field: \(field.label)") { _ in
+      focusTappedAt = Date()
+      tapCenter(of: field, in: app)
+    }
+    recordKeyboard(at: .focus, fieldShift: field.frame.minY - fieldTopBeforeTap)
+  }
+
+  private func revealVisibleControl(_ app: XCUIApplication, _ control: XCUIElement) {
     let visibleArea = app.frame.insetBy(dx: 20, dy: 50)
     let maximumDrags = 12
     let gutterX = 0.96
@@ -1255,6 +1282,9 @@ final class SpeelyUITests: XCTestCase {
 
     XCTAssertTrue(control.isHittable)
     XCTAssertTrue(isOnScreen(), "The control's center must be on the visible screen")
+  }
+
+  private func tapCenter(of control: XCUIElement, in app: XCUIApplication) {
     let controlFrame = control.frame
     let controlCenter = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(
       CGVector(dx: controlFrame.midX, dy: controlFrame.midY))
@@ -1274,7 +1304,9 @@ final class SpeelyUITests: XCTestCase {
     var failedStep = ""
     for _ in 0..<choiceAttempts {
       if !option.exists {
-        tapVisibleControl(app, control)
+        XCTContext.runActivity(named: "Open select menu: \(label)") { _ in
+          tapVisibleControl(app, control)
+        }
         attachText(app.debugDescription, named: "Native selection accessibility: \(label)")
         guard option.waitForExistence(timeout: menuOptionTimeout) else {
           failedStep = "the menu never showed \(value)"
@@ -1326,7 +1358,9 @@ final class SpeelyUITests: XCTestCase {
   /// The software keyboard covers the lower half of the screen, so a later tap there would land on a key.
   private func dismissKeyboard() {
     let keyboard = XCUIApplication().keyboards.firstMatch
+    defer { focusTappedAt = nil }
     guard keyboard.exists else { return }
+    recordKeyboard(at: .dismissal, fieldShift: nil)
     XCUIApplication().buttons["Done"].firstMatch.tap()
     waitForDisappearance(of: keyboard, timeout: 5)
   }
@@ -1334,12 +1368,42 @@ final class SpeelyUITests: XCTestCase {
   /// A fresh simulator can hand focus back to the previous field after the first tap on a secure field.
   private func focus(_ field: XCUIElement) {
     let focused = NSPredicate(format: "hasKeyboardFocus == true")
+    let fieldTopBeforeTap = field.exists ? field.frame.minY : nil
     for _ in 0..<focusAttempts {
+      focusTappedAt = Date()
       field.tap()
       let gainedFocus = XCTNSPredicateExpectation(predicate: focused, object: field)
-      if XCTWaiter.wait(for: [gainedFocus], timeout: 3) == .completed { return }
+      if XCTWaiter.wait(for: [gainedFocus], timeout: 3) == .completed {
+        recordKeyboard(at: .focus, fieldShift: fieldTopBeforeTap.map { field.frame.minY - $0 })
+        return
+      }
     }
     XCTFail("\(field.label) never took keyboard focus")
+  }
+
+  /// Taps a field whose focus the caller confirms by typing, recording the keyboard as focus() does.
+  private func tapToFocus(_ field: XCUIElement) {
+    let fieldTopBeforeTap = field.exists ? field.frame.minY : nil
+    focusTappedAt = Date()
+    field.tap()
+    recordKeyboard(at: .focus, fieldShift: fieldTopBeforeTap.map { field.frame.minY - $0 })
+  }
+
+  /// Logs where the keyboard and its Done bar sat, for the idle-stall tallies; queries only, no taps.
+  private func recordKeyboard(at moment: KeyboardMoment, fieldShift: CGFloat?) {
+    let keyboard = XCUIApplication().keyboards.firstMatch
+    let done = XCUIApplication().buttons["Done"].firstMatch
+    let keyboardTop = keyboard.exists ? keyboard.frame.minY : nil
+    let doneTop = done.exists ? done.frame.minY : nil
+    let secondsSinceFocus = focusTappedAt.map { CGFloat(Date().timeIntervalSince($0)) }
+    let formatMeasurement = { (amount: CGFloat?) in
+      amount.map { String(format: "%.1f", $0) } ?? "none"
+    }
+    XCTContext.runActivity(
+      named: "Keyboard at \(moment.rawValue): keyboardTop=\(formatMeasurement(keyboardTop))"
+        + " doneTop=\(formatMeasurement(doneTop)) fieldShift=\(formatMeasurement(fieldShift))"
+        + " secondsSinceFocus=\(formatMeasurement(secondsSinceFocus))"
+    ) { _ in }
   }
 
   private func tapAfterAppearing(_ element: XCUIElement, timeout: TimeInterval) {
