@@ -502,6 +502,7 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 
 `run`은 먼저 위 같은 커밋 게이트를 확인하고(통과하지 않으면 아무것도 만들지 않고 멈춘다), up → 점검 단계 전부 → down 순서로 돌고, 어느 단계가 실패하거나 Ctrl-C로 끊겨도 down을 실행한다.
 
+- 이전 릴리스가 업그레이드 리허설보다 오래되면(위 업그레이드 리허설) 이전 Android 앱 부분을 건너뛴 채로도 통과할 수 있다(종료 코드 0). 그때 `run`의 마지막 줄은 "NOT as a full upgrade rehearsal", `check`는 "NOT a full upgrade rehearsal"로 그 빈틈을 적는다.
 - 출력은 처음부터 `.cache/staging-infra/run.log`에 쓰이고, 터미널은 그 로그를 따라 보여 준다.
 - 터미널이 닫히거나 SSH가 끊겨도(SIGHUP) 아무 단계도 멈추지 않는다. 실행은 끝까지 가고 down까지 돈다. 결과는 로그 끝에 남는다.
 - up이나 점검 중의 Ctrl-C나 `kill`(SIGTERM)은 지금 단계에 한 번만 전달되어 Terraform이 깨끗이 멈추고, 그다음 down이 돈다.

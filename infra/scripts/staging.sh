@@ -45,35 +45,6 @@ done
 check_steps=(previous switch upgraded provision edge seed acceptance phone ios operations reboot cutover logs blind)
 usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST [--without-phone] | up --image IMAGE@sha256:DIGEST | check [--from STEP] [--without-phone] | STEP | down [--all] (STEP: ${check_steps[*]})"
 
-run_check_steps() {
-  local from="${1:-${check_steps[0]}}" started=0 step status
-  for step in "${check_steps[@]}"; do
-    [ "$step" = "$from" ] && started=1
-    [ "$started" -eq 1 ] || continue
-    echo "== staging step: $step"
-    # set -e inside the subshell: it inherits the +e around it, and an if or || would switch it off.
-    set +e
-    (
-      set -e
-      "step_$step"
-    )
-    status=$?
-    set -e
-    if [ "$status" -ne 0 ]; then
-      echo "staging step $step failed; after a fix, resume with: infra/scripts/staging.sh check --from $step" >&2
-      return "$status"
-    fi
-  done
-  [ "$started" -eq 1 ] || fail "unknown step $from. $usage"
-  if [ "$phone_cases" = skipped ]; then
-    echo "every other staging check passed, but --without-phone skipped the phone cases: NOT an acceptance pass" >&2
-  elif [ -n "$(previous_android_skipped_commit)" ]; then
-    echo "every staging check passed, but the upgrade rehearsal skipped the previous release's Android app ($(previous_android_skipped_commit) predates the rehearsal): NOT a full upgrade rehearsal"
-  else
-    echo "every staging check passed"
-  fi
-}
-
 is_check_step() {
   local step
   for step in "${check_steps[@]}"; do [ "$step" = "$1" ] && return 0; done

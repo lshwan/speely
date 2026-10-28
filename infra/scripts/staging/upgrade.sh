@@ -325,9 +325,14 @@ skip_previous_release_android() {
   echo "previous: SKIPPED the previous release's Android app: $commit predates the upgrade rehearsal (no $upgrade_cases_module), so its app is not built, installed or seeded on the phone. Not exercised: on-device data the old Android app wrote (offline drafts, the capture queue, the device key) surviving the app update, and the old app against the candidate server. The server, web seed and every candidate step still run."
 }
 
-# The commit whose Android app the rehearsal skipped, or nothing when it ran.
+# The commit whose Android app the rehearsal skipped, or nothing when it ran. A record left for another previous
+# release (a run directory that outlived a production release) is ignored, so it cannot excuse [P18] now.
 previous_android_skipped_commit() {
-  cat "$previous_android_skipped_file" 2>/dev/null || true
+  local skipped
+  skipped="$(cat "$previous_android_skipped_file" 2>/dev/null)" || return 0
+  [ -s "$previous_release_commit_file" ] && [ "$skipped" = "$(cat "$previous_release_commit_file")" ] \
+    || return 0
+  echo "$skipped"
 }
 
 # Seeds staging through the previous release's apps while it still runs that release, then reads back what

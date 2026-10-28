@@ -31,6 +31,36 @@ check_and_trace() {
   return "$trace_status"
 }
 
+# Every check step from the named one (the first by default) in order, stopping at the first failure.
+run_check_steps() {
+  local from="${1:-${check_steps[0]}}" started=0 step status
+  for step in "${check_steps[@]}"; do
+    [ "$step" = "$from" ] && started=1
+    [ "$started" -eq 1 ] || continue
+    echo "== staging step: $step"
+    # set -e inside the subshell: it inherits the +e around it, and an if or || would switch it off.
+    set +e
+    (
+      set -e
+      "step_$step"
+    )
+    status=$?
+    set -e
+    if [ "$status" -ne 0 ]; then
+      echo "staging step $step failed; after a fix, resume with: infra/scripts/staging.sh check --from $step" >&2
+      return "$status"
+    fi
+  done
+  [ "$started" -eq 1 ] || fail "unknown step $from. $usage"
+  if [ "$phone_cases" = skipped ]; then
+    echo "every other staging check passed, but --without-phone skipped the phone cases: NOT an acceptance pass" >&2
+  elif [ -n "$(previous_android_skipped_commit)" ]; then
+    echo "every staging check passed, but the upgrade rehearsal skipped the previous release's Android app ($(previous_android_skipped_commit) predates the rehearsal): NOT a full upgrade rehearsal"
+  else
+    echo "every staging check passed"
+  fi
+}
+
 # Runs a phase as its own process group (job control is on in run), so a terminal's Ctrl-C reaches
 # only this shell, which forwards one TERM: terraform stops cleanly on a single signal, not two.
 run_phase() {

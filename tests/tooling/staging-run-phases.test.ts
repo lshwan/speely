@@ -73,6 +73,7 @@ function startRun(
     `run_directory="${root}/run"`,
     'ios_stall_retries_file="$run_directory/ios-stall-retries"',
     'previous_android_skipped_file="$run_directory/previous-android-skipped"',
+    'previous_release_commit_file="$run_directory/previous-release-commit"',
     `phone_cases=${phoneCases}`,
     'check_up_inputs() { :; }',
     'check_same_commit_gate() { :; }',
@@ -213,7 +214,7 @@ describe('staging run phases', () => {
     async () => {
       const run = startRun(1, {
         checks:
-          'run_check_steps() { mkdir -p "$run_directory"; echo 0ldc0mm1t > "$previous_android_skipped_file"; }',
+          'run_check_steps() { mkdir -p "$run_directory"; echo 0ldc0mm1t > "$previous_android_skipped_file"; echo 0ldc0mm1t > "$previous_release_commit_file"; }',
       });
 
       expect(await run.exited).toBe(0);
@@ -290,6 +291,49 @@ describe('staging run phases', () => {
     },
     runTimeoutMs,
   );
+});
+
+describe('the check steps', () => {
+  function runCheckSteps(setup: string): { status: number | null; output: string } {
+    const root = mkdtempSync(join(tmpdir(), 'speely-staging-checks-'));
+    temporaryRoots.push(root);
+    const script = [
+      'set -euo pipefail',
+      'exec 2>&1',
+      `source "${stagingScripts}/common.sh"`,
+      `source "${stagingScripts}/run.sh"`,
+      `source "${stagingScripts}/upgrade.sh"`,
+      `run_directory="${root}"`,
+      'previous_android_skipped_file="$run_directory/previous-android-skipped"',
+      'previous_release_commit_file="$run_directory/previous-release-commit"',
+      'check_steps=(previous upgraded)',
+      'phone_cases=required',
+      'step_previous() { echo "previous: ran"; }',
+      'step_upgraded() { echo "upgraded: ran"; }',
+      'echo 0ldc0mm1t >"$previous_release_commit_file"',
+      setup,
+      'run_check_steps',
+    ].join('\n');
+    const outcome = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
+    return { status: outcome.status, output: outcome.stdout };
+  }
+
+  it("passes but says it was not a full upgrade rehearsal when the previous release's Android app was skipped", () => {
+    const { status, output } = runCheckSteps('echo 0ldc0mm1t >"$previous_android_skipped_file"');
+    expect(output).toContain(
+      "every staging check passed, but the upgrade rehearsal skipped the previous release's Android app (0ldc0mm1t predates the rehearsal): NOT a full upgrade rehearsal",
+    );
+    expect(status).toBe(0);
+  });
+
+  it('reads as a full pass when no Android app was skipped, or the record names another previous release', () => {
+    for (const setup of [':', 'echo 5ta1e >"$previous_android_skipped_file"']) {
+      const { status, output } = runCheckSteps(setup);
+      expect(output).toContain('every staging check passed\n');
+      expect(output).not.toContain('NOT a full upgrade rehearsal');
+      expect(status).toBe(0);
+    }
+  });
 });
 
 describe('checks, then the trace', () => {

@@ -664,13 +664,13 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
         recordedRelease(candidateImage),
         stubbedPhone,
         'unset SPEELY_PHYSICAL_SERIAL',
-        'echo 0ldc0mm1t >"$previous_android_skipped_file"',
+        `echo ${headCommit} >"$previous_android_skipped_file"`,
         'step_upgraded',
       ].join('\n'),
     );
     expect(output).toContain('CALL tsx scripts/operations/staging/verify-upgrade-seed.ts');
     expect(output).toContain(
-      "upgraded: the seeded data is intact; the previous app's cases did NOT run: 0ldc0mm1t's Android app was skipped",
+      `upgraded: the seeded data is intact; the previous app's cases did NOT run: ${headCommit}'s Android app was skipped`,
     );
     expect(output).not.toContain('CALL npm');
     expect(output).not.toContain('ADB');
@@ -682,7 +682,7 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
     const { status, output } = run(
       [
         recordedRelease(candidateImage),
-        'echo 0ldc0mm1t >"$previous_android_skipped_file"',
+        `echo ${headCommit} >"$previous_android_skipped_file"`,
         'run_tsx() { echo "CALL tsx $*"; return 1; }',
         'step_upgraded',
       ].join('\n'),
@@ -690,6 +690,25 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
     expect(output).toContain('verify-upgrade-seed.ts');
     expect(output).not.toContain('did NOT run');
     expect(status).toBe(1);
+  });
+
+  it('runs the previous app cases when the skip record names another previous release', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(candidateImage),
+        stubbedPhone,
+        preparedTree('own'),
+        'prepare_previous_release_tree >/dev/null',
+        'echo c0ffee >"$previous_app_sha256_file"',
+        'echo 0ldc0mm1t >"$previous_android_skipped_file"',
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'step_upgraded',
+      ].join('\n'),
+    );
+    expect(output).not.toContain('did NOT run');
+    expect(output).toContain('--grep \\[(P91)\\] KEEP= LABEL=previous-app');
+    expect(status).toBe(0);
   });
 
   it('refuses to run the previous app cases once the phone holds another build', () => {

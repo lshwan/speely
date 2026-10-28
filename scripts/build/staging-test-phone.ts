@@ -14,7 +14,6 @@ import { phoneAdbPath } from '../../tests/acceptance/helpers/phone-settings';
 export type StagingTestPhone = {
   readonly adbPath: string;
   readonly adb: DeviceAdb;
-  readonly origin: string;
   readonly hasSpeelyApp: boolean;
 };
 
@@ -39,5 +38,5 @@ export async function admitStagingTestPhone(
     .stdout;
   const hasSpeelyApp = installedPackages.split(/\r?\n/).includes(`package:${speelyPackage}`);
   if (hasSpeelyApp) await assertInstalledAppTargets(adb.run, origin, refusal(origin));
-  return { adbPath, adb, origin, hasSpeelyApp };
+  return { adbPath, adb, hasSpeelyApp };
 }
