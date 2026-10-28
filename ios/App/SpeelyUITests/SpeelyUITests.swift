@@ -313,7 +313,7 @@ final class SpeelyUITests: XCTestCase {
     tapRevealed(webView.buttons["소비 가져오기"].firstMatch, in: webView)
     let cardText = webView.textViews["카드 사용 원문"]
     XCTAssertTrue(cardText.waitForExistence(timeout: 15))
-    cardText.tap()
+    tapToFocus(cardText)
     cardText.typeText("신한카드 승인 5,000원 KRW 카페테스트 09/08 12:00 일시불")
     dismissKeyboard()
     tapRevealed(webView.buttons["Jev로 내역 읽기"], in: webView)
@@ -355,7 +355,7 @@ final class SpeelyUITests: XCTestCase {
     tapRevealed(restarted.buttons["소비 가져오기"].firstMatch, in: restarted)
     let cardText = restarted.textViews["카드 사용 원문"]
     XCTAssertTrue(cardText.waitForExistence(timeout: 15))
-    cardText.tap()
+    tapToFocus(cardText)
     let dateFormatter = DateFormatter()
     dateFormatter.dateFormat = "yyyy-MM-dd"
     dateFormatter.timeZone = TimeZone(identifier: "Asia/Seoul")
@@ -602,7 +602,7 @@ final class SpeelyUITests: XCTestCase {
 
     let renameField = webView.textFields["IOS SNACK 이름"]
     XCTAssertTrue(renameField.waitForExistence(timeout: 15))
-    renameField.tap()
+    tapToFocus(renameField)
     selectAllText(in: renameField, app: app)
     renameField.typeText("IOS SCHOOL")
     dismissKeyboard()
@@ -1000,7 +1000,9 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertFalse(webView.textFields.matching(identifier: "가맹점").firstMatch.exists)
     attachScreenshot(of: app, named: "Failed section Jev could not read")
 
-    scrollAndTap(cardText, in: webView, direction: .down, maximumSwipes: 6)
+    scrollUntilHittable(cardText, in: webView, direction: .down, maximumSwipes: 6)
+    XCTAssertTrue(cardText.isHittable)
+    tapToFocus(cardText)
     cardText.typeText(" ")
     waitForDisappearance(of: failedPosition, timeout: 10)
   }
@@ -1044,7 +1046,7 @@ final class SpeelyUITests: XCTestCase {
   ) -> XCUIElement {
     let firstAmount = webView.textFields.matching(identifier: "금액").element(boundBy: 0)
     XCTAssertEqual(firstAmount.value as? String, "9000")
-    firstAmount.tap()
+    tapToFocus(firstAmount)
     selectAllText(in: firstAmount, app: app)
     firstAmount.typeText("9100")
     dismissKeyboard()
@@ -1356,9 +1358,9 @@ final class SpeelyUITests: XCTestCase {
   /// The software keyboard covers the lower half of the screen, so a later tap there would land on a key.
   private func dismissKeyboard() {
     let keyboard = XCUIApplication().keyboards.firstMatch
+    defer { focusTappedAt = nil }
     guard keyboard.exists else { return }
     recordKeyboard(at: .dismissal, fieldShift: nil)
-    focusTappedAt = nil
     XCUIApplication().buttons["Done"].firstMatch.tap()
     waitForDisappearance(of: keyboard, timeout: 5)
   }
@@ -1377,6 +1379,14 @@ final class SpeelyUITests: XCTestCase {
       }
     }
     XCTFail("\(field.label) never took keyboard focus")
+  }
+
+  /// Taps a field whose focus the caller confirms by typing, recording the keyboard as focus() does.
+  private func tapToFocus(_ field: XCUIElement) {
+    let fieldTopBeforeTap = field.exists ? field.frame.minY : nil
+    focusTappedAt = Date()
+    field.tap()
+    recordKeyboard(at: .focus, fieldShift: fieldTopBeforeTap.map { field.frame.minY - $0 })
   }
 
   /// Logs where the keyboard and its Done bar sat, for the idle-stall tallies; queries only, no taps.
