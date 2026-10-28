@@ -51,6 +51,7 @@ function rehearsal(): Rehearsal {
       `previous_release_image_file="${runDirectory}/previous-release-image"`,
       `previous_release_commit_file="${runDirectory}/previous-release-commit"`,
       `previous_app_sha256_file="${runDirectory}/previous-app-sha256"`,
+      `previous_android_skipped_file="${runDirectory}/previous-android-skipped"`,
       `upgrade_accounts_file="${runDirectory}/upgrade-accounts.jsonl"`,
       `release_candidate_file="${runDirectory}/release-candidate"`,
       `planned_outages_file="${runDirectory}/planned-outages"`,
@@ -66,7 +67,7 @@ function rehearsal(): Rehearsal {
       // unless keep_no_account is set; seed_suite_status is what the suite exits with.
       'npm() { echo "CALL npm $* KEEP=$(printenv SPEELY_ACCEPTANCE_KEEP_ACCOUNTS || echo unset) LABEL=$(printenv SPEELY_ACCEPTANCE_RUN_LABEL) IN=$PWD"; keep="$(printenv SPEELY_ACCEPTANCE_KEEP_ACCOUNTS || true)"; [ -z "$keep" ] || [ -n "${keep_no_account:-}" ] || echo "{}" >>"$keep"; return "${seed_suite_status:-0}"; }',
       // tsx stays real, so the case lists are read from the tree's own module.
-      'npx() { case "$*" in playwright*|*previous-release-android-install*) echo "CALL npx $* IN=$PWD";; *) command npx "$@";; esac; }',
+      'npx() { case "$*" in playwright*|*previous-release-android-install*|*staging-test-phone-check*) echo "CALL npx $* IN=$PWD";; *) command npx "$@";; esac; }',
       setup,
     ].join('\n');
     const outcome = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
@@ -380,10 +381,13 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
         stubbedPhone,
         preparedTree('own'),
         'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'echo 0ldc0mm1t >"$previous_android_skipped_file"',
         'step_previous',
       ].join('\n'),
     );
 
+    expect(existsSync(join(runDirectory, 'previous-android-skipped'))).toBe(false);
+    expect(output).not.toContain("SKIPPED the previous release's Android app");
     const keptFile = join(runDirectory, 'upgrade-accounts.jsonl');
     const previousTree = `previous-release/${headCommit}`;
     expect(output).toContain(
@@ -431,6 +435,56 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
     expect(status).toBe(0);
   });
 
+  it('skips the Android app of a release older than the rehearsal, names the commit and the coverage lost, and records it', () => {
+    const { run, runDirectory } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('none'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('CALL npm run test:acceptance -- --project=desktop');
+    expect(output).not.toContain('CALL build previous android');
+    expect(output).not.toContain('previous-release-android-install');
+    expect(output).not.toContain('test:acceptance:phone');
+    expect(output).toContain(
+      `previous: SKIPPED the previous release's Android app: ${headCommit} predates the upgrade rehearsal`,
+    );
+    expect(output).toContain('offline drafts');
+    expect(output).toContain('the device key');
+    expect(output).toContain('snapshot-upgrade-seed');
+    expect(readFileSync(join(runDirectory, 'previous-android-skipped'), 'utf8').trim()).toBe(
+      headCommit,
+    );
+    expect(output).toMatch(
+      /CALL npx tsx scripts\/build\/staging-test-phone-check\.ts IN=\S+\n[^]*previous: SKIPPED/,
+    );
+    expect(existsSync(join(runDirectory, 'previous-app-sha256'))).toBe(false);
+    expect(status).toBe(0);
+  });
+
+  it("stops before the snapshot when the skipped app's phone holds a Speely app built for another server", () => {
+    const { run, runDirectory } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('none'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'npx() { case "$*" in *staging-test-phone-check*) echo "REFUSED foreign app"; return 1 ;; playwright*) : ;; *) command npx "$@" ;; esac; }',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('REFUSED foreign app');
+    expect(output).not.toContain('SKIPPED');
+    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(existsSync(join(runDirectory, 'previous-android-skipped'))).toBe(false);
+    expect(status).toBe(1);
+  });
+
   it("judges a failing seed run by the candidate's specs, reports it and goes on to the snapshot", () => {
     const { run } = rehearsal();
     const { status, output } = run(
@@ -446,9 +500,7 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
     expect(output).toMatch(
       /CALL tsx scripts\/operations\/staging\/check-previous-seed\.ts --suite acceptance-results --label previous-release-seed --cases W04 W05 W06 W08 W09 W10 W12 W14 W15 W16 W18 W20 W22 W25 --since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ --suite-status 1\n/,
     );
-    expect(output).toMatch(
-      /CALL tsx scripts\/operations\/staging\/check-previous-seed\.ts --suite acceptance-phone-results --label previous-release-phone-seed --cases P01 P03 .* --suite-status 1\n/,
-    );
+    expect(output).not.toContain('acceptance-phone-results');
     expect(output).toContain('snapshot-upgrade-seed');
     expect(status).toBe(0);
   });
@@ -602,6 +654,60 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
       'CALL npm run test:acceptance:phone -- --project=phone --grep \\[(P91)\\] KEEP= LABEL=previous-app',
     );
     expect(output.indexOf('verify-upgrade-seed')).toBeLessThan(output.indexOf('CALL npm'));
+    expect(status).toBe(0);
+  });
+
+  it("checks the seeded data and says the previous app's cases did not run when the previous step skipped its Android app", () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(candidateImage),
+        stubbedPhone,
+        'unset SPEELY_PHYSICAL_SERIAL',
+        `echo ${headCommit} >"$previous_android_skipped_file"`,
+        'step_upgraded',
+      ].join('\n'),
+    );
+    expect(output).toContain('CALL tsx scripts/operations/staging/verify-upgrade-seed.ts');
+    expect(output).toContain(
+      `upgraded: the seeded data is intact; the previous app's cases did NOT run: ${headCommit}'s Android app was skipped`,
+    );
+    expect(output).not.toContain('CALL npm');
+    expect(output).not.toContain('ADB');
+    expect(status).toBe(0);
+  });
+
+  it('still fails when the seeded data does not survive, with the Android app skipped', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(candidateImage),
+        `echo ${headCommit} >"$previous_android_skipped_file"`,
+        'run_tsx() { echo "CALL tsx $*"; return 1; }',
+        'step_upgraded',
+      ].join('\n'),
+    );
+    expect(output).toContain('verify-upgrade-seed.ts');
+    expect(output).not.toContain('did NOT run');
+    expect(status).toBe(1);
+  });
+
+  it('runs the previous app cases when the skip record names another previous release', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(candidateImage),
+        stubbedPhone,
+        preparedTree('own'),
+        'prepare_previous_release_tree >/dev/null',
+        'echo c0ffee >"$previous_app_sha256_file"',
+        'echo 0ldc0mm1t >"$previous_android_skipped_file"',
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'step_upgraded',
+      ].join('\n'),
+    );
+    expect(output).not.toContain('did NOT run');
+    expect(output).toContain('--grep \\[(P91)\\] KEEP= LABEL=previous-app');
     expect(status).toBe(0);
   });
 

@@ -31,6 +31,36 @@ check_and_trace() {
   return "$trace_status"
 }
 
+# Every check step from the named one (the first by default) in order, stopping at the first failure.
+run_check_steps() {
+  local from="${1:-${check_steps[0]}}" started=0 step status
+  for step in "${check_steps[@]}"; do
+    [ "$step" = "$from" ] && started=1
+    [ "$started" -eq 1 ] || continue
+    echo "== staging step: $step"
+    # set -e inside the subshell: it inherits the +e around it, and an if or || would switch it off.
+    set +e
+    (
+      set -e
+      "step_$step"
+    )
+    status=$?
+    set -e
+    if [ "$status" -ne 0 ]; then
+      echo "staging step $step failed; after a fix, resume with: infra/scripts/staging.sh check --from $step" >&2
+      return "$status"
+    fi
+  done
+  [ "$started" -eq 1 ] || fail "unknown step $from. $usage"
+  if [ "$phone_cases" = skipped ]; then
+    echo "every other staging check passed, but --without-phone skipped the phone cases: NOT an acceptance pass" >&2
+  elif [ -n "$(previous_android_skipped_commit)" ]; then
+    echo "every staging check passed, but the upgrade rehearsal skipped the previous release's Android app ($(previous_android_skipped_commit) predates the rehearsal): NOT a full upgrade rehearsal"
+  else
+    echo "every staging check passed"
+  fi
+}
+
 # Runs a phase as its own process group (job control is on in run), so a terminal's Ctrl-C reaches
 # only this shell, which forwards one TERM: terraform stops cleanly on a single signal, not two.
 run_phase() {
@@ -95,7 +125,7 @@ check_same_commit_gate() {
 
 # Down runs after any failure, interrupt or hangup, so a failed run never leaves billable resources.
 run_acceptance() {
-  local candidate="$1" run_status down_status log_follower ios_stall_count
+  local candidate="$1" run_status down_status log_follower ios_stall_count skipped_android_commit
   check_up_inputs "$candidate"
   check_same_commit_gate "$candidate"
   require_candidate_checkout "$candidate" "Nothing was created."
@@ -118,6 +148,7 @@ run_acceptance() {
   run_status=$phase_status
   # Read before down, which removes the run directory it lives in.
   ios_stall_count="$(cat "$ios_stall_retries_file" 2>/dev/null || echo "no iOS stall count recorded")"
+  skipped_android_commit="$(previous_android_skipped_commit)"
 
   # Nothing interrupts down halfway; to stop it, kill its process group by hand and run down again.
   trap '' INT TERM
@@ -133,6 +164,8 @@ run_acceptance() {
     echo "staging: the acceptance run failed (see the step above); staging was torn down"
   elif [ "${phone_cases:-required}" = skipped ]; then
     echo "staging: every check that ran passed, but the phone cases were skipped (--without-phone): this run is NOT an acceptance pass; staging was torn down"
+  elif [ -n "$skipped_android_commit" ]; then
+    echo "the acceptance run passed ($ios_stall_count), but NOT as a full upgrade rehearsal: the previous release's Android app was skipped ($skipped_android_commit predates the rehearsal), so on-device data surviving the app update went untested; staging was torn down"
   else
     echo "the acceptance run passed ($ios_stall_count), and staging was torn down"
   fi

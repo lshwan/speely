@@ -309,6 +309,32 @@ run_seed_cases() {
     --cases "$(upgrade_cases "$tree" "$list")" --since "$since" --suite-status "$suite_status"
 }
 
+# A previous release older than the rehearsal is not built, installed or driven on the phone: each attempt met a
+# new incompatibility in its old Android build. The next release carries the rehearsal, so this ends by itself.
+# The record tells the steps after the switch, and the run's result, that the Android upgrade went unexercised.
+skip_previous_release_android() {
+  local commit
+  commit="$(previous_release_commit)"
+  # The phone step installs the candidate over the phone's app: refuse one built for another server now, as the
+  # previous app's install would have.
+  (
+    cd "$repository_directory"
+    SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" npx tsx scripts/build/staging-test-phone-check.ts
+  )
+  echo "$commit" >"$previous_android_skipped_file"
+  echo "previous: SKIPPED the previous release's Android app: $commit predates the upgrade rehearsal (no $upgrade_cases_module), so its app is not built, installed or seeded on the phone. Not exercised: on-device data the old Android app wrote (offline drafts, the capture queue, the device key) surviving the app update, and the old app against the candidate server. The server, web seed and every candidate step still run."
+}
+
+# The commit whose Android app the rehearsal skipped, or nothing when it ran. A record left for another previous
+# release (a run directory that outlived a production release) is ignored, so it cannot excuse [P18] now.
+previous_android_skipped_commit() {
+  local skipped
+  skipped="$(cat "$previous_android_skipped_file" 2>/dev/null)" || return 0
+  [ -s "$previous_release_commit_file" ] && [ "$skipped" = "$(cat "$previous_release_commit_file")" ] \
+    || return 0
+  echo "$skipped"
+}
+
 # Seeds staging through the previous release's apps while it still runs that release, then reads back what
 # they stored, for the check after the switch.
 step_previous() {
@@ -317,6 +343,7 @@ step_previous() {
     require_test_phone "The previous release's app seeds staging from the test phone: attach it by USB and set it to its serial. Nothing was seeded."
   fi
   : >"$upgrade_accounts_file"
+  rm -f "$previous_android_skipped_file"
   prepare_previous_release_tree
   local specs seed_started_at
   specs="$(rehearsal_specs_tree)"
@@ -328,6 +355,8 @@ step_previous() {
 
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "previous: the phone seed skipped by --without-phone; this run is NOT an acceptance pass"
+  elif ! previous_release_has_own_specs; then
+    skip_previous_release_android
   else
     build_previous_release_android
     install_previous_release_android
@@ -375,6 +404,12 @@ step_upgraded() {
   run_tsx scripts/operations/staging/verify-upgrade-seed.ts
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "upgraded: the previous app's cases skipped by --without-phone; this run is NOT an acceptance pass"
+    return 0
+  fi
+  local skipped_commit
+  skipped_commit="$(previous_android_skipped_commit)"
+  if [ -n "$skipped_commit" ]; then
+    echo "upgraded: the seeded data is intact; the previous app's cases did NOT run: $skipped_commit's Android app was skipped by the previous step, so the old app against the candidate is untested"
     return 0
   fi
   require_test_phone "The previous release's app runs against the candidate on the test phone. No phone case ran."

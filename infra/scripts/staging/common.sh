@@ -27,6 +27,8 @@ release_candidate_file="$run_directory/release-candidate"
 previous_release_image_file="$run_directory/previous-release-image"
 previous_release_commit_file="$run_directory/previous-release-commit"
 previous_app_sha256_file="$run_directory/previous-app-sha256"
+# Holds the previous release's commit when the rehearsal skipped its Android app (upgrade.sh).
+previous_android_skipped_file="$run_directory/previous-android-skipped"
 upgrade_accounts_file="$run_directory/upgrade-accounts.jsonl"
 # The previous release's sources and its Android build, outside the run directory down removes.
 previous_release_build_directory="$staging_directory/previous-release"
