@@ -126,6 +126,23 @@ describe('readIdleStallStarts', () => {
     expect(launches[1]?.stepsByKind['other']).toBe(1);
   });
 
+  it('starts a new launch at a relaunch nested inside an activity', () => {
+    const restarts = [
+      ...launch(0.02),
+      ...tapWithEvent(3.5, 'Tap "기록 저장" Button'),
+      step(40, 'Authenticated restart 1 of 8'),
+      step(40.4, 'Terminate app.speely.diary:4242', 1),
+      step(41, 'Open app.speely.diary', 1),
+      step(41, 'Launch app.speely.diary', 2),
+      step(102, abandoned),
+    ];
+    const launches = readIdleStallStarts(restarts.join('\n'));
+
+    expect(launches).toHaveLength(2);
+    expect(launches[0]?.stallStart).toBeNull();
+    expect(launches[1]?.stallStart).toMatchObject({ step: '(no step yet)', phase: 'before-event' });
+  });
+
   it('records a launch that never stalled with no stall start', () => {
     const passing = [...launch(0.02), ...tapWithEvent(3.5, 'Tap "로그인" Button')];
 

@@ -171,7 +171,8 @@ export function readIdleStallStarts(logText: string): LaunchIdleRecord[] {
     const seconds = Number(activity[1]);
     const nested = activity[2] !== '';
     const text = activity[3];
-    if (!nested && text.startsWith('Open app')) {
+    // A relaunch inside an XCTContext activity logs its Open app one level down.
+    if (text.startsWith('Open app')) {
       reader = startLaunch(launches.length, seconds);
       launches.push(reader.record);
       continue;
