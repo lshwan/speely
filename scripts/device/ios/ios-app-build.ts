@@ -43,7 +43,7 @@ export async function buildSimulatorTestApp(options: {
   const webBuildEvidence: unknown = JSON.parse(
     await readFile('ios/App/App/public/speely-web-build.json', 'utf8'),
   );
-  await verifyRecordedWebBuildEvidence(webBuildEvidence);
+  await verifyRecordedWebBuildEvidence(webBuildEvidence, process.cwd(), authFields);
   // Loads setup-ios-tests.rb too: both test targets and schemes exist after it.
   await runLogged(ruby, ['scripts/build/setup-ios-crypto-tests.rb'], {
     logPath: join(logDirectory, 'setup-tests.log'),

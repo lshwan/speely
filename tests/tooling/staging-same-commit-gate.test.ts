@@ -508,6 +508,7 @@ describe('the installed APK’s build evidence', () => {
   async function checkoutAndPhone(
     omit: ReadonlyArray<'web' | 'android'> = [],
     beforeBuild: (root: string) => void = () => undefined,
+    webEvidenceFields: Readonly<Record<string, unknown>> = {},
   ) {
     const root = temporaryRoot();
     for (const file of [...webSources, ...androidSources]) {
@@ -524,7 +525,11 @@ describe('the installed APK’s build evidence', () => {
     if (!omit.includes('web'))
       writeFileSync(
         join(assets, 'speely-web-build.json'),
-        JSON.stringify({ version: 1, sourceSha256: await webSourceHashes(root) }),
+        JSON.stringify({
+          version: 1,
+          sourceSha256: await webSourceHashes(root),
+          ...webEvidenceFields,
+        }),
       );
     if (!omit.includes('android'))
       expect(await writeAndroidBuildEvidence('apk/assets', root)).toBe('written');
@@ -542,6 +547,13 @@ describe('the installed APK’s build evidence', () => {
   it('passes an APK built from this tree', async () => {
     const { root, runAdb } = await checkoutAndPhone();
     expect(await installedApkMismatch(runAdb, root)).toBeUndefined();
+  });
+
+  it('refuses an APK whose web build is the iOS suite’s bare auth-field variant', async () => {
+    const { root, runAdb } = await checkoutAndPhone([], undefined, { authFields: 'bare' });
+    expect(await installedApkMismatch(runAdb, root)).toContain(
+      'Web build has bare auth fields, not the product ones this check expects',
+    );
   });
 
   it('checks the evidence against the checkout’s top level from the device config’s test directory', async () => {

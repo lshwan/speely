@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import type { StallExperiment } from './ios/stall-experiment';
 
 const exec = promisify(execFile);
 
@@ -115,7 +116,7 @@ export function deviceSuiteOutcome(options: {
 /** The iOS simulator suite: a run of every case passes only when each case ran and passed. */
 export function iosSuiteOutcome(options: {
   only: string | undefined;
-  experiment: string | undefined;
+  experiment: StallExperiment | undefined;
   interrupted: boolean;
   ranCount: number;
   casesCount: number;

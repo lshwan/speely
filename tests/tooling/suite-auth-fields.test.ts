@@ -7,7 +7,9 @@ import {
   stripAuthFieldHints,
   suiteAuthFieldsPlugin,
 } from '../../scripts/build/suite-auth-fields-plugin';
+import { webSourceHashes } from '../../scripts/build/web-build-evidence';
 import { stallExperimentSetup } from '../../scripts/device/ios/stall-experiment';
+import { verifySuiteReportWebBuild } from '../../scripts/device/ios/suite-build-evidence';
 
 const authFieldMarkup = [
   'Object.assign(globalThis, { authFields: (signup: boolean) => [',
@@ -17,10 +19,18 @@ const authFieldMarkup = [
   '] });',
 ].join('\n');
 
+/** The environment native-debug.ts gives the iOS suite's build. */
+const iosSuiteBuild = {
+  SPEELY_NATIVE_PLATFORM: 'ios',
+  VITE_API_ORIGIN: 'http://127.0.0.1:8796',
+} as const;
+
+const bareIosSuiteBuild = { ...iosSuiteBuild, SPEELY_SUITE_AUTH_FIELDS: 'bare' } as const;
+
 /** Builds a one-module app whose `app/App.tsx` holds the given source; returns the emitted JS. */
 async function buildAuthForm(options: {
   source: string;
-  setting: string | undefined;
+  environment: Readonly<Record<string, string | undefined>>;
   mode: string;
 }): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'speely-auth-fields-'));
@@ -36,7 +46,7 @@ async function buildAuthForm(options: {
       mode: options.mode,
       configFile: false,
       logLevel: 'silent',
-      plugins: [suiteAuthFieldsPlugin(options.setting)],
+      plugins: [suiteAuthFieldsPlugin(options.environment)],
       build: {
         outDir: join(root, 'dist'),
         minify: false,
@@ -73,12 +83,12 @@ describe('the bare auth-field variant', () => {
   it('builds the auth fields bare only when the suite asks for it', async () => {
     const bare = await buildAuthForm({
       source: authFieldMarkup,
-      setting: 'bare',
+      environment: bareIosSuiteBuild,
       mode: 'native-debug',
     });
     const product = await buildAuthForm({
       source: authFieldMarkup,
-      setting: undefined,
+      environment: iosSuiteBuild,
       mode: 'native-debug',
     });
 
@@ -91,13 +101,36 @@ describe('the bare auth-field variant', () => {
   });
 
   it.each(['native-release', 'production'])('refuses a bare %s build', async mode => {
-    await expect(buildAuthForm({ source: authFieldMarkup, setting: 'bare', mode })).rejects.toThrow(
-      "SPEELY_SUITE_AUTH_FIELDS=bare is for the iOS suite's native-debug build only",
-    );
+    await expect(
+      buildAuthForm({ source: authFieldMarkup, environment: bareIosSuiteBuild, mode }),
+    ).rejects.toThrow(`not a build in mode ${mode}`);
+  });
+
+  it.each([
+    ['an Android phone build', { SPEELY_NATIVE_PLATFORM: 'android' }, 'platform android'],
+    ['a build for both platforms', { SPEELY_NATIVE_PLATFORM: undefined }, 'platform all'],
+    [
+      'an iOS build pointed at an HTTPS API',
+      { VITE_API_ORIGIN: 'https://speely.example' },
+      'API origin https://speely.example',
+    ],
+    [
+      'an Android emulator loopback build',
+      { SPEELY_NATIVE_PLATFORM: 'android', VITE_API_ORIGIN: 'http://10.0.2.2:8787' },
+      'platform android',
+    ],
+  ])('refuses a bare native-debug build for %s', async (_case, overrides, refusal) => {
+    await expect(
+      buildAuthForm({
+        source: authFieldMarkup,
+        environment: { ...bareIosSuiteBuild, ...overrides },
+        mode: 'native-debug',
+      }),
+    ).rejects.toThrow(`not a build for ${refusal}`);
   });
 
   it('refuses a setting it does not know', () => {
-    expect(() => suiteAuthFieldsPlugin('none')).toThrow();
+    expect(() => suiteAuthFieldsPlugin({ SPEELY_SUITE_AUTH_FIELDS: 'none' })).toThrow();
   });
 });
 
@@ -115,5 +148,23 @@ describe('the iOS suite stall experiments', () => {
       keyboard: 'quiet',
       authFields: 'bare',
     });
+  });
+});
+
+describe('a suite case report’s web build', () => {
+  it('passes a bare build only in a report of a run that built one', async () => {
+    const bareEvidence = {
+      version: 1,
+      sourceSha256: await webSourceHashes(),
+      authFields: 'bare',
+    };
+
+    await expect(
+      verifySuiteReportWebBuild({ webBuildEvidence: bareEvidence, authFields: 'bare' }),
+    ).resolves.toMatchObject({ matched: true });
+    await expect(
+      verifySuiteReportWebBuild({ webBuildEvidence: bareEvidence, authFields: 'product' }),
+    ).rejects.toThrow('Web build has bare auth fields, not the product ones');
+    await expect(verifySuiteReportWebBuild({ webBuildEvidence: bareEvidence })).rejects.toThrow();
   });
 });

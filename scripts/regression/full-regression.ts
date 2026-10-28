@@ -29,6 +29,7 @@ async function fingerprint() {
     'package-lock.json',
     'vite.config.ts',
     'scripts/build/offline-shell-plugin.ts',
+    'scripts/build/suite-auth-fields-plugin.ts',
     'vitest.config.ts',
     'playwright.config.ts',
     'tsconfig.json',
