@@ -1,15 +1,18 @@
 import type { Plugin } from 'vite';
 import { z } from 'zod';
 
-/** The sign-up and sign-in inputs as the product ships them, or without their AutoFill hints. */
-export const suiteAuthFieldsSchema = z.enum(['product', 'bare']);
+/**
+ * The sign-up and sign-in inputs as the product ships them, without their AutoFill hints, or
+ * without the hints and with the password as a plain text input.
+ */
+export const suiteAuthFieldsSchema = z.enum(['product', 'bare', 'bare-text-password']);
 
 export type SuiteAuthFields = z.infer<typeof suiteAuthFieldsSchema>;
 
 /** Read by vite.config.ts; only the iOS suite's stall experiment sets it. */
 export const suiteAuthFieldsVariable = 'SPEELY_SUITE_AUTH_FIELDS';
 
-/** The one build a bare variant may come from: the iOS simulator suite's loopback debug build. */
+/** The one build a non-product variant may come from: the iOS simulator suite's loopback debug build. */
 const bareAuthFieldsMode = 'native-debug';
 
 const bareAuthFieldsPlatform = 'ios';
@@ -19,7 +22,7 @@ const loopbackOriginPattern = /^http:\/\/127\.0\.0\.1:\d+$/;
 /** The variables native-debug.ts passes to the Vite build that decide whether a bare variant is allowed. */
 export type SuiteAuthFieldsEnvironment = Readonly<Record<string, string | undefined>>;
 
-/** Why a bare variant may not come out of this build, or undefined when it is the iOS suite's. */
+/** Why a non-product variant may not come out of this build, or undefined when it is the iOS suite's. */
 function bareBuildRefusal(options: {
   command: string;
   mode: string;
@@ -36,7 +39,7 @@ function bareBuildRefusal(options: {
 
 const authFormModule = '/app/App.tsx';
 
-/** `type="password"` stays: the suite finds the field as a SecureTextField. */
+/** `type="password"` stays in `bare`: the suite finds the field as a SecureTextField there. */
 const authFieldHints = [
   'autoComplete="nickname"',
   'type="email"',
@@ -44,16 +47,42 @@ const authFieldHints = [
   "autoComplete={signup ? 'new-password' : 'current-password'}",
 ] as const;
 
+const authPasswordType = 'type="password"';
+
+const plainTextType = 'type="text"';
+
+function replaceExactlyOnce(source: string, target: string, replacement: string): string {
+  const occurrences = source.split(target).length - 1;
+  if (occurrences !== 1)
+    throw new Error(
+      `${authFormModule} has ${String(occurrences)} copies of ${target}; the auth-field variant expects exactly one`,
+    );
+  return source.replace(target, replacement);
+}
+
 /** Removes each hint, refusing a source where any of them is missing or repeated. */
 export function stripAuthFieldHints(source: string): string {
-  return authFieldHints.reduce((stripped, hint) => {
-    const occurrences = stripped.split(hint).length - 1;
-    if (occurrences !== 1)
-      throw new Error(
-        `${authFormModule} has ${String(occurrences)} copies of ${hint}; the bare auth-field variant expects exactly one`,
-      );
-    return stripped.replace(hint, '');
-  }, source);
+  return authFieldHints.reduce((stripped, hint) => replaceExactlyOnce(stripped, hint, ''), source);
+}
+
+/** Strips the hints and turns the password into a plain text input, so the form holds no credential field. */
+export function plainTextAuthFields(source: string): string {
+  return replaceExactlyOnce(stripAuthFieldHints(source), authPasswordType, plainTextType);
+}
+
+function transformAuthForm(authFields: SuiteAuthFields, source: string): string {
+  switch (authFields) {
+    case 'product':
+      return source;
+    case 'bare':
+      return stripAuthFieldHints(source);
+    case 'bare-text-password':
+      return plainTextAuthFields(source);
+    default: {
+      const unhandled: never = authFields;
+      throw new Error(`Unknown auth-field variant ${String(unhandled)}`);
+    }
+  }
 }
 
 /** The auth-field variant the environment asks for; unset is the product. */
@@ -62,9 +91,10 @@ export function readSuiteAuthFields(environment: SuiteAuthFieldsEnvironment): Su
 }
 
 /**
- * Builds the auth form without its autocomplete and email type for the iOS suite's stall
- * experiment. Inert unless the variable says `bare`, and refuses any build but the iOS
- * native-debug one pointed at a loopback API, so no phone or release build can carry it.
+ * Builds the auth form without its autocomplete and email type (and, in `bare-text-password`,
+ * without its password type) for the iOS suite's stall experiments. Inert unless the variable
+ * names a variant, and refuses any build but the iOS native-debug one pointed at a loopback API,
+ * so no phone or release build can carry it.
  */
 export function suiteAuthFieldsPlugin(environment: SuiteAuthFieldsEnvironment): Plugin {
   const authFields = readSuiteAuthFields(environment);
@@ -77,12 +107,12 @@ export function suiteAuthFieldsPlugin(environment: SuiteAuthFieldsEnvironment): 
       const refusal = bareBuildRefusal({ command: config.command, mode: config.mode, environment });
       if (refusal)
         throw new Error(
-          `${suiteAuthFieldsVariable}=bare is for the iOS suite's loopback ${bareAuthFieldsMode} build only, not ${refusal}`,
+          `${suiteAuthFieldsVariable}=${authFields} is for the iOS suite's loopback ${bareAuthFieldsMode} build only, not ${refusal}`,
         );
     },
     transform(code, id) {
       if (authFields === 'product' || !id.split('?')[0]?.endsWith(authFormModule)) return null;
-      return { code: stripAuthFieldHints(code), map: null };
+      return { code: transformAuthForm(authFields, code), map: null };
     },
   };
 }
