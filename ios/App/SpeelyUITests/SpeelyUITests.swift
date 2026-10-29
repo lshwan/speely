@@ -7,6 +7,10 @@ private let runnerEnvironment = ProcessInfo.processInfo.environment
 
 private let testPassword = runnerEnvironment["SPEELY_ACCEPTANCE_PASSWORD"] ?? "test-password-123!"
 
+/// The iOS suite's text-auth-password experiment builds the auth password as a plain text input.
+private let authPasswordIsPlainText =
+  runnerEnvironment["SPEELY_SUITE_AUTH_FIELDS"] == "bare-text-password"
+
 private let changedPassword =
   runnerEnvironment["SPEELY_ACCEPTANCE_CHANGED_PASSWORD"] ?? "native-password-456!"
 
@@ -1103,7 +1107,7 @@ final class SpeelyUITests: XCTestCase {
       typeText(name, into: webView.textFields["가계부에서 사용할 이름"])
       typeText(email, into: webView.textFields["hello@example.com"])
     }
-    typeText(testPassword, into: webView.secureTextFields.firstMatch)
+    typeText(testPassword, into: authPasswordField(in: webView))
     createLedger.tap()
   }
 
@@ -1113,7 +1117,7 @@ final class SpeelyUITests: XCTestCase {
     tapAfterAppearing(webView.buttons["이미 계정이 있나요? 로그인"], timeout: appearanceTimeout)
     raiseAuthForm(in: webView)
     typeText(email, into: webView.textFields["hello@example.com"])
-    typeText(password, into: webView.secureTextFields.firstMatch)
+    typeText(password, into: authPasswordField(in: webView))
     tapRevealed(webView.buttons["로그인"], in: webView)
   }
 
@@ -1393,10 +1397,14 @@ final class SpeelyUITests: XCTestCase {
     recordKeyboard(at: .focus, fieldShift: fieldTopBeforeTap.map { field.frame.minY - $0 })
   }
 
+  private func authPasswordField(in webView: XCUIElement) -> XCUIElement {
+    authPasswordIsPlainText ? webView.textFields["비밀번호"] : webView.secureTextFields.firstMatch
+  }
+
   /// The auth form, where nearly every idle stall began, sits low enough that WebKit scrolls each
   /// field up as its keyboard opens; dragging the form up first leaves WebKit nothing to scroll.
   private func raiseAuthForm(in webView: XCUIElement) {
-    let lowestField = webView.secureTextFields.firstMatch
+    let lowestField = authPasswordField(in: webView)
     XCTAssertTrue(lowestField.waitForExistence(timeout: revealTimeout))
     let revealLine = webView.frame.minY + webView.frame.height * authFormRevealFraction
     for _ in 0..<revealDrags {

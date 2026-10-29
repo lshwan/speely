@@ -34,10 +34,22 @@ npx tsx scripts/device/ios/ios-suite.ts --ruby ~/.rbenv/shims/ruby
 ```sh
 npx tsx scripts/device/ios/ios-suite.ts --experiment bare-auth-fields   # 3번
 npx tsx scripts/device/ios/ios-suite.ts --experiment form-autofill-off  # 3번
+npx tsx scripts/device/ios/ios-suite.ts --experiment text-auth-password # 3번
 ```
+
+PR #95의 두 변형(6번)은 둘 다 판정 4번 이상(bare 16번, autofill-off 10번)으로 용의자가 아니었다. 그다음 남은 두 읽기, "인증 입력란"과 "실행 직후 첫 1–3번째 키보드"는 인증 입력란이 늘 첫 키보드여서 겹친다. `reports/ios-suite/` 22번 실행(앱 실행 1,623번, 키보드 열림 3,246번)을 `readIdleStallStarts`로 다시 세면 둘이 갈린다.
+
+- 실행 안 1–3번째 키보드 열림: 인증 입력란 68/1,972(3.4%), 그 밖의 입력란 0/148. 그 밖의 첫 번째 열림만 보면 0/96(세션 복원·재실행 뒤 가계부 입력란과 표 카드사 등). 인증과 같은 비율이면 약 5번이 기대되고, 0번일 확률은 약 0.6%다.
+- 실행 후 20초 안 열림: 인증 68/1,971, 그 밖 0/98. 4번째 이후 열림 0.2%(2/1,126)는 모두 인증이 아닌 입력란이다.
+- 재실행(launch 1, 2) 뒤의 인증 첫 열림도 7/83 멈춘다. 처음 설치한 실행만의 일도 아니다.
+- 늦은 인증 포커스(4번째 이후, 20초 이후)는 22번 실행에 한 번도 없어 "인증 입력란이면 언제든"은 따로 보지 못했다. 이 실험의 판정과는 상관없다.
+- 비밀번호 칸이 있는 다른 폼(비밀번호 변경 세 칸 0/66, 탈퇴 확인 0/9)은 멈추지 않았다. 둘 다 아이디(이메일) 칸이 없다.
+
+그래서 키보드 예열은 원인을 없애지 못한다. 남은 인증 화면만의 차이는 이메일과 비밀번호 칸이 한 폼에 있는 것, 곧 WebKit이 로그인 폼으로 인식하는 것이다.
 
 - `bare-auth-fields`: 이 실행의 `native-debug` 빌드에서만 가입·로그인 입력란의 `autoComplete`(nickname, email, new/current-password)와 이메일의 `type="email"`을 뺀다(`scripts/build/suite-auth-fields-plugin.ts`). 비밀번호의 `type="password"`는 시험이 SecureTextField로 찾으므로 남는다. iOS 전용(`SPEELY_NATIVE_PLATFORM=ios`) `native-debug` 빌드이면서 API 주소가 루프백(`http://127.0.0.1:<포트>`)일 때만 켜지고, 그 밖의 빌드(Android 휴대폰·에뮬레이터, 두 플랫폼 동시, HTTPS 주소, `native-release`, 웹 빌드)에서 켜면 빌드가 멈춘다. 웹 빌드 증거(`speely-web-build.json`)는 `authFields`를 적고, 증거 검사는 기본으로 `bare`를 거부한다. 이를 받아들이는 곳은 그 실험 실행의 빌드 확인과 사례 검증기(`suite-build-evidence.ts`, 보고서의 `authFields`와 대조)뿐이라 Android 같은 커밋 게이트·장치 검증·스테이징은 bare 빌드를 제품 빌드로 보지 않는다. 다음 일반 실행이 다시 빌드하면서 `ios/App/App/public`을 제품 입력란으로 되돌린다.
 - `form-autofill-off`: 조용한 키보드 설정에 더해 시뮬레이터의 WebKit 연락처·카드 자동 완성(`com.apple.WebUI` `AutoFillFromAddressBook`, `AutoFillCreditCardData`, iOS 18.3 런타임에 있는 키)을 끈다. 예측(QuickType)·자동 수정·예측 막대·비밀번호 자동 완성은 이미 모든 실행에서 꺼져 있다.
+- `text-auth-password`: `bare-auth-fields`에 더해 같은 빌드에서 비밀번호의 `type="password"`를 `type="text"`로 바꾼다(`authFields: bare-text-password`). `bare-auth-fields`와의 차이는 이 하나라 폼에 자격 증명 칸이 남지 않는다. 시험은 xcodebuild가 넘기는 `SPEELY_SUITE_AUTH_FIELDS`로 이를 알고 비밀번호를 `TextField "비밀번호"`로 찾는다(그 밖의 실행은 지금처럼 SecureTextField). 빌드 제한과 증거 기록은 `bare`와 같다.
 - **세는 것**: 각 실행 `summary.json` → `idleStalls.stallStarts` 중 `Tap "이름"`, `Tap "이메일"`, `Tap "비밀번호"`로 시작한 것(인증 입력란 정체 시작). 전체 실행 하나에 인증 입력란 포커스가 약 90–95번 있다. 대조군은 PR #92 이후 같은 하네스의 일반 실행 `1793203995416`, `1793213593000`, `1793219889378`: 279번 중 10번(3.6%, 그 전 12번 실행 2.8%). 다른 입력란은 약 0.3%다.
 - **판정(변형마다 3번, 인증 포커스 약 280번)**: 원인이 그대로면 2.8%로도 약 8번이 기대된다.
   - **1번 이하**: 그 용의자가 원인이다(원인이 그대로일 때 1번 이하일 확률 약 0.4%).
@@ -46,7 +58,10 @@ npx tsx scripts/device/ios/ios-suite.ts --experiment form-autofill-off  # 3번
 - **결과가 말하는 것**:
   - `form-autofill-off`가 없앤다: 하네스만의 수정이다. 그 두 설정을 조용한 키보드에 넣는다.
   - `bare-auth-fields`만 없앤다: 입력란의 자동 완성 힌트가 WebKit→UIKit 입력 종류로 넘어가며 시작하는 표시가 원인이고, 시뮬레이터 설정으로는 닿지 않는다. 제품 입력란을 바꾸면 실제 사용자의 비밀번호 자동 완성이 사라지므로 제품 결정이다. 이름·이메일 정체만 사라지고 비밀번호 정체가 남으면 비밀번호 칸(보안 입력)의 자동 완성 경로를 따로 의심한다.
-  - 둘 다 없애지 못한다: 힌트와 자동 완성이 아니다. 인증 화면에만 남는 차이는 비밀번호 칸이 있는 폼 자체(WebKit의 로그인 폼 인식)다.
+  - 둘 다 없애지 못한다(PR #95 결과): 힌트와 자동 완성이 아니다. 인증 화면에만 남는 차이는 비밀번호 칸이 있는 폼 자체(WebKit의 로그인 폼 인식)다.
+  - `text-auth-password`가 없앤다(1번 이하, 또는 5번 합계 4번 이하): 비밀번호 칸이 있는 로그인 폼을 WebKit이 열 때 시작하는 표시가 원인이다. 이름·이메일 정체도 함께 사라져야 한다(그 칸들은 비밀번호 칸보다 먼저 포커스되므로 폼 인식 말고는 설명이 없다). 제품 폼에서 비밀번호 칸을 뺄 수는 없으니 시뮬레이터 설정이나 하네스에서 그 표시를 끄는 길을 찾고, 없으면 제품 결정으로 올린다. 이 PR 자체는 정체를 고치지 않는다.
+  - `text-auth-password`도 못 없앤다(4번 이상, 또는 5번 합계 5번 이상): 폼의 입력 종류가 아니다. 인증 화면 자체(실행 직후 처음 그려지는 화면, 레이아웃)가 남는다. 다음 실험은 인증이 아닌 입력란을 실행 직후 인증 화면 위에서 여는 것이다.
+- **정체를 고쳤다고 할 조건**: 고치는 PR은 실험 변형이 아니라 일반 실행(`--experiment` 없음)으로 판정한다. 같은 하네스로 3번 돌려 인증 입력란 정체 시작이 1번 이하이고(지금 2.8–3.6%면 약 8–10번 기대), 그 3번 모두 정체 재시도 없이 통과해야 한다. 2–3번이면 2번 더 돌려 5번 합계 4번 이하일 때만 고쳤다고 한다.
 
 ## 기록
 

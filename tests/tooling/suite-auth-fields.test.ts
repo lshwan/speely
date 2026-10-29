@@ -4,11 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'vite';
 import {
+  plainTextAuthFields,
   stripAuthFieldHints,
   suiteAuthFieldsPlugin,
 } from '../../scripts/build/suite-auth-fields-plugin';
 import { webSourceHashes } from '../../scripts/build/web-build-evidence';
-import { stallExperimentSetup } from '../../scripts/device/ios/stall-experiment';
+import {
+  stallExperimentSetup,
+  suiteRunnerVariables,
+} from '../../scripts/device/ios/stall-experiment';
 import { verifySuiteReportWebBuild } from '../../scripts/device/ios/suite-build-evidence';
 
 const authFieldMarkup = [
@@ -129,6 +133,36 @@ describe('the bare auth-field variant', () => {
     ).rejects.toThrow(`not a build for ${refusal}`);
   });
 
+  it('turns the real auth form’s one password input into plain text, hints stripped', async () => {
+    const plain = plainTextAuthFields(await readFile('app/App.tsx', 'utf8'));
+
+    expect(plain).not.toContain('type="password"');
+    expect(plain).not.toContain('current-password');
+    expect(plain).toContain('type="text"');
+  });
+
+  it('builds the password as plain text only when the suite asks for it', async () => {
+    const plain = await buildAuthForm({
+      source: authFieldMarkup,
+      environment: { ...iosSuiteBuild, SPEELY_SUITE_AUTH_FIELDS: 'bare-text-password' },
+      mode: 'native-debug',
+    });
+
+    expect(plain).not.toContain('autoComplete');
+    expect(plain).not.toContain('type: "password"');
+    expect(plain).toContain('type: "text"');
+  });
+
+  it('refuses a plain-text password in a release build', async () => {
+    await expect(
+      buildAuthForm({
+        source: authFieldMarkup,
+        environment: { ...iosSuiteBuild, SPEELY_SUITE_AUTH_FIELDS: 'bare-text-password' },
+        mode: 'native-release',
+      }),
+    ).rejects.toThrow('SPEELY_SUITE_AUTH_FIELDS=bare-text-password is for the iOS suite');
+  });
+
   it('refuses a setting it does not know', () => {
     expect(() => suiteAuthFieldsPlugin({ SPEELY_SUITE_AUTH_FIELDS: 'none' })).toThrow();
   });
@@ -147,6 +181,19 @@ describe('the iOS suite stall experiments', () => {
     expect(stallExperimentSetup('bare-auth-fields')).toEqual({
       keyboard: 'quiet',
       authFields: 'bare',
+    });
+    expect(stallExperimentSetup('text-auth-password')).toEqual({
+      keyboard: 'quiet',
+      authFields: 'bare-text-password',
+    });
+  });
+
+  it('tells the UI tests which auth fields the build carries', () => {
+    expect(suiteRunnerVariables(stallExperimentSetup(undefined))).toEqual({
+      SPEELY_SUITE_AUTH_FIELDS: 'product',
+    });
+    expect(suiteRunnerVariables(stallExperimentSetup('text-auth-password'))).toEqual({
+      SPEELY_SUITE_AUTH_FIELDS: 'bare-text-password',
     });
   });
 });

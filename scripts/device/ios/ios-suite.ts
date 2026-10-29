@@ -51,6 +51,7 @@ import {
 import {
   stallExperimentSchema,
   stallExperimentSetup,
+  suiteRunnerVariables,
   type StallExperiment,
   type StallExperimentSetup,
 } from './stall-experiment';
@@ -206,6 +207,7 @@ async function runCaseTest(
       resultPath,
       logPath,
       signal: context.interrupted,
+      runnerVariables: suiteRunnerVariables(context.setup),
     });
   } catch (error) {
     if (!(error instanceof TestRunPastWallClockError)) throw error;
