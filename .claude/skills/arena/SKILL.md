@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Arena
 
+**In this repo:** read `../poteto-mode/references/speely.md` and `../poteto-mode/references/claude-code.md` first. A candidate without a worktree writes to `<session scratchpad>/arena-<slug>/candidate-<n>/`, never `/tmp`. Candidate worktrees are scratch: never pushed and never a PR. Runner and judge models come from the Models table in `speely.md`.
+
 Open a todolist with one entry per phase (Frame, Fan out, Cross-judge, Pick, Graft, Verify) before launching anything.
 
 ## Phase A: Frame

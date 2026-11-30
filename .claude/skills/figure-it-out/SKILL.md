@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Figure it out
 
+**In this repo:** read `../poteto-mode/references/speely.md` and `../poteto-mode/references/claude-code.md` first. Keep the decision trail in the session scratchpad or `reports/`, never tracked, and link or summarise it in the PR body. Delegated units are Orca workers under `AGENTS.md`, and each lands through the `code-reviewer` loop.
+
 When the task matches no playbook, design one. The deliverable before any code is the workflow itself: a sequence of phases that scales rigor to the task, runs the scientific method, and leaves a decision trail a human can audit after stepping away.
 
 ## Start
