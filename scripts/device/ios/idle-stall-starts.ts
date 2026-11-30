@@ -52,6 +52,8 @@ export type IdleStallStart = z.infer<typeof idleStallStartSchema>;
 export const launchIdleRecordsSchema = z.array(
   z.object({
     launch: z.number().int().nonnegative(),
+    /** The launch belongs to a case that started from the harness's seeded session: it or a relaunch after it. */
+    seededSession: z.boolean().default(false),
     stepsByKind: z.record(suiteStepKindSchema, z.number().int().nonnegative()),
     keyboardOpenings: z.array(keyboardOpeningSchema),
     stallStart: idleStallStartSchema.nullable(),
@@ -67,6 +69,9 @@ const idleWaitAbandoned = 'App animations complete notification not received';
 
 /** The activity name SpeelyUITests wraps around the tap that opens a select's menu. */
 const selectMenuActivity = 'Open select menu';
+
+/** The activity name SpeelyUITests logs once a launch reached the signed-in screen from a seeded session. */
+const seededSessionActivity = 'Seeded session';
 
 /** The activity name SpeelyUITests wraps around a coordinate tap that focuses a text field. */
 const focusFieldActivity = 'Focus field';
@@ -130,7 +135,13 @@ type LaunchReader = {
 
 function startLaunch(launch: number, launchedAt: number): LaunchReader {
   return {
-    record: { launch, stepsByKind: emptyStepCounts(), keyboardOpenings: [], stallStart: null },
+    record: {
+      launch,
+      seededSession: false,
+      stepsByKind: emptyStepCounts(),
+      keyboardOpenings: [],
+      stallStart: null,
+    },
     launchedAt,
     keyboardShown: false,
     currentStep: null,
@@ -184,6 +195,7 @@ function recordStallStart(reader: LaunchReader, abandonedAt: number): void {
 export function readIdleStallStarts(logText: string): LaunchIdleRecord[] {
   const launches: LaunchIdleRecord[] = [];
   let reader: LaunchReader | null = null;
+  let caseSeeded = false;
   for (const line of logText.split(/\r?\n/)) {
     const activity = activityLine.exec(line);
     if (!activity) continue;
@@ -193,10 +205,15 @@ export function readIdleStallStarts(logText: string): LaunchIdleRecord[] {
     // A relaunch inside an XCTContext activity logs its Open app one level down.
     if (text.startsWith('Open app')) {
       reader = startLaunch(launches.length, seconds);
+      reader.record.seededSession = caseSeeded;
       launches.push(reader.record);
       continue;
     }
     if (!reader) continue;
+    if (!nested && text.startsWith(seededSessionActivity)) {
+      caseSeeded = true;
+      reader.record.seededSession = true;
+    }
     const layoutMoment = nested ? null : layoutMomentOf(text);
     if (layoutMoment) readKeyboardLayout(reader, layoutMoment, text);
     else if (reader.record.stallStart) continue;
@@ -214,6 +231,8 @@ type Tally = { count: number; stallStarts: number };
 export type IdleStallTotals = {
   launches: number;
   launchesThatStalled: number;
+  /** Launches of seeded cases, how many stalled, and how many of those stalls began at a keyboard focus. */
+  seededLaunches: Tally & { keyboardFocusStallStarts: number };
   stepsByKind: Record<SuiteStepKind, Tally>;
   keyboardOpeningsByOrdinal: Record<string, Tally>;
   keyboardOpeningsByDoneTop: Record<LayoutMoment, Record<string, Tally>>;
@@ -245,6 +264,11 @@ function ordinalKey(ordinal: number): string {
 function addLaunch(totals: IdleStallTotals, launch: LaunchIdleRecord, attempt: string): void {
   const { stallStart } = launch;
   totals.launches++;
+  if (launch.seededSession) {
+    totals.seededLaunches.count++;
+    if (stallStart) totals.seededLaunches.stallStarts++;
+    if (stallStart?.kind === 'keyboard-focus') totals.seededLaunches.keyboardFocusStallStarts++;
+  }
   for (const kind of suiteStepKinds) {
     const tally = totals.stepsByKind[kind];
     tally.count += launch.stepsByKind[kind];
@@ -272,6 +296,7 @@ export function totalIdleStalls(
   const totals: IdleStallTotals = {
     launches: 0,
     launchesThatStalled: 0,
+    seededLaunches: { count: 0, stallStarts: 0, keyboardFocusStallStarts: 0 },
     stepsByKind: stepTalliesSchema.parse(
       Object.fromEntries(suiteStepKinds.map(kind => [kind, { count: 0, stallStarts: 0 }])),
     ),

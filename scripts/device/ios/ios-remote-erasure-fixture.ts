@@ -2,6 +2,7 @@
 // deletion itself uses a separate authenticated session against the real API.
 import { createServer, request } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
+import { syntheticAccountPassword } from './seeded-session';
 
 export async function startIOSRemoteErasureFixture(upstream: string, dbPath: string) {
   let started = false,
@@ -37,7 +38,7 @@ export async function startIOSRemoteErasureFixture(upstream: string, dbPath: str
     const login = await fetch(upstream + '/api/auth/login', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ email, password: 'test-password-123!' }),
+      body: JSON.stringify({ email, password: syntheticAccountPassword }),
     });
     if (login.status !== 200) throw Error(`Remote login ${login.status}`);
 
@@ -51,7 +52,7 @@ export async function startIOSRemoteErasureFixture(upstream: string, dbPath: str
       method: 'POST',
       headers: { ...headers, cookie, 'x-csrf-token': auth.csrf },
       body: JSON.stringify({
-        currentPassword: 'test-password-123!',
+        currentPassword: syntheticAccountPassword,
         confirmation: '계정과 데이터 삭제',
       }),
     });

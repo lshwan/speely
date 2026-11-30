@@ -199,6 +199,7 @@ describe('readIdleStallStarts', () => {
     expect(readIdleStallStarts(passing.join('\n'))).toEqual([
       {
         launch: 0,
+        seededSession: false,
         stepsByKind: {
           'keyboard-focus': 0,
           'select-menu': 0,
@@ -212,6 +213,32 @@ describe('readIdleStallStarts', () => {
     ]);
   });
 
+  it('marks the seeded launch and the relaunches after it, through a stall in it', () => {
+    const seededThenRelaunch = [
+      ...launch(0.02),
+      step(2, 'Seeded session: signed in without the auth form'),
+      step(2.1, 'Waiting 30.0s for "설정 열기" Button to exist', 1),
+      ...tapWithEvent(3.5, 'Tap "가맹점 이름" TextField'),
+      step(64, abandoned),
+      step(70, 'Terminate app.speely.diary:4242'),
+      ...launch(71),
+      ...tapWithEvent(73, 'Tap "소비 가져오기" Button'),
+    ];
+    const launches = readIdleStallStarts(seededThenRelaunch.join('\n'));
+
+    expect(launches.map(record => record.seededSession)).toEqual([true, true]);
+    expect(launches[0]?.stallStart).toMatchObject({ step: 'Tap "가맹점 이름" TextField' });
+  });
+
+  it('reads a record written before seeded sessions existed as not seeded', () => {
+    const [record] = readIdleStallStarts(registrationThenStall.join('\n'));
+    const olderRecord = Object.fromEntries(
+      Object.entries(record ?? {}).filter(([field]) => field !== 'seededSession'),
+    );
+
+    expect(launchIdleRecordsSchema.parse([olderRecord])[0]?.seededSession).toBe(false);
+  });
+
   it('writes records that read back through the schema the run summary parses them with', () => {
     const launches = readIdleStallStarts(registrationThenStall.join('\n'));
 
@@ -220,6 +247,37 @@ describe('readIdleStallStarts', () => {
 });
 
 describe('totalIdleStalls', () => {
+  it('counts seeded launches and their stall starts apart from the rest', () => {
+    const seeded = [
+      ...launch(0.02),
+      step(2, 'Seeded session: signed in without the auth form'),
+      ...tapWithEvent(3.5, 'Tap "가맹점 이름" TextField'),
+      step(64, abandoned),
+    ];
+    const totals = totalIdleStalls([
+      { attempt: 'draft', launches: readIdleStallStarts(seeded.join('\n')) },
+      {
+        attempt: 'people',
+        launches: readIdleStallStarts(
+          [
+            ...launch(0.02),
+            step(2, 'Seeded session: signed in without the auth form'),
+            ...relaunchThenSelectStall.slice(3),
+          ].join('\n'),
+        ),
+      },
+      { attempt: 'local', launches: readIdleStallStarts(registrationThenStall.join('\n')) },
+    ]);
+
+    expect(totals.launches).toBe(3);
+    expect(totals.launchesThatStalled).toBe(3);
+    expect(totals.seededLaunches).toEqual({
+      count: 2,
+      stallStarts: 2,
+      keyboardFocusStallStarts: 1,
+    });
+  });
+
   it('adds up steps, openings and stall starts across attempts', () => {
     const totals = totalIdleStalls([
       {
@@ -234,6 +292,11 @@ describe('totalIdleStalls', () => {
 
     expect(totals.launches).toBe(2);
     expect(totals.launchesThatStalled).toBe(2);
+    expect(totals.seededLaunches).toEqual({
+      count: 0,
+      stallStarts: 0,
+      keyboardFocusStallStarts: 0,
+    });
     expect(totals.stepsByKind['keyboard-focus']).toEqual({ count: 2, stallStarts: 1 });
     expect(totals.stepsByKind['select-menu']).toEqual({ count: 1, stallStarts: 1 });
     expect(totals.keyboardOpeningsByOrdinal).toEqual({

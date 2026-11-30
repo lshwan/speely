@@ -1,10 +1,14 @@
 import { startCategoryDelayProxy } from '../category-delay-proxy';
 import { startDesignSaveFaultProxy } from '../design-save-fault-proxy';
 import { startImportFaultProxy } from '../import-fault-proxy';
-import { startIOSConflictFixture } from './ios-conflict-fixture';
-import { startIOSDesignConflictFixture } from './ios-design-conflict-fixture';
+import { conflictAccountEmail, startIOSConflictFixture } from './ios-conflict-fixture';
+import {
+  designConflictAccountEmail,
+  startIOSDesignConflictFixture,
+} from './ios-design-conflict-fixture';
 import { startIOSRemoteErasureFixture } from './ios-remote-erasure-fixture';
 import type { SyntheticCardFile } from './ios-file-fixture';
+import { syntheticAccountPassword, type SessionSeedPlan } from './seeded-session';
 import { z } from 'zod';
 import { iosAppOrigin } from './ios-suite-server';
 import type { XcodeScheme } from './xcode-tests';
@@ -36,6 +40,11 @@ export type SuiteCase = {
   simulatorChecks?: readonly SimulatorCheck[];
   /** Server responses the case must have produced, so a test cannot pass by never reaching the flow. */
   requiredResponses?: readonly RequiredResponse[];
+  /**
+   * Starts the case signed in, so it opens no auth-form keyboard. Absent, the case signs up or in through
+   * the form itself: its subject is the auth flow.
+   */
+  seededSession?: SessionSeedPlan;
 };
 
 export type RequiredResponse = { method: string; route: string; status: number };
@@ -66,6 +75,8 @@ const uiCase = (
 
 const verifierDirectory = 'scripts/device/ios';
 
+const peopleOwnerEmail = 'ios-people@example.test';
+
 const fileVerifier = `${verifierDirectory}/verify-ios-file.ts`;
 
 /** Every iOS check, in the order the suite runs them. */
@@ -82,96 +93,124 @@ export const suiteCases: readonly SuiteCase[] = Object.freeze([
     verifier: `${verifierDirectory}/verify-ios-password.ts`,
   }),
   uiCase('draft', 'testManualDraftRestart', {
+    seededSession: { type: 'new-account', name: 'iOS Draft Tester' },
     verifier: `${verifierDirectory}/verify-ios-draft.ts`,
   }),
   uiCase('duplicate', 'testDuplicatePaymentReview', {
+    seededSession: { type: 'new-account', name: 'iOS Duplicate Tester' },
     verifier: `${verifierDirectory}/verify-ios-duplicate.ts`,
   }),
   uiCase('missing-year', 'testNativeMissingYear', {
+    seededSession: { type: 'new-account', name: 'iOS Missing Year Tester' },
     verifier: `${verifierDirectory}/verify-ios-missing-year.ts`,
   }),
   uiCase('file', 'testNativeFileImport', {
+    seededSession: { type: 'new-account', name: 'iOS File Tester' },
     file: { type: 'text', encoding: 'utf8' },
     verifier: fileVerifier,
   }),
   uiCase('file-utf16', 'testNativeFileImport', {
+    seededSession: { type: 'new-account', name: 'iOS File Tester' },
     file: { type: 'text', encoding: 'utf16le' },
     verifier: fileVerifier,
   }),
-  uiCase('csv', 'testNativeCSVImport', { file: { type: 'csv' }, verifier: fileVerifier }),
+  uiCase('csv', 'testNativeCSVImport', {
+    seededSession: { type: 'new-account', name: 'iOS File Tester' },
+    file: { type: 'csv' },
+    verifier: fileVerifier,
+  }),
   uiCase('import-draft', 'testImportDraftRestart', {
+    seededSession: { type: 'new-account', name: 'iOS File Tester' },
     file: { type: 'text', encoding: 'utf8' },
     verifier: fileVerifier,
   }),
   uiCase('extraction-failure', 'testNativeExtractionFailure', {
+    seededSession: { type: 'new-account', name: 'iOS File Tester' },
     file: { type: 'unreadable-row' },
     verifier: fileVerifier,
   }),
   uiCase('table', 'testNativeTableImport', {
+    seededSession: { type: 'new-account', name: 'iOS File Tester' },
     file: { type: 'xlsx', rows: 'purchases-only' },
     verifier: fileVerifier,
   }),
   uiCase('jev', 'testNativeJevTableImport', {
+    seededSession: { type: 'new-account', name: 'iOS File Tester' },
     file: { type: 'xlsx', rows: 'purchases-only' },
     verifier: fileVerifier,
     requiredResponses: [categorySuggestion],
   }),
   uiCase('table-batch', 'testNativeTableBatch', {
+    seededSession: { type: 'new-account', name: 'iOS File Tester' },
     file: { type: 'xlsx', rows: 'hundred-rows-before' },
     verifier: fileVerifier,
   }),
   uiCase('table-draft', 'testNativeTableDraftRestart', {
+    seededSession: { type: 'new-account', name: 'iOS File Tester' },
     file: { type: 'xlsx', rows: 'hundred-blank-rows-before' },
     verifier: fileVerifier,
   }),
   uiCase('table-cancel', 'testNativeTableCategoryCancel', {
+    seededSession: { type: 'new-account', name: 'iOS File Tester' },
     fixture: { type: 'category-delay' },
     file: { type: 'xlsx', rows: 'twenty-four-coffee-rows-after' },
     verifier: fileVerifier,
   }),
   uiCase('categories', 'testSharedCategories', {
+    seededSession: { type: 'new-account', name: 'iOS Category Tester' },
     verifier: `${verifierDirectory}/verify-ios-categories.ts`,
   }),
   uiCase('people', 'testTransactionPeople', {
+    seededSession: { type: 'fixture-account', email: peopleOwnerEmail },
     fixture: { type: 'people-accounts' },
     verifier: `${verifierDirectory}/verify-ios-people.ts`,
   }),
   uiCase('conflict', 'testTransactionConflict', {
+    seededSession: { type: 'fixture-account', email: conflictAccountEmail },
     fixture: { type: 'transaction-conflict', mode: 'confirm' },
     verifier: `${verifierDirectory}/verify-ios-conflict.ts`,
   }),
   uiCase('conflict-latest', 'testTransactionConflictLatest', {
+    seededSession: { type: 'fixture-account', email: conflictAccountEmail },
     fixture: { type: 'transaction-conflict', mode: 'confirm' },
     verifier: `${verifierDirectory}/verify-ios-conflict-latest.ts`,
   }),
   uiCase('people-conflict', 'testPeopleConflict', {
+    seededSession: { type: 'fixture-account', email: conflictAccountEmail },
     fixture: { type: 'transaction-conflict', mode: 'people' },
     verifier: `${verifierDirectory}/verify-ios-people-conflict.ts`,
   }),
   uiCase('people-conflict-latest', 'testPeopleConflictLatest', {
+    seededSession: { type: 'fixture-account', email: conflictAccountEmail },
     fixture: { type: 'transaction-conflict', mode: 'people' },
     verifier: `${verifierDirectory}/verify-ios-people-conflict-latest.ts`,
   }),
   uiCase('design-save', 'testDesignSaveRestart', {
+    seededSession: { type: 'new-account', name: 'iOS Design Save Tester' },
     fixture: { type: 'design-save-fault' },
     verifier: `${verifierDirectory}/verify-ios-design-save.ts`,
   }),
   uiCase('design-draft', 'testDesignDraftRestart', {
+    seededSession: { type: 'new-account', name: 'iOS Design Draft Tester' },
     verifier: `${verifierDirectory}/verify-ios-design-draft.ts`,
   }),
   uiCase('design-conflict', 'testDesignConflict', {
+    seededSession: { type: 'fixture-account', email: designConflictAccountEmail },
     fixture: { type: 'design-conflict' },
     verifier: `${verifierDirectory}/verify-ios-design-conflict.ts`,
   }),
   uiCase('design-conflict-latest', 'testDesignConflictLatest', {
+    seededSession: { type: 'fixture-account', email: designConflictAccountEmail },
     fixture: { type: 'design-conflict' },
     verifier: `${verifierDirectory}/verify-ios-design-conflict-latest.ts`,
   }),
   uiCase('outbox', 'testImportOutboxRestart', {
+    seededSession: { type: 'new-account', name: 'iOS Outbox Tester' },
     fixture: { type: 'import-fault', mode: 'response-loss' },
     verifier: `${verifierDirectory}/verify-ios-outbox.ts`,
   }),
   uiCase('refresh', 'testImportRefreshRecovery', {
+    seededSession: { type: 'new-account', name: 'iOS Refresh Tester' },
     fixture: { type: 'import-fault', mode: 'refresh' },
     verifier: `${verifierDirectory}/verify-ios-refresh.ts`,
   }),
@@ -211,8 +250,6 @@ const passThrough = (
   close: () => {},
 });
 
-const testPassword = 'test-password-123!';
-
 type SetupAccount = { userId: string; csrf: string; cookie: string };
 
 const registrationSchema = z.object({ user: z.object({ id: z.string() }), csrf: z.string() });
@@ -229,7 +266,7 @@ async function registerSetupAccount(
   const response = await fetch(`${origin}/api/auth/register`, {
     method: 'POST',
     headers: { origin: iosAppOrigin, 'content-type': 'application/json' },
-    body: JSON.stringify({ name, email, password: testPassword }),
+    body: JSON.stringify({ name, email, password: syntheticAccountPassword }),
   });
   if (!response.ok) throw new Error(`Synthetic account setup failed: ${response.status}`);
   const registered = registrationSchema.parse(await response.json());
@@ -264,7 +301,7 @@ async function setupRequest(options: {
 
 /** Two accounts sharing the owner's ledger, made through the real register, invite and join API. */
 async function preparePeopleAccounts(origin: string): Promise<Record<string, unknown>> {
-  const owner = await registerSetupAccount(origin, 'iOS People Tester', 'ios-people@example.test');
+  const owner = await registerSetupAccount(origin, 'iOS People Tester', peopleOwnerEmail);
   const partner = await registerSetupAccount(origin, 'iOS Partner', 'ios-partner@example.test');
   const me = meSchema.parse(await setupRequest({ origin, path: '/me', account: owner }));
   const groupId = me.groups[0]?.id;

@@ -56,6 +56,11 @@ import {
   type StallExperimentSetup,
 } from './stall-experiment';
 import {
+  seededSessionRunnerVariables,
+  startSeededSession,
+  type SessionSeed,
+} from './seeded-session';
+import {
   judgeAppTestAttempt,
   type AppTestAttempt,
   type AppTestVerdict,
@@ -207,7 +212,10 @@ async function runCaseTest(
       resultPath,
       logPath,
       signal: context.interrupted,
-      runnerVariables: suiteRunnerVariables(context.setup),
+      runnerVariables: {
+        ...suiteRunnerVariables(context.setup),
+        ...seededSessionRunnerVariables(suiteCase.seededSession),
+      },
     });
   } catch (error) {
     if (!(error instanceof TestRunPastWallClockError)) throw error;
@@ -223,6 +231,13 @@ async function runCaseTest(
     const reason = `${failureText(error)}; see ${logPath}`;
     return { attempt: { type: 'unreadable', method, reason }, resultPath };
   }
+}
+
+/** Which account the case started signed in as, and whether the app kept that session itself. */
+function seededSessionEvidence(seed: SessionSeed, switchboard: ApiSwitchboard) {
+  const delivery = switchboard.seedDelivery();
+  if (!delivery) throw new Error('The switchboard lost the seeded session before the case ended');
+  return { accountId: seed.accountId, ...delivery };
 }
 
 async function collectFailure(failures: string[], step: () => Promise<void> | void) {
@@ -258,8 +273,12 @@ async function runCase(
       : undefined;
     if (cardFile) cleanups.push(() => rm(cardFile.path, { force: true }));
 
-    context.switchboard.routeTo(fixture.origin);
+    const seed = suiteCase.seededSession
+      ? await startSeededSession(suiteCase.seededSession, server.origin)
+      : undefined;
+    context.switchboard.routeTo(fixture.origin, seed);
     const { attempt, resultPath } = await runCaseTest(suiteCase, context, caseDirectory);
+    const seededSession = seed && seededSessionEvidence(seed, context.switchboard);
     context.switchboard.disconnect();
 
     const verdict = judgeAppTestAttempt(attempt);
@@ -272,6 +291,8 @@ async function runCase(
       assertAppTargets(await installedAppBundle(context.simulator), context.switchboard.origin),
     );
     await collectFailure(failures, fixture.assertObserved);
+    if (seededSession && !seededSession.delivered)
+      failures.push('The app never sent the seeded session back from its own cookie store');
     failures.push(...missingResponses(suiteCase.requiredResponses ?? [], server.httpTrace()));
 
     const reportFields = fixture.reportFields();
@@ -287,6 +308,7 @@ async function runCase(
           sourceSha256: await sha256Of(swiftTestSources[0]),
           ...context.buildFields,
           ...reportFields,
+          ...(seededSession ? { seededSession } : {}),
           httpTrace: server.httpTrace(),
           fileFixture: cardFile,
           dbPath: server.databasePath,

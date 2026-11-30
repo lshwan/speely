@@ -1,5 +1,8 @@
 import { template } from '../../../domain/templates';
 import { createServer, request as forwardRequest } from 'node:http';
+import { syntheticAccountPassword } from './seeded-session';
+
+export const designConflictAccountEmail = 'ios-design-conflict@example.test';
 
 // Test-only coordinator: every remote change goes through authenticated public API.
 export async function startIOSDesignConflictFixture(upstream: string) {
@@ -22,8 +25,8 @@ export async function startIOSDesignConflictFixture(upstream: string) {
 
   const registration = await call('/auth/register', 'POST', {
     name: 'iOS Design Conflict Tester',
-    email: 'ios-design-conflict@example.test',
-    password: 'test-password-123!',
+    email: designConflictAccountEmail,
+    password: syntheticAccountPassword,
   });
 
   const headers = { cookie: registration.cookie!, 'x-csrf-token': registration.data.csrf };
