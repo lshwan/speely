@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Recall
 
+**In this repo:** read `../poteto-mode/references/speely.md` and `../poteto-mode/references/claude-code.md` first. Transcripts live in `$CLAUDE_CONFIG_DIR/projects/<slug>/` (default `~/.claude/projects/<slug>/`), with the slug from the adapter's Paths table. Read only this workspace's folder.
+
 **Before you start or resume work, you rebuild the user's recent working context and hand back a tight capsule of where things stand now and what to do next.**
 
 Keep it tight and on-topic. Read only what the in-scope threads need, then stop.

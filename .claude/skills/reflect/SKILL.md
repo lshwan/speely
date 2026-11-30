@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Reflect
 
-**In this repo:** a durable lesson goes to `trail note` (never an edit to an existing learning) or to a skill edit on its own PR. A change to `AGENTS.md` or `.claude/rules/` goes to the user first (`docs/process/rules-and-learnings.md`).
+**In this repo:** a durable lesson goes to `trail note` (never an edit to an existing learning) or to a skill edit on its own PR. A change to `AGENTS.md` or `.claude/rules/` goes to the user first (`docs/process/rules-and-learnings.md`). A skill edit's destination is `.claude/skills/<skill>/` in this repo, never `~/.claude`, and it lands on its own branch and PR to `dev`, which overrides "Never open a PR or push" below.
 
 Mine this conversation for durable learnings and route each to an edit on an existing skill.
 

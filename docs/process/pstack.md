@@ -30,8 +30,12 @@ vendored as `poteto-mode/references/claude-code.md`.
 
 pstack runs inside the harness, not beside it. `AGENTS.md` and
 `.claude/rules/` win; `.claude/skills/poteto-mode/references/speely.md` maps
-every clash, and the pstack files that would contradict them carry a one-line
-**In this repo:** note or an in-place edit that points there. The main mappings:
+every clash. `/poteto-mode` sends the agent there first, and its playbooks that
+would contradict the harness carry a one-line **In this repo:** note or an
+in-place edit. Skills a person can run on their own whose text clashes
+(`correct`, `automate-me`, `recall`, `reflect`, `interrogate`, `tdd`,
+`no-comments`, the verification-skill pair, and others) carry their own note.
+`.claude/rules/` is in every session's context regardless. The main mappings:
 
 - **Roles.** The head orchestrator still only plans, delegates, reviews and
   merges: inside `/poteto-mode` "delegate the implementation" means an Orca
@@ -108,6 +112,13 @@ merge of upstream's own diff onto the adapted files:
 
 ## Checking it loads
 
-`claude -p` in the repo lists the skills and agents a session sees; the PR that
-adopted pstack quotes that output and a dry `/poteto-mode` on a read-only
-question.
+- **Skills:** call the Skill tool with a pstack skill's name. A loaded one is
+  refused with "cannot be used with Skill tool due to
+  disable-model-invocation"; a missing one returns "Unknown skill". Skills added
+  mid-session are picked up live.
+- **Agents:** a session sees agent files only from its start. In a fresh session
+  run `claude -p "List every subagent_type your Agent tool accepts"` and look
+  for `poteto-agent` and `comment-sicko`.
+- **The router:** `npx vitest run tests/tooling/context-router.test.ts`.
+- **End to end:** in a fresh session, `/poteto-mode` with a read-only question
+  (for example, which function filters the context-router catalogue).

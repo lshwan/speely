@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Create a verification skill
 
+**In this repo:** read `../poteto-mode/references/speely.md` and `../poteto-mode/references/claude-code.md` first. Write the generated skill to `.claude/skills/verify-<app>/`. Driving the app stays inside the Verification surfaces in `speely.md`; device and real-model runs are user-started.
+
 Every serious project needs a scripted way to drive the real app and prove behavior: launch it, exercise a feature the way a user would, and capture evidence. This skill generates that as a project-local skill (`.cursor/skills/verify-<app>/`) tailored to the repo. You write the generator's output for the next agent, not for a human: it will be read cold, mid-task, by an agent that has never seen the app.
 
 ## 1. Interview the repo, not the user

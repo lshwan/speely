@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Correct
 
+**In this repo:** read `../poteto-mode/references/speely.md` and `../poteto-mode/references/claude-code.md` first. A new check is a rule in `scripts/review/` (lint or architecture) built through the `code-reviewer` loop. There are no per-line exceptions: no suppression comments and no dates in comments (`.claude/rules/coding-style.md`); fix the finding. The table of rules and what enforces them is not kept in `AGENTS.md` or `.claude/rules/`: propose a rule change to the user and record the enforcement in a `trail note`.
+
 The operator keeps correcting agents in this repo for the same mistakes. Change the repo so the next agent can't make them.
 
 Assume every contributor is an agent that sees only the files it opened, copies the nearest example, and takes the shortest path that compiles. Design the repo so a change that looks right from one file is right for the whole repo.
