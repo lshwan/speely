@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Interrogate
 
+**In this repo:** interrogate is an extra adversarial pass. It never replaces the `code-reviewer` loop or the `AGENTS.md` step 4 gate. Its Gemini seat runs on the session model (`../poteto-mode/references/speely.md`, Models).
+
 Adversaries try to break a change or a design. A finding survives only when a run proves it. Report the findings. Do not apply fixes.
 
 ## Frame

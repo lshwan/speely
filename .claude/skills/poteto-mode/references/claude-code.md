@@ -1,5 +1,7 @@
 # pstack in Claude Code
 
+**In this repo:** pstack is vendored as project skills, not installed as a plugin. `<pstack>` is `.claude/` (skills in `.claude/skills/`, agents in `.claude/agents/`) and `docs/` is not vendored. Drop the `pstack:` prefix everywhere below: write `/poteto-mode` and `subagent_type: "poteto-agent"`. Skip the setup-pstack section and the `pstack-models` rows: the Models table in `speely.md` replaces them, and `speely.md` wins wherever it and this file disagree.
+
 pstack skills use Cursor names. In Claude Code, read this file once per session, then map each Cursor name in a skill with the tables below. `<pstack>` means the folder that holds `skills/` and `docs/`. If a Cursor field has no row, drop it and say so. Never pass a field or value the tool schema rejects.
 
 ## Tools

@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Poteto help
 
+**In this repo:** pstack is vendored into `.claude/skills/`, not installed as a plugin. Skip `/plugin install` and `/setup-pstack`, and write commands without the `pstack:` prefix. `../poteto-mode/references/speely.md` lists what was left out and how this repo's harness wins. Guide links below resolve upstream, at the commit `docs/process/pstack.md` pins.
+
 Answer the user's question about pstack, hand them a prompt they can send, and link the file the answer came from. For a help question, don't start the work. The user asked how, and a pstack run spends real tokens, so let them send the prompt.
 
 A message that asks for work, such as "use pstack to fix this bug", is not a help question. Read [`poteto-mode`](../poteto-mode/SKILL.md), do the work under it, and mention once that a Custom Mode keeps it on.

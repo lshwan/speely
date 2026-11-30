@@ -7,6 +7,8 @@ disable-model-invocation: true
 
 # TypeScript best practices
 
+**In this repo:** `.claude/rules/coding-style.md` wins where the two differ, for example naming, an options object past three parameters, and logging only through `server/telemetry/`.
+
 Apply the **type-system-discipline** principle skill first.
 
 | Rule | Summary |

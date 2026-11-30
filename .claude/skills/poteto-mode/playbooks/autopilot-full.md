@@ -1,5 +1,7 @@
 ### Autopilot-full
 
+**In this repo:** each owner is an Orca worker (at most three at once, `AGENTS.md` step 3), not a Cursor cloud agent. The swarm's verdict adds to the `AGENTS.md` step 4 gate and never replaces it. Only the head orchestrator merges, with `gh pr merge <number> --merge --delete-branch`, so step 5's "the owner merges" reads "the head orchestrator merges". `/deslop` and the control skills map per `references/speely.md`.
+
 **You own the verdicts, never the PRs. One owner carries each PR from build to merge, and nothing merges until your swarm, which never wrote the code, has proven the code that lands.**
 
 A verdict covers one patch and green CI covers one head. Step 4 runs a full swarm once, and again only for a major change. The patch-id rule in `playbooks/shipping.md` can carry a lane's result, and every new head needs its own green CI.

@@ -12,7 +12,7 @@ Defer to Comment Sicko's fresh perspective.
 
 ## Scope
 
-Use the caller's files or diff. Otherwise use the current diff against the base branch, default `main`, including the working tree.
+Use the caller's files or diff. Otherwise use the current diff against the base branch, default `origin/dev` in this repo, including the working tree. The one-line footgun comments `.claude/rules/coding-style.md` (Comments) keeps stay, whatever Comment Sicko says.
 
 ## Steps
 

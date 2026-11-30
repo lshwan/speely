@@ -1,5 +1,7 @@
 ### Autopilot-stack
 
+**In this repo:** a stacked PR follows `AGENTS.md` step 2: its worktree is created with `--base-branch <parent branch>`, and it opens its PR only after the parent merged and it rebased onto `origin/dev`. See `references/speely.md`.
+
 Run the Autopilot-full playbook, but do not merge.
 
 1. **In place of step 5, stop at verified.** Stop when each PR is verified and green at its current head, then hand the PRs to the operator. After the handoff, nobody pushes without the operator's go. Every loop tick prompt names this file, so each tick sees the no-merge rule.
