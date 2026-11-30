@@ -45,7 +45,7 @@ Each unit is an experiment. State the hypothesis, make the smallest change, meas
 
 ## Phase D: Keep the audit trail
 
-Log the run via the **show-me-your-work** skill. figure-it-out's work is usually ambitious enough to commit the trail so the reviewer can read it in the PR. The trail plus the diff is what lets the human come back and trust the work.
+Log the run via the **show-me-your-work** skill. figure-it-out's work is usually ambitious enough that the reviewer needs the trail, so summarise it in the PR body or attach it as a PR comment; in this repo it is never committed. The trail plus the diff is what lets the human come back and trust the work.
 
 ## Phase E: Verify and hand back
 

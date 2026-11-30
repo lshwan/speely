@@ -41,19 +41,20 @@ and this file disagree, this file wins.
 
 ## Branches, worktrees and PRs
 
-| pstack says                                             | In this repo                                                                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Worktree off trunk / `main`                             | Orca worktree off `dev` (`AGENTS.md` step 3); a stacked unit uses its parent's branch as `--base-branch`.     |
-| Diff "against `main`" / "the base branch, default main" | Against `origin/dev`, or the stacked parent's branch.                                                         |
-| PR title `type(scope): subject`                         | `<area>: <subject>`, matching recent PRs (`ios suite: …`, `staging: …`, `harness: …`).                        |
-| PR body headings                                        | Keep them, and the body must say what changed, what was verified and how, and what still needs a real run.    |
-| Open the PR when the code is ready                      | Only after `code-reviewer` returns `VERDICT: PASS` and `trail check` passes; `gh pr create --base dev`.       |
-| `gh pr merge --squash`, `origin pr merge`, `--auto`     | Head orchestrator only: `gh pr merge <number> --merge --delete-branch`, after the `AGENTS.md` step 4 gate.    |
-| Force-push, retarget, rebase someone else's branch      | A worker force-pushes only its own branch with `--force-with-lease`; nobody touches another worker's branch.  |
-| Graphite (`gt`), Origin (`origin pr`)                   | Not used. `gh` only.                                                                                          |
-| Cursor cloud agent as PR owner or verifier              | An Orca worker owns a PR. A verifier is a fresh `code-reviewer` or `poteto-agent` run, never the author.      |
-| Spawn N owners in parallel                              | At most three units hold an Orca worktree at once, scheduled by touch range (`AGENTS.md` steps 2 and 3).      |
-| `isolation: "worktree"` for arena, swarm or interrogate | Allowed for scratch candidates: never pushed, never a PR, and they do not count against the three Orca slots. |
+| pstack says                                             | In this repo                                                                                                                                                                                 |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worktree off trunk / `main`                             | Orca worktree off `dev` (`AGENTS.md` step 3); a stacked unit uses its parent's branch as `--base-branch`.                                                                                    |
+| Diff "against `main`" / "the base branch, default main" | Against `origin/dev`, or the stacked parent's branch.                                                                                                                                        |
+| PR title `type(scope): subject`                         | `<area>: <subject>`, matching recent PRs (`ios suite: …`, `staging: …`, `harness: …`).                                                                                                       |
+| PR body headings                                        | Keep them, and the body must say what changed, what was verified and how, and what still needs a real run.                                                                                   |
+| Open the PR when the code is ready                      | Only after `code-reviewer` returns `VERDICT: PASS` and `trail check` passes; `gh pr create --base dev`.                                                                                      |
+| `gh pr merge --squash`, `origin pr merge`, `--auto`     | Head orchestrator only: `gh pr merge <number> --merge --delete-branch`, after the `AGENTS.md` step 4 gate.                                                                                   |
+| Force-push, retarget, rebase someone else's branch      | A worker force-pushes only its own branch with `--force-with-lease`; nobody touches another worker's branch.                                                                                 |
+| Any commit (`wip:`, per-fix, "commit liberally")        | Only on your own unit branch in your Orca worktree, staging only the files you changed; never `.claude/settings.json` or `.trail/` installer churn. On `dev` or `main` nothing is committed. |
+| Graphite (`gt`), Origin (`origin pr`)                   | Not used. `gh` only.                                                                                                                                                                         |
+| Cursor cloud agent as PR owner or verifier              | An Orca worker owns a PR. A verifier is a fresh `code-reviewer` or `poteto-agent` run, never the author.                                                                                     |
+| Spawn N owners in parallel                              | At most three units hold an Orca worktree at once, scheduled by touch range (`AGENTS.md` steps 2 and 3).                                                                                     |
+| `isolation: "worktree"` for arena, swarm or interrogate | Allowed for scratch candidates: never pushed, never a PR, and they do not count against the three Orca slots.                                                                                |
 
 ## The review gate
 
