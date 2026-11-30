@@ -141,8 +141,15 @@ def collect(
         if not name or not description or name in seen:
             continue
         seen.add(name)
+        if is_invoked_only_by_name(text):
+            continue
         documents.append(ContextDocument(kind, name, description, path))
     return documents
+
+
+def is_invoked_only_by_name(text: str) -> bool:
+    """A skill or agent marked `disable-model-invocation: true` runs only when a person or skill names it."""
+    return frontmatter_field(text, 'disable-model-invocation') == 'true'
 
 
 def agent_documents() -> List[ContextDocument]:
