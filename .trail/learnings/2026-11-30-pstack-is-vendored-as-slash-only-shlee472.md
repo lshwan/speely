@@ -3,7 +3,7 @@ title: pstack is vendored as slash-only project skills that defer to AGENTS.md a
 author: Shlee472
 date: 2026-11-30
 branch: lshwan/pstack-harness
-cost: { minutes: 15, tokens: 254543 }
+cost: { minutes: 16, tokens: 256374 }
 id: l-49cd3cc7
 scope: repo
 status: active
@@ -21,6 +21,8 @@ touches:
 - pstack's review gates (interrogate, arena judges, swarm verifiers, no-comments) add to the code-reviewer loop and never replace it; worker.md's "add no review round above the kickoff" does not lift it.
 - No pstack hook. The community port's SessionStart hook routes all multi-file work into /poteto-mode, which would override the orchestrator/worker split.
 - Models map in speely.md, not via /setup-pstack, because that writes into ~/.claude.
+- `.claude/skills/poteto-mode/SKILL.md` makes every spawned agent's kickoff start with "Read worker.md". That line is never put in a `.claude/agents/code-reviewer.md` or `.claude/agents/task-monitor.md` brief: those agents keep the bar their own files set, and `.claude/skills/poteto-mode/references/speely.md` ranks those files above pstack.
+- `.claude/skills/poteto-mode/playbooks/autonomous-run.md` step 4: a worker's side discoveries go to the head orchestrator as candidate units; the worker never fixes them or opens extra PRs. Skill and harness fixes go through the orchestrator's harness branch.
 
 ## Tried and ruled out
 - Vendoring pstack's scripts (watch-pr, bootstrap.ts, worktree-audit.sh, statechart's TLA+/Lean toolchain): executable code outside the repo's lint, format and review, and the repo's format check would sweep the TS/JS. task-monitor + worktree-status.py cover watching.
@@ -32,3 +34,5 @@ touches:
 - Agent definitions added mid-session are not picked up by the running session; skills are.
 
 In the code: .claude/skills/poteto-mode/references/speely.md, docs/process/pstack.md, .claude/hooks/context-router.py (is_invoked_only_by_name), tests/tooling/context-router.test.ts.
+- `.claude/skills/poteto-mode/worker.md` says "hold or block only for a failing run or a user-facing bug", "add nothing above the kickoff" and "make any choice you can undo". Read by code-reviewer, that silently lowers the bar the merge gate relies on; read by task-monitor, it licenses actions from a read-only watcher.
+- pstack's autonomous-run and `.claude/skills/poteto-help/SKILL.md` invite "fix it yourself in its own PR", which breaks one-unit-per-PR. Check new upstream text for the same pattern on every update.
