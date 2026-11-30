@@ -231,8 +231,8 @@ type Tally = { count: number; stallStarts: number };
 export type IdleStallTotals = {
   launches: number;
   launchesThatStalled: number;
-  /** Launches that started from a seeded session, and how many of them stalled. */
-  seededLaunches: Tally;
+  /** Launches of seeded cases, how many stalled, and how many of those stalls began at a keyboard focus. */
+  seededLaunches: Tally & { keyboardFocusStallStarts: number };
   stepsByKind: Record<SuiteStepKind, Tally>;
   keyboardOpeningsByOrdinal: Record<string, Tally>;
   keyboardOpeningsByDoneTop: Record<LayoutMoment, Record<string, Tally>>;
@@ -267,6 +267,7 @@ function addLaunch(totals: IdleStallTotals, launch: LaunchIdleRecord, attempt: s
   if (launch.seededSession) {
     totals.seededLaunches.count++;
     if (stallStart) totals.seededLaunches.stallStarts++;
+    if (stallStart?.kind === 'keyboard-focus') totals.seededLaunches.keyboardFocusStallStarts++;
   }
   for (const kind of suiteStepKinds) {
     const tally = totals.stepsByKind[kind];
@@ -295,7 +296,7 @@ export function totalIdleStalls(
   const totals: IdleStallTotals = {
     launches: 0,
     launchesThatStalled: 0,
-    seededLaunches: { count: 0, stallStarts: 0 },
+    seededLaunches: { count: 0, stallStarts: 0, keyboardFocusStallStarts: 0 },
     stepsByKind: stepTalliesSchema.parse(
       Object.fromEntries(suiteStepKinds.map(kind => [kind, { count: 0, stallStarts: 0 }])),
     ),

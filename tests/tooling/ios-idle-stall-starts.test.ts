@@ -256,12 +256,26 @@ describe('totalIdleStalls', () => {
     ];
     const totals = totalIdleStalls([
       { attempt: 'draft', launches: readIdleStallStarts(seeded.join('\n')) },
+      {
+        attempt: 'people',
+        launches: readIdleStallStarts(
+          [
+            ...launch(0.02),
+            step(2, 'Seeded session: signed in without the auth form'),
+            ...relaunchThenSelectStall.slice(3),
+          ].join('\n'),
+        ),
+      },
       { attempt: 'local', launches: readIdleStallStarts(registrationThenStall.join('\n')) },
     ]);
 
-    expect(totals.launches).toBe(2);
-    expect(totals.launchesThatStalled).toBe(2);
-    expect(totals.seededLaunches).toEqual({ count: 1, stallStarts: 1 });
+    expect(totals.launches).toBe(3);
+    expect(totals.launchesThatStalled).toBe(3);
+    expect(totals.seededLaunches).toEqual({
+      count: 2,
+      stallStarts: 2,
+      keyboardFocusStallStarts: 1,
+    });
   });
 
   it('adds up steps, openings and stall starts across attempts', () => {
@@ -278,7 +292,11 @@ describe('totalIdleStalls', () => {
 
     expect(totals.launches).toBe(2);
     expect(totals.launchesThatStalled).toBe(2);
-    expect(totals.seededLaunches).toEqual({ count: 0, stallStarts: 0 });
+    expect(totals.seededLaunches).toEqual({
+      count: 0,
+      stallStarts: 0,
+      keyboardFocusStallStarts: 0,
+    });
     expect(totals.stepsByKind['keyboard-focus']).toEqual({ count: 2, stallStarts: 1 });
     expect(totals.stepsByKind['select-menu']).toEqual({ count: 1, stallStarts: 1 });
     expect(totals.keyboardOpeningsByOrdinal).toEqual({
