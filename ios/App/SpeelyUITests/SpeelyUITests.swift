@@ -11,6 +11,9 @@ private let testPassword = runnerEnvironment["SPEELY_ACCEPTANCE_PASSWORD"] ?? "t
 private let authPasswordIsPlainText =
   runnerEnvironment["SPEELY_SUITE_AUTH_FIELDS"] == "bare-text-password"
 
+/// The local iOS suite starts each case whose subject is not the auth flow already signed in.
+private let sessionIsSeeded = runnerEnvironment["SPEELY_SUITE_SESSION"] == "seeded"
+
 private let changedPassword =
   runnerEnvironment["SPEELY_ACCEPTANCE_CHANGED_PASSWORD"] ?? "native-password-456!"
 
@@ -26,6 +29,8 @@ private let designConflictAccountEmail = "ios-design-conflict@example.test"
 private let manualEntryIssuer = "Samsung"
 
 private let authenticatedRestartCount = 8
+
+private let seededSessionTimeout: TimeInterval = 30
 
 private let focusAttempts = 3
 private let revealDrags = 16
@@ -89,7 +94,7 @@ final class SpeelyUITests: XCTestCase {
   func testDesignConflict() throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
-    logIn(webView, email: designConflictAccountEmail, password: testPassword)
+    startSignedIn(webView, email: designConflictAccountEmail, password: testPassword)
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
     selectChoice(app, webView, "테마", "초록의 여유")
     selectChoice(app, webView, "글꼴", "손글씨 느낌")
@@ -119,7 +124,7 @@ final class SpeelyUITests: XCTestCase {
   func testDesignConflictLatest() throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
-    logIn(webView, email: designConflictAccountEmail, password: testPassword)
+    startSignedIn(webView, email: designConflictAccountEmail, password: testPassword)
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
     selectChoice(app, webView, "테마", "초록의 여유")
     selectChoice(app, webView, "글꼴", "손글씨 느낌")
@@ -240,7 +245,7 @@ final class SpeelyUITests: XCTestCase {
   func testDesignSaveRestart() throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
-    registerAccount(
+    startSignedUp(
       webView, name: "iOS Design Save Tester",
       email: accountEmail(orLocal: "ios-design-save-\(UUID().uuidString.lowercased())@example.test")
     )
@@ -275,7 +280,7 @@ final class SpeelyUITests: XCTestCase {
   func testDesignDraftRestart() throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
-    registerAccount(
+    startSignedUp(
       webView, name: "iOS Design Draft Tester",
       email: accountEmail(
         orLocal: "ios-design-draft-\(UUID().uuidString.lowercased())@example.test"))
@@ -311,7 +316,7 @@ final class SpeelyUITests: XCTestCase {
   func testNativeMissingYear() throws {
     let app = launchApp()
     let webView = app.webViews.firstMatch
-    registerAccount(
+    startSignedUp(
       webView, name: "iOS Missing Year Tester",
       email: accountEmail(orLocal: "ios-missing-year-\(UUID().uuidString)@example.test"),
       fieldLookup: .placeholder)
@@ -381,7 +386,7 @@ final class SpeelyUITests: XCTestCase {
   func testDuplicatePaymentReview() throws {
     let app = launchApp()
     let webView = app.webViews.firstMatch
-    registerAccount(
+    startSignedUp(
       webView, name: "iOS Duplicate Tester",
       email: accountEmail(orLocal: "ios-duplicate-\(UUID().uuidString.lowercased())@example.test"))
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
@@ -486,7 +491,7 @@ final class SpeelyUITests: XCTestCase {
   func testManualDraftRestart() throws {
     let app = launchApp()
     let webView = app.webViews.firstMatch
-    registerAccount(
+    startSignedUp(
       webView, name: "iOS Draft Tester",
       email: accountEmail(orLocal: "ios-draft-\(UUID().uuidString.lowercased())@example.test"))
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
@@ -520,7 +525,7 @@ final class SpeelyUITests: XCTestCase {
   func testImportRefreshRecovery() throws {
     let app = launchApp()
     let webView = app.webViews.firstMatch
-    registerAccount(
+    startSignedUp(
       webView, name: "iOS Refresh Tester",
       email: accountEmail(orLocal: "ios-refresh-\(UUID().uuidString.lowercased())@example.test"))
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
@@ -572,7 +577,7 @@ final class SpeelyUITests: XCTestCase {
   func testImportOutboxRestart() throws {
     let app = launchApp()
     let webView = app.webViews.firstMatch
-    registerAccount(
+    startSignedUp(
       webView, name: "iOS Outbox Tester",
       email: accountEmail(orLocal: "ios-outbox-\(UUID().uuidString.lowercased())@example.test"))
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
@@ -597,7 +602,7 @@ final class SpeelyUITests: XCTestCase {
   func testSharedCategories() throws {
     let app = launchApp()
     let webView = app.webViews.firstMatch
-    registerAccount(
+    startSignedUp(
       webView, name: "iOS Category Tester",
       email: accountEmail(orLocal: "ios-category-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["설정 열기"], timeout: 30)
@@ -678,7 +683,8 @@ final class SpeelyUITests: XCTestCase {
   func testTransactionPeople() throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
-    logIn(webView, email: accountEmail(orLocal: "ios-people@example.test"), password: testPassword)
+    startSignedIn(
+      webView, email: accountEmail(orLocal: "ios-people@example.test"), password: testPassword)
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
 
     openManualEntry(webView)
@@ -774,7 +780,7 @@ final class SpeelyUITests: XCTestCase {
   private func runNativeFileImport(_ options: NativeImportOptions = NativeImportOptions()) throws {
     let app = launchApp()
     var webView = app.webViews.firstMatch
-    registerAccount(
+    startSignedUp(
       webView, name: "iOS File Tester",
       email: accountEmail(orLocal: "ios-file-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["소비 가져오기"].firstMatch, timeout: 30)
@@ -1092,6 +1098,36 @@ final class SpeelyUITests: XCTestCase {
     return webView
   }
 
+  /// Signs up through the form, or, in a suite case started from a seeded session, waits for that session.
+  private func startSignedUp(
+    _ webView: XCUIElement, name: String, email: String,
+    fieldLookup: RegistrationFieldLookup = .position
+  ) {
+    if sessionIsSeeded {
+      awaitSeededSession(webView)
+      return
+    }
+    registerAccount(webView, name: name, email: email, fieldLookup: fieldLookup)
+  }
+
+  /// Signs in through the form, or, in a suite case started from a seeded session, waits for that session.
+  private func startSignedIn(_ webView: XCUIElement, email: String, password: String) {
+    if sessionIsSeeded {
+      awaitSeededSession(webView)
+      return
+    }
+    logIn(webView, email: email, password: password)
+  }
+
+  /// idle-stall-starts.ts marks the launch as seeded by this activity's name.
+  private func awaitSeededSession(_ webView: XCUIElement) {
+    XCTContext.runActivity(named: "Seeded session: signed in without the auth form") { _ in
+      XCTAssertTrue(
+        webView.buttons["설정 열기"].waitForExistence(timeout: seededSessionTimeout),
+        "The seeded session never reached the signed-in screen")
+    }
+  }
+
   private func registerAccount(
     _ webView: XCUIElement, name: String, email: String,
     fieldLookup: RegistrationFieldLookup = .position
@@ -1154,7 +1190,7 @@ final class SpeelyUITests: XCTestCase {
   private func openConflictLedgerReview(_ app: XCUIApplication, _ webView: XCUIElement)
     -> XCUIElement
   {
-    logIn(webView, email: conflictAccountEmail, password: testPassword)
+    startSignedIn(webView, email: conflictAccountEmail, password: testPassword)
     XCTAssertTrue(webView.buttons["다이어리 꾸미기"].waitForExistence(timeout: 30))
     let categoryReview = webView.buttons.matching(
       NSPredicate(format: "label BEGINSWITH %@", "분류 확인")

@@ -7,6 +7,7 @@ import { afterEach, expect, it } from 'vitest';
 import { startApiSwitchboard, type ApiSwitchboard } from '../../scripts/device/ios/api-switchboard';
 import { writeSyntheticCardFile } from '../../scripts/device/ios/ios-file-fixture';
 import { suiteCases } from '../../scripts/device/ios/ios-suite-cases';
+import { startSeededSession, type SessionSeed } from '../../scripts/device/ios/seeded-session';
 import { extractionInputs } from '../../domain/extraction/extraction-batch';
 
 const running: { switchboard?: ApiSwitchboard; upstreams: Server[] } = { upstreams: [] };
@@ -92,6 +93,150 @@ it('answers 400 to a request target that is not a URL, and keeps serving', async
 
   expect(await statusForTarget(switchboard.origin, 'http://[')).toBe(400);
   expect(await (await fetch(`${switchboard.origin}/api/health`)).text()).toBe('up');
+});
+
+const seed: SessionSeed = {
+  accountId: 'synthetic-account',
+  cookie: 'speely_session=seeded-token',
+  setCookie: 'speely_session=seeded-token; Max-Age=604800; Path=/; HttpOnly; SameSite=Strict',
+};
+
+it("adds the seeded session to the app's requests until the app sends it back itself", async () => {
+  const upstreamCookies: (string | undefined)[] = [];
+  const upstream = await startUpstream((incoming, response) => {
+    upstreamCookies.push(incoming.headers.cookie);
+    response.end();
+  });
+  const switchboard = await startSwitchboard();
+  switchboard.routeTo(upstream, seed);
+
+  const first = await fetch(`${switchboard.origin}/api/me`, {
+    headers: { cookie: 'speely_session=stale; theme=dark' },
+  });
+  const preflight = await fetch(`${switchboard.origin}/api/me`, { method: 'OPTIONS' });
+  await fetch(`${switchboard.origin}/api/me`, { headers: { cookie: seed.cookie } });
+  const afterDelivery = await fetch(`${switchboard.origin}/api/me`);
+
+  expect(first.headers.getSetCookie()).toEqual([seed.setCookie]);
+  expect(preflight.headers.getSetCookie()).toEqual([]);
+  expect(afterDelivery.headers.getSetCookie()).toEqual([]);
+  expect(upstreamCookies).toEqual([
+    'theme=dark; speely_session=seeded-token',
+    undefined,
+    seed.cookie,
+    undefined,
+  ]);
+  expect(switchboard.seedDelivery()).toEqual({ injectedRequests: 1, delivered: true });
+  switchboard.disconnect();
+  expect(switchboard.seedDelivery()).toBeUndefined();
+});
+
+it('keeps a session cookie the server sets itself instead of adding the seed to it', async () => {
+  const clearedSession = 'speely_session=; Max-Age=0; Path=/';
+  const upstream = await startUpstream((_request, response) => {
+    response.setHeader('set-cookie', [clearedSession]);
+    response.end();
+  });
+  const switchboard = await startSwitchboard();
+  switchboard.routeTo(upstream, seed);
+
+  const response = await fetch(`${switchboard.origin}/api/auth/logout`, { method: 'POST' });
+
+  expect(response.headers.getSetCookie()).toEqual([clearedSession]);
+});
+
+it('routes without a seed as before, adding no session', async () => {
+  const upstreamCookies: (string | undefined)[] = [];
+  const upstream = await startUpstream((incoming, response) => {
+    upstreamCookies.push(incoming.headers.cookie);
+    response.end();
+  });
+  const switchboard = await startSwitchboard();
+  switchboard.routeTo(upstream);
+
+  const response = await fetch(`${switchboard.origin}/api/me`);
+
+  expect(response.headers.getSetCookie()).toEqual([]);
+  expect(upstreamCookies).toEqual([undefined]);
+  expect(switchboard.seedDelivery()).toBeUndefined();
+});
+
+it('seeds a new account through sign-up and a fixture account through sign-in', async () => {
+  const signIns: { path: string; origin: string | undefined; credentials: unknown }[] = [];
+  const upstream = await startUpstream((incoming, response) => {
+    const chunks: Buffer[] = [];
+    incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
+    incoming.on('end', () => {
+      signIns.push({
+        path: incoming.url ?? '',
+        origin: incoming.headers.origin,
+        credentials: JSON.parse(Buffer.concat(chunks).toString('utf8')),
+      });
+      response.setHeader('set-cookie', [seed.setCookie]);
+      response.end(JSON.stringify({ user: { id: 'synthetic-account' }, csrf: 'csrf' }));
+    });
+  });
+
+  const newAccount = await startSeededSession(
+    { type: 'new-account', name: 'iOS Tester' },
+    upstream,
+  );
+  const fixtureAccount = await startSeededSession(
+    { type: 'fixture-account', email: 'ios-fixture@example.test' },
+    upstream,
+  );
+
+  expect(newAccount).toEqual(seed);
+  expect(fixtureAccount).toEqual(seed);
+  expect(signIns).toEqual([
+    {
+      path: '/api/auth/register',
+      origin: 'capacitor://localhost',
+      credentials: {
+        name: 'iOS Tester',
+        email: expect.stringMatching(/^ios-seeded-[0-9a-f-]{36}@example\.test$/),
+        password: 'test-password-123!',
+      },
+    },
+    {
+      path: '/api/auth/login',
+      origin: 'capacitor://localhost',
+      credentials: { email: 'ios-fixture@example.test', password: 'test-password-123!' },
+    },
+  ]);
+});
+
+it('refuses a seed the server did not issue a session for', async () => {
+  const upstream = await startUpstream((_request, response) => {
+    response.statusCode = 401;
+    response.end(JSON.stringify({ error: '이메일 또는 비밀번호를 확인하세요.' }));
+  });
+
+  await expect(
+    startSeededSession({ type: 'fixture-account', email: 'ios-fixture@example.test' }, upstream),
+  ).rejects.toThrow('/api/auth/login answered 401');
+});
+
+it('starts every UI case signed in except those whose subject is the auth flow', () => {
+  const formCases = suiteCases
+    .filter(suiteCase => suiteCase.scheme === 'SpeelyUITests' && !suiteCase.seededSession)
+    .map(suiteCase => suiteCase.name);
+
+  expect(formCases).toEqual([
+    'local',
+    'session-restart',
+    'password',
+    'deletion',
+    'remote-deletion',
+  ]);
+});
+
+it('seeds each new account under the name its verifier looks the account up by', async () => {
+  for (const suiteCase of suiteCases) {
+    const plan = suiteCase.seededSession;
+    if (plan?.type !== 'new-account' || !suiteCase.verifier) continue;
+    expect(await readFile(suiteCase.verifier, 'utf8')).toContain(`'${plan.name}'`);
+  }
 });
 
 it('names each case once, and every case runs a test method and verifier that exist', async () => {

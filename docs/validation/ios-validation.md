@@ -68,6 +68,43 @@ PR #95의 두 변형(6번)은 둘 다 판정 4번 이상(bare 16번, autofill-of
   - `text-auth-password`도 못 없앤다(4번 이상, 또는 5번 합계 5번 이상, 비밀번호 칸 정체도 남을 때): 폼의 입력 종류가 아니다. 인증 화면 자체(실행 직후 처음 그려지는 화면, 레이아웃)가 남는다. 다음 실험은 인증이 아닌 입력란을 실행 직후 인증 화면 위에서 여는 것이다.
 - **정체를 고쳤다고 할 조건**: 고치는 PR은 실험 변형이 아니라 일반 실행(`--experiment` 없음)으로 판정한다. 같은 하네스로 3번 돌려 인증 입력란 정체 시작이 1번 이하이고(지금 2.8–3.6%면 약 8–10번 기대), 그 3번 모두 정체 재시도 없이 통과해야 한다. 2–3번이면 2번 더 돌려 5번 합계 4번 이하일 때만 고쳤다고 한다.
 
+### 로그인된 채로 시작하는 사례 (시작 세션 주입)
+
+**결정(사용자)**: 정체 원인 실험 세 가지는 모두 원인을 없애지 못했다(변형마다 3번, PR #96 판정 기준 4번 이상이면 아님).
+
+| 변형 | 실행 (`reports/ios-suite/`) | 인증 입력란 정체 시작 |
+|---|---|---|
+| `bare-auth-fields` | 1793231177958, 1793246070261, 1793261433084 | 5 + 6 + 5 = 16 |
+| `form-autofill-off` | 1793239103745, 1793253915543, 1793268885865 | 3 + 5 + 2 = 10 |
+| `text-auth-password` | 1793278029705, 1793283426140, 1793290981986 | 2 + 5 + 0 = 7 |
+
+`text-auth-password`의 정체는 이름·이메일·비밀번호에 고루 있어 "비밀번호만 사라짐" 가지도 아니다. 인증 탭에서만 XCTest의 유휴 대기를 건너뛰는 길은 막혔다: Xcode 16.2 XCTest에는 한 동작의 유휴 대기를 끄는 공개 API가 없고, 키보드 정체는 시작되면 그 앱 프로세스가 끝날 때까지 이후 모든 대기를 60초씩 멈추게 하므로(9번 실행의 정체 시작 39번 중 프로세스 안에서 풀린 7번은 모두 선택 메뉴였다) 탭 하나의 대기를 건너뛰어도 다음 단계가 멈춘다. 1793283426140의 `카테고리 이름` 정체도 같은 프로세스에서 앞선 `비밀번호` 정체가 이어진 것이다. 그래서 정체 노출을 줄인다: 인증 흐름이 주제가 아닌 사례는 로그인된 채로 시작해 인증 화면 키보드를 열지 않는다. 정체를 숨기지는 않는다. 인증 사례는 그대로 실제 폼을 쓰고, 어디서든 정체는 세고 예산을 넘으면 실행이 실패한다.
+
+- **방법**: 사례 서버를 띄우고 픽스처를 준비한 뒤, 하네스가 실제 공개 API로 계정을 만들거나(`POST /api/auth/register`, 이름은 검증기가 찾는 이름, 이메일은 `ios-seeded-<uuid>@example.test`) 픽스처가 만든 계정으로 로그인한다(`POST /api/auth/login`). 정상 자격 증명 검사를 그대로 거친다. 받은 세션은 시험 전환기(`scripts/device/ios/api-switchboard.ts`)가 앱에 건넨다. 앱이 그 세션을 스스로 보내기 전까지 앱 요청(CORS 사전 요청 제외)에 그 세션 쿠키를 붙이고, 응답에 서버가 발급한 `Set-Cookie` 줄을 그대로 더한다. 앱이 자기 쿠키 저장소에서 그 세션을 처음 보내는 순간부터는 아무것도 바꾸지 않는다. 앱은 다시 연 사용자처럼 `/api/me`로 세션을 복원한다(`scripts/device/ios/seeded-session.ts`).
+- **제품과 서버는 바뀌지 않는다**: 서버 경로·플래그·앱 코드는 그대로다. 전환기는 iOS 시뮬레이터 시험에만 있는 하네스이고, 앱 빌드(`native-debug`, 베타, 릴리스)는 이 기능과 무관하게 바이트 단위로 같다. 그래서 빌드 증거에 따로 적을 것이 없다.
+- **시험이 아는 법**: xcodebuild가 시험 러너에 `SPEELY_SUITE_SESSION=seeded`를 넘기면 `startSignedUp`/`startSignedIn`이 폼 대신 "Seeded session: signed in without the auth form" 활동 안에서 로그인 화면(`설정 열기`)을 30초까지 기다린다. 이 값이 없는 실행(스테이징 iOS 인수테스트 포함)은 지금처럼 폼으로 가입·로그인한다.
+- **확인**: 앱이 끝까지 그 세션을 스스로 보내지 않으면(쿠키가 저장되지 않으면) 사례가 실패한다("The app never sent the seeded session back from its own cookie store"). `report.json`의 `seededSession`이 계정 id, 세션을 붙인 요청 수, 전달 여부를 적는다.
+- **기록에서 가르기**: `idle-stalls.json`의 앱 실행 기록마다 `seededSession`이 주입으로 시작한 사례의 실행(위 활동을 남긴 실행과 그 뒤의 재실행)인지 적고, `summary.json` → `idleStalls.seededLaunches`가 그런 실행 수와 그 안의 정체 시작 수를 센다. 나머지는 실제 폼 사례의 실행이다.
+
+| 묶음 | 사례 | 이유 |
+|---|---|---|
+| 실제 폼 | `local` | 가입이 주제(첫 화면과 가입 폼 자체를 확인) |
+| 실제 폼 | `session-restart` | 세션 복원이 주제 |
+| 실제 폼 | `password` | 비밀번호 변경, 로그아웃, 옛·새 비밀번호 로그인이 주제 |
+| 실제 폼 | `deletion`, `remote-deletion` | 계정 탈퇴와 탈퇴 뒤 로그인 거절이 주제 |
+| 새 계정 주입 | `draft`, `duplicate`, `missing-year`, `file`, `file-utf16`, `csv`, `import-draft`, `extraction-failure`, `table`, `jev`, `table-batch`, `table-draft`, `table-cancel`, `categories`, `design-save`, `design-draft`, `outbox`, `refresh` | 가입은 시작 조건일 뿐이다. 가입 폼은 `local`과 인증 사례가 맡는다 |
+| 픽스처 계정 로그인 주입 | `people`, `conflict`, `conflict-latest`, `people-conflict`, `people-conflict-latest`, `design-conflict`, `design-conflict-latest` | 픽스처가 공개 API로 만든 계정의 원장이 시작 조건이다. 로그인 폼은 `password`와 `deletion`이 맡는다 |
+| 해당 없음 | `key-erasure` | UI 없는 암호화 단위 시험 |
+
+- **받아들일 조건(오케스트레이터 실행)**: `--experiment` 없는 일반 실행 3번이 모두 통과하고, 정체 재시도가 없으며, 3번 전체의 정체 시작 합계가 1번 이하. 합계는 각 실행 `summary.json`의 `idleStalls.stallStarts` 길이의 합, 재시도는 `stallRetried`로 읽는다.
+
+  ```sh
+  npx tsx scripts/device/ios/ios-suite.ts   # 3번, 매번 새로
+  ```
+
+- **기대치(지난 25번 일반·실험 실행의 기록으로 계산)**: 주입으로 사라지는 것은 그 사례들의 인증 입력란 정체 시작이다(53번, 실행당 약 2.1번). 남는 것은 실제 폼 사례 다섯 개의 인증 정체(포커스 564번에 25번, 실행당 약 1.0번, 사례마다 재시도로 이어짐)와 인증이 아닌 정체(선택 메뉴와 그 밖의 입력란, 14번, 실행당 약 0.6번)다. 그래서 실행당 정체 시작은 약 3.7번에서 약 1.6번으로 줄 것으로 본다. 원인이 그대로라면 3번 합계 약 4.7번이 기대되고, 위 조건(합계 1번 이하, 재시도 0번)을 채울 확률은 약 5%다. 이 조건은 남은 인증 사례와 선택 메뉴의 정체도 함께 사라져야 채워진다. 채우지 못하면 이 변경의 효과는 `idleStalls.seededLaunches`(주입 실행의 정체 시작, 기대 0번 가까이)와 실제 폼 사례의 정체를 나눠 읽는다.
+- **실험 변형**: `--experiment` 세 가지는 그대로 돌아간다. 다만 이제 인증 폼은 실제 폼 사례 다섯 개(실행당 인증 포커스 약 23번)에서만 열려, 위 판정 규칙의 숫자(3번에 약 280번)는 맞지 않는다. 세 실험은 모두 결론이 났으므로 다시 돌리지 않는다.
+
 ## 기록
 
 `reports/ios-suite/<실행 시각>/` 아래에 남는다(git 제외).
@@ -75,7 +112,7 @@ PR #95의 두 변형(6번)은 둘 다 판정 4번 이상(bare 16번, autofill-of
 - `summary.json`: 시뮬레이터, Swift 소스 해시, 선택한 사례와 결과.
 - `native-debug.log`, `setup-tests.log`, `build-*.log`: 웹 자산·테스트 대상·빌드 로그.
 - `<사례>/server.log`: 그 사례 서버의 debug 기록 전체(`.claude/rules/device-cloud-logs.md`).
-- `<사례>/report.json`: 요청 경로·상태 추적, DB 경로, 픽스처 정보, 결과 요약.
+- `<사례>/report.json`: 요청 경로·상태 추적, DB 경로, 픽스처 정보, 시작 세션 주입(`seededSession`), 결과 요약.
 - `<사례>/test.xcresult`, `xcodebuild.log`, `verification.json`·`verification.log`.
 
 ## 사례
