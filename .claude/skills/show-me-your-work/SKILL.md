@@ -43,9 +43,9 @@ A run is one agent conversation, including its later turns and any summary of it
 
 ## Where it lives
 
-By default the log is a working artifact, not committed. Keep it at `decisions.tsv` in the work dir, or `.audit/<task-slug>.tsv` when several efforts run at once, and leave it out of git.
+The log is a working artifact, never committed in this repo. Keep it at `<session scratchpad>/decisions.tsv`, or `reports/<task-slug>.tsv` when it must outlive the session or several efforts run at once.
 
-Commit it only when the work is ambitious enough that a reviewer needs the trail to trust the result.
+When a reviewer needs the trail to trust the result, summarise it in the PR body or attach it as a PR comment instead of committing it.
 
 ## Rules
 

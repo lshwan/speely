@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Swarm
 
+**In this repo:** read `../poteto-mode/references/speely.md` and `../poteto-mode/references/claude-code.md` first. Worker models come from the Models table in `speely.md`, not `~/.cursor/rules/pstack-models.mdc`. `environment: "cloud"` and `cloud_base_branch` map to `isolation: "worktree"` scratch workers that are never pushed and never open a PR. Every worker brief carries the trail line from `speely.md`.
+
 ## Start
 
 Open a todolist with one entry per phase before launching anything.

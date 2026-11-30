@@ -7,7 +7,9 @@ first:
 1. The user's direct instructions.
 2. `AGENTS.md`: branches, roles, the review gate, Orca worktrees.
 3. `.claude/rules/`: the code generation loop, trail first, coding style,
-   device and log rules, watching long-running work.
+   device and log rules, watching long-running work; and this repo's own agent
+   files (`.claude/agents/code-reviewer.md`, `.claude/agents/task-monitor.md`),
+   which set those agents' bar.
 4. This file.
 5. Everything else under the pstack skills and agents.
 
@@ -32,6 +34,10 @@ and this file disagree, this file wins.
   spawn `poteto-agent` for parts of its own branch. Never merges, never pushes
   to `dev` or `main`, never touches another worktree.
 - A `poteto-agent` inherits the role of the session that spawned it.
+- `code-reviewer` and `task-monitor` are not pstack agents. Their briefs never
+  carry `worker.md`'s "Read worker.md" line, and nothing in `worker.md` narrows
+  their bar: the reviewer still flags everything its file asks for, and
+  `task-monitor` stays read-only and makes no choices.
 
 ## Branches, worktrees and PRs
 
@@ -105,6 +111,11 @@ skip those steps with one line.
   and privacy-policy choices the user has not made are asked, not assumed
   (`AGENTS.md` step 1, `code-generation-loop.md` Scope).
 - Long runs follow `code-generation-loop.md`'s "Run nothing long" list.
+- Scope stays the brief's. A side discovery (a broken skill, a related bug, a
+  flaky verifier, tooling drift) is reported to the head orchestrator as a
+  candidate unit, never fixed or opened as an extra PR by the worker
+  (`AGENTS.md`, Worker; `code-generation-loop.md`, Scope). Harness and skill
+  fixes go through the orchestrator's own harness branch.
 
 ## Code discovery and learnings
 
