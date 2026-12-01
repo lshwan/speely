@@ -1,3 +1,9 @@
+locals {
+  # Each push of a buildx image is three versions (index, linux/amd64 manifest, attestation), and
+  # the keep count counts versions, so this keeps about five builds.
+  registry_recent_versions_kept = 15
+}
+
 resource "google_artifact_registry_repository" "server" {
   repository_id = local.name
   location      = var.region
@@ -6,13 +12,25 @@ resource "google_artifact_registry_repository" "server" {
 
   cleanup_policy_dry_run = false
 
-  # Toward the 0.5 GB free tier: keeps the five newest images and deletes others after 30 days.
+  # KEEP wins over DELETE. The VM pulls release_tag on every start, so that image is never deleted,
+  # however old; a kept index keeps the manifests it references. tag_prefixes is prefix-only.
+  cleanup_policies {
+    id     = "keep-release"
+    action = "KEEP"
+
+    condition {
+      tag_state    = "TAGGED"
+      tag_prefixes = [local.release_tag]
+    }
+  }
+
+  # Bounds storage cost: keeps the newest builds and deletes the rest after 30 days.
   cleanup_policies {
     id     = "keep-recent"
     action = "KEEP"
 
     most_recent_versions {
-      keep_count = 5
+      keep_count = local.registry_recent_versions_kept
     }
   }
 

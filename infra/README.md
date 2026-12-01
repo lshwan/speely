@@ -45,7 +45,7 @@ SSH는 IAP 경유만 허용(35.235.240.0/20 → 22). OS Login 사용. 프로젝�
 - **응답 시간 제한**: HTTP에서 백엔드 시간 제한은 첫 바이트가 아니라 응답 전체에 적용된다. 동적 백엔드는 약 640 MB 모델 다운로드를 위해 1,800초다. Jev 호출은 서버 안에서 20초로 끊는다. 해시된 빌드 파일 백엔드는 기본 30초다.
 
 - **DNS**: Cloud DNS 영역에 apex A 레코드를 둔다. 값은 부하 분산기 전역 IP다. 인증서용 DNS 승인 CNAME(`_acme-challenge.<domain>`)도 이 영역에 둔다. Resend의 DKIM TXT와 발신용 CNAME(`send`, `rsend`) 레코드는 `variables.tf`의 기본값으로 만든다.
-- **이미지**: Artifact Registry `asia-northeast3-docker.pkg.dev/<project>/speely/server`에 저장한다. 배포는 `<git sha>` 태그와 `production` 태그를 함께 올리고, VM은 시작할 때마다 `production`을 받는다. 정리 정책은 최신 5개를 항상 남기고, 그 밖의 이미지는 30일이 지나면 지운다.
+- **이미지**: Artifact Registry `asia-northeast3-docker.pkg.dev/<project>/speely/server`에 저장한다. 배포는 `<git sha>` 태그와 `production` 태그를 함께 올리고, VM은 시작할 때마다 `production`을 받는다. 정리 정책(`registry.tf`)은 `production` 태그가 붙은 이미지를 오래되어도 지우지 않는다. VM이 시작할 때마다 이 태그를 받으므로, 지워지면 다음 재시작이 pull에서 실패한다(30일이 지난 운영 이미지가 이렇게 지워진 적이 있다). 그 밖에는 최근 빌드 약 5개(버전 15개: buildx 푸시 하나가 인덱스·amd64 매니페스트·attestation 세 버전이다)를 남기고, 나머지는 태그와 상관없이 30일이 지나면 지운다. 이 보호는 `tests/tooling/registry-cleanup-policy.test.ts`가 지킨다. 스테이징도 같은 정책을 쓴다.
 - **데이터베이스 VM**: 원장을 옮겨 갈 PostgreSQL 서버다(`database.tf`). 서버와 야간 백업이 어느 원장을 여는지는 변수 `ledger_database`(`sqlite` 기본값, `postgres`)가 정한다. 전환과 되돌리기는 [원장을 Postgres로 옮기기](#원장을-postgres로-옮기기)를 따른다. 전환 전까지 이 VM의 데이터베이스는 비어 있다.
   - 수신은 두 겹으로 막는다. VPC 방화벽은 앱 VM 태그(`speely`)에서 오는 5432만 받고, VM의 iptables는 앱 서브넷에서 고정 내부 IP의 5432로 오는 것만 받는다. `pg_hba.conf`는 앱 서브넷의 역할 `speely`가 데이터베이스 `speely`에 비밀번호(scram-sha-256)로 접속하는 것만 허용한다. 슈퍼유저 `postgres`는 컨테이너 안에서 `postgres` OS 사용자로만(peer) 접속한다. 이미지가 처음 초기화할 때 요구하는 슈퍼유저 비밀번호는 시작할 때마다 무작위로 만들고 어디에도 두지 않는다.
   - 처음 빈 디스크로 시작할 때 `vm/database/create-ledger.sh`가 역할 `speely`(슈퍼유저·DB 생성·역할 생성 권한 없음), C 정렬·UTF-8 데이터베이스 `speely`, 그 안의 유일한 스키마 `ledger`를 만든다. 서버의 Postgres 어댑터는 이 정렬·인코딩과 스키마가 있어야만 연다.
@@ -347,6 +347,8 @@ curl -s https://speely.app/api/health      # {"ok":true}
 gcloud artifacts docker tags add <image>:<old sha> <image>:production
 ```
 
+`production` 태그가 레지스트리에서 사라졌는데 VM은 아직 그 이미지로 돌고 있다면, VM을 재시작하기 전에 VM의 로컬 이미지를 되올린다. IAP SSH로 VM에서 `sudo docker save <image>:production > /tmp/server.tar`로 저장해(리디렉션이라 파일 주인이 접속한 사용자라서 scp로 읽을 수 있다) `gcloud compute scp --tunnel-through-iap`로 가져온 뒤, 로컬에서 `docker load -i server.tar`와 `docker push <image>:production`을 한다. 마지막으로 VM의 `sudo docker image inspect --format '{{.Id}}' <image>:production`과 레지스트리 매니페스트의 `config.digest`(`docker buildx imagetools inspect --raw <image>:production`)가 같은지 확인한다. 같으면 운영이 도는 이미지와 같다.
+
 ### 10. 메타데이터 차단 확인 (1회)
 
 서버 사용자(uid 1000)가 메타데이터 서버에서 토큰을 받을 수 없는지 확인한다. 연결이 거부되어야 한다. 수집기(uid 10001)는 이 규칙에 걸리지 않아야 하므로, 몇 분 뒤 Cloud Trace에 `speely-server` span이 보이는지도 확인한다.
@@ -552,7 +554,7 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 
 - Certificate Manager 인증서 `speely-apex`, DNS 승인 `speely-apex`, 인증서 맵 `speely-edge`와 그 항목
 - 스테이징 DNS 영역 `speely`, 그 안의 인증서 확인 CNAME, 운영 영역의 NS 위임 레코드
-- Artifact Registry 저장소 `speely`(정리 정책이 최근 이미지 5개만 둔다)
+- Artifact Registry 저장소 `speely`(정리 정책이 `production` 태그와 최근 빌드 약 5개만 둔다)
 - Secret Manager 슬롯 네 개. 값은 down이 모두 폐기하고, up이 매번 운영자의 환경변수·키체인과 새 난수로 다시 쓴다.
 
 그 밖의 것, 특히 VM 2대, 디스크, 부하 분산기(전달 규칙, 프록시, URL 맵, 백엔드, 헬스 체크), 고정 IP, Cloud Router와 NAT, 백업 버킷은 매번 지운다. 남은 자원 점검은 시간당 과금되는 자원이나 이 목록 밖의 자원이 하나라도 있으면 실패한다.
