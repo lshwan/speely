@@ -5,11 +5,13 @@ on:
   pull_request:
 permissions:
   contents: read
-# One runner: a newer push to a PR cancels its superseded run; each dev/main push runs in its own group so none is dropped.
+# A newer push to a PR cancels its superseded run; each dev/main push runs in its own group so none is dropped.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-# Jobs run on a Mac shared with the user's phone and local Playwright runs (4273/8888).
+# Jobs run on GitHub-hosted runners unless the repository variable SPEELY_CI_RUNNER is 'self-hosted',
+# which puts every job on the user's Mac, shared with the phone and local Playwright runs (4273/8888).
+# Steps keyed on runner.environment isolate that Mac; anything not known to be GitHub-hosted is isolated.
 env:
   ANDROID_SERIAL: ci-no-device
   SPEELY_E2E_PORT: '14273'
@@ -17,12 +19,20 @@ env:
 jobs:
   static-security:
     timeout-minutes: 10
-    runs-on: [self-hosted, speely]
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
-      # setup-python installs macOS Python system-wide with sudo; use the host's 3.12 read-only instead.
-      - name: Require Python 3.12 on the runner
+        if: runner.environment != 'github-hosted'
+      - uses: actions/setup-python@v5
+        if: runner.environment == 'github-hosted'
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/workflows/check.yml
+      # setup-python installs macOS Python system-wide with sudo; on the self-hosted Mac use the host's 3.12 read-only.
+      - name: Require Python 3.12 on the self-hosted runner
+        if: runner.environment != 'github-hosted'
         run: python3 -c 'import sys; assert sys.version_info[:2]==(3,12), sys.version'
       - name: Install pinned Semgrep into a job-local virtual environment
         run: |
@@ -44,12 +54,18 @@ jobs:
             reports/static-analysis-summary.json
   source-secrets:
     timeout-minutes: 10
-    runs-on: [self-hosted, speely]
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
-      # setup-python installs macOS Python system-wide with sudo; use the host's 3.12 read-only instead.
-      - name: Require Python 3.12 on the runner
+        if: runner.environment != 'github-hosted'
+      - uses: actions/setup-python@v5
+        if: runner.environment == 'github-hosted'
+        with:
+          python-version: '3.12'
+      # setup-python installs macOS Python system-wide with sudo; on the self-hosted Mac use the host's 3.12 read-only.
+      - name: Require Python 3.12 on the self-hosted runner
+        if: runner.environment != 'github-hosted'
         run: python3 -c 'import sys; assert sys.version_info[:2]==(3,12), sys.version'
       - name: Scan current source with pinned checksum-verified Gitleaks
         run: python3 security/scan-secrets.py
@@ -62,13 +78,15 @@ jobs:
             reports/secret-scan-summary.json
   lint-and-architecture:
     timeout-minutes: 10
-    runs-on: [self-hosted, speely]
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
+        if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - name: Lint (no violations beyond scripts/review/lint-baseline.json)
         run: npm run lint
@@ -76,17 +94,36 @@ jobs:
         run: npm run check:architecture
   format:
     timeout-minutes: 10
-    runs-on: [self-hosted, speely]
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
+        if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
-      # setup-python installs macOS Python system-wide with sudo; use the host's 3.12 read-only instead.
-      - name: Require Python 3.12 on the runner
+      - uses: actions/setup-python@v5
+        if: runner.environment == 'github-hosted'
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/review/format-requirements.txt
+      # setup-python installs macOS Python system-wide with sudo; on the self-hosted Mac use the host's 3.12 read-only.
+      - name: Require Python 3.12 on the self-hosted runner
+        if: runner.environment != 'github-hosted'
         run: python3 -c 'import sys; assert sys.version_info[:2]==(3,12), sys.version'
+      # format.ts pins swift-format to Xcode 16.2 and refuses any other.
+      - name: Select Xcode 16.2 on the hosted Mac
+        if: runner.environment == 'github-hosted'
+        run: |
+          xcode=/Applications/Xcode_16.2.app
+          if [ ! -d "$xcode" ]; then
+            echo "::error::$xcode is not on this runner image; pick a macOS image that has it."
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >>"$GITHUB_ENV"
       - name: Install pinned ruff into a job-local virtual environment
         run: |
           python3 -m venv "$RUNNER_TEMP/ruff"
@@ -96,13 +133,14 @@ jobs:
         run: npm run format:check
   terraform:
     timeout-minutes: 10
-    runs-on: [self-hosted, speely]
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     # Static checks only: no backend, no credentials, nothing planned or applied.
     env:
       TF_IN_AUTOMATION: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
+        if: runner.environment != 'github-hosted'
       # The runner context is not available in job-level env; keep provider downloads out of the checkout.
       - name: Keep Terraform data in the job's temp directory
         run: echo "TF_DATA_DIR=$RUNNER_TEMP/terraform-data" >> "$GITHUB_ENV"
@@ -118,32 +156,36 @@ jobs:
         run: terraform -chdir=infra validate
   api-on-postgres:
     timeout-minutes: 20
-    runs-on: [self-hosted, speely]
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
+        if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       # Starts a throwaway embedded Postgres 17 on a free local port; no service container on this runner.
       - name: Server and database tests on Postgres
         run: npm run test:postgres
   domain-and-api:
     timeout-minutes: 45
-    runs-on: [self-hosted, speely]
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
+        if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm audit --audit-level=high
       - run: npm run build
-      - run: npx playwright install chromium
+      - uses: ./.github/actions/playwright-chromium
       - name: Verify compiled account recovery through the mail adapter and budget (HTTP stub)
         run: npx tsx scripts/regression/eval-account-recovery.ts
       - uses: actions/upload-artifact@v4
@@ -153,26 +195,28 @@ jobs:
           path: reports/account-recovery-browser.json
   browser-e2e:
     timeout-minutes: 30
-    runs-on: [self-hosted, speely]
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     env:
       # The run's server slot count; the cleanup step below sweeps the same slots.
       SPEELY_E2E_WORKERS: '4'
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
+        if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npx tsx scripts/build/prepare-assets.ts
-      - run: npx playwright install chromium
+      - uses: ./.github/actions/playwright-chromium
       - name: Run browser tests (one API and dev server per worker)
         # A non-production Typesafe key, on this step only: the browser suite asks the real Jev and refuses to start without one.
         env:
           TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
         run: npm run test:e2e
       - name: Stop browser-suite servers left on the CI ports
-        if: always()
+        if: always() && runner.environment != 'github-hosted'
         run: |
           for base in "$SPEELY_E2E_PORT" "$SPEELY_E2E_API_PORT"; do
             for port in $(seq "$base" $((base+SPEELY_E2E_WORKERS-1))); do
@@ -194,16 +238,18 @@ jobs:
             test-results/
   offline-shell:
     timeout-minutes: 15
-    runs-on: [self-hosted, speely]
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
+        if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npx tsx scripts/build/prepare-assets.ts
-      - run: npx playwright install chromium
+      - uses: ./.github/actions/playwright-chromium
       - name: Verify compiled offline cache update and active-tab preservation
         run: npx tsx scripts/regression/eval-shell-update.ts
       - uses: actions/upload-artifact@v4
@@ -213,19 +259,36 @@ jobs:
           path: reports/shell-update-eval.json
   android-build:
     timeout-minutes: 60
-    runs-on: [self-hosted, speely]
+    env:
+      # The SDK paths the build needs, as directories under ANDROID_HOME.
+      ANDROID_SDK_COMPONENTS: platforms/android-36 build-tools/35.0.0 ndk/26.1.10909125 cmake/3.22.1
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
+        if: runner.environment != 'github-hosted'
         with:
-          android-components: licenses platforms/android-36 build-tools/35.0.0 ndk/26.1.10909125 cmake/3.22.1
+          android-components: licenses ${{ env.ANDROID_SDK_COMPONENTS }}
+      # Only on a hosted runner: the self-hosted Mac's SDK is never written to, so it must already hold these.
+      - name: Install the build's Android SDK components
+        if: runner.environment == 'github-hosted'
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null
+          packages=()
+          for component in $ANDROID_SDK_COMPONENTS; do
+            packages+=("${component//\//;}")
+          done
+          "$sdkmanager" --install "${packages[@]}" >/dev/null
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
+          cache: ${{ runner.environment == 'github-hosted' && 'gradle' || '' }}
       - run: npm ci
       - name: Cache compiled privacy-patched native libraries
         uses: actions/cache@v4

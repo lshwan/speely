@@ -1,0 +1,25 @@
+name: Playwright Chromium
+description: >-
+  Install the lockfile's Playwright Chromium. On a GitHub-hosted runner the
+  browser is cached and its system libraries installed; on the self-hosted Mac
+  the isolation action has already pointed PLAYWRIGHT_BROWSERS_PATH at the
+  runner's own cache.
+runs:
+  using: composite
+  steps:
+    - name: Cache the Playwright browser
+      if: runner.environment == 'github-hosted'
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+    - name: Install Chromium
+      shell: bash
+      env:
+        HOSTED: ${{ runner.environment == 'github-hosted' }}
+      run: |
+        if [ "$HOSTED" = true ]; then
+          npx playwright install --with-deps chromium
+        else
+          npx playwright install chromium
+        fi
