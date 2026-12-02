@@ -109,17 +109,19 @@ step_acceptance() {
 }
 
 # The acceptance suite's phone cases: a debug app built for the staging URL, installed on the test phone
-# SPEELY_PHYSICAL_SERIAL names (attached by USB), then the cases, a full pass folded and another unfolded. A
-# required step: only --without-phone skips it, and such a run is not an acceptance pass.
+# SPEELY_PHYSICAL_SERIAL names (attached by USB), then the cases: on a foldable, a full pass folded and another
+# unfolded; on a phone that cannot fold, one pass in its only shape, said so in the output and the run's last
+# line. A required step: only --without-phone skips it, and such a run is not an acceptance pass.
 step_phone() {
   require_recorded_candidate_checkout "No phone case ran."
+  rm -f "$phone_one_shape_file"
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "phone: skipped by --without-phone; this run is NOT an acceptance pass"
     return 0
   fi
   [ -n "${SPEELY_PHYSICAL_SERIAL:-}" ] \
     || fail "SPEELY_PHYSICAL_SERIAL names no test phone. The phone cases are a required step of the acceptance run: attach the test phone by USB and set it to its serial. No phone case ran."
-  local origin resend_key
+  local origin resend_key fold_support
   origin="$(staging_origin)"
   resend_key="$(acceptance_resend_key "The phone cases' accounts use staging's mail with it; no phone case ran.")"
   (
@@ -127,13 +129,34 @@ step_phone() {
     SPEELY_ACCEPTANCE_BASE_URL="$origin" npm run acceptance:android-build
     npm run acceptance:android-install
   )
-  (
-    # An interrupted pass must still hand the fold back: an adb override outlives the run.
-    trap 'exit 143' TERM
-    trap 'exit 130' INT
-    trap release_phone_shape EXIT
-    run_phone_shapes "$origin" "$resend_key"
-  )
+  fold_support="$(set_phone_shape fold-support)" \
+    || fail "phone: could not read whether the test phone folds; no phone case ran"
+  case "$fold_support" in
+    foldable)
+      (
+        # An interrupted pass must still hand the fold back: an adb override outlives the run.
+        trap 'exit 143' TERM
+        trap 'exit 130' INT
+        trap release_phone_shape EXIT
+        run_phone_shapes "$origin" "$resend_key"
+      )
+      ;;
+    one-shape) run_phone_one_shape "$origin" "$resend_key" ;;
+    *) fail "phone: the shape tool answered \"$fold_support\", not foldable or one-shape; no phone case ran" ;;
+  esac
+}
+
+# Every phone case once, on a phone whose device states hold no fold: nothing to confirm or hand back.
+run_phone_one_shape() {
+  local origin="$1" resend_key="$2"
+  mkdir -p "$(dirname "$phone_one_shape_file")"
+  : >"$phone_one_shape_file"
+  echo "== phone: one pass; the test phone reports no folded and unfolded states, so folded/unfolded layouts are NOT covered by this run"
+  (cd "$repository_directory" && SPEELY_ACCEPTANCE_BASE_URL="$origin" \
+    SPEELY_ACCEPTANCE_RESEND_API_KEY="$resend_key" SPEELY_ACCEPTANCE_RUN_LABEL=one-shape \
+    npm run test:acceptance:phone) \
+    || fail "phone: the one-shape pass failed; its results are in reports/acceptance-phone-results-one-shape.json"
+  echo "phone: every phone case passed in the phone's only shape; folded/unfolded layouts not covered"
 }
 
 # The step's EXIT trap: a fold left forced by adb fails the step, even after passes that passed.

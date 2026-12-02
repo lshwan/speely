@@ -9,7 +9,8 @@ feature and MVP flow is covered when it can't run against a deployed server.
 - **Phone** cases `[Pnn]` are in `tests/acceptance/phone/`. They run the installed Android debug app built for the
   staging URL on the phone named by `SPEELY_PHYSICAL_SERIAL`, with a desktop browser as the second device. The
   staging run's `phone` step runs every `P` case twice on the Fold, a full pass folded (cover screen) and another
-  unfolded (inner screen), so a `P` case in the table covers both shapes.
+  unfolded (inner screen), so a `P` case in the table covers both shapes. On a test phone that cannot fold it runs
+  every `P` case once (report label `one-shape`), and that run covers neither the folded nor the unfolded layout.
 - **iOS** cases `[Inn]` are in `tests/acceptance/ios/`. They run the candidate's iOS app, built with the staging URL
   in it, on a simulator of its own (`Speely_iOS_Acceptance`). Each case runs one XCUITest from
   `ios/App/SpeelyUITests/` as an account the case created, then reads what it left back through the API. A case whose XCUITest

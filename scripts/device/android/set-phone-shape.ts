@@ -7,24 +7,28 @@ import {
   currentShape,
   describeReading,
   ensureShape,
+  hasOneShape,
   phoneShapes,
+  readDeviceStates,
   releaseShape,
   type PhoneShape,
 } from './phone-shape';
 
 // The shape the staging phone step runs a pass in, on the phone SPEELY_PHYSICAL_SERIAL names:
+//   npx tsx scripts/device/android/set-phone-shape.ts fold-support
 //   npx tsx scripts/device/android/set-phone-shape.ts ensure folded|unfolded [--operator-timeout-seconds N]
 //   npx tsx scripts/device/android/set-phone-shape.ts check folded|unfolded
 //   npx tsx scripts/device/android/set-phone-shape.ts release
-// ensure asks the phone for the shape over adb, then the operator, and exits 1 unless the display confirms it in
-// time; check exits 1 unless the phone is still in it; release hands the fold back to the hinge.
+// fold-support prints one-shape for a phone whose listed device states hold no fold, else foldable; ensure
+// asks the phone for the shape over adb, then the operator, and exits 1 unless the display confirms it in time;
+// check exits 1 unless the phone is still in it; release hands the fold back to the hinge.
 
 const defaultOperatorTimeoutSeconds = 300;
 const settleMs = 15000;
 const pollMs = 2000;
 
 const usage =
-  'Usage: set-phone-shape.ts ensure|check folded|unfolded [--operator-timeout-seconds N] | release';
+  'Usage: set-phone-shape.ts fold-support | ensure|check folded|unfolded [--operator-timeout-seconds N] | release';
 
 const { positionals, values: options } = parseArgs({
   allowPositionals: true,
@@ -54,6 +58,11 @@ const adb = deviceAdb(
 await assertPhysicalHardware(adb.run);
 
 switch (command) {
+  case 'fold-support': {
+    const oneShape = hasOneShape(await readDeviceStates(adb.run));
+    process.stdout.write(`${oneShape ? 'one-shape' : 'foldable'}\n`);
+    break;
+  }
   case 'ensure': {
     const shape = parseShape(requestedShape);
     const outcome = await ensureShape({

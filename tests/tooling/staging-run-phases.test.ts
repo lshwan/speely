@@ -74,6 +74,7 @@ function startRun(
     'ios_stall_retries_file="$run_directory/ios-stall-retries"',
     'previous_android_skipped_file="$run_directory/previous-android-skipped"',
     'previous_release_commit_file="$run_directory/previous-release-commit"',
+    'phone_one_shape_file="$run_directory/phone-one-shape"',
     `phone_cases=${phoneCases}`,
     'check_up_inputs() { :; }',
     'check_same_commit_gate() { :; }',
@@ -210,6 +211,21 @@ describe('staging run phases', () => {
   );
 
   it(
+    'passes, ending on a line that says the phone cases ran in one shape when the phone could not fold',
+    async () => {
+      const run = startRun(1, {
+        checks: 'run_check_steps() { mkdir -p "$run_directory"; : >"$phone_one_shape_file"; }',
+      });
+
+      expect(await run.exited).toBe(0);
+      expect(run.log()).toContain(
+        'staging was torn down\nstaging: the phone cases ran in one shape (the test phone cannot fold): folded/unfolded layouts not covered\n',
+      );
+    },
+    runTimeoutMs,
+  );
+
+  it(
     "passes but says it was not a full upgrade rehearsal when the previous release's Android app was skipped",
     async () => {
       const run = startRun(1, {
@@ -306,6 +322,7 @@ describe('the check steps', () => {
       `run_directory="${root}"`,
       'previous_android_skipped_file="$run_directory/previous-android-skipped"',
       'previous_release_commit_file="$run_directory/previous-release-commit"',
+      'phone_one_shape_file="$run_directory/phone-one-shape"',
       'check_steps=(previous upgraded)',
       'phone_cases=required',
       'step_previous() { echo "previous: ran"; }',
@@ -326,11 +343,20 @@ describe('the check steps', () => {
     expect(status).toBe(0);
   });
 
+  it('says the phone cases covered one shape after the checks passed on a phone that could not fold', () => {
+    const { status, output } = runCheckSteps(': >"$phone_one_shape_file"');
+    expect(output).toContain(
+      'every staging check passed\nthe phone cases ran in one shape (the test phone cannot fold): folded/unfolded layouts not covered\n',
+    );
+    expect(status).toBe(0);
+  });
+
   it('reads as a full pass when no Android app was skipped, or the record names another previous release', () => {
     for (const setup of [':', 'echo 5ta1e >"$previous_android_skipped_file"']) {
       const { status, output } = runCheckSteps(setup);
       expect(output).toContain('every staging check passed\n');
       expect(output).not.toContain('NOT a full upgrade rehearsal');
+      expect(output).not.toContain('one shape');
       expect(status).toBe(0);
     }
   });

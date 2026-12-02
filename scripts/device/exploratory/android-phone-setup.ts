@@ -15,8 +15,8 @@ import {
   type ApiRedirect,
   type RunAdb,
 } from '../android/physical-device';
+import { readFoldStates } from '../android/phone-shape';
 import {
-  foldStates,
   hasNotificationListener,
   isPermissionGranted,
   isSettingOn,
@@ -258,15 +258,10 @@ export async function readPhoneFacts(adb: SessionAdb): Promise<PhoneFacts> {
   );
   if (speelyUid === undefined)
     throw new Error(`${speelyPackage} is not installed on ${adb.serial}`);
-  const printStates = await adb.run('shell', 'cmd', 'device_state', 'print-states').then(
-    result => result.stdout,
-    // Phones without the device-state service cannot fold; the action reports that.
-    () => '',
-  );
   return {
     model: await shellText(adb, 'getprop', 'ro.product.model'),
     speelyUid,
-    fold: foldStates(printStates),
+    fold: await readFoldStates(adb.run),
     airplaneWasOn: isSettingOn(
       await shellText(adb, 'settings', 'get', 'global', 'airplane_mode_on'),
     ),

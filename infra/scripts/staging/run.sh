@@ -59,6 +59,7 @@ run_check_steps() {
   else
     echo "every staging check passed"
   fi
+  phone_one_shape_note
 }
 
 # Runs a phase as its own process group (job control is on in run), so a terminal's Ctrl-C reaches
@@ -125,7 +126,7 @@ check_same_commit_gate() {
 
 # Down runs after any failure, interrupt or hangup, so a failed run never leaves billable resources.
 run_acceptance() {
-  local candidate="$1" run_status down_status log_follower ios_stall_count skipped_android_commit
+  local candidate="$1" run_status down_status log_follower ios_stall_count skipped_android_commit one_shape_note
   check_up_inputs "$candidate"
   check_same_commit_gate "$candidate"
   require_candidate_checkout "$candidate" "Nothing was created."
@@ -149,6 +150,7 @@ run_acceptance() {
   # Read before down, which removes the run directory it lives in.
   ios_stall_count="$(cat "$ios_stall_retries_file" 2>/dev/null || echo "no iOS stall count recorded")"
   skipped_android_commit="$(previous_android_skipped_commit)"
+  one_shape_note="$(phone_one_shape_note)"
 
   # Nothing interrupts down halfway; to stop it, kill its process group by hand and run down again.
   trap '' INT TERM
@@ -169,6 +171,7 @@ run_acceptance() {
   else
     echo "the acceptance run passed ($ios_stall_count), and staging was torn down"
   fi
+  [ -z "$one_shape_note" ] || echo "staging: $one_shape_note"
   report_blind_session_triage
   sleep 1
   kill "$log_follower" 2>/dev/null || true

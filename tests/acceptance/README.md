@@ -37,7 +37,7 @@ SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_A
 SPEELY_ACCEPTANCE_BASE_URL=https://staging.speely.app SPEELY_ACCEPTANCE_RESEND_API_KEY=<key> npm run test:acceptance:ios
 ```
 
-Results go to `reports/acceptance-results.json`, `reports/acceptance-phone-results.json` (a staging run's `phone` step runs the phone cases once folded and once unfolded, confirming the shape before and after each pass with `scripts/device/android/set-phone-shape.ts`, and labels the reports `acceptance-phone-results-folded.json` and `-unfolded.json`) and `reports/acceptance-ios-results.json`, and the iOS build logs to `reports/acceptance-ios/<run>/`. Traces, screenshots and the phone's
+Results go to `reports/acceptance-results.json`, `reports/acceptance-phone-results.json` (a staging run's `phone` step runs the phone cases once folded and once unfolded, confirming the shape before and after each pass with `scripts/device/android/set-phone-shape.ts`, and labels the reports `acceptance-phone-results-folded.json` and `-unfolded.json`; on a phone that cannot fold it runs them once, labelled `acceptance-phone-results-one-shape.json`, and the run says the folded and unfolded layouts went uncovered) and `reports/acceptance-ios-results.json`, and the iOS build logs to `reports/acceptance-ios/<run>/`. Traces, screenshots and the phone's
 screen on a failure go to `test-results/`; a labelled phone run keeps its own under `test-results/acceptance-phone-<label>/`, so the unfolded pass does not empty the folded pass's.
 
 The phone cases fail on the app's page errors and console errors, as the web cases do, but the app's API calls are
@@ -50,7 +50,7 @@ so a build for another server, or one that would need `adb reverse`, never runs 
 When the run ends, the app is left signed out. [P16] removes the design model the phone has installed, then has the app download the whole file (about 640 MB)
 from the deployment and design the diary on the phone. It runs in its own project after every other phone case and
 adds about 25 minutes to a staging cycle; when an earlier phone case fails, Playwright reports it as not run, and the
-run has already failed. Run the phone cases on a test phone (the Fold), whose installed model may be replaced.
+run has already failed. Run the phone cases on a test phone (usually the Fold), whose installed model may be replaced.
 [P07] puts the phone in airplane mode to save a record offline and
 turns it off again, so the phone must be attached by USB and not already in airplane mode.
 
