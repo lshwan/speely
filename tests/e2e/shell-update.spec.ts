@@ -79,7 +79,12 @@ async function startHost() {
     deploy: (deployment: Deployment) => {
       current = deployment;
     },
-    close: () => new Promise<void>(resolve => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>(resolve => {
+        server.close(() => resolve());
+        // A page still open keeps a connection, and close would wait for it until the test times out.
+        server.closeAllConnections();
+      }),
   };
 }
 
