@@ -13,6 +13,8 @@ concurrency:
 # which puts every job on the user's Mac, shared with the phone and local Playwright runs (4273/8888).
 # Steps keyed on runner.environment isolate that Mac; anything not known to be GitHub-hosted is isolated.
 env:
+  # The Node the Dockerfile ships; SQLite comes with Node, and migration 3's JSON breaks on SQLite 3.54 (Node 24.23).
+  SPEELY_NODE_VERSION: 24.22.0
   ANDROID_SERIAL: ci-no-device
   SPEELY_E2E_PORT: '14273'
   SPEELY_E2E_API_PORT: '18888'
@@ -85,7 +87,7 @@ jobs:
         if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ env.SPEELY_NODE_VERSION }}
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - name: Lint (no violations beyond scripts/review/lint-baseline.json)
@@ -101,7 +103,7 @@ jobs:
         if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ env.SPEELY_NODE_VERSION }}
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - uses: actions/setup-python@v5
@@ -163,7 +165,7 @@ jobs:
         if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ env.SPEELY_NODE_VERSION }}
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       # Starts a throwaway embedded Postgres 17 on a free local port; no service container on this runner.
@@ -178,7 +180,7 @@ jobs:
         if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ env.SPEELY_NODE_VERSION }}
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npm run typecheck
@@ -197,15 +199,15 @@ jobs:
     timeout-minutes: 30
     runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     env:
-      # The run's server slot count; the cleanup step below sweeps the same slots.
-      SPEELY_E2E_WORKERS: '4'
+      # The run's server slot count; the cleanup step below sweeps the same slots. Hosted private-repo Linux runners have 2 vCPUs.
+      SPEELY_E2E_WORKERS: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && '4' || '2' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
         if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ env.SPEELY_NODE_VERSION }}
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npx tsx scripts/build/prepare-assets.ts
@@ -245,7 +247,7 @@ jobs:
         if: runner.environment != 'github-hosted'
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ env.SPEELY_NODE_VERSION }}
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npx tsx scripts/build/prepare-assets.ts
@@ -282,7 +284,7 @@ jobs:
           "$sdkmanager" --install "${packages[@]}" >/dev/null
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ env.SPEELY_NODE_VERSION }}
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - uses: actions/setup-java@v4
         with:

@@ -16,11 +16,13 @@ worktree is created and gives it back **only when its PR has merged into
 `dev`** (or been closed), not when the code is written, the PR is open or the
 review passed.
 
-The slot also covers the time between review and merge, on purpose. CI runs on
-one self-hosted runner, so every open PR waits in the same queue. If a slot came
-back at review PASS, new units would keep opening PRs faster than the runner
-merges them, and the queue would keep growing. Counting the slot until merge
-keeps at most three PRs ahead of the runner.
+The slot also covers the time between review and merge, on purpose. Every push
+to an open PR runs the full CI workflow: on GitHub-hosted runners it spends the
+Actions minutes, and when CI is switched to the one self-hosted runner
+(`environments.md`) every open PR waits in the same queue. If a slot came back
+at review PASS, new units would keep opening PRs faster than CI merges them, and
+the cost or the queue would keep growing. Counting the slot until merge keeps at
+most three PRs ahead of CI.
 
 Every worktree beside the main checkout counts toward the three, including any
 the orchestrator opens for its own harness changes. Prefer a throwaway clone in

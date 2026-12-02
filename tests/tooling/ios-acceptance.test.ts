@@ -384,41 +384,45 @@ describe('iOS stall-retry reporter', () => {
 });
 
 describe('iOS attempt evidence', () => {
-  it("attaches a stalled attempt's xcodebuild log and its result bundle zipped", async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'speely-attempt-evidence-'));
-    try {
-      const attached: {
-        name: string;
-        path: string | undefined;
-        contentType: string | undefined;
-      }[] = [];
-      const testInfo = {
-        outputPath: (...segments: string[]) => join(directory, ...segments),
-        attach: async (name: string, options: { path?: string; contentType?: string } = {}) => {
-          attached.push({ name, path: options.path, contentType: options.contentType });
-        },
-      };
-      await writeFile(join(directory, 'testSignUp-attempt-1.log'), 'xcodebuild stalled\n');
-      await mkdir(join(directory, 'testSignUp-attempt-1.xcresult'));
-      await writeFile(join(directory, 'testSignUp-attempt-1.xcresult', 'Info.plist'), 'plist\n');
-      await attachAttempt(testInfo, 'testSignUp', 1);
-      expect(attached).toEqual([
-        {
-          name: 'testSignUp-attempt-1-log',
-          path: join(directory, 'testSignUp-attempt-1.log'),
-          contentType: 'text/plain',
-        },
-        {
-          name: 'testSignUp-attempt-1-xcresult',
-          path: join(directory, 'testSignUp-attempt-1.xcresult.zip'),
-          contentType: 'application/zip',
-        },
-      ]);
-      expect(existsSync(join(directory, 'testSignUp-attempt-1.xcresult.zip'))).toBe(true);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
+  // ditto ships only with macOS, where xcodebuild writes the bundles this helper zips.
+  it.runIf(process.platform === 'darwin')(
+    "attaches a stalled attempt's xcodebuild log and its result bundle zipped",
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'speely-attempt-evidence-'));
+      try {
+        const attached: {
+          name: string;
+          path: string | undefined;
+          contentType: string | undefined;
+        }[] = [];
+        const testInfo = {
+          outputPath: (...segments: string[]) => join(directory, ...segments),
+          attach: async (name: string, options: { path?: string; contentType?: string } = {}) => {
+            attached.push({ name, path: options.path, contentType: options.contentType });
+          },
+        };
+        await writeFile(join(directory, 'testSignUp-attempt-1.log'), 'xcodebuild stalled\n');
+        await mkdir(join(directory, 'testSignUp-attempt-1.xcresult'));
+        await writeFile(join(directory, 'testSignUp-attempt-1.xcresult', 'Info.plist'), 'plist\n');
+        await attachAttempt(testInfo, 'testSignUp', 1);
+        expect(attached).toEqual([
+          {
+            name: 'testSignUp-attempt-1-log',
+            path: join(directory, 'testSignUp-attempt-1.log'),
+            contentType: 'text/plain',
+          },
+          {
+            name: 'testSignUp-attempt-1-xcresult',
+            path: join(directory, 'testSignUp-attempt-1.xcresult.zip'),
+            contentType: 'application/zip',
+          },
+        ]);
+        expect(existsSync(join(directory, 'testSignUp-attempt-1.xcresult.zip'))).toBe(true);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe('iOS logged commands', () => {
