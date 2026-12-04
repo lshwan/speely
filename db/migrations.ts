@@ -130,4 +130,16 @@ export const schemaMigrations: readonly Migration[] = [
     `,
     },
   },
+  {
+    version: 6,
+    name: 'drop the unused design usage table',
+    sql: {
+      sqlite: `
+      DROP TABLE IF EXISTS ai_usage;
+    `,
+      postgres: `
+      DROP TABLE IF EXISTS ai_usage;
+    `,
+    },
+  },
 ];

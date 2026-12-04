@@ -59,10 +59,6 @@ it('deletes owned spending and sessions atomically while preserving family spend
       'CREATE TABLE model_download_user_usage(user_id TEXT REFERENCES users(id) ON DELETE CASCADE,month TEXT,reserved_bytes INTEGER)',
     );
     await store.db.prepare('INSERT INTO category_usage VALUES(?,?,?)').run(a, '2026-09-09', 9);
-    await store.db.prepare('INSERT INTO ai_usage VALUES(?,?,?)').run(a, '2026-09-09', 7);
-    await store.db
-      .prepare('INSERT INTO ai_usage VALUES(?,?,?)')
-      .run('deleted-accounts', '2026-09-09', 4);
     await store.db
       .prepare('INSERT INTO model_download_user_usage VALUES(?,?,?)')
       .run(a, '2026-09', 1234);
@@ -84,9 +80,6 @@ it('deletes owned spending and sessions atomically while preserving family spend
       expect((await store.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get())?.n).toBe(0);
 
     expect(await store.db.prepare('SELECT 1 FROM users WHERE id=?').get(a)).toBeUndefined();
-    expect(await store.db.prepare('SELECT * FROM ai_usage').all()).toEqual([
-      { user_id: 'deleted-accounts', day: '2026-09-09', requests: 11 },
-    ]);
     expect(await store.db.prepare('SELECT * FROM category_usage').all()).toEqual([
       { user_id: 'deleted-accounts', day: '2026-09-09', requests: 9 },
     ]);
