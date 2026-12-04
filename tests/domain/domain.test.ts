@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   dashboardSchema,
   dateSchema,
+  querySchema,
   transactionInputSchema,
   type Transaction,
 } from '../../domain/contracts';
-import { bounds, matchRuleTarget, summarize } from '../../domain/ledger';
+import { bounds, matchRuleTarget, summarize, withPeriod } from '../../domain/ledger';
 import {
   parseExtraction,
   validateEvidence,
@@ -66,6 +67,60 @@ describe('ledger invariants', () => {
     expect(matchRuleTarget(purchase, [rule])).toEqual({ category: '식비', groupCategoryId: null });
     expect(matchRuleTarget({ ...purchase, time: null }, [rule])).toBe(null);
     expect(matchRuleTarget(purchase, [rule, { ...rule, category: '쇼핑' }])).toBe(null);
+  });
+});
+
+describe('ledger query period', () => {
+  const filters = { ownerId: null, category: null, merchant: null };
+
+  it('refuses a custom period without both dates or with them reversed', () => {
+    expect(querySchema.safeParse({ ...filters, period: 'custom' }).success).toBe(false);
+    expect(
+      querySchema.safeParse({ ...filters, period: 'custom', from: '2026-09-01' }).success,
+    ).toBe(false);
+    expect(
+      querySchema.safeParse({ ...filters, period: 'custom', from: '2026-09-30', to: '2026-09-01' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('keeps the dates of a custom period', () => {
+    const custom = { ...filters, period: 'custom', from: '2026-09-01', to: '2026-09-30' };
+    expect(querySchema.parse(custom)).toEqual(custom);
+  });
+
+  it('parses a stored relative period that kept dates, and drops them', () => {
+    const stored = {
+      version: 1,
+      title: '이번 달',
+      theme: 'paper',
+      font: 'sans',
+      widgets: [
+        {
+          id: '2f31e4d6-8d39-4a62-b040-bb593e7276c3',
+          kind: 'total',
+          title: '합계',
+          query: { ...filters, period: 'this-month', from: '2026-09-01', to: '2026-09-30' },
+          width: 'full',
+          color: '#ffffff',
+          rotation: 0,
+          content: '',
+          budget: null,
+        },
+      ],
+    };
+    const query = dashboardSchema.parse(stored).widgets[0].query;
+    expect(JSON.parse(JSON.stringify(query))).toEqual({ ...filters, period: 'this-month' });
+  });
+
+  it('switches periods: a relative period carries no dates, custom starts on today', () => {
+    const custom = withPeriod({ ...filters, period: 'this-month' }, 'custom', '2026-09-08');
+    expect(custom).toMatchObject({ period: 'custom', from: '2026-09-08', to: '2026-09-08' });
+    expect(withPeriod(custom, 'custom', '2026-10-01')).toEqual(custom);
+    expect(querySchema.parse(withPeriod(custom, 'all', '2026-09-08'))).toEqual({
+      ...filters,
+      period: 'all',
+    });
   });
 });
 

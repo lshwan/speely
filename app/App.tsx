@@ -48,10 +48,12 @@ import { api, apiGet, ApiClientError, setCsrf } from './api';
 import { z } from 'zod';
 import {
   widgetSchema,
+  periodSchema,
   accountSummarySchema,
   memberSchema,
   type AccountSummary as Me,
   type Member,
+  type CustomQuery,
   type Dashboard,
   type Transaction,
   type Widget,
@@ -59,7 +61,14 @@ import {
 } from '../domain/contracts';
 import { newWidget, template } from '../domain/templates';
 import { widgetInk } from '../domain/widget-ink';
-import { bounds, selectTransactions, summarize, seoulDate } from '../domain/ledger';
+import {
+  bounds,
+  selectTransactions,
+  signedWon,
+  summarize,
+  seoulDate,
+  withPeriod,
+} from '../domain/ledger';
 import { chatDisclosure } from '../domain/jev-chat';
 import { designDisclosure, designRequestLimit } from '../domain/jev-design-guard';
 import { redactIdentifiers } from '../domain/extraction/extraction';
@@ -362,8 +371,7 @@ function WidgetBody({
 
       grouped.set(key, {
         label: categoryLabel(row, groupCategories),
-        amount:
-          (grouped.get(key)?.amount ?? 0) + (row.kind === 'refund' ? -row.amount : row.amount),
+        amount: (grouped.get(key)?.amount ?? 0) + signedWon(row),
       });
     }
 
@@ -450,6 +458,43 @@ function WidgetBody({
           );
         })}
       </div>
+    </>
+  );
+}
+
+function CustomRangeInputs({
+  query,
+  onChange,
+}: {
+  query: CustomQuery;
+  onChange: (query: CustomQuery) => void;
+}) {
+  return (
+    <>
+      <label>
+        시작일
+        <input
+          type="date"
+          value={query.from}
+          max={query.to}
+          onChange={event => {
+            if (event.target.value && event.target.value <= query.to)
+              onChange({ ...query, from: event.target.value });
+          }}
+        />
+      </label>
+      <label>
+        종료일
+        <input
+          type="date"
+          value={query.to}
+          min={query.from}
+          onChange={event => {
+            if (event.target.value && event.target.value >= query.from)
+              onChange({ ...query, to: event.target.value });
+          }}
+        />
+      </label>
     </>
   );
 }
@@ -2073,16 +2118,11 @@ function App() {
               value={active.query.period}
               onChange={e =>
                 updateWidget(active.id, {
-                  query: {
-                    ...active.query,
-                    period: e.target.value as Widget['query']['period'],
-                    ...(e.target.value === 'custom'
-                      ? {
-                          from: active.query.from ?? seoulDate(new Date()),
-                          to: active.query.to ?? seoulDate(new Date()),
-                        }
-                      : {}),
-                  },
+                  query: withPeriod(
+                    active.query,
+                    periodSchema.parse(e.target.value),
+                    seoulDate(new Date()),
+                  ),
                 })
               }
             >
@@ -2094,32 +2134,10 @@ function App() {
             </select>
           </label>
           {active.query.period === 'custom' && (
-            <>
-              <label>
-                시작일
-                <input
-                  type="date"
-                  value={active.query.from}
-                  max={active.query.to}
-                  onChange={e => {
-                    if (e.target.value && e.target.value <= active.query.to!)
-                      updateWidget(active.id, { query: { ...active.query, from: e.target.value } });
-                  }}
-                />
-              </label>
-              <label>
-                종료일
-                <input
-                  type="date"
-                  value={active.query.to}
-                  min={active.query.from}
-                  onChange={e => {
-                    if (e.target.value && e.target.value >= active.query.from!)
-                      updateWidget(active.id, { query: { ...active.query, to: e.target.value } });
-                  }}
-                />
-              </label>
-            </>
+            <CustomRangeInputs
+              query={active.query}
+              onChange={query => updateWidget(active.id, { query })}
+            />
           )}
           <label>
             가맹점에 포함된 말

@@ -1,37 +1,64 @@
-import type { ClassificationRule, LedgerQuery, Transaction } from './contracts';
+import type { ClassificationRule, LedgerQuery, Period, Transaction } from './contracts';
 
 export function seoulDate(now: Date): string {
   return new Date(now.valueOf() + 9 * 3600_000).toISOString().slice(0, 10);
 }
 
 export function bounds(query: LedgerQuery, now: Date): [string, string] {
-  const today = seoulDate(now);
-  if (query.period === 'all') return ['0000-01-01', '9999-12-31'];
-
-  if (query.period === 'custom') {
-    if (!query.from || !query.to || query.from > query.to) throw new Error('Invalid range');
-    return [query.from, query.to];
+  switch (query.period) {
+    case 'all':
+      return ['0000-01-01', '9999-12-31'];
+    case 'custom':
+      if (query.from > query.to) throw new Error('Invalid range');
+      return [query.from, query.to];
+    case 'this-week':
+      return weekBounds(seoulDate(now));
+    case 'this-month':
+      return monthBounds(seoulDate(now), 0);
+    case 'last-month':
+      return monthBounds(seoulDate(now), -1);
+    default: {
+      const unknownPeriod: never = query;
+      throw new Error(`Unknown period: ${String(unknownPeriod)}`);
+    }
   }
+}
 
-  const [year, month] = today.split('-').map(Number);
-
-  if (query.period === 'this-week') {
-    const day = new Date(`${today}T00:00:00Z`);
-    const offset = (day.getUTCDay() + 6) % 7;
-    const start = new Date(day.valueOf() - offset * 86400_000);
-
-    return [
-      start.toISOString().slice(0, 10),
-      new Date(start.valueOf() + 6 * 86400_000).toISOString().slice(0, 10),
-    ];
-  }
-
-  const offset = query.period === 'last-month' ? -1 : 0;
+function weekBounds(today: string): [string, string] {
+  const day = new Date(`${today}T00:00:00Z`);
+  const offset = (day.getUTCDay() + 6) % 7;
+  const start = new Date(day.valueOf() - offset * 86400_000);
 
   return [
-    new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(0, 10),
-    new Date(Date.UTC(year, month + offset, 0)).toISOString().slice(0, 10),
+    start.toISOString().slice(0, 10),
+    new Date(start.valueOf() + 6 * 86400_000).toISOString().slice(0, 10),
   ];
+}
+
+function monthBounds(today: string, monthOffset: number): [string, string] {
+  const [year, month] = today.split('-').map(Number);
+
+  return [
+    new Date(Date.UTC(year, month - 1 + monthOffset, 1)).toISOString().slice(0, 10),
+    new Date(Date.UTC(year, month + monthOffset, 0)).toISOString().slice(0, 10),
+  ];
+}
+
+/** The query over another period; a custom range keeps its dates, or starts on today. */
+export function withPeriod(query: LedgerQuery, period: Period, today: string): LedgerQuery {
+  switch (period) {
+    case 'this-month':
+    case 'last-month':
+    case 'this-week':
+    case 'all':
+      return { ...query, period, from: undefined, to: undefined };
+    case 'custom':
+      return query.period === 'custom' ? query : { ...query, period, from: today, to: today };
+    default: {
+      const unknownPeriod: never = period;
+      throw new Error(`Unknown period: ${String(unknownPeriod)}`);
+    }
+  }
 }
 
 export function selectTransactions(
@@ -55,6 +82,11 @@ export function selectTransactions(
   );
 }
 
+/** A refund counts against spending: negative integer won. */
+export function signedWon(transaction: Pick<Transaction, 'kind' | 'amount'>): number {
+  return transaction.kind === 'refund' ? -transaction.amount : transaction.amount;
+}
+
 // Purchase-date accounting: full purchase amount on purchase day; refunds negative on refund day.
 // Installment metadata never creates extra expenses; bill payment is not imported as a purchase.
 export function summarize(rows: Transaction[]) {
@@ -63,7 +95,7 @@ export function summarize(rows: Transaction[]) {
   let total = 0;
 
   for (const t of rows) {
-    const amount = t.kind === 'refund' ? -t.amount : t.amount;
+    const amount = signedWon(t);
     total += amount;
     if (!Number.isSafeInteger(total)) throw new Error('금액 합계 범위를 초과했습니다.');
     byCategory[t.category] = (byCategory[t.category] ?? 0) + amount;

@@ -1,14 +1,10 @@
 import { z } from 'zod';
-import { categorySchema } from './contracts';
+import { categorySchema, periodSchema, type LedgerQuery, type Period } from './contracts';
 import { yesThreshold, type JevAnswerReader, type JevQuestions } from './jev-model';
 
 type Category = z.infer<typeof categorySchema>;
 
-const periodSchema = z.enum(['this-month', 'last-month', 'this-week', 'all', 'custom']);
-
 const chatKindSchema = z.enum(['total', 'bars', 'receipt', 'calendar']);
-
-type Period = z.infer<typeof periodSchema>;
 
 type ChatKind = z.infer<typeof chatKindSchema>;
 
@@ -281,7 +277,7 @@ const widgetTitleCharacterLimit = 60;
 
 /** A fixed-form title built from the plan: Jev chooses, it never writes text. */
 export function chatTitle(options: {
-  query: ChatPlanQuery;
+  query: LedgerQuery;
   kind: ChatKind;
   subject: string | null;
 }): string {

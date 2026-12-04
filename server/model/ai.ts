@@ -1,5 +1,3 @@
-import { z } from 'zod';
-import { categorySchema, dateSchema, querySchema, type LedgerQuery } from '../../domain/contracts';
 import { bounds, seoulDate, selectTransactions, summarize } from '../../domain/ledger';
 import { newWidget } from '../../domain/templates';
 import { Store } from '../store';
@@ -14,29 +12,10 @@ import {
   type ChatCandidates,
 } from '../../domain/jev-chat';
 import { redactIdentifiers } from '../../domain/extraction/extraction';
+import { resolvePlanQuery, type PlanAliases, type PlanQuery } from '../../domain/plan-query';
+import type { LedgerQuery } from '../../domain/contracts';
 
-const planQuery = z
-  .object({
-    period: z.enum(['this-month', 'last-month', 'this-week', 'all', 'custom']),
-    from: dateSchema.nullable(),
-    to: dateSchema.nullable(),
-    recorder: z.string().max(24),
-    cardHolder: z.string().max(24).optional(),
-    spender: z.string().max(24).optional(),
-    category: categorySchema.nullable(),
-    merchant: z.string().max(120).nullable(),
-    groupCategory: z.string().max(24).nullable().optional(),
-  })
-  .strict();
-
-type Context = {
-  aliases: Map<string, string | null>;
-  labels: Record<string, string>;
-  categoryAliases: Map<
-    string,
-    { id: string; name: string; baseCategory: z.infer<typeof categorySchema> }
-  >;
-};
+type Context = PlanAliases & { labels: Record<string, string> };
 
 export class AiService {
   constructor(
@@ -46,50 +25,30 @@ export class AiService {
 
   private async context(userId: string, groupId: string): Promise<Context> {
     const members = await this.store.members(userId, groupId);
-    const aliases = new Map<string, string | null>([
+    const people = new Map<string, string | null>([
       ['all', null],
       ['me', userId],
     ]);
     const labels: Record<string, string> = { all: '전체', me: '나' };
 
     members.forEach((member, index) => {
-      aliases.set(`member${index}`, String(member.id));
+      people.set(`member${index}`, String(member.id));
       labels[`member${index}`] = String(member.name);
     });
 
-    const categoryAliases = new Map(
+    const categories = new Map(
       (await this.store.groupCategories(userId, groupId)).map((category, index) => [
         `group${index}`,
         category,
       ]),
     );
-    return { aliases, labels, categoryAliases };
+    return { people, labels, categories };
   }
 
-  private query(plan: z.infer<typeof planQuery>, context: Context): LedgerQuery {
-    if (
-      [plan.recorder, plan.cardHolder, plan.spender].some(
-        alias => alias !== undefined && !context.aliases.has(alias),
-      )
-    )
-      throw new ApiError(422, '누구의 소비를 볼지 다시 지정해 주세요.');
-
-    const groupCategory = plan.groupCategory
-      ? context.categoryAliases.get(plan.groupCategory)
-      : undefined;
-    if (plan.groupCategory && !groupCategory)
-      throw new ApiError(422, '가계부 카테고리를 다시 지정해 주세요.');
-
-    return querySchema.parse({
-      period: plan.period,
-      ...(plan.period === 'custom' ? { from: plan.from, to: plan.to } : {}),
-      ownerId: context.aliases.get(plan.recorder),
-      ...(plan.cardHolder !== undefined ? { payerId: context.aliases.get(plan.cardHolder) } : {}),
-      ...(plan.spender !== undefined ? { consumerId: context.aliases.get(plan.spender) } : {}),
-      category: groupCategory?.baseCategory ?? plan.category,
-      ...(groupCategory ? { groupCategoryId: groupCategory.id } : {}),
-      merchant: plan.merchant,
-    });
+  private query(plan: PlanQuery, context: Context): LedgerQuery {
+    const resolution = resolvePlanQuery(plan, context);
+    if (resolution.type === 'refused') throw new ApiError(422, resolution.message);
+    return resolution.query;
   }
 
   private async askJev(
@@ -122,10 +81,10 @@ export class AiService {
     const candidates = findChatCandidates({
       request,
       today: seoulDate(new Date()),
-      members: [...context.aliases.keys()]
+      members: [...context.people.keys()]
         .filter(alias => alias.startsWith('member'))
         .map(alias => ({ alias, name: context.labels[alias] })),
-      groupCategories: [...context.categoryAliases].map(([alias, { name }]) => ({ alias, name })),
+      groupCategories: [...context.categories].map(([alias, { name }]) => ({ alias, name })),
     });
 
     const plan = readChatPlan(await this.askJev(userId, request, candidates), candidates);
@@ -161,7 +120,7 @@ export class AiService {
         ...newWidget(
           plan.kind,
           chatTitle({
-            query: plan.query,
+            query,
             kind: plan.kind,
             subject: categoryLabel ?? query.merchant ?? null,
           }),
