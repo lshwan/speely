@@ -58,7 +58,13 @@
     "zod": "^4.6.7"
   },
   "overrides": {
-    "simple-git": "^4.0.2"
+    "simple-git": "^4.0.2",
+    "@capacitor/cli": {
+      "tar": "^8.0.5"
+    },
+    "cmake-js": {
+      "tar": "^8.0.5"
+    }
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
