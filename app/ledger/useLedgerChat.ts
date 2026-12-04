@@ -2,7 +2,7 @@ import { api } from '../api';
 import type { Widget } from '../../domain/contracts';
 import { redactIdentifiers } from '../../domain/extraction/extraction';
 
-export type ChatAnswer = { text: string; widget?: Widget };
+type ChatAnswer = { text: string; widget?: Widget };
 
 type LedgerChat = { ask: (group: string, prompt: string) => Promise<ChatAnswer> };
 
