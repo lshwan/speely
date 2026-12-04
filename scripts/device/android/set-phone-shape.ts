@@ -7,7 +7,7 @@ import {
   currentShape,
   describeReading,
   ensureShape,
-  hasOneShape,
+  foldSupport,
   phoneShapes,
   readDeviceStates,
   releaseShape,
@@ -19,9 +19,10 @@ import {
 //   npx tsx scripts/device/android/set-phone-shape.ts ensure folded|unfolded [--operator-timeout-seconds N]
 //   npx tsx scripts/device/android/set-phone-shape.ts check folded|unfolded
 //   npx tsx scripts/device/android/set-phone-shape.ts release
-// fold-support prints one-shape for a phone whose listed device states hold no fold, else foldable; ensure
-// asks the phone for the shape over adb, then the operator, and exits 1 unless the display confirms it in time;
-// check exits 1 unless the phone is still in it; release hands the fold back to the hinge.
+// fold-support prints one-shape for a phone whose listed device states hold no fold, foldable for one with a
+// fold or no device-state service, and exits 1 when the listing names no state; ensure asks the phone for the
+// shape over adb, then the operator, and exits 1 unless the display confirms it in time; check exits 1 unless
+// the phone is still in it; release hands the fold back to the hinge.
 
 const defaultOperatorTimeoutSeconds = 300;
 const settleMs = 15000;
@@ -59,8 +60,12 @@ await assertPhysicalHardware(adb.run);
 
 switch (command) {
   case 'fold-support': {
-    const oneShape = hasOneShape(await readDeviceStates(adb.run));
-    process.stdout.write(`${oneShape ? 'one-shape' : 'foldable'}\n`);
+    const support = foldSupport(await readDeviceStates(adb.run));
+    if (support === 'unknown')
+      throw new Error(
+        `phone: ${adb.serial} answered device_state print-states with no device state, so whether it folds is unknown`,
+      );
+    process.stdout.write(`${support}\n`);
     break;
   }
   case 'ensure': {

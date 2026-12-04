@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ensureShape,
-  hasOneShape,
+  foldSupport,
   readDeviceStates,
   readFoldStates,
   readShape,
@@ -224,25 +224,33 @@ describe('whether the phone can fold', () => {
     throw missingServiceError;
   };
 
-  it('reads a phone listing folded and fully open states as foldable, with two shapes', async () => {
+  it('reads a phone listing folded and fully open states as foldable', async () => {
     const reading = await readDeviceStates(printing(printStates));
     expect(reading).toEqual({
       type: 'listed',
       fold: { type: 'foldable', foldedId: 0, unfoldedId: 2 },
     });
-    expect(hasOneShape(reading)).toBe(false);
+    expect(foldSupport(reading)).toBe('foldable');
   });
 
   it('gives one shape only to a phone that lists its device states and no fold among them', async () => {
-    expect(hasOneShape(await readDeviceStates(printing(oneDefaultState)))).toBe(true);
+    expect(foldSupport(await readDeviceStates(printing(oneDefaultState)))).toBe('one-shape');
     const unlisted = await readDeviceStates(withoutService);
     expect(unlisted).toEqual({ type: 'no-service' });
-    expect(hasOneShape(unlisted)).toBe(false);
+    expect(foldSupport(unlisted)).toBe('foldable');
   });
 
-  it('tells the blind session adb cannot fold a phone without fold states or without the service', async () => {
-    expect(await readFoldStates(printing(oneDefaultState))).toEqual({ type: 'unsupported' });
-    expect(await readFoldStates(withoutService)).toEqual({ type: 'unsupported' });
+  it('leaves fold support unknown when the listing names no state, empty or unparseable', async () => {
+    for (const output of ['', 'Supported states: [\n]\n', 'device_state: unexpected format\n']) {
+      const reading = await readDeviceStates(printing(output));
+      expect(reading).toEqual({ type: 'no-state-listed' });
+      expect(foldSupport(reading)).toBe('unknown');
+    }
+  });
+
+  it('tells the blind session adb cannot fold a phone without fold states, the service or a listed state', async () => {
+    for (const runAdb of [printing(oneDefaultState), withoutService, printing('')])
+      expect(await readFoldStates(runAdb)).toEqual({ type: 'unsupported' });
   });
 
   it('fails when the states cannot be listed for another reason, rather than guessing', async () => {

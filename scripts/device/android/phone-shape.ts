@@ -1,4 +1,9 @@
-import { foldStates, screenSize, type FoldStates } from '../exploratory/android-readings';
+import {
+  foldStates,
+  listedDeviceStates,
+  screenSize,
+  type FoldStates,
+} from '../exploratory/android-readings';
 import { failedCommandOutput, type RunAdb } from './physical-device';
 
 /** The two screens of a foldable: the narrow cover screen, or the wide inner one. */
@@ -63,31 +68,46 @@ function failureLine(error: unknown): string {
 
 const missingDeviceStateService = /Can't find service: device_state/;
 
-/** The fold states the phone lists, or that it has no device-state service to list them. */
-export type DeviceStatesReading = { type: 'listed'; fold: FoldStates } | { type: 'no-service' };
+/** The fold states the phone lists, that it has no device-state service, or that its listing named no state. */
+export type DeviceStatesReading =
+  { type: 'listed'; fold: FoldStates } | { type: 'no-service' } | { type: 'no-state-listed' };
 
 export async function readDeviceStates(runAdb: RunAdb): Promise<DeviceStatesReading> {
   try {
-    const printStates = await runAdb('shell', 'cmd', 'device_state', 'print-states');
-    return { type: 'listed', fold: foldStates(printStates.stdout) };
+    const { stdout } = await runAdb('shell', 'cmd', 'device_state', 'print-states');
+    if (listedDeviceStates(stdout).length === 0) return { type: 'no-state-listed' };
+    return { type: 'listed', fold: foldStates(stdout) };
   } catch (error) {
     if (missingDeviceStateService.test(failedCommandOutput(error))) return { type: 'no-service' };
     throw error;
   }
 }
 
-/** Whether adb can fold the phone: a phone without the device-state service cannot. */
+/** Whether adb can fold the phone: not without the device-state service, nor without a state id to ask for. */
 export async function readFoldStates(runAdb: RunAdb): Promise<FoldStates> {
   const reading = await readDeviceStates(runAdb);
   return reading.type === 'listed' ? reading.fold : { type: 'unsupported' };
 }
 
+export type FoldSupport = 'foldable' | 'one-shape' | 'unknown';
+
 /**
- * A phone with one shape lists its device states and none is a fold. Without the service the hinge may still
- * fold it, so only the operator can tell.
+ * One shape only on positive evidence: listed states, none a fold. Without the service the hinge may still fold
+ * the phone, so the operator decides; a listing that names no state proves nothing.
  */
-export function hasOneShape(reading: DeviceStatesReading): boolean {
-  return reading.type === 'listed' && reading.fold.type === 'unsupported';
+export function foldSupport(reading: DeviceStatesReading): FoldSupport {
+  switch (reading.type) {
+    case 'listed':
+      return reading.fold.type === 'foldable' ? 'foldable' : 'one-shape';
+    case 'no-service':
+      return 'foldable';
+    case 'no-state-listed':
+      return 'unknown';
+    default: {
+      const unhandled: never = reading;
+      return unhandled;
+    }
+  }
 }
 
 type StatesListing = { type: 'listed'; output: string } | { type: 'failed'; reason: string };
