@@ -158,16 +158,13 @@ describe('reading answers', () => {
   });
 });
 
-it('titles the widget from the plan', () => {
+it('titles the widget from the resolved query', () => {
   const query = {
     period: 'custom' as const,
     from: '2026-09-01',
     to: '2026-09-30',
-    recorder: 'all',
-    cardHolder: 'all',
-    spender: 'all',
+    ownerId: null,
     category: null,
-    groupCategory: null,
     merchant: null,
   };
   expect(chatTitle({ query, kind: 'receipt', subject: '스타벅스' })).toBe(

@@ -36,7 +36,7 @@
     "module-state(no-module-let)": 1
   },
   "app/App.tsx": {
-    "eslint(id-length)": 63,
+    "eslint(id-length)": 61,
     "eslint(no-nested-ternary)": 7,
     "react-hooks(exhaustive-deps)": 2,
     "react(jsx-key)": 5,
@@ -45,7 +45,7 @@
     "react(set-state-in-effect)": 3,
     "typescript(no-base-to-string)": 3,
     "typescript(no-misused-promises)": 2,
-    "typescript(no-non-null-assertion)": 15
+    "typescript(no-non-null-assertion)": 13
   },
   "app/design/DesignDraftPanel.tsx": {
     "react-hooks(exhaustive-deps)": 1,
@@ -124,7 +124,7 @@
     "typescript(no-non-null-assertion)": 1
   },
   "domain/contracts.ts": {
-    "eslint(id-length)": 3,
+    "eslint(id-length)": 2,
     "eslint(no-control-regex)": 1
   },
   "domain/design-equality.ts": {
@@ -139,10 +139,6 @@
   "domain/extraction/extraction-batch.ts": {
     "eslint(id-length)": 1,
     "eslint(max-params)": 1
-  },
-  "domain/extraction/extraction.ts": {
-    "eslint(id-length)": 4,
-    "typescript(no-non-null-assertion)": 2
   },
   "domain/extraction/statement-text.ts": {
     "eslint(no-nested-ternary)": 1

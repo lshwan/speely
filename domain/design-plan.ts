@@ -2,8 +2,7 @@ import { z } from 'zod';
 import {
   categorySchema,
   dashboardSchema,
-  dateSchema,
-  querySchema,
+  periodSchema,
   widgetSchema,
   type Dashboard,
   type LedgerQuery,
@@ -20,6 +19,13 @@ import {
   jsonString,
   jsonStructure,
 } from './json-grammar';
+import {
+  planQuerySchema,
+  resolvePlanQuery,
+  type PlanAliases,
+  type PlanCategory,
+  type PlanQuery,
+} from './plan-query';
 
 /** A design request the plan cannot satisfy; the message is shown to the user as is. */
 export class DesignPlanError extends Error {
@@ -31,41 +37,17 @@ export class DesignPlanError extends Error {
 
 export type DesignMember = { readonly id: string; readonly name: string };
 
-export type DesignCategory = {
-  readonly id: string;
-  readonly name: string;
-  readonly baseCategory: z.infer<typeof categorySchema>;
-};
+export type DesignCategory = PlanCategory;
 
 /** The household as the model sees it: aliases instead of ids, so a plan can only name people and categories offered here. */
-export type DesignContext = {
-  readonly people: ReadonlyMap<string, string | null>;
+export type DesignContext = PlanAliases & {
   readonly labels: Readonly<Record<string, string>>;
-  readonly categories: ReadonlyMap<string, DesignCategory>;
   readonly today: string;
 };
 
 const designWidgetLimit = 24;
 
 const designActionLimit = 12;
-
-const periods = ['this-month', 'last-month', 'this-week', 'all', 'custom'] as const;
-
-const planQuerySchema = z
-  .object({
-    period: z.enum(periods),
-    from: dateSchema.nullable(),
-    to: dateSchema.nullable(),
-    recorder: z.string().max(24),
-    cardHolder: z.string().max(24).optional(),
-    spender: z.string().max(24).optional(),
-    category: categorySchema.nullable(),
-    merchant: z.string().max(120).nullable(),
-    groupCategory: z.string().max(24).nullable().optional(),
-  })
-  .strict();
-
-type PlanQuery = z.infer<typeof planQuerySchema>;
 
 const plannedWidgetSchema = widgetSchema
   .omit({ id: true, query: true })
@@ -264,7 +246,7 @@ export function designPlanGrammar(context: DesignContext, widgetCount: number): 
   const rotation = jsonIntegerRange(-8, 8);
 
   const query = object([
-    { key: 'period', value: jsonEnum(periods) },
+    { key: 'period', value: jsonEnum(periodSchema.options) },
     { key: 'from', value: jsonNullable(date) },
     { key: 'to', value: jsonNullable(date) },
     { key: 'recorder', value: person },
@@ -441,30 +423,9 @@ export function checkCopiedText(copy: NoteCopy, request: string): void {
 }
 
 function resolveQuery(plan: PlanQuery, context: DesignContext): LedgerQuery {
-  if (
-    [plan.recorder, plan.cardHolder, plan.spender].some(
-      alias => alias !== undefined && !context.people.has(alias),
-    )
-  )
-    throw new DesignPlanError('누구의 소비를 볼지 다시 지정해 주세요.');
-
-  const groupCategory = plan.groupCategory ? context.categories.get(plan.groupCategory) : undefined;
-  if (plan.groupCategory && !groupCategory)
-    throw new DesignPlanError('가계부 카테고리를 다시 지정해 주세요.');
-
-  const query = querySchema.safeParse({
-    period: plan.period,
-    ...(plan.period === 'custom' ? { from: plan.from, to: plan.to } : {}),
-    ownerId: context.people.get(plan.recorder),
-    ...(plan.cardHolder !== undefined ? { payerId: context.people.get(plan.cardHolder) } : {}),
-    ...(plan.spender !== undefined ? { consumerId: context.people.get(plan.spender) } : {}),
-    category: groupCategory?.baseCategory ?? plan.category,
-    ...(groupCategory ? { groupCategoryId: groupCategory.id } : {}),
-    merchant: plan.merchant,
-  });
-
-  if (!query.success) throw new DesignPlanError('조회 기간과 조건을 다시 지정해 주세요.');
-  return query.data;
+  const resolution = resolvePlanQuery(plan, context);
+  if (resolution.type === 'refused') throw new DesignPlanError(resolution.message);
+  return resolution.query;
 }
 
 function parsed<Parsed>(schema: z.ZodType<Parsed>, value: unknown, message: string): Parsed {

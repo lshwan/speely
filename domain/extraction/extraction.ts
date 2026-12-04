@@ -9,74 +9,88 @@ export function parseExtraction(text: string) {
   return extractionSchema.parse(JSON.parse(cleaned));
 }
 
-export function validateEvidence(row: ExtractedTransaction, raw: string): string[] {
-  const issues: string[] = [];
+type EvidenceField = 'issuer' | 'merchant' | 'amount' | 'date' | 'time' | 'kind';
 
-  for (const field of ['issuer', 'merchant', 'amount', 'date', 'time', 'kind'] as const) {
-    const evidence = row.evidence[field];
+const evidenceFields: readonly EvidenceField[] = [
+  'issuer',
+  'merchant',
+  'amount',
+  'date',
+  'time',
+  'kind',
+];
 
-    if (row[field] === null) {
-      issues.push(`${field}:missing`);
-      continue;
-    }
+type MismatchCheck<Field extends EvidenceField> = (
+  value: NonNullable<ExtractedTransaction[Field]>,
+  evidence: string,
+  raw: string,
+) => boolean;
 
-    if (!evidence || !raw.includes(evidence)) {
-      issues.push(`${field}:unsupported`);
-      continue;
-    }
+// A quoted CSV cell writes " as "": the value reads it once, the evidence keeps the source text.
+function quotedTextMismatch(value: string, evidence: string): boolean {
+  return !evidence.includes(value) && !evidence.replaceAll('""', '"').includes(value);
+}
 
-    // A quoted CSV cell writes " as "": the value reads it once, the evidence keeps the source text.
-    if (
-      (field === 'issuer' || field === 'merchant') &&
-      !evidence.includes(String(row[field])) &&
-      !evidence.replaceAll('""', '"').includes(String(row[field]))
-    )
-      issues.push(`${field}:mismatch`);
+function amountMismatch(value: number, evidence: string, raw: string): boolean {
+  // Compare complete numeric tokens: a decimal must not support either
+  // its integer or fractional fragment, nor malformed thousands grouping.
+  const numbers = [...evidence.matchAll(/[\d,.]+/g)].filter(
+    match =>
+      /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(match[0]) &&
+      Number(match[0].replaceAll(',', '')) === value,
+  );
+  if (numbers.length === 0) return true;
 
-    if (field === 'amount') {
-      // Compare complete numeric tokens: a decimal must not support either
-      // its integer or fractional fragment, nor malformed thousands grouping.
-      const numbers = [...evidence.matchAll(/[\d,.]+/g)].filter(
-        m =>
-          /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(m[0]) &&
-          Number(m[0].replaceAll(',', '')) === row.amount,
-      );
+  const sourceNumbers = new Map(
+    [...raw.matchAll(/[\d,.]+/g)].map(match => [match.index, match[0]]),
+  );
 
-      const sourceNumbers = new Map([...raw.matchAll(/[\d,.]+/g)].map(m => [m.index, m[0]]));
-      let supported = numbers.length > 0;
-
-      // A copied excerpt can itself truncate a number. Match its occurrence
-      // against the complete token at that exact position in the source.
-      // Reject ambiguous copies: a matching time or another amount elsewhere
-      // must not legitimize a truncated occurrence.
-      for (
-        let start = raw.indexOf(evidence);
-        start >= 0;
-        start = raw.indexOf(evidence, start + 1)
-      ) {
-        if (!numbers.some(m => sourceNumbers.get(start + m.index) === m[0])) {
-          supported = false;
-          break;
-        }
-      }
-
-      if (!supported) issues.push('amount:mismatch');
-    }
-
-    if (field === 'date') {
-      const parts = evidence.match(/\d+/g)?.map(Number);
-      const expected = row.date!.split('-').map(Number);
-      if (!parts || parts.length !== 3 || !expected.every((n, i) => n === parts[i]))
-        issues.push('date:mismatch');
-    }
-
-    if (field === 'time' && !evidence.includes(row.time!)) issues.push('time:mismatch');
-
-    if (field === 'kind') {
-      const refund = /취소|환불|refund|cancel/i.test(evidence);
-      if ((row.kind === 'refund') !== refund) issues.push('kind:mismatch');
-    }
+  // A copied excerpt can itself truncate a number. Match its occurrence
+  // against the complete token at that exact position in the source.
+  // Reject ambiguous copies: a matching time or another amount elsewhere
+  // must not legitimize a truncated occurrence.
+  for (let start = raw.indexOf(evidence); start >= 0; start = raw.indexOf(evidence, start + 1)) {
+    if (!numbers.some(match => sourceNumbers.get(start + match.index) === match[0])) return true;
   }
+  return false;
+}
+
+function dateMismatch(value: string, evidence: string): boolean {
+  const parts = evidence.match(/\d+/g)?.map(Number);
+  const expected = value.split('-').map(Number);
+  return !parts || parts.length !== 3 || !expected.every((part, index) => part === parts[index]);
+}
+
+function kindMismatch(value: ExtractedTransaction['kind'], evidence: string): boolean {
+  const refund = /취소|환불|refund|cancel/i.test(evidence);
+  return (value === 'refund') !== refund;
+}
+
+const mismatchChecks: { readonly [Field in EvidenceField]: MismatchCheck<Field> } = {
+  issuer: quotedTextMismatch,
+  merchant: quotedTextMismatch,
+  amount: amountMismatch,
+  date: dateMismatch,
+  time: (value, evidence) => !evidence.includes(value),
+  kind: kindMismatch,
+};
+
+function evidenceIssue<Field extends EvidenceField>(
+  field: Field,
+  row: ExtractedTransaction,
+  raw: string,
+): string | null {
+  const value = row[field];
+  if (value === null) return `${field}:missing`;
+
+  const evidence = row.evidence[field];
+  if (!evidence || !raw.includes(evidence)) return `${field}:unsupported`;
+
+  return mismatchChecks[field](value, evidence, raw) ? `${field}:mismatch` : null;
+}
+
+export function validateEvidence(row: ExtractedTransaction, raw: string): string[] {
+  const issues = evidenceFields.flatMap(field => evidenceIssue(field, row, raw) ?? []);
 
   if (row.currency !== 'KRW') issues.push('currency:review');
   if (row.installments === null) issues.push('installments:missing');

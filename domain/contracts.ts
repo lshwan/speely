@@ -104,26 +104,41 @@ export type Transaction = TransactionInput & {
   patternSuggestion?: { category: z.infer<typeof categorySchema> };
 };
 
-export const querySchema = z
+export const periodSchema = z.enum(['this-month', 'last-month', 'this-week', 'all', 'custom']);
+
+export type Period = z.infer<typeof periodSchema>;
+
+const queryFilters = {
+  ownerId: z.uuid().nullable(),
+  payerId: z.uuid().nullable().optional(),
+  consumerId: z.uuid().nullable().optional(),
+  category: categorySchema.nullable(),
+  groupCategoryId: z.uuid().nullable().optional(),
+  merchant: z.string().max(120).nullable(),
+};
+
+const ignoredDateSchema = dateSchema.transform(() => undefined).optional();
+
+// Stored dashboards keep the dates of a period switched away from custom; they parse and are dropped.
+const relativeQuerySchema = z
   .object({
-    period: z.enum(['this-month', 'last-month', 'this-week', 'all', 'custom']),
-    from: dateSchema.optional(),
-    to: dateSchema.optional(),
-    ownerId: z.uuid().nullable(),
-    payerId: z.uuid().nullable().optional(),
-    consumerId: z.uuid().nullable().optional(),
-    category: categorySchema.nullable(),
-    groupCategoryId: z.uuid().nullable().optional(),
-    merchant: z.string().max(120).nullable(),
+    period: periodSchema.exclude(['custom']),
+    from: ignoredDateSchema,
+    to: ignoredDateSchema,
+    ...queryFilters,
   })
+  .strict();
+
+const customQuerySchema = z
+  .object({ period: z.literal('custom'), from: dateSchema, to: dateSchema, ...queryFilters })
   .strict()
-  .superRefine((q, ctx) => {
-    if (q.period === 'custom' && (!q.from || !q.to || q.from > q.to)) {
-      ctx.addIssue({ code: 'custom', message: '기간의 시작일과 종료일을 확인하세요.' });
-    }
-  });
+  .refine(query => query.from <= query.to, '기간의 시작일과 종료일을 확인하세요.');
+
+export const querySchema = z.discriminatedUnion('period', [relativeQuerySchema, customQuerySchema]);
 
 export type LedgerQuery = z.infer<typeof querySchema>;
+
+export type CustomQuery = z.infer<typeof customQuerySchema>;
 
 const colorSchema = z.string().regex(/^#[a-fA-F0-9]{6}$/);
 
