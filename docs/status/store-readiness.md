@@ -4,7 +4,7 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 
 # 스토어 제출 준비 점검표
 
-기준일 2026-10-23. 각 항목은 **저장소에서 완료**, **사용자 필요**(무엇을 해야 하는지 포함), **미완료**(저장소 작업이 남음) 중 하나로 표시한다. 이 문서는 심사 통과를 보장하지 않으며 제출·업로드·서명 키 생성은 하지 않았다. 배경과 이전 판단은 [스토어 제출 준비](store-submission.md)를 따른다.
+기준일 2026-10-23, 2026-12-04에 코드와 공개 주소를 다시 대조했다. 각 항목은 **저장소에서 완료**, **사용자 필요**(무엇을 해야 하는지 포함), **미완료**(저장소 작업이 남음) 중 하나로 표시한다. 이 문서는 심사 통과를 보장하지 않으며 제출·업로드·서명 키 생성은 하지 않았다. 배경과 이전 판단은 [스토어 제출 준비](store-submission.md)를 따른다.
 
 ## 한눈에 보기
 
@@ -20,11 +20,11 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 | 계정 삭제 URL·앱 내 경로 | 앱 내 완료, 웹 URL 미완료 | 앱 내 완료 |
 | 콘텐츠 등급 | 사용자 필요(아래 답변) | 사용자 필요(아래 답변) |
 | 스크린샷 | 사용자 필요(목록 아래) | 사용자 필요(목록 아래) |
-| 접근성 | PR #57 병합 대기(아래) | PR #57 병합 대기(아래) |
+| 접근성 | 저장소에서 완료(PR #57, 2026-10-23 병합), 실기기 TalkBack 점검은 사용자 필요 | 저장소에서 완료(PR #57), 실기기 VoiceOver 점검은 사용자 필요 |
 
 ## 아이콘과 스플래시 — 사용자 필요
 
-현재 Android `mipmap-*`와 iOS `AppIcon.appiconset`, 두 플랫폼의 스플래시는 Capacitor 기본 이미지(파란 X 모양)다. Speely 브랜드 이미지가 아니므로 그대로 제출하면 안 된다. 브랜드 원본은 사용자가 정한다.
+현재(2026-12-04 확인, 첫 커밋 이후 변경 없음) Android `mipmap-*`와 iOS `AppIcon.appiconset`, 두 플랫폼의 스플래시는 Capacitor 기본 이미지(파란 X 모양)다. Speely 브랜드 이미지가 아니므로 그대로 제출하면 안 된다. 브랜드 원본은 사용자가 정한다.
 
 필요한 원본과 크기:
 
@@ -46,7 +46,7 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 ## 대상 SDK와 배포 대상
 
 - **Android — 저장소에서 완료.** `compileSdk`/`targetSdk` 36, `minSdk` 23(`android/variables.gradle`). Play는 2026-08-31부터 신규 앱·업데이트에 API 36 이상을 요구한다(연장 신청 시 2026-11-01). [Google 대상 API 요건](https://developer.android.com/google/play/requirements/target-sdk)
-- **iOS — 사용자 필요.** 배포 대상 iOS 14.0(Capacitor 7 최소). App Store Connect는 2026-04-28부터 Xcode 26·iOS 26 SDK로 빌드한 업로드만 받는다. 이 Mac은 macOS 15.5/Xcode 16.2이고 Xcode 26은 macOS 15.6 이상이 필요하다. 사용자는 macOS·Xcode를 올리거나 다른 빌드 호스트를 준비해야 한다. 이후 Xcode 26에서 시뮬레이터 빌드·UI 시험을 다시 돌려야 한다. [Apple SDK 요건](https://developer.apple.com/news/upcoming-requirements/)
+- **iOS — 사용자 필요.** 배포 대상 iOS 14.0(Capacitor 7 최소). App Store Connect는 2026-04-28부터 Xcode 26·iOS 26 SDK로 빌드한 업로드만 받는다. 이 Mac은 macOS 15.5/Xcode 16.2(2026-12-04 재확인)이고 Xcode 26은 macOS 15.6 이상이 필요하다. 사용자는 macOS·Xcode를 올리거나 다른 빌드 호스트를 준비해야 한다. 이후 Xcode 26에서 시뮬레이터 빌드·UI 시험을 다시 돌려야 한다. [Apple SDK 요건](https://developer.apple.com/news/upcoming-requirements/)
 
 ## 권한
 
@@ -111,11 +111,11 @@ Play는 SMS 권한 그룹을 제한하며 Play Console의 **권한 신고서(Per
 
 ## 개인정보 처리방침과 계정 삭제 URL — 미완료 + 사용자 필요
 
-2026-10-23 확인: `https://speely.app/privacy`, `/privacy-policy`, `/account-deletion`, `/delete-account`는 모두 404다. 두 스토어 모두 공개 접근 가능한 개인정보 처리방침 URL을 요구하고, Play는 앱 밖에서도 계정·데이터 삭제를 요청할 수 있는 웹 URL을 요구한다.
+2026-10-23 확인: `https://speely.app/privacy`, `/privacy-policy`, `/account-deletion`, `/delete-account`는 모두 404다. 2026-12-04에도 `/privacy`, `/account-deletion`은 404다. 두 스토어 모두 공개 접근 가능한 개인정보 처리방침 URL을 요구하고, Play는 앱 밖에서도 계정·데이터 삭제를 요청할 수 있는 웹 URL을 요구한다.
 
 - 앱 내 삭제: **저장소에서 완료.** 설정 › 계정 탈퇴(재인증, 공유 가계부 승계 선택, 본인 거래 삭제). [탈퇴 검토](../reviews/account-deletion-review.md)
 - 사용자 필요: 운영 주체 이름·연락처·보관 기간·국외 이전(Jev 공급자) 등 처리방침 본문을 확정한다. 내용이 정해지면 정적 페이지 두 개(처리방침, 삭제 방법 안내 — 웹에서 로그인 후 설정 › 계정 탈퇴, 또는 지원 이메일)를 서버에 추가하는 것은 저장소 작업이다.
-- `/.well-known/assetlinks.json`과 `apple-app-site-association`도 현재 403이다. 메일 링크를 앱으로 여는 App Link/Universal Link에 필요하며 서명 키 지문과 Team ID가 있어야 만들 수 있다(사용자 필요).
+- `/.well-known/assetlinks.json`과 `apple-app-site-association`도 현재(2026-12-04) 403이다. 메일 링크를 앱으로 여는 App Link/Universal Link에 필요하다. 두 파일을 내보내는 서버 코드(`server/app-links/`)는 이미 있고, `SPEELY_ANDROID_CERT_FINGERPRINTS`(서명 키 SHA-256 지문)와 `SPEELY_IOS_APP_IDS`(Team ID 포함 앱 ID) 값만 비어 있다(사용자 필요).
 
 ## 콘텐츠 등급 — 사용자 필요(설문 입력)
 
@@ -129,9 +129,9 @@ IARC(Play)·Apple 설문 예상 답변: 폭력·성적 콘텐츠·욕설·약물
 - App Store: 6.9인치 iPhone(1320×2868 등) 필수; iPad 지원(`project.pbxproj`의 `TARGETED_DEVICE_FAMILY = "1,2"`)을 유지하면 13인치 iPad(2064×2752)도 필수. iPhone 전용으로 바꾸려면 이 값을 `1`로 바꾼다(사용자 결정).
 - 권장 화면: 나의 다이어리, 소비 내역, 소비 가져오기(붙여넣기), 분류 확인, 함께 쓰기, 소비 이야기, 다이어리 꾸미기, 설정의 수집 안내(Android).
 
-## 접근성 — PR #57 병합 대기
+## 접근성 — 저장소에서 완료(PR #57, 2026-10-23 병합)
 
-PR #57이 병합되면 `tests/e2e/accessibility.spec.ts`가 데스크톱·모바일 프로젝트에서 가입·로그인·비밀번호 찾기/재설정, 빈 가계부와 기록이 있는 가계부의 모든 화면, 공유 분류, 다이어리 꾸미기·위젯 편집·모든 테마·임의 위젯 색, 가져오기(붙여넣기·직접 기록·미리보기·등록 알림), 탈퇴 확인을 axe WCAG 2.2 AA 규칙으로 검사한다. axe가 보지 않는 입력란 테두리 대비(3:1), 위젯 도구의 초점 가림, 모바일 44px 터치 영역, 데스크톱 200%·400% 확대에서 가로 스크롤 없음도 확인한다. 가져오기 대화상자의 초점 가두기·복원은 `tests/e2e/import-keyboard.spec.ts`가 검사한다. Android·iOS 셸은 WebView 하나뿐이라 TalkBack·VoiceOver는 같은 웹 의미 구조를 읽는다. 실제 기기에서 TalkBack·VoiceOver로 훑어보는 수동 점검은 남아 있다(사용자 필요, 물리 기기).
+`tests/e2e/accessibility.spec.ts`가 데스크톱·모바일 프로젝트에서 가입·로그인·비밀번호 찾기/재설정, 빈 가계부와 기록이 있는 가계부의 모든 화면, 공유 분류, 다이어리 꾸미기·위젯 편집·모든 테마·임의 위젯 색, 가져오기(붙여넣기·직접 기록·미리보기·등록 알림), 탈퇴 확인을 axe WCAG 2.2 AA 규칙으로 검사한다. axe가 보지 않는 입력란 테두리 대비(3:1), 위젯 도구의 초점 가림, 모바일 44px 터치 영역, 데스크톱 200%·400% 확대에서 가로 스크롤 없음도 확인한다. 가져오기 대화상자의 초점 가두기·복원은 `tests/e2e/import-keyboard.spec.ts`가 검사한다. Android·iOS 셸은 WebView 하나뿐이라 TalkBack·VoiceOver는 같은 웹 의미 구조를 읽는다. 실제 기기에서 TalkBack·VoiceOver로 훑어보는 수동 점검은 남아 있다(사용자 필요, 물리 기기).
 
 ## 사용자만 할 수 있는 일
 
