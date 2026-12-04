@@ -4,6 +4,8 @@ description: "Android notification access for capturing card-payment notificatio
 
 # Android 알림 접근 상태
 
+> 옛 Android 평가 하네스 `eval-android-notification-storage.ts`, `eval-android-notification.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 수집 설정과 실제 알림 접근 허용을 구분한다. 네이티브 `FinancialCapture.status()`는 이 앱의 `FinancialNotificationListener` 접근 허용 여부만 반환한다. 다른 앱의 접근 허용 목록을 JS나 서버로 전달하지 않는다.
 
 API 27 이상은 `NotificationManager.isNotificationListenerAccessGranted(ComponentName)`을 사용한다. API 23~26은 AndroidX의 호환 구현에서 사용한 OS 설정에서 해당 컴포넌트를 직접 비교한다. null/빈 설정은 미허용이다. 현재 API 23~26 실동작은 별도 검증이 남아 있다. [Android 공식 API](https://developer.android.com/reference/android/app/NotificationManager#isNotificationListenerAccessGranted(android.content.ComponentName)), [AndroidX 호환 구현](https://android.googlesource.com/platform/frameworks/support/+/c86c04c3f52ef216ff67d87be1a3c64c2fab934d/core/core/src/main/java/androidx/core/app/NotificationManagerCompat.java)

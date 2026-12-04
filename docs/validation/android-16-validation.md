@@ -4,6 +4,8 @@ description: "Running and verifying the app on Android 16 with 16KB page size (d
 
 # Android 16 / 16KB 실제 실행 검증
 
+> 옛 Android 평가 하네스 `eval-android-auto-isolated.ts`, `eval-android-notification-storage.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 API 36으로 컴파일했다는 사실과 Android 16에서 실행했다는 사실을 분리한다. 이 환경은 전용 AVD `Speely_Test_API36_16K`이며 공식 SDK 패키지 `system-images;android-36;google_apis_ps16k;arm64-v8a` revision 7을 사용한다. 실제 `ro.build.version.sdk=36`, `getconf PAGE_SIZE=16384`를 확인했다. 호스트는 macOS이며 가상 기기에 RAM 4096MB/CPU 4개를 배정했다. 실물 휴대폰의 최소 메모리나 성능 보장은 아니다.
 
 공식 [Android 도구 배포 페이지](https://developer.android.com/studio)에서 Mac ARM 도구 15859902를 확인하고 다운로드 SHA-256 `835b62a26162b229b441d1f6d4680383815a270809eb33522c0d480fa5002c4e`를 검증했다. 명령행 도구는 SDK의 `cmdline-tools/15859902`에 설치했다. 작업 폴더에서 avdmanager를 바로 실행했을 때 SDK 이미지를 찾지 못한 실패는 `.cache/checkpoint57-avd-create.log`에 보존했다. 올바른 SDK 디렉터리 배치 후 생성은 통과했다. 도구의 devices.xml 관련 진단은 남았지만 AVD 생성 종료 코드는 0이었다.

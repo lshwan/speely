@@ -4,6 +4,8 @@ description: "Transaction people fields: ownerId (recorder), payerId (card owner
 
 # 기록자·카드 소유자·실제 소비자
 
+> 옛 Android 평가 하네스 `eval-android-people.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 - `ownerId`: 거래를 가져오거나 기록한 계정. 기존 수정 권한과 중복 키의 소유자이며 다른 사람으로 바꾸지 않는다.
 - `payerId`: 사용자가 지정한 카드 소유자. 같은 가계부 멤버 또는 미확인이다.
 - `consumerId`: 사용자가 지정한 실제 소비자. 같은 가계부 멤버 또는 미확인이다.

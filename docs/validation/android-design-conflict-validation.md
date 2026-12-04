@@ -4,6 +4,8 @@ description: "How to run the Android diary design save-conflict verification on 
 
 # Android 디자인 충돌 검증
 
+> 옛 Android 평가 하네스 `eval-android-design-conflict.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 전용 Speely_Test_API36_16K 에뮬레이터가 포트 5556에서 실행된 상태에서:
 
 ```sh

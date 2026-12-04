@@ -4,6 +4,8 @@ description: "On-device model file download: authentication, native download tic
 
 # 기기 모델 다운로드 권한과 예산
 
+> 옛 Android 평가 하네스 `eval-android-csv.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 이 모델은 다이어리 디자인 AI에만 쓴다. 원문 읽기는 Jev가 맡으므로 모델이 없어도 가져오기는 동작한다. Qwen3-0.6B Q8_0은 현재 배포하는 가장 작은 모델이며 교체하지 않았다. 아래 기기 추론 검증 기록은 제거된 추출 경로에 대한 것이며 Android 백그라운드 작업은 더 이상 없다.
 
 모델 파일은 `/models/extractor.gguf` 하나로 제공한다. 로그인하지 않은 GET/HEAD는 파일 확인·전송량 예약 전에 401로 거절한다. 웹 Wllama는 동일 출처 요청에 기존 HttpOnly 세션 쿠키를 사용한다. 모델 캐시 URL은 바꾸지 않는다.

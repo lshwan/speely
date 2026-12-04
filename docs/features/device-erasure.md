@@ -4,6 +4,8 @@ description: "Cleaning up local data on this device after the account was delete
 
 # 다른 기기 탈퇴 후 현재 기기 정리
 
+> 옛 Android 평가 하네스 `eval-android-deletion.ts`, `verify-android-deletion.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 2026-09-10. 서버와 웹에 구현했고, 별도 브라우저 컨텍스트의 실제 로그인/탈퇴 API로 검증했다. 아래 추가 검증에서 Android 네이티브 앱의 전용 에뮬레이터 실행을 확인했다. iOS 직접 탈퇴도 아래 추가 검증에서 재실행했다. iOS 원격 탈퇴도 아래 추가 검증에서 확인했다.
 
 ## 동작

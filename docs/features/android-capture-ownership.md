@@ -4,6 +4,8 @@ description: "Android capture inbox: acknowledging or clearing captured SMS/noti
 
 # Android 확인 대기함의 계정별 삭제
 
+> 옛 Android 평가 하네스 `eval-android-auto-isolated.ts`, `eval-android-notification-storage.ts`, `verify-android-deletion.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 수집된 원문과 추출 결과는 기기의 암호화 대기함에 보관한다. 서버에 거래를 등록한 후, 등록 요청을 시작한 계정 ID와 수집 항목 ID를 함께 네이티브 `acknowledge`에 전달한다. 네이티브 저장소는 현재 수집 계정과 요청 계정이 일치하는지 확인한 뒤 해당 항목만 제거한다. 같은 항목을 다시 확인 처리하는 것은 허용하지만 다른 계정이나 누락된 계정의 요청은 저장소를 변경하지 않는다.
 
 명시적인 대기함 전체 삭제 브리지도 같은 계정 검사를 적용한다. 설정 변경 시 내부적으로 수행하는 대기함 초기화는 기존 동작을 유지한다. 검사와 삭제는 계정 전환이 사용하는 `CaptureStore.class` 잠금 안에서 수행하므로, 먼저 확인한 계정이 실제 삭제 시점에 바뀌는 틈을 만들지 않는다.

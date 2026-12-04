@@ -4,6 +4,8 @@ description: "Latest beta status log: newest regression results, what is install
 
 # 현재 베타 확인 안내
 
+> 옛 Android 평가 하네스 `eval-android-csv.ts`, `verify-android-csv.ts`, `verify-physical-jev.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 ## 2026-12-04 현재 상태 대조
 
 `dev` `0e10ad2`(PR #101) 기준으로 코드·CI·실행 기록을 다시 대조했다. MVP 완료가 아니며, 출시 관문인 스테이징 인수 실행은 아직 한 번도 통과하지 않았다.

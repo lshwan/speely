@@ -4,6 +4,8 @@ description: "Android RECEIVE_SMS permission handling: capture settings vs OS pe
 
 # Android 문자 권한 검증
 
+> 옛 Android 평가 하네스 `eval-android-permission.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 수집 설정과 OS 권한은 별개다. 설정을 켰더라도 RECEIVE_SMS가 허용되지 않았다면 새 SMS를 받을 수 없다. 설정 화면은 네이티브 권한 상태를 표시하고, 수집을 원하지만 권한이 없으면 조치 안내를 제공한다. `문자 권한 상태 확인`은 OS 상태만 새로 읽으며 미저장 발신자/앱 선택을 초기화하지 않는다.
 
 `npx tsx scripts/device/android/eval-android-permission.ts`는 전용 `emulator-5556`에 실제 APK와 새 테스트 API/계정을 준비한다. 기존 RECEIVE_SMS 권한과 사용자 선택 플래그를 초기화한 뒤 UI로 수집 설정을 저장한다. Android 권한 제어기의 실제 거절/허용 버튼을 접근성 트리로 찾아 누른다. 허용을 `pm grant`로 대신하지 않는다. 허용 후 합성 SMS를 OS 경로로 전달하고 선택 발신자의 내역이 대기함에 한 건 보이는지, 저장 파일에 원문 표식이 평문으로 남지 않는지 확인한다.

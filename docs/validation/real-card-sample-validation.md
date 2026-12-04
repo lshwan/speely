@@ -4,6 +4,8 @@ description: "Initial validation with the user's real card statement files: file
 
 # 실제 카드 파일 초기 검증
 
+> 옛 Android 평가 하네스 `eval-android-table.ts`, `verify-android-table.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 > 이 기록의 경로와 재현 스크립트(기기 모델 추출·열 제안과 비공개 표 평가 하네스)는 제거되었다. 원문 읽기·열 제안·분류는 Jev가 맡고, 기기 모델은 다이어리 디자인 AI에만 쓴다. 아래는 당시 기록이며 현재 저장소에서 재실행할 수 없다.
 
 2026-09-09 사용자 제공 Google Sheets 링크 두 개에서 읽기 전용 검증 사본을 받았다. 원본은 XLS로 표시되며, 확보한 파일은 Google에서 XLSX로 변환한 사본이다. 원본 XLS 바이너리 호환성은 아직 검증하지 않았다. 원본 파일이나 공유 권한은 변경하지 않았다.

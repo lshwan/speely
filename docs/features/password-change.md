@@ -4,6 +4,8 @@ description: "Password change flow: current-password check, 12–128 character r
 
 # 비밀번호 변경
 
+> 옛 Android 평가 하네스 `eval-android-password.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 설정에서 현재 비밀번호, 새 비밀번호, 새 비밀번호 확인을 입력한다. 기존 가입 규칙과 같은 12~128자를 적용한다. 변경 시 같은 계정의 모든 이전 로그인 세션을 삭제하고 요청한 기기에만 새로운 세션 쿠키와 CSRF 토큰을 발급한다. 거래·공유 멤버·기기 송신 대기함은 삭제하지 않는다.
 
 `POST /api/auth/password`는 로그인·허용 Origin·CSRF·현재 비밀번호 확인을 요구한다. 사용자 ID는 본문에서 받지 않는다. 해시 계산 중 세션 종료나 다른 비밀번호 변경이 일어날 수 있으므로 SQLite 쓰기 트랜잭션 안에서 요청 세션과 기존 비밀번호 해시를 다시 확인한다. 비밀번호 갱신과 세션 교체는 원자적으로 처리한다. 로그인도 해시 검증 후 현재 저장된 해시를 재확인해 이전 비밀번호 검증이 뒤늦게 끝나 새 세션을 만드는 경합을 막는다.
