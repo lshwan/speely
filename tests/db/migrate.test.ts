@@ -102,7 +102,6 @@ describe.each(testDialects)('%s schema runner', dialect => {
     await migrateDatabase(database, schemaMigrations);
     expect(await schemaVersion(database)).toBe(schemaMigrations.length);
     expect(await tableNames(database)).toEqual([
-      'ai_usage',
       'category_usage',
       'consent_events',
       'consents',
@@ -194,6 +193,31 @@ describe.each(testDialects)('%s schema runner', dialect => {
     expect(await schemaVersion(database)).toBe(2);
   });
 
+  it('drops the unused design usage table from a version-5 ledger, keeping every other row', async () => {
+    const database = await openEmptyTestDatabase(dialect);
+    onTestFinished(() => database.close());
+    await migrateDatabase(database, schemaMigrations.slice(0, 5));
+    await database
+      .prepare('INSERT INTO users VALUES(?,?,?,?)')
+      .run('owner', 'owner@example.test', '기존 사용자', 'hash');
+    await database.prepare('INSERT INTO ai_usage VALUES(?,?,?)').run('owner', '2026-10-21', 3);
+    await database
+      .prepare('INSERT INTO category_usage VALUES(?,?,?)')
+      .run('deleted-accounts', '2026-10-21', 5);
+    const tablesBefore = await tableNames(database);
+
+    await migrateDatabase(database, schemaMigrations);
+
+    expect(await schemaVersion(database)).toBe(6);
+    expect(await tableNames(database)).toEqual(tablesBefore.filter(name => name !== 'ai_usage'));
+    expect(await database.prepare('SELECT name FROM users').all()).toEqual([
+      { name: '기존 사용자' },
+    ]);
+    expect(await database.prepare('SELECT user_id, requests FROM category_usage').all()).toEqual([
+      { user_id: 'deleted-accounts', requests: 5 },
+    ]);
+  });
+
   it('rejects migration lists with gaps or out-of-order versions', async () => {
     const database = await openEmptyTestDatabase(dialect);
     onTestFinished(() => database.close());
@@ -259,7 +283,6 @@ it('adopts the feature tables a version-1 ledger created on first use, keeping t
     await previous
       .prepare('INSERT INTO device_erasure_keys VALUES(?,?)')
       .run('device-hash', 'owner');
-    await previous.prepare('INSERT INTO ai_usage VALUES(?,?,?)').run('owner', '2026-10-21', 3);
     await previous
       .prepare('INSERT INTO category_usage VALUES(?,?,?)')
       .run('owner', '2026-10-21', 5);
@@ -274,9 +297,6 @@ it('adopts the feature tables a version-1 ledger created on first use, keeping t
       ]);
       expect(await store.db.prepare('SELECT user_id FROM device_erasure_keys').all()).toEqual([
         { user_id: 'owner' },
-      ]);
-      expect(await store.db.prepare('SELECT requests FROM ai_usage').all()).toEqual([
-        { requests: 3 },
       ]);
       expect(await store.db.prepare('SELECT requests FROM category_usage').all()).toEqual([
         { requests: 5 },
@@ -297,12 +317,7 @@ it('creates the feature tables on a version-1 ledger that never used them', asyn
     .run('owner', 'owner@example.test', '기존 사용자', 'hash');
   await migrateDatabase(database, schemaMigrations);
   expect(await tableNames(database)).toEqual(
-    expect.arrayContaining([
-      'ai_usage',
-      'category_usage',
-      'deletion_receipts',
-      'device_erasure_keys',
-    ]),
+    expect.arrayContaining(['category_usage', 'deletion_receipts', 'device_erasure_keys']),
   );
   expect(await database.prepare('SELECT name FROM users').all()).toEqual([{ name: '기존 사용자' }]);
 });

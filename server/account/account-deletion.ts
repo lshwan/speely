@@ -74,18 +74,9 @@ export function deleteAccount(
       await store.db.prepare('DELETE FROM groups WHERE id=?').run(id);
     }
 
-    // Reserved, non-account key preserves daily global budget without an account link.
-    await store.db
-      .prepare(
-        `INSERT INTO ai_usage(user_id,day,requests) SELECT 'deleted-accounts',day,requests FROM ai_usage WHERE user_id=?
-    ON CONFLICT(user_id,day) DO UPDATE SET requests=ai_usage.requests+excluded.requests`,
-      )
-      .run(userId);
-
-    await store.db.prepare('DELETE FROM ai_usage WHERE user_id=?').run(userId);
-
     await recordDeviceErasureCompletion(store, userId);
 
+    // Reserved, non-account key preserves daily global budget without an account link.
     await store.db
       .prepare(
         "INSERT INTO category_usage(user_id,day,requests) SELECT 'deleted-accounts',day,requests FROM category_usage WHERE user_id=? ON CONFLICT(user_id,day) DO UPDATE SET requests=category_usage.requests+excluded.requests",
