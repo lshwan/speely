@@ -265,7 +265,7 @@
   "scripts/regression/eval-account-recovery.ts": {
     "eslint(id-length)": 1,
     "typescript(no-base-to-string)": 1,
-    "typescript(no-non-null-assertion)": 4
+    "typescript(no-non-null-assertion)": 3
   },
   "scripts/regression/eval-backup-deletion.ts": {
     "eslint(id-length)": 3
@@ -323,8 +323,7 @@
     "eslint(max-params)": 1
   },
   "server/mail/transactional-mail.ts": {
-    "eslint(id-length)": 5,
-    "typescript(no-non-null-assertion)": 1
+    "eslint(id-length)": 4
   },
   "server/model/ai.ts": {
     "eslint(id-length)": 2,
@@ -523,7 +522,6 @@
   },
   "tests/server/transactional-mail.test.ts": {
     "eslint(id-length)": 1,
-    "typescript(no-base-to-string)": 1,
-    "typescript(no-non-null-assertion)": 2
+    "typescript(no-base-to-string)": 1
   }
 }
