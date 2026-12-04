@@ -14,7 +14,7 @@ import {
 } from './log-records';
 import { activeOperationScope } from './operation-scope';
 
-export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
 
 export type LogSettings = {
   level: LogLevel;

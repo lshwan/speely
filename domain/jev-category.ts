@@ -11,8 +11,6 @@ export const categoryRequestSchema = z
   })
   .strict();
 
-export type CategoryRequest = z.infer<typeof categoryRequestSchema>;
-
 /** The category the user kept for each suggested merchant, by its position in the request. */
 export const categoryFeedbackSchema = z
   .object({

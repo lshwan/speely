@@ -89,7 +89,7 @@ export function records(text: string, delimiter = ','): RecordText[] {
 const sectionDelimiters = Object.freeze([',', '\t']);
 
 /** A cell of a framed section; `isLabel` for the cells of its label row. */
-export type SectionCell = CellSpan & { readonly isLabel: boolean };
+type SectionCell = CellSpan & { readonly isLabel: boolean };
 
 /** The cells of a label row (three or more labels without digits) and rows of as many cells, or undefined. */
 function labelledCells(text: string, delimiter: string): SectionCell[] | undefined {

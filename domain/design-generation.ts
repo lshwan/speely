@@ -27,7 +27,7 @@ export type DesignCompletion = {
   readonly timeoutMs: number;
 };
 
-export type DesignModel = (completion: DesignCompletion) => Promise<string>;
+type DesignModel = (completion: DesignCompletion) => Promise<string>;
 
 /** The Android plugin's per-completion cap. */
 export const designPlanMaxTokens = 1400;

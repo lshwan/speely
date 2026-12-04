@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { LogSettings } from './server-logger';
 import type { TracingSettings } from './tracing';
 
-export type TelemetrySettings = {
+type TelemetrySettings = {
   log: LogSettings;
   tracing: TracingSettings;
   /** Whether the anonymous Jev categorization log is written (its own Cloud Logging bucket). */

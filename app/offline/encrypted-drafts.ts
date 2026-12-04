@@ -129,7 +129,7 @@ export function createEncryptedDraftStore<T>(
       db.close();
     }
 
-    return saveManualDraft(ownerId, groupId, expired!.revision, null);
+    return saveManualDraft(ownerId, groupId, expired.revision, null);
   }
 
   async function decodeDraft(db: IDBDatabase, ownerId: string, row: Sealed) {

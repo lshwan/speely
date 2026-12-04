@@ -33,7 +33,7 @@ export type TracingSettings = {
 export type Tracing = { flush: () => Promise<void>; shutdown: () => Promise<void> };
 
 /** Internal steps worth a span; request spans are named `<METHOD> <route template>`. */
-export type StepSpanName =
+type StepSpanName =
   | 'auth.session_check'
   | 'database.transaction'
   | 'jev.request'
@@ -42,7 +42,7 @@ export type StepSpanName =
   | 'privacy_log.delivery';
 
 /** Span attributes that leave the server; everything else is stripped before export. */
-export type SpanFields = {
+type SpanFields = {
   'http.request.method'?: string;
   'http.route'?: string;
   'http.response.status_code'?: number;
@@ -174,19 +174,6 @@ export function startRequestSpan(name: string, parentContext: Context): Span {
 
 function failed(span: Span): void {
   span.setStatus({ code: SpanStatusCode.ERROR });
-}
-
-export function traceStep<Result>(name: StepSpanName, step: (span: Span) => Result): Result {
-  return trace.getTracer(tracerName).startActiveSpan(name, span => {
-    try {
-      return step(span);
-    } catch (error) {
-      failed(span);
-      throw error;
-    } finally {
-      span.end();
-    }
-  });
 }
 
 async function runTraced<Result>(

@@ -4,9 +4,9 @@
  */
 
 /** Whitespace between JSON tokens: none, or one optional space after `:` and `,` for copying literal text. */
-export type JsonSpacing = 'compact' | 'spaced';
+type JsonSpacing = 'compact' | 'spaced';
 
-export type JsonField = {
+type JsonField = {
   readonly key: string;
   readonly value: string;
   readonly optional?: true;

@@ -38,7 +38,7 @@ function parseLimit(raw: string | undefined, fallback: number, name: string) {
   return limit;
 }
 
-export type ReservationOptions = {
+type ReservationOptions = {
   readonly now?: Date;
   readonly reauthorize?: () => Promise<void>;
 };

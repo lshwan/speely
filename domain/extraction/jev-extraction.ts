@@ -26,7 +26,7 @@ export const extractionReadRequestSchema = z
   })
   .strict();
 
-export const extractedReviewSchema = extractedTransactionSchema
+const extractedReviewSchema = extractedTransactionSchema
   .extend({ issues: z.array(z.string()) })
   .strict();
 
@@ -483,7 +483,7 @@ export function readPaymentUnit(options: {
 type ChoiceField = 'amount' | 'date';
 
 /** A picked amount or date span that did not parse as one value, with the values inside it Jev may choose from. */
-export type SpanChoice = {
+type SpanChoice = {
   readonly rowIndex: number;
   readonly field: ChoiceField;
   readonly candidates: readonly string[];

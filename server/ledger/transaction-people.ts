@@ -1,6 +1,6 @@
 import type { Database } from '../../db/database';
 
-export type StoredTransactionPayload = { id: string; payload: string };
+type StoredTransactionPayload = { id: string; payload: string };
 
 /** Transactions others own whose payload contains the member's id, in one group or, given null, in every group. */
 export async function othersTransactionsMentioning(

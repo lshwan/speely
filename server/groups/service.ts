@@ -15,7 +15,7 @@ import {
 
 const storedPayloadSchema = z.record(z.string(), z.unknown());
 
-export type DepartureScope = { type: 'group'; groupId: string } | { type: 'everyGroup' };
+type DepartureScope = { type: 'group'; groupId: string } | { type: 'everyGroup' };
 
 /** Clears a departing member from the remaining members' records; run it inside the departure's Store.atomic. */
 export async function clearDepartedMemberReferences(

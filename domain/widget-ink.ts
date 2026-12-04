@@ -1,4 +1,4 @@
-export type WidgetInk = 'tuned' | 'black' | 'white';
+type WidgetInk = 'tuned' | 'black' | 'white';
 
 // app/style.css darkens its muted text until it reaches 4.5:1 on its darkest light surface (#dbe5cd).
 const tunedSurfaceLuminance = relativeLuminance('#dbe5cd');

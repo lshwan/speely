@@ -399,7 +399,7 @@ const noteCopySchema = z
   .object({ title: z.string().max(60), content: z.string().max(500) })
   .strict();
 
-export type NoteCopy = z.infer<typeof noteCopySchema>;
+type NoteCopy = z.infer<typeof noteCopySchema>;
 
 export function parseNoteCopy(output: string): NoteCopy {
   const copy = noteCopySchema.safeParse(parseJson(output));

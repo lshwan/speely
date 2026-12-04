@@ -2,7 +2,7 @@ export type SqlValue = null | number | bigint | string | Uint8Array;
 
 export type SqlRow = Record<string, SqlValue>;
 
-export type SqlStatement = {
+type SqlStatement = {
   get(...parameters: SqlValue[]): Promise<SqlRow | undefined>;
   all(...parameters: SqlValue[]): Promise<SqlRow[]>;
   run(...parameters: SqlValue[]): Promise<{ changes: number }>;

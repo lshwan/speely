@@ -22,7 +22,7 @@ export type ChatCandidates = {
   readonly customRange: { readonly from: string; readonly to: string } | null;
 };
 
-export type ChatPlanQuery = {
+type ChatPlanQuery = {
   period: Period;
   from: string | null;
   to: string | null;
@@ -34,8 +34,7 @@ export type ChatPlanQuery = {
   groupCategory: string | null;
 };
 
-export type ChatPlan =
-  { answerable: false } | { answerable: true; query: ChatPlanQuery; kind: ChatKind };
+type ChatPlan = { answerable: false } | { answerable: true; query: ChatPlanQuery; kind: ChatKind };
 
 export const chatClarification = '기간과 보고 싶은 소비를 조금 더 구체적으로 알려주세요.';
 

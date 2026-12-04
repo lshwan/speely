@@ -4,7 +4,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { logEvent } from './server-logger';
 import { runAsJob } from './operation-scope';
 
-export const processHealthIntervalMs = 60_000;
+const processHealthIntervalMs = 60_000;
 
 const nanosecondsPerMillisecond = 1_000_000;
 

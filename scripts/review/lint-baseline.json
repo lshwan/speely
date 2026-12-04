@@ -45,7 +45,6 @@
   "app/App.tsx": {
     "eslint(id-length)": 63,
     "eslint(no-nested-ternary)": 7,
-    "eslint(no-unused-vars)": 2,
     "react-hooks(exhaustive-deps)": 2,
     "react(jsx-key)": 5,
     "react(no-array-index-key)": 1,
@@ -115,8 +114,7 @@
   },
   "app/offline/encrypted-drafts.ts": {
     "eslint(id-length)": 2,
-    "eslint(max-params)": 1,
-    "typescript(no-non-null-assertion)": 1
+    "eslint(max-params)": 1
   },
   "app/offline/import-outbox.ts": {
     "eslint(id-length)": 2
@@ -151,7 +149,7 @@
   },
   "domain/extraction/extraction.ts": {
     "eslint(id-length)": 4,
-    "typescript(no-non-null-assertion)": 4
+    "typescript(no-non-null-assertion)": 2
   },
   "domain/extraction/statement-text.ts": {
     "eslint(no-nested-ternary)": 1
@@ -163,7 +161,7 @@
     "eslint(no-useless-escape)": 3
   },
   "domain/ledger.ts": {
-    "eslint(id-length)": 7
+    "eslint(id-length)": 6
   },
   "experiments/server-model/eval-jev-category.ts": {
     "typescript(no-explicit-any)": 2
@@ -451,8 +449,7 @@
   "server/store.ts": {
     "eslint(id-length)": 33,
     "eslint(max-params)": 6,
-    "eslint(no-nested-ternary)": 1,
-    "typescript(no-non-null-assertion)": 1
+    "eslint(no-nested-ternary)": 1
   },
   "tests/client/abort-scope.test.ts": {
     "eslint(id-length)": 4

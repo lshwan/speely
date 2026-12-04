@@ -7,7 +7,7 @@ import {
   type ImportDraftState,
 } from '../offline/import-drafts';
 
-export type ImportDraftStore = {
+type ImportDraftStore = {
   /** The stored draft offered for restoring. */
   savedDraft: ImportDraft | null;
   ready: boolean;
