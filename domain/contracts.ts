@@ -42,19 +42,7 @@ export type GroupCategory = {
   revision: number;
 };
 
-export const cardIssuers = [
-  '신한',
-  '삼성',
-  '현대',
-  'KB국민',
-  '롯데',
-  '우리',
-  '하나',
-  'NH농협',
-  'BC',
-] as const;
-
-export const sourceSchema = z.enum(['sms', 'notification', 'file', 'paste', 'manual']);
+const sourceSchema = z.enum(['sms', 'notification', 'file', 'paste', 'manual']);
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 

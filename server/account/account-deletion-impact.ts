@@ -6,7 +6,7 @@ import { ApiError } from '../api-errors';
 
 const storedPayloadSchema = z.record(z.string(), z.unknown());
 
-export type AccountDeletionImpact = {
+type AccountDeletionImpact = {
   ownedTransactions: number;
   ownedSharedTransactions: number;
   ownedGroupsWithOtherMembers: number;

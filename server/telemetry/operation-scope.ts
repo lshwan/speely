@@ -26,7 +26,7 @@ export const operationScopeSchema = z.discriminatedUnion('type', [
 
 export type OperationScope = z.infer<typeof operationScopeSchema>;
 
-export type JobName = Extract<OperationScope, { type: 'job' }>['job'];
+type JobName = Extract<OperationScope, { type: 'job' }>['job'];
 
 const operationScopeKey = createContextKey('speely.operation-scope');
 

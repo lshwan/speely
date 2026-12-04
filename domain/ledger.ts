@@ -79,13 +79,6 @@ export function summarize(rows: Transaction[]) {
   };
 }
 
-export function matchRule(
-  t: Pick<Transaction, 'merchant' | 'amount' | 'time'>,
-  rules: ClassificationRule[],
-) {
-  return matchRuleTarget(t, rules)?.category ?? null;
-}
-
 export function matchRuleTarget(
   t: Pick<Transaction, 'merchant' | 'amount' | 'time'>,
   rules: ClassificationRule[],

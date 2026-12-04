@@ -14,7 +14,7 @@ type StagedImport = {
   captureId: string | null;
 };
 
-export type ImportOutbox = {
+type ImportOutbox = {
   ready: boolean;
   recovered: PendingImport | null;
   stage: (staged: StagedImport) => Promise<PendingImport>;

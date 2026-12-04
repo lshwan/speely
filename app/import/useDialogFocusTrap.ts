@@ -1,6 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
 
-export type DialogFocusTrap = {
+type DialogFocusTrap = {
   dialogRef: RefObject<HTMLElement | null>;
   keepTabInDialog: (event: KeyboardEvent<HTMLElement>) => void;
 };

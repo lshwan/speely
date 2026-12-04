@@ -26,7 +26,6 @@ import { useLiveRefresh } from './ledger/useLiveRefresh';
 import { keepUnsavedRows } from '../domain/unsaved-rows';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ArrowDownToLine,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -47,7 +46,6 @@ import {
 import { api, apiGet, ApiClientError, setCsrf } from './api';
 import { z } from 'zod';
 import {
-  transactionInputSchema,
   widgetSchema,
   accountSummarySchema,
   memberSchema,

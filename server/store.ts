@@ -427,7 +427,7 @@ export class Store {
 
     const row = await this.db
       .prepare('SELECT * FROM transactions WHERE id=? AND owner_id=? AND group_id=?')
-      .get([...ids][0]!, userId, groupId);
+      .get([...ids][0], userId, groupId);
     if (!row) throw new ApiError(409, '연결된 거래를 찾을 수 없습니다.');
     return this.decode(row);
   }

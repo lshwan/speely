@@ -1,6 +1,6 @@
 import type { Database } from '../../db/database';
 
-export type StoredDashboard = { id: string; payload: string };
+type StoredDashboard = { id: string; payload: string };
 
 /** Other users' dashboards whose payload contains the member's id, in one group or, given null, in every group. */
 export async function othersDashboardsMentioning(

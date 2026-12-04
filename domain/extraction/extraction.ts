@@ -91,12 +91,12 @@ export function prepareExtractionReview(row: ExtractedTransaction, raw: string) 
   const reviewed = { ...row, evidence: { ...row.evidence } };
 
   for (const field of ['issuer', 'merchant', 'currency'] as const) {
-    if (reviewed[field] !== null) reviewed[field] = reviewed[field]!.trim() || null;
+    if (reviewed[field] !== null) reviewed[field] = reviewed[field].trim() || null;
   }
 
   for (const field of ['issuer', 'merchant', 'amount', 'date', 'time', 'kind'] as const) {
     if (reviewed.evidence[field] !== null)
-      reviewed.evidence[field] = reviewed.evidence[field]!.trim() || null;
+      reviewed.evidence[field] = reviewed.evidence[field].trim() || null;
   }
 
   const issues = validateEvidence(reviewed, raw);

@@ -5,7 +5,7 @@ import {
   transactionInputSchema,
   type Transaction,
 } from '../../domain/contracts';
-import { bounds, matchRule, summarize } from '../../domain/ledger';
+import { bounds, matchRuleTarget, summarize } from '../../domain/ledger';
 import {
   parseExtraction,
   validateEvidence,
@@ -63,9 +63,9 @@ describe('ledger invariants', () => {
       endHour: 14,
       category: '식비' as const,
     };
-    expect(matchRule(purchase, [rule])).toBe('식비');
-    expect(matchRule({ ...purchase, time: null }, [rule])).toBe(null);
-    expect(matchRule(purchase, [rule, { ...rule, category: '쇼핑' }])).toBe(null);
+    expect(matchRuleTarget(purchase, [rule])).toEqual({ category: '식비', groupCategoryId: null });
+    expect(matchRuleTarget({ ...purchase, time: null }, [rule])).toBe(null);
+    expect(matchRuleTarget(purchase, [rule, { ...rule, category: '쇼핑' }])).toBe(null);
   });
 });
 

@@ -4,7 +4,7 @@ import { DatabaseUsageError, type Database, type SqlRow, type SqlValue } from '.
 
 type Transaction = { client: pg.PoolClient; active: boolean };
 
-export type PostgresOptions = {
+type PostgresOptions = {
   readonly connectionString: string;
   /** The schema that holds the ledger; it must already exist. */
   readonly schema: string;
@@ -56,7 +56,7 @@ const verbatimSpans: ReadonlyArray<{ opening: string; closing: string }> = [
 ];
 
 /** Rewrites SQLite's `?` and `?N` parameters as `$N`, leaving quoted text, identifiers and comments alone. */
-export function toPostgresParameters(sql: string): string {
+function toPostgresParameters(sql: string): string {
   let rewritten = '';
   let closing: string | undefined;
   let nextPosition = 1;

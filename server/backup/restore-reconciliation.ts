@@ -8,7 +8,7 @@ import type { ConsentState } from '../../domain/contracts';
 
 export type RestoredConsent = Readonly<Pick<ConsentState, 'enabled' | 'updatedAt'>>;
 
-export type ReconciliationAction =
+type ReconciliationAction =
   | { type: 'deleteAccount'; userId: string; successors: Readonly<Record<string, string>> }
   | { type: 'withdrawConsent'; userId: string };
 

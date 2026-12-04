@@ -45,7 +45,7 @@ export type JevFeature = (typeof jevFeatures)[number];
 const event = <Name extends string, Shape extends z.ZodRawShape>(name: Name, shape: Shape) =>
   z.object({ event: z.literal(name), ...shape }).strict();
 
-export const businessEventSchema = z.discriminatedUnion('event', [
+const businessEventSchema = z.discriminatedUnion('event', [
   event('account.registered', { accountId }),
   event('account.verified', { accountId }),
   event('account.signed_in', { accountId }),
@@ -227,7 +227,7 @@ export const requestRecordSchema = event('http.request', {
 export type RequestRecord = z.infer<typeof requestRecordSchema>;
 
 /** `stack` is redacted by the logger before it is written; error messages are not trusted to be free of identifiers. */
-export const errorRecordSchema = event('server.error', {
+const errorRecordSchema = event('server.error', {
   errorName,
   errorCode: z
     .string()
@@ -244,5 +244,3 @@ export const logRecordSchema = z.union([
   requestRecordSchema,
   errorRecordSchema,
 ]);
-
-export type LogRecord = z.infer<typeof logRecordSchema>;
