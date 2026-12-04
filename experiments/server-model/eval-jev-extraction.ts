@@ -74,7 +74,7 @@ const allSamples = await loadSampleSet(samplesDirectory);
 const samples = allSamples.filter(sample => sample.split === split);
 if (!samples.length) throw new Error(`no ${split} samples in ${sampleSetFileName}`);
 
-const holdsPrivateSamples = samples.some(sample => sample.source === 'real-deidentified');
+const holdsPrivateSamples = allSamples.some(sample => sample.source === 'real-deidentified');
 if (holdsPrivateSamples) await requireIgnoredByGit(samplesDirectory);
 
 /** How the report names the sample set; a private folder's own name may identify someone. */

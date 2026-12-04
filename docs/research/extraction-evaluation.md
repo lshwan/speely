@@ -16,7 +16,7 @@ description: "The repeatable Jev extraction eval (labelled samples, splits, per 
 
 - 기본 입력은 `experiments/corpus/extraction/samples.json`(합성 15건, 개발 9·최종 6)과 같은 폴더의 CSV 파일이다. 모두 지어낸 형식이며 실제 카드사 형식과의 호환을 주장하지 않는다.
 - 샘플마다 `source`(`synthetic`/`real-deidentified`/`public`), `split`(`development`/`final`), `cardIssuer`(9개 카드사 또는 `other`), `formatVersion`, 입력 경로(`sms`/`notification`/`paste`/`file`), 기대 거래(카드사 표기, 가맹점, 원 단위 정수 금액, 날짜, 승인/취소 구분, 할부 개월)를 둔다. 원문에 없는 값(연도 없는 날짜, 적히지 않은 할부)은 `null`이 정답이다.
-- 다른 샘플 폴더는 `--samples <폴더>`로 넘긴다. 형식은 같다(`samples.json` + 파일). `real-deidentified` 샘플이 하나라도 있으면 그 폴더의 `samples.json`이 Git 무시 대상일 때만 실행한다(`.orca/` 등).
+- 다른 샘플 폴더는 `--samples <폴더>`로 넘긴다. 형식은 같다(`samples.json` + 파일). 어느 분할이든 `real-deidentified` 샘플이 하나라도 있으면 그 폴더의 `samples.json`이 Git 무시 대상일 때만 실행하고, 보고서에서 폴더를 `private`로만 부른다(`.orca/` 등).
 - 최종 평가 샘플은 프롬프트를 고치는 데 쓰지 않는다. 기본 실행은 개발 샘플만 읽고, `--split final`일 때만 최종 샘플을 읽는다. 최종 샘플과 실제 비식별 샘플은 보고서와 콘솔에 집계 숫자만 남긴다(샘플 id·원문·값 없음).
 
 ## 채점
