@@ -5,12 +5,8 @@ import { ApiError } from '../api-errors';
 import { logEvent } from '../telemetry/server-logger';
 import type { AuthService } from './service';
 import { addressRateLimit } from '../rate-limit-keys';
-import {
-  sessionCookieName,
-  sessionLifetimeMs,
-  sessionTokenHash,
-  type IssuedSession,
-} from './sessions';
+import { clearSessionCookie, requestSessionHash } from './session-cookie';
+import { sessionCookieName, sessionLifetimeMs, type IssuedSession } from './sessions';
 
 const credentialsSchema = z
   .object({
@@ -37,23 +33,11 @@ const passwordChangeSchema = z
 
 type AuthRouteOptions = { auth: AuthService; secureCookies: boolean };
 
-/** Hash of the request's session cookie; only valid on routes behind the session hook. */
-export function requestSessionHash(request: FastifyRequest): string {
-  const token = request.cookies[sessionCookieName];
-  if (!token)
-    throw new Error('requestSessionHash used on a route without an authenticated session');
-  return sessionTokenHash(token);
-}
-
 function logSignInRefusal(request: FastifyRequest, error: unknown): void {
   if (error instanceof z.ZodError)
     logEvent(request.log, { event: 'account.sign_in_refused', reason: 'invalid_input' });
   else if (error instanceof ApiError && error.statusCode === 401)
     logEvent(request.log, { event: 'account.sign_in_refused', reason: 'credentials' });
-}
-
-export function clearSessionCookie(reply: FastifyReply): void {
-  reply.clearCookie(sessionCookieName, { path: '/' });
 }
 
 export function registerAuthRoutes(

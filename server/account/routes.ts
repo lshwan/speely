@@ -4,7 +4,7 @@ import { type Store } from '../store';
 import { ApiError } from '../api-errors';
 import { id } from '../route-params';
 import { passwordMatches, passwordInput } from './passwords';
-import { requestSessionHash, clearSessionCookie } from '../auth/routes';
+import { requestSessionHash, clearSessionCookie } from '../auth/session-cookie';
 import { findActiveSession, hasLiveSession } from '../auth/sessions';
 import { findAccountProfile, storedPasswordHash } from '../auth/credentials';
 import { accountDeletionImpact } from './account-deletion-impact';

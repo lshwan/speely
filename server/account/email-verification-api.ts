@@ -7,7 +7,7 @@ import { addressRateLimit } from '../rate-limit-keys';
 import { hash } from '../hashing';
 import { hasLiveSession } from '../auth/sessions';
 import { storedPasswordHash } from '../auth/credentials';
-import { requestSessionHash } from '../auth/routes';
+import { requestSessionHash } from '../auth/session-cookie';
 import { passwordInput, passwordMatches } from './passwords';
 import { EmailVerification } from './email-verification';
 import { logEvent } from '../telemetry/server-logger';

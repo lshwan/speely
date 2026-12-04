@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { type Store } from '../store';
 import { id } from '../route-params';
 import { logEvent } from '../telemetry/server-logger';
-import { requestSessionHash } from '../auth/routes';
+import { requestSessionHash } from '../auth/session-cookie';
 import { hasLiveSession } from '../auth/sessions';
 import type { JevCategories } from '../model/jev-category';
 import { duplicateResolutionsSchema } from '../../domain/duplicates';
