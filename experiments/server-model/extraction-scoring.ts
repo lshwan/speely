@@ -6,8 +6,6 @@ export const sampleSources = ['synthetic', 'real-deidentified', 'public'] as con
 
 export const sampleSplits = ['development', 'final'] as const;
 
-export type SampleSplit = (typeof sampleSplits)[number];
-
 export const scoredFields = [
   'issuer',
   'merchant',
@@ -22,11 +20,11 @@ export type ScoredField = (typeof scoredFields)[number];
 /** Fields a pairing must agree on before an extracted row counts as the labelled one. */
 const pairingFields = ['amount', 'date', 'merchant'] as const satisfies readonly ScoredField[];
 
-export const fieldOutcomes = ['correct', 'wrong', 'missing', 'invented'] as const;
+const fieldOutcomes = ['correct', 'wrong', 'missing', 'invented'] as const;
 
 export type FieldOutcome = (typeof fieldOutcomes)[number];
 
-export const refusalReasons = ['input-refused', 'section-refused'] as const;
+const refusalReasons = ['input-refused', 'section-refused'] as const;
 
 export type RefusalReason = (typeof refusalReasons)[number];
 
@@ -49,14 +47,14 @@ const sampleInputSchema = z.discriminatedUnion('path', [
   z
     .object({
       path: z.literal('file'),
-      fileName: z.string().regex(/^[\w.-]+\.(?:csv|tsv|txt|xlsx|xls)$/i),
+      fileName: z.string().regex(/^[\w.-]+\.(?:csv|tsv|txt)$/i),
     })
     .strict(),
 ]);
 
 export type SampleInput = z.infer<typeof sampleInputSchema>;
 
-export const extractionSampleSchema = z
+const extractionSampleSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9-]+$/),
     source: z.enum(sampleSources),
@@ -84,11 +82,12 @@ export type ReplayOutcome = {
   readonly refusals: readonly RefusalReason[];
 };
 
-export type FieldTally = Record<FieldOutcome, number>;
+type FieldTally = Record<FieldOutcome, number>;
 
 export type ExtractionTally = {
   samples: number;
   refusals: number;
+  correctRejections: number;
   expectedTransactions: number;
   extractedTransactions: number;
   matchedTransactions: number;
@@ -98,7 +97,7 @@ export type ExtractionTally = {
   fields: Record<ScoredField, FieldTally>;
 };
 
-export type MatchedPair = {
+type MatchedPair = {
   expected: ExpectedTransaction;
   actual: ExtractedReview;
   outcomes: Record<ScoredField, FieldOutcome>;
@@ -115,10 +114,11 @@ function emptyFieldTally(): FieldTally {
   return { correct: 0, wrong: 0, missing: 0, invented: 0 };
 }
 
-export function emptyTally(): ExtractionTally {
+function emptyTally(): ExtractionTally {
   return {
     samples: 0,
     refusals: 0,
+    correctRejections: 0,
     expectedTransactions: 0,
     extractedTransactions: 0,
     matchedTransactions: 0,
@@ -143,7 +143,7 @@ function sameValue(field: ScoredField, expected: unknown, actual: unknown): bool
 }
 
 /** A value left empty is missing (the person fills it in); a value the source does not state is invented. */
-export function compareField(options: {
+function compareField(options: {
   field: ScoredField;
   expected: ExpectedTransaction;
   actual: ExtractedReview;
@@ -170,7 +170,12 @@ function compareFields(
   };
 }
 
-type Candidate = { expectedIndex: number; actualIndex: number; agreement: number };
+type Candidate = {
+  expectedIndex: number;
+  actualIndex: number;
+  agreement: number;
+  sameKind: boolean;
+};
 
 /** Stated pairing fields the row reads correctly; a field both leave empty proves nothing about identity. */
 function agreementOf(expected: ExpectedTransaction, actual: ExtractedReview): number {
@@ -179,7 +184,7 @@ function agreementOf(expected: ExpectedTransaction, actual: ExtractedReview): nu
   ).length;
 }
 
-/** Greedy pairing, most agreement first and then source order, so the same rows always pair the same way. */
+/** Greedy pairing: most agreement, then the same purchase/refund kind, then source order, so the same rows always pair the same way. */
 function pairRows(
   expected: readonly ExpectedTransaction[],
   actual: readonly ExtractedReview[],
@@ -190,12 +195,14 @@ function pairRows(
         expectedIndex,
         actualIndex,
         agreement: agreementOf(expectedRow, actualRow),
+        sameKind: expectedRow.kind === actualRow.kind,
       })),
     )
     .filter(candidate => candidate.agreement > 0)
     .sort(
       (first, second) =>
         second.agreement - first.agreement ||
+        Number(second.sameKind) - Number(first.sameKind) ||
         first.expectedIndex - second.expectedIndex ||
         first.actualIndex - second.actualIndex,
     );
@@ -237,7 +244,9 @@ export function scoreSample(
     tally: {
       ...tally,
       samples: 1,
-      refusals: outcome.refusals.length,
+      // A refusal is the right answer for a source that holds no payment (an OTP, a bill notice).
+      refusals: expected.length ? outcome.refusals.length : 0,
+      correctRejections: expected.length ? 0 : outcome.refusals.length,
       expectedTransactions: expected.length,
       extractedTransactions: outcome.rows.length,
       matchedTransactions: pairs.length,
@@ -260,10 +269,11 @@ function addFieldTallies(first: FieldTally, second: FieldTally): FieldTally {
   };
 }
 
-export function addTallies(first: ExtractionTally, second: ExtractionTally): ExtractionTally {
+function addTallies(first: ExtractionTally, second: ExtractionTally): ExtractionTally {
   return {
     samples: first.samples + second.samples,
     refusals: first.refusals + second.refusals,
+    correctRejections: first.correctRejections + second.correctRejections,
     expectedTransactions: first.expectedTransactions + second.expectedTransactions,
     extractedTransactions: first.extractedTransactions + second.extractedTransactions,
     matchedTransactions: first.matchedTransactions + second.matchedTransactions,
@@ -304,7 +314,7 @@ export function summarizeScores(
   };
 }
 
-export type TallyRates = {
+type TallyRates = {
   fieldAccuracy: Record<ScoredField, number | null>;
   omissionRate: number | null;
   inventedTransactionRate: number | null;

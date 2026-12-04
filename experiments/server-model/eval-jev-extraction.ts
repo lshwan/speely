@@ -41,7 +41,11 @@ const pipelineFiles = [
   'domain/extraction/extraction-batch.ts',
   'domain/extraction/csv-framing.ts',
   'domain/extraction/statement-chunks.ts',
+  'domain/extraction/statement-text.ts',
+  'domain/extraction/import-limits.ts',
+  'domain/jev-model.ts',
   'server/extraction/service.ts',
+  'server/model/jev-client.ts',
   'app/model/extraction-client.ts',
   'experiments/server-model/extraction-replay.ts',
   'experiments/server-model/extraction-scoring.ts',
@@ -109,16 +113,18 @@ requireJevKey(process.env, 'The extraction eval');
 
 /** Counts Jev requests and their token usage as the client sends them. */
 function createUsageMeter() {
-  const totals = { requests: 0, inputTokens: 0, outputTokens: 0 };
+  const totals = { requests: 0, inputTokens: 0, outputTokens: 0, responsesWithoutUsage: 0 };
   const request: typeof fetch = async (input, init) => {
     const response = await fetch(input, init);
     totals.requests++;
     const usage = jevUsageSchema.safeParse(
+      // A body that is not JSON carries no usage; it is counted below, and JevClient judges the reply.
       await response
         .clone()
         .json()
         .catch(() => null),
     );
+    if (!usage.success) totals.responsesWithoutUsage++;
     if (usage.success) {
       totals.inputTokens += usage.data.usage.input_tokens;
       totals.outputTokens += usage.data.usage.output_tokens;
@@ -128,14 +134,25 @@ function createUsageMeter() {
   return { request, totals: () => ({ ...totals }) };
 }
 
+/** Keyed by repo path, and sample files by the samples folder's own name so no home path is written. */
 async function fingerprints(): Promise<Record<string, string>> {
-  const files = [...pipelineFiles, join(samplesDirectory, sampleSetFileName)];
+  const sampleFiles = [
+    sampleSetFileName,
+    ...samples.flatMap(sample => (sample.input.path === 'file' ? [sample.input.fileName] : [])),
+  ];
+  const files = [
+    ...pipelineFiles.map(file => ({ key: file, path: file })),
+    ...[...new Set(sampleFiles)].map(file => ({
+      key: `${basename(samplesDirectory)}/${file}`,
+      path: join(samplesDirectory, file),
+    })),
+  ];
   return Object.fromEntries(
     await Promise.all(
-      files.map(async file => [
-        file,
+      files.map(async ({ key, path }) => [
+        key,
         createHash('sha256')
-          .update(await readFile(file))
+          .update(await readFile(path))
           .digest('hex'),
       ]),
     ),

@@ -127,6 +127,30 @@ describe('scoreSample', () => {
     expect(score.tally.inventedTransactions).toBe(1);
   });
 
+  it('pairs a refund read without its date with the refund label, not the same-amount purchase', () => {
+    const expected = [
+      expectedPurchase({ merchant: '동네약국', amount: 7500, date: '2026-11-02' }),
+      expectedPurchase({ merchant: '동네약국', amount: 7500, date: '2026-11-06', kind: 'refund' }),
+    ];
+    const score = scoreSample(expected, {
+      rows: [extractedRow({ merchant: '동네약국', amount: 7500, date: null, kind: 'refund' })],
+      refusals: [],
+    });
+
+    expect(score.omitted.map(row => row.kind)).toEqual(['purchase']);
+    expect(score.pairs[0].outcomes).toMatchObject({ kind: 'correct', date: 'missing' });
+  });
+
+  it('counts a refused source that holds no payment as a correct rejection, not a refusal', () => {
+    const score = scoreSample([], { rows: [], refusals: ['section-refused'] });
+
+    expect(score.tally).toMatchObject({
+      refusals: 0,
+      correctRejections: 1,
+      omittedTransactions: 0,
+    });
+  });
+
   it('counts every labelled row of a refused sample as omitted', () => {
     const score = scoreSample([expectedPurchase(), expectedPurchase({ amount: 500 })], {
       rows: [],
@@ -211,7 +235,7 @@ describe('replaySample', () => {
     expect(outcome.rows[0].issues).toContain('merchant:unsupported');
   });
 
-  it('sends a statement file one labelled row at a time, redacted', async () => {
+  it('sends a statement file one labelled row at a time', async () => {
     const sent: string[] = [];
     const sample = (await loadSampleSet(corpusDirectory)).find(
       candidate => candidate.id === 'file-bc-statement-1',
@@ -230,6 +254,21 @@ describe('replaySample', () => {
     expect(sent).toHaveLength(3);
     for (const text of sent) expect(text.split(/\r?\n/)).toHaveLength(2);
     expect(sent.every(text => text.startsWith('이용일,가맹점명,이용금액,할부,구분'))).toBe(true);
+  });
+
+  it('masks identifiers before a section leaves for the server', async () => {
+    const sent: string[] = [];
+    await replaySample({
+      directory: corpusDirectory,
+      sample: textSample({ input: { path: 'sms', text: `${cafeText}\n문의 010-1234-5678` } }),
+      readSection: async text => {
+        sent.push(text);
+        return [extractedRow()];
+      },
+    });
+
+    expect(sent[0]).toContain('[전화번호]');
+    expect(sent[0]).not.toContain('010-1234-5678');
   });
 
   it('scores a section with no payment or an unreadable one as a refusal', async () => {

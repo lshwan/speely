@@ -6,7 +6,6 @@ import { prepareExtractionReview, redactIdentifiers } from '../../domain/extract
 import { holdsPaymentValue, type ExtractedReview } from '../../domain/extraction/jev-extraction';
 import { chunkStatementText } from '../../domain/extraction/statement-chunks';
 import { decodeStatementText } from '../../domain/extraction/statement-text';
-import { decodeWorkbookSheets } from '../../domain/extraction/workbook-text';
 import {
   extractionSampleSetSchema,
   type ExtractionSample,
@@ -40,12 +39,6 @@ export async function loadSampleSet(directory: string): Promise<ExtractionSample
   return extractionSampleSetSchema.parse(JSON.parse(text));
 }
 
-/** The file's sheets as the import dialog reads them: a workbook per sheet, any other file as one text. */
-function decodeFileSheets(fileName: string, bytes: ArrayBuffer): string[] {
-  if (/\.(?:xlsx|xls)$/i.test(fileName)) return decodeWorkbookSheets(bytes);
-  return [decodeStatementText(bytes)];
-}
-
 async function readFileBytes(directory: string, fileName: string): Promise<ArrayBuffer> {
   const bytes = await readFile(join(directory, fileName));
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -64,7 +57,7 @@ async function importParts(
     case 'file': {
       const bytes = await readFileBytes(directory, input.fileName);
       try {
-        return { parts: chunkStatementText(decodeFileSheets(input.fileName, bytes)) };
+        return { parts: chunkStatementText([decodeStatementText(bytes)]) };
       } catch {
         // The dialog shows this as an unreadable file; the sample scores as refused input.
         return { refusal: 'input-refused' };
