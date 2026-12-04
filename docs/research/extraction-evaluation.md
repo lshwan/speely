@@ -1,6 +1,51 @@
 ---
-description: "How to reproduce and interpret on-device extraction evaluations: shared prompt settings, commands, results and table-extraction candidates."
+description: "The repeatable Jev extraction eval (labelled samples, splits, per issuer × input path × format scoring, command, limits), followed by the record of the removed on-device extraction evaluations."
 ---
+
+# Jev 추출 평가
+
+`experiments/server-model/eval-jev-extraction.ts`는 라벨을 붙인 같은 샘플을 매번 같은 순서로 앱의 추출 경로에 다시 넣고, 결과를 결정적인 코드로 필드별 채점한다(mvp-plan §5).
+
+## 경로
+
+- 입력 준비는 앱과 같다. 문자·알림·붙여넣기는 원문 그대로, 텍스트 파일(CSV·TSV·TXT)은 가져오기 화면처럼 `decodeStatementText` → `chunkStatementText`로 나눈 묶음마다 따로 읽는다. 엑셀 파일은 앱에서 기본으로 표 확인(열 제안) 화면으로 가므로 이 평가의 샘플로 받지 않는다.
+- 각 묶음은 `app/model/extraction-client.ts`의 `extractWithJev`와 같은 순서로 처리한다. `extractSections`로 나누고, `redactIdentifiers` 후 서버의 `readExtraction`(실제 `JevClient`, 할당량, 고정 모델)을 부르고, 값이 없는 행을 버리고, 가리기 전 원문으로 `prepareExtractionReview`를 다시 적용한다. 이 복제 부분은 `extraction-replay.ts`에 있고, 보고서가 두 파일의 해시를 함께 기록한다.
+- 한 묶음이라도 결제를 찾지 못하거나 서버가 422로 거절하면 앱처럼 그 가져오기 전체가 실패한다. 그 가져오기의 라벨 거래는 모두 누락이 되고 `refusals`로 센다. 파일은 나뉜 묶음마다 따로 가져오므로 실패한 묶음의 거래만 잃는다. 결제가 없는 원문(인증번호, 청구 안내)을 거절한 것은 정답이며 `correctRejections`로 따로 센다. Jev 장애·할당량(429)·5xx·네트워크 오류는 정확도와 무관하므로 실행을 멈추고 `status: "stopped"`로 남긴다. 재시도는 없다. 단, 한 칸에 값이 여럿일 때 고르는 선택 요청(`chooseInsideSpans`)이 실패하면 앱처럼 고르지 않은 행으로 계속한다. 이런 실패(HTTP 오류, 네트워크 오류, `JevClient`가 거절한 응답)는 보고서의 `usage.failedRequests`에 남으므로 0이 아니면 정확도를 모델 탓으로 읽지 않는다.
+
+## 샘플
+
+- 기본 입력은 `experiments/corpus/extraction/samples.json`(합성 15건, 개발 9·최종 6)과 같은 폴더의 CSV 파일이다. 모두 지어낸 형식이며 실제 카드사 형식과의 호환을 주장하지 않는다.
+- 샘플마다 `source`(`synthetic`/`real-deidentified`/`public`), `split`(`development`/`final`), `cardIssuer`(9개 카드사 또는 `other`), `formatVersion`, 입력 경로(`sms`/`notification`/`paste`/`file`), 기대 거래(카드사 표기, 가맹점, 원 단위 정수 금액, 날짜, 승인/취소 구분, 할부 개월)를 둔다. 원문에 없는 값(연도 없는 날짜, 적히지 않은 할부)은 `null`이 정답이다.
+- 다른 샘플 폴더는 `--samples <폴더>`로 넘긴다. 형식은 같다(`samples.json` + 파일). 어느 분할이든 `real-deidentified` 샘플이 하나라도 있으면 `samples.json`과 샘플이 가리키는 모든 파일이 이 저장소 안에서 Git 무시 대상일 때만 실행하고(저장소 밖의 폴더는 `git check-ignore`가 128로 끝나므로 거절된다), 보고서에서 폴더를 `private`로만 부른다(`.orca/` 등).
+- 최종 평가 샘플은 프롬프트를 고치는 데 쓰지 않는다. 기본 실행은 개발 샘플만 읽고, `--split final`일 때만 최종 샘플을 읽는다. 최종 샘플과 실제 비식별 샘플은 보고서와 콘솔에 집계 숫자만 남긴다(샘플 id·원문·값 없음).
+
+## 채점
+
+- 각 기대 거래를 추출 행과 짝짓는다. 금액·날짜·가맹점 중 라벨에 있는 값이 하나 이상 맞아야 짝이 되며, 맞은 수가 많은 쌍부터, 같으면 승인/취소 구분이 같은 쌍, 그다음 원문 순서대로 고른다. 짝이 없는 기대 거래는 누락, 짝이 없는 추출 행은 허구 거래다.
+- 짝지은 행의 6개 필드(카드사, 가맹점, 금액, 날짜, 구분, 할부)는 `correct`/`wrong`/`missing`(앱이 비워 두어 사람이 채움)/`invented`(원문에 없는 값을 채움) 중 하나다. 금액은 원 단위 정수가 정확히 같아야 하고, 가맹점만 공백을 무시한다.
+- 확인 필요는 앱의 미리보기가 경고를 띄우는 행(`issues`가 비어 있지 않음)의 수다.
+- 보고서(`reports/jev-extraction/<split>-<샘플 폴더 이름, 실제 샘플이면 private>-<모델>-<시각>.json`, 덮어쓰지 않음)는 전체와 카드사 × 입력 경로 × 형식 버전별로 위 개수와 비율, Jev 요청 수와 토큰, 파이프라인 파일별 SHA-256과 샘플 묶음(`samples.json`과 샘플이 가리키는 파일) 전체의 SHA-256 하나를 담는다. 실제 샘플이면 폴더·파일 이름도 남기지 않는다. 정확도 목표는 아직 없으며 첫 실제 샘플 평가 뒤 정한다. 따라서 정확도로 종료 코드를 바꾸지 않는다.
+
+## 명령
+
+```sh
+# 네트워크 없이 샘플만 확인
+npx tsx experiments/server-model/eval-jev-extraction.ts --validate
+# 실제 Jev 호출(비용 발생). 운영이 아닌 TypeSafe 키를 쓴다.
+TYPESAFE_API_KEY=… npx tsx experiments/server-model/eval-jev-extraction.ts
+TYPESAFE_API_KEY=… npx tsx experiments/server-model/eval-jev-extraction.ts --split final
+TYPESAFE_API_KEY=… npx tsx experiments/server-model/eval-jev-extraction.ts --samples .orca/<비식별 샘플 폴더>
+```
+
+채점 코드는 `tests/tooling/extraction-eval.test.ts`가 네트워크 없이 검증한다.
+
+## 증명하지 않는 것
+
+- HTTP 경로(세션·CSRF·속도 제한), 브라우저·Android·iOS 화면, 확인 화면에서의 수정, 저장, 중복 검토, 카테고리 제안은 거치지 않는다.
+- 엑셀 파일과 표 확인(열 제안) 경로는 평가하지 않는다. 앱의 파일 크기 제한(텍스트 50KB)은 적용하지 않는다.
+- 합성 15건의 결과는 실제 카드사 문자·알림·명세서의 정확도가 아니다. 카드사별 지원 여부는 실제 샘플로 따로 판단한다.
+- Jev는 같은 입력에도 응답이 달라질 수 있다. 한 번의 실행은 한 표본이다.
+- `.orca/drops/`의 사용자 명세서는 기기 시험용이며 Jev로 보내지 않는다는 규칙이 있다. 이 도구는 그 폴더를 기본으로 읽지 않는다. 실제 샘플을 Jev로 보낼지는 사용자가 정한다.
 
 # 기기 추출 평가 재현과 해석
 
