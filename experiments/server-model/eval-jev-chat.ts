@@ -8,7 +8,8 @@ import { seoulDate } from '../../domain/ledger';
 import { jevModel } from '../../domain/jev-model';
 import type { LedgerQuery } from '../../domain/contracts';
 
-if (!process.env.TYPESAFE_API_KEY) throw new Error('TYPESAFE_API_KEY is required');
+const jevApiKey = process.env.TYPESAFE_API_KEY;
+if (!jevApiKey) throw new Error('TYPESAFE_API_KEY is required');
 
 type Expected = Partial<Record<keyof LedgerQuery, string | null>> | 'clarify';
 
@@ -116,7 +117,7 @@ function matches(query: LedgerQuery | undefined, expected: Expected): boolean {
 }
 
 async function runCases(): Promise<number> {
-  const ai = new AiService(store, new JevClient(store));
+  const ai = new AiService(store, new JevClient(store, { apiKey: jevApiKey }));
   const outcomes = [];
 
   for (const [prompt, expected] of cases) {

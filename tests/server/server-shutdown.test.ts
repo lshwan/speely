@@ -1,6 +1,6 @@
 // Real HTTP/SQLite shutdown ordering with a controlled Jev double.
 // Connection: close isolates active request draining from idle keep-alive timeouts.
-import { afterEach, it, expect, vi } from 'vitest';
+import { it, expect } from 'vitest';
 import { createApp } from '../../server/app';
 import { jevDouble } from './jev-double';
 import { openTestStore } from './test-store';
@@ -13,21 +13,17 @@ function gate() {
   return { promise, release };
 }
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 it('drains an in-flight design check before closing the database', async () => {
   const entered = gate(),
     upstream = gate();
 
   let finished = false;
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret-never-in-client');
 
   const allow = jevDouble(name => (name === 'diaryDesign' ? 0.9 : 0.1));
 
   const { app, store } = await createApp({
     store: await openTestStore(),
+    jevApiKey: 'test-secret-never-in-client',
     jevFetch: async (url, init) => {
       entered.release();
       await upstream.promise;

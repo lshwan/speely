@@ -12,7 +12,6 @@ afterEach(async () => {
   await running.server?.app.close();
   await running.server?.store.close();
   running.server = undefined;
-  vi.unstubAllEnvs();
 });
 
 const origin = 'http://127.0.0.1:5173';
@@ -36,8 +35,11 @@ async function setup(
   request: typeof fetch,
   options: { configured: boolean } = { configured: true },
 ) {
-  vi.stubEnv('TYPESAFE_API_KEY', options.configured ? 'test-secret-never-in-client' : '');
-  const server = await createApp({ store: await openTestStore(), jevFetch: request });
+  const server = await createApp({
+    store: await openTestStore(),
+    jevFetch: request,
+    jevApiKey: options.configured ? 'test-secret-never-in-client' : undefined,
+  });
   running.server = server;
 
   const response = await server.app.inject({

@@ -48,11 +48,10 @@ afterEach(async () => {
   await state.server?.store.close();
   state.server = undefined;
   exporter.reset();
-  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
-async function start(options: { jevFetch?: typeof fetch } = {}) {
+async function start(options: { jevApiKey?: string; jevFetch?: typeof fetch } = {}) {
   const { logger, lines, raw } = capturedLog();
   state.server = await createApp({ store: await openTestStore(), logger, ...options });
   return { app: state.server.app, lines, raw };
@@ -515,10 +514,9 @@ const categoryQuestion = {
 };
 
 it('carries the trace to Jev as a client span for a linkable feature', async () => {
-  vi.stubEnv('TYPESAFE_API_KEY', 'synthetic-key-never-logged');
   const jevFetch = vi.fn<typeof fetch>(async () => jevAnswer());
   const store = await openTestStore();
-  const jev = new JevClient(store, jevFetch);
+  const jev = new JevClient(store, { apiKey: 'synthetic-key-never-logged', request: jevFetch });
 
   await trace.getTracer('test').startActiveSpan('synthetic-parent', async parent => {
     await (
@@ -540,9 +538,8 @@ it('carries the trace to Jev as a client span for a linkable feature', async () 
 });
 
 it('logs one categorization Jev line per request, with no span or trace sent per merchant', async () => {
-  vi.stubEnv('TYPESAFE_API_KEY', 'synthetic-key-never-logged');
   const jevFetch = vi.fn<typeof fetch>(async () => jevAnswer());
-  const { app, lines } = await start({ jevFetch });
+  const { app, lines } = await start({ jevApiKey: 'synthetic-key-never-logged', jevFetch });
   const registered = await app.inject({
     method: 'POST',
     url: '/api/auth/register',

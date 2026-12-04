@@ -10,12 +10,13 @@ import { openTestStore } from './test-store';
 
 const running: { server?: Awaited<ReturnType<typeof createApp>> } = {};
 
-afterEach(async () => {
+async function closeServer() {
   await running.server?.app.close();
   await running.server?.store.close();
   running.server = undefined;
-  vi.unstubAllEnvs();
-});
+}
+
+afterEach(closeServer);
 
 const origin = 'http://127.0.0.1:5173';
 
@@ -49,9 +50,15 @@ function syntheticJev(options: {
   });
 }
 
-async function setup(request: typeof fetch) {
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret-never-in-client');
-  const server = await createApp({ store: await openTestStore(), jevFetch: request });
+async function setup(
+  request: typeof fetch,
+  options: { configured: boolean } = { configured: true },
+) {
+  const server = await createApp({
+    store: await openTestStore(),
+    jevFetch: request,
+    jevApiKey: options.configured ? 'test-secret-never-in-client' : undefined,
+  });
   running.server = server;
   const response = await server.app.inject({
     method: 'POST',
@@ -459,9 +466,10 @@ it('fails closed with a fixed message on provider errors, invalid answers or a m
   );
   expect((await read(headers, { text })).statusCode).toBe(503);
 
-  vi.stubEnv('TYPESAFE_API_KEY', '');
+  await closeServer();
   request.mockClear();
-  expect((await read(headers, { text })).statusCode).toBe(503);
+  const unconfigured = await setup(request, { configured: false });
+  expect((await read(unconfigured, { text })).statusCode).toBe(503);
   expect(request).not.toHaveBeenCalled();
 });
 

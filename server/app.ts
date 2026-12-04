@@ -49,6 +49,7 @@ export async function createApp(
     verificationMail?: VerificationMailDelivery;
     recoveryMail?: RecoveryMailDelivery;
     appLinks?: AppLinkConfig;
+    jevApiKey?: string;
     jevFetch?: typeof fetch;
     privacyLog?: { directory: string; onFailure?: (error: unknown) => void };
     logger?: FastifyBaseLogger;
@@ -67,7 +68,11 @@ export async function createApp(
     );
   }
 
-  const jev = new JevClient(store, options.jevFetch ?? fetch, logger);
+  const jev = new JevClient(store, {
+    apiKey: options.jevApiKey,
+    request: options.jevFetch,
+    logger,
+  });
   const ai = new AiService(store, jev);
   const auth = await createAuthService(store);
   const categories = new JevCategories(jev, options.categorizationLog);

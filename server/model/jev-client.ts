@@ -206,23 +206,28 @@ function checkedAnswer(
 
 /** The server's only path to TypeSafe: per-account and service quotas, the pinned model and strict answer checks. */
 export class JevClient {
+  private readonly apiKey: string | undefined;
+  private readonly request: typeof fetch;
   private readonly tracedRequest: typeof fetch;
+  private readonly logger: FastifyBaseLogger;
 
   constructor(
     private readonly store: Store,
-    private readonly request: typeof fetch = fetch,
-    private readonly logger: FastifyBaseLogger = silentLogger(),
+    options: { apiKey: string | undefined; request?: typeof fetch; logger?: FastifyBaseLogger },
   ) {
-    this.tracedRequest = tracedFetch('jev.request', request);
+    this.apiKey = options.apiKey;
+    this.request = options.request ?? fetch;
+    this.tracedRequest = tracedFetch('jev.request', this.request);
+    this.logger = options.logger ?? silentLogger();
   }
 
   configured(): boolean {
-    return Boolean(process.env.TYPESAFE_API_KEY);
+    return Boolean(this.apiKey);
   }
 
   /** Reserve every request a job may send before the first one goes out, so a quota stop never discards answers already paid for. */
   async reserve(userId: string, requestCount: number, feature: JevFeature): Promise<JevBudget> {
-    const key = process.env.TYPESAFE_API_KEY;
+    const key = this.apiKey;
     if (!key) throw new JevUpstreamError('TYPESAFE_API_KEY is not configured');
     if (!Number.isInteger(requestCount) || requestCount < 1)
       throw new JevUpstreamError('request count must be a positive integer');
