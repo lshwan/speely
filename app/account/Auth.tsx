@@ -1,0 +1,176 @@
+import { useState, type FormEvent } from 'react';
+import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { BrandMark } from '../design/BrandMark';
+import { RecoveryPanel } from './RecoveryPanel';
+import { useCredentialAuth } from './useCredentialAuth';
+
+export function Auth({
+  onLogin,
+  verifyEmail = false,
+}: {
+  onLogin: () => void;
+  verifyEmail?: boolean;
+}) {
+  const { authenticate, mayHaveRegistered } = useCredentialAuth();
+  const [signup, setSignup] = useState(
+    () => !verifyEmail && new URLSearchParams(location.search).get('login') !== '1',
+  );
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [registrationUncertain, setRegistrationUncertain] = useState(false);
+  const [recover, setRecover] = useState(false);
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    setRegistrationUncertain(false);
+    const data = Object.fromEntries(new FormData(e.currentTarget));
+
+    try {
+      await authenticate(signup ? 'register' : 'login', data);
+      onLogin();
+    } catch (err) {
+      setError(String((err as Error).message));
+      setRegistrationUncertain(signup && mayHaveRegistered(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (recover)
+    return (
+      <RecoveryPanel
+        onClose={() => {
+          setRecover(false);
+          setSignup(false);
+        }}
+      />
+    );
+
+  return (
+    <main className="auth-layout">
+      <section className="auth-story">
+        <div className="brand">
+          speely
+          <BrandMark />
+        </div>
+        <span className="eyebrow">SPEND WELL. REMEMBER MORE.</span>
+        <h1>
+          숫자 너머,
+          <br />
+          우리의 일상을
+          <br />
+          <em>기록하는 곳.</em>
+        </h1>
+        <p>
+          같이 모으는 소비 기록, 나답게 꾸미는 가계부.
+          <br />
+          오늘부터 가벼운 마음으로 시작해요.
+        </p>
+        <div className="paper-sample" aria-hidden="true">
+          <span>DEAR DIARY</span>
+          <h3>
+            작은 소비에도
+            <br />
+            우리의 이야기가 있어요.
+          </h3>
+          <span className="sample-sticker">✿</span>
+          <div className="tape" />
+        </div>
+      </section>
+      <section className="auth-form">
+        <span className="pill">PRIVATE BETA</span>
+        {verifyEmail && (
+          <p role="status">이메일 인증을 계속하려면 해당 계정으로 로그인해 주세요.</p>
+        )}
+        <h2>{signup ? '우리의 첫 페이지' : '다시 만나 반가워요'}</h2>
+        <p>
+          {signup
+            ? '나만의 계정으로 만들고, 함께 쓸 사람을 초대하세요.'
+            : '기록하던 일상으로 돌아가 볼까요?'}
+        </p>
+        <form onSubmit={submit}>
+          {signup && (
+            <label>
+              이름
+              <input
+                name="name"
+                autoComplete="nickname"
+                required
+                maxLength={40}
+                placeholder="가계부에서 사용할 이름"
+              />
+            </label>
+          )}
+          <label>
+            이메일
+            <input
+              type="email"
+              name="email"
+              autoComplete="email"
+              required
+              placeholder="hello@example.com"
+            />
+          </label>
+          <label>
+            비밀번호
+            <input
+              type="password"
+              name="password"
+              autoComplete={signup ? 'new-password' : 'current-password'}
+              minLength={12}
+              maxLength={128}
+              required
+              placeholder="12자 이상 입력하세요"
+            />
+          </label>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <button className="primary" disabled={busy}>
+            {busy ? '잠시만 기다려주세요…' : signup ? '내 가계부 만들기' : '로그인'}
+            <ArrowRight size={17} />
+          </button>
+        </form>
+        {registrationUncertain && (
+          <div role="status">
+            <p>가입이 완료되었을 수 있어요. 입력한 이메일과 비밀번호로 로그인을 시도해 주세요.</p>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                setSignup(false);
+                setError('');
+                setRegistrationUncertain(false);
+              }}
+            >
+              입력한 계정으로 로그인하기
+            </button>
+          </div>
+        )}
+        <button
+          className="text-button"
+          disabled={busy}
+          onClick={() => {
+            setSignup(!signup);
+            setError('');
+            setRegistrationUncertain(false);
+          }}
+        >
+          {signup ? '이미 계정이 있나요? 로그인' : '처음인가요? 계정 만들기'}
+        </button>
+        <button className="text-button" disabled={busy} onClick={() => setRecover(true)}>
+          비밀번호를 잊으셨나요?
+        </button>
+        <div className="privacy-note">
+          <ShieldCheck size={17} />
+          소비 패턴 개선 참여는 가입 후 직접 선택할 수 있어요.
+        </div>
+      </section>
+    </main>
+  );
+}

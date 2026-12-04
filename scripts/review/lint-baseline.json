@@ -4,6 +4,11 @@
     "typescript(no-base-to-string)": 1,
     "typescript(no-misused-promises)": 1
   },
+  "app/account/Auth.tsx": {
+    "eslint(id-length)": 1,
+    "eslint(no-nested-ternary)": 1,
+    "typescript(no-misused-promises)": 1
+  },
   "app/account/deletion-attempts.ts": {
     "typescript(no-non-null-assertion)": 1
   },
@@ -36,16 +41,13 @@
     "module-state(no-module-let)": 1
   },
   "app/App.tsx": {
-    "eslint(id-length)": 61,
-    "eslint(no-nested-ternary)": 7,
+    "eslint(id-length)": 44,
+    "eslint(no-nested-ternary)": 6,
     "react-hooks(exhaustive-deps)": 2,
     "react(jsx-key)": 5,
-    "react(no-array-index-key)": 1,
-    "react(purity)": 3,
     "react(set-state-in-effect)": 3,
-    "typescript(no-base-to-string)": 3,
-    "typescript(no-misused-promises)": 2,
-    "typescript(no-non-null-assertion)": 13
+    "typescript(no-base-to-string)": 1,
+    "typescript(no-non-null-assertion)": 12
   },
   "app/design/DesignDraftPanel.tsx": {
     "react-hooks(exhaustive-deps)": 1,
@@ -53,6 +55,10 @@
   },
   "app/design/DesignSaveRecovery.tsx": {
     "react(set-state-in-effect)": 1
+  },
+  "app/design/WidgetBody.tsx": {
+    "eslint(id-length)": 6,
+    "react(purity)": 3
   },
   "app/import/ImportDialog.tsx": {
     "react-hooks(exhaustive-deps)": 1,
@@ -63,12 +69,23 @@
     "eslint(no-nested-ternary)": 2,
     "react(no-array-index-key)": 2
   },
+  "app/ledger/Chat.tsx": {
+    "eslint(id-length)": 6,
+    "react(no-array-index-key)": 1,
+    "typescript(no-base-to-string)": 1,
+    "typescript(no-misused-promises)": 1,
+    "typescript(no-non-null-assertion)": 1
+  },
   "app/ledger/GroupCategoriesPanel.tsx": {
     "typescript(no-misused-promises)": 1
   },
   "app/ledger/RulesPanel.tsx": {
     "eslint(id-length)": 7,
     "typescript(no-misused-promises)": 2
+  },
+  "app/ledger/Sharing.tsx": {
+    "eslint(id-length)": 4,
+    "typescript(no-base-to-string)": 1
   },
   "app/main.tsx": {
     "typescript(no-non-null-assertion)": 1
