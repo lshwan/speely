@@ -120,6 +120,13 @@ export async function createEncryptedBackup(source: string, destination: string,
   }
 }
 
+function restoredTableExists(database: DatabaseSync, name: string): boolean {
+  return (
+    database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name) !==
+    undefined
+  );
+}
+
 export async function restoreEncryptedBackup(source: string, destination: string, key: Buffer) {
   if (key.length !== 32) throw new Error('A 32-byte backup key is required.');
   const encrypted = await boundedRead(resolve(source), maxBytes + 36);
@@ -168,17 +175,17 @@ export async function restoreEncryptedBackup(source: string, destination: string
       'sessions',
       'invites',
     ]) {
-      if (!database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name))
+      if (!restoredTableExists(database, name))
         throw new Error('Backup is not a compatible Speely database.');
     }
 
     // Recovery must not resurrect old authentication, email proof or reset tokens.
-    const optionalGrants = ['email_verification_grants', 'password_reset_grants'].filter(name =>
-      database!.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name),
-    );
-
-    database.exec(`BEGIN IMMEDIATE;
-      ${optionalGrants.map(name => `DELETE FROM ${name};`).join('\n')}
+    database.exec('BEGIN IMMEDIATE');
+    if (restoredTableExists(database, 'email_verification_grants'))
+      database.exec('DELETE FROM email_verification_grants');
+    if (restoredTableExists(database, 'password_reset_grants'))
+      database.exec('DELETE FROM password_reset_grants');
+    database.exec(`
       DELETE FROM sessions; DELETE FROM invites;
       CREATE TABLE IF NOT EXISTS recovery_quarantine (id INTEGER PRIMARY KEY CHECK(id=1), restored_at TEXT NOT NULL);
       INSERT OR REPLACE INTO recovery_quarantine VALUES(1, strftime('%Y-%m-%dT%H:%M:%fZ','now'));

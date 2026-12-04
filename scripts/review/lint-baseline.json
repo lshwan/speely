@@ -302,9 +302,6 @@
   "server/backup/backup-retention.ts": {
     "eslint(max-params)": 1
   },
-  "server/backup/backup.ts": {
-    "typescript(no-non-null-assertion)": 1
-  },
   "server/index.ts": {
     "typescript(no-misused-promises)": 1
   },

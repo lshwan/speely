@@ -91,6 +91,63 @@ it('deletes owned spending and sessions atomically while preserving family spend
   }
 });
 
+it('clears every row naming the account in each table it owns, even rows no cascade reaches', async () => {
+  const { store, a: departingId, b: successorId, group } = await fixture();
+
+  try {
+    const familyTransaction = (await store.transactions(successorId, group)).find(
+      transaction => transaction.ownerId === successorId,
+    );
+    if (!familyTransaction) throw new Error('fixture lacks the family transaction');
+
+    await store.db
+      .prepare('INSERT INTO pattern_contributions VALUES(?,?,?)')
+      .run(familyTransaction.id, departingId, 'bucket');
+    await store.db
+      .prepare('INSERT INTO transaction_aliases VALUES(?,?,?,?,?,?)')
+      .run(departingId, randomUUID(), group, null, familyTransaction.id, 'fingerprint');
+    await store.db
+      .prepare('INSERT INTO rules VALUES(?,?,?,?)')
+      .run(randomUUID(), group, departingId, '{}');
+    await store.db
+      .prepare('INSERT INTO dashboards VALUES(?,?,?,?,?)')
+      .run(randomUUID(), departingId, group, 1, '{}');
+    await store.invite(departingId, group);
+
+    const ownedColumns = [
+      ['pattern_contributions', 'user_id'],
+      ['transaction_aliases', 'owner_id'],
+      ['transactions', 'owner_id'],
+      ['rules', 'owner_id'],
+      ['dashboards', 'user_id'],
+      ['consent_events', 'user_id'],
+      ['consents', 'user_id'],
+      ['sessions', 'user_id'],
+      ['invites', 'created_by'],
+      ['members', 'user_id'],
+    ];
+
+    const countRowsNamingAccount = async (table: string, column: string) =>
+      Number(
+        (
+          await store.db
+            .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column}=?`)
+            .get(departingId)
+        )?.n,
+      );
+
+    for (const [table, column] of ownedColumns)
+      expect(await countRowsNamingAccount(table, column), table).toBeGreaterThan(0);
+
+    await deleteAccount(store, departingId, { [group]: successorId });
+
+    for (const [table, column] of ownedColumns)
+      expect(await countRowsNamingAccount(table, column), table).toBe(0);
+  } finally {
+    await store.close();
+  }
+});
+
 it('rejects missing, self and non-member successors without changing the ledger', async () => {
   const { store, a, b, group } = await fixture();
 

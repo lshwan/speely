@@ -54,19 +54,16 @@ export function deleteAccount(
 
     await clearDepartedMemberReferences(store.db, userId, { type: 'everyGroup' });
 
-    for (const [table, column] of [
-      ['pattern_contributions', 'user_id'],
-      ['transaction_aliases', 'owner_id'],
-      ['transactions', 'owner_id'],
-      ['rules', 'owner_id'],
-      ['dashboards', 'user_id'],
-      ['consent_events', 'user_id'],
-      ['consents', 'user_id'],
-      ['sessions', 'user_id'],
-      ['invites', 'created_by'],
-      ['members', 'user_id'],
-    ])
-      await store.db.prepare(`DELETE FROM ${table} WHERE ${column}=?`).run(userId);
+    await store.db.prepare('DELETE FROM pattern_contributions WHERE user_id=?').run(userId);
+    await store.db.prepare('DELETE FROM transaction_aliases WHERE owner_id=?').run(userId);
+    await store.db.prepare('DELETE FROM transactions WHERE owner_id=?').run(userId);
+    await store.db.prepare('DELETE FROM rules WHERE owner_id=?').run(userId);
+    await store.db.prepare('DELETE FROM dashboards WHERE user_id=?').run(userId);
+    await store.db.prepare('DELETE FROM consent_events WHERE user_id=?').run(userId);
+    await store.db.prepare('DELETE FROM consents WHERE user_id=?').run(userId);
+    await store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
+    await store.db.prepare('DELETE FROM invites WHERE created_by=?').run(userId);
+    await store.db.prepare('DELETE FROM members WHERE user_id=?').run(userId);
 
     for (const id of empty) {
       await store.db.prepare('DELETE FROM invites WHERE group_id=?').run(id);
