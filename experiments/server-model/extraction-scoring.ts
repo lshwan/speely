@@ -1,6 +1,20 @@
 import { z } from 'zod';
-import { cardIssuers, dateSchema, maximumInstallmentMonths } from '../../domain/contracts';
+import { dateSchema, maximumInstallmentMonths } from '../../domain/contracts';
 import type { ExtractedReview } from '../../domain/extraction/jev-extraction';
+
+/** The nine issuers the MVP reports on, as a sample's provenance tag; `other` covers anything else. */
+const labelledCardIssuers = [
+  '신한',
+  '삼성',
+  '현대',
+  'KB국민',
+  '롯데',
+  '우리',
+  '하나',
+  'NH농협',
+  'BC',
+  'other',
+] as const;
 
 const sampleSources = ['synthetic', 'real-deidentified', 'public'] as const;
 
@@ -52,7 +66,7 @@ const extractionSampleSchema = z
     id: z.string().regex(/^[a-z0-9-]+$/),
     source: z.enum(sampleSources),
     split: z.enum(sampleSplits),
-    cardIssuer: z.enum([...cardIssuers, 'other']),
+    cardIssuer: z.enum(labelledCardIssuers),
     formatVersion: z.string().min(1).max(60),
     input: sampleInputSchema,
     expected: z.array(expectedTransactionSchema),
