@@ -57,11 +57,5 @@
   },
   "db/migrate.ts": {
     "architecture(sql-interpolation)": 2
-  },
-  "server/account/account-deletion.ts": {
-    "architecture(sql-interpolation)": 1
-  },
-  "server/backup/backup.ts": {
-    "architecture(sql-interpolation)": 1
   }
 }
