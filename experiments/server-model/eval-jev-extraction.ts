@@ -31,6 +31,7 @@ import {
   sampleSetFileName,
   type SectionReader,
 } from './extraction-replay';
+import { createJevCallMeter } from './jev-call-meter';
 
 const defaultSamplesDirectory = 'experiments/corpus/extraction';
 
@@ -53,14 +54,8 @@ const pipelineFiles = [
   'app/model/extraction-client.ts',
   'experiments/server-model/extraction-replay.ts',
   'experiments/server-model/extraction-scoring.ts',
+  'experiments/server-model/jev-call-meter.ts',
 ] as const;
-
-const jevUsageSchema = z.object({
-  usage: z.object({
-    input_tokens: z.number().int().nonnegative(),
-    output_tokens: z.number().int().nonnegative(),
-  }),
-});
 
 const { values: options } = parseArgs({
   options: {
@@ -82,12 +77,22 @@ if (holdsPrivateSamples) await requireIgnoredByGit(samplesDirectory);
 /** How the report names the sample set; a private folder's own name may identify someone. */
 const sampleSetLabel = holdsPrivateSamples ? 'private' : basename(samplesDirectory);
 
+/** The sample set file and every file its samples name. */
+function sampleSetFiles(samplesInSet: readonly ExtractionSample[]): string[] {
+  const named = samplesInSet.flatMap(sample =>
+    sample.input.path === 'file' ? [sample.input.fileName] : [],
+  );
+  return [...new Set([sampleSetFileName, ...named])].sort();
+}
+
 async function requireIgnoredByGit(directory: string): Promise<void> {
-  try {
-    await promisify(execFile)('git', ['check-ignore', '-q', join(directory, sampleSetFileName)]);
-  } catch {
-    // check-ignore exits 1 for a path Git would track: private samples must never reach a commit.
-    throw new Error('real de-identified samples must live in a git-ignored directory');
+  for (const file of sampleSetFiles(allSamples)) {
+    try {
+      await promisify(execFile)('git', ['check-ignore', '-q', join(directory, file)]);
+    } catch {
+      // check-ignore exits 1 for a path Git would track: private samples must never reach a commit.
+      throw new Error('real de-identified samples and their files must all be git-ignored');
+    }
   }
 }
 
@@ -113,52 +118,13 @@ if (options.validate) {
 
 requireJevKey(process.env, 'The extraction eval');
 
-/** Counts Jev requests, the ones that failed (the app tolerates a failed span choice), and token usage. */
-function createUsageMeter() {
-  const totals = { requests: 0, failedRequests: 0, inputTokens: 0, outputTokens: 0 };
-
-  async function countUsage(response: Response): Promise<void> {
-    if (!response.ok) {
-      totals.failedRequests++;
-      return;
-    }
-    const usage = jevUsageSchema.safeParse(
-      // A body that is not JSON carries no usage; JevClient judges and refuses the reply itself.
-      await response
-        .clone()
-        .json()
-        .catch(() => null),
-    );
-    if (!usage.success) return;
-    totals.inputTokens += usage.data.usage.input_tokens;
-    totals.outputTokens += usage.data.usage.output_tokens;
-  }
-
-  const request: typeof fetch = async (input, init) => {
-    totals.requests++;
-    try {
-      const response = await fetch(input, init);
-      await countUsage(response);
-      return response;
-    } catch (error) {
-      totals.failedRequests++;
-      throw error;
-    }
-  };
-  return { request, totals: () => ({ ...totals }) };
-}
-
 /** Pipeline files by repo path; the sample set as one hash under its label, so no private file name is written. */
 async function fingerprints(): Promise<Record<string, string>> {
   const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
-  const sampleFiles = [
-    sampleSetFileName,
-    ...samples.flatMap(sample => (sample.input.path === 'file' ? [sample.input.fileName] : [])),
-  ];
   const sampleHashes = await Promise.all(
-    [...new Set(sampleFiles)]
-      .sort()
-      .map(async file => `${file}:${sha256(await readFile(join(samplesDirectory, file)))}`),
+    sampleSetFiles(samples).map(
+      async file => `${file}:${sha256(await readFile(join(samplesDirectory, file)))}`,
+    ),
   );
   const pipelineHashes = await Promise.all(
     pipelineFiles.map(async file => [file, sha256(await readFile(file))] as const),
@@ -191,9 +157,9 @@ const reportPath = join(
   `${split}-${sampleSetLabel}-${jevModel}-${startedAt.replaceAll(':', '-')}.json`,
 );
 const before = await fingerprints();
-const meter = createUsageMeter();
+const meter = createJevCallMeter();
 const store = await Store.openSqlite();
-const jev = new JevClient(store, meter.request);
+const jev = new JevClient(store, fetch, meter.logger);
 const evaluator = randomUUID();
 const readSection: SectionReader = async text =>
   (

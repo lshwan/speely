@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ApiError } from '../../server/api-errors';
+import { JevClient } from '../../server/model/jev-client';
+import { createJevCallMeter } from '../../experiments/server-model/jev-call-meter';
+import { jevDouble } from '../server/jev-double';
+import { openTestStore } from '../server/test-store';
 import type { ExtractedReview } from '../../domain/extraction/jev-extraction';
 import { importTextLimit } from '../../domain/extraction/import-limits';
 import {
@@ -335,5 +339,44 @@ describe('replaySample', () => {
     });
 
     await expect(replay).rejects.toBeInstanceOf(ReplayStoppedError);
+  });
+});
+
+describe('createJevCallMeter', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('counts answered calls with their tokens, and a 200 reply JevClient rejects as failed', async () => {
+    vi.stubEnv('TYPESAFE_API_KEY', 'test-key-never-sent');
+    const store = await openTestStore();
+    const meter = createJevCallMeter();
+    const answered = jevDouble(() => 0.9);
+    let calls = 0;
+    const request: typeof fetch = async (url, init) => {
+      calls++;
+      return calls === 1 ? answered(url, init) : new Response('{"model":"other"}');
+    };
+    const question = { payment: { type: 'noul' as const, instructions: 'synthetic' } };
+
+    try {
+      const budget = await new JevClient(store, request, meter.logger).reserve(
+        'evaluator',
+        2,
+        'extraction',
+      );
+      await budget.ask({ state: {}, questions: question }, AbortSignal.timeout(1000));
+      await expect(
+        budget.ask({ state: {}, questions: question }, AbortSignal.timeout(1000)),
+      ).rejects.toThrow();
+      await budget.finish();
+    } finally {
+      await store.close();
+    }
+
+    expect(meter.totals()).toEqual({
+      requests: 2,
+      failedRequests: 1,
+      inputTokens: 1000,
+      outputTokens: 10,
+    });
   });
 });
