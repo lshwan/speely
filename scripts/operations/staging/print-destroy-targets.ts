@@ -1,11 +1,11 @@
-import { readFile } from 'node:fs/promises';
+import { text } from 'node:stream/consumers';
 import { billableDestroyTargets, parseTerraformState } from './destroy-targets';
 
 // Reads `terraform state pull` on stdin and prints, one per line, the addresses staging down
 // destroys; the arguments are the addresses kept between runs. Exits 1, naming them, when a kept
 // resource depends on something that is neither kept nor an API.
 
-const state = parseTerraformState(await readFile('/dev/stdin', 'utf8'));
+const state = parseTerraformState(await text(process.stdin));
 const plan = billableDestroyTargets(state, process.argv.slice(2));
 switch (plan.type) {
   case 'targets':
