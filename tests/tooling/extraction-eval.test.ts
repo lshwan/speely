@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { access } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { ApiError } from '../../server/api-errors';
 import { JevClient } from '../../server/model/jev-client';
@@ -21,6 +24,8 @@ import {
   loadSampleSet,
   replaySample,
   ReplayStoppedError,
+  requireIgnoredByGit,
+  sampleSetFiles,
   type SectionReader,
 } from '../../experiments/server-model/extraction-replay';
 
@@ -226,6 +231,48 @@ describe('sample privacy', () => {
     expect(showsDetail(textSample())).toBe(true);
     expect(showsDetail(textSample({ split: 'final' }))).toBe(false);
     expect(showsDetail(textSample({ source: 'real-deidentified' }))).toBe(false);
+  });
+});
+
+describe('requireIgnoredByGit', () => {
+  const fileSample = (split: 'development' | 'final', fileName: string) =>
+    textSample({
+      id: `real-${split}`,
+      source: 'real-deidentified',
+      split,
+      input: { path: 'file', fileName },
+    });
+  const privateSamples = [
+    fileSample('development', 'statement-a.csv'),
+    fileSample('final', 'statement-b.csv'),
+  ];
+
+  async function repositoryIgnoring(ignored: string): Promise<string> {
+    const directory = await mkdtemp(join(tmpdir(), 'extraction-eval-'));
+    await promisify(execFile)('git', ['init', '-q'], { cwd: directory });
+    await writeFile(join(directory, '.gitignore'), ignored);
+    return directory;
+  }
+
+  it('lists the set file and the files both splits name', () => {
+    expect(sampleSetFiles(privateSamples)).toEqual([
+      'samples.json',
+      'statement-a.csv',
+      'statement-b.csv',
+    ]);
+  });
+
+  it('refuses a private set when a file it names is tracked, and accepts it when all are ignored', async () => {
+    const partly = await repositoryIgnoring('samples.json\nstatement-a.csv\n');
+    const wholly = await repositoryIgnoring('samples.json\n*.csv\n');
+
+    try {
+      await expect(requireIgnoredByGit(partly, privateSamples)).rejects.toThrow('git-ignored');
+      await expect(requireIgnoredByGit(wholly, privateSamples)).resolves.toBeUndefined();
+    } finally {
+      await rm(partly, { recursive: true, force: true });
+      await rm(wholly, { recursive: true, force: true });
+    }
   });
 });
 

@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { ApiError } from '../../server/api-errors';
 import { extractSections, ExtractionSectionError } from '../../domain/extraction/extraction-batch';
 import { prepareExtractionReview, redactIdentifiers } from '../../domain/extraction/extraction';
@@ -25,6 +27,29 @@ export class ReplayStoppedError extends Error {
   constructor(options: ErrorOptions) {
     super('extraction stopped: Jev or the server failed, not the sample', options);
     this.name = 'ReplayStoppedError';
+  }
+}
+
+/** The sample set file and every file its samples name, sorted. */
+export function sampleSetFiles(samples: readonly ExtractionSample[]): string[] {
+  const named = samples.flatMap(sample =>
+    sample.input.path === 'file' ? [sample.input.fileName] : [],
+  );
+  return [...new Set([sampleSetFileName, ...named])].sort();
+}
+
+/** Refuses a private sample set unless Git ignores every one of its files. */
+export async function requireIgnoredByGit(
+  directory: string,
+  samples: readonly ExtractionSample[],
+): Promise<void> {
+  for (const file of sampleSetFiles(samples)) {
+    try {
+      await promisify(execFile)('git', ['check-ignore', '-q', file], { cwd: directory });
+    } catch {
+      // check-ignore exits 1 for a path Git would track: private samples must never reach a commit.
+      throw new Error('real de-identified samples and their files must all be git-ignored');
+    }
   }
 }
 

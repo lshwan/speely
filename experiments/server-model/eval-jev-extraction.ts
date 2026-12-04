@@ -1,10 +1,9 @@
 // Opt-in CLI evaluation: replays labelled samples through the app's Jev extraction and scores them.
 // TYPESAFE_API_KEY=… npx tsx experiments/server-model/eval-jev-extraction.ts [--samples <dir>] [--split development|final] [--validate]
 import { createHash, randomUUID } from 'node:crypto';
-import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { parseArgs, promisify } from 'node:util';
+import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { Store } from '../../server/store';
 import { JevClient } from '../../server/model/jev-client';
@@ -28,7 +27,9 @@ import {
   loadSampleSet,
   replaySample,
   ReplayStoppedError,
+  requireIgnoredByGit,
   sampleSetFileName,
+  sampleSetFiles,
   type SectionReader,
 } from './extraction-replay';
 import { createJevCallMeter } from './jev-call-meter';
@@ -72,29 +73,10 @@ const samples = allSamples.filter(sample => sample.split === split);
 if (!samples.length) throw new Error(`no ${split} samples in ${sampleSetFileName}`);
 
 const holdsPrivateSamples = isPrivateSampleSet(allSamples);
-if (holdsPrivateSamples) await requireIgnoredByGit(samplesDirectory);
+if (holdsPrivateSamples) await requireIgnoredByGit(samplesDirectory, allSamples);
 
 /** How the report names the sample set; a private folder's own name may identify someone. */
 const sampleSetLabel = holdsPrivateSamples ? 'private' : basename(samplesDirectory);
-
-/** The sample set file and every file its samples name. */
-function sampleSetFiles(samplesInSet: readonly ExtractionSample[]): string[] {
-  const named = samplesInSet.flatMap(sample =>
-    sample.input.path === 'file' ? [sample.input.fileName] : [],
-  );
-  return [...new Set([sampleSetFileName, ...named])].sort();
-}
-
-async function requireIgnoredByGit(directory: string): Promise<void> {
-  for (const file of sampleSetFiles(allSamples)) {
-    try {
-      await promisify(execFile)('git', ['check-ignore', '-q', join(directory, file)]);
-    } catch {
-      // check-ignore exits 1 for a path Git would track: private samples must never reach a commit.
-      throw new Error('real de-identified samples and their files must all be git-ignored');
-    }
-  }
-}
 
 function countBy(key: (sample: ExtractionSample) => string): Record<string, number> {
   return samples.reduce<Record<string, number>>(
