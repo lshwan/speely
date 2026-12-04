@@ -17,10 +17,9 @@ try {
 
     const provider = transactionalMail(
       {
-        SPEELY_MAIL_PROVIDER: 'resend',
-        SPEELY_MAIL_API_KEY: 'synthetic-test-key',
-        SPEELY_MAIL_FROM: 'sender@example.test',
-        SPEELY_PUBLIC_WEB_ORIGIN: 'https://speely.example.test',
+        apiKey: 'synthetic-test-key',
+        sender: 'sender@example.test',
+        webOrigin: new URL('https://speely.example.test'),
       },
       async (url, options) => {
         expect(url).toBe('https://api.resend.com/emails');
@@ -39,7 +38,7 @@ try {
         mail.push({ kind: link![1], token: link![2], to: body.to[0] });
         return new Response(JSON.stringify({ id: 'synthetic-message' }), { status: 200 });
       },
-    )!;
+    );
 
     const delivery = await budgetedMail(store, provider, 10);
     const { app } = await createApp({
