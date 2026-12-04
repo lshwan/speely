@@ -1409,6 +1409,16 @@ it('records Wi-Fi as off when airplane mode is what keeps it off, and as on when
   ).rejects.toThrow('mobile_data');
 });
 
+it('runs on a phone that cannot fold: read as such, and its restore leaves the device states alone', async () => {
+  const phone = readablePhone();
+  const oneShapeFacts = await readPhoneFacts(phone);
+  expect(phone.calls).toContain('shell cmd device_state print-states');
+  expect(oneShapeFacts.fold).toEqual({ type: 'unsupported' });
+  const restoring = recordingAdb('');
+  await restorePhoneSettings(restoring, oneShapeFacts);
+  expect(restoring.calls.filter(call => call.includes('device_state'))).toEqual([]);
+});
+
 it('refuses a phone that an earlier session left unrestored', async () => {
   const reportsRoot = await scratchDirectory('speely-reports-');
   const earlier = join(reportsRoot, 'session-a');
@@ -1670,6 +1680,18 @@ async function bracketedCaptureDriver(options: {
   });
   return { driver, calls, screensDirectory };
 }
+
+it('answers fold and unfold as unsupported on a phone that cannot fold, without touching its device states', async () => {
+  const { driver, calls } = await bracketedCaptureDriver({
+    windowsBefore: speelyOnScreen,
+    windowsAfter: speelyOnScreen,
+  });
+  expect(await driver.perform({ action: 'fold' }, 1)).toBe('unsupported: this phone cannot fold');
+  expect(await driver.perform({ action: 'unfold' }, 2)).toBe(
+    'unsupported: this phone cannot unfold',
+  );
+  expect(calls.filter(call => call.includes('device_state'))).toEqual([]);
+});
 
 it('reads the windows before and after the capture in the same phone shell, and hands over a clean capture', async () => {
   const { driver, calls, screensDirectory } = await bracketedCaptureDriver({

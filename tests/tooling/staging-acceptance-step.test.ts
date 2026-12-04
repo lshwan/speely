@@ -2,13 +2,31 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 // Runs the acceptance step of infra/scripts/staging/steps.sh under /bin/bash with npm, the Keychain and
 // the staging origin stubbed as shell functions, so nothing reaches a cloud project or Resend.
 
 const stagingScripts = resolve(__dirname, '../../infra/scripts/staging');
 const syntheticKey = 're_synthetic_staging_key';
+const shapeToolCall = 'tsx scripts/device/android/set-phone-shape.ts';
+
+/**
+ * The phone's shape tool as a shell function: it says whether the phone folds and fails only the named call.
+ * Its calls go to stderr, so the step's capture of the fold-support answer holds the answer alone.
+ */
+function shapeToolStub({
+  foldSupport = 'foldable',
+  failingCall,
+}: { foldSupport?: string; failingCall?: string } = {}): string {
+  return [
+    'npx() {',
+    '  echo "CALL npx $*" >&2',
+    `  if [ "$*" = "${shapeToolCall} fold-support" ]; then echo "${foldSupport}"; fi`,
+    failingCall === undefined ? '  :' : `  [ "$*" != "${shapeToolCall} ${failingCall}" ]`,
+    '}',
+  ].join('\n');
+}
 
 type ShellOutcome = { readonly status: number | null; readonly output: string };
 
@@ -26,8 +44,8 @@ function runAcceptanceStep(setup: string, step = 'step_acceptance'): ShellOutcom
     'require_recorded_candidate_checkout() { :; }',
     // printenv sees only the environment npm was given, never a shell variable.
     'npm() { echo "CALL npm $*"; echo "URL $(printenv SPEELY_ACCEPTANCE_BASE_URL)"; echo "KEY $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"; echo "LABEL $(printenv SPEELY_ACCEPTANCE_RUN_LABEL || echo none)"; }',
-    // The phone's shape tool, as staging_origin is: it answers for a phone that is attached and confirmed.
-    'npx() { echo "CALL npx $*"; }',
+    // The phone's shape tool, as staging_origin is: it answers for a foldable phone, attached and confirmed.
+    shapeToolStub(),
     setup,
     step,
     'echo "AFTER $(printenv SPEELY_ACCEPTANCE_RESEND_API_KEY || echo none)"',
@@ -83,7 +101,14 @@ describe('staging acceptance step', () => {
 });
 
 describe('staging phone step', () => {
-  const namedPhone = `staging_resend_key=${syntheticKey}; export SPEELY_PHYSICAL_SERIAL=R5SYNTHETIC`;
+  const runDirectory = mkdtempSync(join(tmpdir(), 'speely-phone-step-'));
+  const oneShapeRecord = join(runDirectory, 'phone-one-shape');
+  const namedPhone = [
+    `staging_resend_key=${syntheticKey}; export SPEELY_PHYSICAL_SERIAL=R5SYNTHETIC`,
+    `phone_one_shape_file="${oneShapeRecord}"`,
+  ].join('\n');
+
+  afterAll(() => rmSync(runDirectory, { recursive: true, force: true }));
 
   function calls(output: string): string[] {
     return output.split('\n').filter(line => line.startsWith('CALL '));
@@ -95,6 +120,7 @@ describe('staging phone step', () => {
     expect(calls(output)).toEqual([
       'CALL npm run acceptance:android-build',
       'CALL npm run acceptance:android-install',
+      `${shapeTool} fold-support`,
       `${shapeTool} ensure folded`,
       'CALL npm run test:acceptance:phone',
       `${shapeTool} check folded`,
@@ -134,10 +160,7 @@ describe('staging phone step', () => {
 
   it('fails a pass whose phone changed shape before it ended', () => {
     const { status, output } = runAcceptanceStep(
-      [
-        namedPhone,
-        'npx() { echo "CALL npx $*"; [ "$*" != "tsx scripts/device/android/set-phone-shape.ts check unfolded" ]; }',
-      ].join('\n'),
+      [namedPhone, shapeToolStub({ failingCall: 'check unfolded' })].join('\n'),
       'step_phone',
     );
     expect(output).toContain('staging: phone: the unfolded pass failed');
@@ -146,10 +169,7 @@ describe('staging phone step', () => {
 
   it('stops before the cases of a shape the phone was not confirmed in, and hands the fold back', () => {
     const { status, output } = runAcceptanceStep(
-      [
-        namedPhone,
-        'npx() { echo "CALL npx $*"; [ "$*" != "tsx scripts/device/android/set-phone-shape.ts ensure unfolded" ]; }',
-      ].join('\n'),
+      [namedPhone, shapeToolStub({ failingCall: 'ensure unfolded' })].join('\n'),
       'step_phone',
     );
     const shapeTool = 'CALL npx tsx scripts/device/android/set-phone-shape.ts';
@@ -204,15 +224,77 @@ describe('staging phone step', () => {
 
   it('fails a run whose passes passed when the fold could not be handed back', () => {
     const { status, output } = runAcceptanceStep(
-      [
-        namedPhone,
-        'npx() { echo "CALL npx $*"; [ "$*" != "tsx scripts/device/android/set-phone-shape.ts release" ]; }',
-      ].join('\n'),
+      [namedPhone, shapeToolStub({ failingCall: 'release' })].join('\n'),
       'step_phone',
     );
     expect(output).toContain('phone: every phone case passed folded and unfolded');
     expect(output).toContain('staging: phone: could not hand the fold back to the hinge');
     expect(status).toBe(1);
+  });
+
+  it('runs every phone case once on a phone that cannot fold, saying the folded and unfolded layouts went uncovered', () => {
+    const { status, output } = runAcceptanceStep(
+      [namedPhone, shapeToolStub({ foldSupport: 'one-shape' })].join('\n'),
+      'step_phone',
+    );
+    expect(calls(output)).toEqual([
+      'CALL npm run acceptance:android-build',
+      'CALL npm run acceptance:android-install',
+      `CALL npx ${shapeToolCall} fold-support`,
+      'CALL npm run test:acceptance:phone',
+    ]);
+    expect(output).toContain(
+      'CALL npm run test:acceptance:phone\nURL https://staging.speely.app\nKEY re_synthetic_staging_key\nLABEL one-shape',
+    );
+    expect(output).toContain(
+      'the test phone reports no folded and unfolded states, so folded/unfolded layouts are NOT covered by this run',
+    );
+    expect(output).toContain(
+      "phone: every phone case passed in the phone's only shape; folded/unfolded layouts not covered",
+    );
+    expect(existsSync(oneShapeRecord)).toBe(true);
+    expect(status).toBe(0);
+  });
+
+  it('fails the run when the one pass on a phone that cannot fold fails, and still records the one shape', () => {
+    const { status, output } = runAcceptanceStep(
+      [
+        namedPhone,
+        shapeToolStub({ foldSupport: 'one-shape' }),
+        'npm() { echo "CALL npm $*"; [ "$1 $2" != "run test:acceptance:phone" ]; }',
+      ].join('\n'),
+      'step_phone',
+    );
+    expect(output).toContain(
+      'staging: phone: the one-shape pass failed; its results are in reports/acceptance-phone-results-one-shape.json',
+    );
+    expect(output).not.toContain('every phone case passed');
+    expect(existsSync(oneShapeRecord)).toBe(true);
+    expect(status).toBe(1);
+  });
+
+  it('clears the one-shape record of an earlier run when the phone folds', () => {
+    const { status } = runAcceptanceStep(
+      [namedPhone, `: >"${oneShapeRecord}"`].join('\n'),
+      'step_phone',
+    );
+    expect(existsSync(oneShapeRecord)).toBe(false);
+    expect(status).toBe(0);
+  });
+
+  it('runs no phone case when whether the phone folds cannot be read', () => {
+    for (const shapeTool of [
+      shapeToolStub({ failingCall: 'fold-support' }),
+      shapeToolStub({ foldSupport: 'maybe' }),
+    ]) {
+      const { status, output } = runAcceptanceStep(
+        [namedPhone, shapeTool].join('\n'),
+        'step_phone',
+      );
+      expect(calls(output).at(-1)).toBe(`CALL npx ${shapeToolCall} fold-support`);
+      expect(output).toContain('no phone case ran');
+      expect(status).toBe(1);
+    }
   });
 
   it('fails the run before building anything when no test phone is named', () => {

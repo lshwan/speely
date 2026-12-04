@@ -30,14 +30,21 @@ export function screenSize(
 export type FoldStates =
   { type: 'foldable'; foldedId: number; unfoldedId: number } | { type: 'unsupported' };
 
-/** The folded and fully open states from `cmd device_state print-states`; a phone without both cannot fold. */
-export function foldStates(printStatesOutput: string): FoldStates {
-  const states = [...printStatesOutput.matchAll(/identifier=(\d+),\s*name='([^']+)'/g)].map(
+type DeviceState = { id: number; name: string };
+
+/** Every state `cmd device_state print-states` lists, its name upper-cased. */
+export function listedDeviceStates(printStatesOutput: string): ReadonlyArray<DeviceState> {
+  return [...printStatesOutput.matchAll(/identifier=(\d+),\s*name='([^']+)'/g)].map(
     ([, id, name]) => ({
       id: Number(id),
       name: name.toUpperCase(),
     }),
   );
+}
+
+/** The folded and fully open states from `cmd device_state print-states`; a phone without both cannot fold. */
+export function foldStates(printStatesOutput: string): FoldStates {
+  const states = listedDeviceStates(printStatesOutput);
   const folded = states.find(
     state => /CLOSE|FOLDED/.test(state.name) && !/HALF|UNFOLD/.test(state.name),
   );

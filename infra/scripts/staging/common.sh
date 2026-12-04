@@ -30,6 +30,8 @@ previous_app_sha256_file="$run_directory/previous-app-sha256"
 # Holds the previous release's commit when the rehearsal skipped its Android app (upgrade.sh).
 previous_android_skipped_file="$run_directory/previous-android-skipped"
 upgrade_accounts_file="$run_directory/upgrade-accounts.jsonl"
+# Present when the phone step ran its cases on a phone that cannot fold (steps.sh), for the run's last line.
+phone_one_shape_file="$run_directory/phone-one-shape"
 # The previous release's sources and its Android build, outside the run directory down removes.
 previous_release_build_directory="$staging_directory/previous-release"
 # The rehearsal's case lists, in whichever tree drives the previous release.
@@ -291,4 +293,10 @@ require_staging_subdomain() {
 
 run_tsx() {
   (cd "$repository_directory" && npx tsx "$@")
+}
+
+# The run's last lines name a phone step that covered one shape, so it never reads as a run of both.
+phone_one_shape_note() {
+  [ -f "$phone_one_shape_file" ] || return 0
+  echo "the phone cases ran in one shape (the test phone cannot fold): folded/unfolded layouts not covered"
 }

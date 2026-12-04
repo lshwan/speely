@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ensureShape,
+  foldSupport,
+  readDeviceStates,
+  readFoldStates,
   readShape,
   releaseShape,
   type PhoneShape,
@@ -208,6 +211,55 @@ describe('handing the fold back', () => {
     });
     await expect(
       releaseShape(async () => {
+        throw lostPhone;
+      }),
+    ).rejects.toBe(lostPhone);
+  });
+});
+
+describe('whether the phone can fold', () => {
+  const printing = (stdout: string) => async () => ({ stdout });
+  const oneDefaultState = "Supported states: [ DeviceState{identifier=0, name='DEFAULT'} ]";
+  const withoutService = async () => {
+    throw missingServiceError;
+  };
+
+  it('reads a phone listing folded and fully open states as foldable', async () => {
+    const reading = await readDeviceStates(printing(printStates));
+    expect(reading).toEqual({
+      type: 'listed',
+      fold: { type: 'foldable', foldedId: 0, unfoldedId: 2 },
+    });
+    expect(foldSupport(reading)).toBe('foldable');
+  });
+
+  it('gives one shape only to a phone that lists its device states and no fold among them', async () => {
+    expect(foldSupport(await readDeviceStates(printing(oneDefaultState)))).toBe('one-shape');
+    const unlisted = await readDeviceStates(withoutService);
+    expect(unlisted).toEqual({ type: 'no-service' });
+    expect(foldSupport(unlisted)).toBe('foldable');
+  });
+
+  it('leaves fold support unknown when the listing names no state, empty or unparseable', async () => {
+    for (const output of ['', 'Supported states: [\n]\n', 'device_state: unexpected format\n']) {
+      const reading = await readDeviceStates(printing(output));
+      expect(reading).toEqual({ type: 'no-state-listed' });
+      expect(foldSupport(reading)).toBe('unknown');
+    }
+  });
+
+  it('tells the blind session adb cannot fold a phone without fold states, the service or a listed state', async () => {
+    for (const runAdb of [printing(oneDefaultState), withoutService, printing('')])
+      expect(await readFoldStates(runAdb)).toEqual({ type: 'unsupported' });
+  });
+
+  it('fails when the states cannot be listed for another reason, rather than guessing', async () => {
+    const lostPhone = Object.assign(new Error('Command failed: adb shell cmd device_state'), {
+      stdout: '',
+      stderr: "error: device 'R5SYNTHETIC' not found\n",
+    });
+    await expect(
+      readDeviceStates(async () => {
         throw lostPhone;
       }),
     ).rejects.toBe(lostPhone);
