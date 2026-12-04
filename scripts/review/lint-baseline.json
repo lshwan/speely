@@ -4,15 +4,8 @@
     "typescript(no-base-to-string)": 1,
     "typescript(no-misused-promises)": 1
   },
-  "app/account/AccountErasureGate.tsx": {
-    "eslint(id-length)": 2,
-    "react-hooks(exhaustive-deps)": 1
-  },
   "app/account/deletion-attempts.ts": {
     "typescript(no-non-null-assertion)": 1
-  },
-  "app/account/DeletionRecoveryNotice.tsx": {
-    "eslint(id-length)": 1
   },
   "app/account/device-erasure-keys.ts": {
     "eslint(id-length)": 2,

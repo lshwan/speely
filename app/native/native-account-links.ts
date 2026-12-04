@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 type AccountLink = { kind: 'verify' | 'recover'; token: string };
 
 type Handle = { remove: () => Promise<void> };
@@ -91,5 +93,31 @@ export function watchNativeAccountLinks(
   return () => {
     active = false;
     if (handle) remove(handle);
+  };
+}
+
+/** Account links the native app is opened with; does nothing outside the native shell. */
+export function watchAppAccountLinks(
+  origin: string | undefined,
+  receive: (link: AccountLink) => void,
+  failed: () => void,
+): () => void {
+  if (!Capacitor.isNativePlatform() || !origin) return () => {};
+
+  let active = true;
+  let stop: (() => void) | undefined;
+
+  void import('@capacitor/app')
+    .then(({ App: NativeApp }) => {
+      if (!active) return;
+      stop = watchNativeAccountLinks(NativeApp, origin, receive, failed);
+    })
+    .catch(() => {
+      if (active) failed();
+    });
+
+  return () => {
+    active = false;
+    stop?.();
   };
 }

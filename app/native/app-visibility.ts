@@ -30,3 +30,11 @@ export function watchAppVisibility(receive: (visible: boolean) => void): () => v
     document.removeEventListener('visibilitychange', report);
   };
 }
+
+/** Whether the native Activity is in the foreground; the WebView can stay visible while it is stopped. */
+export function watchAppActivity(
+  receive: (active: boolean) => void,
+  failed: () => void,
+): () => void {
+  return watchNativeActivity(NativeApp, receive, failed);
+}

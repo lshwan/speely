@@ -1,6 +1,26 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+
+const nativeShell = vi.hoisted(() => ({
+  isNative: false,
+  launchUrl: undefined as string | undefined,
+  addListener: vi.fn(async () => ({ remove: async () => {} })),
+}));
+
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { isNativePlatform: () => nativeShell.isNative },
+}));
+
+vi.mock('@capacitor/app', () => ({
+  App: {
+    addListener: nativeShell.addListener,
+    getLaunchUrl: async () =>
+      nativeShell.launchUrl === undefined ? undefined : { url: nativeShell.launchUrl },
+  },
+}));
+
 import {
   parseNativeAccountLink,
+  watchAppAccountLinks,
   watchNativeAccountLinks,
   type AccountLinkBridge,
 } from '../../app/native/native-account-links';
@@ -151,5 +171,59 @@ describe('native account link boundary (bridge double)', () => {
     await flush();
     expect(failed).toHaveBeenCalledWith();
     stop();
+  });
+});
+
+describe('account links from the installed app', () => {
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  afterEach(() => {
+    nativeShell.isNative = false;
+    nativeShell.launchUrl = undefined;
+    nativeShell.addListener.mockClear();
+  });
+
+  it('does not touch the native app bridge on the web', async () => {
+    const receive = vi.fn();
+    const stop = watchAppAccountLinks(origin, receive, vi.fn());
+
+    await settle();
+    expect(nativeShell.addListener).not.toHaveBeenCalled();
+    expect(receive).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('does not listen without a configured mail website', async () => {
+    nativeShell.isNative = true;
+    const stop = watchAppAccountLinks(undefined, vi.fn(), vi.fn());
+
+    await settle();
+    expect(nativeShell.addListener).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('delivers the link the native app was opened with', async () => {
+    nativeShell.isNative = true;
+    nativeShell.launchUrl = url;
+    const receive = vi.fn();
+    const failed = vi.fn();
+    const stop = watchAppAccountLinks(origin, receive, failed);
+
+    await settle();
+    expect(receive).toHaveBeenCalledWith({ kind: 'recover', token });
+    expect(failed).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('delivers nothing once stopped before the bridge loads', async () => {
+    nativeShell.isNative = true;
+    nativeShell.launchUrl = url;
+    const receive = vi.fn();
+    const stop = watchAppAccountLinks(origin, receive, vi.fn());
+
+    stop();
+    await settle();
+    expect(nativeShell.addListener).not.toHaveBeenCalled();
+    expect(receive).not.toHaveBeenCalled();
   });
 });

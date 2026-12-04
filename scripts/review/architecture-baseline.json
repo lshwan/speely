@@ -2,14 +2,6 @@
   "app/account/AccountDeletionPanel.tsx": {
     "architecture(component-imports)": 2
   },
-  "app/account/AccountErasureGate.tsx": {
-    "architecture(component-imports)": 7,
-    "architecture(web-storage)": 2
-  },
-  "app/account/DeletionRecoveryNotice.tsx": {
-    "architecture(component-imports)": 2,
-    "architecture(web-storage)": 1
-  },
   "app/account/EmailVerificationPanel.tsx": {
     "architecture(component-imports)": 1
   },
@@ -19,17 +11,9 @@
   "app/account/RecoveryPanel.tsx": {
     "architecture(component-imports)": 1
   },
-  "app/account/useAccountLinks.ts": {
-    "architecture(hook-imports)": 2
-  },
-  "app/account/useDeviceErasure.ts": {
-    "architecture(hook-imports)": 1,
-    "architecture(web-storage)": 1
-  },
   "app/App.tsx": {
     "architecture(component-imports)": 5,
-    "architecture(component-packages)": 1,
-    "architecture(web-storage)": 1
+    "architecture(component-packages)": 1
   },
   "app/design/DesignDraftPanel.tsx": {
     "architecture(component-imports)": 1
@@ -51,9 +35,6 @@
   },
   "app/native/CapturePanel.tsx": {
     "architecture(component-imports)": 2
-  },
-  "app/native/useCaptureReader.ts": {
-    "architecture(hook-imports)": 1
   },
   "db/migrate.ts": {
     "architecture(sql-interpolation)": 2

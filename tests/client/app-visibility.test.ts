@@ -18,7 +18,7 @@ vi.mock('@capacitor/app', () => ({
   },
 }));
 
-import { watchAppVisibility } from '../../app/native/app-visibility';
+import { watchAppActivity, watchAppVisibility } from '../../app/native/app-visibility';
 
 class FakeDocument extends EventTarget {
   visibilityState: 'visible' | 'hidden' = 'visible';
@@ -77,4 +77,21 @@ it('counts the native shell visible only while its Activity is in the foreground
 
   stop();
   expect(native.remove).toHaveBeenCalledOnce();
+});
+
+it('reports the native Activity state for readers that need the app in the foreground', async () => {
+  const receive = vi.fn();
+  const failed = vi.fn();
+  const stop = watchAppActivity(receive, failed);
+
+  expect(receive).toHaveBeenLastCalledWith(false);
+  await flush();
+  expect(receive).toHaveBeenLastCalledWith(true);
+
+  native.sendState?.({ isActive: false });
+  expect(receive).toHaveBeenLastCalledWith(false);
+
+  stop();
+  expect(native.remove).toHaveBeenCalledOnce();
+  expect(failed).not.toHaveBeenCalled();
 });
