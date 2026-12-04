@@ -691,6 +691,8 @@ final class SpeelyUITests: XCTestCase {
     fillManualEntry(webView, merchant: "IOS PEOPLE CAFE", amount: "9000")
     selectChoice(app, webView, "카드 소유자", "iOS People Tester")
     selectChoice(app, webView, "실제 소비자", "iOS Partner")
+    let cafeDate = try XCTUnwrap(
+      shownManualDate(webView), "the manual form shows no readable 날짜")
     tapRevealed(webView.buttons["기록 저장"], in: webView)
     XCTAssertTrue(webView.staticTexts["9,000"].firstMatch.waitForExistence(timeout: 20))
 
@@ -704,11 +706,8 @@ final class SpeelyUITests: XCTestCase {
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS PEOPLE REFUND", amount: "1000")
     selectChoice(app, webView, "거래 종류", "취소·환불")
-    let dateFormatter = DateFormatter()
-    dateFormatter.dateFormat = "yyyy-MM-dd"
-    dateFormatter.timeZone = TimeZone(identifier: "Asia/Seoul")
-    let today = dateFormatter.string(from: Date())
-    selectChoice(app, webView, "원 결제 연결", "\(today) · IOS PEOPLE CAFE · Samsung · 남은 9,000원")
+    selectChoice(
+      app, webView, "원 결제 연결", "\(cafeDate) · IOS PEOPLE CAFE · Samsung · 남은 9,000원")
     let consumerChoice = firstElement(in: webView.otherElements, labelled: "실제 소비자")
     XCTAssertEqual(consumerChoice.value as? String, "iOS Partner")
     XCTAssertFalse(consumerChoice.isEnabled)
@@ -1377,6 +1376,14 @@ final class SpeelyUITests: XCTestCase {
     let menuClosed = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "exists == false"), object: option)
     return XCTWaiter.wait(for: [menuClosed], timeout: menuCloseTimeout) == .completed
+  }
+
+  /// The manual form's 날짜 as shown now (`yyyy-MM-dd`): an unedited one follows the clock on re-render.
+  private func shownManualDate(_ webView: XCUIElement) -> String? {
+    guard let shown = choiceValue(webView, "날짜") else { return nil }
+    let yearMonthDay = shown.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+    guard yearMonthDay.count == 3 else { return nil }
+    return String(format: "%04d-%02d-%02d", yearMonthDay[0], yearMonthDay[1], yearMonthDay[2])
   }
 
   private func choiceValue(_ webView: XCUIElement, _ label: String) -> String? {
