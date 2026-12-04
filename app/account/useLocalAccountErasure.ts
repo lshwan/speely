@@ -17,8 +17,11 @@ export function useLocalAccountErasure(ownerId: string, onDone: () => void) {
           forgetErasedAccount(ownerId);
           finish();
         }
-      } catch (error) {
-        if (active) setError(error instanceof Error ? error.message : String(error));
+      } catch (erasureFailure) {
+        if (active)
+          setError(
+            erasureFailure instanceof Error ? erasureFailure.message : String(erasureFailure),
+          );
       }
     })();
 
