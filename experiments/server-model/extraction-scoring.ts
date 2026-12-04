@@ -2,27 +2,20 @@ import { z } from 'zod';
 import { cardIssuers, dateSchema, maximumInstallmentMonths } from '../../domain/contracts';
 import type { ExtractedReview } from '../../domain/extraction/jev-extraction';
 
-export const sampleSources = ['synthetic', 'real-deidentified', 'public'] as const;
+const sampleSources = ['synthetic', 'real-deidentified', 'public'] as const;
 
 export const sampleSplits = ['development', 'final'] as const;
 
-export const scoredFields = [
-  'issuer',
-  'merchant',
-  'amount',
-  'date',
-  'kind',
-  'installments',
-] as const;
+const scoredFields = ['issuer', 'merchant', 'amount', 'date', 'kind', 'installments'] as const;
 
-export type ScoredField = (typeof scoredFields)[number];
+type ScoredField = (typeof scoredFields)[number];
 
 /** Fields a pairing must agree on before an extracted row counts as the labelled one. */
 const pairingFields = ['amount', 'date', 'merchant'] as const satisfies readonly ScoredField[];
 
 const fieldOutcomes = ['correct', 'wrong', 'missing', 'invented'] as const;
 
-export type FieldOutcome = (typeof fieldOutcomes)[number];
+type FieldOutcome = (typeof fieldOutcomes)[number];
 
 const refusalReasons = ['input-refused', 'section-refused'] as const;
 

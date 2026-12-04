@@ -22,14 +22,8 @@ export const sampleSetFileName = 'samples.json';
 
 /** A failure that says nothing about extraction accuracy (quota, upstream, network): the run stops. */
 export class ReplayStoppedError extends Error {
-  constructor(
-    readonly sampleId: string,
-    options: ErrorOptions,
-  ) {
-    super(
-      `extraction stopped at sample ${sampleId}: Jev or the server failed, not the sample`,
-      options,
-    );
+  constructor(options: ErrorOptions) {
+    super('extraction stopped: Jev or the server failed, not the sample', options);
     this.name = 'ReplayStoppedError';
   }
 }
@@ -109,7 +103,7 @@ export async function replaySample(options: {
     try {
       rows.push(...(await readLikeApp(part, guardedReader)));
     } catch (error) {
-      if (stops.length) throw new ReplayStoppedError(options.sample.id, { cause: stops[0] });
+      if (stops.length) throw new ReplayStoppedError({ cause: stops[0] });
       refusals.push(error instanceof ExtractionSectionError ? 'section-refused' : 'input-refused');
     }
   }

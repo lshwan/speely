@@ -42,6 +42,8 @@ const pipelineFiles = [
   'domain/extraction/csv-framing.ts',
   'domain/extraction/statement-chunks.ts',
   'domain/extraction/statement-text.ts',
+  'domain/extraction/table-import.ts',
+  'domain/contracts.ts',
   'domain/extraction/import-limits.ts',
   'domain/jev-model.ts',
   'server/extraction/service.ts',
@@ -74,6 +76,9 @@ if (!samples.length) throw new Error(`no ${split} samples in ${sampleSetFileName
 
 const holdsPrivateSamples = samples.some(sample => sample.source === 'real-deidentified');
 if (holdsPrivateSamples) await requireIgnoredByGit(samplesDirectory);
+
+/** How the report names the sample set; a private folder's own name may identify someone. */
+const sampleSetLabel = holdsPrivateSamples ? 'private' : basename(samplesDirectory);
 
 /** A sample whose rows and values may appear in the report: never private, never final (final samples must not steer prompts). */
 function showsDetail(sample: ExtractionSample): boolean {
@@ -115,8 +120,8 @@ requireJevKey(process.env, 'The extraction eval');
 function createUsageMeter() {
   const totals = { requests: 0, inputTokens: 0, outputTokens: 0, responsesWithoutUsage: 0 };
   const request: typeof fetch = async (input, init) => {
-    const response = await fetch(input, init);
     totals.requests++;
+    const response = await fetch(input, init);
     const usage = jevUsageSchema.safeParse(
       // A body that is not JSON carries no usage; it is counted below, and JevClient judges the reply.
       await response
@@ -134,29 +139,25 @@ function createUsageMeter() {
   return { request, totals: () => ({ ...totals }) };
 }
 
-/** Keyed by repo path, and sample files by the samples folder's own name so no home path is written. */
+/** Pipeline files by repo path; the sample set as one hash under its label, so no private file name is written. */
 async function fingerprints(): Promise<Record<string, string>> {
+  const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
   const sampleFiles = [
     sampleSetFileName,
     ...samples.flatMap(sample => (sample.input.path === 'file' ? [sample.input.fileName] : [])),
   ];
-  const files = [
-    ...pipelineFiles.map(file => ({ key: file, path: file })),
-    ...[...new Set(sampleFiles)].map(file => ({
-      key: `${basename(samplesDirectory)}/${file}`,
-      path: join(samplesDirectory, file),
-    })),
-  ];
-  return Object.fromEntries(
-    await Promise.all(
-      files.map(async ({ key, path }) => [
-        key,
-        createHash('sha256')
-          .update(await readFile(path))
-          .digest('hex'),
-      ]),
-    ),
+  const sampleHashes = await Promise.all(
+    [...new Set(sampleFiles)]
+      .sort()
+      .map(async file => `${file}:${sha256(await readFile(join(samplesDirectory, file)))}`),
   );
+  const pipelineHashes = await Promise.all(
+    pipelineFiles.map(async file => [file, sha256(await readFile(file))] as const),
+  );
+  return {
+    ...Object.fromEntries(pipelineHashes),
+    [`samples:${sampleSetLabel}`]: sha256(sampleHashes.join('\n')),
+  };
 }
 
 function rated(tally: ExtractionTally) {
@@ -178,7 +179,7 @@ function sampleDetail(sample: ExtractionSample, score: SampleScore) {
 const startedAt = new Date().toISOString();
 const reportPath = join(
   reportDirectory,
-  `${split}-${basename(samplesDirectory)}-${jevModel}-${startedAt.replaceAll(':', '-')}.json`,
+  `${split}-${sampleSetLabel}-${jevModel}-${startedAt.replaceAll(':', '-')}.json`,
 );
 const before = await fingerprints();
 const meter = createUsageMeter();
@@ -236,7 +237,7 @@ const report = {
     'Real Jev extraction through the server service and the client section split, re-check and filter, scored field by field against labels. Not the HTTP route, the browser or native UI, the review screen edits, or saving.',
   model: jevModel,
   split,
-  samplesDirectory: basename(samplesDirectory),
+  sampleSet: sampleSetLabel,
   sources: countBy(sample => sample.source),
   startedAt,
   finishedAt: new Date().toISOString(),
