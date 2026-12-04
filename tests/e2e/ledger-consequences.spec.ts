@@ -860,6 +860,10 @@ test('a restored backup shows the same ledger and diary as when it was taken', a
 
   const store = await Store.openSqlite(restoredPath);
   const { app } = await createApp({ store, origins: [e2eOrigin()] });
+  // The browser keeps sockets it opened here but never sent a request on, and close waits on them.
+  app.addHook('preClose', async () => {
+    app.server.closeAllConnections();
+  });
 
   try {
     const restoredOrigin = await app.listen({ port: 0, host: '127.0.0.1' });
