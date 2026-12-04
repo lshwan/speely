@@ -1,5 +1,4 @@
-import { App as NativeApp } from '@capacitor/app';
-import { watchNativeActivity } from './native-activity';
+import { watchAppActivity } from './app-visibility';
 import { useEffect, useState } from 'react';
 import { capture, isAndroid } from './capture';
 import { readCapturedRecord, captureReadState } from '../../domain/extraction/capture-reader';
@@ -24,8 +23,7 @@ export function useCaptureReader(ownerId: string | undefined, paused: boolean) {
 
     const active = () => !stopped && nativeActive && document.visibilityState === 'visible';
 
-    const stopActivity = watchNativeActivity(
-      NativeApp,
+    const stopActivity = watchAppActivity(
       value => {
         nativeActive = value;
         if (!value) readController?.abort();

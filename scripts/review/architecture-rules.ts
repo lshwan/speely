@@ -340,6 +340,7 @@ const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
       'app/selected-group.ts',
       'app/account/device-erasure-keys.ts',
       'app/account/deletion-attempts.ts',
+      'app/account/erasure-marker.ts',
     ]),
     message:
       'web storage is plaintext on the device; only the named storage modules may touch it, and never with ledger data',

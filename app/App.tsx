@@ -5,7 +5,8 @@ import { useDeviceErasure } from './account/useDeviceErasure';
 import { selectedGroup, rememberSelectedGroup, forgetSelectedGroup } from './selected-group';
 import { useCaptureSession } from './native/useCaptureSession';
 import { AccountDeletionPanel } from './account/AccountDeletionPanel';
-import { AccountErasureGate, erasureMarker } from './account/AccountErasureGate';
+import { AccountErasureGate } from './account/AccountErasureGate';
+import { useErasingOwner } from './account/useErasingOwner';
 import { DesignSaveRecovery } from './design/DesignSaveRecovery';
 import {
   prepareDesignSave,
@@ -454,9 +455,7 @@ function WidgetBody({
 }
 
 function App() {
-  const [erasingOwner, setErasingOwner] = useState<string | null>(() =>
-    localStorage.getItem(erasureMarker),
-  );
+  const { erasingOwner, setErasingOwner } = useErasingOwner();
 
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
@@ -558,9 +557,6 @@ function App() {
 
   useEffect(() => {
     if (!erasingOwner) void loadMe();
-    const recover = (event: Event) => setErasingOwner((event as CustomEvent<string>).detail);
-    window.addEventListener('speely-account-erasure', recover);
-    return () => window.removeEventListener('speely-account-erasure', recover);
   }, []);
 
   useEffect(() => {

@@ -1,54 +1,7 @@
-import { useEffect, useState } from 'react';
-import { api } from '../api';
-import { deletionAttempts, type DeletionAttempt } from './deletion-attempts';
-import { erasureMarker } from './AccountErasureGate';
+import { useDeletionRecovery } from './useDeletionRecovery';
 
 export function DeletionRecoveryNotice() {
-  const [attempts, setAttempts] = useState<DeletionAttempt[]>(() => deletionAttempts());
-
-  const [busy, setBusy] = useState(false),
-    [message, setMessage] = useState('');
-
-  useEffect(() => {
-    const update = () => setAttempts(deletionAttempts());
-    window.addEventListener('storage', update);
-    window.addEventListener('speely-erasure-finished', update);
-
-    return () => {
-      window.removeEventListener('storage', update);
-      window.removeEventListener('speely-erasure-finished', update);
-    };
-  }, []);
-
-  async function recover() {
-    setBusy(true);
-    setMessage('');
-
-    try {
-      for (const attempt of attempts) {
-        const result = await api<{ completed: boolean }>('/account/deletion-result', 'POST', {
-          receiptToken: attempt.receiptToken,
-        });
-        if (!result.completed) continue;
-        // Durable handoff before emitting the event: a reload resumes local erasure.
-        localStorage.setItem(erasureMarker, attempt.ownerId);
-        window.dispatchEvent(
-          new CustomEvent('speely-account-erasure', { detail: attempt.ownerId }),
-        );
-
-        setAttempts([]);
-        return;
-      }
-
-      setMessage(
-        '삭제 완료를 아직 확인하지 못했어요. 기기 자료는 유지합니다. 삭제 요청을 다시 하려면 해당 계정으로 로그인한 뒤 설정에서 진행하세요.',
-      );
-    } catch (e) {
-      setMessage((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { attempts, busy, message, recover } = useDeletionRecovery();
 
   if (!attempts.length) return null;
 

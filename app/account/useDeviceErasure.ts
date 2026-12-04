@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { deviceErasureKeys, prepareDeviceErasureKey } from './device-erasure-keys';
 import { deletionAttempts } from './deletion-attempts';
-import { erasureMarker } from './AccountErasureGate';
+import { handOffAccountErasure } from './erasure-marker';
 
 export function useDeviceErasure(userId: string | undefined, paused: boolean) {
   const registered = useRef(new Set<string>()),
@@ -52,10 +52,7 @@ export function useDeviceErasure(userId: string | undefined, paused: boolean) {
           if (!active) return;
 
           if (result.completed === true) {
-            localStorage.setItem(erasureMarker, key.ownerId);
-            window.dispatchEvent(
-              new CustomEvent('speely-account-erasure', { detail: key.ownerId }),
-            );
+            handOffAccountErasure(key.ownerId);
             return;
           }
         }
