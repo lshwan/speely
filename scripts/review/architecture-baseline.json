@@ -61,16 +61,7 @@
   "server/account/account-deletion.ts": {
     "architecture(sql-interpolation)": 1
   },
-  "server/account/email-verification-api.ts": {
-    "architecture(routes-registered-by-app)": 1
-  },
-  "server/account/routes.ts": {
-    "architecture(routes-registered-by-app)": 1
-  },
   "server/backup/backup.ts": {
     "architecture(sql-interpolation)": 1
-  },
-  "server/ledger/routes.ts": {
-    "architecture(routes-registered-by-app)": 1
   }
 }
