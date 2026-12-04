@@ -1,0 +1,338 @@
+[
+  {
+    "id": "sms-samsung-approval-1",
+    "source": "synthetic",
+    "split": "development",
+    "cardIssuer": "삼성",
+    "formatVersion": "synthetic-sms-multiline-v1",
+    "input": {
+      "path": "sms",
+      "text": "[Web발신]\n삼성카드 승인\n홍*동\n12,800원 일시불\n2026/11/03 12:41\n다정카페"
+    },
+    "expected": [
+      {
+        "issuer": "삼성카드",
+        "merchant": "다정카페",
+        "amount": 12800,
+        "date": "2026-11-03",
+        "kind": "purchase",
+        "installments": 1
+      }
+    ]
+  },
+  {
+    "id": "sms-shinhan-installment-1",
+    "source": "synthetic",
+    "split": "development",
+    "cardIssuer": "신한",
+    "formatVersion": "synthetic-sms-oneline-v1",
+    "input": {
+      "path": "sms",
+      "text": "신한카드(1234)승인 김*수 360,000원(3개월) 11/05 14:20 테스트가전 누적1,200,000원"
+    },
+    "expected": [
+      {
+        "issuer": "신한카드",
+        "merchant": "테스트가전",
+        "amount": 360000,
+        "date": null,
+        "kind": "purchase",
+        "installments": 3
+      }
+    ]
+  },
+  {
+    "id": "sms-kb-cancel-1",
+    "source": "synthetic",
+    "split": "development",
+    "cardIssuer": "KB국민",
+    "formatVersion": "synthetic-sms-multiline-v1",
+    "input": {
+      "path": "sms",
+      "text": "[Web발신]\nKB국민카드 승인취소\n45,000원\n2026.11.07 18:02\n테스트마트"
+    },
+    "expected": [
+      {
+        "issuer": "KB국민카드",
+        "merchant": "테스트마트",
+        "amount": 45000,
+        "date": "2026-11-07",
+        "kind": "refund",
+        "installments": null
+      }
+    ]
+  },
+  {
+    "id": "notification-hyundai-approval-1",
+    "source": "synthetic",
+    "split": "development",
+    "cardIssuer": "현대",
+    "formatVersion": "synthetic-push-pipe-v1",
+    "input": {
+      "path": "notification",
+      "text": "현대카드 결제 알림 | 2026-11-08 09:15 | 사과택시 | 8,700원 | 일시불"
+    },
+    "expected": [
+      {
+        "issuer": "현대카드",
+        "merchant": "사과택시",
+        "amount": 8700,
+        "date": "2026-11-08",
+        "kind": "purchase",
+        "installments": 1
+      }
+    ]
+  },
+  {
+    "id": "sms-samsung-otp-1",
+    "source": "synthetic",
+    "split": "development",
+    "cardIssuer": "삼성",
+    "formatVersion": "synthetic-sms-otp-v1",
+    "input": {
+      "path": "sms",
+      "text": "[Web발신]\n[삼성카드] 인증번호 [482913]를 입력해 주세요. 타인에게 절대 알려주지 마세요."
+    },
+    "expected": []
+  },
+  {
+    "id": "sms-lotte-bill-1",
+    "source": "synthetic",
+    "split": "development",
+    "cardIssuer": "롯데",
+    "formatVersion": "synthetic-sms-bill-v1",
+    "input": {
+      "path": "sms",
+      "text": "[Web발신]\n롯데카드 11월 결제예정금액 523,400원 결제일 2026/11/25 자동이체 계좌 확인 바랍니다."
+    },
+    "expected": []
+  },
+  {
+    "id": "paste-woori-hana-1",
+    "source": "synthetic",
+    "split": "development",
+    "cardIssuer": "other",
+    "formatVersion": "synthetic-sms-pair-v1",
+    "input": {
+      "path": "paste",
+      "text": "[Web발신]\n우리카드 승인 15,000원 일시불 2026/11/10 19:30 동네분식\n\n[Web발신]\n하나카드 승인 32,500원 일시불 2026/11/11 08:05 테스트주유소"
+    },
+    "expected": [
+      {
+        "issuer": "우리카드",
+        "merchant": "동네분식",
+        "amount": 15000,
+        "date": "2026-11-10",
+        "kind": "purchase",
+        "installments": 1
+      },
+      {
+        "issuer": "하나카드",
+        "merchant": "테스트주유소",
+        "amount": 32500,
+        "date": "2026-11-11",
+        "kind": "purchase",
+        "installments": 1
+      }
+    ]
+  },
+  {
+    "id": "paste-samsung-table-1",
+    "source": "synthetic",
+    "split": "development",
+    "cardIssuer": "삼성",
+    "formatVersion": "synthetic-tsv-long-note-v1",
+    "input": {
+      "path": "paste",
+      "text": "금액\t가맹점\t날짜\t시간\t카드사\t구분\t할부\t통화\t비고\n5,000원\t다정카페\t2026-09-07\t12:30\t삼성카드\t승인\t일시불\tKRW\t이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. \n9,000원\t테스트식당\t2026-09-08\t12:30\t삼성카드\t승인\t일시불\tKRW\t이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. \n2,000원\t테스트식당\t2026-09-09\t12:30\t삼성카드\t부분취소\t일시불\tKRW\t이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. 이 문장은 합성 시험용 비고이며 추가 결제 내역이 아닙니다. "
+    },
+    "expected": [
+      {
+        "issuer": "삼성카드",
+        "merchant": "다정카페",
+        "amount": 5000,
+        "date": "2026-09-07",
+        "kind": "purchase",
+        "installments": 1
+      },
+      {
+        "issuer": "삼성카드",
+        "merchant": "테스트식당",
+        "amount": 9000,
+        "date": "2026-09-08",
+        "kind": "purchase",
+        "installments": 1
+      },
+      {
+        "issuer": "삼성카드",
+        "merchant": "테스트식당",
+        "amount": 2000,
+        "date": "2026-09-09",
+        "kind": "refund",
+        "installments": 1
+      }
+    ]
+  },
+  {
+    "id": "file-bc-statement-1",
+    "source": "synthetic",
+    "split": "development",
+    "cardIssuer": "BC",
+    "formatVersion": "synthetic-csv-statement-v1",
+    "input": {
+      "path": "file",
+      "fileName": "bc-statement-development.csv"
+    },
+    "expected": [
+      {
+        "issuer": null,
+        "merchant": "동네약국",
+        "amount": 7500,
+        "date": "2026-11-02",
+        "kind": "purchase",
+        "installments": 1
+      },
+      {
+        "issuer": null,
+        "merchant": "바닷가호텔",
+        "amount": 54000,
+        "date": "2026-11-04",
+        "kind": "purchase",
+        "installments": 2
+      },
+      {
+        "issuer": null,
+        "merchant": "동네약국",
+        "amount": 7500,
+        "date": "2026-11-06",
+        "kind": "refund",
+        "installments": 1
+      }
+    ]
+  },
+  {
+    "id": "sms-samsung-approval-2",
+    "source": "synthetic",
+    "split": "final",
+    "cardIssuer": "삼성",
+    "formatVersion": "synthetic-sms-multiline-v1",
+    "input": {
+      "path": "sms",
+      "text": "[Web발신]\n삼성카드 승인\n이*영\n6,300원 일시불\n2026/11/12 07:58\n아침빵집"
+    },
+    "expected": [
+      {
+        "issuer": "삼성카드",
+        "merchant": "아침빵집",
+        "amount": 6300,
+        "date": "2026-11-12",
+        "kind": "purchase",
+        "installments": 1
+      }
+    ]
+  },
+  {
+    "id": "sms-hana-approval-1",
+    "source": "synthetic",
+    "split": "final",
+    "cardIssuer": "하나",
+    "formatVersion": "synthetic-sms-oneline-v1",
+    "input": {
+      "path": "sms",
+      "text": "하나카드 승인 박*민 21,900원 일시불 11/13 20:11 동네서점"
+    },
+    "expected": [
+      {
+        "issuer": "하나카드",
+        "merchant": "동네서점",
+        "amount": 21900,
+        "date": null,
+        "kind": "purchase",
+        "installments": 1
+      }
+    ]
+  },
+  {
+    "id": "notification-hyundai-refund-1",
+    "source": "synthetic",
+    "split": "final",
+    "cardIssuer": "현대",
+    "formatVersion": "synthetic-push-pipe-v1",
+    "input": {
+      "path": "notification",
+      "text": "현대카드 취소 알림 | 2026-11-14 16:40 | 여름의류 | 39,000원 | 일시불"
+    },
+    "expected": [
+      {
+        "issuer": "현대카드",
+        "merchant": "여름의류",
+        "amount": 39000,
+        "date": "2026-11-14",
+        "kind": "refund",
+        "installments": 1
+      }
+    ]
+  },
+  {
+    "id": "sms-nh-installment-1",
+    "source": "synthetic",
+    "split": "final",
+    "cardIssuer": "NH농협",
+    "formatVersion": "synthetic-sms-multiline-v1",
+    "input": {
+      "path": "sms",
+      "text": "[Web발신]\nNH농협카드 승인\n최*호\n1,200,000원 6개월\n2026/11/15 13:00\n테스트전자"
+    },
+    "expected": [
+      {
+        "issuer": "NH농협카드",
+        "merchant": "테스트전자",
+        "amount": 1200000,
+        "date": "2026-11-15",
+        "kind": "purchase",
+        "installments": 6
+      }
+    ]
+  },
+  {
+    "id": "sms-hyundai-ad-1",
+    "source": "synthetic",
+    "split": "final",
+    "cardIssuer": "현대",
+    "formatVersion": "synthetic-sms-ad-v1",
+    "input": {
+      "path": "sms",
+      "text": "(광고) 현대카드 M포인트 2배 적립 이벤트 11/30까지! 지금 응모하세요. 무료수신거부 080-000-0000"
+    },
+    "expected": []
+  },
+  {
+    "id": "file-bc-statement-2",
+    "source": "synthetic",
+    "split": "final",
+    "cardIssuer": "BC",
+    "formatVersion": "synthetic-csv-statement-v1",
+    "input": {
+      "path": "file",
+      "fileName": "bc-statement-final.csv"
+    },
+    "expected": [
+      {
+        "issuer": null,
+        "merchant": "서울택시",
+        "amount": 12000,
+        "date": "2026-11-16",
+        "kind": "purchase",
+        "installments": 1
+      },
+      {
+        "issuer": null,
+        "merchant": "마을영화관",
+        "amount": 88000,
+        "date": "2026-11-17",
+        "kind": "purchase",
+        "installments": 3
+      }
+    ]
+  }
+]
