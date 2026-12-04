@@ -4,6 +4,8 @@ description: "How to reproduce and interpret on-device extraction evaluations: s
 
 # 기기 추출 평가 재현과 해석
 
+> 옛 Android 평가 하네스 `eval-android-csv.ts`, `eval-android-table.ts`, `verify-android-csv.ts`, `verify-android-table.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 > 이 기록의 경로와 재현 스크립트(기기 추출 평가와 `npm run eval:local`)는 제거되었다. 원문 읽기·열 제안·분류는 Jev가 맡고, 기기 모델은 다이어리 디자인 AI에만 쓴다. 아래는 당시 기록이며 현재 저장소에서 재실행할 수 없다.
 
 ## 앱 입력 조건과의 일치

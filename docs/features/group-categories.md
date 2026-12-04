@@ -4,6 +4,8 @@ description: "Shared ledger categories: members create, rename and archive subca
 
 # 함께 쓰는 카테고리
 
+> 옛 Android 평가 하네스 `eval-android-categories.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 가계부 설정에서 모든 현재 멤버가 공통 카테고리를 만들고 이름을 바꾸거나 보관할 수 있다. 예: 기본 분류 `식비` 안에 `아이 간식`, `주말 외식`. 기본 분류는 생성 후 고정하며 이름 변경은 같은 UUID의 표시 이름만 갱신한다. 총 40개(보관 포함) 한도다. 서로 다른 변경이 겹치면 revision으로 충돌을 알리고 최신 목록을 읽는다.
 
 수동 입력, 추출 결과 확인, 거래 분류 수정, 개인 분류 규칙, 다이어리 조회 조건에 연결했다. Jev는 기본 분류만 제안하고 공통 카테고리는 사용자가 지정하거나 개인 규칙이 적용한다. 명시적으로 확정한 분류는 규칙이 덮어쓰지 않는다. 같은 기본 분류라도 서로 다른 공통 카테고리를 지정하는 규칙이 겹치면 자동 확정하지 않는다.

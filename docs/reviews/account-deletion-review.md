@@ -4,6 +4,8 @@ description: "Account deletion policy (delete the user's own transactions and up
 
 # 계정 탈퇴: 확정 정책과 구현 현황
 
+> 옛 Android 평가 하네스 `eval-android-deletion.ts`, `verify-android-deletion.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 2026-09-09. 사용자 답변으로 본인이 등록한 거래도 삭제하고 공유 합계에 반영하는 정책 A를 확정했다. 실제 탈퇴 기능 전체의 구현 완료를 의미하지 않는다.
 
 최신 답변 재확인: “본인 거래도 삭제하고 공유 합계에 반영 (추천)”. 삭제 범위는 **탈퇴자가 등록한 거래**이며, 다른 작성자의 거래는 탈퇴자가 결제자·소비자로 지정되어 있어도 삭제하지 않는다. 현재 구현은 이 정책과 일치한다. 관련 내부 삭제·인증 API·영향 조회 시험 12개를 재실행해 모두 통과했고, 실제 API의 공유 합계 14,000원→5,000원 및 이전 계정의 재등록 거절을 확인했다. 백업 보관 기간까지 이번 답변으로 확정된 것은 아니다.

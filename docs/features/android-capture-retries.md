@@ -4,6 +4,8 @@ description: "Android automatic reading of captured items: encrypted retry count
 
 # Android 자동 읽기 재시도
 
+> 옛 Android 평가 하네스 `eval-android-auto-isolated.ts`, `eval-android-notification-storage.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 자동 읽기 설정을 켜고 앱을 보고 있을 때, 아직 추출 결과가 없는 수집 항목을 차례로 읽는다. 읽을 때는 가린 원문을 Speely 서버를 거쳐 Jev로 보낸다. 이 안내 문구로 저장한 동의(`AUTO_READ_DISCLOSURE`)가 있어야 하며, 기기 내 읽기 시절의 동의로는 자동 읽기가 시작되지 않는다. 원문은 기존의 7일/최대 500건 암호화 대기함에 그대로 남고, 자동 추론 결과만으로 서버 거래를 등록하거나 원문을 삭제하지 않는다.
 
 Jev 읽기 요청 전 네이티브 저장소가 시도 횟수·다음 시도 시각·시도 식별자를 암호화하여 저장한다. 첫 시도 시작 5분 뒤, 두 번째 시도 시작 15분 뒤부터 다시 시도할 수 있다. 세 번째 시도를 예약하면 자동 재시도 예산을 소진한다. 사용자가 대기함에서 `읽고 확인`을 눌러 직접 읽는 경로는 계속 사용할 수 있다. 앱을 다시 열거나 수집 설정을 다시 저장해도 기존 항목의 횟수를 초기화하지 않는다.

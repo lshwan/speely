@@ -4,6 +4,8 @@ description: "Device-only encrypted diary design drafts: explicit save, 7-day re
 
 # 기기에 보관하는 디자인 초안
 
+> 옛 Android 평가 하네스 `eval-android-design-draft.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 편집 화면의 `디자인 기기에 보관`은 현재 다이어리 문서와 해당 문서를 편집하기 시작한 서버 ID·버전을 저장한다. 서버 저장과 별도이며 자동 저장이 아니다. 같은 기기·계정·가계부에서 7일 안에 복원할 수 있다. 복원 전 현재 편집을 바꾼다는 확인을 받는다.
 
 기존 암호화 초안 저장소를 재사용하되 DB `speely-design-drafts`와 AAD `speely-design-draft-v1`로 수동·가져오기 초안과 분리한다. 비추출 WebCrypto 키 또는 iOS 네이티브 Keychain 키, 계정/가계부 결합과 CAS revision, 암호화된 삭제 표식, 7일 만료를 유지한다. 문서 스키마를 검사하며 소스 원문이나 거래 목록을 추가로 복사하지 않는다. 디자인에는 사용자가 작성한 메모와 필터가 포함될 수 있어 개인정보가 없다고 간주하지 않는다. 동일 출처의 악성 스크립트나 잠금 해제된 기기를 보호하는 장치라는 의미는 아니다.

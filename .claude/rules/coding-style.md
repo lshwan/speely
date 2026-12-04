@@ -106,7 +106,7 @@ refactored as a drive-by — name it as a refactor candidate instead.
 - **A script file is an entry point or a library, never both.** Entry points
   under `scripts/` and `experiments/` are ESM run with `tsx` and may use
   top-level `await`; nothing imports them. A module other files import
-  (`web-build-evidence.ts`, `android-test-device.ts`, the fault proxies, the
+  (`web-build-evidence.ts`, `physical-device.ts`, the fault proxies, the
   grammar helpers) only exports — no top-level work, no model loading, file
   reads, database opens or server starts at import time. Parse
   `process.argv` / environment in the entry point and pass values down.

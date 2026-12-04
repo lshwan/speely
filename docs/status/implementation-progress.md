@@ -4,6 +4,8 @@ description: "Chronological implementation log with checkpoints, verification ev
 
 # 구현 진행 기록
 
+> 옛 Android 평가 하네스 `eval-android-categories.ts`, `eval-android-csv.ts`, `eval-android-deletion.ts`, `eval-android-design-save.ts`, `eval-android-draft.ts`, `eval-android-jev-cancel-ui.ts`, `eval-android-jev-preview-ui.ts`, `eval-android-people.ts`, `eval-android-permission.ts`, `eval-android-private-table-ui.ts`, `eval-android-table.ts`, `verify-android-csv.ts`, `verify-android-deletion.ts`, `verify-android-design-save.ts`, `verify-android-table.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 ## 2026-12-04 · 2026-10-21 이후 병합된 작업 요약(PR #26–#103)
 
 - **운영 인프라(GCP)**: 전역 HTTPS 부하 분산기와 해시 자산 CDN, 비공개 VM(#31), 운영을 기술하는 Terraform(#48), Resend 발신 DNS(#39), 새 VM이 서버를 바로 시작(#75), 레지스트리 정리가 운영 태그 이미지를 지우지 않음(#99). 운영 로그·추적과 익명 Jev 분류 기록(#34), 서버 시작 시 `log.rejected` 없음(#63), 클라이언트가 서버 오류 번호와 빌드를 표시(#35), 운영 서버가 Jev로 보내는 내용 검증(#43).

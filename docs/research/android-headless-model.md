@@ -4,6 +4,8 @@ description: "Android model inference without UI: headless JNI test, shared fore
 
 # Android 화면 없는 모델 실행 검증
 
+> 옛 Android 평가 하네스 `android-settings-ui.ts`, `android-test-device.ts`, `eval-android-auto-isolated.ts`, `eval-android-auto.ts`는 삭제했다. 이 문서의 재현 명령은 그 하네스가 마지막으로 있던 커밋 [`6ec1574`](https://github.com/lshwan/speely/tree/6ec15744d726d937fcaefb6b3b9ae2457f6ea567/scripts/device/android)를 체크아웃해 실행한다. 기록된 결과는 그대로다.
+
 > 이 기록의 경로와 재현 스크립트(Android 화면 없는 추출과 백그라운드 읽기 Worker)는 제거되었다. 원문 읽기·열 제안·분류는 Jev가 맡고, 기기 모델은 다이어리 디자인 AI에만 쓴다. 아래는 당시 기록이며 현재 저장소에서 재실행할 수 없다.
 
 2026-09-12. 앱 화면/WebView 없이 실제 JNI 엔진을 호출하는 기술 검증1건을 완료했다. WorkManager 예약, 앱 종료 후 SMS→추론 자동 연결, 배터리/재부팅/제조사 정책 검증은 아직 아니다.
