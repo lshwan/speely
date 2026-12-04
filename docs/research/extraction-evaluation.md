@@ -10,7 +10,7 @@ description: "The repeatable Jev extraction eval (labelled samples, splits, per 
 
 - 입력 준비는 앱과 같다. 문자·알림·붙여넣기는 원문 그대로, 텍스트 파일(CSV·TSV·TXT)은 가져오기 화면처럼 `decodeStatementText` → `chunkStatementText`로 나눈 묶음마다 따로 읽는다. 엑셀 파일은 앱에서 기본으로 표 확인(열 제안) 화면으로 가므로 이 평가의 샘플로 받지 않는다.
 - 각 묶음은 `app/model/extraction-client.ts`의 `extractWithJev`와 같은 순서로 처리한다. `extractSections`로 나누고, `redactIdentifiers` 후 서버의 `readExtraction`(실제 `JevClient`, 할당량, 고정 모델)을 부르고, 값이 없는 행을 버리고, 가리기 전 원문으로 `prepareExtractionReview`를 다시 적용한다. 이 복제 부분은 `extraction-replay.ts`에 있고, 보고서가 두 파일의 해시를 함께 기록한다.
-- 한 묶음이라도 결제를 찾지 못하거나 서버가 422로 거절하면 앱처럼 그 가져오기 전체가 실패한다. 그 가져오기의 라벨 거래는 모두 누락이 되고 `refusals`로 센다. 파일은 나뉜 묶음마다 따로 가져오므로 실패한 묶음의 거래만 잃는다. 결제가 없는 원문(인증번호, 청구 안내)을 거절한 것은 정답이며 `correctRejections`로 따로 센다. Jev 장애·할당량(429)·5xx·네트워크 오류는 정확도와 무관하므로 실행을 멈추고 `status: "stopped"`로 남긴다. 재시도는 없다.
+- 한 묶음이라도 결제를 찾지 못하거나 서버가 422로 거절하면 앱처럼 그 가져오기 전체가 실패한다. 그 가져오기의 라벨 거래는 모두 누락이 되고 `refusals`로 센다. 파일은 나뉜 묶음마다 따로 가져오므로 실패한 묶음의 거래만 잃는다. 결제가 없는 원문(인증번호, 청구 안내)을 거절한 것은 정답이며 `correctRejections`로 따로 센다. Jev 장애·할당량(429)·5xx·네트워크 오류는 정확도와 무관하므로 실행을 멈추고 `status: "stopped"`로 남긴다. 재시도는 없다. 단, 한 칸에 값이 여럿일 때 고르는 선택 요청(`chooseInsideSpans`)이 실패하면 앱처럼 고르지 않은 행으로 계속한다. 이런 실패는 보고서의 `usage.failedRequests`에 남으므로 0이 아니면 정확도를 모델 탓으로 읽지 않는다.
 
 ## 샘플
 

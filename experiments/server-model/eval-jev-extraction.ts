@@ -113,25 +113,37 @@ if (options.validate) {
 
 requireJevKey(process.env, 'The extraction eval');
 
-/** Counts Jev requests and their token usage as the client sends them. */
+/** Counts Jev requests, the ones that failed (the app tolerates a failed span choice), and token usage. */
 function createUsageMeter() {
-  const totals = { requests: 0, inputTokens: 0, outputTokens: 0, responsesWithoutUsage: 0 };
-  const request: typeof fetch = async (input, init) => {
-    totals.requests++;
-    const response = await fetch(input, init);
+  const totals = { requests: 0, failedRequests: 0, inputTokens: 0, outputTokens: 0 };
+
+  async function countUsage(response: Response): Promise<void> {
+    if (!response.ok) {
+      totals.failedRequests++;
+      return;
+    }
     const usage = jevUsageSchema.safeParse(
-      // A body that is not JSON carries no usage; it is counted below, and JevClient judges the reply.
+      // A body that is not JSON carries no usage; JevClient judges and refuses the reply itself.
       await response
         .clone()
         .json()
         .catch(() => null),
     );
-    if (!usage.success) totals.responsesWithoutUsage++;
-    if (usage.success) {
-      totals.inputTokens += usage.data.usage.input_tokens;
-      totals.outputTokens += usage.data.usage.output_tokens;
+    if (!usage.success) return;
+    totals.inputTokens += usage.data.usage.input_tokens;
+    totals.outputTokens += usage.data.usage.output_tokens;
+  }
+
+  const request: typeof fetch = async (input, init) => {
+    totals.requests++;
+    try {
+      const response = await fetch(input, init);
+      await countUsage(response);
+      return response;
+    } catch (error) {
+      totals.failedRequests++;
+      throw error;
     }
-    return response;
   };
   return { request, totals: () => ({ ...totals }) };
 }
@@ -193,9 +205,10 @@ const readSection: SectionReader = async text =>
     })
   ).transactions;
 
+type ReplayEnding = { status: 'completed' } | { status: 'stopped'; stopReason: string };
+
 type ReplayRun = {
-  status: 'completed' | 'stopped';
-  stopReason: string | null;
+  ending: ReplayEnding;
   scored: Array<{ sample: ExtractionSample; score: SampleScore }>;
 };
 
@@ -213,23 +226,22 @@ async function replayAll(): Promise<ReplayRun> {
       scored.push({ sample, score: scoreSample(sample.expected, outcome) });
       console.log(`${scored.length}/${samples.length} ${showsDetail(sample) ? sample.id : ''}`);
     }
-    return { status: 'completed', stopReason: null, scored };
+    return { ending: { status: 'completed' }, scored };
   } catch (error) {
     if (!(error instanceof ReplayStoppedError)) throw error;
-    return { status: 'stopped', stopReason: stopReasonOf(error.cause), scored };
+    return { ending: { status: 'stopped', stopReason: stopReasonOf(error.cause) }, scored };
   } finally {
     await store.close();
   }
 }
 
-const { status, stopReason, scored } = await replayAll();
-if (status === 'stopped') process.exitCode = 1;
+const { ending, scored } = await replayAll();
+if (ending.status === 'stopped') process.exitCode = 1;
 
 const summary = summarizeScores(scored);
 const after = await fingerprints();
 const report = {
-  status,
-  stopReason,
+  ...ending,
   scope:
     'Real Jev extraction through the server service and the client section split, re-check and filter, scored field by field against labels. Not the HTTP route, the browser or native UI, the review screen edits, or saving.',
   model: jevModel,
@@ -252,5 +264,5 @@ const report = {
 await mkdir(reportDirectory, { recursive: true });
 await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
 console.log(
-  JSON.stringify({ status, report: reportPath, total: report.total.rates, usage: report.usage }),
+  JSON.stringify({ ...ending, report: reportPath, total: report.total.rates, usage: report.usage }),
 );
