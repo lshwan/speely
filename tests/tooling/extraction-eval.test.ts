@@ -3,8 +3,11 @@ import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ApiError } from '../../server/api-errors';
 import type { ExtractedReview } from '../../domain/extraction/jev-extraction';
+import { importTextLimit } from '../../domain/extraction/import-limits';
 import {
+  isPrivateSampleSet,
   scoreSample,
+  showsDetail,
   summarizeScores,
   tallyRates,
   type ExpectedTransaction,
@@ -204,6 +207,24 @@ describe('summarizeScores', () => {
   });
 });
 
+describe('sample privacy', () => {
+  it('treats a folder as private when only its final split holds a real sample', () => {
+    const samples = [
+      textSample(),
+      textSample({ id: 'real-final', source: 'real-deidentified', split: 'final' }),
+    ];
+
+    expect(isPrivateSampleSet(samples)).toBe(true);
+    expect(isPrivateSampleSet([textSample()])).toBe(false);
+  });
+
+  it('shows per-sample detail only for non-private development samples', () => {
+    expect(showsDetail(textSample())).toBe(true);
+    expect(showsDetail(textSample({ split: 'final' }))).toBe(false);
+    expect(showsDetail(textSample({ source: 'real-deidentified' }))).toBe(false);
+  });
+});
+
 describe('synthetic corpus', () => {
   it('holds only synthetic samples, both splits, and every file it names', async () => {
     const samples = await loadSampleSet(corpusDirectory);
@@ -287,6 +308,21 @@ describe('replaySample', () => {
 
     expect(noPayment).toEqual({ rows: [], refusals: ['section-refused'] });
     expect(unreadable).toEqual({ rows: [], refusals: ['section-refused'] });
+  });
+
+  it('refuses text over the import limit before anything is sent, as the app does', async () => {
+    const sent: string[] = [];
+    const outcome = await replaySample({
+      directory: corpusDirectory,
+      sample: textSample({ input: { path: 'paste', text: '가'.repeat(importTextLimit + 1) } }),
+      readSection: async text => {
+        sent.push(text);
+        return [extractedRow()];
+      },
+    });
+
+    expect(outcome).toEqual({ rows: [], refusals: ['input-refused'] });
+    expect(sent).toEqual([]);
   });
 
   it('stops the run on an upstream or quota failure instead of scoring it', async () => {

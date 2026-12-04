@@ -14,8 +14,10 @@ import { jevModel } from '../../domain/jev-model';
 import { requireJevKey } from '../../scripts/operations/jev-key';
 import {
   groupKey,
+  isPrivateSampleSet,
   sampleSplits,
   scoreSample,
+  showsDetail,
   summarizeScores,
   tallyRates,
   type ExtractionSample,
@@ -74,16 +76,11 @@ const allSamples = await loadSampleSet(samplesDirectory);
 const samples = allSamples.filter(sample => sample.split === split);
 if (!samples.length) throw new Error(`no ${split} samples in ${sampleSetFileName}`);
 
-const holdsPrivateSamples = allSamples.some(sample => sample.source === 'real-deidentified');
+const holdsPrivateSamples = isPrivateSampleSet(allSamples);
 if (holdsPrivateSamples) await requireIgnoredByGit(samplesDirectory);
 
 /** How the report names the sample set; a private folder's own name may identify someone. */
 const sampleSetLabel = holdsPrivateSamples ? 'private' : basename(samplesDirectory);
-
-/** A sample whose rows and values may appear in the report: never private, never final (final samples must not steer prompts). */
-function showsDetail(sample: ExtractionSample): boolean {
-  return sample.source !== 'real-deidentified' && sample.split === 'development';
-}
 
 async function requireIgnoredByGit(directory: string): Promise<void> {
   try {

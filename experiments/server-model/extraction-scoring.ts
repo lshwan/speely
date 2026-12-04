@@ -284,6 +284,16 @@ function addTallies(first: ExtractionTally, second: ExtractionTally): Extraction
   };
 }
 
+/** A folder with a real sample in either split is private as a whole: git-ignored, and named only "private". */
+export function isPrivateSampleSet(samples: readonly ExtractionSample[]): boolean {
+  return samples.some(sample => sample.source === 'real-deidentified');
+}
+
+/** A sample whose rows and values may appear in the report: never private, never final (final samples must not steer prompts). */
+export function showsDetail(sample: ExtractionSample): boolean {
+  return sample.source !== 'real-deidentified' && sample.split === 'development';
+}
+
 /** The report's breakdown key: card issuer × input path × format version. */
 export function groupKey(sample: ExtractionSample): string {
   return `${sample.cardIssuer} × ${sample.input.path} × ${sample.formatVersion}`;
