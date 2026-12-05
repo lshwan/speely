@@ -16,7 +16,7 @@ import {
 } from '../../device/helpers/ledger-views';
 import { expect, test } from '../helpers/acceptance-test';
 import { keepImportDraft } from '../scenarios/imports';
-import { signUpOnTwoBrowsers } from '../helpers/device-pair';
+import { neverAgreedOnTwoBrowsers, signUpOnTwoBrowsers } from '../helpers/device-pair';
 import { jevReadTimeoutMs, readCardText, suggestedRows } from '../helpers/card-text-import';
 import {
   cardMessages,
@@ -158,9 +158,14 @@ test('[W25] reads card statement files, an XLSX workbook and a CSV file, to thei
   onWeb,
   openWeb,
   accounts,
+  target,
+  traces,
 }) => {
   const account = accounts.create('명세서 파일');
-  const devices = await signUpOnTwoBrowsers({ onWeb, openWeb }, account);
+  const devices = await neverAgreedOnTwoBrowsers(
+    { onWeb, openWeb, origin: target.origin, traces },
+    account,
+  );
   const { actor } = devices;
   const [first, second, third] = cardRows(seoulToday());
   const workbookRows = [first, second];

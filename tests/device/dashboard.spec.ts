@@ -47,7 +47,7 @@ for (const startedOn of startingDevices) {
     onWeb,
   }) => {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
-    const account = await sharedAccount(devices, '검토 전 합계');
+    const account = await sharedAccount(devices, '검토 전 합계', 'never-agreed');
     const imported = [
       { merchant: '검토 전 분식', amountWon: 6500, date: today },
       { merchant: '검토 전 문구', amountWon: 3200, date: today },
@@ -74,7 +74,7 @@ for (const startedOn of startingDevices) {
     onWeb,
   }) => {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
-    const account = await sharedAccount(devices, '막대 이동');
+    const account = await sharedAccount(devices, '막대 이동', 'never-agreed');
     const cafe = {
       merchant: '막대 단골 카페',
       issuer: '막대카드',
@@ -110,7 +110,7 @@ for (const startedOn of startingDevices) {
     onWeb,
   }) => {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
-    const account = await sharedAccount(devices, '막대 증감');
+    const account = await sharedAccount(devices, '막대 증감', 'never-agreed');
     const movie = {
       merchant: '증감 영화관',
       issuer: '증감카드',

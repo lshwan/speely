@@ -154,7 +154,10 @@ export async function registerDrafts(device: Device): Promise<'saved' | 'duplica
   }
 }
 
-/** Import a synthetic table mapped by hand, without Jev, and check the preview shows exactly these rows. */
+/**
+ * Import a synthetic table mapped by hand and check the preview shows exactly these rows. Rows start as 기타
+ * only for an account that never agreed to category suggestions; an agreeing one asks Jev.
+ */
 export async function importTableByHand(
   device: Device,
   { rows, issuer }: { rows: readonly DraftRow[]; issuer: string },

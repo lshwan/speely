@@ -3,7 +3,7 @@ import { expect, request, type APIResponse } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { dashboardSchema, type Dashboard, type TransactionInput } from '../../../domain/contracts';
-import type { SyntheticAccount } from '../../device/helpers/account-screens';
+import type { CategoryAgreement, SyntheticAccount } from '../../device/helpers/account-screens';
 import { tracedApi, type TracedApi, type TracedOrigin } from './case-traces';
 import { respectingRateLimit } from './synthetic-accounts';
 
@@ -41,20 +41,20 @@ async function sessionAfter(
   };
 }
 
+/** `never-agreed` registers as an account made before sign-up asked for the categorization agreement. */
 export async function signUpByApi(
   { origin, traces }: TracedOrigin,
   account: SyntheticAccount,
+  categoryAgreement: CategoryAgreement = 'agreed-at-sign-up',
 ): Promise<ApiSession> {
   const context = tracedApi(await request.newContext({ baseURL: origin }), traces);
+  const { name, email, password } = account;
+  const agreement =
+    categoryAgreement === 'agreed-at-sign-up' ? { categoryConsent: categoryConsentVersion } : {};
   const response = await respectingRateLimit(() =>
     context.post('/api/auth/register', {
       headers: { origin },
-      data: {
-        name: account.name,
-        email: account.email,
-        password: account.password,
-        categoryConsent: categoryConsentVersion,
-      },
+      data: { name, email, password, ...agreement },
     }),
   );
   return sessionAfter(context, { origin, traces, response, name: account.name });
