@@ -25,13 +25,13 @@ test('offline manual input is encrypted, survives reconnect reload and commits o
   await page.getByRole('button', { name: '작성 중인 기록 보관', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('초안을 보관했어요');
   await page.getByRole('button', { name: '기록 저장', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('서버에 연결하지 못했어요');
+  await expect(page.getByRole('alert')).toContainText('인터넷에 연결되어 있지 않아요');
   await expect(
     page.getByRole('button', { name: '보관한 요청 다시 보내기', exact: true }),
   ).toBeVisible();
   // Retry while still offline must keep the same transaction request, not invent a new payment.
   await page.getByRole('button', { name: '보관한 요청 다시 보내기', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('서버에 연결하지 못했어요');
+  await expect(page.getByRole('alert')).toContainText('인터넷에 연결되어 있지 않아요');
   await context.setOffline(false);
   expect(
     await (await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json(),

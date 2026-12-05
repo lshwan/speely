@@ -6,6 +6,7 @@ import { RecoveryPanel } from './RecoveryPanel';
 import { useCredentialAuth } from './useCredentialAuth';
 import { categoryAgreement, categoryConsentVersion } from '../../domain/jev-category';
 import { categoryPolicySection } from '../../domain/policy-pages';
+import { accountNameMaxLength, accountNameSchema } from '../../domain/contracts';
 
 export function Auth({
   onLogin,
@@ -23,6 +24,7 @@ export function Auth({
     () => !verifyEmail && !notice && new URLSearchParams(location.search).get('login') !== '1',
   );
   const [error, setError] = useState('');
+  const [nameMissing, setNameMissing] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [registrationUncertain, setRegistrationUncertain] = useState(false);
@@ -30,10 +32,17 @@ export function Auth({
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setBusy(true);
     setError('');
     setRegistrationUncertain(false);
     const data = Object.fromEntries(new FormData(e.currentTarget));
+
+    if (signup && !accountNameSchema.safeParse(data.name).success) {
+      setNameMissing(true);
+      e.currentTarget.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+      return;
+    }
+
+    setBusy(true);
 
     try {
       await authenticate(signup ? 'register' : 'login', data);
@@ -107,10 +116,18 @@ export function Auth({
                 name="name"
                 autoComplete="nickname"
                 required
-                maxLength={40}
+                maxLength={accountNameMaxLength}
                 placeholder="가계부에서 사용할 이름"
+                aria-invalid={nameMissing}
+                aria-describedby={nameMissing ? 'signup-name-error' : undefined}
+                onInput={() => setNameMissing(false)}
               />
             </label>
+          )}
+          {signup && nameMissing && (
+            <p id="signup-name-error" className="field-error">
+              이름을 입력하세요.
+            </p>
           )}
           <label>
             이메일
@@ -181,6 +198,7 @@ export function Auth({
           disabled={busy}
           onClick={() => {
             setSignup(!signup);
+            setNameMissing(false);
             setError('');
             setRegistrationUncertain(false);
           }}

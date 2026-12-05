@@ -103,6 +103,8 @@ const themeNames = {
   midnight: '조용한 밤',
 };
 
+const ledgerReloadFailedMessage = '소비 내역을 다시 불러오지 못했어요. 잠시 후 다시 시도하세요.';
+
 function App() {
   const { erasingOwner, setErasingOwner } = useErasingOwner();
   const privacyPolicyUrl = usePrivacyPolicyUrl();
@@ -128,6 +130,7 @@ function App() {
   const [doc, setDoc] = useState<Dashboard>(() => template('paper'));
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
+  const [loadFailure, setLoadFailure] = useState('');
   const [notice, setNotice] = useState('');
 
   const { verificationToken, recoveryToken, clearVerificationToken } = useAccountLinks(setError);
@@ -207,7 +210,7 @@ function App() {
       if (e instanceof ApiClientError && e.status === 401) await endRefusedSession();
       else {
         setSessionUnavailable(true);
-        setError((e as Error).message);
+        setLoadFailure((e as Error).message);
         const offlineCheck = await lastSession.startOffline();
         setSessionNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
       }
@@ -307,6 +310,7 @@ function App() {
       ]);
       if (!isCurrent()) return;
       setRefreshFailed(false);
+      setLoadFailure('');
       setLoadedLedgerScope(startedScope);
       setRows(current => keepUnsavedRows(transactions, current, unsavedRowIds.current));
       setMembers(groupMembers);
@@ -377,7 +381,7 @@ function App() {
     if (group)
       void refresh(group, 'replace')
         .catch(e => {
-          if (isCurrentLoad) setError(e.message);
+          if (isCurrentLoad) setLoadFailure(e.message);
         })
         .finally(() => {
           if (isCurrentLoad) setSettledLedgerScope(startedScope);
@@ -405,6 +409,22 @@ function App() {
       await fn();
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** A reload's failure is a load failure, so the next successful refresh clears it. */
+  async function reloadLedger(design: DesignRefresh) {
+    setError('');
+    setLoadFailure('');
+    setNotice('');
+    setBusy(true);
+
+    try {
+      await refresh(group, design);
+    } catch (failure) {
+      setLoadFailure(failure instanceof Error ? failure.message : ledgerReloadFailedMessage);
     } finally {
       setBusy(false);
     }
@@ -704,7 +724,7 @@ function App() {
         ownerId={lastSession.offlineStart.ownerId}
         groupId={lastSession.offlineStart.groupId}
         onRetry={() => {
-          setError('');
+          setLoadFailure('');
           setLoading(true);
           void loadMe();
         }}
@@ -728,7 +748,7 @@ function App() {
         <button
           className="secondary"
           onClick={() => {
-            setError('');
+            setLoadFailure('');
             setLoading(true);
             void loadMe();
           }}
@@ -789,15 +809,17 @@ function App() {
             ))}
           </select>
         </label>
-        {error && <span>{error}</span>}
-        <button
-          className="secondary"
-          disabled={busy}
-          onClick={() => void run(() => refresh(group, 'replace'))}
-        >
+        {(loadFailure || error) && <span>{loadFailure || error}</span>}
+        <button className="secondary" disabled={busy} onClick={() => void reloadLedger('replace')}>
           {busy ? '다시 불러오는 중…' : '소비 내역 다시 불러오기'}
         </button>
-        <button disabled={busy} onClick={() => void run(logout)}>
+        <button
+          disabled={busy}
+          onClick={() => {
+            setLoadFailure('');
+            void run(logout);
+          }}
+        >
           로그아웃
         </button>
       </main>
@@ -926,12 +948,20 @@ function App() {
             </button>
           </div>
         )}
+        {loadFailure && (
+          <div className="banner error" role="alert">
+            {loadFailure}
+            <button aria-label="오류 닫기" onClick={() => setLoadFailure('')}>
+              <X size={16} />
+            </button>
+          </div>
+        )}
         {refreshFailed && (
           <div className="banner error" role="alert">
             최신 소비 내역을 읽지 못했어요. 표시된 합계가 이전 값일 수 있습니다.
             <button
               disabled={busy}
-              onClick={() => void run(() => refresh(group, !saved && !dirty ? 'replace' : 'keep'))}
+              onClick={() => void reloadLedger(!saved && !dirty ? 'replace' : 'keep')}
             >
               소비 내역 다시 불러오기
             </button>

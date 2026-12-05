@@ -57,6 +57,50 @@ it('refuses account and ledger names holding a NUL character, which Postgres tex
   expect(group.statusCode).toBe(400);
 });
 
+it('answers a signed-in call to an unknown route with fixed Korean text, not the framework default', async () => {
+  const owner = await register('unknown-route@example.test');
+  const response = await server.app.inject({
+    method: 'POST',
+    url: '/api/no-such-route',
+    headers: owner.headers,
+  });
+  expect(response.statusCode).toBe(404);
+  expect(response.json()).toEqual({
+    error: '요청한 기능을 찾지 못했어요. 앱을 최신 버전으로 업데이트해 주세요.',
+  });
+});
+
+it('answers a missing web page with a plain 404, keeping the app message for the API', async () => {
+  const response = await server.app.inject({ method: 'GET', url: '/robots.txt' });
+  expect(response.statusCode).toBe(404);
+  expect(response.headers['content-type']).toContain('text/plain');
+  expect(response.body).toBe('Not Found');
+});
+
+it('refuses a blank sign-up name by field and stores a padded one trimmed', async () => {
+  const blank = await server.app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: { name: '   ', email: 'blank-name@example.test', password: 'test-password-123!' },
+  });
+  expect(blank.statusCode).toBe(400);
+  expect(blank.json()).toEqual({ error: '입력 형식을 확인하세요.', fields: ['name'] });
+
+  const padded = await server.app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: {
+      name: '  가계부 주인 ',
+      email: 'padded-name@example.test',
+      password: 'test-password-123!',
+    },
+  });
+  expect(padded.statusCode).toBe(200);
+  expect(padded.json().user.name).toBe('가계부 주인');
+});
+
 it('requires authentication and rejects cross-origin and missing-CSRF writes', async () => {
   expect((await server.app.inject('/api/me')).statusCode).toBe(401);
   const a = await register('a@example.test');

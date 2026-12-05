@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { accountNameSchema } from '../../domain/contracts';
 import { passwordInput } from '../account/passwords';
 import { ApiError } from '../api-errors';
 import { categoryConsentVersion } from '../../domain/jev-category';
@@ -20,12 +21,7 @@ const credentialsSchema = z
   .strict();
 
 const registrationSchema = credentialsSchema.extend({
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(40)
-    .refine(name => !name.includes('\u0000')),
+  name: accountNameSchema,
   categoryConsent: z.literal(categoryConsentVersion).optional(),
 });
 

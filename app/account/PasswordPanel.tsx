@@ -42,7 +42,7 @@ export function PasswordPanel({
       form.reset();
       setNotice('비밀번호를 변경했어요. 다른 기기에서는 새 비밀번호로 로그인해 주세요.');
     } catch (error) {
-      if (!(error instanceof ApiClientError) || error.status >= 500) {
+      if (!(error instanceof ApiClientError) || error.status === 0 || error.status >= 500) {
         form.reset();
         await onSessionRefresh();
         setError(

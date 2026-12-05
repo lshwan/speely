@@ -150,3 +150,56 @@ it('names the native shell and shows the server trace reference on a server fail
     }),
   );
 });
+
+it.each([
+  { platform: 'android', transportMessage: 'Failed to connect to /127.0.0.1:4183' },
+  { platform: 'ios', transportMessage: 'The request timed out.' },
+])(
+  'shows a fixed Korean message when the native $platform request cannot reach the server',
+  async ({ platform, transportMessage }) => {
+    vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
+    native.platform = platform;
+    native.request.mockRejectedValue(new Error(transportMessage));
+
+    const readFailure = await api('/me').catch((error: unknown) => error);
+    const writeFailure = await api('/groups/example/transactions', 'POST', {
+      transactions: [],
+    }).catch((error: unknown) => error);
+    native.request.mockReset();
+
+    expect(readFailure).toBeInstanceOf(ApiClientError);
+    expect(readFailure).toMatchObject({
+      status: 0,
+      message: '서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.',
+    });
+    expect(writeFailure).toMatchObject({
+      status: 0,
+      message: expect.stringContaining('저장 요청이 처리됐는지는 아직 확인할 수 없어요.'),
+    });
+    expect(String(writeFailure)).not.toContain(transportMessage);
+  },
+);
+
+it('keeps a cancelled native request cancelled when its transport also fails', async () => {
+  vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
+  const controller = new AbortController();
+
+  native.request.mockImplementationOnce(async () => {
+    controller.abort();
+    throw new Error('Failed to connect to /127.0.0.1:4183');
+  });
+
+  await expect(api('/me', 'GET', undefined, controller.signal)).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+});
+
+it('never shows a native server body whose error is not text', async () => {
+  vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
+  native.request.mockResolvedValueOnce({ status: 404, data: { error: { code: 'missing' } } });
+
+  await expect(api('/groups/example/members')).rejects.toMatchObject({
+    status: 404,
+    message: '연결을 확인하고 다시 시도하세요.',
+  });
+});

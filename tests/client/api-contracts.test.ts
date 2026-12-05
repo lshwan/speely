@@ -115,3 +115,40 @@ test('names the web client and its version on every request', async () => {
   const [, init] = vi.mocked(fetch).mock.calls[0];
   expect(new Headers(init?.headers).get('x-speely-client')).toMatch(/^web\/\d+\.\d+\.\d+/);
 });
+
+const failTransport = () =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('Failed to fetch http://127.0.0.1:4183/api/me');
+    }),
+  );
+
+const unreachable = '서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.';
+const uncertainSave = ' 저장 요청이 처리됐는지는 아직 확인할 수 없어요.';
+
+test.each([
+  { path: '/me', method: 'GET', message: unreachable },
+  { path: '/groups/g/chat', method: 'POST', message: unreachable },
+  { path: '/extraction/read', method: 'POST', message: unreachable },
+  { path: '/groups/g/transactions', method: 'POST', message: unreachable + uncertainSave },
+  { path: '/groups/g/dashboards/d', method: 'PUT', message: unreachable + uncertainSave },
+])(
+  'a $method $path that cannot reach the server says only what the request could have changed',
+  async ({ path, method, message }) => {
+    failTransport();
+    await expect(api(path, method, method === 'GET' ? undefined : {})).rejects.toMatchObject({
+      status: 0,
+      message,
+    });
+  },
+);
+
+test('a device that knows it is offline says so instead of blaming the server', async () => {
+  failTransport();
+  vi.stubGlobal('navigator', { onLine: false });
+  await expect(api('/me')).rejects.toMatchObject({
+    status: 0,
+    message: '인터넷에 연결되어 있지 않아요. 연결을 확인한 뒤 다시 시도하세요.',
+  });
+});

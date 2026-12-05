@@ -236,6 +236,16 @@ const consentStateSchema = z.object({
   updatedAt: z.string().nullable(),
 });
 
+export const accountNameMaxLength = 40;
+
+/** Required after trimming, so a name of spaces alone is refused by the form and the server alike. */
+export const accountNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(accountNameMaxLength)
+  .refine(name => !name.includes('\u0000'));
+
 export const accountSummarySchema = z.object({
   user: memberSchema,
   csrf: z.string(),
