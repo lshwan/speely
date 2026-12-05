@@ -12,7 +12,7 @@ import {
 import { devicesFor, startingDevices, type Device } from './helpers/devices';
 import { recordManually } from './helpers/ledger-screens';
 import { expectLedgerViews, expectLedgerViewsOnBoth, recordedRow } from './helpers/ledger-views';
-import { test } from './helpers/phone-session';
+import { test as phoneTest } from './helpers/phone-session';
 import {
   createInvite,
   joinLedger,
@@ -26,6 +26,48 @@ import {
 
 // An open app checks for a deletion made elsewhere every 30 seconds.
 const remoteErasureCheckMs = 45000;
+const erasureKeyPrefix = 'speely-device-erasure:';
+// Outside the app's prefix, so its signed-out check, one saved account per tick, never reaches them.
+const setAsidePrefix = 'speely-device-suite-set-aside:';
+
+/** Move every saved erasure key out of the app's sight; earlier runs' accounts would delay this test's turn. */
+async function setAsideErasureKeys(device: Device): Promise<void> {
+  await device.page().evaluate(
+    ({ from, to }) => {
+      for (const key of Object.keys(localStorage)) {
+        const stored = localStorage.getItem(key);
+        if (!key.startsWith(from) || stored === null) continue;
+        localStorage.setItem(to + key, stored);
+        localStorage.removeItem(key);
+      }
+    },
+    { from: erasureKeyPrefix, to: setAsidePrefix },
+  );
+}
+
+/** Put back the keys set aside, also those a killed run left aside. */
+async function restoreErasureKeys(device: Device): Promise<void> {
+  await device.page().evaluate(prefix => {
+    for (const key of Object.keys(localStorage)) {
+      const stored = localStorage.getItem(key);
+      if (!key.startsWith(prefix) || stored === null) continue;
+      localStorage.setItem(key.slice(prefix.length), stored);
+      localStorage.removeItem(key);
+    }
+  }, setAsidePrefix);
+}
+
+const test = phoneTest.extend<{ phoneErasureKeys: void }>({
+  phoneErasureKeys: [
+    async ({ onPhone }, provideKeys) => {
+      await restoreErasureKeys(onPhone);
+      await setAsideErasureKeys(onPhone);
+      await provideKeys();
+      await restoreErasureKeys(onPhone);
+    },
+    { auto: true },
+  ],
+});
 
 function deletionPanel(device: Device): Locator {
   return device.page().getByRole('region', { name: '계정 탈퇴', exact: true });
