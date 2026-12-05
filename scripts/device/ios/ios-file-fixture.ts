@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { utils, write } from 'xlsx';
 import { decodeWorkbookText } from '../../../domain/extraction/workbook-text';
+import { seoulDate } from '../../../domain/ledger';
 
 /** The rows an XLSX statement carries around its two purchases (테스트식당 9,000원 and 다정카페 5,000원). */
 export type WorkbookRows =
@@ -30,7 +31,7 @@ export type WrittenCardFile = {
 };
 
 function seoulToday(): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+  return seoulDate(new Date());
 }
 
 function leadingWorkbookRows(rows: WorkbookRows, date: string): unknown[][] {

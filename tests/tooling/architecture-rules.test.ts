@@ -286,3 +286,71 @@ it('prohibits patterns with a security or performance cost where they apply', ()
     'tests/client/sample.test.ts:1 architecture(lint-suppression)',
   ]);
 });
+
+/** Spells clock reads as placeholders so this file does not itself hold what the rule flags. */
+function withClockReads(lines: readonly string[]): string {
+  return lines
+    .join('\n')
+    .replaceAll('CLOCK_MS', ['Date', 'now()'].join('.'))
+    .replaceAll('CLOCK', ['new Date', '()'].join(''))
+    .replaceAll('NOW', 'now')
+    .replaceAll('SEOUL_ZONE', ['timeZone:', "'Asia/Seoul'"].join(''));
+}
+
+it('takes a calendar day from the clock only through the Seoul date helpers', () => {
+  const files: SourceFile[] = [
+    {
+      path: 'scripts/device/ios/fixture.ts',
+      source: withClockReads([
+        'const utcDay=CLOCK.toISOString().slice(0,10);',
+        "const month=NOW.toISOString().split('T')[0];",
+        "const shown=new Intl.DateTimeFormat('sv-SE',{SEOUL_ZONE}).format(day);",
+        "const localDay=new Intl.DateTimeFormat('ko-KR').format(CLOCK);",
+        'const dayOfMonth=CLOCK.getDate();',
+        'const dayNumber=Math.floor(CLOCK_MS / 86_400_000);',
+        'const today=seoulDate(CLOCK);',
+        'const savedAt=CLOCK.toISOString();',
+        'const nextDay=new Date(Date.parse(`${today}T00:00:00Z`)+dayMs).toISOString().slice(0,10);',
+      ]),
+    },
+    {
+      path: 'domain/ledger.ts',
+      source: withClockReads(['const day=CLOCK.toISOString().slice(0,10);']),
+    },
+  ];
+  expect(rulesBroken(files)).toEqual([
+    'scripts/device/ios/fixture.ts:1 architecture(clock-calendar-date)',
+    'scripts/device/ios/fixture.ts:2 architecture(clock-calendar-date)',
+    'scripts/device/ios/fixture.ts:3 architecture(clock-calendar-date)',
+    'scripts/device/ios/fixture.ts:4 architecture(clock-calendar-date)',
+    'scripts/device/ios/fixture.ts:5 architecture(clock-calendar-date)',
+    'scripts/device/ios/fixture.ts:6 architecture(clock-calendar-date)',
+  ]);
+});
+
+it('flags a native test that formats today from the clock, and only the patterns for its layer', () => {
+  const files: SourceFile[] = [
+    {
+      path: 'ios/App/SpeelyUITests/SpeelyUITests.swift',
+      source: [
+        'let dateFormatter = DateFormatter()',
+        'dateFormatter.dateFormat = "yyyy-MM-dd"',
+        'dateFormatter.timeZone = TimeZone(identifier: "Asia/Seoul")',
+        'let today = dateFormatter.string(from: Date())',
+        '// Calendar.current would give the simulator zone',
+        'let cafeDate = try XCTUnwrap(shownManualDate(webView))',
+        'let token = Math.random()',
+      ].join('\n'),
+    },
+    {
+      path: 'android/app/src/main/java/app/speely/diary/CaptureStore.java',
+      source:
+        'String day = LocalDate.now().toString();\nlong savedAt = System.currentTimeMillis();',
+    },
+  ];
+  expect(rulesBroken(files)).toEqual([
+    'ios/App/SpeelyUITests/SpeelyUITests.swift:2 architecture(clock-calendar-date)',
+    'ios/App/SpeelyUITests/SpeelyUITests.swift:4 architecture(clock-calendar-date)',
+    'android/app/src/main/java/app/speely/diary/CaptureStore.java:1 architecture(clock-calendar-date)',
+  ]);
+});

@@ -12,6 +12,7 @@
     "architecture(component-imports)": 1
   },
   "app/App.tsx": {
+    "architecture(clock-calendar-date)": 1,
     "architecture(component-imports)": 5,
     "architecture(component-packages)": 1
   },
@@ -38,5 +39,14 @@
   },
   "db/migrate.ts": {
     "architecture(sql-interpolation)": 2
+  },
+  "ios/App/SpeelyUITests/SpeelyUITests.swift": {
+    "architecture(clock-calendar-date)": 2
+  },
+  "server/model/model-downloads.ts": {
+    "architecture(clock-calendar-date)": 3
+  },
+  "tests/e2e/helpers/ledger-views.ts": {
+    "architecture(clock-calendar-date)": 1
   }
 }

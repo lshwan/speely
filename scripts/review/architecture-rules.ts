@@ -50,6 +50,9 @@ const vagueModuleNames: ReadonlySet<string> = new Set([
 
 const sourceExtensions = ['.ts', '.tsx', '.mts', '.js', '.mjs'] as const;
 
+/** Swift and Java sources get only the forbidden patterns written for their layers. */
+const nativeSourceExtensions: readonly string[] = ['.swift', '.java'];
+
 const kebabCaseFile = /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)*\.(ts|mts|js|mjs)$/;
 
 const pascalCaseComponentFile = /^[A-Z][A-Za-z0-9]*\.tsx$/;
@@ -354,6 +357,23 @@ const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
       'log through logEvent, logRequest, logRefusal or logError with an allow-listed record from server/telemetry/log-records.ts',
   },
   {
+    rule: 'clock-calendar-date',
+    pattern:
+      /(?:\bnew\s+Date\(\s*(?:Date\.now\(\s*\)\s*)?\)|\bnow)\s*\.\s*(?:to(?:ISOString|JSON)\(\s*\)\s*\.\s*(?:slice|substring|substr|split)\b|to(?:LocaleDateString|DateString)\b|[gs]et(?:UTC)?(?:FullYear|Month|Date|Day|Hours)\b)|\.\s*format(?:ToParts)?\(\s*(?:new\s+Date\(\s*\)|Date\.now\(\s*\))\s*\)|\btimeZone\s*:\s*['"]Asia\/Seoul['"]|\bDate\.now\(\s*\)\s*[/%]\s*(?:86_?400_?000|864e5)\b/g,
+    layers: ['app', 'server', 'domain', 'scripts', 'tests', 'experiments'],
+    allowedFiles: new Set(['domain/ledger.ts']),
+    message:
+      'take the calendar day from seoulDate (domain/ledger.ts) on one instant the flow holds, and compute weeks and months with bounds; UTC, device-local and a second clock read each give another day around midnight',
+  },
+  {
+    rule: 'clock-calendar-date',
+    pattern:
+      /\bdateFormat\s*=\s*"[^"\n]*yyyy|\.string\(\s*from:\s*Date\(\s*\)\s*\)|\bCalendar\.current\b|\bLocalDate(?:Time)?\.now\s*\(|\bnew\s+SimpleDateFormat\s*\(\s*"[^"\n]*yyyy|\bCalendar\.getInstance\s*\(/g,
+    layers: ['ios', 'android'],
+    message:
+      "never compute a calendar day from the device clock in native code; a UI test expects the date the app showed or saved (read the form's 날짜), since its clock read and the app's straddle midnight",
+  },
+  {
     rule: 'server-sync-io',
     pattern:
       /\b(readFileSync|writeFileSync|appendFileSync|existsSync|readdirSync|statSync|lstatSync|mkdirSync|rmSync|unlinkSync|renameSync|copyFileSync|openSync|execSync|execFileSync|spawnSync|gzipSync|gunzipSync|deflateSync|inflateSync|brotliCompressSync|brotliDecompressSync|scryptSync|pbkdf2Sync|generateKeyPairSync|randomFillSync)\s*\(/g,
@@ -393,9 +413,15 @@ function sourceViolations(file: SourceFile, role: FileRole, code: string): Viola
   return violations;
 }
 
+function isNativeSource(path: string): boolean {
+  return nativeSourceExtensions.includes(posix.extname(path));
+}
+
 export function architectureViolations(files: readonly SourceFile[]): Violation[] {
   const knownPaths: ReadonlySet<string> = new Set(files.map(file => file.path));
   return files.flatMap(file => {
+    if (isNativeSource(file.path))
+      return forbiddenPatternViolations(file, blankComments(file.source));
     const role = roleOf(file.path);
     const code = blankComments(file.source);
     const violations = sourceViolations(file, role, code);
