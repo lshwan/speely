@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { Database } from '../../db/database';
 import { dashboardSchema } from '../../domain/contracts';
 import {
@@ -8,12 +7,7 @@ import {
   withoutMemberFilters,
 } from '../../domain/departed-member';
 import { othersDashboardsMentioning, replaceDashboardPayload } from '../diary/dashboards';
-import {
-  othersTransactionsMentioning,
-  replaceTransactionPayload,
-} from '../ledger/transaction-people';
-
-const storedPayloadSchema = z.record(z.string(), z.unknown());
+import { othersTransactionsMentioning, replaceTransactionPayload } from '../ledger/transactions';
 
 type DepartureScope = { type: 'group'; groupId: string } | { type: 'everyGroup' };
 
@@ -27,12 +21,11 @@ export async function clearDepartedMemberReferences(
 
   // Matching on parsed JSON in code: Postgres refuses to parse payloads holding \u0000 or lone surrogates.
   for (const transaction of await othersTransactionsMentioning(database, memberId, groupId)) {
-    const payload = storedPayloadSchema.parse(JSON.parse(transaction.payload));
-    if (!namesMemberAsPerson(payload, memberId)) continue;
+    if (!namesMemberAsPerson(transaction.payload, memberId)) continue;
     await replaceTransactionPayload(
       database,
       transaction.id,
-      JSON.stringify(withoutMemberAsPerson(payload, memberId)),
+      withoutMemberAsPerson(transaction.payload, memberId),
     );
   }
 

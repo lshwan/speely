@@ -4,7 +4,7 @@ import { createApp } from '../../server/app';
 import { accountSummarySchema, memberSchema, transactionSaveLimit } from '../../domain/contracts';
 import { recoveryRequestPath } from '../../server/account/password-recovery-api';
 import { openTestStore } from './test-store';
-import { addRule, listTransactions } from '../../server/ledger/service';
+import { addRule, importTransactions, listTransactions } from '../../server/ledger/service';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -851,4 +851,72 @@ it('answers a stored ledger row that no longer matches its schema with a server 
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({ error: '요청을 처리하지 못했습니다.' });
   }
+});
+
+it('answers a non-member deleting a rule with 404 before it looks at the rule id', async () => {
+  const owner = await register('rule-owner@example.test');
+  const outsider = await register('rule-outsider@example.test');
+  const ledgerId = (await server.store.groups(owner.userId))[0].id;
+
+  for (const ruleId of ['not-a-uuid', '00000000-0000-4000-8000-000000000003']) {
+    const response = await server.app.inject({
+      method: 'DELETE',
+      url: `/api/groups/${ledgerId}/rules/${ruleId}`,
+      headers: outsider.headers,
+    });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: '가계부를 찾을 수 없습니다.' });
+  }
+});
+
+it('refuses a departure whose cleanup meets a stored transaction that no longer matches its schema, and changes nothing', async () => {
+  const owner = await register('departure-owner@example.test');
+  const member = await register('departure-member@example.test');
+  const ledgerId = (await server.store.groups(owner.userId))[0].id;
+  const { token } = await server.store.invite(owner.userId, ledgerId);
+  await server.app.inject({
+    method: 'POST',
+    url: '/api/invites/join',
+    headers: member.headers,
+    payload: { token },
+  });
+  await importTransactions(server.store, {
+    accountId: owner.userId,
+    ledgerId,
+    transactions: [
+      {
+        clientId: '00000000-0000-4000-8000-000000000004',
+        merchant: '합성가게',
+        issuer: '삼성',
+        amount: 5000,
+        currency: 'KRW',
+        date: '2026-09-08',
+        time: '12:00',
+        kind: 'purchase',
+        installments: 1,
+        category: '카페',
+        classification: 'suggested',
+        source: 'paste',
+        sourceKey: null,
+        refundOf: null,
+        consumerId: member.userId,
+      },
+    ],
+  });
+  await server.store.db
+    .prepare("UPDATE transactions SET payload=json_set(payload,'$.amount','5000원')")
+    .run();
+  const before = await server.store.db.prepare('SELECT payload,revision FROM transactions').all();
+
+  const response = await server.app.inject({
+    method: 'POST',
+    url: `/api/groups/${ledgerId}/leave`,
+    headers: member.headers,
+  });
+
+  expect(response.statusCode).toBe(500);
+  expect(await server.store.members(owner.userId, ledgerId)).toHaveLength(2);
+  expect(await server.store.db.prepare('SELECT payload,revision FROM transactions').all()).toEqual(
+    before,
+  );
 });

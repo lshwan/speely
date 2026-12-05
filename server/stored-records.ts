@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** A stored row that no longer matches its schema: a server fault, never the caller's input. */
-export class StoredRecordError extends Error {
+class StoredRecordError extends Error {
   constructor(readonly table: string) {
     super(`A stored ${table} row failed validation`);
   }

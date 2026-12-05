@@ -162,3 +162,36 @@ export async function updateTransaction(
       transaction.id,
     );
 }
+
+const mentioningRowSchema = z.object({
+  id: z.string(),
+  payload: storedJson(transactionInputSchema),
+});
+
+type StoredTransactionPayload = z.output<typeof mentioningRowSchema>;
+
+/** Transactions others own whose payload contains the member's id, in one group or, given null, in every group. */
+export async function othersTransactionsMentioning(
+  database: Database,
+  memberId: string,
+  groupId: string | null,
+): Promise<StoredTransactionPayload[]> {
+  return (
+    await database
+      .prepare(
+        'SELECT id,payload FROM transactions WHERE owner_id<>?1 AND (CAST(?2 AS TEXT) IS NULL OR group_id=?2) AND payload LIKE ?3',
+      )
+      .all(memberId, groupId, `%${memberId}%`)
+  ).map(row => parseStoredRecord('transactions', mentioningRowSchema, row));
+}
+
+/** Validates the payload as it is written; bumps the revision so open screens see the change. */
+export async function replaceTransactionPayload(
+  database: Database,
+  id: string,
+  payload: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  await database
+    .prepare('UPDATE transactions SET payload=?,revision=revision+1 WHERE id=?')
+    .run(JSON.stringify(storedPayloadSchema.parse(payload)), id);
+}

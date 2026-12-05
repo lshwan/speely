@@ -23,6 +23,7 @@ import {
   listRules,
   listTransactions,
   queryTransactions,
+  requireLedgerMembership,
   updateTransactionPeople,
 } from './service';
 
@@ -168,6 +169,7 @@ export function registerLedgerRoutes(
     '/api/groups/:groupId/rules/:ruleId',
     async req => {
       const ledgerId = id.parse(req.params.groupId);
+      await requireLedgerMembership(store, req.userId, ledgerId);
       const ruleId = id.parse(req.params.ruleId);
       await deleteRule(store, { accountId: req.userId, ledgerId, ruleId });
       logEvent(req.log, {

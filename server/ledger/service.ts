@@ -30,7 +30,7 @@ import { deleteOwnedRule, insertRule, ledgerRules, type StoredRule } from './rul
 
 type LedgerScope = { accountId: string; ledgerId: string };
 
-export type SavedTransaction = { transaction: Transaction; duplicate: boolean };
+type SavedTransaction = { transaction: Transaction; duplicate: boolean };
 
 type TransactionImport = LedgerScope & {
   transactions: readonly TransactionInput[];
@@ -63,6 +63,15 @@ type ImportState = LedgerScope & {
 
 /** The import so far: rows earlier in the request that are already saved, in request order. */
 type SavingState = ImportState & { saved: readonly SavedTransaction[] };
+
+/** Answers 404 to a caller outside the ledger, before anything else about the request is checked. */
+export async function requireLedgerMembership(
+  store: Store,
+  accountId: string,
+  ledgerId: string,
+): Promise<void> {
+  await store.member(accountId, ledgerId);
+}
 
 export async function listTransactions(
   store: Store,
