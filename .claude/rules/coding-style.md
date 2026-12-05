@@ -360,3 +360,70 @@ not run them, say which and why.
 
 **Be explicit about assumptions.** If a design choice could go either way, state
 the one you made rather than leaving it implicit in the code.
+
+## What enforces each rule
+
+Each rule above, paired with what fails when it is broken. `lint` is
+`npm run lint` (oxlint, `.oxlintrc.json`), `arch` is `npm run check:architecture`
+(`scripts/review/architecture-rules.ts`), `format` is `npm run format:check`,
+`tsc` is the CI typecheck; all four and `npm test` run on every PR. Rules that
+predate a check keep their old violations in `scripts/review/*-baseline.json`;
+a change may only lower those counts.
+
+When you are corrected for a mistake whose row says _judgment only_, that is a
+repeat: make it a check at the highest level that works (a type, an `arch` or
+`lint` rule whose message names the fix, then a test), prove it fails on the
+real mistake, and update the row in the same change. Drop a row once its
+mistake can no longer be written.
+
+| Rule | Enforced by |
+| --- | --- |
+| No single-letter names | lint `eslint(id-length)` |
+| Spelled-out names, camelCase constants, `Schema` suffix, verb and predicate names | judgment only |
+| File names by role; no `utils` / `helpers` / `common` | arch `file-naming` |
+| `strict` on | tsc |
+| No `any` | lint `typescript(no-explicit-any)` |
+| No non-null `!` | lint `typescript(no-non-null-assertion)` |
+| No `as` to silence the checker; zod at every untrusted boundary | judgment only |
+| Exhaustive `switch` over unions | lint `typescript(switch-exhaustiveness-check)` |
+| `import type` for type-only imports | lint `typescript(consistent-type-imports)` |
+| Shared contracts in `domain/`, one-way layer dependencies | arch `layer-direction`, `domain-purity` |
+| App file roles (component, hook, module); native SDKs only in modules | arch `component-imports`, `component-packages`, `hook-imports`, `module-imports` |
+| Server features as routes, service, repository | arch `routes-boundary`, `service-http-free`, `routes-registered-by-app`, `sql-in-repository` |
+| No circular imports | lint `import(no-cycle)` |
+| At most three parameters | lint `eslint(max-params)` |
+| No nested ternaries | lint `eslint(no-nested-ternary)` |
+| No module-level `let` | lint `module-state(no-module-let)` |
+| No module-level caches, counters or mutable collections | judgment only |
+| No floating or misused promises | lint `typescript(no-floating-promises)`, `typescript(no-misused-promises)` |
+| Hooks rules; no clock or randomness read while rendering | lint `react(rules-of-hooks)`, `react(exhaustive-deps)`, `react(purity)` |
+| A calendar day or month comes from `seoulDate` / `bounds` (`domain/ledger.ts`); a UI test expects the date the app showed or saved | arch `clock-calendar-date` (TS, Swift, Java) |
+| Tests and tooling never name a component's source file; import it or find it by what it renders | arch `component-path` |
+| Short single-purpose functions, flat control flow, one return shape | judgment only |
+| Pure core, side effects at the edges; no argument or state mutation | judgment only |
+| Money is integer won; sums stay exact | judgment only; ledger tests in `tests/domain/`, `tests/server/` |
+| Cancellation through `AbortSignal` and `app/abort-scope.ts`; cleanup in `finally` or effect cleanup | judgment only |
+| A script is an entry point or a library; one source of truth per setting | judgment only |
+| No magic values, dead code or unused exports | judgment only |
+| SQL is a literal with `?` binds | arch `sql-interpolation`; Semgrep `speely.no-concatenated-sql` |
+| No HTML from strings, no `eval` / `new Function` | arch `html-injection`; lint `react(no-danger)`, `eslint(no-eval)`, `eslint(no-new-func)`; Semgrep `speely.no-raw-dom-html`, `speely.no-react-raw-html`, `speely.no-runtime-code` |
+| `fetch` only in `app/api.ts` | arch `fetch-outside-api` |
+| Web storage only in the named storage modules | arch `web-storage` |
+| No `console` in `server/`; no `console.log` / `info` / `debug` in `app/`, `domain/` | lint `eslint(no-console)` |
+| Server logs only through `server/telemetry/` | arch `direct-logger-call`; `tests/server/server-logger.test.ts` |
+| No `Math.random`, `RegExp` from data, `postMessage` to `'*'` | arch `insecure-random`, `dynamic-regexp`, `wildcard-post-message` |
+| No synchronous calls in `server/` outside start-up | arch `server-sync-io` |
+| No array indexes as React keys | lint `react(no-array-index-key)` |
+| No suppression comments | arch `lint-suppression` |
+| Korean UI copy, English identifiers and logs | judgment only |
+| What may reach Jev, redacted on both sides | `tests/server/jev-egress.test.ts` |
+| What may be logged; the categorization log's exception | `tests/server/server-logger.test.ts`, `privacy-log.test.ts`, `categorization-log.test.ts` |
+| Picking the log level | judgment only |
+| Minimal comments, no history in comments | judgment only |
+| Layout from the formatters | format; lint `layout(one-statement-per-line)`, `layout(one-declaration-per-line)` |
+| Use the existing API over a near-duplicate | judgment only |
+| No thrown literals or strings | lint `eslint(no-throw-literal)`, `typescript(only-throw-error)` |
+| No empty `catch` | lint `eslint(no-empty)` |
+| `ApiError` / `ApiClientError`, `Store.atomic` for writes that go together | judgment only |
+| Schema changes appended to `db/migrations.ts`, run on the previous schema | `tests/db/migrate.test.ts`; never editing an applied one is judgment only |
+| Java, Swift and Python layout | format (swift-format, ruff) |
