@@ -43,10 +43,16 @@
   "ios/App/SpeelyUITests/SpeelyUITests.swift": {
     "architecture(clock-calendar-date)": 2
   },
+  "scripts/build/suite-auth-fields-plugin.ts": {
+    "architecture(component-path)": 1
+  },
   "server/model/model-downloads.ts": {
     "architecture(clock-calendar-date)": 3
   },
   "tests/e2e/helpers/ledger-views.ts": {
     "architecture(clock-calendar-date)": 1
+  },
+  "tests/e2e/stored-model-output.spec.ts": {
+    "architecture(component-path)": 2
   }
 }

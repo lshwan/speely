@@ -7,7 +7,7 @@ import {
 
 it('sends each file to the formatter for its language and keeps the rest aside', () => {
   const targets = groupByFormatter([
-    'app/ledger/PeopleFields.tsx',
+    'app/ledger/SampleFields.tsx',
     'domain/retry-after.ts',
     'scripts/build/patch-native.mjs',
     'security/scan-static.py',
@@ -18,7 +18,7 @@ it('sends each file to the formatter for its language and keeps the rest aside',
   expect(targets).toEqual({
     filesByFormatter: {
       prettier: [
-        'app/ledger/PeopleFields.tsx',
+        'app/ledger/SampleFields.tsx',
         'domain/retry-after.ts',
         'scripts/build/patch-native.mjs',
       ],
@@ -32,7 +32,7 @@ it('sends each file to the formatter for its language and keeps the rest aside',
 it('formats every repository file in a formatted language except generated ones', () => {
   expect(
     repositoryFormatTargets([
-      'app/App.tsx',
+      'app/SampleView.tsx',
       'experiments/server-model/eval-jev-chat.ts',
       'security/scan-static.py',
       'ios/App/App/AppDelegate.swift',
@@ -41,7 +41,7 @@ it('formats every repository file in a formatted language except generated ones'
       '.trail/hook.cjs',
     ]),
   ).toEqual([
-    'app/App.tsx',
+    'app/SampleView.tsx',
     'experiments/server-model/eval-jev-chat.ts',
     'security/scan-static.py',
     'ios/App/App/AppDelegate.swift',

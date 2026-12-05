@@ -70,6 +70,14 @@ const sideEffectImport = /(?<![\w$.'"/-])import\s*['"]([^'"\s]+)['"]/g;
 
 const dynamicImport = /(?<![\w$.'"/-])import\s*\(\s*['"]([^'"\s]+)['"]\s*\)/g;
 
+/** An `app/…/*.tsx` path at the start of a string or after a slash, ending the string. */
+const componentPathLiteral = /(?<=['"`/])app\/(?:[\w.-]+\/)*[\w.-]+\.tsx(?=['"`?#])/g;
+
+/** The text before a component path that makes it a relative import specifier. */
+const checkedImportPrefix = /(?:\bfrom|\bimport\s*\(?)\s*['"](?:\.{1,2}\/)+(?:[\w.-]+\/)*$/;
+
+const componentPathLayers: readonly string[] = ['scripts', 'tests', 'experiments'];
+
 const workerUrl = /\bnew\s+URL\s*\(\s*['"](\.{1,2}\/[^'"\s]+)['"]/g;
 
 function lineAt(source: string, offset: number): number {
@@ -413,6 +421,35 @@ function sourceViolations(file: SourceFile, role: FileRole, code: string): Viola
   return violations;
 }
 
+/**
+ * Paths of existing components spelled out in tooling. A relative static or dynamic import is compiler-checked
+ * and exempt; a `new URL`, `?raw` or absolute specifier is not. Paths built from parts are not seen.
+ */
+function componentPathViolations(
+  file: SourceFile,
+  code: string,
+  knownPaths: ReadonlySet<string>,
+): Violation[] {
+  if (!componentPathLayers.includes(layerOf(file.path))) return [];
+  return [...code.matchAll(componentPathLiteral)].flatMap(match => {
+    const path = match[0];
+    const lineStart = code.lastIndexOf('\n', match.index) + 1;
+    const endsSpecifier = /['"]/.test(code.charAt(match.index + path.length));
+    const isImported =
+      endsSpecifier && checkedImportPrefix.test(code.slice(lineStart, match.index));
+    if (!knownPaths.has(path) || roleOf(path) === 'app-entry' || isImported) return [];
+    return [
+      {
+        file: file.path,
+        rule: 'architecture(component-path)',
+        line: lineAt(file.source, match.index),
+        message:
+          "never name a component's file: components move between feature folders. Find the module by what it renders (scan app/ for its markup in a test, match its source in a Vite transform) or import it",
+      },
+    ];
+  });
+}
+
 function isNativeSource(path: string): boolean {
   return nativeSourceExtensions.includes(posix.extname(path));
 }
@@ -424,7 +461,10 @@ export function architectureViolations(files: readonly SourceFile[]): Violation[
       return forbiddenPatternViolations(file, blankComments(file.source));
     const role = roleOf(file.path);
     const code = blankComments(file.source);
-    const violations = sourceViolations(file, role, code);
+    const violations = [
+      ...sourceViolations(file, role, code),
+      ...componentPathViolations(file, code, knownPaths),
+    ];
     const naming = fileNamingViolation(file.path);
     if (naming)
       violations.push({

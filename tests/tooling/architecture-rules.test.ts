@@ -262,7 +262,7 @@ it('prohibits patterns with a security or performance cost where they apply', ()
     },
     { path: 'server/telemetry/server-logger.ts', source: 'logger.info(event);' },
     {
-      path: 'app/ledger/RulesPanel.tsx',
+      path: 'app/ledger/SamplePanel.tsx',
       source:
         "element.innerHTML=html;\nfetch('/api/rules');\ncapture.fetch(id);\nlocalStorage.getItem('rules');\nconst token=Math.random();\nconst search=new RegExp(query);\nconst literal=new RegExp('^a');\nwindow.postMessage(event,'*');",
     },
@@ -277,12 +277,12 @@ it('prohibits patterns with a security or performance cost where they apply', ()
     'server/ledger/repository.ts:1 architecture(sql-interpolation)',
     'server/ledger/repository.ts:4 architecture(server-sync-io)',
     'server/ledger/service.ts:1 architecture(direct-logger-call)',
-    'app/ledger/RulesPanel.tsx:1 architecture(html-injection)',
-    'app/ledger/RulesPanel.tsx:2 architecture(fetch-outside-api)',
-    'app/ledger/RulesPanel.tsx:5 architecture(insecure-random)',
-    'app/ledger/RulesPanel.tsx:6 architecture(dynamic-regexp)',
-    'app/ledger/RulesPanel.tsx:8 architecture(wildcard-post-message)',
-    'app/ledger/RulesPanel.tsx:4 architecture(web-storage)',
+    'app/ledger/SamplePanel.tsx:1 architecture(html-injection)',
+    'app/ledger/SamplePanel.tsx:2 architecture(fetch-outside-api)',
+    'app/ledger/SamplePanel.tsx:5 architecture(insecure-random)',
+    'app/ledger/SamplePanel.tsx:6 architecture(dynamic-regexp)',
+    'app/ledger/SamplePanel.tsx:8 architecture(wildcard-post-message)',
+    'app/ledger/SamplePanel.tsx:4 architecture(web-storage)',
     'tests/client/sample.test.ts:1 architecture(lint-suppression)',
   ]);
 });
@@ -352,5 +352,42 @@ it('flags a native test that formats today from the clock, and only the patterns
     'ios/App/SpeelyUITests/SpeelyUITests.swift:2 architecture(clock-calendar-date)',
     'ios/App/SpeelyUITests/SpeelyUITests.swift:4 architecture(clock-calendar-date)',
     'android/app/src/main/java/app/speely/diary/CaptureStore.java:1 architecture(clock-calendar-date)',
+  ]);
+});
+
+it('flags tooling that names an existing component file instead of importing it', () => {
+  const component = { path: 'app/account/SampleForm.tsx', source: '' };
+  const files: SourceFile[] = [
+    component,
+    { path: 'app/import/SampleDialog.tsx', source: '' },
+    { path: 'app/main.tsx', source: '' },
+    { path: 'app/account/sample-form.ts', source: '' },
+    {
+      path: 'tests/tooling/sample-form.test.ts',
+      source: [
+        "import { SampleForm } from '../../app/account/SampleForm.tsx';",
+        "const form = await readFile('app/account/SampleForm.tsx', 'utf8');",
+        'const page = \'<script type="module" src="/app/main.tsx"></script>\';',
+        "const gone = await readFile('app/account/Missing.tsx', 'utf8');",
+        "const module = await readFile('app/account/sample-form.ts', 'utf8');",
+        '// app/account/SampleForm.tsx renders the fields',
+        "const url = new URL('../../app/account/SampleForm.tsx', import.meta.url);",
+        "import formSource from '../../app/account/SampleForm.tsx?raw';",
+        "const lazyForm = await import('../../app/account/SampleForm.tsx');",
+      ].join('\n'),
+    },
+    { path: 'scripts/build/sample-plugin.ts', source: `const formModule = '/${component.path}';` },
+    {
+      path: 'tests/e2e/sample.spec.ts',
+      source: "const { SampleDialog } = await import('/app/import/SampleDialog.tsx' as string);",
+    },
+    { path: 'app/account/useSampleForm.ts', source: "const path = 'app/account/SampleForm.tsx';" },
+  ];
+  expect(rulesBroken(files)).toEqual([
+    'tests/tooling/sample-form.test.ts:2 architecture(component-path)',
+    'tests/tooling/sample-form.test.ts:7 architecture(component-path)',
+    'tests/tooling/sample-form.test.ts:8 architecture(component-path)',
+    'scripts/build/sample-plugin.ts:1 architecture(component-path)',
+    'tests/e2e/sample.spec.ts:1 architecture(component-path)',
   ]);
 });
