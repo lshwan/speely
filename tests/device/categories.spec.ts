@@ -18,7 +18,7 @@ import {
   type LedgerRow,
 } from './helpers/ledger-views';
 import { test } from './helpers/phone-session';
-import { seedPatternDonors } from './helpers/test-ledger';
+import { seedPatternDonors, type PatternPurchase } from './helpers/test-ledger';
 
 // Shared categories, personal classification rules, the pattern-improvement consent and pattern hints, set on either device.
 
@@ -204,7 +204,7 @@ for (const startedOn of startingDevices) {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
     const { actor } = devices;
     const account = await sharedAccount(devices, '공통 패턴');
-    const purchase = {
+    const purchase: PatternPurchase = {
       merchant: '공통패턴시험점',
       amountWon: 345600,
       time: '12:00',

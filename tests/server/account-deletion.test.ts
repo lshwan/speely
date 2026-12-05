@@ -7,6 +7,7 @@ import {
 } from '../../server/account/deletion-receipts';
 import type { TransactionInput } from '../../domain/contracts';
 import { foreignKeyViolations, injectStorageFailure, openTestStore } from './test-store';
+import { importTransactions, listTransactions } from '../../server/ledger/service';
 
 async function fixture() {
   const store = await openTestStore(),
@@ -41,10 +42,22 @@ async function fixture() {
     refundOf: null,
   });
 
-  await store.import(a, group, [row('본인 가게')]);
-  await store.import(a, personal, [row('개인 가게')]);
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [row('본인 가게')],
+  });
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: personal,
+    transactions: [row('개인 가게')],
+  });
 
-  await store.import(b, group, [{ ...row('가족 가게'), payerId: a, consumerId: a }]);
+  await importTransactions(store, {
+    accountId: b,
+    ledgerId: group,
+    transactions: [{ ...row('가족 가게'), payerId: a, consumerId: a }],
+  });
   await store.db
     .prepare('INSERT INTO sessions VALUES(?,?,?,?)')
     .run('session-a', a, 'csrf', Date.now() + 10000);
@@ -62,9 +75,9 @@ it('deletes owned spending and sessions atomically while preserving family spend
     await store.db
       .prepare('INSERT INTO model_download_user_usage VALUES(?,?,?)')
       .run(a, '2026-09', 1234);
-    const before = (await store.transactions(b, group)).find(t => t.ownerId === b)!;
+    const before = (await listTransactions(store, b, group)).find(t => t.ownerId === b)!;
     expect(await deleteAccount(store, a, { [group]: b })).toEqual({ deletedTransactions: 2 });
-    expect(await store.transactions(b, group)).toEqual([
+    expect(await listTransactions(store, b, group)).toEqual([
       { ...before, payerId: null, consumerId: null, revision: before.revision + 1 },
     ]);
     expect(await store.groups(b)).toEqual([{ id: group, name: '공유', ownerId: b }]);
@@ -95,7 +108,7 @@ it('clears every row naming the account in each table it owns, even rows no casc
   const { store, a: departingId, b: successorId, group } = await fixture();
 
   try {
-    const familyTransaction = (await store.transactions(successorId, group)).find(
+    const familyTransaction = (await listTransactions(store, successorId, group)).find(
       transaction => transaction.ownerId === successorId,
     );
     if (!familyTransaction) throw new Error('fixture lacks the family transaction');
@@ -152,12 +165,12 @@ it('rejects missing, self and non-member successors without changing the ledger'
   const { store, a, b, group } = await fixture();
 
   try {
-    const before = await store.transactions(b, group);
+    const before = await listTransactions(store, b, group);
 
     for (const successors of [{}, { [group]: a }, { [group]: randomUUID() }])
       await expect(deleteAccount(store, a, successors)).rejects.toThrow('참여자를 선택');
 
-    expect(await store.transactions(b, group)).toEqual(before);
+    expect(await listTransactions(store, b, group)).toEqual(before);
     expect((await store.groups(a)).find(g => g.id === group)?.ownerId).toBe(a);
   } finally {
     await store.close();
@@ -168,7 +181,7 @@ it('rolls back ownership, transactions and sessions when the final account delet
   const { store, a, b, group } = await fixture();
 
   try {
-    const before = await store.transactions(b, group);
+    const before = await listTransactions(store, b, group);
     await injectStorageFailure(store.db, {
       name: 'simulate_failure',
       before: 'DELETE',
@@ -178,7 +191,7 @@ it('rolls back ownership, transactions and sessions when the final account delet
     await expect(deleteAccount(store, a, { [group]: b })).rejects.toThrow(
       'injected deletion failure',
     );
-    expect(await store.transactions(b, group)).toEqual(before);
+    expect(await listTransactions(store, b, group)).toEqual(before);
     expect((await store.groups(a)).find(g => g.id === group)?.ownerId).toBe(a);
     expect((await store.db.prepare('SELECT COUNT(*) AS n FROM sessions').get())?.n).toBe(1);
     expect(
@@ -195,7 +208,7 @@ it('preserves a departed member’s records even when no other members remain', 
   try {
     await store.leave(b, group);
     await expect(deleteAccount(store, a)).rejects.toThrow('다른 작성자의 자료');
-    expect(await store.transactions(a, group)).toHaveLength(2);
+    expect(await listTransactions(store, a, group)).toHaveLength(2);
   } finally {
     await store.close();
   }
@@ -287,16 +300,24 @@ it('deletes an account whose ledger holds text with NUL and unpaired surrogate c
       sourceKey: null,
       refundOf: null,
     });
-    await store.import(departing, group, [unusual('널\u0000가게')]);
-    await store.import(remaining, group, [
-      { ...unusual('짝 없는 \ud800 가게'), payerId: departing, consumerId: remaining },
-    ]);
+    await importTransactions(store, {
+      accountId: departing,
+      ledgerId: group,
+      transactions: [unusual('널\u0000가게')],
+    });
+    await importTransactions(store, {
+      accountId: remaining,
+      ledgerId: group,
+      transactions: [
+        { ...unusual('짝 없는 \ud800 가게'), payerId: departing, consumerId: remaining },
+      ],
+    });
 
     expect(await deleteAccount(store, departing, { [group]: remaining })).toEqual({
       deletedTransactions: 3,
     });
     expect(
-      (await store.transactions(remaining, group)).map(transaction => [
+      (await listTransactions(store, remaining, group)).map(transaction => [
         transaction.merchant,
         transaction.payerId,
         transaction.consumerId,

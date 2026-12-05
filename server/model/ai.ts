@@ -2,6 +2,7 @@ import { bounds, seoulDate, selectTransactions, summarize } from '../../domain/l
 import { newWidget } from '../../domain/templates';
 import { Store } from '../store';
 import { ApiError } from '../api-errors';
+import { listTransactions } from '../ledger/service';
 import { jevRequestTimeoutMs, type JevAnswers, type JevClient } from './jev-client';
 import {
   chatClarification,
@@ -96,7 +97,7 @@ export class AiService {
     for (const person of [query.ownerId, query.payerId, query.consumerId])
       if (person) await this.store.member(person, groupId);
 
-    const allRows = await this.store.transactions(userId, groupId);
+    const allRows = await listTransactions(this.store, userId, groupId);
     const rows = selectTransactions(allRows, query);
     const missingConsumer = query.consumerId
       ? selectTransactions(allRows, { ...query, consumerId: undefined }).filter(t => !t.consumerId)

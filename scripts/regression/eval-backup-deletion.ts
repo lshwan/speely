@@ -8,6 +8,7 @@ import { createApp } from '../../server/app';
 import { deleteAccount } from '../../server/account/account-deletion';
 import { createEncryptedBackup, restoreEncryptedBackup } from '../../server/backup/backup';
 import type { TransactionInput } from '../../domain/contracts';
+import { importTransactions, listTransactions } from '../../server/ledger/service';
 
 const directory = await mkdtemp(join(tmpdir(), 'speely-deletion-backup-'));
 
@@ -61,8 +62,12 @@ try {
     refundOf: null,
   });
 
-  await live.import(owner, group, [row(3000)]);
-  await live.import(family, group, [{ ...row(5000), payerId: owner, consumerId: owner }]);
+  await importTransactions(live, { accountId: owner, ledgerId: group, transactions: [row(3000)] });
+  await importTransactions(live, {
+    accountId: family,
+    ledgerId: group,
+    transactions: [{ ...row(5000), payerId: owner, consumerId: owner }],
+  });
 
   const archive = join(directory, 'before.speely');
   await createEncryptedBackup(livePath, archive, key);
@@ -73,10 +78,10 @@ try {
     0,
   );
   assert.equal(
-    (await live.transactions(family, group)).reduce((sum, t) => sum + t.amount, 0),
+    (await listTransactions(live, family, group)).reduce((sum, t) => sum + t.amount, 0),
     5000,
   );
-  assert.equal((await live.transactions(family, group))[0].payerId, null);
+  assert.equal((await listTransactions(live, family, group))[0].payerId, null);
   assert.equal(
     (
       await live.db
@@ -98,11 +103,11 @@ try {
     1,
   );
   assert.equal(
-    (await restored.transactions(family, group)).reduce((sum, t) => sum + t.amount, 0),
+    (await listTransactions(restored, family, group)).reduce((sum, t) => sum + t.amount, 0),
     8000,
   );
   assert.equal(
-    (await restored.transactions(family, group)).find(t => t.ownerId === family)?.payerId,
+    (await listTransactions(restored, family, group)).find(t => t.ownerId === family)?.payerId,
     owner,
   );
   assert.equal((await restored.consent(owner)).enabled, true);

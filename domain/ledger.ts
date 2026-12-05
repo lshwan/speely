@@ -113,7 +113,7 @@ export function summarize(rows: Transaction[]) {
 
 export function matchRuleTarget(
   t: Pick<Transaction, 'merchant' | 'amount' | 'time'>,
-  rules: ClassificationRule[],
+  rules: readonly ClassificationRule[],
 ) {
   const matches = rules.filter(r => {
     if (!t.merchant.toLocaleLowerCase().includes(r.merchantContains.toLocaleLowerCase()))
