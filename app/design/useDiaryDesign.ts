@@ -40,6 +40,8 @@ type DiaryDesignOptions = {
   supersedeRefreshes: () => void;
 };
 
+const signedOutMessage = '로그인 정보를 확인하지 못했어요. 다시 로그인한 뒤 시도하세요.';
+
 /** How a ledger refresh treats the server's saved design. */
 type ServerDesignAdoption = 'replace' | 'unless-edited';
 
@@ -120,6 +122,12 @@ export function useDiaryDesign({
     designInUse.current = inUse;
   }, [inUse]);
 
+  // Every caller runs behind the signed-in shell, so a missing owner is a bug to surface, not skip.
+  function signedInOwner(): string {
+    if (!ownerId) throw new Error(signedOutMessage);
+    return ownerId;
+  }
+
   function moveSave(change: (state: DesignSaveState) => DesignSaveState) {
     saveStateNow.current = change(saveStateNow.current);
     setSaveState(saveStateNow.current);
@@ -157,11 +165,12 @@ export function useDiaryDesign({
 
   async function acceptLatest() {
     const state = saveStateNow.current;
-    if (state.type !== 'conflict' || !state.latest || !ownerId) return;
+    if (state.type !== 'conflict' || !state.latest) return;
+    const owner = signedInOwner();
 
     const startedScope = scope.current;
     const { latest, rejected } = state;
-    const queued = (await loadDesignSaves(ownerId, groupId)).find(row =>
+    const queued = (await loadDesignSaves(owner, groupId)).find(row =>
       sameDesignRequest(row.payload, rejected),
     );
     if (scope.current !== startedScope) return;
@@ -171,7 +180,7 @@ export function useDiaryDesign({
       if (now.type !== 'conflict' || !sameDesignRequest(queued.payload, now.rejected))
         throw new Error('다른 창에서 저장 요청을 바꿨어요. 저장 요청을 다시 확인하세요.');
 
-      await finishDesignSave(ownerId, groupId, queued);
+      await finishDesignSave(owner, groupId, queued);
     }
 
     if (scope.current !== startedScope) return;
@@ -190,7 +199,7 @@ export function useDiaryDesign({
     const before = saveStateNow.current;
     if (before.type === 'conflict' && !base && !recovering)
       throw new Error('다른 기기의 디자인과 현재 편집 중 사용할 내용을 선택하세요.');
-    if (!ownerId) return;
+    const owner = signedInOwner();
     const startedScope = scope.current;
 
     const request = unconfirmedRequest(before) ?? {
@@ -200,7 +209,7 @@ export function useDiaryDesign({
     };
 
     const queued = await prepareDesignSave(
-      ownerId,
+      owner,
       groupId,
       request,
       base && before.type === 'conflict' ? before.rejected : undefined,
@@ -225,7 +234,7 @@ export function useDiaryDesign({
         scope.current === startedScope &&
         unconfirmedRequest(saveStateNow.current) === request
       ) {
-        await finishDesignSave(ownerId, groupId, queued);
+        await finishDesignSave(owner, groupId, queued);
         bumpQueueVersion();
         moveSave(state => dropDesignSend(state, request));
       }
@@ -263,7 +272,7 @@ export function useDiaryDesign({
     );
 
     try {
-      await finishDesignSave(ownerId, groupId, queued);
+      await finishDesignSave(owner, groupId, queued);
     } catch {
       throw new Error(
         '서버 저장은 확인했지만 기기의 저장 요청 정리에 실패했어요. 저장 요청을 다시 확인해 주세요.',
@@ -294,12 +303,12 @@ export function useDiaryDesign({
     prompt: string,
     { members, groupCategories }: { members: Member[]; groupCategories: GroupCategory[] },
   ) {
-    if (!ownerId) return;
+    const owner = signedInOwner();
     const startedScope = scope.current;
     const base = latestDoc.current;
     const generated = await generateDesign({
       group: groupId,
-      userId: ownerId,
+      userId: owner,
       request: prompt,
       document: base,
       members,
