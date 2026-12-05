@@ -96,10 +96,12 @@ const test = phoneTest.extend<{ phoneCaptureState: void }>({
 });
 
 const permissionController = 'permissioncontroller';
-// AOSP's permission dialog, which Samsung's keeps: the button that grants the permission asked for.
-const permissionAllowButton = {
-  res: 'com.android.permissioncontroller:id/permission_allow_button',
-};
+// The button that grants the permission asked for: AOSP's (or Google's) id first, then One UI's label, which
+// the S24's dialog shows without that id. Exactly '허용', never '허용 안함'.
+const permissionAllowButtons = [
+  { res: /^com\.(google\.)?android\.permissioncontroller:id\/permission_allow_button$/ },
+  { pkg: /permissioncontroller$/, text: /^허용$/ },
+];
 const syntheticSmsSender = '15880000';
 
 // A card issuer the extraction knows: an import cannot register a row without one.
@@ -193,7 +195,7 @@ test("[P17] SMS capture follows the real RECEIVE_SMS permission: the status in s
   // Saving again asks again; Back was not a denial, so Android shows its dialog, and Allow grants it.
   await saveCaptureSettings(onPhone);
   await expectFocusedWindow(phone.adb, permissionController);
-  await phone.pressSystemButton(permissionAllowButton);
+  await phone.pressSystemButton(permissionAllowButtons);
   await expectFocusedWindow(phone.adb, speelyPackage);
   expect(await isSmsAllowed(phone.adb)).toBe(true);
   await expectPermissionLine(onPhone, {
