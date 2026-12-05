@@ -227,10 +227,18 @@ export function ImportDialog({
   const [unreadLines, setUnreadLines] = useState<UnreadLine[]>([]);
   const [keptReview, setKeptReview] = useState<KeptReview | null>(null);
   const [unkeptClosePrompt, setUnkeptClosePrompt] = useState(false);
+  const [heldCompletion, setHeldCompletion] = useState<ImportResult | null>(null);
   const [saveAttempted, setSaveAttempted] = useState(false);
   const [previewSaveError, setPreviewSaveError] = useState('');
   const reviewKept = keptReview?.raw === raw && keptReview.drafts === previewRows;
   const hasUnkeptReview = !initialCapture && previewRows.length > 0 && !reviewKept;
+  useEffect(() => {
+    if (!hasUnkeptReview) return;
+
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [hasUnkeptReview]);
   const manualId = useRef<string>(crypto.randomUUID());
   const { dialogRef, keepTabInDialog } = useDialogFocusTrap(open);
 
@@ -443,7 +451,7 @@ export function ImportDialog({
       await clearSubmittedManualDraft(transactions);
       await clearSubmittedImportDraft(transactions);
       await outbox.removeQueued();
-      onDone({
+      finishImport(transactions, {
         captureId: staged.payload.captureId,
         inserted: results.filter(row => !row.duplicate).length,
         duplicates: results.filter(row => row.duplicate).length,
@@ -789,8 +797,40 @@ export function ImportDialog({
     setManualGroupCategoryId(original.groupCategoryId ?? null);
   }
 
+  /** Whether every read row is already staged on the device, by a failed save or a duplicate review. */
+  function previewStagedOnDevice(): boolean {
+    const staged = outbox.recovered?.payload.transactions ?? duplicateReview?.transactions;
+    if (!staged) return false;
+
+    const stagedIds = new Set(staged.map(transaction => transaction.clientId));
+    return previewRows.every(row => stagedIds.has(row.clientId));
+  }
+
+  /** Completes a save, unless it left read rows that are neither saved nor kept: those ask first. */
+  function finishImport(saved: readonly TransactionInput[], result: ImportResult) {
+    const savedIds = new Set(saved.map(transaction => transaction.clientId));
+    const leavesUnkeptRows =
+      hasUnkeptReview && !previewRows.every(row => savedIds.has(row.clientId));
+    if (!leavesUnkeptRows) {
+      onDone(result);
+      return;
+    }
+
+    setHeldCompletion(result);
+    startNextManualEntry();
+    setEntryMode('paste');
+    setUnkeptClosePrompt(true);
+  }
+
+  function startNextManualEntry() {
+    manualId.current = crypto.randomUUID();
+    manualValues.current = {};
+    setManualRefundOf(null);
+    setManualFormVersion(version => version + 1);
+  }
+
   function requestClose() {
-    if (hasUnkeptReview && !outbox.recovered) {
+    if (hasUnkeptReview && !previewStagedOnDevice()) {
       setUnkeptClosePrompt(true);
       return;
     }
@@ -804,7 +844,8 @@ export function ImportDialog({
       setManualStartDate(null);
       setEntryMode('paste');
     }
-    onClose();
+    if (heldCompletion) onDone(heldCompletion);
+    else onClose();
   }
 
   function handleDialogKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -1109,10 +1150,7 @@ export function ImportDialog({
 
   /** A held request has not been sent, so the next entry gets its own id and an empty form. */
   function startNextHeldEntry() {
-    manualId.current = crypto.randomUUID();
-    manualValues.current = {};
-    setManualRefundOf(null);
-    setManualFormVersion(version => version + 1);
+    startNextManualEntry();
     setPreviewRows([]);
     setError('');
     outbox.hideRecovered();

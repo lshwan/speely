@@ -71,7 +71,7 @@ test('closing over read drafts that are not kept asks first, and keeping survive
   await previewTableRows(page);
   const dialog = page.getByRole('dialog');
   const close = page.getByRole('button', { name: '가져오기 닫기', exact: true });
-  const warning = '보관하지 않은 확인 내역은 앱을 닫으면 사라져요.';
+  const warning = '보관하지 않은 확인 내역은 사라질 수 있어요.';
 
   await close.click();
   await expect(dialog.getByRole('alert')).toHaveText(warning);
@@ -137,8 +137,51 @@ test('closing from the manual tab still asks while read drafts are not kept', as
   await page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
 
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(
-    '보관하지 않은 확인 내역은 앱을 닫으면 사라져요.',
+    '보관하지 않은 확인 내역은 사라질 수 있어요.',
   );
   await page.getByRole('button', { name: '보관하지 않고 닫기', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+async function recordManually(page: Page, merchant: string) {
+  await page.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await page.getByLabel('어디에서', { exact: true }).fill(merchant);
+  await page.getByLabel('카드·결제 수단', { exact: true }).fill('합성카드');
+  await page.getByLabel('금액', { exact: true }).fill('4800');
+  await page.getByRole('button', { name: '기록 저장', exact: true }).click();
+}
+
+test('a manual save beside unkept read drafts asks before the sheet closes', async ({ page }) => {
+  await previewTableRows(page);
+  const dialog = page.getByRole('dialog');
+
+  await recordManually(page, '합성 직접 기록');
+  await expect(dialog.getByRole('alert')).toHaveText('보관하지 않은 확인 내역은 사라질 수 있어요.');
+  await page.getByRole('button', { name: '계속 확인', exact: true }).click();
+  await expect(page.locator('.draft')).toHaveCount(2);
+
+  await page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
+  await page.getByRole('button', { name: '보관하지 않고 닫기', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const me = await (await page.request.get('/api/me')).json();
+  const saved = await (
+    await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)
+  ).json();
+  expect(saved).toEqual([expect.objectContaining({ merchant: '합성 직접 기록', amount: 4800 })]);
+});
+
+test('a failed manual save still asks before closing over read drafts it does not hold', async ({
+  page,
+}) => {
+  await previewTableRows(page);
+  await page.route('**/api/groups/*/transactions', route =>
+    route.request().method() === 'POST' ? route.abort() : route.fallback(),
+  );
+
+  await recordManually(page, '합성 실패 기록');
+  await expect(page.getByRole('dialog').getByRole('alert').first()).toContainText(
+    '서버에 연결하지 못했어요',
+  );
+  await page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
+  await expect(page.getByText('보관하지 않은 확인 내역은 사라질 수 있어요.')).toBeVisible();
 });

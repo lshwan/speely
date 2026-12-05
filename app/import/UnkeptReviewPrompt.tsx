@@ -24,7 +24,7 @@ export function UnkeptReviewPrompt({
     <section ref={promptRef} className="unkept-review" aria-labelledby="unkept-review-title">
       <p id="unkept-review-title" role="alert">
         <TriangleAlert size={16} aria-hidden="true" />
-        보관하지 않은 확인 내역은 앱을 닫으면 사라져요.
+        보관하지 않은 확인 내역은 사라질 수 있어요.
       </p>
       <div className="unkept-review-actions">
         <button className="primary" disabled={busy || !canKeep} onClick={onKeepAndClose}>
