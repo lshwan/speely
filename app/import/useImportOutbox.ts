@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DuplicateResolution } from '../../domain/duplicates';
-import type { TransactionInput } from '../../domain/contracts';
+import { transactionSaveLimit, type TransactionInput } from '../../domain/contracts';
 import {
   listPendingImports,
   removePendingImport,
@@ -26,6 +26,8 @@ type ImportOutbox = {
   hideRecovered: () => void;
   showQueuedIfResumed: () => void;
 };
+
+const heldRequestFullMessage = `오프라인 기록은 한 번에 ${transactionSaveLimit}건까지 보관할 수 있어요. 다시 연결되어 보낸 뒤 이어서 기록하세요.`;
 
 const outboxUnreadableMessage =
   '기기의 등록 대기함을 열지 못했어요. 새로고침한 뒤 다시 시도하세요.';
@@ -99,8 +101,11 @@ export function useImportOutbox(
       row => !incomingIds.has(row.clientId),
     );
     const heldResolutions = queued.current?.payload.resolutions ?? [];
+    const combinedTransactions = [...heldTransactions, ...transactions];
+    if (combinedTransactions.length > transactionSaveLimit) throw new Error(heldRequestFullMessage);
+
     return stage({
-      transactions: [...heldTransactions, ...transactions],
+      transactions: combinedTransactions,
       resolutions: [...heldResolutions, ...resolutions],
       captureId,
     });

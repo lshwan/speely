@@ -268,3 +268,60 @@ test('a long-running app keeps its offline start fresh from the live refresh, no
   await expect.poll(() => rememberedConfirmationMs(page)).toBeGreaterThanOrEqual(nowMs);
   expect(await rememberedSessionOwner(page)).toBe(account.userId);
 });
+
+test('a held offline request that is full says so in Korean and keeps what it holds', async ({
+  page,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '가득 찬 보관');
+  await page.goto('/');
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
+  await page.evaluate(
+    async ({ ownerId, groupId }) => {
+      const outbox = await import('/app/offline/import-outbox.ts' as string);
+      const transactions = Array.from({ length: 100 }, (_, index) => ({
+        clientId: crypto.randomUUID(),
+        merchant: `HELD ROW ${index}`,
+        issuer: '삼성',
+        amount: 1000,
+        currency: 'KRW',
+        date: '2026-12-01',
+        time: null,
+        kind: 'purchase',
+        installments: 1,
+        category: '카페',
+        classification: 'confirmed',
+        source: 'manual',
+        sourceKey: null,
+        refundOf: null,
+      }));
+      await outbox.savePendingImport({
+        id: crypto.randomUUID(),
+        ownerId,
+        groupId,
+        revision: 0,
+        createdAt: Date.now(),
+        payload: { transactions, resolutions: [], captureId: null },
+      });
+    },
+    { ownerId: account.userId, groupId: account.personalGroupId },
+  );
+
+  await startOffline(page);
+  await page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }).click();
+  await page.getByRole('button', { name: '소비 더 기록하기', exact: true }).click();
+  await page.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await page.getByLabel('어디에서', { exact: true }).fill('ONE TOO MANY');
+  await page.getByLabel('카드·결제 수단', { exact: true }).fill('삼성');
+  await page.getByLabel('금액', { exact: true }).fill('3000');
+  await page.getByRole('button', { name: '기록 저장', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText(
+    '100건까지 보관할 수 있어요',
+  );
+
+  await page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
+  await page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }).click();
+  const held = page.getByRole('region', { name: '보관된 등록 요청' });
+  await expect(held).toContainText('HELD ROW 99');
+  await expect(held).not.toContainText('ONE TOO MANY');
+});
