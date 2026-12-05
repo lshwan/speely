@@ -327,3 +327,71 @@ test('offline stores read records sealed in the format devices already hold, and
     payload: designDraft,
   });
 });
+
+test('a record with damaged metadata blocks no other owner and leaves its draft repairable', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  const checks = await page.evaluate(async () => {
+    const manualDrafts = await import('/app/offline/manual-drafts.ts' as string),
+      outbox = await import('/app/offline/import-outbox.ts' as string);
+
+    const putRaw = (name: string, rows: string, stored: Record<string, unknown>) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open(name, 1);
+        request.onupgradeneeded = () => {
+          request.result.createObjectStore('keys');
+          request.result.createObjectStore(rows, { keyPath: 'id' });
+        };
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const database = request.result;
+          const transaction = database.transaction(rows, 'readwrite');
+          transaction.oncomplete = () => {
+            database.close();
+            resolve();
+          };
+          transaction.onerror = () => reject(transaction.error);
+          transaction.objectStore(rows).put(stored);
+        };
+      });
+
+    const ownerId = crypto.randomUUID(),
+      otherOwnerId = crypto.randomUUID(),
+      groupId = crypto.randomUUID();
+
+    await putRaw('speely-import-outbox', 'requests', {
+      id: crypto.randomUUID(),
+      ownerId: otherOwnerId,
+      groupId,
+      revision: 1,
+    });
+    const ownList = await outbox.listPendingImports(ownerId, groupId);
+
+    await putRaw('speely-manual-drafts', 'drafts', {
+      id: `${ownerId}:${groupId}`,
+      ownerId,
+      groupId,
+      revision: 2,
+      savedAt: 'damaged',
+    });
+    let loadFailed = false;
+    try {
+      await manualDrafts.loadManualDraft(ownerId, groupId);
+    } catch {
+      loadFailed = true;
+    }
+    const repaired = await manualDrafts.discardUnreadableManualDraft(ownerId, groupId);
+    const reloaded = await manualDrafts.loadManualDraft(ownerId, groupId);
+
+    return { ownList, loadFailed, repaired, reloaded };
+  });
+
+  expect(checks).toEqual({
+    ownList: [],
+    loadFailed: true,
+    repaired: { revision: 3, payload: null },
+    reloaded: { revision: 3, payload: null },
+  });
+});

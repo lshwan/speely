@@ -19,6 +19,8 @@ export const sealedRecordMetadataSchema = z.object({
 
 export type SealedRecordMetadata = z.infer<typeof sealedRecordMetadataSchema>;
 
+const recordScopeSchema = sealedRecordMetadataSchema.pick({ ownerId: true, groupId: true });
+
 const sealedPartSchema = z.object({
   iv: z.custom<Uint8Array<ArrayBuffer>>(
     stored => stored instanceof Uint8Array && stored.buffer instanceof ArrayBuffer,
@@ -46,7 +48,7 @@ type OpenedRecord<Metadata, Payload> = {
 
 type ReadRecord<Metadata, Payload> =
   | ({ type: 'readable' } & OpenedRecord<Metadata, Payload>)
-  | { type: 'unreadable'; metadata: Metadata; error: unknown };
+  | { type: 'unreadable'; metadata: SealedRecordMetadata; error: unknown };
 
 type WriteRecordOptions<Metadata, Payload> = {
   current: Metadata;
@@ -163,12 +165,13 @@ export function createSealedRecordStore<Metadata extends SealedRecordMetadata, P
       );
       if (stored === undefined) return undefined;
 
-      const metadata = metadataSchema.parse(stored);
+      const identity = sealedRecordMetadataSchema.parse(stored);
       try {
+        const metadata = metadataSchema.parse(stored);
         const payload = await unseal({ database, ownerId, metadata, stored });
         return { type: 'readable', metadata, payload };
       } catch (error) {
-        return { type: 'unreadable', metadata, error };
+        return { type: 'unreadable', metadata: identity, error };
       }
     });
   }
@@ -179,15 +182,16 @@ export function createSealedRecordStore<Metadata extends SealedRecordMetadata, P
         database.transaction(recordStoreName).objectStore(recordStoreName).getAll(),
       );
 
-      const groupRecords = storedRecords
-        .map(stored => ({ stored, metadata: metadataSchema.parse(stored) }))
-        .filter(({ metadata }) => metadata.ownerId === ownerId && metadata.groupId === groupId);
+      const groupRecords = storedRecords.filter(stored => {
+        const scope = recordScopeSchema.safeParse(stored);
+        return scope.success && scope.data.ownerId === ownerId && scope.data.groupId === groupId;
+      });
 
       return Promise.all(
-        groupRecords.map(async ({ stored, metadata }) => ({
-          metadata,
-          payload: await unseal({ database, ownerId, metadata, stored }),
-        })),
+        groupRecords.map(async stored => {
+          const metadata = metadataSchema.parse(stored);
+          return { metadata, payload: await unseal({ database, ownerId, metadata, stored }) };
+        }),
       );
     });
   }
