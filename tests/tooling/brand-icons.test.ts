@@ -44,6 +44,33 @@ function decodeGeneratedPng(file: Buffer): DecodedPng {
   return { widthPx, heightPx, colorType, rows };
 }
 
+type MarkBounds = { left: number; right: number; top: number; bottom: number };
+
+const paperRgb = [0xf7, 0xf4, 0xee] as const;
+const phoneAspect = 9 / 19.5;
+
+/** The box around every pixel of an opaque splash that is not the paper background. */
+function markBounds(png: DecodedPng): MarkBounds {
+  const bounds = { left: png.widthPx, right: -1, top: png.heightPx, bottom: -1 };
+  png.rows.forEach((row, y) => {
+    for (let x = 0; x < png.widthPx; x++) {
+      const pixel = x * 3;
+      const isPaper = paperRgb.every((channel, index) => row[pixel + index] === channel);
+      if (isPaper) continue;
+      bounds.left = Math.min(bounds.left, x);
+      bounds.right = Math.max(bounds.right, x);
+      bounds.top = Math.min(bounds.top, y);
+      bounds.bottom = Math.max(bounds.bottom, y);
+    }
+  });
+  return bounds;
+}
+
+function readSplash(path: string): { png: DecodedPng; bounds: MarkBounds } {
+  const png = decodeGeneratedPng(readFileSync(path));
+  return { png, bounds: markBounds(png) };
+}
+
 describe('brand icons', () => {
   it('writes every platform icon at its slot size and channel layout', () => {
     for (const target of iconTargets) {
@@ -69,6 +96,28 @@ describe('brand icons', () => {
   it('draws in the colours the app itself uses', () => {
     const appStyles = readFileSync('app/style.css', 'utf8');
     for (const color of Object.values(brandColors)) expect(appStyles).toContain(color);
+  });
+
+  it('shows the iOS splash mark at the Android splash proportion once a phone crops it', () => {
+    const android = readSplash('android/app/src/main/res/drawable-port-xxxhdpi/splash.png');
+    const ios = readSplash('ios/App/App/Assets.xcassets/Splash.imageset/splash-2732x2732.png');
+    const columnWidthPx = ios.png.widthPx * phoneAspect;
+    const columnLeftPx = (ios.png.widthPx - columnWidthPx) / 2;
+    expect(ios.bounds.left).toBeGreaterThan(columnLeftPx);
+    expect(ios.bounds.right).toBeLessThan(columnLeftPx + columnWidthPx);
+    const iosShare = (ios.bounds.right - ios.bounds.left + 1) / columnWidthPx;
+    const androidShare = (android.bounds.right - android.bounds.left + 1) / android.png.widthPx;
+    expect(androidShare).toBeGreaterThan(0.15);
+    expect(Math.abs(iosShare - androidShare)).toBeLessThan(0.01);
+  });
+
+  it('draws the same mark in the landscape Android splash as in the portrait one', () => {
+    const portrait = readSplash('android/app/src/main/res/drawable-port-xxxhdpi/splash.png');
+    const landscape = readSplash('android/app/src/main/res/drawable-land-xxxhdpi/splash.png');
+    const size = ({ left, right, top, bottom }: MarkBounds) => [right - left, bottom - top];
+    expect(size(landscape.bounds)).toEqual(size(portrait.bounds));
+    expect(landscape.bounds.top).toBeGreaterThan(0);
+    expect(landscape.bounds.bottom).toBeLessThan(landscape.png.heightPx - 1);
   });
 
   it('keeps the adaptive icon foreground inside the 66dp safe zone', () => {
