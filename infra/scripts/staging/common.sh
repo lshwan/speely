@@ -297,6 +297,11 @@ run_tsx() {
   (cd "$repository_directory" && npx tsx "$@")
 }
 
+# The JDK home android/gradlew runs on (scripts/build/android-build-jdk.ts); prints why and fails when none fits.
+android_build_java_home() {
+  run_tsx scripts/build/android-build-jdk-check.ts
+}
+
 # The run's last lines name a phone step that covered one shape, so it never reads as a run of both.
 phone_one_shape_note() {
   [ -f "$phone_one_shape_file" ] || return 0

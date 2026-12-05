@@ -7,8 +7,9 @@
 #       every check, the acceptance suite on the web, the phone and the iOS simulator, the cutover rehearsal,
 #       a closing blind exploratory session on the phone, then down, whatever failed. The phone steps need
 #       SPEELY_PHYSICAL_SERIAL, and the blind session CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY and ADB
-#       Keyboard on the phone, all checked before anything is created; --without-phone skips them, and the
-#       run then ends as NOT an acceptance pass.
+#       Keyboard on the phone, all checked before anything is created, as are a JDK the Android build accepts and
+#       a test phone holding no Speely app built for another server; --without-phone skips them, and the run then
+#       ends as NOT an acceptance pass.
 #   infra/scripts/staging.sh up --image REGISTRY/PATH@sha256:DIGEST   up on production's image; the candidate waits for switch
 #   infra/scripts/staging.sh check [--from STEP] [--without-phone]   the steps in order, without down
 #   infra/scripts/staging.sh STEP                   one step
@@ -64,6 +65,7 @@ case "$command" in
     ;;
   down) step_down "${2:-}" ;;
   check)
+    check_phone_build_inputs "No step ran."
     prepare_staging_run
     case "${2:-}" in
       '') check_and_trace ;;

@@ -799,6 +799,7 @@ function stubbedRun(steps = ''): string {
     'check_up_inputs() { :; }',
     'check_same_commit_gate() { :; }',
     'prepare_blind_session() { :; }',
+    'check_phone_build_inputs() { :; }',
     'report_blind_session_triage() { :; }',
     steps,
     `run_acceptance "${candidateImage}"`,
