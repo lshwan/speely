@@ -17,7 +17,10 @@ vi.mock('@capacitor/core', () => ({
   CapacitorHttp: { request: native.request },
 }));
 
-import { api, ApiClientError, setCsrf } from '../../app/api';
+import { z } from 'zod';
+import { apiGet, apiSend, ApiClientError, setCsrf } from '../../app/api';
+
+const anyReply = z.unknown();
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -37,7 +40,10 @@ it.each(['ios', 'android'])(
       headers: { 'Retry-After': '43' },
     });
     await expect(
-      api('/groups/example/transactions', 'POST', { transactions: [] }),
+      apiSend(anyReply, '/groups/example/transactions', {
+        method: 'POST',
+        body: { transactions: [] },
+      }),
     ).rejects.toMatchObject({ status: 429, message: expect.stringContaining('43초') });
     expect(native.request).toHaveBeenCalledTimes(1);
   },
@@ -45,21 +51,21 @@ it.each(['ios', 'android'])(
 
 it('allows iOS AI responses to wait for inference while keeping ordinary connections bounded', async () => {
   vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
-  await api('/groups/example/design', 'POST', { prompt: 'test' });
+  await apiSend(anyReply, '/groups/example/design', { method: 'POST', body: { prompt: 'test' } });
   expect(native.request).toHaveBeenLastCalledWith(
     expect.objectContaining({ connectTimeout: 120000, readTimeout: 120000 }),
   );
-  await api('/groups/example/chat', 'POST', { prompt: 'test' });
+  await apiSend(anyReply, '/groups/example/chat', { method: 'POST', body: { prompt: 'test' } });
   expect(native.request).toHaveBeenLastCalledWith(
     expect.objectContaining({ connectTimeout: 120000 }),
   );
-  await api('/me');
+  await apiGet(anyReply, '/me');
   expect(native.request).toHaveBeenLastCalledWith(
     expect.objectContaining({ connectTimeout: 15000 }),
   );
 
   native.platform = 'android';
-  await api('/groups/example/chat', 'POST', { prompt: 'test' });
+  await apiSend(anyReply, '/groups/example/chat', { method: 'POST', body: { prompt: 'test' } });
 
   expect(native.request).toHaveBeenLastCalledWith(
     expect.objectContaining({ connectTimeout: 15000, readTimeout: 120000 }),
@@ -70,7 +76,7 @@ it('sends no-argument actions as explicit JSON and preserves CSRF and native Ori
   vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
   setCsrf('test-csrf');
 
-  await api('/auth/logout', 'POST');
+  await apiSend(anyReply, '/auth/logout', { method: 'POST' });
 
   expect(native.request).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -100,7 +106,11 @@ it.each(['ios', 'android'])(
     });
 
     await expect(
-      api('/categories/suggest', 'POST', { merchants: ['합성택시'] }, controller.signal),
+      apiSend(anyReply, '/categories/suggest', {
+        method: 'POST',
+        body: { merchants: ['합성택시'] },
+        signal: controller.signal,
+      }),
     ).rejects.toMatchObject({ name: 'AbortError' });
     expect(native.request).toHaveBeenLastCalledWith(
       expect.objectContaining({ connectTimeout: 30000 }),
@@ -118,9 +128,10 @@ it.each(['ios', 'android'])(
       status: 502,
       data: '<html><body>Bad Gateway</body></html>',
     });
-    const failure = await api('/groups/example/transactions', 'POST', { transactions: [] }).catch(
-      (error: unknown) => error,
-    );
+    const failure = await apiSend(anyReply, '/groups/example/transactions', {
+      method: 'POST',
+      body: { transactions: [] },
+    }).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(ApiClientError);
     expect(failure).toMatchObject({
@@ -140,7 +151,9 @@ it('names the native shell and shows the server trace reference on a server fail
     headers: { 'X-Trace-Id': '0af7651916cd43dd8448eb211c80319c' },
   });
 
-  await expect(api('/groups/example/chat', 'POST', { prompt: 'x' })).rejects.toMatchObject({
+  await expect(
+    apiSend(anyReply, '/groups/example/chat', { method: 'POST', body: { prompt: 'x' } }),
+  ).rejects.toMatchObject({
     status: 503,
     message: 'Jev 조회를 완료하지 못했어요. 잠시 후 다시 시도하세요. (오류 번호 0af76519)',
   });
@@ -161,9 +174,12 @@ it.each([
     native.platform = platform;
     native.request.mockRejectedValue(new Error(transportMessage));
 
-    const readFailure = await api('/me').catch((error: unknown) => error);
-    const writeFailure = await api('/groups/example/transactions', 'POST', {
-      transactions: [],
+    const readFailure = await apiGet(anyReply, '/me').catch((error: unknown) => error);
+    const writeFailure = await apiSend(anyReply, '/groups/example/transactions', {
+      method: 'POST',
+      body: {
+        transactions: [],
+      },
     }).catch((error: unknown) => error);
     native.request.mockReset();
 
@@ -189,7 +205,7 @@ it('keeps a cancelled native request cancelled when its transport also fails', a
     throw new Error('Failed to connect to /127.0.0.1:4183');
   });
 
-  await expect(api('/me', 'GET', undefined, controller.signal)).rejects.toMatchObject({
+  await expect(apiGet(anyReply, '/me', controller.signal)).rejects.toMatchObject({
     name: 'AbortError',
   });
 });
@@ -198,7 +214,7 @@ it('never shows a native server body whose error is not text', async () => {
   vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
   native.request.mockResolvedValueOnce({ status: 404, data: { error: { code: 'missing' } } });
 
-  await expect(api('/groups/example/members')).rejects.toMatchObject({
+  await expect(apiGet(anyReply, '/groups/example/members')).rejects.toMatchObject({
     status: 404,
     message: '연결을 확인하고 다시 시도하세요.',
   });

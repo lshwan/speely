@@ -15,7 +15,7 @@ vi.mock('@capacitor/core', () => ({
 
 vi.mock('@cantoo/capacitor-llama', () => ({ LlamaContext: { from: mocks.from } }));
 
-vi.mock('../../app/api', () => ({ api: vi.fn() }));
+vi.mock('../../app/api', () => ({ apiSend: vi.fn() }));
 
 const instance = () => ({
   completion: mocks.completion,

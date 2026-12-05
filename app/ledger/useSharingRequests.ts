@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { ApiClientError, api, apiGet } from '../api';
+import { apiGet, apiSend } from '../api';
 import {
+  acknowledgementSchema,
   createdInviteSchema,
   memberSchema,
   pendingInviteSchema,
@@ -20,21 +21,16 @@ type SharingRequests = {
 const sharingRequests: SharingRequests = Object.freeze({
   loadMembers: group => apiGet(z.array(memberSchema), `/groups/${group}/members`),
   loadInvites: group => apiGet(z.array(pendingInviteSchema), `/groups/${group}/invites`),
-  async createInvite(group) {
-    const created = createdInviteSchema.safeParse(await api(`/groups/${group}/invites`, 'POST'));
-    if (!created.success)
-      throw new ApiClientError(
-        '서버 응답을 확인하지 못했어요. 앱을 새로고침한 뒤 다시 시도하세요.',
-        502,
-        created.error.issues,
-      );
-    return created.data;
-  },
+  createInvite: group =>
+    apiSend(createdInviteSchema, `/groups/${group}/invites`, { method: 'POST' }),
   async revokeInvite(group, inviteId) {
-    await api(`/groups/${group}/invites/revoke`, 'POST', { inviteId });
+    await apiSend(acknowledgementSchema, `/groups/${group}/invites/revoke`, {
+      method: 'POST',
+      body: { inviteId },
+    });
   },
   async joinInvite(token) {
-    await api('/invites/join', 'POST', { token });
+    await apiSend(acknowledgementSchema, '/invites/join', { method: 'POST', body: { token } });
   },
 });
 

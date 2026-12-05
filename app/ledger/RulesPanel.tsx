@@ -1,9 +1,14 @@
 import { CategorySelect, categoryLabel } from './CategorySelect';
 import { useEffect, useState, type FormEvent } from 'react';
-import { api } from '../api';
-import { ruleSchema, type ClassificationRule, type GroupCategory } from '../../domain/contracts';
-
-type Rule = { id: string; ownerId: string; rule: ClassificationRule };
+import { apiGet, apiSend } from '../api';
+import {
+  acknowledgementSchema,
+  ledgerRuleListSchema,
+  ruleSchema,
+  type ClassificationRule,
+  type GroupCategory,
+  type LedgerRule as Rule,
+} from '../../domain/contracts';
 
 export function RulesPanel({
   group,
@@ -24,7 +29,7 @@ export function RulesPanel({
   useEffect(() => {
     let active = true;
 
-    void api<Rule[]>(`/groups/${group}/rules`)
+    void apiGet(ledgerRuleListSchema, `/groups/${group}/rules`)
       .then(rows => {
         if (active) setRules(rows);
       })
@@ -57,8 +62,11 @@ export function RulesPanel({
         groupCategoryId,
       });
 
-      await api(`/groups/${group}/rules`, 'POST', rule);
-      setRules(await api<Rule[]>(`/groups/${group}/rules`));
+      await apiSend(acknowledgementSchema, `/groups/${group}/rules`, {
+        method: 'POST',
+        body: rule,
+      });
+      setRules(await apiGet(ledgerRuleListSchema, `/groups/${group}/rules`));
       form.reset();
       setCategory('식비');
       setGroupCategoryId(null);
@@ -107,7 +115,9 @@ export function RulesPanel({
                 setBusy(true);
 
                 try {
-                  await api(`/groups/${group}/rules/${id}`, 'DELETE');
+                  await apiSend(acknowledgementSchema, `/groups/${group}/rules/${id}`, {
+                    method: 'DELETE',
+                  });
                   setRules(rows => rows.filter(r => r.id !== id));
                 } catch (e) {
                   setError((e as Error).message);

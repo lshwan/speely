@@ -1,13 +1,12 @@
 import { prepareDeletionAttempt } from './deletion-attempts';
 import { useRef, useState, type FormEvent } from 'react';
-import { api, ApiClientError } from '../api';
-
-type Impact = {
-  ownedTransactions: number;
-  ownedSharedTransactions: number;
-  personalDashboards: number;
-  groups: { id: string; name: string; successors: { id: string; name: string }[] }[];
-};
+import { apiGet, apiSend, ApiClientError } from '../api';
+import {
+  deletionImpactSchema,
+  deletionResultSchema,
+  type AccountDeletionImpact,
+} from '../../domain/account-contracts';
+import { acknowledgementSchema } from '../../domain/contracts';
 
 export function AccountDeletionPanel({
   ownerId,
@@ -18,7 +17,7 @@ export function AccountDeletionPanel({
   onDeleted: () => void;
   onBusyChange: (busy: boolean) => void;
 }) {
-  const [impact, setImpact] = useState<Impact | null>(null),
+  const [impact, setImpact] = useState<AccountDeletionImpact | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
 
@@ -29,8 +28,9 @@ export function AccountDeletionPanel({
     return (
       !!receipt.current &&
       (
-        await api<{ completed: boolean }>('/account/deletion-result', 'POST', {
-          receiptToken: receipt.current,
+        await apiSend(deletionResultSchema, '/account/deletion-result', {
+          method: 'POST',
+          body: { receiptToken: receipt.current },
         })
       ).completed
     );
@@ -61,7 +61,7 @@ export function AccountDeletionPanel({
     setError('');
 
     try {
-      setImpact(await api<Impact>('/account/deletion-impact'));
+      setImpact(await apiGet(deletionImpactSchema, '/account/deletion-impact'));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -96,11 +96,14 @@ export function AccountDeletionPanel({
     setError('');
 
     try {
-      await api('/account/delete', 'POST', {
-        currentPassword: data.get('currentPassword'),
-        confirmation: '계정과 데이터 삭제',
-        successors,
-        receiptToken: receipt.current,
+      await apiSend(acknowledgementSchema, '/account/delete', {
+        method: 'POST',
+        body: {
+          currentPassword: data.get('currentPassword'),
+          confirmation: '계정과 데이터 삭제',
+          successors,
+          receiptToken: receipt.current,
+        },
       });
 
       form.reset();

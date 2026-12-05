@@ -4,7 +4,8 @@ vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false }
 
 import { randomUUID } from 'node:crypto';
 import { createApp } from '../../server/app';
-import { api } from '../../app/api';
+import { apiSend } from '../../app/api';
+import { acknowledgementSchema } from '../../domain/contracts';
 import {
   categorizationLogStream,
   createCategorizationLog,
@@ -364,5 +365,7 @@ it('answers feedback with a body the client can read', async () => {
     ),
   );
 
-  await expect(api('/categories/feedback', 'POST', payload)).resolves.toEqual({ ok: true });
+  await expect(
+    apiSend(acknowledgementSchema, '/categories/feedback', { method: 'POST', body: payload }),
+  ).resolves.toEqual({});
 });

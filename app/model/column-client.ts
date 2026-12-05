@@ -1,4 +1,4 @@
-import { api } from '../api';
+import { apiSend } from '../api';
 import { redactIdentifiers } from '../../domain/extraction/extraction';
 import {
   columnHeaderCharacterLimit,
@@ -20,14 +20,11 @@ export async function suggestColumnsWithJev(
     throw new Error('열 제목이 너무 길어요. 원문을 보고 열을 선택해 주세요.');
   onProgress?.('Jev로 표의 열을 확인하고 있어요.');
 
-  const response = columnSuggestionResponseSchema.parse(
-    await api(
-      '/extraction/columns',
-      'POST',
-      { headers: headers.map(header => redactIdentifiers(header)) },
-      signal,
-    ),
-  );
+  const response = await apiSend(columnSuggestionResponseSchema, '/extraction/columns', {
+    method: 'POST',
+    body: { headers: headers.map(header => redactIdentifiers(header)) },
+    signal,
+  });
   if (!response.mapping) return null;
 
   try {

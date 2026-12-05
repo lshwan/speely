@@ -1,5 +1,6 @@
 import { abortScope } from '../abort-scope';
-import { api } from '../api';
+import { apiSend } from '../api';
+import { acknowledgementSchema } from '../../domain/contracts';
 import { categoryResponseSchema, type CategoryFeedback } from '../../domain/jev-category';
 import type { CaptureExtraction } from '../../domain/extraction/capture-reader';
 import { redactIdentifiers } from '../../domain/extraction/extraction';
@@ -70,7 +71,10 @@ export function createCategorySuggestions(): CategorySuggestions {
       origins.clear();
       for (const batch of feedback) {
         try {
-          await api('/categories/feedback', 'POST', batch);
+          await apiSend(acknowledgementSchema, '/categories/feedback', {
+            method: 'POST',
+            body: batch,
+          });
         } catch {
           // Feedback only improves categorization; a lost report never blocks the saved import.
         }
@@ -116,9 +120,11 @@ export async function suggestMerchantCategories(
 
       const batch = unique.slice(start, start + 10);
       const batchId = crypto.randomUUID();
-      const response = categoryResponseSchema.parse(
-        await api('/categories/suggest', 'POST', { merchants: batch, batchId }, signal),
-      );
+      const response = await apiSend(categoryResponseSchema, '/categories/suggest', {
+        method: 'POST',
+        body: { merchants: batch, batchId },
+        signal,
+      });
       signal?.throwIfAborted();
       if (response.categories.length !== batch.length)
         throw new Error('분류 결과 개수가 맞지 않아요. 다시 시도하세요.');

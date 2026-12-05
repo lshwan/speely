@@ -35,8 +35,6 @@
     "react(immutability)": 2
   },
   "app/api.ts": {
-    "eslint(id-length)": 1,
-    "eslint(max-params)": 1,
     "eslint(no-nested-ternary)": 2,
     "module-state(no-module-let)": 1
   },

@@ -1,4 +1,4 @@
-import { api } from '../api';
+import { apiSend } from '../api';
 import { completeLocally, prepareLocally } from './local-model';
 import type { Dashboard } from '../../domain/contracts';
 import { seoulDate } from '../../domain/ledger';
@@ -25,9 +25,11 @@ export async function designOnDevice(options: {
   const redactedRequest = redactIdentifiers(request);
 
   options.onProgress?.('다이어리 꾸미기 요청인지 확인하고 있어요.');
-  designGuardResponseSchema.parse(
-    await api(`/groups/${group}/design/guard`, 'POST', { request: redactedRequest }, signal),
-  );
+  await apiSend(designGuardResponseSchema, `/groups/${group}/design/guard`, {
+    method: 'POST',
+    body: { request: redactedRequest },
+    signal,
+  });
   signal?.throwIfAborted();
   await prepareLocally({ signal, onProgress: options.onProgress });
 
@@ -47,13 +49,10 @@ export async function designOnDevice(options: {
 
   signal?.throwIfAborted();
   const texts = newDesignTexts(document, generated).map(text => redactIdentifiers(text));
-  designGuardResponseSchema.parse(
-    await api(
-      `/groups/${group}/design/review`,
-      'POST',
-      { request: redactedRequest, texts },
-      signal,
-    ),
-  );
+  await apiSend(designGuardResponseSchema, `/groups/${group}/design/review`, {
+    method: 'POST',
+    body: { request: redactedRequest, texts },
+    signal,
+  });
   return generated;
 }

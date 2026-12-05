@@ -1,8 +1,12 @@
-import { api } from '../api';
+import { apiSend } from '../api';
+import { acknowledgementSchema } from '../../domain/contracts';
 import { categoryConsentVersion } from '../../domain/jev-category';
 
 async function agreeToCategories(): Promise<void> {
-  await api('/consent/categories', 'PUT', { version: categoryConsentVersion });
+  await apiSend(acknowledgementSchema, '/consent/categories', {
+    method: 'PUT',
+    body: { version: categoryConsentVersion },
+  });
 }
 
 /** Records on the server that this account agreed to categorization suggestions. */

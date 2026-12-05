@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api';
+import { apiSend } from '../api';
+import { deletionResultSchema } from '../../domain/account-contracts';
 import { deletionAttempts, type DeletionAttempt } from './deletion-attempts';
 import { handOffAccountErasure, watchAccountErasureFinished } from './erasure-marker';
 
@@ -26,8 +27,9 @@ export function useDeletionRecovery() {
 
     try {
       for (const attempt of attempts) {
-        const result = await api<{ completed: boolean }>('/account/deletion-result', 'POST', {
-          receiptToken: attempt.receiptToken,
+        const result = await apiSend(deletionResultSchema, '/account/deletion-result', {
+          method: 'POST',
+          body: { receiptToken: attempt.receiptToken },
         });
         if (!result.completed) continue;
         handOffAccountErasure(attempt.ownerId);
