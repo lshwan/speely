@@ -2,8 +2,6 @@ import { EmailVerificationPanel } from './account/EmailVerificationPanel';
 import { RecoveryPanel } from './account/RecoveryPanel';
 import { Auth } from './account/Auth';
 import { BrandMark } from './design/BrandMark';
-import { CustomRangeInputs } from './design/CustomRangeInputs';
-import { WidgetBody } from './design/WidgetBody';
 import { Sharing } from './ledger/Sharing';
 import { Chat } from './ledger/Chat';
 import { useAccountLinks } from './account/useAccountLinks';
@@ -16,6 +14,12 @@ import { DesignSaveRecovery } from './design/DesignSaveRecovery';
 import { OfflineEntry } from './offline/OfflineEntry';
 import { ConflictPanel } from './ledger/ConflictPanel';
 import { DesignDraftPanel } from './design/DesignDraftPanel';
+import { DesignConflictPanel } from './design/DesignConflictPanel';
+import { GeneratedDesignReview } from './design/GeneratedDesignReview';
+import { DesignPromptBar } from './design/DesignPromptBar';
+import { DesignToolbar } from './design/DesignToolbar';
+import { WidgetGrid } from './design/WidgetGrid';
+import { WidgetInspector } from './design/WidgetInspector';
 import { CategorySelect, categoryLabel } from './ledger/CategorySelect';
 import { PasswordPanel } from './account/PasswordPanel';
 import { GroupCategoriesPanel } from './ledger/GroupCategoriesPanel';
@@ -35,8 +39,6 @@ import React, {
   type ReactNode,
 } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
   Check,
   CheckCheck,
   ChevronDown,
@@ -47,25 +49,11 @@ import {
   Palette,
   Plus,
   Settings,
-  Sparkles,
   Users,
   X,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  widgetSchema,
-  periodSchema,
-  dashboardThemeSchema,
-  dashboardFontSchema,
-  widgetKindSchema,
-  widgetWidthSchema,
-  type Dashboard,
-  type Widget,
-} from '../domain/contracts';
-import { newWidget } from '../domain/templates';
-import { widgetInk } from '../domain/widget-ink';
-import { seoulDate, withPeriod } from '../domain/ledger';
-import { designDisclosure, designRequestLimit } from '../domain/jev-design-guard';
+import { widgetSchema, dashboardWidgetLimit } from '../domain/contracts';
 import { useCategoryAgreement } from './import/useCategoryAgreement';
 import { ImportDialog } from './import/ImportDialog';
 import { useImportDialog } from './import/useImportDialog';
@@ -114,29 +102,6 @@ const navIcons: Readonly<Record<(typeof navPages)[number], LucideIcon>> = Object
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 
 const inspectorClearancePx = 16;
-
-const themeNames = {
-  paper: '종이 위의 일상',
-  peach: '복숭아 다이어리',
-  sage: '초록의 여유',
-  midnight: '조용한 밤',
-};
-
-const fontNames: Readonly<Record<Dashboard['font'], string>> = Object.freeze({
-  sans: '단정하게',
-  serif: '책처럼',
-  hand: '손글씨 느낌',
-});
-
-const widgetKindLabels: Readonly<Record<Widget['kind'], string>> = Object.freeze({
-  total: '합계',
-  bars: '차트',
-  calendar: '달력',
-  receipt: '영수증',
-  gauge: '예산',
-  note: '메모',
-  sticker: '스티커',
-});
 
 function App() {
   const privacyPolicyUrl = usePrivacyPolicyUrl();
@@ -474,64 +439,16 @@ function App() {
             onRestore={diary.restore}
           />
           {designConflict && (
-            <ConflictPanel label="디자인 저장 충돌">
-              <h2>다른 기기에서 디자인을 변경했어요</h2>
-              <p>현재 편집은 유지됩니다. 최신 디자인을 확인한 뒤 사용할 내용을 선택하세요.</p>
-              {designConflict.latest ? (
-                <>
-                  <details>
-                    <summary>서버 최신 디자인 미리보기</summary>
-                    <h3>{designConflict.latest.document.title}</h3>
-                    <p>{themeNames[designConflict.latest.document.theme]}</p>
-                    <div className={`diary-grid font-${designConflict.latest.document.font}`}>
-                      {designConflict.latest.document.widgets.map(widget => (
-                        <article
-                          key={widget.id}
-                          className={`preview-card ink-${widgetInk(widget.color)} ${widget.width === 'full' ? 'full' : ''}`}
-                          style={{
-                            backgroundColor: widget.color,
-                            transform: `rotate(${widget.rotation}deg)`,
-                          }}
-                        >
-                          <h2>{widget.title}</h2>
-                          <WidgetBody
-                            widget={widget}
-                            rows={rows}
-                            groupCategories={groupCategories}
-                          />
-                        </article>
-                      ))}
-                    </div>
-                  </details>
-                  <p>
-                    최신 디자인을 사용하면 현재 편집이 바뀝니다. 현재 편집으로 저장하면 미리본 서버
-                    디자인 전체를 대체합니다.
-                  </p>
-                  <button
-                    disabled={busy || diary.hasUnconfirmedSave}
-                    onClick={() => void run(diary.acceptLatest)}
-                  >
-                    최신 디자인 사용
-                  </button>
-                  <button
-                    disabled={busy}
-                    onClick={() => void run(() => diary.saveOver(designConflict.latest!))}
-                  >
-                    현재 편집으로 다시 저장
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p>최신 디자인을 불러오지 못했어요. 연결 후 다시 확인하세요.</p>
-                  <button
-                    disabled={busy}
-                    onClick={() => void run(() => diary.readConflict(designConflict.id))}
-                  >
-                    충돌 디자인 다시 확인
-                  </button>
-                </>
-              )}
-            </ConflictPanel>
+            <DesignConflictPanel
+              conflict={designConflict}
+              rows={rows}
+              groupCategories={groupCategories}
+              busy={busy}
+              hasUnconfirmedSave={diary.hasUnconfirmedSave}
+              onAcceptLatest={() => void run(diary.acceptLatest)}
+              onSaveOver={latest => void run(() => diary.saveOver(latest))}
+              onRecheck={conflictId => void run(() => diary.readConflict(conflictId))}
+            />
           )}
           {renderPageHeading(
             doc.title,
@@ -545,356 +462,58 @@ function App() {
             </button>,
           )}
           {pendingDesign && (
-            <section className="panel generated-review" aria-label="생성 디자인 검토">
-              <h2>생성 결과가 도착했어요</h2>
-              <p>
-                직접 편집한 화면을 유지하고 있어요. 생성 결과를 적용하면 현재 디자인 전체가 아래
-                미리보기로 바뀝니다. 저장은 별도로 해야 해요.
-              </p>
-              <details>
-                <summary>생성 디자인 미리보기</summary>
-                <h3>{pendingDesign.title}</h3>
-                <p>
-                  {themeNames[pendingDesign.theme]} · {fontNames[pendingDesign.font]}
-                </p>
-                <div className={`diary-grid font-${pendingDesign.font}`}>
-                  {pendingDesign.widgets.map(widget => (
-                    <article
-                      key={widget.id}
-                      className={`preview-card ink-${widgetInk(widget.color)} ${widget.width === 'full' ? 'full' : ''}`}
-                      style={{
-                        backgroundColor: widget.color,
-                        transform: `rotate(${widget.rotation}deg)`,
-                      }}
-                    >
-                      <h2>{widget.title}</h2>
-                      <WidgetBody widget={widget} rows={rows} groupCategories={groupCategories} />
-                    </article>
-                  ))}
-                </div>
-              </details>
-              <button className="secondary" disabled={busy} onClick={diary.keepEdits}>
-                현재 편집 유지
-              </button>
-              <button className="primary" disabled={busy} onClick={diary.applyGenerated}>
-                생성 결과로 바꾸기
-              </button>
-            </section>
-          )}
-          <form
-            className="prompt-bar"
-            onSubmit={e => {
-              e.preventDefault();
-              if (busy || pendingDesign) return;
-              const prompt = String(new FormData(e.currentTarget).get('prompt'));
-
-              void run(() => diary.generate(prompt, { members, groupCategories }));
-            }}
-          >
-            <Sparkles size={20} />
-            <input
-              name="prompt"
-              aria-label="원하는 다이어리 디자인"
-              required
-              maxLength={designRequestLimit}
-              placeholder="“파스텔 다이어리처럼, 소비 달력과 카페 영수증을 넣어줘”"
+            <GeneratedDesignReview
+              design={pendingDesign}
+              rows={rows}
+              groupCategories={groupCategories}
+              busy={busy}
+              onKeepEdits={diary.keepEdits}
+              onApply={diary.applyGenerated}
             />
-            <button aria-label="디자인 생성" disabled={busy || !!pendingDesign}>
-              <ArrowRight size={19} />
-            </button>
-          </form>
-          <p className="muted design-disclosure">{designDisclosure}</p>
-          {editing && (
-            <div className="design-toolbar">
-              <label>
-                테마
-                <select
-                  value={doc.theme}
-                  onChange={e => {
-                    const theme = dashboardThemeSchema.safeParse(e.target.value);
-                    if (theme.success) update({ ...doc, theme: theme.data });
-                  }}
-                >
-                  {Object.entries(themeNames).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                글꼴
-                <select
-                  value={doc.font}
-                  onChange={e => {
-                    const font = dashboardFontSchema.safeParse(e.target.value);
-                    if (font.success) update({ ...doc, font: font.data });
-                  }}
-                >
-                  {Object.entries(fontNames).map(([font, label]) => (
-                    <option key={font} value={font}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                요소 추가
-                <select
-                  value=""
-                  onChange={e => {
-                    const kind = widgetKindSchema.safeParse(e.target.value);
-                    if (kind.success && doc.widgets.length < 24)
-                      update({
-                        ...doc,
-                        widgets: [...doc.widgets, newWidget(kind.data, '새로운 기록')],
-                      });
-                  }}
-                >
-                  <option value="">선택하세요</option>
-                  {Object.entries(widgetKindLabels).map(([kind, label]) => (
-                    <option key={kind} value={kind}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                onClick={() => {
-                  setEditing(false);
-                  setSelected(null);
-                }}
-              >
-                편집 닫기
-              </button>
-            </div>
           )}
-          <div
-            className={`diary-grid font-${doc.font}`}
-            onFocus={event => revealFromUnderInspector(event.target)}
-          >
-            {doc.widgets.map((w, index) => (
-              <article
-                key={w.id}
-                className={`widget widget-${w.kind} ink-${widgetInk(w.color)} ${w.width === 'full' ? 'full' : ''} ${selected === w.id ? 'selected' : ''}`}
-                style={{ backgroundColor: w.color, transform: `rotate(${w.rotation}deg)` }}
-                onClick={() => editing && setSelected(w.id)}
-              >
-                {editing && (
-                  <div className="widget-tools">
-                    <button
-                      aria-label={`${w.title} 편집`}
-                      onClick={e => {
-                        e.stopPropagation();
-                        setSelected(w.id);
-                      }}
-                    >
-                      <Palette size={15} />
-                    </button>
-                    <button
-                      aria-label={`${w.title} 앞으로 이동`}
-                      disabled={index === 0}
-                      onClick={e => {
-                        e.stopPropagation();
-                        const widgets = [...doc.widgets];
-                        [widgets[index - 1], widgets[index]] = [widgets[index], widgets[index - 1]];
-                        update({ ...doc, widgets });
-                      }}
-                    >
-                      <ArrowLeft size={15} />
-                    </button>
-                    <button
-                      aria-label={`${w.title} 뒤로 이동`}
-                      disabled={index === doc.widgets.length - 1}
-                      onClick={e => {
-                        e.stopPropagation();
-                        const widgets = [...doc.widgets];
-                        [widgets[index + 1], widgets[index]] = [widgets[index], widgets[index + 1]];
-                        update({ ...doc, widgets });
-                      }}
-                    >
-                      <ArrowRight size={15} />
-                    </button>
-                    <button
-                      aria-label={`${w.title} 삭제`}
-                      disabled={doc.widgets.length === 1}
-                      onClick={e => {
-                        e.stopPropagation();
-                        update({ ...doc, widgets: doc.widgets.filter(x => x.id !== w.id) });
-                      }}
-                    >
-                      <X size={15} />
-                    </button>
-                  </div>
-                )}
-                <h2>{w.title}</h2>
-                <WidgetBody widget={w} rows={rows} groupCategories={groupCategories} />
-              </article>
-            ))}
-          </div>
+          <DesignPromptBar
+            disabled={busy || !!pendingDesign}
+            onGenerate={prompt =>
+              void run(() => diary.generate(prompt, { members, groupCategories }))
+            }
+          />
+          {editing && (
+            <DesignToolbar
+              design={doc}
+              onChange={update}
+              onClose={() => {
+                setEditing(false);
+                setSelected(null);
+              }}
+            />
+          )}
+          <WidgetGrid
+            design={doc}
+            rows={rows}
+            groupCategories={groupCategories}
+            editing={editing}
+            selectedId={selected}
+            onSelect={setSelected}
+            onChange={update}
+            onFocusWithin={revealFromUnderInspector}
+          />
           <p className="page-footnote">
             MADE OF SMALL, EVERYDAY MOMENTS <BrandMark />
           </p>
         </>
       ),
       aside: editing && active && (
-        <aside ref={inspectorRef} className="inspector" aria-label="위젯 편집">
-          <div className="panel-heading">
-            <h2>내 취향으로</h2>
-            <button
-              className="secondary"
-              aria-label="꾸민 다이어리 저장"
-              disabled={busy || !dirty}
-              onClick={() => void run(diary.save)}
-            >
-              <Check size={16} />
-              저장
-            </button>
-            <button aria-label="요소 편집 닫기" onClick={() => setSelected(null)}>
-              <X size={18} />
-            </button>
-          </div>
-          <label>
-            제목
-            <input
-              value={active.title}
-              maxLength={60}
-              onChange={e => updateWidget(active.id, { title: e.target.value })}
-            />
-          </label>
-          <label>
-            색감
-            <input
-              type="color"
-              value={active.color}
-              onChange={e => updateWidget(active.id, { color: e.target.value })}
-            />
-          </label>
-          <label>
-            크기
-            <select
-              value={active.width}
-              onChange={e => {
-                const width = widgetWidthSchema.safeParse(e.target.value);
-                if (width.success) updateWidget(active.id, { width: width.data });
-              }}
-            >
-              <option value="half">반 칸</option>
-              <option value="full">한 칸 가득</option>
-            </select>
-          </label>
-          <label>
-            기울기
-            <input
-              type="range"
-              min={-8}
-              max={8}
-              value={active.rotation}
-              onChange={e => updateWidget(active.id, { rotation: Number(e.target.value) })}
-            />
-          </label>
-          {['note', 'sticker'].includes(active.kind) && (
-            <label>
-              내용
-              <textarea
-                value={active.content}
-                maxLength={500}
-                onChange={e => updateWidget(active.id, { content: e.target.value })}
-              />
-            </label>
-          )}
-          <label>
-            소비 기간
-            <select
-              value={active.query.period}
-              onChange={e =>
-                updateWidget(active.id, {
-                  query: withPeriod(
-                    active.query,
-                    periodSchema.parse(e.target.value),
-                    seoulDate(new Date()),
-                  ),
-                })
-              }
-            >
-              <option value="this-month">이번 달</option>
-              <option value="last-month">지난달</option>
-              <option value="this-week">이번 주</option>
-              <option value="all">전체</option>
-              <option value="custom">직접 지정</option>
-            </select>
-          </label>
-          {active.query.period === 'custom' && (
-            <CustomRangeInputs
-              query={active.query}
-              onChange={query => updateWidget(active.id, { query })}
-            />
-          )}
-          <label>
-            가맹점에 포함된 말
-            <input
-              maxLength={120}
-              value={active.query.merchant ?? ''}
-              onChange={e =>
-                updateWidget(active.id, {
-                  query: { ...active.query, merchant: e.target.value || null },
-                })
-              }
-            />
-          </label>
-          <label>
-            기록한 사람
-            <select
-              value={active.query.ownerId ?? ''}
-              onChange={e =>
-                updateWidget(active.id, {
-                  query: { ...active.query, ownerId: e.target.value || null },
-                })
-              }
-            >
-              <option value="">모두</option>
-              {members.map(member => (
-                <option key={member.id} value={member.id}>
-                  {member.id === me.user.id ? '나' : member.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <PeopleFields
-            members={members}
-            emptyLabel="전체"
-            prefix="조회할 "
-            value={active.query}
-            onChange={people => updateWidget(active.id, { query: { ...active.query, ...people } })}
-          />
-          <label>
-            카테고리
-            <CategorySelect
-              label="카테고리"
-              groups={groupCategories}
-              category={active.query.category}
-              groupCategoryId={active.query.groupCategoryId}
-              allowAll
-              onChange={(category, id) =>
-                updateWidget(active.id, {
-                  query: { ...active.query, category, groupCategoryId: id },
-                })
-              }
-            />
-          </label>
-          {active.kind === 'gauge' && (
-            <label>
-              예산
-              <input
-                type="number"
-                min={1}
-                max={1000000000}
-                value={active.budget ?? 1000000}
-                onChange={e => updateWidget(active.id, { budget: Number(e.target.value) })}
-              />
-            </label>
-          )}
-        </aside>
+        <WidgetInspector
+          ref={inspectorRef}
+          widget={active}
+          members={members}
+          ownerId={me.user.id}
+          groupCategories={groupCategories}
+          saveDisabled={busy || !dirty}
+          onSave={() => void run(diary.save)}
+          onClose={() => setSelected(null)}
+          onChange={patch => updateWidget(active.id, patch)}
+        />
       ),
     };
   };
@@ -1258,9 +877,9 @@ function App() {
               <Chat
                 key={group}
                 group={group}
-                canAdd={doc.widgets.length < 24}
+                canAdd={doc.widgets.length < dashboardWidgetLimit}
                 onWidget={w => {
-                  if (doc.widgets.length >= 24) {
+                  if (doc.widgets.length >= dashboardWidgetLimit) {
                     ledgerAction.fail('다이어리에는 요소를 24개까지 담을 수 있어요.');
                     return;
                   }
