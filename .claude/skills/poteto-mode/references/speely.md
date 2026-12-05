@@ -16,25 +16,47 @@ was vendored and why). Order of authority, highest first:
      submission or production change without the user's go.
    - The live beta: never the user's S24 beta install, its port-4183 server or
      its ledger, outside `npm run test:device` (`code-generation-loop.md`).
+   - Who runs what: the Verification surfaces below and "Run nothing long" in
+     `code-generation-loop.md`.
+   - The process limits: at most three Orca worktrees; only the head
+     orchestrator merges, with `gh pr merge <number> --merge --delete-branch
+     --match-head-commit <sha>`; workers never merge, never push to `dev` or
+     `main`, never touch another worktree; a side discovery goes to the head
+     orchestrator (Scope below); the merge gate (Shipping below).
+   - Changing any of these invariants, or the files that hold them
+     (`AGENTS.md`, `.claude/rules/`, this file), needs the user's go: the head
+     orchestrator proposes it, and lands it on a harness PR only after the
+     user agrees.
 3. **pstack**: `/poteto-mode`, its playbooks, `worker.md`, the principles and
    the workflow skills.
 4. **The bindings** below and the process rules that implement pstack steps
    here: `AGENTS.md` (roles, slots, merge), `code-generation-loop.md` (the
    verify-and-review step), `watching-long-running-work.md` (Babysit).
 
-Where a binding names a different tool or path for a pstack step, use the
-binding without comment. If a pstack step would break an invariant, keep the
+A binding replaces the pstack step it maps, in substance as well as in tool
+or path: use it without comment. If a pstack step would break an invariant, keep the
 invariant and say so in one line: `Speely: <pstack step> → <what you did>`.
 
 ## Questions
 
-No tool shows the user a question (`AskUserQuestion` is denied in
-`.claude/settings.json`), matching `worker.md`. Make any choice you can undo,
+No agent calls a tool that shows the user a question (`AskUserQuestion` is
+denied in `.claude/settings.json`), matching `worker.md`. A skill step that
+says to ask (interrogate's unclear intent, bugbot-triage's `ask`, a
+verification skill's unobservable facts) becomes: state your reading, act on
+it, and list it in the report. A skill the user runs to capture their own
+preferences (`automate-me`) asks in plain text in the reply. Make any choice you can undo,
 then say what you chose and why. A product or privacy-policy choice the user
 has not made is not assumed into code that is hard to undo: take the most
 private reversible option or leave that part out, finish the rest, and list
 the open choice in your report. Stop only for a deploy, deleted data, a
 force-push to a shared branch, or a message to someone outside the run.
+
+## Outward-facing actions
+
+Reversible work inside the repo's own branches and PRs proceeds without asking.
+Anything that leaves them needs the user's explicit go: a deploy, a store
+submission, a production change, deleted data, a message or post to a person,
+or publishing content outside this repo.
 
 ## Roles
 
@@ -77,10 +99,16 @@ A PR lands when Shipping's two conditions hold for its current head:
   `interrogate`, arena judges, swarm verifiers and `no-comments` may run first
   and add to it.
 
-A verdict covers a patch, not a SHA (Shipping step 3): after a rebase, compare
-`git patch-id` of the reviewed head with the new one. Equal patches keep the
-verdict; a patch that changed gets a fresh review of the change. A docs-only PR
-(no code, tests, scripts or config) needs no verdict and merges at once.
+A verdict covers the PR's whole patch, not a SHA. After a rebase, compute
+`git diff $(git merge-base origin/dev <head>) <head> | git patch-id --stable`
+for the reviewed head and for the new head. Equal ids keep the verdict. Any
+difference, tests and docs included, gets a fresh review of what changed; this
+replaces Shipping step 3's allowance for test, doc and lint-config drift.
+
+A docs-only PR needs no verdict and merges at once: one whose every changed
+file is under `docs/` or is a `.trail/learnings/` note. `AGENTS.md`,
+anything under `.claude/`, settings, workflows and every other file always need
+a verdict.
 
 ## Verification surfaces
 
@@ -89,7 +117,10 @@ pstack's "drive the real surface" (`control-ui`, `control-cli`, a cloud agent):
 - Vitest (`npx vitest run tests/<layer>/<file>`) and one Playwright spec
   (`npx playwright test tests/e2e/<name>.spec.ts --project=desktop`): anyone.
 - `npm run check`, `npm run build`, `npm run test:e2e`, `npm run test:device`
-  (under `device-cloud-logs.md`), `infra/scripts/staging.sh`: head orchestrator.
+  (under `device-cloud-logs.md`): head orchestrator.
+- `infra/scripts/staging.sh` (billable, drives the test phone): only when the
+  user has asked for a staging run, and only the subcommand they asked for;
+  otherwise report the command.
 - Real-model runs, `scripts/device/` harnesses, native builds and emulators,
   `npm run beta:local`: not run by an agent; report the command.
 

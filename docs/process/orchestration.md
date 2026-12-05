@@ -29,7 +29,8 @@ A unit is judged against this bar, not only against its own brief.
   user and ask.
 - **Worker blockers.** Questions the repo can answer (code, docs, sibling
   behaviour) are answered through `orca terminal send`. Only product or privacy
-  choices the user has not made go to the user.
+  choices the user has not made are reported to the user; the worker leaves
+  that part out or takes the most private reversible option meanwhile.
 - **Infrastructure and scope.** Decide these too, including Terraform plan/apply
   after an `infra/` PR merges. Never drop an agreed item silently. Report every
   decision, especially one that departs from what was agreed, so the user can

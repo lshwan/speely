@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Automate me
 
-**In this repo:** read `../poteto-mode/references/speely.md` and `../poteto-mode/references/claude-code.md` first. The mode skill lives in `.claude/skills/<handle>-mode/`, never in `~/.claude`, and its PR comes from an Orca worktree branch off `dev`, opened with `gh pr create --base dev`.
+**In this repo:** read `../poteto-mode/references/speely.md` and `../poteto-mode/references/claude-code.md` first. `AskQuestion` is denied: ask its questions in plain text in your reply. The mode skill lives in `.claude/skills/<handle>-mode/`, never in `~/.claude`, and its PR comes from an Orca worktree branch off `dev`, opened with `gh pr create --base dev`.
 
 A guided flow for turning the user's working conventions into a skill agents will follow. The output is one `-mode` skill tailored to them (e.g. `jay-mode`, `priya-mode`).
 

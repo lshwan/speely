@@ -22,6 +22,8 @@ are the worst available judge of your own fresh diff.
 Skip only for: config-value edits (a port, a timeout, a model path, a limit
 constant); single-line fixes correct on sight; non-code edits (`docs/`, rules,
 memory, trail learnings, report pages); throwaway exploration in the scratchpad.
+A harness PR (`AGENTS.md`, `.claude/`, settings) still needs a verdict to merge
+(`AGENTS.md` step 4).
 Everything else runs — new modules, functions, React components, zod schemas,
 Fastify routes, `Store` methods, native bridge code (Java/Swift), bug fixes, any
 refactor crossing files, and anything whose being wrong is expensive to find
