@@ -11,7 +11,13 @@ import { createLedger, newAccountId, openTestStore } from './test-store';
 import { importTransactions } from '../../server/ledger/service';
 import type { TransactionInput } from '../../domain/contracts';
 import type { AccountId, LedgerId } from '../../server/ids';
-import { createInvite, joinLedger } from '../../server/groups/service';
+import {
+  addGroupCategory,
+  createInvite,
+  joinLedger,
+  leaveLedger,
+  listLedgerMembers,
+} from '../../server/groups/service';
 
 let store: Store;
 
@@ -114,7 +120,7 @@ it('answers unclear requests with the fixed clarification', async () => {
 });
 
 it('revokes access when membership changes during the Jev request', async () => {
-  const request = chatJevDouble({}, () => store.leave(b, group));
+  const request = chatJevDouble({}, () => leaveLedger(store, b, group));
   await expect(chatAi(request).chat(b, group, '내 소비')).rejects.toThrow('가계부를 찾을');
 });
 
@@ -166,7 +172,8 @@ it('uses distinct spender filters and reports unknown people without exposing th
     ledgerId: group,
     transactions: [{ ...row, clientId: randomUUID(), amount: 3000, consumerId: null }],
   });
-  const alias = 'member' + (await store.members(a, group)).findIndex(member => member.id === b);
+  const alias =
+    'member' + (await listLedgerMembers(store, a, group)).findIndex(member => member.id === b);
   const request = chatJevDouble({ person: alias });
   const result = await chatAi(request).chat(a, group, '가족이 쓴 돈');
 
@@ -181,10 +188,18 @@ it('uses distinct spender filters and reports unknown people without exposing th
 });
 
 it('offers Jev only the household names typed in the request', async () => {
-  await store.addGroupCategory(a, group, { name: '간식', baseCategory: '식비' });
+  await addGroupCategory(
+    store,
+    { accountId: a, ledgerId: group },
+    { name: '간식', baseCategory: '식비' },
+  );
 
   const foreign = await createLedger(store, outsider, '외부');
-  await store.addGroupCategory(outsider, foreign, { name: '비밀 분류', baseCategory: '쇼핑' });
+  await addGroupCategory(
+    store,
+    { accountId: outsider, ledgerId: foreign },
+    { name: '비밀 분류', baseCategory: '쇼핑' },
+  );
 
   const request = chatJevDouble();
   const ai = chatAi(request);
@@ -197,7 +212,7 @@ it('offers Jev only the household names typed in the request', async () => {
   expect(Object.keys(typed.questions.person.criteria ?? {})).toEqual([
     'all',
     'me',
-    'member' + (await store.members(a, group)).findIndex(member => member.id === b),
+    'member' + (await listLedgerMembers(store, a, group)).findIndex(member => member.id === b),
   ]);
   expect(Object.keys(typed.questions.groupCategory.criteria ?? {})).toEqual(['group0', 'none']);
   expect(JSON.stringify(sentRequests(request))).not.toContain('비밀 분류');

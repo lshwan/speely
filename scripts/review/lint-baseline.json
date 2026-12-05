@@ -291,7 +291,6 @@
     "eslint(id-length)": 4
   },
   "server/account/account-deletion.ts": {
-    "eslint(id-length)": 1,
     "eslint(max-params)": 1
   },
   "server/account/deletion-receipts.ts": {
@@ -324,8 +323,7 @@
     "typescript(consistent-type-imports)": 1
   },
   "server/store.ts": {
-    "eslint(id-length)": 10,
-    "eslint(max-params)": 3
+    "eslint(id-length)": 1
   },
   "tests/client/abort-scope.test.ts": {
     "eslint(id-length)": 4

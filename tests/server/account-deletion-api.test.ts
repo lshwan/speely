@@ -2,7 +2,7 @@ import { beforeEach, afterEach, it, expect } from 'vitest';
 import { createApp } from '../../server/app';
 import { randomUUID } from 'node:crypto';
 import { openTestStore } from './test-store';
-import { createInvite, joinLedger } from '../../server/groups/service';
+import { createInvite, joinLedger, listLedgers } from '../../server/groups/service';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -88,7 +88,7 @@ it('scopes the impact to the current account and requires a real chosen successo
 
   const user = a.json().user.id,
     other = b.json().user.id,
-    group = String((await server.store.groups(user))[0].id);
+    group = String((await listLedgers(server.store, user))[0].id);
 
   await joinLedger(server.store, other, (await createInvite(server.store, user, group)).token);
   const impact = await server.app.inject({
@@ -107,7 +107,7 @@ it('scopes the impact to the current account and requires a real chosen successo
   expect((await remove(headers(a), { ...body, successors: { [group]: other } })).statusCode).toBe(
     200,
   );
-  expect((await server.store.groups(other)).find(g => g.id === group)?.ownerId).toBe(other);
+  expect((await listLedgers(server.store, other)).find(g => g.id === group)?.ownerId).toBe(other);
 });
 
 it('does not delete an account after logout during password verification', async () => {
@@ -147,7 +147,7 @@ it('recomputes shared totals from remaining authors and denies old imports after
   const a = await register('spending-delete@example.test'),
     b = await register('spending-remain@example.test');
 
-  const group = String((await server.store.groups(a.json().user.id))[0].id);
+  const group = String((await listLedgers(server.store, a.json().user.id))[0].id);
   await joinLedger(
     server.store,
     b.json().user.id,

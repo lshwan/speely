@@ -93,3 +93,12 @@ export async function pendingCreatorInvites(
       .all(key.creatorId, key.ledgerId, key.now)
   ).map(row => parseStoredRecord('invites', pendingInviteRowSchema, row));
 }
+
+/** In every ledger, used or not. */
+export async function deleteCreatorInvites(database: Database, creatorId: string): Promise<void> {
+  await database.prepare('DELETE FROM invites WHERE created_by=?').run(creatorId);
+}
+
+export async function deleteLedgerInvites(database: Database, ledgerId: string): Promise<void> {
+  await database.prepare('DELETE FROM invites WHERE group_id=?').run(ledgerId);
+}

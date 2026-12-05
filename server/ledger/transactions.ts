@@ -7,7 +7,7 @@ import {
 } from '../../domain/contracts';
 import { parseStoredRecord, storedJson } from '../stored-records';
 import {
-  accountIdSchema,
+  storedAccountIdSchema,
   storedLedgerIdSchema,
   storedTransactionIdSchema,
   transactionIdSchema,
@@ -32,7 +32,7 @@ const transactionRowSchema = z
   .object({
     id: storedTransactionIdSchema,
     group_id: storedLedgerIdSchema,
-    owner_id: accountIdSchema,
+    owner_id: storedAccountIdSchema,
     revision: z.number().int().positive(),
     payload: storedJson(storedInputSchema),
     created_at: z.string(),
@@ -220,4 +220,54 @@ export async function replaceTransactionPayload(
   await database
     .prepare('UPDATE transactions SET payload=?,revision=revision+1 WHERE id=?')
     .run(JSON.stringify(payload), id);
+}
+
+/** Others' transactions in every ledger where the owner has one, read loosely like departure rows. */
+export async function othersTransactionsBesideOwner(
+  database: Database,
+  ownerId: string,
+): Promise<DepartureRow[]> {
+  return (
+    await database
+      .prepare(
+        'SELECT id,payload FROM transactions WHERE owner_id<>?1 AND group_id IN (SELECT group_id FROM transactions WHERE owner_id=?1)',
+      )
+      .all(ownerId)
+  ).map(row => parseStoredRecord('transactions', departureRowSchema, row));
+}
+
+export async function ownedTransactionIds(database: Database, ownerId: string): Promise<string[]> {
+  return (await database.prepare('SELECT id FROM transactions WHERE owner_id=?').all(ownerId)).map(
+    row => String(row.id),
+  );
+}
+
+/** How many transactions the owner has in each ledger that holds any. */
+export async function ownedTransactionCountsByLedger(
+  database: Database,
+  ownerId: string,
+): Promise<{ ledgerId: string; count: number }[]> {
+  return (
+    await database
+      .prepare(
+        'SELECT group_id,COUNT(*) AS total FROM transactions WHERE owner_id=? GROUP BY group_id',
+      )
+      .all(ownerId)
+  ).map(row => ({ ledgerId: String(row.group_id), count: Number(row.total) }));
+}
+
+export async function hasOthersTransactionsInLedger(
+  database: Database,
+  key: { ledgerId: string; accountId: string },
+): Promise<boolean> {
+  const row = await database
+    .prepare('SELECT 1 FROM transactions WHERE group_id=? AND owner_id<>? LIMIT 1')
+    .get(key.ledgerId, key.accountId);
+  return row !== undefined;
+}
+
+/** The owner's transactions and the request aliases that point at them. */
+export async function deleteOwnedTransactions(database: Database, ownerId: string): Promise<void> {
+  await database.prepare('DELETE FROM transaction_aliases WHERE owner_id=?').run(ownerId);
+  await database.prepare('DELETE FROM transactions WHERE owner_id=?').run(ownerId);
 }

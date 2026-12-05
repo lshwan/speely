@@ -6,6 +6,7 @@ import { logEvent } from '../telemetry/server-logger';
 import { requestSessionHash } from '../auth/session-cookie';
 import { hasLiveSession } from '../auth/sessions';
 import { hasCategoryConsent } from '../account/category-consents';
+import { requireLedgerMember } from '../groups/service';
 import type { JevCategories } from '../model/jev-category';
 import { duplicateResolutionsSchema } from '../../domain/duplicates';
 import {
@@ -24,7 +25,6 @@ import {
   listRules,
   listTransactions,
   queryTransactions,
-  requireLedgerMembership,
   updateTransactionPeople,
 } from './service';
 
@@ -173,7 +173,7 @@ export function registerLedgerRoutes(
     async req => {
       const ledgerId = ledgerIdSchema.parse(req.params.groupId);
       const accountId = requestAccountId(req);
-      await requireLedgerMembership(store, accountId, ledgerId);
+      await requireLedgerMember(store, accountId, ledgerId);
       const ruleId = ruleIdSchema.parse(req.params.ruleId);
       await deleteRule(store, { accountId, ledgerId, ruleId });
       logEvent(req.log, {

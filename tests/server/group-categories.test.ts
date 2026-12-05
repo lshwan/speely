@@ -15,7 +15,15 @@ import {
   listTransactions,
 } from '../../server/ledger/service';
 import type { AccountId, LedgerId } from '../../server/ids';
-import { createInvite, joinLedger } from '../../server/groups/service';
+import {
+  addGroupCategory,
+  createInvite,
+  joinLedger,
+  listGroupCategories,
+  updateGroupCategory,
+} from '../../server/groups/service';
+import { saveDashboard } from '../../server/diary/service';
+import { setPatternConsent } from '../../server/account/service';
 
 let store: Store;
 let a: AccountId;
@@ -68,27 +76,43 @@ const input = (changes: Partial<TransactionInput> = {}): TransactionInput => ({
 });
 
 it('shares category identity, serializes rename/archive and rejects other groups', async () => {
-  const category = await store.addGroupCategory(a, group, {
-    name: ' 아이 간식 ',
-    baseCategory: '식비',
-  });
+  const category = await addGroupCategory(
+    store,
+    { accountId: a, ledgerId: group },
+    {
+      name: ' 아이 간식 ',
+      baseCategory: '식비',
+    },
+  );
   expect(
-    await store.addGroupCategory(b, group, { name: '아이 간식', baseCategory: '식비' }),
+    await addGroupCategory(
+      store,
+      { accountId: b, ledgerId: group },
+      { name: '아이 간식', baseCategory: '식비' },
+    ),
   ).toEqual(category);
-  expect(await store.groupCategories(b, group)).toEqual([category]);
-  await expect(store.groupCategories(c, group)).rejects.toThrow();
+  expect(await listGroupCategories(store, b, group)).toEqual([category]);
+  await expect(listGroupCategories(store, c, group)).rejects.toThrow();
   await expect(
-    store.updateGroupCategory(c, other, category.id, {
-      name: '가로채기',
+    updateGroupCategory(
+      store,
+      { accountId: c, ledgerId: other, categoryId: category.id },
+      {
+        name: '가로채기',
+        archived: false,
+        revision: 1,
+      },
+    ),
+  ).rejects.toThrow();
+  const changed = await updateGroupCategory(
+    store,
+    { accountId: b, ledgerId: group, categoryId: category.id },
+    {
+      name: '학교 간식',
       archived: false,
       revision: 1,
-    }),
-  ).rejects.toThrow();
-  const changed = await store.updateGroupCategory(b, group, category.id, {
-    name: '학교 간식',
-    archived: false,
-    revision: 1,
-  });
+    },
+  );
   expect(changed).toMatchObject({
     id: category.id,
     name: '학교 간식',
@@ -96,38 +120,62 @@ it('shares category identity, serializes rename/archive and rejects other groups
     baseCategory: '식비',
   });
   expect(
-    await store.updateGroupCategory(b, group, category.id, {
-      name: '학교 간식',
-      archived: false,
-      revision: 1,
-    }),
+    await updateGroupCategory(
+      store,
+      { accountId: b, ledgerId: group, categoryId: category.id },
+      {
+        name: '학교 간식',
+        archived: false,
+        revision: 1,
+      },
+    ),
   ).toEqual(changed);
   await expect(
-    store.updateGroupCategory(a, group, category.id, {
-      name: '다른 이름',
-      archived: false,
-      revision: 1,
-    }),
+    updateGroupCategory(
+      store,
+      { accountId: a, ledgerId: group, categoryId: category.id },
+      {
+        name: '다른 이름',
+        archived: false,
+        revision: 1,
+      },
+    ),
   ).rejects.toThrow('다른 기기');
   await expect(
-    store.updateGroupCategory(a, group, category.id, {
-      name: '학교 간식',
-      archived: false,
-      revision: 2,
-      baseCategory: '쇼핑',
-    }),
+    updateGroupCategory(
+      store,
+      { accountId: a, ledgerId: group, categoryId: category.id },
+      {
+        name: '학교 간식',
+        archived: false,
+        revision: 2,
+        baseCategory: '쇼핑',
+      },
+    ),
   ).rejects.toThrow();
   await expect(
-    store.addGroupCategory(a, group, { name: '학교 간식', baseCategory: '쇼핑' }),
+    addGroupCategory(
+      store,
+      { accountId: a, ledgerId: group },
+      { name: '학교 간식', baseCategory: '쇼핑' },
+    ),
   ).rejects.toThrow('같은 이름');
   await expect(
-    store.addGroupCategory(a, group, { name: '숨김\u202e분류', baseCategory: '식비' }),
+    addGroupCategory(
+      store,
+      { accountId: a, ledgerId: group },
+      { name: '숨김\u202e분류', baseCategory: '식비' },
+    ),
   ).rejects.toThrow();
 });
 
 it('preserves category IDs through rename, refunds and archival without exporting names to patterns', async () => {
-  const cat = await store.addGroupCategory(a, group, { name: '아이 간식', baseCategory: '식비' });
-  await store.setConsent(a, true);
+  const cat = await addGroupCategory(
+    store,
+    { accountId: a, ledgerId: group },
+    { name: '아이 간식', baseCategory: '식비' },
+  );
+  await setPatternConsent(store, a, true);
   const source = input({ groupCategoryId: cat.id, classification: 'confirmed' });
   let purchase = (
     await importTransactions(store, { accountId: a, ledgerId: group, transactions: [source] })
@@ -159,11 +207,15 @@ it('preserves category IDs through rename, refunds and archival without exportin
     ),
   );
   expect(bucket).toEqual({ category: '식비', amountBand: 0, hourBand: 3 });
-  const archived = await store.updateGroupCategory(b, group, cat.id, {
-    name: '옛 간식',
-    archived: true,
-    revision: 1,
-  });
+  const archived = await updateGroupCategory(
+    store,
+    { accountId: b, ledgerId: group, categoryId: cat.id },
+    {
+      name: '옛 간식',
+      archived: true,
+      revision: 1,
+    },
+  );
   expect(
     (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [source] }))[0]
       .duplicate,
@@ -182,7 +234,11 @@ it('preserves category IDs through rename, refunds and archival without exportin
   const doc = template('paper');
   doc.widgets[0].query = q;
 
-  await store.saveDashboard(a, group, randomUUID(), 0, doc);
+  await saveDashboard(
+    store,
+    { accountId: a, ledgerId: group, dashboardId: randomUUID(), revision: 0 },
+    doc,
+  );
   purchase = await confirmTransaction(store, {
     accountId: a,
     ledgerId: group,
@@ -202,11 +258,15 @@ it('preserves category IDs through rename, refunds and archival without exportin
     (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [source] }))[0]
       .transaction.groupCategoryId,
   ).toBeNull();
-  await store.updateGroupCategory(a, group, cat.id, {
-    name: archived.name,
-    archived: false,
-    revision: archived.revision,
-  });
+  await updateGroupCategory(
+    store,
+    { accountId: a, ledgerId: group, categoryId: cat.id },
+    {
+      name: archived.name,
+      archived: false,
+      revision: archived.revision,
+    },
+  );
   expect(
     (
       await importTransactions(store, {
@@ -219,10 +279,14 @@ it('preserves category IDs through rename, refunds and archival without exportin
 });
 
 it('validates category references before mutations and leaves a rejected batch unchanged', async () => {
-  const foreign = await store.addGroupCategory(c, other, {
-    name: '외부 분류',
-    baseCategory: '식비',
-  });
+  const foreign = await addGroupCategory(
+    store,
+    { accountId: c, ledgerId: other },
+    {
+      name: '외부 분류',
+      baseCategory: '식비',
+    },
+  );
   await expect(
     importTransactions(store, {
       accountId: a,
@@ -264,12 +328,26 @@ it('validates category references before mutations and leaves a rejected batch u
   const doc = template('paper');
   doc.widgets[0].query.groupCategoryId = foreign.id;
 
-  await expect(store.saveDashboard(a, group, randomUUID(), 0, doc)).rejects.toThrow();
+  await expect(
+    saveDashboard(
+      store,
+      { accountId: a, ledgerId: group, dashboardId: randomUUID(), revision: 0 },
+      doc,
+    ),
+  ).rejects.toThrow();
 });
 
 it('applies group-category rules, reviews conflicts, skips archived rules and respects explicit confirmation', async () => {
-  const first = await store.addGroupCategory(a, group, { name: '간식', baseCategory: '식비' });
-  const second = await store.addGroupCategory(a, group, { name: '외식', baseCategory: '식비' });
+  const first = await addGroupCategory(
+    store,
+    { accountId: a, ledgerId: group },
+    { name: '간식', baseCategory: '식비' },
+  );
+  const second = await addGroupCategory(
+    store,
+    { accountId: a, ledgerId: group },
+    { name: '외식', baseCategory: '식비' },
+  );
 
   const rule: ClassificationRule = {
     merchantContains: '가게',
@@ -312,11 +390,15 @@ it('applies group-category rules, reviews conflicts, skips archived rules and re
       })
     )[0].transaction.classification,
   ).toBe('suggested');
-  await store.updateGroupCategory(a, group, second.id, {
-    name: second.name,
-    archived: true,
-    revision: 1,
-  });
+  await updateGroupCategory(
+    store,
+    { accountId: a, ledgerId: group, categoryId: second.id },
+    {
+      name: second.name,
+      archived: true,
+      revision: 1,
+    },
+  );
   expect(
     (
       await importTransactions(store, {
@@ -329,7 +411,11 @@ it('applies group-category rules, reviews conflicts, skips archived rules and re
 });
 
 it('uses scoped category aliases in Jev plans without leaking IDs or accepting invented categories', async () => {
-  const cat = await store.addGroupCategory(a, group, { name: '아이 간식', baseCategory: '식비' });
+  const cat = await addGroupCategory(
+    store,
+    { accountId: a, ledgerId: group },
+    { name: '아이 간식', baseCategory: '식비' },
+  );
   await importTransactions(store, {
     accountId: a,
     ledgerId: group,
@@ -356,8 +442,16 @@ it('uses scoped category aliases in Jev plans without leaking IDs or accepting i
 });
 
 it('keeps the original category identity and uses its latest name after changes during the Jev request', async () => {
-  const cat = await store.addGroupCategory(a, group, { name: '간식', baseCategory: '식비' });
-  await store.addGroupCategory(a, group, { name: '외식', baseCategory: '식비' });
+  const cat = await addGroupCategory(
+    store,
+    { accountId: a, ledgerId: group },
+    { name: '간식', baseCategory: '식비' },
+  );
+  await addGroupCategory(
+    store,
+    { accountId: a, ledgerId: group },
+    { name: '외식', baseCategory: '식비' },
+  );
   await importTransactions(store, {
     accountId: a,
     ledgerId: group,
@@ -370,12 +464,16 @@ it('keeps the original category identity and uses its latest name after changes 
     if (archived) return;
     archived = true;
     // Archiving reorders the category list while Jev still holds group0.
-    await store.updateGroupCategory(b, group, cat.id, {
-      name: '옛 간식',
-      archived: true,
-      revision: 1,
-    });
-    expect((await store.groupCategories(a, group))[0].id).not.toBe(cat.id);
+    await updateGroupCategory(
+      store,
+      { accountId: b, ledgerId: group, categoryId: cat.id },
+      {
+        name: '옛 간식',
+        archived: true,
+        revision: 1,
+      },
+    );
+    expect((await listGroupCategories(store, a, group))[0].id).not.toBe(cat.id);
   });
 
   const result = await chatAi(request).chat(a, group, '간식 합계');
@@ -383,4 +481,19 @@ it('keeps the original category identity and uses its latest name after changes 
   expect(result.summary?.total).toBe(5000);
   expect(result.text).toContain(' · 옛 간식\n');
   expect(result.transactions).toHaveLength(1);
+});
+
+it('refuses a stored category whose base category is no longer known, as a server fault', async () => {
+  const category = await addGroupCategory(
+    store,
+    { accountId: a, ledgerId: group },
+    { name: '간식', baseCategory: '식비' },
+  );
+  await store.db
+    .prepare('UPDATE group_categories SET base_category=? WHERE id=?')
+    .run('사라진 분류', category.id);
+
+  await expect(listGroupCategories(store, a, group)).rejects.toThrow(
+    'A stored group_categories row failed validation',
+  );
 });

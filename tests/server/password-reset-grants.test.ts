@@ -11,6 +11,7 @@ import type * as Passwords from '../../server/account/passwords';
 import { createApp } from '../../server/app';
 import { deleteAccount } from '../../server/account/account-deletion';
 import { foreignKeyViolations, injectStorageFailure } from './test-store';
+import { addLedger, listLedgers } from '../../server/groups/service';
 
 const passwordHashSpy = vi.hoisted(() => vi.fn<(password: string) => Promise<string>>());
 
@@ -65,7 +66,7 @@ async function fixture() {
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, '복구 시험', stored);
 
-  const group = (await store.createGroup(owner, '개인')).id;
+  const group = (await addLedger(store, owner, '개인')).id;
 
   for (const [token, id] of [
     ['owner-session', owner],
@@ -136,7 +137,7 @@ it('stores only the capability hash, preserves access on issue, and resets actua
   await expect(f.grants.resetPassword(grant.token, 'another-password-789!')).rejects.toThrow(
     '복구 권한',
   );
-  expect((await f.store.groups(f.owner)).map(g => g.id)).toEqual([f.group]);
+  expect((await listLedgers(f.store, f.owner)).map(g => g.id)).toEqual([f.group]);
   expect(
     (await f.store.db.prepare('SELECT COUNT(*) AS n FROM password_reset_grants').get())?.n,
   ).toBe(0);

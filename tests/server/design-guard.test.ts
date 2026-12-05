@@ -5,6 +5,7 @@ import { jevModel } from '../../domain/jev-model';
 import { jevAccountDailyRequestLimit } from '../../server/model/jev-client';
 import { jevDouble, type SentJevRequest } from './jev-double';
 import { openTestStore } from './test-store';
+import { addGroupCategory } from '../../server/groups/service';
 
 const running: { server?: Awaited<ReturnType<typeof createApp>> } = {};
 
@@ -251,7 +252,11 @@ it('requires a session, CSRF, group membership and strict input before asking Je
 it('reviews only new free text, masking household names the request did not contain', async () => {
   const request = guardJev();
   const { headers, group, userId, server } = await setup(request);
-  await server.store.addGroupCategory(userId, group, { name: '아이 간식', baseCategory: '식비' });
+  await addGroupCategory(
+    server.store,
+    { accountId: userId, ledgerId: group },
+    { name: '아이 간식', baseCategory: '식비' },
+  );
 
   const response = await post({
     headers,

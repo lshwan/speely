@@ -6,7 +6,15 @@ import { recoveryRequestPath } from '../../server/account/password-recovery-api'
 import { openTestStore } from './test-store';
 import { addRule, importTransactions, listTransactions } from '../../server/ledger/service';
 import { ledgerIdSchema } from '../../server/ids';
-import { cancelInvite, createInvite, joinLedger } from '../../server/groups/service';
+import {
+  cancelInvite,
+  createInvite,
+  joinLedger,
+  leaveLedger,
+  listLedgerMembers,
+  listLedgers,
+} from '../../server/groups/service';
+import { readPatternConsent } from '../../server/account/service';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -128,7 +136,7 @@ it('requires authentication and rejects cross-origin and missing-CSRF writes', a
     ).statusCode,
   ).toBe(403);
 
-  expect((await server.store.consent(a.userId)).enabled).toBe(false);
+  expect((await readPatternConsent(server.store, a.userId)).enabled).toBe(false);
 });
 
 it('serves account and member responses that satisfy the shared client contracts', async () => {
@@ -225,7 +233,7 @@ it('authorizes AI routes before model invocation and restricts rule deletion to 
   const a = await register('owner@example.test');
   const b = await register('outsider@example.test');
 
-  const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id);
+  const group = ledgerIdSchema.parse((await listLedgers(server.store, a.userId))[0].id);
   const rule = await addRule(server.store, {
     accountId: a.userId,
     ledgerId: group,
@@ -260,7 +268,7 @@ it('authorizes AI routes before model invocation and restricts rule deletion to 
       })
     ).statusCode,
   ).toBe(200);
-  await server.store.leave(b.userId, group);
+  await leaveLedger(server.store, b.userId, group);
   expect(
     (
       await server.app.inject({
@@ -299,7 +307,7 @@ it('budgets signed-in requests per account across devices, apart from neighbours
   const sharedAddress = '198.51.100.20';
   const owner = await register('two-devices@example.test');
   const neighbour = await register('neighbour@example.test');
-  const groupId = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
+  const groupId = ledgerIdSchema.parse((await listLedgers(server.store, owner.userId))[0].id);
 
   const read = (headers: Record<string, string>, remoteAddress: string, resource: string) =>
     server.app.inject({ url: `/api/groups/${groupId}/${resource}`, headers, remoteAddress });
@@ -318,7 +326,9 @@ it('budgets signed-in requests per account across devices, apart from neighbours
     await read(owner.headers, sharedAddress, 'transactions');
   expect((await read(owner.headers, '192.0.2.77', 'transactions')).statusCode).toBe(429);
 
-  const neighbourGroup = ledgerIdSchema.parse((await server.store.groups(neighbour.userId))[0].id);
+  const neighbourGroup = ledgerIdSchema.parse(
+    (await listLedgers(server.store, neighbour.userId))[0].id,
+  );
   expect(
     (
       await server.app.inject({
@@ -371,7 +381,7 @@ it('budgets signed-in requests per account across devices, apart from neighbours
 
 it('refuses an over-limit transaction save by its size alone, with the fixed message and field path', async () => {
   const owner = await register('save-limit@example.test');
-  const group = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
+  const group = ledgerIdSchema.parse((await listLedgers(server.store, owner.userId))[0].id);
   const validRow = {
     merchant: '한도시험카페',
     issuer: '삼성',
@@ -415,7 +425,7 @@ it('refuses an over-limit transaction save by its size alone, with the fixed mes
 
 it('returns structured duplicate review without inserting and accepts cross-source confirmation', async () => {
   const a = await register('duplicate@example.test');
-  const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id);
+  const group = ledgerIdSchema.parse((await listLedgers(server.store, a.userId))[0].id);
 
   const row = {
     clientId: crypto.randomUUID(),
@@ -480,7 +490,7 @@ it('guards people updates at HTTP boundaries and preserves the ledger after reje
   const a = await register('recorder@example.test');
   const b = await register('spender@example.test');
   const c = await register('external@example.test');
-  const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id);
+  const group = ledgerIdSchema.parse((await listLedgers(server.store, a.userId))[0].id);
   await joinLedger(
     server.store,
     b.userId,
@@ -581,7 +591,7 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
   const b = await register('invite-member@example.test');
   const c = await register('invite-guest@example.test');
 
-  const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id);
+  const group = ledgerIdSchema.parse((await listLedgers(server.store, a.userId))[0].id);
   await joinLedger(
     server.store,
     b.userId,
@@ -620,7 +630,7 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
   expect(
     (await server.app.inject({ method: 'POST', url, headers: a.headers, payload })).statusCode,
   ).toBe(200);
-  expect(await server.store.members(a.userId, group)).toHaveLength(3);
+  expect(await listLedgerMembers(server.store, a.userId, group)).toHaveLength(3);
   const next = await createInvite(server.store, a.userId, group);
   const cancel = () =>
     server.app.inject({ method: 'POST', url, headers: a.headers, payload: { inviteId: next.id } });
@@ -638,7 +648,7 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
       })
     ).statusCode,
   ).toBe(400);
-  const another = String((await server.store.groups(b.userId)).find(g => g.id !== group)!.id);
+  const another = String((await listLedgers(server.store, b.userId)).find(g => g.id !== group)!.id);
 
   expect(
     (
@@ -656,7 +666,7 @@ it('refuses a join with the true reason, next to a code that stays usable when t
   const owner = await register('join-owner@example.test');
   const member = await register('join-member@example.test');
   const guest = await register('join-guest@example.test');
-  const group = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
+  const group = ledgerIdSchema.parse((await listLedgers(server.store, owner.userId))[0].id);
   await joinLedger(
     server.store,
     member.userId,
@@ -701,7 +711,7 @@ it('refuses a join with the true reason, next to a code that stays usable when t
   });
 
   const memberInvite = await createInvite(server.store, member.userId, group);
-  await server.store.leave(member.userId, group);
+  await leaveLedger(server.store, member.userId, group);
   expect(await refusal(stranger.headers, memberInvite.token)).toEqual({
     status: 400,
     error: '취소된 초대 코드예요.',
@@ -724,7 +734,7 @@ it('lists only the callers own open invites, by id and expiry, never the code', 
   const owner = await register('pending-owner@example.test');
   const member = await register('pending-member@example.test');
   const outsider = await register('pending-outsider@example.test');
-  const group = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
+  const group = ledgerIdSchema.parse((await listLedgers(server.store, owner.userId))[0].id);
   await joinLedger(
     server.store,
     member.userId,
@@ -763,7 +773,7 @@ it('lists only the callers own open invites, by id and expiry, never the code', 
 it('still cancels by code for apps from before invite ids, only for the creator', async () => {
   const owner = await register('legacy-owner@example.test');
   const member = await register('legacy-member@example.test');
-  const group = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
+  const group = ledgerIdSchema.parse((await listLedgers(server.store, owner.userId))[0].id);
   await joinLedger(
     server.store,
     member.userId,
@@ -792,8 +802,8 @@ it('enforces category write CSRF, group scope and revision conflicts at the HTTP
     b = await register('category-member@example.test'),
     c = await register('category-outsider@example.test');
 
-  const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id),
-    foreign = ledgerIdSchema.parse((await server.store.groups(c.userId))[0].id);
+  const group = ledgerIdSchema.parse((await listLedgers(server.store, a.userId))[0].id),
+    foreign = ledgerIdSchema.parse((await listLedgers(server.store, c.userId))[0].id);
 
   await joinLedger(
     server.store,
@@ -1007,7 +1017,7 @@ it('budgets unauthenticated traffic per real client behind the production load b
 
 it('answers a stored ledger row that no longer matches its schema with a server error, not a field error', async () => {
   const owner = await register('stored-row@example.test');
-  const ledgerId = (await server.store.groups(owner.userId))[0].id;
+  const ledgerId = (await listLedgers(server.store, owner.userId))[0].id;
   const url = `/api/groups/${ledgerId}/transactions`;
   const payload = {
     transactions: [
@@ -1053,7 +1063,7 @@ it('answers a stored ledger row that no longer matches its schema with a server 
 it('answers a non-member deleting a rule with 404 before it looks at the rule id', async () => {
   const owner = await register('rule-owner@example.test');
   const outsider = await register('rule-outsider@example.test');
-  const ledgerId = (await server.store.groups(owner.userId))[0].id;
+  const ledgerId = (await listLedgers(server.store, owner.userId))[0].id;
 
   for (const ruleId of ['not-a-uuid', '00000000-0000-4000-8000-000000000003']) {
     const response = await server.app.inject({
@@ -1070,7 +1080,7 @@ it('answers a non-member deleting a rule with 404 before it looks at the rule id
 async function memberConsumedOwnerTransaction(emailPrefix: string) {
   const owner = await register(`${emailPrefix}-owner@example.test`);
   const member = await register(`${emailPrefix}-member@example.test`);
-  const ledgerId = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
+  const ledgerId = ledgerIdSchema.parse((await listLedgers(server.store, owner.userId))[0].id);
   const { token } = await createInvite(server.store, owner.userId, ledgerId);
   await server.app.inject({
     method: 'POST',
@@ -1130,7 +1140,7 @@ it("lets a member leave even when another member's stored transaction no longer 
   const departure = await leaveAndReadTransaction(member, ledgerId);
 
   expect(departure.statusCode).toBe(200);
-  expect(await server.store.members(owner.userId, ledgerId)).toHaveLength(1);
+  expect(await listLedgerMembers(server.store, owner.userId, ledgerId)).toHaveLength(1);
   expect(departure.payload).toMatchObject({ amount: '5000원', consumerId: null });
   expect(departure.revision).toBe(2);
 });
@@ -1175,7 +1185,7 @@ it("lets a member leave when another member's transaction id is not a uuid", asy
   const departure = await leaveAndReadTransaction(member, ledgerId);
 
   expect(departure.statusCode).toBe(200);
-  expect(await server.store.members(owner.userId, ledgerId)).toHaveLength(1);
+  expect(await listLedgerMembers(server.store, owner.userId, ledgerId)).toHaveLength(1);
   expect(departure.payload).toMatchObject({ consumerId: null });
   expect(departure.revision).toBe(2);
 });
@@ -1189,7 +1199,7 @@ it('lets a member leave when a remaining person field on the transaction is not 
   const departure = await leaveAndReadTransaction(member, ledgerId);
 
   expect(departure.statusCode).toBe(200);
-  expect(await server.store.members(owner.userId, ledgerId)).toHaveLength(1);
+  expect(await listLedgerMembers(server.store, owner.userId, ledgerId)).toHaveLength(1);
   expect(departure.payload).toMatchObject({ payerId: 'legacy-person', consumerId: null });
   expect(departure.revision).toBe(2);
 });

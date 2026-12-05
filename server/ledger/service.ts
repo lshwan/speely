@@ -36,6 +36,13 @@ import {
   type RuleId,
   type TransactionId,
 } from '../ids';
+import {
+  amountBandOf,
+  hourBandOf,
+  refreshPatternContribution,
+  suggestPatternCategory,
+} from '../account/service';
+import { findActiveGroupCategory, findGroupCategory, requireLedgerMember } from '../groups/service';
 
 type LedgerScope = { accountId: AccountId; ledgerId: LedgerId };
 
@@ -76,21 +83,12 @@ type LinkedInput = Omit<TransactionInput, 'refundOf'> & { refundOf: TransactionI
 /** The import so far: rows earlier in the request that are already saved, in request order. */
 type SavingState = ImportState & { saved: readonly SavedTransaction[] };
 
-/** Answers 404 to a caller outside the ledger, before anything else about the request is checked. */
-export async function requireLedgerMembership(
-  store: Store,
-  accountId: AccountId,
-  ledgerId: LedgerId,
-): Promise<void> {
-  await store.member(accountId, ledgerId);
-}
-
 export async function listTransactions(
   store: Store,
   accountId: AccountId,
   ledgerId: LedgerId,
 ): Promise<LedgerTransaction[]> {
-  await store.member(accountId, ledgerId);
+  await requireLedgerMember(store, accountId, ledgerId);
   const suggestPattern = patternSuggester(store, accountId);
   const transactions: LedgerTransaction[] = [];
 
@@ -103,8 +101,9 @@ export async function queryTransactions(
   store: Store,
   request: LedgerScope & { query: LedgerQuery },
 ): Promise<{ summary: ReturnType<typeof summarize>; transactions: Transaction[] }> {
-  await store.member(request.accountId, request.ledgerId);
-  if (request.query.ownerId) await store.member(request.query.ownerId, request.ledgerId);
+  await requireLedgerMember(store, request.accountId, request.ledgerId);
+  if (request.query.ownerId)
+    await requireLedgerMember(store, request.query.ownerId, request.ledgerId);
 
   const transactions = selectTransactions(
     await listTransactions(store, request.accountId, request.ledgerId),
@@ -152,13 +151,17 @@ function patternSuggester(
     )
       return transaction;
 
-    const amountBand = Math.floor(transaction.amount / 10000);
-    const hourBand = Math.floor(Number(transaction.time.slice(0, 2)) / 4);
+    const amountBand = amountBandOf(transaction.amount);
+    const hourBand = hourBandOf(transaction.time);
     const key = `${amountBand}:${hourBand}`;
     if (!suggestions.has(key))
       suggestions.set(
         key,
-        await store.patternSuggestion(transaction.groupId, amountBand, hourBand),
+        await suggestPatternCategory(store, {
+          ledgerId: transaction.groupId,
+          amountBand,
+          hourBand,
+        }),
       );
 
     const patternSuggestion = suggestions.get(key);
@@ -172,7 +175,7 @@ export async function importTransactions(
 ): Promise<SavedTransaction[]> {
   const { accountId, ledgerId, transactions } = request;
   const resolutions = request.resolutions ?? [];
-  await store.member(accountId, ledgerId);
+  await requireLedgerMember(store, accountId, ledgerId);
 
   if (new Set(transactions.map(input => input.clientId)).size !== transactions.length)
     throw new ApiError(400, '한 번에 같은 요청 ID를 두 번 보낼 수 없습니다.');
@@ -211,7 +214,13 @@ async function activeOwnRules(store: Store, scope: LedgerScope): Promise<Classif
     const { groupCategoryId } = stored.rule;
     if (
       !groupCategoryId ||
-      !(await store.groupCategory(scope.accountId, scope.ledgerId, groupCategoryId)).archived
+      !(
+        await findGroupCategory(store, {
+          accountId: scope.accountId,
+          ledgerId: scope.ledgerId,
+          categoryId: groupCategoryId,
+        })
+      ).archived
     )
       rules.push(stored.rule);
   }
@@ -224,11 +233,15 @@ async function requireTransactionReferences(
 ): Promise<void> {
   for (const input of request.transactions)
     for (const person of [input.payerId, input.consumerId])
-      if (person) await store.member(person, request.ledgerId);
+      if (person) await requireLedgerMember(store, person, request.ledgerId);
 
   for (const input of request.transactions)
     if (input.groupCategoryId)
-      await store.groupCategory(request.accountId, request.ledgerId, input.groupCategoryId);
+      await findGroupCategory(store, {
+        accountId: request.accountId,
+        ledgerId: request.ledgerId,
+        categoryId: input.groupCategoryId,
+      });
 }
 
 function saveRequestKey(scope: LedgerScope, input: TransactionInput): SaveRequestKey {
@@ -371,12 +384,11 @@ async function saveTransaction(
     ? {
         ...linked,
         category: (
-          await store.groupCategory(
-            state.accountId,
-            state.ledgerId,
-            linked.groupCategoryId,
-            !!linked.refundOf,
-          )
+          await (linked.refundOf ? findGroupCategory : findActiveGroupCategory)(store, {
+            accountId: state.accountId,
+            ledgerId: state.ledgerId,
+            categoryId: linked.groupCategoryId,
+          })
         ).baseCategory,
       }
     : linked;
@@ -397,7 +409,7 @@ async function saveTransaction(
     createdAt: new Date().toISOString(),
   };
   await insertTransaction(store.db, transaction);
-  await store.refreshContribution(transaction);
+  await refreshPatternContribution(store, transaction);
   return { transaction, duplicate: false };
 }
 
@@ -453,7 +465,7 @@ async function revisedOwnTransaction(
   store: Store,
   request: LedgerScope & { transactionId: TransactionId; revision: number },
 ): Promise<LedgerTransaction> {
-  await store.member(request.accountId, request.ledgerId);
+  await requireLedgerMember(store, request.accountId, request.ledgerId);
   const stored = await findOwnedTransaction(store.db, {
     transactionId: request.transactionId,
     ownerId: request.accountId,
@@ -471,7 +483,7 @@ async function requireMembers(
   people: Partial<TransactionPeople>,
 ): Promise<void> {
   for (const person of [people.payerId, people.consumerId])
-    if (person) await store.member(person, ledgerId);
+    if (person) await requireLedgerMember(store, person, ledgerId);
 }
 
 export function confirmTransaction(
@@ -484,7 +496,11 @@ export function confirmTransaction(
     const stored = await revisedOwnTransaction(store, request);
     await requireMembers(store, request.ledgerId, people);
     if (people.groupCategoryId)
-      await store.groupCategory(request.accountId, request.ledgerId, people.groupCategoryId);
+      await findGroupCategory(store, {
+        accountId: request.accountId,
+        ledgerId: request.ledgerId,
+        categoryId: people.groupCategoryId,
+      });
     const existing = await withRefundOrigin(store, stored);
 
     if (
@@ -498,12 +514,15 @@ export function confirmTransaction(
     const choice = chosenCategory(existing, request.category, people.groupCategoryId);
     const category = choice.groupCategoryId
       ? (
-          await store.groupCategory(
-            request.accountId,
-            request.ledgerId,
-            choice.groupCategoryId,
-            choice.groupCategoryId === existing.groupCategoryId,
-          )
+          await (
+            choice.groupCategoryId === existing.groupCategoryId
+              ? findGroupCategory
+              : findActiveGroupCategory
+          )(store, {
+            accountId: request.accountId,
+            ledgerId: request.ledgerId,
+            categoryId: choice.groupCategoryId,
+          })
         ).baseCategory
       : choice.category;
 
@@ -516,7 +535,7 @@ export function confirmTransaction(
       revision: existing.revision + 1,
     };
     await updateTransaction(store.db, confirmed);
-    await store.refreshContribution(confirmed);
+    await refreshPatternContribution(store, confirmed);
     return confirmed;
   });
 }
@@ -561,7 +580,7 @@ export async function listRules(
   accountId: AccountId,
   ledgerId: LedgerId,
 ): Promise<StoredRule[]> {
-  await store.member(accountId, ledgerId);
+  await requireLedgerMember(store, accountId, ledgerId);
   return ledgerRules(store.db, ledgerId);
 }
 
@@ -572,13 +591,17 @@ export function addRule(
   const id = ruleIdSchema.parse(randomUUID());
 
   return store.atomic(async () => {
-    await store.member(request.accountId, request.ledgerId);
+    await requireLedgerMember(store, request.accountId, request.ledgerId);
     const { groupCategoryId } = request.rule;
     const rule = groupCategoryId
       ? {
           ...request.rule,
           category: (
-            await store.groupCategory(request.accountId, request.ledgerId, groupCategoryId, false)
+            await findActiveGroupCategory(store, {
+              accountId: request.accountId,
+              ledgerId: request.ledgerId,
+              categoryId: groupCategoryId,
+            })
           ).baseCategory,
         }
       : request.rule;
@@ -594,7 +617,7 @@ export function addRule(
 
 export function deleteRule(store: Store, request: LedgerScope & { ruleId: RuleId }): Promise<void> {
   return store.atomic(async () => {
-    await store.member(request.accountId, request.ledgerId);
+    await requireLedgerMember(store, request.accountId, request.ledgerId);
     const deleted = await deleteOwnedRule(store.db, {
       ruleId: request.ruleId,
       ownerId: request.accountId,

@@ -3,6 +3,7 @@ import { unsupportedDialect, type Database, type SqlRow } from '../../db/databas
 import { Store } from '../../server/store';
 import { accountIdSchema, ledgerIdSchema, type AccountId, type LedgerId } from '../../server/ids';
 import { openEmptyTestDatabase, serverTestDialect } from '../db/test-databases';
+import { addLedger } from '../../server/groups/service';
 
 /** A fresh, migrated ledger in this run's server-test dialect: in-memory SQLite, or a new Postgres schema. */
 export async function openTestStore(): Promise<Store> {
@@ -14,7 +15,7 @@ export function newAccountId(): AccountId {
 }
 
 export async function createLedger(store: Store, ownerId: string, name: string): Promise<LedgerId> {
-  return ledgerIdSchema.parse((await store.createGroup(ownerId, name)).id);
+  return ledgerIdSchema.parse((await addLedger(store, ownerId, name)).id);
 }
 
 /** Rows whose foreign keys point nowhere; Postgres enforces every key, so it never has any. */

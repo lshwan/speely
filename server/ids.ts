@@ -17,6 +17,8 @@ export const storedTransactionIdSchema = z.string().brand<'TransactionId'>();
 
 export const storedRuleIdSchema = z.string().brand<'RuleId'>();
 
+export const storedAccountIdSchema = z.string().brand<'AccountId'>();
+
 export type AccountId = z.output<typeof accountIdSchema>;
 
 export type LedgerId = z.output<typeof ledgerIdSchema>;

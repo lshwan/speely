@@ -3,7 +3,12 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { Store } from '../../server/store';
 import { DuplicateReviewError } from '../../server/api-errors';
 import { selectTransactions } from '../../domain/ledger';
-import type { Dashboard, LedgerQuery, TransactionInput } from '../../domain/contracts';
+import {
+  dashboardSchema,
+  type Dashboard,
+  type LedgerQuery,
+  type TransactionInput,
+} from '../../domain/contracts';
 import { createLedger, newAccountId, openTestStore } from './test-store';
 import {
   addRule,
@@ -16,7 +21,15 @@ import {
 } from '../../server/ledger/service';
 import type { DuplicateResolution } from '../../domain/duplicates';
 import type { AccountId, LedgerId } from '../../server/ids';
-import { cancelInvite, createInvite, joinLedger } from '../../server/groups/service';
+import {
+  cancelInvite,
+  createInvite,
+  joinLedger,
+  leaveLedger,
+  listLedgerMembers,
+} from '../../server/groups/service';
+import { listDashboards, saveDashboard } from '../../server/diary/service';
+import { setPatternConsent } from '../../server/account/service';
 
 let store: Store;
 
@@ -204,7 +217,7 @@ it('rejects over-refunds and rolls back a whole failed import', async () => {
 
 it('rejects single-use invite replay and revokes departing member access', async () => {
   const token = (await createInvite(store, b, group)).token;
-  await store.leave(b, group);
+  await leaveLedger(store, b, group);
   await expect(joinLedger(store, c, token)).rejects.toThrow();
   await expect(listTransactions(store, b, group)).rejects.toThrow();
   const second = (await createInvite(store, a, group)).token;
@@ -226,8 +239,8 @@ it('refuses to let a member leave a group handed to them while they were leaving
     store.db.prepare('UPDATE groups SET owner_id=? WHERE id=?').run(b, group),
   );
 
-  await expect(store.leave(b, group)).rejects.toThrow('가계부 소유자는 탈퇴할 수 없습니다.');
-  expect((await store.members(b, group)).map(member => member.id)).toContain(b);
+  await expect(leaveLedger(store, b, group)).rejects.toThrow('가계부 소유자는 탈퇴할 수 없습니다.');
+  expect((await listLedgerMembers(store, b, group)).map(member => member.id)).toContain(b);
 });
 
 it('reports a group removed while its member was leaving as not found', async () => {
@@ -237,7 +250,7 @@ it('reports a group removed while its member was leaving as not found', async ()
     await store.db.prepare('DELETE FROM groups WHERE id=?').run(group);
   });
 
-  await expect(store.leave(b, group)).rejects.toThrow('가계부를 찾을 수 없습니다.');
+  await expect(leaveLedger(store, b, group)).rejects.toThrow('가계부를 찾을 수 없습니다.');
 });
 
 const removeMember = (memberId: string) => async () =>
@@ -322,10 +335,10 @@ it.each([
 
       if (allowed) {
         await joinLedger(store, c, invite.token);
-        expect(await store.members(a, group)).toHaveLength(3);
+        expect(await listLedgerMembers(store, a, group)).toHaveLength(3);
       } else {
         await expect(joinLedger(store, c, invite.token)).rejects.toThrow('만료');
-        expect(await store.members(a, group)).toHaveLength(2);
+        expect(await listLedgerMembers(store, a, group)).toHaveLength(2);
       }
     } finally {
       clock.mockRestore();
@@ -340,7 +353,7 @@ it('contributes only consented, confirmed records and purges on withdrawal', asy
     transactions: [input({ classification: 'confirmed' })],
   });
   expect(await store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(0);
-  await store.setConsent(a, true);
+  await setPatternConsent(store, a, true);
   const pending = (
     await importTransactions(store, {
       accountId: a,
@@ -359,7 +372,7 @@ it('contributes only consented, confirmed records and purges on withdrawal', asy
   const rows = await store.db.prepare('SELECT * FROM pattern_contributions').all();
   expect(rows).toHaveLength(1);
   expect(String(rows[0].bucket)).not.toContain('테스트카페');
-  await store.setConsent(a, false);
+  await setPatternConsent(store, a, false);
   expect(await store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(0);
   expect(await listTransactions(store, a, group)).toHaveLength(2);
 });
@@ -386,20 +399,44 @@ it('keeps personal dashboards private and checks optimistic revisions', async ()
   };
 
   const id = randomUUID();
-  await store.saveDashboard(a, group, id, 0, doc);
-  expect(await store.dashboards(b, group)).toHaveLength(0);
-  await expect(store.saveDashboard(b, group, id, 1, doc)).rejects.toThrow();
-  expect((await store.saveDashboard(a, group, id, 0, doc)).revision).toBe(1);
-  expect(await store.dashboards(a, group)).toHaveLength(1);
+  await saveDashboard(store, { accountId: a, ledgerId: group, dashboardId: id, revision: 0 }, doc);
+  expect(await listDashboards(store, b, group)).toHaveLength(0);
   await expect(
-    store.saveDashboard(a, group, id, 0, { ...doc, title: '다른 변경' }),
+    saveDashboard(store, { accountId: b, ledgerId: group, dashboardId: id, revision: 1 }, doc),
   ).rejects.toThrow();
   expect(
-    (await store.saveDashboard(a, group, id, 1, { ...doc, title: '다음 변경' })).revision,
+    (
+      await saveDashboard(
+        store,
+        { accountId: a, ledgerId: group, dashboardId: id, revision: 0 },
+        doc,
+      )
+    ).revision,
+  ).toBe(1);
+  expect(await listDashboards(store, a, group)).toHaveLength(1);
+  await expect(
+    saveDashboard(
+      store,
+      { accountId: a, ledgerId: group, dashboardId: id, revision: 0 },
+      { ...doc, title: '다른 변경' },
+    ),
+  ).rejects.toThrow();
+  expect(
+    (
+      await saveDashboard(
+        store,
+        { accountId: a, ledgerId: group, dashboardId: id, revision: 1 },
+        { ...doc, title: '다음 변경' },
+      )
+    ).revision,
   ).toBe(2);
-  await expect(store.saveDashboard(a, group, id, 0, doc)).rejects.toThrow();
+  await expect(
+    saveDashboard(store, { accountId: a, ledgerId: group, dashboardId: id, revision: 0 }, doc),
+  ).rejects.toThrow();
   doc.widgets[0].query.ownerId = c as never;
-  await expect(store.saveDashboard(a, group, id, 1, doc)).rejects.toThrow();
+  await expect(
+    saveDashboard(store, { accountId: a, ledgerId: group, dashboardId: id, revision: 1 }, doc),
+  ).rejects.toThrow();
 });
 
 it('rejects linking a refund to another member purchase or linking a purchase as a refund', async () => {
@@ -424,7 +461,7 @@ it('rejects linking a refund to another member purchase or linking a purchase as
 });
 
 it('links cross-source aliases without double counting, and validates retry contents', async () => {
-  await store.setConsent(a, true);
+  await setPatternConsent(store, a, true);
   const original = (
     await importTransactions(store, {
       accountId: a,
@@ -594,7 +631,7 @@ async function patternDonor(category: TransactionInput['category'] = '카페', e
     .run(id, `${id}@example.test`, '기여자', 'unused');
 
   const own = await createLedger(store, id, '별도 원장');
-  if (enabled) await store.setConsent(id, true);
+  if (enabled) await setPatternConsent(store, id, true);
 
   const row = (
     await importTransactions(store, {
@@ -636,9 +673,9 @@ it('offers only a suppressed community hint, without changing ledger classificat
     ),
   );
   expect(persisted.patternSuggestion).toBeUndefined();
-  await store.setConsent(tenth.id, false);
+  await setPatternConsent(store, tenth.id, false);
   expect((await listTransactions(store, a, group))[0].patternSuggestion).toBeUndefined();
-  await store.setConsent(tenth.id, true); // No historical backfill.
+  await setPatternConsent(store, tenth.id, true); // No historical backfill.
   expect((await listTransactions(store, a, group))[0].patternSuggestion).toBeUndefined();
 
   const confirmed = await confirmTransaction(store, {
@@ -677,7 +714,7 @@ it('community hints reject one-account volume, household contributions, unconfir
   await patternDonor('카페', false);
 
   const pending = await patternDonor('카페', false);
-  await store.setConsent(pending.id, true);
+  await setPatternConsent(store, pending.id, true);
 
   await importTransactions(store, {
     accountId: pending.id,
@@ -822,11 +859,9 @@ const periodAll: LedgerQuery = { period: 'all', ownerId: null, category: null, m
 it('clears a member who leaves from the others’ dashboards and transactions, so saving and querying keep working', async () => {
   const dashboardId = randomUUID();
 
-  await store.saveDashboard(
-    a,
-    group,
-    dashboardId,
-    0,
+  await saveDashboard(
+    store,
+    { accountId: a, ledgerId: group, dashboardId, revision: 0 },
     dashboardFiltering(
       { ...periodAll, ownerId: b },
       { ...periodAll, payerId: b, consumerId: b },
@@ -849,20 +884,24 @@ it('clears a member who leaves from the others’ dashboards and transactions, s
     })
   )[0].transaction;
 
-  await store.leave(b, group);
+  await leaveLedger(store, b, group);
 
-  const [saved] = await store.dashboards(a, group);
+  const [saved] = await listDashboards(store, a, group);
   expect(saved.revision).toBe(2);
-  expect(
-    saved.document.widgets.map((widget: Dashboard['widgets'][number]) => widget.query),
-  ).toEqual([
+  expect(dashboardSchema.parse(saved.document).widgets.map(widget => widget.query)).toEqual([
     periodAll,
     { ...periodAll, payerId: null, consumerId: null },
     { ...periodAll, ownerId: a, payerId: a },
   ]);
 
   expect(
-    (await store.saveDashboard(a, group, dashboardId, saved.revision, saved.document)).revision,
+    (
+      await saveDashboard(
+        store,
+        { accountId: a, ledgerId: group, dashboardId, revision: saved.revision },
+        saved.document,
+      )
+    ).revision,
   ).toBe(3);
   const rows = await listTransactions(store, a, group);
   expect(rows.find(row => row.id === shared.id)).toMatchObject({
@@ -876,7 +915,7 @@ it('clears a member who leaves from the others’ dashboards and transactions, s
     revision: departing.revision,
   });
   expect(
-    selectTransactions(rows, saved.document.widgets[1].query)
+    selectTransactions(rows, dashboardSchema.parse(saved.document).widgets[1].query)
       .map(row => row.amount)
       .sort((left, right) => left - right),
   ).toEqual([3000, 12000]);
@@ -886,11 +925,9 @@ it('leaves dashboards and transactions in other groups untouched when a member l
   const other = await createLedger(store, a, '다른 가계부');
   await joinLedger(store, b, (await createInvite(store, a, other)).token);
   const dashboardId = randomUUID();
-  await store.saveDashboard(
-    a,
-    other,
-    dashboardId,
-    0,
+  await saveDashboard(
+    store,
+    { accountId: a, ledgerId: other, dashboardId, revision: 0 },
     dashboardFiltering({ ...periodAll, ownerId: b }),
   );
   const kept = (
@@ -901,9 +938,9 @@ it('leaves dashboards and transactions in other groups untouched when a member l
     })
   )[0].transaction;
 
-  await store.leave(b, group);
+  await leaveLedger(store, b, group);
 
-  expect((await store.dashboards(a, other))[0]).toMatchObject({
+  expect((await listDashboards(store, a, other))[0]).toMatchObject({
     revision: 1,
     document: { widgets: [{ query: { ownerId: b } }] },
   });
@@ -919,25 +956,27 @@ it('refuses a dashboard naming a member who left while it was being saved', asyn
   );
 
   await expect(
-    store.saveDashboard(
-      a,
-      group,
-      randomUUID(),
-      0,
+    saveDashboard(
+      store,
+      { accountId: a, ledgerId: group, dashboardId: randomUUID(), revision: 0 },
       dashboardFiltering({ ...periodAll, ownerId: b }),
     ),
   ).rejects.toThrow('가계부를 찾을 수 없습니다.');
-  expect(await store.dashboards(a, group)).toEqual([]);
+  expect(await listDashboards(store, a, group)).toEqual([]);
 });
 
 it('answers a stale save naming a member who has since left with a revision conflict', async () => {
   const dashboardId = randomUUID();
   const stale = dashboardFiltering({ ...periodAll, ownerId: b });
-  await store.saveDashboard(a, group, dashboardId, 0, stale);
-  await store.leave(b, group);
+  await saveDashboard(store, { accountId: a, ledgerId: group, dashboardId, revision: 0 }, stale);
+  await leaveLedger(store, b, group);
 
   await expect(
-    store.saveDashboard(a, group, dashboardId, 1, { ...stale, title: '다른 변경' }),
+    saveDashboard(
+      store,
+      { accountId: a, ledgerId: group, dashboardId, revision: 1 },
+      { ...stale, title: '다른 변경' },
+    ),
   ).rejects.toThrow('화면이 다른 기기에서 변경되었습니다.');
-  expect((await store.dashboards(a, group))[0].revision).toBe(2);
+  expect((await listDashboards(store, a, group))[0].revision).toBe(2);
 });

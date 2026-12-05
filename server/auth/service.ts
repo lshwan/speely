@@ -4,7 +4,14 @@ import { insertCategoryConsent } from '../account/category-consents';
 import type { categoryConsentVersion } from '../../domain/jev-category';
 import { ApiError } from '../api-errors';
 import { passwordHash, passwordMatches } from '../account/passwords';
-import { findAccountByEmail, replacePasswordHash, storedPasswordHash } from './credentials';
+import {
+  findAccountByEmail,
+  insertAccount,
+  isEmailRegistered,
+  replacePasswordHash,
+  storedPasswordHash,
+} from './credentials';
+import { insertOwnedLedger } from '../groups/service';
 import {
   hasLiveSession,
   issueSession,
@@ -19,6 +26,8 @@ export type Registration = {
   password: string;
   categoryConsent?: typeof categoryConsentVersion;
 };
+
+const defaultLedgerName = '나의 가계부';
 
 type Credentials = { email: string; password: string };
 
@@ -35,13 +44,19 @@ export async function createAuthService(store: Store) {
   async function register(input: Registration): Promise<SignedIn> {
     const hashedPassword = await passwordHash(input.password);
     const userId = randomUUID();
-    const session = await store.registerAccount(
-      { id: userId, email: input.email, name: input.name, password: hashedPassword },
-      async () => {
-        if (input.categoryConsent) await insertCategoryConsent(store.db, userId);
-        return issueSession(store.db, userId);
-      },
-    );
+    const session = await store.atomic(async () => {
+      if (await isEmailRegistered(store.db, input.email))
+        throw new ApiError(409, '이 이메일로 가입할 수 없습니다.');
+      await insertAccount(store.db, {
+        id: userId,
+        email: input.email,
+        name: input.name,
+        passwordHash: hashedPassword,
+      });
+      await insertOwnedLedger(store, userId, defaultLedgerName);
+      if (input.categoryConsent) await insertCategoryConsent(store.db, userId);
+      return issueSession(store.db, userId);
+    });
     return { user: { id: userId, name: input.name }, session };
   }
 

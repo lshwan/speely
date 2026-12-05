@@ -26,6 +26,8 @@ import { createLedger, ledgerSnapshot, newAccountId } from '../server/test-store
 import { importTransactions, listTransactions } from '../../server/ledger/service';
 import type { AccountId, LedgerId } from '../../server/ids';
 import { createInvite, joinLedger } from '../../server/groups/service';
+import { saveDashboard } from '../../server/diary/service';
+import { setPatternConsent } from '../../server/account/service';
 
 const purchase = (extra: Partial<TransactionInput> = {}): TransactionInput => ({
   clientId: randomUUID(),
@@ -62,7 +64,7 @@ async function populatedSqliteLedger(
 
   const group = await createLedger(store, owner, '공유 가계부');
   await joinLedger(store, member, (await createInvite(store, owner, group)).token);
-  await store.setConsent(owner, true);
+  await setPatternConsent(store, owner, true);
   await importTransactions(store, {
     accountId: owner,
     ledgerId: group,
@@ -73,32 +75,36 @@ async function populatedSqliteLedger(
     ledgerId: group,
     transactions: [purchase({ payerId: owner, consumerId: member })],
   });
-  await store.saveDashboard(owner, group, randomUUID(), 0, {
-    version: 1,
-    title: '이번 달',
-    theme: 'paper',
-    font: 'sans',
-    widgets: [
-      {
-        id: randomUUID(),
-        kind: 'total',
-        title: '합계',
-        query: {
-          period: 'this-month',
-          ownerId: owner,
-          payerId: null,
-          consumerId: member,
-          category: null,
-          merchant: null,
+  await saveDashboard(
+    store,
+    { accountId: owner, ledgerId: group, dashboardId: randomUUID(), revision: 0 },
+    {
+      version: 1,
+      title: '이번 달',
+      theme: 'paper',
+      font: 'sans',
+      widgets: [
+        {
+          id: randomUUID(),
+          kind: 'total',
+          title: '합계',
+          query: {
+            period: 'this-month',
+            ownerId: owner,
+            payerId: null,
+            consumerId: member,
+            category: null,
+            merchant: null,
+          },
+          width: 'full',
+          color: '#ffffff',
+          rotation: 0,
+          content: '',
+          budget: null,
         },
-        width: 'full',
-        color: '#ffffff',
-        rotation: 0,
-        content: '',
-        budget: null,
-      },
-    ],
-  });
+      ],
+    },
+  );
 
   await createModelDownloadUsageTables(store.db);
   await store.db.prepare('INSERT INTO model_download_usage VALUES(?,?,?)').run('2026-09', 5e9, 3);

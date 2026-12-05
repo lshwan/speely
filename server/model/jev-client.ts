@@ -7,6 +7,7 @@ import {
 } from '../../domain/jev-model';
 import { seoulDate } from '../../domain/ledger';
 import type { FastifyBaseLogger } from 'fastify';
+import type { Database } from '../../db/database';
 import type { Store } from '../store';
 import { ApiError } from '../api-errors';
 import { errorNamePattern, type JevFeature } from '../telemetry/log-records';
@@ -202,6 +203,16 @@ function checkedAnswer(
     confidence: answer.confidence,
     probabilities: answer.probabilities,
   };
+}
+
+/** Moves the account's usage to a reserved, non-account key, so the day's global budget still counts it. */
+export async function releaseAccountUsage(database: Database, accountId: string): Promise<void> {
+  await database
+    .prepare(
+      "INSERT INTO category_usage(user_id,day,requests) SELECT 'deleted-accounts',day,requests FROM category_usage WHERE user_id=? ON CONFLICT(user_id,day) DO UPDATE SET requests=category_usage.requests+excluded.requests",
+    )
+    .run(accountId);
+  await database.prepare('DELETE FROM category_usage WHERE user_id=?').run(accountId);
 }
 
 /** The server's only path to TypeSafe: per-account and service quotas, the pinned model and strict answer checks. */

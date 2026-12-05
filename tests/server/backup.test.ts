@@ -24,7 +24,14 @@ import {
   listTransactions,
 } from '../../server/ledger/service';
 import { createLedger, newAccountId } from './test-store';
-import { createInvite, joinLedger } from '../../server/groups/service';
+import {
+  addGroupCategory,
+  createInvite,
+  joinLedger,
+  listGroupCategories,
+} from '../../server/groups/service';
+import { listDashboards, saveDashboard } from '../../server/diary/service';
+import { readPatternConsent, setPatternConsent } from '../../server/account/service';
 
 let directory: string;
 
@@ -83,21 +90,29 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
   const group = await createLedger(source, a, '공유공간');
 
   await joinLedger(source, b, (await createInvite(source, a, group)).token);
-  await source.setConsent(a, true);
+  await setPatternConsent(source, a, true);
 
   await source.db
     .prepare('INSERT INTO sessions VALUES(?,?,?,?)')
     .run(hash('oldtoken'), a, 'oldcsrf', Date.now() + 100000);
   const invite = (await createInvite(source, a, group)).token;
-  const category = await source.addGroupCategory(a, group, {
-    name: 'BACKUP_PRIVATE_CATEGORY',
-    baseCategory: '카페',
-  });
+  const category = await addGroupCategory(
+    source,
+    { accountId: a, ledgerId: group },
+    {
+      name: 'BACKUP_PRIVATE_CATEGORY',
+      baseCategory: '카페',
+    },
+  );
 
   const document = template('paper');
   document.widgets[0].query.groupCategoryId = category.id;
 
-  const dashboard = await source.saveDashboard(a, group, randomUUID(), 0, document);
+  const dashboard = await saveDashboard(
+    source,
+    { accountId: a, ledgerId: group, dashboardId: randomUUID(), revision: 0 },
+    document,
+  );
 
   const row: TransactionInput = {
     clientId: randomUUID(),
@@ -169,8 +184,8 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
     await created.db.prepare(quarantineColumns).all('recovery_quarantine'),
   );
   expect(await listTransactions(recovered, b, group)).toHaveLength(1);
-  expect(await recovered.groupCategories(b, group)).toEqual([category]);
-  expect(await recovered.dashboards(a, group)).toEqual([dashboard]);
+  expect(await listGroupCategories(recovered, b, group)).toEqual([category]);
+  expect(await listDashboards(recovered, a, group)).toEqual([dashboard]);
   expect((await listTransactions(recovered, a, group))[0]).toEqual(transaction);
   await expect(listTransactions(recovered, c, group)).rejects.toThrow();
   await expect(
@@ -192,7 +207,7 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
     )[0].duplicate,
   ).toBe(true);
   expect(await recovered.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(1);
-  expect((await recovered.consent(a)).enabled).toBe(true);
+  expect((await readPatternConsent(recovered, a)).enabled).toBe(true);
   expect(await recovered.db.prepare('SELECT * FROM sessions').all()).toHaveLength(0);
   await expect(joinLedger(recovered, c, invite)).rejects.toThrow();
   expect(await source.db.prepare('SELECT * FROM sessions').all()).toHaveLength(1);
@@ -334,22 +349,22 @@ it('keeps stale consent and membership quarantined across re-backup', async () =
 
   const group = await createLedger(source, owner, '공유');
   await joinLedger(source, member, (await createInvite(source, owner, group)).token);
-  await source.setConsent(owner, true);
+  await setPatternConsent(source, owner, true);
 
   const archive = join(directory, 'old.speely'),
     restored = join(directory, 'old.sqlite'),
     key = randomBytes(32);
 
   await createEncryptedBackup(path, archive, key);
-  await source.setConsent(owner, false);
+  await setPatternConsent(source, owner, false);
   await source.db.prepare('DELETE FROM members WHERE user_id=? AND group_id=?').run(member, group);
   await restoreEncryptedBackup(archive, restored, key);
   const recovered = await store(restored);
   // Prove the risk exists in the old snapshot instead of silently changing consent.
-  expect((await recovered.consent(owner)).enabled).toBe(true);
+  expect((await readPatternConsent(recovered, owner)).enabled).toBe(true);
   expect(await listTransactions(recovered, member, group)).toEqual([]);
   await expect(createApp({ store: recovered, production: true })).rejects.toThrow('quarantined');
-  expect((await source.consent(owner)).enabled).toBe(false);
+  expect((await readPatternConsent(source, owner)).enabled).toBe(false);
   await expect(listTransactions(source, member, group)).rejects.toThrow();
 
   const secondArchive = join(directory, 'second.speely'),

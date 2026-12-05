@@ -5,7 +5,7 @@ import {
   registerDeviceErasureKey,
   deletionReceiptCompleted,
 } from '../../server/account/deletion-receipts';
-import type { TransactionInput } from '../../domain/contracts';
+import { dashboardSchema, type TransactionInput } from '../../domain/contracts';
 import {
   createLedger,
   foreignKeyViolations,
@@ -14,7 +14,15 @@ import {
   openTestStore,
 } from './test-store';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
-import { createInvite, joinLedger } from '../../server/groups/service';
+import {
+  createInvite,
+  joinLedger,
+  leaveLedger,
+  listLedgers,
+  requireLedgerMember,
+} from '../../server/groups/service';
+import { listDashboards, saveDashboard } from '../../server/diary/service';
+import { setPatternConsent } from '../../server/account/service';
 
 async function fixture() {
   const store = await openTestStore(),
@@ -30,7 +38,7 @@ async function fixture() {
     personal = await createLedger(store, a, '개인');
 
   await joinLedger(store, b, (await createInvite(store, a, group)).token);
-  await store.setConsent(a, true);
+  await setPatternConsent(store, a, true);
 
   const row = (merchant: string): TransactionInput => ({
     clientId: randomUUID(),
@@ -87,7 +95,7 @@ it('deletes owned spending and sessions atomically while preserving family spend
     expect(await listTransactions(store, b, group)).toEqual([
       { ...before, payerId: null, consumerId: null, revision: before.revision + 1 },
     ]);
-    expect(await store.groups(b)).toEqual([{ id: group, name: '공유', ownerId: b }]);
+    expect(await listLedgers(store, b)).toEqual([{ id: group, name: '공유', ownerId: b }]);
     expect(await store.db.prepare('SELECT 1 FROM groups WHERE id=?').get(personal)).toBeUndefined();
 
     for (const table of [
@@ -104,7 +112,7 @@ it('deletes owned spending and sessions atomically while preserving family spend
       { user_id: 'deleted-accounts', day: '2026-09-09', requests: 9 },
     ]);
     expect(await foreignKeyViolations(store.db)).toEqual([]);
-    await expect(store.member(a, group)).rejects.toThrow();
+    await expect(requireLedgerMember(store, a, group)).rejects.toThrow();
     await expect(deleteAccount(store, a)).rejects.toThrow('계정을 찾을 수 없습니다.');
   } finally {
     await store.close();
@@ -178,7 +186,7 @@ it('rejects missing, self and non-member successors without changing the ledger'
       await expect(deleteAccount(store, a, successors)).rejects.toThrow('참여자를 선택');
 
     expect(await listTransactions(store, b, group)).toEqual(before);
-    expect((await store.groups(a)).find(g => g.id === group)?.ownerId).toBe(a);
+    expect((await listLedgers(store, a)).find(g => g.id === group)?.ownerId).toBe(a);
   } finally {
     await store.close();
   }
@@ -199,7 +207,7 @@ it('rolls back ownership, transactions and sessions when the final account delet
       'injected deletion failure',
     );
     expect(await listTransactions(store, b, group)).toEqual(before);
-    expect((await store.groups(a)).find(g => g.id === group)?.ownerId).toBe(a);
+    expect((await listLedgers(store, a)).find(g => g.id === group)?.ownerId).toBe(a);
     expect((await store.db.prepare('SELECT COUNT(*) AS n FROM sessions').get())?.n).toBe(1);
     expect(
       (await store.db.prepare('SELECT COUNT(*) AS n FROM pattern_contributions').get())?.n,
@@ -213,7 +221,7 @@ it('preserves a departed member’s records even when no other members remain', 
   const { store, a, b, group } = await fixture();
 
   try {
-    await store.leave(b, group);
+    await leaveLedger(store, b, group);
     await expect(deleteAccount(store, a)).rejects.toThrow('다른 작성자의 자료');
     expect(await listTransactions(store, a, group)).toHaveLength(2);
   } finally {
@@ -249,38 +257,47 @@ it('clears a deleted member from the remaining members’ dashboards, so they ca
       merchant: null,
     };
 
-    await store.saveDashboard(remaining, group, dashboardId, 0, {
-      version: 1,
-      title: '함께 보는 화면',
-      theme: 'paper',
-      font: 'sans',
-      widgets: [
-        {
-          id: randomUUID(),
-          kind: 'total',
-          title: '이번 달',
-          query,
-          width: 'full',
-          color: '#ffffff',
-          rotation: 0,
-          content: '',
-          budget: null,
-        },
-      ],
-    });
+    await saveDashboard(
+      store,
+      { accountId: remaining, ledgerId: group, dashboardId, revision: 0 },
+      {
+        version: 1,
+        title: '함께 보는 화면',
+        theme: 'paper',
+        font: 'sans',
+        widgets: [
+          {
+            id: randomUUID(),
+            kind: 'total',
+            title: '이번 달',
+            query,
+            width: 'full',
+            color: '#ffffff',
+            rotation: 0,
+            content: '',
+            budget: null,
+          },
+        ],
+      },
+    );
 
     await deleteAccount(store, departing, { [group]: remaining });
-    const [saved] = await store.dashboards(remaining, group);
+    const [saved] = await listDashboards(store, remaining, group);
     expect(saved.revision).toBe(2);
-    expect(saved.document.widgets[0].query).toEqual({
+    expect(dashboardSchema.parse(saved.document).widgets[0].query).toEqual({
       ...query,
       ownerId: null,
       payerId: null,
       consumerId: null,
     });
     expect(
-      (await store.saveDashboard(remaining, group, dashboardId, saved.revision, saved.document))
-        .revision,
+      (
+        await saveDashboard(
+          store,
+          { accountId: remaining, ledgerId: group, dashboardId, revision: saved.revision },
+          saved.document,
+        )
+      ).revision,
     ).toBe(3);
   } finally {
     await store.close();
