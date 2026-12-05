@@ -10,11 +10,21 @@ import { duplicateResolutionsSchema } from '../../domain/duplicates';
 import {
   categorySchema,
   querySchema,
+  ruleSchema,
   transactionInputSchema,
   transactionSaveLimit,
   type Transaction,
 } from '../../domain/contracts';
-import { selectTransactions, summarize } from '../../domain/ledger';
+import {
+  addRule,
+  confirmTransaction,
+  deleteRule,
+  importTransactions,
+  listRules,
+  listTransactions,
+  queryTransactions,
+  updateTransactionPeople,
+} from './service';
 
 function logTransactionUpdate(
   request: FastifyRequest,
@@ -53,7 +63,7 @@ export function registerLedgerRoutes(
     },
   );
   app.get<{ Params: { groupId: string } }>('/api/groups/:groupId/transactions', async req =>
-    store.transactions(req.userId, id.parse(req.params.groupId)),
+    listTransactions(store, req.userId, id.parse(req.params.groupId)),
   );
 
   app.post<{ Params: { groupId: string } }>('/api/groups/:groupId/transactions', async req => {
@@ -66,12 +76,12 @@ export function registerLedgerRoutes(
       .parse(req.body);
 
     const ledgerId = id.parse(req.params.groupId);
-    const saved = await store.import(
-      req.userId,
+    const saved = await importTransactions(store, {
+      accountId: req.userId,
       ledgerId,
-      body.transactions,
-      body.resolutions ?? [],
-    );
+      transactions: body.transactions,
+      resolutions: body.resolutions,
+    });
     const duplicates = saved.filter(result => result.duplicate);
     logEvent(req.log, {
       event: 'transactions.saved',
@@ -103,18 +113,18 @@ export function registerLedgerRoutes(
         .strict()
         .parse(req.body);
 
-      const confirmed = await store.confirm(
-        req.userId,
-        id.parse(req.params.groupId),
-        id.parse(req.params.transactionId),
-        body.revision,
-        body.category,
-        {
+      const confirmed = await confirmTransaction(store, {
+        accountId: req.userId,
+        ledgerId: id.parse(req.params.groupId),
+        transactionId: id.parse(req.params.transactionId),
+        revision: body.revision,
+        category: body.category,
+        people: {
           ...(body.payerId !== undefined ? { payerId: body.payerId } : {}),
           ...(body.consumerId !== undefined ? { consumerId: body.consumerId } : {}),
           ...(body.groupCategoryId !== undefined ? { groupCategoryId: body.groupCategoryId } : {}),
         },
-      );
+      });
       logTransactionUpdate(req, confirmed, 'category');
       return confirmed;
     },
@@ -131,40 +141,39 @@ export function registerLedgerRoutes(
         })
         .strict()
         .parse(req.body);
-      const updated = await store.updatePeople(
-        req.userId,
-        id.parse(req.params.groupId),
-        id.parse(req.params.transactionId),
-        body.revision,
-        { payerId: body.payerId, consumerId: body.consumerId },
-      );
+      const updated = await updateTransactionPeople(store, {
+        accountId: req.userId,
+        ledgerId: id.parse(req.params.groupId),
+        transactionId: id.parse(req.params.transactionId),
+        revision: body.revision,
+        people: { payerId: body.payerId, consumerId: body.consumerId },
+      });
       logTransactionUpdate(req, updated, 'people');
       return updated;
     },
   );
 
   app.get<{ Params: { groupId: string } }>('/api/groups/:groupId/rules', async req =>
-    store.rules(req.userId, id.parse(req.params.groupId)),
+    listRules(store, req.userId, id.parse(req.params.groupId)),
   );
   app.post<{ Params: { groupId: string } }>('/api/groups/:groupId/rules', async req => {
     const ledgerId = id.parse(req.params.groupId);
-    const rule = await store.addRule(req.userId, ledgerId, req.body);
-    logEvent(req.log, { event: 'rule.added', accountId: req.userId, ledgerId, ruleId: rule.id });
-    return rule;
+    const rule = ruleSchema.parse(req.body);
+    const stored = await addRule(store, { accountId: req.userId, ledgerId, rule });
+    logEvent(req.log, { event: 'rule.added', accountId: req.userId, ledgerId, ruleId: stored.id });
+    return stored;
   });
 
   app.delete<{ Params: { groupId: string; ruleId: string } }>(
     '/api/groups/:groupId/rules/:ruleId',
     async req => {
-      const groupId = id.parse(req.params.groupId);
-      await store.member(req.userId, groupId);
-
+      const ledgerId = id.parse(req.params.groupId);
       const ruleId = id.parse(req.params.ruleId);
-      await store.deleteRule(req.userId, groupId, ruleId);
+      await deleteRule(store, { accountId: req.userId, ledgerId, ruleId });
       logEvent(req.log, {
         event: 'rule.deleted',
         accountId: req.userId,
-        ledgerId: groupId,
+        ledgerId,
         ruleId,
       });
       return { ok: true };
@@ -173,12 +182,10 @@ export function registerLedgerRoutes(
 
   app.post<{ Params: { groupId: string } }>('/api/groups/:groupId/query', async req => {
     const query = querySchema.parse(req.body);
-    const groupId = id.parse(req.params.groupId);
-
-    await store.member(req.userId, groupId);
-    if (query.ownerId) await store.member(query.ownerId, groupId);
-
-    const rows = selectTransactions(await store.transactions(req.userId, groupId), query);
-    return { summary: summarize(rows), transactions: rows };
+    return queryTransactions(store, {
+      accountId: req.userId,
+      ledgerId: id.parse(req.params.groupId),
+      query,
+    });
   });
 }

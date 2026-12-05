@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { e2eDatabasePath } from './helpers/e2e-servers';
+import {
+  importTransactions,
+  listTransactions,
+  updateTransactionPeople,
+} from '../../server/ledger/service';
+import type { TransactionInput } from '../../domain/contracts';
 
 test('real on-device design behind the Jev guard edits a diary and Jev answers an authorized expense question', async ({
   page,
@@ -94,7 +100,7 @@ test('real on-device design behind the Jev guard edits a diary and Jev answers a
     await store.join(spouse, (await store.invite(me.user.id, me.groups[0].id)).token);
     const { seoulDate } = await import('../../domain/ledger');
 
-    const row = {
+    const row: TransactionInput = {
       clientId: crypto.randomUUID(),
       merchant: '가족카페',
       issuer: '삼성',
@@ -113,16 +119,26 @@ test('real on-device design behind the Jev guard edits a diary and Jev answers a
       consumerId: spouse,
     };
 
-    await store.import(me.user.id, me.groups[0].id, [
-      row,
-      { ...row, clientId: crypto.randomUUID(), amount: 3000, consumerId: null },
-    ]);
-    const own = (await store.transactions(me.user.id, me.groups[0].id)).find(
+    await importTransactions(store, {
+      accountId: me.user.id,
+      ledgerId: me.groups[0].id,
+      transactions: [
+        row,
+        { ...row, clientId: crypto.randomUUID(), amount: 3000, consumerId: null },
+      ],
+    });
+    const own = (await listTransactions(store, me.user.id, me.groups[0].id)).find(
       transaction => transaction.amount === 5500,
     )!;
-    await store.updatePeople(me.user.id, me.groups[0].id, own.id, own.revision, {
-      payerId: spouse,
-      consumerId: me.user.id,
+    await updateTransactionPeople(store, {
+      accountId: me.user.id,
+      ledgerId: me.groups[0].id,
+      transactionId: own.id,
+      revision: own.revision,
+      people: {
+        payerId: spouse,
+        consumerId: me.user.id,
+      },
     });
   } finally {
     await store.close();

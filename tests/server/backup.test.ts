@@ -18,6 +18,11 @@ import {
 } from '../../server/backup/backup';
 import type { TransactionInput } from '../../domain/contracts';
 import { template } from '../../domain/templates';
+import {
+  confirmTransaction,
+  importTransactions,
+  listTransactions,
+} from '../../server/ledger/service';
 
 let directory: string;
 
@@ -110,25 +115,27 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
     groupCategoryId: category.id,
   };
 
-  const transaction = (await source.import(a, group, [row]))[0].transaction;
+  const transaction = (
+    await importTransactions(source, { accountId: a, ledgerId: group, transactions: [row] })
+  )[0].transaction;
   const alias = {
     ...row,
     clientId: randomUUID(),
     source: 'file' as const,
     sourceKey: 'b'.repeat(64),
   };
-  await source.import(
-    a,
-    group,
-    [alias],
-    [
+  await importTransactions(source, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [alias],
+    resolutions: [
       {
         clientId: alias.clientId,
         action: 'same',
         target: { type: 'existing', id: transaction.id },
       },
     ],
-  );
+  });
 
   const key = randomBytes(32),
     archive = join(directory, 'backup.speely'),
@@ -140,9 +147,11 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
   expect(encrypted.includes(Buffer.from(category.name))).toBe(false);
   expect((await stat(archive)).mode & 0o777).toBe(0o600);
   // Data written after the snapshot must not leak into the recovered snapshot.
-  await source.import(a, group, [
-    { ...row, clientId: randomUUID(), sourceKey: 'c'.repeat(64), amount: 7000 },
-  ]);
+  await importTransactions(source, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [{ ...row, clientId: randomUUID(), sourceKey: 'c'.repeat(64), amount: 7000 }],
+  });
   expect(await restoreEncryptedBackup(archive, restored, key)).toMatchObject({
     reconciliationRequired: true,
   });
@@ -157,21 +166,35 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
   expect(await recovered.db.prepare(quarantineColumns).all('recovery_quarantine')).toEqual(
     await created.db.prepare(quarantineColumns).all('recovery_quarantine'),
   );
-  expect(await recovered.transactions(b, group)).toHaveLength(1);
+  expect(await listTransactions(recovered, b, group)).toHaveLength(1);
   expect(await recovered.groupCategories(b, group)).toEqual([category]);
   expect(await recovered.dashboards(a, group)).toEqual([dashboard]);
-  expect((await recovered.transactions(a, group))[0]).toEqual(transaction);
-  await expect(recovered.transactions(c, group)).rejects.toThrow();
-  await expect(recovered.confirm(b, group, transaction.id, 1, '식비')).rejects.toThrow();
+  expect((await listTransactions(recovered, a, group))[0]).toEqual(transaction);
+  await expect(listTransactions(recovered, c, group)).rejects.toThrow();
+  await expect(
+    confirmTransaction(recovered, {
+      accountId: b,
+      ledgerId: group,
+      transactionId: transaction.id,
+      revision: 1,
+      category: '식비',
+    }),
+  ).rejects.toThrow();
   expect(
-    (await recovered.import(a, group, [{ ...alias, clientId: randomUUID() }]))[0].duplicate,
+    (
+      await importTransactions(recovered, {
+        accountId: a,
+        ledgerId: group,
+        transactions: [{ ...alias, clientId: randomUUID() }],
+      })
+    )[0].duplicate,
   ).toBe(true);
   expect(await recovered.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(1);
   expect((await recovered.consent(a)).enabled).toBe(true);
   expect(await recovered.db.prepare('SELECT * FROM sessions').all()).toHaveLength(0);
   await expect(recovered.join(c, invite)).rejects.toThrow();
   expect(await source.db.prepare('SELECT * FROM sessions').all()).toHaveLength(1);
-  expect(await source.transactions(a, group)).toHaveLength(2);
+  expect(await listTransactions(source, a, group)).toHaveLength(2);
   expect((await stat(restored)).mode & 0o777).toBe(0o600);
   expect((await readdir(directory)).some(name => name.startsWith('.speely-recovery-'))).toBe(false);
 });
@@ -322,10 +345,10 @@ it('keeps stale consent and membership quarantined across re-backup', async () =
   const recovered = await store(restored);
   // Prove the risk exists in the old snapshot instead of silently changing consent.
   expect((await recovered.consent(owner)).enabled).toBe(true);
-  expect(await recovered.transactions(member, group)).toEqual([]);
+  expect(await listTransactions(recovered, member, group)).toEqual([]);
   await expect(createApp({ store: recovered, production: true })).rejects.toThrow('quarantined');
   expect((await source.consent(owner)).enabled).toBe(false);
-  await expect(source.transactions(member, group)).rejects.toThrow();
+  await expect(listTransactions(source, member, group)).rejects.toThrow();
 
   const secondArchive = join(directory, 'second.speely'),
     secondRestore = join(directory, 'second.sqlite');

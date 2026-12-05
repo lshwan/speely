@@ -8,6 +8,8 @@ import { JevClient, jevAccountDailyRequestLimit } from '../../server/model/jev-c
 import { chatClarification } from '../../domain/jev-chat';
 import { chatJevDouble, type SentJevRequest } from './jev-double';
 import { openTestStore } from './test-store';
+import { importTransactions } from '../../server/ledger/service';
+import type { TransactionInput } from '../../domain/contracts';
 
 let store: Store;
 
@@ -66,7 +68,7 @@ it('authorizes before asking Jev and refuses a person it was not offered', async
 });
 
 it('computes totals from authorized records and never sends the ledger to Jev', async () => {
-  const row = {
+  const row: TransactionInput = {
     clientId: randomUUID(),
     merchant: '비공개가맹점',
     issuer: '삼성',
@@ -83,8 +85,12 @@ it('computes totals from authorized records and never sends the ledger to Jev', 
     refundOf: null,
   };
 
-  await store.import(a, group, [row]);
-  await store.import(b, group, [{ ...row, clientId: randomUUID(), amount: 50000 }]);
+  await importTransactions(store, { accountId: a, ledgerId: group, transactions: [row] });
+  await importTransactions(store, {
+    accountId: b,
+    ledgerId: group,
+    transactions: [{ ...row, clientId: randomUUID(), amount: 50000 }],
+  });
 
   const request = chatJevDouble({ person: 'me', role: 'recorder' });
   const result = await chatAi(request).chat(a, group, '내 소비만 010-1234-5678');
@@ -124,7 +130,7 @@ it('counts chat against the Jev daily limit persistently across service instance
 });
 
 it('uses distinct spender filters and reports unknown people without exposing the ledger to the model', async () => {
-  const row = {
+  const row: TransactionInput = {
     clientId: randomUUID(),
     merchant: '다른사람이사용',
     issuer: '삼성',
@@ -143,13 +149,21 @@ it('uses distinct spender filters and reports unknown people without exposing th
     consumerId: b,
   };
 
-  const purchase = (await store.import(a, group, [row]))[0].transaction;
-  await store.import(a, group, [
-    { ...row, clientId: randomUUID(), kind: 'refund', amount: 1000, refundOf: purchase.id },
-  ]);
-  await store.import(a, group, [
-    { ...row, clientId: randomUUID(), amount: 3000, consumerId: null },
-  ]);
+  const purchase = (
+    await importTransactions(store, { accountId: a, ledgerId: group, transactions: [row] })
+  )[0].transaction;
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [
+      { ...row, clientId: randomUUID(), kind: 'refund', amount: 1000, refundOf: purchase.id },
+    ],
+  });
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [{ ...row, clientId: randomUUID(), amount: 3000, consumerId: null }],
+  });
   const alias = 'member' + (await store.members(a, group)).findIndex(member => member.id === b);
   const request = chatJevDouble({ person: alias });
   const result = await chatAi(request).chat(a, group, '가족이 쓴 돈');

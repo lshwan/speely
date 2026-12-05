@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import type { Database } from '../../db/database';
-import type { TransactionInput } from '../../domain/contracts';
+import type { Transaction, TransactionInput } from '../../domain/contracts';
 import { createRecoveryQuarantineTable, restoreEncryptedBackup } from '../../server/backup/backup';
 import { createMailBudgetTable } from '../../server/mail/mail-budget';
 import { createModelDownloadUsageTables } from '../../server/model/model-downloads';
@@ -23,6 +23,7 @@ import {
   testDialects,
 } from '../db/test-databases';
 import { ledgerSnapshot } from '../server/test-store';
+import { importTransactions, listTransactions } from '../../server/ledger/service';
 
 const purchase = (extra: Partial<TransactionInput> = {}): TransactionInput => ({
   clientId: randomUUID(),
@@ -60,8 +61,16 @@ async function populatedSqliteLedger(
   const group = (await store.createGroup(owner, '공유 가계부')).id;
   await store.join(member, (await store.invite(owner, group)).token);
   await store.setConsent(owner, true);
-  await store.import(owner, group, [purchase(), purchase({ amount: 12000, time: '19:30' })]);
-  await store.import(member, group, [purchase({ payerId: owner, consumerId: member })]);
+  await importTransactions(store, {
+    accountId: owner,
+    ledgerId: group,
+    transactions: [purchase(), purchase({ amount: 12000, time: '19:30' })],
+  });
+  await importTransactions(store, {
+    accountId: member,
+    ledgerId: group,
+    transactions: [purchase({ payerId: owner, consumerId: member })],
+  });
   await store.saveDashboard(owner, group, randomUUID(), 0, {
     version: 1,
     title: '이번 달',
@@ -126,10 +135,10 @@ describe.each(testDialects)('copying a SQLite ledger into %s', dialect => {
 
     const copied = await Store.open(target);
     // Rows sharing a createdAt come back in each engine's own order.
-    const byId = (transactions: Awaited<ReturnType<Store['transactions']>>) =>
+    const byId = (transactions: readonly Transaction[]) =>
       [...transactions].sort((left, right) => left.id.localeCompare(right.id));
-    expect(byId(await copied.transactions(owner, group))).toEqual(
-      byId(await store.transactions(owner, group)),
+    expect(byId(await listTransactions(copied, owner, group))).toEqual(
+      byId(await listTransactions(store, owner, group)),
     );
   });
 

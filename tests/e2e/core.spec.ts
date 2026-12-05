@@ -9,6 +9,7 @@ import {
   refundRow,
   seoulToday,
 } from './helpers/ledger-views';
+import { importTransactions, listTransactions } from '../../server/ledger/service';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -885,20 +886,28 @@ test('community pattern hint comes from consented DB contributions and needs exp
       const group = (await store.createGroup(id, '시험 기여 원장')).id;
       await store.setConsent(id, true);
 
-      await store.import(id, group, [{ ...base, clientId: crypto.randomUUID() }]);
+      await importTransactions(store, {
+        accountId: id,
+        ledgerId: group,
+        transactions: [{ ...base, clientId: crypto.randomUUID() }],
+      });
     }
 
     // Hints depend only on amount and hour bands; today's date puts the confirmed row in this month's diary.
     const target = (
-      await store.import(me.user.id, me.groups[0].id, [
-        {
-          ...base,
-          clientId: crypto.randomUUID(),
-          date: seoulToday(),
-          category: '기타',
-          classification: 'suggested',
-        },
-      ])
+      await importTransactions(store, {
+        accountId: me.user.id,
+        ledgerId: me.groups[0].id,
+        transactions: [
+          {
+            ...base,
+            clientId: crypto.randomUUID(),
+            date: seoulToday(),
+            category: '기타',
+            classification: 'suggested',
+          },
+        ],
+      })
     )[0].transaction;
     await page.reload();
     await page.getByRole('button', { name: /^분류 확인(?: \d+)?$/ }).click();
@@ -908,16 +917,16 @@ test('community pattern hint comes from consented DB contributions and needs exp
     await expect(page.getByRole('combobox', { name: '공통패턴시험점 분류' })).toHaveValue('기타');
     await page.getByRole('button', { name: '카페 제안 선택', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '공통패턴시험점 분류' })).toHaveValue('카페');
-    expect((await store.transactions(me.user.id, me.groups[0].id))[0].category).toBe('기타');
+    expect((await listTransactions(store, me.user.id, me.groups[0].id))[0].category).toBe('기타');
     await page.getByRole('button', { name: '공통패턴시험점 확인', exact: true }).click();
     await expect(page.getByRole('heading', { name: '모두 확인했어요' })).toBeVisible();
     expect(
-      (await store.transactions(me.user.id, me.groups[0].id)).find(
+      (await listTransactions(store, me.user.id, me.groups[0].id)).find(
         transaction => transaction.id === target.id,
       )?.classification,
     ).toBe('confirmed');
     expect(
-      (await store.transactions(me.user.id, me.groups[0].id)).find(
+      (await listTransactions(store, me.user.id, me.groups[0].id)).find(
         transaction => transaction.id === target.id,
       )?.category,
     ).toBe('카페');
@@ -971,7 +980,7 @@ test('card holder and spender can differ from recorder and their dashboard filte
     await page.getByRole('button', { name: '기록 저장', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    let saved = (await store.transactions(me.user.id, me.groups[0].id))[0];
+    let saved = (await listTransactions(store, me.user.id, me.groups[0].id))[0];
     expect(saved).toMatchObject({
       ownerId: me.user.id,
       payerId: me.user.id,
@@ -996,7 +1005,7 @@ test('card holder and spender can differ from recorder and their dashboard filte
     await page.getByRole('button', { name: '사람 정보 저장', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('사람 정보를 저장');
 
-    saved = (await store.transactions(me.user.id, me.groups[0].id))[0];
+    saved = (await listTransactions(store, me.user.id, me.groups[0].id))[0];
     expect(saved.consumerId).toBe(me.user.id);
     expect(saved.classification).toBe('confirmed');
 

@@ -6,7 +6,8 @@ import { AiService } from '../../server/model/ai';
 import { JevClient } from '../../server/model/jev-client';
 import { seoulDate } from '../../domain/ledger';
 import { jevModel } from '../../domain/jev-model';
-import type { LedgerQuery } from '../../domain/contracts';
+import type { LedgerQuery, TransactionInput } from '../../domain/contracts';
+import { importTransactions } from '../../server/ledger/service';
 
 const jevApiKey = process.env.TYPESAFE_API_KEY;
 if (!jevApiKey) throw new Error('TYPESAFE_API_KEY is required');
@@ -31,7 +32,8 @@ const syntheticRow = ({
   amount,
   category,
   ...people
-}: { merchant: string; amount: number; category: string } & Record<string, string | number>) => ({
+}: Pick<TransactionInput, 'merchant' | 'amount' | 'category'> &
+  Pick<TransactionInput, 'payerId' | 'consumerId' | 'groupCategoryId'>): TransactionInput => ({
   clientId: randomUUID(),
   merchant,
   issuer: '삼성',
@@ -49,24 +51,33 @@ const syntheticRow = ({
   ...people,
 });
 
-await store.import(me, group, [
-  syntheticRow({
-    merchant: '스타벅스 역삼점',
-    amount: 5500,
-    category: '카페',
-    consumerId: me,
-    payerId: me,
-  }),
-  syntheticRow({
-    merchant: '가족카페',
-    amount: 9000,
-    category: '카페',
-    consumerId: spouse,
-    payerId: me,
-  }),
-  syntheticRow({ merchant: '합성택시', amount: 12000, category: '교통' }),
-  syntheticRow({ merchant: '간식가게', amount: 3000, category: '식비', groupCategoryId: snack.id }),
-]);
+await importTransactions(store, {
+  accountId: me,
+  ledgerId: group,
+  transactions: [
+    syntheticRow({
+      merchant: '스타벅스 역삼점',
+      amount: 5500,
+      category: '카페',
+      consumerId: me,
+      payerId: me,
+    }),
+    syntheticRow({
+      merchant: '가족카페',
+      amount: 9000,
+      category: '카페',
+      consumerId: spouse,
+      payerId: me,
+    }),
+    syntheticRow({ merchant: '합성택시', amount: 12000, category: '교통' }),
+    syntheticRow({
+      merchant: '간식가게',
+      amount: 3000,
+      category: '식비',
+      groupCategoryId: snack.id,
+    }),
+  ],
+});
 
 const cases: ReadonlyArray<[string, Expected]> = [
   [

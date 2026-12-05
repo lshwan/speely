@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { Store } from '../../../server/store';
 import { seoulToday } from './ledger-screens';
+import { importTransactions } from '../../../server/ledger/service';
+import type { TransactionInput } from '../../../domain/contracts';
 
 // Direct reads and writes on the run's temporary ledger, for states a test cannot reach in real time
 // (a week-old session, a day's spent quota). Never point these at a real ledger: callers pass phone.settings.databasePath.
@@ -122,7 +124,7 @@ export type PatternPurchase = {
   merchant: string;
   amountWon: number;
   time: string;
-  category: string;
+  category: TransactionInput['category'];
 };
 
 /** Accounts in ledgers of their own who consented to pattern sharing and each confirmed this purchase's category. */
@@ -139,24 +141,28 @@ export async function seedPatternDonors(
         .run(donorId, `${donorId}@example.test`, '합성 패턴 기여자', 'unused');
       const groupId = (await store.createGroup(donorId, '합성 기여 가계부')).id;
       await store.setConsent(donorId, true);
-      await store.import(donorId, groupId, [
-        {
-          clientId: randomUUID(),
-          merchant: purchase.merchant,
-          issuer: '합성카드',
-          amount: purchase.amountWon,
-          currency: 'KRW',
-          date: seoulToday(),
-          time: purchase.time,
-          kind: 'purchase',
-          installments: 1,
-          category: purchase.category,
-          classification: 'confirmed',
-          source: 'paste',
-          sourceKey: null,
-          refundOf: null,
-        },
-      ]);
+      await importTransactions(store, {
+        accountId: donorId,
+        ledgerId: groupId,
+        transactions: [
+          {
+            clientId: randomUUID(),
+            merchant: purchase.merchant,
+            issuer: '합성카드',
+            amount: purchase.amountWon,
+            currency: 'KRW',
+            date: seoulToday(),
+            time: purchase.time,
+            kind: 'purchase',
+            installments: 1,
+            category: purchase.category,
+            classification: 'confirmed',
+            source: 'paste',
+            sourceKey: null,
+            refundOf: null,
+          },
+        ],
+      });
     }
   } finally {
     await store.close();

@@ -4,10 +4,16 @@ import type { Store } from '../../server/store';
 import { AiService } from '../../server/model/ai';
 import { selectTransactions, summarize, seoulDate } from '../../domain/ledger';
 import { template } from '../../domain/templates';
-import type { TransactionInput } from '../../domain/contracts';
+import type { ClassificationRule, TransactionInput } from '../../domain/contracts';
 import { JevClient } from '../../server/model/jev-client';
 import { chatJevDouble } from './jev-double';
 import { openTestStore } from './test-store';
+import {
+  addRule,
+  confirmTransaction,
+  importTransactions,
+  listTransactions,
+} from '../../server/ledger/service';
 
 let store: Store;
 let a: string;
@@ -121,10 +127,16 @@ it('preserves category IDs through rename, refunds and archival without exportin
   const cat = await store.addGroupCategory(a, group, { name: '아이 간식', baseCategory: '식비' });
   await store.setConsent(a, true);
   const source = input({ groupCategoryId: cat.id, classification: 'confirmed' });
-  let purchase = (await store.import(a, group, [source]))[0].transaction;
+  let purchase = (
+    await importTransactions(store, { accountId: a, ledgerId: group, transactions: [source] })
+  )[0].transaction;
   expect(purchase.category).toBe('식비');
   const refund = (
-    await store.import(a, group, [input({ amount: 1000, kind: 'refund', refundOf: purchase.id })])
+    await importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input({ amount: 1000, kind: 'refund', refundOf: purchase.id })],
+    })
   )[0].transaction;
   expect(refund).toMatchObject({ category: '식비', groupCategoryId: cat.id });
   const q = {
@@ -134,7 +146,9 @@ it('preserves category IDs through rename, refunds and archival without exportin
     merchant: null,
     groupCategoryId: cat.id,
   };
-  expect(summarize(selectTransactions(await store.transactions(a, group), q)).total).toBe(4000);
+  expect(summarize(selectTransactions(await listTransactions(store, a, group), q)).total).toBe(
+    4000,
+  );
   const bucket = JSON.parse(
     String(
       (await store.db
@@ -148,33 +162,57 @@ it('preserves category IDs through rename, refunds and archival without exportin
     archived: true,
     revision: 1,
   });
-  expect((await store.import(a, group, [source]))[0].duplicate).toBe(true);
+  expect(
+    (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [source] }))[0]
+      .duplicate,
+  ).toBe(true);
   await expect(
-    store.import(a, group, [input({ amount: 7000, groupCategoryId: cat.id })]),
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input({ amount: 7000, groupCategoryId: cat.id })],
+    }),
   ).rejects.toThrow('보관');
-  expect(summarize(selectTransactions(await store.transactions(a, group), q)).total).toBe(4000);
+  expect(summarize(selectTransactions(await listTransactions(store, a, group), q)).total).toBe(
+    4000,
+  );
 
   const doc = template('paper');
   doc.widgets[0].query = q;
 
   await store.saveDashboard(a, group, randomUUID(), 0, doc);
-  purchase = await store.confirm(a, group, purchase.id, purchase.revision, '쇼핑', {
-    groupCategoryId: null,
+  purchase = await confirmTransaction(store, {
+    accountId: a,
+    ledgerId: group,
+    transactionId: purchase.id,
+    revision: purchase.revision,
+    category: '쇼핑',
+    people: {
+      groupCategoryId: null,
+    },
   });
-  expect((await store.transactions(a, group)).find(t => t.id === refund.id)).toMatchObject({
+  expect((await listTransactions(store, a, group)).find(t => t.id === refund.id)).toMatchObject({
     category: '쇼핑',
     groupCategoryId: null,
   });
-  expect(summarize(selectTransactions(await store.transactions(a, group), q)).total).toBe(0);
-  expect((await store.import(a, group, [source]))[0].transaction.groupCategoryId).toBeNull();
+  expect(summarize(selectTransactions(await listTransactions(store, a, group), q)).total).toBe(0);
+  expect(
+    (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [source] }))[0]
+      .transaction.groupCategoryId,
+  ).toBeNull();
   await store.updateGroupCategory(a, group, cat.id, {
     name: archived.name,
     archived: false,
     revision: archived.revision,
   });
   expect(
-    (await store.import(a, group, [input({ amount: 7000, groupCategoryId: cat.id })]))[0]
-      .transaction.groupCategoryId,
+    (
+      await importTransactions(store, {
+        accountId: a,
+        ledgerId: group,
+        transactions: [input({ amount: 7000, groupCategoryId: cat.id })],
+      })
+    )[0].transaction.groupCategoryId,
   ).toBe(cat.id);
 });
 
@@ -184,23 +222,40 @@ it('validates category references before mutations and leaves a rejected batch u
     baseCategory: '식비',
   });
   await expect(
-    store.import(a, group, [input(), input({ amount: 8000, groupCategoryId: foreign.id })]),
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input(), input({ amount: 8000, groupCategoryId: foreign.id })],
+    }),
   ).rejects.toThrow();
-  expect(await store.transactions(a, group)).toHaveLength(0);
-  const own = (await store.import(a, group, [input()]))[0].transaction;
+  expect(await listTransactions(store, a, group)).toHaveLength(0);
+  const own = (
+    await importTransactions(store, { accountId: a, ledgerId: group, transactions: [input()] })
+  )[0].transaction;
   await expect(
-    store.confirm(a, group, own.id, own.revision, '식비', { groupCategoryId: foreign.id }),
+    confirmTransaction(store, {
+      accountId: a,
+      ledgerId: group,
+      transactionId: own.id,
+      revision: own.revision,
+      category: '식비',
+      people: { groupCategoryId: foreign.id },
+    }),
   ).rejects.toThrow();
-  expect((await store.transactions(a, group))[0]).toEqual(own);
+  expect((await listTransactions(store, a, group))[0]).toEqual(own);
 
   await expect(
-    store.addRule(a, group, {
-      merchantContains: '가게',
-      maxAmount: null,
-      startHour: null,
-      endHour: null,
-      category: '식비',
-      groupCategoryId: foreign.id,
+    addRule(store, {
+      accountId: a,
+      ledgerId: group,
+      rule: {
+        merchantContains: '가게',
+        maxAmount: null,
+        startHour: null,
+        endHour: null,
+        category: '식비',
+        groupCategoryId: foreign.id,
+      },
     }),
   ).rejects.toThrow();
 
@@ -214,7 +269,7 @@ it('applies group-category rules, reviews conflicts, skips archived rules and re
   const first = await store.addGroupCategory(a, group, { name: '간식', baseCategory: '식비' });
   const second = await store.addGroupCategory(a, group, { name: '외식', baseCategory: '식비' });
 
-  const rule = {
+  const rule: ClassificationRule = {
     merchantContains: '가게',
     maxAmount: null,
     startHour: null,
@@ -223,22 +278,37 @@ it('applies group-category rules, reviews conflicts, skips archived rules and re
     groupCategoryId: first.id,
   };
 
-  await store.addRule(a, group, rule);
-  expect((await store.import(a, group, [input()]))[0].transaction).toMatchObject({
+  await addRule(store, { accountId: a, ledgerId: group, rule });
+  expect(
+    (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [input()] }))[0]
+      .transaction,
+  ).toMatchObject({
     category: '식비',
     groupCategoryId: first.id,
     classification: 'confirmed',
   });
   expect(
     (
-      await store.import(a, group, [
-        input({ amount: 6000, classification: 'confirmed', category: '쇼핑' }),
-      ])
+      await importTransactions(store, {
+        accountId: a,
+        ledgerId: group,
+        transactions: [input({ amount: 6000, classification: 'confirmed', category: '쇼핑' })],
+      })
     )[0].transaction.category,
   ).toBe('쇼핑');
-  await store.addRule(a, group, { ...rule, groupCategoryId: second.id });
+  await addRule(store, {
+    accountId: a,
+    ledgerId: group,
+    rule: { ...rule, groupCategoryId: second.id },
+  });
   expect(
-    (await store.import(a, group, [input({ amount: 7000 })]))[0].transaction.classification,
+    (
+      await importTransactions(store, {
+        accountId: a,
+        ledgerId: group,
+        transactions: [input({ amount: 7000 })],
+      })
+    )[0].transaction.classification,
   ).toBe('suggested');
   await store.updateGroupCategory(a, group, second.id, {
     name: second.name,
@@ -246,16 +316,26 @@ it('applies group-category rules, reviews conflicts, skips archived rules and re
     revision: 1,
   });
   expect(
-    (await store.import(a, group, [input({ amount: 8000 })]))[0].transaction.groupCategoryId,
+    (
+      await importTransactions(store, {
+        accountId: a,
+        ledgerId: group,
+        transactions: [input({ amount: 8000 })],
+      })
+    )[0].transaction.groupCategoryId,
   ).toBe(first.id);
 });
 
 it('uses scoped category aliases in Jev plans without leaking IDs or accepting invented categories', async () => {
   const cat = await store.addGroupCategory(a, group, { name: '아이 간식', baseCategory: '식비' });
-  await store.import(a, group, [
-    input({ groupCategoryId: cat.id, classification: 'confirmed' }),
-    input({ amount: 9000, category: '식비' }),
-  ]);
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [
+      input({ groupCategoryId: cat.id, classification: 'confirmed' }),
+      input({ amount: 9000, category: '식비' }),
+    ],
+  });
 
   const request = chatJevDouble({ groupCategory: 'group0' });
   const ai = chatAi(request);
@@ -276,10 +356,11 @@ it('uses scoped category aliases in Jev plans without leaking IDs or accepting i
 it('keeps the original category identity and uses its latest name after changes during the Jev request', async () => {
   const cat = await store.addGroupCategory(a, group, { name: '간식', baseCategory: '식비' });
   await store.addGroupCategory(a, group, { name: '외식', baseCategory: '식비' });
-  await store.import(a, group, [
-    input({ groupCategoryId: cat.id }),
-    input({ amount: 9000, category: '식비' }),
-  ]);
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [input({ groupCategoryId: cat.id }), input({ amount: 9000, category: '식비' })],
+  });
 
   let archived = false;
 

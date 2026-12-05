@@ -4,6 +4,7 @@ import { createApp } from '../../server/app';
 import { accountSummarySchema, memberSchema, transactionSaveLimit } from '../../domain/contracts';
 import { recoveryRequestPath } from '../../server/account/password-recovery-api';
 import { openTestStore } from './test-store';
+import { addRule, listTransactions } from '../../server/ledger/service';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -179,12 +180,16 @@ it('authorizes AI routes before model invocation and restricts rule deletion to 
   const b = await register('outsider@example.test');
 
   const group = String((await server.store.groups(a.userId))[0].id);
-  const rule = await server.store.addRule(a.userId, group, {
-    merchantContains: '카페',
-    maxAmount: null,
-    startHour: null,
-    endHour: null,
-    category: '카페',
+  const rule = await addRule(server.store, {
+    accountId: a.userId,
+    ledgerId: group,
+    rule: {
+      merchantContains: '카페',
+      maxAmount: null,
+      startHour: null,
+      endHour: null,
+      category: '카페',
+    },
   });
   await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
   expect(
@@ -355,7 +360,7 @@ it('refuses an over-limit transaction save by its size alone, with the fixed mes
     error: '입력 형식을 확인하세요.',
     fields: ['transactions.1.amount'],
   });
-  expect(await server.store.transactions(owner.userId, group)).toHaveLength(0);
+  expect(await listTransactions(server.store, owner.userId, group)).toHaveLength(0);
 });
 
 it('returns structured duplicate review without inserting and accepts cross-source confirmation', async () => {
@@ -400,7 +405,7 @@ it('returns structured duplicate review without inserting and accepts cross-sour
     type: 'existing',
     id: original.json()[0].transaction.id,
   });
-  expect(await server.store.transactions(a.userId, group)).toHaveLength(1);
+  expect(await listTransactions(server.store, a.userId, group)).toHaveLength(1);
 
   const saved = await post({
     transactions: [file],
@@ -418,7 +423,7 @@ it('returns structured duplicate review without inserting and accepts cross-sour
   const replay = await post({ transactions: [{ ...file, clientId: crypto.randomUUID() }] });
   expect(replay.statusCode).toBe(200);
   expect(replay.json()[0].transaction.id).toBe(original.json()[0].transaction.id);
-  expect(await server.store.transactions(a.userId, group)).toHaveLength(1);
+  expect(await listTransactions(server.store, a.userId, group)).toHaveLength(1);
 });
 
 it('guards people updates at HTTP boundaries and preserves the ledger after rejected writes', async () => {
@@ -461,7 +466,7 @@ it('guards people updates at HTTP boundaries and preserves the ledger after reje
   const url = `/api/groups/${group}/transactions/${original.id}/people`;
   const payload = { revision: original.revision, payerId: a.userId, consumerId: a.userId };
   const unchanged = async () =>
-    expect(await server.store.transactions(a.userId, group)).toEqual([original]);
+    expect(await listTransactions(server.store, a.userId, group)).toEqual([original]);
 
   for (const [headers, status] of [
     [{ origin }, 401],
@@ -514,7 +519,7 @@ it('guards people updates at HTTP boundaries and preserves the ledger after reje
   expect(
     (await server.app.inject({ method: 'PUT', url, headers: a.headers, payload })).statusCode,
   ).toBe(409);
-  expect(await server.store.transactions(a.userId, group)).toEqual([saved.json()]);
+  expect(await listTransactions(server.store, a.userId, group)).toEqual([saved.json()]);
 });
 
 it('only lets the issuing member revoke an invite and keeps joined members intact', async () => {
@@ -800,5 +805,50 @@ it('budgets unauthenticated traffic per real client behind the production load b
   } finally {
     await behindLoadBalancer.app.close();
     await behindLoadBalancer.store.close();
+  }
+});
+
+it('answers a stored ledger row that no longer matches its schema with a server error, not a field error', async () => {
+  const owner = await register('stored-row@example.test');
+  const ledgerId = (await server.store.groups(owner.userId))[0].id;
+  const url = `/api/groups/${ledgerId}/transactions`;
+  const payload = {
+    transactions: [
+      {
+        clientId: '00000000-0000-4000-8000-000000000001',
+        merchant: '합성가게',
+        issuer: '삼성',
+        amount: 5000,
+        currency: 'KRW',
+        date: '2026-09-08',
+        time: '12:00',
+        kind: 'purchase',
+        installments: 1,
+        category: '카페',
+        classification: 'suggested',
+        source: 'paste',
+        sourceKey: null,
+        refundOf: null,
+      },
+    ],
+  };
+  expect(
+    (await server.app.inject({ method: 'POST', url, headers: owner.headers, payload })).statusCode,
+  ).toBe(200);
+  await server.store.db
+    .prepare("UPDATE transactions SET payload=json_set(payload,'$.amount','5000원')")
+    .run();
+  await server.store.db
+    .prepare('INSERT INTO rules VALUES(?,?,?,?)')
+    .run('00000000-0000-4000-8000-000000000002', ledgerId, owner.userId, '{"merchantContains":1}');
+
+  for (const path of ['transactions', 'rules']) {
+    const response = await server.app.inject({
+      method: 'GET',
+      url: `/api/groups/${ledgerId}/${path}`,
+      headers: owner.headers,
+    });
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({ error: '요청을 처리하지 못했습니다.' });
   }
 });

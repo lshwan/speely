@@ -4,6 +4,7 @@ import { accountDeletionImpact } from '../../server/account/account-deletion-imp
 import { deleteAccount } from '../../server/account/account-deletion';
 import type { TransactionInput } from '../../domain/contracts';
 import { ledgerSnapshot, openTestStore } from './test-store';
+import { importTransactions, listTransactions } from '../../server/ledger/service';
 
 it('counts each author separately and identifies shared ownership and people references without writing data', async () => {
   const store = await openTestStore();
@@ -40,11 +41,15 @@ it('counts each author separately and identifies shared ownership and people ref
       ...extra,
     });
 
-    await store.import(a, shared, [row()]);
-    await store.import(a, privateA, [row()]);
+    await importTransactions(store, { accountId: a, ledgerId: shared, transactions: [row()] });
+    await importTransactions(store, { accountId: a, ledgerId: privateA, transactions: [row()] });
 
-    await store.import(b, shared, [row({ merchant: '별도 합성 가게', payerId: a, consumerId: a })]);
-    await store.import(b, privateB, [row()]);
+    await importTransactions(store, {
+      accountId: b,
+      ledgerId: shared,
+      transactions: [row({ merchant: '별도 합성 가게', payerId: a, consumerId: a })],
+    });
+    await importTransactions(store, { accountId: b, ledgerId: privateB, transactions: [row()] });
 
     const before = await ledgerSnapshot(store.db);
 
@@ -70,7 +75,7 @@ it('counts each author separately and identifies shared ownership and people ref
 
     expect(Object.values(await accountDeletionImpact(store, c))).toEqual(Array(8).fill(0));
     expect(await ledgerSnapshot(store.db)).toEqual(before);
-    expect(await store.transactions(b, shared)).toHaveLength(2);
+    expect(await listTransactions(store, b, shared)).toHaveLength(2);
   } finally {
     await store.close();
   }
@@ -104,9 +109,19 @@ it("counts another author's refund of the account's purchase and refuses to dele
       sourceKey: null,
       refundOf: null,
     };
-    const original = (await store.import(owner, shared, [purchase]))[0].transaction;
+    const original = (
+      await importTransactions(store, {
+        accountId: owner,
+        ledgerId: shared,
+        transactions: [purchase],
+      })
+    )[0].transaction;
     const refund = (
-      await store.import(member, shared, [{ ...purchase, clientId: randomUUID() }])
+      await importTransactions(store, {
+        accountId: member,
+        ledgerId: shared,
+        transactions: [{ ...purchase, clientId: randomUUID() }],
+      })
     )[0].transaction;
     const stored = await store.db
       .prepare('SELECT payload FROM transactions WHERE id=?')
@@ -126,7 +141,7 @@ it("counts another author's refund of the account's purchase and refuses to dele
     await expect(deleteAccount(store, owner, { [shared]: member })).rejects.toMatchObject({
       statusCode: 409,
     });
-    expect(await store.transactions(member, shared)).toHaveLength(2);
+    expect(await listTransactions(store, member, shared)).toHaveLength(2);
   } finally {
     await store.close();
   }

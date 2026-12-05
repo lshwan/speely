@@ -5,6 +5,16 @@ import { DuplicateReviewError } from '../../server/api-errors';
 import { selectTransactions } from '../../domain/ledger';
 import type { Dashboard, LedgerQuery, TransactionInput } from '../../domain/contracts';
 import { openTestStore } from './test-store';
+import {
+  addRule,
+  confirmTransaction,
+  deleteRule,
+  importTransactions,
+  listRules,
+  listTransactions,
+  updateTransactionPeople,
+} from '../../server/ledger/service';
+import type { DuplicateResolution } from '../../domain/duplicates';
 
 let store: Store;
 
@@ -50,70 +60,151 @@ const input = (changes: Partial<TransactionInput> = {}): TransactionInput => ({
 });
 
 it('isolates groups from unauthorized reads, imports, invites and rules', async () => {
-  await expect(store.transactions(c, group)).rejects.toThrow();
-  await expect(store.import(c, group, [input()])).rejects.toThrow();
+  await expect(listTransactions(store, c, group)).rejects.toThrow();
+  await expect(
+    importTransactions(store, { accountId: c, ledgerId: group, transactions: [input()] }),
+  ).rejects.toThrow();
   await expect(store.invite(c, group)).rejects.toThrow();
-  await expect(store.rules(c, group)).rejects.toThrow();
+  await expect(listRules(store, c, group)).rejects.toThrow();
 });
 
 it('shares authorized data but allows only the owner to confirm a transaction', async () => {
-  const t = (await store.import(a, group, [input()]))[0].transaction;
-  expect(await store.transactions(b, group)).toHaveLength(1);
-  await expect(store.confirm(b, group, t.id, 1, '식비')).rejects.toThrow();
-  expect((await store.confirm(a, group, t.id, 1, '식비')).revision).toBe(2);
-  await expect(store.confirm(a, group, t.id, 1, '쇼핑')).rejects.toThrow();
+  const t = (
+    await importTransactions(store, { accountId: a, ledgerId: group, transactions: [input()] })
+  )[0].transaction;
+  expect(await listTransactions(store, b, group)).toHaveLength(1);
+  await expect(
+    confirmTransaction(store, {
+      accountId: b,
+      ledgerId: group,
+      transactionId: t.id,
+      revision: 1,
+      category: '식비',
+    }),
+  ).rejects.toThrow();
+  expect(
+    (
+      await confirmTransaction(store, {
+        accountId: a,
+        ledgerId: group,
+        transactionId: t.id,
+        revision: 1,
+        category: '식비',
+      })
+    ).revision,
+  ).toBe(2);
+  await expect(
+    confirmTransaction(store, {
+      accountId: a,
+      ledgerId: group,
+      transactionId: t.id,
+      revision: 1,
+      category: '쇼핑',
+    }),
+  ).rejects.toThrow();
 });
 
 it('replays idempotently and preserves separate identical purchases', async () => {
   const t = input();
-  await store.import(a, group, [t]);
+  await importTransactions(store, { accountId: a, ledgerId: group, transactions: [t] });
 
-  expect((await store.import(a, group, [t]))[0].duplicate).toBe(true);
+  expect(
+    (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [t] }))[0]
+      .duplicate,
+  ).toBe(true);
   const separate = { ...t, clientId: randomUUID() };
-  await expect(store.import(a, group, [separate])).rejects.toThrow(DuplicateReviewError);
-  await store.import(a, group, [separate], [{ clientId: separate.clientId, action: 'separate' }]);
-  expect(await store.transactions(a, group)).toHaveLength(2);
+  await expect(
+    importTransactions(store, { accountId: a, ledgerId: group, transactions: [separate] }),
+  ).rejects.toThrow(DuplicateReviewError);
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [separate],
+    resolutions: [{ clientId: separate.clientId, action: 'separate' }],
+  });
+  expect(await listTransactions(store, a, group)).toHaveLength(2);
 });
 
 it('deduplicates stable source IDs only within the correct owner and group', async () => {
-  await store.import(a, group, [input({ sourceKey: 'a'.repeat(64) })]);
-  expect((await store.import(a, group, [input({ sourceKey: 'a'.repeat(64) })]))[0].duplicate).toBe(
-    true,
-  );
-  expect((await store.import(b, group, [input({ sourceKey: 'a'.repeat(64) })]))[0].duplicate).toBe(
-    false,
-  );
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [input({ sourceKey: 'a'.repeat(64) })],
+  });
+  expect(
+    (
+      await importTransactions(store, {
+        accountId: a,
+        ledgerId: group,
+        transactions: [input({ sourceKey: 'a'.repeat(64) })],
+      })
+    )[0].duplicate,
+  ).toBe(true);
+  expect(
+    (
+      await importTransactions(store, {
+        accountId: b,
+        ledgerId: group,
+        transactions: [input({ sourceKey: 'a'.repeat(64) })],
+      })
+    )[0].duplicate,
+  ).toBe(false);
 });
 
 it('rejects reused request identifiers with changed amounts without losing a batch', async () => {
   const row = input();
-  const saved = (await store.import(a, group, [row]))[0].transaction;
+  const saved = (
+    await importTransactions(store, { accountId: a, ledgerId: group, transactions: [row] })
+  )[0].transaction;
 
   await expect(
-    store.import(a, group, [input({ amount: 9000 }), { ...row, amount: 7000 }]),
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input({ amount: 9000 }), { ...row, amount: 7000 }],
+    }),
   ).rejects.toThrow();
-  expect(await store.transactions(a, group)).toHaveLength(1);
-  await store.confirm(a, group, saved.id, 1, '식비');
-  expect((await store.import(a, group, [row]))[0].transaction.category).toBe('식비');
+  expect(await listTransactions(store, a, group)).toHaveLength(1);
+  await confirmTransaction(store, {
+    accountId: a,
+    ledgerId: group,
+    transactionId: saved.id,
+    revision: 1,
+    category: '식비',
+  });
+  expect(
+    (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [row] }))[0]
+      .transaction.category,
+  ).toBe('식비');
 });
 
 it('rejects over-refunds and rolls back a whole failed import', async () => {
-  const original = (await store.import(a, group, [input()]))[0].transaction;
-  await store.import(a, group, [input({ amount: 2000, kind: 'refund', refundOf: original.id })]);
+  const original = (
+    await importTransactions(store, { accountId: a, ledgerId: group, transactions: [input()] })
+  )[0].transaction;
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [input({ amount: 2000, kind: 'refund', refundOf: original.id })],
+  });
   await expect(
-    store.import(a, group, [
-      input({ amount: 9000 }),
-      input({ amount: 4000, kind: 'refund', refundOf: original.id }),
-    ]),
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [
+        input({ amount: 9000 }),
+        input({ amount: 4000, kind: 'refund', refundOf: original.id }),
+      ],
+    }),
   ).rejects.toThrow();
-  expect(await store.transactions(a, group)).toHaveLength(2);
+  expect(await listTransactions(store, a, group)).toHaveLength(2);
 });
 
 it('rejects single-use invite replay and revokes departing member access', async () => {
   const token = (await store.invite(b, group)).token;
   await store.leave(b, group);
   await expect(store.join(c, token)).rejects.toThrow();
-  await expect(store.transactions(b, group)).rejects.toThrow();
+  await expect(listTransactions(store, b, group)).rejects.toThrow();
   const second = (await store.invite(a, group)).token;
   await store.join(c, second);
   await expect(store.join(b, second)).rejects.toThrow();
@@ -162,24 +253,38 @@ it.each([
   {
     name: 'deleteRule',
     prepare: async () => {
-      const { id } = await store.addRule(b, group, {
-        merchantContains: '카페',
-        maxAmount: null,
-        startHour: null,
-        endHour: null,
-        category: '카페',
+      const { id } = await addRule(store, {
+        accountId: b,
+        ledgerId: group,
+        rule: {
+          merchantContains: '카페',
+          maxAmount: null,
+          startHour: null,
+          endHour: null,
+          category: '카페',
+        },
       });
-      return () => store.deleteRule(b, group, id);
+      return () => deleteRule(store, { accountId: b, ledgerId: group, ruleId: id });
     },
   },
   {
     name: 'updatePeople',
     prepare: async () => {
-      const [{ transaction }] = await store.import(b, group, [input()]);
+      const [{ transaction }] = await importTransactions(store, {
+        accountId: b,
+        ledgerId: group,
+        transactions: [input()],
+      });
       return () =>
-        store.updatePeople(b, group, transaction.id, transaction.revision, {
-          payerId: null,
-          consumerId: null,
+        updateTransactionPeople(store, {
+          accountId: b,
+          ledgerId: group,
+          transactionId: transaction.id,
+          revision: transaction.revision,
+          people: {
+            payerId: null,
+            consumerId: null,
+          },
         });
     },
   },
@@ -222,18 +327,34 @@ it.each([
 );
 
 it('contributes only consented, confirmed records and purges on withdrawal', async () => {
-  await store.import(a, group, [input({ classification: 'confirmed' })]);
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [input({ classification: 'confirmed' })],
+  });
   expect(await store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(0);
   await store.setConsent(a, true);
-  const pending = (await store.import(a, group, [input({ amount: 6000 })]))[0].transaction;
+  const pending = (
+    await importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input({ amount: 6000 })],
+    })
+  )[0].transaction;
   expect(await store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(0);
-  await store.confirm(a, group, pending.id, 1, '카페');
+  await confirmTransaction(store, {
+    accountId: a,
+    ledgerId: group,
+    transactionId: pending.id,
+    revision: 1,
+    category: '카페',
+  });
   const rows = await store.db.prepare('SELECT * FROM pattern_contributions').all();
   expect(rows).toHaveLength(1);
   expect(String(rows[0].bucket)).not.toContain('테스트카페');
   await store.setConsent(a, false);
   expect(await store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(0);
-  expect(await store.transactions(a, group)).toHaveLength(2);
+  expect(await listTransactions(store, a, group)).toHaveLength(2);
 });
 
 it('keeps personal dashboards private and checks optimistic revisions', async () => {
@@ -275,20 +396,34 @@ it('keeps personal dashboards private and checks optimistic revisions', async ()
 });
 
 it('rejects linking a refund to another member purchase or linking a purchase as a refund', async () => {
-  const original = (await store.import(a, group, [input()]))[0].transaction;
+  const original = (
+    await importTransactions(store, { accountId: a, ledgerId: group, transactions: [input()] })
+  )[0].transaction;
   await expect(
-    store.import(b, group, [input({ kind: 'refund', refundOf: original.id })]),
+    importTransactions(store, {
+      accountId: b,
+      ledgerId: group,
+      transactions: [input({ kind: 'refund', refundOf: original.id })],
+    }),
   ).rejects.toThrow();
   await expect(
-    store.import(a, group, [input({ kind: 'purchase', refundOf: original.id })]),
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input({ kind: 'purchase', refundOf: original.id })],
+    }),
   ).rejects.toThrow();
-  expect(await store.transactions(a, group)).toHaveLength(1);
+  expect(await listTransactions(store, a, group)).toHaveLength(1);
 });
 
 it('links cross-source aliases without double counting, and validates retry contents', async () => {
   await store.setConsent(a, true);
   const original = (
-    await store.import(a, group, [input({ source: 'sms', classification: 'confirmed' })])
+    await importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input({ source: 'sms', classification: 'confirmed' })],
+    })
   )[0].transaction;
   const file = input({
     source: 'file',
@@ -296,21 +431,44 @@ it('links cross-source aliases without double counting, and validates retry cont
     merchant: '카페 카드사 표',
     time: null,
   });
-  await expect(store.import(a, group, [file])).rejects.toThrow(DuplicateReviewError);
-  const resolution = {
+  await expect(
+    importTransactions(store, { accountId: a, ledgerId: group, transactions: [file] }),
+  ).rejects.toThrow(DuplicateReviewError);
+  const resolution: DuplicateResolution = {
     clientId: file.clientId,
     action: 'same',
     target: { type: 'existing', id: original.id },
   };
-  expect((await store.import(a, group, [file], [resolution]))[0]).toMatchObject({
+  expect(
+    (
+      await importTransactions(store, {
+        accountId: a,
+        ledgerId: group,
+        transactions: [file],
+        resolutions: [resolution],
+      })
+    )[0],
+  ).toMatchObject({
     duplicate: true,
     transaction: { id: original.id },
   });
   expect(
-    (await store.import(a, group, [{ ...file, clientId: randomUUID() }]))[0].transaction.id,
+    (
+      await importTransactions(store, {
+        accountId: a,
+        ledgerId: group,
+        transactions: [{ ...file, clientId: randomUUID() }],
+      })
+    )[0].transaction.id,
   ).toBe(original.id);
-  await expect(store.import(a, group, [{ ...file, amount: 7000 }])).rejects.toThrow();
-  expect(await store.transactions(a, group)).toHaveLength(1);
+  await expect(
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [{ ...file, amount: 7000 }],
+    }),
+  ).rejects.toThrow();
+  expect(await listTransactions(store, a, group)).toHaveLength(1);
   expect(await store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(1);
 });
 
@@ -318,81 +476,108 @@ it('reviews a whole batch before writing and links earlier incoming records', as
   const first = input({ source: 'sms' }),
     second = input({ source: 'file', merchant: '다른 표기' });
 
-  await expect(store.import(a, group, [first, second])).rejects.toThrow(DuplicateReviewError);
-  expect(await store.transactions(a, group)).toHaveLength(0);
-  const result = await store.import(
-    a,
-    group,
-    [first, second],
-    [
+  await expect(
+    importTransactions(store, { accountId: a, ledgerId: group, transactions: [first, second] }),
+  ).rejects.toThrow(DuplicateReviewError);
+  expect(await listTransactions(store, a, group)).toHaveLength(0);
+  const result = await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [first, second],
+    resolutions: [
       {
         clientId: second.clientId,
         action: 'same',
         target: { type: 'incoming', id: first.clientId },
       },
     ],
-  );
+  });
   expect(result.map(r => r.duplicate)).toEqual([false, true]);
   expect(result[0].transaction.id).toBe(result[1].transaction.id);
-  expect((await store.import(a, group, [second]))[0].duplicate).toBe(true);
+  expect(
+    (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [second] }))[0]
+      .duplicate,
+  ).toBe(true);
 });
 
 it('never offers another owner as a duplicate and rejects forged merge targets', async () => {
-  const other = (await store.import(b, group, [input()]))[0].transaction;
+  const other = (
+    await importTransactions(store, { accountId: b, ledgerId: group, transactions: [input()] })
+  )[0].transaction;
   const own = input();
   await expect(
-    store.import(
-      a,
-      group,
-      [own],
-      [{ clientId: own.clientId, action: 'same', target: { type: 'existing', id: other.id } }],
-    ),
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [own],
+      resolutions: [
+        { clientId: own.clientId, action: 'same', target: { type: 'existing', id: other.id } },
+      ],
+    }),
   ).rejects.toThrow();
-  expect((await store.import(a, group, [own]))[0].duplicate).toBe(false);
+  expect(
+    (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [own] }))[0]
+      .duplicate,
+  ).toBe(false);
   const otherGroup = (await store.createGroup(a, '별도')).id;
   const next = input();
   await expect(
-    store.import(
-      a,
-      otherGroup,
-      [next],
-      [{ clientId: next.clientId, action: 'same', target: { type: 'existing', id: other.id } }],
-    ),
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: otherGroup,
+      transactions: [next],
+      resolutions: [
+        { clientId: next.clientId, action: 'same', target: { type: 'existing', id: other.id } },
+      ],
+    }),
   ).rejects.toThrow();
 });
 
 it('rolls back an alias if a later refund fails validation', async () => {
-  const original = (await store.import(a, group, [input()]))[0].transaction;
+  const original = (
+    await importTransactions(store, { accountId: a, ledgerId: group, transactions: [input()] })
+  )[0].transaction;
   const alias = input({ source: 'file' });
   await expect(
-    store.import(
-      a,
-      group,
-      [alias, input({ kind: 'refund', amount: 6000, refundOf: original.id })],
-      [{ clientId: alias.clientId, action: 'same', target: { type: 'existing', id: original.id } }],
-    ),
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [alias, input({ kind: 'refund', amount: 6000, refundOf: original.id })],
+      resolutions: [
+        { clientId: alias.clientId, action: 'same', target: { type: 'existing', id: original.id } },
+      ],
+    }),
   ).rejects.toThrow('환불액');
   expect(await store.db.prepare('SELECT * FROM transaction_aliases').all()).toHaveLength(0);
-  expect(await store.transactions(a, group)).toHaveLength(1);
+  expect(await listTransactions(store, a, group)).toHaveLength(1);
 });
 
 it('deduplicates identical source keys within a batch but rejects changed source payloads', async () => {
   const first = input({ sourceKey: 'c'.repeat(64) }),
     second = { ...first, clientId: randomUUID() };
 
-  expect((await store.import(a, group, [first, second])).map(r => r.duplicate)).toEqual([
-    false,
-    true,
-  ]);
+  expect(
+    (
+      await importTransactions(store, {
+        accountId: a,
+        ledgerId: group,
+        transactions: [first, second],
+      })
+    ).map(r => r.duplicate),
+  ).toEqual([false, true]);
 
   await expect(
-    store.import(a, group, [
-      { ...first, sourceKey: 'd'.repeat(64), clientId: randomUUID() },
-      { ...second, sourceKey: 'd'.repeat(64), amount: 6000 },
-    ]),
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [
+        { ...first, sourceKey: 'd'.repeat(64), clientId: randomUUID() },
+        { ...second, sourceKey: 'd'.repeat(64), amount: 6000 },
+      ],
+    }),
   ).rejects.toThrow();
 
-  expect(await store.transactions(a, group)).toHaveLength(1);
+  expect(await listTransactions(store, a, group)).toHaveLength(1);
 });
 
 async function patternDonor(category: TransactionInput['category'] = '카페', enabled = true) {
@@ -404,28 +589,39 @@ async function patternDonor(category: TransactionInput['category'] = '카페', e
   const own = (await store.createGroup(id, '별도 원장')).id;
   if (enabled) await store.setConsent(id, true);
 
-  const row = (await store.import(id, own, [input({ category, classification: 'confirmed' })]))[0]
-    .transaction;
+  const row = (
+    await importTransactions(store, {
+      accountId: id,
+      ledgerId: own,
+      transactions: [input({ category, classification: 'confirmed' })],
+    })
+  )[0].transaction;
   return { id, group: own, row };
 }
 
 it('offers only a suppressed community hint, without changing ledger classification, and removes it after withdrawal', async () => {
-  const target = (await store.import(a, group, [input({ category: '기타' })]))[0].transaction;
+  const target = (
+    await importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input({ category: '기타' })],
+    })
+  )[0].transaction;
   const donors = [];
   for (let i = 0; i < 9; i++) donors.push(await patternDonor());
-  expect((await store.transactions(a, group))[0].patternSuggestion).toBeUndefined();
+  expect((await listTransactions(store, a, group))[0].patternSuggestion).toBeUndefined();
 
   const tenth = await patternDonor();
   donors.push(tenth);
 
-  const hinted = (await store.transactions(a, group))[0];
+  const hinted = (await listTransactions(store, a, group))[0];
   expect(hinted.patternSuggestion).toEqual({ category: '카페' });
 
   expect(hinted.category).toBe('기타');
   expect(hinted.classification).toBe('suggested');
 
-  expect((await store.transactions(b, group))[0].patternSuggestion).toBeUndefined();
-  await expect(store.transactions(c, group)).rejects.toThrow();
+  expect((await listTransactions(store, b, group))[0].patternSuggestion).toBeUndefined();
+  await expect(listTransactions(store, c, group)).rejects.toThrow();
   const persisted = JSON.parse(
     String(
       (await store.db.prepare('SELECT payload FROM transactions WHERE id=?').get(target.id))!
@@ -434,24 +630,38 @@ it('offers only a suppressed community hint, without changing ledger classificat
   );
   expect(persisted.patternSuggestion).toBeUndefined();
   await store.setConsent(tenth.id, false);
-  expect((await store.transactions(a, group))[0].patternSuggestion).toBeUndefined();
+  expect((await listTransactions(store, a, group))[0].patternSuggestion).toBeUndefined();
   await store.setConsent(tenth.id, true); // No historical backfill.
-  expect((await store.transactions(a, group))[0].patternSuggestion).toBeUndefined();
+  expect((await listTransactions(store, a, group))[0].patternSuggestion).toBeUndefined();
 
-  const confirmed = await store.confirm(a, group, target.id, 1, '쇼핑');
+  const confirmed = await confirmTransaction(store, {
+    accountId: a,
+    ledgerId: group,
+    transactionId: target.id,
+    revision: 1,
+    category: '쇼핑',
+  });
   expect(confirmed.category).toBe('쇼핑');
 });
 
 it('community hints reject one-account volume, household contributions, unconfirmed rows and conflicting cohorts', async () => {
-  await store.import(a, group, [input({ category: '기타' })]);
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [input({ category: '기타' })],
+  });
   const prolific = await patternDonor();
 
   for (let i = 0; i < 12; i++)
-    await store.import(prolific.id, prolific.group, [
-      input({ date: `2026-08-${String(i + 1).padStart(2, '0')}`, classification: 'confirmed' }),
-    ]);
+    await importTransactions(store, {
+      accountId: prolific.id,
+      ledgerId: prolific.group,
+      transactions: [
+        input({ date: `2026-08-${String(i + 1).padStart(2, '0')}`, classification: 'confirmed' }),
+      ],
+    });
 
-  expect((await store.transactions(a, group))[0].patternSuggestion).toBeUndefined();
+  expect((await listTransactions(store, a, group))[0].patternSuggestion).toBeUndefined();
   for (let i = 0; i < 8; i++) await patternDonor();
 
   const household = await patternDonor();
@@ -462,51 +672,119 @@ it('community hints reject one-account volume, household contributions, unconfir
   const pending = await patternDonor('카페', false);
   await store.setConsent(pending.id, true);
 
-  await store.import(pending.id, pending.group, [input({ date: '2026-08-01' })]);
-  expect((await store.transactions(a, group))[0].patternSuggestion).toBeUndefined();
+  await importTransactions(store, {
+    accountId: pending.id,
+    ledgerId: pending.group,
+    transactions: [input({ date: '2026-08-01' })],
+  });
+  expect((await listTransactions(store, a, group))[0].patternSuggestion).toBeUndefined();
 
   await patternDonor();
-  expect((await store.transactions(a, group))[0].patternSuggestion).toEqual({ category: '카페' });
+  expect((await listTransactions(store, a, group))[0].patternSuggestion).toEqual({
+    category: '카페',
+  });
 
   for (let i = 0; i < 3; i++) await patternDonor('식비');
-  expect((await store.transactions(a, group))[0].patternSuggestion).toBeUndefined();
+  expect((await listTransactions(store, a, group))[0].patternSuggestion).toBeUndefined();
 });
 
 it('keeps recorder distinct from payer and consumer and protects person edits', async () => {
   const row = input({ payerId: b, consumerId: b });
-  const saved = (await store.import(a, group, [row]))[0].transaction;
+  const saved = (
+    await importTransactions(store, { accountId: a, ledgerId: group, transactions: [row] })
+  )[0].transaction;
 
   expect(saved.ownerId).toBe(a);
   expect(saved.consumerId).toBe(b);
 
-  await expect(store.import(a, group, [input({ amount: 5700, consumerId: c })])).rejects.toThrow();
-  await expect(store.updatePeople(b, group, saved.id, 1, { consumerId: a })).rejects.toThrow();
-  const changed = await store.updatePeople(a, group, saved.id, 1, { payerId: a, consumerId: null });
+  await expect(
+    importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input({ amount: 5700, consumerId: c })],
+    }),
+  ).rejects.toThrow();
+  await expect(
+    updateTransactionPeople(store, {
+      accountId: b,
+      ledgerId: group,
+      transactionId: saved.id,
+      revision: 1,
+      people: { consumerId: a },
+    }),
+  ).rejects.toThrow();
+  const changed = await updateTransactionPeople(store, {
+    accountId: a,
+    ledgerId: group,
+    transactionId: saved.id,
+    revision: 1,
+    people: { payerId: a, consumerId: null },
+  });
 
   expect(changed.classification).toBe('suggested');
   expect(changed.consumerId).toBeNull();
 
-  await expect(store.updatePeople(a, group, saved.id, 1, { consumerId: b })).rejects.toThrow();
-  await expect(store.updatePeople(a, group, saved.id, 2, { consumerId: c })).rejects.toThrow();
-  expect((await store.import(a, group, [row]))[0].transaction.consumerId).toBeNull();
-  expect(await store.transactions(a, group)).toHaveLength(1);
+  await expect(
+    updateTransactionPeople(store, {
+      accountId: a,
+      ledgerId: group,
+      transactionId: saved.id,
+      revision: 1,
+      people: { consumerId: b },
+    }),
+  ).rejects.toThrow();
+  await expect(
+    updateTransactionPeople(store, {
+      accountId: a,
+      ledgerId: group,
+      transactionId: saved.id,
+      revision: 2,
+      people: { consumerId: c },
+    }),
+  ).rejects.toThrow();
+  expect(
+    (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [row] }))[0]
+      .transaction.consumerId,
+  ).toBeNull();
+  expect(await listTransactions(store, a, group)).toHaveLength(1);
 });
 
 it('linked refunds follow original person corrections without changing refund amounts', async () => {
-  const purchase = (await store.import(a, group, [input({ payerId: a, consumerId: b })]))[0]
-    .transaction;
+  const purchase = (
+    await importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input({ payerId: a, consumerId: b })],
+    })
+  )[0].transaction;
   const refund = (
-    await store.import(a, group, [
-      input({ kind: 'refund', amount: 1000, refundOf: purchase.id, payerId: b, consumerId: a }),
-    ])
+    await importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [
+        input({ kind: 'refund', amount: 1000, refundOf: purchase.id, payerId: b, consumerId: a }),
+      ],
+    })
   )[0].transaction;
   expect(refund.consumerId).toBe(b);
-  await expect(store.updatePeople(a, group, refund.id, 1, { consumerId: a })).rejects.toThrow(
-    '원 결제',
-  );
-  await store.updatePeople(a, group, purchase.id, 1, { consumerId: a, payerId: b });
+  await expect(
+    updateTransactionPeople(store, {
+      accountId: a,
+      ledgerId: group,
+      transactionId: refund.id,
+      revision: 1,
+      people: { consumerId: a },
+    }),
+  ).rejects.toThrow('원 결제');
+  await updateTransactionPeople(store, {
+    accountId: a,
+    ledgerId: group,
+    transactionId: purchase.id,
+    revision: 1,
+    people: { consumerId: a, payerId: b },
+  });
 
-  const rows = await store.transactions(a, group);
+  const rows = await listTransactions(store, a, group);
   expect(rows.find(t => t.id === refund.id)).toMatchObject({
     consumerId: a,
     payerId: b,
@@ -550,10 +828,19 @@ it('clears a member who leaves from the others’ dashboards and transactions, s
   );
 
   const shared = (
-    await store.import(a, group, [input({ amount: 12000, payerId: b, consumerId: b })])
+    await importTransactions(store, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [input({ amount: 12000, payerId: b, consumerId: b })],
+    })
   )[0].transaction;
-  const departing = (await store.import(b, group, [input({ amount: 3000, payerId: b })]))[0]
-    .transaction;
+  const departing = (
+    await importTransactions(store, {
+      accountId: b,
+      ledgerId: group,
+      transactions: [input({ amount: 3000, payerId: b })],
+    })
+  )[0].transaction;
 
   await store.leave(b, group);
 
@@ -570,7 +857,7 @@ it('clears a member who leaves from the others’ dashboards and transactions, s
   expect(
     (await store.saveDashboard(a, group, dashboardId, saved.revision, saved.document)).revision,
   ).toBe(3);
-  const rows = await store.transactions(a, group);
+  const rows = await listTransactions(store, a, group);
   expect(rows.find(row => row.id === shared.id)).toMatchObject({
     amount: 12000,
     payerId: null,
@@ -599,7 +886,13 @@ it('leaves dashboards and transactions in other groups untouched when a member l
     0,
     dashboardFiltering({ ...periodAll, ownerId: b }),
   );
-  const kept = (await store.import(a, other, [input({ payerId: b })]))[0].transaction;
+  const kept = (
+    await importTransactions(store, {
+      accountId: a,
+      ledgerId: other,
+      transactions: [input({ payerId: b })],
+    })
+  )[0].transaction;
 
   await store.leave(b, group);
 
@@ -607,7 +900,7 @@ it('leaves dashboards and transactions in other groups untouched when a member l
     revision: 1,
     document: { widgets: [{ query: { ownerId: b } }] },
   });
-  expect((await store.transactions(a, other)).find(row => row.id === kept.id)).toMatchObject({
+  expect((await listTransactions(store, a, other)).find(row => row.id === kept.id)).toMatchObject({
     payerId: b,
     revision: kept.revision,
   });
