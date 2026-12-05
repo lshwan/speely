@@ -142,6 +142,32 @@ it.each(['ios', 'android'])(
   },
 );
 
+it.each(['ios', 'android'])(
+  'turns a native %s 200 reply that breaks its contract into an uncertain 502 with the trace reference',
+  async platform => {
+    vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
+    native.platform = platform;
+    native.request.mockResolvedValueOnce({
+      status: 200,
+      data: { saved: 'yes' },
+      headers: { 'X-Trace-Id': '4bf92f3577b34da6a3ce929d0e0e4736' },
+    });
+
+    const failure = await apiSend(
+      z.object({ saved: z.literal(true) }),
+      '/groups/example/transactions',
+      { method: 'POST', body: { transactions: [] } },
+    ).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ApiClientError);
+    expect(failure).toMatchObject({
+      status: 502,
+      message:
+        '서버 응답을 확인하지 못했어요. 저장 요청이 처리됐는지는 아직 확인할 수 없어요. (오류 번호 4bf92f35)',
+    });
+  },
+);
+
 it('names the native shell and shows the server trace reference on a server failure', async () => {
   vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
   native.platform = 'android';

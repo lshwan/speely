@@ -86,9 +86,9 @@ function serverErrorMessage(json: unknown): string | undefined {
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-type ApiCall = { path: string; method: HttpMethod; body?: unknown; signal?: AbortSignal };
+export type ApiCall = { path: string; method: HttpMethod; body?: unknown; signal?: AbortSignal };
 
-type ApiReply = { body: unknown; traceId: string | null };
+export type ApiReply = { body: unknown; traceId: string | null };
 
 async function send(call: ApiCall): Promise<ApiReply> {
   const { path, method, body, signal } = call;
@@ -232,14 +232,22 @@ function contractMismatchError(call: ApiCall, reply: ApiReply, issues: unknown):
   );
 }
 
+/** Check a reply against its shared contract before the UI uses it. */
+export function checkedReply<Schema extends z.ZodType>(
+  schema: Schema,
+  call: ApiCall,
+  reply: ApiReply,
+): z.output<Schema> {
+  const parsed = schema.safeParse(reply.body);
+  if (!parsed.success) throw contractMismatchError(call, reply, parsed.error.issues);
+  return parsed.data;
+}
+
 async function sendChecked<Schema extends z.ZodType>(
   schema: Schema,
   call: ApiCall,
 ): Promise<z.output<Schema>> {
-  const reply = await send(call);
-  const parsed = schema.safeParse(reply.body);
-  if (!parsed.success) throw contractMismatchError(call, reply, parsed.error.issues);
-  return parsed.data;
+  return checkedReply(schema, call, await send(call));
 }
 
 /** GET a response and check it against its shared contract before the UI uses it. */
