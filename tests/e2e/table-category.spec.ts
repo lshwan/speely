@@ -91,7 +91,6 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
     }
 
     if (scenario === 'quota') {
-      // A refused suggestion no longer blocks the import: the rows start as 기타 with the reason shown.
       await expect(page.getByRole('alert')).toHaveText(jevQuotaMessage);
       await expect(page.locator('.draft')).toHaveCount(3);
       for (const category of await page.getByLabel('카테고리', { exact: true }).all())

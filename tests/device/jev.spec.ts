@@ -123,7 +123,6 @@ for (const startedOn of startingDevices) {
     const review = tableReview(actor);
     const dialog = importDialog(actor.page());
     await actor.press(review.getByRole('button', { name: '분류 제안 중지', exact: true }));
-    // A stopped suggestion no longer blocks the import: the rows start as 기타 with the reason shown.
     await expect(dialog.getByRole('alert')).toHaveText(
       '분류 제안을 중지했어요. 선택한 내역은 유지됩니다.',
       { timeout: 60000 },
