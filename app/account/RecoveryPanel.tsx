@@ -1,13 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { apiSend, ApiClientError } from '../api';
+import { useAsyncAction } from '../useAsyncAction';
 import { recoveryRequestReplySchema } from '../../domain/account-contracts';
 import { acknowledgementSchema } from '../../domain/contracts';
 
+function mayHaveChangedPassword(error: unknown): boolean {
+  if (!(error instanceof ApiClientError)) return true;
+  return error.status === 0 || (error.status >= 500 && error.status !== 503);
+}
+
 export function RecoveryPanel({ token, onClose }: { token?: string; onClose: () => void }) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [notice, setNotice] = useState(''),
+  const recovery = useAsyncAction();
+  const [notice, setNotice] = useState(''),
     [done, setDone] = useState(false);
+
+  const busy = recovery.running;
 
   const invalid = token !== undefined && !/^[a-f0-9]{64}$/.test(token);
 
@@ -18,18 +25,24 @@ export function RecoveryPanel({ token, onClose }: { token?: string; onClose: () 
     const form = event.currentTarget,
       data = new FormData(form);
 
-    setError('');
     setNotice('');
 
     if (token !== undefined && data.get('newPassword') !== data.get('confirmation')) {
-      setError('새 비밀번호가 서로 달라요.');
+      recovery.fail('새 비밀번호가 서로 달라요.');
       return;
     }
 
-    setBusy(true);
+    await recovery.run(async () => {
+      if (token === undefined) {
+        const result = await apiSend(recoveryRequestReplySchema, '/auth/recovery/request', {
+          method: 'POST',
+          body: { email: data.get('email') },
+        });
+        setNotice(result.message);
+        return;
+      }
 
-    try {
-      if (token !== undefined) {
+      try {
         await apiSend(acknowledgementSchema, '/auth/recovery/confirm', {
           method: 'POST',
           body: { token, newPassword: data.get('newPassword') },
@@ -37,28 +50,14 @@ export function RecoveryPanel({ token, onClose }: { token?: string; onClose: () 
         form.reset();
         setDone(true);
         setNotice('비밀번호를 변경했어요. 새 비밀번호로 다시 로그인해 주세요.');
-      } else {
-        const result = await apiSend(recoveryRequestReplySchema, '/auth/recovery/request', {
-          method: 'POST',
-          body: { email: data.get('email') },
-        });
-        setNotice(result.message);
-      }
-    } catch (err) {
-      if (
-        token !== undefined &&
-        (!(err instanceof ApiClientError) ||
-          err.status === 0 ||
-          (err.status >= 500 && err.status !== 503))
-      ) {
+      } catch (error) {
+        if (!mayHaveChangedPassword(error)) throw error;
         form.reset();
-        setError(
+        recovery.fail(
           '응답을 확인하지 못했어요. 비밀번호가 변경되었을 수 있으니 새 비밀번호로 로그인을 시도해 주세요.',
         );
-      } else setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
+      }
+    });
   }
 
   return (
@@ -78,9 +77,9 @@ export function RecoveryPanel({ token, onClose }: { token?: string; onClose: () 
             복구 링크 형식이 올바르지 않아요. 메일의 링크를 다시 열어 주세요.
           </p>
         )}
-        {error && (
+        {recovery.failure && (
           <p role="alert" className="error">
-            {error}
+            {recovery.failure}
           </p>
         )}
         {notice && <p role="status">{notice}</p>}

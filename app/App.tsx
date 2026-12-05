@@ -37,6 +37,8 @@ import { GroupCategoriesPanel } from './ledger/GroupCategoriesPanel';
 import { PeopleFields } from './ledger/PeopleFields';
 import { useCaptureReader } from './native/useCaptureReader';
 import { useLiveRefresh } from './ledger/useLiveRefresh';
+import { useAsyncAction } from './useAsyncAction';
+import { failureMessage } from '../domain/failure-message';
 import { keepUnsavedRows } from '../domain/unsaved-rows';
 import React, { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -67,6 +69,10 @@ import {
   savedDashboardSchema,
   groupCategorySchema,
   acknowledgementSchema,
+  dashboardThemeSchema,
+  dashboardFontSchema,
+  widgetKindSchema,
+  widgetWidthSchema,
   type AccountSummary as Me,
   type SavedDashboard as Saved,
   type Member,
@@ -147,11 +153,14 @@ function App() {
 
   const [doc, setDoc] = useState<Dashboard>(() => template('paper'));
   const [dirty, setDirty] = useState(false);
-  const [error, setError] = useState('');
+  const ledgerAction = useAsyncAction();
+  const error = ledgerAction.failure;
   const [loadFailure, setLoadFailure] = useState('');
   const [notice, setNotice] = useState('');
 
-  const { verificationToken, recoveryToken, clearVerificationToken } = useAccountLinks(setError);
+  const { verificationToken, recoveryToken, clearVerificationToken } = useAccountLinks(
+    ledgerAction.fail,
+  );
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [loadedLedgerScope, setLoadedLedgerScope] = useState<string | null>(null);
   const refreshVersion = useRef(0);
@@ -186,7 +195,8 @@ function App() {
 
   const [importOpen, setImportOpen] = useState(false);
   const [importRetained, setImportRetained] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [panelBusy, setPanelBusy] = useState(false);
+  const busy = ledgerAction.running || panelBusy;
 
   const deviceErasureMessage = useDeviceErasure(
     me?.user.id,
@@ -228,7 +238,7 @@ function App() {
       if (e instanceof ApiClientError && e.status === 401) await endRefusedSession();
       else {
         setSessionUnavailable(true);
-        setLoadFailure((e as Error).message);
+        setLoadFailure(failureMessage(e));
         const offlineCheck = await lastSession.startOffline();
         setSessionNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
       }
@@ -242,7 +252,7 @@ function App() {
     // The notice must arrive with the sign-in form: the form picks sign-in over sign-up when it mounts.
     const notice = refusedSessionNotice(await lastSession.refuseSession());
     leaveSignedInShell();
-    setError('');
+    ledgerAction.clear();
     setSessionNotice(notice);
   }
 
@@ -405,8 +415,8 @@ function App() {
 
     if (group)
       void refresh(group, 'replace')
-        .catch(e => {
-          if (isCurrentLoad) setLoadFailure(e.message);
+        .catch((failure: unknown) => {
+          if (isCurrentLoad) setLoadFailure(failureMessage(failure));
         })
         .finally(() => {
           if (isCurrentLoad) setSettledLedgerScope(startedScope);
@@ -426,33 +436,22 @@ function App() {
   }, [group, me]);
 
   async function run(fn: () => Promise<void>) {
-    setError('');
     setNotice('');
-    setBusy(true);
-
-    try {
-      await fn();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    await ledgerAction.run(fn);
   }
 
   /** A reload's failure is a load failure, so the next successful refresh clears it. */
   async function reloadLedger(design: DesignRefresh) {
-    setError('');
     setLoadFailure('');
     setNotice('');
-    setBusy(true);
 
-    try {
-      await refresh(group, design);
-    } catch (failure) {
-      setLoadFailure(failure instanceof Error ? failure.message : ledgerReloadFailedMessage);
-    } finally {
-      setBusy(false);
-    }
+    await ledgerAction.run(async () => {
+      try {
+        await refresh(group, design);
+      } catch (failure) {
+        setLoadFailure(failureMessage(failure, ledgerReloadFailedMessage));
+      }
+    });
   }
 
   async function logout() {
@@ -640,7 +639,7 @@ function App() {
     setDirty(false);
     setSelected(null);
     setDesignConflict(null);
-    setError('');
+    ledgerAction.clear();
     setNotice('서버의 최신 디자인을 불러왔어요.');
   }
 
@@ -984,7 +983,7 @@ function App() {
         {error && (
           <div className="banner error" role="alert">
             {error}
-            <button aria-label="오류 닫기" onClick={() => setError('')}>
+            <button aria-label="오류 닫기" onClick={ledgerAction.clear}>
               <X size={16} />
             </button>
           </div>
@@ -1113,7 +1112,7 @@ function App() {
                   onClick={() => {
                     applyTransaction(transactionConflict.latest!);
                     setTransactionConflict(null);
-                    setError('');
+                    ledgerAction.clear();
                     setNotice('서버의 최신 내역을 불러왔어요.');
                   }}
                 >
@@ -1373,7 +1372,10 @@ function App() {
                   테마
                   <select
                     value={doc.theme}
-                    onChange={e => update({ ...doc, theme: e.target.value as Dashboard['theme'] })}
+                    onChange={e => {
+                      const theme = dashboardThemeSchema.safeParse(e.target.value);
+                      if (theme.success) update({ ...doc, theme: theme.data });
+                    }}
                   >
                     {Object.entries(themeNames).map(([key, label]) => (
                       <option key={key} value={key}>
@@ -1386,7 +1388,10 @@ function App() {
                   글꼴
                   <select
                     value={doc.font}
-                    onChange={e => update({ ...doc, font: e.target.value as Dashboard['font'] })}
+                    onChange={e => {
+                      const font = dashboardFontSchema.safeParse(e.target.value);
+                      if (font.success) update({ ...doc, font: font.data });
+                    }}
                   >
                     <option value="sans">단정하게</option>
                     <option value="serif">책처럼</option>
@@ -1398,11 +1403,11 @@ function App() {
                   <select
                     value=""
                     onChange={e => {
-                      const kind = e.target.value as Widget['kind'];
-                      if (kind && doc.widgets.length < 24)
+                      const kind = widgetKindSchema.safeParse(e.target.value);
+                      if (kind.success && doc.widgets.length < 24)
                         update({
                           ...doc,
-                          widgets: [...doc.widgets, newWidget(kind, '새로운 기록')],
+                          widgets: [...doc.widgets, newWidget(kind.data, '새로운 기록')],
                         });
                     }}
                   >
@@ -1666,8 +1671,9 @@ function App() {
             key={group}
             group={group}
             me={me}
+            busy={busy}
             onChange={loadMe}
-            onError={setError}
+            onError={ledgerAction.fail}
             run={run}
             setNotice={setNotice}
           />
@@ -1688,7 +1694,7 @@ function App() {
         {page === 'settings' && (
           <AccountDeletionPanel
             ownerId={me.user.id}
-            onBusyChange={setBusy}
+            onBusyChange={setPanelBusy}
             onDeleted={() => {
               const owner = me.user.id;
               scope.current = '';
@@ -1708,7 +1714,9 @@ function App() {
           />
         )}
         {page === 'settings' && <EmailVerificationPanel key={'email-' + me.user.id} />}
-        {page === 'settings' && <PasswordPanel onBusyChange={setBusy} onSessionRefresh={loadMe} />}
+        {page === 'settings' && (
+          <PasswordPanel onBusyChange={setPanelBusy} onSessionRefresh={loadMe} />
+        )}
         {page === 'settings' && (
           <CapturePanel
             key={me.user.id}
@@ -1749,6 +1757,7 @@ function App() {
               <input
                 type="checkbox"
                 checked={me.consent.enabled}
+                disabled={busy}
                 onChange={e => {
                   const enabled = e.target.checked;
 
@@ -1777,7 +1786,7 @@ function App() {
             canAdd={doc.widgets.length < 24}
             onWidget={w => {
               if (doc.widgets.length >= 24) {
-                setError('다이어리에는 요소를 24개까지 담을 수 있어요.');
+                ledgerAction.fail('다이어리에는 요소를 24개까지 담을 수 있어요.');
                 return;
               }
 
@@ -1830,7 +1839,10 @@ function App() {
             크기
             <select
               value={active.width}
-              onChange={e => updateWidget(active.id, { width: e.target.value as Widget['width'] })}
+              onChange={e => {
+                const width = widgetWidthSchema.safeParse(e.target.value);
+                if (width.success) updateWidget(active.id, { width: width.data });
+              }}
             >
               <option value="half">반 칸</option>
               <option value="full">한 칸 가득</option>
@@ -1980,7 +1992,7 @@ function App() {
             if (result.captureId && isAndroid)
               void capture
                 .acknowledge({ ownerId: me.user.id, id: result.captureId })
-                .catch(e => setError(e.message));
+                .catch((failure: unknown) => ledgerAction.fail(failureMessage(failure)));
 
             setImportCapture(undefined);
             setImportRetained(false);

@@ -8,6 +8,7 @@ import {
   type DesignDraft,
 } from '../offline/design-drafts';
 import type { EncryptedDraftState } from '../offline/encrypted-drafts';
+import { useAsyncAction } from '../useAsyncAction';
 
 export function DesignDraftPanel({
   ownerId,
@@ -26,9 +27,12 @@ export function DesignDraftPanel({
   committed: DesignDraft | null;
   onRestore: (draft: DesignDraft) => void;
 }) {
+  const draftAction = useAsyncAction();
+  const { run, fail } = draftAction;
+  const working = draftAction.running,
+    error = draftAction.failure;
+
   const [state, setState] = useState<EncryptedDraftState<DesignDraft> | null>(null),
-    [working, setWorking] = useState(false),
-    [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [confirmRestore, setConfirmRestore] = useState(false);
 
@@ -50,14 +54,14 @@ export function DesignDraftPanel({
       .catch(() => {
         if (active) {
           setReadFailed(true);
-          setError('기기의 디자인 초안을 읽지 못했어요. 현재 편집과 서버 저장은 계속할 수 있어요.');
+          fail('기기의 디자인 초안을 읽지 못했어요. 현재 편집과 서버 저장은 계속할 수 있어요.');
         }
       });
 
     return () => {
       active = false;
     };
-  }, [ownerId, groupId]);
+  }, [ownerId, groupId, fail]);
 
   useEffect(() => {
     const draft = state?.payload;
@@ -77,63 +81,48 @@ export function DesignDraftPanel({
     if (attemptedCleanup.current === key) return;
     attemptedCleanup.current = key;
 
-    setWorking(true);
-
-    void saveDesignDraft(ownerId, groupId, state.revision, null)
-      .then(value => {
-        setState(value);
+    void run(async () => {
+      try {
+        setState(await saveDesignDraft(ownerId, groupId, state.revision, null));
         setNotice('서버에 저장된 디자인의 기기 초안을 정리했어요.');
-      })
-      .catch(() => {
-        setError('서버 저장은 확인했지만 기기 초안 정리에 실패했어요. 초안을 다시 확인하세요.');
-      })
-      .finally(() => {
-        setWorking(false);
-      });
-  }, [state, committed, busy, ownerId, groupId]);
+      } catch {
+        fail('서버 저장은 확인했지만 기기 초안 정리에 실패했어요. 초안을 다시 확인하세요.');
+      }
+    });
+  }, [state, committed, busy, ownerId, groupId, run, fail]);
 
-  async function reload() {
-    setWorking(true);
-    setError('');
-    setConfirmRestore(false);
-    setConfirmDiscard(false);
+  function reload() {
+    return run(async () => {
+      setConfirmRestore(false);
+      setConfirmDiscard(false);
 
-    try {
-      setState(await loadDesignDraft(ownerId, groupId));
-      setReadFailed(false);
-    } catch {
-      setReadFailed(true);
-      setError('디자인 초안을 읽지 못했어요. 현재 편집은 유지됩니다.');
-    } finally {
-      setWorking(false);
-    }
+      try {
+        setState(await loadDesignDraft(ownerId, groupId));
+        setReadFailed(false);
+      } catch {
+        setReadFailed(true);
+        fail('디자인 초안을 읽지 못했어요. 현재 편집은 유지됩니다.');
+      }
+    });
   }
 
   async function repair() {
     if (busy || working) return;
-    setWorking(true);
-    setError('');
 
-    try {
+    await run(async () => {
       setState(await discardUnreadableDesignDraft(ownerId, groupId));
       setReadFailed(false);
       setConfirmDiscard(false);
       setNotice('읽을 수 없는 디자인 초안을 삭제했어요. 현재 편집은 유지됩니다.');
-    } catch (error) {
-      setError((error as Error).message);
-    } finally {
-      setWorking(false);
-    }
+    });
   }
 
   async function keep(remove = false) {
     if (!state) return;
-    setWorking(true);
-    setError('');
-    setNotice('');
-    setConfirmRestore(false);
 
-    try {
+    await run(async () => {
+      setNotice('');
+      setConfirmRestore(false);
       setState(
         await saveDesignDraft(
           ownerId,
@@ -152,11 +141,7 @@ export function DesignDraftPanel({
       setNotice(
         remove ? '기기의 디자인 초안을 삭제했어요.' : '디자인을 이 기기에 암호화해 보관했어요.',
       );
-    } catch (error) {
-      setError((error as Error).message);
-    } finally {
-      setWorking(false);
-    }
+    });
   }
 
   if (!editing && !state?.payload && !error && !notice) return null;

@@ -1,6 +1,6 @@
 {
   "app/account/AccountDeletionPanel.tsx": {
-    "eslint(id-length)": 8,
+    "eslint(id-length)": 6,
     "typescript(no-base-to-string)": 1,
     "typescript(no-misused-promises)": 1
   },
@@ -17,7 +17,7 @@
     "typescript(no-non-null-assertion)": 1
   },
   "app/account/EmailVerificationPanel.tsx": {
-    "eslint(id-length)": 3,
+    "eslint(id-length)": 1,
     "eslint(no-nested-ternary)": 4,
     "react(set-state-in-effect)": 1,
     "typescript(no-misused-promises)": 1
@@ -39,7 +39,7 @@
     "module-state(no-module-let)": 1
   },
   "app/App.tsx": {
-    "eslint(id-length)": 44,
+    "eslint(id-length)": 41,
     "eslint(no-nested-ternary)": 6,
     "react-hooks(exhaustive-deps)": 1,
     "react(jsx-key)": 5,
@@ -77,8 +77,8 @@
     "typescript(no-misused-promises)": 1
   },
   "app/ledger/RulesPanel.tsx": {
-    "eslint(id-length)": 7,
-    "typescript(no-misused-promises)": 2
+    "eslint(id-length)": 4,
+    "typescript(no-misused-promises)": 1
   },
   "app/ledger/Sharing.tsx": {
     "eslint(id-length)": 3
@@ -97,10 +97,9 @@
     "module-state(no-module-let)": 4
   },
   "app/native/CapturePanel.tsx": {
-    "eslint(id-length)": 9,
+    "eslint(id-length)": 4,
     "react-hooks(exhaustive-deps)": 2,
-    "react(set-state-in-effect)": 1,
-    "typescript(no-misused-promises)": 2
+    "react(set-state-in-effect)": 1
   },
   "app/native/native-account-links.ts": {
     "eslint(max-params)": 1

@@ -162,13 +162,25 @@ export type CustomQuery = z.infer<typeof customQuerySchema>;
 
 const colorSchema = z.string().regex(/^#[a-fA-F0-9]{6}$/);
 
+export const widgetKindSchema = z.enum([
+  'total',
+  'bars',
+  'calendar',
+  'receipt',
+  'gauge',
+  'note',
+  'sticker',
+]);
+
+export const widgetWidthSchema = z.enum(['half', 'full']);
+
 function widgetFields<Query extends z.ZodType>(query: Query) {
   return {
     id: z.uuid(),
-    kind: z.enum(['total', 'bars', 'calendar', 'receipt', 'gauge', 'note', 'sticker']),
+    kind: widgetKindSchema,
     title: text(60),
     query,
-    width: z.enum(['half', 'full']),
+    width: widgetWidthSchema,
     color: colorSchema,
     rotation: z.number().min(-8).max(8),
     content: z.string().max(500),
@@ -178,12 +190,16 @@ function widgetFields<Query extends z.ZodType>(query: Query) {
 
 export const widgetSchema = z.strictObject(widgetFields(querySchema));
 
+export const dashboardThemeSchema = z.enum(['paper', 'peach', 'sage', 'midnight']);
+
+export const dashboardFontSchema = z.enum(['sans', 'serif', 'hand']);
+
 function dashboardFields<Widget extends z.ZodType>(widget: Widget) {
   return {
     version: z.literal(1),
     title: text(60),
-    theme: z.enum(['paper', 'peach', 'sage', 'midnight']),
-    font: z.enum(['sans', 'serif', 'hand']),
+    theme: dashboardThemeSchema,
+    font: dashboardFontSchema,
     widgets: z.array(widget).min(1).max(24),
   };
 }

@@ -132,3 +132,29 @@ test('a sharing list that failed to load keeps its error after a background ledg
 
   await expect(failure).toBeVisible();
 });
+
+test('invite actions wait while another action of the app is running', async ({
+  page,
+  isMobile,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '초대한 사람');
+  await openLedger(page, account.personalGroupId);
+  await page.getByRole('button', { name: isMobile ? '설정 열기' : '설정', exact: true }).click();
+
+  const heldConsent: Array<() => void> = [];
+  await page.route('**/api/consent', async route => {
+    await new Promise<void>(resolve => heldConsent.push(resolve));
+    await route.continue();
+  });
+  const consentSent = page.waitForRequest(request => request.url().endsWith('/api/consent'));
+  await page.getByRole('checkbox', { name: '선택적으로 참여하기' }).click();
+  await consentSent;
+
+  await page.getByRole('button', { name: '함께 쓰기', exact: true }).click();
+  const createInvite = page.getByRole('button', { name: '초대 코드 만들기', exact: true });
+  await expect(createInvite).toBeDisabled();
+  await expect(page.getByRole('button', { name: '함께 쓰기 시작' })).toBeDisabled();
+
+  for (const release of heldConsent) release();
+  await expect(createInvite).toBeEnabled();
+});
