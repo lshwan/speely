@@ -1694,7 +1694,10 @@ function App() {
               setPage('dashboard');
               setErasingOwner(owner);
               // A session the user deleted is not one the server ended: the sign-in form stays silent.
-              void lastSession.forget().catch(() => {});
+              void lastSession.forget().catch(
+                // The run's flag is already cleared, and erasure forgets the stored ids again.
+                () => {},
+              );
             }}
           />
         )}
