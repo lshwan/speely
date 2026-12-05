@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { build } from 'vite';
 import {
+  authFormModule,
   plainTextAuthFields,
   stripAuthFieldHints,
   suiteAuthFieldsPlugin,
@@ -31,7 +32,7 @@ const iosSuiteBuild = {
 
 const bareIosSuiteBuild = { ...iosSuiteBuild, SPEELY_SUITE_AUTH_FIELDS: 'bare' } as const;
 
-/** Builds a one-module app whose `app/App.tsx` holds the given source; returns the emitted JS. */
+/** Builds a one-module app whose auth form module holds the given source; returns the emitted JS. */
 async function buildAuthForm(options: {
   source: string;
   environment: Readonly<Record<string, string | undefined>>;
@@ -39,11 +40,11 @@ async function buildAuthForm(options: {
 }): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'speely-auth-fields-'));
   try {
-    await mkdir(join(root, 'app'));
-    await writeFile(join(root, 'app/App.tsx'), options.source);
+    await mkdir(join(root, dirname(authFormModule)), { recursive: true });
+    await writeFile(join(root, authFormModule), options.source);
     await writeFile(
       join(root, 'index.html'),
-      '<!doctype html><title>auth</title><script type="module" src="/app/App.tsx"></script>',
+      `<!doctype html><title>auth</title><script type="module" src="/${authFormModule}"></script>`,
     );
     await build({
       root,
@@ -70,7 +71,7 @@ async function buildAuthForm(options: {
 
 describe('the bare auth-field variant', () => {
   it('finds every hint it strips exactly once in the real auth form', async () => {
-    const stripped = stripAuthFieldHints(await readFile('app/App.tsx', 'utf8'));
+    const stripped = stripAuthFieldHints(await readFile(authFormModule, 'utf8'));
 
     expect(stripped).not.toContain('autoComplete="nickname"');
     expect(stripped).not.toContain('autoComplete="email"');
@@ -134,7 +135,7 @@ describe('the bare auth-field variant', () => {
   });
 
   it('turns the real auth form’s one password input into plain text, hints stripped', async () => {
-    const plain = plainTextAuthFields(await readFile('app/App.tsx', 'utf8'));
+    const plain = plainTextAuthFields(await readFile(authFormModule, 'utf8'));
 
     expect(plain).not.toContain('type="password"');
     expect(plain).not.toContain('current-password');
