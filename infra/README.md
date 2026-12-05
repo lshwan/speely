@@ -542,9 +542,9 @@ infra/scripts/staging.sh run --image REGISTRY/PATH@sha256:DIGEST   # 테스트 �
 
 `run`은 무엇도 만들기 전에 블라인드 세션의 준비물을 읽기만으로 확인하고, 없으면 멈춘다: `CLAUDE_CODE_OAUTH_TOKEN`(`claude setup-token`) 또는 `ANTHROPIC_API_KEY`, `claude` CLI, 테스트 폰의 [ADB Keyboard](https://github.com/senzhk/ADBKeyBoard). 폰에 아무것도 설치하지 않는다.
 
-`run`은 같은 때에 `phone` 단계가 이 Mac에서 필요로 하는 두 가지도 확인하고, 하나라도 맞지 않으면 한 줄로 무엇을 할지 적고 멈춘다(`check`도 첫 단계 전에 같은 확인을 하고 "No step ran."으로 멈춘다). `--without-phone`이면 둘 다 건너뛴다.
+`run`은 같은 때에 Android 앱을 빌드해 폰에 설치하는 단계(`previous`, `phone`)가 이 Mac에서 필요로 하는 두 가지도 확인하고, 하나라도 맞지 않으면 멈춘다. 확인 도구가 무엇이 맞지 않고 무엇을 할지 한 줄로 적고, 마지막 줄은 어느 확인이 거부했고 아무것도 만들지 않았다는 것만 적는다. `check`도 첫 단계 전에 같은 확인을 하고 "No step ran."으로 멈추되, `--from`으로 고른 범위에 `previous`와 `phone`이 없으면(예: `--from ios`) 둘 다 건너뛰고 그 이유를 출력한다. `--without-phone`이면 둘 다 건너뛴다.
 
-- **Android 빌드의 JDK**: Gradle이 받는 Java 21–23(Capacitor가 21을 요구하고, Gradle 8.11은 23까지 돈다)이어야 한다. 셸의 `JAVA_HOME`이 맞으면 그것을, 아니면 Android Studio에 들어 있는 JDK(`/Applications/Android Studio.app/Contents/jbr/Contents/Home`)를 쓴다(`scripts/build/android-build-jdk.ts`, 경로는 여기 한 곳). 둘 다 아니면 멈춘다. `phone` 단계의 빌드(`npm run acceptance:android-build`)와 이전 릴리스 앱의 빌드도 같은 JDK로 돈다.
+- **Android 빌드의 JDK**: Gradle이 받는 Java 21–23(Capacitor가 21을 요구하고, Gradle 8.11은 23까지 돈다)이어야 한다. 셸의 `JAVA_HOME`, Android Studio에 들어 있는 JDK(`/Applications/Android Studio.app/Contents/jbr/Contents/Home`), macOS `/usr/libexec/java_home -v 21`이 가리키는 JDK 순으로 보고 처음 맞는 것을 쓴다(`scripts/build/android-build-jdk.ts`, 후보와 순서는 여기 한 곳). 셋 다 아니면 멈춘다. `phone` 단계의 빌드(`npm run acceptance:android-build`)와 이전 릴리스 앱의 빌드도 같은 JDK로 돈다.
 - **테스트 폰의 앱**: `SPEELY_PHYSICAL_SERIAL` 폰에 스테이징이 아닌 서버(로컬 베타 등)용으로 빌드된 Speely 앱이 있으면 멈춘다(`scripts/build/staging-test-phone-check.ts`). 그 위에 설치하지도, 지우지도 않는다. 그 앱이 내 베타가 아니라 남은 테스트 빌드라면 직접 `adb -s <시리얼> uninstall app.speely.diary`로 지운 뒤(폰의 그 앱 데이터가 지워진다) 다시 돌린다. 앱이 없거나 스테이징용이면 통과한다.
 
 통과한 확인은 `run.log`의 첫 줄("pre-create checks passed: …")에 적힌다.

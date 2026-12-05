@@ -10,6 +10,19 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const repositoryDirectory = resolve(__dirname, '../..');
 const stagingScripts = resolve(repositoryDirectory, 'infra/scripts/staging');
+const stagingScript = readFileSync(
+  resolve(repositoryDirectory, 'infra/scripts/staging.sh'),
+  'utf8',
+);
+
+/** staging.sh's own step lists, so these tests follow the order and the steps that build the Android app. */
+function stagingStepLists(): string {
+  const lines = stagingScript
+    .split('\n')
+    .filter(line => /^(check_steps|phone_build_steps)=\(/.test(line));
+  expect(lines).toHaveLength(2);
+  return lines.join('\n');
+}
 
 const temporaryRoots: string[] = [];
 
@@ -56,6 +69,7 @@ function stagingShell(
     `run_directory="${root}/run"`,
     `phone_cases=${options.phoneCases ?? 'required'}`,
     'SPEELY_PHYSICAL_SERIAL=R5TEST',
+    stagingStepLists(),
     body,
   ].join('\n');
   const outcome = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
@@ -90,7 +104,7 @@ describe('staging.sh run: the phone checks before anything is created', () => {
     const { status, output } = stagingRun({ jdk: 'accepted', phone: 'refused' });
     expect(output).toContain('The installed Speely app is built for http://127.0.0.1:4183');
     expect(output).toMatch(
-      /staging: pre-create: the test phone R5TEST was refused \(see above\); the run never installs over another server's app or uninstalls one, [^\n]*Nothing was created\.\n/,
+      /staging: pre-create: the test phone check refused R5TEST \(see above\)\. Nothing was created\.\n/,
     );
     expect(output).not.toContain('UP CALLED');
     expect(output).not.toContain('DOWN CALLED');
@@ -101,7 +115,7 @@ describe('staging.sh run: the phone checks before anything is created', () => {
     const { status, output } = stagingRun({ jdk: 'refused', phone: 'admitted' });
     expect(output).toContain('No JDK the Android build accepts');
     expect(output).toMatch(
-      /staging: pre-create: no JDK the Android build accepts \(see above\): install Android Studio or set JAVA_HOME to a JDK in the range above, then rerun\. Nothing was created\.\n/,
+      /staging: pre-create: the Android build JDK check refused \(see above\)\. Nothing was created\.\n/,
     );
     expect(output).not.toContain('staging-test-phone-check');
     expect(output).not.toContain('UP CALLED');
@@ -134,51 +148,102 @@ describe('staging.sh run: the phone checks before anything is created', () => {
   });
 });
 
+/** The real `staging.sh check`, every tool a check step would call a stand-in that refuses loudly. */
+function realStagingCheck(checkArguments: ReadonlyArray<string>): ShellOutcome {
+  const root = mkdtempSync(join(tmpdir(), 'speely-staging-check-'));
+  temporaryRoots.push(root);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, 'npx'),
+    '#!/bin/bash\necho "NPX $*"\ncase "$*" in *android-build-jdk-check*) echo "No JDK the Android build accepts" >&2; exit 1 ;; esac\n',
+    { mode: 0o755 },
+  );
+  writeFileSync(join(bin, 'gcloud'), '#!/bin/bash\necho "GCLOUD CALLED"; exit 1\n', {
+    mode: 0o755,
+  });
+  const outcome = spawnSync(
+    '/bin/bash',
+    [join(repositoryDirectory, 'infra/scripts/staging.sh'), 'check', ...checkArguments],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH ?? ''}`,
+        SPEELY_PHYSICAL_SERIAL: 'R5TEST',
+      },
+    },
+  );
+  return { status: outcome.status, output: outcome.stdout + outcome.stderr, runLog: '' };
+}
+
 describe('staging.sh check: the phone checks before any step', () => {
   it('refuses a foreign app before the first step, saying no step ran', () => {
     const { status, output } = stagingShell(
       [
         npxStandIn({ jdk: 'accepted', phone: 'refused' }),
-        'check_phone_build_inputs "No step ran."',
+        'check_phone_build_inputs "No step ran." previous',
         'echo "STEPS RAN"',
       ].join('\n'),
     );
-    expect(output).toMatch(/was refused \(see above\);[^\n]* No step ran\.\n/);
+    expect(output).toMatch(/check refused R5TEST \(see above\)\. No step ran\.\n/);
     expect(output).not.toContain('STEPS RAN');
     expect(status).toBe(1);
   });
 
+  it.each(['previous', 'switch', 'acceptance', 'phone'])(
+    'runs both checks from %s, whose range still builds the Android app',
+    fromStep => {
+      const { status, output } = stagingShell(
+        [
+          npxStandIn({ jdk: 'refused', phone: 'admitted' }),
+          `check_phone_build_inputs "No step ran." ${fromStep}`,
+        ].join('\n'),
+      );
+      expect(output).toContain('pre-create: the Android build JDK check refused');
+      expect(status).toBe(1);
+    },
+  );
+
+  it.each(['ios', 'operations', 'logs', 'blind'])(
+    'skips both checks from %s, past every step that builds the Android app, saying why',
+    fromStep => {
+      const { status, output } = stagingShell(
+        [
+          npxStandIn({ jdk: 'refused', phone: 'refused' }),
+          `check_phone_build_inputs "No step ran." ${fromStep}`,
+        ].join('\n'),
+      );
+      expect(output).not.toContain('NPX');
+      expect(output).toContain(
+        `pre-create: the test phone and Android build checks skipped: no step from ${fromStep} on builds the Android app (previous phone)`,
+      );
+      expect(status).toBe(0);
+    },
+  );
+
   it('runs the real staging.sh check through the refusal before preparing any step', () => {
-    const root = mkdtempSync(join(tmpdir(), 'speely-staging-check-'));
-    temporaryRoots.push(root);
-    const bin = join(root, 'bin');
-    mkdirSync(bin);
-    // Every tool a check step would call refuses loudly, so a step that ran would show.
-    writeFileSync(
-      join(bin, 'npx'),
-      '#!/bin/bash\necho "NPX $*"\ncase "$*" in *android-build-jdk-check*) echo "No JDK the Android build accepts" >&2; exit 1 ;; esac\n',
-      { mode: 0o755 },
-    );
-    writeFileSync(join(bin, 'gcloud'), '#!/bin/bash\necho "GCLOUD CALLED"; exit 1\n', {
-      mode: 0o755,
-    });
-    const outcome = spawnSync(
-      '/bin/bash',
-      [join(repositoryDirectory, 'infra/scripts/staging.sh'), 'check'],
-      {
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          PATH: `${bin}:${process.env.PATH ?? ''}`,
-          SPEELY_PHYSICAL_SERIAL: 'R5TEST',
-        },
-      },
-    );
-    const output = outcome.stdout + outcome.stderr;
-    expect(output).toContain('pre-create: no JDK the Android build accepts');
+    const { status, output } = realStagingCheck([]);
+    expect(output).toContain('pre-create: the Android build JDK check refused');
     expect(output).toContain('No step ran.');
+    expect(output).not.toContain('GCLOUD CALLED');
     expect(output).not.toContain('== staging step');
-    expect(outcome.status).toBe(1);
+    expect(status).toBe(1);
+  });
+
+  it('lets the real staging.sh check --from ios past the checks it does not need', () => {
+    const { output } = realStagingCheck(['--from', 'ios']);
+    expect(output).not.toContain('android-build-jdk-check');
+    expect(output).toContain('no step from ios on builds the Android app');
+    expect(output).toContain('staging: gcloud is not logged in');
+  });
+
+  it('refuses an unknown --from step before any check or step', () => {
+    const { status, output } = realStagingCheck(['--from', 'iso']);
+    expect(output).toContain('unknown step iso');
+    expect(output).not.toContain('NPX');
+    expect(output).not.toContain('GCLOUD CALLED');
+    expect(status).toBe(1);
   });
 });
 

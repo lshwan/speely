@@ -124,24 +124,42 @@ check_same_commit_gate() {
     || fail "the same-commit gate did not pass on $commit, the commit the release candidate $1 was built from. Nothing was created."
 }
 
-# What the phone steps need from this Mac, checked before anything is created or billed: a test phone holding no
-# Speely app built for another server, and a JDK Gradle accepts. It never installs over or uninstalls an app.
+# Whether the steps from the named one on hold one that builds the Android app and installs it on the test phone.
+range_builds_phone_app() {
+  local from="$1" started=0 step build_step
+  for step in "${check_steps[@]}"; do
+    [ "$step" = "$from" ] && started=1
+    [ "$started" -eq 1 ] || continue
+    for build_step in "${phone_build_steps[@]}"; do
+      [ "$step" = "$build_step" ] && return 0
+    done
+  done
+  return 1
+}
+
+# What the phone steps need from this Mac, checked before anything is created or billed when the steps from the
+# named one (the first by default) on build the Android app: a test phone holding no Speely app built for another
+# server, and a JDK Gradle accepts. It never installs over or uninstalls an app. Each tool's refusal says what to do.
 check_phone_build_inputs() {
-  local consequence="$1" java_home domain
+  local consequence="$1" from="${2:-${check_steps[0]}}" java_home domain
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "pre-create: the test phone and Android build checks skipped by --without-phone"
+    return 0
+  fi
+  if ! range_builds_phone_app "$from"; then
+    echo "pre-create: the test phone and Android build checks skipped: no step from $from on builds the Android app (${phone_build_steps[*]})"
     return 0
   fi
   require_test_phone "The phone steps install the candidate on it. $consequence"
   domain="$(staging_domain_from_tfvars)" && [ -n "$domain" ] \
     || fail "pre-create: $staging_tfvars names no domain. $consequence"
   java_home="$(android_build_java_home)" \
-    || fail "pre-create: no JDK the Android build accepts (see above): install Android Studio or set JAVA_HOME to a JDK in the range above, then rerun. $consequence"
+    || fail "pre-create: the Android build JDK check refused (see above). $consequence"
   echo "pre-create: the Android build JDK passed ($java_home)"
   (
     cd "$repository_directory"
     SPEELY_ACCEPTANCE_BASE_URL="https://$domain" npx tsx scripts/build/staging-test-phone-check.ts
-  ) || fail "pre-create: the test phone $SPEELY_PHYSICAL_SERIAL was refused (see above); the run never installs over another server's app or uninstalls one, so remove a leftover test build by hand (never your own beta) and rerun. $consequence"
+  ) || fail "pre-create: the test phone check refused $SPEELY_PHYSICAL_SERIAL (see above). $consequence"
   echo "pre-create: the test phone $SPEELY_PHYSICAL_SERIAL passed (no Speely app built for another server)"
 }
 

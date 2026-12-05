@@ -11,7 +11,8 @@
 #       a test phone holding no Speely app built for another server; --without-phone skips them, and the run then
 #       ends as NOT an acceptance pass.
 #   infra/scripts/staging.sh up --image REGISTRY/PATH@sha256:DIGEST   up on production's image; the candidate waits for switch
-#   infra/scripts/staging.sh check [--from STEP] [--without-phone]   the steps in order, without down
+#   infra/scripts/staging.sh check [--from STEP] [--without-phone]   the steps in order, without down; the JDK and
+#       test phone checks run first only when the range holds a step that builds the Android app (previous, phone)
 #   infra/scripts/staging.sh STEP                   one step
 #   infra/scripts/staging.sh down [--all]
 #       destroys everything billable and keeps the slow-to-create, near-free resources for the next
@@ -44,6 +45,9 @@ done
 # blind ends the checks, its own oracles watching staging's logs for its window. After the steps, passed or
 # failed, check_and_trace (run.sh) traces every acceptance case.
 check_steps=(previous switch upgraded provision edge seed acceptance phone ios operations reboot cutover logs blind)
+# The steps that build the Android app on this Mac and install it on the test phone: the pre-create checks of the
+# JDK and the phone's app run only when one of them is in the requested range.
+phone_build_steps=(previous phone)
 usage="Usage: infra/scripts/staging.sh run --image IMAGE@sha256:DIGEST [--without-phone] | up --image IMAGE@sha256:DIGEST | check [--from STEP] [--without-phone] | STEP | down [--all] (STEP: ${check_steps[*]})"
 
 is_check_step() {
@@ -65,13 +69,15 @@ case "$command" in
     ;;
   down) step_down "${2:-}" ;;
   check)
-    check_phone_build_inputs "No step ran."
-    prepare_staging_run
     case "${2:-}" in
-      '') check_and_trace ;;
-      --from) check_and_trace "${3:?$usage}" ;;
+      '') from_step="${check_steps[0]}" ;;
+      --from) from_step="${3:?$usage}" ;;
       *) fail "$usage" ;;
     esac
+    is_check_step "$from_step" || fail "unknown step $from_step. $usage"
+    check_phone_build_inputs "No step ran." "$from_step"
+    prepare_staging_run
+    check_and_trace "$from_step"
     [ "$phone_cases" != skipped ] || exit "$not_an_acceptance_pass_status"
     ;;
   *)
