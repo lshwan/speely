@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -523,6 +524,15 @@ it('launches the agent restricted to the phone and its own findings, with no web
   expect(settings).toContain('"WebFetch","WebSearch"');
   expect(settings).toContain(`"Edit(/${workspace.directory}/phone)"`);
   expect(settings).not.toMatch(/"Bash\((?!\.\/phone)/);
+  expect(agentSettings(workspace)).toMatchObject({
+    enabledPlugins: {
+      'cc-plugin-agents-md@builtin': false,
+      'cc-plugin-privacy@builtin': false,
+      'cc-plugin-plugin-authoring@builtin': false,
+      'cc-plugin-telemetry@builtin': false,
+      'cc-plugin-verbs@builtin': false,
+    },
+  });
 });
 
 async function fakeAdb(
@@ -867,6 +877,8 @@ it('reports a session server that dies mid-session', async () => {
   expect(exits).toEqual(['exit code 7']);
 });
 
+const dryRunJevKey = `synthetic-jev-key-${randomUUID()}`;
+
 async function dryRunSession(serverScript: string): Promise<{
   result: SessionResult;
   hitKinds: string[];
@@ -874,7 +886,7 @@ async function dryRunSession(serverScript: string): Promise<{
   const result = await runExploratorySession({
     repoRoot: await fakeRepository(serverScript),
     mode: { type: 'dry-run' },
-    target: { type: 'local', serverPort: await freePort(), jevKey: 'test-key' },
+    target: { type: 'local', serverPort: await freePort(), jevKey: dryRunJevKey },
     budgetMinutes: 1,
     maxTurns: 1,
     maxBudgetUsd: 1,
@@ -886,6 +898,25 @@ async function dryRunSession(serverScript: string): Promise<{
     .parse(JSON.parse(await readFile(result.summaryPath, 'utf8')));
   return { result, hitKinds: summary.oracleHits.map(hit => hit.kind) };
 }
+
+it('keeps the Jev key out of every report file, recording only that one was set', async () => {
+  const { result } = await dryRunSession(`${readyMessage}setTimeout(() => process.exit(3), 10);\n`);
+  const summary = z
+    .looseObject({ target: z.unknown() })
+    .parse(JSON.parse(await readFile(result.summaryPath, 'utf8')));
+  expect(summary.target).toEqual(expect.objectContaining({ type: 'local', jevKey: 'present' }));
+  const reportFiles = await readdir(result.reportDirectory, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const contents = await Promise.all(
+    reportFiles
+      .filter(entry => entry.isFile())
+      .map(entry => readFile(join(entry.parentPath, entry.name), 'utf8')),
+  );
+  expect(contents.length).toBeGreaterThan(0);
+  for (const content of contents) expect(content).not.toContain(dryRunJevKey);
+});
 
 it('fails a dry-run session whose server exits on its own, with a non-zero exit code', async () => {
   const { result, hitKinds } = await dryRunSession(

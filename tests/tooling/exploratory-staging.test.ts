@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -852,6 +852,12 @@ it("runs a staging dry run against staging's logs only, and fails it on any orac
   const clean = await stagingDryRun([]);
   expect(clean.result.passed).toBe(true);
   expect(clean.summary.target).toEqual({ type: 'staging', origin });
+  const reportFiles = await readdir(clean.result.reportDirectory, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  for (const entry of reportFiles.filter(file => file.isFile()))
+    expect(await readFile(join(entry.parentPath, entry.name), 'utf8')).not.toContain(resendKey);
   expect(await readFile(clean.gcloudCalls, 'utf8')).toContain('--project=speely-staging ');
   expect(await readTriage(clean.result.reportDirectory)).toMatchObject({ findings: [] });
 
