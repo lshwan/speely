@@ -10,8 +10,8 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 
 | 항목 | Google Play | App Store |
 | --- | --- | --- |
-| 앱 아이콘 | 사용자 필요 | 사용자 필요 |
-| 스플래시 | 사용자 필요 | 사용자 필요 |
+| 앱 아이콘 | 저장소에서 완료(Q8), 실제 빌드 확인 필요 | 저장소에서 완료(Q8), 실제 빌드 확인 필요 |
+| 스플래시 | 저장소에서 완료(Q8), 실제 빌드 확인 필요 | 저장소에서 완료(Q8), 실제 빌드 확인 필요 |
 | 버전·빌드 번호 | 저장소에서 완료(1.0 / 1), 올리는 규칙은 아래 | 저장소에서 완료(1.0 / 1) |
 | 대상/최소 SDK | 저장소에서 완료(target 36, min 23) | 사용자 필요(Xcode 26 빌드 호스트) |
 | 권한 선언과 근거 | 사용자 필요(SMS 권한 신고서) | 해당 권한 없음 |
@@ -23,17 +23,17 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 | iPad 지원 | 해당 없음 | 저장소에서 완료(웹 레이아웃·태블릿 e2e·iPad 시뮬레이터 실행 경로), iPad 시뮬레이터 전체 실행은 미완료 |
 | 접근성 | 저장소에서 완료(PR #57, 2026-10-23 병합), 실기기 TalkBack 점검은 사용자 필요 | 저장소에서 완료(PR #57), 실기기 VoiceOver 점검은 사용자 필요 |
 
-## 아이콘과 스플래시 — 사용자 필요
+## 아이콘과 스플래시 — 저장소에서 완료 (Q8)
 
-현재(2026-12-04 확인, 첫 커밋 이후 변경 없음) Android `mipmap-*`와 iOS `AppIcon.appiconset`, 두 플랫폼의 스플래시는 Capacitor 기본 이미지(파란 X 모양)다. Speely 브랜드 이미지가 아니므로 그대로 제출하면 안 된다. 브랜드 원본은 사용자가 정한다.
+2026-12-05: Capacitor 기본 이미지(파란 X)를 Speely 마크로 바꿨다. 원본은 `app/design/brand/`의 SVG 마크 세 개(`leaf`, `spark`, `letter-s`)이고, 기본값은 `leaf`다. 색은 `.brand` 잉크 `#48543b`와 캔버스 `#f7f4ee`. `npx tsx scripts/build/generate-brand-icons.ts`가 아래를 모두 다시 만든다. 마크를 바꾸려면 `scripts/build/brand-icons.ts`의 `selectedMark` 한 줄을 고치고 생성기를 다시 돌린다. 후보 비교: [icon-candidates.png](../brand/icon-candidates.png).
 
-필요한 원본과 크기:
+- Android 적응형 아이콘: 전경 `mipmap-*/ic_launcher_foreground.png`(108~432, 마크는 지름 66dp 안전 영역 안), 배경색 `@color/ic_launcher_background`(`values/brand_colors.xml`), Android 13 테마 아이콘용 `monochrome` 레이어. 구형 `ic_launcher.png`/`ic_launcher_round.png`(48~192).
+- Android 스플래시: `drawable*/splash.png`(API 30 이하), API 31 이상은 시스템이 적응형 아이콘을 `@color/splash_background` 위에 그린다.
+- iOS: `AppIcon-512@2x.png` 1024×1024, 알파 채널 없음. `Splash.imageset` 2732×2732 세 장.
+- Play 등록정보 아이콘: `docs/brand/play-store-icon-512.png`(512×512, 업로드는 사용자).
+- 웹 파비콘: `app/design/brand/favicon.svg`.
 
-- Android 적응형 아이콘: 전경 432×432(안전 영역 지름 264) + 배경색, 각 밀도 `mdpi 108`·`hdpi 162`·`xhdpi 216`·`xxhdpi 324`·`xxxhdpi 432`. 기존 `ic_launcher.png`/`ic_launcher_round.png`(48~192px)도 함께 교체. Play 등록정보 아이콘 512×512 PNG(32비트, 1 MB 이하).
-- iOS: 1024×1024 단일 아이콘(투명도 없음). 현재 `AppIcon-512@2x.png` 자리.
-- 스플래시: Android `drawable-port-*`/`drawable-land-*`의 `splash.png`, iOS `Splash.imageset` 2732×2732. 배경 `#f7f4ee`와 같은 색 위 로고를 권장.
-
-원본(SVG 또는 1024px PNG)을 받으면 각 크기 생성은 저장소 작업으로 처리할 수 있다.
+`tests/tooling/brand-icons.test.ts`가 크기, 알파 채널 유무, 안전 영역, 파비콘과 색 리소스가 선택한 마크에서 생성됐는지 확인한다. 실제 Android/iOS 빌드에서 런처·스플래시·테마 아이콘 모양 확인은 아직 하지 않았다.
 
 ## 버전·빌드 번호 — 저장소에서 완료
 
