@@ -34,6 +34,7 @@ import {
   prepareStagingAccounts,
   startLocalTarget,
   startStagingTarget,
+  summarizeTarget,
   type SessionTarget,
   type StagingAccounts,
   type TargetOracles,
@@ -609,7 +610,7 @@ export async function runExploratorySession(options: SessionOptions): Promise<Se
     session: {
       sessionId: paths.sessionId,
       mode: mode.type,
-      target: target.type === 'staging' ? { type: 'staging', origin: target.origin } : target,
+      target: summarizeTarget(target),
       model: mode.type === 'phone' ? mode.model : undefined,
       serial: record.phone?.adb.serial,
       phoneModel: record.phone?.facts.model,

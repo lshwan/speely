@@ -38,6 +38,24 @@ export type SessionTarget =
       logSettleMs?: number;
     };
 
+/** How the report records a target: never a key's value, only whether one was set. */
+export type TargetSummary =
+  | { type: 'local'; serverPort: number; jevKey: 'present' | 'absent' }
+  | { type: 'staging'; origin: string };
+
+export function summarizeTarget(target: SessionTarget): TargetSummary {
+  switch (target.type) {
+    case 'local':
+      return {
+        type: 'local',
+        serverPort: target.serverPort,
+        jevKey: target.jevKey === '' ? 'absent' : 'present',
+      };
+    case 'staging':
+      return { type: 'staging', origin: target.origin };
+  }
+}
+
 /** What a started target gives the rest of the session. */
 export type TargetOracles = {
   route: PhoneRoute;

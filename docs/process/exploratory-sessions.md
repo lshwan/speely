@@ -193,7 +193,10 @@ repository or sits below any `CLAUDE.md`, `.claude`, `AGENTS.md` or `.git`. The 
 The agent is `claude -p` with `--restricted`, the tools Bash, Read, Write, Edit, Glob and Grep,
 permission mode `dontAsk`, and harness settings that allow only `./phone` in Bash, reading the
 workspace, and writing `FINDINGS.md` and `notes/`; WebFetch and WebSearch are denied. No MCP
-servers, plugins, skills or slash commands. Its environment is an allow-list (PATH without the
+servers, plugins, skills or slash commands. The CLI loads its built-in plugins even from a fresh
+home and no launch flag turns them off, so the harness settings disable every built-in
+plugin id the CLI binary carries (`enabledPlugins`; ids it does not know are accepted). A
+built-in plugin a newer CLI adds loads, fails the blindness check, and needs its id added there. Its environment is an allow-list (PATH without the
 repository's tools, locale, the Claude token) with a fresh `HOME` and `CLAUDE_CONFIG_DIR`:
 `TYPESAFE_API_KEY` and every other secret stay behind.
 
@@ -309,7 +312,7 @@ Under the ignored `reports/exploratory/<session>/`:
 
 | File | What |
 | --- | --- |
-| `summary.json` | For triage: each finding with its steps, the phone actions it cites and the recordings covering them; each oracle hit with the action that preceded it |
+| `summary.json` | No secret values: the target's Jev key appears only as `present` or `absent`. For triage: each finding with its steps, the phone actions it cites and the recordings covering them; each oracle hit with the action that preceded it |
 | `phone-restore.json` | The owner's phone values before the session, for `restore-phone.ts`; renamed `phone-restore.restored.json` once they are back |
 | `action-log.jsonl` | Every phone request: step, times, words, outcome, output |
 | `agent-transcript.jsonl`, `agent-stderr.log`, `agent-plan.json` | The agent's stream-json transcript, its stderr, and the command line with the environment's keys |

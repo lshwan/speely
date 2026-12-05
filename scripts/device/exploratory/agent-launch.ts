@@ -99,10 +99,39 @@ export function agentEnvironment(
   return environment;
 }
 
+/**
+ * Every plugin built into the claude CLI, which loads some even from a fresh home and no launch flag turns off
+ * (`--safe-mode` keeps them); agents-md reads instruction files. The blindness check refuses any a newer CLI adds.
+ */
+const builtInPlugins: ReadonlyArray<string> = Object.freeze([
+  'cc-plugin-agents-md@builtin',
+  'cc-plugin-claude-test@builtin',
+  'cc-plugin-diff@builtin',
+  'cc-plugin-easel@builtin',
+  'cc-plugin-example-prompts@builtin',
+  'cc-plugin-hipaa-default@builtin',
+  'cc-plugin-keep-awake@builtin',
+  'cc-plugin-mermaid@builtin',
+  'cc-plugin-mods-guide@builtin',
+  'cc-plugin-plugin-authoring@builtin',
+  'cc-plugin-privacy@builtin',
+  'cc-plugin-promos@builtin',
+  'cc-plugin-responsive-mode@builtin',
+  'cc-plugin-sec-default@builtin',
+  'cc-plugin-telemetry@builtin',
+  'cc-plugin-terminal-progress@builtin',
+  'cc-plugin-tips@builtin',
+  'cc-plugin-title-mark@builtin',
+  'cc-plugin-verbs@builtin',
+  'cc-plugin-you-should-know@builtin',
+]);
+
 /** Claude Code settings for the session: the phone command and the workspace's files, nothing else. */
 export function agentSettings(workspace: BlindWorkspace): Record<string, unknown> {
   const root = `/${workspace.directory}`;
   return {
+    // `enabledPlugins` takes exact ids only; a `*@builtin` wildcard is ignored.
+    enabledPlugins: Object.fromEntries(builtInPlugins.map(plugin => [plugin, false])),
     permissions: {
       defaultMode: 'dontAsk',
       allow: [
