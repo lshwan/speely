@@ -493,6 +493,7 @@ export function ImportDialog({
     await runBusy(async () => {
       await outbox.forget(pending);
       setError('');
+      setPreviewSaveError('');
     });
   }
 
@@ -789,7 +790,7 @@ export function ImportDialog({
   }
 
   function requestClose() {
-    if (entryMode === 'paste' && hasUnkeptReview) {
+    if (hasUnkeptReview) {
       setUnkeptClosePrompt(true);
       return;
     }
@@ -1149,6 +1150,8 @@ export function ImportDialog({
   }
 
   const manualDefaults = manualValues.current;
+  // The preview, which shows its own save error, is replaced while a failed save waits for recovery.
+  const visibleError = error || (outbox.recovered ? previewSaveError : '');
 
   return (
     <div
@@ -1208,9 +1211,9 @@ export function ImportDialog({
             </button>
           </div>
         )}
-        {error && (
+        {visibleError && (
           <p role="alert" className="error">
-            {error}
+            {visibleError}
           </p>
         )}
         {entryMode === 'paste' && failedSection && failedSection.raw === raw && (

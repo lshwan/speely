@@ -1,7 +1,6 @@
 import {
   maximumAmountWon,
   maximumInstallmentMonths,
-  type ExtractedTransaction,
   type GroupCategory,
   type Transaction,
 } from '../../domain/contracts';
@@ -16,19 +15,15 @@ import { CircleAlert } from 'lucide-react';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields, type People } from '../ledger/PeopleFields';
 import { RefundLink } from './RefundLink';
-import type { PreviewField, PreviewProblems } from '../../domain/import-review';
+import type { PreviewField, PreviewProblems, ReviewedRow } from '../../domain/import-review';
 
 /** One read row the user reviews and corrects before it is imported. */
-export type PreviewRow = ExtractedTransaction &
+export type PreviewRow = ReviewedRow &
   People & {
-    groupCategoryId?: string | null;
     sourceExcerpt: string;
     sectionIndex: number;
     sectionCount: number;
-    clientId: string;
-    sourceKey: string;
     issues: string[];
-    refundOf: string | null;
   };
 
 type PreviewRowsUpdate = (current: PreviewRow[]) => PreviewRow[];
@@ -118,7 +113,11 @@ function PreviewRowFields({
   const invalid = (field: PreviewField) => problems?.includes(field) || undefined;
 
   return (
-    <div id={draftElementId(row.clientId)} className={problems ? 'draft needs-fix' : 'draft'}>
+    <div
+      id={draftElementId(row.clientId)}
+      className={problems ? 'draft needs-fix' : 'draft'}
+      tabIndex={problems ? -1 : undefined}
+    >
       {problems && (
         <p className="draft-problem">
           <CircleAlert size={16} aria-hidden="true" />
@@ -325,8 +324,11 @@ export function ImportPreview({
     if (!firstRow) return;
 
     const draft = document.getElementById(draftElementId(firstRow.clientId));
-    draft?.scrollIntoView({ block: 'start' });
-    draft?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus({ preventScroll: true });
+    if (!draft) return;
+
+    draft.scrollIntoView({ block: 'start' });
+    const firstInvalid = draft.querySelector<HTMLElement>('[aria-invalid="true"]') ?? draft;
+    firstInvalid.focus({ preventScroll: true });
   }
 
   return (

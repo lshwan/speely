@@ -100,3 +100,42 @@ test('closing over read drafts that are not kept asks first, and keeping survive
   await page.getByRole('button', { name: '보관하지 않고 닫기', exact: true }).click();
   await expect(dialog).toBeHidden();
 });
+
+test('a refused save shows its reason above the register button, a lost one beside the recovery', async ({
+  page,
+}) => {
+  await previewTableRows(page);
+  const register = page.getByRole('button', { name: '확인한 내역 2건 등록', exact: true });
+
+  await page.route('**/api/groups/*/transactions', route =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 400, json: { error: '합성 거절 사유' } })
+      : route.fallback(),
+  );
+  await register.click();
+  const refusal = page.locator('.drafts .error');
+  await expect(refusal).toContainText('합성 거절 사유');
+  await expect(refusal).toBeInViewport();
+
+  await page.unroute('**/api/groups/*/transactions');
+  await page.route('**/api/groups/*/transactions', route =>
+    route.request().method() === 'POST' ? route.abort() : route.fallback(),
+  );
+  await register.click();
+  await expect(page.locator('.draft')).toHaveCount(0);
+  await expect(page.getByRole('dialog').getByRole('alert').first()).toContainText(
+    '서버에 연결하지 못했어요',
+  );
+});
+
+test('closing from the manual tab still asks while read drafts are not kept', async ({ page }) => {
+  await previewTableRows(page);
+  await page.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
+
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(
+    '보관하지 않은 확인 내역은 앱을 닫으면 사라져요.',
+  );
+  await page.getByRole('button', { name: '보관하지 않고 닫기', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
