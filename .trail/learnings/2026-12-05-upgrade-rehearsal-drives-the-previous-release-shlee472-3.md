@@ -7,7 +7,6 @@ cost: { minutes: 1, tokens: 2300 }
 id: l-15ff9108
 scope: repo
 status: active
-replaces: l-e944af05
 src: agent
 touches:
   - infra/scripts/staging/upgrade.sh
