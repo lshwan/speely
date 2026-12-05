@@ -96,7 +96,10 @@ for (const startedOn of startingDevices) {
     await expect(authForm(deletingDevice.page())).toBeVisible();
 
     await expect(authForm(openDevice.page())).toBeVisible({ timeout: remoteErasureCheckMs });
-    expect(await storageMentions(openDevice, user.id)).toBe(false);
+    // A refused request can show the form before the signed-out deletion check erases the device.
+    await expect
+      .poll(() => storageMentions(openDevice, user.id), { timeout: remoteErasureCheckMs })
+      .toBe(false);
     await expectSignInRefused(openDevice, account);
   });
 

@@ -67,7 +67,10 @@ test('[W21] a deletion made in one browser reaches the other open browser, which
   accounts.deleted(account);
 
   await expect(authForm(onWeb.page())).toBeVisible({ timeout: remoteErasureCheckMs });
-  expect(await storageMentions(onWeb, user.id)).toBe(false);
+  // A refused request can show the form before the signed-out deletion check erases the browser.
+  await expect
+    .poll(() => storageMentions(onWeb, user.id), { timeout: remoteErasureCheckMs })
+    .toBe(false);
   await expectSignInRefused(onWeb, account);
 });
 
