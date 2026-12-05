@@ -155,6 +155,71 @@ test('another device deletion clears linked local drafts after unavailable proof
   }
 });
 
+const sessionEndedNotice = '로그인이 끝나 로그아웃됐어요. 다시 로그인해 주세요.';
+
+async function expectErasedToSignUp(page: Page, owner: string) {
+  await expect.poll(() => erasedDraftState(page, owner)).toEqual(erased);
+  await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '내 가계부 만들기' })).toBeVisible();
+  await expect(page.getByText(sessionEndedNotice)).toHaveCount(0);
+}
+
+test('another device deletion found by the check while signed in erases and opens sign-up, without a session-ended notice', async ({
+  page,
+  browser,
+}) => {
+  const account = await register(page);
+  await openAndLink(page);
+  await seed(page, account, '열린 앱에서 원격 삭제할 초안');
+
+  const remote = await browser.newContext();
+
+  try {
+    await removeRemotely(await remote.newPage(), account.email);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+    await expectErasedToSignUp(page, account.owner);
+  } finally {
+    await remote.close();
+  }
+});
+
+test('another device deletion first seen as a refused request still erases and opens sign-up', async ({
+  page,
+  browser,
+}) => {
+  const account = await register(page);
+  await openAndLink(page);
+  await seed(page, account, '거절 뒤 원격 삭제할 초안');
+
+  const remote = await browser.newContext();
+
+  try {
+    await page.route('**/api/account/deletion-result', route =>
+      route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'synthetic unavailable proof' }),
+      }),
+    );
+    await removeRemotely(await remote.newPage(), account.email);
+
+    // Settings asks the server for the email status, which the deleted account's session cannot read.
+    await page
+      .getByRole('button', { name: /^설정( 열기)?$/ })
+      .filter({ visible: true })
+      .click();
+    await expect(page.locator('.auth-form form')).toBeVisible();
+
+    await page.unroute('**/api/account/deletion-result');
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+    await expectErasedToSignUp(page, account.owner);
+  } finally {
+    await remote.close();
+  }
+});
+
 test('ordinary logout and a negative proof preserve local drafts', async ({ page }) => {
   const account = await register(page);
   await openAndLink(page);

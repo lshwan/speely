@@ -124,7 +124,6 @@ const themeNames = {
 const ledgerReloadFailedMessage = '소비 내역을 다시 불러오지 못했어요. 잠시 후 다시 시도하세요.';
 
 function App() {
-  const { erasingOwner, setErasingOwner } = useErasingOwner();
   const privacyPolicyUrl = usePrivacyPolicyUrl();
 
   const [me, setMe] = useState<Me | null>(null);
@@ -132,6 +131,14 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const lastSession = useLastSession();
+
+  const { erasingOwner, setErasingOwner } = useErasingOwner(ownerId => {
+    if (ownerId !== me?.user.id) return;
+    // Forgotten before the erasure's refusals land, so they read as a deletion, not an ended session.
+    void lastSession.forget().catch(() => {
+      // The erasure forgets this account's stored ids itself; the run's flag is already cleared.
+    });
+  });
   const rememberConfirmedSession = useEffectEvent(lastSession.remember);
   const [sessionNotice, setSessionNotice] = useState('');
   const [offlineResend, setOfflineResend] = useState(false);
