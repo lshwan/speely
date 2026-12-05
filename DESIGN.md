@@ -191,7 +191,7 @@ components:
 
 This file records the incumbent system as it ships today, plus the user's binding rules of 2026-12-05. Lines tagged (inferred) were read from the screens' code, their copy and the brand assets, and still need the user's confirmation. Everything else traces to the file it names, or to the brand files PR #127 added (`app/design/brand/`, `scripts/build/brand-icons.ts`).
 
-**Tokens.** `app/styles/tokens.css` is the one source for every colour, type step, radius, shadow and spacing value; the frontmatter mirrors it, and the prose below names each token's roles. The widget default fills still live in `domain/templates.ts`.
+**Tokens.** `app/styles/tokens.css` is the one source for every colour, type step, radius, shadow and spacing value; the frontmatter mirrors it, and the prose below names each token's roles. Two sets of colours live outside it: the widget default fills in `domain/templates.ts`, and the gauge ring's inline gradient in `app/design/WidgetBody.tsx`, left for the dashboard unit.
 
 ## Overview
 
@@ -275,7 +275,7 @@ A low-chroma palette of olive, moss and sage greens on warm cream paper, with gr
 - **Amount** (`amount`): the total widget's won amount, with the "원" unit at 18px weight 400. 30px at 1050px and below, 24px on phones.
 - **Title** (`title`): panel and section headings. The login form heading is 24px.
 - **Widget title** (`widget-title`): widget headings, in muted ink. 11px on phones.
-- **Body** (`body`): the root size. Most running text overrides it to `body-small`, the commonest size in the stylesheet (27 declarations).
+- **Body** (`body`): the root size. Most running text overrides it to `body-small` (`text-sm`); captions, kickers and pills use `text-xs`, the floor.
 - **Label** (`label`): Latin uppercase eyebrows such as "MY SPENDING DIARY". The workspace label, widget kickers and the receipt heading use the same tracked style.
 - **Hand** (`hand`): note widgets, the calendar's month caption and the sidebar tagline (12 and 13px there). The dashboard's `hand` font option sets every widget in it, and the `serif` option sets them in Georgia.
 
@@ -293,10 +293,10 @@ A low-chroma palette of olive, moss and sage greens on warm cream paper, with gr
 
 The desktop shell is a fixed left sidebar beside a scrolling main column. The main column holds a topbar, a page heading row and the page body. Breakpoints:
 
-- **1350px and wider:** the diary grid goes from 2 to 4 columns. Total, note and bar widgets span 2, and the receipt spans 2 by 2. The page gutter grows to 55px.
-- **Default desktop:** a 236px sidebar, main column up to 1550px, a 48px gutter and an 83px topbar with a hairline. The diary grid has 2 columns, a 24px gap (`2xl`) and a maximum width of 1120px, centred.
-- **1050px and narrower:** the sidebar shrinks to 195px and the gutter to 25px. Page actions wrap under the title, and paired panels stack.
-- **700px and narrower (phones):** the sidebar becomes a 72px bottom tab bar, plus the bottom safe area, with five icon-over-label tabs and a 12px backdrop blur. Settings and the ledger switch move to the topbar. The gutter is 18px, the topbar 60px, and the widget inspector becomes a bottom sheet of at most 55% of the viewport height.
+- **1350px and wider:** the diary grid goes from 2 to 4 columns. Total, note and bar widgets span 2, and the receipt spans 2 by 2. The page gutter stays `space-5xl`.
+- **Default desktop:** a 236px sidebar, main column up to 1550px, a `space-5xl` (48px) gutter and an 83px topbar with a hairline. The diary grid has 2 columns, a 24px gap (`2xl`) and a maximum width of 1120px, centred.
+- **1050px and narrower:** the sidebar shrinks to 195px and the gutter to `space-2xl` (24px). Page actions wrap under the title, and paired panels stack.
+- **700px and narrower (phones):** the sidebar becomes a 72px bottom tab bar, plus the bottom safe area, with five icon-over-label tabs and a 12px backdrop blur. Settings and the ledger switch move to the topbar. The gutter is `space-xl` (20px), the topbar 60px, and the widget inspector becomes a bottom sheet of at most 55% of the viewport height.
 - **460px and narrower:** forms and the diary grid collapse to one column.
 - **Coarse pointer or 700px and narrower:** every button, summary, select and text field is at least 44px tall, buttons and summaries are at least 44px wide, and every checkbox or radio label is at least 44px tall. Desktop relies on WCAG 2.2's 24px minimum.
 
@@ -401,7 +401,7 @@ In edit mode the selected widget gets a 2px `sage` outline. The inspector opens 
 
 ### Login
 
-Today, `app/account/Auth.tsx` splits the screen 1.15 to 1. The left `auth-story` panel (on `story-panel`) holds the wordmark, the "SPEND WELL. REMEMBER MORE." eyebrow, the `display` headline "숫자 너머, 우리의 일상을 기록하는 곳.", a two-line paragraph and a tilted "DEAR DIARY" paper sample with tape and a flower sticker. The right column is a 420px form. It holds a "PRIVATE BETA" pill, a greeting heading and sentence, the fields, a full-width primary button, two text buttons, a shield-icon privacy note and a 44px "개인정보 처리방침" link (`policy-link`) to the privacy policy. On phones the story block shrinks to the wordmark and headline above the form.
+Today, `app/account/Auth.tsx` splits the screen 1.15 to 1. The left `auth-story` panel (on `surface-sunken`) holds the wordmark, the "SPEND WELL. REMEMBER MORE." eyebrow, the `display` headline "숫자 너머, 우리의 일상을 기록하는 곳.", a two-line paragraph and a tilted "DEAR DIARY" paper sample with tape and a flower sticker. The right column is a 420px form. It holds a "PRIVATE BETA" pill, a greeting heading and sentence, the fields, a full-width primary button, two text buttons, a shield-icon privacy note and a 44px "개인정보 처리방침" link (`policy-link`) to the privacy policy. On phones the story block shrinks to the wordmark and headline above the form.
 
 **Binding (user rule 2).** The 숫자 너머 frame leaves the login page. On wide screens (web, tablet landscape) the left half becomes a splash-like brand panel that matches the app splash, with the form on the right. The brand panel uses the leaf mark (`app/design/brand/leaf.svg`, PR #127) in `brand-forest` and `brand-paper`. PR #127's splash puts a `brand-forest` leaf at the centre of a `brand-paper` field. On Android 12 and later, the system splash shows the launcher icon, a cream leaf on forest, on the same cream field. On phones the login is a single screen with no scrolling.
 
@@ -428,4 +428,4 @@ The first two rules are the user's own (2026-12-05) and override any inferred ta
 - **Don't** bring back the "숫자 너머, 우리의 일상을 기록하는 곳" frame or the story panel on the login page (rule 2).
 - **Don't** drop a privacy or legal disclosure the code requires: the Jev disclosure on each screen that sends text, `categoryDisclosure`, and the Android auto-read consent (`AUTO_READ_DISCLOSURE`). Shorten it and put the detail behind an expander (rule 1).
 - **Don't** add a dark canvas without also flipping the Android window theme's light status-bar and navigation-bar setting (`docs/features/native-system-bars.md`).
-- **Don't** add another one-off hex, radius or font size. The coming audit decides the token layer, and each new literal adds to the 121 already in the stylesheet.
+- **Don't** add a one-off hex, radius or font size. Add a token to `app/styles/tokens.css` and read it with `var()`; `tests/tooling/design-tokens.test.ts` fails on a colour or font-size literal anywhere else.
