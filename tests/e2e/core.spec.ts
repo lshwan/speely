@@ -1304,38 +1304,40 @@ test('password settings retain current access, revoke a second session and accep
   }
 });
 
-test('password response body loss refreshes the rotated CSRF without changing the password twice', async ({
-  page,
-}, info) => {
-  await signup(page);
-  let commits = 0;
+for (const loss of ['body', 'connection'] as const)
+  test(`password response ${loss} loss refreshes the rotated CSRF without changing the password twice`, async ({
+    page,
+  }, info) => {
+    await signup(page);
+    let commits = 0;
 
-  await page.route('**/api/auth/password', async route => {
-    const response = await route.fetch();
-    expect(response.status()).toBe(200);
-    commits++;
+    await page.route('**/api/auth/password', async route => {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      commits++;
 
-    await route.fulfill({ response, body: '{' });
+      if (loss === 'body') await route.fulfill({ response, body: '{' });
+      else await route.abort('connectionreset');
+    });
+
+    await page
+      .getByRole('button', {
+        name: info.project.name === 'mobile' ? '설정 열기' : '설정',
+        exact: true,
+      })
+      .click();
+    await page.getByLabel('현재 비밀번호', { exact: true }).fill('test-password-123!');
+    await page.getByLabel('새 비밀번호', { exact: true }).fill('response-loss-password!');
+    await page.getByLabel('새 비밀번호 확인', { exact: true }).fill('response-loss-password!');
+    await page.getByRole('button', { name: '비밀번호 변경하기', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('변경되었을 수 있어요');
+    expect(commits).toBe(1);
+    await expect(page.getByLabel('현재 비밀번호', { exact: true })).toHaveValue('');
+    await page.getByLabel('카테고리 이름', { exact: true }).fill('응답 유실 후');
+    await page.getByRole('button', { name: '공통 카테고리 추가', exact: true }).click();
+    await expect(page.getByLabel('응답 유실 후 이름', { exact: true })).toBeVisible();
+    expect(commits).toBe(1);
   });
-
-  await page
-    .getByRole('button', {
-      name: info.project.name === 'mobile' ? '설정 열기' : '설정',
-      exact: true,
-    })
-    .click();
-  await page.getByLabel('현재 비밀번호', { exact: true }).fill('test-password-123!');
-  await page.getByLabel('새 비밀번호', { exact: true }).fill('response-loss-password!');
-  await page.getByLabel('새 비밀번호 확인', { exact: true }).fill('response-loss-password!');
-  await page.getByRole('button', { name: '비밀번호 변경하기', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('변경되었을 수 있어요');
-  expect(commits).toBe(1);
-  await expect(page.getByLabel('현재 비밀번호', { exact: true })).toHaveValue('');
-  await page.getByLabel('카테고리 이름', { exact: true }).fill('응답 유실 후');
-  await page.getByRole('button', { name: '공통 카테고리 추가', exact: true }).click();
-  await expect(page.getByLabel('응답 유실 후 이름', { exact: true })).toBeVisible();
-  expect(commits).toBe(1);
-});
 
 test('startup connection failure preserves login and offers retry instead of signup', async ({
   page,
