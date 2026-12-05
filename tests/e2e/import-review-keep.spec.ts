@@ -1,3 +1,4 @@
+import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect, type Page } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 
@@ -15,7 +16,7 @@ async function previewTableRows(page: Page) {
 
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(raw);
   await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
-  await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }).uncheck();
+  await suggestEveryCategoryAsOther(page);
   await page.getByRole('combobox', { name: '가맹점 열', exact: true }).selectOption('1');
   await page.getByRole('combobox', { name: '이용금액 열', exact: true }).selectOption('2');
   await page.getByRole('combobox', { name: '거래 날짜 열', exact: true }).selectOption('3');

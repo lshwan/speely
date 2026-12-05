@@ -1128,6 +1128,10 @@ final class SpeelyUITests: XCTestCase {
     }
   }
 
+  /// The sign-up form's required checkbox (`categoryAgreement` in domain/jev-category.ts).
+  private let categoryAgreement =
+    "가맹점 이름을 Jev로 보내 분류 제안을 받고, 익명 기록으로 90일 보관하는 데 동의해요"
+
   private func registerAccount(
     _ webView: XCUIElement, name: String, email: String,
     fieldLookup: RegistrationFieldLookup = .position
@@ -1144,6 +1148,7 @@ final class SpeelyUITests: XCTestCase {
       typeText(email, into: webView.textFields["hello@example.com"])
     }
     typeText(testPassword, into: authPasswordField(in: webView))
+    tapRevealed(webView.switches[categoryAgreement], in: webView)
     createLedger.tap()
   }
 

@@ -1,3 +1,4 @@
+import { categoryConsentVersion } from '../../../domain/jev-category';
 import { z } from 'zod';
 import { accountSummarySchema, type TransactionInput } from '../../../domain/contracts';
 import { categoryResponseSchema } from '../../../domain/jev-category';
@@ -108,7 +109,10 @@ export async function signUp(
 ): Promise<StagingSession & { userId: string }> {
   return signedIn(
     origin,
-    await send(origin, '/api/auth/register', { method: 'POST', body: account }),
+    await send(origin, '/api/auth/register', {
+      method: 'POST',
+      body: { ...account, categoryConsent: categoryConsentVersion },
+    }),
   );
 }
 

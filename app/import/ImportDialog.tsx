@@ -1097,9 +1097,10 @@ export function ImportDialog({
             onBusy={setBusy}
             categorySuggestions={categorySuggestions}
             categoriesAgreed={categoriesAgreed}
-            onApply={async tableRows => {
+            onApply={async (tableRows, categoryFailure) => {
               await applyExtraction(tableRows, 'table-row');
               setShowTable(false);
+              if (categoryFailure) setError(categoryFailure);
             }}
           />
         )}

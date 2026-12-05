@@ -1,3 +1,4 @@
+import { categoryConsentVersion } from '../../../domain/jev-category';
 import { startCategoryDelayProxy } from '../category-delay-proxy';
 import { startDesignSaveFaultProxy } from '../design-save-fault-proxy';
 import { startImportFaultProxy } from '../import-fault-proxy';
@@ -266,7 +267,12 @@ async function registerSetupAccount(
   const response = await fetch(`${origin}/api/auth/register`, {
     method: 'POST',
     headers: { origin: iosAppOrigin, 'content-type': 'application/json' },
-    body: JSON.stringify({ name, email, password: syntheticAccountPassword }),
+    body: JSON.stringify({
+      name,
+      email,
+      password: syntheticAccountPassword,
+      categoryConsent: categoryConsentVersion,
+    }),
   });
   if (!response.ok) throw new Error(`Synthetic account setup failed: ${response.status}`);
   const registered = registrationSchema.parse(await response.json());

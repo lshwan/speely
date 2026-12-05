@@ -1,3 +1,4 @@
+import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
 import { utils, write } from 'xlsx';
 import { submitRegistration } from './helpers/registration';
@@ -191,7 +192,7 @@ for (const selection of ['manual', 'last-batch'] as const)
     await page
       .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
       .selectOption('purchase');
-    await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }).uncheck();
+    await suggestEveryCategoryAsOther(page);
     await page
       .getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.', {
         exact: true,

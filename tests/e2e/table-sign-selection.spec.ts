@@ -1,3 +1,4 @@
+import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 
@@ -23,7 +24,7 @@ test('mixed-sign table selection preserves source, requires confirmation and pag
     .locator('input[type=file]')
     .setInputFiles({ name: 'mixed.csv', mimeType: 'text/csv', buffer: Buffer.from(raw) });
   await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
-  await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }).uncheck();
+  await suggestEveryCategoryAsOther(page);
 
   for (const [label, value] of [
     ['가맹점 열', '1'],

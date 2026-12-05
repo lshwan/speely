@@ -1,3 +1,4 @@
+import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { z } from 'zod';
@@ -266,7 +267,7 @@ async function auditImport(page: Page): Promise<string[]> {
   problems.push(...(await auditScreen(page, 'import-manual')));
   await page.getByRole('button', { name: '붙여넣기 · 파일' }).click();
   await page.getByLabel('카드 사용 원문').fill(`시험카드 승인 6,800원 시험 빵집 ${today} 09:30`);
-  await page.getByLabel('읽은 뒤 Jev로 분류 제안 받기').uncheck();
+  await suggestEveryCategoryAsOther(page);
   await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
   const register = page.getByRole('button', { name: '확인한 내역 1건 등록' });
   await expect(register).toBeVisible();

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Device } from './devices';
+import { categoryAgreement } from '../../../domain/jev-category';
 
 export type SyntheticAccount = { name: string; email: string; password: string };
 
@@ -152,6 +153,7 @@ export async function signUp(device: Device, account: SyntheticAccount): Promise
   await page.getByLabel('이름', { exact: true }).fill(account.name);
   await page.getByLabel('이메일', { exact: true }).fill(account.email);
   await page.getByLabel('비밀번호', { exact: true }).fill(account.password);
+  await device.press(page.getByRole('checkbox', { name: categoryAgreement, exact: true }));
   await submitAuthForm(device, create, ledgerReady(page));
   await expect(ledgerReady(page)).toBeVisible({ timeout: startTimeoutMs });
 }

@@ -23,7 +23,8 @@ export function TableImportReview({
   raw: string;
   busy: boolean;
   onBusy: (value: boolean) => void;
-  onApply: (rows: CaptureExtraction) => Promise<void>;
+  /** `categoryFailure` explains why the rows start uncategorized after a failed or stopped suggestion. */
+  onApply: (rows: CaptureExtraction, categoryFailure: string | null) => Promise<void>;
   categorySuggestions: CategorySuggestions;
   categoriesAgreed: boolean;
 }) {
@@ -109,28 +110,31 @@ export function TableImportReview({
     categorySuggestions.forget();
 
     try {
-      let rows = confirmedTableExtraction(raw, header, mapping, year, selected, {
+      const rows = confirmedTableExtraction(raw, header, mapping, year, selected, {
         issuer,
         kind,
         installments,
       });
-
-      if (categoriesAgreed) {
-        const controller = new AbortController();
-        categoryAbort.current = controller;
-        setCategorizing(true);
-
-        const { suggestMerchantCategories } = await import('../model/category-client');
-        rows = applyTableCategories(
-          rows,
-          await suggestMerchantCategories(
-            rows.map(row => row.merchant ?? ''),
-            { onProgress: setNotice, signal: controller.signal, suggestions: categorySuggestions },
-          ),
-        );
+      if (!categoriesAgreed) {
+        await onApply(rows, null);
+        return;
       }
 
-      await onApply(rows);
+      const controller = new AbortController();
+      categoryAbort.current = controller;
+      setCategorizing(true);
+      const { suggestMerchantCategories } = await import('../model/category-client');
+      const suggested = await suggestMerchantCategories(
+        rows.map(row => row.merchant ?? ''),
+        { onProgress: setNotice, signal: controller.signal, suggestions: categorySuggestions },
+      ).then(
+        suggestions => ({ rows: applyTableCategories(rows, suggestions), failure: null }),
+        (error: unknown) => ({
+          rows,
+          failure: error instanceof Error ? error.message : '분류 제안을 받지 못했어요.',
+        }),
+      );
+      await onApply(suggested.rows, suggested.failure);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '선택한 내용을 확인해 주세요.');
     } finally {

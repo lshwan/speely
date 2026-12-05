@@ -55,7 +55,7 @@ for (const startedOn of startingDevices) {
     const account = await sharedAccount(devices, 'Jev 표 분류');
     await openImport(actor);
     await pasteSource(actor, csvTable(knownMerchants));
-    await previewTable(actor, { columns: csvColumns, issuer: 'Jev 카드', jevSuggestions: true });
+    await previewTable(actor, { columns: csvColumns, issuer: 'Jev 카드' });
     expect(await previewCategories(actor)).toEqual(expectedCategories);
     expect(jevMerchantsToday(phone.settings.databasePath, account.email)).toBe(
       knownMerchants.length,
@@ -83,7 +83,7 @@ for (const startedOn of startingDevices) {
     const account = await sharedAccount(devices, 'Jev 다시 제안');
     const dialog = await openImport(actor);
     await pasteSource(actor, csvTable(knownMerchants));
-    await previewTable(actor, { columns: csvColumns, issuer: 'Jev 카드', jevSuggestions: false });
+    await previewTable(actor, { columns: csvColumns, issuer: 'Jev 카드' });
     expect(Object.values(await previewCategories(actor))).toEqual(knownMerchants.map(() => '기타'));
 
     await actor.press(dialog.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }));
@@ -114,7 +114,6 @@ for (const startedOn of startingDevices) {
     await requestTablePreview(actor, {
       columns: csvColumns,
       issuer: 'Jev 카드',
-      jevSuggestions: true,
     });
 
     const review = tableReview(actor);
@@ -151,7 +150,6 @@ for (const startedOn of startingDevices) {
     await requestTablePreview(actor, {
       columns: csvColumns,
       issuer: 'Jev 카드',
-      jevSuggestions: true,
     });
     const review = tableReview(actor);
     await expect(review.getByRole('status')).toHaveText(
@@ -162,7 +160,7 @@ for (const startedOn of startingDevices) {
       jevAccountDailyRequestLimit - 1,
     );
 
-    await previewTable(actor, { columns: csvColumns, issuer: 'Jev 카드', jevSuggestions: false });
+    await previewTable(actor, { columns: csvColumns, issuer: 'Jev 카드' });
     expect(await registerDrafts(actor)).toBe('saved');
     await expectLedgerViewsOnBoth(devices, {
       state: { rows: knownMerchants.map(row => importedRow(account.name, row)) },

@@ -1,3 +1,4 @@
+import { categoryConsentVersion } from '../../../domain/jev-category';
 import { expect, request, type APIResponse } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -48,7 +49,12 @@ export async function signUpByApi(
   const response = await respectingRateLimit(() =>
     context.post('/api/auth/register', {
       headers: { origin },
-      data: { name: account.name, email: account.email, password: account.password },
+      data: {
+        name: account.name,
+        email: account.email,
+        password: account.password,
+        categoryConsent: categoryConsentVersion,
+      },
     }),
   );
   return sessionAfter(context, { origin, traces, response, name: account.name });

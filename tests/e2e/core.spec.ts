@@ -1,3 +1,4 @@
+import { agreeToCategorySuggestions } from './helpers/registration';
 import { test, expect, type Page } from '@playwright/test';
 import { e2eDatabasePath, e2eOrigin } from './helpers/e2e-servers';
 import { routeDesignGuard, stubDesignModel } from './helpers/design-model';
@@ -35,6 +36,7 @@ async function signup(page: Page, name = '테스터') {
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByLabel('이메일', { exact: true }).fill(`test-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+  await agreeToCategorySuggestions(page);
   const registration = page.waitForResponse(
     response =>
       response.url().endsWith('/api/auth/register') && response.request().method() === 'POST',

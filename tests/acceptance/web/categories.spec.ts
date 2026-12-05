@@ -127,7 +127,7 @@ test('[W17] suggests the category consenting accounts confirmed for the same amo
     actor,
     csvTable([{ merchant: purchase.merchant, amountWon: purchase.amountWon, date: purchase.date }]),
   );
-  await previewTable(actor, { columns: csvColumns, issuer: '패턴 카드', jevSuggestions: false });
+  await previewTable(actor, { columns: csvColumns, issuer: '패턴 카드' });
   await dialog.locator('.draft').getByLabel('시간', { exact: true }).fill(purchase.time);
   expect(await registerDrafts(actor)).toBe('saved');
   const waiting = importedRow(account.name, purchase);

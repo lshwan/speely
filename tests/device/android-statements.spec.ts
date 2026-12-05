@@ -182,9 +182,6 @@ async function importOpenPart(
       .getByLabel('연도가 없는 날짜에 적용할 연도', { exact: true })
       .fill(String(shortDateYear));
   await dialog.getByLabel('이 표의 카드사', { exact: true }).fill(issuer);
-  const jevOptIn = dialog.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true });
-  if (await jevOptIn.isChecked()) await tap(adb, jevOptIn);
-  await expect(jevOptIn).not.toBeChecked();
   const signSelection = dialog.getByLabel('금액 부호별 행 선택', { exact: true });
   if (await signSelection.count()) await signSelection.selectOption('positive');
   else

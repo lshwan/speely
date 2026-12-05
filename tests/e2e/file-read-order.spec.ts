@@ -1,3 +1,4 @@
+import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { submitRegistration } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 import { test, expect, type Page } from '@playwright/test';
@@ -190,7 +191,7 @@ test('a failed replacement preserves edited review drafts (explicit extraction s
 
   await setup(page);
   await page.getByRole('textbox', { name: '카드 사용 원문', exact: true }).fill(reviewSource);
-  await page.getByLabel('읽은 뒤 Jev로 분류 제안 받기', { exact: true }).uncheck();
+  await suggestEveryCategoryAsOther(page);
   await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
   const merchant = page.locator('.draft').getByRole('textbox', { name: '가맹점', exact: true });
   await merchant.fill('MY REVIEWED CAFE');

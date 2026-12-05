@@ -1,3 +1,4 @@
+import { categoryAgreement } from '../../domain/jev-category';
 import { webkit, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
@@ -84,6 +85,7 @@ try {
     .getByLabel('이메일', { exact: true })
     .fill(`webkit-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+  await page.getByRole('checkbox', { name: categoryAgreement, exact: true }).check();
   await page.getByRole('button', { name: '내 가계부 만들기', exact: true }).click();
   await expect(page.locator('.big-money')).toHaveText('0원');
 

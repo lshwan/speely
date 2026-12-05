@@ -24,7 +24,7 @@ export function csvTable(rows: readonly DraftRow[]): string {
 
 const previewTimeoutMs = 60000;
 
-/** Turn the merchant-name Jev suggestion on or off and make sure the checkbox now says so. */
+/** Tick or untick a checkbox and make sure it now says so. */
 async function setCheckbox(
   device: Device,
   { checkbox, checked }: { checkbox: Locator; checked: boolean },
@@ -56,7 +56,6 @@ async function chooseColumns(review: Locator, columns: TableColumns): Promise<vo
 export type TablePreviewRequest = {
   columns: TableColumns;
   issuer: string;
-  jevSuggestions: boolean;
 };
 
 export function tableReview(device: Device): Locator {
@@ -66,7 +65,7 @@ export function tableReview(device: Device): Locator {
 /** Map the open source's table by hand, select every readable row as purchases, and ask for the preview. */
 export async function requestTablePreview(
   device: Device,
-  { columns, issuer, jevSuggestions }: TablePreviewRequest,
+  { columns, issuer }: TablePreviewRequest,
 ): Promise<void> {
   const dialog = importDialog(device.page());
   const review = tableReview(device);
@@ -78,10 +77,6 @@ export async function requestTablePreview(
   await review
     .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
     .selectOption('purchase');
-  await setCheckbox(device, {
-    checkbox: review.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }),
-    checked: jevSuggestions,
-  });
   await device.press(
     review.getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true }),
   );
@@ -166,7 +161,7 @@ export async function importTableByHand(
 ): Promise<void> {
   await openImport(device);
   await pasteSource(device, csvTable(rows));
-  await previewTable(device, { columns: csvColumns, issuer, jevSuggestions: false });
+  await previewTable(device, { columns: csvColumns, issuer });
   const byMerchant = (left: DraftRow, right: DraftRow) =>
     left.merchant.localeCompare(right.merchant);
   expect((await previewedDrafts(device)).toSorted(byMerchant)).toEqual(rows.toSorted(byMerchant));

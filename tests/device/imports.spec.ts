@@ -93,7 +93,7 @@ for (const startedOn of startingDevices) {
     await expect(
       dialog.getByRole('combobox', { name: '열 제목이 있는 행', exact: true }),
     ).toHaveValue('2');
-    await previewTable(actor, { columns: csvColumns, issuer: '엑셀 카드', jevSuggestions: false });
+    await previewTable(actor, { columns: csvColumns, issuer: '엑셀 카드' });
     await expectPreview(actor, xlsxRows);
     expect(await registerDrafts(actor)).toBe('saved');
     const rows: LedgerRow[] = xlsxRows.map(row => importedRow(account.name, row));
@@ -108,7 +108,7 @@ for (const startedOn of startingDevices) {
     await expect(
       csvDialog.getByRole('textbox', { name: '카드 사용 원문', exact: true }),
     ).toHaveValue(csvTable(csvRows));
-    await previewTable(actor, { columns: csvColumns, issuer: 'CSV 카드', jevSuggestions: false });
+    await previewTable(actor, { columns: csvColumns, issuer: 'CSV 카드' });
     await expectPreview(actor, csvRows);
     expect(await registerDrafts(actor)).toBe('saved');
     rows.push(...csvRows.map(row => importedRow(account.name, row)));
@@ -146,7 +146,7 @@ for (const startedOn of startingDevices) {
       csvTable(lastPart),
     );
 
-    await previewTable(actor, { columns: csvColumns, issuer: '묶음 카드', jevSuggestions: false });
+    await previewTable(actor, { columns: csvColumns, issuer: '묶음 카드' });
     await expectPreview(actor, lastPart);
     expect(await registerDrafts(actor)).toBe('saved');
     await expectLedgerViewsOnBoth(devices, {

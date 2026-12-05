@@ -1,3 +1,4 @@
+import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 
@@ -29,7 +30,7 @@ test('confirmed table columns preserve original amount, exclude summary and pers
   });
 
   await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
-  await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }).uncheck();
+  await suggestEveryCategoryAsOther(page);
 
   // The real Jev's pick is not asserted: 결제원금 is a decoy, and the review below sets every column by hand.
   const columnSuggestion = page.waitForResponse('**/api/extraction/columns', { timeout: 120000 });

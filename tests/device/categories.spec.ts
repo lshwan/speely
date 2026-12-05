@@ -218,7 +218,7 @@ for (const startedOn of startingDevices) {
       actor,
       csvTable([{ merchant: purchase.merchant, amountWon: purchase.amountWon, date: today }]),
     );
-    await previewTable(actor, { columns: csvColumns, issuer: '패턴 카드', jevSuggestions: false });
+    await previewTable(actor, { columns: csvColumns, issuer: '패턴 카드' });
     await dialog.locator('.draft').getByLabel('시간', { exact: true }).fill(purchase.time);
     expect(await registerDrafts(actor)).toBe('saved');
     const waiting = importedRow(account.name, purchase);

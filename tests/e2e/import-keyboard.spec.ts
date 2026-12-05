@@ -1,3 +1,4 @@
+import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 import { routeJevExtraction } from './helpers/jev-extraction';
@@ -28,7 +29,7 @@ test('import dialog contains keyboard focus while inference disables every contr
   const dialog = page.getByRole('dialog');
   await expect(page.getByRole('button', { name: '가져오기 닫기' })).toBeFocused();
   await page.getByLabel('카드 사용 원문').fill('SYNTHETIC KEYBOARD INPUT');
-  await page.getByLabel('읽은 뒤 Jev로 분류 제안 받기', { exact: true }).uncheck();
+  await suggestEveryCategoryAsOther(page);
   await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
   await expect(page.getByRole('button', { name: '가져오기 닫기' })).toBeDisabled();
 

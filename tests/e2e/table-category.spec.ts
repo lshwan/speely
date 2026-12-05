@@ -62,9 +62,6 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
       .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
       .selectOption('purchase');
 
-    await expect(
-      page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }),
-    ).toBeChecked();
     await page
       .getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true })
       .click();
@@ -94,14 +91,11 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
     }
 
     if (scenario === 'quota') {
-      await expect(
-        page.getByRole('region', { name: '표 구조 확인', exact: true }).getByRole('status'),
-      ).toHaveText(jevQuotaMessage);
-      await expect(page.locator('.draft')).toHaveCount(0);
-
-      await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }).uncheck();
-      await page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
+      // A refused suggestion no longer blocks the import: the rows start as 기타 with the reason shown.
+      await expect(page.getByRole('alert')).toHaveText(jevQuotaMessage);
       await expect(page.locator('.draft')).toHaveCount(3);
+      for (const category of await page.getByLabel('카테고리', { exact: true }).all())
+        await expect(category).toHaveValue('기타');
       await page.getByRole('button', { name: '확인한 내역 3건 등록', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -116,11 +110,10 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
     }
 
     if (scenario !== 'success') {
-      await expect(
-        page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }),
-      ).toBeEnabled();
-      await expect(page.locator('.draft')).toHaveCount(0);
-      await expect(page.getByLabel('2행 포함', { exact: true })).toBeChecked();
+      await expect(page.getByRole('alert')).toContainText('분류 제안을 중지했어요');
+      await expect(page.locator('.draft')).toHaveCount(3);
+      for (const category of await page.getByLabel('카테고리', { exact: true }).all())
+        await expect(category).toHaveValue('기타');
 
       expect(
         await (await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json(),
