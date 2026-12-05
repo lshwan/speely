@@ -46,7 +46,7 @@ queued ─▶ spawned ─▶ working ─▶ PR open ─▶ review PASS ─▶ CI
 | **review findings** | The orchestrator's reviewer returned FAIL; findings go back to the worker                      | Worker fixes, pushes once per round                       | yes          |
 | **review PASS**     | The reviewer passed the PR's current head commit                                               | Orchestrator starts a merge watcher pinned to that commit | yes          |
 | **CI green**        | Every check passed on the reviewed commit                                                      | Watcher merges                                            | yes          |
-| **merged**          | `gh pr merge --merge --delete-branch` landed it on `dev`                                       | Orchestrator cleans up                                    | yes          |
+| **merged**          | the `AGENTS.md` step 5 merge landed it on `dev`                                       | Orchestrator cleans up                                    | yes          |
 | **cleaned**         | Worktree removed, branch deleted, other workers told to rebase                                 | —                                                         | **no**       |
 | **paused**          | Work saved as a `wip:` commit on the pushed branch; worktree removed                           | Orchestrator resumes later                                | no           |
 

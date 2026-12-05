@@ -33,7 +33,7 @@ pstack is the workflow. Every session and every worker runs under
 bind pstack's names to this repo and add the invariants no playbook overrides.
 `.claude/skills/poteto-mode/references/speely.md` holds both; playbooks and
 skills whose text names a Cursor tool or path carry a one-line **In this
-repo:** binding. The order of authority:
+repo:** binding.
 
 The order of authority, with the full invariant list, lives in one place:
 `.claude/skills/poteto-mode/references/speely.md`. In short: the user, then
