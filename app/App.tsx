@@ -1671,6 +1671,7 @@ function App() {
             key={group}
             group={group}
             me={me}
+            busy={busy}
             onChange={loadMe}
             onError={ledgerAction.fail}
             run={run}

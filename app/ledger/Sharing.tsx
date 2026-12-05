@@ -14,6 +14,7 @@ const joinFailedMessage = '참여하지 못했어요. 잠시 후 다시 시도�
 export function Sharing({
   group,
   me,
+  busy,
   onChange,
   onError,
   run,
@@ -21,6 +22,8 @@ export function Sharing({
 }: {
   group: string;
   me: Me;
+  /** Another action of the shell is running, so `run` would refuse this one. */
+  busy: boolean;
   onChange: () => Promise<void>;
   onError: (message: string) => void;
   run: (f: () => Promise<void>) => Promise<void>;
@@ -32,20 +35,21 @@ export function Sharing({
   const [shownCode, setShownCode] = useState<ShownInviteCode | null>(null);
   const [joinRefusal, setJoinRefusal] = useState<string | null>(null);
 
-  const [pending, setPending] = useState(false);
+  const [performing, setPerforming] = useState(false);
+  const pending = performing || busy;
   const actionLock = useRef(false);
   const inviteChangeCount = useRef(0);
 
   async function perform(fn: () => Promise<void>) {
     if (actionLock.current) return;
     actionLock.current = true;
-    setPending(true);
+    setPerforming(true);
 
     try {
       await run(fn);
     } finally {
       actionLock.current = false;
-      setPending(false);
+      setPerforming(false);
     }
   }
 
