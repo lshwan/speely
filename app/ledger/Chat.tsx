@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { ArrowRight, Plus, Sparkles } from 'lucide-react';
 import type { Widget } from '../../domain/contracts';
 import { chatDisclosure } from '../../domain/jev-chat';
+import { failureMessage } from '../../domain/failure-message';
 import { useLedgerChat } from './useLedgerChat';
+import { useAsyncAction } from '../useAsyncAction';
 
 export function Chat({
   group,
@@ -15,7 +17,8 @@ export function Chat({
 }) {
   const { ask } = useLedgerChat();
   const [messages, setMessages] = useState<{ role: string; text: string; widget?: Widget }[]>([]);
-  const [busy, setBusy] = useState(false);
+  const question = useAsyncAction();
+  const busy = question.running;
 
   return (
     <section className="panel chat-panel">
@@ -50,16 +53,15 @@ export function Chat({
           const prompt = String(new FormData(form).get('prompt'));
           setMessages(m => [...m, { role: 'user', text: prompt }]);
           form.reset();
-          setBusy(true);
 
-          try {
-            const result = await ask(group, prompt);
-            setMessages(m => [...m, { role: 'assistant', ...result }]);
-          } catch (err) {
-            setMessages(m => [...m, { role: 'assistant', text: (err as Error).message }]);
-          } finally {
-            setBusy(false);
-          }
+          await question.run(async () => {
+            try {
+              const result = await ask(group, prompt);
+              setMessages(m => [...m, { role: 'assistant', ...result }]);
+            } catch (error) {
+              setMessages(m => [...m, { role: 'assistant', text: failureMessage(error) }]);
+            }
+          });
         }}
       >
         <input

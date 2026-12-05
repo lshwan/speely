@@ -4,6 +4,7 @@ import { usePrivacyPolicyUrl } from './usePrivacyPolicyUrl';
 import { BrandMark } from '../design/BrandMark';
 import { RecoveryPanel } from './RecoveryPanel';
 import { useCredentialAuth } from './useCredentialAuth';
+import { useAsyncAction } from '../useAsyncAction';
 import { categoryAgreement, categoryConsentVersion } from '../../domain/jev-category';
 import { categoryPolicySection } from '../../domain/policy-pages';
 import { accountNameMaxLength, accountNameSchema } from '../../domain/contracts';
@@ -23,16 +24,16 @@ export function Auth({
   const [signup, setSignup] = useState(
     () => !verifyEmail && !notice && new URLSearchParams(location.search).get('login') !== '1',
   );
-  const [error, setError] = useState('');
+  const credentials = useAsyncAction();
   const [nameMissing, setNameMissing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const busy = credentials.running;
 
   const [registrationUncertain, setRegistrationUncertain] = useState(false);
   const [recover, setRecover] = useState(false);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError('');
+    credentials.clear();
     setRegistrationUncertain(false);
     const data = Object.fromEntries(new FormData(e.currentTarget));
 
@@ -42,17 +43,15 @@ export function Auth({
       return;
     }
 
-    setBusy(true);
-
-    try {
-      await authenticate(signup ? 'register' : 'login', data);
+    await credentials.run(async () => {
+      try {
+        await authenticate(signup ? 'register' : 'login', data);
+      } catch (err) {
+        setRegistrationUncertain(signup && mayHaveRegistered(err));
+        throw err;
+      }
       onLogin();
-    } catch (err) {
-      setError(String((err as Error).message));
-      setRegistrationUncertain(signup && mayHaveRegistered(err));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   if (recover)
@@ -167,9 +166,9 @@ export function Auth({
               </a>
             </div>
           )}
-          {error && (
+          {credentials.failure && (
             <p role="alert" className="error">
-              {error}
+              {credentials.failure}
             </p>
           )}
           <button className="primary" disabled={busy}>
@@ -185,7 +184,7 @@ export function Auth({
               disabled={busy}
               onClick={() => {
                 setSignup(false);
-                setError('');
+                credentials.clear();
                 setRegistrationUncertain(false);
               }}
             >
@@ -199,7 +198,7 @@ export function Auth({
           onClick={() => {
             setSignup(!signup);
             setNameMissing(false);
-            setError('');
+            credentials.clear();
             setRegistrationUncertain(false);
           }}
         >

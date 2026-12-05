@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { acknowledgementSchema, categorySchema, type GroupCategory } from '../../domain/contracts';
 import { apiSend } from '../api';
+import { useAsyncAction } from '../useAsyncAction';
 
 export function GroupCategoriesPanel({
   group,
@@ -11,8 +12,8 @@ export function GroupCategoriesPanel({
   categories: GroupCategory[];
   onChange: () => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+  const edit = useAsyncAction();
+  const busy = edit.running;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -20,40 +21,29 @@ export function GroupCategoriesPanel({
     const form = event.currentTarget;
     const input = Object.fromEntries(new FormData(form));
 
-    setBusy(true);
-    setError('');
-
-    try {
+    await edit.run(async () => {
       await apiSend(acknowledgementSchema, `/groups/${group}/categories`, {
         method: 'POST',
         body: input,
       });
       await onChange();
       form.reset();
-    } catch (error) {
-      setError((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function change(category: GroupCategory, name: string, archived: boolean) {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-
-    try {
-      await apiSend(acknowledgementSchema, `/groups/${group}/categories/${category.id}`, {
-        method: 'PUT',
-        body: { name, archived, revision: category.revision },
-      });
-      await onChange();
-    } catch (error) {
-      setError((error as Error).message);
-      await onChange().catch(() => {});
-    } finally {
-      setBusy(false);
-    }
+    await edit.run(async () => {
+      try {
+        await apiSend(acknowledgementSchema, `/groups/${group}/categories/${category.id}`, {
+          method: 'PUT',
+          body: { name, archived, revision: category.revision },
+        });
+        await onChange();
+      } catch (error) {
+        await onChange().catch(() => {});
+        throw error;
+      }
+    });
   }
 
   return (
@@ -63,9 +53,9 @@ export function GroupCategoriesPanel({
         이 가계부의 멤버들이 같은 이름을 사용해요. 이름을 바꾸면 과거 내역과 저장한 조회에도
         반영됩니다. 보관해도 기존 기록은 남고 조회할 수 있어요. 보관 중에는 해당 분류 규칙도 멈춰요.
       </p>
-      {error && (
+      {edit.failure && (
         <p role="alert" className="error">
-          {error}
+          {edit.failure}
         </p>
       )}
       <form onSubmit={submit}>

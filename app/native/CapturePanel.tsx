@@ -5,6 +5,8 @@ import { accountSummarySchema } from '../../domain/contracts';
 import { authorizeCaptureChange } from '../../domain/capture-session';
 import { capture, isAndroid, type CapturedRecord } from './capture';
 import { usePrivacyPolicyUrl } from '../account/usePrivacyPolicyUrl';
+import { useAsyncAction } from '../useAsyncAction';
+import { failureMessage } from '../../domain/failure-message';
 
 export function CapturePanel({
   userId,
@@ -35,8 +37,13 @@ export function CapturePanel({
 
   const [senders, setSenders] = useState('');
   const [records, setRecords] = useState<CapturedRecord[]>([]);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const setting = useAsyncAction();
+  const busy = setting.running;
+  const { fail } = setting;
+
+  function showFailure(error: unknown) {
+    fail(failureMessage(error));
+  }
 
   async function reload(isCurrent: () => boolean = () => true) {
     const [status, sources, inbox] = await Promise.all([
@@ -60,7 +67,7 @@ export function CapturePanel({
     }
 
     if (status.captureError)
-      setError('일부 알림을 보관하지 못했어요. 대기함과 저장 공간을 확인해 주세요.');
+      fail('일부 알림을 보관하지 못했어요. 대기함과 저장 공간을 확인해 주세요.');
   }
 
   async function reloadInbox(isCurrent: () => boolean = () => true) {
@@ -73,12 +80,12 @@ export function CapturePanel({
     let active = true;
     const isCurrent = () => active;
 
-    const fail = (e: Error) => {
-      if (active) setError(e.message);
+    const failWhileActive = (error: unknown) => {
+      if (active) fail(failureMessage(error));
     };
 
-    void reload(isCurrent).catch(fail);
-    const refresh = () => void reloadInbox(isCurrent).catch(fail);
+    void reload(isCurrent).catch(failWhileActive);
+    const refresh = () => void reloadInbox(isCurrent).catch(failWhileActive);
     window.addEventListener('speely-capture-updated', refresh);
 
     return () => {
@@ -94,8 +101,8 @@ export function CapturePanel({
       setNotificationAccess(status.notificationAccess === true);
       setNotificationConnected(status.notificationConnected === true);
       setNotificationContentHidden(status.notificationContentHidden === true);
-    } catch (e) {
-      setError((e as Error).message);
+    } catch (error) {
+      showFailure(error);
     }
   }
 
@@ -113,9 +120,9 @@ export function CapturePanel({
       <a className="policy-link" href={privacyPolicyUrl}>
         개인정보 처리방침
       </a>
-      {error && (
+      {setting.failure && (
         <p role="alert" className="error">
-          {error}
+          {setting.failure}
         </p>
       )}
       <label className="toggle-row">
@@ -199,20 +206,13 @@ export function CapturePanel({
       <button
         className="secondary"
         disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          setError('');
-
-          try {
+        onClick={() =>
+          void setting.run(async () => {
             await capture.suspend({ ownerId: userId });
             setEnabled(false);
             setAutoRead(false);
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
+          })
+        }
       >
         새 알림 수집 즉시 중지
       </button>
@@ -223,11 +223,8 @@ export function CapturePanel({
       <button
         className="primary"
         disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          setError('');
-
-          try {
+        onClick={() =>
+          void setting.run(async () => {
             const started = lifetime.current;
 
             await authorizeCaptureChange({
@@ -260,18 +257,14 @@ export function CapturePanel({
             }
 
             await reload();
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
+          })
+        }
       >
         수집 설정 저장
       </button>
       <div className="panel-heading">
         <h3>기기의 확인 대기함</h3>
-        <button onClick={() => void reloadInbox().catch(e => setError(e.message))}>새로고침</button>
+        <button onClick={() => void reloadInbox().catch(showFailure)}>새로고침</button>
       </div>
       {records.length === 0 ? (
         <p className="muted">새 결제 알림이 도착하면 여기에 모여요.</p>

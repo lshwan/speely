@@ -7,6 +7,8 @@ import {
   type AccountDeletionImpact,
 } from '../../domain/account-contracts';
 import { acknowledgementSchema } from '../../domain/contracts';
+import { failureMessage } from '../../domain/failure-message';
+import { useAsyncAction } from '../useAsyncAction';
 
 export function AccountDeletionPanel({
   ownerId,
@@ -17,9 +19,9 @@ export function AccountDeletionPanel({
   onDeleted: () => void;
   onBusyChange: (busy: boolean) => void;
 }) {
-  const [impact, setImpact] = useState<AccountDeletionImpact | null>(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+  const [impact, setImpact] = useState<AccountDeletionImpact | null>(null);
+  const deletion = useAsyncAction({ onRunningChange: onBusyChange });
+  const busy = deletion.running;
 
   const receipt = useRef('');
   const [uncertain, setUncertain] = useState(false);
@@ -36,38 +38,20 @@ export function AccountDeletionPanel({
     );
   }
 
-  async function checkResult() {
-    setBusy(true);
-    onBusyChange(true);
-    setError('');
-
-    try {
+  function checkResult() {
+    return deletion.run(async () => {
       if (await completed()) onDeleted();
       else
-        setError(
+        deletion.fail(
           '삭제 완료 기록을 아직 확인하지 못했어요. 계정이 삭제되지 않았다는 뜻은 아닙니다. 잠시 후 다시 확인하세요.',
         );
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-      onBusyChange(false);
-    }
+    });
   }
 
-  async function preview() {
-    setBusy(true);
-    onBusyChange(true);
-    setError('');
-
-    try {
+  function preview() {
+    return deletion.run(async () => {
       setImpact(await apiGet(deletionImpactSchema, '/account/deletion-impact'));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-      onBusyChange(false);
-    }
+    });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -85,57 +69,52 @@ export function AccountDeletionPanel({
       receipt.current = prepareDeletionAttempt(ownerId).receiptToken;
     } catch {
       form.reset();
-      setError(
+      deletion.fail(
         '삭제 확인 정보를 기기에 보관하지 못해 삭제 요청을 보내지 않았어요. 저장 공간을 확인하고 다시 시도하세요.',
       );
       return;
     }
 
-    setBusy(true);
-    onBusyChange(true);
-    setError('');
+    await deletion.run(async () => {
+      try {
+        await apiSend(acknowledgementSchema, '/account/delete', {
+          method: 'POST',
+          body: {
+            currentPassword: data.get('currentPassword'),
+            confirmation: '계정과 데이터 삭제',
+            successors,
+            receiptToken: receipt.current,
+          },
+        });
 
-    try {
-      await apiSend(acknowledgementSchema, '/account/delete', {
-        method: 'POST',
-        body: {
-          currentPassword: data.get('currentPassword'),
-          confirmation: '계정과 데이터 삭제',
-          successors,
-          receiptToken: receipt.current,
-        },
-      });
+        form.reset();
+        onDeleted();
+      } catch (e) {
+        form.reset();
+        const unknown =
+          !(e instanceof ApiClientError) || e.status === 0 || e.status >= 500 || e.status === 401;
 
-      form.reset();
-      onDeleted();
-    } catch (e) {
-      form.reset();
-      const unknown =
-        !(e instanceof ApiClientError) || e.status === 0 || e.status >= 500 || e.status === 401;
+        if (unknown) {
+          setUncertain(true);
 
-      if (unknown) {
-        setUncertain(true);
-
-        try {
-          if (await completed()) {
-            onDeleted();
-            return;
+          try {
+            if (await completed()) {
+              onDeleted();
+              return;
+            }
+          } catch {
+            /* Keep the capability for an explicit completion check. */
           }
-        } catch {
-          /* Keep the capability for an explicit completion check. */
         }
-      }
 
-      setError(
-        (e as Error).message +
-          (unknown
-            ? ' 삭제 여부가 아직 확실하지 않습니다. 연결을 확인하고 삭제 결과를 다시 확인하세요.'
-            : ''),
-      );
-    } finally {
-      setBusy(false);
-      onBusyChange(false);
-    }
+        deletion.fail(
+          failureMessage(e) +
+            (unknown
+              ? ' 삭제 여부가 아직 확실하지 않습니다. 연결을 확인하고 삭제 결과를 다시 확인하세요.'
+              : ''),
+        );
+      }
+    });
   }
 
   return (
@@ -145,9 +124,9 @@ export function AccountDeletionPanel({
         내가 작성한 거래가 공유 가계부에서도 삭제되어 다른 참여자의 과거 합계가 바뀝니다. 다른
         사람이 작성한 거래는 삭제하지 않습니다.
       </p>
-      {error && (
+      {deletion.failure && (
         <p role="alert" className="error">
-          {error}
+          {deletion.failure}
         </p>
       )}
       {uncertain && (

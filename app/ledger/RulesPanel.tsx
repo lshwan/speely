@@ -1,6 +1,7 @@
 import { CategorySelect, categoryLabel } from './CategorySelect';
 import { useEffect, useState, type FormEvent } from 'react';
 import { apiGet, apiSend } from '../api';
+import { useAsyncAction } from '../useAsyncAction';
 import {
   acknowledgementSchema,
   ledgerRuleListSchema,
@@ -9,6 +10,9 @@ import {
   type GroupCategory,
   type LedgerRule as Rule,
 } from '../../domain/contracts';
+import { failureMessage } from '../../domain/failure-message';
+
+const invalidRuleMessage = '가맹점과 시간 범위를 확인해 주세요. 시작·종료 시간은 함께 입력하세요.';
 
 export function RulesPanel({
   group,
@@ -23,8 +27,9 @@ export function RulesPanel({
   const [groupCategoryId, setGroupCategoryId] = useState<string | null>(null);
 
   const [rules, setRules] = useState<Rule[]>([]);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const ruleAction = useAsyncAction();
+  const busy = ruleAction.running;
+  const { fail } = ruleAction;
 
   useEffect(() => {
     let active = true;
@@ -33,52 +38,47 @@ export function RulesPanel({
       .then(rows => {
         if (active) setRules(rows);
       })
-      .catch(e => {
-        if (active) setError(e.message);
+      .catch((error: unknown) => {
+        if (active) fail(failureMessage(error));
       });
 
     return () => {
       active = false;
     };
-  }, [group]);
+  }, [group, fail]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
     const form = e.currentTarget;
     const values = Object.fromEntries(new FormData(form));
-    setBusy(true);
-    setError('');
 
     const optionalNumber = (value: FormDataEntryValue) => (value === '' ? null : Number(value));
 
-    try {
-      const rule = ruleSchema.parse({
-        merchantContains: values.merchantContains,
-        maxAmount: optionalNumber(values.maxAmount),
-        startHour: optionalNumber(values.startHour),
-        endHour: optionalNumber(values.endHour),
-        category,
-        groupCategoryId,
-      });
+    const rule = ruleSchema.safeParse({
+      merchantContains: values.merchantContains,
+      maxAmount: optionalNumber(values.maxAmount),
+      startHour: optionalNumber(values.startHour),
+      endHour: optionalNumber(values.endHour),
+      category,
+      groupCategoryId,
+    });
 
+    if (!rule.success) {
+      fail(invalidRuleMessage);
+      return;
+    }
+
+    await ruleAction.run(async () => {
       await apiSend(acknowledgementSchema, `/groups/${group}/rules`, {
         method: 'POST',
-        body: rule,
+        body: rule.data,
       });
       setRules(await apiGet(ledgerRuleListSchema, `/groups/${group}/rules`));
       form.reset();
       setCategory('식비');
       setGroupCategoryId(null);
-    } catch (e) {
-      setError(
-        e instanceof Error && e.name !== 'ZodError'
-          ? e.message
-          : '가맹점과 시간 범위를 확인해 주세요. 시작·종료 시간은 함께 입력하세요.',
-      );
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return (
@@ -88,9 +88,9 @@ export function RulesPanel({
         조건에 맞는 새 소비는 지정한 카테고리로 확정해요. 규칙끼리 다른 분류를 제안하면 확인함에서
         직접 정할 수 있어요.
       </p>
-      {error && (
+      {ruleAction.failure && (
         <p role="alert" className="error">
-          {error}
+          {ruleAction.failure}
         </p>
       )}
       {rules
@@ -111,20 +111,14 @@ export function RulesPanel({
             </span>
             <button
               disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-
-                try {
+              onClick={() =>
+                void ruleAction.run(async () => {
                   await apiSend(acknowledgementSchema, `/groups/${group}/rules/${id}`, {
                     method: 'DELETE',
                   });
                   setRules(rows => rows.filter(r => r.id !== id));
-                } catch (e) {
-                  setError((e as Error).message);
-                } finally {
-                  setBusy(false);
-                }
-              }}
+                })
+              }
             >
               삭제
             </button>

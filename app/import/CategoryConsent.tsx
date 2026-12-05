@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { categoryDisclosure } from '../../domain/jev-category';
+import { failureMessage } from '../../domain/failure-message';
 import { categoryPolicySection } from '../../domain/policy-pages';
 import { usePrivacyPolicyUrl } from '../account/usePrivacyPolicyUrl';
+import { useAsyncAction } from '../useAsyncAction';
 
 /** Whether categorization suggestions may be requested; `offline` has no confirmed account to agree for. */
 export type CategoryConsentState =
@@ -51,19 +53,16 @@ function CategoryAgreementPrompt({
   disabled: boolean;
   onAgree: () => Promise<void>;
 }) {
-  const [agreeing, setAgreeing] = useState(false);
-  const [error, setError] = useState('');
+  const agreement = useAsyncAction();
 
   async function handleAgree() {
-    setAgreeing(true);
-    setError('');
-    try {
-      await onAgree();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '동의를 저장하지 못했어요.');
-    } finally {
-      setAgreeing(false);
-    }
+    await agreement.run(async () => {
+      try {
+        await onAgree();
+      } catch (caught) {
+        agreement.fail(failureMessage(caught, '동의를 저장하지 못했어요.'));
+      }
+    });
   }
 
   return (
@@ -74,14 +73,14 @@ function CategoryAgreementPrompt({
       <button
         type="button"
         className="secondary"
-        disabled={disabled || agreeing}
+        disabled={disabled || agreement.running}
         onClick={() => void handleAgree()}
       >
         동의하고 분류 제안 받기
       </button>
-      {error && (
+      {agreement.failure && (
         <p role="alert" className="error">
-          {error}
+          {agreement.failure}
         </p>
       )}
     </section>

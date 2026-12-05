@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { apiSend, setCsrf, ApiClientError } from '../api';
+import { useAsyncAction } from '../useAsyncAction';
 import { sessionCsrfSchema } from '../../domain/account-contracts';
 
 export function PasswordPanel({
@@ -9,9 +10,9 @@ export function PasswordPanel({
   onBusyChange: (busy: boolean) => void;
   onSessionRefresh: () => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [notice, setNotice] = useState('');
+  const change = useAsyncAction({ onRunningChange: onBusyChange });
+  const [notice, setNotice] = useState('');
+  const busy = change.running;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -23,46 +24,41 @@ export function PasswordPanel({
     const currentPassword = String(fields.get('currentPassword') ?? ''),
       newPassword = String(fields.get('newPassword') ?? '');
 
-    setError('');
     setNotice('');
 
     if (newPassword !== fields.get('confirmation')) {
-      setError('새 비밀번호가 서로 달라요.');
+      change.fail('새 비밀번호가 서로 달라요.');
       return;
     }
 
-    setBusy(true);
-    onBusyChange(true);
-
-    try {
-      const result = await apiSend(sessionCsrfSchema, '/auth/password', {
-        method: 'POST',
-        body: { currentPassword, newPassword },
-      });
-      setCsrf(result.csrf);
-      form.reset();
-      setNotice('비밀번호를 변경했어요. 다른 기기에서는 새 비밀번호로 로그인해 주세요.');
-    } catch (error) {
-      if (!(error instanceof ApiClientError) || error.status === 0 || error.status >= 500) {
+    await change.run(async () => {
+      try {
+        const result = await apiSend(sessionCsrfSchema, '/auth/password', {
+          method: 'POST',
+          body: { currentPassword, newPassword },
+        });
+        setCsrf(result.csrf);
+        form.reset();
+        setNotice('비밀번호를 변경했어요. 다른 기기에서는 새 비밀번호로 로그인해 주세요.');
+      } catch (error) {
+        if (error instanceof ApiClientError && error.status !== 0 && error.status < 500)
+          throw error;
         form.reset();
         await onSessionRefresh();
-        setError(
+        change.fail(
           '응답을 확인하지 못했어요. 비밀번호가 변경되었을 수 있어요. 다시 로그인할 때 새 비밀번호를 확인해 주세요.',
         );
-      } else setError(error.message);
-    } finally {
-      setBusy(false);
-      onBusyChange(false);
-    }
+      }
+    });
   }
 
   return (
     <section className="panel settings-panel">
       <h2>비밀번호 변경</h2>
       <p>현재 기기의 로그인은 유지하고 다른 로그인 세션은 종료해요.</p>
-      {error && (
+      {change.failure && (
         <p className="error" role="alert">
-          {error}
+          {change.failure}
         </p>
       )}
       {notice && <p role="status">{notice}</p>}

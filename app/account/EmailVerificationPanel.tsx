@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { apiGet, apiSend } from '../api';
 import { emailVerificationStatusSchema } from '../../domain/account-contracts';
 import { acknowledgementSchema } from '../../domain/contracts';
+import { failureMessage } from '../../domain/failure-message';
+import { useAsyncAction } from '../useAsyncAction';
 
 export function EmailVerificationPanel({
   token,
@@ -11,9 +13,11 @@ export function EmailVerificationPanel({
   onClose?: () => void;
 }) {
   const [status, setStatus] = useState<{ available: boolean; verified: boolean } | null>(null),
-    [error, setError] = useState(''),
-    [notice, setNotice] = useState(''),
-    [busy, setBusy] = useState(false);
+    [notice, setNotice] = useState('');
+
+  const verification = useAsyncAction();
+  const busy = verification.running;
+  const { fail, clear } = verification;
 
   const [confirmed, setConfirmed] = useState(false);
 
@@ -25,14 +29,14 @@ export function EmailVerificationPanel({
   useEffect(() => {
     let live = true;
     setLoading(true);
-    setError('');
+    clear();
 
     void apiGet(emailVerificationStatusSchema, '/account/email-verification')
       .then(s => {
         if (live) setStatus(s);
       })
-      .catch(e => {
-        if (live) setError(e.message);
+      .catch((error: unknown) => {
+        if (live) fail(failureMessage(error));
       })
       .finally(() => {
         if (live) setLoading(false);
@@ -41,7 +45,7 @@ export function EmailVerificationPanel({
     return () => {
       live = false;
     };
-  }, [lookup]);
+  }, [lookup, fail, clear]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,11 +54,9 @@ export function EmailVerificationPanel({
     const form = event.currentTarget,
       fields = new FormData(form);
 
-    setBusy(true);
-    setError('');
     setNotice('');
 
-    try {
+    await verification.run(async () => {
       if (token !== undefined) {
         await apiSend(acknowledgementSchema, '/account/email-verification/confirm', {
           method: 'POST',
@@ -72,21 +74,17 @@ export function EmailVerificationPanel({
           '가입 이메일로 인증 메일을 보냈어요. 30분 안에 링크를 열고 인증을 완료해 주세요.',
         );
       }
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      form.reset();
-      setBusy(false);
-    }
+    });
+    form.reset();
   }
 
   return (
     <section className="panel settings-panel">
       <h2>이메일 인증</h2>
       <p>비밀번호를 잊었을 때 계정을 복구할 수 있도록 가입 이메일을 확인하세요.</p>
-      {error && (
+      {verification.failure && (
         <p role="alert" className="error">
-          {error}
+          {verification.failure}
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
