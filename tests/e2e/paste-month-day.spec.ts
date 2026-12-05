@@ -61,6 +61,9 @@ test('a pasted card notification with a month and day gets this year, and every 
   await expect(drafts.nth(1).getByText('같은 줄 반복 · 중복일 수 있어요')).toBeVisible();
   await expect(drafts.nth(0).getByText('같은 줄 반복')).toHaveCount(0);
 
+  await drafts.nth(2).getByLabel('날짜', { exact: true }).fill('2026-12-03');
+  await expect(drafts.nth(2).getByText('연도 추정', { exact: false })).toHaveCount(0);
+
   const unread = page.getByRole('group', { name: '읽지 않은 줄 2' });
   await expect(unread.getByRole('listitem')).toHaveText([
     `결제로 읽지 않음 ${pasted[3]}`,

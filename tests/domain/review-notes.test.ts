@@ -104,18 +104,44 @@ describe('withMonthDayYear', () => {
 });
 
 describe('markRepeatedRows', () => {
-  it('marks every row that reads exactly like an earlier one, and only those', () => {
-    const marked = markRepeatedRows([
-      reviewed('12/04'),
-      reviewed('12/04', '모모카페'),
-      reviewed('12/04'),
-      reviewed('12/04'),
-    ]);
+  const happy = '[Web발신] 삼성카드 승인 홍*동 12,500원 일시불 12/04 12:34 행복식당';
+  const momo = '[Web발신] 신한카드 승인 홍*동 4,800원 일시불 12/04 08:05 모모카페';
+
+  function fromSection(section: string, merchant: string) {
+    const row = reviewed('12/04', merchant);
+    const isMomo = merchant === '모모카페';
+    const issuer = isMomo ? '신한카드' : '삼성카드';
+    return {
+      ...row,
+      issuer,
+      evidence: { ...row.evidence, issuer, amount: isMomo ? '4,800원' : '12,500원', time: null },
+      sourceExcerpt: section,
+      sectionIndex: 1,
+      sectionCount: 1,
+    };
+  }
+
+  it('marks every row read from a line identical to an earlier one, and only those', () => {
+    const section = [happy, momo, happy, happy].join('\n');
+    const marked = markRepeatedRows(
+      ['행복식당', '모모카페', '행복식당', '행복식당'].map(merchant =>
+        fromSection(section, merchant),
+      ),
+    );
     expect(marked.map(row => row.issues.includes(repeatedIssue))).toEqual([
       false,
       false,
       true,
       true,
     ]);
+  });
+
+  it('does not mark two payments that read alike from lines that differ', () => {
+    const section = [`${happy} 누적 50,000원`, `${happy} 누적 62,500원`].join('\n');
+    const marked = markRepeatedRows([
+      fromSection(section, '행복식당'),
+      fromSection(section, '행복식당'),
+    ]);
+    expect(marked.map(row => row.issues.includes(repeatedIssue))).toEqual([false, false]);
   });
 });

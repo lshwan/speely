@@ -30,12 +30,13 @@ function lineSpans(section: string): LineSpan[] {
  * Rows come back in line order. Each row claims the next line holding all its evidence,
  * or, for a payment written over several lines, every line from its first to its last evidence.
  */
-function claimedLineNumbers(section: string, rows: readonly ReadRow[]): Set<number> {
+function claimedLineNumbers(section: string, rows: readonly ReadRow[]): number[][] {
   const lines = lineSpans(section);
-  const claimed = new Set<number>();
+  const claimed: number[][] = [];
   let nextLine = 0;
 
   for (const row of rows) {
+    claimed.push([]);
     const searchFrom = lines[nextLine]?.start ?? section.length;
     const pieces = placedEvidenceFields.flatMap(field => {
       const piece = row.evidence[field];
@@ -56,7 +57,7 @@ function claimedLineNumbers(section: string, rows: readonly ReadRow[]): Set<numb
         : Math.max(...pieces.map((piece, index) => starts[index] + piece.length));
 
     const covered = lines.filter(line => line.end >= first && line.start <= last);
-    for (const line of covered) claimed.add(line.lineNumber);
+    claimed[claimed.length - 1] = covered.map(line => line.lineNumber);
     nextLine = covered.at(-1)?.lineNumber ?? nextLine;
   }
 
@@ -70,7 +71,7 @@ export function unreadSourceLines(extraction: readonly ReadRow[]): UnreadLine[] 
   return sectionIndexes.flatMap(sectionIndex => {
     const rows = extraction.filter(row => row.sectionIndex === sectionIndex);
     const section = rows[0].sourceExcerpt;
-    const claimed = claimedLineNumbers(section, rows);
+    const claimed = new Set(claimedLineNumbers(section, rows).flat());
 
     return lineSpans(section)
       .map(line => ({
@@ -80,4 +81,23 @@ export function unreadSourceLines(extraction: readonly ReadRow[]): UnreadLine[] 
       }))
       .filter(line => !claimed.has(line.lineNumber) && mayHoldPayment.test(line.text));
   });
+}
+
+/** Each row's source lines as text, or null when its evidence places it on no line. */
+export function rowSourceTexts(extraction: readonly ReadRow[]): (string | null)[] {
+  const textByRow = new Map<ReadRow, string | null>();
+
+  for (const sectionIndex of new Set(extraction.map(row => row.sectionIndex))) {
+    const rows = extraction.filter(row => row.sectionIndex === sectionIndex);
+    const section = rows[0].sourceExcerpt;
+    const lineTexts = section.split('\n').map(line => line.trim());
+    claimedLineNumbers(section, rows).forEach((lineNumbers, index) =>
+      textByRow.set(
+        rows[index],
+        lineNumbers.length ? lineNumbers.map(number => lineTexts[number - 1]).join('\n') : null,
+      ),
+    );
+  }
+
+  return extraction.map(row => textByRow.get(row) ?? null);
 }

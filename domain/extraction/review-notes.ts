@@ -1,5 +1,7 @@
 import type { ExtractedTransaction } from '../contracts';
 import { monthDayDate } from '../ledger';
+import type { CaptureExtraction } from './capture-reader';
+import { rowSourceTexts } from './unread-lines';
 
 /** The text gave only a month and day; the year is the most recent one that puts the date on or before the day it was read. */
 export const yearInferredIssue = 'date:year-inferred';
@@ -11,6 +13,8 @@ export const repeatedIssue = 'source:repeated';
 export const reviewNoteIssues: ReadonlySet<string> = new Set([yearInferredIssue, repeatedIssue]);
 
 type ReviewedRow = ExtractedTransaction & { readonly issues: readonly string[] };
+
+type ReadRow = CaptureExtraction[number];
 
 /** A written year ("2025-", "2025/", "2025년", "24년") means the date is not a month and day alone. */
 const writtenYear = /(?<!\d)(?:\d{4}\s*[./-]|\d{2,4}\s*년)/;
@@ -58,25 +62,12 @@ export function withMonthDayYear<Row extends ReviewedRow>(
   };
 }
 
-function readFacts(row: ReviewedRow): string {
-  const { issuer, merchant, amount, currency, date, time, kind, installments, evidence } = row;
-  return JSON.stringify([
-    issuer,
-    merchant,
-    amount,
-    currency,
-    date,
-    time,
-    kind,
-    installments,
-    evidence,
-  ]);
-}
-
-/** Rows that read exactly like an earlier row get `repeatedIssue`, so the user keeps or drops each repeat. */
-export function markRepeatedRows<Row extends ReviewedRow>(rows: readonly Row[]): Row[] {
-  const facts = rows.map(readFacts);
-  return rows.map((row, index) =>
-    facts.indexOf(facts[index]) < index ? { ...row, issues: [...row.issues, repeatedIssue] } : row,
-  );
+/** Rows read from a source line identical to an earlier row's get `repeatedIssue`, so the user keeps or drops each repeat. */
+export function markRepeatedRows<Row extends ReadRow>(rows: readonly Row[]): Row[] {
+  const sourceTexts = rowSourceTexts(rows);
+  return rows.map((row, index) => {
+    const text = sourceTexts[index];
+    const repeated = text !== null && sourceTexts.indexOf(text) < index;
+    return repeated ? { ...row, issues: [...row.issues, repeatedIssue] } : row;
+  });
 }
