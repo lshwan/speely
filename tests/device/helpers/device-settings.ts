@@ -83,6 +83,15 @@ const deviceRunFileSuffix: Readonly<Record<DeviceRunFile, string>> = Object.free
   isolatedServerLog: '-isolated.jsonl',
 });
 
+/** The run's ledgers: the suite server's, and the ones its isolated servers use. */
+export function runLedgerPaths(databasePath: string): ReadonlyArray<string> {
+  return [
+    databasePath,
+    deviceRunFilePath(databasePath, 'statements'),
+    deviceRunFilePath(databasePath, 'restored'),
+  ];
+}
+
 /** The log files of the run's servers: the suite server's and the isolated servers' a spec starts. */
 export function deviceServerLogPaths(databasePath: string): ReadonlyArray<string> {
   return [

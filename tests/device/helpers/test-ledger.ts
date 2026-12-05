@@ -184,3 +184,23 @@ export function accountAndLedgerIds(databasePath: string): string[] {
       .map(row => String(row.id)),
   );
 }
+
+/** The accounts a ledger holds, and every erasure key hash its server registered, kept as receipts past deletion. */
+export function erasureRegistrations(databasePath: string): {
+  accountIds: string[];
+  tokenHashes: string[];
+} {
+  if (!existsSync(databasePath)) return { accountIds: [], tokenHashes: [] };
+  return withLedger(databasePath, database => ({
+    accountIds: database
+      .prepare('SELECT id FROM users')
+      .all()
+      .map(row => String(row.id)),
+    tokenHashes: database
+      .prepare(
+        'SELECT token_hash FROM device_erasure_keys UNION SELECT token_hash FROM deletion_receipts',
+      )
+      .all()
+      .map(row => String(row.token_hash)),
+  }));
+}

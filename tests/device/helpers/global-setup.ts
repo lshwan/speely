@@ -1,6 +1,6 @@
 import { readdir, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import type { FullConfig } from '@playwright/test';
+import { _android, type FullConfig } from '@playwright/test';
 import {
   assertCaptureIdle,
   assertPhysicalHardware,
@@ -8,7 +8,10 @@ import {
   redirectApi,
 } from '../../../scripts/device/android/physical-device';
 import { assertInstalledAppTargets } from '../../../scripts/device/android/installed-app-origin';
-import { deviceAdb, listAdbDevices } from './adb';
+import { deviceAdb, listAdbDevices, type DeviceAdb } from './adb';
+import { connectDevice, relaunchApp, tap } from './app';
+import { ensureSignedOut } from './account-screens';
+import type { Device } from './devices';
 import { assertShellNotificationRoom } from './capture-device';
 import {
   appApiOrigin,
@@ -16,7 +19,14 @@ import {
   deviceRunSettings,
   deviceServerPort,
   deviceSuitePorts,
+  runLedgerPaths,
 } from './device-settings';
+import {
+  forgetRunErasureKeys,
+  restoreErasureKeys,
+  type RunErasureRegistrations,
+} from './phone-erasure-keys';
+import { erasureRegistrations } from './test-ledger';
 
 /** Erase the device-e2e files whose run id `keep` accepts; ledgers can hold real statement rows. */
 async function eraseRunFiles(directory: string, keep: (runId: string) => boolean): Promise<void> {
@@ -26,7 +36,42 @@ async function eraseRunFiles(directory: string, keep: (runId: string) => boolean
   }
 }
 
-/** Admit one physical phone and point its app at the test server; teardown restores the mapping and erases the run's files. */
+/** Relaunch the installed app and hand it to `work` as the phone device; only while the redirect is in place. */
+async function withPhoneApp(adb: DeviceAdb, work: (phone: Device) => Promise<void>): Promise<void> {
+  const androidDevice = await connectDevice(_android, adb.serial);
+  try {
+    let page = await relaunchApp(adb, androidDevice);
+    await work({
+      name: 'phone',
+      page: () => page,
+      press: target => tap(adb, target),
+      restart: async () => {
+        page = await relaunchApp(adb, androidDevice);
+      },
+    });
+  } finally {
+    await androidDevice.close();
+  }
+}
+
+function runErasureRegistrations(databasePath: string): RunErasureRegistrations {
+  const ledgers = runLedgerPaths(databasePath).map(erasureRegistrations);
+  return {
+    accountIds: new Set(ledgers.flatMap(ledger => ledger.accountIds)),
+    tokenHashes: new Set(ledgers.flatMap(ledger => ledger.tokenHashes)),
+  };
+}
+
+/** Leave no saved erasure key for the run's accounts, whose server is gone once the run ends. */
+async function forgetRunAccounts(phone: Device, databasePath: string): Promise<void> {
+  // Signed in, the app saves a fresh key for its account at the next tick.
+  await ensureSignedOut(phone);
+  // A deletion case whose fixture teardown failed left keys aside, the owner's and the run's alike.
+  await restoreErasureKeys(phone.page());
+  await forgetRunErasureKeys(phone.page(), runErasureRegistrations(databasePath));
+}
+
+/** Admit one physical phone and point its app at the test server; teardown forgets the run's accounts on the phone, restores the mapping and erases the run's files. */
 export default async function globalSetup(config: FullConfig): Promise<() => Promise<void>> {
   const settings = deviceRunSettings(config.metadata);
   const directory = dirname(settings.databasePath);
@@ -50,12 +95,25 @@ export default async function globalSetup(config: FullConfig): Promise<() => Pro
     serverPort: deviceServerPort,
     leftoverPorts: deviceSuitePorts,
   });
+  try {
+    // After the redirect: the relaunched app must not reach the live beta server.
+    // A run killed inside an account-deletion case left the phone's saved erasure keys set aside.
+    await withPhoneApp(adb, phone => restoreErasureKeys(phone.page()));
+  } catch (error) {
+    await redirect.restore();
+    throw error;
+  }
   process.env.SPEELY_PHYSICAL_SERIAL = serial;
   return async () => {
     try {
-      await redirect.restore();
+      // Before the redirect goes: the relaunched app must not reach the live beta server.
+      await withPhoneApp(adb, phone => forgetRunAccounts(phone, settings.databasePath));
     } finally {
-      await eraseRunFiles(directory, runId => runId !== currentRunId);
+      try {
+        await redirect.restore();
+      } finally {
+        await eraseRunFiles(directory, runId => runId !== currentRunId);
+      }
     }
   };
 }

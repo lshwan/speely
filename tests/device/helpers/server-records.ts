@@ -9,7 +9,7 @@ import {
   webTraceIdsAnnotation,
   type TestWindow,
 } from '../../../scripts/device/run-log-records';
-import { deviceRunFilePath, deviceServerLogPaths } from './device-settings';
+import { deviceServerLogPaths, runLedgerPaths } from './device-settings';
 import { accountAndLedgerIds } from './test-ledger';
 
 // A request's record is written when its response finishes, which can be just after the test saw the response.
@@ -27,12 +27,7 @@ async function readLogIfPresent(path: string): Promise<string> {
 
 /** The account and ledger ids in every ledger of the run: the suite's, and the ones its isolated servers use. */
 export function runLedgerIds(databasePath: string): Set<string> {
-  const ledgers = [
-    databasePath,
-    deviceRunFilePath(databasePath, 'statements'),
-    deviceRunFilePath(databasePath, 'restored'),
-  ];
-  return new Set(ledgers.flatMap(accountAndLedgerIds));
+  return new Set(runLedgerPaths(databasePath).flatMap(accountAndLedgerIds));
 }
 
 export type ServerRecordsRequest = {
