@@ -137,4 +137,9 @@ test('a ledger that fails to load shows its own error reference over an older un
   const unavailable = page.locator('.ledger-unavailable');
   await expect(unavailable).toContainText('요청을 처리하지 못했습니다. (오류 번호 0af76519)');
   await expect(unavailable).not.toContainText('서버에 연결하지 못했어요');
+
+  await page.route('**/api/auth/logout', route => route.abort('internetdisconnected'));
+  await unavailable.getByRole('button', { name: '로그아웃', exact: true }).click();
+  await expect(unavailable).toContainText('서버에 연결하지 못했어요');
+  await expect(unavailable).not.toContainText('오류 번호 0af76519');
 });

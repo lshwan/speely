@@ -412,6 +412,12 @@ function App() {
     }
   }
 
+  /** The last action taken on a screen showing a load failure owns its message. */
+  function runInPlaceOfLoadFailure(action: () => Promise<void>) {
+    setLoadFailure('');
+    void run(action);
+  }
+
   async function logout() {
     if (!me) return;
     if (isAndroid)
@@ -795,14 +801,11 @@ function App() {
         <button
           className="secondary"
           disabled={busy}
-          onClick={() => {
-            setLoadFailure('');
-            void run(() => refresh(group, 'replace'));
-          }}
+          onClick={() => runInPlaceOfLoadFailure(() => refresh(group, 'replace'))}
         >
           {busy ? '다시 불러오는 중…' : '소비 내역 다시 불러오기'}
         </button>
-        <button disabled={busy} onClick={() => void run(logout)}>
+        <button disabled={busy} onClick={() => runInPlaceOfLoadFailure(logout)}>
           로그아웃
         </button>
       </main>
