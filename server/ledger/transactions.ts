@@ -8,7 +8,8 @@ import {
 import { parseStoredRecord, storedJson } from '../stored-records';
 import {
   accountIdSchema,
-  ledgerIdSchema,
+  storedLedgerIdSchema,
+  storedTransactionIdSchema,
   transactionIdSchema,
   type AccountId,
   type LedgerId,
@@ -29,8 +30,8 @@ const storedInputSchema = transactionInputSchema.extend({
 
 const transactionRowSchema = z
   .object({
-    id: transactionIdSchema,
-    group_id: ledgerIdSchema,
+    id: storedTransactionIdSchema,
+    group_id: storedLedgerIdSchema,
     owner_id: accountIdSchema,
     revision: z.number().int().positive(),
     payload: storedJson(storedInputSchema),
@@ -47,8 +48,8 @@ const transactionRowSchema = z
 
 const aliasRowSchema = z
   .object({
-    group_id: ledgerIdSchema,
-    transaction_id: transactionIdSchema,
+    group_id: storedLedgerIdSchema,
+    transaction_id: storedTransactionIdSchema,
     fingerprint: z.string(),
   })
   .transform(row => ({
@@ -189,7 +190,7 @@ export async function updateTransaction(
 
 // Departure must never be blocked by another member's row: read it loosely, rewrite only its people.
 const departureRowSchema = z.object({
-  id: z.string().brand<'TransactionId'>(),
+  id: storedTransactionIdSchema,
   payload: storedJson(z.record(z.string(), z.unknown())),
 });
 

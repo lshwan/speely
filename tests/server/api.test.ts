@@ -939,6 +939,39 @@ it("lets a member leave even when another member's stored transaction no longer 
   expect(departure.revision).toBe(2);
 });
 
+it('lists transactions and rules stored under ids that are not uuids', async () => {
+  const { owner, ledgerId } = await memberConsumedOwnerTransaction('legacy-read');
+  await addRule(server.store, {
+    accountId: owner.userId,
+    ledgerId,
+    rule: {
+      merchantContains: '카페',
+      maxAmount: null,
+      startHour: null,
+      endHour: null,
+      category: '카페',
+    },
+  });
+  await server.store.db.prepare("UPDATE transactions SET id='legacy-transaction'").run();
+  await server.store.db.prepare("UPDATE rules SET id='legacy-rule'").run();
+
+  const transactions = await server.app.inject({
+    method: 'GET',
+    url: `/api/groups/${ledgerId}/transactions`,
+    headers: owner.headers,
+  });
+  const rules = await server.app.inject({
+    method: 'GET',
+    url: `/api/groups/${ledgerId}/rules`,
+    headers: owner.headers,
+  });
+
+  expect(transactions.statusCode).toBe(200);
+  expect(JSON.stringify(transactions.json())).toContain('legacy-transaction');
+  expect(rules.statusCode).toBe(200);
+  expect(JSON.stringify(rules.json())).toContain('legacy-rule');
+});
+
 it("lets a member leave when another member's transaction id is not a uuid", async () => {
   const { owner, member, ledgerId } = await memberConsumedOwnerTransaction('legacy-row');
   await server.store.db.prepare("UPDATE transactions SET id='legacy-row'").run();

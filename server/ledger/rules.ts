@@ -2,10 +2,16 @@ import { z } from 'zod';
 import type { Database } from '../../db/database';
 import { ruleSchema, type ClassificationRule } from '../../domain/contracts';
 import { parseStoredRecord, storedJson } from '../stored-records';
-import { accountIdSchema, ruleIdSchema, type AccountId, type LedgerId, type RuleId } from '../ids';
+import {
+  accountIdSchema,
+  storedRuleIdSchema,
+  type AccountId,
+  type LedgerId,
+  type RuleId,
+} from '../ids';
 
 const ruleRowSchema = z
-  .object({ id: ruleIdSchema, owner_id: accountIdSchema, payload: storedJson(ruleSchema) })
+  .object({ id: storedRuleIdSchema, owner_id: accountIdSchema, payload: storedJson(ruleSchema) })
   .transform(row => ({ id: row.id, ownerId: row.owner_id, rule: row.payload }));
 
 export type StoredRule = { id: RuleId; ownerId: AccountId; rule: ClassificationRule };
