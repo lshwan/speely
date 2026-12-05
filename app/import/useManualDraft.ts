@@ -7,7 +7,7 @@ import {
   type ManualDraft,
 } from '../offline/manual-drafts';
 
-type ManualDraftStore = {
+export type ManualDraftStore = {
   /** The stored draft offered for restoring, or null once restored, kept or deleted. */
   savedDraft: ManualDraft | null;
   ready: boolean;
