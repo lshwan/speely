@@ -18,6 +18,9 @@ mkdirSync(e2eRunDirectory(), { recursive: true });
 
 const workerCount = e2eWorkerCount();
 
+// Tablet specs set their own orientations; the phone and desktop projects would only repeat them at the wrong size.
+const tabletSpecs = /tablet-[^/]*\.spec\.ts$/;
+
 // The API servers inherit the key from the environment; it is never listed in env, since the JSON report records the config.
 requireJevKey(process.env, 'The browser suite');
 
@@ -58,8 +61,17 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } },
+    { name: 'desktop', testIgnore: tabletSpecs, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'mobile',
+      testIgnore: tabletSpecs,
+      use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' },
+    },
+    {
+      name: 'tablet',
+      testMatch: tabletSpecs,
+      use: { ...devices['iPad Pro 11'], defaultBrowserType: 'chromium' },
+    },
   ],
   webServer: Array.from({ length: workerCount }, (_, slot) => [
     apiServer(slot),

@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import type { SuiteDevice } from './ios/ios-simulator';
 import type { StallExperiment } from './ios/stall-experiment';
 
 const exec = promisify(execFile);
@@ -115,6 +116,7 @@ export function deviceSuiteOutcome(options: {
 
 /** The iOS simulator suite: a run of every case passes only when each case ran and passed. */
 export function iosSuiteOutcome(options: {
+  device: SuiteDevice;
   only: string | undefined;
   experiment: StallExperiment | undefined;
   interrupted: boolean;
@@ -123,7 +125,10 @@ export function iosSuiteOutcome(options: {
   allPassed: boolean;
   stallRetried: readonly string[];
 }): SuiteRunDecision {
-  const { only, experiment, interrupted, ranCount, casesCount, allPassed, stallRetried } = options;
+  const { device, only, experiment, interrupted, ranCount, casesCount, allPassed, stallRetried } =
+    options;
+  if (device !== 'iphone')
+    return { type: 'skip', reason: `--device ${device}: the gate records the iPhone run` };
   if (only !== undefined) return { type: 'skip', reason: '--only ran a subset of the cases' };
   if (experiment !== undefined)
     return { type: 'skip', reason: `--experiment ${experiment} changed the build or simulator` };

@@ -426,7 +426,8 @@ describe('the device suite reporter', () => {
 });
 
 describe('iosSuiteOutcome', () => {
-  const full = {
+  const full: Parameters<typeof iosSuiteOutcome>[0] = {
+    device: 'iphone',
     only: undefined,
     experiment: undefined,
     interrupted: false,
@@ -435,6 +436,13 @@ describe('iosSuiteOutcome', () => {
     allPassed: true,
     stallRetried: [],
   };
+
+  it('leaves the gate to the iPhone run when the suite ran on the iPad', () => {
+    expect(iosSuiteOutcome({ ...full, device: 'ipad' })).toEqual({
+      type: 'skip',
+      reason: '--device ipad: the gate records the iPhone run',
+    });
+  });
 
   it('records a pass only when every case ran and passed', () => {
     expect(iosSuiteOutcome(full)).toEqual({ type: 'record', outcome: 'passed', stallRetried: [] });

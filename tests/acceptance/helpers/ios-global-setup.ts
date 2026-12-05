@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { buildSimulatorTestApp } from '../../../scripts/device/ios/ios-app-build';
 import {
-  acceptanceSimulatorName,
+  acceptanceSimulator,
   prepareSuiteSimulator,
   releaseSuiteSimulator,
 } from '../../../scripts/device/ios/ios-simulator';
@@ -20,7 +20,7 @@ export default async function iosGlobalSetup(): Promise<() => Promise<void>> {
   const logDirectory = resolve('reports/acceptance-ios', String(Date.now()));
   await mkdir(logDirectory, { recursive: true });
 
-  const simulator = await prepareSuiteSimulator(acceptanceSimulatorName);
+  const simulator = await prepareSuiteSimulator(acceptanceSimulator);
   try {
     await buildSimulatorTestApp({
       logDirectory,

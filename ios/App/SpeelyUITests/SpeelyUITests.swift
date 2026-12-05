@@ -842,10 +842,11 @@ final class SpeelyUITests: XCTestCase {
     ).firstMatch
     if browse.waitForExistence(timeout: 5) { browse.tap() }
 
-    let onMyIphone = app.descendants(matching: .any).matching(
-      NSPredicate(format: "label IN %@", ["On My iPhone", "나의 iPhone"])
+    let onThisDevice = app.descendants(matching: .any).matching(
+      NSPredicate(
+        format: "label IN %@", ["On My iPhone", "나의 iPhone", "On My iPad", "나의 iPad"])
     ).firstMatch
-    tapAfterAppearing(onMyIphone, timeout: 15)
+    tapAfterAppearing(onThisDevice, timeout: 15)
     let syntheticFolder = app.cells["Speely Synthetic, Folder"]
     XCTAssertTrue(syntheticFolder.waitForExistence(timeout: 15))
     tapAfterAppearing(syntheticFolder.images.firstMatch, timeout: 10)

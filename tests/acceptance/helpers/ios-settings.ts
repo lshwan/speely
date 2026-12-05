@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  acceptanceSimulatorName,
+  acceptanceSimulator,
   type SuiteSimulator,
 } from '../../../scripts/device/ios/ios-simulator';
 import { testRunWallClockSeconds } from '../../../scripts/device/ios/xcode-tests';
@@ -42,8 +42,8 @@ export function admittedSimulator(env: Record<string, string | undefined>): Suit
       'Run the iOS acceptance cases through playwright.acceptance-ios.config.ts, whose global setup prepares the simulator',
     );
   const simulator = simulatorSchema.parse(JSON.parse(recorded));
-  if (simulator.name !== acceptanceSimulatorName)
-    throw new Error(`The iOS acceptance cases run only on ${acceptanceSimulatorName}`);
+  if (simulator.name !== acceptanceSimulator.name)
+    throw new Error(`The iOS acceptance cases run only on ${acceptanceSimulator.name}`);
   return simulator;
 }
 

@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { suiteSimulatorName } from './ios-simulator';
+import { isSuiteSimulatorName } from './ios-simulator';
 import { suiteReportPaths } from './ios-suite-report';
 
 const { sourceReport, output } = suiteReportPaths(process.argv);
@@ -244,7 +244,7 @@ try {
   assert.ok(device);
 
   assert.equal(report.simulator.udid, device);
-  assert.equal(report.simulator.name, suiteSimulatorName);
+  assert.ok(isSuiteSimulatorName(report.simulator.name));
 
   if (!jevOnly) {
     Object.assign(evidence, {

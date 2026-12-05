@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { verifySuiteReportWebBuild } from './suite-build-evidence';
 import { jevModel } from '../../../domain/jev-model';
-import { suiteSimulatorName } from './ios-simulator';
+import { isSuiteSimulatorName } from './ios-simulator';
 import { suiteReportPaths } from './ios-suite-report';
 
 const { sourceReport, output } = suiteReportPaths(process.argv);
@@ -43,7 +43,7 @@ try {
     db.close();
   }
 
-  assert.equal(report.simulator.name, suiteSimulatorName);
+  assert.ok(isSuiteSimulatorName(report.simulator.name));
 
   await writeFile(
     output,

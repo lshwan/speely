@@ -29,9 +29,14 @@ vi.mock('node:child_process', () => ({
   },
 }));
 
-import { prepareSuiteSimulator } from '../../scripts/device/ios/ios-simulator';
+import { prepareSuiteSimulator, suiteSimulators } from '../../scripts/device/ios/ios-simulator';
 
 const simulatorName = 'Speely_iOS_Synthetic';
+
+const simulator = {
+  name: simulatorName,
+  deviceType: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16',
+};
 
 const simulatorUdid = 'SYNTHETIC-UDID';
 
@@ -84,12 +89,26 @@ describe('preparing the suite simulator', () => {
     fakeSimctl.state = 'Shutdown';
   });
 
+  it('creates a missing iPad suite simulator as the 13-inch iPad', async () => {
+    const screens = [flatScreenshot(200), flatScreenshot(0), flatScreenshot(200)];
+    fakeSimctl.screenshot = () => screens.shift() ?? flatScreenshot(200);
+
+    await prepareSuiteSimulator(suiteSimulators.ipad);
+
+    expect(fakeSimctl.calls).toContainEqual([
+      'create',
+      'Speely_iOS_Suite_iPad',
+      'com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M4-8GB',
+      'com.apple.CoreSimulator.SimRuntime.iOS-18-3',
+    ]);
+  });
+
   it('erases and shuts the simulator down when watching for the boot screen fails', async () => {
     fakeSimctl.screenshot = () => {
       throw new Error('screenshot failed');
     };
 
-    await expect(prepareSuiteSimulator(simulatorName)).rejects.toThrow('screenshot failed');
+    await expect(prepareSuiteSimulator(simulator)).rejects.toThrow('screenshot failed');
 
     expect(callsAfterBoot().slice(-3)).toEqual(['list', 'shutdown', 'erase']);
     expect(fakeSimctl.state).toBe('Shutdown');
@@ -102,7 +121,7 @@ describe('preparing the suite simulator', () => {
       return flatScreenshot(200);
     };
 
-    await expect(prepareSuiteSimulator(simulatorName, interrupted.signal)).rejects.toMatchObject({
+    await expect(prepareSuiteSimulator(simulator, interrupted.signal)).rejects.toMatchObject({
       name: 'AbortError',
     });
 
@@ -114,7 +133,7 @@ describe('preparing the suite simulator', () => {
     const screens = [flatScreenshot(200), flatScreenshot(0), flatScreenshot(200)];
     fakeSimctl.screenshot = () => screens.shift() ?? flatScreenshot(200);
 
-    await expect(prepareSuiteSimulator(simulatorName)).resolves.toMatchObject({
+    await expect(prepareSuiteSimulator(simulator)).resolves.toMatchObject({
       name: simulatorName,
       udid: simulatorUdid,
     });
@@ -127,7 +146,7 @@ describe('preparing the suite simulator', () => {
     const screens = [flatScreenshot(200), flatScreenshot(0), flatScreenshot(200)];
     fakeSimctl.screenshot = () => screens.shift() ?? flatScreenshot(200);
 
-    await prepareSuiteSimulator(simulatorName);
+    await prepareSuiteSimulator(simulator);
 
     const autoFillOff = fakeSimctl.calls.findIndex(
       args =>
@@ -147,12 +166,12 @@ describe('preparing the suite simulator', () => {
     const contactAutoFillOff = `spawn ${simulatorUdid} defaults write com.apple.WebUI AutoFillFromAddressBook -bool false`;
     const cardAutoFillOff = `spawn ${simulatorUdid} defaults write com.apple.WebUI AutoFillCreditCardData -bool false`;
 
-    await prepareSuiteSimulator(simulatorName);
+    await prepareSuiteSimulator(simulator);
     const quietCalls = fakeSimctl.calls.map(args => args.join(' '));
     fakeSimctl.calls = [];
     fakeSimctl.state = 'Shutdown';
     screens.push(flatScreenshot(200), flatScreenshot(0), flatScreenshot(200));
-    await prepareSuiteSimulator(simulatorName, undefined, 'quiet-without-form-autofill');
+    await prepareSuiteSimulator(simulator, undefined, 'quiet-without-form-autofill');
     const experimentCalls = fakeSimctl.calls.map(args => args.join(' '));
 
     expect(quietCalls).not.toContain(contactAutoFillOff);

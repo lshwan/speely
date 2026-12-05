@@ -12,10 +12,12 @@ import {
   installApp,
   installedAppBundle,
   prepareSuiteSimulator,
-  suiteSimulatorName,
   releaseSuiteSimulator,
   resetAppState,
+  suiteDeviceSchema,
+  suiteSimulators,
   syntheticFileDirectory,
+  type SimulatorTarget,
   type SuiteSimulator,
 } from './ios-simulator';
 import {
@@ -82,6 +84,7 @@ type CaseResult = RetriedResult<CaseAttemptResult>;
 
 type SuiteContext = {
   runDirectory: string;
+  target: SimulatorTarget;
   simulator: SuiteSimulator;
   switchboard: ApiSwitchboard;
   buildFields: Record<string, unknown>;
@@ -358,8 +361,8 @@ function attemptResult(suiteCase: SuiteCase, failures: string[]): CaseAttemptRes
 
 /** Erases and reboots the suite simulator, whose idle handling a stall leaves suspect; the case reinstalls the app. */
 async function restartSuiteSimulator(context: SuiteContext): Promise<void> {
-  const { simulator, interrupted, setup } = context;
-  const restarted = await prepareSuiteSimulator(simulator.name, interrupted, setup.keyboard);
+  const { target, simulator, interrupted, setup } = context;
+  const restarted = await prepareSuiteSimulator(target, interrupted, setup.keyboard);
   if (restarted.udid !== simulator.udid)
     throw new Error(`${restarted.name} came back as ${restarted.udid}, not ${simulator.udid}`);
 }
@@ -413,6 +416,7 @@ async function writeRunSummary(options: {
 
 /** Runs the cases on one build and one erased simulator, and writes the run's summary whatever happens. */
 async function runSuite(options: {
+  target: SimulatorTarget;
   cases: readonly SuiteCase[];
   runDirectory: string;
   ruby: string;
@@ -420,14 +424,14 @@ async function runSuite(options: {
   interrupted: AbortSignal;
   jevKey: string;
 }): Promise<CaseResult[]> {
-  const { cases, runDirectory, ruby, experiment, interrupted, jevKey } = options;
+  const { target, cases, runDirectory, ruby, experiment, interrupted, jevKey } = options;
   const setup = stallExperimentSetup(experiment);
   const switchboard = await startApiSwitchboard(iosSuiteApiPort);
   const results: CaseResult[] = [];
   const prepared: { simulator?: SuiteSimulator } = {};
 
   try {
-    const simulator = await prepareSuiteSimulator(suiteSimulatorName, interrupted, setup.keyboard);
+    const simulator = await prepareSuiteSimulator(target, interrupted, setup.keyboard);
     prepared.simulator = simulator;
     console.error(`iOS suite on ${simulator.name} (${simulator.udid}); records in ${runDirectory}`);
     const buildFields = await buildSimulatorTestApp({
@@ -441,6 +445,7 @@ async function runSuite(options: {
     });
     const context: SuiteContext = {
       runDirectory,
+      target,
       simulator,
       switchboard,
       buildFields,
@@ -483,8 +488,15 @@ if (process.platform !== 'darwin') throw new Error('The iOS suite needs macOS wi
 const jevKey = requireJevKey(process.env, 'The iOS suite');
 
 const { values: options } = parseArgs({
-  options: { only: { type: 'string' }, ruby: { type: 'string' }, experiment: { type: 'string' } },
+  options: {
+    only: { type: 'string' },
+    ruby: { type: 'string' },
+    experiment: { type: 'string' },
+    device: { type: 'string' },
+  },
 });
+
+const device = suiteDeviceSchema.parse(options.device);
 
 const experiment =
   options.experiment === undefined ? undefined : stallExperimentSchema.parse(options.experiment);
@@ -503,6 +515,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => interrupted.abort());
 
 const results = await runSuite({
+  target: suiteSimulators[device],
   cases,
   runDirectory,
   ruby: options.ruby ?? 'ruby',
@@ -524,6 +537,7 @@ console.error(
 console.error(describeSuiteStallRetries({ retried: stallRetried, ranCount: results.length }));
 
 const decision = iosSuiteOutcome({
+  device,
   only: options.only,
   experiment,
   interrupted: interrupted.signal.aborted,
