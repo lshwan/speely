@@ -101,7 +101,7 @@ test('closing over read drafts that are not kept asks first, and keeping survive
   await expect(dialog).toBeHidden();
 });
 
-test('a refused save shows its reason above the register button, a lost one beside the recovery', async ({
+test('a refused save shows its reason above the register button, a lost one beside the recovery, which closes without asking', async ({
   page,
 }) => {
   await previewTableRows(page);
@@ -126,6 +126,9 @@ test('a refused save shows its reason above the register button, a lost one besi
   await expect(page.getByRole('dialog').getByRole('alert').first()).toContainText(
     '서버에 연결하지 못했어요',
   );
+
+  await page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
 });
 
 test('closing from the manual tab still asks while read drafts are not kept', async ({ page }) => {

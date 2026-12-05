@@ -416,7 +416,7 @@ export function ImportDialog({
     const storedKeys = await importDraftSourceKeys(stored);
     if (!transactions.some(row => row.sourceKey && storedKeys.has(row.sourceKey))) return;
 
-    await importDraft.save(null);
+    await storeImportDraft(null);
   }
 
   async function persist(
@@ -790,7 +790,7 @@ export function ImportDialog({
   }
 
   function requestClose() {
-    if (hasUnkeptReview) {
+    if (hasUnkeptReview && !outbox.recovered) {
       setUnkeptClosePrompt(true);
       return;
     }
@@ -981,7 +981,7 @@ export function ImportDialog({
             notice={importDraftNotice}
             busy={busy}
             fileReading={fileReading}
-            canKeep={importDraft.ready && !!raw.trim()}
+            canKeep={canKeepImportDraft}
             onReload={() => void reloadImportDraft()}
             onDiscardPromptChange={setImportDiscardPrompt}
             onConfirmDiscard={() => void repairImportDraft()}
@@ -1152,6 +1152,7 @@ export function ImportDialog({
   const manualDefaults = manualValues.current;
   // The preview, which shows its own save error, is replaced while a failed save waits for recovery.
   const visibleError = error || (outbox.recovered ? previewSaveError : '');
+  const canKeepImportDraft = importDraft.ready && !!raw.trim();
 
   return (
     <div
@@ -1182,7 +1183,7 @@ export function ImportDialog({
         {unkeptClosePrompt && (
           <UnkeptReviewPrompt
             busy={busy}
-            canKeep={currentImportDraft() !== null}
+            canKeep={canKeepImportDraft}
             onKeepAndClose={() => void keepImportDraftAndClose()}
             onClose={closeDialog}
             onStay={() => {
