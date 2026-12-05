@@ -297,19 +297,23 @@ function clippedTile(markSvg: string, sidePx: number, cornerFraction: number): P
   };
 }
 
+const previewPhoneWidthPx = roundPx(previewCellPx * referencePhoneAspect);
+
 function phoneFrame(screenSvg: string): PreviewCell {
-  const widthPx = roundPx(previewCellPx * referencePhoneAspect);
   return {
-    widthPx,
+    widthPx: previewPhoneWidthPx,
     heightPx: previewCellPx,
-    svg: `<svg width="${widthPx}" height="${previewCellPx}">${screenSvg}<rect x="0.5" y="0.5" width="${widthPx - 1}" height="${previewCellPx - 1}" rx="12" fill="none" stroke="#c9c6bd"/></svg>`,
+    svg: `<svg width="${previewPhoneWidthPx}" height="${previewCellPx}">${screenSvg}<rect x="0.5" y="0.5" width="${previewPhoneWidthPx - 1}" height="${previewCellPx - 1}" rx="12" fill="none" stroke="#c9c6bd"/></svg>`,
   };
 }
 
 function androidSplashPhone(markSvg: string): PreviewCell {
-  const widthPx = roundPx(previewCellPx * referencePhoneAspect);
   return phoneFrame(
-    composeIconSvg(markSvg, { widthPx, heightPx: previewCellPx, layout: 'splash' }),
+    composeIconSvg(markSvg, {
+      widthPx: previewPhoneWidthPx,
+      heightPx: previewCellPx,
+      layout: 'splash',
+    }),
   );
 }
 
@@ -320,10 +324,9 @@ function iosSplashPhone(markSvg: string): PreviewCell {
     heightPx: previewCellPx,
     layout: 'aspectFillSplash',
   });
-  const visibleWidthPx = roundPx(previewCellPx * referencePhoneAspect);
-  const cropLeftPx = roundPx((previewCellPx - visibleWidthPx) / 2);
+  const cropLeftPx = roundPx((previewCellPx - previewPhoneWidthPx) / 2);
   return phoneFrame(
-    `<svg width="${visibleWidthPx}" height="${previewCellPx}" viewBox="${cropLeftPx} 0 ${visibleWidthPx} ${previewCellPx}">${square}</svg>`,
+    `<svg width="${previewPhoneWidthPx}" height="${previewCellPx}" viewBox="${cropLeftPx} 0 ${previewPhoneWidthPx} ${previewCellPx}">${square}</svg>`,
   );
 }
 
