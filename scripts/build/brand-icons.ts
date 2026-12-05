@@ -11,7 +11,7 @@ export const faviconPath = `${markSourceDirectory}/favicon.svg`;
 export const androidColorsPath = 'android/app/src/main/res/values/brand_colors.xml';
 export const candidatePreviewPath = 'docs/brand/icon-candidates.png';
 
-/** `.brand` ink and the app canvas in app/style.css. */
+/** `--brand-forest` and `--brand-paper` in app/styles/tokens.css. */
 export const brandColors = { ink: '#48543b', paper: '#f7f4ee' } as const;
 
 export type IconLayout =

@@ -351,39 +351,39 @@ There is no component library. Icons come from `lucide-react`: 17px in buttons, 
 
 Quiet, compact and pill-free (inferred).
 
-- **Shape:** gently rounded (`button`).
-- **Primary:** `button-primary`. Text and an optional trailing or leading icon, 8px apart, never wrapping. 10px by 12px padding and 11px text on phones.
+- **Shape:** gently rounded (`sm`).
+- **Primary:** `button-primary`. Text and an optional trailing or leading icon, 8px apart, never wrapping. `space-md` padding on every side and `text-xs` on phones.
 - **Hover / Focus:** hover swaps the fill instantly (`button-primary-hover`, `button-secondary-hover`). Focus shows a 3px solid `primary` outline 3px outside the control. Disabled drops to 45% opacity.
-- **Secondary:** `button-secondary`, white with a `#dfe1d5` hairline.
-- **Text button:** full-width 12px text in `#5d6752`, no fill. It holds the login's mode switch and password-recovery links.
+- **Secondary:** `button-secondary`, `surface` with a `hairline-strong` edge. Unclassed text buttons take the same look.
+- **Text button:** full-width `text-sm` in `ink-leaf`, no fill. It holds the login's mode switch and password-recovery links.
 - **Icon button:** the prompt bar's send button (`sage-wash`, `sm` radius) and the widget tools (`glass`, `sm` radius). On phones and coarse pointers the tools leave the widget corner and sit in a row above the widget content.
 
 ### Chips
 
-- **Style:** `chip-category` labels a transaction's category, and phones hide it. Status pills ("PRIVATE BETA", "우리만의 가계부") are 10px tracked text in a `pill`-radius hairline outline, sometimes led by a 5px sage dot.
+- **Style:** `chip-category` labels a transaction's category, and phones hide it. Status pills ("PRIVATE BETA", "우리만의 가계부") are `text-xs` tracked text in a `pill`-radius `hairline-strong` outline, sometimes led by a 5px sage dot.
 - **State:** chips do not toggle. The sidebar's pending-review count is a `sage-badge` capsule.
 
 ### Cards / Containers
 
-- **Corner Style:** `card` for widgets and previews, `panel` for panels.
-- **Background:** `panel` for page panels. A widget takes its stored fill (`widget`, `widget-note`).
+- **Corner Style:** `md` for widgets, previews and panels.
+- **Background:** `surface-paper` for page panels. A widget takes its stored fill (`widget`, `widget-note`).
 - **Shadow Strategy:** flat (see Elevation & Depth).
-- **Border:** 1px `hairline` on panels. Widgets use `#535b3910`, olive at 6% alpha.
-- **Internal Padding:** `panel` (28px), 20 by 16px on phones. Widgets 27 by 30px, 22px at 1050px and below, and 18 by 16px on phones.
+- **Border:** 1px `hairline` on panels. Widgets use `edge-translucent`, olive at 6% alpha.
+- **Internal Padding:** `space-3xl` on panels, `space-xl` by `space-lg` on phones. Widgets `space-2xl` by `space-3xl`, `space-2xl` at 1050px and below, and `space-xl` by `space-lg` on phones.
 
 ### Inputs / Fields
 
-- **Style:** `input`, with a 1px `field-border` stroke. The label sits above the field in 12px muted ink, 8px away, with 16px above and below the pair.
+- **Style:** `input`, with a 1px `border-field` stroke and `sm` corners. The label sits above the field in `text-sm` `ink-muted`, `space-sm` away, with `space-lg` above and below the pair. A label wrapping a checkbox or radio is a row instead.
 - **Focus:** the same 3px `primary` ring as buttons.
 - **Error / Disabled:** errors appear as a `banner-error` block under the fields, not on the field itself.
-- **Prompt bar:** the chat and design-request input. A `paper-white` bar with a `field-border` stroke and an 11px radius. It holds a borderless input and an icon send button.
-- **Toggles:** native checkboxes at 20px with a `#71875b` accent, in rows split by hairlines.
+- **Prompt bar:** the chat and design-request input. A `surface-paper` bar with a `border-field` stroke and `md` corners. It holds a borderless input and an icon send button.
+- **Toggles:** native checkboxes at 20px in the app-wide `primary` accent-color, in rows split by hairlines.
 
 ### Navigation
 
-- **Sidebar:** `nav-sidebar` holds the wordmark, an "OUR LITTLE SPACE" label, a ledger select, five page buttons, a handwriting tagline, settings, logout and the user's initial in a `full` disc. Page buttons are 12px muted ink with a 19px icon. The active one is `nav-item-active` at weight 600.
+- **Sidebar:** `nav-sidebar` holds the wordmark, an "OUR LITTLE SPACE" label, a ledger select, five page buttons, a handwriting tagline, settings, logout and the user's initial in a `round` `sage-wash` disc. Page buttons are `text-sm` `ink-muted` with a 19px icon. The active one is `nav-item-active` at weight 600.
 - **Tab bar (phones):** `nav-tab-bar`, five equal tabs with the icon over an 11px label. The active tab drops the fill and keeps the `primary` colour and weight 600.
-- **Tabs:** the import dialog's source tabs. 12px text over a 2px underline that turns `#849b6c` when active.
+- **Tabs:** the import dialog's source tabs. `text-sm` over a 2px underline that turns `sage` when active.
 
 ### Diary widgets (signature component)
 
@@ -391,13 +391,13 @@ The dashboard is a grid of up to 24 widgets that the user or the on-device desig
 
 - **Total:** a tracked "TOTAL SPENT" kicker, then the sum in `amount`.
 - **Note:** handwriting in `hand` on `widget-note`, with a tape strip and `paper` corners.
-- **Calendar:** a 7-column month. Today sits in a 22px `#5f7150` disc.
+- **Calendar:** a 7-column month. Today sits in a 22px `primary` disc.
 - **Bars:** 7px rounded tracks on translucent white, filled in `sage`.
-- **Receipt:** `receipt` type, dashed rules, a centred CSS barcode and a 7px footer.
+- **Receipt:** `receipt` type, dashed rules, a centred CSS barcode and an 11px footer.
 - **Gauge:** a 145px conic ring, `#78896d` on `#e6e4dc` (inline in `app/design/WidgetBody.tsx`), around a white disc that holds the figure.
 - **Sticker:** one 80px glyph, centred.
 
-In edit mode the selected widget gets a 2px `#90a679` outline. The inspector opens as a 265px floating panel on the right, or as a bottom sheet on phones.
+In edit mode the selected widget gets a 2px `sage` outline. The inspector opens as a 265px floating panel on the right, or as a bottom sheet on phones.
 
 ### Login
 
