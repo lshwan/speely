@@ -15,6 +15,7 @@ import {
   registerDeviceErasureKey,
 } from './deletion-receipts';
 import type { AccountSummary } from '../../domain/contracts';
+import type { AccountDeletionImpact } from '../../domain/account-contracts';
 import { categoryConsentSchema } from '../../domain/jev-category';
 import { hasCategoryConsent } from './category-consents';
 import { agreeToCategories, readPatternConsent, setPatternConsent } from './service';
@@ -42,7 +43,7 @@ export function registerAccountRoutes(
           member => member.id !== req.userId,
         ),
       });
-    return { ...impact, groups };
+    return { ...impact, groups } satisfies AccountDeletionImpact;
   });
 
   const deletionToken = z.string().regex(/^[a-f0-9]{64}$/);

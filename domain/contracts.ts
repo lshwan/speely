@@ -34,13 +34,15 @@ export const groupCategoryUpdateSchema = z
   })
   .strict();
 
-export type GroupCategory = {
-  id: string;
-  name: string;
-  baseCategory: z.infer<typeof categorySchema>;
-  archived: boolean;
-  revision: number;
-};
+export const groupCategorySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  baseCategory: categorySchema,
+  archived: z.boolean(),
+  revision: z.number().int(),
+});
+
+export type GroupCategory = z.infer<typeof groupCategorySchema>;
 
 const sourceSchema = z.enum(['sms', 'notification', 'file', 'paste', 'manual']);
 
@@ -95,14 +97,21 @@ export const transactionInputSchema = z
 
 export type TransactionInput = z.infer<typeof transactionInputSchema>;
 
-export type Transaction = TransactionInput & {
-  id: string;
-  ownerId: string;
-  groupId: string;
-  revision: number;
-  createdAt: string;
-  patternSuggestion?: { category: z.infer<typeof categorySchema> };
-};
+/** A saved transaction as the server returns it; unknown fields from a newer server are dropped. */
+export const transactionSchema = z.object({
+  ...transactionInputSchema.shape,
+  id: z.string(),
+  ownerId: z.string(),
+  groupId: z.string(),
+  revision: z.number().int(),
+  createdAt: z.string(),
+  patternSuggestion: z.object({ category: categorySchema }).optional(),
+});
+
+export type Transaction = z.infer<typeof transactionSchema>;
+
+/** One entry per submitted transaction, in order: whether it matched one already saved. */
+export const transactionSaveResultsSchema = z.array(z.object({ duplicate: z.boolean() }));
 
 export const periodSchema = z.enum(['this-month', 'last-month', 'this-week', 'all', 'custom']);
 
@@ -169,6 +178,14 @@ export const dashboardSchema = z
 
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
+export const savedDashboardSchema = z.object({
+  id: z.string(),
+  revision: z.number().int(),
+  document: dashboardSchema,
+});
+
+export type SavedDashboard = z.infer<typeof savedDashboardSchema>;
+
 export type Widget = z.infer<typeof widgetSchema>;
 
 export const ruleSchema = z
@@ -189,6 +206,12 @@ export const ruleSchema = z
   );
 
 export type ClassificationRule = z.infer<typeof ruleSchema>;
+
+const ledgerRuleSchema = z.object({ id: z.string(), ownerId: z.string(), rule: ruleSchema });
+
+export type LedgerRule = z.infer<typeof ledgerRuleSchema>;
+
+export const ledgerRuleListSchema = z.array(ledgerRuleSchema);
 
 // Evidence is kept on the device. Each field is paired with its exact source substring.
 export const extractedTransactionSchema = z
@@ -265,3 +288,9 @@ export type GroupSummary = z.infer<typeof groupSummarySchema>;
 export type ConsentState = z.infer<typeof consentStateSchema>;
 
 export type AccountSummary = z.infer<typeof accountSummarySchema>;
+
+/** A reply the client reads no field from: any JSON object, so a newer server's extra fields pass. */
+export const acknowledgementSchema = z.object({});
+
+/** A one-minute pass for the native model download. */
+export const modelDownloadTicketSchema = z.object({ token: z.string() });
