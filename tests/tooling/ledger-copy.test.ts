@@ -22,9 +22,9 @@ import {
   postgresLedgerEnvironment,
   testDialects,
 } from '../db/test-databases';
-import { ledgerSnapshot } from '../server/test-store';
+import { createLedger, ledgerSnapshot, newAccountId } from '../server/test-store';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
-import { accountIdSchema, ledgerIdSchema, type AccountId, type LedgerId } from '../../server/ids';
+import type { AccountId, LedgerId } from '../../server/ids';
 
 const purchase = (extra: Partial<TransactionInput> = {}): TransactionInput => ({
   clientId: randomUUID(),
@@ -50,10 +50,7 @@ async function populatedSqliteLedger(
 ): Promise<{ store: Store; owner: AccountId; group: LedgerId }> {
   const store = await Store.openSqlite(path);
   onTestFinished(() => store.close());
-  const [owner, member] = [
-    accountIdSchema.parse(randomUUID()),
-    accountIdSchema.parse(randomUUID()),
-  ];
+  const [owner, member] = [newAccountId(), newAccountId()];
   for (const [id, name] of [
     [owner, "주인 O'Neil"],
     [member, '구성원'],
@@ -62,7 +59,7 @@ async function populatedSqliteLedger(
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, name, 'unused');
 
-  const group = ledgerIdSchema.parse((await store.createGroup(owner, '공유 가계부')).id);
+  const group = await createLedger(store, owner, '공유 가계부');
   await store.join(member, (await store.invite(owner, group)).token);
   await store.setConsent(owner, true);
   await importTransactions(store, {
