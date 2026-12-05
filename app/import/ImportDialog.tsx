@@ -19,7 +19,7 @@ import { useManualEntry } from './useManualEntry';
 import { useSourceImport } from './useSourceImport';
 
 /** Whether a staged import is sent at once, or held on the device until the server confirms the session. */
-export type ImportDelivery = 'send' | 'hold-until-session-check';
+type ImportDelivery = 'send' | 'hold-until-session-check';
 
 type ImportResult = { inserted: number; duplicates: number; captureId: string | null };
 

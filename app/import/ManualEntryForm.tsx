@@ -10,7 +10,7 @@ import { PeopleFields } from '../ledger/PeopleFields';
 import { ManualDraftControls } from './ManualDraftControls';
 import { RefundLink } from './RefundLink';
 import type { SaveTransactions } from './transaction-save';
-import { formText, type ManualEntry } from './useManualEntry';
+import type { ManualEntry } from './useManualEntry';
 
 /** The 직접 기록 form: one transaction typed by hand, with its device draft; remount it to show new values. */
 export function ManualEntryForm({
@@ -55,7 +55,7 @@ export function ManualEntryForm({
         <label>
           어디에서
           <input
-            defaultValue={formText(defaults.merchant)}
+            defaultValue={defaults.merchant ?? ''}
             name="merchant"
             required
             maxLength={120}
@@ -65,7 +65,7 @@ export function ManualEntryForm({
         <label>
           카드·결제 수단
           <input
-            defaultValue={formText(defaults.issuer)}
+            defaultValue={defaults.issuer ?? ''}
             name="issuer"
             required
             maxLength={40}
@@ -75,7 +75,7 @@ export function ManualEntryForm({
         <label>
           금액
           <input
-            defaultValue={formText(defaults.amount)}
+            defaultValue={defaults.amount ?? ''}
             name="amount"
             type="number"
             min={1}
@@ -90,12 +90,12 @@ export function ManualEntryForm({
             name="date"
             type="date"
             required
-            defaultValue={formText(defaults.date, entry.startDate ?? undefined)}
+            defaultValue={defaults.date ?? entry.startDate ?? undefined}
           />
         </label>
         <label>
           시간
-          <input defaultValue={formText(defaults.time)} name="time" type="time" />
+          <input defaultValue={defaults.time ?? ''} name="time" type="time" />
         </label>
         <label>
           거래 종류
@@ -133,7 +133,7 @@ export function ManualEntryForm({
             min={1}
             max={maximumInstallmentMonths}
             required
-            defaultValue={formText(defaults.installments, '1')}
+            defaultValue={defaults.installments ?? '1'}
           />
         </label>
       </div>

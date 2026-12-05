@@ -5,31 +5,34 @@ import {
   type Transaction,
   type TransactionInput,
 } from '../../domain/contracts';
+import { failureMessage } from '../../domain/failure-message';
 import { seoulDate } from '../../domain/ledger';
 import type { ManualDraft } from '../offline/manual-drafts';
 import type { People } from '../ledger/PeopleFields';
 import type { SaveTransactions } from './transaction-save';
-import { errorMessage, type DialogActivity } from './useDialogActivity';
+import type { DialogActivity } from './useDialogActivity';
 import { useManualDraft, type ManualDraftStore } from './useManualDraft';
 
 type ManualKind = 'purchase' | 'refund';
 
 type Category = TransactionInput['category'];
 
-type FormValues = Record<string, FormDataEntryValue>;
+/** The form's text fields by name; a field that was missing reads as undefined. */
+type FormValues = Partial<Record<string, string>>;
 
 const categoryOptions = categorySchema.options;
-
-export function formText(entry: FormDataEntryValue | undefined, fallback = ''): string {
-  return typeof entry === 'string' ? entry : fallback;
-}
 
 function manualKindFromChoice(choice: string): ManualKind {
   return choice === 'refund' ? 'refund' : 'purchase';
 }
 
 function formValues(form: HTMLFormElement): FormValues {
-  return Object.fromEntries(new FormData(form));
+  return Object.fromEntries(
+    Array.from(new FormData(form), ([name, entry]) => [
+      name,
+      typeof entry === 'string' ? entry : undefined,
+    ]),
+  );
 }
 
 export type ManualEntry = {
@@ -172,12 +175,12 @@ export function useManualEntry({
   function draftFrom(entered: FormValues): ManualDraft {
     return {
       clientId: clientId.current,
-      merchant: formText(entered.merchant),
-      issuer: formText(entered.issuer),
-      amount: formText(entered.amount),
-      date: formText(entered.date),
-      time: formText(entered.time),
-      installments: formText(entered.installments),
+      merchant: entered.merchant ?? '',
+      issuer: entered.issuer ?? '',
+      amount: entered.amount ?? '',
+      date: entered.date ?? '',
+      time: entered.time ?? '',
+      installments: entered.installments ?? '',
       kind,
       category,
       groupCategoryId,
@@ -198,7 +201,7 @@ export function useManualEntry({
         await draft.save(draftFrom(entered));
         setNotice('이 기기에 초안을 보관했어요. 7일 안에 같은 계정으로 이어 쓸 수 있어요.');
       },
-      caught => errorMessage(caught, '초안을 보관하지 못했어요.'),
+      caught => failureMessage(caught, '초안을 보관하지 못했어요.'),
     );
   }
 
@@ -236,7 +239,7 @@ export function useManualEntry({
         });
         await save([row]);
       },
-      caught => errorMessage(caught, '입력을 확인하세요.'),
+      caught => failureMessage(caught, '입력을 확인하세요.'),
     );
   }
 

@@ -14,6 +14,7 @@ import {
 import { chunkStatementText } from '../../domain/extraction/statement-chunks';
 import { unreadSourceLines, type UnreadLine } from '../../domain/extraction/unread-lines';
 import { transactionInputSchema, type TransactionInput } from '../../domain/contracts';
+import { failureMessage } from '../../domain/failure-message';
 import {
   previewRowProblems,
   previewTransactionCandidate,
@@ -46,7 +47,7 @@ import {
   withTableReview,
   type SourceInput,
 } from './source-input';
-import { errorMessage, type DialogActivity } from './useDialogActivity';
+import type { DialogActivity } from './useDialogActivity';
 import { useImportDraft, type ImportDraftStore } from './useImportDraft';
 
 type FailedSection = { raw: string; excerpt: string; index: number; count: number };
@@ -284,7 +285,7 @@ export function useSourceImport({
         await applyExtraction(classified, 'position');
       }
     } catch (caught) {
-      setError(errorMessage(caught));
+      setError(failureMessage(caught));
       if (caught instanceof ExtractionSectionError) showFailedSection(caught);
     } finally {
       endModelWork();
@@ -313,7 +314,7 @@ export function useSourceImport({
         })),
       );
     } catch (caught) {
-      setError(errorMessage(caught, '분류를 완료하지 못했어요.'));
+      setError(failureMessage(caught, '분류를 완료하지 못했어요.'));
     } finally {
       endModelWork();
     }
@@ -446,7 +447,7 @@ export function useSourceImport({
       const parts = chunkStatementText(sheets).map(text => ({ id: crypto.randomUUID(), text }));
       changeInput(readFileInput(parts, spreadsheetFileName.test(file.name)));
     } catch (caught) {
-      if (isCurrentRead()) setError(errorMessage(caught));
+      if (isCurrentRead()) setError(failureMessage(caught));
     } finally {
       if (isCurrentRead()) setFileReading(false);
     }
@@ -479,7 +480,7 @@ export function useSourceImport({
       );
       await save(transactions);
     } catch (caught) {
-      setPreviewSaveError(errorMessage(caught, previewSaveFailedMessage));
+      setPreviewSaveError(failureMessage(caught, previewSaveFailedMessage));
     } finally {
       setBusy(false);
     }

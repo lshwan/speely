@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { failureMessage } from '../../domain/failure-message';
 
 /** The import dialog's one busy flag and one top error, shared by its manual and source entry. */
 export type DialogActivity = {
@@ -10,17 +11,13 @@ export type DialogActivity = {
   runBusy: (task: () => Promise<void>, describeError?: (error: unknown) => string) => Promise<void>;
 };
 
-export function errorMessage(error: unknown, fallback = ''): string {
-  return error instanceof Error ? error.message : fallback;
-}
-
 export function useDialogActivity(): DialogActivity {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   async function runBusy(
     task: () => Promise<void>,
-    describeError: (error: unknown) => string = errorMessage,
+    describeError: (error: unknown) => string = failureMessage,
   ): Promise<void> {
     setBusy(true);
     try {
