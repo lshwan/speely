@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type { GroupCategory, Transaction, Widget } from '../../domain/contracts';
 import { bounds, selectTransactions, signedWon, summarize, seoulDate } from '../../domain/ledger';
 import { categoryLabel } from '../ledger/CategorySelect';
@@ -15,134 +15,141 @@ function splitAtThousandsSeparators(amountWon: number): ThousandsChunk[] {
   }));
 }
 
-export function WidgetBody({
-  widget,
-  rows,
-  groupCategories,
-}: {
+type WidgetBodyProps = {
   widget: Widget;
   rows: Transaction[];
   groupCategories: GroupCategory[];
-}) {
-  const selected = selectTransactions(rows, widget.query);
-  const stats = summarize(selected);
+};
 
-  if (widget.kind === 'total')
-    return (
-      <>
-        <span className="widget-kicker">TOTAL SPENT</span>
-        <div className="big-money">
-          {stats.total.toLocaleString('ko-KR')}
-          <small>원</small>
-        </div>
-        <p className="muted">
-          {stats.count
-            ? `${stats.count}건의 기록 · 분류 확인 ${stats.pending}건`
-            : '첫 소비 기록을 기다리고 있어요'}
-        </p>
-      </>
-    );
+type KindBodyProps = {
+  widget: Widget;
+  selected: Transaction[];
+  stats: ReturnType<typeof summarize>;
+  groupCategories: GroupCategory[];
+};
 
-  if (widget.kind === 'note')
-    return <p className="note-content">{widget.content || '여기에 나만의 이야기를 적어보세요.'}</p>;
-  if (widget.kind === 'sticker')
-    return <div className="sticker-content">{widget.content || '✿'}</div>;
-
-  if (widget.kind === 'receipt')
-    return (
-      <div className="receipt">
-        <div className="receipt-heading">LITTLE MOMENTS, LITTLE SPENDS</div>
-        {selected.length ? (
-          [...selected]
-            .sort((a, b) => b.date.localeCompare(a.date))
-            .slice(0, 8)
-            .map(t => (
-              <div className="receipt-row" key={t.id}>
-                <span>
-                  {t.merchant}
-                  <small>
-                    {t.date.slice(5)} · {categoryLabel(t, groupCategories)}
-                  </small>
-                </span>
-                <strong>
-                  {t.kind === 'refund' ? '-' : ''}
-                  {won(t.amount)}
-                </strong>
-              </div>
-            ))
-        ) : (
-          <p className="empty-small">소비를 가져오면 영수증이 채워져요.</p>
-        )}
-        <div className="receipt-total">
-          <span>TOTAL</span>
-          <strong>{won(stats.total)}</strong>
-        </div>
-        <div className="barcode" />
-        <span className="receipt-footer">THANK YOU FOR YOUR LITTLE RECORDS</span>
+function TotalBody({ stats }: KindBodyProps) {
+  return (
+    <>
+      <span className="widget-kicker">TOTAL SPENT</span>
+      <div className="big-money">
+        {stats.total.toLocaleString('ko-KR')}
+        <small>원</small>
       </div>
-    );
+      <p className="muted">
+        {stats.count
+          ? `${stats.count}건의 기록 · 분류 확인 ${stats.pending}건`
+          : '첫 소비 기록을 기다리고 있어요'}
+      </p>
+    </>
+  );
+}
 
-  if (widget.kind === 'bars') {
-    const grouped = new Map<string, { label: string; amount: number }>();
+function NoteBody({ widget }: KindBodyProps) {
+  return <p className="note-content">{widget.content || '여기에 나만의 이야기를 적어보세요.'}</p>;
+}
 
-    for (const row of selected) {
-      const key = row.groupCategoryId ?? row.category;
+function StickerBody({ widget }: KindBodyProps) {
+  return <div className="sticker-content">{widget.content || '✿'}</div>;
+}
 
-      grouped.set(key, {
-        label: categoryLabel(row, groupCategories),
-        amount: (grouped.get(key)?.amount ?? 0) + signedWon(row),
-      });
-    }
-
-    const entries = [...grouped].sort((a, b) => b[1].amount - a[1].amount);
-    const max = Math.max(...entries.map(([, value]) => Math.abs(value.amount)), 1);
-
-    return (
-      <div className="bars">
-        {entries.length ? (
-          entries.map(([key, value]) => (
-            <div key={key}>
-              <div className="bar-label">
-                <span>{value.label}</span>
-                <strong>{won(value.amount)}</strong>
-              </div>
-              <div className="bar-track">
-                <div style={{ width: `${(Math.abs(value.amount) / max) * 100}%` }} />
-              </div>
+function ReceiptBody({ selected, stats, groupCategories }: KindBodyProps) {
+  return (
+    <div className="receipt">
+      <div className="receipt-heading">LITTLE MOMENTS, LITTLE SPENDS</div>
+      {selected.length ? (
+        [...selected]
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .slice(0, 8)
+          .map(t => (
+            <div className="receipt-row" key={t.id}>
+              <span>
+                {t.merchant}
+                <small>
+                  {t.date.slice(5)} · {categoryLabel(t, groupCategories)}
+                </small>
+              </span>
+              <strong>
+                {t.kind === 'refund' ? '-' : ''}
+                {won(t.amount)}
+              </strong>
             </div>
           ))
-        ) : (
-          <p className="empty-small">
-            내역을 분류하면
-            <br />
-            소비의 모양이 보여요.
-          </p>
-        )}
+      ) : (
+        <p className="empty-small">소비를 가져오면 영수증이 채워져요.</p>
+      )}
+      <div className="receipt-total">
+        <span>TOTAL</span>
+        <strong>{won(stats.total)}</strong>
       </div>
-    );
+      <div className="barcode" />
+      <span className="receipt-footer">THANK YOU FOR YOUR LITTLE RECORDS</span>
+    </div>
+  );
+}
+
+function BarsBody({ selected, groupCategories }: KindBodyProps) {
+  const grouped = new Map<string, { label: string; amount: number }>();
+
+  for (const row of selected) {
+    const key = row.groupCategoryId ?? row.category;
+
+    grouped.set(key, {
+      label: categoryLabel(row, groupCategories),
+      amount: (grouped.get(key)?.amount ?? 0) + signedWon(row),
+    });
   }
 
-  if (widget.kind === 'gauge') {
-    const percent = Math.max(0, Math.min(100, (stats.total / (widget.budget ?? 1)) * 100));
+  const entries = [...grouped].sort((a, b) => b[1].amount - a[1].amount);
+  const max = Math.max(...entries.map(([, value]) => Math.abs(value.amount)), 1);
 
-    return (
-      <div className="gauge">
-        <div
-          className="gauge-circle"
-          style={{ background: `conic-gradient(#78896d ${percent}%, #e6e4dc 0)` }}
-        >
-          <span>
-            {Math.round(percent)}
-            <small>%</small>
-          </span>
-        </div>
-        <p>
-          {won(stats.total)} / {won(widget.budget ?? 0)}
+  return (
+    <div className="bars">
+      {entries.length ? (
+        entries.map(([key, value]) => (
+          <div key={key}>
+            <div className="bar-label">
+              <span>{value.label}</span>
+              <strong>{won(value.amount)}</strong>
+            </div>
+            <div className="bar-track">
+              <div style={{ width: `${(Math.abs(value.amount) / max) * 100}%` }} />
+            </div>
+          </div>
+        ))
+      ) : (
+        <p className="empty-small">
+          내역을 분류하면
+          <br />
+          소비의 모양이 보여요.
         </p>
-      </div>
-    );
-  }
+      )}
+    </div>
+  );
+}
 
+function GaugeBody({ widget, stats }: KindBodyProps) {
+  const percent = Math.max(0, Math.min(100, (stats.total / (widget.budget ?? 1)) * 100));
+
+  return (
+    <div className="gauge">
+      <div
+        className="gauge-circle"
+        style={{ background: `conic-gradient(#78896d ${percent}%, #e6e4dc 0)` }}
+      >
+        <span>
+          {Math.round(percent)}
+          <small>%</small>
+        </span>
+      </div>
+      <p>
+        {won(stats.total)} / {won(widget.budget ?? 0)}
+      </p>
+    </div>
+  );
+}
+
+function CalendarBody({ widget, stats }: KindBodyProps) {
   const [from] = bounds(widget.query, new Date());
   const date = widget.query.period === 'all' ? seoulDate(new Date()) : from;
 
@@ -185,5 +192,30 @@ export function WidgetBody({
         })}
       </div>
     </>
+  );
+}
+
+const widgetBodies: Readonly<Record<Widget['kind'], (props: KindBodyProps) => ReactNode>> =
+  Object.freeze({
+    total: TotalBody,
+    bars: BarsBody,
+    calendar: CalendarBody,
+    receipt: ReceiptBody,
+    gauge: GaugeBody,
+    note: NoteBody,
+    sticker: StickerBody,
+  });
+
+export function WidgetBody({ widget, rows, groupCategories }: WidgetBodyProps) {
+  const selected = selectTransactions(rows, widget.query);
+  const KindBody = widgetBodies[widget.kind];
+
+  return (
+    <KindBody
+      widget={widget}
+      selected={selected}
+      stats={summarize(selected)}
+      groupCategories={groupCategories}
+    />
   );
 }
