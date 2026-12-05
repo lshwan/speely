@@ -11,7 +11,7 @@ import {
 } from './import-dialog-state';
 import type { CapturedRecord } from '../native/capture';
 
-export type ImportDialogControls = {
+type ImportDialogControls = {
   mounted: boolean;
   shown: boolean;
   /** Opened by the user, as opposed to shown only to resend a held request. */
