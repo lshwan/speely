@@ -6,7 +6,7 @@ import {
   transactionInputSchema,
   type Transaction,
 } from '../../domain/contracts';
-import { bounds, matchRuleTarget, summarize, withPeriod } from '../../domain/ledger';
+import { bounds, matchRuleTarget, withPeriod } from '../../domain/ledger';
 import {
   parseExtraction,
   validateEvidence,
@@ -37,10 +37,6 @@ const purchase: Transaction = {
 };
 
 describe('ledger invariants', () => {
-  it('counts installment purchase once and partial refund negatively', () => {
-    expect(summarize([purchase, { ...purchase, kind: 'refund', amount: 3000 }]).total).toBe(7000);
-  });
-
   it('uses Seoul month boundaries and previous year correctly', () => {
     const query = { period: 'this-month' as const, category: null, ownerId: null, merchant: null };
     expect(bounds(query, new Date('2025-12-31T16:00:00Z'))).toEqual(['2026-01-01', '2026-01-31']);

@@ -1,4 +1,4 @@
-import { bounds, seoulDate, selectTransactions, summarize } from '../../domain/ledger';
+import { bounds, seoulDate, selectShares, shareTransactions, summarize } from '../../domain/ledger';
 import { newWidget } from '../../domain/templates';
 import { Store } from '../store';
 import { ApiError } from '../api-errors';
@@ -105,15 +105,19 @@ export class AiService {
       if (person) await requireLedgerMember(this.store, person, groupId);
 
     const allRows = await listTransactions(this.store, userId, groupId);
-    const rows = selectTransactions(allRows, query);
+    const shares = selectShares(allRows, query);
+    const rows = shareTransactions(shares);
     const missingConsumer = query.consumerId
-      ? selectTransactions(allRows, { ...query, consumerId: undefined }).filter(t => !t.consumerId)
-          .length
+      ? shareTransactions(selectShares(allRows, { ...query, consumerId: undefined })).filter(
+          t => !t.consumerId,
+        ).length
       : 0;
     const missingPayer = query.payerId
-      ? selectTransactions(allRows, { ...query, payerId: undefined }).filter(t => !t.payerId).length
+      ? shareTransactions(selectShares(allRows, { ...query, payerId: undefined })).filter(
+          t => !t.payerId,
+        ).length
       : 0;
-    const summary = summarize(rows);
+    const summary = summarize(shares);
     const [from, to] = bounds(query, new Date());
     // Resolve by the original ID: renaming/archiving can reorder aliases during inference.
     const categoryLabel = query.groupCategoryId

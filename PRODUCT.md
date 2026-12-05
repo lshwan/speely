@@ -65,8 +65,29 @@ framing of the plan's accuracy rules).
   with. Optional consents can be refused without losing the core ledger.
 - Observed facts, model estimates and user confirmations stay distinct.
   Duplicate, cancellation, refund and instalment handling is deterministic.
+- Instalments in statistics (user decision 2026-12-04; rule in
+  `domain/ledger.ts` `ledgerShares`, split in `domain/installments.ts`). The
+  ledger keeps one row per purchase as recorded; only statistics spread
+  (dashboard widgets, period totals, the chat total and the query summary).
+  - A purchase of N months (N ≥ 2) counts in N consecutive months, the first
+    being the purchase's own Seoul month. Each month's part falls on the
+    purchase's day of month, or that month's last day when it is shorter
+    (1/31 → 2/28).
+  - The amount splits into equal whole-won parts; the won that do not divide
+    evenly go to the first month, as Korean card issuers bill them, so the
+    later months stay equal. The parts always sum to the amount exactly.
+  - A refund linked to an instalment purchase counts through that purchase:
+    the purchase minus all its linked refunds is split by the same rule over
+    the same months. A full cancellation leaves every month at 0원; a partial
+    one never turns a month negative, and earlier months change when it is
+    recorded. Filters (category, people, merchant) follow the purchase.
+  - A one-month purchase, an unlinked refund and a refund of a one-month
+    purchase count in full on their own day, as before.
+  - Rows a view leaves out (hidden rows, when they exist) are removed before
+    spreading, so a hidden refund stops lowering its purchase.
+  - Only won are stored, so foreign-currency instalments are out of scope.
 - First beta: selective transaction hiding only; no ads and no payments.
-- Undecided (the user's): partial-cancellation and foreign-currency totals,
+- Undecided (the user's): foreign-currency totals,
   the privacy policy text, the minimum device for the on-device design AI.
 
 ## Brand Commitments

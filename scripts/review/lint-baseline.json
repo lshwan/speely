@@ -54,7 +54,7 @@
     "react(set-state-in-effect)": 1
   },
   "app/design/WidgetBody.tsx": {
-    "eslint(id-length)": 6,
+    "eslint(id-length)": 5,
     "react(purity)": 3
   },
   "app/import/TableImportReview.tsx": {
@@ -152,7 +152,7 @@
     "eslint(no-useless-escape)": 3
   },
   "domain/ledger.ts": {
-    "eslint(id-length)": 6
+    "eslint(id-length)": 3
   },
   "experiments/server-model/eval-jev-category.ts": {
     "typescript(no-explicit-any)": 2

@@ -1,4 +1,5 @@
 import type { ClassificationRule, LedgerQuery, Period, Transaction } from './contracts';
+import { installmentDate, splitIntoMonths } from './installments';
 
 export function seoulDate(now: Date): string {
   return new Date(now.valueOf() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -80,51 +81,105 @@ export function withPeriod(query: LedgerQuery, period: Period, today: string): L
   }
 }
 
-export function selectTransactions(
-  rows: Transaction[],
-  query: LedgerQuery,
-  now = new Date(),
-): Transaction[] {
-  const [from, to] = bounds(query, now);
-
-  return rows.filter(
-    t =>
-      t.date >= from &&
-      t.date <= to &&
-      (!query.ownerId || t.ownerId === query.ownerId) &&
-      (!query.payerId || t.payerId === query.payerId) &&
-      (!query.consumerId || t.consumerId === query.consumerId) &&
-      (!query.category || t.category === query.category) &&
-      (!query.groupCategoryId || t.groupCategoryId === query.groupCategoryId) &&
-      (!query.merchant ||
-        t.merchant.toLocaleLowerCase().includes(query.merchant.toLocaleLowerCase())),
-  );
-}
+/** One transaction's part of the statistics on one day: its whole amount, or one instalment month. */
+export type LedgerShare = {
+  transaction: Transaction;
+  date: string;
+  amountWon: number;
+  installment: { month: number; months: number } | null;
+};
 
 /** A refund counts against spending: negative integer won. */
 export function signedWon(transaction: Pick<Transaction, 'kind' | 'amount'>): number {
   return transaction.kind === 'refund' ? -transaction.amount : transaction.amount;
 }
 
-// Purchase-date accounting: full purchase amount on purchase day; refunds negative on refund day.
-// Installment metadata never creates extra expenses; bill payment is not imported as a purchase.
-export function summarize(rows: Transaction[]) {
+function isInstallmentPurchase(transaction: Transaction): boolean {
+  return transaction.kind === 'purchase' && transaction.installments > 1;
+}
+
+/**
+ * How each row counts in statistics; the rows themselves stay as recorded. A purchase over several
+ * months counts in each of them, and a refund linked to it lowers those months instead of its own.
+ */
+export function ledgerShares(rows: readonly Transaction[]): LedgerShare[] {
+  const installmentPurchaseIds = new Set(rows.filter(isInstallmentPurchase).map(row => row.id));
+  const refundedWonByPurchase = new Map<string, number>();
+
+  for (const row of rows)
+    if (row.kind === 'refund' && row.refundOf !== null && installmentPurchaseIds.has(row.refundOf))
+      refundedWonByPurchase.set(
+        row.refundOf,
+        (refundedWonByPurchase.get(row.refundOf) ?? 0) + row.amount,
+      );
+
+  return rows.flatMap((row): LedgerShare[] => {
+    if (isInstallmentPurchase(row))
+      return installmentShares(row, row.amount - (refundedWonByPurchase.get(row.id) ?? 0));
+    if (row.refundOf !== null && installmentPurchaseIds.has(row.refundOf)) return [];
+    return [{ transaction: row, date: row.date, amountWon: signedWon(row), installment: null }];
+  });
+}
+
+function installmentShares(purchase: Transaction, remainingWon: number): LedgerShare[] {
+  const months = purchase.installments;
+
+  return splitIntoMonths(remainingWon, months).map((amountWon, i) => ({
+    transaction: purchase,
+    date: installmentDate(purchase.date, i),
+    amountWon,
+    installment: { month: i + 1, months },
+  }));
+}
+
+function matchesFilters(transaction: Transaction, query: LedgerQuery): boolean {
+  return (
+    (!query.ownerId || transaction.ownerId === query.ownerId) &&
+    (!query.payerId || transaction.payerId === query.payerId) &&
+    (!query.consumerId || transaction.consumerId === query.consumerId) &&
+    (!query.category || transaction.category === query.category) &&
+    (!query.groupCategoryId || transaction.groupCategoryId === query.groupCategoryId) &&
+    (!query.merchant ||
+      transaction.merchant.toLocaleLowerCase().includes(query.merchant.toLocaleLowerCase()))
+  );
+}
+
+/** The shares a query's statistics count: those on a day in its period, of rows its filters keep. */
+export function selectShares(
+  rows: readonly Transaction[],
+  query: LedgerQuery,
+  now = new Date(),
+): LedgerShare[] {
+  const [from, to] = bounds(query, now);
+
+  return ledgerShares(rows).filter(
+    share => share.date >= from && share.date <= to && matchesFilters(share.transaction, query),
+  );
+}
+
+/** The recorded rows behind some shares, each once, in order. */
+export function shareTransactions(shares: readonly LedgerShare[]): Transaction[] {
+  return [...new Map(shares.map(share => [share.transaction.id, share.transaction])).values()];
+}
+
+export function summarize(shares: readonly LedgerShare[]) {
   const byCategory: Record<string, number> = {};
   const byDay: Record<string, number> = {};
   let total = 0;
 
-  for (const t of rows) {
-    const amount = signedWon(t);
-    total += amount;
+  for (const share of shares) {
+    total += share.amountWon;
     if (!Number.isSafeInteger(total)) throw new Error('금액 합계 범위를 초과했습니다.');
-    byCategory[t.category] = (byCategory[t.category] ?? 0) + amount;
-    byDay[t.date] = (byDay[t.date] ?? 0) + amount;
+    const { category } = share.transaction;
+    byCategory[category] = (byCategory[category] ?? 0) + share.amountWon;
+    byDay[share.date] = (byDay[share.date] ?? 0) + share.amountWon;
   }
 
+  const transactions = shareTransactions(shares);
   return {
     total,
-    count: rows.length,
-    pending: rows.filter(t => t.classification === 'suggested').length,
+    count: transactions.length,
+    pending: transactions.filter(transaction => transaction.classification === 'suggested').length,
     byCategory,
     byDay,
   };

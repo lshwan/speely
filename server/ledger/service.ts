@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Store } from '../store';
 import { ApiError, DuplicateReviewError } from '../api-errors';
 import { hash } from '../hashing';
-import { matchRuleTarget, selectTransactions, summarize } from '../../domain/ledger';
+import { matchRuleTarget, selectShares, shareTransactions, summarize } from '../../domain/ledger';
 import {
   immutableInput,
   possibleDuplicate,
@@ -105,11 +105,11 @@ export async function queryTransactions(
   if (request.query.ownerId)
     await requireLedgerMember(store, request.query.ownerId, request.ledgerId);
 
-  const transactions = selectTransactions(
+  const shares = selectShares(
     await listTransactions(store, request.accountId, request.ledgerId),
     request.query,
   );
-  return { summary: summarize(transactions), transactions };
+  return { summary: summarize(shares), transactions: shareTransactions(shares) };
 }
 
 /** A linked refund shows its purchase's people and category, whatever its own payload holds. */

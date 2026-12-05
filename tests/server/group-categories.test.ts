@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type { Store } from '../../server/store';
 import { AiService } from '../../server/model/ai';
-import { selectTransactions, summarize, seoulDate } from '../../domain/ledger';
+import { selectShares, summarize, seoulDate } from '../../domain/ledger';
 import { template } from '../../domain/templates';
 import type { ClassificationRule, TransactionInput } from '../../domain/contracts';
 import { JevClient } from '../../server/model/jev-client';
@@ -196,9 +196,7 @@ it('preserves category IDs through rename, refunds and archival without exportin
     merchant: null,
     groupCategoryId: cat.id,
   };
-  expect(summarize(selectTransactions(await listTransactions(store, a, group), q)).total).toBe(
-    4000,
-  );
+  expect(summarize(selectShares(await listTransactions(store, a, group), q)).total).toBe(4000);
   const bucket = JSON.parse(
     String(
       (await store.db
@@ -227,9 +225,7 @@ it('preserves category IDs through rename, refunds and archival without exportin
       transactions: [input({ amount: 7000, groupCategoryId: cat.id })],
     }),
   ).rejects.toThrow('보관');
-  expect(summarize(selectTransactions(await listTransactions(store, a, group), q)).total).toBe(
-    4000,
-  );
+  expect(summarize(selectShares(await listTransactions(store, a, group), q)).total).toBe(4000);
 
   const doc = template('paper');
   doc.widgets[0].query = q;
@@ -253,7 +249,7 @@ it('preserves category IDs through rename, refunds and archival without exportin
     category: '쇼핑',
     groupCategoryId: null,
   });
-  expect(summarize(selectTransactions(await listTransactions(store, a, group), q)).total).toBe(0);
+  expect(summarize(selectShares(await listTransactions(store, a, group), q)).total).toBe(0);
   expect(
     (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [source] }))[0]
       .transaction.groupCategoryId,
