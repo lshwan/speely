@@ -1152,7 +1152,7 @@ export function ImportDialog({
   const manualDefaults = manualValues.current;
   // The preview, which shows its own save error, is replaced while a failed save waits for recovery.
   const visibleError = error || (outbox.recovered ? previewSaveError : '');
-  const canKeepImportDraft = importDraft.ready && !!raw.trim();
+  const canKeepImportDraft = importDraft.ready && !fileReading && !!raw.trim();
 
   return (
     <div

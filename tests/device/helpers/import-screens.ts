@@ -131,12 +131,13 @@ export async function registerDrafts(device: Device): Promise<'saved' | 'duplica
     exact: true,
   });
   // The press clears the dialog's previous error, so an alert shown once the button is free again is this press's.
-  // The dialog's own error; a stored-draft alert can show alongside it.
-  const refusal = dialog.locator('p.error[role=alert]');
+  // The dialog's own error, or the preview's save error and rows to fix; a stored-draft alert can show alongside.
+  const refusal = dialog.locator('p.error[role=alert], .drafts [role=alert]');
+  const rowsToFix = dialog.locator('.draft-problem');
   const outcomeNow = async (): Promise<RegisterOutcome> => {
     if (await duplicateReview.isVisible()) return 'duplicate-review';
     if (!(await dialog.isVisible())) return 'saved';
-    if ((await refusal.isVisible()) && (await register.isEnabled())) return 'refused';
+    if ((await refusal.first().isVisible()) && (await register.isEnabled())) return 'refused';
     return 'pending';
   };
   await expect.poll(outcomeNow, { timeout: previewTimeoutMs }).not.toBe('pending');
@@ -149,7 +150,7 @@ export async function registerDrafts(device: Device): Promise<'saved' | 'duplica
     case 'refused':
     case 'pending':
       throw new Error(
-        `The import dialog did not register its ${count} rows: ${(await refusal.allTextContents()).join(' ') || outcome}`,
+        `The import dialog did not register its ${count} rows: ${[...(await refusal.allTextContents()), ...(await rowsToFix.allTextContents())].join(' ') || outcome}`,
       );
     default: {
       const unknownOutcome: never = outcome;
