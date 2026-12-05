@@ -16,6 +16,7 @@
     "check:architecture": "tsx scripts/review/check-architecture.ts",
     "format": "tsx scripts/review/format.ts",
     "format:check": "tsx scripts/review/format.ts --check",
+    "design:detect": "tsx scripts/review/impeccable-detect.ts",
     "test": "vitest run",
     "test:postgres": "SPEELY_TEST_DATABASE=postgres vitest run tests/db tests/server tests/tooling/ledger-copy.test.ts",
     "test:e2e": "playwright test",

@@ -29,7 +29,7 @@ it('sends each file to the formatter for its language and keeps the rest aside',
   });
 });
 
-it('formats every repository file in a formatted language except generated ones', () => {
+it('formats every repository file in a formatted language except generated or vendored ones', () => {
   expect(
     repositoryFormatTargets([
       'app/SampleView.tsx',
@@ -39,6 +39,7 @@ it('formats every repository file in a formatted language except generated ones'
       'README.md',
       'android/app/build.gradle',
       '.trail/hook.cjs',
+      '.claude/skills/impeccable/detector/detect-antipatterns-browser.js',
     ]),
   ).toEqual([
     'app/SampleView.tsx',
