@@ -5,6 +5,7 @@ import { capture, isAndroid } from './capture';
 import {
   captureSessionTickMs,
   checkCaptureSession,
+  isStoppedNoticeOver,
   stoppedCaptureOwner,
 } from '../../domain/capture-session';
 
@@ -14,7 +15,8 @@ const captureStoppedMessage =
 const captureUncheckedMessage =
   '로그인 상태를 확인하지 못해 자동 읽기를 잠시 멈췄어요. 연결되면 다시 확인합니다.';
 
-export function useCaptureSession(ownerId: string | undefined, erasing: boolean) {
+export function useCaptureSession(ownerId: string | undefined, erasingOwner: string | null) {
+  const erasing = erasingOwner !== null;
   const [verifiedOwner, setVerifiedOwner] = useState<string>();
   const [message, setMessage] = useState('');
   // The account whose collection this run stopped: only it, or the signed-out screen, hears about it.
@@ -76,8 +78,11 @@ export function useCaptureSession(ownerId: string | undefined, erasing: boolean)
     };
   }, [ownerId, erasing]);
 
-  // Another account signing in ends the notice, so it cannot reach that account's sign-out either.
-  if (ownerId && stoppedOwner !== undefined && ownerId !== stoppedOwner) setStoppedOwner(undefined);
+  if (
+    stoppedOwner !== undefined &&
+    isStoppedNoticeOver(stoppedOwner, { signedInOwner: ownerId, erasingOwner })
+  )
+    setStoppedOwner(undefined);
 
   const stoppedHere = stoppedOwner !== undefined && (!ownerId || ownerId === stoppedOwner);
   const stoppedMessage = stoppedHere ? captureStoppedMessage : '';

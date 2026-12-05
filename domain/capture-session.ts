@@ -54,6 +54,18 @@ export function stoppedCaptureOwner(
   }
 }
 
+/** Another account signing in, or the stopped account's erasure, ends its stopped-collection notice for good. */
+export function isStoppedNoticeOver(
+  stoppedOwner: string,
+  {
+    signedInOwner,
+    erasingOwner,
+  }: { signedInOwner: string | undefined; erasingOwner: string | null },
+): boolean {
+  if (erasingOwner === stoppedOwner) return true;
+  return signedInOwner !== undefined && signedInOwner !== stoppedOwner;
+}
+
 // Require a fresh authenticated owner before changing collection settings.
 export async function authorizeCaptureChange(options: {
   ownerId: string;

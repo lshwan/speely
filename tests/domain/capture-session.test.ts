@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   checkCaptureSession,
   authorizeCaptureChange,
+  isStoppedNoticeOver,
   stoppedCaptureOwner,
 } from '../../domain/capture-session';
 
@@ -196,4 +197,23 @@ describe('which account hears that its collection stopped', () => {
       expect(stoppedCaptureOwner('A', { ownerId: 'B', result })).toBeUndefined();
     },
   );
+});
+
+describe('when a stopped-collection notice is over', () => {
+  it('lasts while signed out or signed back in as its owner', () => {
+    expect(isStoppedNoticeOver('A', { signedInOwner: undefined, erasingOwner: null })).toBe(false);
+    expect(isStoppedNoticeOver('A', { signedInOwner: 'A', erasingOwner: null })).toBe(false);
+  });
+
+  it('ends when another account signs in', () => {
+    expect(isStoppedNoticeOver('A', { signedInOwner: 'B', erasingOwner: null })).toBe(true);
+  });
+
+  it('ends when its account is erased, so a deleted account leaves no notice behind', () => {
+    expect(isStoppedNoticeOver('A', { signedInOwner: undefined, erasingOwner: 'A' })).toBe(true);
+  });
+
+  it("stays while another account's local data is erased", () => {
+    expect(isStoppedNoticeOver('A', { signedInOwner: undefined, erasingOwner: 'B' })).toBe(false);
+  });
 });

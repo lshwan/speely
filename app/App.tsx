@@ -189,7 +189,7 @@ function App() {
     me?.user.id,
     !!erasingOwner || loading || sessionUnavailable,
   );
-  const captureSession = useCaptureSession(me?.user.id, !!erasingOwner);
+  const captureSession = useCaptureSession(me?.user.id, erasingOwner);
   const captureMessage = useCaptureReader(
     erasingOwner || !captureSession.verified ? undefined : me?.user.id,
     importOpen,
