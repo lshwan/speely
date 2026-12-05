@@ -7,7 +7,7 @@ const textFloorPx = 11;
 
 type Declaration = { file: string; property: string; value: string };
 
-function declarationsOf(file: string): Declaration[] {
+function readDeclarations(file: string): Declaration[] {
   const source = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   return [...source.matchAll(/([-\w]+)\s*:\s*([^;{}]+?)\s*(?=[;}])/g)].map(match => ({
     file,
@@ -22,7 +22,7 @@ const appStyleFiles = readdirSync('app', { recursive: true, encoding: 'utf8' })
   .map(file => `app/${file}`);
 const areaDeclarations = appStyleFiles
   .filter(file => file !== tokenPath)
-  .flatMap(file => declarationsOf(file));
+  .flatMap(file => readDeclarations(file));
 const colorFunction = /\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i;
 const hexColor = /#[0-9a-f]{3,8}\b/i;
 const colorLonghand =
@@ -187,7 +187,7 @@ const namedColors: ReadonlySet<string> = new Set([
   'yellowgreen',
 ]);
 
-function valueWords(value: string): string[] {
+function splitIntoWords(value: string): string[] {
   return value
     .toLowerCase()
     .split(/[\s,()/]+/)
@@ -197,12 +197,12 @@ function valueWords(value: string): string[] {
 /** A colour longhand may hold only token references and colour keywords, in any list. */
 function isTokenOnlyColor(value: string): boolean {
   const rest = value.replace(/var\(--[\w-]+\)/g, ' ');
-  return valueWords(rest).every(word => colorKeywords.has(word));
+  return splitIntoWords(rest).every(word => colorKeywords.has(word));
 }
 
 function hasColorLiteral({ property, value }: Declaration): boolean {
   if (hexColor.test(value) || colorFunction.test(value)) return true;
-  if (valueWords(value).some(word => namedColors.has(word))) return true;
+  if (splitIntoWords(value).some(word => namedColors.has(word))) return true;
   return colorLonghand.test(property) && !isTokenOnlyColor(value);
 }
 
@@ -226,7 +226,7 @@ describe('design tokens', () => {
   });
 
   it(`keeps every type step at ${textFloorPx}px or more`, () => {
-    const steps = declarationsOf(tokenPath).filter(declaration =>
+    const steps = readDeclarations(tokenPath).filter(declaration =>
       declaration.property.startsWith('--text-'),
     );
     expect(steps.length).toBeGreaterThan(0);
