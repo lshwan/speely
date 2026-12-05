@@ -11,7 +11,7 @@ type ReadRow = CaptureExtraction[number];
 
 type LineSpan = { readonly lineNumber: number; readonly start: number; readonly end: number };
 
-const placedEvidenceFields = ['merchant', 'amount', 'date', 'time'] as const;
+const placedEvidenceFields = ['issuer', 'merchant', 'amount', 'date', 'time', 'kind'] as const;
 
 /** A line without a digit ("[Web발신]", "삼성카드 승인") is a header, not a payment left unread. */
 const mayHoldPayment = /\d/;

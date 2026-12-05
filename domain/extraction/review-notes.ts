@@ -12,9 +12,14 @@ export const reviewNoteIssues: ReadonlySet<string> = new Set([yearInferredIssue,
 
 type ReviewedRow = ExtractedTransaction & { readonly issues: readonly string[] };
 
-const monthDayEvidence = /^(\d{1,2})\s*(?:[./-]|월)\s*(\d{1,2})\s*일?$/;
+/** A month and day ("12/04", "12월 4일") that is no part of a longer number, date or clock time. */
+const monthDayPiece = /(?<![\d.,/:-])(\d{1,2})\s*(?:[./-]|월)\s*(\d{1,2})(?:\s*일)?(?![\d.,/:-])/g;
 
-/** A row whose date evidence is a month and day only ("12/04", "12월 4일") gets the most recent such date not after `today`; the year stays empty when no such date exists. */
+/**
+ * A row whose date evidence holds one month and day and no year ("12/04", "12,500원(일시불)12/04")
+ * gets the most recent such date not after `today`, with the evidence narrowed to that piece;
+ * the date stays empty when no such day exists.
+ */
 export function withMonthDayYear<Row extends ReviewedRow>(
   row: Row,
   source: { readonly raw: string; readonly today: string },
@@ -22,15 +27,17 @@ export function withMonthDayYear<Row extends ReviewedRow>(
   const evidence = row.evidence.date;
   if (row.date !== null || evidence === null || !source.raw.includes(evidence)) return row;
 
-  const monthDay = monthDayEvidence.exec(evidence.trim());
-  if (!monthDay) return row;
+  const pieces = [...evidence.matchAll(monthDayPiece)];
+  if (pieces.length !== 1) return row;
 
-  const date = monthDayDate(source.today, Number(monthDay[1]), Number(monthDay[2]));
+  const [piece, month, day] = pieces[0];
+  const date = monthDayDate(source.today, Number(month), Number(day));
   if (date === null) return row;
 
   return {
     ...row,
     date,
+    evidence: { ...row.evidence, date: piece },
     issues: [...row.issues.filter(issue => !issue.startsWith('date:')), yearInferredIssue],
   };
 }

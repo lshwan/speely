@@ -56,15 +56,18 @@ it('lists each pasted line that may hold a payment but became no row, repeats pl
   ]);
 });
 
-it('counts a payment written over several lines as read, and no header line as unread', () => {
+it('counts a payment written over several lines as read from its issuer line on, and no header line as unread', () => {
   const message = [
     '[Web발신]',
-    '삼성카드 승인',
+    '삼성카드(1234)승인 홍*동',
     '12,500원 일시불',
     '12/04 12:34 행복식당',
     '누적 1,234,000원',
   ].join('\n');
-  const rows = [readRow(message, { merchant: '행복식당', amount: '12,500원', date: '12/04' })];
+  const read = readRow(message, { merchant: '행복식당', amount: '12,500원', date: '12/04' });
+  const rows = [
+    { ...read, issuer: '삼성카드', evidence: { ...read.evidence, issuer: '삼성카드' } },
+  ];
 
   expect(unreadSourceLines(rows)).toEqual([
     { sectionIndex: 1, lineNumber: 5, text: '누적 1,234,000원' },
