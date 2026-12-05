@@ -37,7 +37,8 @@ function bareBuildRefusal(options: {
   return undefined;
 }
 
-const authFormModule = '/app/App.tsx';
+/** The module that renders the sign-up and sign-in inputs, relative to the project root. */
+export const authFormModule = 'app/account/Auth.tsx';
 
 /** `type="password"` stays in `bare`: the suite finds the field as a SecureTextField there. */
 const authFieldHints = [
@@ -111,7 +112,8 @@ export function suiteAuthFieldsPlugin(environment: SuiteAuthFieldsEnvironment): 
         );
     },
     transform(code, id) {
-      if (authFields === 'product' || !id.split('?')[0]?.endsWith(authFormModule)) return null;
+      if (authFields === 'product' || !id.split('?')[0]?.endsWith(`/${authFormModule}`))
+        return null;
       return { code: transformAuthForm(authFields, code), map: null };
     },
   };
