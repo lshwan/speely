@@ -380,6 +380,37 @@ describe('iOS stall-retry reporter', () => {
   });
 });
 
+describe('iOS acceptance runs in one tree', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("keeps each labelled run's attachments and report apart, so the upgrade rehearsal's later run cannot empty the seed's", async () => {
+    vi.stubEnv('SPEELY_ACCEPTANCE_BASE_URL', 'https://staging.speely.app');
+    vi.stubEnv('SPEELY_ACCEPTANCE_RUN_LABEL', 'previous-release-ios-seed');
+    vi.resetModules();
+    const { default: seedConfig } = await import('../../playwright.acceptance-ios.config');
+    vi.stubEnv('SPEELY_ACCEPTANCE_RUN_LABEL', 'previous-ios-app');
+    vi.resetModules();
+    const { default: previousAppConfig } = await import('../../playwright.acceptance-ios.config');
+
+    expect(seedConfig.outputDir).toBe('test-results/acceptance-ios-previous-release-ios-seed');
+    expect(previousAppConfig.outputDir).toBe('test-results/acceptance-ios-previous-ios-app');
+    expect(JSON.stringify(previousAppConfig.reporter)).toContain(
+      'reports/acceptance-ios-results-previous-ios-app.json',
+    );
+  });
+
+  it('writes an unlabelled run where the ios step always has', async () => {
+    vi.stubEnv('SPEELY_ACCEPTANCE_BASE_URL', 'https://staging.speely.app');
+    vi.stubEnv('SPEELY_ACCEPTANCE_RUN_LABEL', '');
+    vi.resetModules();
+    const { default: config } = await import('../../playwright.acceptance-ios.config');
+    expect(config.outputDir).toBe('test-results');
+  });
+});
+
 describe('iOS attempt evidence', () => {
   // ditto ships only with macOS, where xcodebuild writes the bundles this helper zips.
   it.runIf(process.platform === 'darwin')(

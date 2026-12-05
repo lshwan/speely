@@ -52,6 +52,7 @@ function rehearsal(): Rehearsal {
       `previous_release_commit_file="${runDirectory}/previous-release-commit"`,
       `previous_app_sha256_file="${runDirectory}/previous-app-sha256"`,
       `previous_android_skipped_file="${runDirectory}/previous-android-skipped"`,
+      `previous_ios_skipped_file="${runDirectory}/previous-ios-skipped"`,
       `upgrade_accounts_file="${runDirectory}/upgrade-accounts.jsonl"`,
       `release_candidate_file="${runDirectory}/release-candidate"`,
       `planned_outages_file="${runDirectory}/planned-outages"`,
@@ -354,25 +355,45 @@ const stubbedPhone = [
   'phone_adb() { echo "ADB $*" >&2; [ "$1" = shell ] && echo "c0ffee  /data/app/base.apk"; return 0; }',
 ].join('\n');
 
-/** The previous release's prepared sources: with its own case list, or older than the list. */
-function preparedTree(caseList: 'own' | 'none'): string {
-  const ownList = [
+/**
+ * The previous release's prepared sources: with its own case lists, with the web and phone lists only (older
+ * than the iOS lists), or older than every list.
+ */
+function preparedTree(
+  caseList: 'own' | 'without-ios' | 'none',
+  iosCaseTimeoutMs = 2820000,
+): string {
+  const webAndPhoneLists = [
     "export const webSeedCases = ['W90', 'W91'];",
     "export const phoneSeedCases = ['P90'];",
     "export const previousAppCases = ['P91'];",
-  ].join(' ');
+  ];
+  const iosLists = [
+    "export const iosSeedCases = ['I90'];",
+    "export const iosPreviousAppCases = ['I91'];",
+  ];
+  const listsByCaseList = {
+    own: [...webAndPhoneLists, ...iosLists],
+    'without-ios': webAndPhoneLists,
+    none: [],
+  } as const;
+  const lists = listsByCaseList[caseList].join(' ');
   return [
     'prepare_previous_release_tree() {',
-    '  mkdir -p "$(previous_release_tree)/node_modules" "$(previous_release_tree)/tests/acceptance"',
-    caseList === 'own'
-      ? `  echo "${ownList}" >"$(previous_release_tree)/$upgrade_cases_module"`
-      : '  :',
+    '  mkdir -p "$(previous_release_tree)/node_modules" "$(previous_release_tree)/tests/acceptance/helpers"',
+    `  echo "export const iosCaseTimeoutMs = ${String(iosCaseTimeoutMs)};" >"$(previous_release_tree)/tests/acceptance/helpers/ios-settings.ts"`,
+    caseList === 'none'
+      ? '  :'
+      : `  echo "${lists}" >"$(previous_release_tree)/$upgrade_cases_module"`,
     '  echo "CALL prepare previous tree"',
     '}',
   ].join('\n');
 }
 
-describe('staging upgrade rehearsal: seeding through the previous release', () => {
+// Each case list is read by a real tsx process, several per step.
+const rehearsalStep = { timeout: 60000 };
+
+describe('staging upgrade rehearsal: seeding through the previous release', rehearsalStep, () => {
   it("seeds with the previous release's own specs and case lists, keeping the accounts, then snapshots them", () => {
     const { run, runDirectory } = rehearsal();
     const { status, output } = run(
@@ -382,12 +403,14 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
         preparedTree('own'),
         'SPEELY_PHYSICAL_SERIAL=R5TEST',
         'echo 0ldc0mm1t >"$previous_android_skipped_file"',
+        'echo 0ldc0mm1t >"$previous_ios_skipped_file"',
         'step_previous',
       ].join('\n'),
     );
 
     expect(existsSync(join(runDirectory, 'previous-android-skipped'))).toBe(false);
-    expect(output).not.toContain("SKIPPED the previous release's Android app");
+    expect(existsSync(join(runDirectory, 'previous-ios-skipped'))).toBe(false);
+    expect(output).not.toContain('SKIPPED');
     const keptFile = join(runDirectory, 'upgrade-accounts.jsonl');
     const previousTree = `previous-release/${headCommit}`;
     expect(output).toContain(
@@ -407,11 +430,116 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
     expect(output).toContain(
       `CALL npm run test:acceptance:phone -- --project=phone --grep \\[(P90)\\] KEEP=${keptFile} LABEL=previous-release-phone-seed`,
     );
+    expect(output).toMatch(
+      new RegExp(
+        `CALL npm run test:acceptance:ios -- --project=ios --grep \\\\\\[\\(I90\\)\\\\\\] KEEP=${keptFile} LABEL=previous-release-ios-seed IN=\\S*${previousTree}\\n`,
+      ),
+    );
+    expect(output.indexOf('test:acceptance:ios')).toBeLessThan(
+      output.indexOf('snapshot-upgrade-seed'),
+    );
     expect(output).toContain(
       `CALL tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts ${keptFile}`,
     );
     expect(readFileSync(join(runDirectory, 'previous-app-sha256'), 'utf8').trim()).toBe('c0ffee');
     expect(status).toBe(0);
+  });
+
+  it("drives the previous release's own iOS specs with the candidate's iOS lists when its list has none", () => {
+    const { run, runDirectory } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('without-ios'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('--grep \\[(P90)\\]');
+    expect(output).toContain("the candidate's iOS case list picks which of its own iOS specs run");
+    expect(output).toMatch(
+      new RegExp(
+        `CALL npm run test:acceptance:ios -- --project=ios --grep \\\\\\[\\(I08\\|I09\\)\\\\\\] KEEP=\\S+ LABEL=previous-release-ios-seed IN=\\S*previous-release/${headCommit}\\n`,
+      ),
+    );
+    expect(output).not.toContain('SKIPPED');
+    expect(existsSync(join(runDirectory, 'previous-ios-skipped'))).toBe(false);
+    expect(output).toContain('snapshot-upgrade-seed');
+    expect(status).toBe(0);
+  });
+
+  /** A previous release whose iOS cases each allow one second and whose suite never ends. */
+  function hangingIosRun(caseList: 'own' | 'without-ios'): string {
+    return [
+      recordedRelease(previousImage),
+      stubbedPhone,
+      preparedTree(caseList, 1000),
+      'SPEELY_PHYSICAL_SERIAL=R5TEST',
+      'previous_release_build_timeout_seconds=0',
+      `eval "seeding_$(declare -f npm)"`,
+      'npm() { case "$*" in *test:acceptance:ios*) sleep 30 ;; *) seeding_npm "$@" ;; esac; }',
+      'step_previous',
+    ].join('\n');
+  }
+
+  it("stops the previous release's iOS run past the build limit plus its cases' own timeouts, erases the simulator and seeds nothing more", () => {
+    const { run } = rehearsal();
+    const { status, output } = run(hangingIosRun('own'));
+    expect(output).toContain(
+      "timed out after 1s: the previous release's iOS previous-release-ios-seed run",
+    );
+    expect(output).toContain('CALL tsx scripts/device/ios/release-acceptance-simulator.ts');
+    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(status).toBe(1);
+  });
+
+  it('allows each listed iOS case its own timeout, counting the list that picked them', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(hangingIosRun('without-ios'));
+    expect(output).toContain(
+      "timed out after 2s: the previous release's iOS previous-release-ios-seed run",
+    );
+    expect(status).toBe(1);
+  });
+
+  it('erases the simulator after a failing iOS run of the previous release, and fails', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('own'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        `eval "seeding_$(declare -f npm)"`,
+        'npm() { case "$*" in *test:acceptance:ios*) return 1 ;; *) seeding_npm "$@" ;; esac; }',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('CALL tsx scripts/device/ios/release-acceptance-simulator.ts');
+    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(status).toBe(1);
+  });
+
+  it('fails rather than skipping the iOS app when the case list cannot be read', () => {
+    const { run, runDirectory } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('own'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        // Only the read of whether the list names iOS cases fails, as a broken tsx would.
+        `eval "listing_$(declare -f npx)"`,
+        `npx() { case "$*" in *"'iosSeedCases' in m"*) return 1 ;; *) listing_npx "$@" ;; esac; }`,
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('could not read the previous release');
+    expect(output).not.toContain('SKIPPED');
+    expect(existsSync(join(runDirectory, 'previous-ios-skipped'))).toBe(false);
+    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(status).toBe(1);
   });
 
   it("falls back to the candidate's specs and lists for a release older than the case list, and says so", () => {
@@ -457,6 +585,13 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
     expect(output).toContain('the device key');
     expect(output).toContain('snapshot-upgrade-seed');
     expect(readFileSync(join(runDirectory, 'previous-android-skipped'), 'utf8').trim()).toBe(
+      headCommit,
+    );
+    expect(output).not.toContain('test:acceptance:ios');
+    expect(output).toContain(
+      `previous: SKIPPED the previous release's iOS app: ${headCommit} predates the upgrade rehearsal (no tests/acceptance/upgrade-cases.ts)`,
+    );
+    expect(readFileSync(join(runDirectory, 'previous-ios-skipped'), 'utf8').trim()).toBe(
       headCommit,
     );
     expect(output).toMatch(
@@ -585,7 +720,7 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
     expect(status).toBe(1);
   });
 
-  it('seeds through the web only under --without-phone, and says the run is not a pass', () => {
+  it('seeds through the web and the simulator only under --without-phone, and says the run is not a pass', () => {
     const { run } = rehearsal();
     const { status, output } = run(
       [
@@ -599,13 +734,14 @@ describe('staging upgrade rehearsal: seeding through the previous release', () =
     expect(output).toContain('CALL npm run test:acceptance -- --project=desktop');
     expect(output).not.toContain('test:acceptance:phone');
     expect(output).not.toContain('CALL build previous android');
+    expect(output).toContain('--project=ios --grep \\[(I90)\\]');
     expect(output).toContain('NOT an acceptance pass');
     expect(output).toContain('snapshot-upgrade-seed');
     expect(status).toBe(0);
   });
 });
 
-describe('staging upgrade rehearsal: the switch and after it', () => {
+describe('staging upgrade rehearsal: the switch and after it', rehearsalStep, () => {
   const switching = [
     'copy_server_image() { echo "COPY $1"; }',
     'staging_ssh_script() { echo "PULL $* $(grep -c "docker pull" || true) OUTAGE=${planned_outage_started_at:-none}"; }',
@@ -653,11 +789,61 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
     expect(output).toContain(
       'CALL npm run test:acceptance:phone -- --project=phone --grep \\[(P91)\\] KEEP= LABEL=previous-app',
     );
+    expect(output).toMatch(
+      new RegExp(
+        `CALL npm run test:acceptance:ios -- --project=ios --grep \\\\\\[\\(I91\\)\\\\\\] KEEP= LABEL=previous-ios-app IN=\\S*previous-release/${headCommit}\\n`,
+      ),
+    );
     expect(output.indexOf('verify-upgrade-seed')).toBeLessThan(output.indexOf('CALL npm'));
+    expect(output.indexOf('test:acceptance:phone')).toBeLessThan(
+      output.indexOf('test:acceptance:ios'),
+    );
+    expect(output).toContain(
+      "upgraded: the previous release's iOS app works against the candidate",
+    );
     expect(status).toBe(0);
   });
 
-  it("checks the seeded data and says the previous app's cases did not run when the previous step skipped its Android app", () => {
+  it("runs the previous iOS app against the candidate under --without-phone, which skips only the phone's", () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(candidateImage),
+        preparedTree('own'),
+        'prepare_previous_release_tree >/dev/null',
+        'phone_cases=skipped',
+        'step_upgraded',
+      ].join('\n'),
+    );
+    expect(output).toContain("the previous app's cases skipped by --without-phone");
+    expect(output).not.toContain('test:acceptance:phone');
+    expect(output).toContain('--project=ios --grep \\[(I91)\\] KEEP= LABEL=previous-ios-app');
+    expect(status).toBe(0);
+  });
+
+  it("runs the previous iOS app with the candidate's iOS list when the previous release's list has none", () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(candidateImage),
+        stubbedPhone,
+        preparedTree('without-ios'),
+        'prepare_previous_release_tree >/dev/null',
+        'echo c0ffee >"$previous_app_sha256_file"',
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'step_upgraded',
+      ].join('\n'),
+    );
+    expect(output).toContain('--grep \\[(P91)\\] KEEP= LABEL=previous-app');
+    expect(output).toMatch(
+      new RegExp(
+        `CALL npm run test:acceptance:ios -- --project=ios --grep \\\\\\[\\(I01\\)\\\\\\] KEEP= LABEL=previous-ios-app IN=\\S*previous-release/${headCommit}\\n`,
+      ),
+    );
+    expect(status).toBe(0);
+  });
+
+  it("checks the seeded data and says the previous apps' cases did not run when the previous step skipped them", () => {
     const { run } = rehearsal();
     const { status, output } = run(
       [
@@ -665,12 +851,16 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
         stubbedPhone,
         'unset SPEELY_PHYSICAL_SERIAL',
         `echo ${headCommit} >"$previous_android_skipped_file"`,
+        `echo ${headCommit} >"$previous_ios_skipped_file"`,
         'step_upgraded',
       ].join('\n'),
     );
     expect(output).toContain('CALL tsx scripts/operations/staging/verify-upgrade-seed.ts');
     expect(output).toContain(
       `upgraded: the seeded data is intact; the previous app's cases did NOT run: ${headCommit}'s Android app was skipped`,
+    );
+    expect(output).toContain(
+      `upgraded: the previous iOS app's cases did NOT run: ${headCommit}'s iOS app was skipped`,
     );
     expect(output).not.toContain('CALL npm');
     expect(output).not.toContain('ADB');
@@ -702,12 +892,14 @@ describe('staging upgrade rehearsal: the switch and after it', () => {
         'prepare_previous_release_tree >/dev/null',
         'echo c0ffee >"$previous_app_sha256_file"',
         'echo 0ldc0mm1t >"$previous_android_skipped_file"',
+        'echo 0ldc0mm1t >"$previous_ios_skipped_file"',
         'SPEELY_PHYSICAL_SERIAL=R5TEST',
         'step_upgraded',
       ].join('\n'),
     );
     expect(output).not.toContain('did NOT run');
     expect(output).toContain('--grep \\[(P91)\\] KEEP= LABEL=previous-app');
+    expect(output).toContain('--grep \\[(I91)\\] KEEP= LABEL=previous-ios-app');
     expect(status).toBe(0);
   });
 

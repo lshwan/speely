@@ -6,6 +6,7 @@ import {
   phoneAcceptanceOrigin,
 } from './tests/acceptance/helpers/acceptance-target';
 import {
+  acceptanceOutputDirectory,
   acceptanceReportPath,
   keptAccountsVariable,
   runLabelVariable,
@@ -28,6 +29,7 @@ export default defineConfig<object, AcceptanceOptions>({
   timeout: iosCaseTimeoutMs,
   expect: { timeout: 20000 },
   globalSetup: './tests/acceptance/helpers/ios-global-setup.ts',
+  outputDir: acceptanceOutputDirectory('acceptance-ios', process.env[runLabelVariable]),
   reporter: [
     ['list'],
     ['./tests/acceptance/helpers/ios-stall-reporter.ts'],

@@ -209,6 +209,13 @@ export async function releaseSuiteSimulator(simulator: SuiteSimulator): Promise<
   await eraseSuiteSimulator(simulator);
 }
 
+/** Erases the target's simulator if it exists, for a run stopped before its own teardown could. */
+export async function releaseSimulatorTarget(target: SimulatorTarget): Promise<void> {
+  const existing = await findSuiteSimulator(target.name);
+  if (!existing) return;
+  await eraseSuiteSimulator({ name: target.name, udid: existing.udid });
+}
+
 async function uninstallIfPresent(udid: string, bundleId: string): Promise<void> {
   // simctl answers a missing app with success; any failure here is a real simulator problem.
   await simctl('uninstall', udid, bundleId);
