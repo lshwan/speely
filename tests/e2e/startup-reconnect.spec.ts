@@ -56,11 +56,12 @@ for (const revoked of [false, true])
     await expect(page.locator('.big-money')).toHaveCount(0);
     release();
 
-    if (revoked)
+    if (revoked) {
       await expect(
-        page.getByRole('button', { name: '내 가계부 만들기', exact: true }),
+        page.locator('.auth-form form').getByRole('button', { name: '로그인', exact: true }),
       ).toBeVisible();
-    else {
+      await expect(page.getByRole('status')).toContainText('로그인이 끝나 로그아웃됐어요.');
+    } else {
       await expect(page.locator('.big-money')).toHaveText('0원');
       await expectLedgerViews(page, { state: { rows: [] }, viewer: '연결 복구 시험' });
       await expect(page.getByRole('alert')).toHaveCount(0);

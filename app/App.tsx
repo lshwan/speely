@@ -477,6 +477,7 @@ function App() {
   function leaveSignedInShell() {
     scope.current = '';
     setCsrf('');
+    setLoadFailure('');
     setSessionUnavailable(false);
     setOfflineResend(false);
     setMe(null);
