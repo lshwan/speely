@@ -98,9 +98,17 @@ function isInstallmentPurchase(transaction: Transaction): boolean {
   return transaction.kind === 'purchase' && transaction.installments > 1;
 }
 
+/** An unlinked cancellation that carries its own instalment count spreads like a purchase. */
+function isUnlinkedInstallmentRefund(transaction: Transaction): boolean {
+  return (
+    transaction.kind === 'refund' && transaction.refundOf === null && transaction.installments > 1
+  );
+}
+
 /**
  * How each row counts in statistics; the rows themselves stay as recorded. A purchase over several
  * months counts in each of them, and a refund linked to it lowers those months instead of its own.
+ * An unlinked refund over several months is spread the same way from its own date.
  */
 export function ledgerShares(rows: readonly Transaction[]): LedgerShare[] {
   const installmentPurchaseIds = new Set(rows.filter(isInstallmentPurchase).map(row => row.id));
@@ -116,17 +124,18 @@ export function ledgerShares(rows: readonly Transaction[]): LedgerShare[] {
   return rows.flatMap((row): LedgerShare[] => {
     if (isInstallmentPurchase(row))
       return installmentShares(row, row.amount - (refundedWonByPurchase.get(row.id) ?? 0));
+    if (isUnlinkedInstallmentRefund(row)) return installmentShares(row, signedWon(row));
     if (row.refundOf !== null && installmentPurchaseIds.has(row.refundOf)) return [];
     return [{ transaction: row, date: row.date, amountWon: signedWon(row), installment: null }];
   });
 }
 
-function installmentShares(purchase: Transaction, remainingWon: number): LedgerShare[] {
-  const months = purchase.installments;
+function installmentShares(transaction: Transaction, signedTotalWon: number): LedgerShare[] {
+  const months = transaction.installments;
 
-  return splitIntoMonths(remainingWon, months).map((amountWon, i) => ({
-    transaction: purchase,
-    date: installmentDate(purchase.date, i),
+  return splitIntoMonths(signedTotalWon, months).map((amountWon, i) => ({
+    transaction,
+    date: installmentDate(transaction.date, i),
     amountWon,
     installment: { month: i + 1, months },
   }));

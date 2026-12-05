@@ -134,7 +134,43 @@ describe('installment statistics', () => {
     expect(ledgerShares(rows).map(share => share.amountWon)).toEqual([0, 0, 0]);
   });
 
-  it('counts an unlinked refund in full on its own day', () => {
+  it('nets an unlinked full cancellation in the purchase month to zero in every month', () => {
+    const purchaseOf300k = { ...purchase, amount: 300_000, date: '2026-12-06' };
+    const cancellation = {
+      ...refundOf(purchaseOf300k, 300_000, '2026-12-07'),
+      refundOf: null,
+      installments: 3,
+    };
+    const stats = summarize(ledgerShares([purchaseOf300k, cancellation]));
+
+    expect(stats.byDay).toEqual({
+      '2026-12-06': 100_000,
+      '2026-12-07': -100_000,
+      '2027-01-06': 100_000,
+      '2027-01-07': -100_000,
+      '2027-02-06': 100_000,
+      '2027-02-07': -100_000,
+    });
+    expect(
+      ['2026-12', '2027-01', '2027-02'].map(month =>
+        Object.entries(stats.byDay)
+          .filter(([date]) => date.startsWith(month))
+          .reduce((sum, [, amountWon]) => sum + amountWon, 0),
+      ),
+    ).toEqual([0, 0, 0]);
+  });
+
+  it('spreads an unlinked partial refund over its own months, leftover first, sign kept', () => {
+    const refund = { ...refundOf(purchase, 10, '2026-11-02'), refundOf: null, installments: 4 };
+    expect(ledgerShares([refund]).map(share => [share.date, share.amountWon])).toEqual([
+      ['2026-11-02', -4],
+      ['2026-12-02', -2],
+      ['2027-01-02', -2],
+      ['2027-02-02', -2],
+    ]);
+  });
+
+  it('counts an unlinked one-month refund in full on its own day', () => {
     const refund = { ...refundOf(purchase, 3000, '2026-11-02'), refundOf: null };
     expect(summarize(ledgerShares([purchase, refund])).byDay['2026-11-02']).toBe(-3000);
     expect(summarize(ledgerShares([purchase, refund])).total).toBe(97_000);

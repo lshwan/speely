@@ -81,8 +81,14 @@ framing of the plan's accuracy rules).
     the same months. A full cancellation leaves every month at 0원; a partial
     one never turns a month negative, and earlier months change when it is
     recorded. Filters (category, people, merchant) follow the purchase.
-  - A one-month purchase, an unlinked refund and a refund of a one-month
-    purchase count in full on their own day, as before.
+  - An unlinked refund that carries its own instalment count (N ≥ 2, as a
+    card's cancellation of an instalment purchase does) is split by the same
+    rule from its own date, as a negative. Cancelled in the purchase's month,
+    it nets every month to 0원; cancelled in a later month, its months shift by
+    that much, so a link (원 결제 연결) is what makes it exact.
+  - A refund with no instalment count of its own (1 month) counts in full on
+    its own day, as before; so do a one-month purchase and a refund linked to
+    a one-month purchase.
   - Rows a view leaves out (hidden rows, when they exist) are removed before
     spreading, so a hidden refund stops lowering its purchase.
   - Only won are stored, so foreign-currency instalments are out of scope.
