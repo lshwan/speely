@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { agreeToCategorySuggestions } from './helpers/registration';
 
 test('sign-up marks a blank name next to the name field without sending it', async ({ page }) => {
   let registrations = 0;
@@ -14,6 +15,7 @@ test('sign-up marks a blank name next to the name field without sending it', asy
     .getByLabel('이메일', { exact: true })
     .fill(`blank-name-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+  await agreeToCategorySuggestions(page);
   await page.getByRole('button', { name: '내 가계부 만들기', exact: true }).click();
 
   await expect(name).toHaveAttribute('aria-invalid', 'true');
