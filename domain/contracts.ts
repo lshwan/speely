@@ -201,7 +201,7 @@ export type Dashboard = z.infer<typeof dashboardSchema>;
 
 export type Widget = z.infer<typeof widgetSchema>;
 
-// Replies keep keys a newer server added at every level: an older app saves the document back whole.
+// Replies keep a newer server's keys at every level so an older app still loads the document.
 const replyQuerySchema = z.discriminatedUnion('period', [
   z.looseObject(relativeQueryFields),
   z.looseObject(customQueryFields).refine(isOrderedRange, orderedRangeMessage),
