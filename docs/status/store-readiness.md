@@ -25,7 +25,7 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 
 ## 아이콘과 스플래시 — 저장소에서 완료 (Q8)
 
-2026-12-05: Capacitor 기본 이미지(파란 X)를 Speely 마크로 바꿨다. 원본은 `app/design/brand/`의 SVG 마크 세 개(`leaf`, `spark`, `letter-s`)이고, 기본값은 `leaf`다. 색은 `.brand` 잉크 `#48543b`와 캔버스 `#f7f4ee`. `npx tsx scripts/build/generate-brand-icons.ts`가 아래를 모두 다시 만든다. 마크를 바꾸려면 `scripts/build/brand-icons.ts`의 `selectedMark` 한 줄을 고치고 생성기를 다시 돌린다. 후보 비교: [icon-candidates.png](../brand/icon-candidates.png).
+2026-12-05: Capacitor 기본 이미지(파란 X)를 Speely 마크로 바꿨다. 원본은 `app/design/brand/`의 SVG 마크 세 개(`leaf`, `spark`, `letter-s`)다. 사용자가 2026-12-05 새 마크 디자인을 맡겼고("Q8: create one"), 기본값 `leaf`는 후보 중 작업자가 골랐다. 앱 안 헤더와 로그인 화면의 `BrandMark`(스파크)는 그대로 두었다. `spark`를 고르면 아이콘과 헤더 마크가 같아진다. 색은 `.brand` 잉크 `#48543b`와 캔버스 `#f7f4ee`. `npx tsx scripts/build/generate-brand-icons.ts`가 아래를 모두 다시 만든다. 마크를 바꾸려면 `scripts/build/brand-icons.ts`의 `selectedMark` 한 줄을 고치고 생성기를 다시 돌린다. 후보 비교: [icon-candidates.png](../brand/icon-candidates.png).
 
 - Android 적응형 아이콘: 전경 `mipmap-*/ic_launcher_foreground.png`(108~432, 마크는 지름 66dp 안전 영역 안), 배경색 `@color/ic_launcher_background`(`values/brand_colors.xml`), Android 13 테마 아이콘용 `monochrome` 레이어. 구형 `ic_launcher.png`/`ic_launcher_round.png`(48~192).
 - Android 스플래시: `drawable*/splash.png`(API 30 이하). API 31 이상은 실행 테마가 `@color/splash_background` 배경과 `@mipmap/ic_launcher` 아이콘을 지정한다(실기기 확인 전).

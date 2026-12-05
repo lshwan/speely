@@ -27,14 +27,21 @@ export type IconTarget = {
   readonly transparency: PngTransparency;
 };
 
+const legacyIconDp = 48;
+const legacyKeylineDp = 44;
+const adaptiveLayerDp = 108;
+const adaptiveSafeZoneDp = 66;
+
 /** Android adaptive icons keep content inside a 66dp circle of the 108dp layer. */
-export const adaptiveSafeZoneFraction = 66 / 108;
-const legacyKeylineFraction = 44 / 48;
+export const adaptiveSafeZoneFraction = adaptiveSafeZoneDp / adaptiveLayerDp;
+const legacyKeylineFraction = legacyKeylineDp / legacyIconDp;
 const legacySquareCornerFraction = 0.18;
 const splashMarkFraction = 0.25;
 
+const mdpiDensity = { name: 'mdpi', scale: 1, splashShortPx: 320, splashLongPx: 480 } as const;
+
 const androidDensities = [
-  { name: 'mdpi', scale: 1, splashShortPx: 320, splashLongPx: 480 },
+  mdpiDensity,
   { name: 'hdpi', scale: 1.5, splashShortPx: 480, splashLongPx: 800 },
   { name: 'xhdpi', scale: 2, splashShortPx: 720, splashLongPx: 1280 },
   { name: 'xxhdpi', scale: 3, splashShortPx: 960, splashLongPx: 1600 },
@@ -46,8 +53,8 @@ const iosAssets = 'ios/App/App/Assets.xcassets';
 const iosSplashSidePx = 2732;
 
 function androidDensityTargets(density: (typeof androidDensities)[number]): IconTarget[] {
-  const launcherPx = 48 * density.scale;
-  const foregroundPx = 108 * density.scale;
+  const launcherPx = legacyIconDp * density.scale;
+  const foregroundPx = adaptiveLayerDp * density.scale;
   const mipmap = `${androidResources}/mipmap-${density.name}`;
   return [
     {
@@ -93,8 +100,8 @@ export const iconTargets: readonly IconTarget[] = [
   ...androidDensities.flatMap(androidDensityTargets),
   {
     path: `${androidResources}/drawable/splash.png`,
-    widthPx: 480,
-    heightPx: 320,
+    widthPx: mdpiDensity.splashLongPx,
+    heightPx: mdpiDensity.splashShortPx,
     layout: 'splash',
     transparency: 'opaque',
   },
