@@ -42,7 +42,7 @@ test('a failed save marks each draft to fix beside the register button', async (
   await page.getByRole('button', { name: '확인한 내역 2건 등록', exact: true }).click();
 
   const summary = page.locator('.save-problems');
-  await expect(summary).toContainText('확인이 필요한 내역 2건');
+  await expect(summary).toContainText('확인이 필요한 내역 2건 · 카드사, 날짜');
   await expect(summary).toBeInViewport();
   await expect(drafts.nth(0).locator('.draft-problem')).toHaveText('확인 필요 · 카드사');
   await expect(drafts.nth(1).locator('.draft-problem')).toHaveText('확인 필요 · 날짜');
@@ -56,7 +56,7 @@ test('a failed save marks each draft to fix beside the register button', async (
   await expect(drafts.nth(0).getByLabel('카드사', { exact: true })).toBeInViewport();
 
   await drafts.nth(0).getByLabel('카드사', { exact: true }).fill('합성카드');
-  await expect(summary).toContainText('확인이 필요한 내역 1건');
+  await expect(summary).toContainText('확인이 필요한 내역 1건 · 날짜');
   await expect(drafts.nth(0).locator('.draft-problem')).toHaveCount(0);
 
   await drafts.nth(1).getByLabel('날짜', { exact: true }).fill('2026-08-02');

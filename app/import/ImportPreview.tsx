@@ -48,6 +48,17 @@ function draftElementId(clientId: string): string {
   return `import-draft-${clientId}`;
 }
 
+function fieldList(fields: Iterable<PreviewField>): string {
+  return [...new Set(fields)].map(field => fieldLabels[field]).join(', ');
+}
+
+/** The count of rows to fix and every field they need, shown beside the register button. */
+function problemSummary(problems: PreviewProblems): string {
+  const fields = fieldList([...problems.values()].flat());
+  const count = `확인이 필요한 내역 ${problems.size}건`;
+  return fields ? `${count} · ${fields}` : count;
+}
+
 /** An alert scrolled into view when it appears, since rows above it can push it off screen. */
 function RevealedAlert({ className, children }: { className: string; children: ReactNode }) {
   const alertRef = useRef<HTMLDivElement>(null);
@@ -121,9 +132,7 @@ function PreviewRowFields({
       {problems && (
         <p className="draft-problem">
           <CircleAlert size={16} aria-hidden="true" />
-          {problems.length > 0
-            ? `확인 필요 · ${problems.map(field => fieldLabels[field]).join(', ')}`
-            : '확인 필요'}
+          {problems.length > 0 ? `확인 필요 · ${fieldList(problems)}` : '확인 필요'}
         </p>
       )}
       <details>
@@ -401,7 +410,7 @@ export function ImportPreview({
       {problems.size > 0 && (
         <RevealedAlert className="save-problems">
           <CircleAlert size={16} aria-hidden="true" />
-          <span>확인이 필요한 내역 {problems.size}건</span>
+          <span>{problemSummary(problems)}</span>
           <button type="button" className="secondary" onClick={showFirstProblem}>
             첫 내역으로 이동
           </button>
