@@ -127,18 +127,20 @@ check_same_commit_gate() {
 # What the phone steps need from this Mac, checked before anything is created or billed: a test phone holding no
 # Speely app built for another server, and a JDK Gradle accepts. It never installs over or uninstalls an app.
 check_phone_build_inputs() {
-  local consequence="$1" java_home
+  local consequence="$1" java_home domain
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "pre-create: the test phone and Android build checks skipped by --without-phone"
     return 0
   fi
   require_test_phone "The phone steps install the candidate on it. $consequence"
+  domain="$(staging_domain_from_tfvars)" && [ -n "$domain" ] \
+    || fail "pre-create: $staging_tfvars names no domain. $consequence"
   java_home="$(android_build_java_home)" \
-    || fail "pre-create: no JDK the Android build accepts (see above): install Android Studio or set JAVA_HOME to a Java 21-23 JDK, then rerun. $consequence"
+    || fail "pre-create: no JDK the Android build accepts (see above): install Android Studio or set JAVA_HOME to a JDK in the range above, then rerun. $consequence"
   echo "pre-create: the Android build JDK passed ($java_home)"
   (
     cd "$repository_directory"
-    SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" npx tsx scripts/build/staging-test-phone-check.ts
+    SPEELY_ACCEPTANCE_BASE_URL="https://$domain" npx tsx scripts/build/staging-test-phone-check.ts
   ) || fail "pre-create: the test phone $SPEELY_PHYSICAL_SERIAL was refused (see above); the run never installs over another server's app or uninstalls one, so remove a leftover test build by hand (never your own beta) and rerun. $consequence"
   echo "pre-create: the test phone $SPEELY_PHYSICAL_SERIAL passed (no Speely app built for another server)"
 }

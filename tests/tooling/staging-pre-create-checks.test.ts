@@ -31,7 +31,7 @@ function npxStandIn(answers: ToolAnswers): string {
       ? '    *android-build-jdk-check*) echo /jdk/studio ;;'
       : '    *android-build-jdk-check*) echo "No JDK the Android build accepts" >&2; return 1 ;;',
     answers.phone === 'admitted'
-      ? '    *staging-test-phone-check*) : ;;'
+      ? '    *staging-test-phone-check*) [ "$SPEELY_ACCEPTANCE_BASE_URL" = https://staging.speely.app ] || { echo "WRONG ORIGIN [$SPEELY_ACCEPTANCE_BASE_URL]" >&2; return 1; } ;;'
       : '    *staging-test-phone-check*) echo "The installed Speely app is built for http://127.0.0.1:4183" >&2; return 1 ;;',
     '  esac',
     '}',
@@ -101,7 +101,7 @@ describe('staging.sh run: the phone checks before anything is created', () => {
     const { status, output } = stagingRun({ jdk: 'refused', phone: 'admitted' });
     expect(output).toContain('No JDK the Android build accepts');
     expect(output).toMatch(
-      /staging: pre-create: no JDK the Android build accepts \(see above\): install Android Studio or set JAVA_HOME to a Java 21-23 JDK, then rerun\. Nothing was created\.\n/,
+      /staging: pre-create: no JDK the Android build accepts \(see above\): install Android Studio or set JAVA_HOME to a JDK in the range above, then rerun\. Nothing was created\.\n/,
     );
     expect(output).not.toContain('staging-test-phone-check');
     expect(output).not.toContain('UP CALLED');
@@ -119,6 +119,7 @@ describe('staging.sh run: the phone checks before anything is created', () => {
       "pre-create checks passed: the candidate inputs, the same-commit gate, the candidate checkout, the blind session's prerequisites, the Android build JDK, the test phone's app",
     );
     expect(runLog).toContain('UP CALLED');
+    expect(output).not.toContain('unbound variable');
     expect(status).toBe(0);
   });
 
@@ -191,7 +192,7 @@ describe("staging: the previous release's Android build", () => {
       [
         'export JAVA_HOME=/jdk/shell-17',
         `previous_release_tree() { echo "${root}/tree"; }`,
-        'staging_origin() { echo https://staging.speely.app; }',
+        'staging_domain=staging.speely.app',
         npxStandIn({ jdk: 'accepted', phone: 'admitted' }),
         'npm() { echo "GRADLE JAVA_HOME=$JAVA_HOME"; }',
         'build_previous_release_android_in_tree',
