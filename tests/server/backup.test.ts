@@ -323,7 +323,7 @@ it('keeps stale consent and membership quarantined across re-backup', async () =
   const path = join(directory, 'privacy-live.sqlite');
   const source = await store(path);
 
-  const owner = randomUUID(),
+  const owner = newAccountId(),
     member = newAccountId();
 
   for (const id of [owner, member])

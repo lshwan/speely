@@ -379,7 +379,7 @@ it('keeps personal dashboards private and checks optimistic revisions', async ()
     ],
   };
 
-  const id = newAccountId();
+  const id = randomUUID();
   await store.saveDashboard(a, group, id, 0, doc);
   expect(await store.dashboards(b, group)).toHaveLength(0);
   await expect(store.saveDashboard(b, group, id, 1, doc)).rejects.toThrow();
