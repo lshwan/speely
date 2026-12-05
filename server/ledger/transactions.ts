@@ -6,17 +6,38 @@ import {
   type TransactionInput,
 } from '../../domain/contracts';
 import { parseStoredRecord, storedJson } from '../stored-records';
+import {
+  accountIdSchema,
+  storedLedgerIdSchema,
+  storedTransactionIdSchema,
+  transactionIdSchema,
+  type AccountId,
+  type LedgerId,
+  type TransactionId,
+} from '../ids';
+
+/** A saved transaction whose ids cannot be passed one for another. */
+export type LedgerTransaction = Omit<Transaction, 'id' | 'ownerId' | 'groupId' | 'refundOf'> & {
+  id: TransactionId;
+  ownerId: AccountId;
+  groupId: LedgerId;
+  refundOf: TransactionId | null;
+};
+
+const storedInputSchema = transactionInputSchema.extend({
+  refundOf: transactionIdSchema.nullable(),
+});
 
 const transactionRowSchema = z
   .object({
-    id: z.string(),
-    group_id: z.string(),
-    owner_id: z.string(),
+    id: storedTransactionIdSchema,
+    group_id: storedLedgerIdSchema,
+    owner_id: accountIdSchema,
     revision: z.number().int().positive(),
-    payload: storedJson(transactionInputSchema),
+    payload: storedJson(storedInputSchema),
     created_at: z.string(),
   })
-  .transform((row): Transaction => ({
+  .transform((row): LedgerTransaction => ({
     ...row.payload,
     id: row.id,
     ownerId: row.owner_id,
@@ -26,7 +47,11 @@ const transactionRowSchema = z
   }));
 
 const aliasRowSchema = z
-  .object({ group_id: z.string(), transaction_id: z.string(), fingerprint: z.string() })
+  .object({
+    group_id: storedLedgerIdSchema,
+    transaction_id: storedTransactionIdSchema,
+    fingerprint: z.string(),
+  })
   .transform(row => ({
     groupId: row.group_id,
     transactionId: row.transaction_id,
@@ -39,21 +64,21 @@ type TransactionAlias = z.output<typeof aliasRowSchema>;
 
 /** Identifies one save request: its client id anywhere, or its source key within the ledger. */
 export type SaveRequestKey = Pick<TransactionInput, 'clientId' | 'sourceKey'> & {
-  ownerId: string;
-  ledgerId: string;
+  ownerId: AccountId;
+  ledgerId: LedgerId;
 };
 
-type OwnedTransactionKey = { transactionId: string; ownerId: string; ledgerId: string };
+type OwnedTransactionKey = { transactionId: TransactionId; ownerId: AccountId; ledgerId: LedgerId };
 
-function parseTransactionRow(row: unknown): Transaction {
+function parseTransactionRow(row: unknown): LedgerTransaction {
   return parseStoredRecord('transactions', transactionRowSchema, row);
 }
 
 /** Newest first. */
 export async function ledgerTransactions(
   database: Database,
-  ledgerId: string,
-): Promise<Transaction[]> {
+  ledgerId: LedgerId,
+): Promise<LedgerTransaction[]> {
   return (
     await database
       .prepare(
@@ -65,8 +90,8 @@ export async function ledgerTransactions(
 
 export async function ownedLedgerTransactions(
   database: Database,
-  key: { ownerId: string; ledgerId: string },
-): Promise<Transaction[]> {
+  key: { ownerId: AccountId; ledgerId: LedgerId },
+): Promise<LedgerTransaction[]> {
   return (
     await database
       .prepare(
@@ -79,7 +104,7 @@ export async function ownedLedgerTransactions(
 export async function findOwnedTransaction(
   database: Database,
   key: OwnedTransactionKey,
-): Promise<Transaction | undefined> {
+): Promise<LedgerTransaction | undefined> {
   const row = await database
     .prepare(
       'SELECT id,group_id,owner_id,revision,payload,created_at FROM transactions WHERE id=? AND owner_id=? AND group_id=?',
@@ -92,7 +117,7 @@ export async function findOwnedTransaction(
 export async function transactionsSavedByRequest(
   database: Database,
   key: SaveRequestKey,
-): Promise<Transaction[]> {
+): Promise<LedgerTransaction[]> {
   return (
     await database
       .prepare(
@@ -117,7 +142,7 @@ export async function aliasesSavedByRequest(
 
 export async function insertTransactionAlias(
   database: Database,
-  alias: SaveRequestKey & { transactionId: string; fingerprint: string },
+  alias: SaveRequestKey & { transactionId: TransactionId; fingerprint: string },
 ): Promise<void> {
   await database
     .prepare('INSERT INTO transaction_aliases VALUES(?,?,?,?,?,?)')
@@ -133,7 +158,7 @@ export async function insertTransactionAlias(
 
 export async function insertTransaction(
   database: Database,
-  transaction: Transaction,
+  transaction: LedgerTransaction,
 ): Promise<void> {
   await database
     .prepare('INSERT INTO transactions VALUES(?,?,?,?,?,?,?,?)')
@@ -152,7 +177,7 @@ export async function insertTransaction(
 /** Writes the transaction's payload and revision. */
 export async function updateTransaction(
   database: Database,
-  transaction: Transaction,
+  transaction: LedgerTransaction,
 ): Promise<void> {
   await database
     .prepare('UPDATE transactions SET payload=?,revision=? WHERE id=?')
@@ -165,7 +190,7 @@ export async function updateTransaction(
 
 // Departure must never be blocked by another member's row: read it loosely, rewrite only its people.
 const departureRowSchema = z.object({
-  id: z.string(),
+  id: storedTransactionIdSchema,
   payload: storedJson(z.record(z.string(), z.unknown())),
 });
 
@@ -189,7 +214,7 @@ export async function othersTransactionsMentioning(
 /** Writes the payload back as given; bumps the revision so open screens see the change. */
 export async function replaceTransactionPayload(
   database: Database,
-  id: string,
+  id: TransactionId,
   payload: Readonly<Record<string, unknown>>,
 ): Promise<void> {
   await database

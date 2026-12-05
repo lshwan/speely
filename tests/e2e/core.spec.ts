@@ -10,6 +10,7 @@ import {
   seoulToday,
 } from './helpers/ledger-views';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
+import { accountIdSchema, ledgerIdSchema } from '../../server/ids';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -876,14 +877,14 @@ test('community pattern hint comes from consented DB contributions and needs exp
     };
 
     for (let i = 0; i < 10; i++) {
-      const id = crypto.randomUUID();
+      const id = accountIdSchema.parse(crypto.randomUUID());
       donors.push(id);
 
       await store.db
         .prepare('INSERT INTO users VALUES(?,?,?,?)')
         .run(id, `${id}@example.test`, '합성 패턴 기여자', 'unused');
 
-      const group = (await store.createGroup(id, '시험 기여 원장')).id;
+      const group = ledgerIdSchema.parse((await store.createGroup(id, '시험 기여 원장')).id);
       await store.setConsent(id, true);
 
       await importTransactions(store, {

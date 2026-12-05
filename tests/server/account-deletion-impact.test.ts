@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { accountDeletionImpact } from '../../server/account/account-deletion-impact';
 import { deleteAccount } from '../../server/account/account-deletion';
 import type { TransactionInput } from '../../domain/contracts';
-import { ledgerSnapshot, openTestStore } from './test-store';
+import { createLedger, ledgerSnapshot, newAccountId, openTestStore } from './test-store';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
 
 it('counts each author separately and identifies shared ownership and people references without writing data', async () => {
   const store = await openTestStore();
-  const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+  const [a, b, c] = [newAccountId(), newAccountId(), newAccountId()];
 
   try {
     for (const id of [a, b, c])
@@ -16,9 +16,9 @@ it('counts each author separately and identifies shared ownership and people ref
         .prepare('INSERT INTO users VALUES(?,?,?,?)')
         .run(id, `${id}@example.test`, id, 'unused');
 
-    const shared = (await store.createGroup(a, '공유')).id,
-      privateA = (await store.createGroup(a, '개인 A')).id,
-      privateB = (await store.createGroup(b, '개인 B')).id;
+    const shared = await createLedger(store, a, '공유'),
+      privateA = await createLedger(store, a, '개인 A'),
+      privateB = await createLedger(store, b, '개인 B');
 
     await store.join(b, (await store.invite(a, shared)).token);
     await store.setConsent(a, true);
@@ -83,14 +83,14 @@ it('counts each author separately and identifies shared ownership and people ref
 
 it("counts another author's refund of the account's purchase and refuses to delete the account under it", async () => {
   const store = await openTestStore();
-  const [owner, member] = [randomUUID(), randomUUID()];
+  const [owner, member] = [newAccountId(), newAccountId()];
 
   try {
     for (const id of [owner, member])
       await store.db
         .prepare('INSERT INTO users VALUES(?,?,?,?)')
         .run(id, `${id}@example.test`, id, 'unused');
-    const shared = (await store.createGroup(owner, '공유')).id;
+    const shared = await createLedger(store, owner, '공유');
     await store.join(member, (await store.invite(owner, shared)).token);
 
     const purchase: TransactionInput = {

@@ -1,10 +1,20 @@
+import { randomUUID } from 'node:crypto';
 import { unsupportedDialect, type Database, type SqlRow } from '../../db/database';
 import { Store } from '../../server/store';
+import { accountIdSchema, ledgerIdSchema, type AccountId, type LedgerId } from '../../server/ids';
 import { openEmptyTestDatabase, serverTestDialect } from '../db/test-databases';
 
 /** A fresh, migrated ledger in this run's server-test dialect: in-memory SQLite, or a new Postgres schema. */
 export async function openTestStore(): Promise<Store> {
   return Store.open(await openEmptyTestDatabase(serverTestDialect));
+}
+
+export function newAccountId(): AccountId {
+  return accountIdSchema.parse(randomUUID());
+}
+
+export async function createLedger(store: Store, ownerId: string, name: string): Promise<LedgerId> {
+  return ledgerIdSchema.parse((await store.createGroup(ownerId, name)).id);
 }
 
 /** Rows whose foreign keys point nowhere; Postgres enforces every key, so it never has any. */

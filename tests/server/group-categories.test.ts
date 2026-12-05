@@ -7,33 +7,34 @@ import { template } from '../../domain/templates';
 import type { ClassificationRule, TransactionInput } from '../../domain/contracts';
 import { JevClient } from '../../server/model/jev-client';
 import { chatJevDouble } from './jev-double';
-import { openTestStore } from './test-store';
+import { createLedger, newAccountId, openTestStore } from './test-store';
 import {
   addRule,
   confirmTransaction,
   importTransactions,
   listTransactions,
 } from '../../server/ledger/service';
+import type { AccountId, LedgerId } from '../../server/ids';
 
 let store: Store;
-let a: string;
-let b: string;
-let c: string;
-let group: string;
-let other: string;
+let a: AccountId;
+let b: AccountId;
+let c: AccountId;
+let group: LedgerId;
+let other: LedgerId;
 
 beforeEach(async () => {
   store = await openTestStore();
-  [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+  [a, b, c] = [newAccountId(), newAccountId(), newAccountId()];
 
   for (const id of [a, b, c])
     await store.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, '테스터', 'unused');
 
-  group = (await store.createGroup(a, '함께')).id;
+  group = await createLedger(store, a, '함께');
   await store.join(b, (await store.invite(a, group)).token);
-  other = (await store.createGroup(c, '밖')).id;
+  other = await createLedger(store, c, '밖');
 });
 
 afterEach(async () => {
