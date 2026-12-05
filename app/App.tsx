@@ -69,7 +69,6 @@ import { newWidget, template } from '../domain/templates';
 import { widgetInk } from '../domain/widget-ink';
 import { seoulDate, withPeriod } from '../domain/ledger';
 import { designDisclosure, designRequestLimit } from '../domain/jev-design-guard';
-import './style.css';
 import { ImportDialog } from './import/ImportDialog';
 import { RulesPanel } from './ledger/RulesPanel';
 import { CapturePanel } from './native/CapturePanel';
@@ -1424,7 +1423,7 @@ function App() {
               ))}
             </div>
             <p className="page-footnote">
-              MADE OF SMALL, EVERYDAY MOMENTS <span>✳</span>
+              MADE OF SMALL, EVERYDAY MOMENTS <BrandMark />
             </p>
           </>
         )}

@@ -1,0 +1,129 @@
+.settings-panel {
+  max-width: 680px;
+}
+.settings-panel p {
+  font-size: var(--text-md);
+  color: var(--ink-muted);
+}
+.toggle-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-block: 1px solid var(--hairline);
+  padding: var(--space-xl) 0;
+}
+.toggle-row input {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 700px) {
+  .settings-panel {
+    margin-bottom: var(--space-xl);
+  }
+}
+
+.rule-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-lg) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.rule-row small {
+  display: block;
+  margin-top: var(--space-xs);
+  color: var(--ink-muted);
+}
+.settings-panel + .settings-panel {
+  margin-top: var(--space-xl);
+}
+
+.capture-apps {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  margin: var(--space-md) 0;
+  padding: 0 var(--space-md);
+}
+.capture-apps .toggle-row {
+  padding: var(--space-sm) 0;
+}
+.rule-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.group-category-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md) 0;
+  border-top: 1px solid var(--hairline);
+}
+.group-category-row input {
+  flex: 1;
+  min-width: 130px;
+  max-width: 240px;
+}
+.group-category-row span {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+.settings-panel form > small {
+  display: block;
+  margin: var(--space-md) 0;
+}
+
+.account-deletion-panel .deletion-confirmation {
+  flex-direction: row;
+  align-items: flex-start;
+  line-height: 1.7;
+}
+.deletion-confirmation input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin: var(--space-2xs) 0;
+}
+.account-deletion-panel form > button {
+  margin: var(--space-sm) var(--space-sm) 0 0;
+}
+
+.deletion-recovery-notice {
+  margin: var(--space-lg) auto;
+  max-width: 680px;
+}
+
+@media (min-width: 701px) {
+  .deletion-recovery-notice:has(+ .app) {
+    margin-left: max(252px, calc((100vw - 444px) / 2));
+    max-width: min(680px, calc(100vw - 268px));
+  }
+}
+
+.ledger-unavailable label {
+  font-size: var(--text-base);
+  font-weight: 400;
+  text-align: left;
+  max-width: 360px;
+  margin: var(--space-sm) 0 0;
+}
+.ledger-unavailable select {
+  max-width: 100%;
+  min-height: 44px;
+}
+.policy-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  color: var(--ink-leaf);
+}
+.settings-panel .policy-link {
+  justify-content: flex-start;
+  margin-top: var(--space-md);
+}

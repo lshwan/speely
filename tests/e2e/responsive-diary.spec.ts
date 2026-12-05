@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { openLedger, registerSyntheticAccount, seedTransactions } from './helpers/ledger-accounts';
 import { submitRegistration } from './helpers/registration';
+
+const phoneWidthsPx = [360, 390] as const;
 
 test('narrow-to-wide viewport changes preserve input and keep a large total readable', async ({
   page,
@@ -119,4 +122,40 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
     path: `reports/responsive-diary-${test.info().project.name}.png`,
     fullPage: true,
   });
+});
+
+test('a calendar day total of eight digits stays inside its day cell on phones', async ({
+  page,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '달력시험');
+  await seedTransactions(page.request, {
+    writer: account,
+    groupId: account.personalGroupId,
+    rows: [{ merchant: '큰 지출 시험', amount: 12345678, category: '식비' }],
+  });
+
+  for (const widthPx of phoneWidthsPx) {
+    await page.setViewportSize({ width: widthPx, height: 800 });
+    await openLedger(page, account.personalGroupId);
+    const total = page.locator('.calendar small').filter({ hasText: '678' });
+    await expect(total).toHaveCount(1);
+
+    const layout = await total.evaluate(amount => {
+      const range = document.createRange();
+      range.selectNodeContents(amount);
+      const text = range.getBoundingClientRect();
+      const cell = amount.parentElement?.getBoundingClientRect();
+      return {
+        text: amount.textContent,
+        textLeft: text.left,
+        textRight: text.right,
+        cellLeft: cell?.left ?? Number.NaN,
+        cellRight: cell?.right ?? Number.NaN,
+      };
+    });
+
+    expect(layout.text).toBe('12,345,678');
+    expect(layout.textLeft, `${widthPx}px`).toBeGreaterThanOrEqual(layout.cellLeft - 0.5);
+    expect(layout.textRight, `${widthPx}px`).toBeLessThanOrEqual(layout.cellRight + 0.5);
+  }
 });

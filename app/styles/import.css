@@ -1,0 +1,214 @@
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  backdrop-filter: blur(4px);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2xl);
+}
+.modal {
+  background: var(--surface-paper);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3xl);
+  width: 650px;
+  max-width: 100%;
+  max-height: 90vh;
+  overflow: auto;
+  box-shadow: var(--shadow-modal);
+}
+.modal .eyebrow {
+  margin-bottom: var(--space-sm);
+}
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--hairline);
+  margin: var(--space-2xl) 0 var(--space-xl);
+  gap: var(--space-xl);
+}
+.tabs button {
+  font-size: var(--text-sm);
+  padding: var(--space-md) 0;
+  color: var(--ink-muted);
+  border-bottom: 2px solid transparent;
+}
+.tabs .active {
+  color: var(--primary);
+  border-color: var(--sage);
+  font-weight: 600;
+}
+.raw-input {
+  min-height: 180px;
+  font-size: var(--text-sm);
+  line-height: 1.8;
+  background: var(--surface-chrome);
+}
+.file-button {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  border: 1px dashed var(--hairline-strong);
+  padding: var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-sm);
+  margin-right: var(--space-lg);
+}
+.file-button input {
+  display: none;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 var(--space-xl);
+}
+.form-grid label {
+  margin: var(--space-md) 0;
+}
+.modal form > .primary {
+  margin-top: var(--space-xl);
+  width: 100%;
+}
+.draft {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  padding: var(--space-lg);
+  margin: var(--space-lg) 0;
+}
+.drafts {
+  margin-top: var(--space-2xl);
+}
+.drafts > h3 {
+  font-size: var(--text-base);
+}
+.draft small {
+  color: var(--ochre-ink);
+}
+@media (max-width: 700px) {
+  .modal-backdrop {
+    padding: var(--space-md);
+  }
+  .modal {
+    padding: var(--space-2xl) var(--space-lg);
+    max-height: 88vh;
+  }
+  .form-grid {
+    gap: 0 var(--space-md);
+  }
+  .modal-backdrop {
+    padding-top: max(var(--space-md), env(safe-area-inset-top));
+    padding-bottom: max(var(--space-md), env(safe-area-inset-bottom));
+  }
+}
+.generated-review {
+  margin-bottom: var(--space-xl);
+}
+.generated-review details {
+  margin: var(--space-lg) 0;
+}
+.generated-review summary {
+  cursor: pointer;
+  padding: var(--space-md) 0;
+}
+.generated-review > .primary {
+  margin-left: var(--space-md);
+}
+.preview-card {
+  padding: var(--space-xl);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+.preview-card.full {
+  grid-column: 1/-1;
+}
+.duplicate-choice {
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--space-lg);
+  margin: var(--space-lg) 0;
+}
+.duplicate-choice select {
+  max-width: 100%;
+}
+
+.source-excerpt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  padding: var(--space-md);
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+}
+
+fieldset.drafts {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* Reflow instead of clipping form controls and monetary values on narrow screens. */
+.form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.form-grid > label {
+  min-width: 0;
+}
+.form-grid select {
+  width: 100%;
+  max-width: 100%;
+}
+@media (max-width: 460px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.table-import-review {
+  margin-top: var(--space-xl);
+}
+.table-import-review fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.table-import-review button {
+  margin: var(--space-sm) var(--space-sm) var(--space-sm) 0;
+  white-space: normal;
+  text-align: left;
+}
+.table-import-review .table-choice {
+  flex-direction: row;
+  align-items: flex-start;
+  padding: var(--space-md);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  line-height: 1.7;
+  margin: var(--space-sm) 0;
+  overflow-wrap: anywhere;
+}
+.table-import-review input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin: var(--space-2xs) 0 0;
+}
+
+.table-category-progress {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface-paper);
+  padding: var(--space-md);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-raised);
+}
+.table-category-progress p {
+  margin: 0 0 var(--space-sm);
+}

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
@@ -94,8 +95,15 @@ describe('brand icons', () => {
   });
 
   it('draws in the colours the app itself uses', () => {
-    const appStyles = readFileSync('app/style.css', 'utf8');
-    for (const color of Object.values(brandColors)) expect(appStyles).toContain(color);
+    const tokens = readFileSync('app/styles/tokens.css', 'utf8');
+    for (const color of Object.values(brandColors)) expect(tokens).toContain(color);
+  });
+
+  it('draws the in-app brand mark from the same mark as the icons', () => {
+    const shellStyles = readFileSync('app/styles/shell.css', 'utf8');
+    const markUrl = `url('${relative('app/styles', markSourceDirectory)}/${selectedMark}.svg')`;
+    expect(shellStyles).toContain(`-webkit-mask: ${markUrl}`);
+    expect(shellStyles).toContain(`  mask: ${markUrl}`);
   });
 
   it('shows the iOS splash mark at the Android splash proportion once a phone crops it', () => {

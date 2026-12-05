@@ -3,35 +3,44 @@ name: Speely
 description: Shared Korean household ledger with a diary-style dashboard, for Android, iOS and PC web.
 colors:
   brand-forest: '#48543b'
-  brand-cream: '#f7f4ee'
+  brand-paper: '#f7f4ee'
   primary: '#4c6041'
   primary-deep: '#3c4f32'
-  moss-ink: '#4e643d'
-  sage: '#9eaf8e'
-  sage-wash: '#e9efdf'
-  sage-tint: '#f0f2e9'
-  sage-badge: '#dbe5cd'
+  on-primary: '#ffffff'
   ink: '#343a30'
-  muted-ink: '#62655a'
-  field-border: '#7e8163'
-  hairline: '#e5e5da'
-  white: '#ffffff'
-  panel: '#fffefb'
-  paper-white: '#fffdf8'
-  sidebar: '#fbfcf6'
-  story-panel: '#ececde'
+  ink-muted: '#5f6654'
+  ink-leaf: '#5c684b'
+  sage: '#8c9f73'
+  sage-pale: '#c5cba6'
+  sage-wash: '#e9efdf'
+  sage-badge: '#dbe5cd'
+  border-field: '#7e8163'
+  hairline: '#e5e7d8'
+  hairline-strong: '#d9dfce'
+  surface: '#ffffff'
+  surface-paper: '#fffdf8'
+  surface-chrome: '#fbfcf6'
+  surface-chrome-glass: '#fbfcf6f5'
+  surface-sunken: '#f0f2e9'
+  surface-warm: '#ede5d9'
+  glass: '#ffffffdd'
+  glass-faint: '#ffffff80'
+  edge-translucent: '#535b3910'
+  scrim: '#222a2455'
+  danger-ink: '#974f37'
+  danger-surface: '#fff0eb'
+  ochre-ink: '#6e633a'
+  ochre-wash: '#fbf4d588'
+  ochre-tape: '#e5c79488'
+  canvas-paper: '#f7f4ee'
   canvas-peach: '#fff1ed'
   canvas-sage: '#edf1e8'
   canvas-midnight: '#e3e7eb'
   widget-total: '#f0e9db'
   widget-note: '#f4e5b4'
   widget-bars: '#e7eee5'
-  note-ink: '#6e633a'
-  error-ink: '#974f37'
-  error-surface: '#fff0eb'
-  success-ink: '#556a3e'
-  success-surface: '#e9f0df'
-  scrim: '#222a2455'
+  white: '#ffffff'
+  black: '#000000'
 typography:
   brand-wordmark:
     fontFamily: "'Noto Sans KR', sans-serif"
@@ -40,7 +49,7 @@ typography:
     letterSpacing: -2px
   display:
     fontFamily: "'Noto Sans KR', sans-serif"
-    fontSize: 49px
+    fontSize: 43px
     fontWeight: 500
     lineHeight: 1.5
   headline:
@@ -55,7 +64,7 @@ typography:
     letterSpacing: -1.7px
   title:
     fontFamily: "'Noto Sans KR', sans-serif"
-    fontSize: 17px
+    fontSize: 18px
     fontWeight: 700
     letterSpacing: -0.5px
   widget-title:
@@ -77,7 +86,7 @@ typography:
     fontWeight: 600
   label:
     fontFamily: "'Noto Sans KR', sans-serif"
-    fontSize: 10px
+    fontSize: 11px
     fontWeight: 600
     letterSpacing: 2px
   hand:
@@ -91,95 +100,98 @@ typography:
     fontWeight: 400
 rounded:
   paper: 2px
-  banner: 8px
-  field: 9px
-  button: 10px
-  card: 12px
-  panel: 14px
-  modal: 18px
-  pill: 30px
-  full: 50%
+  sm: 8px
+  md: 12px
+  lg: 18px
+  pill: 999px
+  round: 50%
 spacing:
-  gap: 8px
-  control: 12px
-  section: 24px
-  panel: 28px
-  gutter: 48px
-  gutter-phone: 18px
+  2xs: 2px
+  xs: 4px
+  sm: 8px
+  md: 12px
+  lg: 16px
+  xl: 20px
+  2xl: 24px
+  3xl: 32px
+  4xl: 40px
+  5xl: 48px
+  6xl: 64px
+  7xl: 80px
 components:
   button-primary:
     backgroundColor: '{colors.primary}'
-    textColor: '{colors.white}'
+    textColor: '{colors.on-primary}'
     typography: '{typography.button}'
-    rounded: '{rounded.button}'
-    padding: 12px 19px
+    rounded: '{rounded.sm}'
+    padding: '{spacing.md} {spacing.xl}'
   button-primary-hover:
     backgroundColor: '{colors.primary-deep}'
   button-secondary:
-    backgroundColor: '{colors.white}'
+    backgroundColor: '{colors.surface}'
     textColor: '{colors.ink}'
     typography: '{typography.button}'
-    rounded: '{rounded.button}'
-    padding: 12px 19px
+    rounded: '{rounded.sm}'
+    padding: '{spacing.md} {spacing.xl}'
   button-secondary-hover:
-    backgroundColor: '{colors.sage-tint}'
+    backgroundColor: '{colors.surface-sunken}'
   input:
-    backgroundColor: '{colors.white}'
+    backgroundColor: '{colors.surface}'
     textColor: '{colors.ink}'
-    rounded: '{rounded.field}'
-    padding: '{spacing.control}'
+    rounded: '{rounded.sm}'
+    padding: '{spacing.md}'
   panel:
-    backgroundColor: '{colors.panel}'
-    rounded: '{rounded.panel}'
-    padding: '{spacing.panel}'
+    backgroundColor: '{colors.surface-paper}'
+    rounded: '{rounded.md}'
+    padding: '{spacing.3xl}'
   widget:
-    backgroundColor: '{colors.white}'
-    rounded: '{rounded.card}'
-    padding: 27px 30px
+    backgroundColor: '{colors.surface}'
+    rounded: '{rounded.md}'
+    padding: '{spacing.2xl} {spacing.3xl}'
   widget-note:
     backgroundColor: '{colors.widget-note}'
-    textColor: '{colors.note-ink}'
+    textColor: '{colors.ochre-ink}'
     typography: '{typography.hand}'
     rounded: '{rounded.paper}'
   modal:
-    backgroundColor: '#fffdf7'
-    rounded: '{rounded.modal}'
-    padding: 30px
+    backgroundColor: '{colors.surface-paper}'
+    rounded: '{rounded.lg}'
+    padding: '{spacing.3xl}'
     width: 650px
   nav-sidebar:
-    backgroundColor: '{colors.sidebar}'
+    backgroundColor: '{colors.surface-chrome}'
     width: 236px
-    padding: 30px 22px
+    padding: '{spacing.3xl} {spacing.2xl}'
   nav-item-active:
     backgroundColor: '{colors.sage-wash}'
-    textColor: '{colors.moss-ink}'
-    rounded: '{rounded.field}'
-    padding: 14px
+    textColor: '{colors.primary}'
+    rounded: '{rounded.sm}'
+    padding: '{spacing.lg}'
   nav-tab-bar:
-    backgroundColor: '#fbfcf6f5'
+    backgroundColor: '{colors.surface-chrome-glass}'
     height: 72px
   chip-category:
-    backgroundColor: '#f2f3eb'
-    textColor: '#606555'
-    rounded: 6px
-    padding: 5px 9px
+    backgroundColor: '{colors.surface-sunken}'
+    textColor: '{colors.ink-muted}'
+    rounded: '{rounded.sm}'
+    padding: '{spacing.xs} {spacing.sm}'
   banner-error:
-    backgroundColor: '{colors.error-surface}'
-    textColor: '{colors.error-ink}'
-    rounded: '{rounded.banner}'
-    padding: 12px 16px
+    backgroundColor: '{colors.danger-surface}'
+    textColor: '{colors.danger-ink}'
+    rounded: '{rounded.sm}'
+    padding: '{spacing.md} {spacing.lg}'
   banner-success:
-    backgroundColor: '{colors.success-surface}'
-    textColor: '{colors.success-ink}'
-    rounded: '{rounded.banner}'
-    padding: 12px 16px
+    backgroundColor: '{colors.sage-wash}'
+    textColor: '{colors.primary}'
+    rounded: '{rounded.sm}'
+    padding: '{spacing.md} {spacing.lg}'
 ---
 
 # Design System: Speely
 
 This file records the incumbent system as it ships today, plus the user's binding rules of 2026-12-05. Lines tagged (inferred) were read from the screens' code, their copy and the brand assets, and still need the user's confirmation. Everything else traces to the file it names, or to the brand files PR #127 added (`app/design/brand/`, `scripts/build/brand-icons.ts`).
 
-**There is no token layer.** Every value above is hard-coded. The widget default fills live in `domain/templates.ts`, and everything else in one minified stylesheet, `app/style.css`. It holds 121 distinct hex literals, 28 font sizes and 15 corner radii, and most of them appear once. The frontmatter names the values that recur or carry a role. The prose names the near-duplicate families around them. The only custom property is `--canvas`, the theme background. `var(--paper, #fff)` and `var(--accent, #56704b)` read properties that nothing defines, so their fallbacks always apply.
+**Tokens.** `app/styles/tokens.css` is the one source for every colour, type step, radius, shadow and spacing value; the frontmatter mirrors it, and the prose below names each token's roles. Two sets of colours live outside it: the widget default fills in `domain/templates.ts`, and the gauge ring's inline gradient in `app/design/WidgetBody.tsx`, left for the dashboard unit.
 
 ## Overview
 
@@ -187,13 +199,13 @@ This file records the incumbent system as it ships today, plus the user's bindin
 
 Speely looks like a stationery diary that a household keeps together (inferred). Warm cream paper carries muted olive and sage greens. The dashboard is made of paper objects: a taped sticky note in a handwriting face, a receipt with a dashed rule and a CSS barcode, a month calendar, a gauge and stickers. Widgets can tilt up to 8 degrees either way. The chrome around them stays quiet: hairline borders, near-invisible shadows and small type (inferred).
 
-Density is low on desktop and tight on phones (inferred). The phone layout keeps every section but shrinks the type, down to 7px on some captions. The system is light only. All four dashboard themes are light canvases, and the Android window theme requests dark status-bar icons for that reason (`docs/features/native-system-bars.md`).
+Density is low on desktop and tight on phones (inferred). The phone layout keeps every section but shrinks the type, down to the 11px floor. The system is light only. All four dashboard themes are light canvases, and the Android window theme requests dark status-bar icons for that reason (`docs/features/native-system-bars.md`).
 
 The user's two rules of 2026-12-05 bind this system above any inferred taste. Visuals carry meaning before sentences do (rule 1). Plain pages fit one screen, and only the dashboard scrolls (rule 2). Both appear in full under Layout, Components and Do's and Don'ts.
 
 **Key Characteristics:**
 
-- Cream canvas (`brand-cream`) with forest and moss greens for actions and the brand.
+- Cream canvas (`brand-paper`) with forest and moss greens for actions and the brand.
 - Paper and stationery metaphors on the dashboard: tape, notes, receipts, rotation.
 - One sans family for chrome, with handwriting and serif faces only inside widgets and the sidebar tagline.
 - Flat surfaces with hairline borders. Visible shadows only on floating layers.
@@ -202,46 +214,48 @@ The user's two rules of 2026-12-05 bind this system above any inferred taste. Vi
 
 ## Colors
 
-A low-chroma palette of olive, moss and sage greens on warm cream paper, with greige text (inferred). The descriptive names below are inferred. The hex values in the frontmatter are measured from code.
+A low-chroma palette of olive, moss and sage greens on warm cream paper, with greige text (inferred). The descriptive names below are inferred.
+
+**Tokens.** Every colour, type size, radius, shadow and spacing step is a custom property on `:root` in `app/styles/tokens.css`, and the frontmatter mirrors it. The area stylesheets (`app/styles/{base,shell,auth,dashboard,ledger,import,settings,touch}.css`, imported in that order from `app/main.tsx`) read only `var(--…)`. `tests/tooling/design-tokens.test.ts` fails on a colour literal outside the token file, a `font-size` that is not a `--text-*` step, or a step below 11px. A new colour or size is a new token, not a literal.
 
 ### Primary
 
-- **Brand Forest** (`brand-forest`): the wordmark colour and the brand's dark green. PR #127 made it the launcher-icon tile, the favicon tile and the splash mark (`brandColors.ink` in `scripts/build/brand-icons.ts`, `ic_launcher_background` in `brand_colors.xml`). It reaches 7.34:1 on `brand-cream`.
-- **Moss** (`primary`): primary buttons, the 3px focus ring, and checkbox accents. White text on it reaches 6.87:1. Hover deepens it to **Deep Moss** (`primary-deep`).
-- **Moss Ink** (`moss-ink`): the active sidebar item's label. Near-duplicates hold the same role elsewhere: `#536945` (active tab), `#58694a` (avatar initial), `#5c684a` (loading wordmark).
+- **Brand Forest** (`brand-forest`): the wordmark colour and the brand's dark green. PR #127 made it the launcher-icon tile, the favicon tile and the splash mark (`brandColors.ink` in `scripts/build/brand-icons.ts`, `ic_launcher_background` in `brand_colors.xml`). It reaches 7.34:1 on `brand-paper`.
+- **Moss** (`primary`): primary buttons, the 3px focus ring, the app-wide `accent-color` of checkboxes, radios and sliders, the active nav and tab labels, success text and the calendar's today disc. White (`on-primary`) on it reaches 6.87:1. Hover deepens it to **Deep Moss** (`primary-deep`).
+- **Leaf Ink** (`ink-leaf`): green-tinted secondary text for links, the prompt bar, avatar initials and the chat intro. 4.55:1 on `sage-badge`.
 
 ### Secondary
 
-- **Sage** (`sage`): bar-chart fill. Its family has seven one-off members, all mid-to-deep green accents: `#8c9f73` (status dot), `#90a679` (selected-widget outline), `#849b6c` (active-tab underline), `#71875b` (toggle accent), `#5f7150` (calendar today disc), `#99a682` and `#a6b28e` (decorative glyphs).
-- **Sage Wash, Sage Tint and Sage Badge** (`sage-wash`, `sage-tint`, `sage-badge`): selected, hover and badge surfaces. `sage-badge` is the darkest light surface in the system. `domain/widget-ink.ts` measures widget backgrounds against it.
+- **Sage** (`sage`): non-text green accents: bar fill, status dot, selected-widget outline, active-tab underline, the brand mark beside the wordmark and decorative glyphs. **Pale Sage** (`sage-pale`) is the login sticker glyph.
+- **Sage Wash and Sage Badge** (`sage-wash`, `sage-badge`): selected, success, avatar and chat-bubble surfaces, and the nav badge. `sage-badge` is the darkest light surface in the system. `domain/widget-ink.ts` measures widget backgrounds against it.
 
 ### Tertiary
 
 - **Note Yellow, Ledger Beige and Mint Paper** (`widget-note`, `widget-total`, `widget-bars`): the default fills of the generated dashboard's note, total and bar widgets (`domain/templates.ts`). Widgets default to `white`. Users and the on-device design model (its request checked by Jev) can set any `#rrggbb` fill.
-- **Note Ink** (`note-ink`): the brown handwriting colour on notes.
-- Stationery accents, decorative only: tape `#e5c79488` and `#fbf4d588`, sticker `#c5cba6`.
+- **Ochre Ink** (`ochre-ink`): the brown handwriting colour on notes and the import draft notice.
+- Stationery accents, decorative only: `ochre-tape` and `ochre-wash` (tape strips).
 
 ### Neutral
 
-- **Brand Cream** (`brand-cream`): the root background, the default `paper` theme canvas, and `<meta name="theme-color">`. PR #127 made it the splash background and the favicon mark (`brandColors.paper`).
-- **Theme canvases** (`canvas-peach`, `canvas-sage`, `canvas-midnight`): the other three dashboard themes. Themes change `--canvas` and nothing else. `midnight` is a light blue-grey despite its name.
-- **Ink** (`ink`): body text and field text, 10.66:1 on `brand-cream`.
-- **Muted Ink** (`muted-ink`): secondary text, 5.42:1 on `brand-cream`. The stylesheet holds 27 distinct greys between `#5d6752` and `#646556` for this one role, most used once. The October 23 accessibility audit darkened each to at least 4.5:1 on every light surface it can land on.
-- **Field Border** (`field-border`): input and prompt-bar borders, 4.03:1 on `white`.
-- **Hairline** (`hairline`): panel borders and dividers. Borders use 23 distinct light colours between `#cfd6bf` and `#eeeee5`.
-- **Surfaces** (`white`, `panel`, `paper-white`, `sidebar`, `story-panel`): fields and secondary buttons, panels, the prompt bar, the sidebar, and the login story panel. The modal (`#fffdf7`), the inspector (`#fffef9`) and the design toolbar (`#fdfef8`) add more near-whites.
+- **Brand Paper** (`brand-paper`): the root background, the default `paper` theme canvas, and `<meta name="theme-color">`. PR #127 made it the splash background and the favicon mark (`brandColors.paper`).
+- **Theme canvases** (`canvas-paper`, `canvas-peach`, `canvas-sage`, `canvas-midnight`): the other three dashboard themes. Themes change `--canvas` and nothing else. `midnight` is a light blue-grey despite its name.
+- **Ink** (`ink`): body text and field text, 10.66:1 on `brand-paper`.
+- **Muted Ink** (`ink-muted`): every secondary text, 4.58:1 on `sage-badge` and 5.44:1 on `brand-paper`. It replaces the 27 one-off greys the October 23 accessibility audit had tuned one by one.
+- **Field Border** (`border-field`): input and prompt-bar borders, 4.03:1 on `surface`.
+- **Hairlines** (`hairline`, `hairline-strong`): dividers and panel borders, and the stronger edge of secondary buttons, pills, cards and dashed paper rules.
+- **Surfaces**: `surface` (fields, secondary buttons, widgets), `surface-paper` (panels, modal, inspector, prompt bar), `surface-chrome` (sidebar, design toolbar, paste box; `surface-chrome-glass` for the phone tab bar), `surface-sunken` (hover, chips, chat bubbles, the login story panel) and `surface-warm` (the café category chip). `glass` and `glass-faint` are white overlays on painted widgets; `edge-translucent` is the widget edge on any canvas.
 - **Scrim** (`scrim`): the modal backdrop, with a 4px backdrop blur.
 
 ### Status
 
-- **Clay on Blush** (`error-ink` on `error-surface`): error banners and inline alerts, 5.42:1.
-- **Moss on Sage** (`success-ink` on `success-surface`): success banners, 5.12:1.
+- **Clay on Blush** (`danger-ink` on `danger-surface`): error banners, inline alerts and destructive actions, 5.42:1.
+- **Moss on Sage** (`primary` on `sage-wash`): success banners.
 
 ### Named Rules
 
-**The Brand Pair Rule.** The brand is two colours, `brand-forest` and `brand-cream`. The launcher icon, the splash and the favicon use nothing else (PR #127). Changing either colour means rerunning `npx tsx scripts/build/generate-brand-icons.ts`.
+**The Brand Pair Rule.** The brand is two colours, `brand-forest` and `brand-paper`. The launcher icon, the splash and the favicon use nothing else (PR #127). Changing either colour means rerunning `npx tsx scripts/build/generate-brand-icons.ts`.
 
-**The Tuned Ink Rule.** Text keeps at least 4.5:1 against every light background it can sit on, the theme canvases included. Decorative glyphs are exempt: the wordmark glyph, the empty-state glyph, category icons and the login paper sample. On a painted widget, `widgetInk` keeps the tuned greys when the fill is lighter than `sage-badge` and otherwise switches all text to black or white, whichever contrasts more.
+**The Tuned Ink Rule.** Text keeps at least 4.5:1 against every light background it can sit on, the theme canvases included. Decorative glyphs are exempt: the wordmark glyph, the empty-state glyph, category icons and the login paper sample. On a painted widget, `widgetInk` keeps the tuned inks when the fill is lighter than `sage-badge` and otherwise switches all text to black or white, whichever contrasts more.
 
 ## Typography
 
@@ -256,18 +270,20 @@ A low-chroma palette of olive, moss and sage greens on warm cream paper, with gr
 ### Hierarchy
 
 - **Brand wordmark** (`brand-wordmark`): lowercase "speely" with the BrandMark glyph. 30px on the phone login, where the sidebar is hidden.
-- **Display** (`display`): the login story headline. 40px at 1050px and below, 30px on phones.
+- **Display** (`display`): the login story headline. 38px at 1050px and below, 30px on phones.
 - **Headline** (`headline`): every page title. 24px on phones.
-- **Amount** (`amount`): the total widget's won amount, with the "원" unit at 18px weight 400. 34px at 1050px and below, 27px on phones.
-- **Title** (`title`): panel and section headings. The login form heading is 26px.
+- **Amount** (`amount`): the total widget's won amount, with the "원" unit at 18px weight 400. 30px at 1050px and below, 24px on phones.
+- **Title** (`title`): panel and section headings. The login form heading is 24px.
 - **Widget title** (`widget-title`): widget headings, in muted ink. 11px on phones.
-- **Body** (`body`): the root size. Most running text overrides it to `body-small`, the commonest size in the stylesheet (27 declarations).
-- **Label** (`label`): Latin uppercase eyebrows such as "MY SPENDING DIARY". The workspace label, widget kickers and the receipt heading use a similar tracked style at 9px.
+- **Body** (`body`): the root size. Most running text overrides it to `body-small` (`text-sm`); captions, kickers and pills use `text-xs`, the floor.
+- **Label** (`label`): Latin uppercase eyebrows such as "MY SPENDING DIARY". The workspace label, widget kickers and the receipt heading use the same tracked style.
 - **Hand** (`hand`): note widgets, the calendar's month caption and the sidebar tagline (12 and 13px there). The dashboard's `hand` font option sets every widget in it, and the `serif` option sets them in Georgia.
 
-Sizes below 10px are common: 9px captions, 8px on phone pills and footnotes, and 7px for the receipt footer and the phone widget kicker.
+**The type scale** (`--text-*`): 11 (`xs`), 12 (`sm`), 13 (`md`), 14 (`base`, the root), 16 (`lg`, also the phone field size), 18 (`xl`), 20 (`2xl`), 24 (`3xl`), 30 (`4xl`), 38 (`5xl`), 43 (`display`, the amount and the login headline) and 80px (`glyph`, decorative stickers only). The audit's proposed 15 and 17 became 16 and 18 so phone fields keep exactly 16px.
 
 ### Named Rules
+
+**The 11px Floor.** No text renders below 11px. Every former 7 to 10px caption, kicker, pill, tab label and calendar amount now uses `--text-xs`.
 
 **The One Family Rule.** Chrome uses only the Noto Sans KR stack. Handwriting and serif faces appear only inside dashboard widgets and the sidebar tagline.
 
@@ -277,10 +293,10 @@ Sizes below 10px are common: 9px captions, 8px on phone pills and footnotes, and
 
 The desktop shell is a fixed left sidebar beside a scrolling main column. The main column holds a topbar, a page heading row and the page body. Breakpoints:
 
-- **1350px and wider:** the diary grid goes from 2 to 4 columns. Total, note and bar widgets span 2, and the receipt spans 2 by 2. The page gutter grows to 55px.
-- **Default desktop:** a 236px sidebar, main column up to 1550px, a 48px gutter (`gutter`) and an 83px topbar with a hairline. The diary grid has 2 columns, a 24px gap (`section`) and a maximum width of 1120px, centred.
-- **1050px and narrower:** the sidebar shrinks to 195px and the gutter to 25px. Page actions wrap under the title, and paired panels stack.
-- **700px and narrower (phones):** the sidebar becomes a 72px bottom tab bar, plus the bottom safe area, with five icon-over-label tabs and a 12px backdrop blur. Settings and the ledger switch move to the topbar. The gutter is 18px (`gutter-phone`), the topbar 60px, and the widget inspector becomes a bottom sheet of at most 55% of the viewport height.
+- **1350px and wider:** the diary grid goes from 2 to 4 columns. Total, note and bar widgets span 2, and the receipt spans 2 by 2.
+- **Default desktop:** a 236px sidebar, main column up to 1550px, a `space-5xl` (48px) gutter and an 83px topbar with a hairline. The diary grid has 2 columns, a 24px gap (`2xl`) and a maximum width of 1120px, centred.
+- **1050px and narrower:** the sidebar shrinks to 195px and the gutter to `space-2xl` (24px). Page actions wrap under the title, and paired panels stack.
+- **700px and narrower (phones):** the sidebar becomes a 72px bottom tab bar, plus the bottom safe area, with five icon-over-label tabs and a 12px backdrop blur. Settings and the ledger switch move to the topbar. The gutter is `space-xl` (20px), the topbar 60px, and the widget inspector becomes a bottom sheet of at most 55% of the viewport height.
 - **460px and narrower:** forms and the diary grid collapse to one column.
 - **Coarse pointer or 700px and narrower:** every button, summary, select and text field is at least 44px tall, buttons and summaries are at least 44px wide, and every checkbox or radio label is at least 44px tall. Desktop relies on WCAG 2.2's 24px minimum.
 
@@ -302,13 +318,12 @@ On phones the chat page already works without page scroll. The main column is fi
 
 ## Elevation & Depth
 
-The system is flat. Depth comes from tonal layering: cream canvas, near-white panels and a hairline border. Resting surfaces carry shadows at 1 to 5% alpha, which read as no shadow at all: the widget `0 3px 5px #3b453607`, the prompt bar `0 3px 7px #41473003` and the login paper sample `0 10px 25px #4553390d`. Only layers that float over content cast a visible shadow.
+The system is flat. Depth comes from tonal layering: cream canvas, near-white panels and a hairline border. Resting surfaces carry shadows at 1 to 5% alpha, which read as no shadow at all: `--shadow-soft` (widgets and the prompt bar) and `--shadow-paper` (the login paper sample). Only layers that float over content cast a visible shadow.
 
 ### Shadow Vocabulary
 
-- **Inspector** (`box-shadow: 0 12px 35px #37402d22`): the fixed widget-property panel.
-- **Modal** (`box-shadow: 0 25px 80px #14251122`): dialogs, above the blurred `scrim`.
-- **Sticky progress** (`box-shadow: 0 3px 10px #0002`): the table-import category progress bar while it sticks to the top.
+- **Raised** (`--shadow-raised`): the fixed widget inspector and the table-import category progress bar while it sticks to the top.
+- **Modal** (`--shadow-modal`): dialogs, above the blurred `scrim`.
 
 ### Named Rules
 
@@ -316,55 +331,59 @@ The system is flat. Depth comes from tonal layering: cream canvas, near-white pa
 
 ## Shapes
 
-Corners are soft and small. Controls use 8 to 10px (`banner`, `field`, `button`), cards 12px (`card`), panels and the inspector 14px (`panel`), and the modal 18px (`modal`). Pills are 30px and avatars, dots and the gauge are circles (`full`). The note widget alone is nearly square (`paper`, 2px), with a tape strip across its top edge.
+Corners are soft and small, on five steps (`--radius-*`): controls, banners and chips 8px (`sm`), cards, panels and the inspector 12px (`md`), the modal 18px (`lg`), pills fully round (`pill`), and avatars, dots and the gauge circles (`round`). The note widget alone is nearly square (`paper`, 2px), with a tape strip across its top edge.
 
-Borders are 1px hairlines. Dashed borders mark paper and drop zones: the receipt's rules (`#d9d9cd`) and the file picker (`#cfd6bf`).
+Borders are 1px hairlines. Dashed borders in `hairline-strong` mark paper and drop zones: the receipt's rules and the file picker.
 
-Rotation is part of the form language. Each widget stores a rotation from -8 to 8 degrees, the template note starts at -2, and the login paper sample, its tape and the wordmark glyph are tilted.
+Rotation is part of the form language. Each widget stores a rotation from -8 to 8 degrees, the template note starts at -2, and the login paper sample and its tape are tilted. The brand mark is the leaf from `app/design/brand/leaf.svg`, the same file the app icons and splashes are generated from; `BrandMark` paints it as a CSS mask in `currentColor`.
 
-**Known gap.** Corner radii have no scale: 15 distinct values, with 7, 8, 9, 10 and 11px all in use for controls.
+Spacing (`--space-*`) runs 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64 and 80px. Larger offsets (sidebar widths, safe-area paddings) stay layout literals.
 
 ## Components
 
-Components are styled by hand-written class names in `app/style.css`. There is no component library. Icons come from `lucide-react`: 17px in buttons, 19px in navigation, 14 to 16px inline.
+Components are styled by hand-written class names in `app/styles/`, one file per area.
+
+**Form primitives** (`base.css`): a label wrapping a checkbox or radio lays out as a row; `fieldset` and `legend` are reset everywhere; an unclassed text button (no class, no `aria-label`) gets the secondary look, so actions such as "표 구조 확인" and "디자인 기기에 보관" no longer render as plain text. Icon-only buttons carry an `aria-label` and stay bare.
+
+There is no component library. Icons come from `lucide-react`: 17px in buttons, 19px in navigation, 14 to 16px inline.
 
 ### Buttons
 
 Quiet, compact and pill-free (inferred).
 
-- **Shape:** gently rounded (`button`).
-- **Primary:** `button-primary`. Text and an optional trailing or leading icon, 8px apart, never wrapping. 10px by 12px padding and 11px text on phones.
+- **Shape:** gently rounded (`sm`).
+- **Primary:** `button-primary`. Text and an optional trailing or leading icon, 8px apart, never wrapping. `space-md` padding on every side and `text-xs` on phones.
 - **Hover / Focus:** hover swaps the fill instantly (`button-primary-hover`, `button-secondary-hover`). Focus shows a 3px solid `primary` outline 3px outside the control. Disabled drops to 45% opacity.
-- **Secondary:** `button-secondary`, white with a `#dfe1d5` hairline.
-- **Text button:** full-width 12px text in `#5d6752`, no fill. It holds the login's mode switch and password-recovery links.
-- **Icon button:** the prompt bar's send button (`#e9edde`, 7px radius) and the widget tools (translucent white, 5px radius). On phones and coarse pointers the tools leave the widget corner and sit in a row above the widget content.
+- **Secondary:** `button-secondary`, `surface` with a `hairline-strong` edge. Unclassed text buttons take the same look.
+- **Text button:** full-width `text-sm` in `ink-leaf`, no fill. It holds the login's mode switch and password-recovery links.
+- **Icon button:** the prompt bar's send button (`sage-wash`, `sm` radius) and the widget tools (`glass`, `sm` radius). On phones and coarse pointers the tools leave the widget corner and sit in a row above the widget content.
 
 ### Chips
 
-- **Style:** `chip-category` labels a transaction's category, and phones hide it. Status pills ("PRIVATE BETA", "우리만의 가계부") are 10px tracked text in a `pill`-radius hairline outline, sometimes led by a 5px sage dot.
+- **Style:** `chip-category` labels a transaction's category, and phones hide it. Status pills ("PRIVATE BETA", "우리만의 가계부") are `text-xs` tracked text in a `pill`-radius `hairline-strong` outline, sometimes led by a 5px sage dot.
 - **State:** chips do not toggle. The sidebar's pending-review count is a `sage-badge` capsule.
 
 ### Cards / Containers
 
-- **Corner Style:** `card` for widgets and previews, `panel` for panels.
-- **Background:** `panel` for page panels. A widget takes its stored fill (`widget`, `widget-note`).
+- **Corner Style:** `md` for widgets, previews and panels.
+- **Background:** `surface-paper` for page panels. A widget takes its stored fill (`widget`, `widget-note`).
 - **Shadow Strategy:** flat (see Elevation & Depth).
-- **Border:** 1px `hairline` on panels. Widgets use `#535b3910`, olive at 6% alpha.
-- **Internal Padding:** `panel` (28px), 20 by 16px on phones. Widgets 27 by 30px, 22px at 1050px and below, and 18 by 16px on phones.
+- **Border:** 1px `hairline` on panels. Widgets use `edge-translucent`, olive at 6% alpha.
+- **Internal Padding:** `space-3xl` on panels, `space-xl` by `space-lg` on phones. Widgets `space-2xl` by `space-3xl`, `space-2xl` at 1050px and below, and `space-xl` by `space-lg` on phones.
 
 ### Inputs / Fields
 
-- **Style:** `input`, with a 1px `field-border` stroke. The label sits above the field in 12px muted ink, 8px away, with 16px above and below the pair.
+- **Style:** `input`, with a 1px `border-field` stroke and `sm` corners. The label sits above the field in `text-sm` `ink-muted`, `space-sm` away, with `space-lg` above and below the pair. A label wrapping a checkbox or radio is a row instead.
 - **Focus:** the same 3px `primary` ring as buttons.
 - **Error / Disabled:** errors appear as a `banner-error` block under the fields, not on the field itself.
-- **Prompt bar:** the chat and design-request input. A `paper-white` bar with a `field-border` stroke and an 11px radius. It holds a borderless input and an icon send button.
-- **Toggles:** native checkboxes at 20px with a `#71875b` accent, in rows split by hairlines.
+- **Prompt bar:** the chat and design-request input. A `surface-paper` bar with a `border-field` stroke and `md` corners. It holds a borderless input and an icon send button.
+- **Toggles:** native checkboxes at 20px in the app-wide `primary` accent-color, in rows split by hairlines.
 
 ### Navigation
 
-- **Sidebar:** `nav-sidebar` holds the wordmark, an "OUR LITTLE SPACE" label, a ledger select, five page buttons, a handwriting tagline, settings, logout and the user's initial in a `full` disc. Page buttons are 12px muted ink with a 19px icon. The active one is `nav-item-active` at weight 600.
-- **Tab bar (phones):** `nav-tab-bar`, five equal tabs with the icon over a 9px label. The active tab drops the fill and keeps the `moss-ink` colour and weight 600.
-- **Tabs:** the import dialog's source tabs. 12px text over a 2px underline that turns `#849b6c` when active.
+- **Sidebar:** `nav-sidebar` holds the wordmark, an "OUR LITTLE SPACE" label, a ledger select, five page buttons, a handwriting tagline, settings, logout and the user's initial in a `round` `sage-wash` disc. Page buttons are `text-sm` `ink-muted` with a 19px icon. The active one is `nav-item-active` at weight 600.
+- **Tab bar (phones):** `nav-tab-bar`, five equal tabs with the icon over an 11px label. The active tab drops the fill and keeps the `primary` colour and weight 600.
+- **Tabs:** the import dialog's source tabs. `text-sm` over a 2px underline that turns `sage` when active.
 
 ### Diary widgets (signature component)
 
@@ -372,21 +391,21 @@ The dashboard is a grid of up to 24 widgets that the user or the on-device desig
 
 - **Total:** a tracked "TOTAL SPENT" kicker, then the sum in `amount`.
 - **Note:** handwriting in `hand` on `widget-note`, with a tape strip and `paper` corners.
-- **Calendar:** a 7-column month. Today sits in a 22px `#5f7150` disc.
+- **Calendar:** a 7-column month. Today sits in a 22px `primary` disc.
 - **Bars:** 7px rounded tracks on translucent white, filled in `sage`.
-- **Receipt:** `receipt` type, dashed rules, a centred CSS barcode and a 7px footer.
+- **Receipt:** `receipt` type, dashed rules, a centred CSS barcode and an 11px footer.
 - **Gauge:** a 145px conic ring, `#78896d` on `#e6e4dc` (inline in `app/design/WidgetBody.tsx`), around a white disc that holds the figure.
 - **Sticker:** one 80px glyph, centred.
 
-In edit mode the selected widget gets a 2px `#90a679` outline. The inspector opens as a 265px floating panel on the right, or as a bottom sheet on phones.
+In edit mode the selected widget gets a 2px `sage` outline. The inspector opens as a 265px floating panel on the right, or as a bottom sheet on phones.
 
 ### Login
 
-Today, `app/account/Auth.tsx` splits the screen 1.15 to 1. The left `auth-story` panel (on `story-panel`) holds the wordmark, the "SPEND WELL. REMEMBER MORE." eyebrow, the `display` headline "숫자 너머, 우리의 일상을 기록하는 곳.", a two-line paragraph and a tilted "DEAR DIARY" paper sample with tape and a flower sticker. The right column is a 420px form. It holds a "PRIVATE BETA" pill, a greeting heading and sentence, the fields, a full-width primary button, two text buttons, a shield-icon privacy note and a 44px "개인정보 처리방침" link (`policy-link`) to the privacy policy. On phones the story block shrinks to the wordmark and headline above the form.
+Today, `app/account/Auth.tsx` splits the screen 1.15 to 1. The left `auth-story` panel (on `surface-sunken`) holds the wordmark, the "SPEND WELL. REMEMBER MORE." eyebrow, the `display` headline "숫자 너머, 우리의 일상을 기록하는 곳.", a two-line paragraph and a tilted "DEAR DIARY" paper sample with tape and a flower sticker. The right column is a 420px form. It holds a "PRIVATE BETA" pill, a greeting heading and sentence, the fields, a full-width primary button, two text buttons, a shield-icon privacy note and a 44px "개인정보 처리방침" link (`policy-link`) to the privacy policy. On phones the story block shrinks to the wordmark and headline above the form.
 
-**Binding (user rule 2).** The 숫자 너머 frame leaves the login page. On wide screens (web, tablet landscape) the left half becomes a splash-like brand panel that matches the app splash, with the form on the right. The brand panel uses the leaf mark (`app/design/brand/leaf.svg`, PR #127) in `brand-forest` and `brand-cream`. PR #127's splash puts a `brand-forest` leaf at the centre of a `brand-cream` field. On Android 12 and later, the system splash shows the launcher icon, a cream leaf on forest, on the same cream field. On phones the login is a single screen with no scrolling.
+**Binding (user rule 2).** The 숫자 너머 frame leaves the login page. On wide screens (web, tablet landscape) the left half becomes a splash-like brand panel that matches the app splash, with the form on the right. The brand panel uses the leaf mark (`app/design/brand/leaf.svg`, PR #127) in `brand-forest` and `brand-paper`. PR #127's splash puts a `brand-forest` leaf at the centre of a `brand-paper` field. On Android 12 and later, the system splash shows the launcher icon, a cream leaf on forest, on the same cream field. On phones the login is a single screen with no scrolling.
 
-**Known gap.** The story panel, its headline, the paper sample and the greeting sentence are what rule 2 removes. The in-app wordmark glyph (`app/design/BrandMark.tsx`) is still the eight-ray spark, not the leaf. PR #127 changed only the icons, splashes and favicon.
+**Known gap.** The story panel, its headline, the paper sample and the greeting sentence are what rule 2 removes. The in-app wordmark glyph (`app/design/BrandMark.tsx`) now draws the same leaf as the icons.
 
 ## Do's and Don'ts
 
@@ -399,7 +418,7 @@ The first two rules are the user's own (2026-12-05) and override any inferred ta
 - **Do** show a required disclosure as one short line with the detail behind a `<details>` expander or a link. The generated-design review and the import preview already use `<details>`.
 - **Do** keep text at 4.5:1 or better on every light surface, the four theme canvases included, and keep field borders at 3:1 or better (The Tuned Ink Rule).
 - **Do** keep 44px targets on a coarse pointer or at 700px and narrower, and 16px fields there (The 44 Rule, The 16px Field Rule).
-- **Do** use `brand-forest` and `brand-cream` for every brand placement, and the leaf mark from `app/design/brand/` (The Brand Pair Rule).
+- **Do** use `brand-forest` and `brand-paper` for every brand placement, and the leaf mark from `app/design/brand/` (The Brand Pair Rule).
 - **Do** run `tests/e2e/accessibility.spec.ts` and `tests/e2e/tablet-layout.spec.ts` after a visual change. They check contrast with axe, target sizes, sideways overflow and the tablet fit.
 
 ### Don't:
@@ -409,4 +428,4 @@ The first two rules are the user's own (2026-12-05) and override any inferred ta
 - **Don't** bring back the "숫자 너머, 우리의 일상을 기록하는 곳" frame or the story panel on the login page (rule 2).
 - **Don't** drop a privacy or legal disclosure the code requires: the Jev disclosure on each screen that sends text, `categoryDisclosure`, and the Android auto-read consent (`AUTO_READ_DISCLOSURE`). Shorten it and put the detail behind an expander (rule 1).
 - **Don't** add a dark canvas without also flipping the Android window theme's light status-bar and navigation-bar setting (`docs/features/native-system-bars.md`).
-- **Don't** add another one-off hex, radius or font size. The coming audit decides the token layer, and each new literal adds to the 121 already in the stylesheet.
+- **Don't** add a one-off hex, radius or font size. Add a token to `app/styles/tokens.css` and read it with `var()`; `tests/tooling/design-tokens.test.ts` fails on a colour or font-size literal anywhere else.
