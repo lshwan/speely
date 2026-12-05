@@ -39,10 +39,9 @@
     "module-state(no-module-let)": 1
   },
   "app/App.tsx": {
-    "eslint(id-length)": 41,
-    "eslint(no-nested-ternary)": 6,
+    "eslint(id-length)": 40,
+    "eslint(no-nested-ternary)": 4,
     "react-hooks(exhaustive-deps)": 1,
-    "react(jsx-key)": 5,
     "react(set-state-in-effect)": 3,
     "typescript(no-base-to-string)": 1,
     "typescript(no-non-null-assertion)": 12
