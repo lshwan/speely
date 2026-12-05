@@ -203,12 +203,8 @@ function App() {
       );
       resumeAfterOfflineStart(offlineCheck);
     } catch (e) {
-      if (e instanceof ApiClientError && e.status === 401) {
-        setMe(null);
-        setCsrf('');
-        const offlineCheck = await lastSession.refuseSession();
-        setSignInNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
-      } else {
+      if (e instanceof ApiClientError && e.status === 401) await endRefusedSession();
+      else {
         setSessionUnavailable(true);
         setError((e as Error).message);
         await lastSession.startOffline();
@@ -217,6 +213,13 @@ function App() {
       sessionRequestPending.current = false;
       setLoading(false);
     }
+  }
+
+  async function endRefusedSession() {
+    setMe(null);
+    setCsrf('');
+    const offlineCheck = await lastSession.refuseSession();
+    setSignInNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
   }
 
   function resumeAfterOfflineStart(offlineCheck: OfflineStartCheck) {
@@ -332,11 +335,7 @@ function App() {
     try {
       await refresh(group, 'unless-edited', signal);
     } catch (error) {
-      if (error instanceof ApiClientError && error.status === 401) {
-        setMe(null);
-        setCsrf('');
-        return;
-      }
+      if (error instanceof ApiClientError && error.status === 401) return endRefusedSession();
 
       if (error instanceof ApiClientError && [403, 404].includes(error.status)) void loadMe();
       throw error;

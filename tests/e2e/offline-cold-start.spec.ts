@@ -50,8 +50,18 @@ async function recordOffline(page: Page, merchant: string, amountWon: number): P
   ).toHaveCount(0);
 }
 
-async function reconnect(page: Page): Promise<void> {
+/** The network returns while the app is open, or the app was closed and starts again with network. */
+const reconnections = ['while-open', 'after-restart'] as const;
+
+type Reconnection = (typeof reconnections)[number];
+
+async function reconnect(page: Page, reconnection: Reconnection): Promise<void> {
   await page.unroute(apiRequests);
+  if (reconnection === 'after-restart') {
+    await page.reload();
+    return;
+  }
+
   // Repeated network events must not check the session, or send, more than once.
   await page.evaluate(() => {
     for (let i = 0; i < 3; i++) window.dispatchEvent(new Event('online'));
@@ -64,76 +74,78 @@ async function storedTransactionCount(page: Page, account: SyntheticAccount): Pr
   return rows.length;
 }
 
-test('a cold start without network records into the last ledger and sends once after the session check', async ({
-  page,
-}) => {
-  const account = await registerSyntheticAccount(page.request, '오프라인 시작');
-  await page.goto('/');
-  await expect(page.locator('.big-money')).toHaveText('0원');
-  await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
-  const traffic = countApiTraffic(page, account);
-
-  await startOffline(page);
-  await recordOffline(page, 'COLD START CAFE', 7300);
-  expect(traffic.transactionPosts).toBe(0);
-
-  const checksBeforeReconnect = traffic.sessionChecks;
-  await reconnect(page);
-
-  await expect(page.locator('.big-money')).toContainText('7,300');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(traffic.sessionChecks - checksBeforeReconnect).toBe(1);
-  expect(traffic.transactionPosts).toBe(1);
-  expect(await storedTransactionCount(page, account)).toBe(1);
-
-  await page.reload();
-  await expect(page.locator('.big-money')).toContainText('7,300');
-  await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
-  await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toHaveCount(0);
-  expect(traffic.transactionPosts).toBe(1);
-});
-
-for (const ending of ['signed-out', 'another-account'] as const)
-  test(`a session that is not the recording one keeps the offline record on the device and says so (${ending})`, async ({
+for (const reconnection of reconnections)
+  test(`a cold start without network records into the last ledger and sends once after the session check (${reconnection})`, async ({
     page,
   }) => {
-    const account = await registerSyntheticAccount(page.request, '오프라인 보관');
+    const account = await registerSyntheticAccount(page.request, '오프라인 시작');
     await page.goto('/');
     await expect(page.locator('.big-money')).toHaveText('0원');
     await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
     const traffic = countApiTraffic(page, account);
 
     await startOffline(page);
-    await recordOffline(page, 'HELD OFFLINE CAFE', 4200);
-
-    if (ending === 'signed-out')
-      expect(
-        (
-          await page.request.post('/api/auth/logout', {
-            headers: { origin: new URL(page.url()).origin, 'x-csrf-token': account.csrf },
-          })
-        ).status(),
-      ).toBe(200);
-    else await registerSyntheticAccount(page.request, '다른 계정');
-
-    await reconnect(page);
-
-    const held = page.getByRole('status').filter({ hasText: '이 기기에 보관했어요' });
-    await expect(held).toBeVisible();
+    await recordOffline(page, 'COLD START CAFE', 7300);
     expect(traffic.transactionPosts).toBe(0);
 
-    if (ending === 'another-account') return;
+    const checksBeforeReconnect = traffic.sessionChecks;
+    await reconnect(page, reconnection);
 
-    await page.getByLabel('이메일', { exact: true }).fill(account.email);
-    await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
-    await page.getByRole('button', { name: '로그인', exact: true }).click();
+    await expect(page.locator('.big-money')).toContainText('7,300');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(traffic.sessionChecks - checksBeforeReconnect).toBe(1);
+    expect(traffic.transactionPosts).toBe(1);
+    expect(await storedTransactionCount(page, account)).toBe(1);
+
+    await page.reload();
+    await expect(page.locator('.big-money')).toContainText('7,300');
     await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
-    await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toContainText(
-      'HELD OFFLINE CAFE',
-    );
-    expect(traffic.transactionPosts).toBe(0);
-    expect(await storedTransactionCount(page, account)).toBe(0);
+    await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toHaveCount(0);
+    expect(traffic.transactionPosts).toBe(1);
   });
+
+for (const reconnection of reconnections)
+  for (const ending of ['signed-out', 'another-account'] as const)
+    test(`a session that is not the recording one keeps the offline record on the device and says so (${ending}, ${reconnection})`, async ({
+      page,
+    }) => {
+      const account = await registerSyntheticAccount(page.request, '오프라인 보관');
+      await page.goto('/');
+      await expect(page.locator('.big-money')).toHaveText('0원');
+      await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
+      const traffic = countApiTraffic(page, account);
+
+      await startOffline(page);
+      await recordOffline(page, 'HELD OFFLINE CAFE', 4200);
+
+      if (ending === 'signed-out')
+        expect(
+          (
+            await page.request.post('/api/auth/logout', {
+              headers: { origin: new URL(page.url()).origin, 'x-csrf-token': account.csrf },
+            })
+          ).status(),
+        ).toBe(200);
+      else await registerSyntheticAccount(page.request, '다른 계정');
+
+      await reconnect(page, reconnection);
+
+      const held = page.getByRole('status').filter({ hasText: '이 기기에 보관했어요' });
+      await expect(held).toBeVisible();
+      expect(traffic.transactionPosts).toBe(0);
+
+      if (ending === 'another-account') return;
+
+      await page.getByLabel('이메일', { exact: true }).fill(account.email);
+      await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+      await page.getByRole('button', { name: '로그인', exact: true }).click();
+      await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+      await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toContainText(
+        'HELD OFFLINE CAFE',
+      );
+      expect(traffic.transactionPosts).toBe(0);
+      expect(await storedTransactionCount(page, account)).toBe(0);
+    });
 
 test('signing out removes the offline start', async ({ page }) => {
   await registerSyntheticAccount(page.request, '로그아웃 시작');

@@ -4,10 +4,15 @@ import { createSealedRecordStore, sealedRecordMetadataSchema } from './sealed-re
 export const offlineStartLifetimeMs = 7 * 86400_000;
 
 const lastSessionSchema = z
-  .object({ ownerId: z.uuid(), groupId: z.uuid(), confirmedAt: z.number().int() })
+  .object({
+    ownerId: z.uuid(),
+    groupId: z.uuid(),
+    confirmedAt: z.number().int(),
+    offlineStarted: z.boolean(),
+  })
   .strict();
 
-/** The account and ledger the server last confirmed on this device: ids only, never ledger data. */
+/** The account and ledger the server last confirmed on this device, and whether the app has since started offline on them: ids only, never ledger data. */
 export type LastSession = z.infer<typeof lastSessionSchema>;
 
 // The record is sealed under a device key, not an account's, so it can be read before anyone signs in.
@@ -38,7 +43,10 @@ const store = createSealedRecordStore({
 });
 
 /** Whether a stored session is young enough to start offline; a clock that went backwards does not qualify. */
-export function isLastSessionFresh(session: LastSession, nowMs: number): boolean {
+export function isLastSessionFresh(
+  session: Pick<LastSession, 'confirmedAt'>,
+  nowMs: number,
+): boolean {
   const ageMs = nowMs - session.confirmedAt;
   return ageMs >= 0 && ageMs <= offlineStartLifetimeMs;
 }
@@ -62,6 +70,16 @@ export async function loadLastSession(nowMs: number): Promise<LastSession | unde
 
   await store.remove({ current: stored.metadata, staleMessage });
   return undefined;
+}
+
+/** The stored session, marked as started offline so a later run still settles what was recorded during it. */
+export async function startOfflineFromLastSession(nowMs: number): Promise<LastSession | undefined> {
+  const session = await loadLastSession(nowMs);
+  if (!session || session.offlineStarted) return session;
+
+  const started = { ...session, offlineStarted: true };
+  await rememberLastSession(started);
+  return started;
 }
 
 export async function forgetLastSession(): Promise<void> {

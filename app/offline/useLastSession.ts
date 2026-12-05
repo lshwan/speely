@@ -5,6 +5,7 @@ import {
   forgetLastSession,
   loadLastSession,
   rememberLastSession,
+  startOfflineFromLastSession,
   type LastSession,
 } from './last-session';
 
@@ -48,16 +49,20 @@ export function useLastSession(): LastSessionControls {
     setOfflineStart(session);
   }
 
-  function takeOfflineStart(): LastSession | null {
-    const session = currentOfflineStart.current;
+  /** This run's offline start, or one an earlier run left unsettled because the app closed before reconnecting. */
+  async function takeOfflineStart(): Promise<LastSession | undefined> {
+    const inMemory = currentOfflineStart.current;
     enterOfflineStart(null);
-    return session;
+    if (inMemory) return inMemory;
+
+    const stored = await serialize(() => loadLastSession(Date.now())).catch(() => undefined);
+    return stored?.offlineStarted ? stored : undefined;
   }
 
   function remember(ownerId: string, groupId: string) {
-    const confirmedAt = Date.now();
+    const session = { ownerId, groupId, confirmedAt: Date.now(), offlineStarted: false };
     // Best effort: a failed write only means the next start cannot begin offline.
-    void serialize(() => rememberLastSession({ ownerId, groupId, confirmedAt })).catch(() => {});
+    void serialize(() => rememberLastSession(session)).catch(() => {});
   }
 
   function forget(): Promise<void> {
@@ -65,12 +70,15 @@ export function useLastSession(): LastSessionControls {
   }
 
   async function startOffline(): Promise<void> {
-    const session = await serialize(() => loadLastSession(Date.now())).catch(() => undefined);
+    const session = await serialize(() => startOfflineFromLastSession(Date.now())).catch(
+      // An unreadable store only means no offline start: the plain connection screen still shows.
+      () => undefined,
+    );
     enterOfflineStart(session ?? null);
   }
 
   async function confirmSession(me: AccountSummary): Promise<OfflineStartCheck> {
-    const session = takeOfflineStart();
+    const session = await takeOfflineStart();
     if (!session) return { type: 'none' };
 
     const queued = await hasQueuedImports(session);
@@ -82,7 +90,8 @@ export function useLastSession(): LastSessionControls {
   }
 
   async function refuseSession(): Promise<OfflineStartCheck> {
-    const session = takeOfflineStart();
+    const session = await takeOfflineStart();
+    // Left behind, the ids still expire in seven days, and an offline start on them can never send.
     await forget().catch(() => {});
     if (!session) return { type: 'none' };
 

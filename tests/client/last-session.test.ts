@@ -3,11 +3,7 @@ import { isLastSessionFresh, offlineStartLifetimeMs } from '../../app/offline/la
 
 const confirmedAt = Date.UTC(2026, 11, 1, 3, 0, 0);
 
-const session = {
-  ownerId: '6f1c2a4e-1111-4a2b-8c3d-000000000001',
-  groupId: '6f1c2a4e-1111-4a2b-8c3d-000000000002',
-  confirmedAt,
-};
+const session = { confirmedAt };
 
 it('starts offline for seven days after the server last confirmed the session, and not a moment longer', () => {
   expect(isLastSessionFresh(session, confirmedAt)).toBe(true);
