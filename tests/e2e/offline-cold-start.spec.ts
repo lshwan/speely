@@ -213,6 +213,11 @@ const dayMs = 86400_000;
 
 const livePollIntervalMs = 30_000;
 
+// These only bound how surely the test catches a regression; with the guard in place it passes at any speed.
+const pollSettleMs = 1000;
+
+const rewriteSettleMs = 500;
+
 test('a live refresh answered while signing out does not bring the offline start back', async ({
   page,
 }) => {
@@ -227,9 +232,14 @@ test('a live refresh answered while signing out does not bring the offline start
   const pollReleased = new Promise<void>(resolve => {
     releasePoll = resolve;
   });
+  let notePollHeld = () => {};
+  const pollHeld = new Promise<void>(resolve => {
+    notePollHeld = resolve;
+  });
   await page.route(`**/api/groups/${account.personalGroupId}/transactions`, async route => {
     if (route.request().method() !== 'GET') return route.fallback();
     const response = await route.fetch();
+    notePollHeld();
     await pollReleased;
     await route.fulfill({ response });
   });
@@ -239,7 +249,7 @@ test('a live refresh answered while signing out does not bring the offline start
       new URL(response.url()).pathname === `/api/groups/${account.personalGroupId}/transactions`,
   );
   await page.clock.fastForward(livePollIntervalMs);
-  await page.waitForRequest(`**/api/groups/${account.personalGroupId}/transactions`);
+  await pollHeld;
 
   await holdOfflineStartStore(page);
   const signedOut = page.waitForResponse('**/api/auth/logout');
@@ -247,11 +257,11 @@ test('a live refresh answered while signing out does not bring the offline start
   await signedOut;
   releasePoll();
   await pollAnswered;
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(pollSettleMs);
   await releaseOfflineStartStore(page);
 
   await expect(page.getByLabel('이메일', { exact: true })).toBeVisible();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(rewriteSettleMs);
   expect(await rememberedSessionOwner(page)).toBeNull();
 });
 
