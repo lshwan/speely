@@ -939,6 +939,18 @@ it("lets a member leave even when another member's stored transaction no longer 
   expect(departure.revision).toBe(2);
 });
 
+it("lets a member leave when another member's transaction id is not a uuid", async () => {
+  const { owner, member, ledgerId } = await memberConsumedOwnerTransaction('legacy-row');
+  await server.store.db.prepare("UPDATE transactions SET id='legacy-row'").run();
+
+  const departure = await leaveAndReadTransaction(member, ledgerId);
+
+  expect(departure.statusCode).toBe(200);
+  expect(await server.store.members(owner.userId, ledgerId)).toHaveLength(1);
+  expect(departure.payload).toMatchObject({ consumerId: null });
+  expect(departure.revision).toBe(2);
+});
+
 it('lets a member leave when a remaining person field on the transaction is not an account id', async () => {
   const { owner, member, ledgerId } = await memberConsumedOwnerTransaction('legacy-person');
   await server.store.db
