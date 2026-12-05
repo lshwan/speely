@@ -238,7 +238,7 @@ describe('staging run phases', () => {
       const log = run.log();
       expect(log).toContain('down: done');
       expect(log).toContain(
-        "but NOT as a full upgrade rehearsal: the previous release's Android app was skipped (0ldc0mm1t predates the rehearsal)",
+        "but NOT as a full upgrade rehearsal: the previous release's Android app was skipped (0ldc0mm1t predates the rehearsal's case list)",
       );
       expect(log).not.toContain('), and staging was torn down');
     },
@@ -257,7 +257,7 @@ describe('staging run phases', () => {
       const log = run.log();
       expect(log).toContain('down: done');
       expect(log).toContain(
-        "but NOT as a full upgrade rehearsal: the previous release's iOS app was skipped (0ldc0mm1t predates the rehearsal), so the old app meeting the candidate went untested",
+        "but NOT as a full upgrade rehearsal: the previous release's iOS app was skipped (0ldc0mm1t predates the rehearsal's case list), so the old app meeting the candidate went untested",
       );
       expect(log).not.toContain('), and staging was torn down');
     },
@@ -359,7 +359,7 @@ describe('the check steps', () => {
   it("passes but says it was not a full upgrade rehearsal when the previous release's Android app was skipped", () => {
     const { status, output } = runCheckSteps('echo 0ldc0mm1t >"$previous_android_skipped_file"');
     expect(output).toContain(
-      "every staging check passed, but the previous release's Android app was skipped (0ldc0mm1t predates the rehearsal): NOT a full upgrade rehearsal",
+      "every staging check passed, but the previous release's Android app was skipped (0ldc0mm1t predates the rehearsal's case list): NOT a full upgrade rehearsal",
     );
     expect(status).toBe(0);
   });
@@ -367,7 +367,7 @@ describe('the check steps', () => {
   it('names each previous app the rehearsal skipped', () => {
     const iosOnly = runCheckSteps('echo 0ldc0mm1t >"$previous_ios_skipped_file"');
     expect(iosOnly.output).toContain(
-      "every staging check passed, but the previous release's iOS app was skipped (0ldc0mm1t predates the rehearsal): NOT a full upgrade rehearsal",
+      "every staging check passed, but the previous release's iOS app was skipped (0ldc0mm1t predates the rehearsal's case list): NOT a full upgrade rehearsal",
     );
     expect(iosOnly.status).toBe(0);
 
@@ -375,7 +375,7 @@ describe('the check steps', () => {
       'echo 0ldc0mm1t >"$previous_android_skipped_file"; echo 0ldc0mm1t >"$previous_ios_skipped_file"',
     );
     expect(both.output).toContain(
-      "every staging check passed, but the previous release's Android and iOS apps were skipped (0ldc0mm1t predates the rehearsal): NOT a full upgrade rehearsal",
+      "every staging check passed, but the previous release's Android and iOS apps were skipped (0ldc0mm1t predates the rehearsal's case list): NOT a full upgrade rehearsal",
     );
     expect(both.status).toBe(0);
   });

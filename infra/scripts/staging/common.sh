@@ -51,6 +51,10 @@ health_timeout_seconds=3600
 poll_interval_seconds=15
 # The previous release's npm ci and Android build; its native libraries alone can take most of it.
 previous_release_build_timeout_seconds=2700
+# One iOS suite run of the previous release: its global setup's native preparation and app build (as long as the
+# Android build may take) plus two cases at their Playwright timeout (two 1260 s XCUITest attempts and 300 s of API
+# checks each).
+previous_release_ios_timeout_seconds=8400
 # The candidate's pull on the app VM before the switch restarts the server.
 image_pull_timeout_seconds=900
 destroy_retry_delay_seconds=30
