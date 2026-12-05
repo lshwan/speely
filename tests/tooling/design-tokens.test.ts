@@ -23,16 +23,187 @@ const appStyleFiles = readdirSync('app', { recursive: true, encoding: 'utf8' })
 const areaDeclarations = appStyleFiles
   .filter(file => file !== tokenPath)
   .flatMap(file => declarationsOf(file));
-const rawColor = /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
+const colorFunction = /\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i;
+const hexColor = /#[0-9a-f]{3,8}\b/i;
 const colorLonghand =
-  /^(color|background-color|border(-(top|right|bottom|left))?-color|outline-color|accent-color|caret-color|text-decoration-color|fill|stroke)$/;
-const colorKeyword = /^(var\(--[\w-]+\)|transparent|currentcolor|inherit|initial|unset|none)$/i;
-const namedColorInShorthand =
-  /(^|\s)(white|black|red|green|blue|gray|grey|silver|yellow|orange|pink|purple|brown|beige|ivory|navy|teal|olive|maroon)(\s|$)/i;
+  /^(color|background-color|border(-(top|right|bottom|left|block|inline))?-color|outline-color|accent-color|caret-color|text-decoration-color|column-rule-color|fill|stroke)$/;
+const colorKeywords: ReadonlySet<string> = new Set([
+  'transparent',
+  'currentcolor',
+  'inherit',
+  'initial',
+  'unset',
+  'revert',
+  'none',
+]);
+const namedColors: ReadonlySet<string> = new Set([
+  'aliceblue',
+  'antiquewhite',
+  'aqua',
+  'aquamarine',
+  'azure',
+  'beige',
+  'bisque',
+  'black',
+  'blanchedalmond',
+  'blue',
+  'blueviolet',
+  'brown',
+  'burlywood',
+  'cadetblue',
+  'chartreuse',
+  'chocolate',
+  'coral',
+  'cornflowerblue',
+  'cornsilk',
+  'crimson',
+  'cyan',
+  'darkblue',
+  'darkcyan',
+  'darkgoldenrod',
+  'darkgray',
+  'darkgreen',
+  'darkgrey',
+  'darkkhaki',
+  'darkmagenta',
+  'darkolivegreen',
+  'darkorange',
+  'darkorchid',
+  'darkred',
+  'darksalmon',
+  'darkseagreen',
+  'darkslateblue',
+  'darkslategray',
+  'darkslategrey',
+  'darkturquoise',
+  'darkviolet',
+  'deeppink',
+  'deepskyblue',
+  'dimgray',
+  'dimgrey',
+  'dodgerblue',
+  'firebrick',
+  'floralwhite',
+  'forestgreen',
+  'fuchsia',
+  'gainsboro',
+  'ghostwhite',
+  'gold',
+  'goldenrod',
+  'gray',
+  'green',
+  'greenyellow',
+  'grey',
+  'honeydew',
+  'hotpink',
+  'indianred',
+  'indigo',
+  'ivory',
+  'khaki',
+  'lavender',
+  'lavenderblush',
+  'lawngreen',
+  'lemonchiffon',
+  'lightblue',
+  'lightcoral',
+  'lightcyan',
+  'lightgoldenrodyellow',
+  'lightgray',
+  'lightgreen',
+  'lightgrey',
+  'lightpink',
+  'lightsalmon',
+  'lightseagreen',
+  'lightskyblue',
+  'lightslategray',
+  'lightslategrey',
+  'lightsteelblue',
+  'lightyellow',
+  'lime',
+  'limegreen',
+  'linen',
+  'magenta',
+  'maroon',
+  'mediumaquamarine',
+  'mediumblue',
+  'mediumorchid',
+  'mediumpurple',
+  'mediumseagreen',
+  'mediumslateblue',
+  'mediumspringgreen',
+  'mediumturquoise',
+  'mediumvioletred',
+  'midnightblue',
+  'mintcream',
+  'mistyrose',
+  'moccasin',
+  'navajowhite',
+  'navy',
+  'oldlace',
+  'olive',
+  'olivedrab',
+  'orange',
+  'orangered',
+  'orchid',
+  'palegoldenrod',
+  'palegreen',
+  'paleturquoise',
+  'palevioletred',
+  'papayawhip',
+  'peachpuff',
+  'peru',
+  'pink',
+  'plum',
+  'powderblue',
+  'purple',
+  'rebeccapurple',
+  'red',
+  'rosybrown',
+  'royalblue',
+  'saddlebrown',
+  'salmon',
+  'sandybrown',
+  'seagreen',
+  'seashell',
+  'sienna',
+  'silver',
+  'skyblue',
+  'slateblue',
+  'slategray',
+  'slategrey',
+  'snow',
+  'springgreen',
+  'steelblue',
+  'tan',
+  'teal',
+  'thistle',
+  'tomato',
+  'turquoise',
+  'violet',
+  'wheat',
+  'white',
+  'whitesmoke',
+  'yellow',
+  'yellowgreen',
+]);
+
+function valueWords(value: string): string[] {
+  return value
+    .toLowerCase()
+    .split(/[\s,()/]+/)
+    .filter(word => word !== '');
+}
+
+/** A colour longhand may hold only token references and colour keywords, in any list. */
+function isTokenOnlyColor(value: string): boolean {
+  const rest = value.replace(/var\(--[\w-]+\)/g, ' ');
+  return valueWords(rest).every(word => colorKeywords.has(word));
+}
 
 function hasColorLiteral({ property, value }: Declaration): boolean {
-  if (rawColor.test(value) || namedColorInShorthand.test(value)) return true;
-  return colorLonghand.test(property) && !colorKeyword.test(value);
+  if (hexColor.test(value) || colorFunction.test(value)) return true;
+  if (valueWords(value).some(word => namedColors.has(word))) return true;
+  return colorLonghand.test(property) && !isTokenOnlyColor(value);
 }
 
 describe('design tokens', () => {
