@@ -69,3 +69,7 @@ export async function overwritePasswordHash(
 ): Promise<void> {
   await database.prepare('UPDATE users SET password=? WHERE id=?').run(nextHash, userId);
 }
+
+export async function deleteAccountRecord(database: Database, accountId: string): Promise<void> {
+  await database.prepare('DELETE FROM users WHERE id=?').run(accountId);
+}

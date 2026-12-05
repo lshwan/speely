@@ -87,3 +87,30 @@ export async function deleteMemberDashboards(database: Database, key: MemberLedg
     .prepare('DELETE FROM dashboards WHERE user_id=? AND group_id=?')
     .run(key.accountId, key.ledgerId);
 }
+
+export async function countAccountDashboards(
+  database: Database,
+  accountId: string,
+): Promise<number> {
+  const row = await database
+    .prepare('SELECT COUNT(*) AS total FROM dashboards WHERE user_id=?')
+    .get(accountId);
+  return Number(row?.total ?? 0);
+}
+
+export async function hasOthersDashboardsInLedger(
+  database: Database,
+  key: MemberLedger,
+): Promise<boolean> {
+  const row = await database
+    .prepare('SELECT 1 FROM dashboards WHERE group_id=? AND user_id<>? LIMIT 1')
+    .get(key.ledgerId, key.accountId);
+  return row !== undefined;
+}
+
+export async function deleteAccountDashboards(
+  database: Database,
+  accountId: string,
+): Promise<void> {
+  await database.prepare('DELETE FROM dashboards WHERE user_id=?').run(accountId);
+}

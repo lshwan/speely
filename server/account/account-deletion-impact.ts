@@ -1,10 +1,17 @@
-import { z } from 'zod';
-import type { SqlRow } from '../../db/database';
 import { namesMemberAsPerson } from '../../domain/departed-member';
 import { type Store } from '../store';
 import { ApiError } from '../api-errors';
-
-const storedPayloadSchema = z.record(z.string(), z.unknown());
+import { findAccountProfile } from '../auth/credentials';
+import { ledgerMemberIds } from '../groups/memberships';
+import { ownedLedgerIds } from '../groups/ledgers';
+import { countAccountDashboards } from '../diary/dashboards';
+import {
+  othersTransactionsBesideOwner,
+  othersTransactionsMentioning,
+  ownedTransactionCountsByLedger,
+  ownedTransactionIds,
+} from '../ledger/transactions';
+import { countAccountContributions } from './pattern-contributions';
 
 type AccountDeletionImpact = {
   ownedTransactions: number;
@@ -17,92 +24,66 @@ type AccountDeletionImpact = {
   patternContributions: number;
 };
 
-type CountRow = SqlRow | undefined;
-
-function totalOf(row: CountRow): number {
-  return Number(row?.total ?? 0);
-}
-
 /**
  * Read-only counts for the deletion confirmation flow. It neither chooses a retention policy nor
- * authorizes deletion: the caller must have authenticated userId.
+ * authorizes deletion: the caller must have authenticated userId. Others' rows are read as
+ * departure reads them, so the preview and the deletion it precedes agree on every stored row.
  */
 export async function accountDeletionImpact(
   store: Store,
   userId: string,
 ): Promise<AccountDeletionImpact> {
-  if (!(await store.db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId))) {
+  if (!(await findAccountProfile(store.db, userId)))
     throw new ApiError(404, '계정을 찾을 수 없습니다.');
-  }
+
+  const transactionCounts = await ownedTransactionCountsByLedger(store.db, userId);
+  const sharedLedgers = await ledgersSharedWithOthers(
+    store,
+    userId,
+    transactionCounts.map(owned => owned.ledgerId),
+  );
+  const ownedLedgers = await ownedLedgerIds(store.db, userId);
+  const ownedShared = await ledgersSharedWithOthers(store, userId, ownedLedgers);
 
   return {
-    ownedTransactions: totalOf(
-      await store.db
-        .prepare('SELECT COUNT(*) AS total FROM transactions WHERE owner_id = ?')
-        .get(userId),
+    ownedTransactions: sumOf(transactionCounts),
+    ownedSharedTransactions: sumOf(
+      transactionCounts.filter(owned => sharedLedgers.has(owned.ledgerId)),
     ),
-    ownedSharedTransactions: totalOf(
-      await store.db
-        .prepare(
-          'SELECT COUNT(*) AS total FROM transactions WHERE owner_id = ? AND EXISTS (SELECT 1 FROM members WHERE members.group_id = transactions.group_id AND members.user_id <> transactions.owner_id)',
-        )
-        .get(userId),
-    ),
-    ownedGroupsWithOtherMembers: totalOf(
-      await store.db
-        .prepare(
-          'SELECT COUNT(*) AS total FROM groups WHERE owner_id = ? AND EXISTS (SELECT 1 FROM members WHERE members.group_id = groups.id AND members.user_id <> groups.owner_id)',
-        )
-        .get(userId),
-    ),
-    ownedGroupsWithoutOtherMembers: totalOf(
-      await store.db
-        .prepare(
-          'SELECT COUNT(*) AS total FROM groups WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM members WHERE members.group_id = groups.id AND members.user_id <> groups.owner_id)',
-        )
-        .get(userId),
-    ),
+    ownedGroupsWithOtherMembers: ownedShared.size,
+    ownedGroupsWithoutOtherMembers: ownedLedgers.length - ownedShared.size,
     otherAuthorsLinkedRefunds: await otherAuthorsLinkedRefunds(store, userId),
-    otherAuthorsPeopleReferences: await otherAuthorsPeopleReferences(store, userId),
-    personalDashboards: totalOf(
-      await store.db
-        .prepare('SELECT COUNT(*) AS total FROM dashboards WHERE user_id = ?')
-        .get(userId),
-    ),
-    patternContributions: totalOf(
-      await store.db
-        .prepare('SELECT COUNT(*) AS total FROM pattern_contributions WHERE user_id = ?')
-        .get(userId),
-    ),
+    otherAuthorsPeopleReferences: (
+      await othersTransactionsMentioning(store.db, userId, null)
+    ).filter(transaction => namesMemberAsPerson(transaction.payload, userId)).length,
+    personalDashboards: await countAccountDashboards(store.db, userId),
+    patternContributions: await countAccountContributions(store.db, userId),
   };
 }
 
-// Payloads are matched in code, not SQL: Postgres refuses to parse those holding \u0000 or lone surrogates.
-async function otherAuthorsLinkedRefunds(store: Store, userId: string): Promise<number> {
-  const ownIds = new Set(
-    (await store.db.prepare('SELECT id FROM transactions WHERE owner_id=?').all(userId)).map(row =>
-      String(row.id),
-    ),
-  );
-  // A refund links only to a purchase in its own ledger.
-  const candidates = await store.db
-    .prepare(
-      'SELECT payload FROM transactions WHERE owner_id<>?1 AND group_id IN (SELECT group_id FROM transactions WHERE owner_id=?1)',
-    )
-    .all(userId);
-
-  return candidates.filter(row => {
-    const refundOf = storedPayloadSchema.parse(JSON.parse(String(row.payload))).refundOf;
-    return typeof refundOf === 'string' && ownIds.has(refundOf);
-  }).length;
+function sumOf(counts: readonly { count: number }[]): number {
+  return counts.reduce((total, owned) => total + owned.count, 0);
 }
 
-async function otherAuthorsPeopleReferences(store: Store, userId: string): Promise<number> {
-  const candidates = await store.db
-    .prepare('SELECT payload FROM transactions WHERE owner_id<>? AND payload LIKE ?')
-    .all(userId, `%${userId}%`);
+async function ledgersSharedWithOthers(
+  store: Store,
+  userId: string,
+  ledgerIds: readonly string[],
+): Promise<Set<string>> {
+  const shared = new Set<string>();
 
-  return candidates.filter(row =>
-    namesMemberAsPerson(storedPayloadSchema.parse(JSON.parse(String(row.payload))), userId),
-  ).length;
+  for (const ledgerId of ledgerIds)
+    if ((await ledgerMemberIds(store.db, ledgerId)).some(memberId => memberId !== userId))
+      shared.add(ledgerId);
+  return shared;
+}
+
+/** A refund links only to a purchase in its own ledger. */
+async function otherAuthorsLinkedRefunds(store: Store, userId: string): Promise<number> {
+  const ownIds = new Set(await ownedTransactionIds(store.db, userId));
+
+  return (await othersTransactionsBesideOwner(store.db, userId)).filter(transaction => {
+    const { refundOf } = transaction.payload;
+    return typeof refundOf === 'string' && ownIds.has(refundOf);
+  }).length;
 }

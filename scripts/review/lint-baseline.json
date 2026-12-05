@@ -291,7 +291,6 @@
     "eslint(id-length)": 4
   },
   "server/account/account-deletion.ts": {
-    "eslint(id-length)": 1,
     "eslint(max-params)": 1
   },
   "server/account/deletion-receipts.ts": {

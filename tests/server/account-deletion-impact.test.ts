@@ -160,3 +160,83 @@ it('rejects a missing account rather than presenting an empty deletion impact', 
     await store.close();
   }
 });
+
+/** A shared ledger where the member's transaction names the owner as payer, its payload then replaced. */
+async function ledgerWithMemberPayload(storedPayload: (ownerId: string) => string) {
+  const store = await openTestStore();
+  const [owner, member] = [newAccountId(), newAccountId()];
+  for (const id of [owner, member])
+    await store.db
+      .prepare('INSERT INTO users VALUES(?,?,?,?)')
+      .run(id, `${id}@example.test`, id, 'unused');
+  const shared = await createLedger(store, owner, '공유');
+  await joinLedger(store, member, (await createInvite(store, owner, shared)).token);
+  const [saved] = await importTransactions(store, {
+    accountId: member,
+    ledgerId: shared,
+    transactions: [
+      {
+        clientId: randomUUID(),
+        merchant: '합성 카페',
+        issuer: '시험카드',
+        amount: 3000,
+        currency: 'KRW',
+        date: '2026-09-09',
+        time: '12:00',
+        kind: 'purchase',
+        installments: 1,
+        category: '카페',
+        classification: 'confirmed',
+        source: 'manual',
+        sourceKey: null,
+        refundOf: null,
+        payerId: owner,
+      },
+    ],
+  });
+  await store.db
+    .prepare('UPDATE transactions SET payload=? WHERE id=?')
+    .run(storedPayload(owner), saved.transaction.id);
+  return { store, owner, member, shared, transactionId: saved.transaction.id };
+}
+
+it('counts and then deletes past another member row that no longer fits the transaction schema', async () => {
+  const { store, owner, member, shared, transactionId } = await ledgerWithMemberPayload(ownerId =>
+    JSON.stringify({ payerId: ownerId, consumerId: ownerId, amount: 'legacy' }),
+  );
+
+  try {
+    expect(await accountDeletionImpact(store, owner)).toMatchObject({
+      otherAuthorsPeopleReferences: 1,
+    });
+    await deleteAccount(store, owner, { [shared]: member });
+
+    const stored = await store.db
+      .prepare('SELECT payload FROM transactions WHERE id=?')
+      .get(transactionId);
+    expect(JSON.parse(String(stored?.payload))).toEqual({
+      payerId: null,
+      consumerId: null,
+      amount: 'legacy',
+    });
+  } finally {
+    await store.close();
+  }
+});
+
+for (const [shape, storedPayload] of [
+  ['not JSON', (ownerId: string) => `{"payerId":"${ownerId}"`],
+  ['not an object', (ownerId: string) => JSON.stringify([ownerId])],
+] as const)
+  it(`refuses the preview and the deletion alike when another member's payload is ${shape}`, async () => {
+    const { store, owner, member, shared } = await ledgerWithMemberPayload(storedPayload);
+
+    try {
+      const storedFault = 'A stored transactions row failed validation';
+      await expect(accountDeletionImpact(store, owner)).rejects.toThrow(storedFault);
+      await expect(deleteAccount(store, owner, { [shared]: member })).rejects.toThrow(storedFault);
+      expect(await store.db.prepare('SELECT 1 FROM users WHERE id=?').get(owner)).toBeDefined();
+    } finally {
+      await store.close();
+    }
+  });

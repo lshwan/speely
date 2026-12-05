@@ -52,3 +52,9 @@ export async function recordPatternConsent(
     .prepare('INSERT INTO consent_events VALUES(?,?,?,?,?)')
     .run(randomUUID(), change.accountId, Number(change.enabled), patternConsentVersion, change.at);
 }
+
+/** Every consent the account gave, pattern and categorization alike, with its history. */
+export async function deleteAccountConsents(database: Database, accountId: string): Promise<void> {
+  await database.prepare('DELETE FROM consent_events WHERE user_id=?').run(accountId);
+  await database.prepare('DELETE FROM consents WHERE user_id=?').run(accountId);
+}

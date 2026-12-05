@@ -26,3 +26,10 @@ export async function ledgerMemberIds(database: Database, ledgerId: string): Pro
     row => String(row.user_id),
   );
 }
+
+export async function removeAccountMemberships(
+  database: Database,
+  accountId: string,
+): Promise<void> {
+  await database.prepare('DELETE FROM members WHERE user_id=?').run(accountId);
+}

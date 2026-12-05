@@ -75,3 +75,10 @@ export async function updateGroupCategoryRow(
       category.ledgerId,
     );
 }
+
+export async function deleteLedgerGroupCategories(
+  database: Database,
+  ledgerId: string,
+): Promise<void> {
+  await database.prepare('DELETE FROM group_categories WHERE group_id=?').run(ledgerId);
+}

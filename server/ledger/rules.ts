@@ -3,7 +3,7 @@ import type { Database } from '../../db/database';
 import { ruleSchema, type ClassificationRule } from '../../domain/contracts';
 import { parseStoredRecord, storedJson } from '../stored-records';
 import {
-  accountIdSchema,
+  storedAccountIdSchema,
   storedRuleIdSchema,
   type AccountId,
   type LedgerId,
@@ -11,7 +11,11 @@ import {
 } from '../ids';
 
 const ruleRowSchema = z
-  .object({ id: storedRuleIdSchema, owner_id: accountIdSchema, payload: storedJson(ruleSchema) })
+  .object({
+    id: storedRuleIdSchema,
+    owner_id: storedAccountIdSchema,
+    payload: storedJson(ruleSchema),
+  })
   .transform(row => ({ id: row.id, ownerId: row.owner_id, rule: row.payload }));
 
 export type StoredRule = { id: RuleId; ownerId: AccountId; rule: ClassificationRule };
@@ -40,4 +44,18 @@ export async function deleteOwnedRule(
     .prepare('DELETE FROM rules WHERE id=? AND owner_id=? AND group_id=?')
     .run(key.ruleId, key.ownerId, key.ledgerId);
   return deleted.changes > 0;
+}
+
+export async function hasOthersRulesInLedger(
+  database: Database,
+  key: { ledgerId: string; accountId: string },
+): Promise<boolean> {
+  const row = await database
+    .prepare('SELECT 1 FROM rules WHERE group_id=? AND owner_id<>? LIMIT 1')
+    .get(key.ledgerId, key.accountId);
+  return row !== undefined;
+}
+
+export async function deleteOwnedRules(database: Database, ownerId: string): Promise<void> {
+  await database.prepare('DELETE FROM rules WHERE owner_id=?').run(ownerId);
 }

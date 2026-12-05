@@ -58,3 +58,13 @@ export async function deleteAccountContributions(
 ): Promise<void> {
   await database.prepare('DELETE FROM pattern_contributions WHERE user_id=?').run(accountId);
 }
+
+export async function countAccountContributions(
+  database: Database,
+  accountId: string,
+): Promise<number> {
+  const row = await database
+    .prepare('SELECT COUNT(*) AS total FROM pattern_contributions WHERE user_id=?')
+    .get(accountId);
+  return Number(row?.total ?? 0);
+}

@@ -36,3 +36,22 @@ export async function ownerOfMemberLedger(
     .get(key.accountId, key.ledgerId);
   return row ? String(row.ownerId) : undefined;
 }
+
+export async function ownedLedgerIds(database: Database, ownerId: string): Promise<string[]> {
+  return (await database.prepare('SELECT id FROM groups WHERE owner_id=?').all(ownerId)).map(row =>
+    String(row.id),
+  );
+}
+
+export async function transferLedger(
+  database: Database,
+  transfer: { ledgerId: string; ownerId: string },
+): Promise<void> {
+  await database
+    .prepare('UPDATE groups SET owner_id=? WHERE id=?')
+    .run(transfer.ownerId, transfer.ledgerId);
+}
+
+export async function deleteLedger(database: Database, ledgerId: string): Promise<void> {
+  await database.prepare('DELETE FROM groups WHERE id=?').run(ledgerId);
+}
