@@ -3,23 +3,42 @@ import { posix } from 'node:path';
 import { architectureViolations, type SourceFile } from './architecture-rules';
 import { baselineMode, enforceBaseline } from './violation-baseline';
 
-const checkedDirectories = ['app', 'server', 'domain', 'db', 'scripts', 'tests', 'experiments'];
+/** Which files a walk collects, and the directory names it does not enter. */
+type SourceTree = { directories: readonly string[]; file: RegExp; skipped: ReadonlySet<string> };
 
-const sourceFile = /\.(ts|tsx|mts|js|mjs)$/;
+const typeScriptTree: SourceTree = {
+  directories: ['app', 'server', 'domain', 'db', 'scripts', 'tests', 'experiments'],
+  file: /\.(ts|tsx|mts|js|mjs)$/,
+  skipped: new Set(['generated']),
+};
 
-async function sourcePaths(directory: string): Promise<string[]> {
+const nativeTree: SourceTree = {
+  directories: ['ios', 'android'],
+  file: /\.(swift|java)$/,
+  skipped: new Set(['node_modules', 'Pods', 'build', '.gradle']),
+};
+
+async function sourcePaths(directory: string, tree: SourceTree): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
   const nested = await Promise.all(
     entries.map(async entry => {
       const path = posix.join(directory, entry.name);
-      if (entry.isDirectory()) return entry.name === 'generated' ? [] : sourcePaths(path);
-      return sourceFile.test(entry.name) ? [path] : [];
+      if (entry.isDirectory()) return tree.skipped.has(entry.name) ? [] : sourcePaths(path, tree);
+      return tree.file.test(entry.name) ? [path] : [];
     }),
   );
   return nested.flat();
 }
 
-const paths = (await Promise.all(checkedDirectories.map(sourcePaths))).flat().sort();
+const paths = (
+  await Promise.all(
+    [typeScriptTree, nativeTree].flatMap(tree =>
+      tree.directories.map(directory => sourcePaths(directory, tree)),
+    ),
+  )
+)
+  .flat()
+  .sort();
 
 const files: SourceFile[] = await Promise.all(
   paths.map(async path => ({ path, source: await readFile(path, 'utf8') })),

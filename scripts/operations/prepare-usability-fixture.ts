@@ -3,16 +3,10 @@ import { utils, write, read } from 'xlsx';
 import assert from 'node:assert/strict';
 import { decodeWorkbookText } from '../../domain/extraction/workbook-text';
 import { confirmedTableExtraction } from '../../domain/extraction/table-import';
+import { seoulDate } from '../../domain/ledger';
 
 // Only synthetic merchants and amounts. No account, model or network access.
-const date =
-  process.argv[2] ??
-  new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Seoul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+const date = process.argv[2] ?? seoulDate(new Date());
 
 if (
   !/^\d{4}-\d{2}-\d{2}$/.test(date) ||

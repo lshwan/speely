@@ -1,4 +1,5 @@
 import { createServer, request as forwardRequest } from 'node:http';
+import { seoulDate } from '../../../domain/ledger';
 import { syntheticAccountPassword } from './seeded-session';
 
 export const conflictAccountEmail = 'ios-conflict@example.test';
@@ -40,7 +41,7 @@ export async function startIOSConflictFixture(
     issuer: '삼성',
     amount: 9000,
     currency: 'KRW',
-    date: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date()),
+    date: seoulDate(new Date()),
     time: '12:30',
     kind: 'purchase',
     installments: 1,
