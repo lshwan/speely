@@ -69,17 +69,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A phone whose shell runs each command in a POSIX shell, with `cmd notification list` printing these keys. */
-function phoneListing(activeKeys: () => ReadonlyArray<string>) {
+/** A phone whose shell runs each command in a POSIX shell, with `cmd` defined by this function body. */
+function phoneShell(cmdBody: () => string) {
   const commands: string[][] = [];
   const run = async (...args: string[]) => {
     commands.push(args);
     if (args[1] !== undefined && args[1].startsWith('keys=')) {
-      const listing = activeKeys()
-        .map(key => `printf '%s\\n' ${shellQuoted(key)}`)
-        .join('; ');
-      const fakeCmd = `cmd() { ${listing || ':'}; }`;
-      return { stdout: execFileSync('sh', ['-c', `${fakeCmd}\n${args[1]}`], { encoding: 'utf8' }) };
+      const script = `cmd() { ${cmdBody()}; }\n${args[1]}`;
+      return { stdout: execFileSync('sh', ['-c', script], { encoding: 'utf8' }) };
     }
     return { stdout: '' };
   };
@@ -90,6 +87,16 @@ function phoneListing(activeKeys: () => ReadonlyArray<string>) {
     screenshot: async () => Buffer.alloc(0),
   };
   return { adb, commands };
+}
+
+/** A phone whose `cmd notification list` prints these active keys. */
+function phoneListing(activeKeys: () => ReadonlyArray<string>) {
+  return phoneShell(
+    () =>
+      activeKeys()
+        .map(key => `printf '%s\\n' ${shellQuoted(key)}`)
+        .join('; ') || ':',
+  );
 }
 
 const shellKey = (tag: string) => `0|com.android.shell|2020|${tag}|2000`;
@@ -109,13 +116,8 @@ it("refuses a run when the shell package is near Android's notification cap, cou
 });
 
 it('refuses a run when the phone cannot list its notifications, rather than counting none', async () => {
-  const adb: DeviceAdb = {
-    ...phoneListing(() => []).adb,
-    run: async () => {
-      throw Object.assign(new Error('exit 1'), { stdout: 'Unknown command: list\n' });
-    },
-  };
-  await expect(assertShellNotificationRoom(adb)).rejects.toThrow('exit 1');
+  const unlisted = phoneShell(() => 'echo "Unknown command: list"; return 255');
+  await expect(assertShellNotificationRoom(unlisted.adb)).rejects.toThrow('Command failed');
 });
 
 it("clears the shell package's notifications with a force-stop and waits until Android has cancelled them", async () => {
