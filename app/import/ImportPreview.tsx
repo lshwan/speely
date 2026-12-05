@@ -319,7 +319,7 @@ export function ImportPreview({
   disabled: boolean;
   problems: PreviewProblems;
   saveError: string;
-  onClassify: () => void;
+  onClassify?: () => void;
   onSubmit: () => void;
 }) {
   function patchRow(index: number, changes: Partial<PreviewRow>) {
@@ -343,9 +343,11 @@ export function ImportPreview({
   return (
     <fieldset className="drafts" disabled={disabled} aria-label="가져온 내역 확인">
       <h3>가져오기 전에 확인하세요</h3>
-      <button type="button" onClick={onClassify}>
-        Jev로 분류 다시 제안
-      </button>
+      {onClassify && (
+        <button type="button" onClick={onClassify}>
+          Jev로 분류 다시 제안
+        </button>
+      )}
       <p className="muted">
         읽은 건수가 원문과 같은지 확인하고, 원문과 다른 값은 수정하세요. 줄바꿈 경계에서 정보가
         빠졌을 수 있어요. 애매한 카테고리는 등록 후 분류 확인함에서 확정할 수 있어요.

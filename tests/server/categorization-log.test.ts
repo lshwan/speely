@@ -70,7 +70,7 @@ async function start(categorizationLog: CategorizationLog, jevFetch: typeof fetc
     method: 'POST',
     url: '/api/auth/register',
     headers: { origin },
-    payload: account,
+    payload: { ...account, categoryConsent: 'categories-v1' },
   });
   const headers = {
     origin,

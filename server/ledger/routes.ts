@@ -5,6 +5,7 @@ import { ledgerIdSchema, requestAccountId, ruleIdSchema, transactionIdSchema } f
 import { logEvent } from '../telemetry/server-logger';
 import { requestSessionHash } from '../auth/session-cookie';
 import { hasLiveSession } from '../auth/sessions';
+import { hasCategoryConsent } from '../account/category-consents';
 import type { JevCategories } from '../model/jev-category';
 import { duplicateResolutionsSchema } from '../../domain/duplicates';
 import {
@@ -51,9 +52,11 @@ export function registerLedgerRoutes(
     '/api/categories/suggest',
     { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
     async req =>
-      categories.classify(req.userId, req.body, () =>
-        hasLiveSession(store.db, { tokenHash: requestSessionHash(req), userId: req.userId }),
-      ),
+      categories.classify(req.userId, req.body, {
+        hasAgreed: () => hasCategoryConsent(store.db, req.userId),
+        stillAuthorized: () =>
+          hasLiveSession(store.db, { tokenHash: requestSessionHash(req), userId: req.userId }),
+      }),
   );
   app.post(
     '/api/categories/feedback',

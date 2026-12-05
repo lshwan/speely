@@ -241,6 +241,7 @@ export const accountSummarySchema = z.object({
   csrf: z.string(),
   groups: z.array(groupSummarySchema),
   consent: consentStateSchema,
+  categoriesAgreed: z.boolean(),
 });
 
 export type Member = z.infer<typeof memberSchema>;

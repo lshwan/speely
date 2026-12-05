@@ -1,4 +1,3 @@
-import { categoryDisclosure } from '../../domain/jev-category';
 import { suggestColumnsWithJev } from '../model/column-client';
 import { applyTableCategories } from '../../domain/extraction/table-category';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,12 +18,14 @@ export function TableImportReview({
   onBusy,
   onApply,
   categorySuggestions,
+  categoriesAgreed,
 }: {
   raw: string;
   busy: boolean;
   onBusy: (value: boolean) => void;
   onApply: (rows: CaptureExtraction) => Promise<void>;
   categorySuggestions: CategorySuggestions;
+  categoriesAgreed: boolean;
 }) {
   const table = useMemo(() => {
     try {
@@ -52,8 +53,7 @@ export function TableImportReview({
     [confirmed, setConfirmed] = useState(false),
     [notice, setNotice] = useState('');
 
-  const [suggestCategories, setSuggestCategories] = useState(true),
-    [categorizing, setCategorizing] = useState(false);
+  const [categorizing, setCategorizing] = useState(false);
 
   const categoryAbort = useRef<AbortController | null>(null);
   useEffect(() => () => categoryAbort.current?.abort(), []);
@@ -115,7 +115,7 @@ export function TableImportReview({
         installments,
       });
 
-      if (suggestCategories) {
+      if (categoriesAgreed) {
         const controller = new AbortController();
         categoryAbort.current = controller;
         setCategorizing(true);
@@ -268,15 +268,6 @@ export function TableImportReview({
             />
           </label>
         </div>
-        <label className="table-choice">
-          <input
-            type="checkbox"
-            checked={suggestCategories}
-            onChange={e => setSuggestCategories(e.target.checked)}
-          />
-          가맹점 이름으로 Jev 분류 제안 받기
-        </label>
-        <p className="muted">{categoryDisclosure} 끄면 기타로 시작합니다.</p>
         <p className="muted">
           원화 거래를 가져옵니다. 할부개월이 다르거나 소비와 환불이 섞여 있으면 같은 종류의 행끼리
           선택하세요. 1개월은 일시불입니다. 카테고리는 이후 확인함에서 수정할 수 있어요.

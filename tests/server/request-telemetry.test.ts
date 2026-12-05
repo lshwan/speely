@@ -220,6 +220,40 @@ it('records account events and spans without credentials, names or bodies', asyn
     expect(everything).not.toContain(secret);
 });
 
+it('logs the categorization agreement once, from sign-up or the in-app prompt', async () => {
+  const { app, lines } = await start();
+  await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: { ...account, categoryConsent: 'categories-v1' },
+  });
+  const later = await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: { ...account, email: 'later-agreement@example.test' },
+  });
+  const headers = {
+    origin,
+    cookie: later.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '),
+    'x-csrf-token': later.json().csrf,
+  };
+  for (let i = 0; i < 2; i++)
+    await app.inject({
+      method: 'PUT',
+      url: '/api/consent/categories',
+      headers,
+      payload: { version: 'categories-v1' },
+    });
+
+  const granted = lines.filter(line => line.event === 'consent.granted');
+  expect(granted).toEqual([
+    expect.objectContaining({ consentVersion: 'categories-v1', accountId: expect.any(String) }),
+    expect.objectContaining({ consentVersion: 'categories-v1', accountId: later.json().user.id }),
+  ]);
+});
+
 it('stamps events from deeper layers with the API call they serve, path ids included', async () => {
   const { app, lines } = await start();
   const registered = await app.inject({
@@ -578,7 +612,7 @@ it('logs one categorization Jev line per request, with no span or trace sent per
     method: 'POST',
     url: '/api/auth/register',
     headers: { origin },
-    payload: account,
+    payload: { ...account, categoryConsent: 'categories-v1' },
   });
   const response = await app.inject({
     method: 'POST',

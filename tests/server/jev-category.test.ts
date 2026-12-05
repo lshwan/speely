@@ -54,7 +54,12 @@ async function setup(
     method: 'POST',
     url: '/api/auth/register',
     headers: { origin },
-    payload: { name: '테스트', email: 'jev@example.test', password: 'test-password-123!' },
+    payload: {
+      name: '테스트',
+      email: 'jev@example.test',
+      password: 'test-password-123!',
+      categoryConsent: 'categories-v1',
+    },
   });
 
   return {
@@ -97,6 +102,69 @@ it('authenticates, enforces CSRF and strict minimal input before calling Jev', a
   expect(
     (await server!.store.db.prepare('SELECT requests FROM category_usage').get())?.requests,
   ).toBe(1);
+});
+
+it('refuses suggestions until the account agrees, then records the agreement once', async () => {
+  const request = vi.fn<typeof fetch>(async () => answer());
+  await setup(request);
+  const { app, store } = server ?? expect.unreachable('createApp did not start');
+  const registered = await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: { name: '동의전', email: 'unagreed@example.test', password: 'test-password-123!' },
+  });
+  const headers = {
+    origin,
+    cookie: registered.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '),
+    'x-csrf-token': registered.json().csrf,
+  };
+  const categoriesAgreed = async () =>
+    (await app.inject({ url: '/api/me', headers })).json().categoriesAgreed;
+  const suggest = () =>
+    app.inject({
+      method: 'POST',
+      url: '/api/categories/suggest',
+      headers,
+      payload: { merchants: ['서울택시요금'] },
+    });
+  const agree = (version: string) =>
+    app.inject({ method: 'PUT', url: '/api/consent/categories', headers, payload: { version } });
+
+  expect(await categoriesAgreed()).toBe(false);
+  expect((await suggest()).statusCode).toBe(403);
+  expect(request).not.toHaveBeenCalled();
+
+  expect((await agree('categories-v0')).statusCode).toBe(400);
+  expect((await agree('categories-v1')).statusCode).toBe(200);
+  expect((await agree('categories-v1')).statusCode).toBe(200);
+  expect(await categoriesAgreed()).toBe(true);
+  const recorded = await store.db
+    .prepare('SELECT COUNT(*) AS agreements FROM consent_events WHERE user_id=? AND version=?')
+    .get(registered.json().user.id, 'categories-v1');
+  expect(Number(recorded?.agreements)).toBe(1);
+
+  expect((await suggest()).statusCode).toBe(200);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('records the agreement given at sign-up and refuses an unknown agreement version', async () => {
+  const headers = await setup(vi.fn<typeof fetch>(async () => answer()));
+  const { app } = server ?? expect.unreachable('createApp did not start');
+
+  expect((await app.inject({ url: '/api/me', headers })).json().categoriesAgreed).toBe(true);
+  const refused = await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: {
+      name: '다른판',
+      email: 'other-version@example.test',
+      password: 'test-password-123!',
+      categoryConsent: 'categories-v0',
+    },
+  });
+  expect(refused.statusCode).toBe(400);
 });
 
 it('strips phone and card numbers from merchants before they reach Jev', async () => {

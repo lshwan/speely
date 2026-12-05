@@ -44,5 +44,16 @@ export const categoryResponseSchema = z
   .object({ model: z.string().min(1), categories: z.array(categoryResultSchema).min(1).max(10) })
   .strict();
 
+/** The version of the categorization agreement an account gives at sign-up, or once in the app. */
+export const categoryConsentVersion = 'categories-v1';
+
+export const categoryConsentSchema = z
+  .object({ version: z.literal(categoryConsentVersion) })
+  .strict();
+
+/** What the account agrees to: the sign-up checkbox and the one-time prompt say the same thing. */
+export const categoryAgreement =
+  '가맹점 이름을 Jev로 보내 분류 제안을 받고, 익명 기록으로 90일 보관하는 데 동의해요';
+
 export const categoryDisclosure =
-  'Jev 분류를 사용하면 가맹점 이름을 Speely 서버와 외부 TypeSafe API로 전송합니다. 분류 요청에는 원문·카드번호·금액·날짜를 넣지 않습니다. 분류 정확도를 높이려고 가맹점 이름과 제안·최종 분류를 계정과 연결하지 않은 익명 기록으로 최대 90일 보관합니다. 제안은 확인 후 수정할 수 있어요. 가맹점 이름에 개인정보가 있다면 먼저 지워 주세요.';
+  '가맹점 이름만 Jev로 보내 분류를 제안받아요. 익명 기록으로 최대 90일 보관해요.';

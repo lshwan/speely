@@ -12,6 +12,12 @@ import {
   type CategorySuggestionRecord,
 } from '../telemetry/categorization-log';
 
+/** Checks the route supplies: the account's categorization agreement and its live session. */
+type CategoryAccess = {
+  hasAgreed: () => Promise<boolean>;
+  stillAuthorized: () => Promise<boolean>;
+};
+
 export class JevCategories {
   constructor(
     private readonly jev: JevClient,
@@ -23,8 +29,10 @@ export class JevCategories {
     this.categorizationLog.recordOutcomes(categoryFeedbackSchema.parse(input));
   }
 
-  async classify(userId: string, input: unknown, stillAuthorized: () => Promise<boolean>) {
+  async classify(userId: string, input: unknown, access: CategoryAccess) {
     const { merchants, batchId } = categoryRequestSchema.parse(input);
+    if (!(await access.hasAgreed()))
+      throw new ApiError(403, '분류 제안에 동의한 뒤 사용할 수 있어요.');
     if (!this.jev.configured())
       throw new ApiError(
         503,
@@ -40,7 +48,7 @@ export class JevCategories {
 
     try {
       for (const merchant of unique) {
-        if (!(await stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
+        if (!(await access.stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
 
         const answers = await budget.ask(
           {
@@ -66,7 +74,7 @@ export class JevCategories {
         });
       }
 
-      if (!(await stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
+      if (!(await access.stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
 
       const suggestions = redacted.map((merchant, position) => {
         const suggestion = results.get(merchant);

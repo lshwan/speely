@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createApp } from '../../server/app';
 import { registerStaticWeb } from '../../server/static-web';
 import { openTestStore } from './test-store';
+import { categoryPolicySection } from '../../domain/policy-pages';
 
 const policyPages = [
   { path: '/privacy', heading: '개인정보 처리방침' },
@@ -78,6 +79,12 @@ it.runIf(deliversToMain)(
 it('links the privacy policy to the account-deletion page', async () => {
   await withApp(async app => {
     expect((await app.inject('/privacy')).body).toContain('href="/account-deletion"');
+  });
+});
+
+it('has the categorization section the sign-up and import screens link to', async () => {
+  await withApp(async app => {
+    expect((await app.inject('/privacy')).body).toContain(`id="${categoryPolicySection}"`);
   });
 });
 

@@ -140,3 +140,24 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+.auth-form .agreement {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0;
+}
+.auth-form .agreement label {
+  flex: 1;
+  gap: var(--space-md);
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+.auth-form .agreement a {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--text-xs);
+  color: var(--ink-leaf);
+}

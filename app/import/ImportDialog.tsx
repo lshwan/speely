@@ -1,4 +1,3 @@
-import { categoryDisclosure } from '../../domain/jev-category';
 import { extractionDisclosure } from '../../domain/extraction/jev-extraction';
 import { classifyExtractedRows } from '../model/category-client';
 import { useCategorySuggestions } from './useCategorySuggestions';
@@ -14,6 +13,7 @@ import { importTextLimit } from '../../domain/extraction/import-limits';
 import { unreadSourceLines, type UnreadLine } from '../../domain/extraction/unread-lines';
 import { StatementPartPicker, type StatementPart } from './StatementPartPicker';
 import { TableImportReview } from './TableImportReview';
+import { CategoryConsent, type CategoryConsentState } from './CategoryConsent';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields, type People } from '../ledger/PeopleFields';
 import {
@@ -181,6 +181,7 @@ export function ImportDialog({
   groupCategories,
   delivery = 'send',
   resendQueued = false,
+  categoryConsent,
 }: {
   open: boolean;
   group: string;
@@ -193,7 +194,9 @@ export function ImportDialog({
   groupCategories: GroupCategory[];
   delivery?: ImportDelivery;
   resendQueued?: boolean;
+  categoryConsent: CategoryConsentState;
 }) {
+  const categoriesAgreed = categoryConsent.status === 'agreed';
   const [error, setError] = useState('');
   const outbox = useImportOutbox(userId, group, setError);
   const manualDraft = useManualDraft(userId, group);
@@ -222,7 +225,6 @@ export function ImportDialog({
   const [raw, setRaw] = useState(initialCapture?.raw ?? '');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
-  const [suggestCategories, setSuggestCategories] = useState(true);
   const [categorizing, setCategorizing] = useState(false);
   const categoryController = useRef<AbortController | null>(null);
   const categorySuggestions = useCategorySuggestions();
@@ -374,7 +376,7 @@ export function ImportDialog({
       const uncategorized = extracted.map(row => ({ ...row, category: '기타' as const }));
       await applyExtraction(uncategorized, 'position');
 
-      if (suggestCategories) {
+      if (categoriesAgreed) {
         const controller = new AbortController();
         categoryController.current = controller;
         setCategorizing(true);
@@ -1094,27 +1096,15 @@ export function ImportDialog({
             busy={busy || fileReading}
             onBusy={setBusy}
             categorySuggestions={categorySuggestions}
+            categoriesAgreed={categoriesAgreed}
             onApply={async tableRows => {
               await applyExtraction(tableRows, 'table-row');
               setShowTable(false);
             }}
           />
         )}
-        {!showTable && (
-          <>
-            <p className="muted">{extractionDisclosure}</p>
-            <p className="muted">{categoryDisclosure}</p>
-            <label>
-              <input
-                type="checkbox"
-                disabled={busy}
-                checked={suggestCategories}
-                onChange={event => setSuggestCategories(event.target.checked)}
-              />
-              읽은 뒤 Jev로 분류 제안 받기
-            </label>
-          </>
-        )}
+        {!showTable && <p className="muted">{extractionDisclosure}</p>}
+        <CategoryConsent consent={categoryConsent} disabled={busy} />
         {!showTable && (
           <button
             className="primary"
@@ -1140,7 +1130,7 @@ export function ImportDialog({
             disabled={busy || fileReading}
             problems={saveAttempted ? previewRowProblems(previewRows, source) : new Map()}
             saveError={previewSaveError}
-            onClassify={() => void classifyPreview()}
+            onClassify={categoriesAgreed ? () => void classifyPreview() : undefined}
             onSubmit={() => void submitPreview()}
           />
         )}

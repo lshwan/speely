@@ -282,3 +282,14 @@ fieldset.drafts {
 .save-problems .secondary {
   margin-left: auto;
 }
+.category-consent {
+  padding: var(--space-md);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  margin: var(--space-sm) 0;
+}
+.category-consent p {
+  margin: 0 0 var(--space-sm);
+  font-size: var(--text-sm);
+}

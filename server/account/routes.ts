@@ -15,6 +15,8 @@ import {
   registerDeviceErasureKey,
 } from './deletion-receipts';
 import type { AccountSummary } from '../../domain/contracts';
+import { categoryConsentSchema } from '../../domain/jev-category';
+import { hasCategoryConsent, recordCategoryConsent } from './category-consents';
 import type { PrivacyLogDelivery } from '../backup/privacy-log';
 import { logEvent } from '../telemetry/server-logger';
 
@@ -138,6 +140,7 @@ export function registerAccountRoutes(
         csrf: session.csrf,
         groups: await store.groups(req.userId),
         consent: await store.consent(req.userId),
+        categoriesAgreed: await hasCategoryConsent(store.db, req.userId),
       } satisfies AccountSummary;
     }),
   );
@@ -155,5 +158,17 @@ export function registerAccountRoutes(
     });
     await privacyLog?.deliver();
     return consent;
+  });
+
+  app.put('/api/consent/categories', async req => {
+    const { version } = categoryConsentSchema.parse(req.body);
+    const outcome = await store.atomic(() => recordCategoryConsent(store.db, req.userId));
+    if (outcome === 'recorded')
+      logEvent(req.log, {
+        event: 'consent.granted',
+        accountId: req.userId,
+        consentVersion: version,
+      });
+    return { categoriesAgreed: true };
   });
 }
