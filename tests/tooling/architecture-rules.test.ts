@@ -69,12 +69,49 @@ it('tells type-only imports from value imports', () => {
     "import {apiGet} from './api';",
   ].join('\n');
   expect(importReferences(source)).toEqual([
-    { specifier: './a', kind: 'type', line: 1 },
-    { specifier: './b', kind: 'type', line: 2 },
-    { specifier: './d', kind: 'value', line: 3 },
-    { specifier: './f', kind: 'value', line: 4 },
-    { specifier: './style.css', kind: 'value', line: 8 },
-    { specifier: './api', kind: 'value', line: 13 },
+    { specifier: './a', kind: 'type', line: 1, importedNames: [] },
+    { specifier: './b', kind: 'type', line: 2, importedNames: [] },
+    { specifier: './d', kind: 'value', line: 3, importedNames: ['e'] },
+    { specifier: './f', kind: 'value', line: 4, importedNames: ['f', 'g'] },
+    { specifier: './style.css', kind: 'value', line: 8, importedNames: ['*'] },
+    { specifier: './api', kind: 'value', line: 13, importedNames: ['apiGet'] },
+  ]);
+});
+
+it('names what an import takes: defaults, namespaces and renamed values, never types', () => {
+  const source = [
+    "import Chart, {type Point, plot as draw} from './chart';",
+    "import * as charts from './charts';",
+    "export {useChart} from './useChart';",
+  ].join('\n');
+  expect(importReferences(source).map(reference => reference.importedNames)).toEqual([
+    ['default', 'plot'],
+    ['*'],
+    ['useChart'],
+  ]);
+});
+
+it('lets app files take only hooks from a hook file, so a helper there cannot reach components', () => {
+  const files: SourceFile[] = [
+    {
+      path: 'app/ledger/Panel.tsx',
+      source:
+        "import {useRules, type Rule} from './useRules';\nimport {ruleLabel} from './useRules';\nimport * as rules from './useRules';",
+    },
+    {
+      path: 'app/ledger/useBudget.ts',
+      source: "import {useRules, ruleLabel as label} from './useRules';",
+    },
+    { path: 'app/ledger/useRules.ts', source: '' },
+    {
+      path: 'tests/client/rules.test.ts',
+      source: "import {ruleLabel} from '../../app/ledger/useRules';",
+    },
+  ];
+  expect(rulesBroken(files)).toEqual([
+    'app/ledger/Panel.tsx:2 architecture(hook-exports)',
+    'app/ledger/Panel.tsx:3 architecture(hook-exports)',
+    'app/ledger/useBudget.ts:1 architecture(hook-exports)',
   ]);
 });
 

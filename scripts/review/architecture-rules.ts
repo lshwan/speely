@@ -6,7 +6,13 @@ export type SourceFile = { path: string; source: string };
 
 type ImportKind = 'value' | 'type';
 
-type ImportReference = { specifier: string; kind: ImportKind; line: number };
+/** `importedNames` holds the value names taken from the target: `default` for a default import, `*` for the whole module. */
+type ImportReference = {
+  specifier: string;
+  kind: ImportKind;
+  line: number;
+  importedNames: readonly string[];
+};
 
 type ImportTarget =
   | { type: 'source'; path: string }
@@ -59,6 +65,8 @@ const pascalCaseComponentFile = /^[A-Z][A-Za-z0-9]*\.tsx$/;
 
 const hookFile = /^use[A-Z][A-Za-z0-9]*\.tsx?$/;
 
+const hookName = /^use[A-Z][A-Za-z0-9]*$/;
+
 const sqlCall = /\b(db|database)\s*\.\s*(prepare|exec)\s*\(/g;
 
 // The clause allows only what an import or export clause can hold, so a match cannot run on into the next statement.
@@ -95,16 +103,43 @@ function isTypeOnlyClause(clause: string): boolean {
   return names.length > 0 && names.every(name => name.startsWith('type '));
 }
 
+/** The value names a clause takes from its module, ignoring `type` names. */
+function importedValueNames(clause: string): string[] {
+  const named = clause.match(/\{([\s\S]*)\}/);
+  const unbraced = clause
+    .replace(/\{[\s\S]*\}/, '')
+    .split(',')
+    .map(name => name.trim())
+    .filter(Boolean)
+    .map(name => (name.startsWith('*') ? '*' : 'default'));
+  const braced = (named?.[1] ?? '')
+    .split(',')
+    .map(name => name.trim())
+    .filter(name => name && !name.startsWith('type '))
+    .map(name => name.split(/\s+as\s+/)[0]);
+  return [...unbraced, ...braced];
+}
+
 export function importReferences(source: string): ImportReference[] {
   const references: ImportReference[] = [];
   for (const match of source.matchAll(importStatement)) {
     const [, , typeKeyword, clause, specifier] = match;
     const kind: ImportKind = typeKeyword || isTypeOnlyClause(clause.trim()) ? 'type' : 'value';
-    references.push({ specifier, kind, line: lineAt(source, match.index) });
+    references.push({
+      specifier,
+      kind,
+      line: lineAt(source, match.index),
+      importedNames: kind === 'type' ? [] : importedValueNames(clause.trim()),
+    });
   }
   for (const pattern of [sideEffectImport, dynamicImport, workerUrl]) {
     for (const match of source.matchAll(pattern))
-      references.push({ specifier: match[1], kind: 'value', line: lineAt(source, match.index) });
+      references.push({
+        specifier: match[1],
+        kind: 'value',
+        line: lineAt(source, match.index),
+        importedNames: ['*'],
+      });
   }
   return references.sort((left, right) => left.line - right.line);
 }
@@ -213,6 +248,17 @@ const hookImports: ImportRule = ({ role, reference, target }) => {
   return undefined;
 };
 
+/** A hook file exports hooks; a plain helper there would reach components past component-imports. */
+const hookExports: ImportRule = ({ file, reference, target }) => {
+  if (layerOf(file.path) !== 'app' || reference.kind === 'type' || target.type !== 'source')
+    return undefined;
+  if (roleOf(target.path) !== 'app-hook') return undefined;
+  const helpers = reference.importedNames.filter(name => !hookName.test(name));
+  return helpers.length === 0
+    ? undefined
+    : `a hook file exports hooks only; move ${helpers.join(', ')} out of ${target.path}`;
+};
+
 const moduleImports: ImportRule = ({ role, reference, target }) => {
   if (role !== 'app-module' || reference.kind === 'type' || target.type !== 'source')
     return undefined;
@@ -255,6 +301,7 @@ const importRules: Readonly<Record<string, ImportRule>> = Object.freeze({
   'component-imports': componentImports,
   'component-packages': componentPackages,
   'hook-imports': hookImports,
+  'hook-exports': hookExports,
   'module-imports': moduleImports,
   'routes-boundary': routesBoundary,
   'service-http-free': serviceHttpFree,
