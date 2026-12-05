@@ -1717,14 +1717,7 @@ function App() {
                       ? '새로운 소비가 도착하면 여기에서 만나요.'
                       : '카드 내역을 가져와 우리의 이야기를 시작해요.'}
                   </p>
-                  <button
-                    className="secondary"
-                    onClick={() => {
-                      setImportCapture(undefined);
-                      setImportRetained(true);
-                      setImportOpen(true);
-                    }}
-                  >
+                  <button className="secondary" onClick={() => openImport()}>
                     소비 가져오기
                   </button>
                 </div>
@@ -1774,15 +1767,7 @@ function App() {
           />
           <EmailVerificationPanel key={'email-' + me.user.id} />
           <PasswordPanel onBusyChange={setPanelBusy} onSessionRefresh={loadMe} />
-          <CapturePanel
-            key={me.user.id}
-            userId={me.user.id}
-            onReview={record => {
-              setImportCapture(record);
-              setImportRetained(true);
-              setImportOpen(true);
-            }}
-          />
+          <CapturePanel key={me.user.id} userId={me.user.id} onReview={openImport} />
           <GroupCategoriesPanel
             key={`categories:${group}`}
             group={group}
