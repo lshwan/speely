@@ -1,7 +1,8 @@
 #!/bin/bash
 # Sourced by infra/scripts/staging.sh: the upgrade rehearsal (docs/process/environments.md, "The upgrade is
-# rehearsed"). Up stands staging up on the image production runs now; the previous release's web app and its
-# installed Android app seed it; the switch then moves staging to the candidate as a deploy moves production.
+# rehearsed"). Up stands staging up on the image production runs now; the previous release's web app, its
+# installed Android app and its iOS app on the simulator seed it; the switch then moves staging to the candidate as
+# a deploy moves production.
 
 # A Playwright --grep matching the cases by their ids, e.g. \[(W04|W05)\].
 case_pattern() {
@@ -175,6 +176,16 @@ previous_release_has_own_specs() {
   [ -f "$(previous_release_tree)/$upgrade_cases_module" ]
 }
 
+# Whether the previous release's own case list names its iOS cases: a release older than that list has its iOS
+# app skipped. A list that cannot be read fails, rather than skipping the iOS app.
+previous_release_has_ios_cases() {
+  previous_release_has_own_specs || return 1
+  local listed
+  listed="$(cd "$(previous_release_tree)" && npx tsx -e "import('./$upgrade_cases_module').then(m => console.log('iosSeedCases' in m && 'iosPreviousAppCases' in m ? 'listed' : 'unlisted'))")" \
+    || fail "could not read the previous release's $upgrade_cases_module"
+  [ "$listed" = listed ]
+}
+
 # The tree whose acceptance specs drive the previous release's apps: that release's own, once it holds the
 # rehearsal's case list. An older release has neither the list nor the keep-accounts mode, so the
 # candidate's specs drive it, and a seed failure may then be a spec written for the candidate's screens.
@@ -325,14 +336,50 @@ skip_previous_release_android() {
   echo "previous: SKIPPED the previous release's Android app: $commit predates the upgrade rehearsal (no $upgrade_cases_module), so its app is not built, installed or seeded on the phone. Not exercised: on-device data the old Android app wrote (offline drafts, the capture queue, the device key) surviving the app update, and the old app against the candidate server. The server, web seed and every candidate step still run."
 }
 
-# The commit whose Android app the rehearsal skipped, or nothing when it ran. A record left for another previous
-# release (a run directory that outlived a production release) is ignored, so it cannot excuse [P18] now.
-previous_android_skipped_commit() {
+# A previous release older than the rehearsal's iOS case list has its iOS app neither built nor seeded on the
+# simulator, as its Android app is skipped. The next release carries the list, so this ends by itself.
+skip_previous_release_ios() {
+  local commit
+  commit="$(previous_release_commit)"
+  echo "$commit" >"$previous_ios_skipped_file"
+  echo "previous: SKIPPED the previous release's iOS app: $commit predates the iOS upgrade rehearsal (its $upgrade_cases_module lists no iOS cases), so its iOS app is not built or seeded on the simulator. Not exercised: the data the old iOS app seeds, and its requests (sign-up, saves, card text through Jev) against the candidate server. The candidate's iOS cases still run on the upgraded data."
+}
+
+# The commit the record in the file names, or nothing. A record left for another previous release (a run
+# directory that outlived a production release) is ignored, so it cannot excuse a previous app's cases now.
+previous_skipped_commit() {
   local skipped
-  skipped="$(cat "$previous_android_skipped_file" 2>/dev/null)" || return 0
+  skipped="$(cat "$1" 2>/dev/null)" || return 0
   [ -s "$previous_release_commit_file" ] && [ "$skipped" = "$(cat "$previous_release_commit_file")" ] \
     || return 0
   echo "$skipped"
+}
+
+# The commit whose Android app the rehearsal skipped, or nothing when it ran.
+previous_android_skipped_commit() {
+  previous_skipped_commit "$previous_android_skipped_file"
+}
+
+# The commit whose iOS app the rehearsal skipped, or nothing when it ran.
+previous_ios_skipped_commit() {
+  previous_skipped_commit "$previous_ios_skipped_file"
+}
+
+# Which of the previous release's apps the rehearsal skipped, for a run's last line, or nothing when none was.
+previous_apps_skipped_note() {
+  local android ios apps
+  android="$(previous_android_skipped_commit)"
+  ios="$(previous_ios_skipped_commit)"
+  if [ -n "$android" ] && [ -n "$ios" ]; then
+    apps="Android and iOS apps were"
+  elif [ -n "$android" ]; then
+    apps="Android app was"
+  elif [ -n "$ios" ]; then
+    apps="iOS app was"
+  else
+    return 0
+  fi
+  echo "the previous release's $apps skipped (${android:-$ios} predates the rehearsal)"
 }
 
 # Seeds staging through the previous release's apps while it still runs that release, then reads back what
@@ -343,7 +390,7 @@ step_previous() {
     require_test_phone "The previous release's app seeds staging from the test phone: attach it by USB and set it to its serial. Nothing was seeded."
   fi
   : >"$upgrade_accounts_file"
-  rm -f "$previous_android_skipped_file"
+  rm -f "$previous_android_skipped_file" "$previous_ios_skipped_file"
   prepare_previous_release_tree
   local specs seed_started_at
   specs="$(rehearsal_specs_tree)"
@@ -362,6 +409,15 @@ step_previous() {
     install_previous_release_android
     run_seed_cases "$specs" phoneSeedCases test:acceptance:phone phone \
       previous-release-phone-seed acceptance-phone-results "$seed_started_at"
+  fi
+
+  # The simulator needs no phone, so --without-phone does not skip it, as it does not skip the ios step.
+  if previous_release_has_ios_cases; then
+    # The tree's own global setup builds its iOS app for staging, on the simulator its own specs name.
+    run_acceptance_cases "$(previous_release_tree)" iosSeedCases test:acceptance:ios ios \
+      previous-release-ios-seed "$upgrade_accounts_file"
+  else
+    skip_previous_release_ios
   fi
 
   # Without a kept account the check after the switch would compare nothing and pass.
@@ -398,10 +454,16 @@ step_switch() {
   echo "switch: staging runs the release candidate on the previous release's data"
 }
 
-# After the switch: the seeded data, read again through the candidate, and the previous release's installed
-# app against the candidate server, since users update the app later than the server.
+# After the switch: the seeded data, read again through the candidate, and the previous release's apps against
+# the candidate server, since users update the app later than the server. The candidate's own apps meet the same
+# data in the later phone and ios steps.
 step_upgraded() {
   run_tsx scripts/operations/staging/verify-upgrade-seed.ts
+  run_previous_android_app_cases
+  run_previous_ios_app_cases
+}
+
+run_previous_android_app_cases() {
   if [ "${phone_cases:-required}" = skipped ]; then
     echo "upgraded: the previous app's cases skipped by --without-phone; this run is NOT an acceptance pass"
     return 0
@@ -419,4 +481,18 @@ step_upgraded() {
   run_acceptance_cases "$(rehearsal_specs_tree)" previousAppCases test:acceptance:phone phone \
     previous-app ""
   echo "upgraded: the seeded data is intact, and the previous release's app works against the candidate"
+}
+
+# The previous release's iOS app, built again by its own specs for staging, against the candidate server.
+run_previous_ios_app_cases() {
+  local skipped_commit
+  skipped_commit="$(previous_ios_skipped_commit)"
+  if [ -n "$skipped_commit" ]; then
+    echo "upgraded: the previous iOS app's cases did NOT run: $skipped_commit's iOS app was skipped by the previous step, so the old iOS app against the candidate is untested"
+    return 0
+  fi
+  require_previous_release_tree
+  run_acceptance_cases "$(previous_release_tree)" iosPreviousAppCases test:acceptance:ios ios \
+    previous-ios-app ""
+  echo "upgraded: the previous release's iOS app works against the candidate"
 }
