@@ -1,8 +1,11 @@
 /** Keeping the source and its review on the device, and recovering or deleting what was kept. */
+import { CircleCheck } from 'lucide-react';
+
 export function ImportDraftControls({
   failed,
   discardPromptOpen,
   hasSavedDraft,
+  reviewKept,
   notice,
   busy,
   fileReading,
@@ -17,6 +20,7 @@ export function ImportDraftControls({
   failed: boolean;
   discardPromptOpen: boolean;
   hasSavedDraft: boolean;
+  reviewKept: boolean;
   notice: string;
   busy: boolean;
   fileReading: boolean;
@@ -68,9 +72,17 @@ export function ImportDraftControls({
         </>
       )}
       {notice && <p role="status">{notice}</p>}
-      <button disabled={busy || fileReading || !canKeep} onClick={onKeep}>
-        원문과 확인 내역 보관
-      </button>
+      <div className="keep-review">
+        <button className="secondary" disabled={busy || fileReading || !canKeep} onClick={onKeep}>
+          원문과 확인 내역 보관
+        </button>
+        {reviewKept && (
+          <span className="kept-badge">
+            <CircleCheck size={16} aria-hidden="true" />
+            보관됨
+          </span>
+        )}
+      </div>
       <p className="muted">
         선택하면 원문과 수정 내역을 이 기기에 암호화해 7일간 보관합니다. 서버로 보내지 않으며, 만료
         후 다음 확인 때 삭제됩니다.

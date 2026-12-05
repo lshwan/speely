@@ -49,6 +49,8 @@ import type { CapturedRecord } from '../native/capture';
 import { DuplicateReviewForm, type DuplicateReviewState } from './DuplicateReviewForm';
 import { ImportDraftControls } from './ImportDraftControls';
 import { ImportPreview, type PreviewRow } from './ImportPreview';
+import { UnkeptReviewPrompt } from './UnkeptReviewPrompt';
+import { previewRowProblems, previewTransactionCandidate } from '../../domain/import-review';
 import { ManualDraftControls } from './ManualDraftControls';
 import { PendingImportRecovery, type PendingImportAction } from './PendingImportRecovery';
 import { RefundLink } from './RefundLink';
@@ -71,6 +73,9 @@ type FileParts = { parts: readonly StatementPart[]; table: boolean; selectedInde
 /** Whether a staged import is sent at once, or held on the device until the server confirms the session. */
 export type ImportDelivery = 'send' | 'hold-until-session-check';
 
+/** The source and rows last kept on the device, compared by identity with what is on screen. */
+type KeptReview = { raw: string; drafts: readonly PreviewRow[] };
+
 type ImportResult = { inserted: number; duplicates: number; captureId: string | null };
 
 const categoryOptions = categorySchema.options;
@@ -81,8 +86,9 @@ const positionKeyCount = 100;
 
 const spreadsheetFileName = /\.(xlsx|xls)$/i;
 
-const previewInvalidMessage =
-  '금액·날짜·카드사·거래 종류·할부 정보를 확인해 주세요. 원화 거래만 등록할 수 있어요.';
+const keptImportDraftNotice = '원문과 확인 내역을 이 기기에 암호화해 보관했어요.';
+
+const previewSaveFailedMessage = '등록하지 못했어요. 다시 시도해 주세요.';
 
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -142,12 +148,6 @@ function duplicateReviewsIn(error: unknown): DuplicateReview[] | undefined {
 
 function errorMessage(error: unknown, fallback = ''): string {
   return error instanceof Error ? error.message : fallback;
-}
-
-function previewErrorMessage(error: unknown): string {
-  return error instanceof Error && error.name !== 'ZodError'
-    ? error.message
-    : previewInvalidMessage;
 }
 
 function formText(entry: FormDataEntryValue | undefined, fallback = ''): string {
@@ -225,6 +225,12 @@ export function ImportDialog({
   const [fileParts, setFileParts] = useState<FileParts | null>(null);
   const [previewRows, setPreviewRows] = useState<PreviewRow[]>([]);
   const [unreadLines, setUnreadLines] = useState<UnreadLine[]>([]);
+  const [keptReview, setKeptReview] = useState<KeptReview | null>(null);
+  const [unkeptClosePrompt, setUnkeptClosePrompt] = useState(false);
+  const [saveAttempted, setSaveAttempted] = useState(false);
+  const [previewSaveError, setPreviewSaveError] = useState('');
+  const reviewKept = keptReview?.raw === raw && keptReview.drafts === previewRows;
+  const hasUnkeptReview = !initialCapture && previewRows.length > 0 && !reviewKept;
   const manualId = useRef<string>(crypto.randomUUID());
   const { dialogRef, keepTabInDialog } = useDialogFocusTrap(open);
 
@@ -260,6 +266,8 @@ export function ImportDialog({
     setSource(nextSource);
     setPreviewRows([]);
     setUnreadLines([]);
+    setSaveAttempted(false);
+    setPreviewSaveError('');
     categorySuggestions.forget();
     setBulkIssuer('');
     setShowTable(false);
@@ -289,6 +297,8 @@ export function ImportDialog({
     );
     setPreviewRows(keyedRows);
     setUnreadLines(keyBasis === 'position' ? unreadSourceLines(extraction) : []);
+    setSaveAttempted(false);
+    setPreviewSaveError('');
   }
 
   // Keep below applyExtraction: a call to a later-declared function stops the React lint rules analysing this component.
@@ -616,22 +626,43 @@ export function ImportDialog({
     return source === 'paste' || source === 'file' ? source : null;
   }
 
+  async function storeImportDraft(payload: ImportDraft | null) {
+    await importDraft.save(payload);
+    setKeptReview(payload && { raw: payload.raw, drafts: payload.drafts });
+  }
+
   async function saveImportDraft(payload: ImportDraft | null, notice: string) {
     setError('');
     await runBusy(async () => {
-      await importDraft.save(payload);
+      await storeImportDraft(payload);
       setImportDraftNotice(notice);
     });
   }
 
-  async function keepImportDraft() {
+  function currentImportDraft(): ImportDraft | null {
     const storableSource = storableImportSource();
-    if (!storableSource) return;
+    if (!storableSource) return null;
 
-    await saveImportDraft(
-      { raw, source: storableSource, drafts: previewRows, tableReview: showTable },
-      '원문과 확인 내역을 이 기기에 암호화해 보관했어요.',
-    );
+    return { raw, source: storableSource, drafts: previewRows, tableReview: showTable };
+  }
+
+  async function keepImportDraft() {
+    const draft = currentImportDraft();
+    if (!draft) return;
+
+    await saveImportDraft(draft, keptImportDraftNotice);
+  }
+
+  async function keepImportDraftAndClose() {
+    const draft = currentImportDraft();
+    if (!draft) return;
+
+    setError('');
+    await runBusy(async () => {
+      await storeImportDraft(draft);
+      setImportDraftNotice(keptImportDraftNotice);
+      closeDialog();
+    });
   }
 
   async function deleteImportDraft() {
@@ -655,6 +686,7 @@ export function ImportDialog({
     changeRaw(saved.raw, saved.source);
     setShowTable(saved.tableReview ?? false);
     setPreviewRows(saved.drafts);
+    setKeptReview({ raw: saved.raw, drafts: saved.drafts });
     setImportDraftNotice('보관한 원문과 확인 내역을 불러왔어요. 등록 전에 확인하세요.');
   }
 
@@ -728,30 +760,23 @@ export function ImportDialog({
     if (busy || fileReading) return;
 
     setError('');
-    await runBusy(async () => {
+    setPreviewSaveError('');
+    if (previewRowProblems(previewRows, source).size > 0) {
+      setSaveAttempted(true);
+      return;
+    }
+
+    setBusy(true);
+    try {
       const transactions = previewRows.map(row =>
-        transactionInputSchema.parse({
-          payerId: row.payerId ?? null,
-          consumerId: row.consumerId ?? null,
-          clientId: row.clientId,
-          sourceKey: row.sourceKey,
-          merchant: row.merchant,
-          issuer: row.issuer,
-          amount: row.amount,
-          currency: row.currency,
-          date: row.date,
-          time: row.time,
-          kind: row.kind,
-          installments: row.installments,
-          category: row.category,
-          groupCategoryId: row.groupCategoryId ?? null,
-          classification: 'suggested',
-          source,
-          refundOf: row.kind === 'refund' ? row.refundOf : null,
-        }),
+        transactionInputSchema.parse(previewTransactionCandidate(row, source)),
       );
       await persist(transactions);
-    }, previewErrorMessage);
+    } catch (caught) {
+      setPreviewSaveError(errorMessage(caught, previewSaveFailedMessage));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function linkManualRefund(id: string | null) {
@@ -763,7 +788,16 @@ export function ImportDialog({
     setManualGroupCategoryId(original.groupCategoryId ?? null);
   }
 
+  function requestClose() {
+    if (entryMode === 'paste' && hasUnkeptReview) {
+      setUnkeptClosePrompt(true);
+      return;
+    }
+    closeDialog();
+  }
+
   function closeDialog() {
+    setUnkeptClosePrompt(false);
     const manualEntryUntouched = Object.keys(manualValues.current).length === 0;
     if (manualEntryUntouched) {
       setManualStartDate(null);
@@ -775,7 +809,8 @@ export function ImportDialog({
   function handleDialogKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'Escape' && !busy) {
       event.preventDefault();
-      closeDialog();
+      if (unkeptClosePrompt) setUnkeptClosePrompt(false);
+      else requestClose();
     }
     keepTabInDialog(event);
   }
@@ -941,6 +976,7 @@ export function ImportDialog({
             failed={importDraft.failed}
             discardPromptOpen={importDiscardPrompt}
             hasSavedDraft={importDraft.savedDraft !== null}
+            reviewKept={reviewKept && previewRows.length > 0}
             notice={importDraftNotice}
             busy={busy}
             fileReading={fileReading}
@@ -1047,6 +1083,8 @@ export function ImportDialog({
             ownRows={ownRows}
             busy={busy}
             disabled={busy || fileReading}
+            problems={saveAttempted ? previewRowProblems(previewRows, source) : new Map()}
+            saveError={previewSaveError}
             onClassify={() => void classifyPreview()}
             onSubmit={() => void submitPreview()}
           />
@@ -1117,7 +1155,7 @@ export function ImportDialog({
       className="modal-backdrop"
       style={{ display: open ? undefined : 'none' }}
       onClick={event => {
-        if (event.target === event.currentTarget && !busy) closeDialog();
+        if (event.target === event.currentTarget && !busy) requestClose();
       }}
     >
       <section
@@ -1134,10 +1172,22 @@ export function ImportDialog({
             <span className="eyebrow">ADD YOUR LITTLE MOMENTS</span>
             <h2 id="import-title">소비 가져오기</h2>
           </div>
-          <button aria-label="가져오기 닫기" disabled={busy} onClick={closeDialog}>
+          <button aria-label="가져오기 닫기" disabled={busy} onClick={requestClose}>
             <X size={21} />
           </button>
         </div>
+        {unkeptClosePrompt && (
+          <UnkeptReviewPrompt
+            busy={busy}
+            canKeep={currentImportDraft() !== null}
+            onKeepAndClose={() => void keepImportDraftAndClose()}
+            onClose={closeDialog}
+            onStay={() => {
+              setUnkeptClosePrompt(false);
+              dialogRef.current?.focus();
+            }}
+          />
+        )}
         {outbox.ready && !outbox.recovered && !initialCapture && !duplicateReview && (
           <div className="tabs">
             <button

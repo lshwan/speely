@@ -1,0 +1,102 @@
+import { test, expect, type Page } from '@playwright/test';
+import { submitRegistration } from './helpers/registration';
+
+const raw = '가맹점,이용금액,이용일\n합성카페,3000,2026-08-01\n합성식당,11000,2026-08-02';
+
+async function previewTableRows(page: Page) {
+  await page.goto('/');
+  await page.getByLabel('이름', { exact: true }).fill('확인 내역 보관 시험');
+  await page
+    .getByLabel('이메일', { exact: true })
+    .fill(`review-keep-${crypto.randomUUID()}@example.test`);
+  await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+  await submitRegistration(page);
+  await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+
+  await page.getByLabel('카드 사용 원문', { exact: true }).fill(raw);
+  await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
+  await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }).uncheck();
+  await page.getByRole('combobox', { name: '가맹점 열', exact: true }).selectOption('1');
+  await page.getByRole('combobox', { name: '이용금액 열', exact: true }).selectOption('2');
+  await page.getByRole('combobox', { name: '거래 날짜 열', exact: true }).selectOption('3');
+  await page.getByLabel('이 표의 카드사', { exact: true }).fill('합성카드');
+  await page
+    .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
+    .selectOption('purchase');
+  await page.getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true }).click();
+  await page
+    .getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.', {
+      exact: true,
+    })
+    .check();
+  await page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
+  await expect(page.locator('.draft')).toHaveCount(2);
+}
+
+test('a failed save marks each draft to fix beside the register button', async ({ page }) => {
+  await previewTableRows(page);
+  const drafts = page.locator('.draft');
+  await drafts.nth(0).getByLabel('카드사', { exact: true }).fill('');
+  await drafts.nth(1).getByLabel('날짜', { exact: true }).fill('');
+
+  await page.getByRole('button', { name: '확인한 내역 2건 등록', exact: true }).click();
+
+  const summary = page.locator('.save-problems');
+  await expect(summary).toContainText('확인이 필요한 내역 2건');
+  await expect(summary).toBeInViewport();
+  await expect(drafts.nth(0).locator('.draft-problem')).toHaveText('확인 필요 · 카드사');
+  await expect(drafts.nth(1).locator('.draft-problem')).toHaveText('확인 필요 · 날짜');
+  await expect(drafts.nth(1).getByLabel('날짜', { exact: true })).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+
+  await page.getByRole('button', { name: '첫 내역으로 이동', exact: true }).click();
+  await expect(drafts.nth(0).getByLabel('카드사', { exact: true })).toBeFocused();
+  await expect(drafts.nth(0).getByLabel('카드사', { exact: true })).toBeInViewport();
+
+  await drafts.nth(0).getByLabel('카드사', { exact: true }).fill('합성카드');
+  await expect(summary).toContainText('확인이 필요한 내역 1건');
+  await expect(drafts.nth(0).locator('.draft-problem')).toHaveCount(0);
+
+  await drafts.nth(1).getByLabel('날짜', { exact: true }).fill('2026-08-02');
+  await expect(summary).toHaveCount(0);
+  await page.getByRole('button', { name: '확인한 내역 2건 등록', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('closing over read drafts that are not kept asks first, and keeping survives a reload', async ({
+  page,
+}) => {
+  await previewTableRows(page);
+  const dialog = page.getByRole('dialog');
+  const close = page.getByRole('button', { name: '가져오기 닫기', exact: true });
+  const warning = '보관하지 않은 확인 내역은 앱을 닫으면 사라져요.';
+
+  await close.click();
+  await expect(dialog.getByRole('alert')).toHaveText(warning);
+  await page.getByRole('button', { name: '계속 확인', exact: true }).click();
+  await expect(dialog.getByText(warning)).toHaveCount(0);
+  await expect(page.locator('.draft')).toHaveCount(2);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByRole('alert')).toHaveText(warning);
+  await page.getByRole('button', { name: '보관하고 닫기', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.reload();
+  await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+  await page.getByRole('button', { name: '가져오기 초안 이어 쓰기', exact: true }).click();
+  await expect(page.locator('.draft')).toHaveCount(2);
+  await expect(page.locator('.kept-badge')).toHaveText('보관됨');
+
+  await close.click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+  await page.locator('.draft').nth(0).getByLabel('카드사', { exact: true }).fill('수정카드');
+  await expect(page.locator('.kept-badge')).toHaveCount(0);
+  await close.click();
+  await page.getByRole('button', { name: '보관하지 않고 닫기', exact: true }).click();
+  await expect(dialog).toBeHidden();
+});

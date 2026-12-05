@@ -91,6 +91,7 @@ for (const startedOn of startingDevices) {
       .poll(() => previewCategories(actor), { timeout: 60000 })
       .toEqual(expectedCategories);
     await actor.press(dialog.getByRole('button', { name: '가져오기 닫기', exact: true }));
+    await actor.press(dialog.getByRole('button', { name: '보관하지 않고 닫기', exact: true }));
     // A preview is not a record: closing it leaves the ledger empty everywhere.
     await expectLedgerViewsOnBoth(devices, { state: { rows: [] }, viewer: account.name });
   });
