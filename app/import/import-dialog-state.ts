@@ -2,12 +2,15 @@ import type { CapturedRecord } from '../native/capture';
 
 /** Where the user left the import dialog; a kept dialog is hidden but holds its draft. */
 export type ImportDialogView =
-  | { type: 'closed' }
-  | { type: 'open'; capture: CapturedRecord | undefined }
-  | { type: 'kept'; capture: CapturedRecord | undefined };
+  | { readonly type: 'closed' }
+  | { readonly type: 'open'; readonly capture: CapturedRecord | undefined }
+  | { readonly type: 'kept'; readonly capture: CapturedRecord | undefined };
 
 /** The user's view, and whether an offline start left a held request for the dialog to resend. */
-export type ImportDialogState = { view: ImportDialogView; resendQueued: boolean };
+export type ImportDialogState = {
+  readonly view: ImportDialogView;
+  readonly resendQueued: boolean;
+};
 
 export const closedImportDialog: ImportDialogState = Object.freeze({
   view: Object.freeze({ type: 'closed' }),
