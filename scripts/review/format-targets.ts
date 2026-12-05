@@ -18,8 +18,11 @@ const formatterByExtension: Readonly<Record<string, Formatter>> = Object.freeze(
   '.swift': 'swift-format',
 });
 
-// The trail installer writes and rewrites these; they are not this repo's code.
-const generatedDirectories: readonly string[] = Object.freeze(['.trail/']);
+// Written by the trail installer or vendored verbatim from upstream; they are not this repo's code.
+const foreignDirectories: readonly string[] = Object.freeze([
+  '.trail/',
+  '.claude/skills/impeccable/detector/',
+]);
 
 const ruffPin = /^ruff==(\S+)$/;
 
@@ -45,7 +48,7 @@ export function repositoryFormatTargets(repositoryFiles: readonly string[]): str
   return repositoryFiles.filter(
     path =>
       formatterByExtension[posix.extname(path)] !== undefined &&
-      !generatedDirectories.some(directory => path.startsWith(directory)),
+      !foreignDirectories.some(directory => path.startsWith(directory)),
   );
 }
 

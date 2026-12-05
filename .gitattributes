@@ -1,1 +1,2 @@
 *.bat whitespace=cr-at-eol
+.claude/skills/impeccable/detector/detect-antipatterns-browser.js -diff linguist-generated
