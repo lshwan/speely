@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { checkCaptureSession, authorizeCaptureChange } from '../../domain/capture-session';
+import {
+  checkCaptureSession,
+  authorizeCaptureChange,
+  stoppedCaptureOwner,
+} from '../../domain/capture-session';
 
 describe('capture session validity without destructive deletion inference', () => {
   it('accepts the same authenticated account without suspending', async () => {
@@ -176,4 +180,20 @@ describe('capture settings require current authentication', () => {
 
     expect(apply).not.toHaveBeenCalled();
   });
+});
+
+describe('which account hears that its collection stopped', () => {
+  it('names the owner a check suspended, until a check finds that owner signed in again', () => {
+    const stopped = stoppedCaptureOwner(undefined, { ownerId: 'A', result: 'suspended' });
+    expect(stopped).toBe('A');
+    expect(stoppedCaptureOwner(stopped, { ownerId: 'A', result: 'idle' })).toBe('A');
+    expect(stoppedCaptureOwner(stopped, { ownerId: 'A', result: 'valid' })).toBeUndefined();
+  });
+
+  it.each(['idle', 'unavailable'] as const)(
+    'forgets it once the capture settings name another account (%s)',
+    result => {
+      expect(stoppedCaptureOwner('A', { ownerId: 'B', result })).toBeUndefined();
+    },
+  );
 });

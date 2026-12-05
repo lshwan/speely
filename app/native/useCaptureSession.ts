@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { apiGet } from '../api';
 import { accountSummarySchema } from '../../domain/contracts';
 import { capture, isAndroid } from './capture';
-import { captureSessionTickMs, checkCaptureSession } from '../../domain/capture-session';
+import {
+  captureSessionTickMs,
+  checkCaptureSession,
+  stoppedCaptureOwner,
+} from '../../domain/capture-session';
 
 const captureStoppedMessage =
   '로그인 상태가 바뀌어 새 알림 수집을 멈췄어요. 보관한 내역은 유지됩니다. 다시 로그인한 뒤 설정에서 수집을 켜 주세요.';
@@ -44,8 +48,9 @@ export function useCaptureSession(ownerId: string | undefined, erasing: boolean)
 
         if (!active()) return;
         setVerifiedOwner(result === 'valid' ? sources.ownerId : undefined);
-        if (result === 'suspended') setStoppedOwner(sources.ownerId);
-        if (result === 'valid') setStoppedOwner(undefined);
+        setStoppedOwner(previous =>
+          stoppedCaptureOwner(previous, { ownerId: sources.ownerId, result }),
+        );
         setMessage(result === 'unavailable' ? captureUncheckedMessage : '');
       } catch {
         if (active()) {
