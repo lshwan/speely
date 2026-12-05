@@ -96,7 +96,7 @@ stopped.
 
 The monitor (`.claude/scripts/worktree-status.py`, every cron tick) reports:
 
-- the job that holds the runner, and how many jobs are queued;
+- each running job, and how many jobs are queued;
 - each run that checks nothing a PR still needs: a push of code that has
   already merged, a run for a merged or closed PR, or a run for a commit a
   newer push replaced. The orchestrator cancels these with `gh run cancel <id>`;
