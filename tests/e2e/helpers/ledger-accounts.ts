@@ -1,3 +1,4 @@
+import { categoryConsentVersion } from '../../../domain/jev-category';
 import {
   test,
   expect,
@@ -48,15 +49,21 @@ function writeHeaders(account: Pick<SyntheticAccount, 'csrf'>) {
   return { origin: e2eOrigin(), 'x-csrf-token': account.csrf };
 }
 
+/** `never-agreed` stands for an account made before sign-up asked for the categorization agreement. */
+export type CategoryAgreement = 'agreed-at-sign-up' | 'never-agreed';
+
 export async function registerSyntheticAccount(
   request: APIRequestContext,
   name: string,
+  categoryAgreement: CategoryAgreement = 'agreed-at-sign-up',
 ): Promise<SyntheticAccount> {
   const email = `ledger-${crypto.randomUUID()}@example.test`;
+  const categoryConsent =
+    categoryAgreement === 'agreed-at-sign-up' ? categoryConsentVersion : undefined;
   const response = await registerWithRetry(() =>
     request.post(`${e2eOrigin()}/api/auth/register`, {
       headers: { origin: e2eOrigin() },
-      data: { name, email, password: syntheticPassword },
+      data: { name, email, password: syntheticPassword, categoryConsent },
     }),
   );
   const registration = registrationSchema.parse(await response.json());

@@ -56,7 +56,7 @@ for (const startedOn of startingDevices) {
   }) => {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
     const { actor } = devices;
-    const account = await sharedAccount(devices, '표 붙여넣기');
+    const account = await sharedAccount(devices, '표 붙여넣기', 'never-agreed');
     await importTableByHand(actor, { rows: tableRows, issuer: '표 카드' });
     await expect(
       actor
@@ -80,7 +80,7 @@ for (const startedOn of startingDevices) {
   test(`reads XLSX and CSV files (started on the ${startedOn})`, async ({ onPhone, onWeb }) => {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
     const { actor } = devices;
-    const account = await sharedAccount(devices, '파일 가져오기');
+    const account = await sharedAccount(devices, '파일 가져오기', 'never-agreed');
     const xlsxRows = tableRows.slice(0, 2);
     const csvRows = tableRows.slice(2);
 
@@ -93,7 +93,7 @@ for (const startedOn of startingDevices) {
     await expect(
       dialog.getByRole('combobox', { name: '열 제목이 있는 행', exact: true }),
     ).toHaveValue('2');
-    await previewTable(actor, { columns: csvColumns, issuer: '엑셀 카드', jevSuggestions: false });
+    await previewTable(actor, { columns: csvColumns, issuer: '엑셀 카드' });
     await expectPreview(actor, xlsxRows);
     expect(await registerDrafts(actor)).toBe('saved');
     const rows: LedgerRow[] = xlsxRows.map(row => importedRow(account.name, row));
@@ -108,7 +108,7 @@ for (const startedOn of startingDevices) {
     await expect(
       csvDialog.getByRole('textbox', { name: '카드 사용 원문', exact: true }),
     ).toHaveValue(csvTable(csvRows));
-    await previewTable(actor, { columns: csvColumns, issuer: 'CSV 카드', jevSuggestions: false });
+    await previewTable(actor, { columns: csvColumns, issuer: 'CSV 카드' });
     await expectPreview(actor, csvRows);
     expect(await registerDrafts(actor)).toBe('saved');
     rows.push(...csvRows.map(row => importedRow(account.name, row)));
@@ -121,7 +121,7 @@ for (const startedOn of startingDevices) {
   }) => {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
     const { actor } = devices;
-    const account = await sharedAccount(devices, '긴 표 묶음');
+    const account = await sharedAccount(devices, '긴 표 묶음', 'never-agreed');
     // Long merchant names push the file past the 12,000 characters one import takes.
     const longRows: readonly DraftRow[] = Array.from({ length: 250 }, (_, index) => ({
       merchant: `묶음 가게 ${'가'.repeat(40)} ${index + 1}`,
@@ -146,7 +146,7 @@ for (const startedOn of startingDevices) {
       csvTable(lastPart),
     );
 
-    await previewTable(actor, { columns: csvColumns, issuer: '묶음 카드', jevSuggestions: false });
+    await previewTable(actor, { columns: csvColumns, issuer: '묶음 카드' });
     await expectPreview(actor, lastPart);
     expect(await registerDrafts(actor)).toBe('saved');
     await expectLedgerViewsOnBoth(devices, {
@@ -161,7 +161,7 @@ for (const startedOn of startingDevices) {
   }) => {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
     const { actor } = devices;
-    const account = await sharedAccount(devices, '분류 확인');
+    const account = await sharedAccount(devices, '분류 확인', 'never-agreed');
     await importTableByHand(actor, { rows: tableRows, issuer: '표 카드' });
     const [cafe, mart, taxi] = tableRows.map(row => importedRow(account.name, row));
     await expectLedgerViewsOnBoth(devices, {

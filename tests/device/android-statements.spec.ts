@@ -1,9 +1,9 @@
 import { expect, type Locator } from '@playwright/test';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { signUp, syntheticAccount } from './helpers/account-screens';
+import { registerNeverAgreed, signIn, syntheticAccount } from './helpers/account-screens';
 import { tap } from './helpers/app';
-import { deviceRunFilePath, isolatedServerPort } from './helpers/device-settings';
+import { androidAppOrigin, deviceRunFilePath, isolatedServerPort } from './helpers/device-settings';
 import {
   attachPhoneScreen,
   redirectPhoneApi,
@@ -92,9 +92,14 @@ function failureSummary(error: unknown): string {
 const sum = (rows: readonly StatementRow[]) =>
   rows.reduce((total, row) => total + row.amountWon, 0);
 
-test('signs up a synthetic account on the installed app', async ({ onPhone }) => {
+test('signs a synthetic account in on the installed app', async ({ onPhone }) => {
+  // Never agreed to categorization: real statement merchants are not even offered to the keyless server.
+  await registerNeverAgreed(
+    { baseUrl: `http://127.0.0.1:${isolatedServerPort}`, appOrigin: androidAppOrigin },
+    account,
+  );
   // This replaces the phone's session cookie: after the run the user signs in to their own account again.
-  await signUp(onPhone, account);
+  await signIn(onPhone, account);
   await expect(onPhone.page().getByText('첫 소비 기록을 기다리고 있어요')).toBeVisible();
 });
 
@@ -182,9 +187,6 @@ async function importOpenPart(
       .getByLabel('연도가 없는 날짜에 적용할 연도', { exact: true })
       .fill(String(shortDateYear));
   await dialog.getByLabel('이 표의 카드사', { exact: true }).fill(issuer);
-  const jevOptIn = dialog.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true });
-  if (await jevOptIn.isChecked()) await tap(adb, jevOptIn);
-  await expect(jevOptIn).not.toBeChecked();
   const signSelection = dialog.getByLabel('금액 부호별 행 선택', { exact: true });
   if (await signSelection.count()) await signSelection.selectOption('positive');
   else

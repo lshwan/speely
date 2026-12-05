@@ -21,7 +21,7 @@ import {
   settingsPanel,
   togglePatternConsent,
 } from '../scenarios/categories';
-import { signUpOnTwoBrowsers } from '../helpers/device-pair';
+import { neverAgreedOnTwoBrowsers, signUpOnTwoBrowsers } from '../helpers/device-pair';
 
 // Shared categories, personal rules, the pattern-improvement consent and pattern hints, on two browsers.
 
@@ -41,9 +41,14 @@ test('[W15] a personal rule confirms matching imported rows without review, and 
   onWeb,
   openWeb,
   accounts,
+  target,
+  traces,
 }) => {
   const account = accounts.create('분류 규칙');
-  const devices = await signUpOnTwoBrowsers({ onWeb, openWeb }, account);
+  const devices = await neverAgreedOnTwoBrowsers(
+    { onWeb, openWeb, origin: target.origin, traces },
+    account,
+  );
   const { actor, observer } = devices;
   const today = seoulToday();
   await openSettings(actor);
@@ -100,7 +105,10 @@ test('[W17] suggests the category consenting accounts confirmed for the same amo
   traces,
 }) => {
   const account = accounts.create('공통 패턴');
-  const devices = await signUpOnTwoBrowsers({ onWeb, openWeb }, account);
+  const devices = await neverAgreedOnTwoBrowsers(
+    { onWeb, openWeb, origin: target.origin, traces },
+    account,
+  );
   const { actor } = devices;
   // An amount no other case uses, so only this case's agreeing accounts make the hint.
   const purchase: SyntheticPurchase = {
@@ -127,7 +135,7 @@ test('[W17] suggests the category consenting accounts confirmed for the same amo
     actor,
     csvTable([{ merchant: purchase.merchant, amountWon: purchase.amountWon, date: purchase.date }]),
   );
-  await previewTable(actor, { columns: csvColumns, issuer: '패턴 카드', jevSuggestions: false });
+  await previewTable(actor, { columns: csvColumns, issuer: '패턴 카드' });
   await dialog.locator('.draft').getByLabel('시간', { exact: true }).fill(purchase.time);
   expect(await registerDrafts(actor)).toBe('saved');
   const waiting = importedRow(account.name, purchase);

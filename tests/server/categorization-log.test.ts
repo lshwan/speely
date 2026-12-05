@@ -70,7 +70,7 @@ async function start(categorizationLog: CategorizationLog, jevFetch: typeof fetc
     method: 'POST',
     url: '/api/auth/register',
     headers: { origin },
-    payload: account,
+    payload: { ...account, categoryConsent: 'categories-v1' },
   });
   const headers = {
     origin,
@@ -200,6 +200,33 @@ it('records nothing for an older client that sends no batch id and never showed 
   categorizationLog.flush();
 
   expect(suggested.statusCode).toBe(200);
+  expect(written).toEqual([]);
+});
+
+it('records nothing and asks Jev nothing for an account that never agreed', async () => {
+  const { categorizationLog, written } = capturedCategorizationLog();
+  const jevFetch = vi.fn(jevDouble(() => '카페'));
+  const { app } = await start(categorizationLog, jevFetch);
+  const unagreed = await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: { ...account, email: 'never-agreed@example.test' },
+  });
+  const suggested = await app.inject({
+    method: 'POST',
+    url: '/api/categories/suggest',
+    headers: {
+      origin,
+      cookie: unagreed.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '),
+      'x-csrf-token': unagreed.json().csrf,
+    },
+    payload: { merchants: [business, personName], batchId: randomUUID() },
+  });
+  categorizationLog.flush();
+
+  expect(suggested.statusCode).toBe(403);
+  expect(jevFetch).not.toHaveBeenCalled();
   expect(written).toEqual([]);
 });
 

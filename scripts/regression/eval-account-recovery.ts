@@ -1,3 +1,4 @@
+import { categoryAgreement } from '../../domain/jev-category';
 import { transactionalMail } from '../../server/mail/transactional-mail';
 import { budgetedMail } from '../../server/mail/mail-budget';
 import { chromium, devices, expect } from '@playwright/test';
@@ -67,6 +68,7 @@ try {
       await page.getByLabel('이름', { exact: true }).fill('복구 시험');
       await page.getByLabel('이메일', { exact: true }).fill(email);
       await page.getByLabel('비밀번호', { exact: true }).fill(password);
+      await page.getByRole('checkbox', { name: categoryAgreement, exact: true }).check();
       await page.getByRole('button', { name: '내 가계부 만들기' }).click();
 
       await expect(page.locator('.big-money')).toHaveText('0원');

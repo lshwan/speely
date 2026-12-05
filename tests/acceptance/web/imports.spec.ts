@@ -16,7 +16,7 @@ import {
 } from '../../device/helpers/ledger-views';
 import { expect, test } from '../helpers/acceptance-test';
 import { keepImportDraft } from '../scenarios/imports';
-import { signUpOnTwoBrowsers } from '../helpers/device-pair';
+import { neverAgreedOnTwoBrowsers, signUpOnTwoBrowsers } from '../helpers/device-pair';
 import { jevReadTimeoutMs, readCardText, suggestedRows } from '../helpers/card-text-import';
 import {
   cardMessages,
@@ -101,7 +101,7 @@ test('[W10] suggests categories for a pasted table through Jev, and review confi
 
   await openImport(actor);
   await pasteSource(actor, csvTable(rows));
-  await previewTable(actor, { columns: csvColumns, issuer: '표 카드', jevSuggestions: true });
+  await previewTable(actor, { columns: csvColumns, issuer: '표 카드' });
   await expect
     .poll(() => previewCategories(actor), { timeout: jevReadTimeoutMs })
     .toEqual(Object.fromEntries(rows.map(row => [row.merchant, row.category])));
@@ -158,9 +158,14 @@ test('[W25] reads card statement files, an XLSX workbook and a CSV file, to thei
   onWeb,
   openWeb,
   accounts,
+  target,
+  traces,
 }) => {
   const account = accounts.create('명세서 파일');
-  const devices = await signUpOnTwoBrowsers({ onWeb, openWeb }, account);
+  const devices = await neverAgreedOnTwoBrowsers(
+    { onWeb, openWeb, origin: target.origin, traces },
+    account,
+  );
   const { actor } = devices;
   const [first, second, third] = cardRows(seoulToday());
   const workbookRows = [first, second];
@@ -174,7 +179,7 @@ test('[W25] reads card statement files, an XLSX workbook and a CSV file, to thei
   await expect(
     dialog.getByRole('combobox', { name: '열 제목이 있는 행', exact: true }),
   ).toHaveValue('2');
-  await previewTable(actor, { columns: csvColumns, issuer: '엑셀 카드', jevSuggestions: false });
+  await previewTable(actor, { columns: csvColumns, issuer: '엑셀 카드' });
   await expectFilePreview(actor, workbookRows);
   expect(await registerDrafts(actor)).toBe('saved');
   const rows: LedgerRow[] = workbookRows.map(row => importedRow(account.name, row));
@@ -189,7 +194,7 @@ test('[W25] reads card statement files, an XLSX workbook and a CSV file, to thei
   await expect(csvDialog.getByRole('textbox', { name: '카드 사용 원문', exact: true })).toHaveValue(
     csvTable([third]),
   );
-  await previewTable(actor, { columns: csvColumns, issuer: 'CSV 카드', jevSuggestions: false });
+  await previewTable(actor, { columns: csvColumns, issuer: 'CSV 카드' });
   await expectFilePreview(actor, [third]);
   expect(await registerDrafts(actor)).toBe('saved');
   rows.push(importedRow(account.name, third));

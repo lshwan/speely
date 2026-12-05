@@ -69,6 +69,7 @@ import { newWidget, template } from '../domain/templates';
 import { widgetInk } from '../domain/widget-ink';
 import { seoulDate, withPeriod } from '../domain/ledger';
 import { designDisclosure, designRequestLimit } from '../domain/jev-design-guard';
+import { useCategoryAgreement } from './import/useCategoryAgreement';
 import { ImportDialog } from './import/ImportDialog';
 import { RulesPanel } from './ledger/RulesPanel';
 import { CapturePanel } from './native/CapturePanel';
@@ -107,6 +108,7 @@ function App() {
   const privacyPolicyUrl = usePrivacyPolicyUrl();
 
   const [me, setMe] = useState<Me | null>(null);
+  const agreeToCategories = useCategoryAgreement();
   const [loading, setLoading] = useState(true);
   const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const lastSession = useLastSession();
@@ -1877,6 +1879,17 @@ function App() {
           members={members}
           rows={rows}
           userId={me.user.id}
+          categoryConsent={
+            me.categoriesAgreed
+              ? { status: 'agreed' }
+              : {
+                  status: 'asking',
+                  onAgree: async () => {
+                    await agreeToCategories();
+                    setMe(current => current && { ...current, categoriesAgreed: true });
+                  },
+                }
+          }
           initialCapture={importCapture}
           group={group}
           onClose={() => {

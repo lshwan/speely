@@ -4,6 +4,8 @@ import { usePrivacyPolicyUrl } from './usePrivacyPolicyUrl';
 import { BrandMark } from '../design/BrandMark';
 import { RecoveryPanel } from './RecoveryPanel';
 import { useCredentialAuth } from './useCredentialAuth';
+import { categoryAgreement, categoryConsentVersion } from '../../domain/jev-category';
+import { categoryPolicySection } from '../../domain/policy-pages';
 
 export function Auth({
   onLogin,
@@ -16,6 +18,7 @@ export function Auth({
 }) {
   const { authenticate, mayHaveRegistered } = useCredentialAuth();
   const privacyPolicyUrl = usePrivacyPolicyUrl();
+  const categoryPolicyUrl = `${privacyPolicyUrl}#${categoryPolicySection}`;
   const [signup, setSignup] = useState(
     () => !verifyEmail && !notice && new URLSearchParams(location.search).get('login') !== '1',
   );
@@ -131,6 +134,22 @@ export function Auth({
               placeholder="12자 이상 입력하세요"
             />
           </label>
+          {signup && (
+            <div className="agreement">
+              <label>
+                <input
+                  type="checkbox"
+                  name="categoryConsent"
+                  value={categoryConsentVersion}
+                  required
+                />
+                {categoryAgreement}
+              </label>
+              <a className="detail-link" href={categoryPolicyUrl}>
+                자세히
+              </a>
+            </div>
+          )}
           {error && (
             <p role="alert" className="error">
               {error}

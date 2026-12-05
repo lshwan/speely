@@ -270,6 +270,8 @@ export async function registerAccount(options: {
   allowedOrigin: string;
   name: string;
   email: string;
+  /** The categorization agreement given at sign-up; left out, the account never agreed. */
+  categoryConsent?: string;
 }): Promise<ApiSession> {
   const registration = await fetch(`${options.origin}/api/auth/register`, {
     method: 'POST',
@@ -278,6 +280,7 @@ export async function registerAccount(options: {
       name: options.name,
       email: options.email,
       password: `synthetic-password-${randomUUID()}`,
+      categoryConsent: options.categoryConsent,
     }),
   });
   if (!registration.ok) throw new Error(`registration failed with ${registration.status}`);

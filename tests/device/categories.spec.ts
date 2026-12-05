@@ -114,7 +114,7 @@ for (const startedOn of startingDevices) {
   }) => {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
     const { actor, observer } = devices;
-    const account = await sharedAccount(devices, '분류 규칙');
+    const account = await sharedAccount(devices, '분류 규칙', 'never-agreed');
     await openSettings(actor);
     const panel = settingsPanel(actor, '나의 분류 규칙');
     await panel.getByLabel('가맹점에 포함된 말', { exact: true }).fill('규칙카페');
@@ -203,7 +203,7 @@ for (const startedOn of startingDevices) {
   }) => {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
     const { actor } = devices;
-    const account = await sharedAccount(devices, '공통 패턴');
+    const account = await sharedAccount(devices, '공통 패턴', 'never-agreed');
     const purchase: PatternPurchase = {
       merchant: '공통패턴시험점',
       amountWon: 345600,
@@ -218,7 +218,7 @@ for (const startedOn of startingDevices) {
       actor,
       csvTable([{ merchant: purchase.merchant, amountWon: purchase.amountWon, date: today }]),
     );
-    await previewTable(actor, { columns: csvColumns, issuer: '패턴 카드', jevSuggestions: false });
+    await previewTable(actor, { columns: csvColumns, issuer: '패턴 카드' });
     await dialog.locator('.draft').getByLabel('시간', { exact: true }).fill(purchase.time);
     expect(await registerDrafts(actor)).toBe('saved');
     const waiting = importedRow(account.name, purchase);

@@ -1,3 +1,4 @@
+import { categoryDisclosure } from '../../domain/jev-category';
 import { test, expect } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
@@ -43,7 +44,7 @@ test('failed Jev classification retains extracted rows and retry changes categor
   await submitRegistration(page);
 
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
-  await expect(page.getByText('Jev 분류를 사용하면', { exact: false })).toBeVisible();
+  await expect(page.getByText(categoryDisclosure, { exact: false })).toBeVisible();
 
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(syntheticSource);
   await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
@@ -89,9 +90,11 @@ test('cancelled preview classification preserves edits and permits a clean retry
     release = resolve;
   });
   let calls = 0;
+  // The read itself asks once; the retry under test is the next request.
+  const suggestionAfterRead = 1;
 
   await page.route('**/api/categories/suggest', async route => {
-    if (++calls === 1) await delayed;
+    if (++calls === suggestionAfterRead + 1) await delayed;
     await route
       .fulfill({
         json: { model: 'jev-1.13.0', categories: [{ category: '교통', confidence: 0.99 }] },
@@ -110,8 +113,6 @@ test('cancelled preview classification preserves edits and permits a clean retry
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
 
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(syntheticSource);
-  await page.getByLabel('읽은 뒤 Jev로 분류 제안 받기', { exact: true }).uncheck();
-
   await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
 
   const row = page.locator('.draft');
@@ -123,7 +124,7 @@ test('cancelled preview classification preserves edits and permits a clean retry
   await page.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }).click();
 
   try {
-    await expect.poll(() => calls).toBe(1);
+    await expect.poll(() => calls).toBe(suggestionAfterRead + 1);
     await expect(row.getByLabel('금액', { exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name: '가져오기 닫기', exact: true })).toBeDisabled();
     const stop = page.getByRole('button', { name: '분류 제안 중지', exact: true });
@@ -157,5 +158,5 @@ test('cancelled preview classification preserves edits and permits a clean retry
   expect(
     await (await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json(),
   ).toHaveLength(0);
-  expect(calls).toBe(2);
+  expect(calls).toBe(suggestionAfterRead + 2);
 });

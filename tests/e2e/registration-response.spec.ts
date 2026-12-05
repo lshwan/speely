@@ -1,4 +1,8 @@
-import { waitForRegistrationRetry, submitRegistration } from './helpers/registration';
+import {
+  agreeToCategorySuggestions,
+  waitForRegistrationRetry,
+  submitRegistration,
+} from './helpers/registration';
 import { test, expect } from '@playwright/test';
 
 for (const committed of [true, false])
@@ -14,6 +18,7 @@ for (const committed of [true, false])
     await page.getByLabel('이름', { exact: true }).fill('가입 응답 시험');
     await page.getByLabel('이메일', { exact: true }).fill(email);
     await page.getByLabel('비밀번호', { exact: true }).fill(password);
+    await agreeToCategorySuggestions(page);
 
     let writes = 0;
     let initialThrottle = committed;

@@ -1,3 +1,4 @@
+import { categoryAgreement } from '../../domain/jev-category';
 import { chromium, webkit, expect, devices } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -113,6 +114,7 @@ try {
   const email = `local-beta-${crypto.randomUUID()}@example.test`;
   await page.getByLabel('이메일', { exact: true }).fill(email);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+  await page.getByRole('checkbox', { name: categoryAgreement, exact: true }).check();
   await page.getByRole('button', { name: '내 가계부 만들기' }).click();
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await page.getByRole('textbox', { name: '카드 사용 원문', exact: true }).fill(raw);

@@ -1,4 +1,3 @@
-import { categoryDisclosure } from '../../domain/jev-category';
 import { suggestColumnsWithJev } from '../model/column-client';
 import { applyTableCategories } from '../../domain/extraction/table-category';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,12 +18,15 @@ export function TableImportReview({
   onBusy,
   onApply,
   categorySuggestions,
+  categoriesAgreed,
 }: {
   raw: string;
   busy: boolean;
   onBusy: (value: boolean) => void;
-  onApply: (rows: CaptureExtraction) => Promise<void>;
+  /** `categoryFailure` explains why the rows start uncategorized after a failed or stopped suggestion. */
+  onApply: (rows: CaptureExtraction, categoryFailure: string | null) => Promise<void>;
   categorySuggestions: CategorySuggestions;
+  categoriesAgreed: boolean;
 }) {
   const table = useMemo(() => {
     try {
@@ -52,8 +54,7 @@ export function TableImportReview({
     [confirmed, setConfirmed] = useState(false),
     [notice, setNotice] = useState('');
 
-  const [suggestCategories, setSuggestCategories] = useState(true),
-    [categorizing, setCategorizing] = useState(false);
+  const [categorizing, setCategorizing] = useState(false);
 
   const categoryAbort = useRef<AbortController | null>(null);
   useEffect(() => () => categoryAbort.current?.abort(), []);
@@ -109,28 +110,31 @@ export function TableImportReview({
     categorySuggestions.forget();
 
     try {
-      let rows = confirmedTableExtraction(raw, header, mapping, year, selected, {
+      const rows = confirmedTableExtraction(raw, header, mapping, year, selected, {
         issuer,
         kind,
         installments,
       });
-
-      if (suggestCategories) {
-        const controller = new AbortController();
-        categoryAbort.current = controller;
-        setCategorizing(true);
-
-        const { suggestMerchantCategories } = await import('../model/category-client');
-        rows = applyTableCategories(
-          rows,
-          await suggestMerchantCategories(
-            rows.map(row => row.merchant ?? ''),
-            { onProgress: setNotice, signal: controller.signal, suggestions: categorySuggestions },
-          ),
-        );
+      if (!categoriesAgreed) {
+        await onApply(rows, null);
+        return;
       }
 
-      await onApply(rows);
+      const controller = new AbortController();
+      categoryAbort.current = controller;
+      setCategorizing(true);
+      const { suggestMerchantCategories } = await import('../model/category-client');
+      const suggested = await suggestMerchantCategories(
+        rows.map(row => row.merchant ?? ''),
+        { onProgress: setNotice, signal: controller.signal, suggestions: categorySuggestions },
+      ).then(
+        suggestions => ({ rows: applyTableCategories(rows, suggestions), failure: null }),
+        (error: unknown) => ({
+          rows,
+          failure: error instanceof Error ? error.message : '분류 제안을 받지 못했어요.',
+        }),
+      );
+      await onApply(suggested.rows, suggested.failure);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '선택한 내용을 확인해 주세요.');
     } finally {
@@ -268,15 +272,6 @@ export function TableImportReview({
             />
           </label>
         </div>
-        <label className="table-choice">
-          <input
-            type="checkbox"
-            checked={suggestCategories}
-            onChange={e => setSuggestCategories(e.target.checked)}
-          />
-          가맹점 이름으로 Jev 분류 제안 받기
-        </label>
-        <p className="muted">{categoryDisclosure} 끄면 기타로 시작합니다.</p>
         <p className="muted">
           원화 거래를 가져옵니다. 할부개월이 다르거나 소비와 환불이 섞여 있으면 같은 종류의 행끼리
           선택하세요. 1개월은 일시불입니다. 카테고리는 이후 확인함에서 수정할 수 있어요.

@@ -1,8 +1,25 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 
 // The server's refusal once the account's daily Jev budget is spent (server/model/jev-client.ts).
 const jevQuotaMessage = '오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.';
+
+async function mapAndApproveTable(page: Page): Promise<void> {
+  await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
+  await page.getByRole('combobox', { name: '가맹점 열', exact: true }).selectOption('1');
+  await page.getByRole('combobox', { name: '거래 날짜 열', exact: true }).selectOption('2');
+  await page.getByRole('combobox', { name: '이용금액 열', exact: true }).selectOption('3');
+  await page.getByRole('textbox', { name: '이 표의 카드사', exact: true }).fill('시험카드');
+  await page
+    .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
+    .selectOption('purchase');
+  await page.getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true }).click();
+  await page
+    .getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.', {
+      exact: true,
+    })
+    .check();
+}
 
 for (const scenario of ['success', 'cancel', 'quota'] as const)
   test(`table category suggestion ${scenario}`, async ({ page }) => {
@@ -52,27 +69,7 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
       .fill(
         '가맹점,거래일자,이용금액\n다정 커피전문점,2026-09-09,3000\n다정 커피전문점,2026-09-09,5000\n테스트 한식당,2026-09-09,9000',
       );
-    await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
-
-    await page.getByRole('combobox', { name: '가맹점 열', exact: true }).selectOption('1');
-    await page.getByRole('combobox', { name: '거래 날짜 열', exact: true }).selectOption('2');
-    await page.getByRole('combobox', { name: '이용금액 열', exact: true }).selectOption('3');
-    await page.getByRole('textbox', { name: '이 표의 카드사', exact: true }).fill('시험카드');
-    await page
-      .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
-      .selectOption('purchase');
-
-    await expect(
-      page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }),
-    ).toBeChecked();
-    await page
-      .getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true })
-      .click();
-    await page
-      .getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.', {
-        exact: true,
-      })
-      .check();
+    await mapAndApproveTable(page);
 
     const bodies: string[] = [];
 
@@ -94,14 +91,10 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
     }
 
     if (scenario === 'quota') {
-      await expect(
-        page.getByRole('region', { name: '표 구조 확인', exact: true }).getByRole('status'),
-      ).toHaveText(jevQuotaMessage);
-      await expect(page.locator('.draft')).toHaveCount(0);
-
-      await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }).uncheck();
-      await page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
+      await expect(page.getByRole('alert')).toHaveText(jevQuotaMessage);
       await expect(page.locator('.draft')).toHaveCount(3);
+      for (const category of await page.getByLabel('카테고리', { exact: true }).all())
+        await expect(category).toHaveValue('기타');
       await page.getByRole('button', { name: '확인한 내역 3건 등록', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -116,15 +109,19 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
     }
 
     if (scenario !== 'success') {
-      await expect(
-        page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }),
-      ).toBeEnabled();
-      await expect(page.locator('.draft')).toHaveCount(0);
-      await expect(page.getByLabel('2행 포함', { exact: true })).toBeChecked();
+      await expect(page.getByRole('alert')).toContainText('분류 제안을 중지했어요');
+      await expect(page.locator('.draft')).toHaveCount(3);
+      for (const category of await page.getByLabel('카테고리', { exact: true }).all())
+        await expect(category).toHaveValue('기타');
 
       expect(
         await (await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json(),
       ).toHaveLength(0);
+
+      await mapAndApproveTable(page);
+      await page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
+      await expect(page.getByLabel('카테고리', { exact: true }).last()).toHaveValue('식비');
+      await expect(page.getByRole('alert')).toHaveCount(0);
       return;
     }
 

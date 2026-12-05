@@ -6,6 +6,8 @@ const noGroupCategories: never[] = [];
 
 const noRows: never[] = [];
 
+const offlineCategoryConsent = Object.freeze({ status: 'offline' as const });
+
 /** The entry screen of an app started offline: records spending for the last confirmed account and ledger, unsent. */
 export function OfflineEntry({
   ownerId,
@@ -41,6 +43,7 @@ export function OfflineEntry({
           rows={noRows}
           groupCategories={noGroupCategories}
           delivery="hold-until-session-check"
+          categoryConsent={offlineCategoryConsent}
           onClose={() => setImportOpen(false)}
           onDone={() => setImportOpen(false)}
         />

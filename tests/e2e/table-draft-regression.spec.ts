@@ -1,3 +1,4 @@
+import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 
@@ -75,7 +76,7 @@ for (const scenario of ['reviewed', 'raw-only', 'lost-response', 'newer-unrelate
     }
 
     await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
-    await page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true }).uncheck();
+    await suggestEveryCategoryAsOther(page);
 
     await page.getByRole('combobox', { name: '가맹점 열', exact: true }).selectOption('1');
     await page.getByRole('combobox', { name: '거래 날짜 열', exact: true }).selectOption('2');

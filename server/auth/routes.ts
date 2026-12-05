@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { passwordInput } from '../account/passwords';
 import { ApiError } from '../api-errors';
+import { categoryConsentVersion } from '../../domain/jev-category';
 import { logEvent } from '../telemetry/server-logger';
 import type { AuthService } from './service';
 import { addressRateLimit } from '../rate-limit-keys';
@@ -25,6 +26,7 @@ const registrationSchema = credentialsSchema.extend({
     .min(1)
     .max(40)
     .refine(name => !name.includes('\u0000')),
+  categoryConsent: z.literal(categoryConsentVersion).optional(),
 });
 
 const passwordChangeSchema = z
@@ -59,8 +61,15 @@ export function registerAuthRoutes(
     '/api/auth/register',
     { config: { rateLimit: addressRateLimit(10) } },
     async (request, reply) => {
-      const signedIn = await auth.register(registrationSchema.parse(request.body));
+      const registration = registrationSchema.parse(request.body);
+      const signedIn = await auth.register(registration);
       logEvent(request.log, { event: 'account.registered', accountId: signedIn.user.id });
+      if (registration.categoryConsent)
+        logEvent(request.log, {
+          event: 'consent.granted',
+          accountId: signedIn.user.id,
+          consentVersion: registration.categoryConsent,
+        });
       setSessionCookie(reply, signedIn.session);
       return { user: signedIn.user, csrf: signedIn.session.csrf };
     },

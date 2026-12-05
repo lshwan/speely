@@ -809,6 +809,9 @@ final class SpeelyUITests: XCTestCase {
     let merchants = webView.textFields.matching(identifier: "가맹점")
     XCTAssertEqual(merchants.element(boundBy: 0).value as? String, "테스트식당")
     XCTAssertEqual(merchants.element(boundBy: 1).value as? String, "다정카페")
+    if options.cancelsCategorySuggestion {
+      XCTAssertFalse(webView.staticTexts["분류 제안을 중지했어요. 선택한 내역은 유지됩니다."].exists)
+    }
     if options.checksJevCategoriesWithoutColumnSuggestion {
       let categories = webView.otherElements.matching(NSPredicate(format: "label == %@", "카테고리"))
       XCTAssertEqual(categories.count, 2)
@@ -882,8 +885,7 @@ final class SpeelyUITests: XCTestCase {
     tapVisibleControl(app, approval)
     if options.selectsRowBatches { selectNextRowBatch(app, webView, approval: approval) }
     if options.cancelsCategorySuggestion {
-      cancelCategorySuggestionAndReselect(
-        app, webView, approval: approval, originalCardText: originalCardText)
+      cancelCategorySuggestionAndReselect(app, webView, approvalLabel: approvalLabel)
     }
     tapTableButton(app, webView, "선택한 행으로 거래 미리보기")
   }
@@ -950,8 +952,7 @@ final class SpeelyUITests: XCTestCase {
   }
 
   private func cancelCategorySuggestionAndReselect(
-    _ app: XCUIApplication, _ webView: XCUIElement, approval: XCUIElement,
-    originalCardText: String
+    _ app: XCUIApplication, _ webView: XCUIElement, approvalLabel: String
   ) {
     tapTableButton(app, webView, "선택한 행으로 거래 미리보기")
     XCTAssertTrue(
@@ -960,17 +961,17 @@ final class SpeelyUITests: XCTestCase {
     tapTableButton(app, webView, "분류 제안 중지")
     let stopped = webView.staticTexts["분류 제안을 중지했어요. 선택한 내역은 유지됩니다."]
     XCTAssertTrue(stopped.waitForExistence(timeout: 30))
-    XCTAssertEqual(webView.textViews["카드 사용 원문"].value as? String, originalCardText)
-    XCTAssertFalse(webView.textFields.matching(identifier: "가맹점").firstMatch.exists)
-    for rowNumber in 2...27 {
-      XCTAssertEqual(webView.switches["\(rowNumber)행 포함"].value as? String, "1")
-    }
-    XCTAssertTrue(webView.buttons["선택한 행으로 거래 미리보기"].isEnabled)
-    attachText(
-      app.debugDescription,
-      named: "Native category cancelled with selection retained before retry")
-    attachScreenshot(of: app, named: "Native category cancellation retains table")
+    XCTAssertTrue(webView.buttons["표 구조 확인"].waitForExistence(timeout: 15))
+    let categories = webView.otherElements.matching(NSPredicate(format: "label == %@", "카테고리"))
+    XCTAssertGreaterThan(categories.count, 0)
+    XCTAssertEqual(categories.matching(NSPredicate(format: "value != %@", "기타")).count, 0)
+    attachText(app.debugDescription, named: "Native category stop leaves the rows in 기타")
+    attachScreenshot(of: app, named: "Native category stop leaves the rows in 기타")
 
+    tapTableButton(app, webView, "표 구조 확인")
+    XCTAssertTrue(webView.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
+    mapTableColumns(app, webView)
+    tapTableButton(app, webView, "날짜·금액을 읽을 수 있는 행 선택")
     scrollAndTap(
       webView.buttons["행 선택 해제"].firstMatch, in: webView, direction: .down, maximumSwipes: 12)
     for rowLabel in ["2행 포함", "3행 포함"] {
@@ -978,6 +979,7 @@ final class SpeelyUITests: XCTestCase {
         .firstMatch
       scrollAndTap(rowSwitch, in: webView, direction: .up, maximumSwipes: 8)
     }
+    let approval = firstElement(in: webView.descendants(matching: .any), labelled: approvalLabel)
     scrollAndTap(approval, in: webView, direction: .up, maximumSwipes: 12)
   }
 
@@ -1128,6 +1130,10 @@ final class SpeelyUITests: XCTestCase {
     }
   }
 
+  /// The sign-up form's required checkbox (`categoryAgreement` in domain/jev-category.ts).
+  private let categoryAgreement =
+    "가맹점 이름을 Jev로 보내 분류 제안을 받고, 익명 기록으로 90일 보관하는 데 동의해요"
+
   private func registerAccount(
     _ webView: XCUIElement, name: String, email: String,
     fieldLookup: RegistrationFieldLookup = .position
@@ -1144,6 +1150,7 @@ final class SpeelyUITests: XCTestCase {
       typeText(email, into: webView.textFields["hello@example.com"])
     }
     typeText(testPassword, into: authPasswordField(in: webView))
+    tapRevealed(webView.switches[categoryAgreement], in: webView)
     createLedger.tap()
   }
 

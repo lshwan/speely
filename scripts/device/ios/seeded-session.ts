@@ -1,3 +1,4 @@
+import { categoryConsentVersion } from '../../../domain/jev-category';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { sessionCookieName } from '../../../server/auth/sessions';
@@ -59,6 +60,7 @@ export async function startSeededSession(
         name: plan.name,
         email: `ios-seeded-${randomUUID()}@example.test`,
         password,
+        categoryConsent: categoryConsentVersion,
       });
     case 'fixture-account':
       return signInThroughApi(origin, '/api/auth/login', { email: plan.email, password });

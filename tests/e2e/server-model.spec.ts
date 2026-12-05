@@ -1,3 +1,4 @@
+import { agreeToCategorySuggestions } from './helpers/registration';
 import { test, expect } from '@playwright/test';
 import { e2eDatabasePath } from './helpers/e2e-servers';
 import {
@@ -22,6 +23,7 @@ test('real on-device design behind the Jev guard edits a diary and Jev answers a
     .getByLabel('이메일', { exact: true })
     .fill(`real-model-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+  await agreeToCategorySuggestions(page);
   await page.getByRole('button', { name: '내 가계부 만들기' }).click();
   await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();

@@ -197,14 +197,19 @@ function tableFile(format: 'csv' | 'xlsx'): TableFile {
   }
 }
 
-for (const { format, useJevCategories } of [
-  { format: 'csv', useJevCategories: true },
-  { format: 'xlsx', useJevCategories: false },
+for (const { format, categoryAgreement } of [
+  { format: 'csv', categoryAgreement: 'agreed-at-sign-up' },
+  { format: 'xlsx', categoryAgreement: 'never-agreed' },
 ] as const) {
+  const useJevCategories = categoryAgreement === 'agreed-at-sign-up';
   test(`a ${format} statement import ${useJevCategories ? 'with' : 'without'} Jev categories lands in every view once`, async ({
     page,
   }) => {
-    const owner = await registerSyntheticAccount(page.request, `${format} 작성자`);
+    const owner = await registerSyntheticAccount(
+      page.request,
+      `${format} 작성자`,
+      categoryAgreement,
+    );
     const group = owner.personalGroupId;
 
     await page.route('**/api/extraction/columns', async route => {
@@ -218,6 +223,10 @@ for (const { format, useJevCategories } of [
     });
 
     await routeCategorySuggestions(page, tableRows);
+    let suggestionRequests = 0;
+    page.on('request', request => {
+      if (request.url().endsWith('/api/categories/suggest')) suggestionRequests++;
+    });
 
     await openLedger(page, group);
     await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
@@ -226,9 +235,6 @@ for (const { format, useJevCategories } of [
     if (format === 'csv')
       await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
     await expect(page.getByRole('heading', { name: '표를 한 번 확인하고 가져오기' })).toBeVisible();
-    const categories = page.getByLabel('가맹점 이름으로 Jev 분류 제안 받기', { exact: true });
-    if (useJevCategories) await categories.check();
-    else await categories.uncheck();
 
     await page.getByRole('button', { name: 'Jev로 열 제안', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '이용금액 열', exact: true })).toHaveValue('3');
@@ -259,6 +265,7 @@ for (const { format, useJevCategories } of [
         category: useJevCategories ? row.category : '기타',
       }),
     );
+    expect(suggestionRequests > 0).toBe(useJevCategories);
     await expectLedgerViews(page, { state: { rows }, viewer: owner.name });
     await page.reload();
     await expectLedgerViews(page, { state: { rows }, viewer: owner.name });

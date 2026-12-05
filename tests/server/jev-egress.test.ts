@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { jevModel } from '../../domain/jev-model';
+import { categoryConsentVersion } from '../../domain/jev-category';
 import { seoulDate } from '../../domain/ledger';
 import { jevEndpoint } from '../../server/model/jev-client';
 import { jevFeatures, type JevFeature } from '../../server/telemetry/log-records';
@@ -352,12 +353,14 @@ async function seedHousehold(origin: string): Promise<{ owner: ApiSession; group
     allowedOrigin,
     name: household.ownerName,
     email: household.ownerEmail,
+    categoryConsent: categoryConsentVersion,
   });
   const member = await registerAccount({
     origin,
     allowedOrigin,
     name: household.memberName,
     email: household.memberEmail,
+    categoryConsent: categoryConsentVersion,
   });
   const me = z
     .object({ groups: z.array(z.object({ id: z.string() })).min(1) })
@@ -454,6 +457,25 @@ describe(`what ${productionImage ? `the image ${productionImage}` : 'the product
 
     const allSent = sent.map(egress => egress.body).join('\n');
     for (const placeholder of step.placeholders) expect(allSent).toContain(placeholder);
+  });
+
+  it('sends no merchant name for an account that never agreed to categorization', async () => {
+    if (!running.server) throw new Error('the server is not running');
+    const before = recordedSoFar().length;
+    const unagreed = await registerAccount({
+      origin: running.server.origin,
+      allowedOrigin,
+      name: '동의전계정',
+      email: `egress-unagreed-${randomUUID()}@example.test`,
+    });
+
+    const refused = await unagreed.post('/categories/suggest', {
+      merchants: ['스타벅스 강남점'],
+      batchId: randomUUID(),
+    });
+
+    expect(refused.status).toBe(403);
+    expect(recordedSoFar().length).toBe(before);
   });
 
   it('sends nothing after the steps that no step inspected', async () => {

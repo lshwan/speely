@@ -66,6 +66,7 @@ test('stored native model output is checked before review', async ({ page }) => 
         rows: [],
         members: [me.user],
         groupCategories: [],
+        categoryConsent: { status: 'agreed' },
         onClose: () => root.unmount(),
         onDone: () => root.unmount(),
         initialCapture: {
@@ -180,6 +181,7 @@ for (const complete of [false, true])
           rows: [],
           members: [me.user],
           groupCategories: [],
+          categoryConsent: { status: 'agreed' },
           onClose: () => root.unmount(),
           onDone: () => root.unmount(),
           initialCapture: {

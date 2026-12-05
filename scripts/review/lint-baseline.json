@@ -64,7 +64,7 @@
     "react-hooks(exhaustive-deps)": 1
   },
   "app/import/TableImportReview.tsx": {
-    "eslint(id-length)": 11,
+    "eslint(id-length)": 10,
     "eslint(no-nested-ternary)": 2,
     "react(no-array-index-key)": 2
   },
