@@ -105,3 +105,30 @@ test('an invite list read before a new invite arrives late without dropping the 
     page.getByLabel('초대 코드', { exact: true }).and(page.locator('[readonly]')),
   ).toHaveValue(token);
 });
+
+test('a sharing list that failed to load keeps its error after a background ledger refresh succeeds', async ({
+  page,
+}) => {
+  const sharingReads = /\/api\/groups\/[^/]+\/(members|invites)$/;
+  await page.clock.install();
+  const account = await registerSyntheticAccount(page.request, '초대한 사람');
+  await openLedger(page, account.personalGroupId);
+  await page.route(sharingReads, route => route.abort('internetdisconnected'));
+  await page.getByRole('button', { name: '함께 쓰기', exact: true }).click();
+  const failure = page
+    .getByRole('alert')
+    .filter({ hasText: '서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.' });
+  await expect(failure).toBeVisible();
+
+  await page.unroute(sharingReads);
+  const ledgerRead = page.waitForResponse(
+    response =>
+      response.request().method() === 'GET' &&
+      /\/api\/groups\/[^/]+\/transactions$/.test(response.url()) &&
+      response.ok(),
+  );
+  await page.clock.fastForward(30_000);
+  await ledgerRead;
+
+  await expect(failure).toBeVisible();
+});

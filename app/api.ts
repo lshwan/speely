@@ -25,33 +25,39 @@ const uncertainWriteNotice = ' 저장 요청이 처리됐는지는 아직 확인
 
 const unreachableMessage = '서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.';
 
+const offlineMessage = '인터넷에 연결되어 있지 않아요. 연결을 확인한 뒤 다시 시도하세요.';
+
 const timeoutMessage = '응답을 기다리는 시간이 길어졌어요. 연결을 확인하고 다시 시도하세요.';
 
-/** Read failures that say nothing about saved data, so a later successful request makes them stale. */
-const connectionReadFailureMessages: ReadonlySet<string> = new Set([
-  unreachableMessage,
-  timeoutMessage,
-]);
+const serverRefusalFallback = '연결을 확인하고 다시 시도하세요.';
 
-export function clearsOnceConnected(message: string): boolean {
-  return connectionReadFailureMessages.has(message);
+/** POST routes that only read or ask Jev: a lost reply cannot have saved anything. */
+const readOnlyPostPath =
+  /^\/(categories\/suggest|extraction\/(read|columns)|model-download-ticket|groups\/[^/]+\/(chat|query|design\/(guard|review)))$/;
+
+type RequestLine = { path: string; method: string };
+
+function mayChangeData({ path, method }: RequestLine): boolean {
+  if (method === 'GET') return false;
+  return !(method === 'POST' && readOnlyPostPath.test(path));
 }
 
-function writeNotice(method: string): string {
-  return method === 'GET' ? '' : uncertainWriteNotice;
+function writeNotice(request: RequestLine): string {
+  return mayChangeData(request) ? uncertainWriteNotice : '';
 }
 
 /** The transport's own error text (addresses, platform wording) never reaches the screen. */
-function unreachableError(method: string): ApiClientError {
-  return new ApiClientError(unreachableMessage + writeNotice(method), 0);
+function unreachableError(request: RequestLine): ApiClientError {
+  const message = globalThis.navigator?.onLine === false ? offlineMessage : unreachableMessage;
+  return new ApiClientError(message + writeNotice(request), 0);
 }
 
 /** Parse a response body; a non-JSON page (proxy error, captive portal) becomes an uncertain 502 whatever its status. */
-function parseResponseJson(text: string, status: number, method: string): unknown {
+function parseResponseJson(text: string, status: number, request: RequestLine): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw new ApiClientError(unreadableResponseMessage + writeNotice(method), 502, { status });
+    throw new ApiClientError(unreadableResponseMessage + writeNotice(request), 502, { status });
   }
 }
 
@@ -84,6 +90,7 @@ export async function api<T = unknown>(
   signal?: AbortSignal,
 ): Promise<T> {
   signal?.throwIfAborted();
+  const request = { path, method };
 
   if (Capacitor.isNativePlatform()) {
     const origin = import.meta.env.VITE_API_ORIGIN as string | undefined;
@@ -122,17 +129,17 @@ export async function api<T = unknown>(
       readTimeout: 120000,
     }).catch(() => {
       signal?.throwIfAborted();
-      throw unreachableError(method);
+      throw unreachableError(request);
     });
 
     signal?.throwIfAborted();
     const json =
       typeof response.data === 'string'
-        ? parseResponseJson(response.data, response.status, method)
+        ? parseResponseJson(response.data, response.status, request)
         : response.data;
 
     if (response.status < 200 || response.status >= 300) {
-      const fallback = json?.error ?? '연결을 확인하고 다시 시도하세요.';
+      const fallback = serverErrorMessage(json) ?? serverRefusalFallback;
       const header = (name: string) =>
         Object.entries(response.headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
       throw new ApiClientError(
@@ -173,10 +180,10 @@ export async function api<T = unknown>(
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
 
-    const json = parseResponseJson(await response.text(), response.status, method);
+    const json = parseResponseJson(await response.text(), response.status, request);
 
     if (!response.ok) {
-      const fallback = serverErrorMessage(json) ?? '연결을 확인하고 다시 시도하세요.';
+      const fallback = serverErrorMessage(json) ?? serverRefusalFallback;
       throw new ApiClientError(
         withErrorReference(
           response.status === 429
@@ -194,9 +201,9 @@ export async function api<T = unknown>(
   } catch (error) {
     // A timeout does not prove that a write failed on the server. Keep it in
     // the uncertain-error class so exact-request outbox recovery remains intact.
-    if (timedOut) throw new ApiClientError(timeoutMessage + writeNotice(method), 504);
+    if (timedOut) throw new ApiClientError(timeoutMessage + writeNotice(request), 504);
 
-    if (error instanceof TypeError) throw unreachableError(method);
+    if (error instanceof TypeError) throw unreachableError(request);
 
     throw error;
   } finally {

@@ -51,7 +51,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, apiGet, ApiClientError, clearsOnceConnected, setCsrf } from './api';
+import { api, apiGet, ApiClientError, setCsrf } from './api';
 import { z } from 'zod';
 import {
   widgetSchema,
@@ -128,6 +128,7 @@ function App() {
   const [doc, setDoc] = useState<Dashboard>(() => template('paper'));
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
+  const [loadFailure, setLoadFailure] = useState('');
   const [notice, setNotice] = useState('');
 
   const { verificationToken, recoveryToken, clearVerificationToken } = useAccountLinks(setError);
@@ -207,7 +208,7 @@ function App() {
       if (e instanceof ApiClientError && e.status === 401) await endRefusedSession();
       else {
         setSessionUnavailable(true);
-        setError((e as Error).message);
+        setLoadFailure((e as Error).message);
         const offlineCheck = await lastSession.startOffline();
         setSessionNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
       }
@@ -307,7 +308,7 @@ function App() {
       ]);
       if (!isCurrent()) return;
       setRefreshFailed(false);
-      setError(current => (clearsOnceConnected(current) ? '' : current));
+      setLoadFailure('');
       setLoadedLedgerScope(startedScope);
       setRows(current => keepUnsavedRows(transactions, current, unsavedRowIds.current));
       setMembers(groupMembers);
@@ -378,7 +379,7 @@ function App() {
     if (group)
       void refresh(group, 'replace')
         .catch(e => {
-          if (isCurrentLoad) setError(e.message);
+          if (isCurrentLoad) setLoadFailure(e.message);
         })
         .finally(() => {
           if (isCurrentLoad) setSettledLedgerScope(startedScope);
@@ -705,7 +706,7 @@ function App() {
         ownerId={lastSession.offlineStart.ownerId}
         groupId={lastSession.offlineStart.groupId}
         onRetry={() => {
-          setError('');
+          setLoadFailure('');
           setLoading(true);
           void loadMe();
         }}
@@ -729,7 +730,7 @@ function App() {
         <button
           className="secondary"
           onClick={() => {
-            setError('');
+            setLoadFailure('');
             setLoading(true);
             void loadMe();
           }}
@@ -923,6 +924,14 @@ function App() {
           <div className="banner error" role="alert">
             {error}
             <button aria-label="오류 닫기" onClick={() => setError('')}>
+              <X size={16} />
+            </button>
+          </div>
+        )}
+        {loadFailure && (
+          <div className="banner error" role="alert">
+            {loadFailure}
+            <button aria-label="오류 닫기" onClick={() => setLoadFailure('')}>
               <X size={16} />
             </button>
           </div>

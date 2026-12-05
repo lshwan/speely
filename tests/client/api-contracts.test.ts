@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
 
 import { z } from 'zod';
-import { api, apiGet, ApiClientError, clearsOnceConnected } from '../../app/api';
+import { api, apiGet, ApiClientError } from '../../app/api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -124,18 +124,31 @@ const failTransport = () =>
     }),
   );
 
-test('a read that cannot reach the server clears once a later request succeeds; a write stays', async () => {
-  failTransport();
-  const readFailure = await api('/me').catch((error: unknown) => error);
-  const writeFailure = await api('/groups/g/transactions', 'POST', { transactions: [] }).catch(
-    (error: unknown) => error,
-  );
+const unreachable = '서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.';
+const uncertainSave = ' 저장 요청이 처리됐는지는 아직 확인할 수 없어요.';
 
-  expect(readFailure).toMatchObject({
+test.each([
+  { path: '/me', method: 'GET', message: unreachable },
+  { path: '/groups/g/chat', method: 'POST', message: unreachable },
+  { path: '/extraction/read', method: 'POST', message: unreachable },
+  { path: '/groups/g/transactions', method: 'POST', message: unreachable + uncertainSave },
+  { path: '/groups/g/dashboards/d', method: 'PUT', message: unreachable + uncertainSave },
+])(
+  'a $method $path that cannot reach the server says only what the request could have changed',
+  async ({ path, method, message }) => {
+    failTransport();
+    await expect(api(path, method, method === 'GET' ? undefined : {})).rejects.toMatchObject({
+      status: 0,
+      message,
+    });
+  },
+);
+
+test('a device that knows it is offline says so instead of blaming the server', async () => {
+  failTransport();
+  vi.stubGlobal('navigator', { onLine: false });
+  await expect(api('/me')).rejects.toMatchObject({
     status: 0,
-    message: '서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.',
+    message: '인터넷에 연결되어 있지 않아요. 연결을 확인한 뒤 다시 시도하세요.',
   });
-  expect(clearsOnceConnected(String((readFailure as Error).message))).toBe(true);
-  expect(clearsOnceConnected(String((writeFailure as Error).message))).toBe(false);
-  expect(clearsOnceConnected('요청을 처리하지 못했습니다. (오류 번호 0af76519)')).toBe(false);
 });

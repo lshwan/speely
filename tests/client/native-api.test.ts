@@ -193,3 +193,13 @@ it('keeps a cancelled native request cancelled when its transport also fails', a
     name: 'AbortError',
   });
 });
+
+it('never shows a native server body whose error is not text', async () => {
+  vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.test');
+  native.request.mockResolvedValueOnce({ status: 404, data: { error: { code: 'missing' } } });
+
+  await expect(api('/groups/example/members')).rejects.toMatchObject({
+    status: 404,
+    message: '연결을 확인하고 다시 시도하세요.',
+  });
+});

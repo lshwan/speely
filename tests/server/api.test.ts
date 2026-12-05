@@ -57,6 +57,19 @@ it('refuses account and ledger names holding a NUL character, which Postgres tex
   expect(group.statusCode).toBe(400);
 });
 
+it('answers a signed-in call to an unknown route with fixed Korean text, not the framework default', async () => {
+  const owner = await register('unknown-route@example.test');
+  const response = await server.app.inject({
+    method: 'POST',
+    url: '/api/no-such-route',
+    headers: owner.headers,
+  });
+  expect(response.statusCode).toBe(404);
+  expect(response.json()).toEqual({
+    error: '요청한 기능을 찾지 못했어요. 앱을 최신 버전으로 업데이트해 주세요.',
+  });
+});
+
 it('refuses a blank sign-up name by field and stores a padded one trimmed', async () => {
   const blank = await server.app.inject({
     method: 'POST',

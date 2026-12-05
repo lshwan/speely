@@ -41,6 +41,8 @@ import { traceAsyncStep } from './telemetry/tracing';
 // Above the Google load balancer's 600 s backend keepalive: closing first races its reuse into 502s.
 const idleConnectionTimeoutMs = 620_000;
 
+const unknownRouteMessage = '요청한 기능을 찾지 못했어요. 앱을 최신 버전으로 업데이트해 주세요.';
+
 export async function createApp(
   options: {
     store?: Store;
@@ -199,6 +201,9 @@ export async function createApp(
       .code(status >= 400 && status < 500 ? status : 500)
       .send({ error: status === 429 ? '잠시 후 다시 시도하세요.' : '요청을 처리하지 못했습니다.' });
   });
+
+  // An installed app older or newer than the server may call a route it lacks; it shows this text.
+  app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: unknownRouteMessage }));
 
   app.get('/api/health', async () => ({ ok: true }));
   registerLedgerRoutes(app, store, categories);
