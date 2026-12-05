@@ -63,6 +63,7 @@ for (const revoked of [false, true])
     else {
       await expect(page.locator('.big-money')).toHaveText('0원');
       await expectLedgerViews(page, { state: { rows: [] }, viewer: '연결 복구 시험' });
+      await expect(page.getByRole('alert')).toHaveCount(0);
     }
 
     expect(recoveryRequests).toBe(1);

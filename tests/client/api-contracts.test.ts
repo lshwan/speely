@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
 
 import { z } from 'zod';
-import { api, apiGet, ApiClientError } from '../../app/api';
+import { api, apiGet, ApiClientError, clearsOnceConnected } from '../../app/api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -114,4 +114,28 @@ test('names the web client and its version on every request', async () => {
   await api('/me');
   const [, init] = vi.mocked(fetch).mock.calls[0];
   expect(new Headers(init?.headers).get('x-speely-client')).toMatch(/^web\/\d+\.\d+\.\d+/);
+});
+
+const failTransport = () =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('Failed to fetch http://127.0.0.1:4183/api/me');
+    }),
+  );
+
+test('a read that cannot reach the server clears once a later request succeeds; a write stays', async () => {
+  failTransport();
+  const readFailure = await api('/me').catch((error: unknown) => error);
+  const writeFailure = await api('/groups/g/transactions', 'POST', { transactions: [] }).catch(
+    (error: unknown) => error,
+  );
+
+  expect(readFailure).toMatchObject({
+    status: 0,
+    message: '서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.',
+  });
+  expect(clearsOnceConnected(String((readFailure as Error).message))).toBe(true);
+  expect(clearsOnceConnected(String((writeFailure as Error).message))).toBe(false);
+  expect(clearsOnceConnected('요청을 처리하지 못했습니다. (오류 번호 0af76519)')).toBe(false);
 });
