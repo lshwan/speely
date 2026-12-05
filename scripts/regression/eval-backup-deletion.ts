@@ -10,7 +10,7 @@ import { createEncryptedBackup, restoreEncryptedBackup } from '../../server/back
 import type { TransactionInput } from '../../domain/contracts';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
 import { accountIdSchema, ledgerIdSchema } from '../../server/ids';
-import { createInvite, joinLedger } from '../../server/groups/service';
+import { addLedger, createInvite, joinLedger, listLedgers } from '../../server/groups/service';
 
 const directory = await mkdtemp(join(tmpdir(), 'speely-deletion-backup-'));
 
@@ -42,7 +42,7 @@ try {
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, 'SYNTHETIC', 'unused');
 
-  const group = ledgerIdSchema.parse((await live.createGroup(owner, 'SYNTHETIC')).id);
+  const group = ledgerIdSchema.parse((await addLedger(live, owner, 'SYNTHETIC')).id);
 
   await joinLedger(live, family, (await createInvite(live, owner, group)).token);
   await live.setConsent(owner, true);
@@ -113,7 +113,7 @@ try {
     owner,
   );
   assert.equal((await restored.consent(owner)).enabled, true);
-  assert.equal((await restored.groups(family))[0].ownerId, owner);
+  assert.equal((await listLedgers(restored, family))[0].ownerId, owner);
   assert.equal(
     (
       await restored.db

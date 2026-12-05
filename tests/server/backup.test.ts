@@ -24,7 +24,13 @@ import {
   listTransactions,
 } from '../../server/ledger/service';
 import { createLedger, newAccountId } from './test-store';
-import { createInvite, joinLedger } from '../../server/groups/service';
+import {
+  addGroupCategory,
+  createInvite,
+  joinLedger,
+  listGroupCategories,
+} from '../../server/groups/service';
+import { listDashboards, saveDashboard } from '../../server/diary/service';
 
 let directory: string;
 
@@ -89,15 +95,23 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
     .prepare('INSERT INTO sessions VALUES(?,?,?,?)')
     .run(hash('oldtoken'), a, 'oldcsrf', Date.now() + 100000);
   const invite = (await createInvite(source, a, group)).token;
-  const category = await source.addGroupCategory(a, group, {
-    name: 'BACKUP_PRIVATE_CATEGORY',
-    baseCategory: '카페',
-  });
+  const category = await addGroupCategory(
+    source,
+    { accountId: a, ledgerId: group },
+    {
+      name: 'BACKUP_PRIVATE_CATEGORY',
+      baseCategory: '카페',
+    },
+  );
 
   const document = template('paper');
   document.widgets[0].query.groupCategoryId = category.id;
 
-  const dashboard = await source.saveDashboard(a, group, randomUUID(), 0, document);
+  const dashboard = await saveDashboard(
+    source,
+    { accountId: a, ledgerId: group, dashboardId: randomUUID(), revision: 0 },
+    document,
+  );
 
   const row: TransactionInput = {
     clientId: randomUUID(),
@@ -169,8 +183,8 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
     await created.db.prepare(quarantineColumns).all('recovery_quarantine'),
   );
   expect(await listTransactions(recovered, b, group)).toHaveLength(1);
-  expect(await recovered.groupCategories(b, group)).toEqual([category]);
-  expect(await recovered.dashboards(a, group)).toEqual([dashboard]);
+  expect(await listGroupCategories(recovered, b, group)).toEqual([category]);
+  expect(await listDashboards(recovered, a, group)).toEqual([dashboard]);
   expect((await listTransactions(recovered, a, group))[0]).toEqual(transaction);
   await expect(listTransactions(recovered, c, group)).rejects.toThrow();
   await expect(

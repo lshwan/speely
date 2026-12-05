@@ -324,8 +324,7 @@
     "typescript(consistent-type-imports)": 1
   },
   "server/store.ts": {
-    "eslint(id-length)": 10,
-    "eslint(max-params)": 3
+    "eslint(id-length)": 8
   },
   "tests/client/abort-scope.test.ts": {
     "eslint(id-length)": 4

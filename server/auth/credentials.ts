@@ -14,6 +14,19 @@ export async function findAccountByEmail(
     : undefined;
 }
 
+export async function isEmailRegistered(database: Database, email: string): Promise<boolean> {
+  return (await database.prepare('SELECT 1 FROM users WHERE email=?').get(email)) !== undefined;
+}
+
+export async function insertAccount(
+  database: Database,
+  account: { id: string; email: string; name: string; passwordHash: string },
+): Promise<void> {
+  await database
+    .prepare('INSERT INTO users VALUES(?,?,?,?)')
+    .run(account.id, account.email, account.name, account.passwordHash);
+}
+
 export async function findAccountProfile(
   database: Database,
   userId: string,

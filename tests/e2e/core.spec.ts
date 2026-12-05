@@ -12,7 +12,9 @@ import {
 } from './helpers/ledger-views';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
 import { accountIdSchema, ledgerIdSchema } from '../../server/ids';
-import { createInvite, joinLedger } from '../../server/groups/service';
+import { addLedger, createInvite, joinLedger } from '../../server/groups/service';
+import { listDashboards } from '../../server/diary/service';
+import { dashboardSchema } from '../../domain/contracts';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -887,7 +889,7 @@ test('community pattern hint comes from consented DB contributions and needs exp
         .prepare('INSERT INTO users VALUES(?,?,?,?)')
         .run(id, `${id}@example.test`, '합성 패턴 기여자', 'unused');
 
-      const group = ledgerIdSchema.parse((await store.createGroup(id, '시험 기여 원장')).id);
+      const group = ledgerIdSchema.parse((await addLedger(store, id, '시험 기여 원장')).id);
       await store.setConsent(id, true);
 
       await importTransactions(store, {
@@ -1052,10 +1054,13 @@ test('card holder and spender can differ from recorder and their dashboard filte
       viewer: '테스터',
     });
 
-    const doc = (await store.dashboards(me.user.id, me.groups[0].id))[0].document;
-    expect(
-      doc.widgets.find((widget: { kind: string }) => widget.kind === 'total').query,
-    ).toMatchObject({ payerId: me.user.id, consumerId: me.user.id });
+    const doc = dashboardSchema.parse(
+      (await listDashboards(store, me.user.id, me.groups[0].id))[0].document,
+    );
+    expect(doc.widgets.find(widget => widget.kind === 'total')?.query).toMatchObject({
+      payerId: me.user.id,
+      consumerId: me.user.id,
+    });
   } finally {
     await store.close();
   }

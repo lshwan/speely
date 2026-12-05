@@ -16,6 +16,12 @@ import {
 import { redactIdentifiers } from '../../domain/extraction/extraction';
 import { resolvePlanQuery, type PlanAliases, type PlanQuery } from '../../domain/plan-query';
 import type { LedgerQuery } from '../../domain/contracts';
+import {
+  findGroupCategory,
+  listGroupCategories,
+  listLedgerMembers,
+  requireLedgerMember,
+} from '../groups/service';
 
 type Context = PlanAliases & { labels: Record<string, string> };
 
@@ -26,7 +32,7 @@ export class AiService {
   ) {}
 
   private async context(userId: string, groupId: string): Promise<Context> {
-    const members = await this.store.members(userId, groupId);
+    const members = await listLedgerMembers(this.store, userId, groupId);
     const people = new Map<string, string | null>([
       ['all', null],
       ['me', userId],
@@ -39,7 +45,7 @@ export class AiService {
     });
 
     const categories = new Map(
-      (await this.store.groupCategories(userId, groupId)).map((category, index) => [
+      (await listGroupCategories(this.store, userId, groupId)).map((category, index) => [
         `group${index}`,
         category,
       ]),
@@ -91,12 +97,12 @@ export class AiService {
 
     const plan = readChatPlan(await this.askJev(userId, request, candidates), candidates);
     // Recheck membership after inference: a user may leave while the model runs.
-    await this.store.member(userId, groupId);
+    await requireLedgerMember(this.store, userId, groupId);
     if (!plan.answerable) return { text: chatClarification };
     const query = this.query(plan.query, context);
 
     for (const person of [query.ownerId, query.payerId, query.consumerId])
-      if (person) await this.store.member(person, groupId);
+      if (person) await requireLedgerMember(this.store, person, groupId);
 
     const allRows = await listTransactions(this.store, userId, groupId);
     const rows = selectTransactions(allRows, query);
@@ -111,7 +117,13 @@ export class AiService {
     const [from, to] = bounds(query, new Date());
     // Resolve by the original ID: renaming/archiving can reorder aliases during inference.
     const categoryLabel = query.groupCategoryId
-      ? (await this.store.groupCategory(userId, groupId, query.groupCategoryId)).name
+      ? (
+          await findGroupCategory(this.store, {
+            accountId: userId,
+            ledgerId: groupId,
+            categoryId: query.groupCategoryId,
+          })
+        ).name
       : query.category;
     const scope = `기록: ${context.labels[plan.query.recorder]}${plan.query.cardHolder && plan.query.cardHolder !== 'all' ? ' · 카드: ' + context.labels[plan.query.cardHolder] : ''}${plan.query.spender && plan.query.spender !== 'all' ? ' · 소비: ' + context.labels[plan.query.spender] : ''} · ${query.period === 'all' ? '전체 기간' : from + ' ~ ' + to}${categoryLabel ? ' · ' + categoryLabel : ''}${query.merchant ? ' · ' + query.merchant : ''}`;
     const text = `${scope}\n${rows.length}건, 취소를 반영한 소비 합계는 ${summary.total.toLocaleString('ko-KR')}원이에요.${missingConsumer ? '\n소비자 미확인 ' + missingConsumer + '건은 이 조회에서 제외했어요.' : ''}${missingPayer ? '\n카드 소유자 미확인 ' + missingPayer + '건은 이 조회에서 제외했어요.' : ''}`;

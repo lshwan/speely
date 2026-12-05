@@ -20,6 +20,7 @@ import { hasCategoryConsent } from './category-consents';
 import { agreeToCategories } from './service';
 import type { PrivacyLogDelivery } from '../backup/privacy-log';
 import { logEvent } from '../telemetry/server-logger';
+import { listLedgerMembers, listLedgers } from '../groups/service';
 
 export function registerAccountRoutes(
   app: FastifyInstance,
@@ -28,7 +29,7 @@ export function registerAccountRoutes(
 ): void {
   app.get('/api/account/deletion-impact', async req => {
     const impact = await accountDeletionImpact(store, req.userId);
-    const ownedGroups = (await store.groups(req.userId)).filter(
+    const ownedGroups = (await listLedgers(store, req.userId)).filter(
       group => group.ownerId === req.userId,
     );
     const groups = [];
@@ -37,7 +38,7 @@ export function registerAccountRoutes(
       groups.push({
         id: group.id,
         name: group.name,
-        successors: (await store.members(req.userId, String(group.id))).filter(
+        successors: (await listLedgerMembers(store, req.userId, String(group.id))).filter(
           member => member.id !== req.userId,
         ),
       });
@@ -139,7 +140,7 @@ export function registerAccountRoutes(
       return {
         user,
         csrf: session.csrf,
-        groups: await store.groups(req.userId),
+        groups: await listLedgers(store, req.userId),
         consent: await store.consent(req.userId),
         categoriesAgreed: await hasCategoryConsent(store.db, req.userId),
       } satisfies AccountSummary;

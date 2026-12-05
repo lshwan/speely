@@ -4,12 +4,18 @@ import type { Store } from '../store';
 import { id } from '../route-params';
 import { logEvent } from '../telemetry/server-logger';
 import {
+  addGroupCategory,
+  addLedger,
   cancelInvite,
   createInvite,
   InviteRefusedError,
   joinLedger,
+  leaveLedger,
+  listGroupCategories,
+  listLedgerMembers,
   listPendingInvites,
   type InviteToCancel,
+  updateGroupCategory,
 } from './service';
 
 type GroupRoute = { Params: { groupId: string } };
@@ -39,7 +45,8 @@ const inviteToCancelBodySchema = z
 
 export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
   app.post('/api/groups', async request => {
-    const group = await store.createGroup(
+    const group = await addLedger(
+      store,
       request.userId,
       createGroupBodySchema.parse(request.body).name,
     );
@@ -71,16 +78,20 @@ export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
   });
 
   app.get<GroupRoute>('/api/groups/:groupId/members', async request =>
-    store.members(request.userId, id.parse(request.params.groupId)),
+    listLedgerMembers(store, request.userId, id.parse(request.params.groupId)),
   );
 
   app.get<GroupRoute>('/api/groups/:groupId/categories', async request =>
-    store.groupCategories(request.userId, id.parse(request.params.groupId)),
+    listGroupCategories(store, request.userId, id.parse(request.params.groupId)),
   );
 
   app.post<GroupRoute>('/api/groups/:groupId/categories', async request => {
     const ledgerId = id.parse(request.params.groupId);
-    const category = await store.addGroupCategory(request.userId, ledgerId, request.body);
+    const category = await addGroupCategory(
+      store,
+      { accountId: request.userId, ledgerId },
+      request.body,
+    );
     logEvent(request.log, {
       event: 'ledger.category_added',
       accountId: request.userId,
@@ -92,10 +103,9 @@ export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
 
   app.put<GroupCategoryRoute>('/api/groups/:groupId/categories/:categoryId', async request => {
     const ledgerId = id.parse(request.params.groupId);
-    const category = await store.updateGroupCategory(
-      request.userId,
-      ledgerId,
-      id.parse(request.params.categoryId),
+    const category = await updateGroupCategory(
+      store,
+      { accountId: request.userId, ledgerId, categoryId: id.parse(request.params.categoryId) },
       request.body,
     );
     logEvent(request.log, {
@@ -128,7 +138,7 @@ export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
 
   app.post<GroupRoute>('/api/groups/:groupId/leave', async request => {
     const ledgerId = id.parse(request.params.groupId);
-    await store.leave(request.userId, ledgerId);
+    await leaveLedger(store, request.userId, ledgerId);
     logEvent(request.log, { event: 'ledger.member_left', accountId: request.userId, ledgerId });
     return { ok: true };
   });

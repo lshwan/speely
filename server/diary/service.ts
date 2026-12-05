@@ -9,9 +9,93 @@ import {
   isDiaryText,
   maskUntypedNames,
 } from '../../domain/jev-design-guard';
+import { dashboardSchema } from '../../domain/contracts';
 import type { Store } from '../store';
 import { ApiError } from '../api-errors';
 import { jevRequestTimeoutMs, type JevAnswers, type JevClient } from '../model/jev-client';
+import {
+  findGroupCategory,
+  listGroupCategories,
+  listLedgerMembers,
+  requireLedgerMember,
+} from '../groups/service';
+import { findDashboard, memberDashboards, upsertDashboard } from './dashboards';
+
+/** The document is returned as stored; the client parses it. */
+type SavedDashboard = { id: string; revision: number; document: unknown };
+
+type DashboardSave = {
+  accountId: string;
+  ledgerId: string;
+  dashboardId: string;
+  revision: number;
+};
+
+export async function listDashboards(
+  store: Store,
+  accountId: string,
+  ledgerId: string,
+): Promise<SavedDashboard[]> {
+  await requireLedgerMember(store, accountId, ledgerId);
+  return (await memberDashboards(store.db, { accountId, ledgerId })).map(row => ({
+    id: row.id,
+    revision: row.revision,
+    document: JSON.parse(row.payload),
+  }));
+}
+
+/** Saves at the next revision; a replay of the save just applied returns it instead of a conflict. */
+export async function saveDashboard(
+  store: Store,
+  save: DashboardSave,
+  raw: unknown,
+): Promise<SavedDashboard> {
+  const { accountId, ledgerId, dashboardId: id, revision } = save;
+  await requireLedgerMember(store, accountId, ledgerId);
+  const document = dashboardSchema.parse(raw);
+
+  return store.atomic(async () => {
+    const existing = await findDashboard(store.db, id);
+    await requireLedgerMember(store, accountId, ledgerId);
+
+    if (existing && (existing.user_id !== accountId || existing.group_id !== ledgerId))
+      throw new ApiError(404, '화면을 찾을 수 없습니다.');
+
+    // A lost response may replay the same payload at the previous revision.
+    // Check ownership first; different edits must still conflict.
+    if (
+      existing &&
+      existing.revision === revision + 1 &&
+      existing.payload === JSON.stringify(document)
+    )
+      return { id, revision: existing.revision, document };
+
+    if ((existing ? existing.revision : 0) !== revision)
+      throw new ApiError(409, '화면이 다른 기기에서 변경되었습니다.');
+
+    // After the revision check: a stale copy naming a departed member must reach the conflict flow, not a 404.
+    for (const widget of document.widgets)
+      for (const person of [widget.query.ownerId, widget.query.payerId, widget.query.consumerId])
+        if (person) await requireLedgerMember(store, person, ledgerId);
+
+    for (const widget of document.widgets)
+      if (widget.query.groupCategoryId)
+        await findGroupCategory(store, {
+          accountId,
+          ledgerId,
+          categoryId: widget.query.groupCategoryId,
+        });
+
+    await upsertDashboard(store.db, {
+      id,
+      accountId,
+      ledgerId,
+      revision: revision + 1,
+      payload: JSON.stringify(document),
+    });
+    return { id, revision: revision + 1, document };
+  });
+}
 
 const unavailableMessage = '디자인 AI를 지금 사용할 수 없어요. 직접 편집은 계속 사용할 수 있어요.';
 
@@ -64,7 +148,7 @@ export async function checkDesignRequest(options: {
   input: unknown;
 }): Promise<GuardDecision> {
   const request = redactIdentifiers(designGuardRequestSchema.parse(options.input).request);
-  await options.store.member(options.userId, options.groupId);
+  await requireLedgerMember(options.store, options.userId, options.groupId);
 
   const answers = await askJev({
     jev: options.jev,
@@ -86,12 +170,12 @@ export async function reviewDesignTexts(options: {
 }): Promise<GuardDecision> {
   const body = designReviewRequestSchema.parse(options.input);
   const request = redactIdentifiers(body.request);
-  const people = (await options.store.members(options.userId, options.groupId)).map(
+  const people = (await listLedgerMembers(options.store, options.userId, options.groupId)).map(
     member => member.name,
   );
-  const categories = (await options.store.groupCategories(options.userId, options.groupId)).map(
-    category => category.name,
-  );
+  const categories = (
+    await listGroupCategories(options.store, options.userId, options.groupId)
+  ).map(category => category.name);
   const texts = [
     ...new Set(
       body.texts

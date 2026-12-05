@@ -6,7 +6,7 @@ import { ledgerIdSchema, requestAccountId } from '../ids';
 import { logEvent } from '../telemetry/server-logger';
 import type { AiService } from '../model/ai';
 import type { JevClient } from '../model/jev-client';
-import { checkDesignRequest, reviewDesignTexts } from './service';
+import { checkDesignRequest, listDashboards, reviewDesignTexts, saveDashboard } from './service';
 
 /** A design asks the guard at most twice: the request, then the generated text. */
 const designGuardRequestsPerMinute = 20;
@@ -19,7 +19,7 @@ export function registerDiaryRoutes(
   const { ai, jev } = services;
 
   app.get<{ Params: { groupId: string } }>('/api/groups/:groupId/dashboards', async req =>
-    store.dashboards(req.userId, id.parse(req.params.groupId)),
+    listDashboards(store, req.userId, id.parse(req.params.groupId)),
   );
 
   app.put<{ Params: { groupId: string; dashboardId: string } }>(
@@ -30,11 +30,14 @@ export function registerDiaryRoutes(
         .strict()
         .parse(req.body);
       const ledgerId = id.parse(req.params.groupId);
-      const saved = await store.saveDashboard(
-        req.userId,
-        ledgerId,
-        id.parse(req.params.dashboardId),
-        body.revision,
+      const saved = await saveDashboard(
+        store,
+        {
+          accountId: req.userId,
+          ledgerId,
+          dashboardId: id.parse(req.params.dashboardId),
+          revision: body.revision,
+        },
         body.document,
       );
       logEvent(req.log, {

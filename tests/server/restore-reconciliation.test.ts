@@ -14,7 +14,7 @@ import {
   type RestoredConsent,
 } from '../../server/backup/restore-reconciliation';
 import type { PrivacyLogEntry } from '../../server/backup/privacy-log-entry';
-import { createInvite, joinLedger } from '../../server/groups/service';
+import { addLedger, createInvite, joinLedger, listLedgers } from '../../server/groups/service';
 
 const deletion = (
   userId: string,
@@ -113,7 +113,7 @@ async function restoredAfterChanges(
       withdrawing: await addUser(live),
       group: '',
     };
-    people.group = (await live.createGroup(people.leaving, '공유')).id;
+    people.group = (await addLedger(live, people.leaving, '공유')).id;
     await joinLedger(
       live,
       people.staying,
@@ -163,7 +163,9 @@ it('deletes resurrected accounts and withdraws consent again, then lets producti
 
     try {
       expect(await after.db.prepare('SELECT 1 FROM users WHERE id=?').get(leaving)).toBeUndefined();
-      expect(await after.groups(staying)).toEqual([{ id: group, name: '공유', ownerId: staying }]);
+      expect(await listLedgers(after, staying)).toEqual([
+        { id: group, name: '공유', ownerId: staying },
+      ]);
       expect((await after.consent(withdrawing)).enabled).toBe(false);
       const server = await createApp({ store: after, production: true });
       await server.app.close();
