@@ -13,7 +13,7 @@
   },
   "app/App.tsx": {
     "architecture(clock-calendar-date)": 1,
-    "architecture(component-imports)": 3,
+    "architecture(component-imports)": 2,
     "architecture(component-packages)": 1
   },
   "app/design/DesignDraftPanel.tsx": {
