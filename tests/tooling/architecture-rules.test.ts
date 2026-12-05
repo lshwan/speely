@@ -320,6 +320,9 @@ it('takes a calendar day from the clock only through the Seoul date helpers', ()
         'const clockDay=CLOCK;',
         'const later=1;',
         'const day=clockDay.toISOString().slice(0,10);',
+        'const checkedAt=CLOCK;',
+        'const checkedAt=new Date(stored);',
+        'const checkedHour=checkedAt.getHours();',
       ]),
     },
     {

@@ -379,7 +379,7 @@ const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
       [
         `(?:${clockRead}|\\bnow)${calendarCut}`,
         // A name other than `now` (flagged where it is cut) bound straight to a clock read and cut into a day further on.
-        `\\b(?:const|let|var)\\s+(?!now\\b)([\\w$]+)\\s*(?::\\s*Date\\s*)?=\\s*${clockRead}\\s*;(?=[^]*?\\b\\1${calendarCut})`,
+        `\\b(?:const|let|var)\\s+(?!now\\b)([\\w$]+)\\s*(?::\\s*Date\\s*)?=\\s*${clockRead}\\s*;(?=(?:(?!\\b(?:const|let|var)\\s+\\1\\b)[^])*?\\b\\1${calendarCut})`,
         /\.\s*format(?:ToParts)?\(\s*(?:new\s+Date\(\s*\)|Date\.now\(\s*\))\s*\)/.source,
         // A date-only Seoul formatter; one that names a time of day shows a stored instant's Seoul time.
         /\{(?![^{}]*\b(?:hour|minute|second|timeStyle)\s*:)[^{}]*\btimeZone\s*:\s*['"]Asia\/Seoul['"]/
@@ -399,7 +399,7 @@ const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
       /\bdateFormat\s*=\s*"[^"\n]*yyyy|\.string\(\s*from:\s*Date\(\s*\)\s*\)|\bCalendar\.current\b|\bLocalDate(?:Time)?\.now\s*\(|\bnew\s+SimpleDateFormat\s*\(\s*"[^"\n]*yyyy|\bCalendar\.getInstance\s*\(/g,
     layers: ['ios', 'android'],
     message:
-      "never compute a calendar day from the device clock in native code. Production Android and iOS code records the instant (System.currentTimeMillis(), Date().timeIntervalSince1970) and leaves the day to the web layer's seoulDate; a UI test expects the date the app showed or saved (read the form's 날짜), since its clock read and the app's straddle midnight",
+      "never compute a calendar day from the device clock in native code. Production Android code records the instant (System.currentTimeMillis()) and iOS code reads no clock; the web layer takes the day with seoulDate; a UI test expects the date the app showed or saved (read the form's 날짜), since its clock read and the app's straddle midnight",
   },
   {
     rule: 'server-sync-io',
