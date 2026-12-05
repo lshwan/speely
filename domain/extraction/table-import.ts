@@ -1,8 +1,19 @@
+import { z } from 'zod';
 import { records } from './csv-framing';
 import { importTextLimit } from './import-limits';
 import { dateSchema } from '../contracts';
 import { captureExtractionSchema } from './capture-reader';
 import { validateTableMapping, type TableMapping } from './table-mapping';
+
+/** The kind the user picks for the selected rows; '' until they pick one. */
+export const tableRowKindChoiceSchema = z.enum(['', 'purchase', 'refund']);
+
+export type TableRowKindChoice = z.infer<typeof tableRowKindChoiceSchema>;
+
+/** Which rows the selection draws from, by the sign of their amount. */
+export const amountSignFilterSchema = z.enum(['all', 'positive', 'negative']);
+
+export type AmountSignFilter = z.infer<typeof amountSignFilterSchema>;
 
 /** A table copied from a spreadsheet is tab-separated when its first line has a tab; otherwise it is CSV. */
 export function tableDelimiter(raw: string): string {

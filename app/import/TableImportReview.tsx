@@ -6,6 +6,10 @@ import {
   previewTableRows,
   confirmedTableExtraction,
   suggestTableHeader,
+  tableRowKindChoiceSchema,
+  amountSignFilterSchema,
+  type TableRowKindChoice,
+  type AmountSignFilter,
 } from '../../domain/extraction/table-import';
 import type { TableMapping } from '../../domain/extraction/table-mapping';
 import { previewRowLimit } from '../../domain/extraction/import-limits';
@@ -45,10 +49,10 @@ export function TableImportReview({
 
   const [year, setYear] = useState(''),
     [issuer, setIssuer] = useState(''),
-    [kind, setKind] = useState<'purchase' | 'refund' | ''>(''),
+    [kind, setKind] = useState<TableRowKindChoice>(''),
     [installments, setInstallments] = useState(1);
 
-  const [amountSign, setAmountSign] = useState<'all' | 'positive' | 'negative'>('all');
+  const [amountSign, setAmountSign] = useState<AmountSignFilter>('all');
 
   const [selected, setSelected] = useState<number[]>([]),
     [confirmed, setConfirmed] = useState(false),
@@ -249,7 +253,9 @@ export function TableImportReview({
             <select
               value={kind}
               onChange={e => {
-                setKind(e.target.value as typeof kind);
+                const choice = tableRowKindChoiceSchema.safeParse(e.target.value);
+                if (!choice.success) return;
+                setKind(choice.data);
                 setConfirmed(false);
               }}
             >
@@ -283,7 +289,9 @@ export function TableImportReview({
               aria-label="금액 부호별 행 선택"
               value={amountSign}
               onChange={e => {
-                const sign = e.target.value as typeof amountSign;
+                const parsedSign = amountSignFilterSchema.safeParse(e.target.value);
+                if (!parsedSign.success) return;
+                const sign = parsedSign.data;
                 setAmountSign(sign);
                 setSelected(
                   (sign === 'positive' ? positive : sign === 'negative' ? negative : readable)
