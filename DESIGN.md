@@ -217,7 +217,7 @@ A low-chroma palette of olive, moss and sage greens on warm cream paper, with gr
 
 ### Tertiary
 
-- **Note Yellow, Ledger Beige and Mint Paper** (`widget-note`, `widget-total`, `widget-bars`): the default fills of the generated dashboard's note, total and bar widgets (`domain/templates.ts`). Widgets default to `white`. Users and Jev's design generation can set any `#rrggbb` fill.
+- **Note Yellow, Ledger Beige and Mint Paper** (`widget-note`, `widget-total`, `widget-bars`): the default fills of the generated dashboard's note, total and bar widgets (`domain/templates.ts`). Widgets default to `white`. Users and the on-device design model (its request checked by Jev) can set any `#rrggbb` fill.
 - **Note Ink** (`note-ink`): the brown handwriting colour on notes.
 - Stationery accents, decorative only: tape `#e5c79488` and `#fbf4d588`, sticker `#c5cba6`.
 
@@ -368,7 +368,7 @@ Quiet, compact and pill-free (inferred).
 
 ### Diary widgets (signature component)
 
-The dashboard is a grid of up to 24 widgets that the user or Jev's design generation arranges. Each widget stores its kind, its width (half or full), its fill, its rotation and its query. The dashboard picks one of four themes and one of three fonts (`sans`, `serif`, `hand`).
+The dashboard is a grid of up to 24 widgets that the user or the on-device design model (its request checked by Jev) arranges. Each widget stores its kind, its width (half or full), its fill, its rotation and its query. The dashboard picks one of four themes and one of three fonts (`sans`, `serif`, `hand`).
 
 - **Total:** a tracked "TOTAL SPENT" kicker, then the sum in `amount`.
 - **Note:** handwriting in `hand` on `widget-note`, with a tape strip and `paper` corners.
