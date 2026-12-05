@@ -42,12 +42,10 @@
     "module-state(no-module-let)": 1
   },
   "app/App.tsx": {
-    "eslint(id-length)": 36,
-    "eslint(no-nested-ternary)": 4,
-    "react-hooks(exhaustive-deps)": 1,
-    "react(set-state-in-effect)": 2,
+    "eslint(id-length)": 35,
+    "eslint(no-nested-ternary)": 3,
     "typescript(no-base-to-string)": 1,
-    "typescript(no-non-null-assertion)": 9
+    "typescript(no-non-null-assertion)": 8
   },
   "app/design/DesignDraftPanel.tsx": {
     "react-hooks(exhaustive-deps)": 1,
@@ -81,6 +79,9 @@
   },
   "app/ledger/Sharing.tsx": {
     "eslint(id-length)": 3
+  },
+  "app/ledger/useLedger.ts": {
+    "react(set-state-in-effect)": 1
   },
   "app/main.tsx": {
     "typescript(no-non-null-assertion)": 1

@@ -16,17 +16,24 @@ import { DesignSaveRecovery } from './design/DesignSaveRecovery';
 import { OfflineEntry } from './offline/OfflineEntry';
 import { ConflictPanel } from './ledger/ConflictPanel';
 import { DesignDraftPanel } from './design/DesignDraftPanel';
-import { useDiaryDesign } from './design/useDiaryDesign';
 import { CategorySelect, categoryLabel } from './ledger/CategorySelect';
 import { PasswordPanel } from './account/PasswordPanel';
 import { GroupCategoriesPanel } from './ledger/GroupCategoriesPanel';
 import { PeopleFields } from './ledger/PeopleFields';
 import { useCaptureReader } from './native/useCaptureReader';
-import { useLiveRefresh } from './ledger/useLiveRefresh';
 import { useAsyncAction } from './useAsyncAction';
 import { failureMessage } from '../domain/failure-message';
-import { keepUnsavedRows } from '../domain/unsaved-rows';
-import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLedger, type DesignRefresh } from './ledger/useLedger';
+import { usePatternConsent } from './account/usePatternConsent';
+import { useCaptureAcknowledgement } from './native/useCaptureAcknowledgement';
+import React, {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -45,25 +52,15 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { apiGet, apiSend, ApiClientError } from './api';
-import { z } from 'zod';
 import {
   widgetSchema,
   periodSchema,
-  memberSchema,
-  transactionSchema,
-  savedDashboardSchema,
-  groupCategorySchema,
-  acknowledgementSchema,
   dashboardThemeSchema,
   dashboardFontSchema,
   widgetKindSchema,
   widgetWidthSchema,
-  type Member,
   type Dashboard,
-  type Transaction,
   type Widget,
-  type GroupCategory,
 } from '../domain/contracts';
 import { newWidget } from '../domain/templates';
 import { widgetInk } from '../domain/widget-ink';
@@ -75,13 +72,6 @@ import { useImportDialog } from './import/useImportDialog';
 import { RulesPanel } from './ledger/RulesPanel';
 import { CapturePanel } from './native/CapturePanel';
 import { usePrivacyPolicyUrl } from './account/usePrivacyPolicyUrl';
-import { capture, isAndroid } from './native/capture';
-
-type TransactionConflict = {
-  local: Transaction;
-  latest: Transaction | null;
-  mode: 'confirm' | 'people';
-};
 
 type Page = 'dashboard' | 'transactions' | 'review' | 'share' | 'chat' | 'settings';
 
@@ -121,9 +111,6 @@ const navIcons: Readonly<Record<(typeof navPages)[number], LucideIcon>> = Object
   chat: MessageCircle,
 });
 
-/** What a ledger refresh does with the saved diary design: keep it, take the server's, or take it only while nothing is being edited. */
-type DesignRefresh = 'keep' | 'replace' | 'unless-edited';
-
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 
 const inspectorClearancePx = 16;
@@ -151,36 +138,22 @@ const widgetKindLabels: Readonly<Record<Widget['kind'], string>> = Object.freeze
   sticker: '스티커',
 });
 
-const ledgerReloadFailedMessage = '소비 내역을 다시 불러오지 못했어요. 잠시 후 다시 시도하세요.';
-
 function App() {
   const privacyPolicyUrl = usePrivacyPolicyUrl();
 
   const agreeToCategories = useCategoryAgreement();
   const [page, setPage] = useState<Page>('dashboard');
 
-  const [members, setMembers] = useState<Member[]>([]);
-  const [groupCategories, setGroupCategories] = useState<GroupCategory[]>([]);
-  const [settledLedgerScope, setSettledLedgerScope] = useState<string | null>(null);
-
   const [group, setGroup] = useState('');
-  const [rows, setRows] = useState<Transaction[]>([]);
 
   const ledgerAction = useAsyncAction();
   const error = ledgerAction.failure;
-  const [loadFailure, setLoadFailure] = useState('');
   const [notice, setNotice] = useState('');
 
   const { verificationToken, recoveryToken, clearVerificationToken } = useAccountLinks(
     ledgerAction.fail,
   );
-  const [refreshFailed, setRefreshFailed] = useState(false);
-  const [loadedLedgerScope, setLoadedLedgerScope] = useState<string | null>(null);
-  const refreshVersion = useRef(0);
-  const userRefreshes = useRef(0);
   const inspectorRef = useRef<HTMLElement>(null);
-  const unsavedRowIds = useRef<ReadonlySet<string>>(new Set());
-  const [transactionConflict, setTransactionConflict] = useState<TransactionConflict | null>(null);
 
   const importDialog = useImportDialog();
   const [panelBusy, setPanelBusy] = useState(false);
@@ -192,10 +165,10 @@ function App() {
       setGroup(pickGroup);
       resumeAfterOfflineStart(resume);
     },
-    onUnreachable: setLoadFailure,
+    onUnreachable: message => ledger.failLoad(message),
     onLeave: () => {
       clearLedgerScreen();
-      setLoadFailure('');
+      ledger.clearLoadFailure();
       setNotice('');
       importDialog.end();
       ledgerAction.clear();
@@ -214,20 +187,29 @@ function App() {
     importDialog.openedByUser,
   );
 
-  const scope = useRef('');
-  scope.current = `${me?.user.id ?? ''}:${group}`;
-  const ledgerLoading = group !== '' && settledLedgerScope !== scope.current;
-
-  const diary = useDiaryDesign({
+  const ledger = useLedger({
     ownerId: me?.user.id,
     groupId: group,
-    scope,
+    busy,
     setNotice,
     clearFailure: ledgerAction.clear,
-    supersedeRefreshes: () => {
-      ++refreshVersion.current;
-    },
+    onLiveRefresh: session.remember,
+    onAccessLost: () => void session.confirmSession(),
   });
+  const {
+    rows,
+    members,
+    groupCategories,
+    refreshFailed,
+    loadFailure,
+    transactionConflict,
+    diary,
+    editRow,
+    saveTransaction,
+    readTransactionConflict,
+  } = ledger;
+  const choosePatternConsent = usePatternConsent();
+  const acknowledgeCapture = useCaptureAcknowledgement();
   const {
     doc,
     dirty,
@@ -266,10 +248,6 @@ function App() {
   }
 
   useEffect(() => {
-    setTransactionConflict(null);
-  }, [group, me?.user.id]);
-
-  useEffect(() => {
     if (page !== 'chat') return;
     const viewport = window.visualViewport;
 
@@ -290,94 +268,12 @@ function App() {
     };
   }, [page]);
 
-  async function refresh(g = group, design: DesignRefresh = 'keep', signal?: AbortSignal) {
-    if (!g || scope.current !== `${me?.user.id ?? ''}:${g}`) return;
-    const startedScope = scope.current;
-    const version = ++refreshVersion.current;
-    const startedDoc = diary.documentNow();
-    const isCurrent = () => scope.current === startedScope && refreshVersion.current === version;
-    const isLive = design === 'unless-edited';
-    if (!isLive) userRefreshes.current++;
-
-    try {
-      const [transactions, dashboards, groupMembers, categories] = await Promise.all([
-        apiGet(z.array(transactionSchema), `/groups/${g}/transactions`, signal),
-        design === 'keep'
-          ? Promise.resolve(null)
-          : apiGet(z.array(savedDashboardSchema), `/groups/${g}/dashboards`, signal),
-        apiGet(z.array(memberSchema), `/groups/${g}/members`, signal),
-        apiGet(z.array(groupCategorySchema), `/groups/${g}/categories`, signal),
-      ]);
-      if (!isCurrent()) return;
-      setRefreshFailed(false);
-      setLoadFailure('');
-      setLoadedLedgerScope(startedScope);
-      setRows(current => keepUnsavedRows(transactions, current, unsavedRowIds.current));
-      setMembers(groupMembers);
-      setGroupCategories(categories);
-
-      if (dashboards && design !== 'keep')
-        diary.adoptSaved(dashboards, { mode: design, startedDocument: startedDoc });
-    } catch (error) {
-      if (!isCurrent() || signal?.aborted) return;
-      setRefreshFailed(true);
-      throw error;
-    } finally {
-      if (!isLive) userRefreshes.current--;
-    }
-  }
-
-  /** A poll never supersedes a refresh or write the user started. */
-  async function refreshLive(signal: AbortSignal) {
-    if (busy || userRefreshes.current > 0) return;
-
-    try {
-      await refresh(group, 'unless-edited', signal);
-      if (me && scope.current === `${me.user.id}:${group}`) session.remember(me.user.id, group);
-    } catch (error) {
-      // The refusal handler already re-checks the session; ending it here too would race that check.
-      if (error instanceof ApiClientError && error.status === 401) return;
-
-      if (error instanceof ApiClientError && [403, 404].includes(error.status))
-        void session.confirmSession();
-      throw error;
-    }
-  }
-
-  function editRow(id: string, patch: Partial<Transaction>) {
-    unsavedRowIds.current = new Set([...unsavedRowIds.current, id]);
-    setRows(current => current.map(row => (row.id === id ? { ...row, ...patch } : row)));
-  }
-
-  useLiveRefresh(me && group && !ledgerLoading ? scope.current : undefined, refreshLive);
-
-  useEffect(() => {
+  const leaveLedgerView = useEffectEvent(() => {
     window.scrollTo(0, 0);
-    setLoadedLedgerScope(null);
-    setRefreshFailed(false);
-    diary.reset();
-    unsavedRowIds.current = new Set();
-    setRows([]);
-    setMembers([]);
-    setGroupCategories([]);
     importDialog.discard();
-    const startedScope = scope.current;
-    let isCurrentLoad = true;
+  });
 
-    if (group)
-      void refresh(group, 'replace')
-        .catch((failure: unknown) => {
-          if (isCurrentLoad) setLoadFailure(failureMessage(failure));
-        })
-        .finally(() => {
-          if (isCurrentLoad) setSettledLedgerScope(startedScope);
-        });
-
-    return () => {
-      isCurrentLoad = false;
-      setSettledLedgerScope(current => (current === startedScope ? null : current));
-    };
-  }, [group, me?.user.id]);
+  useEffect(() => leaveLedgerView(), [group, me?.user.id]);
 
   async function run(fn: () => Promise<void>) {
     setNotice('');
@@ -386,22 +282,13 @@ function App() {
 
   /** A reload's failure is a load failure, so the next successful refresh clears it. */
   async function reloadLedger(design: DesignRefresh) {
-    setLoadFailure('');
+    ledger.clearLoadFailure();
     setNotice('');
-
-    await ledgerAction.run(async () => {
-      try {
-        await refresh(group, design);
-      } catch (failure) {
-        setLoadFailure(failureMessage(failure, ledgerReloadFailedMessage));
-      }
-    });
+    await ledgerAction.run(() => ledger.reload(design));
   }
 
   function clearLedgerScreen() {
-    scope.current = '';
-    setRows([]);
-    setMembers([]);
+    ledger.clear();
     setGroup('');
     setPage('dashboard');
   }
@@ -417,89 +304,6 @@ function App() {
       box.left < sheet.right;
     // Focus never scrolls a control that is already inside the viewport, even under the sheet.
     if (isCovered) window.scrollBy({ top: box.bottom - sheet.top + inspectorClearancePx });
-  }
-
-  function applyTransaction(value: Transaction) {
-    unsavedRowIds.current = new Set([...unsavedRowIds.current].filter(id => id !== value.id));
-    // Preserve unrelated edits while updating the original and its linked refunds.
-    setRows(current =>
-      current.map(row =>
-        row.id === value.id
-          ? value
-          : row.refundOf === value.id
-            ? {
-                ...row,
-                category: value.category,
-                groupCategoryId: value.groupCategoryId,
-                payerId: value.payerId,
-                consumerId: value.consumerId,
-              }
-            : row,
-      ),
-    );
-  }
-
-  async function readTransactionConflict(conflict: TransactionConflict) {
-    const startedScope = scope.current;
-    const latest = (await apiGet(z.array(transactionSchema), `/groups/${group}/transactions`)).find(
-      row => row.id === conflict.local.id,
-    );
-    if (scope.current !== startedScope) return;
-    if (!latest) throw new Error('충돌한 내역을 찾지 못했어요. 입력한 내용은 유지됩니다.');
-    setTransactionConflict({ ...conflict, latest });
-  }
-
-  async function saveTransaction(transaction: Transaction, mode: 'confirm' | 'people') {
-    const startedScope = scope.current;
-    ++refreshVersion.current;
-
-    try {
-      const people = {
-        revision: transaction.revision,
-        payerId: transaction.payerId ?? null,
-        consumerId: transaction.consumerId ?? null,
-      };
-
-      const result = await apiSend(
-        transactionSchema,
-        `/groups/${group}/transactions/${transaction.id}${mode === 'people' ? '/people' : ''}`,
-        mode === 'people'
-          ? { method: 'PUT', body: people }
-          : {
-              method: 'PATCH',
-              body: {
-                ...people,
-                category: transaction.category,
-                groupCategoryId: transaction.groupCategoryId ?? null,
-              },
-            },
-      );
-      if (scope.current !== startedScope) return;
-
-      ++refreshVersion.current;
-      applyTransaction(result);
-      setTransactionConflict(null);
-      setNotice(mode === 'people' ? '사람 정보를 저장했어요.' : '분류를 확인했어요.');
-    } catch (error) {
-      if (
-        error instanceof ApiClientError &&
-        error.status === 409 &&
-        scope.current === startedScope
-      ) {
-        const conflict: TransactionConflict = { local: transaction, latest: null, mode };
-        setTransactionConflict(conflict);
-
-        try {
-          await readTransactionConflict(conflict);
-        } catch {
-          /* User can retry the read; keep the submitted values. */
-        }
-
-        throw new Error('다른 기기에서 바뀐 내역과 요청 값을 확인하고 사용할 내용을 선택하세요.');
-      }
-
-      throw error;
-    }
   }
 
   if (erasingOwner)
@@ -521,7 +325,7 @@ function App() {
         ownerId={session.offlineStart.ownerId}
         groupId={session.offlineStart.groupId}
         onRetry={() => {
-          setLoadFailure('');
+          ledger.clearLoadFailure();
           session.retry();
         }}
       />
@@ -544,7 +348,7 @@ function App() {
         <button
           className="secondary"
           onClick={() => {
-            setLoadFailure('');
+            ledger.clearLoadFailure();
             session.retry();
           }}
         >
@@ -574,14 +378,14 @@ function App() {
       </main>
     );
 
-  if (ledgerLoading)
+  if (ledger.loading)
     return (
       <main className="loading">
         speely<span>가계부를 불러오고 있어요…</span>
       </main>
     );
 
-  if (loadedLedgerScope !== scope.current)
+  if (!ledger.loaded)
     return (
       <main className="loading ledger-unavailable">
         <strong>speely</strong>
@@ -611,7 +415,7 @@ function App() {
         <button
           disabled={busy}
           onClick={() => {
-            setLoadFailure('');
+            ledger.clearLoadFailure();
             void run(session.logout);
           }}
         >
@@ -1143,8 +947,7 @@ function App() {
                   <button
                     disabled={busy}
                     onClick={() => {
-                      applyTransaction(transactionConflict.latest!);
-                      setTransactionConflict(null);
+                      ledger.acceptLatestTransaction();
                       ledgerAction.clear();
                       setNotice('서버의 최신 내역을 불러왔어요.');
                     }}
@@ -1376,7 +1179,7 @@ function App() {
             key={`categories:${group}`}
             group={group}
             categories={groupCategories}
-            onChange={() => refresh()}
+            onChange={ledger.refresh}
           />
           <RulesPanel
             key={group}
@@ -1401,10 +1204,7 @@ function App() {
                   const enabled = e.target.checked;
 
                   void run(async () => {
-                    await apiSend(acknowledgementSchema, '/consent', {
-                      method: 'PUT',
-                      body: { enabled, version: 'patterns-v1' },
-                    });
+                    await choosePatternConsent(enabled);
                     session.updateAccount(current => ({
                       ...current,
                       consent: { ...current.consent, enabled },
@@ -1608,7 +1408,7 @@ function App() {
         {loadFailure && (
           <div className="banner error" role="alert">
             {loadFailure}
-            <button aria-label="오류 닫기" onClick={() => setLoadFailure('')}>
+            <button aria-label="오류 닫기" onClick={ledger.clearLoadFailure}>
               <X size={16} />
             </button>
           </div>
@@ -1670,12 +1470,12 @@ function App() {
           onClose={importDialog.close}
           onDone={result => {
             importDialog.end();
-            if (result.captureId && isAndroid)
-              void capture
-                .acknowledge({ ownerId: me.user.id, id: result.captureId })
-                .catch((failure: unknown) => ledgerAction.fail(failureMessage(failure)));
+            if (result.captureId)
+              void acknowledgeCapture({ ownerId: me.user.id, captureId: result.captureId }).catch(
+                (failure: unknown) => ledgerAction.fail(failureMessage(failure)),
+              );
 
-            void refresh().catch(() => {});
+            void ledger.refresh().catch(() => {});
             setNotice(
               result.duplicates
                 ? `새 소비 ${result.inserted}건을 등록하고 중복 ${result.duplicates}건은 기존 기록에 연결했어요.`

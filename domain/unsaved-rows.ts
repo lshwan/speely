@@ -10,3 +10,22 @@ export function keepUnsavedRows(
   const localById = new Map(localRows.map(row => [row.id, row]));
   return serverRows.map(row => (unsavedIds.has(row.id) ? (localById.get(row.id) ?? row) : row));
 }
+
+/** Rows after a transaction was saved: the saved one replaced, its refunds following its category and people, every other row and its unsaved edits untouched. */
+export function applySavedTransaction(
+  rows: readonly Transaction[],
+  saved: Transaction,
+): Transaction[] {
+  return rows.map(row => {
+    if (row.id === saved.id) return saved;
+    if (row.refundOf !== saved.id) return row;
+
+    return {
+      ...row,
+      category: saved.category,
+      groupCategoryId: saved.groupCategoryId,
+      payerId: saved.payerId,
+      consumerId: saved.consumerId,
+    };
+  });
+}
