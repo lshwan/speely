@@ -34,15 +34,18 @@
     "react-hooks(exhaustive-deps)": 1,
     "react(immutability)": 2
   },
+  "app/account/useAccountSession.ts": {
+    "react(set-state-in-effect)": 1
+  },
   "app/api.ts": {
     "eslint(no-nested-ternary)": 2,
     "module-state(no-module-let)": 1
   },
   "app/App.tsx": {
-    "eslint(id-length)": 40,
+    "eslint(id-length)": 37,
     "eslint(no-nested-ternary)": 4,
     "react-hooks(exhaustive-deps)": 1,
-    "react(set-state-in-effect)": 3,
+    "react(set-state-in-effect)": 2,
     "typescript(no-base-to-string)": 1,
     "typescript(no-non-null-assertion)": 12
   },
