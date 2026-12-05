@@ -140,7 +140,7 @@ test('[P05] a captured card notification waits in the inbox, Jev reads it to its
     await phone.relaunch();
     await openCapturePanel(onPhone);
     await setCaptureOption(onPhone, { name: '새 결제 알림 모으기', checked: true });
-    await setCaptureOption(onPhone, { name: '앱을 보고 있을 때 자동으로 읽기', checked: false });
+    await setCaptureOption(onPhone, { name: '앱을 보고 있을 때 자동으로 읽기', checked: true });
     await saveCaptureSettings(onPhone);
     await expectPermissionLine(onPhone, {
       check: '알림 접근 상태 확인',
