@@ -293,3 +293,51 @@ fieldset.drafts {
   margin: 0 0 var(--space-sm);
   font-size: var(--text-sm);
 }
+
+.issuer-status {
+  margin: var(--space-sm) 0;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+.issuer-status summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  cursor: pointer;
+}
+.issuer-status-count,
+.issuer-status li,
+.issuer-status-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.issuer-status ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0;
+  padding: 0;
+  list-style: none;
+}
+.issuer-status li {
+  padding: 2px var(--space-sm);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+.issuer-status-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin: 0;
+}
+.issuer-status .real {
+  color: var(--primary);
+}
+.issuer-status .synthetic {
+  color: var(--ochre-ink);
+}
+.issuer-status li.real {
+  background: var(--sage-badge);
+}

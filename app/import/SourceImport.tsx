@@ -4,6 +4,7 @@ import type { GroupCategory, Transaction } from '../../domain/contracts';
 import { CategoryConsent, type CategoryConsentState } from './CategoryConsent';
 import { ImportDraftControls } from './ImportDraftControls';
 import { ImportPreview } from './ImportPreview';
+import { IssuerStatus } from './IssuerStatus';
 import { StatementPartPicker } from './StatementPartPicker';
 import { TableImportReview } from './TableImportReview';
 import type { SaveTransactions } from './transaction-save';
@@ -41,6 +42,7 @@ export function SourceImport({
           ? '수집된 알림을 Jev로 읽습니다. 읽은 결과는 등록 전에 수정할 수 있어요.'
           : '카드사 표를 복사하거나 엑셀·텍스트 파일을 선택하세요. 원문은 개인 식별 번호를 가린 뒤 Jev로 읽습니다.'}
       </p>
+      <IssuerStatus path={sourceImport.issuerPath} />
       {!captured && (
         <ImportDraftControls
           failed={sourceImport.draft.failed}

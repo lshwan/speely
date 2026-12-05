@@ -1,20 +1,10 @@
 import { z } from 'zod';
 import { dateSchema, maximumInstallmentMonths } from '../../domain/contracts';
 import type { ExtractedReview } from '../../domain/extraction/jev-extraction';
+import { cardIssuers, type IssuerInputPath } from '../../domain/extraction/issuer-support';
 
-/** The nine issuers the MVP reports on, as a sample's provenance tag; `other` covers anything else. */
-const labelledCardIssuers = [
-  '신한',
-  '삼성',
-  '현대',
-  'KB국민',
-  '롯데',
-  '우리',
-  '하나',
-  'NH농협',
-  'BC',
-  'other',
-] as const;
+/** A sample's provenance tag: one of the MVP's nine issuers, or `other` for anything else. */
+const labelledCardIssuers = [...cardIssuers, 'other'] as const;
 
 const sampleSources = ['synthetic', 'real-deidentified', 'public'] as const;
 
@@ -60,6 +50,10 @@ const sampleInputSchema = z.discriminatedUnion('path', [
 ]);
 
 export type SampleInput = z.infer<typeof sampleInputSchema>;
+
+/** The input path of the app's issuer status a sample's input stands for; pasted text is the table path. */
+export const issuerInputPathOfSample: Readonly<Record<SampleInput['path'], IssuerInputPath>> =
+  Object.freeze({ sms: 'sms', notification: 'notification', file: 'file', paste: 'table' });
 
 const extractionSampleSchema = z
   .object({

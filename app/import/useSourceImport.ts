@@ -15,6 +15,7 @@ import { chunkStatementText } from '../../domain/extraction/statement-chunks';
 import { unreadSourceLines, type UnreadLine } from '../../domain/extraction/unread-lines';
 import { transactionInputSchema, type TransactionInput } from '../../domain/contracts';
 import { failureMessage } from '../../domain/failure-message';
+import type { IssuerInputPath } from '../../domain/extraction/issuer-support';
 import {
   previewRowProblems,
   previewTransactionCandidate,
@@ -39,6 +40,7 @@ import {
   importSourceOf,
   initialSourceInput,
   isTableReviewOpen,
+  issuerInputPathOf,
   pastedInput,
   readFileInput,
   restoredDraftInput,
@@ -67,6 +69,7 @@ export type SourceImport = {
   input: SourceInput;
   raw: string;
   tableReviewOpen: boolean;
+  issuerPath: IssuerInputPath;
   progress: string;
   categorizing: boolean;
   failedSection: FailedSection | null;
@@ -152,6 +155,7 @@ export function useSourceImport({
   const raw = sourceText(input);
   const source = importSourceOf(input);
   const tableReviewOpen = isTableReviewOpen(input);
+  const issuerPath = issuerInputPathOf(input);
   const reviewKept = keptReview?.raw === raw && keptReview.drafts === previewRows;
   const hasUnkeptReview = !initialCapture && previewRows.length > 0 && !reviewKept;
   const canKeepDraft = draft.ready && !fileReading && !!raw.trim();
@@ -500,6 +504,7 @@ export function useSourceImport({
     input,
     raw,
     tableReviewOpen,
+    issuerPath,
     progress,
     categorizing,
     failedSection,

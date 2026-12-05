@@ -4,6 +4,7 @@ import {
   importSourceOf,
   initialSourceInput,
   isTableReviewOpen,
+  issuerInputPathOf,
   pastedInput,
   readFileInput,
   restoredDraftInput,
@@ -106,4 +107,13 @@ test('toggling the table review keeps the file parts', () => {
     fileParts: { parts, table: false, selectedIndex: 0 },
   });
   expect(importSourceOf(input)).toBe('file');
+});
+
+test('the issuer status follows the input in use: capture channel, file, or pasted table', () => {
+  const notification: CapturedRecord = { ...capture, source: 'notification' };
+
+  expect(issuerInputPathOf(initialSourceInput(capture))).toBe('sms');
+  expect(issuerInputPathOf(initialSourceInput(notification))).toBe('notification');
+  expect(issuerInputPathOf(pastedInput('삼성카드\t식당\t9000원'))).toBe('table');
+  expect(issuerInputPathOf(readFileInput(parts, false))).toBe('file');
 });

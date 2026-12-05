@@ -1,3 +1,4 @@
+import type { IssuerInputPath } from '../../domain/extraction/issuer-support';
 import type { CapturedRecord } from '../native/capture';
 import type { ImportDraft } from '../offline/import-drafts';
 import type { StatementPart } from './StatementPartPicker';
@@ -39,6 +40,22 @@ export function importSourceOf(input: SourceInput): ImportSource {
     case 'paste':
     case 'file':
       return input.type;
+    default: {
+      const unhandled: never = input;
+      return unhandled;
+    }
+  }
+}
+
+/** The input path whose issuer status applies: a capture's channel, a file, or pasted (table) text. */
+export function issuerInputPathOf(input: SourceInput): IssuerInputPath {
+  switch (input.type) {
+    case 'capture':
+      return input.capture.source;
+    case 'paste':
+      return 'table';
+    case 'file':
+      return 'file';
     default: {
       const unhandled: never = input;
       return unhandled;
