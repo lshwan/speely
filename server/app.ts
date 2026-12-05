@@ -203,7 +203,11 @@ export async function createApp(
   });
 
   // An installed app older or newer than the server may call a route it lacks; it shows this text.
-  app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: unknownRouteMessage }));
+  app.setNotFoundHandler((request, reply) =>
+    request.url.startsWith('/api/')
+      ? reply.code(404).send({ error: unknownRouteMessage })
+      : reply.code(404).type('text/plain; charset=utf-8').send('Not Found'),
+  );
 
   app.get('/api/health', async () => ({ ok: true }));
   registerLedgerRoutes(app, store, categories);

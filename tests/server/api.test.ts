@@ -70,6 +70,13 @@ it('answers a signed-in call to an unknown route with fixed Korean text, not the
   });
 });
 
+it('answers a missing web page with a plain 404, keeping the app message for the API', async () => {
+  const response = await server.app.inject({ method: 'GET', url: '/robots.txt' });
+  expect(response.statusCode).toBe(404);
+  expect(response.headers['content-type']).toContain('text/plain');
+  expect(response.body).toBe('Not Found');
+});
+
 it('refuses a blank sign-up name by field and stores a padded one trimmed', async () => {
   const blank = await server.app.inject({
     method: 'POST',
