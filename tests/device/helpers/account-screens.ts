@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, request, test, type Locator, type Page } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Device } from './devices';
 import { categoryAgreement } from '../../../domain/jev-category';
@@ -201,13 +201,55 @@ export async function signInToVerifyEmail(
   return confirm;
 }
 
+/** `never-agreed` stands for an account made before sign-up asked for the categorization agreement. */
+export type CategoryAgreement = 'agreed-at-sign-up' | 'never-agreed';
+
+/**
+ * Registers without the categorization agreement, which the sign-up form would require, through its own
+ * request context so no device's session changes; the caller signs the devices in.
+ */
+export async function registerNeverAgreed(
+  server: { baseUrl: string; appOrigin: string },
+  account: SyntheticAccount,
+): Promise<void> {
+  const api = await request.newContext({ baseURL: server.baseUrl });
+  try {
+    const register = () =>
+      api.post('/api/auth/register', { headers: { origin: server.appOrigin }, data: account });
+    const first = await register();
+    if (first.status() !== 429) {
+      expect(first.status()).toBe(200);
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, rateLimitWindowMs));
+    expect((await register()).status()).toBe(200);
+  } finally {
+    await api.dispose();
+  }
+}
+
 /** One account, signed up on the device that starts the flow and signed in on the other. */
 export async function sharedAccount(
   { actor, observer }: { actor: Device; observer: Device },
   name: string,
+  categoryAgreement: CategoryAgreement = 'agreed-at-sign-up',
 ): Promise<SyntheticAccount> {
   const account = syntheticAccount(name);
-  await signUp(actor, account);
+  switch (categoryAgreement) {
+    case 'agreed-at-sign-up':
+      await signUp(actor, account);
+      break;
+    case 'never-agreed': {
+      const { origin } = new URL((actor.name === 'web' ? actor : observer).page().url());
+      await registerNeverAgreed({ baseUrl: origin, appOrigin: origin }, account);
+      await signIn(actor, account);
+      break;
+    }
+    default: {
+      const unhandled: never = categoryAgreement;
+      throw new Error(`Unknown category agreement ${String(unhandled)}`);
+    }
+  }
   await signIn(observer, account);
   return account;
 }

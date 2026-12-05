@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { type Store } from '../store';
-import { recordCategoryConsent } from '../account/category-consents';
+import { insertCategoryConsent } from '../account/category-consents';
 import type { categoryConsentVersion } from '../../domain/jev-category';
 import { ApiError } from '../api-errors';
 import { passwordHash, passwordMatches } from '../account/passwords';
@@ -38,7 +38,7 @@ export async function createAuthService(store: Store) {
     const session = await store.registerAccount(
       { id: userId, email: input.email, name: input.name, password: hashedPassword },
       async () => {
-        if (input.categoryConsent) await recordCategoryConsent(store.db, userId);
+        if (input.categoryConsent) await insertCategoryConsent(store.db, userId);
         return issueSession(store.db, userId);
       },
     );

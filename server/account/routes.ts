@@ -16,7 +16,8 @@ import {
 } from './deletion-receipts';
 import type { AccountSummary } from '../../domain/contracts';
 import { categoryConsentSchema } from '../../domain/jev-category';
-import { hasCategoryConsent, recordCategoryConsent } from './category-consents';
+import { hasCategoryConsent } from './category-consents';
+import { agreeToCategories } from './service';
 import type { PrivacyLogDelivery } from '../backup/privacy-log';
 import { logEvent } from '../telemetry/server-logger';
 
@@ -162,7 +163,7 @@ export function registerAccountRoutes(
 
   app.put('/api/consent/categories', async req => {
     const { version } = categoryConsentSchema.parse(req.body);
-    const outcome = await store.atomic(() => recordCategoryConsent(store.db, req.userId));
+    const outcome = await agreeToCategories(store, req.userId);
     if (outcome === 'recorded')
       logEvent(req.log, {
         event: 'consent.granted',

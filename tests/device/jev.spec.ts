@@ -74,18 +74,22 @@ for (const startedOn of startingDevices) {
       ).toHaveValue(row.category);
   });
 
-  test(`asks Jev again for a preview that started without suggestions (started on the ${startedOn})`, async ({
+  test(`an account that never agreed previews without suggestions, agrees in the sheet and asks Jev again (started on the ${startedOn})`, async ({
     onPhone,
     onWeb,
   }) => {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
     const { actor } = devices;
-    const account = await sharedAccount(devices, 'Jev 다시 제안');
+    const account = await sharedAccount(devices, 'Jev 다시 제안', 'never-agreed');
     const dialog = await openImport(actor);
     await pasteSource(actor, csvTable(knownMerchants));
     await previewTable(actor, { columns: csvColumns, issuer: 'Jev 카드' });
     expect(Object.values(await previewCategories(actor))).toEqual(knownMerchants.map(() => '기타'));
+    await expect(
+      dialog.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }),
+    ).toHaveCount(0);
 
+    await actor.press(dialog.getByRole('button', { name: '동의하고 분류 제안 받기', exact: true }));
     await actor.press(dialog.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }));
     await expect
       .poll(() => previewCategories(actor), { timeout: 60000 })
@@ -96,7 +100,7 @@ for (const startedOn of startingDevices) {
     await expectLedgerViewsOnBoth(devices, { state: { rows: [] }, viewer: account.name });
   });
 
-  test(`stops a running suggestion on request and keeps the selected rows (started on the ${startedOn})`, async ({
+  test(`stops a running suggestion on request and previews the selected rows as 기타 (started on the ${startedOn})`, async ({
     onPhone,
     onWeb,
   }) => {
@@ -117,18 +121,17 @@ for (const startedOn of startingDevices) {
     });
 
     const review = tableReview(actor);
+    const dialog = importDialog(actor.page());
     await actor.press(review.getByRole('button', { name: '분류 제안 중지', exact: true }));
-    await expect(review.getByRole('status')).toHaveText(
+    // A stopped suggestion no longer blocks the import: the rows start as 기타 with the reason shown.
+    await expect(dialog.getByRole('alert')).toHaveText(
       '분류 제안을 중지했어요. 선택한 내역은 유지됩니다.',
       { timeout: 60000 },
     );
-    await expect(importDialog(actor.page()).locator('.draft')).toHaveCount(0);
-    await expect(
-      review.getByText(`${rows.length}개 선택 · 0개 제외`, { exact: true }),
-    ).toBeVisible();
-    await actor.press(
-      importDialog(actor.page()).getByRole('button', { name: '가져오기 닫기', exact: true }),
-    );
+    await expect(dialog.locator('.draft')).toHaveCount(rows.length);
+    expect(new Set(Object.values(await previewCategories(actor)))).toEqual(new Set(['기타']));
+    await actor.press(dialog.getByRole('button', { name: '가져오기 닫기', exact: true }));
+    await actor.press(dialog.getByRole('button', { name: '보관하지 않고 닫기', exact: true }));
     await expectLedgerViewsOnBoth(devices, { state: { rows: [] }, viewer: account.name });
   });
 
@@ -151,8 +154,8 @@ for (const startedOn of startingDevices) {
       columns: csvColumns,
       issuer: 'Jev 카드',
     });
-    const review = tableReview(actor);
-    await expect(review.getByRole('status')).toHaveText(
+    const dialog = importDialog(actor.page());
+    await expect(dialog.getByRole('alert')).toHaveText(
       '오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.',
       { timeout: 60000 },
     );
@@ -160,7 +163,7 @@ for (const startedOn of startingDevices) {
       jevAccountDailyRequestLimit - 1,
     );
 
-    await previewTable(actor, { columns: csvColumns, issuer: 'Jev 카드' });
+    await expect(dialog.locator('.draft')).toHaveCount(knownMerchants.length);
     expect(await registerDrafts(actor)).toBe('saved');
     await expectLedgerViewsOnBoth(devices, {
       state: { rows: knownMerchants.map(row => importedRow(account.name, row)) },

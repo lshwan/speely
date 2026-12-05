@@ -9,15 +9,8 @@ export async function hasCategoryConsent(database: Database, accountId: string):
   return row !== undefined;
 }
 
-/** Records the agreement unless the account already gave it; run inside a transaction. */
-export async function recordCategoryConsent(
-  database: Database,
-  accountId: string,
-): Promise<'recorded' | 'already-agreed'> {
-  if (await hasCategoryConsent(database, accountId)) return 'already-agreed';
-
+export async function insertCategoryConsent(database: Database, accountId: string): Promise<void> {
   await database
     .prepare('INSERT INTO consent_events VALUES(?,?,?,?,?)')
     .run(randomUUID(), accountId, 1, categoryConsentVersion, new Date().toISOString());
-  return 'recorded';
 }
