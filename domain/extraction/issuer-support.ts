@@ -14,8 +14,6 @@ export const cardIssuers = [
   'BC',
 ] as const;
 
-export type CardIssuer = (typeof cardIssuers)[number];
-
 /** How card usage reaches the app: a captured SMS or notification, a statement file, or a pasted table. */
 export const issuerInputPaths = ['sms', 'notification', 'file', 'table'] as const;
 
@@ -25,7 +23,7 @@ export type IssuerInputPath = (typeof issuerInputPaths)[number];
  * What the extraction eval has shown for one issuer on one input path. Only `real` may be read as
  * working for that issuer, and it names the eval run that showed it.
  */
-export const issuerPathStatusSchema = z.discriminatedUnion('status', [
+const issuerPathStatusSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('unchecked') }).strict(),
   z.object({ status: z.literal('synthetic') }).strict(),
   z
@@ -43,7 +41,7 @@ const pathStatusesSchema = z.record(z.enum(issuerInputPaths), issuerPathStatusSc
 
 export const issuerSupportTableSchema = z.record(z.enum(cardIssuers), pathStatusesSchema);
 
-export type IssuerSupportTable = z.infer<typeof issuerSupportTableSchema>;
+type IssuerSupportTable = z.infer<typeof issuerSupportTableSchema>;
 
 const unchecked = Object.freeze({ status: 'unchecked' } as const);
 
