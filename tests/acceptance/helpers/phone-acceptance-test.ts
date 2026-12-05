@@ -21,12 +21,36 @@ export type AcceptancePhone = {
   /** As its load-balancer requests name it in their user agent. */
   model: string;
   network: PhoneNetwork;
-  /** Press a button of Android's own UI, such as a permission dialog, which the app's page cannot reach. */
-  pressSystemButton: (selector: AndroidSelector) => Promise<void>;
+  /** Press a button of Android's own UI the app's page cannot reach, found by the first selector that matches. */
+  pressSystemButton: (alternatives: readonly AndroidSelector[]) => Promise<void>;
   page: () => Page;
   relaunch: () => Promise<Page>;
   takeAppErrors: () => AppError[];
 };
+
+const systemButtonWaitMs = 10_000;
+
+async function pressFirstSystemButton(
+  device: AndroidDevice,
+  alternatives: readonly AndroidSelector[],
+): Promise<void> {
+  for (const selector of alternatives) {
+    const shown = await device.wait(selector, { timeout: systemButtonWaitMs }).then(
+      () => true,
+      () => false,
+    );
+    if (shown) return device.tap(selector);
+  }
+  const tried = alternatives.map(selector =>
+    Object.entries(selector)
+      .map(
+        ([key, value]) =>
+          `${key}=${value instanceof RegExp ? String(value) : JSON.stringify(value)}`,
+      )
+      .join(' '),
+  );
+  throw new Error(`No system button matched any of: ${tried.join('; ')}`);
+}
 
 async function openAcceptancePhone(
   adb: DeviceAdb,
@@ -45,7 +69,7 @@ async function openAcceptancePhone(
     adb,
     model,
     network: phoneNetwork(adb),
-    pressSystemButton: selector => device.tap(selector),
+    pressSystemButton: alternatives => pressFirstSystemButton(device, alternatives),
     page: () => current,
     relaunch: async () => {
       current = await launch();

@@ -128,7 +128,7 @@ test("a poll brings the other device's saved diary design and new rows without d
   }
 });
 
-test('signing back in before the signed-out ledger load settles shows loading, not the unavailable alert', async ({
+test('a poll the server refuses signs out without loading the ledger, and signing back in shows loading, not the unavailable alert', async ({
   page,
 }) => {
   const unavailableShown = await recordUnavailableLedgerScreens(page);
@@ -141,7 +141,14 @@ test('signing back in before the signed-out ledger load settles shows loading, n
   await submitRegistration(page);
   await expect(page.locator('.big-money')).toHaveText('0원');
 
-  // The next poll's first read is refused, and the signed-out ledger load it starts is held.
+  // The next poll's first read is refused, and so is the session check it leads to; later reads are held.
+  await page.route('**/api/me', route =>
+    route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'unauthorised' }),
+    }),
+  );
   let ledgerReads: 'refuse' | 'hold' | 'pass' = 'refuse';
   const heldReads: Route[] = [];
   let interceptedTransactionsReads = 0;
@@ -167,9 +174,10 @@ test('signing back in before the signed-out ledger load settles shows loading, n
   });
 
   await page.clock.fastForward(pollIntervalMs);
-  await page.getByRole('button', { name: '이미 계정이 있나요? 로그인' }).click();
-  // The poll reads transactions once; only the signed-out ledger load reads them a second time.
-  await expect.poll(() => interceptedTransactionsReads).toBe(2);
+  await expect(page.locator('.auth-form form')).toBeVisible();
+  await page.unroute('**/api/me');
+  // Only the poll read transactions: signing out left no ledger to load.
+  expect(interceptedTransactionsReads).toBe(1);
   await page.getByLabel('이메일', { exact: true }).fill(email);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
   ledgerReads = 'pass';

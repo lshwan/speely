@@ -113,7 +113,6 @@
     "typescript(no-non-null-assertion)": 3
   },
   "app/native/useCaptureSession.ts": {
-    "eslint(no-nested-ternary)": 1,
     "typescript(no-misused-promises)": 4
   },
   "app/offline/design-save-queue.ts": {

@@ -3,12 +3,16 @@ export const captureSessionTickMs = 10_000;
 
 // Authentication failure is not proof of deletion. Suspend new collection only;
 // preserve encrypted drafts/inbox until ownership or deletion is established.
+// `idle`: the session no longer matches the capture owner, but nothing was being collected to stop.
+export type CaptureSessionCheck = 'valid' | 'suspended' | 'idle' | 'unavailable' | 'stale';
+
 export async function checkCaptureSession(options: {
   ownerId: string;
   currentUser: () => Promise<string>;
+  collecting: () => Promise<boolean>;
   suspend: (ownerId: string) => Promise<void>;
   active: () => boolean;
-}): Promise<'valid' | 'suspended' | 'unavailable' | 'stale'> {
+}): Promise<CaptureSessionCheck> {
   let valid: boolean;
 
   try {
@@ -22,8 +26,44 @@ export async function checkCaptureSession(options: {
 
   if (!options.active()) return 'stale';
   if (valid) return 'valid';
+  const collecting = await options.collecting();
+  if (!options.active()) return 'stale';
+  if (!collecting) return 'idle';
   await options.suspend(options.ownerId);
   return options.active() ? 'suspended' : 'stale';
+}
+
+/** The owner whose collection a check stopped, kept only while the capture settings still name that owner. */
+export function stoppedCaptureOwner(
+  previous: string | undefined,
+  { ownerId, result }: { ownerId: string; result: CaptureSessionCheck },
+): string | undefined {
+  switch (result) {
+    case 'suspended':
+      return ownerId;
+    case 'valid':
+      return undefined;
+    case 'idle':
+    case 'unavailable':
+    case 'stale':
+      return previous === ownerId ? previous : undefined;
+    default: {
+      const unhandled: never = result;
+      return unhandled;
+    }
+  }
+}
+
+/** Another account signing in, or the stopped account's erasure, ends its stopped-collection notice for good. */
+export function isStoppedNoticeOver(
+  stoppedOwner: string,
+  {
+    signedInOwner,
+    erasingOwner,
+  }: { signedInOwner: string | undefined; erasingOwner: string | null },
+): boolean {
+  if (erasingOwner === stoppedOwner) return true;
+  return signedInOwner !== undefined && signedInOwner !== stoppedOwner;
 }
 
 // Require a fresh authenticated owner before changing collection settings.

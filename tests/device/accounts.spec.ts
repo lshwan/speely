@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import {
+  authForm,
   ensureSignedOut,
   expectSignInRefused,
   openSettings,
@@ -156,6 +157,30 @@ for (const startedOn of startingDevices) {
 
     await actor.restart();
     expect(await waitForStart(actor)).toBe('signed-in');
+  });
+
+  test(`a password change elsewhere sends the still-open other device to sign-in without a relaunch, and says so (changed on the ${startedOn})`, async ({
+    onPhone,
+    onWeb,
+  }) => {
+    const { actor, observer } = devicesFor(startedOn, { onPhone, onWeb });
+    const account = syntheticAccount('열린 세션 종료');
+    await signUp(actor, account);
+    await signIn(observer, account);
+
+    const changed: SyntheticAccount = { ...account, password: newPassword() };
+    await changePassword(actor, { from: account.password, to: changed.password });
+
+    // No restart: the staging suite moves on from whatever the last case left open.
+    const page = observer.page();
+    const settings = page
+      .getByRole('button', { name: '설정 열기', exact: true })
+      .or(page.getByRole('button', { name: '설정', exact: true }))
+      .filter({ visible: true });
+    await observer.press(settings);
+    await expect(authForm(page)).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('로그인이 끝나 로그아웃됐어요.');
+    await signIn(observer, changed);
   });
 
   test(`an expired session sends the device back to sign-in, and signing in again restores the ledger (on the ${startedOn})`, async ({

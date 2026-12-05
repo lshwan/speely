@@ -97,6 +97,8 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
     });
     await panel.getByRole('button', { name: '계정과 데이터 삭제', exact: true }).click();
     await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+    // The user ended this session themselves: nothing tells them it ended.
+    await expect(page.getByText('로그인이 끝나 로그아웃됐어요', { exact: false })).toHaveCount(0);
     expect((await page.request.get('/api/me')).status()).toBe(401);
     const remaining = await (await family.request.get(`${origin}/api/me`)).json();
     expect(remaining.groups.find((listed: { id: string }) => listed.id === group).ownerId).toBe(
@@ -464,4 +466,53 @@ test('keeps local drafts when the deletion never reached the server and allows a
 
   expect(sends).toBe(2 + throttled);
   expect((await page.request.get('/api/me')).status()).toBe(401);
+});
+
+test('a refusal that lands while the deletion response is on its way leaves no ended-session notice', async ({
+  page,
+}) => {
+  const email = `delete-race-${crypto.randomUUID()}@example.test`;
+  await registerWithRetry(() =>
+    page.request.post('/api/auth/register', {
+      headers: { origin },
+      data: { name: '탈퇴 중 거절', email, password },
+    }),
+  );
+  await page.goto('/');
+  await expect(page.locator('.big-money')).toHaveText('0원');
+
+  let releaseDeletion: () => void = () => {};
+  const deletionHeld = new Promise<void>(resolve => {
+    releaseDeletion = resolve;
+  });
+  let deletionCommitted = false;
+  await page.route('**/api/account/delete', async route => {
+    const response = await route.fetch();
+    deletionCommitted = true;
+    await deletionHeld;
+    await route.fulfill({ response });
+  });
+
+  await page
+    .getByRole('button', { name: /^설정( 열기)?$/ })
+    .filter({ visible: true })
+    .click();
+  const panel = page.getByRole('region', { name: '계정 탈퇴' });
+  await panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인' }).click();
+  await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);
+  await panel.getByRole('checkbox').check();
+  await panel.getByRole('button', { name: '계정과 데이터 삭제', exact: true }).click();
+  await expect.poll(() => deletionCommitted).toBe(true);
+
+  // Another request of the deleted session (on Android, the capture check) is refused first.
+  await page.evaluate(async () => {
+    const { api } = await import('/app/api.ts' as string);
+    await api('/me').catch(() => undefined);
+  });
+  await expect(page.locator('.auth-form form')).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('로그인이 끝나 로그아웃됐어요');
+  releaseDeletion();
+
+  await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+  await expect(page.getByText('로그인이 끝나 로그아웃됐어요', { exact: false })).toHaveCount(0);
 });

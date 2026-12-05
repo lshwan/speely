@@ -15,7 +15,12 @@ import { AccountErasureGate } from './account/AccountErasureGate';
 import { useErasingOwner } from './account/useErasingOwner';
 import { DesignSaveRecovery } from './design/DesignSaveRecovery';
 import { OfflineEntry } from './offline/OfflineEntry';
-import { useLastSession, type OfflineStartCheck } from './offline/useLastSession';
+import {
+  useLastSession,
+  type OfflineStartCheck,
+  type SessionRefusal,
+} from './offline/useLastSession';
+import { useSessionRefusal } from './account/useSessionRefusal';
 import {
   prepareDesignSave,
   finishDesignSave,
@@ -96,6 +101,16 @@ const inspectorClearancePx = 16;
 const offlineEntriesHeldMessage =
   '오프라인에서 기록한 소비는 보내지 않고 이 기기에 보관했어요. 기록한 계정으로 로그인해 그 가계부의 소비 가져오기에서 보낼 수 있어요.';
 
+const sessionEndedMessage = '로그인이 끝나 로그아웃됐어요. 다시 로그인해 주세요.';
+
+function refusedSessionNotice({ sessionEnded, offlineStart }: SessionRefusal): string {
+  const notices = [
+    sessionEnded ? sessionEndedMessage : '',
+    offlineStart.type === 'held' ? offlineEntriesHeldMessage : '',
+  ];
+  return notices.filter(Boolean).join(' ');
+}
+
 const themeNames = {
   paper: '종이 위의 일상',
   peach: '복숭아 다이어리',
@@ -174,7 +189,7 @@ function App() {
     me?.user.id,
     !!erasingOwner || loading || sessionUnavailable,
   );
-  const captureSession = useCaptureSession(me?.user.id, !!erasingOwner);
+  const captureSession = useCaptureSession(me?.user.id, erasingOwner);
   const captureMessage = useCaptureReader(
     erasingOwner || !captureSession.verified ? undefined : me?.user.id,
     importOpen,
@@ -221,11 +236,17 @@ function App() {
   }
 
   async function endRefusedSession() {
-    setMe(null);
-    setCsrf('');
-    const offlineCheck = await lastSession.refuseSession();
-    setSessionNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
+    // The notice must arrive with the sign-in form: the form picks sign-in over sign-up when it mounts.
+    const notice = refusedSessionNotice(await lastSession.refuseSession());
+    leaveSignedInShell();
+    setError('');
+    setSessionNotice(notice);
   }
+
+  // A refusal can be a late answer to a request of a session already left; the check asks about the current one.
+  useSessionRefusal(() => {
+    if (me) void loadMe();
+  });
 
   function resumeAfterOfflineStart(offlineCheck: OfflineStartCheck) {
     switch (offlineCheck.type) {
@@ -334,7 +355,7 @@ function App() {
     }
   }
 
-  /** A poll never supersedes a refresh or write the user started, and a refused session leads back to sign-in. */
+  /** A poll never supersedes a refresh or write the user started. */
   async function refreshLive(signal: AbortSignal) {
     if (busy || userRefreshes.current > 0) return;
 
@@ -342,7 +363,8 @@ function App() {
       await refresh(group, 'unless-edited', signal);
       if (me && scope.current === `${me.user.id}:${group}`) lastSession.remember(me.user.id, group);
     } catch (error) {
-      if (error instanceof ApiClientError && error.status === 401) return endRefusedSession();
+      // The refusal handler already re-checks the session; ending it here too would race that check.
+      if (error instanceof ApiClientError && error.status === 401) return;
 
       if (error instanceof ApiClientError && [403, 404].includes(error.status)) void loadMe();
       throw error;
@@ -434,12 +456,28 @@ function App() {
     if (!me) return;
     if (isAndroid)
       await capture.configure({ ownerId: me.user.id, enabled: false, packages: [], senders: [] });
-    await api('/auth/logout', 'POST');
+    await signOutOfServer();
     forgetSelectedGroup(me.user.id);
     await lastSession.forget();
+    leaveSignedInShell();
 
+    const { releaseLocalModels } = await import('./model/local-model');
+    await releaseLocalModels();
+  }
+
+  async function signOutOfServer() {
+    try {
+      await api('/auth/logout', 'POST');
+    } catch (error) {
+      // A refused sign-out means the server had already ended this session.
+      if (!(error instanceof ApiClientError && error.status === 401)) throw error;
+    }
+  }
+
+  function leaveSignedInShell() {
     scope.current = '';
     setCsrf('');
+    setLoadFailure('');
     setSessionUnavailable(false);
     setOfflineResend(false);
     setMe(null);
@@ -451,9 +489,6 @@ function App() {
     setImportRetained(false);
     setImportOpen(false);
     setImportCapture(undefined);
-
-    const { releaseLocalModels } = await import('./model/local-model');
-    await releaseLocalModels();
   }
 
   function update(next: Dashboard) {
@@ -763,7 +798,7 @@ function App() {
       <Auth
         key={verificationToken !== undefined ? 'verify-login' : 'auth'}
         verifyEmail={verificationToken !== undefined}
-        notice={sessionNotice}
+        notice={[sessionNotice, captureSession.stoppedMessage].filter(Boolean).join(' ')}
         onLogin={() => void loadMe()}
       />
     );
@@ -1658,6 +1693,11 @@ function App() {
               setGroup('');
               setPage('dashboard');
               setErasingOwner(owner);
+              // A session the user deleted is not one the server ended: the sign-in form stays silent.
+              void lastSession.forget().catch(
+                // The run's flag is already cleared, and erasure forgets the stored ids again.
+                () => {},
+              );
             }}
           />
         )}

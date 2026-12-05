@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { checkCaptureSession, authorizeCaptureChange } from '../../domain/capture-session';
+import {
+  checkCaptureSession,
+  authorizeCaptureChange,
+  isStoppedNoticeOver,
+  stoppedCaptureOwner,
+} from '../../domain/capture-session';
 
 describe('capture session validity without destructive deletion inference', () => {
   it('accepts the same authenticated account without suspending', async () => {
@@ -8,6 +13,7 @@ describe('capture session validity without destructive deletion inference', () =
       await checkCaptureSession({
         ownerId: 'A',
         currentUser: async () => 'A',
+        collecting: async () => true,
         suspend,
         active: () => true,
       }),
@@ -25,6 +31,7 @@ describe('capture session validity without destructive deletion inference', () =
           if (reason === 401) throw { status: 401 };
           return 'B';
         },
+        collecting: async () => true,
         suspend,
         active: () => true,
       }),
@@ -32,6 +39,28 @@ describe('capture session validity without destructive deletion inference', () =
 
     expect(suspend).toHaveBeenCalledExactlyOnceWith('A');
   });
+
+  it.each([401, 'different'])(
+    'stops nothing and claims no suspension on %s when capture was off',
+    async reason => {
+      const suspend = vi.fn();
+
+      expect(
+        await checkCaptureSession({
+          ownerId: 'A',
+          currentUser: async () => {
+            if (reason === 401) throw Object.assign(new Error('refused'), { status: 401 });
+            return 'B';
+          },
+          collecting: async () => false,
+          suspend,
+          active: () => true,
+        }),
+      ).toBe('idle');
+
+      expect(suspend).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([0, 403, 429, 500, 504])(
     'preserves native collection on unproven status %s',
@@ -44,6 +73,7 @@ describe('capture session validity without destructive deletion inference', () =
           currentUser: async () => {
             throw { status };
           },
+          collecting: async () => true,
           suspend,
           active: () => true,
         }),
@@ -64,6 +94,7 @@ describe('capture session validity without destructive deletion inference', () =
           active = false;
           throw { status: 401 };
         },
+        collecting: async () => true,
         suspend,
         active: () => active,
       }),
@@ -77,6 +108,7 @@ describe('capture session validity without destructive deletion inference', () =
       checkCaptureSession({
         ownerId: 'A',
         currentUser: async () => 'B',
+        collecting: async () => true,
         suspend: async () => {
           throw new Error('disk');
         },
@@ -148,5 +180,40 @@ describe('capture settings require current authentication', () => {
     ).rejects.toThrow('화면이 바뀌어');
 
     expect(apply).not.toHaveBeenCalled();
+  });
+});
+
+describe('which account hears that its collection stopped', () => {
+  it('names the owner a check suspended, until a check finds that owner signed in again', () => {
+    const stopped = stoppedCaptureOwner(undefined, { ownerId: 'A', result: 'suspended' });
+    expect(stopped).toBe('A');
+    expect(stoppedCaptureOwner(stopped, { ownerId: 'A', result: 'idle' })).toBe('A');
+    expect(stoppedCaptureOwner(stopped, { ownerId: 'A', result: 'valid' })).toBeUndefined();
+  });
+
+  it.each(['idle', 'unavailable'] as const)(
+    'forgets it once the capture settings name another account (%s)',
+    result => {
+      expect(stoppedCaptureOwner('A', { ownerId: 'B', result })).toBeUndefined();
+    },
+  );
+});
+
+describe('when a stopped-collection notice is over', () => {
+  it('lasts while signed out or signed back in as its owner', () => {
+    expect(isStoppedNoticeOver('A', { signedInOwner: undefined, erasingOwner: null })).toBe(false);
+    expect(isStoppedNoticeOver('A', { signedInOwner: 'A', erasingOwner: null })).toBe(false);
+  });
+
+  it('ends when another account signs in', () => {
+    expect(isStoppedNoticeOver('A', { signedInOwner: 'B', erasingOwner: null })).toBe(true);
+  });
+
+  it('ends when its account is erased, so a deleted account leaves no notice behind', () => {
+    expect(isStoppedNoticeOver('A', { signedInOwner: undefined, erasingOwner: 'A' })).toBe(true);
+  });
+
+  it("stays while another account's local data is erased", () => {
+    expect(isStoppedNoticeOver('A', { signedInOwner: undefined, erasingOwner: 'B' })).toBe(false);
   });
 });
