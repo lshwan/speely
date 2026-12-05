@@ -506,8 +506,9 @@ test('a refusal that lands while the deletion response is on its way leaves no e
 
   // Another request of the deleted session (on Android, the capture check) is refused first.
   await page.evaluate(async () => {
-    const { api } = await import('/app/api.ts' as string);
-    await api('/me').catch(() => undefined);
+    const { apiGet } = await import('/app/api.ts' as string);
+    const { accountSummarySchema } = await import('/domain/contracts.ts' as string);
+    await apiGet(accountSummarySchema, '/me').catch(() => undefined);
   });
   await expect(page.locator('.auth-form form')).toBeVisible();
   await expect(page.getByRole('status')).toContainText('로그인이 끝나 로그아웃됐어요');
