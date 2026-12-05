@@ -507,7 +507,7 @@ function App() {
           ref={inspectorRef}
           widget={active}
           members={members}
-          ownerId={me.user.id}
+          signedInAccountId={me.user.id}
           groupCategories={groupCategories}
           saveDisabled={busy || !dirty}
           onSave={() => void run(diary.save)}
