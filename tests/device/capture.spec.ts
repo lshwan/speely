@@ -6,6 +6,7 @@ import {
   allowNotificationAccess,
   backupCaptureFiles,
   captureInbox,
+  clearShellNotifications,
   configureCapture,
   disallowNotificationAccess,
   dismissPermissionDialog,
@@ -51,7 +52,7 @@ async function switchCaptureOff(phone: PhoneSession): Promise<void> {
   });
 }
 
-const test = deviceTest.extend<{ phoneCaptureState: void }>({
+const test = deviceTest.extend<{ phoneCaptureState: void; syntheticNotifications: void }>({
   phoneCaptureState: [
     async ({ phone }, provideState, testInfo) => {
       const { adb } = phone;
@@ -84,6 +85,14 @@ const test = deviceTest.extend<{ phoneCaptureState: void }>({
         }
         await assertCaptureIdle(adb.run);
       }
+    },
+    { auto: true },
+  ],
+  // Android drops a package's posts past its cap, and nothing else removes what a test posted.
+  syntheticNotifications: [
+    async ({ phone }, provideNotifications) => {
+      await provideNotifications();
+      await clearShellNotifications(phone.adb);
     },
     { auto: true },
   ],
