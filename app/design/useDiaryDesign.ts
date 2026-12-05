@@ -164,6 +164,7 @@ export function useDiaryDesign({
     const queued = (await loadDesignSaves(ownerId, groupId)).find(row =>
       sameDesignRequest(row.payload, rejected),
     );
+    if (scope.current !== startedScope) return;
 
     if (queued) {
       const now = saveStateNow.current;
