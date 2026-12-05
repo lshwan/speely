@@ -1,4 +1,5 @@
 import { abortScope } from './abort-scope';
+import { announceIfSessionRefused } from './account/session-refusal';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { rateLimitMessage } from '../domain/retry-after';
 import type { z } from 'zod';
@@ -139,6 +140,7 @@ export async function api<T = unknown>(
         : response.data;
 
     if (response.status < 200 || response.status >= 300) {
+      announceIfSessionRefused(path, response.status);
       const fallback = serverErrorMessage(json) ?? serverRefusalFallback;
       const header = (name: string) =>
         Object.entries(response.headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
@@ -183,6 +185,7 @@ export async function api<T = unknown>(
     const json = parseResponseJson(await response.text(), response.status, request);
 
     if (!response.ok) {
+      announceIfSessionRefused(path, response.status);
       const fallback = serverErrorMessage(json) ?? serverRefusalFallback;
       throw new ApiClientError(
         withErrorReference(

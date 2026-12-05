@@ -8,6 +8,7 @@ describe('capture session validity without destructive deletion inference', () =
       await checkCaptureSession({
         ownerId: 'A',
         currentUser: async () => 'A',
+        collecting: async () => true,
         suspend,
         active: () => true,
       }),
@@ -25,6 +26,7 @@ describe('capture session validity without destructive deletion inference', () =
           if (reason === 401) throw { status: 401 };
           return 'B';
         },
+        collecting: async () => true,
         suspend,
         active: () => true,
       }),
@@ -32,6 +34,28 @@ describe('capture session validity without destructive deletion inference', () =
 
     expect(suspend).toHaveBeenCalledExactlyOnceWith('A');
   });
+
+  it.each([401, 'different'])(
+    'stops nothing and claims no suspension on %s when capture was off',
+    async reason => {
+      const suspend = vi.fn();
+
+      expect(
+        await checkCaptureSession({
+          ownerId: 'A',
+          currentUser: async () => {
+            if (reason === 401) throw Object.assign(new Error('refused'), { status: 401 });
+            return 'B';
+          },
+          collecting: async () => false,
+          suspend,
+          active: () => true,
+        }),
+      ).toBe('idle');
+
+      expect(suspend).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([0, 403, 429, 500, 504])(
     'preserves native collection on unproven status %s',
@@ -44,6 +68,7 @@ describe('capture session validity without destructive deletion inference', () =
           currentUser: async () => {
             throw { status };
           },
+          collecting: async () => true,
           suspend,
           active: () => true,
         }),
@@ -64,6 +89,7 @@ describe('capture session validity without destructive deletion inference', () =
           active = false;
           throw { status: 401 };
         },
+        collecting: async () => true,
         suspend,
         active: () => active,
       }),
@@ -77,6 +103,7 @@ describe('capture session validity without destructive deletion inference', () =
       checkCaptureSession({
         ownerId: 'A',
         currentUser: async () => 'B',
+        collecting: async () => true,
         suspend: async () => {
           throw new Error('disk');
         },

@@ -3,12 +3,14 @@ export const captureSessionTickMs = 10_000;
 
 // Authentication failure is not proof of deletion. Suspend new collection only;
 // preserve encrypted drafts/inbox until ownership or deletion is established.
+// `idle`: the capture settings name another account, but nothing was being collected to stop.
 export async function checkCaptureSession(options: {
   ownerId: string;
   currentUser: () => Promise<string>;
+  collecting: () => Promise<boolean>;
   suspend: (ownerId: string) => Promise<void>;
   active: () => boolean;
-}): Promise<'valid' | 'suspended' | 'unavailable' | 'stale'> {
+}): Promise<'valid' | 'suspended' | 'idle' | 'unavailable' | 'stale'> {
   let valid: boolean;
 
   try {
@@ -22,6 +24,9 @@ export async function checkCaptureSession(options: {
 
   if (!options.active()) return 'stale';
   if (valid) return 'valid';
+  const collecting = await options.collecting();
+  if (!options.active()) return 'stale';
+  if (!collecting) return 'idle';
   await options.suspend(options.ownerId);
   return options.active() ? 'suspended' : 'stale';
 }

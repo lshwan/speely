@@ -17,13 +17,16 @@ type RememberedSession = { ownerId: string; groupId: string; rememberedAtMs: num
 export type OfflineStartCheck =
   { type: 'none' } | { type: 'same-ledger'; groupId: string; queued: boolean } | { type: 'held' };
 
+/** A server refusal: whether it ended a session this device held, and what it means for offline entries. */
+export type SessionRefusal = { sessionEnded: boolean; offlineStart: OfflineStartCheck };
+
 type LastSessionControls = {
   offlineStart: LastSession | null;
   remember: (ownerId: string, groupId: string) => void;
   forget: () => Promise<void>;
   startOffline: () => Promise<OfflineStartCheck>;
   confirmSession: (me: AccountSummary) => Promise<OfflineStartCheck>;
-  refuseSession: () => Promise<OfflineStartCheck>;
+  refuseSession: () => Promise<SessionRefusal>;
 };
 
 async function hasQueuedImports(session: LastSession): Promise<boolean> {
@@ -140,11 +143,21 @@ export function useLastSession(): LastSessionControls {
     };
   }
 
-  async function refuseSession(): Promise<OfflineStartCheck> {
+  /** Whether this device still holds the ids of a session it was signed in to, so a refusal ended one. */
+  async function holdsRememberedSession(): Promise<boolean> {
+    const stored = await serialize(readLastSession).catch(() => undefined);
+    return stored !== undefined;
+  }
+
+  async function refuseSession(): Promise<SessionRefusal> {
+    const sessionEnded = sessionConfirmed.current || (await holdsRememberedSession());
     const session = await takeOfflineStart();
     // Left behind, the ids still expire in seven days, and an offline start on them can never send.
     await forget().catch(() => {});
-    return session ? heldCheck(session) : { type: 'none' };
+    return {
+      sessionEnded,
+      offlineStart: session ? await heldCheck(session) : { type: 'none' },
+    };
   }
 
   return { offlineStart, remember, forget, startOffline, confirmSession, refuseSession };
