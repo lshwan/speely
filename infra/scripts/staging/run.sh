@@ -124,6 +124,37 @@ check_same_commit_gate() {
     || fail "the same-commit gate did not pass on $commit, the commit the release candidate $1 was built from. Nothing was created."
 }
 
+# What the phone steps need from this Mac, checked before anything is created or billed: a test phone holding no
+# Speely app built for another server, and a JDK Gradle accepts. It never installs over or uninstalls an app.
+check_phone_build_inputs() {
+  local consequence="$1" java_home domain
+  if [ "${phone_cases:-required}" = skipped ]; then
+    echo "pre-create: the test phone and Android build checks skipped by --without-phone"
+    return 0
+  fi
+  require_test_phone "The phone steps install the candidate on it. $consequence"
+  domain="$(staging_domain_from_tfvars)" && [ -n "$domain" ] \
+    || fail "pre-create: $staging_tfvars names no domain. $consequence"
+  java_home="$(android_build_java_home)" \
+    || fail "pre-create: no JDK the Android build accepts (see above): install Android Studio or set JAVA_HOME to a JDK in the range above, then rerun. $consequence"
+  echo "pre-create: the Android build JDK passed ($java_home)"
+  (
+    cd "$repository_directory"
+    SPEELY_ACCEPTANCE_BASE_URL="https://$domain" npx tsx scripts/build/staging-test-phone-check.ts
+  ) || fail "pre-create: the test phone $SPEELY_PHYSICAL_SERIAL was refused (see above); the run never installs over another server's app or uninstalls one, so remove a leftover test build by hand (never your own beta) and rerun. $consequence"
+  echo "pre-create: the test phone $SPEELY_PHYSICAL_SERIAL passed (no Speely app built for another server)"
+}
+
+# Every check run_acceptance passed before creating anything, for the run log, which starts after them.
+pre_create_checks_passed() {
+  local checks="the candidate inputs, the same-commit gate, the candidate checkout"
+  if [ "${phone_cases:-required}" = skipped ]; then
+    echo "$checks (the phone checks skipped by --without-phone)"
+  else
+    echo "$checks, the blind session's prerequisites, the Android build JDK, the test phone's app"
+  fi
+}
+
 # Down runs after any failure, interrupt or hangup, so a failed run never leaves billable resources.
 run_acceptance() {
   local candidate="$1" run_status down_status log_follower ios_stall_count skipped_apps_note one_shape_note
@@ -131,6 +162,7 @@ run_acceptance() {
   check_same_commit_gate "$candidate"
   require_candidate_checkout "$candidate" "Nothing was created."
   prepare_blind_session
+  check_phone_build_inputs "Nothing was created."
 
   mkdir -p "$staging_directory"
   : >"$run_log"
@@ -141,6 +173,7 @@ run_acceptance() {
   tail -n +1 -f "$run_log" &
   log_follower=$!
   exec >>"$run_log" 2>&1
+  echo "pre-create checks passed: $(pre_create_checks_passed)"
 
   phase_interrupted=""
   phase_group=""

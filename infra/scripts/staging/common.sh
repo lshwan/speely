@@ -128,6 +128,12 @@ staging_origin() {
   echo "https://$staging_domain"
 }
 
+# The domain straight from staging.tfvars, for what runs before the Terraform config is prepared or when it cannot be:
+# the pre-create checks, and down's delegation removal and listing.
+staging_domain_from_tfvars() {
+  sed -n 's/^domain *= *"\(.*\)"$/\1/p' "$staging_tfvars"
+}
+
 # The NS record delegating the staging subdomain in the production zone; empty when absent.
 staging_delegation_record() {
   gcloud dns record-sets list --project "$production_project_id" --zone "$production_dns_zone" \
@@ -295,6 +301,11 @@ require_staging_subdomain() {
 
 run_tsx() {
   (cd "$repository_directory" && npx tsx "$@")
+}
+
+# The JDK home android/gradlew runs on (scripts/build/android-build-jdk.ts); prints why and fails when none fits.
+android_build_java_home() {
+  run_tsx scripts/build/android-build-jdk-check.ts
 }
 
 # The run's last lines name a phone step that covered one shape, so it never reads as a run of both.

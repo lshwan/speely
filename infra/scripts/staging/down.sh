@@ -232,12 +232,6 @@ run_down_stage() {
   failed_down_stages="$failed_down_stages $stage;"
 }
 
-# The delegation removal and the listing need only gcloud and the domain, so they still run when the
-# Terraform config cannot be prepared.
-staging_domain_from_tfvars() {
-  sed -n 's/^domain *= *"\(.*\)"$/\1/p' "$staging_tfvars"
-}
-
 # Runs as a recorded stage; hands the variables down needs back on descriptor 3.
 prepare_down() {
   prepare_staging_run

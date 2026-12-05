@@ -250,6 +250,9 @@ build_previous_release_android() {
 }
 
 build_previous_release_android_in_tree() (
+  JAVA_HOME="$(android_build_java_home)" \
+    || fail "the previous release's Android build has no JDK Gradle accepts (see above); nothing was built"
+  export JAVA_HOME
   cd "$(previous_release_tree)"
   if [ -f scripts/build/acceptance-android.ts ]; then
     SPEELY_ACCEPTANCE_BASE_URL="$(staging_origin)" npm run acceptance:android-build

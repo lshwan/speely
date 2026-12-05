@@ -81,6 +81,7 @@ function startRun(
     'check_same_commit_gate() { :; }',
     'require_candidate_checkout() { :; }',
     'prepare_blind_session() { :; }',
+    'check_phone_build_inputs() { :; }',
     'report_blind_session_triage() { :; }',
     `step_up() { echo "up: start"; /usr/bin/perl "${fakeTerraformPath}" ${String(upSeconds)}; echo "up: done"; }`,
     checks,
