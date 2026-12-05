@@ -93,7 +93,8 @@ framing of the plan's accuracy rules).
 
 - Screens: `app/` (login `app/account/Auth.tsx`, dashboard and widgets under
   `app/ledger/` and `app/design/`, import under `app/import/`).
-- Brand assets: PR #127 (open) adds the leaf mark, icons and splashes.
+- Brand assets: `app/design/brand/` (the leaf mark), with the app icons and
+  splashes generated from it (PR #127).
 - Test data is synthetic only (`experiments/corpus/`). There are no
   testimonials, user counts, prices, press or real statements to show; never
   fabricate them.

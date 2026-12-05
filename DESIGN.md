@@ -177,7 +177,7 @@ components:
 
 # Design System: Speely
 
-This file records the incumbent system as it ships today, plus the user's binding rules of 2026-12-05. Lines tagged (inferred) were read from the screens' code, their copy and the brand assets, and still need the user's confirmation. Everything else traces to the file it names, or to the brand files in PR #127 (open).
+This file records the incumbent system as it ships today, plus the user's binding rules of 2026-12-05. Lines tagged (inferred) were read from the screens' code, their copy and the brand assets, and still need the user's confirmation. Everything else traces to the file it names, or to the brand files PR #127 added (`app/design/brand/`, `scripts/build/brand-icons.ts`).
 
 **There is no token layer.** Every value above is hard-coded. The widget default fills live in `domain/templates.ts`, and everything else in one minified stylesheet, `app/style.css`. It holds 121 distinct hex literals, 28 font sizes and 15 corner radii, and most of them appear once. The frontmatter names the values that recur or carry a role. The prose names the near-duplicate families around them. The only custom property is `--canvas`, the theme background. `var(--paper, #fff)` and `var(--accent, #56704b)` read properties that nothing defines, so their fallbacks always apply.
 
@@ -206,7 +206,7 @@ A low-chroma palette of olive, moss and sage greens on warm cream paper, with gr
 
 ### Primary
 
-- **Brand Forest** (`brand-forest`): the wordmark colour and the brand's dark green. PR #127 makes it the launcher-icon tile, the favicon tile and the splash mark (`brandColors.ink` in `scripts/build/brand-icons.ts`, `ic_launcher_background` in `brand_colors.xml`). It reaches 7.34:1 on `brand-cream`.
+- **Brand Forest** (`brand-forest`): the wordmark colour and the brand's dark green. PR #127 made it the launcher-icon tile, the favicon tile and the splash mark (`brandColors.ink` in `scripts/build/brand-icons.ts`, `ic_launcher_background` in `brand_colors.xml`). It reaches 7.34:1 on `brand-cream`.
 - **Moss** (`primary`): primary buttons, the 3px focus ring, and checkbox accents. White text on it reaches 6.87:1. Hover deepens it to **Deep Moss** (`primary-deep`).
 - **Moss Ink** (`moss-ink`): the active sidebar item's label. Near-duplicates hold the same role elsewhere: `#536945` (active tab), `#58694a` (avatar initial), `#5c684a` (loading wordmark).
 
@@ -223,7 +223,7 @@ A low-chroma palette of olive, moss and sage greens on warm cream paper, with gr
 
 ### Neutral
 
-- **Brand Cream** (`brand-cream`): the root background, the default `paper` theme canvas, and `<meta name="theme-color">`. PR #127 makes it the splash background and the favicon mark (`brandColors.paper`).
+- **Brand Cream** (`brand-cream`): the root background, the default `paper` theme canvas, and `<meta name="theme-color">`. PR #127 made it the splash background and the favicon mark (`brandColors.paper`).
 - **Theme canvases** (`canvas-peach`, `canvas-sage`, `canvas-midnight`): the other three dashboard themes. Themes change `--canvas` and nothing else. `midnight` is a light blue-grey despite its name.
 - **Ink** (`ink`): body text and field text, 10.66:1 on `brand-cream`.
 - **Muted Ink** (`muted-ink`): secondary text, 5.42:1 on `brand-cream`. The stylesheet holds 27 distinct greys between `#5d6752` and `#646556` for this one role, most used once. The October 23 accessibility audit darkened each to at least 4.5:1 on every light surface it can land on.
@@ -382,11 +382,11 @@ In edit mode the selected widget gets a 2px `#90a679` outline. The inspector ope
 
 ### Login
 
-Today, `app/account/Auth.tsx` splits the screen 1.15 to 1. The left `story-panel` holds the wordmark, the "SPEND WELL. REMEMBER MORE." eyebrow, the `display` headline "숫자 너머, 우리의 일상을 기록하는 곳.", a two-line paragraph and a tilted "DEAR DIARY" paper sample with tape and a flower sticker. The right column is a 420px form. It holds a "PRIVATE BETA" pill, a greeting heading and sentence, the fields, a full-width primary button, two text buttons and a shield-icon privacy note. On phones the story block shrinks to the wordmark and headline above the form.
+Today, `app/account/Auth.tsx` splits the screen 1.15 to 1. The left `auth-story` panel (on `story-panel`) holds the wordmark, the "SPEND WELL. REMEMBER MORE." eyebrow, the `display` headline "숫자 너머, 우리의 일상을 기록하는 곳.", a two-line paragraph and a tilted "DEAR DIARY" paper sample with tape and a flower sticker. The right column is a 420px form. It holds a "PRIVATE BETA" pill, a greeting heading and sentence, the fields, a full-width primary button, two text buttons, a shield-icon privacy note and a 44px "개인정보 처리방침" link (`policy-link`) to the privacy policy. On phones the story block shrinks to the wordmark and headline above the form.
 
 **Binding (user rule 2).** The 숫자 너머 frame leaves the login page. On wide screens (web, tablet landscape) the left half becomes a splash-like brand panel that matches the app splash, with the form on the right. The brand panel uses the leaf mark (`app/design/brand/leaf.svg`, PR #127) in `brand-forest` and `brand-cream`. PR #127's splash puts a `brand-forest` leaf at the centre of a `brand-cream` field. On Android 12 and later, the system splash shows the launcher icon, a cream leaf on forest, on the same cream field. On phones the login is a single screen with no scrolling.
 
-**Known gap.** The story panel, its headline, the paper sample and the greeting sentence are what rule 2 removes. The in-app wordmark glyph (`app/design/BrandMark.tsx`) is still the eight-ray spark, not the leaf. PR #127 changes only the icons, splashes and favicon.
+**Known gap.** The story panel, its headline, the paper sample and the greeting sentence are what rule 2 removes. The in-app wordmark glyph (`app/design/BrandMark.tsx`) is still the eight-ray spark, not the leaf. PR #127 changed only the icons, splashes and favicon.
 
 ## Do's and Don'ts
 
