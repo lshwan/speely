@@ -2,6 +2,7 @@ import { prepareDeletionAttempt } from './deletion-attempts';
 import { useRef, useState, type FormEvent } from 'react';
 import { apiGet, apiSend, ApiClientError } from '../api';
 import {
+  accountDeletionConfirmation,
   deletionImpactSchema,
   deletionResultSchema,
   type AccountDeletionImpact,
@@ -81,7 +82,7 @@ export function AccountDeletionPanel({
           method: 'POST',
           body: {
             currentPassword: data.get('currentPassword'),
-            confirmation: '계정과 데이터 삭제',
+            confirmation: accountDeletionConfirmation,
             successors,
             receiptToken: receipt.current,
           },

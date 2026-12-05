@@ -36,3 +36,15 @@ export const emailVerificationStatusSchema = z.object({
 });
 
 export const recoveryRequestReplySchema = z.object({ message: z.string() });
+
+/** The version of the spending-pattern agreement; the server refuses a choice saved under any other. */
+export const patternConsentVersion = 'patterns-v1';
+
+export const patternConsentChoiceSchema = z
+  .object({ enabled: z.boolean(), version: z.literal(patternConsentVersion) })
+  .strict();
+
+export type PatternConsentChoice = z.infer<typeof patternConsentChoiceSchema>;
+
+/** The phrase a deletion request carries; the server refuses a request without it. */
+export const accountDeletionConfirmation = '계정과 데이터 삭제';

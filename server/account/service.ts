@@ -1,4 +1,5 @@
 import { categorySchema, type ConsentState, type Transaction } from '../../domain/contracts';
+import { patternConsentVersion } from '../../domain/account-contracts';
 import type { Store } from '../store';
 import { queuePrivacyLogEntry } from '../backup/privacy-log';
 import { allAccountIds } from '../auth/credentials';
@@ -6,7 +7,6 @@ import { ledgerMemberIds } from '../groups/memberships';
 import { hasCategoryConsent, insertCategoryConsent } from './category-consents';
 import {
   findPatternConsent,
-  patternConsentVersion,
   recordPatternConsent,
   storedPatternConsents,
 } from './pattern-consents';

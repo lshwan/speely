@@ -15,7 +15,11 @@ import {
   registerDeviceErasureKey,
 } from './deletion-receipts';
 import type { AccountSummary } from '../../domain/contracts';
-import type { AccountDeletionImpact } from '../../domain/account-contracts';
+import {
+  accountDeletionConfirmation,
+  patternConsentChoiceSchema,
+  type AccountDeletionImpact,
+} from '../../domain/account-contracts';
 import { categoryConsentSchema } from '../../domain/jev-category';
 import { hasCategoryConsent } from './category-consents';
 import { agreeToCategories, readPatternConsent, setPatternConsent } from './service';
@@ -88,7 +92,7 @@ export function registerAccountRoutes(
       const body = z
         .object({
           currentPassword: passwordInput,
-          confirmation: z.literal('계정과 데이터 삭제'),
+          confirmation: z.literal(accountDeletionConfirmation),
           successors: z.record(id, id).default({}),
           receiptToken: deletionToken.optional(),
         })
@@ -149,10 +153,7 @@ export function registerAccountRoutes(
   );
 
   app.put('/api/consent', async req => {
-    const body = z
-      .object({ enabled: z.boolean(), version: z.literal('patterns-v1') })
-      .strict()
-      .parse(req.body);
+    const body = patternConsentChoiceSchema.parse(req.body);
     const consent = await setPatternConsent(store, req.userId, body.enabled);
     logEvent(req.log, {
       event: body.enabled ? 'consent.granted' : 'consent.withdrawn',
