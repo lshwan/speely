@@ -399,13 +399,16 @@ it('reads a line repeated word for word once and returns a row for every repeat'
 const joinedSpan = '6,800원(일시불)2026/10/21';
 
 /** A synthetic Jev that picks the joined amount-and-date segment for both fields and answers each piece question with `piece`. */
-function joinedSpanJev(piece: (choices: readonly string[]) => string) {
+function joinedSpanJev(
+  piece: (choices: readonly string[], name: string) => string,
+  multiplePayments = 0.02,
+) {
   const fixedChoices: Record<string, string> = { kind: 'purchase', currency: 'KRW' };
 
   return jevDouble((name, choices, sent) => {
-    if (name.endsWith('_piece')) return piece(choices);
+    if (name.endsWith('_piece')) return piece(choices, name);
     if (choices.length) return fixedChoices[name.split('_').at(-1) ?? ''] ?? choices[0];
-    if (name === 'multiplePayments') return 0.02;
+    if (name === 'multiplePayments') return multiplePayments;
     if (name.endsWith('_payment')) return 0.95;
 
     const match = /segment(\d+)_(\w+)$/.exec(name);
@@ -437,6 +440,27 @@ it('asks one more request to choose the amount inside a span that holds several 
   ]);
   expect(request).toHaveBeenCalledTimes(2);
   expect(await usage()).toBe(2);
+});
+
+it('asks the span choice once for a repeated line and applies it to every repeat', async () => {
+  // A repeat asked again would read as already answered: only the first row's pieces are chosen.
+  const request = joinedSpanJev((choices, name) => {
+    if (!name.startsWith('row0_')) return 'none';
+    return choices.includes('6,800') ? '6,800' : '2026/10/21';
+  }, 0.98);
+  const headers = await setup(request);
+
+  const response = await read(headers, { text: [joinedSpanText, joinedSpanText].join('\n') });
+
+  expect(response.statusCode).toBe(200);
+  expect(
+    extractionReadResponseSchema
+      .parse(response.json())
+      .transactions.map(row => [row.merchant, row.amount, row.date]),
+  ).toEqual([
+    ['가나다커피', 6800, '2026-10-21'],
+    ['가나다커피', 6800, '2026-10-21'],
+  ]);
 });
 
 it('keeps the read row for manual entry when the span choice has no quota left or fails', async () => {

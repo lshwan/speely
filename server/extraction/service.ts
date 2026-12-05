@@ -101,7 +101,7 @@ async function reserveSpanChoice(jev: JevClient, userId: string): Promise<JevBud
   }
 }
 
-/** One optional request choosing inside spans that hold several values; when it cannot be made or fails, the rows keep those fields for manual entry. */
+/** One optional request choosing inside spans that hold several values, asked once for rows read alike; when it cannot be made or fails, the rows keep those fields for manual entry. */
 async function chooseInsideSpans(options: {
   jev: JevClient;
   userId: string;
@@ -111,7 +111,10 @@ async function chooseInsideSpans(options: {
   stillAuthorized: () => Promise<boolean>;
 }): Promise<ExtractedReview[]> {
   const { section, rows } = options;
-  const choices = findSpanChoices(rows);
+  const rowKeys = rows.map(row => JSON.stringify(row));
+  const distinctKeys = [...new Set(rowKeys)];
+  const distinct = distinctKeys.map(key => rows[rowKeys.indexOf(key)]);
+  const choices = findSpanChoices(distinct);
   if (!choices.length) return rows;
   if (!(await options.stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
 
@@ -122,12 +125,13 @@ async function chooseInsideSpans(options: {
     const answers = await budget.ask(
       {
         state: extractionState(section.text, section.segments),
-        questions: spanChoiceQuestions(rows, choices),
+        questions: spanChoiceQuestions(distinct, choices),
       },
       options.signal,
     );
 
-    return applySpanChoices({ text: section.text, rows, choices, answers });
+    const chosen = applySpanChoices({ text: section.text, rows: distinct, choices, answers });
+    return rowKeys.map(key => chosen[distinctKeys.indexOf(key)]);
   } catch (error) {
     if (error instanceof ApiError) throw error;
     // The rows were read and paid for already; a failed refinement must not discard them.
