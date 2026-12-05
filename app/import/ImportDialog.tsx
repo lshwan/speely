@@ -190,6 +190,8 @@ export function ImportDialog({
   );
   const ownRows = rows.filter(row => row.ownerId === userId);
   const [entryMode, setEntryMode] = useState<'paste' | 'manual'>('paste');
+  // An untouched date input remounted by a tab switch shows its defaultValue again: never read the clock per render.
+  const [manualStartDate, setManualStartDate] = useState<string | null>(null);
   const [source, setSource] = useState<ImportSource>(initialCapture?.source ?? 'paste');
   const [raw, setRaw] = useState(initialCapture?.raw ?? '');
   const [busy, setBusy] = useState(false);
@@ -482,6 +484,11 @@ export function ImportDialog({
     });
   }
 
+  function openManualEntry() {
+    setManualStartDate(current => current ?? seoulDate(new Date()));
+    setEntryMode('manual');
+  }
+
   function restoreManualDraft() {
     const draft = manualDraft.savedDraft;
     if (!draft) return;
@@ -721,10 +728,19 @@ export function ImportDialog({
     setManualGroupCategoryId(original.groupCategoryId ?? null);
   }
 
+  function closeDialog() {
+    const manualEntryUntouched = Object.keys(manualValues.current).length === 0;
+    if (manualEntryUntouched) {
+      setManualStartDate(null);
+      setEntryMode('paste');
+    }
+    onClose();
+  }
+
   function handleDialogKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'Escape' && !busy) {
       event.preventDefault();
-      onClose();
+      closeDialog();
     }
     keepTabInDialog(event);
   }
@@ -794,7 +810,7 @@ export function ImportDialog({
               name="date"
               type="date"
               required
-              defaultValue={formText(manualDefaults.date, today)}
+              defaultValue={formText(manualDefaults.date, manualStartDate ?? undefined)}
             />
           </label>
           <label>
@@ -1035,14 +1051,13 @@ export function ImportDialog({
   }
 
   const manualDefaults = manualValues.current;
-  const today = seoulDate(new Date());
 
   return (
     <div
       className="modal-backdrop"
       style={{ display: open ? undefined : 'none' }}
       onClick={event => {
-        if (event.target === event.currentTarget && !busy) onClose();
+        if (event.target === event.currentTarget && !busy) closeDialog();
       }}
     >
       <section
@@ -1059,7 +1074,7 @@ export function ImportDialog({
             <span className="eyebrow">ADD YOUR LITTLE MOMENTS</span>
             <h2 id="import-title">소비 가져오기</h2>
           </div>
-          <button aria-label="가져오기 닫기" disabled={busy} onClick={onClose}>
+          <button aria-label="가져오기 닫기" disabled={busy} onClick={closeDialog}>
             <X size={21} />
           </button>
         </div>
@@ -1077,7 +1092,7 @@ export function ImportDialog({
               disabled={busy}
               className={entryMode === 'manual' ? 'active' : ''}
               aria-pressed={entryMode === 'manual'}
-              onClick={() => setEntryMode('manual')}
+              onClick={openManualEntry}
             >
               직접 기록
             </button>
