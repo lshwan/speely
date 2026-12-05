@@ -194,9 +194,9 @@ The agent is `claude -p` with `--restricted`, the tools Bash, Read, Write, Edit,
 permission mode `dontAsk`, and harness settings that allow only `./phone` in Bash, reading the
 workspace, and writing `FINDINGS.md` and `notes/`; WebFetch and WebSearch are denied. No MCP
 servers, plugins, skills or slash commands. The CLI loads its built-in plugins even from a fresh
-home and no launch flag turns them off, so the harness settings disable each by id
-(`enabledPlugins`); a built-in plugin a newer CLI adds fails the blindness check until its id is
-added there. Its environment is an allow-list (PATH without the
+home and no launch flag turns them off, so the harness settings disable every built-in
+plugin id the CLI binary carries (`enabledPlugins`; ids it does not know are accepted). A
+built-in plugin a newer CLI adds loads, fails the blindness check, and needs its id added there. Its environment is an allow-list (PATH without the
 repository's tools, locale, the Claude token) with a fresh `HOME` and `CLAUDE_CONFIG_DIR`:
 `TYPESAFE_API_KEY` and every other secret stay behind.
 

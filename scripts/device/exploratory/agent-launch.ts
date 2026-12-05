@@ -100,15 +100,30 @@ export function agentEnvironment(
 }
 
 /**
- * Plugins the claude CLI loads even from a fresh home, which no launch flag turns off (`--safe-mode` keeps them).
- * agents-md reads instruction files; the blindness check still refuses any plugin a newer CLI adds.
+ * Every plugin built into the claude CLI, which loads some even from a fresh home and no launch flag turns off
+ * (`--safe-mode` keeps them); agents-md reads instruction files. The blindness check refuses any a newer CLI adds.
  */
-export const builtInPlugins: ReadonlyArray<string> = Object.freeze([
+const builtInPlugins: ReadonlyArray<string> = Object.freeze([
   'cc-plugin-agents-md@builtin',
-  'cc-plugin-privacy@builtin',
+  'cc-plugin-claude-test@builtin',
+  'cc-plugin-diff@builtin',
+  'cc-plugin-easel@builtin',
+  'cc-plugin-example-prompts@builtin',
+  'cc-plugin-hipaa-default@builtin',
+  'cc-plugin-keep-awake@builtin',
+  'cc-plugin-mermaid@builtin',
+  'cc-plugin-mods-guide@builtin',
   'cc-plugin-plugin-authoring@builtin',
+  'cc-plugin-privacy@builtin',
+  'cc-plugin-promos@builtin',
+  'cc-plugin-responsive-mode@builtin',
+  'cc-plugin-sec-default@builtin',
   'cc-plugin-telemetry@builtin',
+  'cc-plugin-terminal-progress@builtin',
+  'cc-plugin-tips@builtin',
+  'cc-plugin-title-mark@builtin',
   'cc-plugin-verbs@builtin',
+  'cc-plugin-you-should-know@builtin',
 ]);
 
 /** Claude Code settings for the session: the phone command and the workspace's files, nothing else. */
