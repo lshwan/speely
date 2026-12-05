@@ -5,13 +5,13 @@ import { categoryLabel } from '../ledger/CategorySelect';
 
 const won = (amountWon: number) => `${amountWon.toLocaleString('ko-KR')}원`;
 
-type ThousandsGroup = { offset: number; digits: string };
+type ThousandsChunk = { offset: number; text: string };
 
 /** A won amount cut after each thousands separator, so a narrow day cell can wrap it there. */
-function thousandsGroups(amountWon: number): ThousandsGroup[] {
+function splitAtThousandsSeparators(amountWon: number): ThousandsChunk[] {
   return [...amountWon.toLocaleString('ko-KR').matchAll(/[^,]+,?/g)].map(match => ({
     offset: match.index,
-    digits: match[0],
+    text: match[0],
   }));
 }
 
@@ -172,9 +172,9 @@ export function WidgetBody({
               <span>{i + 1}</span>
               {stats.byDay[key] !== undefined && (
                 <small>
-                  {thousandsGroups(stats.byDay[key]).map(group => (
-                    <Fragment key={group.offset}>
-                      {group.digits}
+                  {splitAtThousandsSeparators(stats.byDay[key]).map(chunk => (
+                    <Fragment key={chunk.offset}>
+                      {chunk.text}
                       <wbr />
                     </Fragment>
                   ))}
