@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Transaction } from '../../domain/contracts';
-import { keepUnsavedRows } from '../../domain/unsaved-rows';
+import { applySavedTransaction, keepUnsavedRows } from '../../domain/unsaved-rows';
 
 function row(id: string, category: Transaction['category'], revision = 1): Transaction {
   return {
@@ -36,4 +36,31 @@ it('keeps unsaved local edits over newer server rows and takes everything else f
     server[2],
   ]);
   expect(keepUnsavedRows(server, local, new Set())).toEqual(server);
+});
+
+it('puts a saved transaction in place and carries its category and people to its refunds only', () => {
+  const original = row('a', '카페');
+  const refund = { ...row('refund', '기타'), kind: 'refund' as const, refundOf: 'a' };
+  const editedElsewhere = { ...row('b', '식비'), payerId: 'local-edit' };
+  const saved = {
+    ...original,
+    revision: 2,
+    category: '식비' as const,
+    groupCategoryId: 'household-food',
+    payerId: 'payer',
+    consumerId: 'consumer',
+    classification: 'confirmed' as const,
+  };
+
+  expect(applySavedTransaction([original, refund, editedElsewhere], saved)).toEqual([
+    saved,
+    {
+      ...refund,
+      category: '식비',
+      groupCategoryId: 'household-food',
+      payerId: 'payer',
+      consumerId: 'consumer',
+    },
+    editedElsewhere,
+  ]);
 });
