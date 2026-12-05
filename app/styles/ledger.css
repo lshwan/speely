@@ -1,101 +1,101 @@
 .transaction {
   display: flex;
   align-items: center;
-  gap: 15px;
-  border-bottom: 1px solid #eeeee5;
-  padding: 20px 0;
+  gap: var(--space-lg);
+  border-bottom: 1px solid var(--hairline);
+  padding: var(--space-xl) 0;
 }
 .category-icon {
   display: grid;
   place-items: center;
   width: 39px;
   height: 39px;
-  border-radius: 12px;
-  background: #efede3;
-  color: #9a9b7d;
-  font-size: 19px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  color: var(--sage);
+  font-size: var(--text-2xl);
   flex-shrink: 0;
 }
 .cat-카페 {
-  background: #ede5d9;
+  background: var(--surface-warm);
 }
 .cat-식비 {
-  background: #e6ecde;
+  background: var(--sage-wash);
 }
 .transaction-detail {
   flex: 1;
   min-width: 0;
 }
 .transaction-detail strong {
-  font-size: 12px;
+  font-size: var(--text-sm);
   display: block;
   overflow-wrap: anywhere;
 }
 .transaction-detail small {
   display: block;
-  margin-top: 6px;
-  font-size: 10px;
+  margin-top: var(--space-sm);
+  font-size: var(--text-xs);
 }
 .category-tag {
-  font-size: 10px;
-  padding: 5px 9px;
-  border-radius: 6px;
-  background: #f2f3eb;
-  color: #606555;
+  font-size: var(--text-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
 }
 .transaction-amount {
-  font-size: 13px;
+  font-size: var(--text-md);
   white-space: nowrap;
   min-width: 83px;
   text-align: right;
 }
 .transaction select {
-  font-size: 11px;
-  padding: 7px;
+  font-size: var(--text-xs);
+  padding: var(--space-sm);
 }
 .empty-state {
   text-align: center;
-  padding: 65px 20px;
+  padding: var(--space-6xl) var(--space-xl);
 }
 .empty-state > span {
-  font-size: 42px;
-  color: #a6b28e;
+  font-size: var(--text-display);
+  color: var(--sage);
 }
 .empty-state h3 {
-  font-size: 17px;
+  font-size: var(--text-xl);
   font-weight: 500;
-  margin: 22px 0 8px;
+  margin: var(--space-2xl) 0 var(--space-sm);
 }
 .empty-state p {
-  color: #5f6654;
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
 }
 .empty-state .secondary {
-  margin-top: 13px;
+  margin-top: var(--space-md);
 }
 .two-panels {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 22px;
+  gap: var(--space-2xl);
 }
 .two-panels .primary {
-  margin-top: 20px;
+  margin-top: var(--space-xl);
 }
 .member-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid #ecefe3;
-  font-size: 13px;
+  gap: var(--space-md);
+  padding: var(--space-lg) 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--text-md);
 }
 .member-row small {
   margin-left: auto;
 }
 .invite-code {
-  margin-top: 20px;
+  margin-top: var(--space-xl);
   display: flex;
-  gap: 8px;
+  gap: var(--space-sm);
   align-items: flex-end;
 }
 .invite-code label {
@@ -103,13 +103,13 @@
   flex: 1;
 }
 .invite-code input {
-  font-size: 10px;
+  font-size: var(--text-xs);
 }
 .invite-code button {
-  font-size: 11px;
-  padding: 12px;
-  border: 1px solid #ddd;
-  border-radius: 7px;
+  font-size: var(--text-xs);
+  padding: var(--space-md);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
 }
 .chat-panel {
   display: flex;
@@ -120,30 +120,30 @@
 }
 .chat-intro {
   text-align: center;
-  padding: 25px 0;
-  color: #5b674c;
+  padding: var(--space-2xl) 0;
+  color: var(--ink-leaf);
 }
 .chat-intro h2 {
-  margin: 17px 0 10px;
-  color: #526047;
+  margin: var(--space-lg) 0 var(--space-md);
+  color: var(--ink-leaf);
 }
 .chat-intro p {
-  color: #606654;
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
 }
 .messages {
   flex: 1;
 }
 .message {
-  background: #f0f3e9;
-  border-radius: 12px;
-  padding: 12px 17px;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+  padding: var(--space-md) var(--space-lg);
   max-width: 80%;
-  margin: 14px 0;
-  font-size: 13px;
+  margin: var(--space-lg) 0;
+  font-size: var(--text-md);
 }
 .message.user {
-  background: #e3e9d9;
+  background: var(--sage-wash);
   margin-left: auto;
   border: 0;
   display: block;
@@ -153,8 +153,8 @@
   white-space: pre-wrap;
 }
 .message button {
-  font-size: 11px;
-  margin-top: 10px;
+  font-size: var(--text-xs);
+  margin-top: var(--space-md);
 }
 @media (max-width: 1050px) {
   .two-panels {
@@ -163,27 +163,27 @@
 }
 @media (max-width: 700px) {
   .transaction {
-    gap: 9px;
+    gap: var(--space-sm);
     flex-wrap: wrap;
   }
   .transaction-detail small {
-    font-size: 9px;
+    font-size: var(--text-xs);
   }
   .category-tag {
     display: none;
   }
   .transaction-amount {
     min-width: auto;
-    font-size: 12px;
+    font-size: var(--text-sm);
   }
   .category-icon {
     width: 31px;
     height: 31px;
-    font-size: 15px;
+    font-size: var(--text-lg);
   }
   .transaction select {
-    padding: 4px;
-    font-size: 10px;
+    padding: var(--space-xs);
+    font-size: var(--text-xs);
   }
   .transaction-detail {
     flex-basis: 38%;
@@ -199,15 +199,15 @@
     overflow: hidden;
   }
   .page-chat .chat-intro {
-    padding: 4px 0;
+    padding: var(--space-xs) 0;
     flex-shrink: 0;
   }
   .page-chat .chat-intro h2 {
-    margin: 8px 0;
-    font-size: 15px;
+    margin: var(--space-sm) 0;
+    font-size: var(--text-lg);
   }
   .page-chat .chat-intro p {
-    margin-bottom: 8px;
+    margin-bottom: var(--space-sm);
   }
   .page-chat .messages {
     min-height: 0;
@@ -217,21 +217,21 @@
 }
 
 .transaction-detail details {
-  margin-top: 8px;
+  margin-top: var(--space-sm);
 }
 .transaction-detail summary {
   cursor: pointer;
   min-height: 44px;
-  padding: 12px 0;
+  padding: var(--space-md) 0;
 }
 .transaction-detail details select {
   width: 100%;
   min-height: 44px;
-  font-size: 14px;
+  font-size: var(--text-base);
 }
 .transaction-detail .people-save {
   min-height: 44px;
-  margin-top: 8px;
+  margin-top: var(--space-sm);
   scroll-margin-bottom: calc(95px + env(safe-area-inset-bottom));
 }
 
@@ -239,7 +239,7 @@
   scroll-margin-top: 16px;
 }
 .conflict-panel:focus-visible {
-  outline: 3px solid var(--accent, #56704b);
+  outline: 3px solid var(--primary);
   outline-offset: 4px;
 }
 .conflict-panel {

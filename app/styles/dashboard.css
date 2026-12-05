@@ -1,77 +1,77 @@
 .prompt-bar {
   display: flex;
   align-items: center;
-  gap: 14px;
-  border: 1px solid #7e8163;
-  background: #fffdf8;
-  border-radius: 11px;
-  padding: 8px 15px;
-  margin: 24px 0 30px;
-  box-shadow: 0 3px 7px #41473003;
-  color: #5c684b;
+  gap: var(--space-lg);
+  border: 1px solid var(--border-field);
+  background: var(--surface-paper);
+  border-radius: var(--radius-md);
+  padding: var(--space-sm) var(--space-lg);
+  margin: var(--space-2xl) 0 var(--space-3xl);
+  box-shadow: var(--shadow-soft);
+  color: var(--ink-leaf);
 }
 .prompt-bar input {
   border: 0;
   background: transparent;
-  font-size: 12px;
-  padding: 12px 0;
+  font-size: var(--text-sm);
+  padding: var(--space-md) 0;
   box-shadow: none;
   outline-offset: 0;
 }
 .prompt-bar > button {
-  background: #e9edde;
-  border-radius: 7px;
-  padding: 9px;
+  background: var(--sage-wash);
+  border-radius: var(--radius-sm);
+  padding: var(--space-sm);
 }
 .diary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  gap: var(--space-2xl);
   align-items: start;
   max-width: 1120px;
   margin: auto;
 }
 .widget {
-  padding: 27px 30px;
-  border-radius: 12px;
+  padding: var(--space-2xl) var(--space-3xl);
+  border-radius: var(--radius-md);
   position: relative;
-  box-shadow: 0 3px 5px #3b453607;
+  box-shadow: var(--shadow-soft);
   min-height: 185px;
-  border: 1px solid #535b3910;
+  border: 1px solid var(--edge-translucent);
   overflow: hidden;
 }
 .widget.full {
   grid-column: span 2;
 }
 .widget h2 {
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 600;
-  margin-bottom: 24px;
-  color: #606650;
+  margin-bottom: var(--space-2xl);
+  color: var(--ink-muted);
 }
 .widget-total {
   min-height: 219px;
 }
 .widget-kicker {
-  font-size: 9px;
+  font-size: var(--text-xs);
   letter-spacing: 2px;
-  color: #646451;
+  color: var(--ink-muted);
 }
 .big-money {
-  font-size: 43px;
+  font-size: var(--text-display);
   letter-spacing: -1.7px;
-  margin: 10px 0 8px;
+  margin: var(--space-md) 0 var(--space-sm);
   font-weight: 600;
 }
 .big-money small {
-  font-size: 18px;
+  font-size: var(--text-xl);
   font-weight: 400;
-  margin-left: 6px;
-  color: #616556;
+  margin-left: var(--space-sm);
+  color: var(--ink-muted);
 }
 .widget-note {
   min-height: 219px;
-  border-radius: 2px !important;
+  border-radius: var(--radius-paper) !important;
 }
 .widget-note:before {
   content: '';
@@ -81,49 +81,49 @@
   height: 22px;
   top: 0;
   left: 40%;
-  background: #fbf4d588;
+  background: var(--ochre-wash);
 }
 .note-content {
   white-space: pre-wrap;
   font-family: 'Gowun Dodum', sans-serif;
-  font-size: 20px;
+  font-size: var(--text-2xl);
   line-height: 1.9;
-  color: #6e633a;
+  color: var(--ochre-ink);
   margin-bottom: 0;
 }
 .sticker-content {
-  font-size: 80px;
+  font-size: var(--text-glyph);
   text-align: center;
 }
 .widget-calendar {
-  padding-bottom: 20px;
+  padding-bottom: var(--space-xl);
 }
 .calendar-month {
   display: flex;
   align-items: center;
-  gap: 15px;
-  font-size: 15px;
-  margin-bottom: 22px;
+  gap: var(--space-lg);
+  font-size: var(--text-lg);
+  margin-bottom: var(--space-2xl);
 }
 .calendar-month > span {
   font-family: 'Gowun Dodum', sans-serif;
-  color: #626550;
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
 }
 .calendar {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   text-align: center;
-  font-size: 11px;
-  gap: 5px;
+  font-size: var(--text-xs);
+  gap: var(--space-xs);
 }
 .calendar > div {
   min-height: 54px;
-  padding: 9px 0 4px;
+  padding: var(--space-sm) 0 var(--space-xs);
 }
 .calendar .day-name {
-  color: #606554;
-  padding-bottom: 8px;
+  color: var(--ink-muted);
+  padding-bottom: var(--space-sm);
 }
 .calendar > div > span {
   display: inline-grid;
@@ -132,44 +132,44 @@
   height: 22px;
 }
 .calendar .today > span {
-  background: #5f7150;
-  color: white;
-  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: var(--radius-round);
 }
 .calendar small {
   display: block;
-  font-size: 9px;
-  color: #616554;
-  margin-top: 3px;
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  margin-top: var(--space-xs);
 }
 .bars > div {
-  margin-bottom: 20px;
+  margin-bottom: var(--space-xl);
 }
 .bar-label {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 8px;
-  font-size: 11px;
+  margin-bottom: var(--space-sm);
+  font-size: var(--text-xs);
 }
 .bar-label strong {
   font-weight: 500;
-  color: #5e6752;
+  color: var(--ink-leaf);
 }
 .bar-track {
   height: 7px;
-  border-radius: 9px;
-  background: #ffffff80;
+  border-radius: var(--radius-sm);
+  background: var(--glass-faint);
 }
 .bar-track > div {
   height: 7px;
-  background: #9eaf8e;
-  border-radius: 9px;
+  background: var(--sage);
+  border-radius: var(--radius-sm);
 }
 .empty-small {
   text-align: center;
-  padding: 22px 0;
-  color: #606554;
-  font-size: 12px;
+  padding: var(--space-2xl) 0;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
   line-height: 2;
 }
 .receipt {
@@ -178,49 +178,49 @@
   font-family: monospace, 'Noto Sans KR', sans-serif;
 }
 .receipt-heading {
-  font-size: 9px;
+  font-size: var(--text-xs);
   letter-spacing: 2px;
   text-align: center;
-  color: #646556;
-  border-bottom: 1px dashed #d9d9cd;
-  padding-bottom: 18px;
+  color: var(--ink-muted);
+  border-bottom: 1px dashed var(--hairline-strong);
+  padding-bottom: var(--space-xl);
 }
 .receipt-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 13px 0;
-  gap: 10px;
-  font-size: 12px;
+  padding: var(--space-md) 0;
+  gap: var(--space-md);
+  font-size: var(--text-sm);
 }
 .receipt-row small {
   display: block;
-  margin-top: 5px;
-  font-size: 9px;
+  margin-top: var(--space-xs);
+  font-size: var(--text-xs);
 }
 .receipt-row strong {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
 }
 .receipt-total {
   display: flex;
   justify-content: space-between;
-  border-top: 1px dashed #d9d9cd;
-  padding: 20px 0 10px;
-  font-size: 13px;
+  border-top: 1px dashed var(--hairline-strong);
+  padding: var(--space-xl) 0 var(--space-md);
+  font-size: var(--text-md);
 }
 .barcode {
   height: 28px;
   width: 130px;
-  margin: 17px auto 6px;
+  margin: var(--space-lg) auto var(--space-sm);
   background: repeating-linear-gradient(
     90deg,
-    #666b55 0px,
-    #666b55 1px,
+    var(--ink-muted) 0px,
+    var(--ink-muted) 1px,
     transparent 1px,
     transparent 4px,
-    #666b55 4px,
-    #666b55 6px,
+    var(--ink-muted) 4px,
+    var(--ink-muted) 6px,
     transparent 6px,
     transparent 8px
   );
@@ -228,9 +228,9 @@
 .receipt-footer {
   display: block;
   text-align: center;
-  font-size: 7px;
+  font-size: var(--text-xs);
   letter-spacing: 1px;
-  color: #626555;
+  color: var(--ink-muted);
 }
 .gauge {
   text-align: center;
@@ -238,27 +238,27 @@
 .gauge-circle {
   width: 145px;
   height: 145px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   margin: auto;
   display: grid;
   place-items: center;
 }
 .gauge-circle > span {
-  background: #fff;
+  background: var(--surface);
   width: 112px;
   height: 112px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   display: grid;
   place-content: center;
-  font-size: 32px;
+  font-size: var(--text-4xl);
 }
 .gauge-circle small {
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .gauge p {
-  font-size: 11px;
-  margin-top: 18px;
-  color: #606656;
+  font-size: var(--text-xs);
+  margin-top: var(--space-xl);
+  color: var(--ink-muted);
 }
 .font-serif .widget {
   font-family: Georgia, 'Gowun Dodum', serif;
@@ -268,37 +268,37 @@
 }
 .page-footnote {
   text-align: center;
-  font-size: 8px;
+  font-size: var(--text-xs);
   letter-spacing: 2px;
-  color: #616551;
-  margin: 40px 0 10px;
+  color: var(--ink-muted);
+  margin: var(--space-4xl) 0 var(--space-md);
 }
 .page-footnote span {
-  margin-left: 14px;
-  font-size: 15px;
+  margin-left: var(--space-lg);
+  font-size: var(--text-lg);
 }
 .design-toolbar {
   display: flex;
-  gap: 18px;
+  gap: var(--space-xl);
   align-items: center;
   flex-wrap: wrap;
-  margin: 0 0 25px;
-  padding: 12px 17px;
-  background: #fdfef8;
-  border: 1px solid #e1e4d7;
-  border-radius: 10px;
+  margin: 0 0 var(--space-2xl);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--surface-chrome);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
 }
 .design-toolbar label {
   margin: 0;
-  font-size: 10px;
-  gap: 4px;
+  font-size: var(--text-xs);
+  gap: var(--space-xs);
 }
 .design-toolbar select {
-  font-size: 11px;
-  padding: 7px;
+  font-size: var(--text-xs);
+  padding: var(--space-sm);
 }
 .design-toolbar > button {
-  font-size: 11px;
+  font-size: var(--text-xs);
   margin-left: auto;
 }
 .widget-tools {
@@ -306,50 +306,50 @@
   right: 8px;
   top: 8px;
   display: flex;
-  gap: 3px;
+  gap: var(--space-xs);
   z-index: 1;
 }
 .widget-tools button {
-  background: #ffffffdd;
-  border: 1px solid #d9dfce;
-  border-radius: 5px;
-  padding: 4px;
+  background: var(--glass);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--space-xs);
 }
 .widget.selected {
-  outline: 2px solid #90a679;
+  outline: 2px solid var(--sage);
 }
 .inspector {
   position: fixed;
   right: 14px;
   top: 95px;
   width: 265px;
-  background: #fffef9;
-  border: 1px solid #d8dfcc;
-  border-radius: 14px;
-  padding: 20px;
+  background: var(--surface-paper);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-xl);
   z-index: 5;
-  box-shadow: 0 12px 35px #37402d22;
+  box-shadow: var(--shadow-raised);
   max-height: calc(100vh - 120px);
   overflow: auto;
 }
 .inspector label {
-  font-size: 11px;
-  margin: 12px 0;
+  font-size: var(--text-xs);
+  margin: var(--space-md) 0;
 }
 .inspector input,
 .inspector select {
-  padding: 8px;
-  font-size: 12px;
+  padding: var(--space-sm);
+  font-size: var(--text-sm);
 }
 .inspector input[type='color'] {
-  padding: 3px;
+  padding: var(--space-xs);
   height: 33px;
 }
 .inspector textarea {
   min-height: 90px;
 }
 .chat-panel .prompt-bar {
-  margin: 20px 0 0;
+  margin: var(--space-xl) 0 0;
 }
 @media (min-width: 1350px) {
   .diary-grid {
@@ -369,70 +369,70 @@
 }
 @media (max-width: 1050px) {
   .widget {
-    padding: 22px;
+    padding: var(--space-2xl);
   }
   .big-money {
-    font-size: 34px;
+    font-size: var(--text-4xl);
   }
 }
 @media (max-width: 700px) {
   .prompt-bar {
-    margin: 18px 0 24px;
-    padding: 7px 10px;
-    gap: 8px;
+    margin: var(--space-xl) 0 var(--space-2xl);
+    padding: var(--space-sm) var(--space-md);
+    gap: var(--space-sm);
   }
   .prompt-bar input {
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .diary-grid {
-    gap: 15px;
+    gap: var(--space-lg);
   }
   .widget {
-    padding: 18px 16px;
-    border-radius: 10px;
+    padding: var(--space-xl) var(--space-lg);
+    border-radius: var(--radius-sm);
     min-height: 155px;
   }
   .widget h2 {
-    font-size: 11px;
-    margin-bottom: 18px;
+    font-size: var(--text-xs);
+    margin-bottom: var(--space-xl);
   }
   .widget-total,
   .widget-note {
     min-height: 185px;
   }
   .big-money {
-    font-size: 27px;
-    margin-top: 14px;
+    font-size: var(--text-3xl);
+    margin-top: var(--space-lg);
   }
   .big-money small {
-    font-size: 12px;
+    font-size: var(--text-sm);
   }
   .widget .muted {
-    font-size: 9px;
+    font-size: var(--text-xs);
   }
   .widget-kicker {
-    font-size: 7px;
+    font-size: var(--text-xs);
   }
   .note-content {
-    font-size: 15px;
+    font-size: var(--text-lg);
     line-height: 1.9;
   }
   .calendar-month {
-    font-size: 12px;
-    gap: 10px;
+    font-size: var(--text-sm);
+    gap: var(--space-md);
   }
   .calendar-month > span {
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
   .calendar {
     gap: 1px;
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
   .calendar > div {
     min-height: 48px;
   }
   .calendar small {
-    font-size: 8px;
+    font-size: var(--text-xs);
   }
   .inspector {
     top: auto;
@@ -441,24 +441,24 @@
     left: 10px;
     width: auto;
     max-height: 55vh;
-    padding: 18px;
+    padding: var(--space-xl);
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0 15px;
+    gap: 0 var(--space-lg);
   }
   .inspector .panel-heading {
     grid-column: span 2;
   }
   .design-toolbar {
-    gap: 9px;
-    padding: 10px;
+    gap: var(--space-sm);
+    padding: var(--space-md);
   }
   .design-toolbar label {
-    font-size: 9px;
+    font-size: var(--text-xs);
     max-width: 40%;
   }
   .design-toolbar select {
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
   .gauge-circle {
     width: 110px;
@@ -467,10 +467,10 @@
   .gauge-circle > span {
     width: 87px;
     height: 87px;
-    font-size: 23px;
+    font-size: var(--text-3xl);
   }
   .bar-label {
-    font-size: 10px;
+    font-size: var(--text-xs);
   }
   .inspector {
     bottom: calc(77px + env(safe-area-inset-bottom));
@@ -480,7 +480,7 @@
   }
   .page-chat .prompt-bar {
     flex-shrink: 0;
-    margin-top: 8px;
+    margin-top: var(--space-sm);
   }
 }
 .big-money {
@@ -500,24 +500,24 @@
     position: static;
     justify-content: flex-end;
     flex-wrap: wrap;
-    margin-bottom: 8px;
+    margin-bottom: var(--space-sm);
   }
 }
 
 :is(.widget, .preview-card).ink-black,
 :is(.widget, .preview-card).ink-black * {
-  color: #000;
+  color: var(--black);
 }
 :is(.widget, .preview-card).ink-white,
 :is(.widget, .preview-card).ink-white * {
-  color: #fff;
+  color: var(--white);
 }
 :is(.widget, .preview-card):is(.ink-black, .ink-white)
   :is(.widget-tools button, .widget-tools button *, .gauge-circle > span, .gauge-circle > span *) {
-  color: #343a30;
+  color: var(--ink);
 }
 :is(.widget, .preview-card):is(.ink-black, .ink-white) .calendar .today > span {
-  color: #fff;
+  color: var(--white);
 }
 :is(.widget, .preview-card):is(.ink-black, .ink-white) .widget-tools button:focus-visible {
   outline-offset: -3px;

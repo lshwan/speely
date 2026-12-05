@@ -1423,7 +1423,7 @@ function App() {
               ))}
             </div>
             <p className="page-footnote">
-              MADE OF SMALL, EVERYDAY MOMENTS <span>✳</span>
+              MADE OF SMALL, EVERYDAY MOMENTS <BrandMark />
             </p>
           </>
         )}

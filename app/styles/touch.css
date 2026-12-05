@@ -1,10 +1,10 @@
-/* Keep iOS input focus at the user's zoom level, iPad included, and clear native safe areas. */
+/* Keep iOS input focus at the user's zoom level, iPad included. */
 @media (max-width: 700px), (pointer: coarse) {
   .app input,
   .app select,
   .app textarea,
   .auth-form input {
-    font-size: 16px;
+    font-size: var(--text-lg);
   }
 }
 
