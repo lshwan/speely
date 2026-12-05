@@ -6,8 +6,10 @@ import type { Database } from '../../db/database';
 
 type Delivery = VerificationMailDelivery & RecoveryMailDelivery;
 
+const defaultMailDailyLimit = 100;
+
 export function mailDailyLimit(value: string | undefined) {
-  if (value === undefined) return 100;
+  if (value === undefined) return defaultMailDailyLimit;
 
   if (!/^[1-9]\d*$/.test(value) || Number(value) > 1000)
     throw Error('SPEELY_MAIL_DAILY_LIMIT must be an integer from 1 to 1000.');
@@ -18,7 +20,7 @@ export function mailDailyLimit(value: string | undefined) {
 export async function budgetedMail(
   store: Store,
   delivery: Delivery,
-  limit = 100,
+  limit = defaultMailDailyLimit,
   now = () => Date.now(),
 ): Promise<Delivery> {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw Error('Invalid mail budget');

@@ -13,7 +13,6 @@ const stores: Store[] = [];
 
 afterEach(async () => {
   for (const store of stores.splice(0)) await store.close();
-  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -41,10 +40,9 @@ function reply(body: unknown) {
 }
 
 async function client(request: typeof fetch) {
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
   const store = await openTestStore();
   stores.push(store);
-  return { jev: new JevClient(store, request), store };
+  return { jev: new JevClient(store, { apiKey: 'test-secret', request }), store };
 }
 
 const usage = async (store: Store) =>
@@ -164,17 +162,22 @@ it('counts a failed request and never sends without a key', async () => {
   await budget.finish();
   expect(await usage(store)).toBe(1);
 
-  vi.stubEnv('TYPESAFE_API_KEY', '');
-  await expect(jev.reserve('synthetic-user', 1, 'category')).rejects.toThrow(JevUpstreamError);
+  const unconfigured = new JevClient(store, { apiKey: undefined, request });
+  await expect(unconfigured.reserve('synthetic-user', 1, 'category')).rejects.toThrow(
+    JevUpstreamError,
+  );
   expect(request).toHaveBeenCalledTimes(1);
 });
 
 it('reports a non-JSON answer as a contract failure', async () => {
   const { logger, lines } = capturedLog();
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
   const store = await openTestStore();
   stores.push(store);
-  const jev = new JevClient(store, async () => new Response('<html>busy</html>'), logger);
+  const jev = new JevClient(store, {
+    apiKey: 'test-secret',
+    request: async () => new Response('<html>busy</html>'),
+    logger,
+  });
 
   await expect(
     (await jev.reserve('synthetic-user', 1, 'extraction')).ask(
@@ -189,7 +192,6 @@ it('reports a non-JSON answer as a contract failure', async () => {
 
 it('reports a body cut off mid-read as a network failure, not a contract failure', async () => {
   const { logger, lines } = capturedLog();
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
   const store = await openTestStore();
   stores.push(store);
   const cutOff = new ReadableStream({
@@ -197,7 +199,11 @@ it('reports a body cut off mid-read as a network failure, not a contract failure
       controller.error(new DOMException('The operation timed out.', 'TimeoutError'));
     },
   });
-  const jev = new JevClient(store, async () => new Response(cutOff), logger);
+  const jev = new JevClient(store, {
+    apiKey: 'test-secret',
+    request: async () => new Response(cutOff),
+    logger,
+  });
 
   await expect(
     (await jev.reserve('synthetic-user', 1, 'extraction')).ask(
@@ -217,19 +223,18 @@ it('reports a body cut off mid-read as a network failure, not a contract failure
 
 it('reports an answer that fails the distribution check as invalid, once', async () => {
   const { logger, lines } = capturedLog();
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
   const store = await openTestStore();
   stores.push(store);
   const skewed = {
     ...validAnswers,
     category: { ...validAnswers.category, probabilities: { 카페: 0.5, 기타: 0.1 } },
   };
-  const jev = new JevClient(
-    store,
-    async () =>
+  const jev = new JevClient(store, {
+    apiKey: 'test-secret',
+    request: async () =>
       reply({ model: jevModel, answers: skewed, usage: { input_tokens: 1, output_tokens: 1 } }),
     logger,
-  );
+  });
 
   await expect(
     (await jev.reserve('synthetic-user', 1, 'extraction')).ask(
@@ -248,19 +253,18 @@ it('reports an answer that fails the distribution check as invalid, once', async
 
 it('logs sizes and token counts for every feature but category', async () => {
   const { logger, lines } = capturedLog();
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
   const store = await openTestStore();
   stores.push(store);
-  const jev = new JevClient(
-    store,
-    async () =>
+  const jev = new JevClient(store, {
+    apiKey: 'test-secret',
+    request: async () =>
       reply({
         model: jevModel,
         answers: validAnswers,
         usage: { input_tokens: 300, output_tokens: 40 },
       }),
     logger,
-  );
+  });
   const runJob = async (feature: 'extraction' | 'category', calls: number) => {
     const budget = await jev.reserve('synthetic-user', calls, feature);
     for (let i = 0; i < calls; i++)
@@ -305,10 +309,13 @@ it('logs sizes and token counts for every feature but category', async () => {
 
 it('reports an anonymous job by its first failure, once', async () => {
   const { logger, lines } = capturedLog();
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
   const store = await openTestStore();
   stores.push(store);
-  const jev = new JevClient(store, async () => new Response('busy', { status: 503 }), logger);
+  const jev = new JevClient(store, {
+    apiKey: 'test-secret',
+    request: async () => new Response('busy', { status: 503 }),
+    logger,
+  });
   const budget = await jev.reserve('synthetic-user', 2, 'category');
 
   await expect(budget.ask({ state: 'x', questions }, AbortSignal.timeout(1000))).rejects.toThrow(
@@ -329,19 +336,18 @@ it('reports an anonymous job by its first failure, once', async () => {
 
 it('reports an anonymous job stopped between calls as interrupted, not answered', async () => {
   const { logger, lines } = capturedLog();
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret');
   const store = await openTestStore();
   stores.push(store);
-  const jev = new JevClient(
-    store,
-    async () =>
+  const jev = new JevClient(store, {
+    apiKey: 'test-secret',
+    request: async () =>
       reply({
         model: jevModel,
         answers: validAnswers,
         usage: { input_tokens: 1, output_tokens: 1 },
       }),
     logger,
-  );
+  });
   const budget = await jev.reserve('synthetic-user', 2, 'category');
   const controller = new AbortController();
 

@@ -8,11 +8,14 @@ import { openTestStore } from './test-store';
 
 let server: Awaited<ReturnType<typeof createApp>> | undefined;
 
-afterEach(async () => {
+async function closeServer() {
   await server?.app.close();
   await server?.store.close();
   server = undefined;
-  vi.unstubAllEnvs();
+}
+
+afterEach(async () => {
+  await closeServer();
   vi.useRealTimers();
 });
 
@@ -37,9 +40,15 @@ function answer(category = '교통') {
   );
 }
 
-async function setup(request: typeof fetch) {
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret-never-in-client');
-  server = await createApp({ store: await openTestStore(), jevFetch: request });
+async function setup(
+  request: typeof fetch,
+  options: { configured: boolean } = { configured: true },
+) {
+  server = await createApp({
+    store: await openTestStore(),
+    jevFetch: request,
+    jevApiKey: options.configured ? 'test-secret-never-in-client' : undefined,
+  });
 
   const response = await server.app.inject({
     method: 'POST',
@@ -155,9 +164,16 @@ it('does not fall back or expose provider errors, and rejects wrong model/distri
   request.mockImplementation(async () => answer('not-a-category'));
   expect((await post()).statusCode).toBe(503);
 
-  vi.stubEnv('TYPESAFE_API_KEY', '');
+  await closeServer();
   request.mockClear();
-  expect((await post()).statusCode).toBe(503);
+  const unconfigured = await setup(request, { configured: false });
+  const refused = await server?.app.inject({
+    method: 'POST',
+    url: '/api/categories/suggest',
+    headers: unconfigured,
+    payload: { merchants: ['택시'] },
+  });
+  expect(refused?.statusCode).toBe(503);
   expect(request).not.toHaveBeenCalled();
 });
 

@@ -42,7 +42,6 @@ afterEach(async () => {
   await state.server?.store.close();
   state.server = undefined;
   state.categorizationLog = undefined;
-  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -59,12 +58,12 @@ function capturedCategorizationLog() {
 }
 
 async function start(categorizationLog: CategorizationLog, jevFetch: typeof fetch) {
-  vi.stubEnv('TYPESAFE_API_KEY', 'synthetic-key');
   const general = capturedLog();
   state.server = await createApp({
     store: await openTestStore(),
     logger: general.logger,
     categorizationLog,
+    jevApiKey: 'synthetic-key',
     jevFetch,
   });
   const registered = await state.server.app.inject({

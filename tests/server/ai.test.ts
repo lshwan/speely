@@ -34,13 +34,14 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await store.close();
-  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
 function chatAi(request: typeof fetch) {
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret-never-in-client');
-  return new AiService(store, new JevClient(store, request));
+  return new AiService(
+    store,
+    new JevClient(store, { apiKey: 'test-secret-never-in-client', request }),
+  );
 }
 
 function sentRequests(request: ReturnType<typeof chatJevDouble>): SentJevRequest[] {

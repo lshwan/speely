@@ -1,16 +1,10 @@
-import { budgetedMail, mailDailyLimit } from './mail/mail-budget';
+import { budgetedMail } from './mail/mail-budget';
 import { transactionalMail } from './mail/transactional-mail';
 import { registerStaticWeb } from './static-web';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  registerModelDownloads,
-  modelDirectory,
-  modelMonthlyLimit,
-  modelUserMonthlyLimit,
-} from './model/model-downloads';
+import { registerModelDownloads, modelDirectory } from './model/model-downloads';
 import { createApp } from './app';
-import { appLinkConfig } from './app-links/app-link-config';
 import { Store } from './store';
 import { telemetrySettings } from './telemetry/telemetry-settings';
 import {
@@ -20,7 +14,8 @@ import {
   logEvent,
   logLostDatabaseConnection,
 } from './telemetry/server-logger';
-import { ledgerDatabaseSettings, openLedgerDatabase } from './ledger-database';
+import { openLedgerDatabase } from './ledger-database';
+import { serverSettings } from './server-settings';
 import { startTracing } from './telemetry/tracing';
 import { startProcessHealthReports } from './telemetry/process-health';
 import {
@@ -39,28 +34,24 @@ const tracing = startTracing(telemetry.tracing);
 
 process.on('uncaughtExceptionMonitor', error => logError(logger, error));
 
-const provider = transactionalMail(process.env, fetch, logger);
+// Parsed after the logger and monitor exist, so an invalid setting still reaches server.error.
+const settings = serverSettings(process.env, production);
 
-const mailLimit = mailDailyLimit(process.env.SPEELY_MAIL_DAILY_LIMIT);
+const { ledgerDatabase, privacyLogDirectory } = settings;
 
 mkdirSync('.data', { recursive: true, mode: 0o700 });
-
-const ledgerDatabase = ledgerDatabaseSettings(process.env);
 
 const store = await Store.open(
   await openLedgerDatabase(ledgerDatabase, error => logLostDatabaseConnection(logger, error)),
 );
 
-const privacyLogDirectory =
-  process.env.SPEELY_PRIVACY_LOG_DIRECTORY ?? (production ? undefined : '.data/privacy-log');
-
-const mail = provider ? await budgetedMail(store, provider, mailLimit) : undefined;
-
-const origins = process.env.SPEELY_ORIGINS?.split(',');
-
-const modelMonthlyBytes = modelMonthlyLimit(process.env.SPEELY_MODEL_MONTHLY_BYTES);
-
-const modelUserMonthlyBytes = modelUserMonthlyLimit(process.env.SPEELY_MODEL_USER_MONTHLY_BYTES);
+const mail = settings.mail
+  ? await budgetedMail(
+      store,
+      transactionalMail(settings.mail, fetch, logger),
+      settings.mailDailyLimit,
+    )
+  : undefined;
 
 const categorizationLog = telemetry.categorizationLog
   ? createCategorizationLog({ write: line => process.stdout.write(line) })
@@ -74,9 +65,10 @@ const { app } = await createApp({
   production,
   privacyLog: privacyLogDirectory ? { directory: resolve(privacyLogDirectory) } : undefined,
   logger,
-  origins,
-  trustProxy: process.env.SPEELY_TRUST_PROXY,
-  appLinks: appLinkConfig(process.env),
+  origins: settings.origins,
+  trustProxy: settings.trustProxy,
+  appLinks: settings.appLinks,
+  jevApiKey: settings.jevApiKey,
 });
 
 // Checked after createApp, so a quarantined restore still reports the quarantine first.
@@ -87,17 +79,13 @@ if (!privacyLogDirectory)
 
 await registerModelDownloads(app, store, {
   root: modelDirectory,
-  monthlyBytes: modelMonthlyBytes,
-  userMonthlyBytes: modelUserMonthlyBytes,
+  monthlyBytes: settings.modelMonthlyBytes,
+  userMonthlyBytes: settings.modelUserMonthlyBytes,
 });
 
 // Explicit local harness diagnostics: route templates and status only, never
 // cookies, headers, query strings, bodies, or financial records.
-if (
-  process.send &&
-  process.env.SPEELY_TRACE_HTTP === '1' &&
-  process.env.NODE_ENV !== 'production'
-) {
+if (process.send && settings.traceHttp) {
   app.addHook('onRequest', async request => {
     process.send?.({
       type: 'http-trace',
@@ -120,11 +108,10 @@ if (
   });
 }
 
-if (process.env.SPEELY_WEB_ROOT) await registerStaticWeb(app, process.env.SPEELY_WEB_ROOT);
+if (settings.webRoot) await registerStaticWeb(app, settings.webRoot);
 
 const address = await app.listen({
-  port: Number(process.env.PORT ?? 8787),
-  host: process.env.SPEELY_LISTEN_HOST ?? '127.0.0.1',
+  ...settings.listen,
   listenTextResolver: listeningTextResolver,
 });
 
@@ -137,15 +124,15 @@ logEvent(logger, {
   traceSampleRatio: telemetry.tracing.sampleRatio,
   traceExport: Boolean(telemetry.tracing.otlpTracesEndpoint),
   categorizationLog: telemetry.categorizationLog,
-  trustedProxyCount: process.env.SPEELY_TRUST_PROXY?.split(',').length ?? 0,
-  configuredOriginCount: origins?.length ?? 0,
+  trustedProxyCount: settings.trustProxy?.split(',').length ?? 0,
+  configuredOriginCount: settings.origins?.length ?? 0,
   mailConfigured: Boolean(mail),
-  mailDailyLimit: mailLimit,
-  jevConfigured: Boolean(process.env.TYPESAFE_API_KEY),
+  mailDailyLimit: settings.mailDailyLimit,
+  jevConfigured: settings.jevApiKey !== undefined,
   privacyLogConfigured: Boolean(privacyLogDirectory),
-  staticWeb: Boolean(process.env.SPEELY_WEB_ROOT),
-  modelMonthlyBytes,
-  modelUserMonthlyBytes,
+  staticWeb: settings.webRoot !== undefined,
+  modelMonthlyBytes: settings.modelMonthlyBytes,
+  modelUserMonthlyBytes: settings.modelUserMonthlyBytes,
 });
 
 const stopProcessHealthReports = startProcessHealthReports({

@@ -1,5 +1,9 @@
 import { it, expect, vi } from 'vitest';
-import { transactionalMail } from '../../server/mail/transactional-mail';
+import {
+  mailSettings,
+  transactionalMail,
+  type MailSettings,
+} from '../../server/mail/transactional-mail';
 import { capturedLog } from './captured-log';
 
 const env = {
@@ -9,6 +13,12 @@ const env = {
   SPEELY_PUBLIC_WEB_ORIGIN: 'https://speely.example.test',
 };
 
+function configuredMail(environment: Record<string, string>): MailSettings {
+  const settings = mailSettings(environment);
+  if (!settings) throw new Error('mail settings should be configured');
+  return settings;
+}
+
 const message = {
   to: 'recipient@example.test',
   token: 'c'.repeat(64),
@@ -16,7 +26,7 @@ const message = {
 };
 
 it('stays disabled without configuration and rejects partial or unsafe configuration without secrets', () => {
-  expect(transactionalMail({})).toBeUndefined();
+  expect(mailSettings({})).toBeUndefined();
 
   for (const config of [
     { SPEELY_MAIL_API_KEY: env.SPEELY_MAIL_API_KEY },
@@ -29,10 +39,10 @@ it('stays disabled without configuration and rejects partial or unsafe configura
     { ...env, SPEELY_MAIL_FROM: ' Speely <sender@example.test>' },
     { ...env, SPEELY_MAIL_FROM: 'Speely <not-an-address>' },
   ]) {
-    expect(() => transactionalMail(config)).toThrow('configuration');
+    expect(() => mailSettings(config)).toThrow('configuration');
 
     try {
-      transactionalMail(config);
+      mailSettings(config);
     } catch (e) {
       expect(String(e)).not.toContain(env.SPEELY_MAIL_API_KEY);
     }
@@ -46,7 +56,7 @@ it('builds distinct fragment links and transmits only the intended mail fields w
       async () => new Response(JSON.stringify({ id: 'mail-id' }), { status: 200 }),
     );
 
-  const mail = transactionalMail(env, transport)!,
+  const mail = transactionalMail(configuredMail(env), transport),
     signal = new AbortController().signal;
 
   await mail.sendVerification(message, { signal });
@@ -68,7 +78,7 @@ it('redacts provider errors and refuses already aborted delivery', async () => {
   const transport = vi
       .fn<typeof fetch>()
       .mockRejectedValue(Error('provider-secret-' + message.token)),
-    mail = transactionalMail(env, transport)!;
+    mail = transactionalMail(configuredMail(env), transport);
 
   await expect(
     mail.sendVerification(message, { signal: new AbortController().signal }),
@@ -87,8 +97,7 @@ it('sends from a display-name sender exactly as configured', async () => {
       async () => new Response(JSON.stringify({ id: 'mail-id' }), { status: 200 }),
     );
   const sender = 'Speely <noreply@example.test>';
-  const mail = transactionalMail({ ...env, SPEELY_MAIL_FROM: sender }, transport);
-  if (!mail) throw new Error('mail delivery should be configured');
+  const mail = transactionalMail(configuredMail({ ...env, SPEELY_MAIL_FROM: sender }), transport);
 
   await mail.sendVerification(message, { signal: new AbortController().signal });
 
@@ -105,8 +114,7 @@ it('logs each send with its template and provider status, never the recipient or
       new Response(JSON.stringify({ id: 'resend-message-1' }), { status: 200 }),
     )
     .mockResolvedValueOnce(new Response('{}', { status: 422 }));
-  const mail = transactionalMail(env, transport, logger);
-  if (!mail) throw new Error('mail delivery should be configured');
+  const mail = transactionalMail(configuredMail(env), transport, logger);
 
   await mail.sendVerification(message, { signal: new AbortController().signal });
   await expect(

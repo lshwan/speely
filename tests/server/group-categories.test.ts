@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type { Store } from '../../server/store';
 import { AiService } from '../../server/model/ai';
@@ -32,12 +32,13 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await store.close();
-  vi.unstubAllEnvs();
 });
 
 function chatAi(request: typeof fetch) {
-  vi.stubEnv('TYPESAFE_API_KEY', 'test-secret-never-in-client');
-  return new AiService(store, new JevClient(store, request));
+  return new AiService(
+    store,
+    new JevClient(store, { apiKey: 'test-secret-never-in-client', request }),
+  );
 }
 
 const input = (changes: Partial<TransactionInput> = {}): TransactionInput => ({
