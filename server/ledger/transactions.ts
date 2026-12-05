@@ -189,7 +189,7 @@ export async function updateTransaction(
 
 // Departure must never be blocked by another member's row: read it loosely, rewrite only its people.
 const departureRowSchema = z.object({
-  id: z.string(),
+  id: transactionIdSchema,
   payload: storedJson(z.record(z.string(), z.unknown())),
 });
 
@@ -213,7 +213,7 @@ export async function othersTransactionsMentioning(
 /** Writes the payload back as given; bumps the revision so open screens see the change. */
 export async function replaceTransactionPayload(
   database: Database,
-  id: string,
+  id: TransactionId,
   payload: Readonly<Record<string, unknown>>,
 ): Promise<void> {
   await database
