@@ -14,6 +14,7 @@ import {
   openTestStore,
 } from './test-store';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 async function fixture() {
   const store = await openTestStore(),
@@ -28,7 +29,7 @@ async function fixture() {
   const group = await createLedger(store, a, '공유'),
     personal = await createLedger(store, a, '개인');
 
-  await store.join(b, (await store.invite(a, group)).token);
+  await joinLedger(store, b, (await createInvite(store, a, group)).token);
   await store.setConsent(a, true);
 
   const row = (merchant: string): TransactionInput => ({
@@ -131,7 +132,7 @@ it('clears every row naming the account in each table it owns, even rows no casc
     await store.db
       .prepare('INSERT INTO dashboards VALUES(?,?,?,?,?)')
       .run(randomUUID(), departingId, group, 1, '{}');
-    await store.invite(departingId, group);
+    await createInvite(store, departingId, group);
 
     const ownedColumns = [
       ['pattern_contributions', 'user_id'],

@@ -11,6 +11,7 @@ import { readPrivacyLog } from '../../server/backup/privacy-log-files';
 import { backupRetentionMs } from '../../server/backup/backup-retention';
 import { capturedLog } from './captured-log';
 import { openTestStore } from './test-store';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 type Fixture = {
   directory: string;
@@ -49,7 +50,7 @@ it('logs an account deletion with only ids, the time and the successors actually
       successor = await addUser();
 
     const shared = (await store.createGroup(owner, '공유')).id;
-    await store.join(successor, (await store.invite(owner, shared)).token);
+    await joinLedger(store, successor, (await createInvite(store, owner, shared)).token);
     await deleteAccount(store, owner, { [shared]: successor, [randomUUID()]: successor });
 
     const log = join(directory, 'log');

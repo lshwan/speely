@@ -42,6 +42,17 @@ export const jevFeatures = ['extraction', 'columns', 'category', 'chat', 'design
 
 export type JevFeature = (typeof jevFeatures)[number];
 
+export const inviteRefusalReasons = [
+  'unknown',
+  'used',
+  'cancelled',
+  'expired',
+  'own_invite',
+  'already_member',
+] as const;
+
+export type InviteRefusalReason = (typeof inviteRefusalReasons)[number];
+
 const event = <Name extends string, Shape extends z.ZodRawShape>(name: Name, shape: Shape) =>
   z.object({ event: z.literal(name), ...shape }).strict();
 
@@ -60,6 +71,7 @@ const businessEventSchema = z.discriminatedUnion('event', [
   event('consent.granted', { accountId, consentVersion }),
   event('ledger.created', { accountId, ledgerId }),
   event('ledger.member_joined', { accountId, ledgerId }),
+  event('ledger.join_refused', { accountId, reason: z.enum(inviteRefusalReasons) }),
   event('ledger.member_left', { accountId, ledgerId }),
   event('ledger.invite_created', { accountId, ledgerId }),
   event('ledger.invite_revoked', { accountId, ledgerId }),

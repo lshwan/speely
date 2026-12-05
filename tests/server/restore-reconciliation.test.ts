@@ -14,6 +14,7 @@ import {
   type RestoredConsent,
 } from '../../server/backup/restore-reconciliation';
 import type { PrivacyLogEntry } from '../../server/backup/privacy-log-entry';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 const deletion = (
   userId: string,
@@ -113,7 +114,11 @@ async function restoredAfterChanges(
       group: '',
     };
     people.group = (await live.createGroup(people.leaving, '공유')).id;
-    await live.join(people.staying, (await live.invite(people.leaving, people.group)).token);
+    await joinLedger(
+      live,
+      people.staying,
+      (await createInvite(live, people.leaving, people.group)).token,
+    );
     await live.setConsent(people.withdrawing, true);
     await createEncryptedBackup(join(directory, 'live.sqlite'), join(directory, 'backup'), key);
 
@@ -174,7 +179,11 @@ it('keeps the quarantine when a logged deletion cannot be re-applied to the rest
       directory,
       async (live, people) => {
         const lateMember = await addUser(live);
-        await live.join(lateMember, (await live.invite(people.leaving, people.group)).token);
+        await joinLedger(
+          live,
+          lateMember,
+          (await createInvite(live, people.leaving, people.group)).token,
+        );
         await deleteAccount(live, people.leaving, { [people.group]: lateMember });
       },
     );

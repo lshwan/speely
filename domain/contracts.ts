@@ -223,6 +223,11 @@ export type ExtractedTransaction = z.infer<typeof extractedTransactionSchema>;
 
 export const memberSchema = z.object({ id: z.string(), name: z.string() });
 
+/** An unused invite as its creator sees it again: never the code, which the server keeps only hashed. */
+export const pendingInviteSchema = z.object({ id: z.string(), expiresAt: z.number().int() });
+
+export const createdInviteSchema = pendingInviteSchema.extend({ token: z.string() });
+
 const groupSummarySchema = z.object({ id: z.string(), name: z.string(), ownerId: z.string() });
 
 const consentStateSchema = z.object({
@@ -239,6 +244,10 @@ export const accountSummarySchema = z.object({
 });
 
 export type Member = z.infer<typeof memberSchema>;
+
+export type PendingInvite = z.infer<typeof pendingInviteSchema>;
+
+export type CreatedInvite = z.infer<typeof createdInviteSchema>;
 
 export type GroupSummary = z.infer<typeof groupSummarySchema>;
 

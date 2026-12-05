@@ -16,6 +16,7 @@ import {
 } from '../../server/ledger/service';
 import type { DuplicateResolution } from '../../domain/duplicates';
 import type { AccountId, LedgerId } from '../../server/ids';
+import { cancelInvite, createInvite, joinLedger } from '../../server/groups/service';
 
 let store: Store;
 
@@ -37,7 +38,7 @@ beforeEach(async () => {
       .run(id, `${id}@example.test`, '테스트', 'unused');
 
   group = await createLedger(store, a, '우리집');
-  await store.join(b, (await store.invite(a, group)).token);
+  await joinLedger(store, b, (await createInvite(store, a, group)).token);
 });
 
 afterEach(() => store.close());
@@ -65,7 +66,7 @@ it('isolates groups from unauthorized reads, imports, invites and rules', async 
   await expect(
     importTransactions(store, { accountId: c, ledgerId: group, transactions: [input()] }),
   ).rejects.toThrow();
-  await expect(store.invite(c, group)).rejects.toThrow();
+  await expect(createInvite(store, c, group)).rejects.toThrow();
   await expect(listRules(store, c, group)).rejects.toThrow();
 });
 
@@ -202,13 +203,13 @@ it('rejects over-refunds and rolls back a whole failed import', async () => {
 });
 
 it('rejects single-use invite replay and revokes departing member access', async () => {
-  const token = (await store.invite(b, group)).token;
+  const token = (await createInvite(store, b, group)).token;
   await store.leave(b, group);
-  await expect(store.join(c, token)).rejects.toThrow();
+  await expect(joinLedger(store, c, token)).rejects.toThrow();
   await expect(listTransactions(store, b, group)).rejects.toThrow();
-  const second = (await store.invite(a, group)).token;
-  await store.join(c, second);
-  await expect(store.join(b, second)).rejects.toThrow();
+  const second = (await createInvite(store, a, group)).token;
+  await joinLedger(store, c, second);
+  await expect(joinLedger(store, b, second)).rejects.toThrow();
 });
 
 function commitBeforeNextTransaction(concurrentChange: () => Promise<unknown>) {
@@ -243,12 +244,17 @@ const removeMember = (memberId: string) => async () =>
   store.db.prepare('DELETE FROM members WHERE user_id=? AND group_id=?').run(memberId, group);
 
 it.each([
-  { name: 'invite', prepare: async () => () => store.invite(b, group) },
+  { name: 'invite', prepare: async () => () => createInvite(store, b, group) },
   {
-    name: 'revokeInvite',
+    name: 'cancelInvite',
     prepare: async () => {
-      const { token } = await store.invite(b, group);
-      return () => store.revokeInvite(b, group, token);
+      const { id } = await createInvite(store, b, group);
+      return () =>
+        cancelInvite(store, {
+          accountId: b,
+          ledgerId: group,
+          invite: { type: 'id', inviteId: id },
+        });
     },
   },
   {
@@ -307,18 +313,18 @@ it.each([
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
 
     try {
-      const invite = await store.invite(a, group);
-      expect(invite.expiresInHours).toBe(24);
+      const invite = await createInvite(store, a, group);
+      expect(invite.expiresAt).toBe(now + 24 * 60 * 60 * 1000);
       expect(JSON.stringify(await store.db.prepare('SELECT * FROM invites').all())).not.toContain(
         invite.token,
       );
       clock.mockReturnValue(now + 24 * 60 * 60 * 1000 + offset);
 
       if (allowed) {
-        await store.join(c, invite.token);
+        await joinLedger(store, c, invite.token);
         expect(await store.members(a, group)).toHaveLength(3);
       } else {
-        await expect(store.join(c, invite.token)).rejects.toThrow('만료');
+        await expect(joinLedger(store, c, invite.token)).rejects.toThrow('만료');
         expect(await store.members(a, group)).toHaveLength(2);
       }
     } finally {
@@ -666,7 +672,7 @@ it('community hints reject one-account volume, household contributions, unconfir
   for (let i = 0; i < 8; i++) await patternDonor();
 
   const household = await patternDonor();
-  await store.join(household.id, (await store.invite(a, group)).token);
+  await joinLedger(store, household.id, (await createInvite(store, a, group)).token);
 
   await patternDonor('카페', false);
 
@@ -878,7 +884,7 @@ it('clears a member who leaves from the others’ dashboards and transactions, s
 
 it('leaves dashboards and transactions in other groups untouched when a member leaves one group', async () => {
   const other = await createLedger(store, a, '다른 가계부');
-  await store.join(b, (await store.invite(a, other)).token);
+  await joinLedger(store, b, (await createInvite(store, a, other)).token);
   const dashboardId = randomUUID();
   await store.saveDashboard(
     a,

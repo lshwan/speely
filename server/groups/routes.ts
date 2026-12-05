@@ -3,6 +3,14 @@ import { z } from 'zod';
 import type { Store } from '../store';
 import { id } from '../route-params';
 import { logEvent } from '../telemetry/server-logger';
+import {
+  cancelInvite,
+  createInvite,
+  InviteRefusedError,
+  joinLedger,
+  listPendingInvites,
+  type InviteToCancel,
+} from './service';
 
 type GroupRoute = { Params: { groupId: string } };
 
@@ -21,6 +29,14 @@ const createGroupBodySchema = z
 
 const inviteTokenBodySchema = z.object({ token: z.string().min(20).max(100) }).strict();
 
+const inviteToCancelBodySchema = z
+  .union([z.object({ inviteId: z.string().min(1).max(64) }).strict(), inviteTokenBodySchema])
+  .transform((body): InviteToCancel =>
+    'inviteId' in body
+      ? { type: 'id', inviteId: body.inviteId }
+      : { type: 'code', token: body.token },
+  );
+
 export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
   app.post('/api/groups', async request => {
     const group = await store.createGroup(
@@ -36,10 +52,16 @@ export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
   });
 
   app.post('/api/invites/join', async request => {
-    const joined = await store.join(
-      request.userId,
-      inviteTokenBodySchema.parse(request.body).token,
-    );
+    const { token } = inviteTokenBodySchema.parse(request.body);
+    const joined = await joinLedger(store, request.userId, token).catch((error: unknown) => {
+      if (error instanceof InviteRefusedError)
+        logEvent(request.log, {
+          event: 'ledger.join_refused',
+          accountId: request.userId,
+          reason: error.reason,
+        });
+      throw error;
+    });
     logEvent(request.log, {
       event: 'ledger.member_joined',
       accountId: request.userId,
@@ -85,19 +107,23 @@ export function registerGroupRoutes(app: FastifyInstance, store: Store): void {
     return category;
   });
 
+  app.get<GroupRoute>('/api/groups/:groupId/invites', async request =>
+    listPendingInvites(store, request.userId, id.parse(request.params.groupId)),
+  );
+
   app.post<GroupRoute>('/api/groups/:groupId/invites', async request => {
     const ledgerId = id.parse(request.params.groupId);
-    const invite = await store.invite(request.userId, ledgerId);
+    const invite = await createInvite(store, request.userId, ledgerId);
     logEvent(request.log, { event: 'ledger.invite_created', accountId: request.userId, ledgerId });
     return invite;
   });
 
   app.post<GroupRoute>('/api/groups/:groupId/invites/revoke', async request => {
-    const body = inviteTokenBodySchema.parse(request.body);
+    const invite = inviteToCancelBodySchema.parse(request.body);
     const ledgerId = id.parse(request.params.groupId);
-    const revoked = await store.revokeInvite(request.userId, ledgerId, body.token);
+    await cancelInvite(store, { accountId: request.userId, ledgerId, invite });
     logEvent(request.log, { event: 'ledger.invite_revoked', accountId: request.userId, ledgerId });
-    return revoked;
+    return { ok: true };
   });
 
   app.post<GroupRoute>('/api/groups/:groupId/leave', async request => {

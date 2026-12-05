@@ -9,6 +9,7 @@ import { jevModel } from '../../domain/jev-model';
 import type { LedgerQuery, TransactionInput } from '../../domain/contracts';
 import { importTransactions } from '../../server/ledger/service';
 import { accountIdSchema, ledgerIdSchema } from '../../server/ids';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 const jevApiKey = process.env.TYPESAFE_API_KEY;
 if (!jevApiKey) throw new Error('TYPESAFE_API_KEY is required');
@@ -25,7 +26,7 @@ await store.db
   .prepare('INSERT INTO users VALUES(?,?,?,?)')
   .run(spouse, 'spouse@example.test', '배우자', 'unused');
 const group = ledgerIdSchema.parse((await store.createGroup(me, '가족')).id);
-await store.join(spouse, (await store.invite(me, group)).token);
+await joinLedger(store, spouse, (await createInvite(store, me, group)).token);
 const snack = await store.addGroupCategory(me, group, { name: '아이 간식', baseCategory: '식비' });
 
 const syntheticRow = ({

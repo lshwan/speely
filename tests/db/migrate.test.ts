@@ -206,7 +206,7 @@ describe.each(testDialects)('%s schema runner', dialect => {
       .run('deleted-accounts', '2026-10-21', 5);
     const tablesBefore = await tableNames(database);
 
-    await migrateDatabase(database, schemaMigrations);
+    await migrateDatabase(database, schemaMigrations.slice(0, 6));
 
     expect(await schemaVersion(database)).toBe(6);
     expect(await tableNames(database)).toEqual(tablesBefore.filter(name => name !== 'ai_usage'));
@@ -216,6 +216,41 @@ describe.each(testDialects)('%s schema runner', dialect => {
     expect(await database.prepare('SELECT user_id, requests FROM category_usage').all()).toEqual([
       { user_id: 'deleted-accounts', requests: 5 },
     ]);
+  });
+
+  it('gives every invite of a version-6 ledger a distinct id, still open and uncancelled', async () => {
+    const database = await openEmptyTestDatabase(dialect);
+    onTestFinished(() => database.close());
+    await migrateDatabase(database, schemaMigrations.slice(0, 6));
+    await database
+      .prepare('INSERT INTO users VALUES(?,?,?,?)')
+      .run('owner', 'owner@example.test', '기존 사용자', 'hash');
+    await database.prepare('INSERT INTO groups VALUES(?,?,?)').run('ledger', '가계부', 'owner');
+    for (const [tokenHash, used] of [
+      ['open-hash', 0],
+      ['used-hash', 1],
+    ] as const)
+      await database
+        .prepare(
+          'INSERT INTO invites(token_hash,group_id,created_by,expires,used) VALUES(?,?,?,?,?)',
+        )
+        .run(tokenHash, 'ledger', 'owner', 1_800_000_000_000, used);
+
+    await migrateDatabase(database, schemaMigrations);
+
+    const invites = await database
+      .prepare('SELECT token_hash,id,used,cancelled FROM invites ORDER BY token_hash')
+      .all();
+    expect(
+      invites.map(invite => [invite.token_hash, Number(invite.used), Number(invite.cancelled)]),
+    ).toEqual([
+      ['open-hash', 0, 0],
+      ['used-hash', 1, 0],
+    ]);
+    expect(new Set(invites.map(invite => invite.id)).size).toBe(2);
+    expect(invites.every(invite => typeof invite.id === 'string' && invite.id.length > 0)).toBe(
+      true,
+    );
   });
 
   it('rejects migration lists with gaps or out-of-order versions', async () => {

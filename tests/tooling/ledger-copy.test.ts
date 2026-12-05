@@ -25,6 +25,7 @@ import {
 import { createLedger, ledgerSnapshot, newAccountId } from '../server/test-store';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
 import type { AccountId, LedgerId } from '../../server/ids';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 const purchase = (extra: Partial<TransactionInput> = {}): TransactionInput => ({
   clientId: randomUUID(),
@@ -60,7 +61,7 @@ async function populatedSqliteLedger(
       .run(id, `${id}@example.test`, name, 'unused');
 
   const group = await createLedger(store, owner, '공유 가계부');
-  await store.join(member, (await store.invite(owner, group)).token);
+  await joinLedger(store, member, (await createInvite(store, owner, group)).token);
   await store.setConsent(owner, true);
   await importTransactions(store, {
     accountId: owner,

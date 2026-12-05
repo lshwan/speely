@@ -5,6 +5,7 @@ import { deleteAccount } from '../../server/account/account-deletion';
 import type { TransactionInput } from '../../domain/contracts';
 import { createLedger, ledgerSnapshot, newAccountId, openTestStore } from './test-store';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 it('counts each author separately and identifies shared ownership and people references without writing data', async () => {
   const store = await openTestStore();
@@ -20,7 +21,7 @@ it('counts each author separately and identifies shared ownership and people ref
       privateA = await createLedger(store, a, '개인 A'),
       privateB = await createLedger(store, b, '개인 B');
 
-    await store.join(b, (await store.invite(a, shared)).token);
+    await joinLedger(store, b, (await createInvite(store, a, shared)).token);
     await store.setConsent(a, true);
 
     const row = (extra: Partial<TransactionInput> = {}): TransactionInput => ({
@@ -91,7 +92,7 @@ it("counts another author's refund of the account's purchase and refuses to dele
         .prepare('INSERT INTO users VALUES(?,?,?,?)')
         .run(id, `${id}@example.test`, id, 'unused');
     const shared = await createLedger(store, owner, '공유');
-    await store.join(member, (await store.invite(owner, shared)).token);
+    await joinLedger(store, member, (await createInvite(store, owner, shared)).token);
 
     const purchase: TransactionInput = {
       clientId: randomUUID(),

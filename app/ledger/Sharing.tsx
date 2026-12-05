@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Users } from 'lucide-react';
-import type { AccountSummary as Me, Member } from '../../domain/contracts';
+import type { AccountSummary as Me, Member, PendingInvite } from '../../domain/contracts';
 import { useSharingRequests } from './useSharingRequests';
+import { PendingInvites, type ShownInviteCode } from './PendingInvites';
+import { JoinLedgerForm } from './JoinLedgerForm';
 
 const memberLoadFailedMessage = '함께 쓰는 사람을 불러오지 못했어요. 잠시 후 다시 시도하세요.';
+
+const inviteLoadFailedMessage = '초대 코드를 불러오지 못했어요. 잠시 후 다시 시도하세요.';
+
+const joinFailedMessage = '참여하지 못했어요. 잠시 후 다시 시도하세요.';
 
 export function Sharing({
   group,
@@ -20,12 +26,15 @@ export function Sharing({
   run: (f: () => Promise<void>) => Promise<void>;
   setNotice: (s: string) => void;
 }) {
-  const { loadMembers, createInvite, revokeInvite, joinInvite } = useSharingRequests();
+  const { loadMembers, loadInvites, createInvite, revokeInvite, joinInvite } = useSharingRequests();
   const [members, setMembers] = useState<Member[]>([]);
-  const [token, setToken] = useState('');
+  const [invites, setInvites] = useState<PendingInvite[]>([]);
+  const [shownCode, setShownCode] = useState<ShownInviteCode | null>(null);
+  const [joinRefusal, setJoinRefusal] = useState<string | null>(null);
 
   const [pending, setPending] = useState(false);
   const actionLock = useRef(false);
+  const inviteChangeCount = useRef(0);
 
   async function perform(fn: () => Promise<void>) {
     if (actionLock.current) return;
@@ -51,10 +60,51 @@ export function Sharing({
         if (active) onError(error instanceof Error ? error.message : memberLoadFailedMessage);
       });
 
+    // A list read before a create or cancel finished would drop or revive that invite: read it again.
+    async function loadCurrentInvites(): Promise<void> {
+      const changesBefore = inviteChangeCount.current;
+      const loadedInvites = await loadInvites(group);
+      if (!active) return;
+      if (inviteChangeCount.current !== changesBefore) return loadCurrentInvites();
+      setInvites(loadedInvites);
+    }
+
+    loadCurrentInvites().catch((error: unknown) => {
+      if (active) onError(error instanceof Error ? error.message : inviteLoadFailedMessage);
+    });
+
     return () => {
       active = false;
     };
-  }, [group, onError, loadMembers]);
+  }, [group, onError, loadMembers, loadInvites]);
+
+  function handleCancel(inviteId: string) {
+    void perform(async () => {
+      await revokeInvite(group, inviteId);
+      inviteChangeCount.current += 1;
+      setInvites(current => current.filter(invite => invite.id !== inviteId));
+      setShownCode(current => (current?.inviteId === inviteId ? null : current));
+      setNotice('초대 코드를 취소했어요. 이미 참여한 멤버는 유지됩니다.');
+    });
+  }
+
+  function handleCopy(token: string) {
+    void navigator.clipboard.writeText(token).then(() => setNotice('초대 코드를 복사했어요.'));
+  }
+
+  function handleJoin(token: string) {
+    setJoinRefusal(null);
+    void perform(async () => {
+      try {
+        await joinInvite(token);
+      } catch (error: unknown) {
+        setJoinRefusal(error instanceof Error && error.message ? error.message : joinFailedMessage);
+        return;
+      }
+      await onChange();
+      setNotice('참여했어요. 왼쪽에서 가계부를 선택하세요.');
+    });
+  }
 
   return (
     <div className="two-panels">
@@ -73,72 +123,28 @@ export function Sharing({
           disabled={pending}
           onClick={() =>
             void perform(async () => {
-              setToken(await createInvite(group));
+              const created = await createInvite(group);
+              inviteChangeCount.current += 1;
+              setInvites(current => [...current, { id: created.id, expiresAt: created.expiresAt }]);
+              setShownCode({ inviteId: created.id, token: created.token });
             })
           }
         >
           <Users size={17} />
           초대 코드 만들기
         </button>
-        {token && (
-          <div className="invite-code">
-            <label>
-              24시간 동안 한 번 사용할 수 있어요
-              <input aria-label="초대 코드" readOnly value={token} />
-            </label>
-            <button
-              onClick={() =>
-                void navigator.clipboard
-                  .writeText(token)
-                  .then(() => setNotice('초대 코드를 복사했어요.'))
-              }
-            >
-              복사
-            </button>
-            <button
-              disabled={pending}
-              onClick={() =>
-                void perform(async () => {
-                  await revokeInvite(group, token);
-                  setToken('');
-                  setNotice('초대 코드를 취소했어요. 이미 참여한 멤버는 유지됩니다.');
-                })
-              }
-            >
-              초대 코드 취소
-            </button>
-          </div>
-        )}
+        <PendingInvites
+          invites={invites}
+          shownCode={shownCode}
+          pending={pending}
+          onCopy={handleCopy}
+          onCancel={handleCancel}
+        />
       </section>
       <section className="panel">
         <h2>초대받은 가계부에 참여</h2>
         <p className="muted">상대방이 보내준 초대 코드를 입력하세요.</p>
-        <form
-          onSubmit={e => {
-            e.preventDefault();
-            const token = String(new FormData(e.currentTarget).get('token'));
-
-            void perform(async () => {
-              await joinInvite(token);
-              await onChange();
-              setNotice('참여했어요. 왼쪽에서 가계부를 선택하세요.');
-            });
-          }}
-        >
-          <label>
-            초대 코드
-            <input
-              name="token"
-              required
-              minLength={20}
-              maxLength={100}
-              placeholder="초대 코드를 붙여넣으세요"
-            />
-          </label>
-          <button className="primary" disabled={pending}>
-            함께 쓰기 시작
-          </button>
-        </form>
+        <JoinLedgerForm pending={pending} refusal={joinRefusal} onJoin={handleJoin} />
       </section>
     </div>
   );

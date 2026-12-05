@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app';
 import { accountSummarySchema, memberSchema, transactionSaveLimit } from '../../domain/contracts';
 import { recoveryRequestPath } from '../../server/account/password-recovery-api';
 import { openTestStore } from './test-store';
 import { addRule, importTransactions, listTransactions } from '../../server/ledger/service';
 import { ledgerIdSchema } from '../../server/ids';
+import { cancelInvite, createInvite, joinLedger } from '../../server/groups/service';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -192,7 +193,11 @@ it('authorizes AI routes before model invocation and restricts rule deletion to 
       category: '카페',
     },
   });
-  await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
+  await joinLedger(
+    server.store,
+    b.userId,
+    (await createInvite(server.store, a.userId, group)).token,
+  );
   expect(
     (
       await server.app.inject({
@@ -432,7 +437,11 @@ it('guards people updates at HTTP boundaries and preserves the ledger after reje
   const b = await register('spender@example.test');
   const c = await register('external@example.test');
   const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id);
-  await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
+  await joinLedger(
+    server.store,
+    b.userId,
+    (await createInvite(server.store, a.userId, group)).token,
+  );
 
   const created = await server.app.inject({
     method: 'POST',
@@ -529,10 +538,14 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
   const c = await register('invite-guest@example.test');
 
   const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id);
-  await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
-  const invite = await server.store.invite(a.userId, group);
+  await joinLedger(
+    server.store,
+    b.userId,
+    (await createInvite(server.store, a.userId, group)).token,
+  );
+  const invite = await createInvite(server.store, a.userId, group);
   const url = `/api/groups/${group}/invites/revoke`;
-  const payload = { token: invite.token };
+  const payload = { inviteId: invite.id };
 
   for (const headers of [b.headers, c.headers])
     expect((await server.app.inject({ method: 'POST', url, headers, payload })).statusCode).toBe(
@@ -556,7 +569,7 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
         method: 'POST',
         url: '/api/invites/join',
         headers: c.headers,
-        payload,
+        payload: { token: invite.token },
       })
     ).statusCode,
   ).toBe(200);
@@ -564,9 +577,9 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
     (await server.app.inject({ method: 'POST', url, headers: a.headers, payload })).statusCode,
   ).toBe(200);
   expect(await server.store.members(a.userId, group)).toHaveLength(3);
-  const next = await server.store.invite(a.userId, group);
+  const next = await createInvite(server.store, a.userId, group);
   const cancel = () =>
-    server.app.inject({ method: 'POST', url, headers: a.headers, payload: { token: next.token } });
+    server.app.inject({ method: 'POST', url, headers: a.headers, payload: { inviteId: next.id } });
 
   expect((await cancel()).statusCode).toBe(200);
   expect((await cancel()).statusCode).toBe(200);
@@ -589,10 +602,145 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
         method: 'POST',
         url: `/api/groups/${another}/invites/revoke`,
         headers: b.headers,
-        payload: { token: next.token },
+        payload: { inviteId: next.id },
       })
     ).statusCode,
   ).toBe(404);
+});
+
+it('refuses a join with the true reason, next to a code that stays usable when the joiner caused it', async () => {
+  const owner = await register('join-owner@example.test');
+  const member = await register('join-member@example.test');
+  const guest = await register('join-guest@example.test');
+  const group = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
+  await joinLedger(
+    server.store,
+    member.userId,
+    (await createInvite(server.store, owner.userId, group)).token,
+  );
+  const join = (headers: typeof guest.headers, token: string) =>
+    server.app.inject({ method: 'POST', url: '/api/invites/join', headers, payload: { token } });
+  const refusal = async (headers: typeof guest.headers, token: string) => {
+    const response = await join(headers, token);
+    return { status: response.statusCode, error: response.json().error };
+  };
+
+  const open = await createInvite(server.store, owner.userId, group);
+  expect(await refusal(owner.headers, open.token)).toEqual({
+    status: 409,
+    error: '내가 만든 초대 코드예요.',
+  });
+  expect(await refusal(member.headers, open.token)).toEqual({
+    status: 409,
+    error: '이미 함께 쓰는 가계부예요.',
+  });
+  expect(await refusal(guest.headers, 'never-issued-invite-code-000')).toEqual({
+    status: 400,
+    error: '없는 초대 코드예요.',
+  });
+  expect((await join(guest.headers, open.token)).statusCode).toBe(200);
+  const stranger = await register('join-stranger@example.test');
+  expect(await refusal(stranger.headers, open.token)).toEqual({
+    status: 400,
+    error: '이미 사용된 초대 코드예요.',
+  });
+
+  const cancelled = await createInvite(server.store, owner.userId, group);
+  await cancelInvite(server.store, {
+    accountId: owner.userId,
+    ledgerId: group,
+    invite: { type: 'id', inviteId: cancelled.id },
+  });
+  expect(await refusal(stranger.headers, cancelled.token)).toEqual({
+    status: 400,
+    error: '취소된 초대 코드예요.',
+  });
+
+  const memberInvite = await createInvite(server.store, member.userId, group);
+  await server.store.leave(member.userId, group);
+  expect(await refusal(stranger.headers, memberInvite.token)).toEqual({
+    status: 400,
+    error: '취소된 초대 코드예요.',
+  });
+
+  const now = Date.now();
+  const expiring = await createInvite(server.store, owner.userId, group);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 24 * 60 * 60 * 1000 + 1);
+  try {
+    expect(await refusal(stranger.headers, expiring.token)).toEqual({
+      status: 400,
+      error: '만료된 초대 코드예요.',
+    });
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it('lists only the callers own open invites, by id and expiry, never the code', async () => {
+  const owner = await register('pending-owner@example.test');
+  const member = await register('pending-member@example.test');
+  const outsider = await register('pending-outsider@example.test');
+  const group = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
+  await joinLedger(
+    server.store,
+    member.userId,
+    (await createInvite(server.store, owner.userId, group)).token,
+  );
+  const url = `/api/groups/${group}/invites`;
+  const list = (headers: typeof owner.headers) => server.app.inject({ url, headers });
+
+  const kept = await createInvite(server.store, owner.userId, group);
+  const revoked = await createInvite(server.store, owner.userId, group);
+  await createInvite(server.store, member.userId, group);
+  await server.app.inject({
+    method: 'POST',
+    url: `${url}/revoke`,
+    headers: owner.headers,
+    payload: { inviteId: revoked.id },
+  });
+
+  const listed = await list(owner.headers);
+  expect(listed.statusCode).toBe(200);
+  expect(listed.json()).toEqual([{ id: kept.id, expiresAt: kept.expiresAt }]);
+  expect(listed.body).not.toContain(kept.token);
+  expect((await list(member.headers)).json()).toHaveLength(1);
+  expect((await list(outsider.headers)).statusCode).toBe(404);
+
+  const revokedByOther = await server.app.inject({
+    method: 'POST',
+    url: `${url}/revoke`,
+    headers: member.headers,
+    payload: { inviteId: kept.id },
+  });
+  expect(revokedByOther.statusCode).toBe(404);
+  expect((await list(owner.headers)).json()).toHaveLength(1);
+});
+
+it('still cancels by code for apps from before invite ids, only for the creator', async () => {
+  const owner = await register('legacy-owner@example.test');
+  const member = await register('legacy-member@example.test');
+  const group = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
+  await joinLedger(
+    server.store,
+    member.userId,
+    (await createInvite(server.store, owner.userId, group)).token,
+  );
+  const invite = await createInvite(server.store, owner.userId, group);
+  const cancelByCode = (headers: typeof owner.headers) =>
+    server.app.inject({
+      method: 'POST',
+      url: `/api/groups/${group}/invites/revoke`,
+      headers,
+      payload: { token: invite.token },
+    });
+
+  expect((await cancelByCode(member.headers)).statusCode).toBe(404);
+  expect((await cancelByCode(owner.headers)).statusCode).toBe(200);
+  expect(
+    (
+      await server.app.inject({ url: `/api/groups/${group}/invites`, headers: owner.headers })
+    ).json(),
+  ).toEqual([]);
 });
 
 it('enforces category write CSRF, group scope and revision conflicts at the HTTP boundary', async () => {
@@ -603,7 +751,11 @@ it('enforces category write CSRF, group scope and revision conflicts at the HTTP
   const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id),
     foreign = ledgerIdSchema.parse((await server.store.groups(c.userId))[0].id);
 
-  await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
+  await joinLedger(
+    server.store,
+    b.userId,
+    (await createInvite(server.store, a.userId, group)).token,
+  );
 
   const url = `/api/groups/${group}/categories`,
     payload = { name: '아이 간식', baseCategory: '식비' };
@@ -875,7 +1027,7 @@ async function memberConsumedOwnerTransaction(emailPrefix: string) {
   const owner = await register(`${emailPrefix}-owner@example.test`);
   const member = await register(`${emailPrefix}-member@example.test`);
   const ledgerId = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
-  const { token } = await server.store.invite(owner.userId, ledgerId);
+  const { token } = await createInvite(server.store, owner.userId, ledgerId);
   await server.app.inject({
     method: 'POST',
     url: '/api/invites/join',
