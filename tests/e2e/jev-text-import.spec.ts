@@ -1,3 +1,4 @@
+import { categoryDisclosure } from '../../domain/jev-category';
 import { test, expect } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
@@ -43,7 +44,7 @@ test('failed Jev classification retains extracted rows and retry changes categor
   await submitRegistration(page);
 
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
-  await expect(page.getByText('Jev 분류를 사용하면', { exact: false })).toBeVisible();
+  await expect(page.getByText(categoryDisclosure, { exact: false })).toBeVisible();
 
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(syntheticSource);
   await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
@@ -157,5 +158,5 @@ test('cancelled preview classification preserves edits and permits a clean retry
   expect(
     await (await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json(),
   ).toHaveLength(0);
-  expect(calls).toBe(2);
+  expect(calls).toBe(suggestionAfterRead + 2);
 });
