@@ -1,6 +1,7 @@
 import { expect, type Locator } from '@playwright/test';
 import {
   authForm,
+  ensureSignedOut,
   expectSignInRefused,
   openSettings,
   openTab,
@@ -60,6 +61,8 @@ async function restoreErasureKeys(device: Device): Promise<void> {
 const test = phoneTest.extend<{ phoneErasureKeys: void }>({
   phoneErasureKeys: [
     async ({ onPhone }, provideKeys) => {
+      // Signed in, the app would save a fresh key for that account as soon as its own was set aside.
+      await ensureSignedOut(onPhone);
       await restoreErasureKeys(onPhone);
       await setAsideErasureKeys(onPhone);
       await provideKeys();
