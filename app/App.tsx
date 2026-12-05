@@ -71,6 +71,7 @@ import './style.css';
 import { ImportDialog } from './import/ImportDialog';
 import { RulesPanel } from './ledger/RulesPanel';
 import { CapturePanel } from './native/CapturePanel';
+import { usePrivacyPolicyUrl } from './account/usePrivacyPolicyUrl';
 import { capture, isAndroid, type CapturedRecord } from './native/capture';
 
 type Saved = { id: string; revision: number; document: Dashboard };
@@ -99,6 +100,7 @@ const themeNames = {
 
 function App() {
   const { erasingOwner, setErasingOwner } = useErasingOwner();
+  const privacyPolicyUrl = usePrivacyPolicyUrl();
 
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1544,6 +1546,9 @@ function App() {
             <button className="secondary" disabled={busy} onClick={() => void run(logout)}>
               <LogOut size={17} />이 계정에서 로그아웃
             </button>
+            <a className="policy-link" href={privacyPolicyUrl}>
+              개인정보 처리방침
+            </a>
           </section>
         )}
         {page === 'settings' && deviceErasureMessage && <p role="status">{deviceErasureMessage}</p>}

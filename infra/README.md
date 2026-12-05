@@ -335,9 +335,10 @@ curl -s https://speely.app/api/health      # {"ok":true}
 
 `deploy.sh`는 다음 순서로 동작한다.
 
-1. 커밋된 `HEAD`로 `linux/amd64` 이미지를 빌드한다.
-2. `<sha>`와 `production` 태그로 푸시한다.
-3. IAP SSH로 `speely-server`를 재시작한다. VM은 재시작할 때 새 이미지를 받는다.
+1. 커밋된 `HEAD`의 `server/policy-pages/`에 `[확인 필요]` 자리표시가 남아 있으면 아무것도 하지 않고 멈춘다.
+2. 커밋된 `HEAD`로 `linux/amd64` 이미지를 빌드한다.
+3. `<sha>`와 `production` 태그로 푸시한다.
+4. IAP SSH로 `speely-server`를 재시작한다. VM은 재시작할 때 새 이미지를 받는다.
 
 재시작은 이미 받아 둔 레이어를 다시 쓰므로 바뀐 레이어만 받고 곧 끝난다. 이미지 pull은 시작 단계(`ExecStartPre`) 안에 있으므로 `TimeoutStartSec`(`locals.tf`의 `container_start_timeout`, 10분)이 그 시간을 묶는다. 아래 **부팅** 참고.
 
