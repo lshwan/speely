@@ -108,7 +108,7 @@ Play는 SMS 권한 그룹을 제한하며 Play Console의 **권한 신고서(Per
 **저장소에서 완료**: `ios/App/App/PrivacyInfo.xcprivacy`를 App 대상에 추가했다.
 
 - 추적 없음, 추적 도메인 없음.
-- 수집 유형: 이름, 이메일, 사용자 ID, 구매 기록(연결됨, 앱 기능), 기타 금융 정보(연결됨, 앱 기능), 기타 금융 정보(연결 안 됨, 분석 — 분류 익명 기록), 기타 사용자 콘텐츠(디자인), 기타 진단 데이터, 제품 상호작용(요청 기록, 연결됨, 앱 기능) — 모두 추적 아님.
+- 수집 유형: 이름, 이메일, 사용자 ID, 구매 기록(연결됨, 앱 기능), 기타 금융 정보(연결됨, 앱 기능), 기타 금융 정보(연결 안 됨, 분석 — 분류 익명 기록), 기타 사용자 콘텐츠(디자인), 기타 진단 데이터, 제품 상호작용(요청 기록, 연결됨, 앱 기능), 기타 데이터 유형(IP 주소, 연결됨, 앱 기능) — 모두 추적 아님.
 - 필수 사유 API: 파일 타임스탬프 `C617.1`(앱 컨테이너 안의 파일). `NativeModelFilesPlugin`의 `attributesOfItem`과 기기 모델 프레임워크(`capllama`)의 `stat`이 내려받은 모델 파일 크기를 읽는다. Capacitor와 CapacitorCordova는 자체 매니페스트를 포함한다. `CantooCapacitorLlama`에는 매니페스트가 없어 앱 매니페스트에 함께 선언했다. `CapacitorApp`도 매니페스트가 없지만 필수 사유 API를 쓰지 않아 선언할 것이 없다.
 
 **App Store Connect 라벨 답변(확정, 입력은 사용자 필요)** — 추적: 아니요. 모든 항목은 "추적에 사용" 아니요.
@@ -126,9 +126,9 @@ Play는 SMS 권한 그룹을 제한하며 Play Console의 **권한 신고서(Per
 | 사용 데이터 › 제품 상호작용 | 예 | 앱 기능 |
 | 기타 데이터 › 기타 데이터 유형(IP 주소) | 예(추적 ID로 서버 기록과 이어짐) | 앱 기능(보안·사기 방지) |
 
-`PrivacyInfo.xcprivacy`에는 아직 IP 행이 없다. 라벨과 맞추려면 매니페스트에 `NSPrivacyCollectedDataTypeOtherDataTypes`를 더한다(미완료, 별도 작업).
+`PrivacyInfo.xcprivacy`는 이 표와 같다(IP 주소는 `NSPrivacyCollectedDataTypeOtherDataTypes`, 연결됨, 앱 기능).
 
-**사용자 필요**: Xcode 26 보관(archive)에서 `App.app/PrivacyInfo.xcprivacy`가 들어 있는지 확인하고 "Generate Privacy Report"로 합쳐진 보고서를 본다. App Store Connect의 앱 개인정보 라벨을 위 매니페스트와 같게 입력한다. Apple은 서버를 거쳐 실시간으로만 처리하고 저장하지 않는 데이터(카드 원문, 가계부 질문)를 "수집"으로 보지 않는다. 수출 규정 질문: 앱은 OS 표준 암호화(HTTPS, 기기 저장 암호화)만 쓰므로 면제 대상으로 답할 수 있다 — 법적 답변이므로 사용자가 확인 후 입력한다(`ITSAppUsesNonExemptEncryption`는 추가하지 않았다).
+**사용자 필요**: Xcode 26 보관(archive)에서 `App.app/PrivacyInfo.xcprivacy`가 들어 있는지 확인하고 "Generate Privacy Report"로 합쳐진 보고서를 본다. App Store Connect의 앱 개인정보 라벨을 위 라벨 답변 표대로 입력한다(매니페스트와 같다). Apple은 서버를 거쳐 실시간으로만 처리하고 저장하지 않는 데이터(카드 원문, 가계부 질문)를 "수집"으로 보지 않는다. 수출 규정 질문: 앱은 OS 표준 암호화(HTTPS, 기기 저장 암호화)만 쓰므로 면제 대상으로 답할 수 있다 — 법적 답변이므로 사용자가 확인 후 입력한다(`ITSAppUsesNonExemptEncryption`는 추가하지 않았다).
 
 ## 개인정보 처리방침과 계정 삭제 URL — 저장소에서 완료, 배포는 사용자 필요
 
@@ -137,7 +137,7 @@ Play는 SMS 권한 그룹을 제한하며 Play Console의 **권한 신고서(Per
 - 처리방침 `https://speely.app/privacy`: 운영 주체(개인 개발자), 지원·삭제 연락처 `support@speely.app`, 항목별 보관 기간, Jev·Resend·Google Cloud 처리와 국외 이전. 앱은 가입 화면, 설정 › 내 계정, Android 문자·알림 가져오기 안내에서 이 주소로 연결한다.
 - 계정 삭제 안내 `https://speely.app/account-deletion`: 앱·웹의 설정 › 계정 탈퇴 절차, 로그인할 수 없을 때 이메일 요청, 삭제·잔존 데이터와 기간.
 - 앱 내 삭제: **저장소에서 완료.** 설정 › 계정 탈퇴(재인증, 공유 가계부 승계 선택, 본인 거래 삭제). [탈퇴 검토](../reviews/account-deletion-review.md)
-- 사용자 필요(배포 전): 처리방침의 표시된 자리 — TypeSafe 법인명·이전 국가, Resend 법인명·소재국, 개인정보 보호책임자 성명, Cloud Logging `_Default` 버킷의 위치(Terraform이 정하지 않아 기본값 global; 서울로 고정하거나 그대로 적는다) — 를 채운다. `support@speely.app` 받은편지함을 만든다(현재 `noreply@` 발신만 있음). 출시 전 한국 개인정보 법률 검토를 권장한다.
+- 사용자 필요(배포 전): 처리방침의 표시된 자리 — TypeSafe 법인명·이전 국가, Resend 법인명·소재국, 개인정보 보호책임자 성명, Cloud Logging `_Default` 버킷의 위치(Terraform이 정하지 않아 기본값 global; 서울로 고정하거나 그대로 적는다), Cloud Trace의 보관 위치(계정·가계부 ID가 담긴 span, 30일) — 를 채운다. 자리표시가 남아 있으면 `infra/scripts/deploy.sh`가 배포를 멈추고, `main`으로 가는 PR·푸시의 Vitest(`tests/server/policy-pages.test.ts`)가 실패한다. `support@speely.app` 받은편지함을 만든다(현재 `noreply@` 발신만 있음). 출시 전 한국 개인정보 법률 검토를 권장한다.
 - `/.well-known/assetlinks.json`과 `apple-app-site-association`도 현재(2026-12-04) 403이다. 메일 링크를 앱으로 여는 App Link/Universal Link에 필요하다. 두 파일을 내보내는 서버 코드(`server/app-links/`)는 이미 있고, `SPEELY_ANDROID_CERT_FINGERPRINTS`(서명 키 SHA-256 지문)와 `SPEELY_IOS_APP_IDS`(Team ID 포함 앱 ID) 값만 비어 있다(사용자 필요).
 
 ## 콘텐츠 등급 — 사용자 필요(설문 입력)

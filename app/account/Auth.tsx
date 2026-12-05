@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
-import { privacyPolicyUrl } from '../../domain/policy-pages';
+import { usePrivacyPolicyUrl } from './usePrivacyPolicyUrl';
 import { BrandMark } from '../design/BrandMark';
 import { RecoveryPanel } from './RecoveryPanel';
 import { useCredentialAuth } from './useCredentialAuth';
@@ -13,6 +13,7 @@ export function Auth({
   verifyEmail?: boolean;
 }) {
   const { authenticate, mayHaveRegistered } = useCredentialAuth();
+  const privacyPolicyUrl = usePrivacyPolicyUrl();
   const [signup, setSignup] = useState(
     () => !verifyEmail && new URLSearchParams(location.search).get('login') !== '1',
   );

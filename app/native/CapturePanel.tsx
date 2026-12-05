@@ -4,7 +4,7 @@ import { apiGet } from '../api';
 import { accountSummarySchema } from '../../domain/contracts';
 import { authorizeCaptureChange } from '../../domain/capture-session';
 import { capture, isAndroid, type CapturedRecord } from './capture';
-import { privacyPolicyUrl } from '../../domain/policy-pages';
+import { usePrivacyPolicyUrl } from '../account/usePrivacyPolicyUrl';
 
 export function CapturePanel({
   userId,
@@ -14,6 +14,7 @@ export function CapturePanel({
   onReview: (record: CapturedRecord) => void;
 }) {
   const lifetime = useRef(0);
+  const privacyPolicyUrl = usePrivacyPolicyUrl();
 
   useEffect(() => {
     lifetime.current++;

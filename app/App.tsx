@@ -71,7 +71,7 @@ import './style.css';
 import { ImportDialog } from './import/ImportDialog';
 import { RulesPanel } from './ledger/RulesPanel';
 import { CapturePanel } from './native/CapturePanel';
-import { privacyPolicyUrl } from '../domain/policy-pages';
+import { usePrivacyPolicyUrl } from './account/usePrivacyPolicyUrl';
 import { capture, isAndroid, type CapturedRecord } from './native/capture';
 
 type Saved = { id: string; revision: number; document: Dashboard };
@@ -100,6 +100,7 @@ const themeNames = {
 
 function App() {
   const { erasingOwner, setErasingOwner } = useErasingOwner();
+  const privacyPolicyUrl = usePrivacyPolicyUrl();
 
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);

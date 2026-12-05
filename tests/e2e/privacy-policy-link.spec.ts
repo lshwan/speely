@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { submitRegistration } from './helpers/registration';
 
-const privacyPolicyUrl = 'https://speely.app/privacy';
+const privacyPolicyUrl = '/privacy';
 
 test('sign-up and settings link to the public privacy policy', async ({ page }, info) => {
   await page.goto('/');

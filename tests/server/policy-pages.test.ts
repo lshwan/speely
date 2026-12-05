@@ -61,6 +61,20 @@ it('keeps the policy pages free of scripts, outside resources and tracking', asy
   });
 });
 
+const deliversToMain =
+  process.env.GITHUB_BASE_REF === 'main' ||
+  (process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF_NAME === 'main');
+
+it.runIf(deliversToMain)(
+  'ships to main with every placeholder in the policy pages filled',
+  async () => {
+    await withApp(async app => {
+      for (const page of policyPages)
+        expect((await app.inject(page.path)).body).not.toContain('[확인 필요');
+    });
+  },
+);
+
 it('links the privacy policy to the account-deletion page', async () => {
   await withApp(async app => {
     expect((await app.inject('/privacy')).body).toContain('href="/account-deletion"');
