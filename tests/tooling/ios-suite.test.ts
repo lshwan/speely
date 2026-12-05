@@ -196,6 +196,7 @@ it('seeds a new account through sign-up and a fixture account through sign-in', 
         name: 'iOS Tester',
         email: expect.stringMatching(/^ios-seeded-[0-9a-f-]{36}@example\.test$/),
         password: 'test-password-123!',
+        categoryConsent: 'categories-v1',
       },
     },
     {
