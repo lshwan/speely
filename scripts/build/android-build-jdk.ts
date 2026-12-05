@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 /** The JDK Android Studio bundles on macOS: the one the Android build is known to work with. */
 export const androidStudioJdkHome = '/Applications/Android Studio.app/Contents/jbr/Contents/Home';
@@ -8,7 +10,17 @@ export const androidStudioJdkHome = '/Applications/Android Studio.app/Contents/j
 const oldestAcceptedJavaVersion = 21;
 const newestAcceptedJavaVersion = 23;
 
-export type JdkSource = 'JAVA_HOME' | 'Android Studio';
+/** The macOS tool that names an installed JDK of a given version (`java_home -v 21`). */
+const macosJavaHomeTool = '/usr/libexec/java_home';
+const macosJavaHomeTimeoutMs = 10_000;
+
+/** Where the Android build looks for a JDK, in the order it tries them. */
+const androidBuildJdkSources = ['JAVA_HOME', 'Android Studio', 'macOS java_home'] as const;
+
+export type JdkSource = (typeof androidBuildJdkSources)[number];
+
+/** Each source's JDK home, or undefined when that source names none on this Mac. */
+export type JdkLocations = Readonly<Record<JdkSource, string | undefined>>;
 
 /** A JDK the build could use, with the text of its `release` file, or undefined when that was unreadable. */
 export type JdkCandidate = {
@@ -34,11 +46,23 @@ function isAcceptedJavaVersion(javaVersion: number): boolean {
   return javaVersion >= oldestAcceptedJavaVersion && javaVersion <= newestAcceptedJavaVersion;
 }
 
+function describeJdkSource(candidate: JdkCandidate): string {
+  switch (candidate.source) {
+    case 'JAVA_HOME':
+      return `JAVA_HOME (${candidate.javaHome})`;
+    case 'Android Studio':
+      return `Android Studio's JDK (${candidate.javaHome})`;
+    case 'macOS java_home':
+      return `java_home -v ${oldestAcceptedJavaVersion}'s JDK (${candidate.javaHome})`;
+    default: {
+      const unhandled: never = candidate.source;
+      throw new Error(`unhandled JDK source ${String(unhandled)}`);
+    }
+  }
+}
+
 function describeRejectedCandidate(candidate: JdkCandidate): string {
-  const name =
-    candidate.source === 'JAVA_HOME'
-      ? `JAVA_HOME (${candidate.javaHome})`
-      : `Android Studio's JDK (${candidate.javaHome})`;
+  const name = describeJdkSource(candidate);
   if (candidate.releaseFileText === undefined) return `${name} is missing`;
   const javaVersion = parseJavaMajorVersion(candidate.releaseFileText);
   if (javaVersion === undefined) return `${name} names no Java version`;
@@ -62,7 +86,7 @@ export function chooseAndroidBuildJdk(candidates: ReadonlyArray<JdkCandidate>): 
   const acceptedRange = `Java ${oldestAcceptedJavaVersion}-${newestAcceptedJavaVersion}`;
   return {
     type: 'refused',
-    message: `No JDK the Android build accepts (${acceptedRange}): ${candidates.map(describeRejectedCandidate).join('; ')}. Install Android Studio, whose bundled JDK the build uses, or set JAVA_HOME to a ${acceptedRange} JDK.`,
+    message: `No JDK the Android build accepts (${acceptedRange}): ${candidates.map(describeRejectedCandidate).join('; ')}. Set JAVA_HOME to a ${acceptedRange} JDK, or install Android Studio or a JDK ${oldestAcceptedJavaVersion}, then rerun.`,
   };
 }
 
@@ -75,28 +99,45 @@ async function readReleaseFile(javaHome: string): Promise<string | undefined> {
   }
 }
 
-/** The JDKs to try, in order: the shell's JAVA_HOME, then Android Studio's bundled one. */
-export async function readAndroidBuildJdkCandidates(locations: {
-  javaHome: string | undefined;
-  androidStudioJdkHome: string;
-}): Promise<JdkCandidate[]> {
-  const homes: Array<{ source: JdkSource; javaHome: string }> = [
-    ...(locations.javaHome ? [{ source: 'JAVA_HOME' as const, javaHome: locations.javaHome }] : []),
-    { source: 'Android Studio', javaHome: locations.androidStudioJdkHome },
-  ];
+/** The candidates the locations name, in `androidBuildJdkSources` order, each with its `release` file read. */
+export async function readAndroidBuildJdkCandidates(
+  locations: JdkLocations,
+): Promise<JdkCandidate[]> {
+  const homes = androidBuildJdkSources.flatMap(source => {
+    const javaHome = locations[source];
+    return javaHome ? [{ source, javaHome }] : [];
+  });
   return Promise.all(
     homes.map(async home => ({ ...home, releaseFileText: await readReleaseFile(home.javaHome) })),
   );
 }
 
-/** The JDK `android/gradlew` should run on, for the environment's JAVA_HOME and this Mac's Android Studio. */
+const execFileAsync = promisify(execFile);
+
+/** The JDK home `java_home -v 21` names, or undefined off macOS or when it names none. */
+async function locateMacosJdk(): Promise<string | undefined> {
+  try {
+    const { stdout } = await execFileAsync(
+      macosJavaHomeTool,
+      ['-v', String(oldestAcceptedJavaVersion)],
+      { timeout: macosJavaHomeTimeoutMs },
+    );
+    return stdout.trim() || undefined;
+  } catch {
+    // No java_home (not macOS) or no matching JDK: this source names none.
+    return undefined;
+  }
+}
+
+/** The JDK `android/gradlew` should run on, for the environment's JAVA_HOME and this Mac's installed JDKs. */
 export async function resolveAndroidBuildJdk(
   environment: NodeJS.ProcessEnv,
 ): Promise<AndroidBuildJdk> {
   return chooseAndroidBuildJdk(
     await readAndroidBuildJdkCandidates({
-      javaHome: environment.JAVA_HOME,
-      androidStudioJdkHome,
+      JAVA_HOME: environment.JAVA_HOME,
+      'Android Studio': androidStudioJdkHome,
+      'macOS java_home': await locateMacosJdk(),
     }),
   );
 }

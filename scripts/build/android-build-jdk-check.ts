@@ -1,7 +1,7 @@
 import { resolveAndroidBuildJdk } from './android-build-jdk';
 
 // Prints the JDK home the Android build runs on, for the staging run's checks before it creates anything;
-// refuses, exiting 1, when neither JAVA_HOME nor Android Studio's bundled JDK is one Gradle accepts.
+// refuses, exiting 1, when no candidate android-build-jdk.ts tries is one Gradle accepts.
 
 const androidBuildJdk = await resolveAndroidBuildJdk(process.env);
 switch (androidBuildJdk.type) {
