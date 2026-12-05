@@ -46,7 +46,7 @@ function decodeGeneratedPng(file: Buffer): DecodedPng {
 
 type MarkBounds = { left: number; right: number; top: number; bottom: number };
 
-const paperRgb = [0xf7, 0xf4, 0xee] as const;
+const paperRgb = [1, 3, 5].map(offset => parseInt(brandColors.paper.slice(offset, offset + 2), 16));
 const phoneAspect = 9 / 19.5;
 
 /** The box around every pixel of an opaque splash that is not the paper background. */
@@ -114,8 +114,11 @@ describe('brand icons', () => {
   it('draws the same mark in the landscape Android splash as in the portrait one', () => {
     const portrait = readSplash('android/app/src/main/res/drawable-port-xxxhdpi/splash.png');
     const landscape = readSplash('android/app/src/main/res/drawable-land-xxxhdpi/splash.png');
-    const size = ({ left, right, top, bottom }: MarkBounds) => [right - left, bottom - top];
-    expect(size(landscape.bounds)).toEqual(size(portrait.bounds));
+    const markSize = ({ left, right, top, bottom }: MarkBounds) => ({
+      widthPx: right - left,
+      heightPx: bottom - top,
+    });
+    expect(markSize(landscape.bounds)).toEqual(markSize(portrait.bounds));
     expect(landscape.bounds.top).toBeGreaterThan(0);
     expect(landscape.bounds.bottom).toBeLessThan(landscape.png.heightPx - 1);
   });
