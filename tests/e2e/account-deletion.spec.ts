@@ -97,6 +97,8 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
     });
     await panel.getByRole('button', { name: '계정과 데이터 삭제', exact: true }).click();
     await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+    // The user ended this session themselves: nothing tells them it ended.
+    await expect(page.getByText('로그인이 끝나 로그아웃됐어요', { exact: false })).toHaveCount(0);
     expect((await page.request.get('/api/me')).status()).toBe(401);
     const remaining = await (await family.request.get(`${origin}/api/me`)).json();
     expect(remaining.groups.find((listed: { id: string }) => listed.id === group).ownerId).toBe(

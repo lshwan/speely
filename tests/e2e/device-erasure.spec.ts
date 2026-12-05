@@ -132,7 +132,7 @@ test('another device deletion clears linked local drafts after unavailable proof
     await removeRemotely(remotePage, account.email);
     await page.reload();
 
-    await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+    await expect(page.locator('.auth-form form')).toBeVisible();
     expect((await draft(page, account))?.raw).toBe('원격 삭제할 합성 초안');
     expect(
       await page.evaluate(() =>
@@ -174,7 +174,7 @@ test('ordinary logout and a negative proof preserve local drafts', async ({ page
   await page.reload();
   expect(await (await checked).json()).toEqual({ completed: false });
 
-  await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+  await expect(page.locator('.auth-form form')).toBeVisible();
   expect((await draft(page, account))?.raw).toBe('세션 만료에도 보존');
   expect(
     await page.evaluate(() => localStorage.getItem('speely-account-erasure-owner')),

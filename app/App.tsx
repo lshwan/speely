@@ -1692,6 +1692,8 @@ function App() {
               setGroup('');
               setPage('dashboard');
               setErasingOwner(owner);
+              // A session the user deleted is not one the server ended: the sign-in form stays silent.
+              void lastSession.forget().catch(() => {});
             }}
           />
         )}
