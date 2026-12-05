@@ -98,7 +98,12 @@ export function useImportOutbox(
     const heldTransactions = (queued.current?.payload.transactions ?? []).filter(
       row => !incomingIds.has(row.clientId),
     );
-    return stage({ transactions: [...heldTransactions, ...transactions], resolutions, captureId });
+    const heldResolutions = queued.current?.payload.resolutions ?? [];
+    return stage({
+      transactions: [...heldTransactions, ...transactions],
+      resolutions: [...heldResolutions, ...resolutions],
+      captureId,
+    });
   }
 
   async function removeQueued(): Promise<void> {

@@ -20,6 +20,14 @@ function countApiTraffic(page: Page, account: SyntheticAccount): ApiTraffic {
   return traffic;
 }
 
+async function rememberedConfirmationMs(page: Page): Promise<number | null> {
+  return page.evaluate(async () => {
+    const lastSession = await import('/app/offline/last-session.ts' as string);
+    const stored = await lastSession.readLastSession();
+    return stored?.confirmedAt ?? null;
+  });
+}
+
 async function rememberedSessionOwner(page: Page): Promise<string | null> {
   return page.evaluate(async () => {
     const lastSession = await import('/app/offline/last-session.ts' as string);
@@ -173,6 +181,8 @@ test('signing out removes the offline start', async ({ page }) => {
 
 const dayMs = 86400_000;
 
+const livePollIntervalMs = 30_000;
+
 for (const restartedWith of ['network', 'no-network'] as const)
   test(`ids that expire after an offline start still settle its record at that start (restarted with ${restartedWith})`, async ({
     page,
@@ -239,4 +249,22 @@ test('an offline record kept as a draft first is held once, and its draft is not
   await expect(
     page.getByRole('button', { name: '보관한 초안 이어 쓰기', exact: true }),
   ).toHaveCount(0);
+});
+
+test('a long-running app keeps its offline start fresh from the live refresh, not only from restarts', async ({
+  page,
+}) => {
+  const nowMs = Date.now();
+  await page.clock.install({ time: nowMs - 8 * dayMs });
+  const account = await registerSyntheticAccount(page.request, '오래 켜둔 앱');
+  await page.goto('/');
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await expect
+    .poll(async () => (await rememberedConfirmationMs(page)) ?? nowMs)
+    .toBeLessThan(nowMs - 7 * dayMs);
+
+  await page.clock.setSystemTime(nowMs);
+  await page.clock.fastForward(livePollIntervalMs);
+  await expect.poll(() => rememberedConfirmationMs(page)).toBeGreaterThanOrEqual(nowMs);
+  expect(await rememberedSessionOwner(page)).toBe(account.userId);
 });

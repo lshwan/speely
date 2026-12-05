@@ -335,6 +335,7 @@ function App() {
 
     try {
       await refresh(group, 'unless-edited', signal);
+      if (me && scope.current === `${me.user.id}:${group}`) lastSession.remember(me.user.id, group);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) return endRefusedSession();
 

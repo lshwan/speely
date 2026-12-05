@@ -9,6 +9,10 @@ import {
   type LastSession,
 } from './last-session';
 
+const rememberIntervalMs = 3600_000;
+
+type RememberedSession = { ownerId: string; groupId: string; rememberedAtMs: number };
+
 /** What a session check means for entries recorded during an offline start. */
 export type OfflineStartCheck =
   { type: 'none' } | { type: 'same-ledger'; groupId: string; queued: boolean } | { type: 'held' };
@@ -43,6 +47,7 @@ export function useLastSession(): LastSessionControls {
   const currentOfflineStart = useRef<LastSession | null>(null);
   // Once the server confirms a session in this run, a later network failure is a blip, not an offline start.
   const sessionConfirmed = useRef(false);
+  const lastRemembered = useRef<RememberedSession | null>(null);
   // Serialized so a remember still in flight can never land after a sign-out's forget.
   const operations = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -70,14 +75,22 @@ export function useLastSession(): LastSessionControls {
     return stored?.offlineStarted ? stored : undefined;
   }
 
+  /** Records a server confirmation of these ids, at most hourly while they stay the same. */
   function remember(ownerId: string, groupId: string) {
-    const session = { ownerId, groupId, confirmedAt: Date.now(), offlineStarted: false };
+    const nowMs = Date.now();
+    const previous = lastRemembered.current;
+    const unchanged = previous?.ownerId === ownerId && previous.groupId === groupId;
+    if (unchanged && nowMs - previous.rememberedAtMs < rememberIntervalMs) return;
+
+    lastRemembered.current = { ownerId, groupId, rememberedAtMs: nowMs };
+    const session = { ownerId, groupId, confirmedAt: nowMs, offlineStarted: false };
     // Best effort: a failed write only means the next start cannot begin offline.
     void serialize(() => rememberLastSession(session)).catch(() => {});
   }
 
   function forget(): Promise<void> {
     sessionConfirmed.current = false;
+    lastRemembered.current = null;
     enterOfflineStart(null);
     return serialize(forgetLastSession);
   }
@@ -108,6 +121,8 @@ export function useLastSession(): LastSessionControls {
 
   async function confirmSession(me: AccountSummary): Promise<OfflineStartCheck> {
     sessionConfirmed.current = true;
+    // A confirmation always rewrites the record, which also settles any offline-start mark.
+    lastRemembered.current = null;
     const session = await takeOfflineStart();
     if (!session) return { type: 'none' };
 
