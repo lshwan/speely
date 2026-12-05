@@ -191,16 +191,27 @@ ios_cases_tree() {
   echo "$repository_directory"
 }
 
+# The longest one iOS case of the previous release may run: its own specs' Playwright timeout.
+previous_ios_case_timeout_seconds() {
+  (cd "$(previous_release_tree)" \
+    && npx tsx -e "import('./tests/acceptance/helpers/ios-settings.ts').then(m => console.log(Math.ceil(m.iosCaseTimeoutMs / 1000)))")
+}
+
 # One iOS case list run by the previous release's own iOS specs, bounded: its global setup builds the app from a
-# fresh tree, and a hung build would keep staging up. A run stopped before its teardown leaves the acceptance
-# simulator booted, so any failure erases it.
+# fresh tree, and a hung build would keep staging up. The limit is the build's plus each listed case's own
+# timeout. A run stopped before its teardown leaves the acceptance simulator booted, so any failure erases it.
 run_previous_ios_cases() {
-  local list="$1" label="$2" kept_accounts="$3" lists_tree status
+  local list="$1" label="$2" kept_accounts="$3" lists_tree case_count case_timeout_seconds timeout_seconds status
   lists_tree="$(ios_cases_tree)"
+  case_count="$(upgrade_cases "$lists_tree" "$list" | wc -w | tr -d ' ')" \
+    || fail "could not read $list from $lists_tree/$upgrade_cases_module"
+  case_timeout_seconds="$(previous_ios_case_timeout_seconds)" \
+    || fail "could not read the previous release's iOS case timeout"
+  timeout_seconds=$((previous_release_build_timeout_seconds + case_count * case_timeout_seconds))
   set +e
   (
     set -e
-    run_within "$previous_release_ios_timeout_seconds" "the previous release's iOS $label run" \
+    run_within "$timeout_seconds" "the previous release's iOS $label run" \
       run_acceptance_cases "$(previous_release_tree)" "$list" test:acceptance:ios ios "$label" \
       "$kept_accounts" "$lists_tree"
   )

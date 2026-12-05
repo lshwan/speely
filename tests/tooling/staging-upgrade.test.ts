@@ -359,7 +359,10 @@ const stubbedPhone = [
  * The previous release's prepared sources: with its own case lists, with the web and phone lists only (older
  * than the iOS lists), or older than every list.
  */
-function preparedTree(caseList: 'own' | 'without-ios' | 'none'): string {
+function preparedTree(
+  caseList: 'own' | 'without-ios' | 'none',
+  iosCaseTimeoutMs = 2820000,
+): string {
   const webAndPhoneLists = [
     "export const webSeedCases = ['W90', 'W91'];",
     "export const phoneSeedCases = ['P90'];",
@@ -377,7 +380,8 @@ function preparedTree(caseList: 'own' | 'without-ios' | 'none'): string {
   const lists = listsByCaseList[caseList].join(' ');
   return [
     'prepare_previous_release_tree() {',
-    '  mkdir -p "$(previous_release_tree)/node_modules" "$(previous_release_tree)/tests/acceptance"',
+    '  mkdir -p "$(previous_release_tree)/node_modules" "$(previous_release_tree)/tests/acceptance/helpers"',
+    `  echo "export const iosCaseTimeoutMs = ${String(iosCaseTimeoutMs)};" >"$(previous_release_tree)/tests/acceptance/helpers/ios-settings.ts"`,
     caseList === 'none'
       ? '  :'
       : `  echo "${lists}" >"$(previous_release_tree)/$upgrade_cases_module"`,
@@ -465,25 +469,37 @@ describe('staging upgrade rehearsal: seeding through the previous release', rehe
     expect(status).toBe(0);
   });
 
-  it("stops the previous release's iOS run past its limit, erases the simulator and seeds nothing more", () => {
+  /** A previous release whose iOS cases each allow one second and whose suite never ends. */
+  function hangingIosRun(caseList: 'own' | 'without-ios'): string {
+    return [
+      recordedRelease(previousImage),
+      stubbedPhone,
+      preparedTree(caseList, 1000),
+      'SPEELY_PHYSICAL_SERIAL=R5TEST',
+      'previous_release_build_timeout_seconds=0',
+      `eval "seeding_$(declare -f npm)"`,
+      'npm() { case "$*" in *test:acceptance:ios*) sleep 30 ;; *) seeding_npm "$@" ;; esac; }',
+      'step_previous',
+    ].join('\n');
+  }
+
+  it("stops the previous release's iOS run past the build limit plus its cases' own timeouts, erases the simulator and seeds nothing more", () => {
     const { run } = rehearsal();
-    const { status, output } = run(
-      [
-        recordedRelease(previousImage),
-        stubbedPhone,
-        preparedTree('own'),
-        'SPEELY_PHYSICAL_SERIAL=R5TEST',
-        'previous_release_ios_timeout_seconds=1',
-        `eval "seeding_$(declare -f npm)"`,
-        'npm() { case "$*" in *test:acceptance:ios*) sleep 30 ;; *) seeding_npm "$@" ;; esac; }',
-        'step_previous',
-      ].join('\n'),
-    );
+    const { status, output } = run(hangingIosRun('own'));
     expect(output).toContain(
       "timed out after 1s: the previous release's iOS previous-release-ios-seed run",
     );
     expect(output).toContain('CALL tsx scripts/device/ios/release-acceptance-simulator.ts');
     expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(status).toBe(1);
+  });
+
+  it('allows each listed iOS case its own timeout, counting the list that picked them', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(hangingIosRun('without-ios'));
+    expect(output).toContain(
+      "timed out after 2s: the previous release's iOS previous-release-ios-seed run",
+    );
     expect(status).toBe(1);
   });
 
