@@ -16,11 +16,11 @@ const lastSessionSchema = z
 export type LastSession = z.infer<typeof lastSessionSchema>;
 
 // The record is sealed under a device key, not an account's, so it can be read before anyone signs in.
-const deviceKeyOwnerId = '6f0b7a52-3c1e-4d8a-9b27-5e4c1f0a8d36';
+const deviceSealOwnerId = '6f0b7a52-3c1e-4d8a-9b27-5e4c1f0a8d36';
 
 const recordIdentity = Object.freeze({
   id: 'last-session',
-  ownerId: deviceKeyOwnerId,
+  ownerId: deviceSealOwnerId,
   groupId: 'offline-start',
 });
 
@@ -52,7 +52,7 @@ export function isLastSessionFresh(
 }
 
 function readStored() {
-  return store.read(deviceKeyOwnerId, recordIdentity.id);
+  return store.read(deviceSealOwnerId, recordIdentity.id);
 }
 
 export async function rememberLastSession(session: LastSession): Promise<void> {
