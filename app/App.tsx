@@ -791,7 +791,7 @@ function App() {
             ))}
           </select>
         </label>
-        {error && <span>{error}</span>}
+        {(error || loadFailure) && <span>{error || loadFailure}</span>}
         <button
           className="secondary"
           disabled={busy}

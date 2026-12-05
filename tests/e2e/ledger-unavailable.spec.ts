@@ -41,6 +41,9 @@ test('failed new ledger hides prior totals and allows switching back without mut
     })
     .selectOption(other);
   await expect(page.getByRole('alert')).toContainText('아직 소비 내역과 합계를 확인할 수 없습니다');
+  await expect(page.locator('.ledger-unavailable')).toContainText(
+    '서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.',
+  );
   await expect(page.locator('.big-money')).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: '가계부 선택', exact: true })).toHaveValue(other);
   await page.getByRole('combobox', { name: '가계부 선택', exact: true }).selectOption(original);
