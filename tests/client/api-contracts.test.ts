@@ -206,7 +206,7 @@ test.each(contracts)(
   },
 );
 
-test("a newer server's extra fields at any depth reach the caller, so a saved document round-trips whole", async () => {
+test("a newer server's extra fields at any depth reach the caller instead of failing the load", async () => {
   const [widget] = dashboard.document.widgets;
   const newer = {
     ...dashboard,
