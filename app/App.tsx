@@ -51,7 +51,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, apiGet, ApiClientError, setCsrf } from './api';
+import { api, apiGet, ApiClientError, clearsOnceConnected, setCsrf } from './api';
 import { z } from 'zod';
 import {
   widgetSchema,
@@ -307,6 +307,7 @@ function App() {
       ]);
       if (!isCurrent()) return;
       setRefreshFailed(false);
+      setError(current => (clearsOnceConnected(current) ? '' : current));
       setLoadedLedgerScope(startedScope);
       setRows(current => keepUnsavedRows(transactions, current, unsavedRowIds.current));
       setMembers(groupMembers);

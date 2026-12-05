@@ -23,16 +23,35 @@ const unreadableResponseMessage = '서버 응답을 읽지 못했어요. 연결�
 
 const uncertainWriteNotice = ' 저장 요청이 처리됐는지는 아직 확인할 수 없어요.';
 
+const unreachableMessage = '서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.';
+
+const timeoutMessage = '응답을 기다리는 시간이 길어졌어요. 연결을 확인하고 다시 시도하세요.';
+
+/** Read failures that say nothing about saved data, so a later successful request makes them stale. */
+const connectionReadFailureMessages: ReadonlySet<string> = new Set([
+  unreachableMessage,
+  timeoutMessage,
+]);
+
+export function clearsOnceConnected(message: string): boolean {
+  return connectionReadFailureMessages.has(message);
+}
+
+function writeNotice(method: string): string {
+  return method === 'GET' ? '' : uncertainWriteNotice;
+}
+
+/** The transport's own error text (addresses, platform wording) never reaches the screen. */
+function unreachableError(method: string): ApiClientError {
+  return new ApiClientError(unreachableMessage + writeNotice(method), 0);
+}
+
 /** Parse a response body; a non-JSON page (proxy error, captive portal) becomes an uncertain 502 whatever its status. */
 function parseResponseJson(text: string, status: number, method: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw new ApiClientError(
-      unreadableResponseMessage + (method === 'GET' ? '' : uncertainWriteNotice),
-      502,
-      { status },
-    );
+    throw new ApiClientError(unreadableResponseMessage + writeNotice(method), 502, { status });
   }
 }
 
@@ -101,6 +120,9 @@ export async function api<T = unknown>(
             ? 120000
             : 15000,
       readTimeout: 120000,
+    }).catch(() => {
+      signal?.throwIfAborted();
+      throw unreachableError(method);
     });
 
     signal?.throwIfAborted();
@@ -172,18 +194,9 @@ export async function api<T = unknown>(
   } catch (error) {
     // A timeout does not prove that a write failed on the server. Keep it in
     // the uncertain-error class so exact-request outbox recovery remains intact.
-    if (timedOut)
-      throw new ApiClientError(
-        '응답을 기다리는 시간이 길어졌어요. 연결을 확인하고 다시 시도하세요.',
-        504,
-      );
+    if (timedOut) throw new ApiClientError(timeoutMessage + writeNotice(method), 504);
 
-    if (error instanceof TypeError)
-      throw new ApiClientError(
-        '서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요.' +
-          (method === 'GET' ? '' : uncertainWriteNotice),
-        0,
-      );
+    if (error instanceof TypeError) throw unreachableError(method);
 
     throw error;
   } finally {

@@ -57,6 +57,30 @@ it('refuses account and ledger names holding a NUL character, which Postgres tex
   expect(group.statusCode).toBe(400);
 });
 
+it('refuses a blank sign-up name by field and stores a padded one trimmed', async () => {
+  const blank = await server.app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: { name: '   ', email: 'blank-name@example.test', password: 'test-password-123!' },
+  });
+  expect(blank.statusCode).toBe(400);
+  expect(blank.json()).toEqual({ error: '입력 형식을 확인하세요.', fields: ['name'] });
+
+  const padded = await server.app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: {
+      name: '  가계부 주인 ',
+      email: 'padded-name@example.test',
+      password: 'test-password-123!',
+    },
+  });
+  expect(padded.statusCode).toBe(200);
+  expect(padded.json().user.name).toBe('가계부 주인');
+});
+
 it('requires authentication and rejects cross-origin and missing-CSRF writes', async () => {
   expect((await server.app.inject('/api/me')).statusCode).toBe(401);
   const a = await register('a@example.test');
