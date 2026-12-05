@@ -20,6 +20,7 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 | 계정 삭제 URL·앱 내 경로 | 앱 내 완료, 웹 URL 미완료 | 앱 내 완료 |
 | 콘텐츠 등급 | 사용자 필요(아래 답변) | 사용자 필요(아래 답변) |
 | 스크린샷 | 사용자 필요(목록 아래) | 사용자 필요(목록 아래) |
+| iPad 지원 | 해당 없음 | 저장소에서 완료(웹 레이아웃·태블릿 e2e·iPad 시뮬레이터 실행 경로), iPad 시뮬레이터 전체 실행은 미완료 |
 | 접근성 | 저장소에서 완료(PR #57, 2026-10-23 병합), 실기기 TalkBack 점검은 사용자 필요 | 저장소에서 완료(PR #57), 실기기 VoiceOver 점검은 사용자 필요 |
 
 ## 아이콘과 스플래시 — 사용자 필요
@@ -126,8 +127,17 @@ IARC(Play)·Apple 설문 예상 답변: 폭력·성적 콘텐츠·욕설·약물
 합성 계정과 합성 거래로 찍는다(실제 카드 내역 금지).
 
 - Play: 휴대전화 스크린샷 2~8장(16:9 또는 9:16, 짧은 변 320px 이상), 그래픽 이미지 1024×500. 태블릿을 지원 대상으로 표시하면 7·10인치 스크린샷 추가.
-- App Store: 6.9인치 iPhone(1320×2868 등) 필수; iPad 지원(`project.pbxproj`의 `TARGETED_DEVICE_FAMILY = "1,2"`)을 유지하면 13인치 iPad(2064×2752)도 필수. iPhone 전용으로 바꾸려면 이 값을 `1`로 바꾼다(사용자 결정).
+- App Store: 6.9인치 iPhone(1320×2868 등)과 13인치 iPad(2064×2752 세로 또는 2752×2064 가로) 모두 필수. iPad는 지원한다(아래 iPad 지원). 13인치 화면은 iOS 시험 전용 iPad 시뮬레이터(`Speely_iOS_Suite_iPad`, iPad Pro 13인치 M4)가 같은 해상도라 거기서 찍을 수 있다.
 - 권장 화면: 나의 다이어리, 소비 내역, 소비 가져오기(붙여넣기), 분류 확인, 함께 쓰기, 소비 이야기, 다이어리 꾸미기, 설정의 수집 안내(Android).
+
+## iPad 지원 — 저장소에서 완료, iPad 시뮬레이터 전체 실행은 미완료
+
+사용자 결정(2026-12-05): iPad를 지원한다. iOS 타깃은 이미 iPhone과 iPad(`TARGETED_DEVICE_FAMILY = "1,2"`), iPad 네 방향(`UISupportedInterfaceOrientations~ipad`)을 선언하므로 번들 설정은 바꾸지 않았다.
+
+- 웹 화면: 701px 이상에서는 왼쪽 메뉴와 넓은 본문 레이아웃을 쓴다(휴대전화 한 줄 레이아웃이 늘어나지 않음). 터치 화면(`pointer:coarse`)에서는 입력란 글자를 16px로 두어 iPad에서도 입력할 때 화면이 확대되지 않는다.
+- 시험: Playwright `tablet` 프로젝트(iPad Pro 11, `tests/e2e/tablet-*.spec.ts`)가 세로·가로에서 로그인, 직접 기록, 가져오기 대화상자와 파일 선택, 모든 가계부 화면의 가로 넘침·잘림·본문 폭·입력 확대를 검사한다. `npm run test:e2e`에 desktop·mobile과 함께 실행된다.
+- iOS 시뮬레이터: `npx tsx scripts/device/ios/ios-suite.ts --device ipad`가 iPad Pro 13인치 시뮬레이터에서 전체 시험을 돌린다([iOS 검증](../validation/ios-validation.md)). 아직 실행하지 않았다(미완료, 사용자 또는 오케스트레이터가 실행).
+- 남은 것: 실제 iPad 확인, 13인치 iPad 스크린샷 촬영(위 스크린샷).
 
 ## 접근성 — 저장소에서 완료(PR #57, 2026-10-23 병합)
 

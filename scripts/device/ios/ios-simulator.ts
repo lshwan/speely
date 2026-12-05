@@ -11,13 +11,33 @@ import {
 
 const exec = promisify(execFile);
 
-/** The suite's own simulator: created on first use, erased before and after every run, never a user's device. */
-export const suiteSimulatorName = 'Speely_iOS_Suite';
+/** A simulator the tooling owns: created on first use, erased before and after every run, never a user's device. */
+export type SimulatorTarget = { name: string; deviceType: string };
+
+const iphoneDeviceType = 'com.apple.CoreSimulator.SimDeviceType.iPhone-16';
+
+export const suiteDeviceSchema = z.enum(['iphone', 'ipad']).default('iphone');
+
+export type SuiteDevice = z.output<typeof suiteDeviceSchema>;
+
+/** The suite's own simulator per device class; the iPad is the 13-inch size App Store screenshots need. */
+export const suiteSimulators: Readonly<Record<SuiteDevice, SimulatorTarget>> = Object.freeze({
+  iphone: { name: 'Speely_iOS_Suite', deviceType: iphoneDeviceType },
+  ipad: {
+    name: 'Speely_iOS_Suite_iPad',
+    deviceType: 'com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M4-8GB',
+  },
+});
 
 /** The staging acceptance run's own simulator, so it never erases a local suite run's simulator. */
-export const acceptanceSimulatorName = 'Speely_iOS_Acceptance';
+export const acceptanceSimulator: SimulatorTarget = Object.freeze({
+  name: 'Speely_iOS_Acceptance',
+  deviceType: iphoneDeviceType,
+});
 
-const suiteDeviceType = 'com.apple.CoreSimulator.SimDeviceType.iPhone-16';
+export function isSuiteSimulatorName(name: string): boolean {
+  return Object.values(suiteSimulators).some(simulator => simulator.name === name);
+}
 
 const suiteRuntime = 'com.apple.CoreSimulator.SimRuntime.iOS-18-3';
 
@@ -47,10 +67,10 @@ async function findSuiteSimulator(
   return (listing.devices[suiteRuntime] ?? []).find(device => device.name === name);
 }
 
-async function findOrCreateSuiteSimulator(name: string): Promise<string> {
-  const existing = await findSuiteSimulator(name);
+async function findOrCreateSuiteSimulator(target: SimulatorTarget): Promise<string> {
+  const existing = await findSuiteSimulator(target.name);
   if (existing) return existing.udid;
-  return (await simctl('create', name, suiteDeviceType, suiteRuntime)).trim();
+  return (await simctl('create', target.name, target.deviceType, suiteRuntime)).trim();
 }
 
 async function eraseSuiteSimulator(simulator: { name: string; udid: string }): Promise<void> {
@@ -161,11 +181,12 @@ async function bootErasedSimulator(options: {
  * rethrown, since no caller holds it yet to release it.
  */
 export async function prepareSuiteSimulator(
-  name = suiteSimulatorName,
+  target: SimulatorTarget,
   signal?: AbortSignal,
   keyboard: SuiteKeyboard = 'quiet',
 ): Promise<SuiteSimulator> {
-  const simulator = { name, udid: await findOrCreateSuiteSimulator(name) };
+  const { name } = target;
+  const simulator = { name, udid: await findOrCreateSuiteSimulator(target) };
   await eraseSuiteSimulator(simulator);
   try {
     await bootErasedSimulator({ simulator, keyboard, signal });
@@ -214,7 +235,7 @@ export async function appDataContainer(simulator: SuiteSimulator): Promise<strin
   return container;
 }
 
-/** The Files app folder the document picker shows as 나의 iPhone › Speely Synthetic. */
+/** The Files app folder the document picker shows as 나의 iPhone (or iPad) › Speely Synthetic. */
 export async function syntheticFileDirectory(simulator: SuiteSimulator): Promise<string> {
   const groups = await simctl(
     'get_app_container',

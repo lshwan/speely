@@ -10,10 +10,7 @@ import {
   testRunWallClockSeconds,
   type TestOutcome,
 } from '../../scripts/device/ios/xcode-tests';
-import {
-  acceptanceSimulatorName,
-  suiteSimulatorName,
-} from '../../scripts/device/ios/ios-simulator';
+import { acceptanceSimulator, suiteSimulators } from '../../scripts/device/ios/ios-simulator';
 import { settleAbandonedAccount } from '../acceptance/helpers/ios-abandoned-attempt';
 import { attachAttempt } from '../acceptance/helpers/ios-attempt-evidence';
 import StallRetryReporter from '../acceptance/helpers/ios-stall-reporter';
@@ -84,7 +81,7 @@ describe('iOS acceptance simulator', () => {
   });
 
   it('is the one global setup prepared', () => {
-    expect(admittedSimulator(recorded(acceptanceSimulatorName)).udid).toBe('SYNTHETIC-UDID');
+    expect(admittedSimulator(recorded(acceptanceSimulator.name)).udid).toBe('SYNTHETIC-UDID');
   });
 
   it('refuses a run that skipped global setup', () => {
@@ -92,8 +89,8 @@ describe('iOS acceptance simulator', () => {
   });
 
   it('refuses any other simulator, the local suite one included', () => {
-    expect(() => admittedSimulator(recorded(suiteSimulatorName))).toThrow(
-      `The iOS acceptance cases run only on ${acceptanceSimulatorName}`,
+    expect(() => admittedSimulator(recorded(suiteSimulators.iphone.name))).toThrow(
+      `The iOS acceptance cases run only on ${acceptanceSimulator.name}`,
     );
   });
 });

@@ -8,10 +8,10 @@
 .rule-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #e8e4db}.rule-row small{display:block;margin-top:5px;color:#60655b}.settings-panel+.settings-panel{margin-top:20px}
 
 .capture-apps{max-height:240px;overflow:auto;border:1px solid #e8e4db;border-radius:12px;margin:12px 0;padding:0 12px}.capture-apps .toggle-row{padding:8px 0}.rule-row>span{min-width:0;overflow-wrap:anywhere}
-/* Keep iOS input focus at the user's zoom level and clear native safe areas. */
+/* Keep iOS input focus at the user's zoom level, iPad included, and clear native safe areas. */
+@media(max-width:700px),(pointer:coarse){.app input,.app select,.app textarea,.auth-form input{font-size:16px}}
 @media(max-width:700px){
   .auth-layout{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
-  .app input,.app select,.app textarea,.auth-form input{font-size:16px}
   .main{padding-top:env(safe-area-inset-top);padding-bottom:calc(95px + env(safe-area-inset-bottom))}
   .sidebar{height:calc(72px + env(safe-area-inset-bottom))}
   .inspector{bottom:calc(77px + env(safe-area-inset-bottom))}

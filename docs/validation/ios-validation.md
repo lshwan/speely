@@ -18,9 +18,10 @@ iOS 시험은 명령 하나로 전체를 실행한다. 전용 시뮬레이터에
 npx tsx scripts/device/ios/ios-suite.ts                 # 전체
 npx tsx scripts/device/ios/ios-suite.ts --only csv,jev  # 일부 사례
 npx tsx scripts/device/ios/ios-suite.ts --ruby ~/.rbenv/shims/ruby
+npx tsx scripts/device/ios/ios-suite.ts --device ipad   # iPad 시뮬레이터에서 전체
 ```
 
-- **시뮬레이터**: `Speely_iOS_Suite`(iPhone 16, iOS 18.3)를 없으면 만들고, 시작 전 지우고 부팅한다. 끝나면(실패·SIGINT·SIGTERM 포함) 다시 지우고 종료한다. 사용자 기기와 다른 시뮬레이터는 건드리지 않는다. 다른 xcodebuild와 동시에 실행하지 않는다.
+- **시뮬레이터**: `--device`(`iphone` 기본, `ipad`)가 고른다. 목록은 `scripts/device/ios/ios-simulator.ts`의 `suiteSimulators` 한 곳에 있다. `Speely_iOS_Suite`(iPhone 16, iOS 18.3) 또는 `Speely_iOS_Suite_iPad`(iPad Pro 13인치 M4, iOS 18.3)를 없으면 만들고, 시작 전 지우고 부팅한다. 끝나면(실패·SIGINT·SIGTERM 포함) 다시 지우고 종료한다. 사용자 기기와 다른 시뮬레이터는 건드리지 않는다. 다른 xcodebuild와 동시에 실행하지 않는다. 스테이징 같은 커밋 확인은 iPhone 전체 실행만 기록한다. `--device ipad` 실행은 결과를 남기지만 그 기록을 대신하지 않는다.
 - **지운 뒤 늦은 부팅 화면**: iOS 18.3 시뮬레이터는 지운 뒤 처음 부팅하면 `simctl bootstatus`가 끝나고 약 35–55초 뒤에 Apple 로고 부팅 화면을 약 2초 동안 한 번 더 띄운다. 이때 열려 있는 앱 위를 덮어 그동안의 탭이 사라진다. 시뮬레이터 준비(`prepareSuiteSimulator`)는 화면을 캡처해 이 화면이 나타났다 사라질 때까지(최대 3분) 기다린 뒤 끝난다. 그래서 준비가 약 1분 길어진다.
 - **빌드 한 번**: 앱을 고정 루프백 주소(`http://127.0.0.1:8796`, 시험 전환기)로 한 번 빌드한다. 사례마다 전환기를 그 사례의 서버나 장애 주입 프록시로 돌리고, 사례 사이에는 503을 답한다.
 - **API 주소 확인**: 빌드된 앱, 그리고 사례마다 설치한 앱의 `capacitor.config.json`과 웹 자산이 전환기 주소만 가리키는지 시험 전에 확인한다. 다르면 실행을 멈춘다.
