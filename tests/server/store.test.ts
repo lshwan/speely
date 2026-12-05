@@ -4,7 +4,7 @@ import type { Store } from '../../server/store';
 import { DuplicateReviewError } from '../../server/api-errors';
 import { selectTransactions } from '../../domain/ledger';
 import type { Dashboard, LedgerQuery, TransactionInput } from '../../domain/contracts';
-import { openTestStore } from './test-store';
+import { createLedger, newAccountId, openTestStore } from './test-store';
 import {
   addRule,
   confirmTransaction,
@@ -15,27 +15,28 @@ import {
   updateTransactionPeople,
 } from '../../server/ledger/service';
 import type { DuplicateResolution } from '../../domain/duplicates';
+import type { AccountId, LedgerId } from '../../server/ids';
 
 let store: Store;
 
-let a: string;
+let a: AccountId;
 
-let b: string;
+let b: AccountId;
 
-let c: string;
+let c: AccountId;
 
-let group: string;
+let group: LedgerId;
 
 beforeEach(async () => {
   store = await openTestStore();
-  [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+  [a, b, c] = [newAccountId(), newAccountId(), newAccountId()];
 
   for (const id of [a, b, c])
     await store.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, '테스트', 'unused');
 
-  group = (await store.createGroup(a, '우리집')).id;
+  group = await createLedger(store, a, '우리집');
   await store.join(b, (await store.invite(a, group)).token);
 });
 
@@ -378,7 +379,7 @@ it('keeps personal dashboards private and checks optimistic revisions', async ()
     ],
   };
 
-  const id = randomUUID();
+  const id = newAccountId();
   await store.saveDashboard(a, group, id, 0, doc);
   expect(await store.dashboards(b, group)).toHaveLength(0);
   await expect(store.saveDashboard(b, group, id, 1, doc)).rejects.toThrow();
@@ -519,7 +520,7 @@ it('never offers another owner as a duplicate and rejects forged merge targets',
     (await importTransactions(store, { accountId: a, ledgerId: group, transactions: [own] }))[0]
       .duplicate,
   ).toBe(false);
-  const otherGroup = (await store.createGroup(a, '별도')).id;
+  const otherGroup = await createLedger(store, a, '별도');
   const next = input();
   await expect(
     importTransactions(store, {
@@ -581,12 +582,12 @@ it('deduplicates identical source keys within a batch but rejects changed source
 });
 
 async function patternDonor(category: TransactionInput['category'] = '카페', enabled = true) {
-  const id = randomUUID();
+  const id = newAccountId();
   await store.db
     .prepare('INSERT INTO users VALUES(?,?,?,?)')
     .run(id, `${id}@example.test`, '기여자', 'unused');
 
-  const own = (await store.createGroup(id, '별도 원장')).id;
+  const own = await createLedger(store, id, '별도 원장');
   if (enabled) await store.setConsent(id, true);
 
   const row = (
@@ -876,7 +877,7 @@ it('clears a member who leaves from the others’ dashboards and transactions, s
 });
 
 it('leaves dashboards and transactions in other groups untouched when a member leaves one group', async () => {
-  const other = (await store.createGroup(a, '다른 가계부')).id;
+  const other = await createLedger(store, a, '다른 가계부');
   await store.join(b, (await store.invite(a, other)).token);
   const dashboardId = randomUUID();
   await store.saveDashboard(

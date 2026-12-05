@@ -3,6 +3,7 @@ import { newWidget } from '../../domain/templates';
 import { Store } from '../store';
 import { ApiError } from '../api-errors';
 import { listTransactions } from '../ledger/service';
+import type { AccountId, LedgerId } from '../ids';
 import { jevRequestTimeoutMs, type JevAnswers, type JevClient } from './jev-client';
 import {
   chatClarification,
@@ -75,7 +76,7 @@ export class AiService {
     }
   }
 
-  async chat(userId: string, groupId: string, prompt: string) {
+  async chat(userId: AccountId, groupId: LedgerId, prompt: string) {
     const context = await this.context(userId, groupId);
     const request = redactIdentifiers(prompt);
 

@@ -6,21 +6,27 @@ import {
   deletionReceiptCompleted,
 } from '../../server/account/deletion-receipts';
 import type { TransactionInput } from '../../domain/contracts';
-import { foreignKeyViolations, injectStorageFailure, openTestStore } from './test-store';
+import {
+  createLedger,
+  foreignKeyViolations,
+  injectStorageFailure,
+  newAccountId,
+  openTestStore,
+} from './test-store';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
 
 async function fixture() {
   const store = await openTestStore(),
-    a = randomUUID(),
-    b = randomUUID();
+    a = newAccountId(),
+    b = newAccountId();
 
   for (const id of [a, b])
     await store.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, id, 'unused');
 
-  const group = (await store.createGroup(a, '공유')).id,
-    personal = (await store.createGroup(a, '개인')).id;
+  const group = await createLedger(store, a, '공유'),
+    personal = await createLedger(store, a, '개인');
 
   await store.join(b, (await store.invite(a, group)).token);
   await store.setConsent(a, true);

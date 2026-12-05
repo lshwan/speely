@@ -24,6 +24,7 @@ import {
 } from '../db/test-databases';
 import { ledgerSnapshot } from '../server/test-store';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
+import { accountIdSchema, ledgerIdSchema, type AccountId, type LedgerId } from '../../server/ids';
 
 const purchase = (extra: Partial<TransactionInput> = {}): TransactionInput => ({
   clientId: randomUUID(),
@@ -46,10 +47,13 @@ const purchase = (extra: Partial<TransactionInput> = {}): TransactionInput => ({
 /** A SQLite ledger with every kind of row: members, transactions, a dashboard, consent and lazy tables. */
 async function populatedSqliteLedger(
   path = ':memory:',
-): Promise<{ store: Store; owner: string; group: string }> {
+): Promise<{ store: Store; owner: AccountId; group: LedgerId }> {
   const store = await Store.openSqlite(path);
   onTestFinished(() => store.close());
-  const [owner, member] = [randomUUID(), randomUUID()];
+  const [owner, member] = [
+    accountIdSchema.parse(randomUUID()),
+    accountIdSchema.parse(randomUUID()),
+  ];
   for (const [id, name] of [
     [owner, "주인 O'Neil"],
     [member, '구성원'],
@@ -58,7 +62,7 @@ async function populatedSqliteLedger(
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, name, 'unused');
 
-  const group = (await store.createGroup(owner, '공유 가계부')).id;
+  const group = ledgerIdSchema.parse((await store.createGroup(owner, '공유 가계부')).id);
   await store.join(member, (await store.invite(owner, group)).token);
   await store.setConsent(owner, true);
   await importTransactions(store, {

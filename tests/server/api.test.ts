@@ -5,6 +5,7 @@ import { accountSummarySchema, memberSchema, transactionSaveLimit } from '../../
 import { recoveryRequestPath } from '../../server/account/password-recovery-api';
 import { openTestStore } from './test-store';
 import { addRule, importTransactions, listTransactions } from '../../server/ledger/service';
+import { ledgerIdSchema } from '../../server/ids';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -179,7 +180,7 @@ it('authorizes AI routes before model invocation and restricts rule deletion to 
   const a = await register('owner@example.test');
   const b = await register('outsider@example.test');
 
-  const group = String((await server.store.groups(a.userId))[0].id);
+  const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id);
   const rule = await addRule(server.store, {
     accountId: a.userId,
     ledgerId: group,
@@ -249,7 +250,7 @@ it('budgets signed-in requests per account across devices, apart from neighbours
   const sharedAddress = '198.51.100.20';
   const owner = await register('two-devices@example.test');
   const neighbour = await register('neighbour@example.test');
-  const groupId = String((await server.store.groups(owner.userId))[0].id);
+  const groupId = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
 
   const read = (headers: Record<string, string>, remoteAddress: string, resource: string) =>
     server.app.inject({ url: `/api/groups/${groupId}/${resource}`, headers, remoteAddress });
@@ -268,7 +269,7 @@ it('budgets signed-in requests per account across devices, apart from neighbours
     await read(owner.headers, sharedAddress, 'transactions');
   expect((await read(owner.headers, '192.0.2.77', 'transactions')).statusCode).toBe(429);
 
-  const neighbourGroup = String((await server.store.groups(neighbour.userId))[0].id);
+  const neighbourGroup = ledgerIdSchema.parse((await server.store.groups(neighbour.userId))[0].id);
   expect(
     (
       await server.app.inject({
@@ -321,7 +322,7 @@ it('budgets signed-in requests per account across devices, apart from neighbours
 
 it('refuses an over-limit transaction save by its size alone, with the fixed message and field path', async () => {
   const owner = await register('save-limit@example.test');
-  const group = String((await server.store.groups(owner.userId))[0].id);
+  const group = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
   const validRow = {
     merchant: '한도시험카페',
     issuer: '삼성',
@@ -365,7 +366,7 @@ it('refuses an over-limit transaction save by its size alone, with the fixed mes
 
 it('returns structured duplicate review without inserting and accepts cross-source confirmation', async () => {
   const a = await register('duplicate@example.test');
-  const group = String((await server.store.groups(a.userId))[0].id);
+  const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id);
 
   const row = {
     clientId: crypto.randomUUID(),
@@ -430,7 +431,7 @@ it('guards people updates at HTTP boundaries and preserves the ledger after reje
   const a = await register('recorder@example.test');
   const b = await register('spender@example.test');
   const c = await register('external@example.test');
-  const group = String((await server.store.groups(a.userId))[0].id);
+  const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id);
   await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
 
   const created = await server.app.inject({
@@ -527,7 +528,7 @@ it('only lets the issuing member revoke an invite and keeps joined members intac
   const b = await register('invite-member@example.test');
   const c = await register('invite-guest@example.test');
 
-  const group = String((await server.store.groups(a.userId))[0].id);
+  const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id);
   await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
   const invite = await server.store.invite(a.userId, group);
   const url = `/api/groups/${group}/invites/revoke`;
@@ -599,8 +600,8 @@ it('enforces category write CSRF, group scope and revision conflicts at the HTTP
     b = await register('category-member@example.test'),
     c = await register('category-outsider@example.test');
 
-  const group = String((await server.store.groups(a.userId))[0].id),
-    foreign = String((await server.store.groups(c.userId))[0].id);
+  const group = ledgerIdSchema.parse((await server.store.groups(a.userId))[0].id),
+    foreign = ledgerIdSchema.parse((await server.store.groups(c.userId))[0].id);
 
   await server.store.join(b.userId, (await server.store.invite(a.userId, group)).token);
 
@@ -873,7 +874,7 @@ it('answers a non-member deleting a rule with 404 before it looks at the rule id
 async function memberConsumedOwnerTransaction(emailPrefix: string) {
   const owner = await register(`${emailPrefix}-owner@example.test`);
   const member = await register(`${emailPrefix}-member@example.test`);
-  const ledgerId = (await server.store.groups(owner.userId))[0].id;
+  const ledgerId = ledgerIdSchema.parse((await server.store.groups(owner.userId))[0].id);
   const { token } = await server.store.invite(owner.userId, ledgerId);
   await server.app.inject({
     method: 'POST',

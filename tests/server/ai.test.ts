@@ -7,30 +7,31 @@ import { seoulDate } from '../../domain/ledger';
 import { JevClient, jevAccountDailyRequestLimit } from '../../server/model/jev-client';
 import { chatClarification } from '../../domain/jev-chat';
 import { chatJevDouble, type SentJevRequest } from './jev-double';
-import { openTestStore } from './test-store';
+import { createLedger, newAccountId, openTestStore } from './test-store';
 import { importTransactions } from '../../server/ledger/service';
 import type { TransactionInput } from '../../domain/contracts';
+import type { AccountId, LedgerId } from '../../server/ids';
 
 let store: Store;
 
-let a: string;
+let a: AccountId;
 
-let b: string;
+let b: AccountId;
 
-let outsider: string;
+let outsider: AccountId;
 
-let group: string;
+let group: LedgerId;
 
 beforeEach(async () => {
   store = await openTestStore();
-  [a, b, outsider] = [randomUUID(), randomUUID(), randomUUID()];
+  [a, b, outsider] = [newAccountId(), newAccountId(), newAccountId()];
 
   for (const id of [a, b, outsider])
     await store.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, id + '@example.test', id === a ? '승환' : '가족', 'unused');
 
-  group = (await store.createGroup(a, '가족')).id;
+  group = await createLedger(store, a, '가족');
   await store.join(b, (await store.invite(a, group)).token);
 });
 
@@ -181,7 +182,7 @@ it('uses distinct spender filters and reports unknown people without exposing th
 it('offers Jev only the household names typed in the request', async () => {
   await store.addGroupCategory(a, group, { name: '간식', baseCategory: '식비' });
 
-  const foreign = (await store.createGroup(outsider, '외부')).id;
+  const foreign = await createLedger(store, outsider, '외부');
   await store.addGroupCategory(outsider, foreign, { name: '비밀 분류', baseCategory: '쇼핑' });
 
   const request = chatJevDouble();

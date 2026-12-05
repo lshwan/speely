@@ -5,6 +5,7 @@ import { Store } from '../../../server/store';
 import { seoulToday } from './ledger-screens';
 import { importTransactions } from '../../../server/ledger/service';
 import type { TransactionInput } from '../../../domain/contracts';
+import { accountIdSchema, ledgerIdSchema } from '../../../server/ids';
 
 // Direct reads and writes on the run's temporary ledger, for states a test cannot reach in real time
 // (a week-old session, a day's spent quota). Never point these at a real ledger: callers pass phone.settings.databasePath.
@@ -135,11 +136,13 @@ export async function seedPatternDonors(
   const store = await Store.openSqlite(databasePath);
   try {
     for (let i = 0; i < donors; i++) {
-      const donorId = randomUUID();
+      const donorId = accountIdSchema.parse(randomUUID());
       await store.db
         .prepare('INSERT INTO users VALUES(?,?,?,?)')
         .run(donorId, `${donorId}@example.test`, '합성 패턴 기여자', 'unused');
-      const groupId = (await store.createGroup(donorId, '합성 기여 가계부')).id;
+      const groupId = ledgerIdSchema.parse(
+        (await store.createGroup(donorId, '합성 기여 가계부')).id,
+      );
       await store.setConsent(donorId, true);
       await importTransactions(store, {
         accountId: donorId,

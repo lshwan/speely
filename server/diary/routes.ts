@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Store } from '../store';
 import { id } from '../route-params';
+import { ledgerIdSchema, requestAccountId } from '../ids';
 import { logEvent } from '../telemetry/server-logger';
 import type { AiService } from '../model/ai';
 import type { JevClient } from '../model/jev-client';
@@ -78,6 +79,6 @@ export function registerDiaryRoutes(
       .object({ prompt: z.string().trim().min(1).max(1200) })
       .strict()
       .parse(req.body);
-    return ai.chat(req.userId, id.parse(req.params.groupId), body.prompt);
+    return ai.chat(requestAccountId(req), ledgerIdSchema.parse(req.params.groupId), body.prompt);
   });
 }

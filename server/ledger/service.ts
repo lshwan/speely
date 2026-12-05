@@ -24,13 +24,22 @@ import {
   ownedLedgerTransactions,
   transactionsSavedByRequest,
   updateTransaction,
+  type LedgerTransaction,
   type SaveRequestKey,
 } from './transactions';
 import { deleteOwnedRule, insertRule, ledgerRules, type StoredRule } from './rules';
+import {
+  ruleIdSchema,
+  transactionIdSchema,
+  type AccountId,
+  type LedgerId,
+  type RuleId,
+  type TransactionId,
+} from '../ids';
 
-type LedgerScope = { accountId: string; ledgerId: string };
+type LedgerScope = { accountId: AccountId; ledgerId: LedgerId };
 
-type SavedTransaction = { transaction: Transaction; duplicate: boolean };
+type SavedTransaction = { transaction: LedgerTransaction; duplicate: boolean };
 
 type TransactionImport = LedgerScope & {
   transactions: readonly TransactionInput[];
@@ -40,14 +49,14 @@ type TransactionImport = LedgerScope & {
 type TransactionPeople = Pick<TransactionInput, 'payerId' | 'consumerId'>;
 
 type CategoryConfirmation = LedgerScope & {
-  transactionId: string;
+  transactionId: TransactionId;
   revision: number;
   category: Transaction['category'];
   people?: TransactionPeople & Pick<TransactionInput, 'groupCategoryId'>;
 };
 
 type PeopleUpdate = LedgerScope & {
-  transactionId: string;
+  transactionId: TransactionId;
   revision: number;
   people: TransactionPeople;
 };
@@ -58,8 +67,11 @@ type ImportState = LedgerScope & {
   transactions: readonly TransactionInput[];
   resolutions: readonly DuplicateResolution[];
   rules: readonly ClassificationRule[];
-  existing: readonly Transaction[];
+  existing: readonly LedgerTransaction[];
 };
+
+/** A row to save, its purchase link resolved to a stored transaction's id. */
+type LinkedInput = Omit<TransactionInput, 'refundOf'> & { refundOf: TransactionId | null };
 
 /** The import so far: rows earlier in the request that are already saved, in request order. */
 type SavingState = ImportState & { saved: readonly SavedTransaction[] };
@@ -67,20 +79,20 @@ type SavingState = ImportState & { saved: readonly SavedTransaction[] };
 /** Answers 404 to a caller outside the ledger, before anything else about the request is checked. */
 export async function requireLedgerMembership(
   store: Store,
-  accountId: string,
-  ledgerId: string,
+  accountId: AccountId,
+  ledgerId: LedgerId,
 ): Promise<void> {
   await store.member(accountId, ledgerId);
 }
 
 export async function listTransactions(
   store: Store,
-  accountId: string,
-  ledgerId: string,
-): Promise<Transaction[]> {
+  accountId: AccountId,
+  ledgerId: LedgerId,
+): Promise<LedgerTransaction[]> {
   await store.member(accountId, ledgerId);
   const suggestPattern = patternSuggester(store, accountId);
-  const transactions: Transaction[] = [];
+  const transactions: LedgerTransaction[] = [];
 
   for (const stored of await ledgerTransactions(store.db, ledgerId))
     transactions.push(await suggestPattern(await withRefundOrigin(store, stored)));
@@ -102,7 +114,10 @@ export async function queryTransactions(
 }
 
 /** A linked refund shows its purchase's people and category, whatever its own payload holds. */
-async function withRefundOrigin(store: Store, transaction: Transaction): Promise<Transaction> {
+async function withRefundOrigin(
+  store: Store,
+  transaction: LedgerTransaction,
+): Promise<LedgerTransaction> {
   if (!transaction.refundOf) return transaction;
   const purchase = await findOwnedTransaction(store.db, {
     transactionId: transaction.refundOf,
@@ -122,8 +137,8 @@ async function withRefundOrigin(store: Store, transaction: Transaction): Promise
 
 function patternSuggester(
   store: Store,
-  accountId: string,
-): (transaction: Transaction) => Promise<Transaction> {
+  accountId: AccountId,
+): (transaction: LedgerTransaction) => Promise<LedgerTransaction> {
   const suggestions = new Map<string, Transaction['patternSuggestion']>();
 
   return async transaction => {
@@ -230,7 +245,7 @@ async function replayedTransaction(
   store: Store,
   scope: LedgerScope,
   input: TransactionInput,
-): Promise<Transaction | null> {
+): Promise<LedgerTransaction | null> {
   const key = saveRequestKey(scope, input);
   const originals = await transactionsSavedByRequest(store.db, key);
   const aliases = await aliasesSavedByRequest(store.db, key);
@@ -250,7 +265,7 @@ async function replayedTransaction(
     throw new ApiError(409, '요청 ID와 원본 ID가 서로 다른 거래를 가리킵니다.');
 
   const fingerprint = hash(immutableInput(input));
-  const decodedOriginals: Transaction[] = [];
+  const decodedOriginals: LedgerTransaction[] = [];
   for (const original of originals) decodedOriginals.push(await withRefundOrigin(store, original));
 
   if (
@@ -372,10 +387,10 @@ async function saveTransaction(
       ? null
       : matchRuleTarget(categorized, state.rules);
 
-  const transaction: Transaction = {
+  const transaction: LedgerTransaction = {
     ...categorized,
     ...(rule ? { ...rule, classification: 'confirmed' as const } : {}),
-    id: randomUUID(),
+    id: transactionIdSchema.parse(randomUUID()),
     ownerId: state.accountId,
     groupId: state.ledgerId,
     revision: 1,
@@ -389,7 +404,7 @@ async function saveTransaction(
 function resolvedTarget(
   state: SavingState,
   target: DuplicateCandidate['target'],
-): Transaction | undefined {
+): LedgerTransaction | undefined {
   switch (target.type) {
     case 'existing':
       return state.existing.find(row => row.id === target.id);
@@ -407,12 +422,12 @@ async function withPurchaseDetails(
   store: Store,
   scope: LedgerScope,
   refund: TransactionInput,
-): Promise<TransactionInput> {
-  if (!refund.refundOf) return refund;
+): Promise<LinkedInput> {
+  if (!refund.refundOf) return { ...refund, refundOf: null };
   const owned = { ownerId: scope.accountId, ledgerId: scope.ledgerId };
   const purchase = await findOwnedTransaction(store.db, {
     ...owned,
-    transactionId: refund.refundOf,
+    transactionId: transactionIdSchema.parse(refund.refundOf),
   });
   if (!purchase || refund.kind !== 'refund') throw new ApiError(400, '원 결제 연결을 확인하세요.');
 
@@ -425,6 +440,7 @@ async function withPurchaseDetails(
 
   return {
     ...refund,
+    refundOf: purchase.id,
     payerId: purchase.payerId ?? null,
     consumerId: purchase.consumerId ?? null,
     category: purchase.category,
@@ -435,8 +451,8 @@ async function withPurchaseDetails(
 /** The owner's own transaction at the revision the caller last saw. */
 async function revisedOwnTransaction(
   store: Store,
-  request: LedgerScope & { transactionId: string; revision: number },
-): Promise<Transaction> {
+  request: LedgerScope & { transactionId: TransactionId; revision: number },
+): Promise<LedgerTransaction> {
   await store.member(request.accountId, request.ledgerId);
   const stored = await findOwnedTransaction(store.db, {
     transactionId: request.transactionId,
@@ -451,7 +467,7 @@ async function revisedOwnTransaction(
 
 async function requireMembers(
   store: Store,
-  ledgerId: string,
+  ledgerId: LedgerId,
   people: Partial<TransactionPeople>,
 ): Promise<void> {
   for (const person of [people.payerId, people.consumerId])
@@ -461,7 +477,7 @@ async function requireMembers(
 export function confirmTransaction(
   store: Store,
   request: CategoryConfirmation,
-): Promise<Transaction> {
+): Promise<LedgerTransaction> {
   const people = request.people ?? {};
 
   return store.atomic(async () => {
@@ -491,7 +507,7 @@ export function confirmTransaction(
         ).baseCategory
       : choice.category;
 
-    const confirmed: Transaction = {
+    const confirmed: LedgerTransaction = {
       ...existing,
       ...people,
       groupCategoryId: choice.groupCategoryId ?? null,
@@ -507,7 +523,7 @@ export function confirmTransaction(
 
 /** A refund keeps its purchase's category; otherwise a ledger category survives only an unchanged base. */
 function chosenCategory(
-  existing: Transaction,
+  existing: LedgerTransaction,
   category: Transaction['category'],
   groupCategoryId: TransactionInput['groupCategoryId'],
 ): Pick<Transaction, 'category' | 'groupCategoryId'> {
@@ -519,7 +535,10 @@ function chosenCategory(
   return { category, groupCategoryId: undefined };
 }
 
-export function updateTransactionPeople(store: Store, request: PeopleUpdate): Promise<Transaction> {
+export function updateTransactionPeople(
+  store: Store,
+  request: PeopleUpdate,
+): Promise<LedgerTransaction> {
   return store.atomic(async () => {
     const stored = await revisedOwnTransaction(store, request);
     await requireMembers(store, request.ledgerId, request.people);
@@ -527,7 +546,7 @@ export function updateTransactionPeople(store: Store, request: PeopleUpdate): Pr
     if (existing.refundOf)
       throw new ApiError(400, '연결된 환불의 사람 정보는 원 결제에서 수정하세요.');
 
-    const updated: Transaction = {
+    const updated: LedgerTransaction = {
       ...existing,
       ...request.people,
       revision: request.revision + 1,
@@ -539,8 +558,8 @@ export function updateTransactionPeople(store: Store, request: PeopleUpdate): Pr
 
 export async function listRules(
   store: Store,
-  accountId: string,
-  ledgerId: string,
+  accountId: AccountId,
+  ledgerId: LedgerId,
 ): Promise<StoredRule[]> {
   await store.member(accountId, ledgerId);
   return ledgerRules(store.db, ledgerId);
@@ -550,7 +569,7 @@ export function addRule(
   store: Store,
   request: LedgerScope & { rule: ClassificationRule },
 ): Promise<StoredRule> {
-  const id = randomUUID();
+  const id = ruleIdSchema.parse(randomUUID());
 
   return store.atomic(async () => {
     await store.member(request.accountId, request.ledgerId);
@@ -573,7 +592,7 @@ export function addRule(
   });
 }
 
-export function deleteRule(store: Store, request: LedgerScope & { ruleId: string }): Promise<void> {
+export function deleteRule(store: Store, request: LedgerScope & { ruleId: RuleId }): Promise<void> {
   return store.atomic(async () => {
     await store.member(request.accountId, request.ledgerId);
     const deleted = await deleteOwnedRule(store.db, {

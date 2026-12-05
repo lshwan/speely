@@ -23,6 +23,7 @@ import {
   importTransactions,
   listTransactions,
 } from '../../server/ledger/service';
+import { createLedger, newAccountId } from './test-store';
 
 let directory: string;
 
@@ -71,14 +72,14 @@ async function runProductionStartup(databasePath: string): Promise<StartupOutcom
 
 it('backs up a live WAL database and restores ledger, aliases and authorization with old tokens revoked', async () => {
   const source = await store(join(directory, 'live.sqlite'));
-  const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+  const [a, b, c] = [newAccountId(), newAccountId(), newAccountId()];
 
   for (const id of [a, b, c])
     await source.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, '비공개이름', 'passwordhash');
 
-  const group = (await source.createGroup(a, '공유공간')).id;
+  const group = await createLedger(source, a, '공유공간');
 
   await source.join(b, (await source.invite(a, group)).token);
   await source.setConsent(a, true);
@@ -323,14 +324,14 @@ it('keeps stale consent and membership quarantined across re-backup', async () =
   const source = await store(path);
 
   const owner = randomUUID(),
-    member = randomUUID();
+    member = newAccountId();
 
   for (const id of [owner, member])
     await source.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, '복구시험', 'passwordhash');
 
-  const group = (await source.createGroup(owner, '공유')).id;
+  const group = await createLedger(source, owner, '공유');
   await source.join(member, (await source.invite(owner, group)).token);
   await source.setConsent(owner, true);
 

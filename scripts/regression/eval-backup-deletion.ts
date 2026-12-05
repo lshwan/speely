@@ -9,6 +9,7 @@ import { deleteAccount } from '../../server/account/account-deletion';
 import { createEncryptedBackup, restoreEncryptedBackup } from '../../server/backup/backup';
 import type { TransactionInput } from '../../domain/contracts';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
+import { accountIdSchema, ledgerIdSchema } from '../../server/ids';
 
 const directory = await mkdtemp(join(tmpdir(), 'speely-deletion-backup-'));
 
@@ -32,15 +33,15 @@ try {
   const livePath = join(directory, 'live.sqlite'),
     live = await open(livePath);
 
-  const owner = randomUUID(),
-    family = randomUUID();
+  const owner = accountIdSchema.parse(randomUUID()),
+    family = accountIdSchema.parse(randomUUID());
 
   for (const id of [owner, family])
     await live.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(id, `${id}@example.test`, 'SYNTHETIC', 'unused');
 
-  const group = (await live.createGroup(owner, 'SYNTHETIC')).id;
+  const group = ledgerIdSchema.parse((await live.createGroup(owner, 'SYNTHETIC')).id);
 
   await live.join(family, (await live.invite(owner, group)).token);
   await live.setConsent(owner, true);

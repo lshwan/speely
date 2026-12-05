@@ -2,14 +2,15 @@ import { z } from 'zod';
 import type { Database } from '../../db/database';
 import { ruleSchema, type ClassificationRule } from '../../domain/contracts';
 import { parseStoredRecord, storedJson } from '../stored-records';
+import { accountIdSchema, ruleIdSchema, type AccountId, type LedgerId, type RuleId } from '../ids';
 
 const ruleRowSchema = z
-  .object({ id: z.string(), owner_id: z.string(), payload: storedJson(ruleSchema) })
+  .object({ id: ruleIdSchema, owner_id: accountIdSchema, payload: storedJson(ruleSchema) })
   .transform(row => ({ id: row.id, ownerId: row.owner_id, rule: row.payload }));
 
-export type StoredRule = { id: string; ownerId: string; rule: ClassificationRule };
+export type StoredRule = { id: RuleId; ownerId: AccountId; rule: ClassificationRule };
 
-export async function ledgerRules(database: Database, ledgerId: string): Promise<StoredRule[]> {
+export async function ledgerRules(database: Database, ledgerId: LedgerId): Promise<StoredRule[]> {
   return (
     await database.prepare('SELECT id,owner_id,payload FROM rules WHERE group_id=?').all(ledgerId)
   ).map(row => parseStoredRecord('rules', ruleRowSchema, row));
@@ -17,7 +18,7 @@ export async function ledgerRules(database: Database, ledgerId: string): Promise
 
 export async function insertRule(
   database: Database,
-  stored: StoredRule & { ledgerId: string },
+  stored: StoredRule & { ledgerId: LedgerId },
 ): Promise<void> {
   await database
     .prepare('INSERT INTO rules VALUES(?,?,?,?)')
@@ -27,7 +28,7 @@ export async function insertRule(
 /** False when the ledger holds no such rule of that owner. */
 export async function deleteOwnedRule(
   database: Database,
-  key: { ruleId: string; ownerId: string; ledgerId: string },
+  key: { ruleId: RuleId; ownerId: AccountId; ledgerId: LedgerId },
 ): Promise<boolean> {
   const deleted = await database
     .prepare('DELETE FROM rules WHERE id=? AND owner_id=? AND group_id=?')
