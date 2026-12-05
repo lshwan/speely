@@ -2,6 +2,7 @@ import { forgetDeviceErasureKeys } from './device-erasure-keys';
 import { forgetSelectedGroup } from '../selected-group';
 import { forgetDeletionAttempts } from './deletion-attempts';
 import { eraseNativeOutboxKey } from '../offline/native-outbox';
+import { forgetLastSessionOf } from '../offline/last-session';
 import { deleteLocalAccountStorage } from './deleted-account-storage';
 import { capture, isAndroid } from '../native/capture';
 import { finishAccountErasure, markAccountErasure } from './erasure-marker';
@@ -18,6 +19,7 @@ export async function eraseLocalAccountData(ownerId: string): Promise<void> {
 
   forgetSelectedGroup(ownerId);
   await deleteLocalAccountStorage(ownerId);
+  await forgetLastSessionOf(ownerId);
   await eraseNativeOutboxKey(ownerId);
 
   const { releaseLocalModels } = await import('../model/local-model');

@@ -1,6 +1,6 @@
 import type { PendingImport } from '../offline/import-outbox';
 
-/** Offers to resend, or to forget, an import request whose server result is unknown. */
+/** Offers to resend, or to forget, an import request whose server result is unknown; without `onResend` it waits for the session check. */
 export function PendingImportRecovery({
   pending,
   busy,
@@ -9,7 +9,7 @@ export function PendingImportRecovery({
 }: {
   pending: PendingImport;
   busy: boolean;
-  onResend: () => Promise<void>;
+  onResend?: () => Promise<void>;
   onForget: () => Promise<void>;
 }) {
   return (
@@ -21,9 +21,13 @@ export function PendingImportRecovery({
           {row.date} · {row.merchant} · {row.amount.toLocaleString('ko-KR')}원
         </p>
       ))}
-      <button className="primary" disabled={busy} onClick={() => void onResend()}>
-        보관한 요청 다시 보내기
-      </button>
+      {onResend ? (
+        <button className="primary" disabled={busy} onClick={() => void onResend()}>
+          보관한 요청 다시 보내기
+        </button>
+      ) : (
+        <p role="status">다시 연결되고 로그인이 확인되면 이 요청을 한 번만 보내요.</p>
+      )}
       <button className="text-button" disabled={busy} onClick={() => void onForget()}>
         기기의 보관 요청 삭제
       </button>

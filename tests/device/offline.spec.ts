@@ -5,6 +5,7 @@ import { devicesFor, startingDevices, type Device } from './helpers/devices';
 import {
   dismissNotice,
   fillManualRecord,
+  importDialog,
   openImport,
   recordManually,
 } from './helpers/ledger-screens';
@@ -153,6 +154,69 @@ for (const startedOn of startingDevices) {
     await expectLedgerViewsOnBoth(
       { actor: offlineDevice, observer: otherDevice },
       { state: { rows: [recordedRow(account.name, store)] }, viewer: account.name },
+    );
+  });
+
+  test(`a cold start without the server records into the last ledger and sends it once after the sign-in is confirmed (offline on the ${startedOn})`, async ({
+    onPhone,
+    onWeb,
+    connection,
+  }) => {
+    const { actor: offlineDevice, observer: otherDevice } = devicesFor(startedOn, {
+      onPhone,
+      onWeb,
+    });
+    const account = syntheticAccount('오프라인 첫 시작');
+    await signUp(offlineDevice, account);
+    const lunch = {
+      merchant: '콜드 스타트 국수',
+      issuer: '시험카드',
+      amountWon: 8100,
+      category: '식비',
+    };
+
+    await connection.whileOffline(offlineDevice, async () => {
+      await offlineDevice.restart();
+      const page = offlineDevice.page();
+      await expect(page.getByRole('alert')).toHaveText(
+        '서버에 연결하지 못해 로그인 상태를 확인할 수 없어요.',
+      );
+      await offlineDevice.press(
+        page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }),
+      );
+      const dialog = importDialog(page);
+      await fillManualRecord(offlineDevice, lunch);
+      await offlineDevice.press(dialog.getByRole('button', { name: '기록 저장', exact: true }));
+      await expect(dialog.getByRole('region', { name: '보관된 등록 요청' })).toContainText(
+        '콜드 스타트 국수 · 8,100원',
+      );
+      await expect(
+        dialog.getByRole('button', { name: '보관한 요청 다시 보내기', exact: true }),
+      ).toHaveCount(0);
+    });
+
+    const page = offlineDevice.page();
+    await offlineDevice.press(page.getByRole('button', { name: '가져오기 닫기', exact: true }));
+    await offlineDevice.press(page.getByRole('button', { name: '연결 다시 시도', exact: true }));
+    await expect(page.getByRole('status').filter({ hasText: '소비를 가져왔어요.' })).toBeVisible({
+      timeout: 30000,
+    });
+    await expect(importDialog(page)).toBeHidden();
+    await signIn(otherDevice, account);
+    const rows = [recordedRow(account.name, lunch)];
+    await expectLedgerViewsOnBoth(
+      { actor: offlineDevice, observer: otherDevice },
+      { state: { rows }, viewer: account.name },
+    );
+
+    // Another start finds nothing left to send, and nothing doubles.
+    await offlineDevice.restart();
+    const reopened = await openImport(offlineDevice);
+    await expect(reopened.getByRole('region', { name: '보관된 등록 요청' })).toHaveCount(0);
+    await offlineDevice.press(reopened.getByRole('button', { name: '가져오기 닫기', exact: true }));
+    await expectLedgerViewsOnBoth(
+      { actor: offlineDevice, observer: otherDevice },
+      { state: { rows }, viewer: account.name },
     );
   });
 

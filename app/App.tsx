@@ -14,6 +14,8 @@ import { AccountDeletionPanel } from './account/AccountDeletionPanel';
 import { AccountErasureGate } from './account/AccountErasureGate';
 import { useErasingOwner } from './account/useErasingOwner';
 import { DesignSaveRecovery } from './design/DesignSaveRecovery';
+import { OfflineEntry } from './offline/OfflineEntry';
+import { useLastSession, type OfflineStartCheck } from './offline/useLastSession';
 import {
   prepareDesignSave,
   finishDesignSave,
@@ -31,7 +33,7 @@ import { PeopleFields } from './ledger/PeopleFields';
 import { useCaptureReader } from './native/useCaptureReader';
 import { useLiveRefresh } from './ledger/useLiveRefresh';
 import { keepUnsavedRows } from '../domain/unsaved-rows';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -91,6 +93,9 @@ const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 
 const inspectorClearancePx = 16;
 
+const offlineEntriesHeldMessage =
+  '오프라인에서 기록한 소비는 보내지 않고 이 기기에 보관했어요. 기록한 계정으로 로그인해 그 가계부의 소비 가져오기에서 보낼 수 있어요.';
+
 const themeNames = {
   paper: '종이 위의 일상',
   peach: '복숭아 다이어리',
@@ -105,6 +110,10 @@ function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionUnavailable, setSessionUnavailable] = useState(false);
+  const lastSession = useLastSession();
+  const rememberConfirmedSession = useEffectEvent(lastSession.remember);
+  const [signInNotice, setSignInNotice] = useState('');
+  const [offlineResend, setOfflineResend] = useState(false);
   const [page, setPage] = useState<Page>('dashboard');
 
   const [members, setMembers] = useState<Member[]>([]);
@@ -184,15 +193,25 @@ function App() {
     try {
       const data = await apiGet(accountSummarySchema, '/me');
       setCsrf(data.csrf);
+      const offlineCheck = await lastSession.confirmSession(data);
+      setSignInNotice('');
       setMe(data);
-      setGroup(g => selectedGroup(data.user.id, data.groups, g));
+      setGroup(g =>
+        offlineCheck.type === 'same-ledger'
+          ? offlineCheck.groupId
+          : selectedGroup(data.user.id, data.groups, g),
+      );
+      resumeAfterOfflineStart(offlineCheck);
     } catch (e) {
       if (e instanceof ApiClientError && e.status === 401) {
         setMe(null);
         setCsrf('');
+        const offlineCheck = await lastSession.refuseSession();
+        setSignInNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
       } else {
         setSessionUnavailable(true);
         setError((e as Error).message);
+        await lastSession.startOffline();
       }
     } finally {
       sessionRequestPending.current = false;
@@ -200,20 +219,40 @@ function App() {
     }
   }
 
-  useEffect(() => {
+  function resumeAfterOfflineStart(offlineCheck: OfflineStartCheck) {
+    switch (offlineCheck.type) {
+      case 'none':
+        return;
+      case 'same-ledger':
+        setOfflineResend(offlineCheck.queued);
+        return;
+      case 'held':
+        setNotice(offlineEntriesHeldMessage);
+        return;
+      default: {
+        const unhandled: never = offlineCheck;
+        return unhandled;
+      }
+    }
+  }
+
+  const startSession = useEffectEvent(() => {
     if (!erasingOwner) void loadMe();
-  }, []);
+  });
+
+  const reconnect = useEffectEvent(() => {
+    setLoading(true);
+    void loadMe();
+  });
+
+  useEffect(() => startSession(), []);
 
   useEffect(() => {
     if (me || loading || !sessionUnavailable || erasingOwner) return;
 
-    const reconnect = () => {
-      setLoading(true);
-      void loadMe();
-    };
-
-    window.addEventListener('online', reconnect);
-    return () => window.removeEventListener('online', reconnect);
+    const handleOnline = () => reconnect();
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
   }, [me, loading, sessionUnavailable, erasingOwner]);
 
   useEffect(() => {
@@ -349,7 +388,10 @@ function App() {
   }, [group, me?.user.id]);
 
   useEffect(() => {
-    if (me?.groups.some(g => g.id === group)) rememberSelectedGroup(me.user.id, group);
+    if (!me?.groups.some(g => g.id === group)) return;
+
+    rememberSelectedGroup(me.user.id, group);
+    rememberConfirmedSession(me.user.id, group);
   }, [group, me]);
 
   async function run(fn: () => Promise<void>) {
@@ -372,10 +414,12 @@ function App() {
       await capture.configure({ ownerId: me.user.id, enabled: false, packages: [], senders: [] });
     await api('/auth/logout', 'POST');
     forgetSelectedGroup(me.user.id);
+    await lastSession.forget();
 
     scope.current = '';
     setCsrf('');
     setSessionUnavailable(false);
+    setOfflineResend(false);
     setMe(null);
     setRows([]);
     setMembers([]);
@@ -651,6 +695,20 @@ function App() {
       />
     );
 
+  if (!me && lastSession.offlineStart && (loading || sessionUnavailable))
+    return (
+      <OfflineEntry
+        key={`${lastSession.offlineStart.ownerId}:${lastSession.offlineStart.groupId}`}
+        ownerId={lastSession.offlineStart.ownerId}
+        groupId={lastSession.offlineStart.groupId}
+        onRetry={() => {
+          setError('');
+          setLoading(true);
+          void loadMe();
+        }}
+      />
+    );
+
   if (loading)
     return (
       <main className="loading">
@@ -682,6 +740,7 @@ function App() {
       <Auth
         key={verificationToken !== undefined ? 'verify-login' : 'auth'}
         verifyEmail={verificationToken !== undefined}
+        notice={signInNotice}
         onLogin={() => void loadMe()}
       />
     );
@@ -1808,18 +1867,23 @@ function App() {
           )}
         </aside>
       )}
-      {(importOpen || importRetained) && (
+      {(importOpen || importRetained || offlineResend) && (
         <ImportDialog
           key={`${me.user.id}:${group}:${importCapture?.id ?? 'manual-paste'}`}
-          open={importOpen}
+          open={importOpen || offlineResend}
+          resendQueued={offlineResend}
           groupCategories={groupCategories}
           members={members}
           rows={rows}
           userId={me.user.id}
           initialCapture={importCapture}
           group={group}
-          onClose={() => setImportOpen(false)}
+          onClose={() => {
+            setImportOpen(false);
+            setOfflineResend(false);
+          }}
           onDone={result => {
+            setOfflineResend(false);
             if (result.captureId && isAndroid)
               void capture
                 .acknowledge({ ownerId: me.user.id, id: result.captureId })

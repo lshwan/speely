@@ -35,6 +35,10 @@ vi.mock('../../app/offline/native-outbox', () => ({
   eraseNativeOutboxKey: async (ownerId: string) => device.steps.push(`outbox:${ownerId}`),
 }));
 
+vi.mock('../../app/offline/last-session', () => ({
+  forgetLastSessionOf: async (ownerId: string) => device.steps.push(`offline-start:${ownerId}`),
+}));
+
 vi.mock('../../app/model/local-model', () => ({
   releaseLocalModels: async () => device.steps.push('models'),
 }));
@@ -86,6 +90,7 @@ it('marks the erasure before deleting anything and clears the mark only after th
     `group:${erasingOwner}`,
     `marker:${erasingOwner}`,
     `storage:${erasingOwner}`,
+    `offline-start:${erasingOwner}`,
     `outbox:${erasingOwner}`,
     'models',
     `marker:${erasingOwner}`,

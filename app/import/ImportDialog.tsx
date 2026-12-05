@@ -19,7 +19,14 @@ import {
   storedCaptureExtraction,
   type CaptureExtraction,
 } from '../../domain/extraction/capture-reader';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import { X } from 'lucide-react';
 import { api, ApiClientError } from '../api';
 import {
@@ -59,6 +66,9 @@ type SourceKeyBasis = 'position' | 'table-row';
 type FailedSection = { raw: string; excerpt: string; index: number; count: number };
 
 type FileParts = { parts: readonly StatementPart[]; table: boolean; selectedIndex: number };
+
+/** Whether a staged import is sent at once, or held on the device until the server confirms the session. */
+export type ImportDelivery = 'send' | 'hold-until-session-check';
 
 type ImportResult = { inserted: number; duplicates: number; captureId: string | null };
 
@@ -157,6 +167,8 @@ export function ImportDialog({
   userId,
   members,
   groupCategories,
+  delivery = 'send',
+  resendQueued = false,
 }: {
   open: boolean;
   group: string;
@@ -167,6 +179,8 @@ export function ImportDialog({
   userId: string;
   members: { id: string; name: string }[];
   groupCategories: GroupCategory[];
+  delivery?: ImportDelivery;
+  resendQueued?: boolean;
 }) {
   const [error, setError] = useState('');
   const outbox = useImportOutbox(userId, group, setError);
@@ -399,6 +413,10 @@ export function ImportDialog({
       resolutions,
       captureId: initialCapture?.id ?? null,
     });
+    if (delivery === 'hold-until-session-check') {
+      outbox.showQueued();
+      return;
+    }
 
     try {
       const results = await postTransactions(group, transactions, resolutions);
@@ -438,6 +456,17 @@ export function ImportDialog({
     setError('');
     await runBusy(() => persist(pending.payload.transactions, pending.payload.resolutions));
   }
+
+  const queuedResendStarted = useRef(false);
+  const resendQueuedOnce = useEffectEvent((pending: PendingImport) => {
+    if (queuedResendStarted.current) return;
+
+    queuedResendStarted.current = true;
+    void resendPending(pending);
+  });
+  useEffect(() => {
+    if (resendQueued && outbox.recovered) resendQueuedOnce(outbox.recovered);
+  }, [resendQueued, outbox.recovered]);
 
   async function forgetPending(pending: PendingImport) {
     const confirmed = confirm(
@@ -1028,7 +1057,7 @@ export function ImportDialog({
         <PendingImportRecovery
           pending={pending}
           busy={busy}
-          onResend={() => resendPending(pending)}
+          onResend={delivery === 'send' ? () => resendPending(pending) : undefined}
           onForget={() => forgetPending(pending)}
         />
       );

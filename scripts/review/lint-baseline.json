@@ -43,7 +43,7 @@
   "app/App.tsx": {
     "eslint(id-length)": 44,
     "eslint(no-nested-ternary)": 6,
-    "react-hooks(exhaustive-deps)": 2,
+    "react-hooks(exhaustive-deps)": 1,
     "react(jsx-key)": 5,
     "react(set-state-in-effect)": 3,
     "typescript(no-base-to-string)": 1,
