@@ -410,9 +410,6 @@
   .widget .muted {
     font-size: var(--text-xs);
   }
-  .widget-kicker {
-    font-size: var(--text-xs);
-  }
   .note-content {
     font-size: var(--text-lg);
     line-height: 1.9;
@@ -426,13 +423,9 @@
   }
   .calendar {
     gap: 1px;
-    font-size: var(--text-xs);
   }
   .calendar > div {
     min-height: 48px;
-  }
-  .calendar small {
-    font-size: var(--text-xs);
   }
   .inspector {
     top: auto;
@@ -441,7 +434,6 @@
     left: 10px;
     width: auto;
     max-height: 55vh;
-    padding: var(--space-xl);
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0 var(--space-lg);
@@ -454,11 +446,7 @@
     padding: var(--space-md);
   }
   .design-toolbar label {
-    font-size: var(--text-xs);
     max-width: 40%;
-  }
-  .design-toolbar select {
-    font-size: var(--text-xs);
   }
   .gauge-circle {
     width: 110px;
@@ -468,9 +456,6 @@
     width: 87px;
     height: 87px;
     font-size: var(--text-3xl);
-  }
-  .bar-label {
-    font-size: var(--text-xs);
   }
   .inspector {
     bottom: calc(77px + env(safe-area-inset-bottom));

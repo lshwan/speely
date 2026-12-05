@@ -293,7 +293,7 @@ A low-chroma palette of olive, moss and sage greens on warm cream paper, with gr
 
 The desktop shell is a fixed left sidebar beside a scrolling main column. The main column holds a topbar, a page heading row and the page body. Breakpoints:
 
-- **1350px and wider:** the diary grid goes from 2 to 4 columns. Total, note and bar widgets span 2, and the receipt spans 2 by 2. The page gutter stays `space-5xl`.
+- **1350px and wider:** the diary grid goes from 2 to 4 columns. Total, note and bar widgets span 2, and the receipt spans 2 by 2.
 - **Default desktop:** a 236px sidebar, main column up to 1550px, a `space-5xl` (48px) gutter and an 83px topbar with a hairline. The diary grid has 2 columns, a 24px gap (`2xl`) and a maximum width of 1120px, centred.
 - **1050px and narrower:** the sidebar shrinks to 195px and the gutter to `space-2xl` (24px). Page actions wrap under the title, and paired panels stack.
 - **700px and narrower (phones):** the sidebar becomes a 72px bottom tab bar, plus the bottom safe area, with five icon-over-label tabs and a 12px backdrop blur. Settings and the ledger switch move to the topbar. The gutter is `space-xl` (20px), the topbar 60px, and the widget inspector becomes a bottom sheet of at most 55% of the viewport height.

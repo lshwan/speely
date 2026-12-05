@@ -182,11 +182,6 @@
   display: flex;
   gap: var(--space-sm);
 }
-@media (min-width: 1350px) {
-  .main {
-    padding-inline: var(--space-5xl);
-  }
-}
 @media (max-width: 1050px) {
   .sidebar {
     width: 195px;

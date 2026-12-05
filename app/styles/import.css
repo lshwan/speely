@@ -98,9 +98,6 @@
   .form-grid {
     gap: 0 var(--space-md);
   }
-  .file-button {
-    font-size: var(--text-xs);
-  }
   .modal-backdrop {
     padding-top: max(var(--space-md), env(safe-area-inset-top));
     padding-bottom: max(var(--space-md), env(safe-area-inset-bottom));
