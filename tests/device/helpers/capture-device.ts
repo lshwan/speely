@@ -23,6 +23,11 @@ const backupSuffix = '.device-suite.bak';
 const smsPermission = 'android.permission.RECEIVE_SMS';
 const focusTimeoutMs = 10000;
 const focusPollMs = 250;
+// NotificationManagerService's per-package limit (MAX_PACKAGE_NOTIFICATIONS).
+const shellNotificationCap = 50;
+// More than one run of the capture specs posts, so a run killed before its teardown still fits.
+const shellNotificationsPerRun = 10;
+const shellClearTimeoutMs = 10000;
 
 /** Whether Android's approved-listener setting names the app's listener, in either of its component spellings. */
 export function isListenerApproved(enabledListenersSetting: string): boolean {
@@ -166,6 +171,41 @@ export async function postCardNotification(
     `dumpsys notification | grep -cF ${shellQuoted(`|${tag}|`)} || true`,
   );
   expect(Number(stdout.trim()), `Android holds ${tag}`).toBeGreaterThan(0);
+}
+
+/** How many active notifications the shell package holds; only the count leaves the phone. */
+async function shellNotificationCount(adb: DeviceAdb): Promise<number> {
+  // The key list names the user's own notifications too: count it on the phone, and fail if listing fails.
+  const { stdout } = await adb.run(
+    'shell',
+    `keys=$(cmd notification list) || exit 1; printf '%s\\n' "$keys" | grep -cF ${shellQuoted(`|${shellPackage}|`)}; exit 0`,
+  );
+  const count = Number(stdout.trim());
+  if (stdout.trim() === '' || !Number.isInteger(count))
+    throw new Error(`Cannot count the notifications ${shellPackage} holds on the phone`);
+  return count;
+}
+
+/** Refuse a run that would hit Android's per-package cap, past which synthetic card posts vanish silently. */
+export async function assertShellNotificationRoom(adb: DeviceAdb): Promise<void> {
+  const count = await shellNotificationCount(adb);
+  if (count > shellNotificationCap - shellNotificationsPerRun)
+    throw new Error(
+      `The phone holds ${count} ${shellPackage} notifications and Android drops new ones at ${shellNotificationCap}; clear them with \`adb -s ${adb.serial} shell am force-stop ${shellPackage}\` and run again`,
+    );
+}
+
+/** Force-stopping the shell package makes Android cancel every notification it posted, the synthetic cards included. */
+export async function clearShellNotifications(adb: DeviceAdb): Promise<void> {
+  await adb.run('shell', 'am', 'force-stop', shellPackage);
+  const deadline = Date.now() + shellClearTimeoutMs;
+  while ((await shellNotificationCount(adb)) > 0) {
+    if (Date.now() >= deadline)
+      throw new Error(
+        `${shellPackage} still holds notifications after a force-stop; clear them with \`adb -s ${adb.serial} shell pm clear ${shellPackage}\`, which also deletes its saved bug reports`,
+      );
+    await new Promise(resolve => setTimeout(resolve, focusPollMs));
+  }
 }
 
 /** Try to hand the app an SMS the way only the telephony stack may; returns what Android answered. */

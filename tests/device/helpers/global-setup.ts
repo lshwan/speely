@@ -9,6 +9,7 @@ import {
 } from '../../../scripts/device/android/physical-device';
 import { assertInstalledAppTargets } from '../../../scripts/device/android/installed-app-origin';
 import { deviceAdb, listAdbDevices } from './adb';
+import { assertShellNotificationRoom } from './capture-device';
 import {
   appApiOrigin,
   deviceRunId,
@@ -42,6 +43,7 @@ export default async function globalSetup(config: FullConfig): Promise<() => Pro
   // A build with another origin built in ignores adb reverse: it would run the whole suite against that server.
   await assertInstalledAppTargets(adb.run, appApiOrigin(settings.appApiPort));
   await assertCaptureIdle(adb.run);
+  await assertShellNotificationRoom(adb);
 
   const redirect = await redirectApi(adb.run, {
     devicePort: settings.appApiPort,

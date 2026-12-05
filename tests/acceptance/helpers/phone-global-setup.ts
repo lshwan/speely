@@ -6,6 +6,7 @@ import {
 import { assertInstalledAppTargets } from '../../../scripts/device/android/installed-app-origin';
 import { acceptanceBuildInstructions } from '../../../scripts/build/acceptance-android-build';
 import { deviceAdb, listAdbDevices } from '../../device/helpers/adb';
+import { assertShellNotificationRoom } from '../../device/helpers/capture-device';
 import { acceptanceUrlVariable, phoneAcceptanceOrigin } from './acceptance-target';
 import { phoneAdbPath } from './phone-settings';
 
@@ -23,4 +24,5 @@ export default async function phoneGlobalSetup(): Promise<void> {
   // The origin is built into the app, so the phone reaches the deployment over its own network: no adb reverse.
   await assertInstalledAppTargets(adb.run, origin, acceptanceBuildInstructions(origin));
   await assertCaptureIdle(adb.run);
+  await assertShellNotificationRoom(adb);
 }
