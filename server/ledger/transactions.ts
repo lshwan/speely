@@ -163,35 +163,42 @@ export async function updateTransaction(
     );
 }
 
-const mentioningRowSchema = z.object({
+// Departure must never be blocked by another member's row: read it loosely, rewrite only its people.
+const departureRowSchema = z.object({
   id: z.string(),
-  payload: storedJson(transactionInputSchema),
+  payload: storedJson(z.record(z.string(), z.unknown())),
 });
 
-type StoredTransactionPayload = z.output<typeof mentioningRowSchema>;
+const clearedPeopleSchema = z.object({
+  payerId: z.uuid().nullable(),
+  consumerId: z.uuid().nullable(),
+});
+
+type DepartureRow = z.output<typeof departureRowSchema>;
 
 /** Transactions others own whose payload contains the member's id, in one group or, given null, in every group. */
 export async function othersTransactionsMentioning(
   database: Database,
   memberId: string,
   groupId: string | null,
-): Promise<StoredTransactionPayload[]> {
+): Promise<DepartureRow[]> {
   return (
     await database
       .prepare(
         'SELECT id,payload FROM transactions WHERE owner_id<>?1 AND (CAST(?2 AS TEXT) IS NULL OR group_id=?2) AND payload LIKE ?3',
       )
       .all(memberId, groupId, `%${memberId}%`)
-  ).map(row => parseStoredRecord('transactions', mentioningRowSchema, row));
+  ).map(row => parseStoredRecord('transactions', departureRowSchema, row));
 }
 
-/** Validates the payload as it is written; bumps the revision so open screens see the change. */
+/** Writes the payload back as given once its people are null or an account id; bumps the revision so open screens see the change. */
 export async function replaceTransactionPayload(
   database: Database,
   id: string,
   payload: Readonly<Record<string, unknown>>,
 ): Promise<void> {
+  parseStoredRecord('transactions', clearedPeopleSchema, payload);
   await database
     .prepare('UPDATE transactions SET payload=?,revision=revision+1 WHERE id=?')
-    .run(JSON.stringify(storedPayloadSchema.parse(payload)), id);
+    .run(JSON.stringify(payload), id);
 }
