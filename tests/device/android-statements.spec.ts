@@ -284,6 +284,15 @@ test('imports every purchase of each real card statement exactly', async ({
         await attachPhoneScreen(phone, testInfo, `${statement.name}-screen`);
         const close = phone.page().getByRole('button', { name: '가져오기 닫기', exact: true });
         if (await close.isVisible()) await tap(phone.adb, close);
+        const discard = phone
+          .page()
+          .getByRole('button', { name: '보관하지 않고 닫기', exact: true });
+        // Only a sheet still showing unkept read rows asks; one that closed outright never shows it.
+        const asked = await discard
+          .waitFor({ state: 'visible', timeout: 5000 })
+          .then(() => true)
+          .catch(() => false);
+        if (asked) await tap(phone.adb, discard);
       }
     });
   }

@@ -212,3 +212,73 @@ fieldset.drafts {
 .table-category-progress p {
   margin: 0 0 var(--space-sm);
 }
+
+.keep-review {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin: var(--space-sm) 0;
+}
+.kept-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--primary);
+}
+.unkept-review {
+  background: var(--warning-surface);
+  border: 1px solid var(--warning-edge);
+  border-radius: var(--radius-md);
+  padding: var(--space-md) var(--space-lg);
+  margin: var(--space-lg) 0;
+}
+.unkept-review > p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-sm);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--warning-ink);
+}
+.unkept-review-actions {
+  display: flex;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+.draft.needs-fix {
+  border: 2px solid var(--danger-edge);
+  background: var(--danger-surface);
+}
+.draft-problem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--danger-ink);
+}
+.draft input[aria-invalid='true'],
+.draft select[aria-invalid='true'] {
+  border: 2px solid var(--danger-edge);
+}
+.save-problems {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  background: var(--danger-surface);
+  color: var(--danger-ink);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin: var(--space-md) 0;
+}
+.save-problems .secondary {
+  margin-left: auto;
+}

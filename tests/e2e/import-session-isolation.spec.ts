@@ -43,7 +43,12 @@ test('draft source survives reopening but is discarded across group and account 
 
   const open = () =>
     page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
-  const close = () => page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
+  const discardReview = () =>
+    page.getByRole('button', { name: '보관하지 않고 닫기', exact: true }).click();
+  const close = async () => {
+    await page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
+    await discardReview();
+  };
   const raw = () => page.getByLabel('카드 사용 원문', { exact: true });
 
   await page.goto('/');
@@ -82,6 +87,7 @@ test('draft source survives reopening but is discarded across group and account 
   await expect(bulk()).toHaveValue('첫 가계부 카드');
 
   await page.keyboard.press('Escape');
+  await discardReview();
 
   await groups().selectOption(other);
   await open();

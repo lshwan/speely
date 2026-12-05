@@ -1,7 +1,6 @@
 import {
   maximumAmountWon,
   maximumInstallmentMonths,
-  type ExtractedTransaction,
   type GroupCategory,
   type Transaction,
 } from '../../domain/contracts';
@@ -11,26 +10,68 @@ import {
   yearInferredIssue,
 } from '../../domain/extraction/review-notes';
 import type { UnreadLine } from '../../domain/extraction/unread-lines';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { CircleAlert } from 'lucide-react';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields, type People } from '../ledger/PeopleFields';
 import { RefundLink } from './RefundLink';
+import type { PreviewField, PreviewProblems, ReviewedRow } from '../../domain/import-review';
 
 /** One read row the user reviews and corrects before it is imported. */
-export type PreviewRow = ExtractedTransaction &
+export type PreviewRow = ReviewedRow &
   People & {
-    groupCategoryId?: string | null;
     sourceExcerpt: string;
     sectionIndex: number;
     sectionCount: number;
-    clientId: string;
-    sourceKey: string;
     issues: string[];
-    refundOf: string | null;
   };
 
 type PreviewRowsUpdate = (current: PreviewRow[]) => PreviewRow[];
 
 type Member = { id: string; name: string };
+
+const fieldLabels: Record<PreviewField, string> = {
+  merchant: '가맹점',
+  amount: '금액',
+  date: '날짜',
+  time: '시간',
+  issuer: '카드사',
+  currency: '통화',
+  kind: '거래 종류',
+  installments: '할부 개월',
+  category: '카테고리',
+  people: '사람',
+  refund: '환불 원거래',
+};
+
+function draftElementId(clientId: string): string {
+  return `import-draft-${clientId}`;
+}
+
+function fieldList(fields: Iterable<PreviewField>): string {
+  return [...new Set(fields)].map(field => fieldLabels[field]).join(', ');
+}
+
+/** The count of rows to fix and every field they need, shown beside the register button. */
+function problemSummary(problems: PreviewProblems): string {
+  const fields = fieldList([...problems.values()].flat());
+  const count = `확인이 필요한 내역 ${problems.size}건`;
+  return fields ? `${count} · ${fields}` : count;
+}
+
+/** An alert scrolled into view when it appears, since rows above it can push it off screen. */
+function RevealedAlert({ className, children }: { className: string; children: ReactNode }) {
+  const alertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    alertRef.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
+
+  return (
+    <div ref={alertRef} className={className} role="alert">
+      {children}
+    </div>
+  );
+}
 
 function kindFromChoice(choice: string): PreviewRow['kind'] {
   return choice === 'purchase' || choice === 'refund' ? choice : null;
@@ -50,6 +91,7 @@ function DateNote({ row }: { row: PreviewRow }) {
 function PreviewRowFields({
   row,
   position,
+  problems,
   members,
   groupCategories,
   ownRows,
@@ -59,6 +101,7 @@ function PreviewRowFields({
 }: {
   row: PreviewRow;
   position: number;
+  problems: readonly PreviewField[] | undefined;
   members: Member[];
   groupCategories: GroupCategory[];
   ownRows: Transaction[];
@@ -78,8 +121,20 @@ function PreviewRowFields({
     onPatch({ refundOf: id, ...originalCategory });
   }
 
+  const invalid = (field: PreviewField) => problems?.includes(field) || undefined;
+
   return (
-    <div className="draft">
+    <div
+      id={draftElementId(row.clientId)}
+      className={problems ? 'draft needs-fix' : 'draft'}
+      tabIndex={problems ? -1 : undefined}
+    >
+      {problems && (
+        <p className="draft-problem">
+          <CircleAlert size={16} aria-hidden="true" />
+          {problems.length > 0 ? `확인 필요 · ${fieldList(problems)}` : '확인 필요'}
+        </p>
+      )}
       <details>
         <summary>
           원문 {row.sectionIndex}/{row.sectionCount}묶음과 비교
@@ -91,6 +146,7 @@ function PreviewRowFields({
           가맹점
           <input
             value={row.merchant ?? ''}
+            aria-invalid={invalid('merchant')}
             maxLength={120}
             onChange={event => onPatch({ merchant: event.target.value })}
           />
@@ -102,6 +158,7 @@ function PreviewRowFields({
             min={1}
             max={maximumAmountWon}
             value={row.amount ?? ''}
+            aria-invalid={invalid('amount')}
             onChange={event => onPatch({ amount: numberOrNull(event.target.value) })}
           />
         </label>
@@ -110,6 +167,7 @@ function PreviewRowFields({
           <input
             type="date"
             value={row.date ?? ''}
+            aria-invalid={invalid('date')}
             onChange={event =>
               onPatch({
                 date: event.target.value || null,
@@ -123,6 +181,7 @@ function PreviewRowFields({
           <input
             type="time"
             value={row.time ?? ''}
+            aria-invalid={invalid('time')}
             onChange={event => onPatch({ time: event.target.value || null })}
           />
         </label>
@@ -131,6 +190,7 @@ function PreviewRowFields({
           <input
             maxLength={40}
             value={row.issuer ?? ''}
+            aria-invalid={invalid('issuer')}
             onChange={event => onPatch({ issuer: event.target.value })}
           />
         </label>
@@ -138,6 +198,7 @@ function PreviewRowFields({
           통화
           <select
             value={row.currency ?? ''}
+            aria-invalid={invalid('currency')}
             onChange={event => onPatch({ currency: event.target.value || null })}
           >
             <option value="">확인 필요</option>
@@ -149,6 +210,7 @@ function PreviewRowFields({
           거래 종류
           <select
             value={row.kind ?? ''}
+            aria-invalid={invalid('kind')}
             onChange={event =>
               onPatch({ kind: kindFromChoice(event.target.value), refundOf: null })
             }
@@ -165,6 +227,7 @@ function PreviewRowFields({
             min={1}
             max={maximumInstallmentMonths}
             value={row.installments ?? ''}
+            aria-invalid={invalid('installments')}
             onChange={event => onPatch({ installments: numberOrNull(event.target.value) })}
           />
         </label>
@@ -237,6 +300,8 @@ export function ImportPreview({
   ownRows,
   busy,
   disabled,
+  problems,
+  saveError,
   onClassify,
   onSubmit,
 }: {
@@ -252,6 +317,8 @@ export function ImportPreview({
   ownRows: Transaction[];
   busy: boolean;
   disabled: boolean;
+  problems: PreviewProblems;
+  saveError: string;
   onClassify: () => void;
   onSubmit: () => void;
 }) {
@@ -259,6 +326,18 @@ export function ImportPreview({
     onRowsChange(current =>
       current.map((row, rowIndex) => (rowIndex === index ? { ...row, ...changes } : row)),
     );
+  }
+
+  function showFirstProblem() {
+    const firstRow = rows.find(row => problems.has(row.clientId));
+    if (!firstRow) return;
+
+    const draft = document.getElementById(draftElementId(firstRow.clientId));
+    if (!draft) return;
+
+    draft.scrollIntoView({ block: 'start' });
+    const firstInvalid = draft.querySelector<HTMLElement>('[aria-invalid="true"]') ?? draft;
+    firstInvalid.focus({ preventScroll: true });
   }
 
   return (
@@ -317,6 +396,7 @@ export function ImportPreview({
           key={row.clientId}
           row={row}
           position={index + 1}
+          problems={problems.get(row.clientId)}
           members={members}
           groupCategories={groupCategories}
           ownRows={ownRows}
@@ -327,6 +407,20 @@ export function ImportPreview({
           }
         />
       ))}
+      {problems.size > 0 && (
+        <RevealedAlert className="save-problems">
+          <CircleAlert size={16} aria-hidden="true" />
+          <span>{problemSummary(problems)}</span>
+          <button type="button" className="secondary" onClick={showFirstProblem}>
+            첫 내역으로 이동
+          </button>
+        </RevealedAlert>
+      )}
+      {saveError && (
+        <RevealedAlert key={saveError} className="error">
+          {saveError}
+        </RevealedAlert>
+      )}
       <button className="primary" disabled={busy} onClick={onSubmit}>
         확인한 내역 {rows.length}건 등록
       </button>
