@@ -118,21 +118,14 @@
     "typescript(no-misused-promises)": 4
   },
   "app/offline/design-save-queue.ts": {
-    "eslint(id-length)": 4,
-    "eslint(max-params)": 1
-  },
-  "app/offline/encrypted-drafts.ts": {
     "eslint(id-length)": 2,
     "eslint(max-params)": 1
   },
-  "app/offline/import-outbox.ts": {
-    "eslint(id-length)": 2
+  "app/offline/encrypted-drafts.ts": {
+    "eslint(max-params)": 1
   },
   "app/offline/indexed-db.ts": {
     "eslint(id-length)": 1
-  },
-  "app/offline/native-outbox.ts": {
-    "eslint(max-params)": 1
   },
   "app/selected-group.ts": {
     "eslint(id-length)": 2,

@@ -43,4 +43,8 @@ export const {
   save: saveImportDraft,
   load: loadImportDraft,
   discardUnreadable: discardUnreadableImportDraft,
-} = createEncryptedDraftStore(importDraftSchema, 'speely-import-drafts', 'speely-import-draft-v1');
+} = createEncryptedDraftStore({
+  payloadSchema: importDraftSchema,
+  databaseName: 'speely-import-drafts',
+  domain: 'speely-import-draft-v1',
+});

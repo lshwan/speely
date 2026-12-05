@@ -20,4 +20,8 @@ export const {
   save: saveDesignDraft,
   load: loadDesignDraft,
   discardUnreadable: discardUnreadableDesignDraft,
-} = createEncryptedDraftStore(designDraftSchema, 'speely-design-drafts', 'speely-design-draft-v1');
+} = createEncryptedDraftStore({
+  payloadSchema: designDraftSchema,
+  databaseName: 'speely-design-drafts',
+  domain: 'speely-design-draft-v1',
+});

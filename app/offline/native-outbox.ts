@@ -35,19 +35,26 @@ export async function sealNativeOutbox(ownerId: string, plaintext: string, aad: 
   };
 }
 
-export async function openNativeOutbox(
-  ownerId: string,
-  iv: Uint8Array,
-  ciphertext: ArrayBuffer,
-  aad: Uint8Array,
-) {
+type OpenNativeOutboxOptions = {
+  ownerId: string;
+  iv: Uint8Array;
+  ciphertext: ArrayBuffer;
+  additionalData: Uint8Array;
+};
+
+export async function openNativeOutbox({
+  ownerId,
+  iv,
+  ciphertext,
+  additionalData,
+}: OpenNativeOutboxOptions) {
   if (!usesNativeOutboxKey()) throw new Error('이 요청은 원래 보관한 iOS 기기에서 복구해야 해요.');
   return (
     await native.open({
       ownerId,
       iv: encode(iv),
       ciphertext: encode(new Uint8Array(ciphertext)),
-      aad: encode(aad),
+      aad: encode(additionalData),
     })
   ).plaintext;
 }
