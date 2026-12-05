@@ -15,7 +15,12 @@ export const candidatePreviewPath = 'docs/brand/icon-candidates.png';
 export const brandColors = { ink: '#48543b', paper: '#f7f4ee' } as const;
 
 export type IconLayout =
-  'fullBleedTile' | 'legacySquare' | 'legacyRound' | 'adaptiveForeground' | 'splash';
+  | 'fullBleedTile'
+  | 'legacySquare'
+  | 'legacyRound'
+  | 'adaptiveForeground'
+  | 'splash'
+  | 'aspectFillSplash';
 
 export type PngTransparency = 'opaque' | 'alpha';
 
@@ -36,7 +41,15 @@ const adaptiveSafeZoneDp = 66;
 export const adaptiveSafeZoneFraction = adaptiveSafeZoneDp / adaptiveLayerDp;
 const legacyKeylineFraction = legacyKeylineDp / legacyIconDp;
 const legacySquareCornerFraction = 0.18;
-const splashMarkFraction = 0.25;
+const android12SplashIconDp = 240;
+const referencePhoneWidthDp = 411;
+const referencePhoneAspect = 9 / 19.5;
+
+/** Android 12+ draws the adaptive icon 240dp wide, so its 66dp safe zone spans this much of a phone's width. */
+const splashMarkFraction =
+  (adaptiveSafeZoneFraction * android12SplashIconDp) / referencePhoneWidthDp;
+/** iOS fills a phone with the square splash (scaleAspectFill), cropping its sides to the phone's aspect. */
+const aspectFillSplashMarkFraction = splashMarkFraction * referencePhoneAspect;
 
 const mdpiDensity = { name: 'mdpi', scale: 1, splashShortPx: 320, splashLongPx: 480 } as const;
 
@@ -118,7 +131,7 @@ export const iconTargets: readonly IconTarget[] = [
       path: `${iosAssets}/Splash.imageset/${name}`,
       widthPx: iosSplashSidePx,
       heightPx: iosSplashSidePx,
-      layout: 'splash',
+      layout: 'aspectFillSplash',
       transparency: 'opaque',
     }),
   ),
@@ -137,6 +150,7 @@ function backgroundShape(layout: IconLayout, widthPx: number, heightPx: number):
     case 'fullBleedTile':
       return `<rect width="${widthPx}" height="${heightPx}" fill="${brandColors.ink}"/>`;
     case 'splash':
+    case 'aspectFillSplash':
       return `<rect width="${widthPx}" height="${heightPx}" fill="${brandColors.paper}"/>`;
     case 'legacySquare': {
       const sidePx = roundPx(widthPx * legacyKeylineFraction);
@@ -168,6 +182,7 @@ const markStyles: Readonly<Record<IconLayout, { boxFraction: number; color: stri
     color: brandColors.paper,
   },
   splash: { boxFraction: splashMarkFraction, color: brandColors.ink },
+  aspectFillSplash: { boxFraction: aspectFillSplashMarkFraction, color: brandColors.ink },
 };
 
 function roundPx(value: number): number {
@@ -282,14 +297,34 @@ function clippedTile(markSvg: string, sidePx: number, cornerFraction: number): P
   };
 }
 
-function splashPhone(markSvg: string): PreviewCell {
-  const widthPx = previewCellPx / 2;
-  const splash = composeIconSvg(markSvg, { widthPx, heightPx: previewCellPx, layout: 'splash' });
+function phoneFrame(screenSvg: string): PreviewCell {
+  const widthPx = roundPx(previewCellPx * referencePhoneAspect);
   return {
     widthPx,
     heightPx: previewCellPx,
-    svg: `<svg width="${widthPx}" height="${previewCellPx}">${splash}<rect x="0.5" y="0.5" width="${widthPx - 1}" height="${previewCellPx - 1}" rx="12" fill="none" stroke="#c9c6bd"/></svg>`,
+    svg: `<svg width="${widthPx}" height="${previewCellPx}">${screenSvg}<rect x="0.5" y="0.5" width="${widthPx - 1}" height="${previewCellPx - 1}" rx="12" fill="none" stroke="#c9c6bd"/></svg>`,
   };
+}
+
+function androidSplashPhone(markSvg: string): PreviewCell {
+  const widthPx = roundPx(previewCellPx * referencePhoneAspect);
+  return phoneFrame(
+    composeIconSvg(markSvg, { widthPx, heightPx: previewCellPx, layout: 'splash' }),
+  );
+}
+
+/** The square iOS splash as scaleAspectFill shows it: the centre column of a phone's aspect. */
+function iosSplashPhone(markSvg: string): PreviewCell {
+  const square = composeIconSvg(markSvg, {
+    widthPx: previewCellPx,
+    heightPx: previewCellPx,
+    layout: 'aspectFillSplash',
+  });
+  const visibleWidthPx = roundPx(previewCellPx * referencePhoneAspect);
+  const cropLeftPx = roundPx((previewCellPx - visibleWidthPx) / 2);
+  return phoneFrame(
+    `<svg width="${visibleWidthPx}" height="${previewCellPx}" viewBox="${cropLeftPx} 0 ${visibleWidthPx} ${previewCellPx}">${square}</svg>`,
+  );
 }
 
 function previewCells(markSvg: string): PreviewCell[] {
@@ -297,7 +332,8 @@ function previewCells(markSvg: string): PreviewCell[] {
     clippedTile(markSvg, previewCellPx, 0.5),
     clippedTile(markSvg, previewCellPx, 0.3),
     clippedTile(markSvg, previewCellPx, iosCornerFraction),
-    splashPhone(markSvg),
+    androidSplashPhone(markSvg),
+    iosSplashPhone(markSvg),
     clippedTile(markSvg, 48, 0.5),
     clippedTile(markSvg, 24, legacySquareCornerFraction),
   ];
@@ -316,7 +352,7 @@ function previewRow(candidate: MarkCandidate, markSvg: string, rowTop: number): 
   );
 }
 
-/** Each candidate as Android circle and rounded-square masks, an iOS tile, a splash, and at 48 px and 24 px. */
+/** Each candidate as Android circle and rounded-square masks, an iOS tile, Android and iOS splashes, and at 48 px and 24 px. */
 export function composePreviewSvg(
   candidateMarks: ReadonlyArray<{ readonly candidate: MarkCandidate; readonly svg: string }>,
 ): string {
