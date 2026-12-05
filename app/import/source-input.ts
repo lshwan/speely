@@ -2,10 +2,10 @@ import type { CapturedRecord } from '../native/capture';
 import type { ImportDraft } from '../offline/import-drafts';
 import type { StatementPart } from './StatementPartPicker';
 
-export type ImportSource = 'paste' | 'file' | CapturedRecord['source'];
+type ImportSource = 'paste' | 'file' | CapturedRecord['source'];
 
 /** The parts of a statement too long for one import, and which one is being read. */
-export type FileParts = { parts: readonly StatementPart[]; table: boolean; selectedIndex: number };
+type FileParts = { parts: readonly StatementPart[]; table: boolean; selectedIndex: number };
 
 /** What the import reads: a capture is fixed; pasted or file text can open its table review. */
 export type SourceInput =
