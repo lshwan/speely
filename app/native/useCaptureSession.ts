@@ -76,6 +76,9 @@ export function useCaptureSession(ownerId: string | undefined, erasing: boolean)
     };
   }, [ownerId, erasing]);
 
+  // Another account signing in ends the notice, so it cannot reach that account's sign-out either.
+  if (ownerId && stoppedOwner !== undefined && ownerId !== stoppedOwner) setStoppedOwner(undefined);
+
   const stoppedHere = stoppedOwner !== undefined && (!ownerId || ownerId === stoppedOwner);
   const stoppedMessage = stoppedHere ? captureStoppedMessage : '';
   return {

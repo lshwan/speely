@@ -145,7 +145,10 @@ export function useLastSession(): LastSessionControls {
 
   /** Whether this device still holds the ids of a session it was signed in to, so a refusal ended one. */
   async function holdsRememberedSession(): Promise<boolean> {
-    const stored = await serialize(readLastSession).catch(() => undefined);
+    const stored = await serialize(readLastSession).catch(
+      // An unreadable store proves no earlier session, so the sign-in form says nothing rather than guess.
+      () => undefined,
+    );
     return stored !== undefined;
   }
 
