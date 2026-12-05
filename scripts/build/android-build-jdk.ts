@@ -15,7 +15,7 @@ const macosJavaHomeTool = '/usr/libexec/java_home';
 const macosJavaHomeTimeoutMs = 10_000;
 
 /** Where the Android build looks for a JDK, in the order it tries them. */
-export const androidBuildJdkSources = ['JAVA_HOME', 'Android Studio', 'macOS java_home'] as const;
+const androidBuildJdkSources = ['JAVA_HOME', 'Android Studio', 'macOS java_home'] as const;
 
 export type JdkSource = (typeof androidBuildJdkSources)[number];
 
