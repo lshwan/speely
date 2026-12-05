@@ -73,20 +73,3 @@ export async function signInStatus(
     await context.dispose();
   }
 }
-
-const inviteSchema = z.object({ token: z.string() });
-
-/** The partner joins the owner's own ledger through a real invite, as the sharing screen does. */
-export async function joinOwnersLedger(owner: ApiSession, partner: ApiSession): Promise<void> {
-  const invite = await owner.context.post(`/api/groups/${owner.personalGroupId}/invites`, {
-    headers: owner.writeHeaders,
-    data: {},
-  });
-  expect(invite.status()).toBe(200);
-  const { token } = inviteSchema.parse(await invite.json());
-  const joined = await partner.context.post('/api/invites/join', {
-    headers: partner.writeHeaders,
-    data: { token },
-  });
-  expect(joined.status()).toBe(200);
-}
