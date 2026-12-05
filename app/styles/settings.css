@@ -1,0 +1,131 @@
+.settings-panel {
+  max-width: 680px;
+}
+.settings-panel p {
+  font-size: 13px;
+  color: #606555;
+}
+.toggle-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-block: 1px solid #e9ece1;
+  padding: 20px 0;
+}
+.toggle-row input {
+  width: 20px;
+  height: 20px;
+  accent-color: #71875b;
+}
+@media (max-width: 700px) {
+  .settings-panel {
+    margin-bottom: 20px;
+  }
+}
+
+.rule-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #e8e4db;
+}
+.rule-row small {
+  display: block;
+  margin-top: 5px;
+  color: #60655b;
+}
+.settings-panel + .settings-panel {
+  margin-top: 20px;
+}
+
+.capture-apps {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid #e8e4db;
+  border-radius: 12px;
+  margin: 12px 0;
+  padding: 0 12px;
+}
+.capture-apps .toggle-row {
+  padding: 8px 0;
+}
+.rule-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.group-category-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid #e5e7df;
+}
+.group-category-row input {
+  flex: 1;
+  min-width: 130px;
+  max-width: 240px;
+}
+.group-category-row span {
+  font-size: 11px;
+  color: #5f6657;
+}
+.settings-panel form > small {
+  display: block;
+  margin: 12px 0;
+}
+
+.account-deletion-panel .deletion-confirmation {
+  flex-direction: row;
+  align-items: flex-start;
+  line-height: 1.7;
+}
+.deletion-confirmation input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin: 2px 0;
+  accent-color: #4c6041;
+}
+.account-deletion-panel form > button {
+  margin: 6px 8px 0 0;
+}
+
+.deletion-recovery-notice {
+  margin: 16px auto;
+  max-width: 680px;
+}
+
+@media (min-width: 701px) {
+  .deletion-recovery-notice:has(+ .app) {
+    margin-left: max(252px, calc((100vw - 444px) / 2));
+    max-width: min(680px, calc(100vw - 268px));
+  }
+}
+
+.ledger-unavailable label {
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  max-width: 360px;
+  margin: 8px 0 0;
+}
+.ledger-unavailable select {
+  max-width: 100%;
+  min-height: 44px;
+}
+.policy-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-size: 12px;
+  color: #5d6752;
+}
+.settings-panel .policy-link {
+  justify-content: flex-start;
+  margin-top: 12px;
+}

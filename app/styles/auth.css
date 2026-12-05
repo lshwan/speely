@@ -1,0 +1,142 @@
+.auth-layout {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  min-height: 100vh;
+}
+.auth-story {
+  padding: 55px 12%;
+  background: #ececde;
+  position: relative;
+  overflow: hidden;
+}
+.auth-story .brand {
+  margin-bottom: 65px;
+}
+.auth-story h1 {
+  font-size: 49px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+.auth-story em {
+  font-style: normal;
+  color: #5b684b;
+}
+.auth-story p {
+  color: #606455;
+  font-size: 13px;
+}
+.paper-sample {
+  background: #fffdf8;
+  border-radius: 3px;
+  box-shadow: 0 10px 25px #4553390d;
+  padding: 28px;
+  margin: 44px 0 0 80px;
+  width: 300px;
+  transform: rotate(-6deg);
+  position: relative;
+}
+.paper-sample > span {
+  font-size: 9px;
+  letter-spacing: 3px;
+  color: #727662;
+}
+.paper-sample h3 {
+  line-height: 1.8;
+  font-size: 20px;
+  font-weight: 400;
+  margin: 20px 0;
+}
+.paper-sample .sample-sticker {
+  position: absolute;
+  right: 24px;
+  bottom: 5px;
+  font-size: 80px;
+  color: #c5cba6;
+}
+.tape {
+  position: absolute;
+  top: -10px;
+  left: 90px;
+  width: 100px;
+  height: 25px;
+  background: #e5c79488;
+  transform: rotate(6deg);
+}
+.auth-form {
+  max-width: 420px;
+  width: 100%;
+  margin: auto;
+  padding: 35px;
+}
+.auth-form h2 {
+  font-size: 26px;
+  margin-top: 26px;
+}
+.auth-form > p {
+  font-size: 12px;
+  color: #62655a;
+}
+.auth-form .primary {
+  width: 100%;
+  margin-top: 14px;
+}
+.text-button {
+  font-size: 12px;
+  width: 100%;
+  margin-top: 22px;
+  color: #5d6752;
+}
+.privacy-note {
+  font-size: 10px;
+  display: flex;
+  gap: 8px;
+  line-height: 1.8;
+  color: #5f6657;
+  border-top: 1px solid #e6e6db;
+  margin-top: 36px;
+  padding-top: 20px;
+}
+@media (max-width: 1050px) {
+  .auth-story {
+    padding-inline: 10%;
+  }
+  .auth-story h1 {
+    font-size: 40px;
+  }
+  .paper-sample {
+    margin-left: 0;
+    width: 250px;
+  }
+}
+@media (max-width: 700px) {
+  .auth-layout {
+    display: block;
+  }
+  .auth-story {
+    padding: 30px;
+  }
+  .auth-story .brand {
+    margin-bottom: 25px;
+    font-size: 30px;
+  }
+  .auth-story h1 {
+    font-size: 30px;
+    line-height: 1.5;
+    margin-bottom: 15px;
+  }
+  .auth-story h1 br:nth-child(2) {
+    display: none;
+  }
+  .auth-story p,
+  .paper-sample,
+  .auth-story .eyebrow {
+    display: none;
+  }
+  .auth-form {
+    padding: 30px 25px;
+  }
+  .auth-layout {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

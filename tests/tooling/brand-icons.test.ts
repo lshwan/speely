@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
@@ -94,7 +94,9 @@ describe('brand icons', () => {
   });
 
   it('draws in the colours the app itself uses', () => {
-    const appStyles = readFileSync('app/style.css', 'utf8');
+    const appStyles = readdirSync('app/styles')
+      .map(file => readFileSync(`app/styles/${file}`, 'utf8'))
+      .join('\n');
     for (const color of Object.values(brandColors)) expect(appStyles).toContain(color);
   });
 
