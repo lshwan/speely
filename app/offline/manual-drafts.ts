@@ -34,4 +34,8 @@ export const {
   save: saveManualDraft,
   load: loadManualDraft,
   discardUnreadable: discardUnreadableManualDraft,
-} = createEncryptedDraftStore(manualDraftSchema, 'speely-manual-drafts', 'speely-manual-draft-v1');
+} = createEncryptedDraftStore({
+  payloadSchema: manualDraftSchema,
+  databaseName: 'speely-manual-drafts',
+  domain: 'speely-manual-draft-v1',
+});
