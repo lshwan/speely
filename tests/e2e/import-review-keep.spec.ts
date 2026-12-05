@@ -157,6 +157,7 @@ test('a manual save beside unkept read drafts asks before the sheet closes', asy
 
   await recordManually(page, '합성 직접 기록');
   await expect(dialog.getByRole('alert')).toHaveText('보관하지 않은 확인 내역은 사라질 수 있어요.');
+  await expect(dialog.getByRole('status')).toHaveText('직접 기록을 저장했어요.');
   await page.getByRole('button', { name: '계속 확인', exact: true }).click();
   await expect(page.locator('.draft')).toHaveCount(2);
 

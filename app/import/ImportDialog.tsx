@@ -86,9 +86,20 @@ const positionKeyCount = 100;
 
 const spreadsheetFileName = /\.(xlsx|xls)$/i;
 
+const heldSaveNotice = '직접 기록을 저장했어요.';
+
 const keptImportDraftNotice = '원문과 확인 내역을 이 기기에 암호화해 보관했어요.';
 
 const previewSaveFailedMessage = '등록하지 못했어요. 다시 시도해 주세요.';
+
+/** Two saves made in one sitting, reported together once the sheet closes. */
+function combinedResult(earlier: ImportResult, later: ImportResult): ImportResult {
+  return {
+    captureId: later.captureId ?? earlier.captureId,
+    inserted: earlier.inserted + later.inserted,
+    duplicates: earlier.duplicates + later.duplicates,
+  };
+}
 
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -811,14 +822,16 @@ export function ImportDialog({
     const savedIds = new Set(saved.map(transaction => transaction.clientId));
     const leavesUnkeptRows =
       hasUnkeptReview && !previewRows.every(row => savedIds.has(row.clientId));
+    const completion = heldCompletion ? combinedResult(heldCompletion, result) : result;
     if (!leavesUnkeptRows) {
-      onDone(result);
+      onDone(completion);
       return;
     }
 
-    setHeldCompletion(result);
+    setHeldCompletion(completion);
     startNextManualEntry();
     setEntryMode('paste');
+    setImportDraftNotice(heldSaveNotice);
     setUnkeptClosePrompt(true);
   }
 
