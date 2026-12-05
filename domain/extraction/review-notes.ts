@@ -15,6 +15,17 @@ type ReviewedRow = ExtractedTransaction & { readonly issues: readonly string[] }
 /** A written year ("2025-", "2025/", "2025년", "24년") means the date is not a month and day alone. */
 const writtenYear = /(?<!\d)(?:\d{4}\s*[./-]|\d{2,4}\s*년)/;
 
+/** A written year right before a place in the text, which Jev may have left out of its date span. */
+const yearBefore = /(?<!\d)(?:\d{4}\s*[./-]|\d{2,4}\s*년)\s*$/;
+
+/** Whether the evidence, or the text right before any place it occurs, writes a year. */
+function writesYear(raw: string, evidence: string): boolean {
+  if (writtenYear.test(evidence)) return true;
+  for (let start = raw.indexOf(evidence); start >= 0; start = raw.indexOf(evidence, start + 1))
+    if (yearBefore.test(raw.slice(0, start))) return true;
+  return false;
+}
+
 /** A month and day ("12/04", "12월 4일") that is no part of a longer number, date or clock time. */
 const monthDayPiece = /(?<![\d.,/:-])(\d{1,2})\s*(?:[./-]|월)\s*(\d{1,2})(?:\s*일)?(?![\d.,/:-])/g;
 
@@ -30,7 +41,7 @@ export function withMonthDayYear<Row extends ReviewedRow>(
   const evidence = row.evidence.date;
   if (row.date !== null || evidence === null || !source.raw.includes(evidence)) return row;
 
-  if (writtenYear.test(evidence)) return row;
+  if (writesYear(source.raw, evidence)) return row;
 
   const pieces = [...evidence.matchAll(monthDayPiece)];
   if (pieces.length !== 1) return row;

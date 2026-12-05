@@ -84,6 +84,12 @@ describe('withMonthDayYear', () => {
       withMonthDayYear(reviewed('12/03~12/04'), { raw: '승인 12/03~12/04', today }).date,
     ).toBeNull();
     expect(withMonthDayYear(reviewed('12:34'), { raw: notification, today }).date).toBeNull();
+    for (const raw of [
+      '승인 2025년 12월 4일 행복식당',
+      '승인 2025- 12월 4일',
+      '승인 2025. 12월 4일',
+    ])
+      expect(withMonthDayYear(reviewed('12월 4일'), { raw, today }).date).toBeNull();
     for (const written of ['2025년 12월 4일 12:34', '24년 12월 4일'])
       expect(
         withMonthDayYear(reviewed(written), { raw: `승인 ${written}`, today }).date,
