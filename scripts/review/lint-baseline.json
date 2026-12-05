@@ -58,9 +58,6 @@
     "eslint(id-length)": 6,
     "react(purity)": 3
   },
-  "app/import/ImportDialog.tsx": {
-    "react-hooks(exhaustive-deps)": 1
-  },
   "app/import/TableImportReview.tsx": {
     "eslint(id-length)": 10,
     "eslint(no-nested-ternary)": 2,

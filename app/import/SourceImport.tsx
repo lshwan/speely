@@ -1,0 +1,203 @@
+import { extractionDisclosure } from '../../domain/extraction/jev-extraction';
+import { importTextLimit } from '../../domain/extraction/import-limits';
+import type { GroupCategory, Transaction } from '../../domain/contracts';
+import { CategoryConsent, type CategoryConsentState } from './CategoryConsent';
+import { ImportDraftControls } from './ImportDraftControls';
+import { ImportPreview } from './ImportPreview';
+import { StatementPartPicker } from './StatementPartPicker';
+import { TableImportReview } from './TableImportReview';
+import type { SaveTransactions } from './useManualEntry';
+import type { SourceImport as SourceImportState } from './useSourceImport';
+
+/** Pasted, file or captured card text, read by Jev or as a table, and the rows to review. */
+export function SourceImport({
+  sourceImport,
+  busy,
+  members,
+  groupCategories,
+  ownRows,
+  categoryConsent,
+  onBusy,
+  onSave,
+}: {
+  sourceImport: SourceImportState;
+  busy: boolean;
+  members: { id: string; name: string }[];
+  groupCategories: GroupCategory[];
+  ownRows: Transaction[];
+  categoryConsent: CategoryConsentState;
+  onBusy: (busy: boolean) => void;
+  onSave: SaveTransactions;
+}) {
+  const { input, raw, fileReading, previewRows, tableReviewOpen } = sourceImport;
+  const captured = input.type === 'capture';
+  const categoriesAgreed = categoryConsent.status === 'agreed';
+  const fileParts = input.type === 'file' ? input.fileParts : null;
+
+  return (
+    <>
+      <p className="muted">
+        {captured
+          ? '수집된 알림을 Jev로 읽습니다. 읽은 결과는 등록 전에 수정할 수 있어요.'
+          : '카드사 표를 복사하거나 엑셀·텍스트 파일을 선택하세요. 원문은 개인 식별 번호를 가린 뒤 Jev로 읽습니다.'}
+      </p>
+      {!captured && (
+        <ImportDraftControls
+          failed={sourceImport.draft.failed}
+          discardPromptOpen={sourceImport.discardPromptOpen}
+          hasSavedDraft={sourceImport.draft.savedDraft !== null}
+          reviewKept={sourceImport.reviewKept && previewRows.length > 0}
+          notice={sourceImport.notice}
+          busy={busy}
+          fileReading={fileReading}
+          canKeep={sourceImport.canKeepDraft}
+          onReload={() => void sourceImport.reloadDraft()}
+          onDiscardPromptChange={sourceImport.setDiscardPromptOpen}
+          onConfirmDiscard={() => void sourceImport.repairDraft()}
+          onRestore={sourceImport.restoreDraft}
+          onDelete={() => void sourceImport.deleteDraft()}
+          onKeep={() => void sourceImport.keepDraft()}
+        />
+      )}
+      <label>
+        카드 사용 원문
+        <textarea
+          aria-label="카드 사용 원문"
+          value={raw}
+          readOnly={captured}
+          disabled={busy}
+          maxLength={importTextLimit}
+          rows={7}
+          onChange={event => sourceImport.paste(event.target.value)}
+          placeholder="카드사에서 복사한 사용 내역을 붙여넣으세요"
+        />
+      </label>
+      {!captured && (
+        <label>
+          내역 파일
+          <input
+            type="file"
+            accept=".txt,.csv,.tsv,.xls,.xlsx"
+            disabled={busy}
+            onChange={event => void sourceImport.readFile(event.target.files?.[0])}
+          />
+        </label>
+      )}
+      {fileParts && (
+        <StatementPartPicker
+          parts={fileParts.parts}
+          selectedIndex={fileParts.selectedIndex}
+          disabled={busy || fileReading}
+          onSelect={sourceImport.selectFilePart}
+        />
+      )}
+      {!captured && (
+        <button
+          disabled={busy || fileReading || !raw.trim()}
+          onClick={sourceImport.toggleTableReview}
+        >
+          {tableReviewOpen ? '표 확인 닫기' : '표 구조 확인'}
+        </button>
+      )}
+      {tableReviewOpen && (
+        <TableImportReview
+          key={raw}
+          raw={raw}
+          busy={busy || fileReading}
+          onBusy={onBusy}
+          categorySuggestions={sourceImport.categorySuggestions}
+          categoriesAgreed={categoriesAgreed}
+          onApply={sourceImport.applyTable}
+        />
+      )}
+      {!tableReviewOpen && <p className="muted">{extractionDisclosure}</p>}
+      <CategoryConsent consent={categoryConsent} disabled={busy} />
+      {!tableReviewOpen && (
+        <button
+          className="primary"
+          disabled={busy || fileReading || !raw.trim()}
+          onClick={() => void sourceImport.extract()}
+        >
+          {busy ? '처리 중…' : 'Jev로 내역 읽기'}
+        </button>
+      )}
+      {previewRows.length > 0 && (
+        <ImportPreview
+          rows={previewRows}
+          unreadLines={sourceImport.unreadLines}
+          onRowsChange={sourceImport.setPreviewRows}
+          bulkPeople={sourceImport.bulkPeople}
+          onBulkPeopleChange={sourceImport.changeBulkPeople}
+          bulkIssuer={sourceImport.bulkIssuer}
+          onBulkIssuerChange={sourceImport.setBulkIssuer}
+          members={members}
+          groupCategories={groupCategories}
+          ownRows={ownRows}
+          busy={busy}
+          disabled={busy || fileReading}
+          problems={sourceImport.problems}
+          saveError={sourceImport.previewSaveError}
+          onClassify={categoriesAgreed ? () => void sourceImport.classify() : undefined}
+          onSubmit={() => void sourceImport.submit(onSave)}
+        />
+      )}
+    </>
+  );
+}
+
+/** Where the last Jev read stopped, while the text it failed on is still the source. */
+export function ReadFailureNotice({ sourceImport }: { sourceImport: SourceImportState }) {
+  const { failedSection } = sourceImport;
+  if (!failedSection || failedSection.raw !== sourceImport.raw) return null;
+
+  return (
+    <section aria-label="읽지 못한 원문 확인">
+      <h3>
+        읽지 못한 부분 · {failedSection.index}/{failedSection.count}
+      </h3>
+      <p>
+        아래 부분을 포함해 전체 원문을 확인한 뒤 다시 읽어 주세요. 일부 결과만 등록하지 않았어요.
+      </p>
+      <details>
+        <summary>읽지 못한 원문 보기</summary>
+        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          {failedSection.excerpt}
+        </pre>
+      </details>
+    </section>
+  );
+}
+
+/** Jev's read and categorization progress, and a file still being read. */
+export function SourceImportProgress({
+  sourceImport,
+  busy,
+}: {
+  sourceImport: SourceImportState;
+  busy: boolean;
+}) {
+  const { progress, categorizing, fileReading } = sourceImport;
+
+  return (
+    <>
+      {busy && !categorizing && progress && (
+        <p role="status" className="muted">
+          {progress}
+        </p>
+      )}
+      {categorizing && (
+        <div className="table-category-progress">
+          <p role="status">{progress}</p>
+          <button className="secondary" onClick={sourceImport.stopCategorizing}>
+            분류 제안 중지
+          </button>
+        </div>
+      )}
+      {fileReading && (
+        <p role="status" className="muted">
+          선택한 파일을 읽고 있어요…
+        </p>
+      )}
+    </>
+  );
+}

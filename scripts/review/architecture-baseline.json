@@ -23,7 +23,7 @@
     "architecture(component-imports)": 1
   },
   "app/import/ImportDialog.tsx": {
-    "architecture(component-imports)": 4
+    "architecture(component-imports)": 1
   },
   "app/import/TableImportReview.tsx": {
     "architecture(component-imports)": 2
