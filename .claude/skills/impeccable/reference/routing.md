@@ -1,5 +1,7 @@
 # Command guidance
 
+**In this repo:** the engine's `signals` and `detect` steps map as [speely.md](speely.md) says.
+
 ## Workflow questions
 
 Give advice without executing commands; the menu below is only for bare invocations. Consult relevant command references as needed for prerequisites and scope. Link to the [docs](https://impeccable.style/docs/) for the broader workflow guide. If the user also requests execution, follow that request.

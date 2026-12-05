@@ -5,6 +5,7 @@ disallowedTools: Write, Edit, NotebookEdit
 model: inherit
 effort: high
 maxTurns: 30
+disable-model-invocation: true
 ---
 # Impeccable Finish Reviewer
 

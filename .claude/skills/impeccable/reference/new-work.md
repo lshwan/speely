@@ -1,5 +1,7 @@
 # New visual work
 
+**In this repo:** code-led only, with no `concept-seed` roll, decision page, comp or `build-phase`. The world is the one `PRODUCT.md` and `DESIGN.md` pin; a replacement beyond them is the user's choice ([speely.md](speely.md)).
+
 Use this flow for a new surface or a replacement visual identity. PRODUCT.md owns product truth. DESIGN.md owns durable visual decisions. A surface brief keeps strategy that belongs to one route or artifact. Complete [init.md](init.md) first when PRODUCT.md is missing; a missing DESIGN.md does not route back to init.
 
 For a chosen comp’s region map, see [region-map.md](region-map.md) for the command sequence and schema.

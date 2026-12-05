@@ -1,5 +1,7 @@
 # New visual work: create or replace the visual world
 
+**In this repo:** no `concept-seed` roll or decision page. Work from the brand and rules `PRODUCT.md` and `DESIGN.md` pin, and report alternatives instead of asking ([speely.md](speely.md)).
+
 The branch of [new-work.md](new-work.md) step 3 for a new or replacement world. Steps 4 to 7 of new-work.md follow it.
 
 ### Create or replace the visual world

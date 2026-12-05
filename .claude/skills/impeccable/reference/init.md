@@ -1,5 +1,7 @@
 # Init flow
 
+**In this repo:** `PRODUCT.md` is already written from the repository and the user's rules; do not run this flow or interview anyone ([speely.md](speely.md)).
+
 `init` captures durable product truth in PRODUCT.md. It does not invent a visual world and does not write DESIGN.md; [new-work.md](new-work.md) creates or expands one, and [document.md](document.md) records an incumbent one. Existing runnable web projects may also receive `.impeccable/live/config.json`.
 
 ## Step 1: Load current state

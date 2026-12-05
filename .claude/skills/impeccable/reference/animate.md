@@ -1,3 +1,5 @@
+**In this repo:** there is no `motion-capture` or motion reviewer; check motion in Playwright with and without reduced motion ([speely.md](speely.md)).
+
 > **Additional context needed**: performance constraints.
 
 Use motion to explain state, relationship, and hierarchy, or to create one authored moment the surface has earned. Decoration without purpose is animation debt.

@@ -12,6 +12,10 @@ was vendored and why). Order of authority, highest first:
    - `.claude/rules/device-cloud-logs.md`: the production watch and the
      logs every device and staging run must leave.
    - `.claude/rules/code-exploration.md`: trail before grep.
+   - `.claude/rules/design.md`: the user's design rules (visuals over
+     sentences, one screen per plain page, the login layout), recorded in
+     `PRODUCT.md` and `DESIGN.md`. The Impeccable design skill is bound by
+     `.claude/skills/impeccable/reference/speely.md`.
    - `AGENTS.md`, Always: no secrets or private data in Git, no deploy, store
      submission or production change without the user's go.
    - The live beta: never the user's S24 beta install, its port-4183 server or

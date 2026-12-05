@@ -1,3 +1,5 @@
+**In this repo:** Assessment B is `npm run design:detect` plus Playwright screenshots, with no live server or overlay; the snapshot is saved under `reports/impeccable/`; Ask the User ends as `Questions skipped: delegated run` ([speely.md](speely.md)).
+
 ### Purpose
 
 Resolve one stable target, run two independent assessments, synthesize a design critique, persist a snapshot, and ask the user what to improve next. The chat response is the primary deliverable; the snapshot is an archive of that run.

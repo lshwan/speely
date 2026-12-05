@@ -7,6 +7,8 @@ argument-hint: "[shape · audit|critique · animate|bolder|colorize|delight|layo
 license: Apache 2.0
 ---
 
+**In this repo:** read [reference/speely.md](reference/speely.md) before anything else. It binds this skill here: the engine launcher (`scripts/impeccable`) is not vendored and each of its verbs maps there, nothing asks the user, `PRODUCT.md` and `DESIGN.md` are written, and code edits run in the worker loop.
+
 This skill gives you the tools and permission to make design that earns the name out-of-distribution craft. Work as an award-winning design director would: production-grade code, a clear POV, a deep grasp of what the client and its users need, and exceptional craft.
 
 Core principles:

@@ -1,5 +1,7 @@
 # Craft floor
 
+**In this repo:** `shot` is a Playwright screenshot and there is no `font-fetch` ([speely.md](speely.md)).
+
 Load this after the direction is settled, and build without announcing the checklist. A pinned brief or the committed visual world overrides anything here except a line marked as a ban; your own habit does not. When the design hook is active it already enforces the mechanical checks below as you edit: act on its findings instead of re-auditing each rule.
 
 ## Verify
