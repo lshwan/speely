@@ -31,7 +31,7 @@ touches:
 ## Watch out
 - Retention numbers come from code, not from intent:
   - Android capture: the 7-day expiry is lazy, and the 500 cap rejects new messages rather than evicting old ones.
-  - Drafts expire only when next opened. Design drafts and the design save queue have no time limit.
+  - Drafts, design drafts included, expire only when next opened. The unsent transaction and design-save queues have no time limit.
   - Backups are deleted by an asynchronous lifecycle after 7 days, so data can remain about 8 days.
   - The deletion replay record lasts up to ~14 days.
   - The daily Jev usage count lasts about one day.
