@@ -6,6 +6,9 @@ import {
 } from '../../domain/duplicates';
 import { transactionSaveResultsSchema, type TransactionInput } from '../../domain/contracts';
 
+/** Saves the given rows from the dialog, staging them on the device first. */
+export type SaveTransactions = (transactions: TransactionInput[]) => Promise<void>;
+
 export async function postTransactions(
   groupId: string,
   transactions: TransactionInput[],

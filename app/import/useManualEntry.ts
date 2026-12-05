@@ -8,6 +8,7 @@ import {
 import { seoulDate } from '../../domain/ledger';
 import type { ManualDraft } from '../offline/manual-drafts';
 import type { People } from '../ledger/PeopleFields';
+import type { SaveTransactions } from './transaction-save';
 import { errorMessage, type DialogActivity } from './useDialogActivity';
 import { useManualDraft, type ManualDraftStore } from './useManualDraft';
 
@@ -16,8 +17,6 @@ type ManualKind = 'purchase' | 'refund';
 type Category = TransactionInput['category'];
 
 type FormValues = Record<string, FormDataEntryValue>;
-
-export type SaveTransactions = (transactions: TransactionInput[]) => Promise<void>;
 
 const categoryOptions = categorySchema.options;
 

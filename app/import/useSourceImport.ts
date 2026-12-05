@@ -26,6 +26,7 @@ import type { ImportDraft } from '../offline/import-drafts';
 import type { People } from '../ledger/PeopleFields';
 import type { PreviewRow } from './ImportPreview';
 import { readStatementFile } from './read-statement-file';
+import type { SaveTransactions } from './transaction-save';
 import {
   importDraftSourceKeys,
   sha256Hex,
@@ -47,7 +48,6 @@ import {
 } from './source-input';
 import { errorMessage, type DialogActivity } from './useDialogActivity';
 import { useImportDraft, type ImportDraftStore } from './useImportDraft';
-import type { SaveTransactions } from './useManualEntry';
 
 type FailedSection = { raw: string; excerpt: string; index: number; count: number };
 

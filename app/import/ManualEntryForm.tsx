@@ -9,7 +9,8 @@ import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields } from '../ledger/PeopleFields';
 import { ManualDraftControls } from './ManualDraftControls';
 import { RefundLink } from './RefundLink';
-import { formText, type ManualEntry, type SaveTransactions } from './useManualEntry';
+import type { SaveTransactions } from './transaction-save';
+import { formText, type ManualEntry } from './useManualEntry';
 
 /** The 직접 기록 form: one transaction typed by hand, with its device draft; remount it to show new values. */
 export function ManualEntryForm({

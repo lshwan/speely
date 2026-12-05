@@ -6,7 +6,7 @@ import { ImportDraftControls } from './ImportDraftControls';
 import { ImportPreview } from './ImportPreview';
 import { StatementPartPicker } from './StatementPartPicker';
 import { TableImportReview } from './TableImportReview';
-import type { SaveTransactions } from './useManualEntry';
+import type { SaveTransactions } from './transaction-save';
 import type { SourceImport as SourceImportState } from './useSourceImport';
 
 /** Pasted, file or captured card text, read by Jev or as a table, and the rows to review. */
