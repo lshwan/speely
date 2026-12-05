@@ -98,7 +98,7 @@ if (options.validate) {
   process.exit(0);
 }
 
-requireJevKey(process.env, 'The extraction eval');
+const jevApiKey = requireJevKey(process.env, 'The extraction eval');
 
 /** Pipeline files by repo path; the sample set as one hash under its label, so no private file name is written. */
 async function fingerprints(): Promise<Record<string, string>> {
@@ -142,7 +142,7 @@ const before = await fingerprints();
 const meter = createJevCallMeter();
 const store = await Store.openSqlite();
 const jev = new JevClient(store, {
-  apiKey: process.env.TYPESAFE_API_KEY || undefined,
+  apiKey: jevApiKey,
   logger: meter.logger,
 });
 const evaluator = randomUUID();
