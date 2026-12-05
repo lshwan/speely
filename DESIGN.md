@@ -147,7 +147,7 @@ components:
   widget:
     backgroundColor: '{colors.surface}'
     rounded: '{rounded.md}'
-    padding: 27px 30px
+    padding: '{spacing.2xl} {spacing.3xl}'
   widget-note:
     backgroundColor: '{colors.widget-note}'
     textColor: '{colors.ochre-ink}'
@@ -156,17 +156,17 @@ components:
   modal:
     backgroundColor: '{colors.surface-paper}'
     rounded: '{rounded.lg}'
-    padding: 30px
+    padding: '{spacing.3xl}'
     width: 650px
   nav-sidebar:
     backgroundColor: '{colors.surface-chrome}'
     width: 236px
-    padding: 30px 22px
+    padding: '{spacing.3xl} {spacing.2xl}'
   nav-item-active:
     backgroundColor: '{colors.sage-wash}'
     textColor: '{colors.primary}'
     rounded: '{rounded.sm}'
-    padding: 14px
+    padding: '{spacing.lg}'
   nav-tab-bar:
     backgroundColor: '{colors.surface-chrome-glass}'
     height: 72px
@@ -174,17 +174,17 @@ components:
     backgroundColor: '{colors.surface-sunken}'
     textColor: '{colors.ink-muted}'
     rounded: '{rounded.sm}'
-    padding: 5px 9px
+    padding: '{spacing.xs} {spacing.sm}'
   banner-error:
     backgroundColor: '{colors.danger-surface}'
     textColor: '{colors.danger-ink}'
     rounded: '{rounded.sm}'
-    padding: 12px 16px
+    padding: '{spacing.md} {spacing.lg}'
   banner-success:
     backgroundColor: '{colors.sage-wash}'
     textColor: '{colors.primary}'
     rounded: '{rounded.sm}'
-    padding: 12px 16px
+    padding: '{spacing.md} {spacing.lg}'
 ---
 
 # Design System: Speely
