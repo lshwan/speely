@@ -12,6 +12,7 @@ import { backupRetentionMs } from '../../server/backup/backup-retention';
 import { capturedLog } from './captured-log';
 import { openTestStore } from './test-store';
 import { addLedger, createInvite, joinLedger } from '../../server/groups/service';
+import { setPatternConsent } from '../../server/account/service';
 
 type Fixture = {
   directory: string;
@@ -73,10 +74,10 @@ it('logs an account deletion with only ids, the time and the successors actually
 it('logs a consent withdrawal only when consent was on', async () => {
   await withFixture(async ({ directory, store, addUser }) => {
     const user = await addUser();
-    await store.setConsent(user, false);
-    await store.setConsent(user, true);
-    const withdrawn = await store.setConsent(user, false);
-    await store.setConsent(user, false);
+    await setPatternConsent(store, user, false);
+    await setPatternConsent(store, user, true);
+    const withdrawn = await setPatternConsent(store, user, false);
+    await setPatternConsent(store, user, false);
 
     await deliverPrivacyLog(store.db, directory);
     expect(await readPrivacyLog(directory)).toEqual([
@@ -88,8 +89,8 @@ it('logs a consent withdrawal only when consent was on', async () => {
 it('keeps an entry queued until it is stored, and stores a redelivered entry once', async () => {
   await withFixture(async ({ directory, store, addUser, outboxSize }) => {
     const user = await addUser();
-    await store.setConsent(user, true);
-    await store.setConsent(user, false);
+    await setPatternConsent(store, user, true);
+    await setPatternConsent(store, user, false);
 
     const blocked = join(directory, 'not-a-directory');
     await writeFile(blocked, '');
@@ -113,8 +114,8 @@ it('drops entries once every backup older than them has expired', async () => {
     const user = await addUser();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.UTC(2026, 9, 1));
-    await store.setConsent(user, true);
-    await store.setConsent(user, false);
+    await setPatternConsent(store, user, true);
+    await setPatternConsent(store, user, false);
     await deliverPrivacyLog(store.db, directory);
 
     vi.setSystemTime(Date.UTC(2026, 9, 1) + backupRetentionMs - 1);
@@ -214,8 +215,8 @@ it('reports a later delivery failure and keeps the entry queued', async () => {
 
     try {
       const user = await addUser();
-      await store.setConsent(user, true);
-      await store.setConsent(user, false);
+      await setPatternConsent(store, user, true);
+      await setPatternConsent(store, user, false);
       await rm(log, { recursive: true });
       await writeFile(log, '');
       await delivery.deliver();
@@ -239,8 +240,8 @@ it('publishes each queued entry once when deliveries overlap', async () => {
 
     try {
       const user = await addUser();
-      await store.setConsent(user, true);
-      await store.setConsent(user, false);
+      await setPatternConsent(store, user, true);
+      await setPatternConsent(store, user, false);
       await Promise.all([delivery.deliver(), delivery.deliver(), delivery.deliver()]);
       expect(await readPrivacyLog(directory)).toHaveLength(1);
       expect(await readdir(directory)).toHaveLength(1);

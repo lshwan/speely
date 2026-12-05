@@ -14,6 +14,10 @@ export async function findAccountByEmail(
     : undefined;
 }
 
+export async function allAccountIds(database: Database): Promise<string[]> {
+  return (await database.prepare('SELECT id FROM users').all()).map(row => String(row.id));
+}
+
 export async function isEmailRegistered(database: Database, email: string): Promise<boolean> {
   return (await database.prepare('SELECT 1 FROM users WHERE email=?').get(email)) !== undefined;
 }

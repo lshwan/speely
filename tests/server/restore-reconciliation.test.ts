@@ -15,6 +15,7 @@ import {
 } from '../../server/backup/restore-reconciliation';
 import type { PrivacyLogEntry } from '../../server/backup/privacy-log-entry';
 import { addLedger, createInvite, joinLedger, listLedgers } from '../../server/groups/service';
+import { readPatternConsent, setPatternConsent } from '../../server/account/service';
 
 const deletion = (
   userId: string,
@@ -119,7 +120,7 @@ async function restoredAfterChanges(
       people.staying,
       (await createInvite(live, people.leaving, people.group)).token,
     );
-    await live.setConsent(people.withdrawing, true);
+    await setPatternConsent(live, people.withdrawing, true);
     await createEncryptedBackup(join(directory, 'live.sqlite'), join(directory, 'backup'), key);
 
     await change(live, people);
@@ -141,7 +142,7 @@ it('deletes resurrected accounts and withdraws consent again, then lets producti
       directory,
       async (live, people) => {
         await deleteAccount(live, people.leaving, { [people.group]: people.staying });
-        await live.setConsent(people.withdrawing, false);
+        await setPatternConsent(live, people.withdrawing, false);
       },
     );
 
@@ -149,7 +150,7 @@ it('deletes resurrected accounts and withdraws consent again, then lets producti
 
     try {
       expect(await before.db.prepare('SELECT 1 FROM users WHERE id=?').get(leaving)).toBeDefined();
-      expect((await before.consent(withdrawing)).enabled).toBe(true);
+      expect((await readPatternConsent(before, withdrawing)).enabled).toBe(true);
     } finally {
       await before.close();
     }
@@ -166,7 +167,7 @@ it('deletes resurrected accounts and withdraws consent again, then lets producti
       expect(await listLedgers(after, staying)).toEqual([
         { id: group, name: '공유', ownerId: staying },
       ]);
-      expect((await after.consent(withdrawing)).enabled).toBe(false);
+      expect((await readPatternConsent(after, withdrawing)).enabled).toBe(false);
       const server = await createApp({ store: after, production: true });
       await server.app.close();
     } finally {

@@ -17,7 +17,7 @@ import {
 import type { AccountSummary } from '../../domain/contracts';
 import { categoryConsentSchema } from '../../domain/jev-category';
 import { hasCategoryConsent } from './category-consents';
-import { agreeToCategories } from './service';
+import { agreeToCategories, readPatternConsent, setPatternConsent } from './service';
 import type { PrivacyLogDelivery } from '../backup/privacy-log';
 import { logEvent } from '../telemetry/server-logger';
 import { listLedgerMembers, listLedgers } from '../groups/service';
@@ -141,7 +141,7 @@ export function registerAccountRoutes(
         user,
         csrf: session.csrf,
         groups: await listLedgers(store, req.userId),
-        consent: await store.consent(req.userId),
+        consent: await readPatternConsent(store, req.userId),
         categoriesAgreed: await hasCategoryConsent(store.db, req.userId),
       } satisfies AccountSummary;
     }),
@@ -152,7 +152,7 @@ export function registerAccountRoutes(
       .object({ enabled: z.boolean(), version: z.literal('patterns-v1') })
       .strict()
       .parse(req.body);
-    const consent = await store.setConsent(req.userId, body.enabled);
+    const consent = await setPatternConsent(store, req.userId, body.enabled);
     logEvent(req.log, {
       event: body.enabled ? 'consent.granted' : 'consent.withdrawn',
       accountId: req.userId,

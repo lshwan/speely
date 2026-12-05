@@ -7,6 +7,7 @@ import { importTransactions } from '../../../server/ledger/service';
 import type { TransactionInput } from '../../../domain/contracts';
 import { accountIdSchema, ledgerIdSchema } from '../../../server/ids';
 import { addLedger } from '../../../server/groups/service';
+import { setPatternConsent } from '../../../server/account/service';
 
 // Direct reads and writes on the run's temporary ledger, for states a test cannot reach in real time
 // (a week-old session, a day's spent quota). Never point these at a real ledger: callers pass phone.settings.databasePath.
@@ -144,7 +145,7 @@ export async function seedPatternDonors(
       const groupId = ledgerIdSchema.parse(
         (await addLedger(store, donorId, '합성 기여 가계부')).id,
       );
-      await store.setConsent(donorId, true);
+      await setPatternConsent(store, donorId, true);
       await importTransactions(store, {
         accountId: donorId,
         ledgerId: groupId,

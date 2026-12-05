@@ -29,6 +29,7 @@ import {
   listLedgerMembers,
 } from '../../server/groups/service';
 import { listDashboards, saveDashboard } from '../../server/diary/service';
+import { setPatternConsent } from '../../server/account/service';
 
 let store: Store;
 
@@ -352,7 +353,7 @@ it('contributes only consented, confirmed records and purges on withdrawal', asy
     transactions: [input({ classification: 'confirmed' })],
   });
   expect(await store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(0);
-  await store.setConsent(a, true);
+  await setPatternConsent(store, a, true);
   const pending = (
     await importTransactions(store, {
       accountId: a,
@@ -371,7 +372,7 @@ it('contributes only consented, confirmed records and purges on withdrawal', asy
   const rows = await store.db.prepare('SELECT * FROM pattern_contributions').all();
   expect(rows).toHaveLength(1);
   expect(String(rows[0].bucket)).not.toContain('테스트카페');
-  await store.setConsent(a, false);
+  await setPatternConsent(store, a, false);
   expect(await store.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(0);
   expect(await listTransactions(store, a, group)).toHaveLength(2);
 });
@@ -460,7 +461,7 @@ it('rejects linking a refund to another member purchase or linking a purchase as
 });
 
 it('links cross-source aliases without double counting, and validates retry contents', async () => {
-  await store.setConsent(a, true);
+  await setPatternConsent(store, a, true);
   const original = (
     await importTransactions(store, {
       accountId: a,
@@ -630,7 +631,7 @@ async function patternDonor(category: TransactionInput['category'] = '카페', e
     .run(id, `${id}@example.test`, '기여자', 'unused');
 
   const own = await createLedger(store, id, '별도 원장');
-  if (enabled) await store.setConsent(id, true);
+  if (enabled) await setPatternConsent(store, id, true);
 
   const row = (
     await importTransactions(store, {
@@ -672,9 +673,9 @@ it('offers only a suppressed community hint, without changing ledger classificat
     ),
   );
   expect(persisted.patternSuggestion).toBeUndefined();
-  await store.setConsent(tenth.id, false);
+  await setPatternConsent(store, tenth.id, false);
   expect((await listTransactions(store, a, group))[0].patternSuggestion).toBeUndefined();
-  await store.setConsent(tenth.id, true); // No historical backfill.
+  await setPatternConsent(store, tenth.id, true); // No historical backfill.
   expect((await listTransactions(store, a, group))[0].patternSuggestion).toBeUndefined();
 
   const confirmed = await confirmTransaction(store, {
@@ -713,7 +714,7 @@ it('community hints reject one-account volume, household contributions, unconfir
   await patternDonor('카페', false);
 
   const pending = await patternDonor('카페', false);
-  await store.setConsent(pending.id, true);
+  await setPatternConsent(store, pending.id, true);
 
   await importTransactions(store, {
     accountId: pending.id,

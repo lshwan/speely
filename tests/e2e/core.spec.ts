@@ -15,6 +15,7 @@ import { accountIdSchema, ledgerIdSchema } from '../../server/ids';
 import { addLedger, createInvite, joinLedger } from '../../server/groups/service';
 import { listDashboards } from '../../server/diary/service';
 import { dashboardSchema } from '../../domain/contracts';
+import { setPatternConsent } from '../../server/account/service';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -890,7 +891,7 @@ test('community pattern hint comes from consented DB contributions and needs exp
         .run(id, `${id}@example.test`, '합성 패턴 기여자', 'unused');
 
       const group = ledgerIdSchema.parse((await addLedger(store, id, '시험 기여 원장')).id);
-      await store.setConsent(id, true);
+      await setPatternConsent(store, id, true);
 
       await importTransactions(store, {
         accountId: id,
@@ -953,7 +954,7 @@ test('community pattern hint comes from consented DB contributions and needs exp
       viewer: '테스터',
     });
   } finally {
-    for (const donor of donors) await store.setConsent(donor, false);
+    for (const donor of donors) await setPatternConsent(store, donor, false);
     await store.close();
   }
 });

@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { Store } from '../store';
+import { patternConsentsByAccount, setPatternConsent } from '../account/service';
 import { deleteAccount } from '../account/account-deletion';
 import { readPrivacyLog } from './privacy-log-files';
 import { isRecoveryQuarantined, liftRecoveryQuarantine } from './backup';
@@ -83,7 +84,7 @@ export async function reconcileRestoredDatabase(
         'This database is not a quarantined restore; reconcile only a ledger restored from a backup.',
       );
 
-    const actions = planReconciliation(entries, await store.consentsByAccount());
+    const actions = planReconciliation(entries, await patternConsentsByAccount(store));
     for (const action of actions) await applyAction(store, action);
 
     // The quarantine lifts only after every logged change is back in place.
@@ -106,7 +107,7 @@ async function applyAction(store: Store, action: ReconciliationAction): Promise<
         await deleteAccount(store, action.userId, { ...action.successors });
         return;
       case 'withdrawConsent':
-        await store.setConsent(action.userId, false);
+        await setPatternConsent(store, action.userId, false);
         return;
       default:
         action satisfies never;

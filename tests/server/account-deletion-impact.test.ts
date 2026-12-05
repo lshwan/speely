@@ -6,6 +6,7 @@ import type { TransactionInput } from '../../domain/contracts';
 import { createLedger, ledgerSnapshot, newAccountId, openTestStore } from './test-store';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
 import { createInvite, joinLedger } from '../../server/groups/service';
+import { setPatternConsent } from '../../server/account/service';
 
 it('counts each author separately and identifies shared ownership and people references without writing data', async () => {
   const store = await openTestStore();
@@ -22,7 +23,7 @@ it('counts each author separately and identifies shared ownership and people ref
       privateB = await createLedger(store, b, '개인 B');
 
     await joinLedger(store, b, (await createInvite(store, a, shared)).token);
-    await store.setConsent(a, true);
+    await setPatternConsent(store, a, true);
 
     const row = (extra: Partial<TransactionInput> = {}): TransactionInput => ({
       clientId: randomUUID(),

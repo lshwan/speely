@@ -36,6 +36,12 @@ import {
   type RuleId,
   type TransactionId,
 } from '../ids';
+import {
+  amountBandOf,
+  hourBandOf,
+  refreshPatternContribution,
+  suggestPatternCategory,
+} from '../account/service';
 import { findActiveGroupCategory, findGroupCategory, requireLedgerMember } from '../groups/service';
 
 type LedgerScope = { accountId: AccountId; ledgerId: LedgerId };
@@ -76,15 +82,6 @@ type LinkedInput = Omit<TransactionInput, 'refundOf'> & { refundOf: TransactionI
 
 /** The import so far: rows earlier in the request that are already saved, in request order. */
 type SavingState = ImportState & { saved: readonly SavedTransaction[] };
-
-/** Answers 404 to a caller outside the ledger, before anything else about the request is checked. */
-export async function requireLedgerMembership(
-  store: Store,
-  accountId: AccountId,
-  ledgerId: LedgerId,
-): Promise<void> {
-  await requireLedgerMember(store, accountId, ledgerId);
-}
 
 export async function listTransactions(
   store: Store,
@@ -154,13 +151,17 @@ function patternSuggester(
     )
       return transaction;
 
-    const amountBand = Math.floor(transaction.amount / 10000);
-    const hourBand = Math.floor(Number(transaction.time.slice(0, 2)) / 4);
+    const amountBand = amountBandOf(transaction.amount);
+    const hourBand = hourBandOf(transaction.time);
     const key = `${amountBand}:${hourBand}`;
     if (!suggestions.has(key))
       suggestions.set(
         key,
-        await store.patternSuggestion(transaction.groupId, amountBand, hourBand),
+        await suggestPatternCategory(store, {
+          ledgerId: transaction.groupId,
+          amountBand,
+          hourBand,
+        }),
       );
 
     const patternSuggestion = suggestions.get(key);
@@ -408,7 +409,7 @@ async function saveTransaction(
     createdAt: new Date().toISOString(),
   };
   await insertTransaction(store.db, transaction);
-  await store.refreshContribution(transaction);
+  await refreshPatternContribution(store, transaction);
   return { transaction, duplicate: false };
 }
 
@@ -534,7 +535,7 @@ export function confirmTransaction(
       revision: existing.revision + 1,
     };
     await updateTransaction(store.db, confirmed);
-    await store.refreshContribution(confirmed);
+    await refreshPatternContribution(store, confirmed);
     return confirmed;
   });
 }

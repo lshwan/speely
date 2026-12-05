@@ -14,6 +14,7 @@ import {
   listLedgerMembers,
   listLedgers,
 } from '../../server/groups/service';
+import { readPatternConsent } from '../../server/account/service';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -135,7 +136,7 @@ it('requires authentication and rejects cross-origin and missing-CSRF writes', a
     ).statusCode,
   ).toBe(403);
 
-  expect((await server.store.consent(a.userId)).enabled).toBe(false);
+  expect((await readPatternConsent(server.store, a.userId)).enabled).toBe(false);
 });
 
 it('serves account and member responses that satisfy the shared client contracts', async () => {

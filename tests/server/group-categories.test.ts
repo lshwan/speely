@@ -23,6 +23,7 @@ import {
   updateGroupCategory,
 } from '../../server/groups/service';
 import { saveDashboard } from '../../server/diary/service';
+import { setPatternConsent } from '../../server/account/service';
 
 let store: Store;
 let a: AccountId;
@@ -174,7 +175,7 @@ it('preserves category IDs through rename, refunds and archival without exportin
     { accountId: a, ledgerId: group },
     { name: '아이 간식', baseCategory: '식비' },
   );
-  await store.setConsent(a, true);
+  await setPatternConsent(store, a, true);
   const source = input({ groupCategoryId: cat.id, classification: 'confirmed' });
   let purchase = (
     await importTransactions(store, { accountId: a, ledgerId: group, transactions: [source] })
@@ -480,4 +481,19 @@ it('keeps the original category identity and uses its latest name after changes 
   expect(result.summary?.total).toBe(5000);
   expect(result.text).toContain(' · 옛 간식\n');
   expect(result.transactions).toHaveLength(1);
+});
+
+it('refuses a stored category whose base category is no longer known, as a server fault', async () => {
+  const category = await addGroupCategory(
+    store,
+    { accountId: a, ledgerId: group },
+    { name: '간식', baseCategory: '식비' },
+  );
+  await store.db
+    .prepare('UPDATE group_categories SET base_category=? WHERE id=?')
+    .run('사라진 분류', category.id);
+
+  await expect(listGroupCategories(store, a, group)).rejects.toThrow(
+    'A stored group_categories row failed validation',
+  );
 });

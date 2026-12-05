@@ -11,6 +11,7 @@ import type { TransactionInput } from '../../domain/contracts';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
 import { accountIdSchema, ledgerIdSchema } from '../../server/ids';
 import { addLedger, createInvite, joinLedger, listLedgers } from '../../server/groups/service';
+import { readPatternConsent, setPatternConsent } from '../../server/account/service';
 
 const directory = await mkdtemp(join(tmpdir(), 'speely-deletion-backup-'));
 
@@ -45,7 +46,7 @@ try {
   const group = ledgerIdSchema.parse((await addLedger(live, owner, 'SYNTHETIC')).id);
 
   await joinLedger(live, family, (await createInvite(live, owner, group)).token);
-  await live.setConsent(owner, true);
+  await setPatternConsent(live, owner, true);
 
   const row = (amount: number): TransactionInput => ({
     clientId: randomUUID(),
@@ -112,7 +113,7 @@ try {
     (await listTransactions(restored, family, group)).find(t => t.ownerId === family)?.payerId,
     owner,
   );
-  assert.equal((await restored.consent(owner)).enabled, true);
+  assert.equal((await readPatternConsent(restored, owner)).enabled, true);
   assert.equal((await listLedgers(restored, family))[0].ownerId, owner);
   assert.equal(
     (

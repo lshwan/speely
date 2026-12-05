@@ -22,6 +22,7 @@ import {
   requireLedgerMember,
 } from '../../server/groups/service';
 import { listDashboards, saveDashboard } from '../../server/diary/service';
+import { setPatternConsent } from '../../server/account/service';
 
 async function fixture() {
   const store = await openTestStore(),
@@ -37,7 +38,7 @@ async function fixture() {
     personal = await createLedger(store, a, '개인');
 
   await joinLedger(store, b, (await createInvite(store, a, group)).token);
-  await store.setConsent(a, true);
+  await setPatternConsent(store, a, true);
 
   const row = (merchant: string): TransactionInput => ({
     clientId: randomUUID(),
