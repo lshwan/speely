@@ -25,6 +25,7 @@ import { registerLedgerRoutes } from './ledger/routes';
 import { registerDiaryRoutes } from './diary/routes';
 import { registerExtractionRoutes } from './extraction/routes';
 import { registerAppLinkRoutes } from './app-links/routes';
+import { registerPolicyPageRoutes } from './policy-pages/routes';
 import type { AppLinkConfig } from './app-links/app-link-config';
 import { z } from 'zod';
 import { Store } from './store';
@@ -209,6 +210,7 @@ export async function createApp(
   await registerEmailVerificationApi(app, store, options.verificationMail);
   await registerPasswordRecoveryApi(app, store, options.recoveryMail);
   if (options.appLinks) registerAppLinkRoutes(app, options.appLinks);
+  await registerPolicyPageRoutes(app);
 
   app.addHook('onClose', async () => {
     privacyLog?.stop();

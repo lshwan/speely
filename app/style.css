@@ -84,3 +84,4 @@ fieldset.drafts{border:0;padding:0;min-width:0;margin-left:0;margin-right:0}
 :is(.widget,.preview-card).ink-black,:is(.widget,.preview-card).ink-black *{color:#000}:is(.widget,.preview-card).ink-white,:is(.widget,.preview-card).ink-white *{color:#fff}:is(.widget,.preview-card):is(.ink-black,.ink-white) :is(.widget-tools button,.widget-tools button *,.gauge-circle>span,.gauge-circle>span *){color:#343a30}:is(.widget,.preview-card):is(.ink-black,.ink-white) .calendar .today>span{color:#fff}
 :is(.widget,.preview-card):is(.ink-black,.ink-white) .widget-tools button:focus-visible{outline-offset:-3px}
 @media(min-width:701px){.app:has(.inspector) .main{padding-right:293px}}
+.policy-link{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:12px;color:#5d6752}.settings-panel .policy-link{justify-content:flex-start;margin-top:12px}

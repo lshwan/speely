@@ -4,6 +4,7 @@ import { apiGet } from '../api';
 import { accountSummarySchema } from '../../domain/contracts';
 import { authorizeCaptureChange } from '../../domain/capture-session';
 import { capture, isAndroid, type CapturedRecord } from './capture';
+import { privacyPolicyUrl } from '../../domain/policy-pages';
 
 export function CapturePanel({
   userId,
@@ -108,6 +109,9 @@ export function CapturePanel({
         서버를 거쳐 외부 TypeSafe Jev API로 보내며, 서버는 원문을 저장하지 않아요. 직접 확인해
         등록한 결제 정보는 서버에 저장되고, 공유 가계부에 등록하면 참여한 사람에게 보입니다.
       </p>
+      <a className="policy-link" href={privacyPolicyUrl}>
+        개인정보 처리방침
+      </a>
       {error && (
         <p role="alert" className="error">
           {error}

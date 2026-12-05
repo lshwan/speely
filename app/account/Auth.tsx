@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { privacyPolicyUrl } from '../../domain/policy-pages';
 import { BrandMark } from '../design/BrandMark';
 import { RecoveryPanel } from './RecoveryPanel';
 import { useCredentialAuth } from './useCredentialAuth';
@@ -170,6 +171,9 @@ export function Auth({
           <ShieldCheck size={17} />
           소비 패턴 개선 참여는 가입 후 직접 선택할 수 있어요.
         </div>
+        <a className="policy-link" href={privacyPolicyUrl}>
+          개인정보 처리방침
+        </a>
       </section>
     </main>
   );
