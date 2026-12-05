@@ -1,5 +1,8 @@
 # Watching long-running work
 
+This is pstack's Babysit and Shipping watch in this repo (`watch-pr` is not
+vendored).
+
 Worker worktrees, PR CI and anything else that outlives the turn are watched
 with `/loop` + the `task-monitor` subagent. Arm the loop in the same turn you
 start the work, say the interval, and say what will make you stop it.

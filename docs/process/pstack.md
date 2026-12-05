@@ -1,5 +1,5 @@
 ---
-description: "pstack (Lauren Tan's agent workflow skills: /poteto-mode, how, architect, interrogate, tdd, unslop, principle-*, poteto-agent) vendored into .claude/: what was adopted, adapted or left out and why, how it defers to AGENTS.md and .claude/rules/, and how to update it to a newer upstream commit."
+description: "pstack (Lauren Tan's agent workflow skills: /poteto-mode, how, architect, interrogate, tdd, unslop, principle-*, poteto-agent) vendored into .claude/: what was adopted, adapted or left out and why, how the repo binds it and which invariants it keeps, and how to update it to a newer upstream commit."
 ---
 
 # pstack
@@ -28,46 +28,55 @@ vendored as `poteto-mode/references/claude-code.md`.
 
 ## How it relates to the harness
 
-pstack runs inside the harness, not beside it. `AGENTS.md` and
-`.claude/rules/` win; `.claude/skills/poteto-mode/references/speely.md` maps
-every clash. `/poteto-mode` sends the agent there first, and its playbooks that
-would contradict the harness carry a one-line **In this repo:** note or an
-in-place edit. Skills a person can run on their own whose text clashes
-(`correct`, `automate-me`, `recall`, `reflect`, `interrogate`, `tdd`,
-`no-comments`, the verification-skill pair, and others) carry their own note.
-`.claude/rules/` is in every session's context regardless. The main mappings:
+pstack is the workflow. Every session and every worker runs under
+`/poteto-mode` and follows the playbook its task matches; the repo's own files
+bind pstack's names to this repo and add the invariants no playbook overrides.
+`.claude/skills/poteto-mode/references/speely.md` holds both; playbooks and
+skills whose text names a Cursor tool or path carry a one-line **In this
+repo:** binding. The order of authority:
 
-- **Roles.** The head orchestrator still only plans, delegates, reviews and
-  merges: inside `/poteto-mode` "delegate the implementation" means an Orca
-  worker; `poteto-agent` serves reading, design and review. Workers run the
-  playbooks themselves.
+1. The user's direct instructions.
+2. The invariants: `coding-style.md` (with the logging and privacy rules),
+   `device-cloud-logs.md`, trail first, `AGENTS.md` Always, and the live-beta
+   rule.
+3. pstack: `/poteto-mode`, its playbooks, `worker.md`, the principles.
+4. The bindings: `AGENTS.md` (roles, slots, merge), `code-generation-loop.md`
+   (the verify-and-review step), `watching-long-running-work.md` (Babysit).
+
+The main bindings:
+
+- **Roles.** The head orchestrator runs the user's playbook and delegates
+  product code to Orca workers; `poteto-agent` serves reading, design and
+  review. Workers run their playbook end to end and open the PR.
 - **Branches and PRs.** Orca worktrees off `dev`, PRs to `dev` titled
-  `<area>: <subject>`, merged only by the head orchestrator with
+  `<area>: <subject>`, landed only by the head orchestrator with
   `gh pr merge --merge --delete-branch`. pstack's `main` trunk, Conventional
   Commits titles, `--squash`, Origin, Graphite and Cursor cloud agents map to
   that or drop out.
-- **Review gate.** `code-reviewer` until `VERDICT: PASS` stays the only exit.
-  `interrogate`, `arena`, swarm verifiers and `no-comments` add to it and never
-  replace it; `worker.md`'s "add no review round above the kickoff" does not lift
-  it. `/deslop` maps to `no-comments` and the built-in `/simplify`.
+- **Merge gate.** Shipping's: the PR's checks pass and an independent verdict
+  (`code-reviewer` `VERDICT: PASS`) covers its current head. A verdict covers a
+  patch, so a rebase with an unchanged `git patch-id` keeps it. Docs-only PRs
+  need no verdict.
+- **Questions.** None. `AskUserQuestion` is denied in `.claude/settings.json`,
+  as `worker.md` asks. Reversible choices are made and reported; an open
+  product or privacy choice is left out or taken the most private reversible
+  way, and reported.
 - **Verification and long runs.** pstack's control skills map to Vitest, single
-  Playwright specs and the user-started commands in "Run nothing long";
+  Playwright specs and the head orchestrator's suite, device and staging runs;
   `watch-pr` maps to `/loop` + `task-monitor` + `worktree-status.py`.
-- **Autonomy.** pstack's "proceed without asking" holds for reversible work
-  only. Product and privacy choices, deployments, store submissions and messages
-  to people still go to the user.
 - **Models.** No `/setup-pstack`, no file in `~/.claude`. `speely.md` maps
   pstack's slugs to `Agent` calls (`opus`/`fable` with an `effort`); Gemini
   panel seats run on the session model.
 - **Trail.** Briefs carry the trail line; `reflect` and friends save lessons
-  with `trail note`, never by editing a learning or a rule.
+  with `trail note`, never by editing a learning.
 
 ## Hooks
 
-No pstack hook is installed. The port's SessionStart hook tells every session to
-route multi-file work through `/poteto-mode`, which would override the
-orchestrator/worker roles, so it was left out; `/poteto-mode` runs only when
-someone types it.
+No pstack hook is installed. `/poteto-mode` is the default through `AGENTS.md`,
+which every session loads: a session started without it reads
+`.claude/skills/poteto-mode/SKILL.md` before its first task. The port's
+SessionStart routing hook was left out because `AGENTS.md` already says it, and
+a second voice would drift from it.
 
 The existing `context-router` hook needed one change. Measured before it, the
 router nominated `poteto-agent` as owner of a plain refactor prompt (0.88) and
@@ -101,14 +110,14 @@ merge of upstream's own diff onto the adapted files:
    `.claude/agents/`, `pstack/docs/harness/claude-code.md` →
    `.claude/skills/poteto-mode/references/claude-code.md`), drop hunks for the
    left-out pieces, and apply with `git apply -3` on a branch off `dev`.
-3. Resolve conflicts in favour of the **In this repo:** notes. Check new
-   upstream text for fresh clashes with `AGENTS.md` and `.claude/rules/`
+3. Resolve conflicts in favour of the **In this repo:** bindings. Check new
+   upstream text for fresh clashes with the invariants and bindings
    (merge, branch, review-gate, autonomy, model and path assumptions), map each
    in `speely.md`, and confirm every new skill still carries
    `disable-model-invocation: true` or decide on purpose that the router may
    suggest it.
 4. Update the pinned commit above, then run the load check below and land it as
-   a harness PR through the `AGENTS.md` step 4 gate.
+   a harness PR through the Shipping gate (`AGENTS.md` step 4).
 
 ## Checking it loads
 

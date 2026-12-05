@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Never Block on the Human
 
-**In this repo:** product and privacy-policy choices the user has not made are asked, not assumed (`AGENTS.md` step 1). This principle covers reversible engineering choices.
+**In this repo:** no tool shows the user a question. A product or privacy-policy choice the user has not made is not assumed into code: take the most private reversible option or leave that part out, finish the rest, and list the open choice in the report (`references/speely.md` in poteto-mode, Questions).
 
 The human supervises asynchronously. Agents must stay unblocked. Make reasonable decisions, proceed, and let the human course-correct after the fact. Since code changes are reversible and reviewable, a wrong decision usually costs less than blocking.
 

@@ -8,7 +8,7 @@ color: yellow
 
 # Poteto mode
 
-**In this repo:** read `references/speely.md` before anything else. `AGENTS.md`, `.claude/rules/` and that file win wherever this skill or a playbook says otherwise.
+**In this repo:** this is the default mode for every session and worker. Read `references/speely.md` before anything else: its invariants hold over this skill and every playbook, and its bindings name this repo's trunk, worktrees, verifier and surfaces.
 
 Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.
 
