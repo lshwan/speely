@@ -17,11 +17,14 @@ export const brandColors = { ink: '#48543b', paper: '#f7f4ee' } as const;
 export type IconLayout =
   'fullBleedTile' | 'legacySquare' | 'legacyRound' | 'adaptiveForeground' | 'splash';
 
+export type PngTransparency = 'opaque' | 'alpha';
+
 export type IconTarget = {
   readonly path: string;
   readonly widthPx: number;
   readonly heightPx: number;
   readonly layout: IconLayout;
+  readonly transparency: PngTransparency;
 };
 
 /** Android adaptive icons keep content inside a 66dp circle of the 108dp layer. */
@@ -52,30 +55,35 @@ function androidDensityTargets(density: (typeof androidDensities)[number]): Icon
       widthPx: launcherPx,
       heightPx: launcherPx,
       layout: 'legacySquare',
+      transparency: 'alpha',
     },
     {
       path: `${mipmap}/ic_launcher_round.png`,
       widthPx: launcherPx,
       heightPx: launcherPx,
       layout: 'legacyRound',
+      transparency: 'alpha',
     },
     {
       path: `${mipmap}/ic_launcher_foreground.png`,
       widthPx: foregroundPx,
       heightPx: foregroundPx,
       layout: 'adaptiveForeground',
+      transparency: 'alpha',
     },
     {
       path: `${androidResources}/drawable-port-${density.name}/splash.png`,
       widthPx: density.splashShortPx,
       heightPx: density.splashLongPx,
       layout: 'splash',
+      transparency: 'opaque',
     },
     {
       path: `${androidResources}/drawable-land-${density.name}/splash.png`,
       widthPx: density.splashLongPx,
       heightPx: density.splashShortPx,
       layout: 'splash',
+      transparency: 'opaque',
     },
   ];
 }
@@ -88,12 +96,15 @@ export const iconTargets: readonly IconTarget[] = [
     widthPx: 480,
     heightPx: 320,
     layout: 'splash',
+    transparency: 'opaque',
   },
   {
     path: `${iosAssets}/AppIcon.appiconset/AppIcon-512@2x.png`,
     widthPx: 1024,
     heightPx: 1024,
     layout: 'fullBleedTile',
+    // App Store Connect rejects an app icon that has an alpha channel, even a fully opaque one.
+    transparency: 'opaque',
   },
   ...['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png'].map(
     (name): IconTarget => ({
@@ -101,6 +112,7 @@ export const iconTargets: readonly IconTarget[] = [
       widthPx: iosSplashSidePx,
       heightPx: iosSplashSidePx,
       layout: 'splash',
+      transparency: 'opaque',
     }),
   ),
   {
@@ -108,13 +120,10 @@ export const iconTargets: readonly IconTarget[] = [
     widthPx: 512,
     heightPx: 512,
     layout: 'fullBleedTile',
+    // Play's listing icon spec is a 32-bit PNG.
+    transparency: 'alpha',
   },
 ];
-
-/** iOS rejects an app icon with an alpha channel; the splash has nothing to show through. */
-export function isOpaqueLayout(layout: IconLayout): boolean {
-  return layout === 'fullBleedTile' || layout === 'splash';
-}
 
 function backgroundShape(layout: IconLayout, widthPx: number, heightPx: number): string {
   switch (layout) {
@@ -215,7 +224,7 @@ function scanlines(image: RgbaImage, channels: 3 | 4): Buffer {
 }
 
 /** An 8-bit PNG: RGB without an alpha channel when opaque, RGBA otherwise. */
-export function encodePng(image: RgbaImage, transparency: 'opaque' | 'alpha'): Buffer {
+export function encodePng(image: RgbaImage, transparency: PngTransparency): Buffer {
   const channels = transparency === 'opaque' ? 3 : 4;
   const header = Buffer.alloc(13);
   header.writeUInt32BE(image.widthPx, 0);
@@ -276,32 +285,38 @@ function splashPhone(markSvg: string): PreviewCell {
   };
 }
 
+function previewCells(markSvg: string): PreviewCell[] {
+  return [
+    clippedTile(markSvg, previewCellPx, 0.5),
+    clippedTile(markSvg, previewCellPx, 0.3),
+    clippedTile(markSvg, previewCellPx, iosCornerFraction),
+    splashPhone(markSvg),
+    clippedTile(markSvg, 48, 0.5),
+    clippedTile(markSvg, 24, legacySquareCornerFraction),
+  ];
+}
+
+type PreviewRow = { readonly svg: string; readonly widthPx: number };
+
+function previewRow(candidate: MarkCandidate, markSvg: string, rowTop: number): PreviewRow {
+  const label = `<text x="${previewGapPx}" y="${rowTop + previewCellPx / 2}" font-family="sans-serif" font-size="20" fill="${brandColors.ink}">${candidate}${candidate === selectedMark ? ' ✓' : ''}</text>`;
+  return previewCells(markSvg).reduce<PreviewRow>(
+    (row, cell) => ({
+      svg: row.svg + nestAt(cell.svg, row.widthPx, rowTop + (previewCellPx - cell.heightPx) / 2),
+      widthPx: row.widthPx + cell.widthPx + previewGapPx,
+    }),
+    { svg: label, widthPx: previewLabelPx },
+  );
+}
+
 /** Each candidate as Android circle and rounded-square masks, an iOS tile, a splash, and at 48 px and 24 px. */
 export function composePreviewSvg(
   candidateMarks: ReadonlyArray<{ readonly candidate: MarkCandidate; readonly svg: string }>,
 ): string {
-  const rows = candidateMarks.map(({ candidate, svg: mark }, rowIndex) => {
-    const cells: PreviewCell[] = [
-      clippedTile(mark, previewCellPx, 0.5),
-      clippedTile(mark, previewCellPx, 0.3),
-      clippedTile(mark, previewCellPx, iosCornerFraction),
-      splashPhone(mark),
-      clippedTile(mark, 48, 0.5),
-      clippedTile(mark, 24, legacySquareCornerFraction),
-    ];
-    const rowTop = previewGapPx + rowIndex * (previewCellPx + previewGapPx);
-    let cellLeft = previewLabelPx;
-    const placed = cells.map(cell => {
-      const top = rowTop + (previewCellPx - cell.heightPx) / 2;
-      const svg = nestAt(cell.svg, cellLeft, top);
-      cellLeft += cell.widthPx + previewGapPx;
-      return svg;
-    });
-    const label = `<text x="${previewGapPx}" y="${rowTop + previewCellPx / 2}" font-family="sans-serif" font-size="20" fill="${brandColors.ink}">${candidate}${candidate === selectedMark ? ' ✓' : ''}</text>`;
-    return label + placed.join('');
-  });
-  const widthPx =
-    previewLabelPx + 3 * previewCellPx + previewCellPx / 2 + 48 + 24 + 6 * previewGapPx;
-  const heightPx = previewGapPx + candidateMarks.length * (previewCellPx + previewGapPx);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${widthPx}" height="${heightPx}" viewBox="0 0 ${widthPx} ${heightPx}"><rect width="${widthPx}" height="${heightPx}" fill="#ffffff"/>${rows.join('')}</svg>`;
+  const rows = candidateMarks.map(({ candidate, svg }, rowIndex) =>
+    previewRow(candidate, svg, previewGapPx + rowIndex * (previewCellPx + previewGapPx)),
+  );
+  const widthPx = Math.max(...rows.map(row => row.widthPx));
+  const heightPx = previewGapPx + rows.length * (previewCellPx + previewGapPx);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${widthPx}" height="${heightPx}" viewBox="0 0 ${widthPx} ${heightPx}"><rect width="${widthPx}" height="${heightPx}" fill="#ffffff"/>${rows.map(row => row.svg).join('')}</svg>`;
 }

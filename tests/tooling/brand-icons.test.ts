@@ -5,11 +5,11 @@ import {
   adaptiveSafeZoneFraction,
   androidColorsPath,
   androidColorsXml,
+  brandColors,
   composeFaviconSvg,
   encodePng,
   faviconPath,
   iconTargets,
-  isOpaqueLayout,
   markSourceDirectory,
   selectedMark,
 } from '../../scripts/build/brand-icons';
@@ -45,7 +45,7 @@ function decodeGeneratedPng(file: Buffer): DecodedPng {
 }
 
 describe('brand icons', () => {
-  it('writes every platform icon at its slot size, with no alpha channel where the platform forbids one', () => {
+  it('writes every platform icon at its slot size and channel layout', () => {
     for (const target of iconTargets) {
       const png = decodeGeneratedPng(readFileSync(target.path));
       expect({ path: target.path, widthPx: png.widthPx, heightPx: png.heightPx }).toEqual({
@@ -53,8 +53,22 @@ describe('brand icons', () => {
         widthPx: target.widthPx,
         heightPx: target.heightPx,
       });
-      expect(png.colorType, target.path).toBe(isOpaqueLayout(target.layout) ? 2 : 6);
+      expect(png.colorType, target.path).toBe(target.transparency === 'opaque' ? 2 : 6);
     }
+  });
+
+  it('gives the iOS app icon no alpha channel and the Play listing icon a 32-bit one', () => {
+    const iosIcon = readFileSync(
+      'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png',
+    );
+    const playIcon = readFileSync('docs/brand/play-store-icon-512.png');
+    expect(decodeGeneratedPng(iosIcon).colorType).toBe(2);
+    expect(decodeGeneratedPng(playIcon).colorType).toBe(6);
+  });
+
+  it('draws in the colours the app itself uses', () => {
+    const appStyles = readFileSync('app/style.css', 'utf8');
+    for (const color of Object.values(brandColors)) expect(appStyles).toContain(color);
   });
 
   it('keeps the adaptive icon foreground inside the 66dp safe zone', () => {

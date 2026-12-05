@@ -11,7 +11,6 @@ import {
   encodePng,
   faviconPath,
   iconTargets,
-  isOpaqueLayout,
   markCandidates,
   markSourceDirectory,
   selectedMark,
@@ -64,10 +63,7 @@ try {
 
   for (const target of iconTargets) {
     const image = await rasterize(page, composeIconSvg(selectedMarkSvg, target));
-    await writeOutput(
-      target.path,
-      encodePng(image, isOpaqueLayout(target.layout) ? 'opaque' : 'alpha'),
-    );
+    await writeOutput(target.path, encodePng(image, target.transparency));
   }
 
   const preview = await rasterize(page, composePreviewSvg(candidateMarks));

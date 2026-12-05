@@ -28,9 +28,9 @@ description: "Google Play and App Store readiness checklist: icons and splash, v
 2026-12-05: Capacitor 기본 이미지(파란 X)를 Speely 마크로 바꿨다. 원본은 `app/design/brand/`의 SVG 마크 세 개(`leaf`, `spark`, `letter-s`)이고, 기본값은 `leaf`다. 색은 `.brand` 잉크 `#48543b`와 캔버스 `#f7f4ee`. `npx tsx scripts/build/generate-brand-icons.ts`가 아래를 모두 다시 만든다. 마크를 바꾸려면 `scripts/build/brand-icons.ts`의 `selectedMark` 한 줄을 고치고 생성기를 다시 돌린다. 후보 비교: [icon-candidates.png](../brand/icon-candidates.png).
 
 - Android 적응형 아이콘: 전경 `mipmap-*/ic_launcher_foreground.png`(108~432, 마크는 지름 66dp 안전 영역 안), 배경색 `@color/ic_launcher_background`(`values/brand_colors.xml`), Android 13 테마 아이콘용 `monochrome` 레이어. 구형 `ic_launcher.png`/`ic_launcher_round.png`(48~192).
-- Android 스플래시: `drawable*/splash.png`(API 30 이하), API 31 이상은 시스템이 적응형 아이콘을 `@color/splash_background` 위에 그린다.
+- Android 스플래시: `drawable*/splash.png`(API 30 이하). API 31 이상은 실행 테마가 `@color/splash_background` 배경과 `@mipmap/ic_launcher` 아이콘을 지정한다(실기기 확인 전).
 - iOS: `AppIcon-512@2x.png` 1024×1024, 알파 채널 없음. `Splash.imageset` 2732×2732 세 장.
-- Play 등록정보 아이콘: `docs/brand/play-store-icon-512.png`(512×512, 업로드는 사용자).
+- Play 등록정보 아이콘: `docs/brand/play-store-icon-512.png`(512×512, 32비트 PNG, 업로드는 사용자).
 - 웹 파비콘: `app/design/brand/favicon.svg`.
 
 `tests/tooling/brand-icons.test.ts`가 크기, 알파 채널 유무, 안전 영역, 파비콘과 색 리소스가 선택한 마크에서 생성됐는지 확인한다. 실제 Android/iOS 빌드에서 런처·스플래시·테마 아이콘 모양 확인은 아직 하지 않았다.
