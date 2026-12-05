@@ -791,11 +791,14 @@ function App() {
             ))}
           </select>
         </label>
-        {(error || loadFailure) && <span>{error || loadFailure}</span>}
+        {(loadFailure || error) && <span>{loadFailure || error}</span>}
         <button
           className="secondary"
           disabled={busy}
-          onClick={() => void run(() => refresh(group, 'replace'))}
+          onClick={() => {
+            setLoadFailure('');
+            void run(() => refresh(group, 'replace'));
+          }}
         >
           {busy ? '다시 불러오는 중…' : '소비 내역 다시 불러오기'}
         </button>
