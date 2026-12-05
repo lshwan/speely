@@ -1100,7 +1100,7 @@ export function ImportDialog({
             onApply={async (tableRows, categoryFailure) => {
               await applyExtraction(tableRows, 'table-row');
               setShowTable(false);
-              if (categoryFailure) setError(categoryFailure);
+              setError(categoryFailure ?? '');
             }}
           />
         )}

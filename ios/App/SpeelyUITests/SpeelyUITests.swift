@@ -809,6 +809,9 @@ final class SpeelyUITests: XCTestCase {
     let merchants = webView.textFields.matching(identifier: "가맹점")
     XCTAssertEqual(merchants.element(boundBy: 0).value as? String, "테스트식당")
     XCTAssertEqual(merchants.element(boundBy: 1).value as? String, "다정카페")
+    if options.cancelsCategorySuggestion {
+      XCTAssertFalse(webView.staticTexts["분류 제안을 중지했어요. 선택한 내역은 유지됩니다."].exists)
+    }
     if options.checksJevCategoriesWithoutColumnSuggestion {
       let categories = webView.otherElements.matching(NSPredicate(format: "label == %@", "카테고리"))
       XCTAssertEqual(categories.count, 2)
