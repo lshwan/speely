@@ -16,6 +16,7 @@ so the rules stay short and stable.
 | How a process works and why                                  | `docs/process/`                                                 |
 | Validation runs and their scope                              | `docs/validation/`                                              |
 | The pstack workflow and how the repo binds it                | `.claude/skills/`; see `docs/process/pstack.md`                 |
+| Product truth and the visual system design commands read     | `PRODUCT.md`, `DESIGN.md`; see `docs/process/impeccable.md`     |
 
 Edit a rule file only when the rule itself changes. After a change lands, don't
 rewrite the rules to describe the new state; save a learning instead. Before
