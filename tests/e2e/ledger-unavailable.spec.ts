@@ -142,4 +142,17 @@ test('a ledger that fails to load shows its own error reference over an older un
   await unavailable.getByRole('button', { name: '로그아웃', exact: true }).click();
   await expect(unavailable).toContainText('서버에 연결하지 못했어요');
   await expect(unavailable).not.toContainText('오류 번호 0af76519');
+
+  await unavailable.getByRole('button', { name: '소비 내역 다시 불러오기', exact: true }).click();
+  await expect(unavailable).toContainText('오류 번호 0af76519');
+  const originalLoaded = page.waitForResponse(
+    response =>
+      response.url().endsWith(`/api/groups/${me.groups[0].id}/transactions`) && response.ok(),
+  );
+  await unavailable
+    .getByRole('combobox', { name: '가계부 선택', exact: true })
+    .selectOption(me.groups[0].id);
+  await originalLoaded;
+  await expect(unavailable).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });

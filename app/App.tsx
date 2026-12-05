@@ -103,6 +103,8 @@ const themeNames = {
   midnight: '조용한 밤',
 };
 
+const ledgerReloadFailedMessage = '소비 내역을 다시 불러오지 못했어요. 잠시 후 다시 시도하세요.';
+
 function App() {
   const { erasingOwner, setErasingOwner } = useErasingOwner();
   const privacyPolicyUrl = usePrivacyPolicyUrl();
@@ -412,10 +414,20 @@ function App() {
     }
   }
 
-  /** The last action taken on a screen showing a load failure owns its message. */
-  function runInPlaceOfLoadFailure(action: () => Promise<void>) {
+  /** A reload's failure is a load failure, so the next successful refresh clears it. */
+  async function reloadLedger(design: DesignRefresh) {
+    setError('');
     setLoadFailure('');
-    void run(action);
+    setNotice('');
+    setBusy(true);
+
+    try {
+      await refresh(group, design);
+    } catch (failure) {
+      setLoadFailure(failure instanceof Error ? failure.message : ledgerReloadFailedMessage);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function logout() {
@@ -798,14 +810,16 @@ function App() {
           </select>
         </label>
         {(loadFailure || error) && <span>{loadFailure || error}</span>}
-        <button
-          className="secondary"
-          disabled={busy}
-          onClick={() => runInPlaceOfLoadFailure(() => refresh(group, 'replace'))}
-        >
+        <button className="secondary" disabled={busy} onClick={() => void reloadLedger('replace')}>
           {busy ? '다시 불러오는 중…' : '소비 내역 다시 불러오기'}
         </button>
-        <button disabled={busy} onClick={() => runInPlaceOfLoadFailure(logout)}>
+        <button
+          disabled={busy}
+          onClick={() => {
+            setLoadFailure('');
+            void run(logout);
+          }}
+        >
           로그아웃
         </button>
       </main>
@@ -947,7 +961,7 @@ function App() {
             최신 소비 내역을 읽지 못했어요. 표시된 합계가 이전 값일 수 있습니다.
             <button
               disabled={busy}
-              onClick={() => void run(() => refresh(group, !saved && !dirty ? 'replace' : 'keep'))}
+              onClick={() => void reloadLedger(!saved && !dirty ? 'replace' : 'keep')}
             >
               소비 내역 다시 불러오기
             </button>
