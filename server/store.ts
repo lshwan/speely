@@ -1,6 +1,5 @@
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { ApiError } from './api-errors';
-import { hash } from './hashing';
 import {
   categorySchema,
   dashboardSchema,
@@ -17,6 +16,7 @@ import { migrateDatabase } from '../db/migrate';
 import { openSqliteDatabase } from '../db/sqlite-database';
 import { schemaMigrations } from '../db/migrations';
 import { clearDepartedMemberReferences } from './groups/service';
+import { cancelCreatorInvites } from './groups/invites';
 import { queuePrivacyLogEntry } from './backup/privacy-log';
 import { traceAsyncStep } from './telemetry/tracing';
 
@@ -197,44 +197,6 @@ export class Store {
     });
   }
 
-  invite(userId: string, groupId: string) {
-    return this.atomic(async () => {
-      await this.member(userId, groupId);
-      const token = randomBytes(24).toString('base64url');
-      await this.db
-        .prepare('INSERT INTO invites(token_hash,group_id,created_by,expires) VALUES(?,?,?,?)')
-        .run(hash(token), groupId, userId, Date.now() + 86400_000);
-      return { token, expiresInHours: 24 };
-    });
-  }
-
-  join(userId: string, token: string) {
-    return this.atomic(async () => {
-      const invite = await this.db
-        .prepare('SELECT * FROM invites WHERE token_hash=? AND used=0 AND expires>?')
-        .get(hash(token), Date.now());
-      if (!invite) throw new ApiError(400, '만료되었거나 사용한 초대입니다.');
-      // Leaving a group invalidates all outstanding invites created by that member.
-      await this.member(String(invite.created_by), String(invite.group_id));
-      await this.db
-        .prepare('INSERT INTO members VALUES(?,?) ON CONFLICT DO NOTHING')
-        .run(String(invite.group_id), userId);
-      await this.db.prepare('UPDATE invites SET used=1 WHERE token_hash=?').run(hash(token));
-      return { groupId: String(invite.group_id) };
-    });
-  }
-
-  revokeInvite(userId: string, groupId: string, token: string) {
-    return this.atomic(async () => {
-      await this.member(userId, groupId);
-      const result = await this.db
-        .prepare('UPDATE invites SET used=1 WHERE token_hash=? AND group_id=? AND created_by=?')
-        .run(hash(token), groupId, userId);
-      if (!result.changes) throw new ApiError(404, '초대 코드를 찾을 수 없습니다.');
-      return { ok: true };
-    });
-  }
-
   async leave(userId: string, groupId: string) {
     await this.atomic(async () => {
       const membership = await this.db
@@ -249,9 +211,7 @@ export class Store {
       await this.db
         .prepare('DELETE FROM members WHERE user_id=? AND group_id=?')
         .run(userId, groupId);
-      await this.db
-        .prepare('UPDATE invites SET used=1 WHERE created_by=? AND group_id=?')
-        .run(userId, groupId);
+      await cancelCreatorInvites(this.db, { creatorId: userId, ledgerId: groupId });
       await this.db
         .prepare('DELETE FROM dashboards WHERE user_id=? AND group_id=?')
         .run(userId, groupId);

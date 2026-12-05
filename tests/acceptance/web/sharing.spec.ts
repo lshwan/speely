@@ -51,7 +51,7 @@ test('[W12] shares a ledger with another account: exact shared totals, names, pe
 
   await submitInvite(partnerWeb, token);
   await expect(
-    partnerWeb.page().getByRole('alert').filter({ hasText: '만료되었거나 사용한 초대입니다.' }),
+    partnerWeb.page().getByRole('alert').filter({ hasText: '이미 사용된 초대 코드예요.' }),
   ).toBeVisible();
   await openTab(onWeb, '함께 쓰기');
   await expect(onWeb.page().locator('.member-row').filter({ hasText: partner.name })).toContainText(
@@ -146,9 +146,8 @@ test("[W13] refuses a cancelled invite, switching ledgers shows only the chosen 
   const hostOwn = [recordedRow(host.name, bookstore)];
   await submitInvite(guestWeb, cancelled);
   await expect(
-    guestWeb.page().getByRole('alert').filter({ hasText: '만료되었거나 사용한 초대입니다.' }),
+    guestWeb.page().getByRole('alert').filter({ hasText: '취소된 초대 코드예요.' }),
   ).toBeVisible();
-  await guestWeb.press(guestWeb.page().getByRole('button', { name: '오류 닫기', exact: true }));
   await expectLedgerViews(guestWeb, { state: { rows: guestOwn }, viewer: guest.name });
 
   await joinLedger(guestWeb, await createInvite(onWeb));

@@ -142,4 +142,23 @@ export const schemaMigrations: readonly Migration[] = [
     `,
     },
   },
+  {
+    version: 7,
+    name: 'invite ids and cancellation',
+    // The id lets a creator list and cancel an invite whose code the server cannot read back.
+    sql: {
+      sqlite: `
+      ALTER TABLE invites ADD COLUMN id TEXT;
+      ALTER TABLE invites ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0;
+      UPDATE invites SET id=lower(hex(randomblob(16))) WHERE id IS NULL;
+      CREATE UNIQUE INDEX invite_ids ON invites(id);
+    `,
+      postgres: `
+      ALTER TABLE invites ADD COLUMN id TEXT;
+      ALTER TABLE invites ADD COLUMN cancelled BIGINT NOT NULL DEFAULT 0;
+      UPDATE invites SET id=md5(token_hash || random()::text) WHERE id IS NULL;
+      CREATE UNIQUE INDEX invite_ids ON invites(id);
+    `,
+    },
+  },
 ];

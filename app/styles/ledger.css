@@ -96,14 +96,32 @@
   margin-top: var(--space-xl);
   display: flex;
   gap: var(--space-sm);
-  align-items: flex-end;
+  align-items: center;
 }
-.invite-code label {
+.pending-invites {
+  list-style: none;
   margin: 0;
-  flex: 1;
+  padding: 0;
 }
-.invite-code input {
+.invite-code input,
+.invite-masked {
+  flex: 1;
+  min-width: 0;
   font-size: var(--text-xs);
+}
+.invite-masked {
+  color: var(--ink-muted);
+  letter-spacing: 0.2em;
+}
+.invite-expiry {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.join-refusal {
+  margin-top: var(--space-md);
 }
 .invite-code button {
   font-size: var(--text-xs);

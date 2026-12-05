@@ -10,6 +10,7 @@ import { createEncryptedBackup, restoreEncryptedBackup } from '../../server/back
 import type { TransactionInput } from '../../domain/contracts';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
 import { accountIdSchema, ledgerIdSchema } from '../../server/ids';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 const directory = await mkdtemp(join(tmpdir(), 'speely-deletion-backup-'));
 
@@ -43,7 +44,7 @@ try {
 
   const group = ledgerIdSchema.parse((await live.createGroup(owner, 'SYNTHETIC')).id);
 
-  await live.join(family, (await live.invite(owner, group)).token);
+  await joinLedger(live, family, (await createInvite(live, owner, group)).token);
   await live.setConsent(owner, true);
 
   const row = (amount: number): TransactionInput => ({

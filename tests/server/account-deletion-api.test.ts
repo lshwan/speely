@@ -2,6 +2,7 @@ import { beforeEach, afterEach, it, expect } from 'vitest';
 import { createApp } from '../../server/app';
 import { randomUUID } from 'node:crypto';
 import { openTestStore } from './test-store';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 let server: Awaited<ReturnType<typeof createApp>>;
 
@@ -89,7 +90,7 @@ it('scopes the impact to the current account and requires a real chosen successo
     other = b.json().user.id,
     group = String((await server.store.groups(user))[0].id);
 
-  await server.store.join(other, (await server.store.invite(user, group)).token);
+  await joinLedger(server.store, other, (await createInvite(server.store, user, group)).token);
   const impact = await server.app.inject({
     url: `/api/account/deletion-impact?userId=${other}`,
     headers: headers(a),
@@ -147,9 +148,10 @@ it('recomputes shared totals from remaining authors and denies old imports after
     b = await register('spending-remain@example.test');
 
   const group = String((await server.store.groups(a.json().user.id))[0].id);
-  await server.store.join(
+  await joinLedger(
+    server.store,
     b.json().user.id,
-    (await server.store.invite(a.json().user.id, group)).token,
+    (await createInvite(server.store, a.json().user.id, group)).token,
   );
 
   const transaction = {

@@ -83,8 +83,7 @@
     "typescript(no-misused-promises)": 2
   },
   "app/ledger/Sharing.tsx": {
-    "eslint(id-length)": 4,
-    "typescript(no-base-to-string)": 1
+    "eslint(id-length)": 3
   },
   "app/main.tsx": {
     "typescript(no-non-null-assertion)": 1

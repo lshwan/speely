@@ -11,6 +11,7 @@ import { createLedger, newAccountId, openTestStore } from './test-store';
 import { importTransactions } from '../../server/ledger/service';
 import type { TransactionInput } from '../../domain/contracts';
 import type { AccountId, LedgerId } from '../../server/ids';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 let store: Store;
 
@@ -32,7 +33,7 @@ beforeEach(async () => {
       .run(id, id + '@example.test', id === a ? '승환' : '가족', 'unused');
 
   group = await createLedger(store, a, '가족');
-  await store.join(b, (await store.invite(a, group)).token);
+  await joinLedger(store, b, (await createInvite(store, a, group)).token);
 });
 
 afterEach(async () => {

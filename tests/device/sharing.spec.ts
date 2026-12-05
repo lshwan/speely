@@ -65,10 +65,7 @@ for (const startedOn of startingDevices) {
     // An invite works once.
     await submitInvite(partnerDevice, token);
     await expect(
-      partnerDevice
-        .page()
-        .getByRole('alert')
-        .filter({ hasText: '만료되었거나 사용한 초대입니다.' }),
+      partnerDevice.page().getByRole('alert').filter({ hasText: '이미 사용된 초대 코드예요.' }),
     ).toBeVisible();
 
     await openTab(ownerDevice, '함께 쓰기');
@@ -172,11 +169,8 @@ for (const startedOn of startingDevices) {
     const guestLedger = guestDevice === onWeb ? await ownedLedgerId(onWeb) : undefined;
     await submitInvite(guestDevice, cancelled);
     await expect(
-      guestDevice.page().getByRole('alert').filter({ hasText: '만료되었거나 사용한 초대입니다.' }),
+      guestDevice.page().getByRole('alert').filter({ hasText: '취소된 초대 코드예요.' }),
     ).toBeVisible();
-    await guestDevice.press(
-      guestDevice.page().getByRole('button', { name: '오류 닫기', exact: true }),
-    );
     await expectLedgerViews(guestDevice, { state: { rows: guestOwn }, viewer: guest.name });
 
     await joinLedger(guestDevice, await createInvite(hostDevice));

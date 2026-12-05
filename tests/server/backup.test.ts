@@ -24,6 +24,7 @@ import {
   listTransactions,
 } from '../../server/ledger/service';
 import { createLedger, newAccountId } from './test-store';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 let directory: string;
 
@@ -81,13 +82,13 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
 
   const group = await createLedger(source, a, '공유공간');
 
-  await source.join(b, (await source.invite(a, group)).token);
+  await joinLedger(source, b, (await createInvite(source, a, group)).token);
   await source.setConsent(a, true);
 
   await source.db
     .prepare('INSERT INTO sessions VALUES(?,?,?,?)')
     .run(hash('oldtoken'), a, 'oldcsrf', Date.now() + 100000);
-  const invite = (await source.invite(a, group)).token;
+  const invite = (await createInvite(source, a, group)).token;
   const category = await source.addGroupCategory(a, group, {
     name: 'BACKUP_PRIVATE_CATEGORY',
     baseCategory: '카페',
@@ -193,7 +194,7 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
   expect(await recovered.db.prepare('SELECT * FROM pattern_contributions').all()).toHaveLength(1);
   expect((await recovered.consent(a)).enabled).toBe(true);
   expect(await recovered.db.prepare('SELECT * FROM sessions').all()).toHaveLength(0);
-  await expect(recovered.join(c, invite)).rejects.toThrow();
+  await expect(joinLedger(recovered, c, invite)).rejects.toThrow();
   expect(await source.db.prepare('SELECT * FROM sessions').all()).toHaveLength(1);
   expect(await listTransactions(source, a, group)).toHaveLength(2);
   expect((await stat(restored)).mode & 0o777).toBe(0o600);
@@ -332,7 +333,7 @@ it('keeps stale consent and membership quarantined across re-backup', async () =
       .run(id, `${id}@example.test`, '복구시험', 'passwordhash');
 
   const group = await createLedger(source, owner, '공유');
-  await source.join(member, (await source.invite(owner, group)).token);
+  await joinLedger(source, member, (await createInvite(source, owner, group)).token);
   await source.setConsent(owner, true);
 
   const archive = join(directory, 'old.speely'),

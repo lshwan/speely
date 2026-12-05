@@ -11,6 +11,7 @@ import {
 } from './helpers/ledger-views';
 import { importTransactions, listTransactions } from '../../server/ledger/service';
 import { accountIdSchema, ledgerIdSchema } from '../../server/ids';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -969,7 +970,7 @@ test('card holder and spender can differ from recorder and their dashboard filte
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(spouse, `${spouse}@example.test`, '배우자', 'unused');
 
-    await store.join(spouse, (await store.invite(me.user.id, me.groups[0].id)).token);
+    await joinLedger(store, spouse, (await createInvite(store, me.user.id, me.groups[0].id)).token);
     await page.reload();
     await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
     await page.getByRole('button', { name: '직접 기록', exact: true }).click();
@@ -1078,7 +1079,7 @@ test('cancelled sharing code cannot join and a replacement code still works', as
     await guest.getByRole('button', { name: '함께 쓰기', exact: true }).click();
     await guest.getByLabel('초대 코드', { exact: true }).fill(old);
     await guest.getByRole('button', { name: '함께 쓰기 시작', exact: true }).click();
-    await expect(guest.getByRole('alert')).toContainText('만료되었거나 사용한 초대');
+    await expect(guest.getByRole('alert')).toContainText('취소된 초대 코드예요.');
     await expect(guest.locator('.member-row')).toHaveCount(1);
     await page.getByRole('button', { name: '초대 코드 만들기', exact: true }).click();
 

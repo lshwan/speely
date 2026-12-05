@@ -15,6 +15,7 @@ import {
   listTransactions,
 } from '../../server/ledger/service';
 import type { AccountId, LedgerId } from '../../server/ids';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 let store: Store;
 let a: AccountId;
@@ -33,7 +34,7 @@ beforeEach(async () => {
       .run(id, `${id}@example.test`, '테스터', 'unused');
 
   group = await createLedger(store, a, '함께');
-  await store.join(b, (await store.invite(a, group)).token);
+  await joinLedger(store, b, (await createInvite(store, a, group)).token);
   other = await createLedger(store, c, '밖');
 });
 

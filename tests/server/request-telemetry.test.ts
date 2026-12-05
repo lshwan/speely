@@ -306,7 +306,7 @@ it('records a checkpoint, with only its ids, for each state change a flow is reb
     revision: 1,
   });
   const invite = await send('POST', `${ledgerUrl}/invites`);
-  await send('POST', `${ledgerUrl}/invites/revoke`, { token: invite.json().token });
+  await send('POST', `${ledgerUrl}/invites/revoke`, { inviteId: invite.json().id });
   const rule = await send('POST', `${ledgerUrl}/rules`, {
     merchantContains: secrets.merchant,
     maxAmount: null,
@@ -359,6 +359,40 @@ it('records a checkpoint, with only its ids, for each state change a flow is reb
   );
   for (const secret of [...Object.values(secrets), newPassword, invite.json().token])
     expect(raw.join('')).not.toContain(secret);
+});
+
+it('records why a join was refused as a fixed reason class, never the invite code', async () => {
+  const { app, lines, raw } = await start();
+  const registered = await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: account,
+  });
+  const accountId = registered.json().user.id;
+  const cookie = registered.cookies.map(entry => `${entry.name}=${entry.value}`).join('; ');
+  const headers = { origin, cookie, 'x-csrf-token': registered.json().csrf };
+  const ledgerId = (
+    await app.inject({ method: 'POST', url: '/api/groups', headers, payload: { name: '가계부' } })
+  ).json().id;
+  const invite = await app.inject({
+    method: 'POST',
+    url: `/api/groups/${ledgerId}/invites`,
+    headers,
+  });
+
+  const refused = await app.inject({
+    method: 'POST',
+    url: '/api/invites/join',
+    headers,
+    payload: { token: invite.json().token },
+  });
+
+  expect(refused.statusCode).toBe(409);
+  expect(lines.find(line => line.event === 'ledger.join_refused')).toEqual(
+    expect.objectContaining({ accountId, reason: 'own_invite' }),
+  );
+  expect(raw.join('')).not.toContain(invite.json().token);
 });
 
 it('keeps the typed path of a wildcard route out of every line', async () => {

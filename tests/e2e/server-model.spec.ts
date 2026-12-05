@@ -6,6 +6,7 @@ import {
   updateTransactionPeople,
 } from '../../server/ledger/service';
 import type { TransactionInput } from '../../domain/contracts';
+import { createInvite, joinLedger } from '../../server/groups/service';
 
 test('real on-device design behind the Jev guard edits a diary and Jev answers an authorized expense question', async ({
   page,
@@ -97,7 +98,7 @@ test('real on-device design behind the Jev guard edits a diary and Jev answers a
     await store.db
       .prepare('INSERT INTO users VALUES(?,?,?,?)')
       .run(spouse, `${spouse}@example.test`, '배우자', 'unused');
-    await store.join(spouse, (await store.invite(me.user.id, me.groups[0].id)).token);
+    await joinLedger(store, spouse, (await createInvite(store, me.user.id, me.groups[0].id)).token);
     const { seoulDate } = await import('../../domain/ledger');
 
     const row: TransactionInput = {
