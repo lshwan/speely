@@ -143,11 +143,11 @@ test('closing from the manual tab still asks while read drafts are not kept', as
   await expect(page.getByRole('dialog')).toBeHidden();
 });
 
-async function recordManually(page: Page, merchant: string) {
+async function recordManually(page: Page, merchant: string, amountWon = 4800) {
   await page.getByRole('button', { name: '직접 기록', exact: true }).click();
   await page.getByLabel('어디에서', { exact: true }).fill(merchant);
   await page.getByLabel('카드·결제 수단', { exact: true }).fill('합성카드');
-  await page.getByLabel('금액', { exact: true }).fill('4800');
+  await page.getByLabel('금액', { exact: true }).fill(String(amountWon));
   await page.getByRole('button', { name: '기록 저장', exact: true }).click();
 }
 
@@ -164,11 +164,32 @@ test('a manual save beside unkept read drafts asks before the sheet closes', asy
   await page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
   await page.getByRole('button', { name: '보관하지 않고 닫기', exact: true }).click();
   await expect(dialog).toBeHidden();
-  const me = await (await page.request.get('/api/me')).json();
-  const saved = await (
-    await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)
-  ).json();
-  expect(saved).toEqual([expect.objectContaining({ merchant: '합성 직접 기록', amount: 4800 })]);
+  await expectLedgerShows(page, ['합성 직접 기록']);
+});
+
+async function expectLedgerShows(page: Page, merchants: readonly string[]) {
+  await expect(page.getByText('소비를 가져왔어요. 분류 확인함에서 확인하세요.')).toBeVisible();
+  await page.getByRole('button', { name: '소비 내역', exact: true }).click();
+  const shown = page.locator('.transaction-detail strong');
+  await expect(shown).toHaveCount(merchants.length);
+  for (const merchant of merchants)
+    await expect(shown.filter({ hasText: merchant })).toHaveCount(1);
+}
+
+test('manual saves held behind the prompt all reach the ledger once the preview registers', async ({
+  page,
+}) => {
+  await previewTableRows(page);
+  const keepReviewing = page.getByRole('button', { name: '계속 확인', exact: true });
+
+  await recordManually(page, '합성 첫 기록', 4800);
+  await keepReviewing.click();
+  await recordManually(page, '합성 둘째 기록', 7300);
+  await keepReviewing.click();
+  await page.getByRole('button', { name: '확인한 내역 2건 등록', exact: true }).click();
+
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expectLedgerShows(page, ['합성 첫 기록', '합성 둘째 기록', '합성카페', '합성식당']);
 });
 
 test('a failed manual save still asks before closing over read drafts it does not hold', async ({

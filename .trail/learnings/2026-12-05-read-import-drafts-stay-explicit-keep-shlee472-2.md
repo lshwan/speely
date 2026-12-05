@@ -7,7 +7,6 @@ cost: { minutes: 27, tokens: 58401 }
 id: l-6ff68bf7
 scope: repo
 status: active
-replaces: l-61052bd7
 src: agent
 touches:
   - app/import/ImportDialog.tsx
@@ -18,7 +17,8 @@ touches:
   - tests/device/android-statements.spec.ts
   - tests/device/helpers/import-screens.ts
   - app/import/ImportDraftControls.tsx
-  - app/style.css
+  - app/styles/import.css
+  - app/styles/tokens.css
   - domain/import-review.ts
 ---
 
