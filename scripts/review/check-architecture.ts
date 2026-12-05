@@ -1,20 +1,29 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
-import { architectureViolations, type SourceFile } from './architecture-rules';
+import {
+  architectureViolations,
+  nativeSourceExtensions,
+  typeScriptSourceExtensions,
+  type SourceFile,
+} from './architecture-rules';
 import { baselineMode, enforceBaseline } from './violation-baseline';
 
 /** Which files a walk collects, and the directory names it does not enter. */
-type SourceTree = { directories: readonly string[]; file: RegExp; skipped: ReadonlySet<string> };
+type SourceTree = {
+  directories: readonly string[];
+  extensions: readonly string[];
+  skipped: ReadonlySet<string>;
+};
 
 const typeScriptTree: SourceTree = {
   directories: ['app', 'server', 'domain', 'db', 'scripts', 'tests', 'experiments'],
-  file: /\.(ts|tsx|mts|js|mjs)$/,
+  extensions: typeScriptSourceExtensions,
   skipped: new Set(['generated']),
 };
 
 const nativeTree: SourceTree = {
   directories: ['ios', 'android'],
-  file: /\.(swift|java)$/,
+  extensions: nativeSourceExtensions,
   skipped: new Set(['node_modules', 'Pods', 'build', '.gradle']),
 };
 
@@ -24,7 +33,7 @@ async function sourcePaths(directory: string, tree: SourceTree): Promise<string[
     entries.map(async entry => {
       const path = posix.join(directory, entry.name);
       if (entry.isDirectory()) return tree.skipped.has(entry.name) ? [] : sourcePaths(path, tree);
-      return tree.file.test(entry.name) ? [path] : [];
+      return tree.extensions.includes(posix.extname(entry.name)) ? [path] : [];
     }),
   );
   return nested.flat();

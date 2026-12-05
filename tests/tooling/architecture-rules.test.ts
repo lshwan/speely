@@ -311,6 +311,15 @@ it('takes a calendar day from the clock only through the Seoul date helpers', ()
         'const today=seoulDate(CLOCK);',
         'const savedAt=CLOCK.toISOString();',
         'const nextDay=new Date(Date.parse(`${today}T00:00:00Z`)+dayMs).toISOString().slice(0,10);',
+        'const startedAt=CLOCK;',
+        'const deadline=new Date(startedAt.valueOf()+dayMs).toISOString();',
+        "const shownTime=new Intl.DateTimeFormat('ko-KR',{SEOUL_ZONE,hour:'2-digit',minute:'2-digit'});",
+        "const shownAt=new Intl.DateTimeFormat('ko-KR',{dateStyle:'short',timeStyle:'short',SEOUL_ZONE});",
+        'const parsed=new Date(Date.parse(stored));',
+        'const parsedDay=parsed.toISOString().slice(0,10);',
+        'const clockDay=CLOCK;',
+        'const later=1;',
+        'const day=clockDay.toISOString().slice(0,10);',
       ]),
     },
     {
@@ -325,6 +334,7 @@ it('takes a calendar day from the clock only through the Seoul date helpers', ()
     'scripts/device/ios/fixture.ts:4 architecture(clock-calendar-date)',
     'scripts/device/ios/fixture.ts:5 architecture(clock-calendar-date)',
     'scripts/device/ios/fixture.ts:6 architecture(clock-calendar-date)',
+    'scripts/device/ios/fixture.ts:16 architecture(clock-calendar-date)',
   ]);
 });
 

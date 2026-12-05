@@ -48,10 +48,10 @@ const vagueModuleNames: ReadonlySet<string> = new Set([
   'misc',
 ]);
 
-const sourceExtensions = ['.ts', '.tsx', '.mts', '.js', '.mjs'] as const;
+export const typeScriptSourceExtensions = ['.ts', '.tsx', '.mts', '.js', '.mjs'] as const;
 
 /** Swift and Java sources get only the forbidden patterns written for their layers. */
-const nativeSourceExtensions: readonly string[] = ['.swift', '.java'];
+export const nativeSourceExtensions: readonly string[] = ['.swift', '.java'];
 
 const kebabCaseFile = /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)*\.(ts|mts|js|mjs)$/;
 
@@ -123,12 +123,13 @@ function resolveImport(
   const joined = posix.normalize(posix.join(posix.dirname(fromPath), specifier));
   const candidates = [
     joined,
-    ...sourceExtensions.map(extension => `${joined}${extension}`),
+    ...typeScriptSourceExtensions.map(extension => `${joined}${extension}`),
     `${joined}/index.ts`,
   ];
   const resolved = candidates.find(candidate => knownPaths.has(candidate));
   if (resolved) return { type: 'source', path: resolved };
-  return sourceExtensions.some(extension => joined.endsWith(extension)) || !posix.extname(joined)
+  return typeScriptSourceExtensions.some(extension => joined.endsWith(extension)) ||
+    !posix.extname(joined)
     ? { type: 'source', path: joined }
     : { type: 'asset', path: joined };
 }
@@ -291,6 +292,14 @@ type ForbiddenPattern = {
   message: string;
 };
 
+/** A clock read: the current instant as a Date. */
+const clockRead = /\bnew\s+Date\(\s*(?:Date\.now\(\s*\)\s*)?\)/.source;
+
+/** A Date method that cuts an instant into a calendar day: a UTC slice, a local date string or a local getter. */
+const calendarCut =
+  /\s*\.\s*(?:to(?:ISOString|JSON)\(\s*\)\s*\.\s*(?:slice|substring|substr|split)\b|to(?:LocaleDateString|DateString)\b|[gs]et(?:UTC)?(?:FullYear|Month|Date|Day|Hours)\b)/
+    .source;
+
 /** Patterns with a security or performance cost; matched on whole source so they also catch multi-line forms. */
 const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
   {
@@ -366,12 +375,23 @@ const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
   },
   {
     rule: 'clock-calendar-date',
-    pattern:
-      /(?:\bnew\s+Date\(\s*(?:Date\.now\(\s*\)\s*)?\)|\bnow)\s*\.\s*(?:to(?:ISOString|JSON)\(\s*\)\s*\.\s*(?:slice|substring|substr|split)\b|to(?:LocaleDateString|DateString)\b|[gs]et(?:UTC)?(?:FullYear|Month|Date|Day|Hours)\b)|\.\s*format(?:ToParts)?\(\s*(?:new\s+Date\(\s*\)|Date\.now\(\s*\))\s*\)|\btimeZone\s*:\s*['"]Asia\/Seoul['"]|\bDate\.now\(\s*\)\s*[/%]\s*(?:86_?400_?000|864e5)\b/g,
+    pattern: new RegExp(
+      [
+        `(?:${clockRead}|\\bnow)${calendarCut}`,
+        // A name other than `now` (flagged where it is cut) bound straight to a clock read and cut into a day further on.
+        `\\b(?:const|let|var)\\s+(?!now\\b)([\\w$]+)\\s*(?::\\s*Date\\s*)?=\\s*${clockRead}\\s*;(?=[^]*?\\b\\1${calendarCut})`,
+        /\.\s*format(?:ToParts)?\(\s*(?:new\s+Date\(\s*\)|Date\.now\(\s*\))\s*\)/.source,
+        // A date-only Seoul formatter; one that names a time of day shows a stored instant's Seoul time.
+        /\{(?![^{}]*\b(?:hour|minute|second|timeStyle)\s*:)[^{}]*\btimeZone\s*:\s*['"]Asia\/Seoul['"]/
+          .source,
+        /\bDate\.now\(\s*\)\s*[/%]\s*(?:86_?400_?000|864e5)\b/.source,
+      ].join('|'),
+      'g',
+    ),
     layers: ['app', 'server', 'domain', 'scripts', 'tests', 'experiments'],
     allowedFiles: new Set(['domain/ledger.ts']),
     message:
-      'take the calendar day from seoulDate (domain/ledger.ts) on one instant the flow holds, and compute weeks and months with bounds; UTC, device-local and a second clock read each give another day around midnight',
+      "take the calendar day from seoulDate (domain/ledger.ts) on one instant the flow holds, and compute weeks and months with bounds; UTC, device-local and a second clock read each give another day around midnight. To show a stored instant's Seoul time of day, name hour, minute or timeStyle in the same Intl options literal",
   },
   {
     rule: 'clock-calendar-date',
@@ -379,7 +399,7 @@ const forbiddenPatterns: readonly ForbiddenPattern[] = Object.freeze([
       /\bdateFormat\s*=\s*"[^"\n]*yyyy|\.string\(\s*from:\s*Date\(\s*\)\s*\)|\bCalendar\.current\b|\bLocalDate(?:Time)?\.now\s*\(|\bnew\s+SimpleDateFormat\s*\(\s*"[^"\n]*yyyy|\bCalendar\.getInstance\s*\(/g,
     layers: ['ios', 'android'],
     message:
-      "never compute a calendar day from the device clock in native code; a UI test expects the date the app showed or saved (read the form's 날짜), since its clock read and the app's straddle midnight",
+      "never compute a calendar day from the device clock in native code. Production Android and iOS code records the instant (System.currentTimeMillis(), Date().timeIntervalSince1970) and leaves the day to the web layer's seoulDate; a UI test expects the date the app showed or saved (read the form's 날짜), since its clock read and the app's straddle midnight",
   },
   {
     rule: 'server-sync-io',
