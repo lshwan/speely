@@ -1,142 +1,161 @@
 # pstack in Speely
 
-pstack is vendored here from `cursor/plugins` (see `docs/process/pstack.md`). It
-runs inside this repo's harness, not beside it. Order of authority, highest
-first:
+pstack is this repo's workflow. Every session and every worker runs under
+`/poteto-mode`: match the task to a playbook, follow its steps and principles.
+This file binds pstack's names to this repo (`docs/process/pstack.md` says what
+was vendored and why). Order of authority, highest first:
 
 1. The user's direct instructions.
-2. `AGENTS.md`: branches, roles, the review gate, Orca worktrees.
-3. `.claude/rules/`: the code generation loop, trail first, coding style,
-   device and log rules, watching long-running work; and this repo's own agent
-   files (`.claude/agents/code-reviewer.md`, `.claude/agents/task-monitor.md`),
-   which set those agents' bar.
-4. This file.
-5. Everything else under the pstack skills and agents.
+2. **The repo's invariants**: what must not bend whichever playbook runs.
+   - `.claude/rules/coding-style.md`: naming, types, structure, money as
+     integer won, prohibited patterns, the logging and privacy rules.
+   - `.claude/rules/device-cloud-logs.md`: the production watch and the
+     logs every device and staging run must leave.
+   - `.claude/rules/code-exploration.md`: trail before grep.
+   - `AGENTS.md`, Always: no secrets or private data in Git, no deploy, store
+     submission or production change without the user's go.
+   - The live beta: never the user's S24 beta install, its port-4183 server or
+     its ledger, outside `npm run test:device` (`code-generation-loop.md`).
+   - Who runs what: the Verification surfaces below and "Run nothing long" in
+     `code-generation-loop.md`.
+   - The process limits: at most ten Orca worktrees; only the head
+     orchestrator merges, with `gh pr merge <number> --merge --delete-branch
+     --match-head-commit <sha>`; workers never merge, never push to `dev` or
+     `main`, never touch another worktree; a side discovery goes to the head
+     orchestrator (Scope below); the merge gate (Shipping below).
+   - Changing any of these invariants, or the files that hold them
+     (`AGENTS.md`, `.claude/rules/`, this file), needs the user's go: the head
+     orchestrator proposes it, and lands it on a harness PR only after the
+     user agrees.
+3. **pstack**: `/poteto-mode`, its playbooks, `worker.md`, the principles and
+   the workflow skills.
+4. **The bindings** below and the process rules that implement pstack steps
+   here: `AGENTS.md` (roles, slots, merge), `code-generation-loop.md` (the
+   verify-and-review step), `watching-long-running-work.md` (Babysit).
 
-When a pstack step contradicts 1 to 4, do what they say and name the swap in
-one line of your reply: `Speely: <pstack step> → <what you did>`. Do not stop
-or ask because of the swap. If following pstack would mean changing a rule in
-`AGENTS.md` or `.claude/rules/`, do not change it: report the exact rule and the
-conflict to the user.
+A binding replaces the pstack step it maps, in substance as well as in tool
+or path: use it without comment. If a pstack step would break an invariant, keep the
+invariant and say so in one line: `Speely: <pstack step> → <what you did>`.
 
-Read `references/claude-code.md` for the Cursor → Claude Code names. Where it
-and this file disagree, this file wins.
+## Questions
+
+No agent calls a tool that shows the user a question (`AskUserQuestion` is
+denied in `.claude/settings.json`), matching `worker.md`. A skill step that
+says to ask (interrogate's unclear intent, bugbot-triage's `ask`, a
+verification skill's unobservable facts) becomes: state your reading, act on
+it, and list it in the report. A skill the user runs to capture their own
+preferences (`automate-me`) asks in plain text in the reply. Make any choice you can undo,
+then say what you chose and why. A product or privacy-policy choice the user
+has not made is not assumed into code: take the most
+private reversible option or leave that part out, finish the rest, and list
+the open choice in your report. Stop only for a deploy, deleted data, a
+force-push to a shared branch, or a message to someone outside the run.
+
+## Outward-facing actions
+
+Reversible work inside the repo's own branches and PRs proceeds without asking.
+Anything that leaves them needs the user's explicit go: a deploy, a store
+submission, a production change, deleted data, a message or post to a person,
+or publishing content outside this repo.
 
 ## Roles
 
 - **Head orchestrator** (the session the user talks to, in the main checkout):
-  pstack's "delegate the implementation to a subagent" means an Orca worker per
-  `AGENTS.md` step 3, with a brief at intent altitude. The orchestrator may
-  spawn `poteto-agent` for reading, research, design sketches (`architect`,
-  `arena` candidates that are not pushed), and reviews, never for feature,
-  bug-fix or refactor code that lands. It merges; workers never do.
-- **Worker** (an agent in an Orca worktree): runs the playbook itself and may
-  spawn `poteto-agent` for parts of its own branch. Never merges, never pushes
-  to `dev` or `main`, never touches another worktree.
+  runs the playbook for the user's request. pstack's "delegate the
+  implementation" is an Orca worker (`AGENTS.md` step 3). It may spawn
+  `poteto-agent` for reading, research, design sketches and reviews, never for
+  product code that lands. It lands PRs; workers never do.
+- **Worker** (an agent in an Orca worktree): runs its playbook end to end on
+  its own branch, may spawn `poteto-agent` for parts of it, and opens the PR.
+  Never merges, never pushes to `dev` or `main`, never touches another worktree.
 - A `poteto-agent` inherits the role of the session that spawned it.
-- `code-reviewer` and `task-monitor` are not pstack agents. Their briefs never
-  carry `worker.md`'s "Read worker.md" line, and nothing in `worker.md` narrows
-  their bar: the reviewer still flags everything its file asks for, and
-  `task-monitor` stays read-only and makes no choices.
+- `code-reviewer` is the independent verifier pstack's Shipping playbook asks
+  for; `task-monitor` is Babysit's watcher. Their own files set their bar; their
+  briefs never carry `worker.md`'s first line.
 
 ## Branches, worktrees and PRs
 
-| pstack says                                             | In this repo                                                                                                                                                                                 |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Worktree off trunk / `main`                             | Orca worktree off `dev` (`AGENTS.md` step 3); a stacked unit uses its parent's branch as `--base-branch`.                                                                                    |
-| Diff "against `main`" / "the base branch, default main" | Against `origin/dev`, or the stacked parent's branch.                                                                                                                                        |
-| PR title `type(scope): subject`                         | `<area>: <subject>`, matching recent PRs (`ios suite: …`, `staging: …`, `harness: …`).                                                                                                       |
-| PR body headings                                        | Keep them, and the body must say what changed, what was verified and how, and what still needs a real run.                                                                                   |
-| Open the PR when the code is ready                      | Only after `code-reviewer` returns `VERDICT: PASS` and `trail check` passes; `gh pr create --base dev`.                                                                                      |
-| `gh pr merge --squash`, `origin pr merge`, `--auto`     | Head orchestrator only: `gh pr merge <number> --merge --delete-branch`, after the `AGENTS.md` step 4 gate.                                                                                   |
-| Force-push, retarget, rebase someone else's branch      | A worker force-pushes only its own branch with `--force-with-lease`; nobody touches another worker's branch.                                                                                 |
-| Any commit (`wip:`, per-fix, "commit liberally")        | Only on your own unit branch in your Orca worktree, staging only the files you changed; never `.claude/settings.json` or `.trail/` installer churn. On `dev` or `main` nothing is committed. |
-| Graphite (`gt`), Origin (`origin pr`)                   | Not used. `gh` only.                                                                                                                                                                         |
-| Cursor cloud agent as PR owner or verifier              | An Orca worker owns a PR. A verifier is a fresh `code-reviewer` or `poteto-agent` run, never the author.                                                                                     |
-| Spawn N owners in parallel                              | At most three units hold an Orca worktree at once, scheduled by touch range (`AGENTS.md` steps 2 and 3).                                                                                     |
-| `isolation: "worktree"` for arena, swarm or interrogate | Allowed for scratch candidates: never pushed, never a PR, and they do not count against the three Orca slots.                                                                                |
+| pstack                                                  | Speely                                                                                                                                  |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Trunk, `main`, "the base branch"                        | `dev` (`origin/dev`), or the stacked parent's branch. `main` moves only by a `dev` → `main` delivery the user asks for.                 |
+| A worktree or Cursor cloud agent that owns a PR         | An Orca worktree off `dev` (`AGENTS.md` step 3); at most ten at once, scheduled by touch range (step 2).                              |
+| `isolation: "worktree"` for arena, swarm or interrogate | Allowed for scratch candidates: never pushed, never a PR, not counted against the ten Orca slots.                                     |
+| PR title `type(scope): subject`                         | `<area>: <subject>` (`ios suite: …`, `staging: …`, `harness: …`).                                                                       |
+| Open the PR                                             | After the verify-and-review step passes and `trail check` runs: `gh pr create --base dev`, ready for review.                            |
+| `gh pr merge --squash`, `origin pr merge`, `--auto`     | Head orchestrator only: `gh pr merge <number> --merge --delete-branch --match-head-commit <sha>`.                                       |
+| Graphite (`gt`), Origin                                 | Not used; `gh` only.                                                                                                                    |
+| Force-push                                              | Only your own unit branch, with `--force-with-lease`.                                                                                   |
+| Commits                                                 | Only on your own unit branch, staging only the files you changed; never `.claude/settings.json` installer churn or `.trail/` internals. |
 
-## The review gate
+## Shipping: the merge gate
 
-pstack's gates are additions, never substitutes:
+A PR lands when Shipping's two conditions hold for its current head:
 
-- `code-reviewer` until `VERDICT: PASS` (`.claude/rules/code-generation-loop.md`)
-  is the only exit for code. `interrogate`, `arena`'s cross-judges, `no-comments`,
-  `blast-radius` and swarm verifiers may run before it; none of them replaces it.
-- `worker.md`'s "add no check, gate, sign-off or review round above the
-  kickoff" does not lift the loop, the checks in `.claude/rules/` or the
-  `AGENTS.md` step 4 gate. They are always part of the bar.
-- `/deslop` (Cursor `cursor-team-kit`) does not exist here. Before review, run
-  `no-comments` and, if you want a cleanup pass, the built-in `/simplify`; the
-  coding style in `.claude/rules/coding-style.md` is the standard either way.
-- Tests land with every behaviour change or bug fix, whatever the `tdd` skill's
-  "use only when asked" says (`code-generation-loop.md`, Verification).
-- Comments follow `.claude/rules/coding-style.md` (Comments). Its one-line
-  footgun warnings (a WebView gap, a SQLite transaction boundary, a race with a
-  late response, a privacy invariant) are kept even when they are about our own
-  code; Comment Sicko may flag them, but does not delete them.
+- **Its checks pass**: CI green (`gh pr checks`), or every failure shown to
+  fail the same way on `dev` already.
+- **An independent verdict covers it**: `code-reviewer` `VERDICT: PASS` from an
+  agent that did not write the code, given the PR diff and the unit's intent.
+  It runs the change's tests and specs; green CI alone is not a verdict.
+  `interrogate`, arena judges, swarm verifiers and `no-comments` may run first
+  and add to it.
+
+A verdict covers the PR's whole patch, not a SHA. After a rebase, compute
+`git diff $(git merge-base origin/dev <head>) <head> | git patch-id --stable`
+for the reviewed head and for the new head. Equal ids keep the verdict. Any
+difference, tests and docs included, gets a fresh review of what changed; this
+replaces Shipping step 3's allowance for test, doc and lint-config drift.
+
+A docs-only PR needs no verdict and merges at once: one whose every changed
+file is under `docs/` or is a `.trail/learnings/` note. `AGENTS.md`,
+anything under `.claude/`, settings, workflows and every other file always need
+a verdict.
 
 ## Verification surfaces
 
-pstack's "drive the real surface with the control skill" (`control-ui`,
-`control-cli`, a Cursor cloud agent) maps to:
+pstack's "drive the real surface" (`control-ui`, `control-cli`, a cloud agent):
 
-- Vitest (`npx vitest run tests/<layer>/<file>`) and a single Playwright spec
-  (`npx playwright test tests/e2e/<name>.spec.ts --project=desktop`): run them.
-- `npm run check`, `npm run build`, `npm run test:e2e`: head orchestrator only.
-- Real-model runs, `scripts/device/` harnesses, native builds, emulators,
-  `npm run beta:local`: user-started. Say so and give the command.
-- `npm run test:device` (head orchestrator only) is the one sanctioned path
-  onto the phone, under `.claude/rules/device-cloud-logs.md`. Never the user's
-  live beta, its 4183 server or its ledger.
+- Vitest (`npx vitest run tests/<layer>/<file>`) and one Playwright spec
+  (`npx playwright test tests/e2e/<name>.spec.ts --project=desktop`): anyone.
+- `npm run check`, `npm run build`, `npm run test:e2e`, `npm run test:device`
+  (under `device-cloud-logs.md`): head orchestrator.
+- `infra/scripts/staging.sh` (billable, drives the test phone): head
+  orchestrator only, when the user has asked for a staging run, and only that
+  subcommand; otherwise report the command.
+- Real-model runs, `scripts/device/` harnesses, native builds and emulators,
+  `npm run beta:local`: not run by an agent; report the command.
 
-"Reproduce it yourself before asking" stops at these lines: past them, report
-the command the user should run.
+## Babysit and long runs
 
-## Watching long work
+pstack's `/loop` + `watch-pr` is `/loop` + the `task-monitor` subagent running
+`python3 .claude/scripts/worktree-status.py`
+(`.claude/rules/watching-long-running-work.md`). `watch-pr`, `bootstrap.ts`,
+`worktree-audit.sh`, Bugbot and Cursor Automations are absent: skip those steps
+with one line.
 
-pstack's `/loop` + `watch-pr` (`babysit`, `shipping`, `autopilot-*`,
-`autonomous-run`) maps to `/loop` + the `task-monitor` subagent running
-`python3 .claude/scripts/worktree-status.py`, per
-`.claude/rules/watching-long-running-work.md`. `watch-pr`, `bootstrap.ts` and
-`worktree-audit.sh` are not vendored. Bugbot and Cursor Automations are absent:
-skip those steps with one line.
+## Scope
 
-## Autonomy
-
-- pstack's "external actions proceed without asking" does not apply to anything
-  outward-facing beyond this repo's own branch and PR: public deployment and
-  app-store submission need the user's explicit go (`AGENTS.md`, Always), and
-  so do messages to people.
-- "Never block on the human" holds for reversible engineering choices. Product
-  and privacy-policy choices the user has not made are asked, not assumed
-  (`AGENTS.md` step 1, `code-generation-loop.md` Scope).
-- Long runs follow `code-generation-loop.md`'s "Run nothing long" list.
-- Scope stays the brief's. A side discovery (a broken skill, a related bug, a
-  flaky verifier, tooling drift) is reported to the head orchestrator as a
-  candidate unit, never fixed or opened as an extra PR by the worker
-  (`AGENTS.md`, Worker; `code-generation-loop.md`, Scope). Harness and skill
-  fixes go through the orchestrator's own harness branch.
+A side discovery outside a worker's brief (a broken skill, a related bug, a
+flaky test, tooling drift) goes to the head orchestrator as a candidate unit,
+not into the worker's PR. Harness and skill changes land on the orchestrator's
+own harness branch through the same gate.
 
 ## Code discovery and learnings
 
-- trail first (`.claude/rules/code-exploration.md`): `how`, `why`, `recall`,
-  `blast-radius`, `architect` and every subagent brief start with `trail ask`,
-  `trail grep`, `trail callers` or `trail skeleton`, never a raw grep.
-- Put this line in every subagent brief: _"This repo is trail-indexed — use the
-  trail CLI (`trail ask --source`, `trail grep`, `trail callers`,
-  `trail skeleton`) for code discovery before any grep or file read, and read
-  relevant `.trail/learnings/` first."_
-- `reflect`, `correct` and `automate-me` route a durable lesson to
-  `trail note` (decisions, footguns) or to a skill edit on a PR. A rule change
-  goes to the user (`docs/process/rules-and-learnings.md`). Never edit an
-  existing learning.
+- trail first: `how`, `why`, `recall`, `blast-radius`, `architect` and every
+  subagent brief start with `trail ask`, `trail grep`, `trail callers` or
+  `trail skeleton`.
+- Every subagent brief carries: _"This repo is trail-indexed — use the trail
+  CLI (`trail ask --source`, `trail grep`, `trail callers`, `trail skeleton`)
+  for code discovery before any grep or file read, and read relevant
+  `.trail/learnings/` first."_
+- `reflect`, `correct` and `automate-me` save a durable lesson with
+  `trail note` (never an edit to an existing learning), or as a skill, rule or
+  check change on a harness PR whose description names the change.
 
 ## Models
 
-There is no `/setup-pstack` and no `~/.claude/rules/pstack-models.md`: nothing
-is installed outside the repo. Map pstack's model slugs this way, and omit
-`model` whenever a row says so:
+No `/setup-pstack` and nothing in `~/.claude`. pstack's model slugs map to
+`Agent` calls; omit `model` where a row says so:
 
 | pstack role or slug                                       | `Agent` call                                                 |
 | --------------------------------------------------------- | ------------------------------------------------------------ |
@@ -148,11 +167,11 @@ is installed outside the repo. Map pstack's model slugs this way, and omit
 
 ## Paths
 
-- Skills live in `.claude/skills/<name>/SKILL.md`, agents in `.claude/agents/`.
-  They are project skills, so commands take no `pstack:` prefix:
-  `/poteto-mode`, `/how`, `subagent_type: "poteto-agent"`.
-- Scratch files, resume notes and decision logs go in the session scratchpad,
-  or `reports/` when they must outlive it; never `/tmp` and never tracked.
+- Skills: `.claude/skills/<name>/SKILL.md`; agents: `.claude/agents/`. No
+  `pstack:` prefix: `/poteto-mode`, `/how`, `subagent_type: "poteto-agent"`.
+- Read `references/claude-code.md` for the Cursor → Claude Code names.
+- Scratch files, resume notes and decision logs: the session scratchpad, or
+  `reports/` when they must outlive it; never `/tmp`, never tracked.
 - `docs/guide/` is not vendored: link
   `https://github.com/cursor/plugins/tree/<pinned commit>/pstack/docs/guide`
   with the commit from `docs/process/pstack.md`.

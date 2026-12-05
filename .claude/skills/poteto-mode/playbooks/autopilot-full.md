@@ -1,6 +1,6 @@
 ### Autopilot-full
 
-**In this repo:** each owner is an Orca worker (at most three at once, `AGENTS.md` step 3), not a Cursor cloud agent. The swarm's verdict adds to the `AGENTS.md` step 4 gate and never replaces it. Only the head orchestrator merges, with `gh pr merge <number> --merge --delete-branch`, so step 5's "the owner merges" reads "the head orchestrator merges". `/deslop` and the control skills map per `references/speely.md`.
+**In this repo:** each owner is an Orca worker (at most ten at once, `AGENTS.md` step 3), not a Cursor cloud agent. The swarm's verdict adds to the `AGENTS.md` step 4 gate and never replaces it. Only the head orchestrator merges, with `gh pr merge <number> --merge --delete-branch --match-head-commit <sha>`, so step 5's "the owner merges" reads "the head orchestrator merges". `/deslop` and the control skills map per `references/speely.md`.
 
 **You own the verdicts, never the PRs. One owner carries each PR from build to merge, and nothing merges until your swarm, which never wrote the code, has proven the code that lands.**
 

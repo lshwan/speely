@@ -1,6 +1,6 @@
 ### Shipping
 
-**In this repo:** only the head orchestrator lands PRs, one at a time into `dev`, with `gh pr merge <number> --merge --delete-branch`, after the `AGENTS.md` step 4 gate (green CI, `code-reviewer` `VERDICT: PASS`, the PR does exactly its unit). Read every step through `references/speely.md`: no Origin, no Cursor cloud agents, no `--squash`, no `--auto`.
+**In this repo:** only the head orchestrator lands PRs, one at a time into `dev`, with `gh pr merge <number> --merge --delete-branch --match-head-commit <sha>`, once its checks pass and an independent verdict covers its head (`references/speely.md`, Shipping: the verifier is `code-reviewer`, and its patch-id rule, stricter than step 3's, decides whether a verdict survives a rebase). No Origin, no Cursor cloud agents, no `--squash`, no `--auto`.
 
 **You own what lands. Verify each PR independently, land only the verified run from the root, then keep your hands off the stack.**
 

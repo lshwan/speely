@@ -15,7 +15,7 @@ so the rules stay short and stable.
 | What was built and verified, step by step                    | `docs/status/implementation-progress.md`                        |
 | How a process works and why                                  | `docs/process/`                                                 |
 | Validation runs and their scope                              | `docs/validation/`                                              |
-| Vendored agent workflow skills (pstack) and how they defer   | `.claude/skills/`; see `docs/process/pstack.md`                 |
+| The pstack workflow and how the repo binds it                | `.claude/skills/`; see `docs/process/pstack.md`                 |
 
 Edit a rule file only when the rule itself changes. After a change lands, don't
 rewrite the rules to describe the new state; save a learning instead. Before

@@ -1,5 +1,8 @@
 # Code generation loop
 
+This is the verify-and-review step of pstack's Feature, Bug-fix and Refactoring
+playbooks in this repo (`/poteto-mode`, `references/speely.md`).
+
 You write the code; a fresh reviewer decides when it is done.
 
 ```
@@ -19,6 +22,8 @@ are the worst available judge of your own fresh diff.
 Skip only for: config-value edits (a port, a timeout, a model path, a limit
 constant); single-line fixes correct on sight; non-code edits (`docs/`, rules,
 memory, trail learnings, report pages); throwaway exploration in the scratchpad.
+A harness PR (`AGENTS.md`, `.claude/`, settings) still needs a verdict to merge
+(`AGENTS.md` step 4).
 Everything else runs — new modules, functions, React components, zod schemas,
 Fastify routes, `Store` methods, native bridge code (Java/Swift), bug fixes, any
 refactor crossing files, and anything whose being wrong is expensive to find
@@ -34,7 +39,7 @@ with the reason.
 1. **Implement.** Read the surrounding code and match it — naming, error handling,
    idiom. Extend what exists over adding a parallel path.
    Follow `.claude/rules/coding-style.md` and `.claude/rules/code-exploration.md`;
-   `AGENTS.md` wins on conflict.
+   their invariants hold over any playbook step.
 2. **Static-check it yourself** before spending a reviewer — see *Verification*. A
    failing check is something to fix now, not a finding to report.
 3. **Review.** Launch `code-reviewer` with the diff (or the commit range / file
@@ -142,7 +147,8 @@ Until a round returns `PASS`, the work is not *done*, *complete*, *working*, or
 - Stay inside what was asked. An unrelated bug gets mentioned, not fixed.
 - Ambiguity that changes the implementation: take the reading a careful colleague
   would take, state the assumption, keep going. Product or privacy-policy choices
-  the user has not made (e.g. data retention) are not yours to assume — ask.
+  the user has not made (e.g. data retention) are not yours to assume: take the
+  most private reversible option or leave that part out, and report the open choice.
 - No new dependency, config file, or abstraction layer unless the task needs it.
 
 ## What to report

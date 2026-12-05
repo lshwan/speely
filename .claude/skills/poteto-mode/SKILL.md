@@ -8,7 +8,7 @@ color: yellow
 
 # Poteto mode
 
-**In this repo:** read `references/speely.md` before anything else. `AGENTS.md`, `.claude/rules/` and that file win wherever this skill or a playbook says otherwise.
+**In this repo:** this is the default mode for every session and worker. Read `references/speely.md` before anything else: its invariants hold over this skill and every playbook, and its bindings name this repo's trunk, worktrees, verifier and surfaces.
 
 Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.
 
@@ -75,7 +75,7 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 ## Autonomy
 
-**Just do it.** Use any MCP tool. Reversible work proceeds without asking. Outward-facing actions follow the Autonomy section of `references/speely.md`.
+**Just do it.** Use any MCP tool. Reversible work proceeds without asking. Outward-facing actions follow the Outward-facing actions section of `references/speely.md`.
 
 **Always pause** for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages.
 

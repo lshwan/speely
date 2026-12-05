@@ -1,5 +1,8 @@
 # Watching long-running work
 
+This is pstack's Babysit and Shipping watch in this repo (`watch-pr` is not
+vendored).
+
 Worker worktrees, PR CI and anything else that outlives the turn are watched
 with `/loop` + the `task-monitor` subagent. Arm the loop in the same turn you
 start the work, say the interval, and say what will make you stop it.
@@ -13,7 +16,7 @@ trailing `state:` line into the next tick.
 
 For the Orca worktrees the target is `python3 .claude/scripts/worktree-status.py`
 (one line per worker: agent state, commits, PR, CI; one per open PR without a
-worktree; the worktree count; the shared runner's CI queue, with runs to
+worktree; the worktree count; the CI queue, with runs to
 cancel). Each tick runs that script, not commands re-derived per tick; when a
 check needs more, change the script.
 
@@ -34,7 +37,7 @@ not that gate.
   target's stable fields for 3 ticks (an open PR with CI still pending is
   covered by the stuck-CI check instead); a CI run that validates nothing a
   PR still needs (merged code, a merged or closed PR, a superseded push) —
-  cancel it; jobs queued with the runner idle; worktrees above the limit.
+  cancel it; worktrees above the limit.
 - **Read-only**: the loop and the monitor never kill, stop, restart or resubmit
   anything; they report and the main session decides.
 - **Lifetime**: the loop dies with the session — say so if the work may outlive
