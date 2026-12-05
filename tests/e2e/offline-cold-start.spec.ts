@@ -23,7 +23,7 @@ function countApiTraffic(page: Page, account: SyntheticAccount): ApiTraffic {
 async function rememberedSessionOwner(page: Page): Promise<string | null> {
   return page.evaluate(async () => {
     const lastSession = await import('/app/offline/last-session.ts' as string);
-    const stored = await lastSession.loadLastSession(Date.now());
+    const stored = await lastSession.readLastSession();
     return stored?.ownerId ?? null;
   });
 }
@@ -36,7 +36,9 @@ async function startOffline(page: Page): Promise<void> {
 }
 
 async function recordOffline(page: Page, merchant: string, amountWon: number): Promise<void> {
-  await page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }).click();
+  const recordMore = page.getByRole('button', { name: '소비 더 기록하기', exact: true });
+  if (await recordMore.isVisible()) await recordMore.click();
+  else await page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }).click();
   await page.getByRole('button', { name: '직접 기록', exact: true }).click();
   await page.getByLabel('어디에서', { exact: true }).fill(merchant);
   await page.getByLabel('카드·결제 수단', { exact: true }).fill('삼성');
@@ -86,19 +88,23 @@ for (const reconnection of reconnections)
 
     await startOffline(page);
     await recordOffline(page, 'COLD START CAFE', 7300);
+    await recordOffline(page, 'COLD START BAKERY', 4000);
+    await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toContainText(
+      'COLD START CAFE',
+    );
     expect(traffic.transactionPosts).toBe(0);
 
     const checksBeforeReconnect = traffic.sessionChecks;
     await reconnect(page, reconnection);
 
-    await expect(page.locator('.big-money')).toContainText('7,300');
+    await expect(page.locator('.big-money')).toContainText('11,300');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(traffic.sessionChecks - checksBeforeReconnect).toBe(1);
     expect(traffic.transactionPosts).toBe(1);
-    expect(await storedTransactionCount(page, account)).toBe(1);
+    expect(await storedTransactionCount(page, account)).toBe(2);
 
     await page.reload();
-    await expect(page.locator('.big-money')).toContainText('7,300');
+    await expect(page.locator('.big-money')).toContainText('11,300');
     await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
     await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toHaveCount(0);
     expect(traffic.transactionPosts).toBe(1);
@@ -164,3 +170,42 @@ test('signing out removes the offline start', async ({ page }) => {
     page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }),
   ).toHaveCount(0);
 });
+
+const dayMs = 86400_000;
+
+for (const restartedWith of ['network', 'no-network'] as const)
+  test(`ids that expire after an offline start still settle its record at that start (restarted with ${restartedWith})`, async ({
+    page,
+  }) => {
+    const nowMs = Date.now();
+    await page.clock.setFixedTime(nowMs - 8 * dayMs);
+    const account = await registerSyntheticAccount(page.request, '만료 시작');
+    await page.goto('/');
+    await expect(page.locator('.big-money')).toHaveText('0원');
+    await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
+    const traffic = countApiTraffic(page, account);
+
+    await page.clock.setFixedTime(nowMs - 2 * dayMs);
+    await startOffline(page);
+    await recordOffline(page, 'EXPIRING CAFE', 5100);
+
+    await page.clock.setFixedTime(nowMs);
+    if (restartedWith === 'no-network') {
+      await page.reload();
+      await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
+      await expect(
+        page.getByRole('status').filter({ hasText: '이 기기에 보관했어요' }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }),
+      ).toHaveCount(0);
+      expect(await rememberedSessionOwner(page)).toBeNull();
+      expect(traffic.transactionPosts).toBe(0);
+      return;
+    }
+
+    await reconnect(page, 'after-restart');
+    await expect(page.locator('.big-money')).toContainText('5,100');
+    expect(traffic.transactionPosts).toBe(1);
+    expect(await storedTransactionCount(page, account)).toBe(1);
+  });

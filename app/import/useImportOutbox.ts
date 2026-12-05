@@ -18,6 +18,7 @@ type ImportOutbox = {
   ready: boolean;
   recovered: PendingImport | null;
   stage: (staged: StagedImport) => Promise<PendingImport>;
+  hold: (staged: StagedImport) => Promise<PendingImport>;
   hasQueued: () => boolean;
   removeQueued: () => Promise<void>;
   forget: (pending: PendingImport) => Promise<void>;
@@ -87,6 +88,16 @@ export function useImportOutbox(
     return saved;
   }
 
+  /** Adds rows to the request held for a later session check; none of it has been sent, so one resend covers all. */
+  async function hold({
+    transactions,
+    resolutions,
+    captureId,
+  }: StagedImport): Promise<PendingImport> {
+    const heldTransactions = queued.current?.payload.transactions ?? [];
+    return stage({ transactions: [...heldTransactions, ...transactions], resolutions, captureId });
+  }
+
   async function removeQueued(): Promise<void> {
     const pending = queued.current;
     if (!pending) return;
@@ -106,6 +117,7 @@ export function useImportOutbox(
     ready,
     recovered,
     stage,
+    hold,
     hasQueued: () => queued.current !== null,
     removeQueued,
     forget,

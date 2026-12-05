@@ -61,25 +61,33 @@ export async function rememberLastSession(session: LastSession): Promise<void> {
   await store.write({ current, payload: session, staleMessage });
 }
 
-/** The stored session if it may still start the app offline; an expired or unreadable one is erased. */
-export async function loadLastSession(nowMs: number): Promise<LastSession | undefined> {
+/** The stored session, expired or not, for a check that settles it now; an unreadable record is erased. */
+export async function readLastSession(): Promise<LastSession | undefined> {
   const stored = await readStored();
-  if (!stored) return undefined;
-  if (stored.type === 'readable' && isLastSessionFresh(stored.payload, nowMs))
-    return stored.payload;
-
-  await store.remove({ current: stored.metadata, staleMessage });
+  if (stored?.type === 'readable') return stored.payload;
+  if (stored) await store.remove({ current: stored.metadata, staleMessage });
   return undefined;
 }
 
-/** The stored session, marked as started offline so a later run still settles what was recorded during it. */
-export async function startOfflineFromLastSession(nowMs: number): Promise<LastSession | undefined> {
-  const session = await loadLastSession(nowMs);
-  if (!session || session.offlineStarted) return session;
+/** Whether the app may start offline, and on which ids; an expired session is erased but still named once. */
+export type OfflineStartAttempt =
+  | { type: 'started'; session: LastSession }
+  | { type: 'expired'; session: LastSession }
+  | { type: 'none' };
+
+/** Marks a fresh session as started offline, so a later run still settles what was recorded during it. */
+export async function startOfflineFromLastSession(nowMs: number): Promise<OfflineStartAttempt> {
+  const session = await readLastSession();
+  if (!session) return { type: 'none' };
+  if (!isLastSessionFresh(session, nowMs)) {
+    await forgetLastSession();
+    return { type: 'expired', session };
+  }
+  if (session.offlineStarted) return { type: 'started', session };
 
   const started = { ...session, offlineStarted: true };
   await rememberLastSession(started);
-  return started;
+  return { type: 'started', session: started };
 }
 
 export async function forgetLastSession(): Promise<void> {

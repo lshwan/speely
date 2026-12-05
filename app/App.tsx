@@ -112,7 +112,7 @@ function App() {
   const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const lastSession = useLastSession();
   const rememberConfirmedSession = useEffectEvent(lastSession.remember);
-  const [signInNotice, setSignInNotice] = useState('');
+  const [sessionNotice, setSessionNotice] = useState('');
   const [offlineResend, setOfflineResend] = useState(false);
   const [page, setPage] = useState<Page>('dashboard');
 
@@ -194,7 +194,7 @@ function App() {
       const data = await apiGet(accountSummarySchema, '/me');
       setCsrf(data.csrf);
       const offlineCheck = await lastSession.confirmSession(data);
-      setSignInNotice('');
+      setSessionNotice('');
       setMe(data);
       setGroup(g =>
         offlineCheck.type === 'same-ledger'
@@ -207,7 +207,8 @@ function App() {
       else {
         setSessionUnavailable(true);
         setError((e as Error).message);
-        await lastSession.startOffline();
+        const offlineCheck = await lastSession.startOffline();
+        setSessionNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
       }
     } finally {
       sessionRequestPending.current = false;
@@ -219,7 +220,7 @@ function App() {
     setMe(null);
     setCsrf('');
     const offlineCheck = await lastSession.refuseSession();
-    setSignInNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
+    setSessionNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
   }
 
   function resumeAfterOfflineStart(offlineCheck: OfflineStartCheck) {
@@ -721,6 +722,7 @@ function App() {
         <strong>speely</strong>
         <span role="alert">서버에 연결하지 못해 로그인 상태를 확인할 수 없어요.</span>
         <span>연결을 확인한 뒤 다시 시도해 주세요.</span>
+        {sessionNotice && <span role="status">{sessionNotice}</span>}
         <button
           className="secondary"
           onClick={() => {
@@ -739,7 +741,7 @@ function App() {
       <Auth
         key={verificationToken !== undefined ? 'verify-login' : 'auth'}
         verifyEmail={verificationToken !== undefined}
-        notice={signInNotice}
+        notice={sessionNotice}
         onLogin={() => void loadMe()}
       />
     );

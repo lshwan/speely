@@ -49,7 +49,7 @@ import { DuplicateReviewForm, type DuplicateReviewState } from './DuplicateRevie
 import { ImportDraftControls } from './ImportDraftControls';
 import { ImportPreview, type PreviewRow } from './ImportPreview';
 import { ManualDraftControls } from './ManualDraftControls';
-import { PendingImportRecovery } from './PendingImportRecovery';
+import { PendingImportRecovery, type PendingImportAction } from './PendingImportRecovery';
 import { RefundLink } from './RefundLink';
 import { useDialogFocusTrap } from './useDialogFocusTrap';
 import { useImportDraft } from './useImportDraft';
@@ -408,15 +408,14 @@ export function ImportDialog({
     transactions: TransactionInput[],
     resolutions: DuplicateResolution[] = [],
   ) {
-    const staged = await outbox.stage({
-      transactions,
-      resolutions,
-      captureId: initialCapture?.id ?? null,
-    });
+    const captureId = initialCapture?.id ?? null;
     if (delivery === 'hold-until-session-check') {
+      await outbox.hold({ transactions, resolutions, captureId });
       outbox.showQueued();
       return;
     }
+
+    const staged = await outbox.stage({ transactions, resolutions, captureId });
 
     try {
       const results = await postTransactions(group, transactions, resolutions);
@@ -1048,6 +1047,30 @@ export function ImportDialog({
     );
   }
 
+  function pendingAction(pending: PendingImport): PendingImportAction {
+    switch (delivery) {
+      case 'send':
+        return { type: 'resend', onResend: () => resendPending(pending) };
+      case 'hold-until-session-check':
+        return { type: 'held', onRecordMore: startNextHeldEntry };
+      default: {
+        const unhandled: never = delivery;
+        return unhandled;
+      }
+    }
+  }
+
+  /** A held request has not been sent, so the next entry gets its own id and an empty form. */
+  function startNextHeldEntry() {
+    manualId.current = crypto.randomUUID();
+    manualValues.current = {};
+    setManualRefundOf(null);
+    setManualFormVersion(version => version + 1);
+    setPreviewRows([]);
+    setError('');
+    outbox.hideRecovered();
+  }
+
   function renderContent() {
     if (!outbox.ready) return <p role="status">기기의 등록 대기함을 확인하고 있어요.</p>;
 
@@ -1057,7 +1080,7 @@ export function ImportDialog({
         <PendingImportRecovery
           pending={pending}
           busy={busy}
-          onResend={delivery === 'send' ? () => resendPending(pending) : undefined}
+          action={pendingAction(pending)}
           onForget={() => forgetPending(pending)}
         />
       );

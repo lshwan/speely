@@ -3,13 +3,13 @@ import type { AccountSummary } from '../../domain/contracts';
 import { listPendingImports } from './import-outbox';
 import {
   forgetLastSession,
-  loadLastSession,
+  readLastSession,
   rememberLastSession,
   startOfflineFromLastSession,
   type LastSession,
 } from './last-session';
 
-/** What a server-confirmed session means for entries recorded during an offline start. */
+/** What a session check means for entries recorded during an offline start. */
 export type OfflineStartCheck =
   { type: 'none' } | { type: 'same-ledger'; groupId: string; queued: boolean } | { type: 'held' };
 
@@ -17,7 +17,7 @@ type LastSessionControls = {
   offlineStart: LastSession | null;
   remember: (ownerId: string, groupId: string) => void;
   forget: () => Promise<void>;
-  startOffline: () => Promise<void>;
+  startOffline: () => Promise<OfflineStartCheck>;
   confirmSession: (me: AccountSummary) => Promise<OfflineStartCheck>;
   refuseSession: () => Promise<OfflineStartCheck>;
 };
@@ -29,6 +29,12 @@ async function hasQueuedImports(session: LastSession): Promise<boolean> {
     // An unreadable queue may still hold the entries: report them kept rather than gone.
     return true;
   }
+}
+
+async function heldCheck(session: LastSession): Promise<OfflineStartCheck> {
+  return session.offlineStarted && (await hasQueuedImports(session))
+    ? { type: 'held' }
+    : { type: 'none' };
 }
 
 /** The ids that let the app start offline, and the check that hands an offline start back to the server. */
@@ -55,7 +61,10 @@ export function useLastSession(): LastSessionControls {
     enterOfflineStart(null);
     if (inMemory) return inMemory;
 
-    const stored = await serialize(() => loadLastSession(Date.now())).catch(() => undefined);
+    const stored = await serialize(readLastSession).catch(
+      // An unreadable store cannot name the ledger: its entries stay in that ledger's import dialog.
+      () => undefined,
+    );
     return stored?.offlineStarted ? stored : undefined;
   }
 
@@ -69,33 +78,48 @@ export function useLastSession(): LastSessionControls {
     return serialize(forgetLastSession);
   }
 
-  async function startOffline(): Promise<void> {
-    const session = await serialize(() => startOfflineFromLastSession(Date.now())).catch(
+  async function startOffline(): Promise<OfflineStartCheck> {
+    const attempt = await serialize(() => startOfflineFromLastSession(Date.now())).catch(
       // An unreadable store only means no offline start: the plain connection screen still shows.
-      () => undefined,
+      () => ({ type: 'none' as const }),
     );
-    enterOfflineStart(session ?? null);
+    switch (attempt.type) {
+      case 'started':
+        enterOfflineStart(attempt.session);
+        return { type: 'none' };
+      case 'expired':
+        enterOfflineStart(null);
+        return heldCheck(attempt.session);
+      case 'none':
+        enterOfflineStart(null);
+        return { type: 'none' };
+      default: {
+        const unhandled: never = attempt;
+        return unhandled;
+      }
+    }
   }
 
   async function confirmSession(me: AccountSummary): Promise<OfflineStartCheck> {
     const session = await takeOfflineStart();
     if (!session) return { type: 'none' };
 
-    const queued = await hasQueuedImports(session);
     const sameLedger =
       me.user.id === session.ownerId && me.groups.some(group => group.id === session.groupId);
-    if (sameLedger) return { type: 'same-ledger', groupId: session.groupId, queued };
+    if (!sameLedger) return heldCheck(session);
 
-    return queued ? { type: 'held' } : { type: 'none' };
+    return {
+      type: 'same-ledger',
+      groupId: session.groupId,
+      queued: await hasQueuedImports(session),
+    };
   }
 
   async function refuseSession(): Promise<OfflineStartCheck> {
     const session = await takeOfflineStart();
     // Left behind, the ids still expire in seven days, and an offline start on them can never send.
     await forget().catch(() => {});
-    if (!session) return { type: 'none' };
-
-    return (await hasQueuedImports(session)) ? { type: 'held' } : { type: 'none' };
+    return session ? heldCheck(session) : { type: 'none' };
   }
 
   return { offlineStart, remember, forget, startOffline, confirmSession, refuseSession };
