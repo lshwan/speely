@@ -206,6 +206,31 @@ test.each(contracts)(
   },
 );
 
+test("a newer server's extra fields at any depth reach the caller, so a saved document round-trips whole", async () => {
+  const [widget] = dashboard.document.widgets;
+  const newer = {
+    ...dashboard,
+    document: {
+      ...dashboard.document,
+      layout: 'grid',
+      widgets: [{ ...widget, icon: 'cup', query: { ...widget.query, tag: 'weekly' } }],
+    },
+  };
+  respondWith([newer]);
+  await expect(apiGet(z.array(savedDashboardSchema), '/groups/g/dashboards')).resolves.toEqual([
+    newer,
+  ]);
+
+  respondWith([{ id: 'r', ownerId: 'owner', rule: { ...rule, weekdays: [1, 2] } }]);
+  await expect(apiGet(ledgerRuleListSchema, '/groups/g/rules')).resolves.toEqual([
+    { id: 'r', ownerId: 'owner', rule: { ...rule, weekdays: [1, 2] } },
+  ]);
+
+  const answer = { text: '3건', widget: { ...widget, icon: 'cup' } };
+  respondWith(answer);
+  await expect(apiGet(chatAnswerSchema, '/groups/g/chat')).resolves.toEqual(answer);
+});
+
 test('a drifted reply to a save says the save may have happened and carries its error reference', async () => {
   respondWith({ saved: true }, { 'x-trace-id': '4bf92f3577b34da6a3ce929d0e0e4736' });
   await expect(

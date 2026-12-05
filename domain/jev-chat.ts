@@ -2,7 +2,7 @@ import { z } from 'zod';
 import {
   categorySchema,
   periodSchema,
-  widgetSchema,
+  replyWidgetSchema,
   type LedgerQuery,
   type Period,
 } from './contracts';
@@ -40,7 +40,10 @@ type ChatPlanQuery = {
 type ChatPlan = { answerable: false } | { answerable: true; query: ChatPlanQuery; kind: ChatKind };
 
 /** The parts of a chat reply the app shows: the answer, and a widget the user may add to the diary. */
-export const chatAnswerSchema = z.object({ text: z.string(), widget: widgetSchema.optional() });
+export const chatAnswerSchema = z.object({
+  text: z.string(),
+  widget: replyWidgetSchema.optional(),
+});
 
 export const chatClarification = '기간과 보고 싶은 소비를 조금 더 구체적으로 알려주세요.';
 

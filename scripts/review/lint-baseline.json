@@ -129,7 +129,6 @@
     "typescript(no-non-null-assertion)": 1
   },
   "domain/contracts.ts": {
-    "eslint(id-length)": 2,
     "eslint(no-control-regex)": 1
   },
   "domain/design-equality.ts": {
