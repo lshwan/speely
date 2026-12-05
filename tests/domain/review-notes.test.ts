@@ -63,6 +63,12 @@ describe('withMonthDayYear', () => {
     const row = withMonthDayYear(reviewed('12,500원(일시불)12/04'), { raw: glued, today });
     expect([row.date, row.evidence.date]).toEqual(['2026-12-04', '12/04']);
 
+    const plainAmount = withMonthDayYear(reviewed('5000원(일시불)12/04'), {
+      raw: '승인 5000원(일시불)12/04',
+      today,
+    });
+    expect(plainAmount.date).toBe('2026-12-04');
+
     const timed = withMonthDayYear(reviewed('12/04 12:34'), { raw: notification, today });
     expect([timed.date, timed.evidence.date]).toEqual(['2026-12-04', '12/04']);
   });
@@ -78,6 +84,10 @@ describe('withMonthDayYear', () => {
       withMonthDayYear(reviewed('12/03~12/04'), { raw: '승인 12/03~12/04', today }).date,
     ).toBeNull();
     expect(withMonthDayYear(reviewed('12:34'), { raw: notification, today }).date).toBeNull();
+    for (const written of ['2025년 12월 4일 12:34', '24년 12월 4일'])
+      expect(
+        withMonthDayYear(reviewed(written), { raw: `승인 ${written}`, today }).date,
+      ).toBeNull();
     expect(withMonthDayYear(reviewed(null), { raw: notification, today }).date).toBeNull();
   });
 

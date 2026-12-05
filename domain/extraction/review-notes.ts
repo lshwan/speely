@@ -12,6 +12,9 @@ export const reviewNoteIssues: ReadonlySet<string> = new Set([yearInferredIssue,
 
 type ReviewedRow = ExtractedTransaction & { readonly issues: readonly string[] };
 
+/** A written year ("2025-", "2025/", "2025년", "24년") means the date is not a month and day alone. */
+const writtenYear = /(?<!\d)(?:\d{4}\s*[./-]|\d{2,4}\s*년)/;
+
 /** A month and day ("12/04", "12월 4일") that is no part of a longer number, date or clock time. */
 const monthDayPiece = /(?<![\d.,/:-])(\d{1,2})\s*(?:[./-]|월)\s*(\d{1,2})(?:\s*일)?(?![\d.,/:-])/g;
 
@@ -26,6 +29,8 @@ export function withMonthDayYear<Row extends ReviewedRow>(
 ): Row {
   const evidence = row.evidence.date;
   if (row.date !== null || evidence === null || !source.raw.includes(evidence)) return row;
+
+  if (writtenYear.test(evidence)) return row;
 
   const pieces = [...evidence.matchAll(monthDayPiece)];
   if (pieces.length !== 1) return row;
