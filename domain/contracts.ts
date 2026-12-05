@@ -194,13 +194,15 @@ export const dashboardThemeSchema = z.enum(['paper', 'peach', 'sage', 'midnight'
 
 export const dashboardFontSchema = z.enum(['sans', 'serif', 'hand']);
 
+export const dashboardWidgetLimit = 24;
+
 function dashboardFields<Widget extends z.ZodType>(widget: Widget) {
   return {
     version: z.literal(1),
     title: text(60),
     theme: dashboardThemeSchema,
     font: dashboardFontSchema,
-    widgets: z.array(widget).min(1).max(24),
+    widgets: z.array(widget).min(1).max(dashboardWidgetLimit),
   };
 }
 

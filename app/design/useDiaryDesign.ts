@@ -45,7 +45,7 @@ const signedOutMessage = '로그인 정보를 확인하지 못했어요. 다시 
 /** How a ledger refresh treats the server's saved design. */
 type ServerDesignAdoption = 'replace' | 'unless-edited';
 
-type DesignConflict = { id: string; latest: SavedDashboard | null };
+export type DesignConflict = { id: string; latest: SavedDashboard | null };
 
 type DiaryDesign = {
   doc: Dashboard;

@@ -42,10 +42,9 @@
     "module-state(no-module-let)": 1
   },
   "app/App.tsx": {
-    "eslint(id-length)": 35,
+    "eslint(id-length)": 17,
     "eslint(no-nested-ternary)": 3,
-    "typescript(no-base-to-string)": 1,
-    "typescript(no-non-null-assertion)": 8
+    "typescript(no-non-null-assertion)": 7
   },
   "app/design/DesignDraftPanel.tsx": {
     "react-hooks(exhaustive-deps)": 1,

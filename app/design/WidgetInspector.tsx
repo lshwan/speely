@@ -1,0 +1,189 @@
+import type { Ref } from 'react';
+import { Check, X } from 'lucide-react';
+import {
+  periodSchema,
+  widgetWidthSchema,
+  type GroupCategory,
+  type Member,
+  type Widget,
+} from '../../domain/contracts';
+import { seoulDate, withPeriod } from '../../domain/ledger';
+import { CategorySelect } from '../ledger/CategorySelect';
+import { PeopleFields } from '../ledger/PeopleFields';
+import { CustomRangeInputs } from './CustomRangeInputs';
+
+type WidgetInspectorProps = {
+  ref: Ref<HTMLElement>;
+  widget: Widget;
+  members: Member[];
+  ownerId: string;
+  groupCategories: GroupCategory[];
+  saveDisabled: boolean;
+  onSave: () => void;
+  onClose: () => void;
+  onChange: (patch: Partial<Widget>) => void;
+};
+
+/** The sheet that edits the selected widget's look and the spending it shows. */
+export function WidgetInspector({
+  ref,
+  widget,
+  members,
+  ownerId,
+  groupCategories,
+  saveDisabled,
+  onSave,
+  onClose,
+  onChange,
+}: WidgetInspectorProps) {
+  const { query } = widget;
+
+  return (
+    <aside ref={ref} className="inspector" aria-label="위젯 편집">
+      <div className="panel-heading">
+        <h2>내 취향으로</h2>
+        <button
+          className="secondary"
+          aria-label="꾸민 다이어리 저장"
+          disabled={saveDisabled}
+          onClick={onSave}
+        >
+          <Check size={16} />
+          저장
+        </button>
+        <button aria-label="요소 편집 닫기" onClick={onClose}>
+          <X size={18} />
+        </button>
+      </div>
+      <label>
+        제목
+        <input
+          value={widget.title}
+          maxLength={60}
+          onChange={event => onChange({ title: event.target.value })}
+        />
+      </label>
+      <label>
+        색감
+        <input
+          type="color"
+          value={widget.color}
+          onChange={event => onChange({ color: event.target.value })}
+        />
+      </label>
+      <label>
+        크기
+        <select
+          value={widget.width}
+          onChange={event => {
+            const width = widgetWidthSchema.safeParse(event.target.value);
+            if (width.success) onChange({ width: width.data });
+          }}
+        >
+          <option value="half">반 칸</option>
+          <option value="full">한 칸 가득</option>
+        </select>
+      </label>
+      <label>
+        기울기
+        <input
+          type="range"
+          min={-8}
+          max={8}
+          value={widget.rotation}
+          onChange={event => onChange({ rotation: Number(event.target.value) })}
+        />
+      </label>
+      {['note', 'sticker'].includes(widget.kind) && (
+        <label>
+          내용
+          <textarea
+            value={widget.content}
+            maxLength={500}
+            onChange={event => onChange({ content: event.target.value })}
+          />
+        </label>
+      )}
+      <label>
+        소비 기간
+        <select
+          value={query.period}
+          onChange={event =>
+            onChange({
+              query: withPeriod(
+                query,
+                periodSchema.parse(event.target.value),
+                seoulDate(new Date()),
+              ),
+            })
+          }
+        >
+          <option value="this-month">이번 달</option>
+          <option value="last-month">지난달</option>
+          <option value="this-week">이번 주</option>
+          <option value="all">전체</option>
+          <option value="custom">직접 지정</option>
+        </select>
+      </label>
+      {query.period === 'custom' && (
+        <CustomRangeInputs query={query} onChange={custom => onChange({ query: custom })} />
+      )}
+      <label>
+        가맹점에 포함된 말
+        <input
+          maxLength={120}
+          value={query.merchant ?? ''}
+          onChange={event =>
+            onChange({ query: { ...query, merchant: event.target.value || null } })
+          }
+        />
+      </label>
+      <label>
+        기록한 사람
+        <select
+          value={query.ownerId ?? ''}
+          onChange={event => onChange({ query: { ...query, ownerId: event.target.value || null } })}
+        >
+          <option value="">모두</option>
+          {members.map(member => (
+            <option key={member.id} value={member.id}>
+              {member.id === ownerId ? '나' : member.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <PeopleFields
+        members={members}
+        emptyLabel="전체"
+        prefix="조회할 "
+        value={query}
+        onChange={people => onChange({ query: { ...query, ...people } })}
+      />
+      <label>
+        카테고리
+        <CategorySelect
+          label="카테고리"
+          groups={groupCategories}
+          category={query.category}
+          groupCategoryId={query.groupCategoryId}
+          allowAll
+          onChange={(category, groupCategoryId) =>
+            onChange({ query: { ...query, category, groupCategoryId } })
+          }
+        />
+      </label>
+      {widget.kind === 'gauge' && (
+        <label>
+          예산
+          <input
+            type="number"
+            min={1}
+            max={1000000000}
+            value={widget.budget ?? 1000000}
+            onChange={event => onChange({ budget: Number(event.target.value) })}
+          />
+        </label>
+      )}
+    </aside>
+  );
+}
