@@ -145,7 +145,9 @@ export function Auth({
                 />
                 {categoryAgreement}
               </label>
-              <a href={categoryPolicyUrl}>자세히</a>
+              <a className="detail-link" href={categoryPolicyUrl}>
+                자세히
+              </a>
             </div>
           )}
           {error && (

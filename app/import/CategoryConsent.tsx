@@ -16,7 +16,11 @@ export function CategoryConsent({
   disabled: boolean;
 }) {
   const policyUrl = `${usePrivacyPolicyUrl()}#${categoryPolicySection}`;
-  const details = <a href={policyUrl}>자세히</a>;
+  const details = (
+    <a className="detail-link" href={policyUrl}>
+      자세히
+    </a>
+  );
 
   switch (consent.status) {
     case 'agreed':
