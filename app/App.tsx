@@ -95,10 +95,11 @@ import { seoulDate, withPeriod } from '../domain/ledger';
 import { designDisclosure, designRequestLimit } from '../domain/jev-design-guard';
 import { useCategoryAgreement } from './import/useCategoryAgreement';
 import { ImportDialog } from './import/ImportDialog';
+import { useImportDialog } from './import/useImportDialog';
 import { RulesPanel } from './ledger/RulesPanel';
 import { CapturePanel } from './native/CapturePanel';
 import { usePrivacyPolicyUrl } from './account/usePrivacyPolicyUrl';
-import { capture, isAndroid, type CapturedRecord } from './native/capture';
+import { capture, isAndroid } from './native/capture';
 
 type TransactionConflict = {
   local: Transaction;
@@ -207,7 +208,6 @@ function App() {
   });
   const rememberConfirmedSession = useEffectEvent(lastSession.remember);
   const [sessionNotice, setSessionNotice] = useState('');
-  const [offlineResend, setOfflineResend] = useState(false);
   const [page, setPage] = useState<Page>('dashboard');
 
   const [members, setMembers] = useState<Member[]>([]);
@@ -249,7 +249,6 @@ function App() {
     null,
   );
   const [transactionConflict, setTransactionConflict] = useState<TransactionConflict | null>(null);
-  const [importCapture, setImportCapture] = useState<CapturedRecord | undefined>();
 
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -260,8 +259,7 @@ function App() {
       revealFromUnderInspector(document.activeElement);
   }, [selected, doc.widgets]);
 
-  const [importOpen, setImportOpen] = useState(false);
-  const [importRetained, setImportRetained] = useState(false);
+  const importDialog = useImportDialog();
   const [panelBusy, setPanelBusy] = useState(false);
   const busy = ledgerAction.running || panelBusy;
 
@@ -272,7 +270,7 @@ function App() {
   const captureSession = useCaptureSession(me?.user.id, erasingOwner);
   const captureMessage = useCaptureReader(
     erasingOwner || !captureSession.verified ? undefined : me?.user.id,
-    importOpen,
+    importDialog.openedByUser,
   );
 
   const scope = useRef('');
@@ -333,7 +331,7 @@ function App() {
       case 'none':
         return;
       case 'same-ledger':
-        setOfflineResend(offlineCheck.queued);
+        importDialog.queueResend(offlineCheck.queued);
         return;
       case 'held':
         setNotice(offlineEntriesHeldMessage);
@@ -474,9 +472,7 @@ function App() {
     setDirty(false);
     setSelected(null);
     setEditing(false);
-    setImportRetained(false);
-    setImportOpen(false);
-    setImportCapture(undefined);
+    importDialog.discard();
     const startedScope = scope.current;
     let isCurrentLoad = true;
 
@@ -548,16 +544,13 @@ function App() {
     setCsrf('');
     setLoadFailure('');
     setSessionUnavailable(false);
-    setOfflineResend(false);
     setMe(null);
     setRows([]);
     setMembers([]);
     setGroup('');
     setPage('dashboard');
     setNotice('');
-    setImportRetained(false);
-    setImportOpen(false);
-    setImportCapture(undefined);
+    importDialog.end();
   }
 
   function update(next: Dashboard) {
@@ -935,12 +928,6 @@ function App() {
   const pending = rows.filter(t => t.classification === 'suggested' && t.ownerId === me.user.id);
   const active = doc.widgets.find(w => w.id === selected);
 
-  const openImport = (record?: CapturedRecord) => {
-    setImportCapture(record);
-    setImportRetained(true);
-    setImportOpen(true);
-  };
-
   const renderPageHeading = (title: string = pageHeadings[page].title, actions?: ReactNode) => {
     const heading = pageHeadings[page];
 
@@ -952,7 +939,7 @@ function App() {
           <p>{heading.lead}</p>
         </div>
         <div className="heading-actions">
-          <button className="secondary" onClick={() => openImport()}>
+          <button className="secondary" onClick={() => importDialog.open()}>
             <Plus size={17} />
             소비 가져오기
           </button>
@@ -1717,7 +1704,7 @@ function App() {
                       ? '새로운 소비가 도착하면 여기에서 만나요.'
                       : '카드 내역을 가져와 우리의 이야기를 시작해요.'}
                   </p>
-                  <button className="secondary" onClick={() => openImport()}>
+                  <button className="secondary" onClick={() => importDialog.open()}>
                     소비 가져오기
                   </button>
                 </div>
@@ -1767,7 +1754,7 @@ function App() {
           />
           <EmailVerificationPanel key={'email-' + me.user.id} />
           <PasswordPanel onBusyChange={setPanelBusy} onSessionRefresh={loadMe} />
-          <CapturePanel key={me.user.id} userId={me.user.id} onReview={openImport} />
+          <CapturePanel key={me.user.id} userId={me.user.id} onReview={importDialog.open} />
           <GroupCategoriesPanel
             key={`categories:${group}`}
             group={group}
@@ -2038,11 +2025,11 @@ function App() {
         {pageView.main}
       </main>
       {pageView.aside}
-      {(importOpen || importRetained || offlineResend) && (
+      {importDialog.mounted && (
         <ImportDialog
-          key={`${me.user.id}:${group}:${importCapture?.id ?? 'manual-paste'}`}
-          open={importOpen || offlineResend}
-          resendQueued={offlineResend}
+          key={`${me.user.id}:${group}:${importDialog.capture?.id ?? 'manual-paste'}`}
+          open={importDialog.shown}
+          resendQueued={importDialog.resendQueued}
           groupCategories={groupCategories}
           members={members}
           rows={rows}
@@ -2058,22 +2045,16 @@ function App() {
                   },
                 }
           }
-          initialCapture={importCapture}
+          initialCapture={importDialog.capture}
           group={group}
-          onClose={() => {
-            setImportOpen(false);
-            setOfflineResend(false);
-          }}
+          onClose={importDialog.close}
           onDone={result => {
-            setOfflineResend(false);
+            importDialog.end();
             if (result.captureId && isAndroid)
               void capture
                 .acknowledge({ ownerId: me.user.id, id: result.captureId })
                 .catch((failure: unknown) => ledgerAction.fail(failureMessage(failure)));
 
-            setImportCapture(undefined);
-            setImportRetained(false);
-            setImportOpen(false);
             void refresh().catch(() => {});
             setNotice(
               result.duplicates
