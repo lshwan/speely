@@ -17,6 +17,12 @@ import { redirectPhoneApi, test as deviceTest } from './helpers/phone-session';
 // test cuts (re-pointing adb reverse alone is not enough: the app's keep-alive connections outlive it); the web
 // device's API requests are aborted in the browser.
 
+/** What the app adds to a write's failure when the server may still have applied it. */
+const unknownSaveResultNotice = '저장 요청이 처리됐는지는 아직 확인할 수 없어요.';
+
+/** Well past the phone's native 15 s connect timeout, so a slow transport failure still counts. */
+const unknownSaveResultTimeoutMs = 45000;
+
 type Connection = {
   /** Run the work with the device cut off from the server, then let it reach the server again. */
   whileOffline: (device: Device, work: () => Promise<void>) => Promise<void>;
@@ -270,6 +276,10 @@ for (const startedOn of startingDevices) {
     await connection.whileOffline(offlineDevice, async () => {
       await offlineDevice.press(page.getByRole('button', { name: /^(변경 저장|저장하기)$/ }));
       await expect(recovery()).toContainText('저장할 디자인: 우리의 소비 다이어리');
+      // The request is stored before it is sent; reconnecting before it fails lets it land and leaves nothing to recover.
+      await expect(
+        page.getByRole('alert').filter({ hasText: unknownSaveResultNotice }),
+      ).toBeVisible({ timeout: unknownSaveResultTimeoutMs });
     });
 
     await offlineDevice.restart();
