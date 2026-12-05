@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One line per Orca worker worktree (agent state, branch progress, PR and CI), per open PR without one,
-the worktree count against its limit, and the shared runner's CI queue. Read-only."""
+the worktree count against its limit, and the CI queue. Read-only."""
 
 import json
 import os
@@ -21,8 +21,8 @@ UNKNOWN_BUCKET_SEVERITY = 4
 ERROR_DETAIL_CHARACTERS = 200
 SECONDS_PER_MINUTE = 60
 MILLISECONDS_PER_SECOND = 1000
-# More worktrees than this beside the main checkout exhaust the Mac's memory.
-MAX_WORKTREES = 3
+# The orchestrator's worktree limit (AGENTS.md step 3).
+MAX_WORKTREES = 10
 RUN_LISTING_LIMIT = 50
 
 
@@ -106,8 +106,8 @@ def is_older_than(timestamp, minutes):
 
 
 def is_pending_too_long(check, commit_minutes):
-    """Running past the longest job timeout. A queued check waits on the shared runner, which the
-    CI queue lines report; its startedAt is only the run's creation time."""
+    """Running past the longest job timeout. A queued check waits for a runner, which the CI queue
+    lines report; its startedAt is only the run's creation time."""
     if check['bucket'] != 'pending' or check.get('state') == 'QUEUED':
         return False
     if has_started(check.get('startedAt')):
@@ -242,13 +242,13 @@ def run_jobs(repo_path, run_id):
     return json.loads(listing)
 
 
-def is_runner_busy(repo_path):
-    """Read from the runner itself: job listings fetched one run at a time can miss a hand-off."""
+def self_hosted_runner_states(repo_path):
+    """Busy flags of the repo's self-hosted runners; empty when CI runs on GitHub-hosted runners."""
     listing = run(
         ['gh', 'api', 'repos/{owner}/{repo}/actions/runners', '--jq', '[.runners[].busy]'],
         cwd=repo_path,
     )
-    return any(json.loads(listing))
+    return json.loads(listing)
 
 
 def wasted_run_reason(workflow_run, open_heads_by_branch):
@@ -268,7 +268,7 @@ def wasted_run_reason(workflow_run, open_heads_by_branch):
 
 
 def ci_queue_lines(repo_path, open_heads_by_branch):
-    """The shared runner's queue: runs to cancel, queued job count, and the job holding the runner."""
+    """The CI queue: runs to cancel, queued job count, and the jobs running."""
     lines = []
     queued_jobs = 0
     running = []
@@ -298,10 +298,12 @@ def ci_queue_lines(repo_path, open_heads_by_branch):
     if not queued_jobs:
         return [*lines, 'CI queue: empty']
     try:
-        runner_busy = is_runner_busy(repo_path)
+        runner_states = self_hosted_runner_states(repo_path)
     except CommandFailed as error:
         return [*lines, f'FAIL CI queue: {queued_jobs} jobs queued, runner state unknown: {error}']
-    if runner_busy:
+    if not runner_states:
+        return [*lines, f'CI queue: {queued_jobs} jobs queued for GitHub-hosted runners']
+    if any(runner_states):
         return [*lines, f'CI running: a job between listings | {queued_jobs} jobs queued']
     return [*lines, f'FAIL CI queue: {queued_jobs} jobs queued, runner idle or offline']
 

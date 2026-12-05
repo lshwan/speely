@@ -18,7 +18,7 @@ was vendored and why). Order of authority, highest first:
      its ledger, outside `npm run test:device` (`code-generation-loop.md`).
    - Who runs what: the Verification surfaces below and "Run nothing long" in
      `code-generation-loop.md`.
-   - The process limits: at most three Orca worktrees; only the head
+   - The process limits: at most ten Orca worktrees; only the head
      orchestrator merges, with `gh pr merge <number> --merge --delete-branch
      --match-head-commit <sha>`; workers never merge, never push to `dev` or
      `main`, never touch another worktree; a side discovery goes to the head
@@ -78,8 +78,8 @@ or publishing content outside this repo.
 | pstack                                                  | Speely                                                                                                                                  |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | Trunk, `main`, "the base branch"                        | `dev` (`origin/dev`), or the stacked parent's branch. `main` moves only by a `dev` → `main` delivery the user asks for.                 |
-| A worktree or Cursor cloud agent that owns a PR         | An Orca worktree off `dev` (`AGENTS.md` step 3); at most three at once, scheduled by touch range (step 2).                              |
-| `isolation: "worktree"` for arena, swarm or interrogate | Allowed for scratch candidates: never pushed, never a PR, not counted against the three Orca slots.                                     |
+| A worktree or Cursor cloud agent that owns a PR         | An Orca worktree off `dev` (`AGENTS.md` step 3); at most ten at once, scheduled by touch range (step 2).                              |
+| `isolation: "worktree"` for arena, swarm or interrogate | Allowed for scratch candidates: never pushed, never a PR, not counted against the ten Orca slots.                                     |
 | PR title `type(scope): subject`                         | `<area>: <subject>` (`ios suite: …`, `staging: …`, `harness: …`).                                                                       |
 | Open the PR                                             | After the verify-and-review step passes and `trail check` runs: `gh pr create --base dev`, ready for review.                            |
 | `gh pr merge --squash`, `origin pr merge`, `--auto`     | Head orchestrator only: `gh pr merge <number> --merge --delete-branch --match-head-commit <sha>`.                                       |
