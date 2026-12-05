@@ -26,8 +26,7 @@ type SessionState = { check: SessionCheck; account: AccountSummary | null; notic
 export type OfflineResume =
   { type: 'none' } | { type: 'resend'; queued: boolean } | { type: 'notice'; message: string };
 
-export type ConfirmedSession = {
-  account: AccountSummary;
+type ConfirmedSession = {
   /** The ledger to show, given the one shown now. */
   pickGroup: (currentGroupId: string) => string;
   resume: OfflineResume;
@@ -139,7 +138,6 @@ export function useAccountSession({
       const offlineCheck = await lastSession.confirmSession(confirmed);
       setSession(current => ({ ...current, account: confirmed, notice: '' }));
       onConfirmed({
-        account: confirmed,
         pickGroup: currentGroupId =>
           offlineCheck.type === 'same-ledger'
             ? offlineCheck.groupId
