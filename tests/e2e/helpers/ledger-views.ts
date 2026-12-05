@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import type { GroupCategory } from '../../../domain/contracts';
 
 // Every view that depends on one ledger state, read off the screen and compared with what that state implies.
-// The app's rules this follows (app/App.tsx WidgetBody, domain/ledger.ts summarize and selectShares):
+// The app's rules this follows (app/App.tsx WidgetBody, domain/ledger.ts summarize and selectShares, for one-month rows only):
 // diary widgets count rows still waiting for review and subtract refunds; bars group by the label a row shows;
 // the review inbox and its badge hold only the viewer's own unconfirmed rows. Same design as
 // tests/device/helpers/ledger-views.ts, read from a browser page instead of a phone.
