@@ -34,6 +34,7 @@ export function Sharing({
 
   const [pending, setPending] = useState(false);
   const actionLock = useRef(false);
+  const inviteChangeCount = useRef(0);
 
   async function perform(fn: () => Promise<void>) {
     if (actionLock.current) return;
@@ -59,13 +60,18 @@ export function Sharing({
         if (active) onError(error instanceof Error ? error.message : memberLoadFailedMessage);
       });
 
-    void loadInvites(group)
-      .then(loadedInvites => {
-        if (active) setInvites(loadedInvites);
-      })
-      .catch((error: unknown) => {
-        if (active) onError(error instanceof Error ? error.message : inviteLoadFailedMessage);
-      });
+    // A list read before a create or cancel finished would drop or revive that invite: read it again.
+    async function loadCurrentInvites(): Promise<void> {
+      const changesBefore = inviteChangeCount.current;
+      const loadedInvites = await loadInvites(group);
+      if (!active) return;
+      if (inviteChangeCount.current !== changesBefore) return loadCurrentInvites();
+      setInvites(loadedInvites);
+    }
+
+    loadCurrentInvites().catch((error: unknown) => {
+      if (active) onError(error instanceof Error ? error.message : inviteLoadFailedMessage);
+    });
 
     return () => {
       active = false;
@@ -75,6 +81,7 @@ export function Sharing({
   function handleCancel(inviteId: string) {
     void perform(async () => {
       await revokeInvite(group, inviteId);
+      inviteChangeCount.current += 1;
       setInvites(current => current.filter(invite => invite.id !== inviteId));
       setShownCode(current => (current?.inviteId === inviteId ? null : current));
       setNotice('초대 코드를 취소했어요. 이미 참여한 멤버는 유지됩니다.');
@@ -117,6 +124,7 @@ export function Sharing({
           onClick={() =>
             void perform(async () => {
               const created = await createInvite(group);
+              inviteChangeCount.current += 1;
               setInvites(current => [...current, { id: created.id, expiresAt: created.expiresAt }]);
               setShownCode({ inviteId: created.id, token: created.token });
             })

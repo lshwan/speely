@@ -72,3 +72,36 @@ test('joining with your own code says so beside the join button on every attempt
     page.getByRole('list', { name: '대기 중인 초대 코드' }).getByRole('listitem'),
   ).toHaveCount(1);
 });
+
+test('an invite list read before a new invite arrives late without dropping the new code', async ({
+  page,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '초대한 사람');
+  let releaseList = () => {};
+  const listHeld = new Promise<void>(resolve => (releaseList = resolve));
+  let markListRead = () => {};
+  const listRead = new Promise<void>(resolve => (markListRead = resolve));
+  await page.route(`**/api/groups/${account.personalGroupId}/invites`, async route => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const readBeforeCreate = await route.fetch();
+    markListRead();
+    await listHeld;
+    await route.fulfill({ response: readBeforeCreate });
+  });
+  await openLedger(page, account.personalGroupId);
+  await page.getByRole('button', { name: '함께 쓰기', exact: true }).click();
+  const listAnswered = page.waitForResponse(
+    response => response.url().endsWith('/invites') && response.request().method() === 'GET',
+  );
+
+  await listRead;
+  const token = await createInviteCode(page);
+  releaseList();
+  await listAnswered;
+
+  const pendingInvites = page.getByRole('list', { name: '대기 중인 초대 코드' });
+  await expect(pendingInvites.getByRole('listitem')).toHaveCount(1);
+  await expect(
+    page.getByLabel('초대 코드', { exact: true }).and(page.locator('[readonly]')),
+  ).toHaveValue(token);
+});
