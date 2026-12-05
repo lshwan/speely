@@ -1,12 +1,11 @@
 import { apiSend } from '../api';
 import { acknowledgementSchema } from '../../domain/contracts';
-
-const patternConsentVersion = 'patterns-v1';
+import { patternConsentVersion, type PatternConsentChoice } from '../../domain/account-contracts';
 
 async function choosePatternConsent(enabled: boolean): Promise<void> {
   await apiSend(acknowledgementSchema, '/consent', {
     method: 'PUT',
-    body: { enabled, version: patternConsentVersion },
+    body: { enabled, version: patternConsentVersion } satisfies PatternConsentChoice,
   });
 }
 

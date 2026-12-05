@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Database } from '../../db/database';
+import { patternConsentVersion } from '../../domain/account-contracts';
 import { parseStoredRecord } from '../stored-records';
-
-export const patternConsentVersion = 'patterns-v1';
 
 const consentRowSchema = z
   .object({ user_id: z.string(), enabled: z.number(), updated_at: z.string() })

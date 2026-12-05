@@ -16,7 +16,7 @@ type WidgetInspectorProps = {
   ref: Ref<HTMLElement>;
   widget: Widget;
   members: Member[];
-  ownerId: string;
+  signedInAccountId: string;
   groupCategories: GroupCategory[];
   saveDisabled: boolean;
   onSave: () => void;
@@ -29,7 +29,7 @@ export function WidgetInspector({
   ref,
   widget,
   members,
-  ownerId,
+  signedInAccountId,
   groupCategories,
   saveDisabled,
   onSave,
@@ -147,7 +147,7 @@ export function WidgetInspector({
           <option value="">모두</option>
           {members.map(member => (
             <option key={member.id} value={member.id}>
-              {member.id === ownerId ? '나' : member.name}
+              {member.id === signedInAccountId ? '나' : member.name}
             </option>
           ))}
         </select>

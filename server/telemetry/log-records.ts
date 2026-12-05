@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { transactionSaveLimit } from '../../domain/contracts';
 import { categoryConsentVersion } from '../../domain/jev-category';
+import { patternConsentVersion } from '../../domain/account-contracts';
 
 /** Every field a log line may carry. Values are ids, counts, durations and fixed enums only, so no card text, amount, name, email, token or body can match. */
 const accountId = z.uuid();
@@ -23,7 +24,7 @@ const providerId = z.string().regex(/^[\w.:-]{1,100}$/);
 /** A fixed, code-defined user message (ApiError text), never one built from input. */
 const fixedMessage = z.string().max(200);
 
-const consentVersion = z.enum(['patterns-v1', categoryConsentVersion]);
+const consentVersion = z.enum([patternConsentVersion, categoryConsentVersion]);
 
 /** An error class name such as `TypeError` or `JevUpstreamError`; never a message. */
 export const errorNamePattern = /^[A-Za-z][\w.]{0,59}$/;
