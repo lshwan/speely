@@ -115,8 +115,8 @@ copy_server_image() {
   release_tag="$(staging_value local.release_tag)"
 
   gcloud auth configure-docker "${source%%/*},${image%%/*}" --quiet
-  # Copies the manifest as it is, so the digest that runs in staging is the source's own.
-  docker buildx imagetools create --tag "${image}:${release_tag}" "$source"
+  # Without --prefer-index=false, buildx wraps a single image manifest in a new index, changing the digest.
+  docker buildx imagetools create --prefer-index=false --tag "${image}:${release_tag}" "$source"
   copied_digest="$(gcloud artifacts docker images describe "${image}:${release_tag}" \
     --format='value(image_summary.digest)')"
   [ "$copied_digest" = "$digest" ] \
