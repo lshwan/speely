@@ -141,7 +141,10 @@ const reportPath = join(
 const before = await fingerprints();
 const meter = createJevCallMeter();
 const store = await Store.openSqlite();
-const jev = new JevClient(store, fetch, meter.logger);
+const jev = new JevClient(store, {
+  apiKey: process.env.TYPESAFE_API_KEY || undefined,
+  logger: meter.logger,
+});
 const evaluator = randomUUID();
 const readSection: SectionReader = async text =>
   (

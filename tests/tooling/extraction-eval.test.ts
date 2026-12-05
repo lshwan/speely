@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -390,10 +390,7 @@ describe('replaySample', () => {
 });
 
 describe('createJevCallMeter', () => {
-  afterEach(() => vi.unstubAllEnvs());
-
   it('counts answered calls with their tokens, and a 200 reply JevClient rejects as failed', async () => {
-    vi.stubEnv('TYPESAFE_API_KEY', 'test-key-never-sent');
     const store = await openTestStore();
     const meter = createJevCallMeter();
     const answered = jevDouble(() => 0.9);
@@ -405,11 +402,11 @@ describe('createJevCallMeter', () => {
     const question = { payment: { type: 'noul' as const, instructions: 'synthetic' } };
 
     try {
-      const budget = await new JevClient(store, request, meter.logger).reserve(
-        'evaluator',
-        2,
-        'extraction',
-      );
+      const budget = await new JevClient(store, {
+        apiKey: 'test-key-never-sent',
+        request,
+        logger: meter.logger,
+      }).reserve('evaluator', 2, 'extraction');
       await budget.ask({ state: {}, questions: question }, AbortSignal.timeout(1000));
       await expect(
         budget.ask({ state: {}, questions: question }, AbortSignal.timeout(1000)),
