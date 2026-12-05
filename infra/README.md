@@ -453,7 +453,7 @@ up 단계는 키를 stdin으로만 `gcloud secrets versions add --data-file=-`�
 
 ### 릴리스 후보
 
-스테이징은 빌드하지 않는다. 시험할 서버 이미지를 digest로 받아 스테이징 레지스트리에 그대로 복사하고(`docker buildx imagetools create`, digest 대조), 그 이미지가 내장한 웹 번들을 그대로 서빙한다. 예를 들어 운영에서 지금 도는 이미지의 digest는 읽기만으로 얻는다:
+스테이징은 빌드하지 않는다. 시험할 서버 이미지를 digest로 받아 스테이징 레지스트리에 그대로 복사하고(`docker buildx imagetools create --prefer-index=false`, digest 대조. 이 플래그가 없으면 buildx가 단일 이미지 매니페스트를 새 인덱스로 감싸 digest가 바뀐다), 그 이미지가 내장한 웹 번들을 그대로 서빙한다. 예를 들어 운영에서 지금 도는 이미지의 digest는 읽기만으로 얻는다:
 
 ```sh
 image=asia-northeast3-docker.pkg.dev/speely/speely/server

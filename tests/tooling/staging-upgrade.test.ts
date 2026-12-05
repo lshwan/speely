@@ -983,3 +983,36 @@ describe('staging upgrade rehearsal: bounded builds', () => {
     expect(status).toBe(1);
   });
 });
+
+describe('staging upgrade rehearsal: the image copy', () => {
+  const stagingImage = 'asia-northeast3-docker.pkg.dev/speely-staging/speely/server';
+
+  function copyingInto(registryDigest: string): string {
+    return [
+      `gcloud() { echo "GCLOUD $*" >&2; [ "$1" = artifacts ] && echo ${registryDigest}; return 0; }`,
+      'docker() { echo "DOCKER $*" >&2; }',
+      `staging_value() { case "$1" in local.release_tag) echo production ;; local.server_image) echo ${stagingImage} ;; esac; }`,
+      `copy_server_image ${previousImage}`,
+    ].join('\n');
+  }
+
+  it('copies the manifest as it is, never wrapped in a new index', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(copyingInto(previousDigest));
+    expect(output).toContain(
+      `DOCKER buildx imagetools create --prefer-index=false --tag ${stagingImage}:production ${previousImage}`,
+    );
+    expect(output).toContain(`${stagingImage}:production is ${previousImage}`);
+    expect(status).toBe(0);
+  });
+
+  it('refuses a copy whose digest is not the source digest', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(copyingInto(candidateDigest));
+    expect(output).toContain(
+      `the copy in staging has digest ${candidateDigest}, not the source's ${previousDigest}`,
+    );
+    expect(output).not.toContain(`${stagingImage}:production is`);
+    expect(status).not.toBe(0);
+  });
+});
