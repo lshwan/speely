@@ -20,6 +20,7 @@ It may, without a worker:
   - `npm run check` / `npm run build`, and `npm run test:e2e` (stubbed models).
   - Reading CI logs.
   - `npm run test:device`, under the live-beta rule.
+  - `infra/scripts/staging.sh`, only when the user has asked for a staging run, and only that subcommand.
   Real-model (`SPEELY_REAL_MODEL=1`) runs, `scripts/device/` harnesses, native builds and emulators, `npm run beta:local`, and everything else the loop rule lists under Run nothing long stay user-started.
 - Refine the harness — `AGENTS.md`, `.claude/rules/`, `.claude/agents/`, hooks and settings — on its own short branch, landed through a PR to `dev` that passes the same step-4 gate (CI, `code-reviewer` PASS) before it merges it.
 

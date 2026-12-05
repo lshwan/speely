@@ -10,7 +10,7 @@ Classify each Bugbot thread before acting:
 - `dismiss`: The comment matches a documented low-risk noisy pattern, and the current code/context proves the concern does not need a code change. Reply with a short reason and resolve the thread.
 - `ask`: The comment is novel, high-severity, security/privacy/data-related, or ambiguous. Leave the thread open and list it in the report for the user instead of guessing (`speely.md`, Questions).
 
-When in doubt, ask. Skipping a noisy code-quality comment is cheap; skipping a real data or security bug is not.
+When in doubt, classify as `ask`. Skipping a noisy code-quality comment is cheap; skipping a real data or security bug is not.
 
 ## Learned pattern format
 

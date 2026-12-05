@@ -64,7 +64,7 @@ queued ─▶ spawned ─▶ working ─▶ PR open ─▶ review PASS ─▶ CI
    push after PASS needs another review of that commit.
 4. **Merge.** A watcher pinned to the reviewed commit waits for green CI. If the
    head moves, the watcher stops and the PR is reviewed again. On green it runs
-   `gh pr merge <n> --merge --delete-branch`.
+   the merge command in `AGENTS.md` step 5.
 5. **Clean up, after the merge:**
    - `git -C <worktree> checkout -- .claude/settings.json`, which drops the trail
      installer's local hook reorder;

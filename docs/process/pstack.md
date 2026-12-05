@@ -35,13 +35,11 @@ bind pstack's names to this repo and add the invariants no playbook overrides.
 skills whose text names a Cursor tool or path carry a one-line **In this
 repo:** binding. The order of authority:
 
-1. The user's direct instructions.
-2. The invariants: `coding-style.md` (with the logging and privacy rules),
-   `device-cloud-logs.md`, trail first, `AGENTS.md` Always, and the live-beta
-   rule.
-3. pstack: `/poteto-mode`, its playbooks, `worker.md`, the principles.
-4. The bindings: `AGENTS.md` (roles, slots, merge), `code-generation-loop.md`
-   (the verify-and-review step), `watching-long-running-work.md` (Babysit).
+The order of authority, with the full invariant list, lives in one place:
+`.claude/skills/poteto-mode/references/speely.md`. In short: the user, then
+the invariants (coding style with the logging and privacy rules, device and log
+rules, trail first, `AGENTS.md` Always, the live beta, who runs what, the
+process limits and the merge gate), then pstack, then the bindings.
 
 The main bindings:
 
@@ -50,7 +48,8 @@ The main bindings:
   review. Workers run their playbook end to end and open the PR.
 - **Branches and PRs.** Orca worktrees off `dev`, PRs to `dev` titled
   `<area>: <subject>`, landed only by the head orchestrator with
-  `gh pr merge --merge --delete-branch`. pstack's `main` trunk, Conventional
+  `gh pr merge <number> --merge --delete-branch --match-head-commit <sha>`
+  (`AGENTS.md` step 5). pstack's `main` trunk, Conventional
   Commits titles, `--squash`, Origin, Graphite and Cursor cloud agents map to
   that or drop out.
 - **Merge gate.** Shipping's: the PR's checks pass and an independent verdict

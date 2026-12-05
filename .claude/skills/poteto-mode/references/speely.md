@@ -46,7 +46,7 @@ verification skill's unobservable facts) becomes: state your reading, act on
 it, and list it in the report. A skill the user runs to capture their own
 preferences (`automate-me`) asks in plain text in the reply. Make any choice you can undo,
 then say what you chose and why. A product or privacy-policy choice the user
-has not made is not assumed into code that is hard to undo: take the most
+has not made is not assumed into code: take the most
 private reversible option or leave that part out, finish the rest, and list
 the open choice in your report. Stop only for a deploy, deleted data, a
 force-push to a shared branch, or a message to someone outside the run.
@@ -118,9 +118,9 @@ pstack's "drive the real surface" (`control-ui`, `control-cli`, a cloud agent):
   (`npx playwright test tests/e2e/<name>.spec.ts --project=desktop`): anyone.
 - `npm run check`, `npm run build`, `npm run test:e2e`, `npm run test:device`
   (under `device-cloud-logs.md`): head orchestrator.
-- `infra/scripts/staging.sh` (billable, drives the test phone): only when the
-  user has asked for a staging run, and only the subcommand they asked for;
-  otherwise report the command.
+- `infra/scripts/staging.sh` (billable, drives the test phone): head
+  orchestrator only, when the user has asked for a staging run, and only that
+  subcommand; otherwise report the command.
 - Real-model runs, `scripts/device/` harnesses, native builds and emulators,
   `npm run beta:local`: not run by an agent; report the command.
 
