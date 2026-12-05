@@ -14,16 +14,9 @@ import { AccountErasureGate } from './account/AccountErasureGate';
 import { useAccountSession, type OfflineResume } from './account/useAccountSession';
 import { DesignSaveRecovery } from './design/DesignSaveRecovery';
 import { OfflineEntry } from './offline/OfflineEntry';
-import {
-  prepareDesignSave,
-  finishDesignSave,
-  loadDesignSaves,
-  sameDesignRequest,
-} from './offline/design-save-queue';
-import type { DesignDraft } from './offline/design-drafts';
 import { ConflictPanel } from './ledger/ConflictPanel';
 import { DesignDraftPanel } from './design/DesignDraftPanel';
-import { useDesignGenerator } from './design/useDesignGenerator';
+import { useDiaryDesign } from './design/useDiaryDesign';
 import { CategorySelect, categoryLabel } from './ledger/CategorySelect';
 import { PasswordPanel } from './account/PasswordPanel';
 import { GroupCategoriesPanel } from './ledger/GroupCategoriesPanel';
@@ -66,14 +59,13 @@ import {
   dashboardFontSchema,
   widgetKindSchema,
   widgetWidthSchema,
-  type SavedDashboard as Saved,
   type Member,
   type Dashboard,
   type Transaction,
   type Widget,
   type GroupCategory,
 } from '../domain/contracts';
-import { newWidget, template } from '../domain/templates';
+import { newWidget } from '../domain/templates';
 import { widgetInk } from '../domain/widget-ink';
 import { seoulDate, withPeriod } from '../domain/ledger';
 import { designDisclosure, designRequestLimit } from '../domain/jev-design-guard';
@@ -173,10 +165,7 @@ function App() {
 
   const [group, setGroup] = useState('');
   const [rows, setRows] = useState<Transaction[]>([]);
-  const [saved, setSaved] = useState<Saved | null>(null);
 
-  const [doc, setDoc] = useState<Dashboard>(() => template('paper'));
-  const [dirty, setDirty] = useState(false);
   const ledgerAction = useAsyncAction();
   const error = ledgerAction.failure;
   const [loadFailure, setLoadFailure] = useState('');
@@ -191,30 +180,7 @@ function App() {
   const userRefreshes = useRef(0);
   const inspectorRef = useRef<HTMLElement>(null);
   const unsavedRowIds = useRef<ReadonlySet<string>>(new Set());
-  const [pendingDesign, setPendingDesign] = useState<Dashboard | null>(null);
-
-  const latestDoc = useRef(doc);
-  latestDoc.current = doc;
-
-  const designInUse = useRef(false);
-
-  const unsavedDesignId = useRef(crypto.randomUUID());
-  const [saveQueueVersion, setSaveQueueVersion] = useState(0);
-  const rejectedSave = useRef<DesignDraft | null>(null);
-  const pendingSave = useRef<{ id: string; revision: number; document: Dashboard } | null>(null);
-  const [designConflict, setDesignConflict] = useState<{ id: string; latest: Saved | null } | null>(
-    null,
-  );
   const [transactionConflict, setTransactionConflict] = useState<TransactionConflict | null>(null);
-
-  const [editing, setEditing] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
-
-  // Opening the inspector or reordering widgets moves no focus, so no focus event re-checks it.
-  useLayoutEffect(() => {
-    if (document.activeElement instanceof HTMLElement)
-      revealFromUnderInspector(document.activeElement);
-  }, [selected, doc.widgets]);
 
   const importDialog = useImportDialog();
   const [panelBusy, setPanelBusy] = useState(false);
@@ -251,9 +217,36 @@ function App() {
   const scope = useRef('');
   scope.current = `${me?.user.id ?? ''}:${group}`;
   const ledgerLoading = group !== '' && settledLedgerScope !== scope.current;
-  const generateDesign = useDesignGenerator(scope.current);
 
-  designInUse.current = dirty || editing || !!designConflict || !!pendingDesign;
+  const diary = useDiaryDesign({
+    ownerId: me?.user.id,
+    groupId: group,
+    scope,
+    setNotice,
+    clearFailure: ledgerAction.clear,
+    supersedeRefreshes: () => {
+      ++refreshVersion.current;
+    },
+  });
+  const {
+    doc,
+    dirty,
+    saved,
+    editing,
+    selected,
+    pendingDesign,
+    conflict: designConflict,
+    setEditing,
+    setSelected,
+    update,
+    updateWidget,
+  } = diary;
+
+  // Opening the inspector or reordering widgets moves no focus, so no focus event re-checks it.
+  useLayoutEffect(() => {
+    if (document.activeElement instanceof HTMLElement)
+      revealFromUnderInspector(document.activeElement);
+  }, [selected, doc.widgets]);
 
   function resumeAfterOfflineStart(resume: OfflineResume) {
     switch (resume.type) {
@@ -273,8 +266,6 @@ function App() {
   }
 
   useEffect(() => {
-    unsavedDesignId.current = crypto.randomUUID();
-    setDesignConflict(null);
     setTransactionConflict(null);
   }, [group, me?.user.id]);
 
@@ -303,7 +294,7 @@ function App() {
     if (!g || scope.current !== `${me?.user.id ?? ''}:${g}`) return;
     const startedScope = scope.current;
     const version = ++refreshVersion.current;
-    const startedDoc = latestDoc.current;
+    const startedDoc = diary.documentNow();
     const isCurrent = () => scope.current === startedScope && refreshVersion.current === version;
     const isLive = design === 'unless-edited';
     if (!isLive) userRefreshes.current++;
@@ -325,15 +316,8 @@ function App() {
       setMembers(groupMembers);
       setGroupCategories(categories);
 
-      // Unsaved or in-flight design edits win over another device's saved design until they are settled.
-      const designUntouched =
-        !designInUse.current && !pendingSave.current && latestDoc.current === startedDoc;
-
-      if (dashboards && (design === 'replace' || designUntouched)) {
-        setSaved(dashboards[0] ?? null);
-        setDoc(dashboards[0]?.document ?? template('paper'));
-        setDirty(false);
-      }
+      if (dashboards && design !== 'keep')
+        diary.adoptSaved(dashboards, { mode: design, startedDocument: startedDoc });
     } catch (error) {
       if (!isCurrent() || signal?.aborted) return;
       setRefreshFailed(true);
@@ -371,18 +355,11 @@ function App() {
     window.scrollTo(0, 0);
     setLoadedLedgerScope(null);
     setRefreshFailed(false);
-    pendingSave.current = null;
-    rejectedSave.current = null;
-    setPendingDesign(null);
+    diary.reset();
     unsavedRowIds.current = new Set();
     setRows([]);
     setMembers([]);
     setGroupCategories([]);
-    setSaved(null);
-    setDoc(template('paper'));
-    setDirty(false);
-    setSelected(null);
-    setEditing(false);
     importDialog.discard();
     const startedScope = scope.current;
     let isCurrentLoad = true;
@@ -429,12 +406,6 @@ function App() {
     setPage('dashboard');
   }
 
-  function update(next: Dashboard) {
-    latestDoc.current = next;
-    setDoc(next);
-    setDirty(true);
-  }
-
   function revealFromUnderInspector(focused: HTMLElement) {
     const sheet = inspectorRef.current?.getBoundingClientRect();
     if (!sheet || !focused.closest('.widget-tools')) return;
@@ -446,10 +417,6 @@ function App() {
       box.left < sheet.right;
     // Focus never scrolls a control that is already inside the viewport, even under the sheet.
     if (isCovered) window.scrollBy({ top: box.bottom - sheet.top + inspectorClearancePx });
-  }
-
-  function updateWidget(id: string, patch: Partial<Widget>) {
-    update({ ...doc, widgets: doc.widgets.map(w => (w.id === id ? { ...w, ...patch } : w)) });
   }
 
   function applyTransaction(value: Transaction) {
@@ -532,143 +499,6 @@ function App() {
       }
 
       throw error;
-    }
-  }
-
-  async function readDesignConflict(id: string) {
-    const startedScope = scope.current;
-    const dashboards = await apiGet(z.array(savedDashboardSchema), `/groups/${group}/dashboards`);
-    if (scope.current !== startedScope) return;
-    const latest = dashboards.find(item => item.id === id);
-    if (!latest) throw new Error('충돌한 디자인을 찾지 못했어요. 현재 편집은 유지됩니다.');
-    setDesignConflict({ id, latest });
-  }
-
-  async function saveRecovered() {
-    await save(undefined, true);
-  }
-
-  async function acceptLatestDesign() {
-    if (!designConflict?.latest) return;
-
-    const startedScope = scope.current,
-      latest = designConflict.latest;
-
-    const queued = (await loadDesignSaves(me!.user.id, group)).find(
-      row => rejectedSave.current && sameDesignRequest(row.payload, rejectedSave.current),
-    );
-
-    if (queued) {
-      if (!rejectedSave.current || !sameDesignRequest(queued.payload, rejectedSave.current))
-        throw new Error('다른 창에서 저장 요청을 바꿨어요. 저장 요청을 다시 확인하세요.');
-
-      await finishDesignSave(me!.user.id, group, queued);
-    }
-
-    if (scope.current !== startedScope) return;
-
-    rejectedSave.current = null;
-    setSaveQueueVersion(value => value + 1);
-    latestDoc.current = latest.document;
-    setDoc(latest.document);
-    setSaved(latest);
-    setDirty(false);
-    setSelected(null);
-    setDesignConflict(null);
-    ledgerAction.clear();
-    setNotice('서버의 최신 디자인을 불러왔어요.');
-  }
-
-  async function save(base?: Saved, recovering = false) {
-    if (designConflict && !base && !recovering)
-      throw new Error('다른 기기의 디자인과 현재 편집 중 사용할 내용을 선택하세요.');
-    const startedScope = scope.current;
-
-    const request = pendingSave.current ?? {
-      id: base?.id ?? saved?.id ?? unsavedDesignId.current,
-      revision: base?.revision ?? saved?.revision ?? 0,
-      document: doc,
-    };
-
-    const ownerId = me!.user.id,
-      groupId = group;
-
-    const queued = await prepareDesignSave(
-      ownerId,
-      groupId,
-      request,
-      base ? (rejectedSave.current ?? undefined) : undefined,
-    );
-    if (scope.current !== startedScope) return;
-
-    pendingSave.current = request;
-    setSaveQueueVersion(value => value + 1);
-
-    let result: Saved;
-
-    try {
-      result = await apiSend(savedDashboardSchema, `/groups/${group}/dashboards/${request.id}`, {
-        method: 'PUT',
-        body: { revision: request.revision, document: request.document },
-      });
-    } catch (error) {
-      // Auth/rate-limit errors do not settle an earlier uncertain write.
-      if (
-        error instanceof ApiClientError &&
-        [400, 422].includes(error.status) &&
-        scope.current === startedScope &&
-        pendingSave.current === request
-      ) {
-        await finishDesignSave(ownerId, groupId, queued);
-        setSaveQueueVersion(value => value + 1);
-        pendingSave.current = null;
-      }
-
-      if (
-        error instanceof ApiClientError &&
-        error.status === 409 &&
-        scope.current === startedScope
-      ) {
-        pendingSave.current = null;
-        rejectedSave.current = request;
-
-        setDesignConflict({ id: request.id, latest: null });
-
-        try {
-          await readDesignConflict(request.id);
-        } catch {
-          /* Keep a visible retry without losing local edits. */
-        }
-      }
-
-      throw error;
-    }
-
-    if (scope.current !== startedScope) return;
-
-    ++refreshVersion.current;
-    pendingSave.current = null;
-    rejectedSave.current = null;
-    setSaved(result);
-    setDesignConflict(null);
-
-    const changed = latestDoc.current !== request.document;
-
-    setDirty(changed);
-    setNotice(
-      changed
-        ? '이전 저장을 확인했어요. 새로 편집한 내용은 한 번 더 저장하세요.'
-        : '다이어리를 저장했어요.',
-    );
-
-    try {
-      await finishDesignSave(ownerId, groupId, queued);
-    } catch {
-      throw new Error(
-        '서버 저장은 확인했지만 기기의 저장 요청 정리에 실패했어요. 저장 요청을 다시 확인해 주세요.',
-      );
-    } finally {
-      if (scope.current === startedScope) setSaveQueueVersion(value => value + 1);
     }
   }
 
@@ -823,40 +653,21 @@ function App() {
             ownerId={me.user.id}
             groupId={group}
             busy={busy}
-            version={saveQueueVersion}
+            version={diary.queueVersion}
             onRecover={request => {
-              pendingSave.current = request;
-              rejectedSave.current = null;
-              setDesignConflict(null);
-              latestDoc.current = request.document;
-              setDoc(request.document);
-              setDirty(true);
-              setEditing(true);
-              setSelected(null);
-              void run(() => saveRecovered());
+              diary.recover(request);
+              void run(diary.saveRecovered);
             }}
           />
           <DesignDraftPanel
             key={`${me.user.id}:${group}`}
             ownerId={me.user.id}
             groupId={group}
-            busy={busy || !!pendingSave.current}
+            busy={busy || diary.hasUnconfirmedSave}
             editing={editing}
-            current={{
-              id: saved?.id ?? unsavedDesignId.current,
-              revision: saved?.revision ?? 0,
-              document: doc,
-            }}
+            current={diary.current}
             committed={saved}
-            onRestore={draft => {
-              pendingSave.current = null;
-              setSaved(draft);
-              setDesignConflict(null);
-              setPendingDesign(null);
-              update(draft.document);
-              setSelected(null);
-              setEditing(true);
-            }}
+            onRestore={diary.restore}
           />
           {designConflict && (
             <ConflictPanel label="디자인 저장 충돌">
@@ -893,14 +704,14 @@ function App() {
                     디자인 전체를 대체합니다.
                   </p>
                   <button
-                    disabled={busy || !!pendingSave.current}
-                    onClick={() => void run(acceptLatestDesign)}
+                    disabled={busy || diary.hasUnconfirmedSave}
+                    onClick={() => void run(diary.acceptLatest)}
                   >
                     최신 디자인 사용
                   </button>
                   <button
                     disabled={busy}
-                    onClick={() => void run(() => save(designConflict.latest!))}
+                    onClick={() => void run(() => diary.saveOver(designConflict.latest!))}
                   >
                     현재 편집으로 다시 저장
                   </button>
@@ -910,7 +721,7 @@ function App() {
                   <p>최신 디자인을 불러오지 못했어요. 연결 후 다시 확인하세요.</p>
                   <button
                     disabled={busy}
-                    onClick={() => void run(() => readDesignConflict(designConflict.id))}
+                    onClick={() => void run(() => diary.readConflict(designConflict.id))}
                   >
                     충돌 디자인 다시 확인
                   </button>
@@ -923,7 +734,7 @@ function App() {
             <button
               className="primary"
               disabled={busy}
-              onClick={() => (editing ? void run(save) : setEditing(true))}
+              onClick={() => (editing ? void run(diary.save) : setEditing(true))}
             >
               {editing ? <Check size={17} /> : <Palette size={17} />}{' '}
               {editing ? (dirty ? '변경 저장' : '저장하기') : '다이어리 꾸미기'}
@@ -958,26 +769,10 @@ function App() {
                   ))}
                 </div>
               </details>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => {
-                  setPendingDesign(null);
-                  setNotice('직접 편집한 디자인을 유지했어요.');
-                }}
-              >
+              <button className="secondary" disabled={busy} onClick={diary.keepEdits}>
                 현재 편집 유지
               </button>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => {
-                  update(pendingDesign);
-                  setPendingDesign(null);
-                  setSelected(null);
-                  setNotice('생성 결과를 적용했어요. 확인하고 저장하세요.');
-                }}
-              >
+              <button className="primary" disabled={busy} onClick={diary.applyGenerated}>
                 생성 결과로 바꾸기
               </button>
             </section>
@@ -989,38 +784,7 @@ function App() {
               if (busy || pendingDesign) return;
               const prompt = String(new FormData(e.currentTarget).get('prompt'));
 
-              void run(async () => {
-                const startedScope = scope.current;
-                const base = latestDoc.current;
-                const generated = await generateDesign({
-                  group,
-                  userId: me.user.id,
-                  request: prompt,
-                  document: base,
-                  members,
-                  groupCategories,
-                  onProgress: message => {
-                    if (scope.current === startedScope) setNotice(message);
-                  },
-                }).catch((error: unknown) => {
-                  // A run superseded by a group or account switch was cancelled on purpose; it ends quietly.
-                  if (scope.current !== startedScope) return undefined;
-                  setNotice('');
-                  throw error;
-                });
-
-                if (scope.current !== startedScope || !generated) return;
-
-                if (latestDoc.current !== base) {
-                  setPendingDesign(generated);
-                  setNotice(
-                    '생성 중 직접 편집한 내용이 있어요. 미리보기를 보고 적용 여부를 선택하세요.',
-                  );
-                } else {
-                  update(generated);
-                  setNotice('디자인을 만들었어요. 확인하고 저장하세요.');
-                }
-              });
+              void run(() => diary.generate(prompt, { members, groupCategories }));
             }}
           >
             <Sparkles size={20} />
@@ -1177,7 +941,7 @@ function App() {
               className="secondary"
               aria-label="꾸민 다이어리 저장"
               disabled={busy || !dirty}
-              onClick={() => void run(save)}
+              onClick={() => void run(diary.save)}
             >
               <Check size={16} />
               저장
