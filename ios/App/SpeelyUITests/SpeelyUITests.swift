@@ -325,7 +325,7 @@ final class SpeelyUITests: XCTestCase {
     let cardText = webView.textViews["카드 사용 원문"]
     XCTAssertTrue(cardText.waitForExistence(timeout: 15))
     tapToFocus(cardText)
-    cardText.typeText("신한카드 승인 5,000원 KRW 카페테스트 09/08 12:00 일시불")
+    cardText.typeText("신한카드 승인 5,000원 KRW 카페테스트 02/30 12:00 일시불")
     dismissKeyboard()
     tapRevealed(webView.buttons["Jev로 내역 읽기"], in: webView)
 

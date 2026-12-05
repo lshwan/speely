@@ -127,7 +127,7 @@ PR #95의 두 변형(6번)은 둘 다 판정 4번 이상(bare 16번, autofill-of
 | `local` | 가입, 수동 기록, 붙여넣은 문자를 Jev로 읽어 등록, 재실행 후 합계; 설치된 비공개 네이티브 프레임워크 |
 | `session-restart`, `password` | 8회 재실행 세션 유지, 비밀번호 변경·재로그인 |
 | `draft`, `duplicate` | 수동 기록 초안 복구, 같은 거래 확인 화면(연결/별도 결제) |
-| `missing-year`, `file`, `file-utf16`, `import-draft` | 문자 파일 선택과 Jev 읽기, UTF-16, 연도 없는 날짜, 가져오기 초안 복구 |
+| `missing-year`, `file`, `file-utf16`, `import-draft` | 문자 파일 선택과 Jev 읽기, UTF-16, 달력에 없는 월·일(02/30)은 날짜를 비워 둠, 가져오기 초안 복구 |
 | `csv`, `table`, `jev`, `table-batch`, `table-draft`, `table-cancel` | CSV·XLSX 표의 열 지정·Jev 열 제안·행 묶음·초안·분류 제안 취소 |
 | `extraction-failure` | 일부 구간을 읽지 못한 원문 표시와 등록 0건 |
 | `categories`, `people`, 충돌 6종 | 공통 카테고리, 사람 정보, 거래·사람·디자인 충돌의 재저장과 최신값 선택 |

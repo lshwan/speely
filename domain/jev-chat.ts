@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { categorySchema, periodSchema, type LedgerQuery, type Period } from './contracts';
 import { yesThreshold, type JevAnswerReader, type JevQuestions } from './jev-model';
+import { isoDate, monthDayDate } from './ledger';
 
 type Category = z.infer<typeof categorySchema>;
 
@@ -85,24 +86,6 @@ function requestWords(request: string): string[] {
 
 function mentioned(request: string, names: ReadonlyArray<NamedAlias>): NamedAlias[] {
   return names.filter(({ name }) => name.trim().length > 0 && request.includes(name.trim()));
-}
-
-function isoDate(year: number, month: number, day: number): string | null {
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  )
-    return null;
-  return date.toISOString().slice(0, 10);
-}
-
-/** A month-day after today means the most recent past one: "12월 28일" asked in January is last year. */
-function monthDayDate(today: string, month: number, day: number): string | null {
-  const year = Number(today.slice(0, 4));
-  const thisYear = isoDate(year, month, day);
-  return thisYear !== null && thisYear > today ? isoDate(year - 1, month, day) : thisYear;
 }
 
 /** Explicit dates in the request make a custom range, one date a single day; Jev only decides whether the request means it. */

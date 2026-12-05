@@ -57,7 +57,7 @@ try {
         verified: [
           'current XCTest and web sources',
           `card text read through the isolated API, answered by the real ${jevModel}`,
-          'review date empty; merchant and amount retained; submit stays in review',
+          'review date empty for a month-day that is no calendar day; merchant and amount retained; submit stays in review',
           'no persisted transaction; foreign keys valid',
         ],
         scope:

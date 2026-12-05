@@ -351,16 +351,64 @@ it('drops message header lines Jev counts as part of a payment but holds no paym
   ]);
 });
 
+/** Like the real Jev on a paste: a payment line it has already been asked about in the request reads as no new payment. */
+function repeatBlindJev() {
+  const fixedChoices: Record<string, string> = { kind: 'purchase', currency: 'KRW' };
+  const scopedLine = (instructions: string) => /line \d+ \("(.*)"\)/.exec(instructions)?.[1];
+
+  return jevDouble((name, choices, sent) => {
+    if (choices.length) return fixedChoices[name.split('_').at(-1) ?? ''] ?? choices[0];
+    if (name === 'multiplePayments') return 0.98;
+    if (name.endsWith('_payment')) {
+      const paymentLines = Object.entries(sent.questions)
+        .filter(([key]) => key.endsWith('_payment'))
+        .map(([key, question]) => ({ key, line: scopedLine(question.instructions) }));
+      const own = paymentLines.findIndex(question => question.key === name);
+      const first = paymentLines.findIndex(question => question.line === paymentLines[own].line);
+      return first === own ? 0.95 : 0.03;
+    }
+
+    const match = /segment(\d+)_(\w+)$/.exec(name);
+    const segment =
+      segmentStateSchema.parse(sent.state).segments[Number(match?.[1])]?.replace(/^#\d+ /, '') ??
+      '';
+    return fieldOf(segment) === match?.[2] ? 0.9 : 0.03;
+  });
+}
+
+it('reads a line repeated word for word once and returns a row for every repeat', async () => {
+  const line = '하나카드 승인 4,500원 2026-10-01 가나다커피';
+  const headers = await setup(repeatBlindJev());
+
+  const response = await read(headers, {
+    text: [line, '하나카드 승인 12,000원 2026-10-02 사과택시', line].join('\n'),
+  });
+
+  expect(response.statusCode).toBe(200);
+  expect(
+    extractionReadResponseSchema
+      .parse(response.json())
+      .transactions.map(row => [row.merchant, row.amount, row.date]),
+  ).toEqual([
+    ['가나다커피', 4500, '2026-10-01'],
+    ['사과택시', 12000, '2026-10-02'],
+    ['가나다커피', 4500, '2026-10-01'],
+  ]);
+});
+
 const joinedSpan = '6,800원(일시불)2026/10/21';
 
 /** A synthetic Jev that picks the joined amount-and-date segment for both fields and answers each piece question with `piece`. */
-function joinedSpanJev(piece: (choices: readonly string[]) => string) {
+function joinedSpanJev(
+  piece: (choices: readonly string[], name: string) => string,
+  multiplePayments = 0.02,
+) {
   const fixedChoices: Record<string, string> = { kind: 'purchase', currency: 'KRW' };
 
   return jevDouble((name, choices, sent) => {
-    if (name.endsWith('_piece')) return piece(choices);
+    if (name.endsWith('_piece')) return piece(choices, name);
     if (choices.length) return fixedChoices[name.split('_').at(-1) ?? ''] ?? choices[0];
-    if (name === 'multiplePayments') return 0.02;
+    if (name === 'multiplePayments') return multiplePayments;
     if (name.endsWith('_payment')) return 0.95;
 
     const match = /segment(\d+)_(\w+)$/.exec(name);
@@ -392,6 +440,27 @@ it('asks one more request to choose the amount inside a span that holds several 
   ]);
   expect(request).toHaveBeenCalledTimes(2);
   expect(await usage()).toBe(2);
+});
+
+it('asks the span choice once for a repeated line and applies it to every repeat', async () => {
+  // A repeat asked again would read as already answered: only the first row's pieces are chosen.
+  const request = joinedSpanJev((choices, name) => {
+    if (!name.startsWith('row0_')) return 'none';
+    return choices.includes('6,800') ? '6,800' : '2026/10/21';
+  }, 0.98);
+  const headers = await setup(request);
+
+  const response = await read(headers, { text: [joinedSpanText, joinedSpanText].join('\n') });
+
+  expect(response.statusCode).toBe(200);
+  expect(
+    extractionReadResponseSchema
+      .parse(response.json())
+      .transactions.map(row => [row.merchant, row.amount, row.date]),
+  ).toEqual([
+    ['가나다커피', 6800, '2026-10-21'],
+    ['가나다커피', 6800, '2026-10-21'],
+  ]);
 });
 
 it('keeps the read row for manual entry when the span choice has no quota left or fails', async () => {

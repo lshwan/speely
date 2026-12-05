@@ -5,6 +5,12 @@ import {
   type GroupCategory,
   type Transaction,
 } from '../../domain/contracts';
+import {
+  repeatedIssue,
+  reviewNoteIssues,
+  yearInferredIssue,
+} from '../../domain/extraction/review-notes';
+import type { UnreadLine } from '../../domain/extraction/unread-lines';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields, type People } from '../ledger/PeopleFields';
 import { RefundLink } from './RefundLink';
@@ -32,6 +38,13 @@ function kindFromChoice(choice: string): PreviewRow['kind'] {
 
 function numberOrNull(input: string): number | null {
   return input ? Number(input) : null;
+}
+
+/** Whether the date still needs the user, or took its year from the day the text was read. */
+function DateNote({ row }: { row: PreviewRow }) {
+  if (row.date === null) return <small>날짜 입력 필요</small>;
+  if (!row.issues.includes(yearInferredIssue)) return null;
+  return <small>연도 추정 · 원문 {row.evidence.date}</small>;
 }
 
 function PreviewRowFields({
@@ -97,7 +110,12 @@ function PreviewRowFields({
           <input
             type="date"
             value={row.date ?? ''}
-            onChange={event => onPatch({ date: event.target.value || null })}
+            onChange={event =>
+              onPatch({
+                date: event.target.value || null,
+                issues: row.issues.filter(issue => issue !== yearInferredIssue),
+              })
+            }
           />
         </label>
         <label>
@@ -174,7 +192,9 @@ function PreviewRowFields({
       {row.kind === 'refund' && (
         <RefundLink rows={ownRows} value={row.refundOf} disabled={busy} onChange={linkRefund} />
       )}
-      {row.issues.length > 0 && (
+      <DateNote row={row} />
+      {row.issues.includes(repeatedIssue) && <small>같은 줄 반복 · 중복일 수 있어요</small>}
+      {row.issues.some(issue => !reviewNoteIssues.has(issue)) && (
         <small>원문 근거가 부족한 값이 있어요. 위 정보를 원문과 비교해 확인하세요.</small>
       )}
       <button className="text-button" onClick={onExclude}>
@@ -184,9 +204,29 @@ function PreviewRowFields({
   );
 }
 
+/** Pasted lines that became no draft, so every line is accounted for. */
+function UnreadLines({ lines }: { lines: readonly UnreadLine[] }) {
+  if (!lines.length) return null;
+
+  return (
+    <fieldset>
+      <legend>읽지 않은 줄 {lines.length}</legend>
+      <ul>
+        {lines.map(line => (
+          <li key={`${line.sectionIndex}:${line.lineNumber}`}>
+            <small>결제로 읽지 않음</small> {line.text}
+          </li>
+        ))}
+      </ul>
+      <small>필요하면 직접 기록하세요.</small>
+    </fieldset>
+  );
+}
+
 /** The read rows, with bulk corrections, for the user to check before importing them. */
 export function ImportPreview({
   rows,
+  unreadLines,
   onRowsChange,
   bulkPeople,
   onBulkPeopleChange,
@@ -201,6 +241,7 @@ export function ImportPreview({
   onSubmit,
 }: {
   rows: PreviewRow[];
+  unreadLines: readonly UnreadLine[];
   onRowsChange: (update: PreviewRowsUpdate) => void;
   bulkPeople: People;
   onBulkPeopleChange: (people: People) => void;
@@ -270,6 +311,7 @@ export function ImportPreview({
           미리보기 {rows.length}건의 카드사 변경
         </button>
       </fieldset>
+      <UnreadLines lines={unreadLines} />
       {rows.map((row, index) => (
         <PreviewRowFields
           key={row.clientId}

@@ -15,6 +15,7 @@ import {
   spanChoiceQuestions,
   splitSegments,
   unitQuestions,
+  unitText,
   type ExtractedReview,
   type PaymentUnit,
   type Segment,
@@ -41,24 +42,31 @@ const failedMessage =
 
 type Section = { text: string; segments: readonly Segment[] };
 
-/** Line units batched into requests, or the refusal to show when one line is too long to ask about. */
-function lineBatches(section: Section): { batches: PaymentUnit[][] } | { refusal: string } {
+type LineBatches = { units: PaymentUnit[]; batches: PaymentUnit[][] };
+
+/** Line units, and the requests that ask about them: a line repeated word for word is asked once and read the same, so repeats reach the review as possible duplicates. */
+function lineBatches(section: Section): LineBatches | { refusal: string } {
   const lines = lineUnits(section.text, section.segments);
-  return 'refusal' in lines ? lines : { batches: batchUnits(lines.units) };
+  if ('refusal' in lines) return lines;
+
+  const lineText = (unit: PaymentUnit) => unitText(section.text, section.segments, unit);
+  const lineTexts = lines.units.map(lineText);
+  const asked = lines.units.filter((unit, index) => lineTexts.indexOf(lineText(unit)) === index);
+  return { units: lines.units, batches: batchUnits(asked) };
 }
 
 async function readLines(options: {
   section: Section;
-  batches: readonly PaymentUnit[][];
+  lines: LineBatches;
   budget: JevBudget;
   signal: AbortSignal;
   stillAuthorized: () => Promise<boolean>;
 }): Promise<ExtractedReview[]> {
-  const rows: ExtractedReview[] = [];
+  const { text, segments } = options.section;
+  const rowByLineText = new Map<string, ExtractedReview | null>();
 
-  for (const batch of options.batches) {
+  for (const batch of options.lines.batches) {
     if (!(await options.stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
-    const { text, segments } = options.section;
 
     const answers = await options.budget.ask(
       {
@@ -71,13 +79,16 @@ async function readLines(options: {
       options.signal,
     );
 
-    for (const [unitIndex, unit] of batch.entries()) {
-      const row = readPaymentUnit({ text, segments, unit, unitIndex, answers });
-      if (row) rows.push(row);
-    }
+    for (const [unitIndex, unit] of batch.entries())
+      rowByLineText.set(
+        unitText(text, segments, unit),
+        readPaymentUnit({ text, segments, unit, unitIndex, answers }),
+      );
   }
 
-  return rows;
+  return options.lines.units.flatMap(
+    unit => rowByLineText.get(unitText(text, segments, unit)) ?? [],
+  );
 }
 
 /** Reserve the optional span-choice request, or null when today's quota has no room left for it. */
@@ -90,7 +101,7 @@ async function reserveSpanChoice(jev: JevClient, userId: string): Promise<JevBud
   }
 }
 
-/** One optional request choosing inside spans that hold several values; when it cannot be made or fails, the rows keep those fields for manual entry. */
+/** One optional request choosing inside spans that hold several values, asked once for rows read alike; when it cannot be made or fails, the rows keep those fields for manual entry. */
 async function chooseInsideSpans(options: {
   jev: JevClient;
   userId: string;
@@ -100,7 +111,10 @@ async function chooseInsideSpans(options: {
   stillAuthorized: () => Promise<boolean>;
 }): Promise<ExtractedReview[]> {
   const { section, rows } = options;
-  const choices = findSpanChoices(rows);
+  const rowKeys = rows.map(row => JSON.stringify(row));
+  const distinctKeys = [...new Set(rowKeys)];
+  const distinct = distinctKeys.map(key => rows[rowKeys.indexOf(key)]);
+  const choices = findSpanChoices(distinct);
   if (!choices.length) return rows;
   if (!(await options.stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
 
@@ -111,12 +125,13 @@ async function chooseInsideSpans(options: {
     const answers = await budget.ask(
       {
         state: extractionState(section.text, section.segments),
-        questions: spanChoiceQuestions(rows, choices),
+        questions: spanChoiceQuestions(distinct, choices),
       },
       options.signal,
     );
 
-    return applySpanChoices({ text: section.text, rows, choices, answers });
+    const chosen = applySpanChoices({ text: section.text, rows: distinct, choices, answers });
+    return rowKeys.map(key => chosen[distinctKeys.indexOf(key)]);
   } catch (error) {
     if (error instanceof ApiError) throw error;
     // The rows were read and paid for already; a failed refinement must not discard them.
@@ -182,7 +197,7 @@ export async function readExtraction(options: {
       if ('refusal' in lines) throw new ApiError(422, lines.refusal);
       transactions = await readLines({
         section,
-        batches: lines.batches,
+        lines,
         budget,
         signal,
         stillAuthorized: options.stillAuthorized,
