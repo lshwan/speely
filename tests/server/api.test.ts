@@ -869,9 +869,10 @@ it('answers a non-member deleting a rule with 404 before it looks at the rule id
   }
 });
 
-it("lets a member leave even when another member's stored transaction no longer matches its schema, clearing them from it", async () => {
-  const owner = await register('departure-owner@example.test');
-  const member = await register('departure-member@example.test');
+/** An owner's transaction the joined member consumed, so the member's departure rewrites it. */
+async function memberConsumedOwnerTransaction(emailPrefix: string) {
+  const owner = await register(`${emailPrefix}-owner@example.test`);
+  const member = await register(`${emailPrefix}-member@example.test`);
   const ledgerId = (await server.store.groups(owner.userId))[0].id;
   const { token } = await server.store.invite(owner.userId, ledgerId);
   await server.app.inject({
@@ -903,18 +904,50 @@ it("lets a member leave even when another member's stored transaction no longer 
       },
     ],
   });
-  await server.store.db
-    .prepare("UPDATE transactions SET payload=json_set(payload,'$.amount','5000원')")
-    .run();
+  return { owner, member, ledgerId };
+}
+
+async function leaveAndReadTransaction(
+  member: { headers: Record<string, string> },
+  ledgerId: string,
+) {
   const response = await server.app.inject({
     method: 'POST',
     url: `/api/groups/${ledgerId}/leave`,
     headers: member.headers,
   });
-
-  expect(response.statusCode).toBe(200);
-  expect(await server.store.members(owner.userId, ledgerId)).toHaveLength(1);
   const row = await server.store.db.prepare('SELECT payload,revision FROM transactions').get();
-  expect(JSON.parse(String(row?.payload))).toMatchObject({ amount: '5000원', consumerId: null });
-  expect(row?.revision).toBe(2);
+  return {
+    statusCode: response.statusCode,
+    payload: JSON.parse(String(row?.payload)),
+    revision: row?.revision,
+  };
+}
+
+it("lets a member leave even when another member's stored transaction no longer matches its schema, clearing them from it", async () => {
+  const { owner, member, ledgerId } = await memberConsumedOwnerTransaction('departure');
+  await server.store.db
+    .prepare("UPDATE transactions SET payload=json_set(payload,'$.amount','5000원')")
+    .run();
+
+  const departure = await leaveAndReadTransaction(member, ledgerId);
+
+  expect(departure.statusCode).toBe(200);
+  expect(await server.store.members(owner.userId, ledgerId)).toHaveLength(1);
+  expect(departure.payload).toMatchObject({ amount: '5000원', consumerId: null });
+  expect(departure.revision).toBe(2);
+});
+
+it('lets a member leave when a remaining person field on the transaction is not an account id', async () => {
+  const { owner, member, ledgerId } = await memberConsumedOwnerTransaction('legacy-person');
+  await server.store.db
+    .prepare("UPDATE transactions SET payload=json_set(payload,'$.payerId','legacy-person')")
+    .run();
+
+  const departure = await leaveAndReadTransaction(member, ledgerId);
+
+  expect(departure.statusCode).toBe(200);
+  expect(await server.store.members(owner.userId, ledgerId)).toHaveLength(1);
+  expect(departure.payload).toMatchObject({ payerId: 'legacy-person', consumerId: null });
+  expect(departure.revision).toBe(2);
 });

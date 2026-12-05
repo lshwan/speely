@@ -169,11 +169,6 @@ const departureRowSchema = z.object({
   payload: storedJson(z.record(z.string(), z.unknown())),
 });
 
-const clearedPeopleSchema = z.object({
-  payerId: z.uuid().nullable(),
-  consumerId: z.uuid().nullable(),
-});
-
 type DepartureRow = z.output<typeof departureRowSchema>;
 
 /** Transactions others own whose payload contains the member's id, in one group or, given null, in every group. */
@@ -191,13 +186,12 @@ export async function othersTransactionsMentioning(
   ).map(row => parseStoredRecord('transactions', departureRowSchema, row));
 }
 
-/** Writes the payload back as given once its people are null or an account id; bumps the revision so open screens see the change. */
+/** Writes the payload back as given; bumps the revision so open screens see the change. */
 export async function replaceTransactionPayload(
   database: Database,
   id: string,
   payload: Readonly<Record<string, unknown>>,
 ): Promise<void> {
-  parseStoredRecord('transactions', clearedPeopleSchema, payload);
   await database
     .prepare('UPDATE transactions SET payload=?,revision=revision+1 WHERE id=?')
     .run(JSON.stringify(payload), id);
