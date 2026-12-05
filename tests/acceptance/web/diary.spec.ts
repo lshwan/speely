@@ -13,7 +13,12 @@ import {
   recordedRow,
 } from '../../device/helpers/ledger-views';
 import { expect, test } from '../helpers/acceptance-test';
-import { answerSpendingQuestion, keepDesignDraft, themeOf } from '../scenarios/diary';
+import {
+  answerPersonQuestion,
+  answerSpendingQuestion,
+  keepDesignDraft,
+  themeOf,
+} from '../scenarios/diary';
 import { signUpOnTwoBrowsers } from '../helpers/device-pair';
 
 // The diary: widgets with exact totals, decorating and saving, the encrypted design draft, and the ledger chat
@@ -88,4 +93,19 @@ test("[W20] answers a spending question through Jev with the ledger's exact tota
 }) => {
   await signUp(onWeb, accounts.create('소비 이야기'));
   await answerSpendingQuestion(onWeb);
+});
+
+test("[W26] answers a question about what a partner in a shared ledger spent through Jev with the ledger's exact total for that person, and the answer saved to the diary survives a reload", async ({
+  onWeb,
+  accounts,
+  target,
+  traces,
+}) => {
+  const owner = accounts.create('사람 이야기 주인');
+  await signUp(onWeb, owner);
+  await answerPersonQuestion(onWeb, {
+    owner,
+    partner: accounts.create('짝꿍 하늘'),
+    api: { origin: target.origin, traces },
+  });
 });
