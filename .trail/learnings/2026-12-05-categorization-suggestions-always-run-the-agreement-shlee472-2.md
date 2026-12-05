@@ -3,7 +3,7 @@ title: "Categorization suggestions always run; the agreement is per account, giv
 author: Shlee472
 date: 2026-12-05
 branch: lshwan/category-always
-cost: { minutes: 18, tokens: 216896 }
+cost: { minutes: 26, tokens: 240334 }
 id: l-3bef44c1
 scope: repo
 status: active
@@ -29,6 +29,10 @@ touches:
 Every account that signs up through the form or the harness sign-up helpers now agrees to category suggestions, so its table imports ask Jev and the rows stop being 기타. Device, acceptance and iOS cases that check imported rows as 기타 (importedRow with no category) register an account that never agreed instead. A Jev stop or failure in table import now closes the table into 기타 drafts with the reason shown; to retry, reopen the table, which starts fresh (it remounts per source text), so the columns are mapped again.
 
 In the code: tests/device/helpers/account-screens.ts `sharedAccount(..., 'never-agreed')` and `registerNeverAgreed`; tests/acceptance/helpers/device-pair.ts `neverAgreedOnTwoBrowsers`; tests/acceptance/helpers/account-api.ts `signUpByApi(..., 'never-agreed')`.
+On touch and narrow screens, the mobile accessibility audit requires every link to be at least 44x44. Buttons, selects and checkbox labels get that size from the global rules. An inline text link such as "자세히" does not, so it carries the `detail-link` class.
+The import dialog requires the categorization consent state. An e2e spec that mounts the dialog directly, without the app, must pass the consent itself, and `{ status: 'agreed' }` is the right value when its account signed up through the helper.
+
+In the code: app/styles/touch.css `.detail-link`; tests/e2e/stored-model-output.spec.ts passes `categoryConsent`.
 
 ## Tried and ruled out
 - `INSERT ... SELECT ?,? WHERE NOT EXISTS`: Postgres may not type bare SELECT parameters. Check then insert in one transaction (account service).
@@ -39,3 +43,4 @@ In the code: tests/device/helpers/account-screens.ts `sharedAccount(..., 'never-
 
 In the code: domain/jev-category.ts, server/account/{category-consents,service}.ts, server/model/jev-category.ts, app/import/CategoryConsent.tsx, app/account/Auth.tsx, server/policy-pages/privacy.html#categories
 Stubbed e2e passes do not catch these: the device suite has a real Jev key and staging uses the real Jev, so a missed case fails only on its first real run. When adding a table-import case, find the siblings with `trail grep "importTableByHand"` and `trail grep "previewTable"`. The iOS table-cancel verifier (scripts/device/ios/verify-ios-file.ts) still expects 2 category requests and 2 saved rows, so the iOS case retries with rows 2 and 3 after the stop.
+A missing consent prop shows up as a Vite "Cannot read properties of undefined (reading 'status')" error, and every assertion in that spec fails with "element not found". Undersized links fail only on the mobile project of accessibility.spec.ts, so a desktop-only local run passes.
