@@ -41,6 +41,8 @@ async function heldCheck(session: LastSession): Promise<OfflineStartCheck> {
 export function useLastSession(): LastSessionControls {
   const [offlineStart, setOfflineStart] = useState<LastSession | null>(null);
   const currentOfflineStart = useRef<LastSession | null>(null);
+  // Once the server confirms a session in this run, a later network failure is a blip, not an offline start.
+  const sessionConfirmed = useRef(false);
   // Serialized so a remember still in flight can never land after a sign-out's forget.
   const operations = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -75,10 +77,14 @@ export function useLastSession(): LastSessionControls {
   }
 
   function forget(): Promise<void> {
+    sessionConfirmed.current = false;
+    enterOfflineStart(null);
     return serialize(forgetLastSession);
   }
 
   async function startOffline(): Promise<OfflineStartCheck> {
+    if (sessionConfirmed.current) return { type: 'none' };
+
     const attempt = await serialize(() => startOfflineFromLastSession(Date.now())).catch(
       // An unreadable store only means no offline start: the plain connection screen still shows.
       () => ({ type: 'none' as const }),
@@ -101,6 +107,7 @@ export function useLastSession(): LastSessionControls {
   }
 
   async function confirmSession(me: AccountSummary): Promise<OfflineStartCheck> {
+    sessionConfirmed.current = true;
     const session = await takeOfflineStart();
     if (!session) return { type: 'none' };
 

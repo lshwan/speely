@@ -209,3 +209,34 @@ for (const restartedWith of ['network', 'no-network'] as const)
     expect(traffic.transactionPosts).toBe(1);
     expect(await storedTransactionCount(page, account)).toBe(1);
   });
+
+test('an offline record kept as a draft first is held once, and its draft is not offered again', async ({
+  page,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '초안 보관');
+  await page.goto('/');
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
+
+  await startOffline(page);
+  await page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }).click();
+  await page.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await page.getByLabel('어디에서', { exact: true }).fill('DRAFTED OFFLINE CAFE');
+  await page.getByLabel('카드·결제 수단', { exact: true }).fill('삼성');
+  await page.getByLabel('금액', { exact: true }).fill('6200');
+  await page.getByRole('button', { name: '작성 중인 기록 보관', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('초안을 보관했어요');
+  await page.getByRole('button', { name: '기록 저장', exact: true }).click();
+  await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toContainText(
+    'DRAFTED OFFLINE CAFE',
+  );
+
+  await page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
+  await page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }).click();
+  await page.getByRole('button', { name: '소비 더 기록하기', exact: true }).click();
+  await page.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await expect(page.getByLabel('어디에서', { exact: true })).toHaveValue('');
+  await expect(
+    page.getByRole('button', { name: '보관한 초안 이어 쓰기', exact: true }),
+  ).toHaveCount(0);
+});

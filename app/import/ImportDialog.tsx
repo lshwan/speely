@@ -411,6 +411,8 @@ export function ImportDialog({
     const captureId = initialCapture?.id ?? null;
     if (delivery === 'hold-until-session-check') {
       await outbox.hold({ transactions, resolutions, captureId });
+      await clearSubmittedManualDraft(transactions);
+      await clearSubmittedImportDraft(transactions);
       outbox.showQueued();
       return;
     }

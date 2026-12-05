@@ -88,13 +88,16 @@ export function useImportOutbox(
     return saved;
   }
 
-  /** Adds rows to the request held for a later session check; none of it has been sent, so one resend covers all. */
+  /** Adds rows to the request held for a later session check, replacing a held row with the same id; none of it has been sent, so one resend covers all. */
   async function hold({
     transactions,
     resolutions,
     captureId,
   }: StagedImport): Promise<PendingImport> {
-    const heldTransactions = queued.current?.payload.transactions ?? [];
+    const incomingIds = new Set(transactions.map(row => row.clientId));
+    const heldTransactions = (queued.current?.payload.transactions ?? []).filter(
+      row => !incomingIds.has(row.clientId),
+    );
     return stage({ transactions: [...heldTransactions, ...transactions], resolutions, captureId });
   }
 
