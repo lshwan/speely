@@ -71,6 +71,11 @@ for (const committed of [false, true])
     ).toBe(200);
     await page.unroute('**/api/me');
     await page.getByRole('button', { name: '연결 다시 시도', exact: true }).click();
+    // The revoked session leaves the queued payment on the device, and the sign-in screen says so.
+    await expect(
+      page.getByRole('status').filter({ hasText: '이 기기에 보관했어요' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: '처음인가요? 계정 만들기', exact: true }).click();
     await signup(`other-${crypto.randomUUID()}@example.test`);
     await open();
     await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toHaveCount(0);

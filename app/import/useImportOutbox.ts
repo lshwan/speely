@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DuplicateResolution } from '../../domain/duplicates';
-import type { TransactionInput } from '../../domain/contracts';
+import { transactionSaveLimit, type TransactionInput } from '../../domain/contracts';
 import {
   listPendingImports,
   removePendingImport,
@@ -18,6 +18,7 @@ type ImportOutbox = {
   ready: boolean;
   recovered: PendingImport | null;
   stage: (staged: StagedImport) => Promise<PendingImport>;
+  hold: (staged: StagedImport) => Promise<PendingImport>;
   hasQueued: () => boolean;
   removeQueued: () => Promise<void>;
   forget: (pending: PendingImport) => Promise<void>;
@@ -25,6 +26,8 @@ type ImportOutbox = {
   hideRecovered: () => void;
   showQueuedIfResumed: () => void;
 };
+
+const heldRequestFullMessage = `오프라인 기록은 한 번에 ${transactionSaveLimit}건까지 보관할 수 있어요. 다시 연결되어 보낸 뒤 이어서 기록하세요.`;
 
 const outboxUnreadableMessage =
   '기기의 등록 대기함을 열지 못했어요. 새로고침한 뒤 다시 시도하세요.';
@@ -87,6 +90,27 @@ export function useImportOutbox(
     return saved;
   }
 
+  /** Adds rows to the request held for a later session check, replacing a held row with the same id; none of it has been sent, so one resend covers all. */
+  async function hold({
+    transactions,
+    resolutions,
+    captureId,
+  }: StagedImport): Promise<PendingImport> {
+    const incomingIds = new Set(transactions.map(row => row.clientId));
+    const heldTransactions = (queued.current?.payload.transactions ?? []).filter(
+      row => !incomingIds.has(row.clientId),
+    );
+    const heldResolutions = queued.current?.payload.resolutions ?? [];
+    const combinedTransactions = [...heldTransactions, ...transactions];
+    if (combinedTransactions.length > transactionSaveLimit) throw new Error(heldRequestFullMessage);
+
+    return stage({
+      transactions: combinedTransactions,
+      resolutions: [...heldResolutions, ...resolutions],
+      captureId,
+    });
+  }
+
   async function removeQueued(): Promise<void> {
     const pending = queued.current;
     if (!pending) return;
@@ -106,6 +130,7 @@ export function useImportOutbox(
     ready,
     recovered,
     stage,
+    hold,
     hasQueued: () => queued.current !== null,
     removeQueued,
     forget,

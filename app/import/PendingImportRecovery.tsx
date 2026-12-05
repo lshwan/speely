@@ -1,15 +1,19 @@
 import type { PendingImport } from '../offline/import-outbox';
 
+/** What the user can do with a stored request: resend it now, or add to it while it waits for the session check. */
+export type PendingImportAction =
+  { type: 'resend'; onResend: () => Promise<void> } | { type: 'held'; onRecordMore: () => void };
+
 /** Offers to resend, or to forget, an import request whose server result is unknown. */
 export function PendingImportRecovery({
   pending,
   busy,
-  onResend,
+  action,
   onForget,
 }: {
   pending: PendingImport;
   busy: boolean;
-  onResend: () => Promise<void>;
+  action: PendingImportAction;
   onForget: () => Promise<void>;
 }) {
   return (
@@ -21,12 +25,40 @@ export function PendingImportRecovery({
           {row.date} · {row.merchant} · {row.amount.toLocaleString('ko-KR')}원
         </p>
       ))}
-      <button className="primary" disabled={busy} onClick={() => void onResend()}>
-        보관한 요청 다시 보내기
-      </button>
+      <PendingImportActionButton action={action} busy={busy} />
       <button className="text-button" disabled={busy} onClick={() => void onForget()}>
         기기의 보관 요청 삭제
       </button>
     </section>
   );
+}
+
+function PendingImportActionButton({
+  action,
+  busy,
+}: {
+  action: PendingImportAction;
+  busy: boolean;
+}) {
+  switch (action.type) {
+    case 'resend':
+      return (
+        <button className="primary" disabled={busy} onClick={() => void action.onResend()}>
+          보관한 요청 다시 보내기
+        </button>
+      );
+    case 'held':
+      return (
+        <>
+          <p role="status">다시 연결되고 로그인이 확인되면 이 요청을 한 번만 보내요.</p>
+          <button className="primary" disabled={busy} onClick={action.onRecordMore}>
+            소비 더 기록하기
+          </button>
+        </>
+      );
+    default: {
+      const unhandled: never = action;
+      return unhandled;
+    }
+  }
 }

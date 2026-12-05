@@ -8,14 +8,16 @@ import { useCredentialAuth } from './useCredentialAuth';
 export function Auth({
   onLogin,
   verifyEmail = false,
+  notice = '',
 }: {
   onLogin: () => void;
   verifyEmail?: boolean;
+  notice?: string;
 }) {
   const { authenticate, mayHaveRegistered } = useCredentialAuth();
   const privacyPolicyUrl = usePrivacyPolicyUrl();
   const [signup, setSignup] = useState(
-    () => !verifyEmail && new URLSearchParams(location.search).get('login') !== '1',
+    () => !verifyEmail && !notice && new URLSearchParams(location.search).get('login') !== '1',
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -87,6 +89,7 @@ export function Auth({
         {verifyEmail && (
           <p role="status">이메일 인증을 계속하려면 해당 계정으로 로그인해 주세요.</p>
         )}
+        {notice && <p role="status">{notice}</p>}
         <h2>{signup ? '우리의 첫 페이지' : '다시 만나 반가워요'}</h2>
         <p>
           {signup

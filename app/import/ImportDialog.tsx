@@ -19,7 +19,14 @@ import {
   storedCaptureExtraction,
   type CaptureExtraction,
 } from '../../domain/extraction/capture-reader';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import { X } from 'lucide-react';
 import { api, ApiClientError } from '../api';
 import {
@@ -42,7 +49,7 @@ import { DuplicateReviewForm, type DuplicateReviewState } from './DuplicateRevie
 import { ImportDraftControls } from './ImportDraftControls';
 import { ImportPreview, type PreviewRow } from './ImportPreview';
 import { ManualDraftControls } from './ManualDraftControls';
-import { PendingImportRecovery } from './PendingImportRecovery';
+import { PendingImportRecovery, type PendingImportAction } from './PendingImportRecovery';
 import { RefundLink } from './RefundLink';
 import { useDialogFocusTrap } from './useDialogFocusTrap';
 import { useImportDraft } from './useImportDraft';
@@ -59,6 +66,9 @@ type SourceKeyBasis = 'position' | 'table-row';
 type FailedSection = { raw: string; excerpt: string; index: number; count: number };
 
 type FileParts = { parts: readonly StatementPart[]; table: boolean; selectedIndex: number };
+
+/** Whether a staged import is sent at once, or held on the device until the server confirms the session. */
+export type ImportDelivery = 'send' | 'hold-until-session-check';
 
 type ImportResult = { inserted: number; duplicates: number; captureId: string | null };
 
@@ -157,6 +167,8 @@ export function ImportDialog({
   userId,
   members,
   groupCategories,
+  delivery = 'send',
+  resendQueued = false,
 }: {
   open: boolean;
   group: string;
@@ -167,6 +179,8 @@ export function ImportDialog({
   userId: string;
   members: { id: string; name: string }[];
   groupCategories: GroupCategory[];
+  delivery?: ImportDelivery;
+  resendQueued?: boolean;
 }) {
   const [error, setError] = useState('');
   const outbox = useImportOutbox(userId, group, setError);
@@ -394,11 +408,16 @@ export function ImportDialog({
     transactions: TransactionInput[],
     resolutions: DuplicateResolution[] = [],
   ) {
-    const staged = await outbox.stage({
-      transactions,
-      resolutions,
-      captureId: initialCapture?.id ?? null,
-    });
+    const captureId = initialCapture?.id ?? null;
+    if (delivery === 'hold-until-session-check') {
+      await outbox.hold({ transactions, resolutions, captureId });
+      await clearSubmittedManualDraft(transactions);
+      await clearSubmittedImportDraft(transactions);
+      outbox.showQueued();
+      return;
+    }
+
+    const staged = await outbox.stage({ transactions, resolutions, captureId });
 
     try {
       const results = await postTransactions(group, transactions, resolutions);
@@ -438,6 +457,17 @@ export function ImportDialog({
     setError('');
     await runBusy(() => persist(pending.payload.transactions, pending.payload.resolutions));
   }
+
+  const queuedResendStarted = useRef(false);
+  const resendQueuedOnce = useEffectEvent((pending: PendingImport) => {
+    if (queuedResendStarted.current) return;
+
+    queuedResendStarted.current = true;
+    void resendPending(pending);
+  });
+  useEffect(() => {
+    if (resendQueued && outbox.recovered) resendQueuedOnce(outbox.recovered);
+  }, [resendQueued, outbox.recovered]);
 
   async function forgetPending(pending: PendingImport) {
     const confirmed = confirm(
@@ -1019,6 +1049,30 @@ export function ImportDialog({
     );
   }
 
+  function pendingAction(pending: PendingImport): PendingImportAction {
+    switch (delivery) {
+      case 'send':
+        return { type: 'resend', onResend: () => resendPending(pending) };
+      case 'hold-until-session-check':
+        return { type: 'held', onRecordMore: startNextHeldEntry };
+      default: {
+        const unhandled: never = delivery;
+        return unhandled;
+      }
+    }
+  }
+
+  /** A held request has not been sent, so the next entry gets its own id and an empty form. */
+  function startNextHeldEntry() {
+    manualId.current = crypto.randomUUID();
+    manualValues.current = {};
+    setManualRefundOf(null);
+    setManualFormVersion(version => version + 1);
+    setPreviewRows([]);
+    setError('');
+    outbox.hideRecovered();
+  }
+
   function renderContent() {
     if (!outbox.ready) return <p role="status">기기의 등록 대기함을 확인하고 있어요.</p>;
 
@@ -1028,7 +1082,7 @@ export function ImportDialog({
         <PendingImportRecovery
           pending={pending}
           busy={busy}
-          onResend={() => resendPending(pending)}
+          action={pendingAction(pending)}
           onForget={() => forgetPending(pending)}
         />
       );
