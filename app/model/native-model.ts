@@ -1,5 +1,6 @@
 import { abortScope } from '../abort-scope';
-import { api } from '../api';
+import { apiSend } from '../api';
+import { modelDownloadTicketSchema } from '../../domain/contracts';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { LlamaContext } from '@cantoo/capacitor-llama';
 import type { DesignCompletion } from '../../domain/design-generation';
@@ -26,7 +27,9 @@ async function prepareNativeModel() {
     checkNativeActive(generation);
     if (current.installed) return current;
 
-    const ticket = await api<{ token: string }>('/model-download-ticket', 'POST');
+    const ticket = await apiSend(modelDownloadTicketSchema, '/model-download-ticket', {
+      method: 'POST',
+    });
     checkNativeActive(generation);
 
     await files.install({ token: ticket.token });

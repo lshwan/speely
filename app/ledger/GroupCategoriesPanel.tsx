@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { categorySchema, type GroupCategory } from '../../domain/contracts';
-import { api } from '../api';
+import { acknowledgementSchema, categorySchema, type GroupCategory } from '../../domain/contracts';
+import { apiSend } from '../api';
 
 export function GroupCategoriesPanel({
   group,
@@ -24,7 +24,10 @@ export function GroupCategoriesPanel({
     setError('');
 
     try {
-      await api(`/groups/${group}/categories`, 'POST', input);
+      await apiSend(acknowledgementSchema, `/groups/${group}/categories`, {
+        method: 'POST',
+        body: input,
+      });
       await onChange();
       form.reset();
     } catch (error) {
@@ -40,10 +43,9 @@ export function GroupCategoriesPanel({
     setError('');
 
     try {
-      await api(`/groups/${group}/categories/${category.id}`, 'PUT', {
-        name,
-        archived,
-        revision: category.revision,
+      await apiSend(acknowledgementSchema, `/groups/${group}/categories/${category.id}`, {
+        method: 'PUT',
+        body: { name, archived, revision: category.revision },
       });
       await onChange();
     } catch (error) {

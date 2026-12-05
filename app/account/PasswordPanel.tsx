@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { api, setCsrf, ApiClientError } from '../api';
+import { apiSend, setCsrf, ApiClientError } from '../api';
+import { sessionCsrfSchema } from '../../domain/account-contracts';
 
 export function PasswordPanel({
   onBusyChange,
@@ -34,9 +35,9 @@ export function PasswordPanel({
     onBusyChange(true);
 
     try {
-      const result = await api<{ csrf: string }>('/auth/password', 'POST', {
-        currentPassword,
-        newPassword,
+      const result = await apiSend(sessionCsrfSchema, '/auth/password', {
+        method: 'POST',
+        body: { currentPassword, newPassword },
       });
       setCsrf(result.csrf);
       form.reset();

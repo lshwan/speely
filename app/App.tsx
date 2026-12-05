@@ -56,14 +56,19 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, apiGet, ApiClientError, setCsrf } from './api';
+import { apiGet, apiSend, ApiClientError, setCsrf } from './api';
 import { z } from 'zod';
 import {
   widgetSchema,
   periodSchema,
   accountSummarySchema,
   memberSchema,
+  transactionSchema,
+  savedDashboardSchema,
+  groupCategorySchema,
+  acknowledgementSchema,
   type AccountSummary as Me,
+  type SavedDashboard as Saved,
   type Member,
   type Dashboard,
   type Transaction,
@@ -80,8 +85,6 @@ import { RulesPanel } from './ledger/RulesPanel';
 import { CapturePanel } from './native/CapturePanel';
 import { usePrivacyPolicyUrl } from './account/usePrivacyPolicyUrl';
 import { capture, isAndroid, type CapturedRecord } from './native/capture';
-
-type Saved = { id: string; revision: number; document: Dashboard };
 
 type TransactionConflict = {
   local: Transaction;
@@ -322,12 +325,12 @@ function App() {
 
     try {
       const [transactions, dashboards, groupMembers, categories] = await Promise.all([
-        api<Transaction[]>(`/groups/${g}/transactions`, 'GET', undefined, signal),
+        apiGet(z.array(transactionSchema), `/groups/${g}/transactions`, signal),
         design === 'keep'
           ? Promise.resolve(null)
-          : api<Saved[]>(`/groups/${g}/dashboards`, 'GET', undefined, signal),
+          : apiGet(z.array(savedDashboardSchema), `/groups/${g}/dashboards`, signal),
         apiGet(z.array(memberSchema), `/groups/${g}/members`, signal),
-        api<GroupCategory[]>(`/groups/${g}/categories`, 'GET', undefined, signal),
+        apiGet(z.array(groupCategorySchema), `/groups/${g}/categories`, signal),
       ]);
       if (!isCurrent()) return;
       setRefreshFailed(false);
@@ -467,7 +470,7 @@ function App() {
 
   async function signOutOfServer() {
     try {
-      await api('/auth/logout', 'POST');
+      await apiSend(acknowledgementSchema, '/auth/logout', { method: 'POST' });
     } catch (error) {
       // A refused sign-out means the server had already ended this session.
       if (!(error instanceof ApiClientError && error.status === 401)) throw error;
@@ -536,7 +539,7 @@ function App() {
 
   async function readTransactionConflict(conflict: TransactionConflict) {
     const startedScope = scope.current;
-    const latest = (await api<Transaction[]>(`/groups/${group}/transactions`)).find(
+    const latest = (await apiGet(z.array(transactionSchema), `/groups/${group}/transactions`)).find(
       row => row.id === conflict.local.id,
     );
     if (scope.current !== startedScope) return;
@@ -555,15 +558,18 @@ function App() {
         consumerId: transaction.consumerId ?? null,
       };
 
-      const result = await api<Transaction>(
+      const result = await apiSend(
+        transactionSchema,
         `/groups/${group}/transactions/${transaction.id}${mode === 'people' ? '/people' : ''}`,
-        mode === 'people' ? 'PUT' : 'PATCH',
         mode === 'people'
-          ? people
+          ? { method: 'PUT', body: people }
           : {
-              ...people,
-              category: transaction.category,
-              groupCategoryId: transaction.groupCategoryId ?? null,
+              method: 'PATCH',
+              body: {
+                ...people,
+                category: transaction.category,
+                groupCategoryId: transaction.groupCategoryId ?? null,
+              },
             },
       );
       if (scope.current !== startedScope) return;
@@ -596,7 +602,7 @@ function App() {
 
   async function readDesignConflict(id: string) {
     const startedScope = scope.current;
-    const dashboards = await api<Saved[]>(`/groups/${group}/dashboards`);
+    const dashboards = await apiGet(z.array(savedDashboardSchema), `/groups/${group}/dashboards`);
     if (scope.current !== startedScope) return;
     const latest = dashboards.find(item => item.id === id);
     if (!latest) throw new Error('충돌한 디자인을 찾지 못했어요. 현재 편집은 유지됩니다.');
@@ -666,9 +672,9 @@ function App() {
     let result: Saved;
 
     try {
-      result = await api<Saved>(`/groups/${group}/dashboards/${request.id}`, 'PUT', {
-        revision: request.revision,
-        document: request.document,
+      result = await apiSend(savedDashboardSchema, `/groups/${group}/dashboards/${request.id}`, {
+        method: 'PUT',
+        body: { revision: request.revision, document: request.document },
       });
     } catch (error) {
       // Auth/rate-limit errors do not settle an earlier uncertain write.
@@ -1747,7 +1753,10 @@ function App() {
                   const enabled = e.target.checked;
 
                   void run(async () => {
-                    await api('/consent', 'PUT', { enabled, version: 'patterns-v1' });
+                    await apiSend(acknowledgementSchema, '/consent', {
+                      method: 'PUT',
+                      body: { enabled, version: 'patterns-v1' },
+                    });
                     setMe({ ...me, consent: { ...me.consent, enabled } });
                     setNotice(
                       enabled

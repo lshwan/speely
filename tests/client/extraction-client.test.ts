@@ -2,7 +2,9 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({ api: vi.fn() }));
 
-vi.mock('../../app/api', () => ({ api: mock.api }));
+vi.mock('../../app/api', async () =>
+  (await import('./stubbed-api')).stubbedApi((...request) => mock.api(...request)),
+);
 
 import { extractWithJev } from '../../app/model/extraction-client';
 import { ExtractionSectionError } from '../../domain/extraction/extraction-batch';

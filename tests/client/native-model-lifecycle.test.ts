@@ -16,7 +16,9 @@ vi.mock('@capacitor/core', () => ({
       : { complete: mocks.complete, cancel: mocks.cancel },
 }));
 
-vi.mock('../../app/api', () => ({ api: mocks.api }));
+vi.mock('../../app/api', async () =>
+  (await import('./stubbed-api')).stubbedApi((...request) => mocks.api(...request)),
+);
 
 const completion = {
   system: 'prompt',
@@ -116,7 +118,7 @@ it('downloads a missing model through a ticket before the first completion', asy
   const model = await import('../../app/model/native-model');
   await expect(model.completeNative(completion, options())).resolves.toBe('result');
 
-  expect(mocks.api).toHaveBeenCalledWith('/model-download-ticket', 'POST');
+  expect(mocks.api.mock.calls[0].slice(0, 2)).toEqual(['/model-download-ticket', 'POST']);
   expect(mocks.install).toHaveBeenCalledWith({ token: 'synthetic-ticket' });
   expect(mocks.complete).toHaveBeenCalledOnce();
   expect(mocks.complete.mock.calls[0][0]).toMatchObject({

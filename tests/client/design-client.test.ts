@@ -4,7 +4,9 @@ import { jevModel } from '../../domain/jev-model';
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), complete: vi.fn(), prepare: vi.fn() }));
 
-vi.mock('../../app/api', () => ({ api: mocks.api }));
+vi.mock('../../app/api', async () =>
+  (await import('./stubbed-api')).stubbedApi((...request) => mocks.api(...request)),
+);
 
 vi.mock('../../app/model/local-model', () => ({
   completeLocally: mocks.complete,

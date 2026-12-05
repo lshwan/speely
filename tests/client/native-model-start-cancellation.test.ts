@@ -19,7 +19,9 @@ vi.mock('@capacitor/core', () => ({
       : { complete: m.complete, cancel: m.cancel },
 }));
 
-vi.mock('../../app/api', () => ({ api: m.api }));
+vi.mock('../../app/api', async () =>
+  (await import('./stubbed-api')).stubbedApi((...request) => m.api(...request)),
+);
 
 vi.mock('@cantoo/capacitor-llama', () => ({ LlamaContext: { from: m.from } }));
 

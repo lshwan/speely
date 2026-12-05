@@ -29,7 +29,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { X } from 'lucide-react';
-import { api, ApiClientError } from '../api';
+import { apiSend, ApiClientError } from '../api';
 import {
   duplicateReviewsSchema,
   type DuplicateReview,
@@ -41,6 +41,7 @@ import {
   maximumInstallmentMonths,
   transactionInputSchema,
   type Transaction,
+  transactionSaveResultsSchema,
   type TransactionInput,
   type GroupCategory,
 } from '../../domain/contracts';
@@ -134,14 +135,11 @@ async function postTransactions(
   transactions: TransactionInput[],
   resolutions: DuplicateResolution[],
 ): Promise<{ duplicate: boolean }[]> {
-  const results = await api<{ duplicate: boolean }[]>(`/groups/${groupId}/transactions`, 'POST', {
-    transactions,
-    resolutions,
+  const results = await apiSend(transactionSaveResultsSchema, `/groups/${groupId}/transactions`, {
+    method: 'POST',
+    body: { transactions, resolutions },
   });
-  const unexpected =
-    results.length !== transactions.length ||
-    results.some(row => typeof row.duplicate !== 'boolean');
-  if (unexpected) {
+  if (results.length !== transactions.length) {
     throw new Error('서버 응답을 확인하지 못했어요. 보관된 요청으로 다시 확인하세요.');
   }
 

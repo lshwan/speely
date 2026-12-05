@@ -1,4 +1,5 @@
-import { api, ApiClientError, setCsrf } from '../api';
+import { apiSend, ApiClientError, setCsrf } from '../api';
+import { sessionCsrfSchema } from '../../domain/account-contracts';
 
 type CredentialAuth = {
   authenticate: (
@@ -10,7 +11,10 @@ type CredentialAuth = {
 
 const credentialAuth: CredentialAuth = Object.freeze({
   async authenticate(mode, fields) {
-    const result = await api<{ csrf: string }>(`/auth/${mode}`, 'POST', fields);
+    const result = await apiSend(sessionCsrfSchema, `/auth/${mode}`, {
+      method: 'POST',
+      body: fields,
+    });
     setCsrf(result.csrf);
   },
   mayHaveRegistered(error) {

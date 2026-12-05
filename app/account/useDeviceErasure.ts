@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api';
+import { apiSend } from '../api';
+import { deletionResultSchema } from '../../domain/account-contracts';
+import { acknowledgementSchema } from '../../domain/contracts';
 import { deviceErasureKeys, prepareDeviceErasureKey } from './device-erasure-keys';
 import { deletionAttempts } from './deletion-attempts';
 import { handOffAccountErasure } from './erasure-marker';
@@ -28,7 +30,10 @@ export function useDeviceErasure(userId: string | undefined, paused: boolean) {
             const key = prepareDeviceErasureKey(userId);
 
             if (!registered.current.has(key.receiptToken)) {
-              await api('/account/device-erasure-key', 'POST', key);
+              await apiSend(acknowledgementSchema, '/account/device-erasure-key', {
+                method: 'POST',
+                body: key,
+              });
               registered.current.add(key.receiptToken);
             }
           } catch {
@@ -46,8 +51,9 @@ export function useDeviceErasure(userId: string | undefined, paused: boolean) {
 
         if (keys.length) {
           const key = keys[cursor.current++ % keys.length];
-          const result = await api<{ completed: boolean }>('/account/deletion-result', 'POST', {
-            receiptToken: key.receiptToken,
+          const result = await apiSend(deletionResultSchema, '/account/deletion-result', {
+            method: 'POST',
+            body: { receiptToken: key.receiptToken },
           });
           if (!active) return;
 

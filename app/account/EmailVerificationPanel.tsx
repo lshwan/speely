@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api } from '../api';
+import { apiGet, apiSend } from '../api';
+import { emailVerificationStatusSchema } from '../../domain/account-contracts';
+import { acknowledgementSchema } from '../../domain/contracts';
 
 export function EmailVerificationPanel({
   token,
@@ -25,7 +27,7 @@ export function EmailVerificationPanel({
     setLoading(true);
     setError('');
 
-    void api<{ available: boolean; verified: boolean }>('/account/email-verification')
+    void apiGet(emailVerificationStatusSchema, '/account/email-verification')
       .then(s => {
         if (live) setStatus(s);
       })
@@ -54,13 +56,17 @@ export function EmailVerificationPanel({
 
     try {
       if (token !== undefined) {
-        await api('/account/email-verification/confirm', 'POST', { token });
+        await apiSend(acknowledgementSchema, '/account/email-verification/confirm', {
+          method: 'POST',
+          body: { token },
+        });
         setStatus({ available: true, verified: true });
         setConfirmed(true);
         setNotice('이메일 인증을 완료했어요. 비밀번호를 잊어도 이 이메일로 복구할 수 있어요.');
       } else {
-        await api('/account/email-verification/request', 'POST', {
-          currentPassword: fields.get('currentPassword'),
+        await apiSend(acknowledgementSchema, '/account/email-verification/request', {
+          method: 'POST',
+          body: { currentPassword: fields.get('currentPassword') },
         });
         setNotice(
           '가입 이메일로 인증 메일을 보냈어요. 30분 안에 링크를 열고 인증을 완료해 주세요.',

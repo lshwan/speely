@@ -12,17 +12,7 @@ import {
   ownedTransactionIds,
 } from '../ledger/transactions';
 import { countAccountContributions } from './pattern-contributions';
-
-type AccountDeletionImpact = {
-  ownedTransactions: number;
-  ownedSharedTransactions: number;
-  ownedGroupsWithOtherMembers: number;
-  ownedGroupsWithoutOtherMembers: number;
-  otherAuthorsLinkedRefunds: number;
-  otherAuthorsPeopleReferences: number;
-  personalDashboards: number;
-  patternContributions: number;
-};
+import type { AccountDeletionCounts } from '../../domain/account-contracts';
 
 /**
  * Read-only counts for the deletion confirmation flow. It neither chooses a retention policy nor
@@ -32,7 +22,7 @@ type AccountDeletionImpact = {
 export async function accountDeletionImpact(
   store: Store,
   userId: string,
-): Promise<AccountDeletionImpact> {
+): Promise<AccountDeletionCounts> {
   if (!(await findAccountProfile(store.db, userId)))
     throw new ApiError(404, '계정을 찾을 수 없습니다.');
 

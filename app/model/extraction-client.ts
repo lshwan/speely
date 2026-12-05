@@ -1,4 +1,4 @@
-import { api } from '../api';
+import { apiSend } from '../api';
 import {
   captureExtractionSchema,
   type CaptureExtraction,
@@ -29,9 +29,11 @@ export async function extractWithJev(
     raw,
     async section => {
       signal?.throwIfAborted();
-      const response = extractionReadResponseSchema.parse(
-        await api('/extraction/read', 'POST', { text: redactIdentifiers(section).trim() }, signal),
-      );
+      const response = await apiSend(extractionReadResponseSchema, '/extraction/read', {
+        method: 'POST',
+        body: { text: redactIdentifiers(section).trim() },
+        signal,
+      });
       signal?.throwIfAborted();
       // The server's issues are recomputed here against the unredacted section.
       return response.transactions

@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
 
-import { api } from '../../app/api';
+import { z } from 'zod';
+import { apiSend } from '../../app/api';
+
+const anyReply = z.unknown();
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -35,12 +38,11 @@ test('browser request preserves explicit cancellation without AbortSignal.any', 
   const fetch = pendingFetch(),
     controller = new AbortController();
 
-  const operation = api(
-    '/categories/suggest',
-    'POST',
-    { merchants: ['합성가게'] },
-    controller.signal,
-  );
+  const operation = apiSend(anyReply, '/categories/suggest', {
+    method: 'POST',
+    body: { merchants: ['합성가게'] },
+    signal: controller.signal,
+  });
   const assertion = expect(operation).rejects.toMatchObject({ name: 'AbortError' });
 
   controller.abort();
@@ -51,7 +53,11 @@ test('browser request preserves explicit cancellation without AbortSignal.any', 
 
 test('write timeout remains uncertain 504 and does not retry the request', async () => {
   const fetch = pendingFetch();
-  const operation = api('/categories/suggest', 'POST', {}, new AbortController().signal);
+  const operation = apiSend(anyReply, '/categories/suggest', {
+    method: 'POST',
+    body: {},
+    signal: new AbortController().signal,
+  });
 
   const assertion = expect(operation).rejects.toMatchObject({ status: 504 });
 

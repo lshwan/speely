@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({ api: vi.fn() }));
 
-vi.mock('../../app/api', () => ({ api: mock.api }));
+vi.mock('../../app/api', async () =>
+  (await import('./stubbed-api')).stubbedApi((...request) => mock.api(...request)),
+);
 
 import {
   classifyExtractedRows,

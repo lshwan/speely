@@ -35,8 +35,6 @@
     "react(immutability)": 2
   },
   "app/api.ts": {
-    "eslint(id-length)": 1,
-    "eslint(max-params)": 1,
     "eslint(no-nested-ternary)": 2,
     "module-state(no-module-let)": 1
   },
@@ -131,7 +129,6 @@
     "typescript(no-non-null-assertion)": 1
   },
   "domain/contracts.ts": {
-    "eslint(id-length)": 2,
     "eslint(no-control-regex)": 1
   },
   "domain/design-equality.ts": {

@@ -84,14 +84,15 @@ function serverErrorMessage(json: unknown): string | undefined {
   return typeof json.error === 'string' ? json.error : undefined;
 }
 
-export async function api<T = unknown>(
-  path: string,
-  method = 'GET',
-  body?: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+type ApiCall = { path: string; method: HttpMethod; body?: unknown; signal?: AbortSignal };
+
+type ApiReply = { body: unknown; traceId: string | null };
+
+async function send(call: ApiCall): Promise<ApiReply> {
+  const { path, method, body, signal } = call;
   signal?.throwIfAborted();
-  const request = { path, method };
 
   if (Capacitor.isNativePlatform()) {
     const origin = import.meta.env.VITE_API_ORIGIN as string | undefined;
@@ -130,32 +131,34 @@ export async function api<T = unknown>(
       readTimeout: 120000,
     }).catch(() => {
       signal?.throwIfAborted();
-      throw unreachableError(request);
+      throw unreachableError(call);
     });
 
     signal?.throwIfAborted();
     const json =
       typeof response.data === 'string'
-        ? parseResponseJson(response.data, response.status, request)
+        ? parseResponseJson(response.data, response.status, call)
         : response.data;
+
+    const header = (name: string) =>
+      Object.entries(response.headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
+    const traceId = header(traceIdHeader) ?? null;
 
     if (response.status < 200 || response.status >= 300) {
       announceIfSessionRefused(path, response.status);
       const fallback = serverErrorMessage(json) ?? serverRefusalFallback;
-      const header = (name: string) =>
-        Object.entries(response.headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
       throw new ApiClientError(
         withErrorReference(
           response.status === 429 ? rateLimitMessage(header('retry-after'), fallback) : fallback,
           response.status,
-          header(traceIdHeader) ?? null,
+          traceId,
         ),
         response.status,
         json,
       );
     }
 
-    return json as T;
+    return { body: json, traceId };
   }
 
   const controller = new AbortController();
@@ -182,7 +185,7 @@ export async function api<T = unknown>(
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
 
-    const json = parseResponseJson(await response.text(), response.status, request);
+    const json = parseResponseJson(await response.text(), response.status, call);
 
     if (!response.ok) {
       announceIfSessionRefused(path, response.status);
@@ -200,13 +203,13 @@ export async function api<T = unknown>(
       );
     }
 
-    return json as T;
+    return { body: json, traceId: response.headers.get(traceIdHeader) };
   } catch (error) {
     // A timeout does not prove that a write failed on the server. Keep it in
     // the uncertain-error class so exact-request outbox recovery remains intact.
-    if (timedOut) throw new ApiClientError(timeoutMessage + writeNotice(request), 504);
+    if (timedOut) throw new ApiClientError(timeoutMessage + writeNotice(call), 504);
 
-    if (error instanceof TypeError) throw unreachableError(request);
+    if (error instanceof TypeError) throw unreachableError(call);
 
     throw error;
   } finally {
@@ -215,18 +218,50 @@ export async function api<T = unknown>(
   }
 }
 
+const unconfirmedResponseMessage = '서버 응답을 확인하지 못했어요.';
+
+const refreshAndRetryNotice = ' 앱을 새로고침한 뒤 다시 시도하세요.';
+
+/** A reply that breaks its contract: never the zod text, and a write may still have been saved. */
+function contractMismatchError(call: ApiCall, reply: ApiReply, issues: unknown): ApiClientError {
+  const notice = mayChangeData(call) ? uncertainWriteNotice : refreshAndRetryNotice;
+  return new ApiClientError(
+    withErrorReference(unconfirmedResponseMessage + notice, 502, reply.traceId),
+    502,
+    issues,
+  );
+}
+
+async function sendChecked<Schema extends z.ZodType>(
+  schema: Schema,
+  call: ApiCall,
+): Promise<z.output<Schema>> {
+  const reply = await send(call);
+  const parsed = schema.safeParse(reply.body);
+  if (!parsed.success) throw contractMismatchError(call, reply, parsed.error.issues);
+  return parsed.data;
+}
+
 /** GET a response and check it against its shared contract before the UI uses it. */
-export async function apiGet<Schema extends z.ZodType>(
+export function apiGet<Schema extends z.ZodType>(
   schema: Schema,
   path: string,
   signal?: AbortSignal,
-): Promise<z.infer<Schema>> {
-  const parsed = schema.safeParse(await api<unknown>(path, 'GET', undefined, signal));
-  if (!parsed.success)
-    throw new ApiClientError(
-      '서버 응답을 확인하지 못했어요. 앱을 새로고침한 뒤 다시 시도하세요.',
-      502,
-      parsed.error.issues,
-    );
-  return parsed.data;
+): Promise<z.output<Schema>> {
+  return sendChecked(schema, { path, method: 'GET', signal });
+}
+
+export type ApiWrite = {
+  method: Exclude<HttpMethod, 'GET'>;
+  body?: unknown;
+  signal?: AbortSignal;
+};
+
+/** Send a request with a body and check the reply against its shared contract. */
+export function apiSend<Schema extends z.ZodType>(
+  schema: Schema,
+  path: string,
+  write: ApiWrite,
+): Promise<z.output<Schema>> {
+  return sendChecked(schema, { path, ...write });
 }

@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { api, ApiClientError } from '../api';
+import { apiSend, ApiClientError } from '../api';
+import { recoveryRequestReplySchema } from '../../domain/account-contracts';
+import { acknowledgementSchema } from '../../domain/contracts';
 
 export function RecoveryPanel({ token, onClose }: { token?: string; onClose: () => void }) {
   const [busy, setBusy] = useState(false),
@@ -28,16 +30,17 @@ export function RecoveryPanel({ token, onClose }: { token?: string; onClose: () 
 
     try {
       if (token !== undefined) {
-        await api('/auth/recovery/confirm', 'POST', {
-          token,
-          newPassword: data.get('newPassword'),
+        await apiSend(acknowledgementSchema, '/auth/recovery/confirm', {
+          method: 'POST',
+          body: { token, newPassword: data.get('newPassword') },
         });
         form.reset();
         setDone(true);
         setNotice('비밀번호를 변경했어요. 새 비밀번호로 다시 로그인해 주세요.');
       } else {
-        const result = await api<{ message: string }>('/auth/recovery/request', 'POST', {
-          email: data.get('email'),
+        const result = await apiSend(recoveryRequestReplySchema, '/auth/recovery/request', {
+          method: 'POST',
+          body: { email: data.get('email') },
         });
         setNotice(result.message);
       }

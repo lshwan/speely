@@ -34,13 +34,15 @@ export const groupCategoryUpdateSchema = z
   })
   .strict();
 
-export type GroupCategory = {
-  id: string;
-  name: string;
-  baseCategory: z.infer<typeof categorySchema>;
-  archived: boolean;
-  revision: number;
-};
+export const groupCategorySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  baseCategory: categorySchema,
+  archived: z.boolean(),
+  revision: z.number().int(),
+});
+
+export type GroupCategory = z.infer<typeof groupCategorySchema>;
 
 const sourceSchema = z.enum(['sms', 'notification', 'file', 'paste', 'manual']);
 
@@ -95,14 +97,21 @@ export const transactionInputSchema = z
 
 export type TransactionInput = z.infer<typeof transactionInputSchema>;
 
-export type Transaction = TransactionInput & {
-  id: string;
-  ownerId: string;
-  groupId: string;
-  revision: number;
-  createdAt: string;
-  patternSuggestion?: { category: z.infer<typeof categorySchema> };
-};
+/** A saved transaction as the server returns it; unknown fields from a newer server are dropped. */
+export const transactionSchema = z.object({
+  ...transactionInputSchema.shape,
+  id: z.string(),
+  ownerId: z.string(),
+  groupId: z.string(),
+  revision: z.number().int(),
+  createdAt: z.string(),
+  patternSuggestion: z.object({ category: categorySchema }).optional(),
+});
+
+export type Transaction = z.infer<typeof transactionSchema>;
+
+/** One entry per submitted transaction, in order: whether it matched one already saved. */
+export const transactionSaveResultsSchema = z.array(z.object({ duplicate: z.boolean() }));
 
 export const periodSchema = z.enum(['this-month', 'last-month', 'this-week', 'all', 'custom']);
 
@@ -120,21 +129,32 @@ const queryFilters = {
 const ignoredDateSchema = dateSchema.transform(() => undefined).optional();
 
 // Stored dashboards keep the dates of a period switched away from custom; they parse and are dropped.
-const relativeQuerySchema = z
-  .object({
-    period: periodSchema.exclude(['custom']),
-    from: ignoredDateSchema,
-    to: ignoredDateSchema,
-    ...queryFilters,
-  })
-  .strict();
+const relativeQueryFields = {
+  period: periodSchema.exclude(['custom']),
+  from: ignoredDateSchema,
+  to: ignoredDateSchema,
+  ...queryFilters,
+};
+
+const customQueryFields = {
+  period: z.literal('custom'),
+  from: dateSchema,
+  to: dateSchema,
+  ...queryFilters,
+};
+
+const isOrderedRange = (query: { from: string; to: string }) => query.from <= query.to;
+
+const orderedRangeMessage = '기간의 시작일과 종료일을 확인하세요.';
 
 const customQuerySchema = z
-  .object({ period: z.literal('custom'), from: dateSchema, to: dateSchema, ...queryFilters })
-  .strict()
-  .refine(query => query.from <= query.to, '기간의 시작일과 종료일을 확인하세요.');
+  .strictObject(customQueryFields)
+  .refine(isOrderedRange, orderedRangeMessage);
 
-export const querySchema = z.discriminatedUnion('period', [relativeQuerySchema, customQuerySchema]);
+export const querySchema = z.discriminatedUnion('period', [
+  z.strictObject(relativeQueryFields),
+  customQuerySchema,
+]);
 
 export type LedgerQuery = z.infer<typeof querySchema>;
 
@@ -142,53 +162,94 @@ export type CustomQuery = z.infer<typeof customQuerySchema>;
 
 const colorSchema = z.string().regex(/^#[a-fA-F0-9]{6}$/);
 
-export const widgetSchema = z
-  .object({
+function widgetFields<Query extends z.ZodType>(query: Query) {
+  return {
     id: z.uuid(),
     kind: z.enum(['total', 'bars', 'calendar', 'receipt', 'gauge', 'note', 'sticker']),
     title: text(60),
-    query: querySchema,
+    query,
     width: z.enum(['half', 'full']),
     color: colorSchema,
     rotation: z.number().min(-8).max(8),
     content: z.string().max(500),
     budget: moneySchema.nullable(),
-  })
-  .strict();
+  };
+}
 
-export const dashboardSchema = z
-  .object({
+export const widgetSchema = z.strictObject(widgetFields(querySchema));
+
+function dashboardFields<Widget extends z.ZodType>(widget: Widget) {
+  return {
     version: z.literal(1),
     title: text(60),
     theme: z.enum(['paper', 'peach', 'sage', 'midnight']),
     font: z.enum(['sans', 'serif', 'hand']),
-    widgets: z.array(widgetSchema).min(1).max(24),
-  })
-  .strict()
-  .refine(doc => new Set(doc.widgets.map(w => w.id)).size === doc.widgets.length, '중복된 요소 ID');
+    widgets: z.array(widget).min(1).max(24),
+  };
+}
+
+const hasUniqueWidgetIds = (doc: { widgets: ReadonlyArray<{ id: string }> }) =>
+  new Set(doc.widgets.map(widget => widget.id)).size === doc.widgets.length;
+
+const duplicateWidgetIdMessage = '중복된 요소 ID';
+
+export const dashboardSchema = z
+  .strictObject(dashboardFields(widgetSchema))
+  .refine(hasUniqueWidgetIds, duplicateWidgetIdMessage);
 
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
 export type Widget = z.infer<typeof widgetSchema>;
 
-export const ruleSchema = z
-  .object({
-    merchantContains: text(80),
-    maxAmount: moneySchema.nullable(),
-    startHour: z.number().int().min(0).max(23).nullable(),
-    endHour: z.number().int().min(0).max(23).nullable(),
-    category: categorySchema,
-    groupCategoryId: z.uuid().nullable().optional(),
-  })
-  .strict()
-  .refine(
-    r =>
-      (r.startHour === null && r.endHour === null) ||
-      (r.startHour !== null && r.endHour !== null && r.startHour <= r.endHour),
-    '시간 범위를 확인하세요.',
-  );
+// Replies keep a newer server's keys at every level so an older app still loads the document.
+const replyQuerySchema = z.discriminatedUnion('period', [
+  z.looseObject(relativeQueryFields),
+  z.looseObject(customQueryFields).refine(isOrderedRange, orderedRangeMessage),
+]);
+
+/** A widget as a reply carries it (a chat answer, a saved dashboard). */
+export const replyWidgetSchema = z.looseObject(widgetFields(replyQuerySchema));
+
+const replyDashboardSchema = z
+  .looseObject(dashboardFields(replyWidgetSchema))
+  .refine(hasUniqueWidgetIds, duplicateWidgetIdMessage);
+
+export const savedDashboardSchema = z.object({
+  id: z.string(),
+  revision: z.number().int(),
+  document: replyDashboardSchema,
+});
+
+export type SavedDashboard = z.infer<typeof savedDashboardSchema>;
+
+const ruleFields = {
+  merchantContains: text(80),
+  maxAmount: moneySchema.nullable(),
+  startHour: z.number().int().min(0).max(23).nullable(),
+  endHour: z.number().int().min(0).max(23).nullable(),
+  category: categorySchema,
+  groupCategoryId: z.uuid().nullable().optional(),
+};
+
+const hasOrderedHours = (rule: { startHour: number | null; endHour: number | null }) =>
+  (rule.startHour === null && rule.endHour === null) ||
+  (rule.startHour !== null && rule.endHour !== null && rule.startHour <= rule.endHour);
+
+const hourRangeMessage = '시간 범위를 확인하세요.';
+
+export const ruleSchema = z.strictObject(ruleFields).refine(hasOrderedHours, hourRangeMessage);
 
 export type ClassificationRule = z.infer<typeof ruleSchema>;
+
+const ledgerRuleSchema = z.object({
+  id: z.string(),
+  ownerId: z.string(),
+  rule: z.looseObject(ruleFields).refine(hasOrderedHours, hourRangeMessage),
+});
+
+export type LedgerRule = z.infer<typeof ledgerRuleSchema>;
+
+export const ledgerRuleListSchema = z.array(ledgerRuleSchema);
 
 // Evidence is kept on the device. Each field is paired with its exact source substring.
 export const extractedTransactionSchema = z
@@ -265,3 +326,9 @@ export type GroupSummary = z.infer<typeof groupSummarySchema>;
 export type ConsentState = z.infer<typeof consentStateSchema>;
 
 export type AccountSummary = z.infer<typeof accountSummarySchema>;
+
+/** A reply the client reads no field from: any JSON object, so a newer server's extra fields pass. */
+export const acknowledgementSchema = z.object({});
+
+/** A one-minute pass for the native model download. */
+export const modelDownloadTicketSchema = z.object({ token: z.string() });
