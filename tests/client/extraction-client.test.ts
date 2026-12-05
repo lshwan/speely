@@ -117,3 +117,31 @@ test('drops rows without any picked merchant, amount, date or time', async () =>
 
   expect(rows.map(value => [value.merchant, value.amount])).toEqual([['가나다커피', 6800]]);
 });
+
+test('dates a month-day notification by the Seoul day it is read and marks a repeated line', async () => {
+  const line = '[Web발신] 삼성카드 승인 홍*동 12,500원 일시불 12/04 12:34 행복식당';
+  const monthDay = {
+    ...row('행복식당', 12500, '12,500원'),
+    date: null,
+    evidence: { ...row('행복식당', 12500, '12,500원').evidence, date: '12/04' },
+  };
+  mock.api.mockResolvedValueOnce({ model: 'jev-1.14.0', transactions: [monthDay, monthDay] });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2027-01-02T16:00:00Z'));
+
+  try {
+    const rows = await extractWithJev(`${line}\n${line}`);
+
+    expect(
+      rows.map(value => [
+        value.date,
+        value.issues.filter(issue => issue.startsWith('date:') || issue.startsWith('source:')),
+      ]),
+    ).toEqual([
+      ['2026-12-04', ['date:year-inferred']],
+      ['2026-12-04', ['date:year-inferred', 'source:repeated']],
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});

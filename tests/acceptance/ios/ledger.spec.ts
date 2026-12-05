@@ -47,7 +47,7 @@ test('[I06] holds the same payment for review in the iOS app: linked as a duplic
   ]);
 });
 
-test('[I07] leaves the date of card text without a year for the user in the iOS app, and saves nothing until it is given', async ({
+test('[I07] leaves a month-day of card text that is no calendar day for the user in the iOS app, and saves nothing until a date is given', async ({
   onSimulator,
   accounts,
   target,

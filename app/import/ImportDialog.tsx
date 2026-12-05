@@ -11,6 +11,7 @@ import type { PendingImport } from '../offline/import-outbox';
 import { readStatementFile } from './read-statement-file';
 import { chunkStatementText } from '../../domain/extraction/statement-chunks';
 import { importTextLimit } from '../../domain/extraction/import-limits';
+import { unreadSourceLines, type UnreadLine } from '../../domain/extraction/unread-lines';
 import { StatementPartPicker, type StatementPart } from './StatementPartPicker';
 import { TableImportReview } from './TableImportReview';
 import { CategorySelect } from '../ledger/CategorySelect';
@@ -223,6 +224,7 @@ export function ImportDialog({
   const [fileReading, setFileReading] = useState(false);
   const [fileParts, setFileParts] = useState<FileParts | null>(null);
   const [previewRows, setPreviewRows] = useState<PreviewRow[]>([]);
+  const [unreadLines, setUnreadLines] = useState<UnreadLine[]>([]);
   const manualId = useRef<string>(crypto.randomUUID());
   const { dialogRef, keepTabInDialog } = useDialogFocusTrap(open);
 
@@ -257,6 +259,7 @@ export function ImportDialog({
     setRaw(value);
     setSource(nextSource);
     setPreviewRows([]);
+    setUnreadLines([]);
     categorySuggestions.forget();
     setBulkIssuer('');
     setShowTable(false);
@@ -285,6 +288,7 @@ export function ImportDialog({
       })),
     );
     setPreviewRows(keyedRows);
+    setUnreadLines(keyBasis === 'position' ? unreadSourceLines(extraction) : []);
   }
 
   // Keep below applyExtraction: a call to a later-declared function stops the React lint rules analysing this component.
@@ -331,6 +335,7 @@ export function ImportDialog({
     setBusy(true);
     setError('');
     setPreviewRows([]);
+    setUnreadLines([]);
     setFailedSection(null);
     categorySuggestions.forget();
     try {
@@ -1031,6 +1036,7 @@ export function ImportDialog({
         {previewRows.length > 0 && (
           <ImportPreview
             rows={previewRows}
+            unreadLines={unreadLines}
             onRowsChange={setPreviewRows}
             bulkPeople={bulkPeople}
             onBulkPeopleChange={people => setBulkPeople(current => ({ ...current, ...people }))}

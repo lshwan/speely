@@ -15,6 +15,7 @@ import {
   spanChoiceQuestions,
   splitSegments,
   unitQuestions,
+  unitText,
   type ExtractedReview,
   type PaymentUnit,
   type Segment,
@@ -41,24 +42,31 @@ const failedMessage =
 
 type Section = { text: string; segments: readonly Segment[] };
 
-/** Line units batched into requests, or the refusal to show when one line is too long to ask about. */
-function lineBatches(section: Section): { batches: PaymentUnit[][] } | { refusal: string } {
+type LineBatches = { units: PaymentUnit[]; batches: PaymentUnit[][] };
+
+/** Line units, and the requests that ask about them: a line repeated word for word is asked once and read the same, so repeats reach the review as possible duplicates. */
+function lineBatches(section: Section): LineBatches | { refusal: string } {
   const lines = lineUnits(section.text, section.segments);
-  return 'refusal' in lines ? lines : { batches: batchUnits(lines.units) };
+  if ('refusal' in lines) return lines;
+
+  const lineText = (unit: PaymentUnit) => unitText(section.text, section.segments, unit);
+  const lineTexts = lines.units.map(lineText);
+  const asked = lines.units.filter((unit, index) => lineTexts.indexOf(lineText(unit)) === index);
+  return { units: lines.units, batches: batchUnits(asked) };
 }
 
 async function readLines(options: {
   section: Section;
-  batches: readonly PaymentUnit[][];
+  lines: LineBatches;
   budget: JevBudget;
   signal: AbortSignal;
   stillAuthorized: () => Promise<boolean>;
 }): Promise<ExtractedReview[]> {
-  const rows: ExtractedReview[] = [];
+  const { text, segments } = options.section;
+  const rowByLineText = new Map<string, ExtractedReview | null>();
 
-  for (const batch of options.batches) {
+  for (const batch of options.lines.batches) {
     if (!(await options.stillAuthorized())) throw new ApiError(401, '로그인이 만료되었습니다.');
-    const { text, segments } = options.section;
 
     const answers = await options.budget.ask(
       {
@@ -71,13 +79,16 @@ async function readLines(options: {
       options.signal,
     );
 
-    for (const [unitIndex, unit] of batch.entries()) {
-      const row = readPaymentUnit({ text, segments, unit, unitIndex, answers });
-      if (row) rows.push(row);
-    }
+    for (const [unitIndex, unit] of batch.entries())
+      rowByLineText.set(
+        unitText(text, segments, unit),
+        readPaymentUnit({ text, segments, unit, unitIndex, answers }),
+      );
   }
 
-  return rows;
+  return options.lines.units.flatMap(
+    unit => rowByLineText.get(unitText(text, segments, unit)) ?? [],
+  );
 }
 
 /** Reserve the optional span-choice request, or null when today's quota has no room left for it. */
@@ -182,7 +193,7 @@ export async function readExtraction(options: {
       if ('refusal' in lines) throw new ApiError(422, lines.refusal);
       transactions = await readLines({
         section,
-        batches: lines.batches,
+        lines,
         budget,
         signal,
         stillAuthorized: options.stillAuthorized,

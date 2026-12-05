@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import type { ExtractedTransaction } from '../../domain/contracts';
+import {
+  markRepeatedRows,
+  repeatedIssue,
+  withMonthDayYear,
+  yearInferredIssue,
+} from '../../domain/extraction/review-notes';
+
+function reviewed(dateEvidence: string | null, merchant = '행복식당') {
+  const row: ExtractedTransaction & { issues: string[] } = {
+    issuer: '삼성카드',
+    merchant,
+    amount: 12500,
+    currency: 'KRW',
+    date: null,
+    time: '12:34',
+    kind: 'purchase',
+    installments: 1,
+    category: '기타',
+    evidence: {
+      issuer: '삼성카드',
+      merchant,
+      amount: '12,500원',
+      date: dateEvidence,
+      time: '12:34',
+      kind: '승인',
+    },
+    issues: ['date:missing'],
+  };
+  return row;
+}
+
+const notification = '[Web발신] 삼성카드 승인 홍*동 12,500원 일시불 12/04 12:34 행복식당';
+
+describe('withMonthDayYear', () => {
+  it('dates a month and day in the most recent year that is not after today', () => {
+    const row = withMonthDayYear(reviewed('12/04'), { raw: notification, today: '2026-12-05' });
+    expect(row.date).toBe('2026-12-04');
+    expect(row.issues).toEqual([yearInferredIssue]);
+
+    const lastYear = withMonthDayYear(reviewed('12/04'), {
+      raw: notification,
+      today: '2027-01-03',
+    });
+    expect(lastYear.date).toBe('2026-12-04');
+    expect(
+      withMonthDayYear(reviewed('12/04'), { raw: notification, today: '2026-12-04' }).date,
+    ).toBe('2026-12-04');
+  });
+
+  it('reads 월·일, dotted and dashed month-days', () => {
+    const today = '2026-12-05';
+    for (const evidence of ['12월 4일', '12.04', '12-4']) {
+      const raw = `신한카드 승인 12,500원 ${evidence} 행복식당`;
+      expect(withMonthDayYear(reviewed(evidence), { raw, today }).date).toBe('2026-12-04');
+    }
+  });
+
+  it('leaves the date empty when no such day exists, the evidence is not in the text or holds more than a month and day', () => {
+    const today = '2026-12-05';
+    const impossible = withMonthDayYear(reviewed('02/30'), { raw: '승인 02/30 행복식당', today });
+    expect(impossible.date).toBeNull();
+    expect(impossible.issues).toEqual(['date:missing']);
+
+    expect(withMonthDayYear(reviewed('12/04'), { raw: '승인 행복식당', today }).date).toBeNull();
+    expect(withMonthDayYear(reviewed('12/04 12:34'), { raw: notification, today }).date).toBeNull();
+    expect(withMonthDayYear(reviewed(null), { raw: notification, today }).date).toBeNull();
+  });
+
+  it('keeps a date the text gave in full', () => {
+    const full = { ...reviewed('2026-10-18'), date: '2026-10-18', issues: [] };
+    expect(withMonthDayYear(full, { raw: '승인 2026-10-18', today: '2026-12-05' })).toBe(full);
+  });
+});
+
+describe('markRepeatedRows', () => {
+  it('marks every row that reads exactly like an earlier one, and only those', () => {
+    const marked = markRepeatedRows([
+      reviewed('12/04'),
+      reviewed('12/04', '모모카페'),
+      reviewed('12/04'),
+      reviewed('12/04'),
+    ]);
+    expect(marked.map(row => row.issues.includes(repeatedIssue))).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
+  });
+});

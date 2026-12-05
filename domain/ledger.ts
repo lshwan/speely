@@ -4,6 +4,25 @@ export function seoulDate(now: Date): string {
   return new Date(now.valueOf() + 9 * 3600_000).toISOString().slice(0, 10);
 }
 
+/** The date of a year, month and day, or null when that day does not exist. */
+export function isoDate(year: number, month: number, day: number): string | null {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  )
+    return null;
+  return date.toISOString().slice(0, 10);
+}
+
+/** A month-day after today means the most recent past one: "12월 28일" asked in January is last year; null when that day does not exist. */
+export function monthDayDate(today: string, month: number, day: number): string | null {
+  const year = Number(today.slice(0, 4));
+  const thisYear = isoDate(year, month, day);
+  return thisYear !== null && thisYear > today ? isoDate(year - 1, month, day) : thisYear;
+}
+
 export function bounds(query: LedgerQuery, now: Date): [string, string] {
   switch (query.period) {
     case 'all':

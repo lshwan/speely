@@ -220,7 +220,7 @@ function issuerCandidates(unitText: string): string[] {
   return knownIssuers.filter(name => unitText.includes(name));
 }
 
-function unitText(text: string, segments: readonly Segment[], unit: PaymentUnit) {
+export function unitText(text: string, segments: readonly Segment[], unit: PaymentUnit): string {
   return text.slice(segments[unit.first].start, segments[unit.last - 1].end);
 }
 
@@ -344,7 +344,7 @@ export function parseWon(evidence: string): number | null {
   return Number.isSafeInteger(amount) && amount >= 1 && amount <= 1_000_000_000 ? amount : null;
 }
 
-/** A full calendar date written with its year; a date without a year is never completed by guessing. */
+/** A full calendar date written with its year; a month and day alone stay null here, and the client dates them by the month-day rule. */
 export function parseFullDate(evidence: string): string | null {
   const dates = [
     ...evidence.matchAll(/(\d{4})\s*(?:[-./]|년)\s*(\d{1,2})\s*(?:[-./]|월)\s*(\d{1,2})/g),
