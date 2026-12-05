@@ -84,6 +84,36 @@ async function storedTransactionCount(page: Page, account: SyntheticAccount): Pr
   return rows.length;
 }
 
+/** Holds the offline-start store busy so a sign-out's erase waits until `releaseOfflineStartStore`. */
+async function holdOfflineStartStore(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('speely-offline-start');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const database = opening.result;
+          const transaction = database.transaction('sessions', 'readwrite');
+          const sessions = transaction.objectStore('sessions');
+          document.documentElement.dataset.offlineStartHeld = 'true';
+          const keepBusy = () => {
+            if (document.documentElement.dataset.offlineStartHeld !== 'true') return;
+            sessions.get('held-by-test').onsuccess = keepBusy;
+          };
+          keepBusy();
+          transaction.oncomplete = () => database.close();
+          resolve();
+        };
+      }),
+  );
+}
+
+async function releaseOfflineStartStore(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.offlineStartHeld;
+  });
+}
+
 for (const reconnection of reconnections)
   test(`a cold start without network records into the last ledger and sends once after the session check (${reconnection})`, async ({
     page,
@@ -182,6 +212,48 @@ test('signing out removes the offline start', async ({ page }) => {
 const dayMs = 86400_000;
 
 const livePollIntervalMs = 30_000;
+
+test('a live refresh answered while signing out does not bring the offline start back', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const account = await registerSyntheticAccount(page.request, '로그아웃 중 새로고침');
+  await page.goto('/');
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
+  await openSettings(page);
+
+  let releasePoll = () => {};
+  const pollReleased = new Promise<void>(resolve => {
+    releasePoll = resolve;
+  });
+  await page.route(`**/api/groups/${account.personalGroupId}/transactions`, async route => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    await pollReleased;
+    await route.fulfill({ response });
+  });
+  const pollAnswered = page.waitForResponse(
+    response =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname === `/api/groups/${account.personalGroupId}/transactions`,
+  );
+  await page.clock.fastForward(livePollIntervalMs);
+  await page.waitForRequest(`**/api/groups/${account.personalGroupId}/transactions`);
+
+  await holdOfflineStartStore(page);
+  const signedOut = page.waitForResponse('**/api/auth/logout');
+  await page.getByRole('button', { name: '이 계정에서 로그아웃', exact: true }).click();
+  await signedOut;
+  releasePoll();
+  await pollAnswered;
+  await page.waitForTimeout(1000);
+  await releaseOfflineStartStore(page);
+
+  await expect(page.getByLabel('이메일', { exact: true })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await rememberedSessionOwner(page)).toBeNull();
+});
 
 for (const restartedWith of ['network', 'no-network'] as const)
   test(`ids that expire after an offline start still settle its record at that start (restarted with ${restartedWith})`, async ({

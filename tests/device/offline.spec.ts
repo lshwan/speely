@@ -56,6 +56,33 @@ const test = deviceTest.extend<{ connection: Connection }>({
   },
 });
 
+/** Whether the sealed offline-start record is written; the built app's modules cannot be imported, so this reads IndexedDB. */
+async function hasRememberedSession(device: Device): Promise<boolean> {
+  return device.page().evaluate(async () => {
+    const databases = await indexedDB.databases();
+    // Opening a database that does not exist yet would create it empty and break the app's own upgrade.
+    if (!databases.some(database => database.name === 'speely-offline-start')) return false;
+
+    return new Promise<boolean>(resolve => {
+      const opening = indexedDB.open('speely-offline-start');
+      opening.onerror = () => resolve(false);
+      opening.onsuccess = () => {
+        const database = opening.result;
+        if (!database.objectStoreNames.contains('sessions')) {
+          database.close();
+          return resolve(false);
+        }
+        const counting = database.transaction('sessions').objectStore('sessions').count();
+        counting.onerror = () => resolve(false);
+        counting.onsuccess = () => {
+          database.close();
+          resolve(counting.result > 0);
+        };
+      };
+    });
+  });
+}
+
 for (const startedOn of startingDevices) {
   test(`keeps a record saved offline and sends it exactly once on reconnect, alongside what the other device recorded meanwhile (offline on the ${startedOn})`, async ({
     onPhone,
@@ -168,6 +195,7 @@ for (const startedOn of startingDevices) {
     });
     const account = syntheticAccount('오프라인 첫 시작');
     await signUp(offlineDevice, account);
+    await expect.poll(() => hasRememberedSession(offlineDevice)).toBe(true);
     const lunch = {
       merchant: '콜드 스타트 국수',
       issuer: '시험카드',

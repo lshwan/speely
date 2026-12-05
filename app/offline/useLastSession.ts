@@ -77,6 +77,9 @@ export function useLastSession(): LastSessionControls {
 
   /** Records a server confirmation of these ids, at most hourly while they stay the same. */
   function remember(ownerId: string, groupId: string) {
+    // A poll that lands during or after a sign-out's forget must not write the signed-out ids back.
+    if (!sessionConfirmed.current) return;
+
     const nowMs = Date.now();
     const previous = lastRemembered.current;
     const unchanged = previous?.ownerId === ownerId && previous.groupId === groupId;
