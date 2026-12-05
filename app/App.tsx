@@ -8,19 +8,12 @@ import { Sharing } from './ledger/Sharing';
 import { Chat } from './ledger/Chat';
 import { useAccountLinks } from './account/useAccountLinks';
 import { useDeviceErasure } from './account/useDeviceErasure';
-import { selectedGroup, rememberSelectedGroup, forgetSelectedGroup } from './selected-group';
 import { useCaptureSession } from './native/useCaptureSession';
 import { AccountDeletionPanel } from './account/AccountDeletionPanel';
 import { AccountErasureGate } from './account/AccountErasureGate';
-import { useErasingOwner } from './account/useErasingOwner';
+import { useAccountSession, type OfflineResume } from './account/useAccountSession';
 import { DesignSaveRecovery } from './design/DesignSaveRecovery';
 import { OfflineEntry } from './offline/OfflineEntry';
-import {
-  useLastSession,
-  type OfflineStartCheck,
-  type SessionRefusal,
-} from './offline/useLastSession';
-import { useSessionRefusal } from './account/useSessionRefusal';
 import {
   prepareDesignSave,
   finishDesignSave,
@@ -40,14 +33,7 @@ import { useLiveRefresh } from './ledger/useLiveRefresh';
 import { useAsyncAction } from './useAsyncAction';
 import { failureMessage } from '../domain/failure-message';
 import { keepUnsavedRows } from '../domain/unsaved-rows';
-import React, {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -66,12 +52,11 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { apiGet, apiSend, ApiClientError, setCsrf } from './api';
+import { apiGet, apiSend, ApiClientError } from './api';
 import { z } from 'zod';
 import {
   widgetSchema,
   periodSchema,
-  accountSummarySchema,
   memberSchema,
   transactionSchema,
   savedDashboardSchema,
@@ -81,7 +66,6 @@ import {
   dashboardFontSchema,
   widgetKindSchema,
   widgetWidthSchema,
-  type AccountSummary as Me,
   type SavedDashboard as Saved,
   type Member,
   type Dashboard,
@@ -152,19 +136,6 @@ const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 
 const inspectorClearancePx = 16;
 
-const offlineEntriesHeldMessage =
-  '오프라인에서 기록한 소비는 보내지 않고 이 기기에 보관했어요. 기록한 계정으로 로그인해 그 가계부의 소비 가져오기에서 보낼 수 있어요.';
-
-const sessionEndedMessage = '로그인이 끝나 로그아웃됐어요. 다시 로그인해 주세요.';
-
-function refusedSessionNotice({ sessionEnded, offlineStart }: SessionRefusal): string {
-  const notices = [
-    sessionEnded ? sessionEndedMessage : '',
-    offlineStart.type === 'held' ? offlineEntriesHeldMessage : '',
-  ];
-  return notices.filter(Boolean).join(' ');
-}
-
 const themeNames = {
   paper: '종이 위의 일상',
   peach: '복숭아 다이어리',
@@ -193,21 +164,7 @@ const ledgerReloadFailedMessage = '소비 내역을 다시 불러오지 못했�
 function App() {
   const privacyPolicyUrl = usePrivacyPolicyUrl();
 
-  const [me, setMe] = useState<Me | null>(null);
   const agreeToCategories = useCategoryAgreement();
-  const [loading, setLoading] = useState(true);
-  const [sessionUnavailable, setSessionUnavailable] = useState(false);
-  const lastSession = useLastSession();
-
-  const { erasingOwner, setErasingOwner } = useErasingOwner(ownerId => {
-    if (ownerId !== me?.user.id) return;
-    // Forgotten before the erasure's refusals land, so they read as a deletion, not an ended session.
-    void lastSession.forget().catch(() => {
-      // The erasure forgets this account's stored ids itself; the run's flag is already cleared.
-    });
-  });
-  const rememberConfirmedSession = useEffectEvent(lastSession.remember);
-  const [sessionNotice, setSessionNotice] = useState('');
   const [page, setPage] = useState<Page>('dashboard');
 
   const [members, setMembers] = useState<Member[]>([]);
@@ -263,9 +220,27 @@ function App() {
   const [panelBusy, setPanelBusy] = useState(false);
   const busy = ledgerAction.running || panelBusy;
 
+  const session = useAccountSession({
+    selectedGroupId: group,
+    onConfirmed: ({ pickGroup, resume }) => {
+      setGroup(pickGroup);
+      resumeAfterOfflineStart(resume);
+    },
+    onUnreachable: setLoadFailure,
+    onLeave: () => {
+      clearLedgerScreen();
+      setLoadFailure('');
+      setNotice('');
+      importDialog.end();
+      ledgerAction.clear();
+    },
+  });
+  const me = session.account;
+  const { erasingOwner } = session;
+
   const deviceErasureMessage = useDeviceErasure(
     me?.user.id,
-    !!erasingOwner || loading || sessionUnavailable,
+    !!erasingOwner || session.check !== 'answered',
   );
   const captureSession = useCaptureSession(me?.user.id, erasingOwner);
   const captureMessage = useCaptureReader(
@@ -280,87 +255,22 @@ function App() {
 
   designInUse.current = dirty || editing || !!designConflict || !!pendingDesign;
 
-  const sessionRequestPending = useRef(false);
-
-  async function loadMe() {
-    if (sessionRequestPending.current) return;
-    sessionRequestPending.current = true;
-    setSessionUnavailable(false);
-
-    try {
-      const data = await apiGet(accountSummarySchema, '/me');
-      setCsrf(data.csrf);
-      const offlineCheck = await lastSession.confirmSession(data);
-      setSessionNotice('');
-      setMe(data);
-      setGroup(g =>
-        offlineCheck.type === 'same-ledger'
-          ? offlineCheck.groupId
-          : selectedGroup(data.user.id, data.groups, g),
-      );
-      resumeAfterOfflineStart(offlineCheck);
-    } catch (e) {
-      if (e instanceof ApiClientError && e.status === 401) await endRefusedSession();
-      else {
-        setSessionUnavailable(true);
-        setLoadFailure(failureMessage(e));
-        const offlineCheck = await lastSession.startOffline();
-        setSessionNotice(offlineCheck.type === 'held' ? offlineEntriesHeldMessage : '');
-      }
-    } finally {
-      sessionRequestPending.current = false;
-      setLoading(false);
-    }
-  }
-
-  async function endRefusedSession() {
-    // The notice must arrive with the sign-in form: the form picks sign-in over sign-up when it mounts.
-    const notice = refusedSessionNotice(await lastSession.refuseSession());
-    leaveSignedInShell();
-    ledgerAction.clear();
-    setSessionNotice(notice);
-  }
-
-  // A refusal can be a late answer to a request of a session already left; the check asks about the current one.
-  useSessionRefusal(() => {
-    if (me) void loadMe();
-  });
-
-  function resumeAfterOfflineStart(offlineCheck: OfflineStartCheck) {
-    switch (offlineCheck.type) {
+  function resumeAfterOfflineStart(resume: OfflineResume) {
+    switch (resume.type) {
       case 'none':
         return;
-      case 'same-ledger':
-        importDialog.queueResend(offlineCheck.queued);
+      case 'resend':
+        importDialog.queueResend(resume.queued);
         return;
-      case 'held':
-        setNotice(offlineEntriesHeldMessage);
+      case 'notice':
+        setNotice(resume.message);
         return;
       default: {
-        const unhandled: never = offlineCheck;
+        const unhandled: never = resume;
         return unhandled;
       }
     }
   }
-
-  const startSession = useEffectEvent(() => {
-    if (!erasingOwner) void loadMe();
-  });
-
-  const reconnect = useEffectEvent(() => {
-    setLoading(true);
-    void loadMe();
-  });
-
-  useEffect(() => startSession(), []);
-
-  useEffect(() => {
-    if (me || loading || !sessionUnavailable || erasingOwner) return;
-
-    const handleOnline = () => reconnect();
-    window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
-  }, [me, loading, sessionUnavailable, erasingOwner]);
 
   useEffect(() => {
     unsavedDesignId.current = crypto.randomUUID();
@@ -439,12 +349,13 @@ function App() {
 
     try {
       await refresh(group, 'unless-edited', signal);
-      if (me && scope.current === `${me.user.id}:${group}`) lastSession.remember(me.user.id, group);
+      if (me && scope.current === `${me.user.id}:${group}`) session.remember(me.user.id, group);
     } catch (error) {
       // The refusal handler already re-checks the session; ending it here too would race that check.
       if (error instanceof ApiClientError && error.status === 401) return;
 
-      if (error instanceof ApiClientError && [403, 404].includes(error.status)) void loadMe();
+      if (error instanceof ApiClientError && [403, 404].includes(error.status))
+        void session.confirmSession();
       throw error;
     }
   }
@@ -491,13 +402,6 @@ function App() {
     };
   }, [group, me?.user.id]);
 
-  useEffect(() => {
-    if (!me?.groups.some(g => g.id === group)) return;
-
-    rememberSelectedGroup(me.user.id, group);
-    rememberConfirmedSession(me.user.id, group);
-  }, [group, me]);
-
   async function run(fn: () => Promise<void>) {
     setNotice('');
     await ledgerAction.run(fn);
@@ -517,40 +421,12 @@ function App() {
     });
   }
 
-  async function logout() {
-    if (!me) return;
-    if (isAndroid)
-      await capture.configure({ ownerId: me.user.id, enabled: false, packages: [], senders: [] });
-    await signOutOfServer();
-    forgetSelectedGroup(me.user.id);
-    await lastSession.forget();
-    leaveSignedInShell();
-
-    const { releaseLocalModels } = await import('./model/local-model');
-    await releaseLocalModels();
-  }
-
-  async function signOutOfServer() {
-    try {
-      await apiSend(acknowledgementSchema, '/auth/logout', { method: 'POST' });
-    } catch (error) {
-      // A refused sign-out means the server had already ended this session.
-      if (!(error instanceof ApiClientError && error.status === 401)) throw error;
-    }
-  }
-
-  function leaveSignedInShell() {
+  function clearLedgerScreen() {
     scope.current = '';
-    setCsrf('');
-    setLoadFailure('');
-    setSessionUnavailable(false);
-    setMe(null);
     setRows([]);
     setMembers([]);
     setGroup('');
     setPage('dashboard');
-    setNotice('');
-    importDialog.end();
   }
 
   function update(next: Dashboard) {
@@ -797,16 +673,7 @@ function App() {
   }
 
   if (erasingOwner)
-    return (
-      <AccountErasureGate
-        ownerId={erasingOwner}
-        onDone={() => {
-          setErasingOwner(null);
-          setLoading(true);
-          void loadMe();
-        }}
-      />
-    );
+    return <AccountErasureGate ownerId={erasingOwner} onDone={session.finishErasure} />;
 
   if (recoveryToken !== undefined)
     return (
@@ -817,40 +684,38 @@ function App() {
       />
     );
 
-  if (!me && lastSession.offlineStart && (loading || sessionUnavailable))
+  if (!me && session.offlineStart && session.check !== 'answered')
     return (
       <OfflineEntry
-        key={`${lastSession.offlineStart.ownerId}:${lastSession.offlineStart.groupId}`}
-        ownerId={lastSession.offlineStart.ownerId}
-        groupId={lastSession.offlineStart.groupId}
+        key={`${session.offlineStart.ownerId}:${session.offlineStart.groupId}`}
+        ownerId={session.offlineStart.ownerId}
+        groupId={session.offlineStart.groupId}
         onRetry={() => {
           setLoadFailure('');
-          setLoading(true);
-          void loadMe();
+          session.retry();
         }}
       />
     );
 
-  if (loading)
+  if (session.check === 'checking')
     return (
       <main className="loading">
         speely<span>우리의 기록을 펼치는 중…</span>
       </main>
     );
 
-  if (!me && sessionUnavailable)
+  if (!me && session.check === 'unreachable')
     return (
       <main className="loading">
         <strong>speely</strong>
         <span role="alert">서버에 연결하지 못해 로그인 상태를 확인할 수 없어요.</span>
         <span>연결을 확인한 뒤 다시 시도해 주세요.</span>
-        {sessionNotice && <span role="status">{sessionNotice}</span>}
+        {session.notice && <span role="status">{session.notice}</span>}
         <button
           className="secondary"
           onClick={() => {
             setLoadFailure('');
-            setLoading(true);
-            void loadMe();
+            session.retry();
           }}
         >
           연결 다시 시도
@@ -863,8 +728,8 @@ function App() {
       <Auth
         key={verificationToken !== undefined ? 'verify-login' : 'auth'}
         verifyEmail={verificationToken !== undefined}
-        notice={[sessionNotice, captureSession.stoppedMessage].filter(Boolean).join(' ')}
-        onLogin={() => void loadMe()}
+        notice={[session.notice, captureSession.stoppedMessage].filter(Boolean).join(' ')}
+        onLogin={() => void session.confirmSession()}
       />
     );
 
@@ -917,7 +782,7 @@ function App() {
           disabled={busy}
           onClick={() => {
             setLoadFailure('');
-            void run(logout);
+            void run(session.logout);
           }}
         >
           로그아웃
@@ -1724,7 +1589,7 @@ function App() {
           <section className="panel settings-panel">
             <h2>내 계정</h2>
             <p>{me.user.name}님으로 로그인했어요.</p>
-            <button className="secondary" disabled={busy} onClick={() => void run(logout)}>
+            <button className="secondary" disabled={busy} onClick={() => void run(session.logout)}>
               <LogOut size={17} />이 계정에서 로그아웃
             </button>
             <a className="policy-link" href={privacyPolicyUrl}>
@@ -1736,24 +1601,12 @@ function App() {
             ownerId={me.user.id}
             onBusyChange={setPanelBusy}
             onDeleted={() => {
-              const owner = me.user.id;
-              scope.current = '';
-              setCsrf('');
-              setMe(null);
-              setRows([]);
-              setMembers([]);
-              setGroup('');
-              setPage('dashboard');
-              setErasingOwner(owner);
-              // A session the user deleted is not one the server ended: the sign-in form stays silent.
-              void lastSession.forget().catch(
-                // The run's flag is already cleared, and erasure forgets the stored ids again.
-                () => {},
-              );
+              clearLedgerScreen();
+              session.handOffToErasure();
             }}
           />
           <EmailVerificationPanel key={'email-' + me.user.id} />
-          <PasswordPanel onBusyChange={setPanelBusy} onSessionRefresh={loadMe} />
+          <PasswordPanel onBusyChange={setPanelBusy} onSessionRefresh={session.confirmSession} />
           <CapturePanel key={me.user.id} userId={me.user.id} onReview={importDialog.open} />
           <GroupCategoriesPanel
             key={`categories:${group}`}
@@ -1788,7 +1641,10 @@ function App() {
                       method: 'PUT',
                       body: { enabled, version: 'patterns-v1' },
                     });
-                    setMe({ ...me, consent: { ...me.consent, enabled } });
+                    session.updateAccount(current => ({
+                      ...current,
+                      consent: { ...current.consent, enabled },
+                    }));
                     setNotice(
                       enabled
                         ? '지금부터 확인하는 분류가 개선에 기여해요.'
@@ -1822,7 +1678,7 @@ function App() {
                 group={group}
                 me={me}
                 busy={busy}
-                onChange={loadMe}
+                onChange={session.confirmSession}
                 onError={ledgerAction.fail}
                 run={run}
                 setNotice={setNotice}
@@ -1931,7 +1787,7 @@ function App() {
             <Settings size={17} />
             설정
           </button>
-          <button disabled={busy} onClick={() => void run(logout)}>
+          <button disabled={busy} onClick={() => void run(session.logout)}>
             <LogOut size={17} />
             로그아웃
           </button>
@@ -2041,7 +1897,7 @@ function App() {
                   status: 'asking',
                   onAgree: async () => {
                     await agreeToCategories();
-                    setMe(current => current && { ...current, categoriesAgreed: true });
+                    session.updateAccount(current => ({ ...current, categoriesAgreed: true }));
                   },
                 }
           }
