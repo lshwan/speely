@@ -68,6 +68,7 @@ const event = <Name extends string, Shape extends z.ZodRawShape>(name: Name, sha
 
 const businessEventSchema = z.discriminatedUnion('event', [
   event('account.registered', { accountId }),
+  event('account.verification_requested', { accountId }),
   event('account.verified', { accountId }),
   event('account.signed_in', { accountId }),
   event('account.sign_in_refused', {

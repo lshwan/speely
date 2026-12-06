@@ -21,6 +21,7 @@ import { jevModel } from '../../domain/jev-model';
 import { categoryConsentVersion } from '../../domain/jev-category';
 import { template } from '../../domain/templates';
 import { openTestStore } from './test-store';
+import { EmailVerification } from '../../server/account/email-verification';
 import type { RecoveryMailDelivery } from '../../server/account/password-recovery-api';
 
 const origin = 'http://127.0.0.1:5173';
@@ -455,20 +456,78 @@ it('records a checkpoint for each repeat of an idempotent change, never its key'
   expect(raw.join('')).not.toContain(receiptToken);
 });
 
-it('records why a recovery request sent no mail as a reason class, never the address', async () => {
+it('records each recovery request outcome as a reason class, never the address', async () => {
   const { app, lines, raw } = await start({ recoveryMail: { sendPasswordReset: async () => {} } });
-  const response = await app.inject({
+  const request = () =>
+    app.inject({
+      method: 'POST',
+      url: '/api/auth/recovery/request',
+      headers: { origin },
+      payload: { email: account.email },
+    });
+  const registered = await app.inject({
     method: 'POST',
-    url: '/api/auth/recovery/request',
+    url: '/api/auth/register',
     headers: { origin },
-    payload: { email: account.email },
+    payload: account,
   });
+  const accountId = registered.json().user.id;
 
-  expect(response.statusCode).toBe(200);
-  expect(lines.find(line => line.event === 'account.recovery_requested')).toEqual(
-    expect.objectContaining({ outcome: 'not_eligible' }),
-  );
+  const statuses = [(await request()).statusCode];
+  if (!state.server) throw new Error('server not started');
+  const proof = await EmailVerification.create(state.server.store);
+  await proof.confirm(accountId, (await proof.issue(accountId, async () => true)).token);
+  for (let i = 0; i < 2; i++) statuses.push((await request()).statusCode);
+
+  expect(statuses).toEqual([200, 200, 200]);
+  expect(
+    lines.filter(line => line.event === 'account.recovery_requested').map(line => line.outcome),
+  ).toEqual(['not_eligible', 'mail_queued', 'cooldown']);
   expect(raw.join('')).not.toContain(account.email);
+});
+
+it('warns, without the address, when a full mail queue drops a recovery mail', async () => {
+  const mailQueueCapacity = 20;
+  const pendingDelivery = (_message: unknown, options: { signal: AbortSignal }) =>
+    new Promise<void>((_resolve, reject) =>
+      options.signal.addEventListener('abort', () => reject(options.signal.reason)),
+    );
+  const { app, lines, raw } = await start({ recoveryMail: { sendPasswordReset: pendingDelivery } });
+  if (!state.server) throw new Error('server not started');
+  const proof = await EmailVerification.create(state.server.store);
+  const emails = Array.from(
+    { length: mailQueueCapacity + 1 },
+    (_unused, index) => `recovery.${index}@example.test`,
+  );
+
+  for (const [index, email] of emails.entries()) {
+    const remoteAddress = `10.0.0.${index + 1}`;
+    const registered = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      headers: { origin },
+      remoteAddress,
+      payload: { ...account, email },
+    });
+    const accountId = registered.json().user.id;
+    await proof.confirm(accountId, (await proof.issue(accountId, async () => true)).token);
+    await app.inject({
+      method: 'POST',
+      url: '/api/auth/recovery/request',
+      headers: { origin },
+      remoteAddress,
+      payload: { email },
+    });
+  }
+
+  const outcomes = lines.filter(line => line.event === 'account.recovery_requested');
+  expect(outcomes.at(-1)).toEqual(
+    expect.objectContaining({ severity: 'WARNING', outcome: 'mail_busy' }),
+  );
+  expect(outcomes.slice(0, -1).map(line => line.outcome)).toEqual(
+    Array.from({ length: mailQueueCapacity }, () => 'mail_queued'),
+  );
+  for (const email of emails) expect(raw.join('')).not.toContain(email);
 });
 
 it('records why a join was refused as a fixed reason class, never the invite code', async () => {
