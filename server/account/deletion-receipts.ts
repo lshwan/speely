@@ -1,6 +1,7 @@
 import { type Store } from '../store';
 import { ApiError } from '../api-errors';
 import { hash } from '../hashing';
+import type { DeviceErasureKeyOutcome } from '../telemetry/log-records';
 
 // A receipt can only report completion. It grants no account or ledger access.
 // Store neither the capability itself nor any account identity or spending data.
@@ -29,7 +30,7 @@ export function registerDeviceErasureKey(
   userId: string,
   token: string,
   reauthorize: () => Promise<void> = async () => {},
-) {
+): Promise<{ outcome: DeviceErasureKeyOutcome }> {
   return store.atomic(async () => {
     await reauthorize();
     const tokenHash = hash(token);
@@ -44,7 +45,7 @@ export function registerDeviceErasureKey(
     if (existing) {
       if (existing.user_id !== userId)
         throw new ApiError(409, '기기 삭제 확인 키를 새로 준비하세요.');
-      return { ok: true };
+      return { outcome: 'already_linked' };
     }
 
     if (
@@ -59,7 +60,7 @@ export function registerDeviceErasureKey(
       throw new ApiError(429, '이 계정의 기기 삭제 확인 연결 한도에 도달했어요.');
 
     await store.db.prepare('INSERT INTO device_erasure_keys VALUES(?,?)').run(tokenHash, userId);
-    return { ok: true };
+    return { outcome: 'linked' };
   });
 }
 

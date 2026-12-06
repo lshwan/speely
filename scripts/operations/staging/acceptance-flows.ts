@@ -183,7 +183,7 @@ const refusalCheckpoints: ReadonlySet<string> = new Set([
 const serverErrorCheckpoints: ReadonlySet<string> = new Set(['server.error', 'request.refused']);
 
 /** The checkpoint a server request's outcome must have left, or undefined when its request line is enough. */
-function expectedCheckpoint(request: ServerRequest): RequestCheckpoint | undefined {
+export function expectedCheckpoint(request: ServerRequest): RequestCheckpoint | undefined {
   if (!request.route.startsWith('/api/') || categorizationRoutes.has(request.route))
     return undefined;
   if (request.status >= 500) return 'server-error';

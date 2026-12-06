@@ -18,8 +18,11 @@ import {
 } from '../../server/telemetry/tracing';
 import { categorySchema } from '../../domain/contracts';
 import { jevModel } from '../../domain/jev-model';
+import { categoryConsentVersion } from '../../domain/jev-category';
 import { template } from '../../domain/templates';
 import { openTestStore } from './test-store';
+import { EmailVerification } from '../../server/account/email-verification';
+import type { RecoveryMailDelivery } from '../../server/account/password-recovery-api';
 
 const origin = 'http://127.0.0.1:5173';
 
@@ -51,7 +54,13 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function start(options: { jevApiKey?: string; jevFetch?: typeof fetch } = {}) {
+async function start(
+  options: {
+    jevApiKey?: string;
+    jevFetch?: typeof fetch;
+    recoveryMail?: RecoveryMailDelivery;
+  } = {},
+) {
   const { logger, lines, raw } = capturedLog();
   state.server = await createApp({ store: await openTestStore(), logger, ...options });
   return { app: state.server.app, lines, raw };
@@ -393,6 +402,132 @@ it('records a checkpoint, with only its ids, for each state change a flow is reb
   );
   for (const secret of [...Object.values(secrets), newPassword, invite.json().token])
     expect(raw.join('')).not.toContain(secret);
+});
+
+it('records a checkpoint for each repeat of an idempotent change, never its key', async () => {
+  const { app, lines, raw } = await start();
+  const registered = await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: account,
+  });
+  const accountId = registered.json().user.id;
+  const cookie = registered.cookies.map(entry => `${entry.name}=${entry.value}`).join('; ');
+  const headers = { origin, cookie, 'x-csrf-token': registered.json().csrf };
+  const ledgerId = (
+    await app.inject({ method: 'POST', url: '/api/groups', headers, payload: { name: '가계부' } })
+  ).json().id;
+  const receiptToken = 'c'.repeat(64);
+  const send = (method: 'POST' | 'PUT', url: string, payload: object) =>
+    app.inject({ method, url, headers, payload });
+
+  for (let i = 0; i < 2; i++) {
+    await send('POST', '/api/account/device-erasure-key', { ownerId: accountId, receiptToken });
+    await send('PUT', '/api/consent/categories', { version: categoryConsentVersion });
+  }
+  await send('POST', `/api/groups/${ledgerId}/design/review`, {
+    request: '이번 달 식비 요약',
+    texts: ['   '],
+  });
+
+  const checkpoints = lines.filter(
+    line => !['http.request', 'account.registered', 'ledger.created'].includes(String(line.event)),
+  );
+  const consentVersion = categoryConsentVersion;
+  expect(checkpoints).toEqual([
+    expect.objectContaining({
+      event: 'account.device_erasure_key_linked',
+      accountId,
+      outcome: 'linked',
+    }),
+    expect.objectContaining({ event: 'consent.granted', accountId, consentVersion }),
+    expect.objectContaining({
+      event: 'account.device_erasure_key_linked',
+      accountId,
+      outcome: 'already_linked',
+    }),
+    expect.objectContaining({ event: 'consent.already_granted', accountId, consentVersion }),
+    expect.objectContaining({ event: 'design.reviewed', accountId, ledgerId }),
+  ]);
+  expect(lines.filter(line => line.event === 'http.request').map(line => line.status)).toEqual(
+    Array.from({ length: 7 }, () => 200),
+  );
+  expect(raw.join('')).not.toContain(receiptToken);
+});
+
+it('records each recovery request outcome as a reason class, never the address', async () => {
+  const { app, lines, raw } = await start({ recoveryMail: { sendPasswordReset: async () => {} } });
+  const request = () =>
+    app.inject({
+      method: 'POST',
+      url: '/api/auth/recovery/request',
+      headers: { origin },
+      payload: { email: account.email },
+    });
+  const registered = await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: account,
+  });
+  const accountId = registered.json().user.id;
+
+  const statuses = [(await request()).statusCode];
+  if (!state.server) throw new Error('server not started');
+  const proof = await EmailVerification.create(state.server.store);
+  await proof.confirm(accountId, (await proof.issue(accountId, async () => true)).token);
+  for (let i = 0; i < 2; i++) statuses.push((await request()).statusCode);
+
+  expect(statuses).toEqual([200, 200, 200]);
+  expect(
+    lines.filter(line => line.event === 'account.recovery_requested').map(line => line.outcome),
+  ).toEqual(['not_eligible', 'mail_queued', 'cooldown']);
+  expect(raw.join('')).not.toContain(account.email);
+});
+
+it('warns, without the address, when a full mail queue drops a recovery mail', async () => {
+  const mailQueueCapacity = 20;
+  const pendingDelivery = (_message: unknown, options: { signal: AbortSignal }) =>
+    new Promise<void>((_resolve, reject) =>
+      options.signal.addEventListener('abort', () => reject(options.signal.reason)),
+    );
+  const { app, lines, raw } = await start({ recoveryMail: { sendPasswordReset: pendingDelivery } });
+  if (!state.server) throw new Error('server not started');
+  const proof = await EmailVerification.create(state.server.store);
+  const emails = Array.from(
+    { length: mailQueueCapacity + 1 },
+    (_unused, index) => `recovery.${index}@example.test`,
+  );
+
+  for (const [index, email] of emails.entries()) {
+    const remoteAddress = `10.0.0.${index + 1}`;
+    const registered = await app.inject({
+      method: 'POST',
+      url: '/api/auth/register',
+      headers: { origin },
+      remoteAddress,
+      payload: { ...account, email },
+    });
+    const accountId = registered.json().user.id;
+    await proof.confirm(accountId, (await proof.issue(accountId, async () => true)).token);
+    await app.inject({
+      method: 'POST',
+      url: '/api/auth/recovery/request',
+      headers: { origin },
+      remoteAddress,
+      payload: { email },
+    });
+  }
+
+  const outcomes = lines.filter(line => line.event === 'account.recovery_requested');
+  expect(outcomes.at(-1)).toEqual(
+    expect.objectContaining({ severity: 'WARNING', outcome: 'mail_busy' }),
+  );
+  expect(outcomes.slice(0, -1).map(line => line.outcome)).toEqual(
+    Array.from({ length: mailQueueCapacity }, () => 'mail_queued'),
+  );
+  for (const email of emails) expect(raw.join('')).not.toContain(email);
 });
 
 it('records why a join was refused as a fixed reason class, never the invite code', async () => {

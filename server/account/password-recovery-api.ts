@@ -9,6 +9,7 @@ import { PasswordResetGrants } from './password-reset-grants';
 import { passwordInput } from './passwords';
 import { MailTasks } from '../mail/mail-tasks';
 import { logEvent } from '../telemetry/server-logger';
+import type { RecoveryRequestOutcome } from '../telemetry/log-records';
 import type { Database } from '../../db/database';
 
 export interface RecoveryMailDelivery {
@@ -40,8 +41,58 @@ export async function registerPasswordRecoveryApi(
     return { grants, proof, delivery };
   };
 
-  app.post(recoveryRequestPath, { config: { rateLimit: addressRateLimit(3) } }, async req => {
+  async function sendRecoveryMail(email: string): Promise<RecoveryRequestOutcome> {
     const { grants, proof, delivery } = available();
+    const user = await store.db.prepare('SELECT id FROM users WHERE email=?').get(email);
+    if (!user || !(await proof.isVerified(String(user.id)))) return 'not_eligible';
+    if (!tasks.available) return 'mail_busy';
+    const userId = String(user.id);
+    const throttled = new Error('Recovery cooldown');
+    let grant: { token: string; expiresAt: number } | null = null;
+
+    try {
+      grant = await grants.issue(userId, Date.now() + 30 * 60_000, async () => {
+        const now = Date.now(),
+          previous = await store.db
+            .prepare('SELECT next_at FROM recovery_mail_cooldowns WHERE user_id=?')
+            .get(userId);
+
+        if (previous && Number(previous.next_at) > now) throw throttled;
+        if (!(await proof.isVerified(userId))) return false;
+        await store.db
+          .prepare(
+            'INSERT INTO recovery_mail_cooldowns VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET next_at=excluded.next_at',
+          )
+          .run(userId, now + 60_000);
+        return true;
+      });
+    } catch (error) {
+      if (error !== throttled) throw error;
+      return 'cooldown';
+    }
+    if (!grant) return 'not_eligible';
+
+    const issued = grant;
+    const retire = async () => {
+      await store.db
+        .prepare('DELETE FROM password_reset_grants WHERE token_hash=? AND user_id=?')
+        .run(hash(issued.token), userId);
+    };
+    const started = tasks.start(
+      signal =>
+        delivery.sendPasswordReset(
+          { to: email, token: issued.token, expiresAt: issued.expiresAt },
+          { signal },
+        ),
+      retire,
+    );
+    if (started) return 'mail_queued';
+    await retire();
+    return 'mail_busy';
+  }
+
+  app.post(recoveryRequestPath, { config: { rateLimit: addressRateLimit(3) } }, async req => {
+    available();
     const { email } = z
       .object({
         email: z
@@ -51,56 +102,11 @@ export async function registerPasswordRecoveryApi(
       })
       .strict()
       .parse(req.body);
-    const user = await store.db.prepare('SELECT id FROM users WHERE email=?').get(email);
 
     // Identical public response for absent, unverified and deliverable accounts.
     // Delivery errors must not disclose whether an address is registered.
-    if (user && tasks.available && (await proof.isVerified(String(user.id)))) {
-      const userId = String(user.id);
-      const throttled = new Error('Recovery cooldown');
-      let grant: { token: string; expiresAt: number } | null = null;
-
-      try {
-        grant = await grants.issue(userId, Date.now() + 30 * 60_000, async () => {
-          const now = Date.now(),
-            previous = await store.db
-              .prepare('SELECT next_at FROM recovery_mail_cooldowns WHERE user_id=?')
-              .get(userId);
-
-          if (previous && Number(previous.next_at) > now) throw throttled;
-          if (!(await proof.isVerified(userId))) return false;
-          await store.db
-            .prepare(
-              'INSERT INTO recovery_mail_cooldowns VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET next_at=excluded.next_at',
-            )
-            .run(userId, now + 60_000);
-          return true;
-        });
-      } catch (error) {
-        if (error !== throttled) throw error;
-      }
-
-      if (grant) {
-        const retire = async () => {
-          await store.db
-            .prepare('DELETE FROM password_reset_grants WHERE token_hash=? AND user_id=?')
-            .run(hash(grant.token), userId);
-        };
-
-        if (
-          !tasks.start(
-            signal =>
-              delivery.sendPasswordReset(
-                { to: email, token: grant.token, expiresAt: grant.expiresAt },
-                { signal },
-              ),
-            retire,
-          )
-        )
-          await retire();
-      }
-    }
-
+    const outcome = await sendRecoveryMail(email);
+    logEvent(req.log, { event: 'account.recovery_requested', outcome });
     return {
       ok: true,
       message:

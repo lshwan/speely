@@ -157,6 +157,7 @@ function isRecoveredFailure(event: BusinessEvent): boolean {
   if (event.event === 'database.connection_lost') return true;
   if (event.event === 'jev.call') return event.outcome !== 'answered';
   if (event.event === 'mail.sent') return event.outcome !== 'accepted';
+  if (event.event === 'account.recovery_requested') return event.outcome === 'mail_busy';
   return false;
 }
 

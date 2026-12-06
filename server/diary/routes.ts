@@ -67,14 +67,18 @@ export function registerDiaryRoutes(
   app.post<{ Params: { groupId: string } }>(
     '/api/groups/:groupId/design/review',
     { config: { rateLimit: { max: designGuardRequestsPerMinute, timeWindow: '1 minute' } } },
-    async request =>
-      reviewDesignTexts({
+    async request => {
+      const ledgerId = id.parse(request.params.groupId);
+      const decision = await reviewDesignTexts({
         jev,
         store,
         userId: request.userId,
-        groupId: id.parse(request.params.groupId),
+        groupId: ledgerId,
         input: request.body,
-      }),
+      });
+      logEvent(request.log, { event: 'design.reviewed', accountId: request.userId, ledgerId });
+      return decision;
+    },
   );
 
   app.post<{ Params: { groupId: string } }>('/api/groups/:groupId/chat', async req => {

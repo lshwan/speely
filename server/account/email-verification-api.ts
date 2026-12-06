@@ -76,6 +76,7 @@ export async function registerEmailVerificationApi(
         throw new ApiError(503, '인증 메일 발송을 확인하지 못했어요. 잠시 후 다시 요청하세요.');
       }
 
+      logEvent(req.log, { event: 'account.verification_requested', accountId: req.userId });
       return { ok: true };
     },
   );
