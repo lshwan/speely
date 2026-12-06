@@ -54,6 +54,7 @@ function rehearsal(): Rehearsal {
       `previous_android_skipped_file="${runDirectory}/previous-android-skipped"`,
       `previous_ios_skipped_file="${runDirectory}/previous-ios-skipped"`,
       `upgrade_accounts_file="${runDirectory}/upgrade-accounts.jsonl"`,
+      `previous_api_seed_email_file="${runDirectory}/previous-api-seed-email"`,
       `release_candidate_file="${runDirectory}/release-candidate"`,
       `planned_outages_file="${runDirectory}/planned-outages"`,
       `previous_release_build_directory="${root}/previous-release"`,
@@ -62,7 +63,8 @@ function rehearsal(): Rehearsal {
       // Terraform's answers for the two expressions the production image is read from.
       'staging_value() { echo "VALUE $1" >&2; case "$1" in local.release_tag) echo production ;; *local.registry_host*) echo asia-northeast3-docker.pkg.dev/speely/speely/server ;; esac; }',
       'staging_resend_key=re_synthetic_staging_key',
-      'run_tsx() { echo "CALL tsx $*"; }',
+      // The API seed records its account's email, as seed-previous-release.ts does.
+      'run_tsx() { echo "CALL tsx $*"; case "$1" in *seed-previous-release.ts) echo seed@example.com >"$previous_api_seed_email_file" ;; esac; }',
       'speely_android_package() { echo app.speely.diary; }',
       // printenv sees only the environment npm was given, never a shell variable. A seed run keeps one account,
       // unless keep_no_account is set; seed_suite_status is what the suite exits with.
@@ -563,14 +565,31 @@ describe('staging upgrade rehearsal: seeding through the previous release', rehe
     expect(output).toContain(`IN=${repositoryDirectory}\n`);
     const keptFile = join(runDirectory, 'upgrade-accounts.jsonl');
     const apiSeed = output.indexOf(
-      `CALL tsx scripts/operations/staging/seed-previous-release.ts --accounts ${keptFile}\n`,
+      `CALL tsx scripts/operations/staging/seed-previous-release.ts --accounts ${keptFile} --email-file ${join(runDirectory, 'previous-api-seed-email')}\n`,
     );
     expect(apiSeed).toBeGreaterThan(-1);
     expect(apiSeed).toBeLessThan(output.indexOf('CALL npm run test:acceptance'));
     expect(output).toContain(
-      `CALL tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts ${keptFile} --refused-accounts skip`,
+      `CALL tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts ${keptFile} --refused-accounts skip --required-email seed@example.com`,
     );
     expect(status).toBe(0);
+  });
+
+  it('fails before the snapshot when no account seeded through the API was recorded', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('none'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'run_tsx() { echo "CALL tsx $*"; }',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('no account seeded through the API is recorded');
+    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(status).toBe(1);
   });
 
   it('fails before any seed case when a release older than the case list refuses the screen-free API seed', () => {

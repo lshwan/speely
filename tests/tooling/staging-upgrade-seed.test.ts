@@ -304,6 +304,7 @@ describe('snapshotting the kept accounts before the switch', () => {
       origin,
       accounts: [neverCreated, created],
       refusedAccounts: 'skip',
+      requiredEmails: [created.email],
     });
     expect(snapshot.skipped).toEqual([
       {
@@ -328,14 +329,44 @@ describe('snapshotting the kept accounts before the switch', () => {
   it("fails on a refused account when the previous release's own specs kept it", async () => {
     deploymentKnowingCreated();
     await expect(
-      snapshotKeptAccounts({ origin, accounts: [created, neverCreated], refusedAccounts: 'fail' }),
+      snapshotKeptAccounts({
+        origin,
+        accounts: [created, neverCreated],
+        refusedAccounts: 'fail',
+        requiredEmails: [],
+      }),
     ).rejects.toThrow('떠나는 주인: the deployment refused every password its case gave it');
+  });
+
+  it('fails when the account seeded through the API is refused or missing, even where refused accounts are skipped', async () => {
+    deploymentKnowingCreated();
+    await expect(
+      snapshotKeptAccounts({
+        origin,
+        accounts: [created, neverCreated],
+        refusedAccounts: 'skip',
+        requiredEmails: [neverCreated.email],
+      }),
+    ).rejects.toThrow('떠나는 주인: the deployment refused every password its case gave it');
+    await expect(
+      snapshotKeptAccounts({
+        origin,
+        accounts: [created],
+        refusedAccounts: 'skip',
+        requiredEmails: ['seed@example.com'],
+      }),
+    ).rejects.toThrow('seed@example.com: required but not among the kept accounts');
   });
 
   it('fails on an answer that is not a refusal, even where refused accounts are skipped', async () => {
     vi.stubGlobal('fetch', async () => new Response('', { status: 502 }));
     await expect(
-      snapshotKeptAccounts({ origin, accounts: [created], refusedAccounts: 'skip' }),
+      snapshotKeptAccounts({
+        origin,
+        accounts: [created],
+        refusedAccounts: 'skip',
+        requiredEmails: [],
+      }),
     ).rejects.toThrow('answered 502');
   });
 });

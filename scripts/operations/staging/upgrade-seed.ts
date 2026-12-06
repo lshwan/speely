@@ -78,7 +78,7 @@ export type SkippedAccount = { name: string; reason: string };
 
 export type KeptAccountsSnapshot = { accounts: SnapshotAccount[]; skipped: SkippedAccount[] };
 
-const neverSignedUpReason =
+const refusedReason =
   "the deployment refused every password its case gave it, as it does an account a case never signed up (one that failed on the previous release's screens first)";
 
 /** Reads every kept account's views through a session kept for the read after the switch. */
@@ -86,14 +86,20 @@ export async function snapshotKeptAccounts(options: {
   origin: string;
   accounts: readonly KeptAccount[];
   refusedAccounts: RefusedAccounts;
+  /** Accounts the snapshot must hold whatever the rule, such as the one seeded through the API. */
+  requiredEmails: ReadonlyArray<string>;
 }): Promise<KeptAccountsSnapshot> {
+  const keptEmails = new Set(options.accounts.map(account => account.email));
+  const missing = options.requiredEmails.filter(email => !keptEmails.has(email));
+  if (missing.length > 0)
+    throw new Error(`${missing.join(', ')}: required but not among the kept accounts`);
   const snapshot: KeptAccountsSnapshot = { accounts: [], skipped: [] };
   for (const account of options.accounts) {
     const signedIn = await signInKeptAccount(options.origin, account);
     if (signedIn.type === 'refused') {
-      if (options.refusedAccounts === 'fail')
+      if (options.refusedAccounts === 'fail' || options.requiredEmails.includes(account.email))
         throw new Error(`${account.name}: the deployment refused every password its case gave it`);
-      snapshot.skipped.push({ name: account.name, reason: neverSignedUpReason });
+      snapshot.skipped.push({ name: account.name, reason: refusedReason });
       continue;
     }
     const { session } = signedIn;

@@ -5,11 +5,16 @@ import { snapshotKeptAccounts, writeUpgradeSnapshot, type RefusedAccounts } from
 
 // Before the switch: reads what the previous release's apps stored for every account the seeding cases kept,
 // and keeps the session that read it, for the same read after the switch.
-//   npx tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts FILE --refused-accounts fail|skip
+//   npx tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts FILE --refused-accounts fail|skip \
+//     [--required-email EMAIL]
 const refusedAccountsChoices: ReadonlyArray<RefusedAccounts> = Object.freeze(['fail', 'skip']);
 
 const { values } = parseArgs({
-  options: { accounts: { type: 'string' }, 'refused-accounts': { type: 'string' } },
+  options: {
+    accounts: { type: 'string' },
+    'refused-accounts': { type: 'string' },
+    'required-email': { type: 'string', multiple: true },
+  },
   strict: true,
 });
 if (!values.accounts) throw new Error('Name the kept accounts file with --accounts');
@@ -24,6 +29,7 @@ const snapshot = await snapshotKeptAccounts({
   origin: settings.origin,
   accounts: await readKeptAccounts(values.accounts),
   refusedAccounts,
+  requiredEmails: values['required-email'] ?? [],
 });
 
 for (const { name, reason } of snapshot.skipped)
