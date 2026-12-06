@@ -426,20 +426,20 @@ it.each([
 });
 
 it.each([
-  '제목을 영어로 바꿔 줘',
-  '제목을 귀여운 걸로 바꿔 줘',
-  '제목을 봄 느낌으로 바꿔 줘',
-  '제목은 그대로 두고 테마를 봄으로 바꿔 줘',
-  '봄 느낌 나는 제목으로 바꿔 줘',
-])("keeps the model's own title for %s", async request => {
+  { request: '제목을 영어로 바꿔 줘', modelTitle: '봄빛 소비 일기' },
+  { request: '제목을 귀여운 걸로 바꿔 줘', modelTitle: '귀여운 걸로 가득한 다이어리' },
+  { request: '제목을 봄 느낌으로 바꿔 줘', modelTitle: '봄 느낌 가득한 소비 일기' },
+  { request: '제목은 그대로 두고 테마를 봄으로 바꿔 줘', modelTitle: '봄빛 소비 일기' },
+  { request: '봄 느낌 나는 제목으로 바꿔 줘', modelTitle: '봄빛 소비 일기' },
+])("keeps the model's own title $modelTitle for $request", async ({ request, modelTitle }) => {
   const result = await design({
     model: scriptedModel({
-      actions: [{ op: 'setTitle', index: null, value: '봄빛 소비 일기', widget: null }],
+      actions: [{ op: 'setTitle', index: null, value: modelTitle, widget: null }],
     }),
     request,
   });
 
-  expect(result.title).toBe('봄빛 소비 일기');
+  expect(result.title).toBe(modelTitle);
 });
 
 it('leaves a clause-spanning request echo to the review', async () => {

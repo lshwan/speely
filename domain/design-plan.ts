@@ -432,15 +432,21 @@ const clauseBreakPattern = /(?:고|며|를)\s/;
 function namedTitle(request: string): string | undefined {
   const title = namedTitlePattern.exec(request)?.[1]?.trim();
   if (!title || clauseBreakPattern.test(title)) return undefined;
+
   return dashboardSchema.shape.title.safeParse(title).success ? title : undefined;
 }
 
-/** A small planner may echo the request around the title it names; that title is then copied from the request alone. */
+/** A small planner may copy a span of the request around the title it names; that title is then copied alone. */
 export function withNamedTitle(plan: DesignPlan, request: string): DesignPlan {
   const title = namedTitle(request);
   if (!title) return plan;
+
   const isEcho = (value: DesignAction['value']) =>
-    typeof value === 'string' && value !== title && value.includes(title);
+    typeof value === 'string' &&
+    value !== title &&
+    value.includes(title) &&
+    request.includes(value);
+
   return {
     actions: plan.actions.map(action =>
       action.op === 'setTitle' && isEcho(action.value) ? { ...action, value: title } : action,
