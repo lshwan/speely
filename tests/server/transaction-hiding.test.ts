@@ -342,6 +342,7 @@ it("leaves others' hidden rows out of a departing member's deletion preview, and
     recorder,
     input({ amount: hiddenAmountWon, payerId: partner.userId, consumerId: partner.userId }),
   );
+  await ledger.save(recorder, input({ amount: 1000, kind: 'refund', refundOf: secret.id }));
   await ledger.setHidden(recorder, secret.id, true);
 
   expect(

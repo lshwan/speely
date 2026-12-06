@@ -204,13 +204,10 @@ export async function setOwnedTransactionHidden(
 }
 
 // Departure must never be blocked by another member's row: read it loosely, rewrite only its people.
-const departureRowSchema = z
-  .object({
-    id: storedTransactionIdSchema,
-    payload: storedJson(z.record(z.string(), z.unknown())),
-    hidden: z.coerce.number(),
-  })
-  .transform(row => ({ id: row.id, payload: row.payload, hidden: row.hidden !== 0 }));
+const departureRowSchema = z.object({
+  id: storedTransactionIdSchema,
+  payload: storedJson(z.record(z.string(), z.unknown())),
+});
 
 type DepartureRow = z.output<typeof departureRowSchema>;
 
@@ -223,7 +220,7 @@ export async function othersTransactionsMentioning(
   return (
     await database
       .prepare(
-        'SELECT id,payload,hidden FROM transactions WHERE owner_id<>?1 AND (CAST(?2 AS TEXT) IS NULL OR group_id=?2) AND payload LIKE ?3',
+        'SELECT id,payload FROM transactions WHERE owner_id<>?1 AND (CAST(?2 AS TEXT) IS NULL OR group_id=?2) AND payload LIKE ?3',
       )
       .all(memberId, groupId, `%${memberId}%`)
   ).map(row => parseStoredRecord('transactions', departureRowSchema, row));
@@ -248,10 +245,24 @@ export async function othersTransactionsBesideOwner(
   return (
     await database
       .prepare(
-        'SELECT id,payload,hidden FROM transactions WHERE owner_id<>?1 AND group_id IN (SELECT group_id FROM transactions WHERE owner_id=?1)',
+        'SELECT id,payload FROM transactions WHERE owner_id<>?1 AND group_id IN (SELECT group_id FROM transactions WHERE owner_id=?1)',
       )
       .all(ownerId)
   ).map(row => parseStoredRecord('transactions', departureRowSchema, row));
+}
+
+/** Ids of the rows other accounts hid themselves; a refund of one is hidden through it. */
+export async function othersHiddenTransactionIds(
+  database: Database,
+  accountId: string,
+): Promise<Set<string>> {
+  return new Set(
+    (
+      await database
+        .prepare('SELECT id FROM transactions WHERE owner_id<>? AND hidden<>0')
+        .all(accountId)
+    ).map(row => String(row.id)),
+  );
 }
 
 export async function ownedTransactionIds(database: Database, ownerId: string): Promise<string[]> {
