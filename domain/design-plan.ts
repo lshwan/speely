@@ -423,15 +423,15 @@ export function checkCopiedText(copy: NoteCopy, request: string): void {
 }
 
 const namedTitlePattern =
-  /제목(?:을|를|은|는)\s*["'“‘「]?\s*([^,.!?\n"'“”‘’「」]+?)\s*["'”’」]?\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
+  /제목(?:을|를|은|는)\s*["'“‘「]?\s*([^,.!?\n"'“”‘’「」]+?)\s*["'”’」]?\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
 
-/** A capture that runs past a clause or a second object is not one title. */
-const clauseBreakPattern = /(?:고|며|를)\s/;
+/** A word ending in a particle or connective means the capture ran into another clause; a real title rarely has one. */
+const clauseWordEnding = /(?:은|는|을|를|도|만|고|며|서|되|에|채로)$/;
 
 /** The diary title the request spells out ("제목을 봄 소비 다이어리로 해 줘"), as the user typed it. */
 function namedTitle(request: string): string | undefined {
   const title = namedTitlePattern.exec(request)?.[1]?.trim();
-  if (!title || clauseBreakPattern.test(title)) return undefined;
+  if (!title || title.split(/\s+/).some(word => clauseWordEnding.test(word))) return undefined;
 
   return dashboardSchema.shape.title.safeParse(title).success ? title : undefined;
 }

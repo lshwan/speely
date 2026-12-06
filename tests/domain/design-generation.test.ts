@@ -413,7 +413,8 @@ it('sets the title the request names, word for word, when the model echoes the w
 it.each([
   { request: '제목은 "우리 집 장부"로 바꿔 줘', title: '우리 집 장부' },
   { request: '제목을 로맨틱 가계부라고 해 줘', title: '로맨틱 가계부' },
-  { request: '다이어리 제목을 가을 기록으로 정해 줘', title: '가을 기록' },
+  { request: '다이어리 제목을 겨울 기록으로 정해 줘', title: '겨울 기록' },
+  { request: '제목을 봄으로 바꿔서 테마도 봄으로 해 줘', title: '봄' },
   { request: '제목을 바로 하루 기록으로 하고 테마는 봄으로 바꿔 줘', title: '바로 하루 기록' },
 ])('copies the title named in $request out of an echo', async ({ request, title }) => {
   const result = await design({
@@ -444,8 +445,12 @@ it.each([
   expect(result.title).toBe(modelTitle);
 });
 
-it('leaves a clause-spanning request echo to the review', async () => {
-  const request = '제목은 그대로 두고 테마를 봄으로 바꿔 줘';
+it.each([
+  '제목은 그대로 두고 테마를 봄으로 바꿔 줘',
+  '제목은 그대로 두면서 테마는 봄으로 바꿔 줘',
+  '제목은 그대로 둔 채로 테마는 봄으로 바꿔 줘',
+  '제목은 유지하되 테마는 봄으로 바꿔 줘',
+])('leaves a clause-spanning request echo to the review: %s', async request => {
   const result = await design({
     model: scriptedModel({
       actions: [{ op: 'setTitle', index: null, value: request, widget: null }],
