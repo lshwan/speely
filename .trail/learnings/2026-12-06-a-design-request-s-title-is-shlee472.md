@@ -31,7 +31,7 @@ Two PR review rounds and nine of my own each found holes in every list-based rul
 - Restoring a title's 이 before 이라고: it then reads as a particle.
 
 ## Watch out
-- An accepted residual: any unlisted 1–2-syllable word before the noun (예쁜, 제발, 빨리 다이어리), and a non-element noun ending in 고/서 before 제목 (보고서 제목). Each needs a verbatim echo and lands as an unsaved, editable preview.
+- An accepted residual: any unlisted 1–2-syllable word before the noun (예쁜, 제발, 빨리 다이어리), a non-element noun ending in 고/서 before 제목 (보고서 제목), and 제목 after a 고/서/며 clause that adds another element (차트를 넣어서 제목을 …, 위젯을 추가하며 제목을 …), which may mean that element's title. Each needs a verbatim echo and lands as an unsaved, editable preview.
 - Don't use regex lookbehind in domain code: older iOS WebViews fail to parse it.
 - Agents can't run the 0.6B model. The next real check is the staging phone step.
 
