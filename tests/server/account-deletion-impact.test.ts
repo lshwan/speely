@@ -4,7 +4,11 @@ import { accountDeletionImpact } from '../../server/account/account-deletion-imp
 import { deleteAccount } from '../../server/account/account-deletion';
 import type { TransactionInput } from '../../domain/contracts';
 import { createLedger, ledgerSnapshot, newAccountId, openTestStore } from './test-store';
-import { importTransactions, listTransactions } from '../../server/ledger/service';
+import {
+  importTransactions,
+  listTransactions,
+  setTransactionHidden,
+} from '../../server/ledger/service';
 import { createInvite, joinLedger } from '../../server/groups/service';
 import { setPatternConsent } from '../../server/account/service';
 
@@ -139,6 +143,16 @@ it("counts another author's refund of the account's purchase and refuses to dele
 
     expect(await accountDeletionImpact(store, owner)).toMatchObject({
       otherAuthorsLinkedRefunds: 1,
+    });
+    await expect(deleteAccount(store, owner, { [shared]: member })).rejects.toMatchObject({
+      statusCode: 409,
+    });
+
+    await setTransactionHidden(store, {
+      accountId: member,
+      ledgerId: shared,
+      transactionId: refund.id,
+      hidden: true,
     });
     await expect(deleteAccount(store, owner, { [shared]: member })).rejects.toMatchObject({
       statusCode: 409,

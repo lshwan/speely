@@ -45,8 +45,7 @@ export async function accountDeletionImpact(
     ),
     ownedGroupsWithOtherMembers: ownedShared.size,
     ownedGroupsWithoutOtherMembers: ownedLedgers.length - ownedShared.size,
-    otherAuthorsLinkedRefunds: (await otherAuthorsLinkedRefunds(store, userId)).filter(isVisible)
-      .length,
+    otherAuthorsLinkedRefunds: await otherAuthorsLinkedRefunds(store, userId),
     otherAuthorsPeopleReferences: (
       await othersTransactionsMentioning(store.db, userId, null)
     ).filter(
@@ -84,12 +83,12 @@ function visibleToCaller(hiddenIds: ReadonlySet<string>): (row: LooseRow) => boo
   };
 }
 
-/** A refund links only to a purchase in its own ledger. */
-async function otherAuthorsLinkedRefunds(store: Store, userId: string): Promise<LooseRow[]> {
+/** A refund links only to a purchase in its own ledger. Deletion refuses on this count, hidden or not. */
+async function otherAuthorsLinkedRefunds(store: Store, userId: string): Promise<number> {
   const ownIds = new Set(await ownedTransactionIds(store.db, userId));
 
   return (await othersTransactionsBesideOwner(store.db, userId)).filter(transaction => {
     const { refundOf } = transaction.payload;
     return typeof refundOf === 'string' && ownIds.has(refundOf);
-  });
+  }).length;
 }
