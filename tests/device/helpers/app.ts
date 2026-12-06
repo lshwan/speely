@@ -46,8 +46,11 @@ function isKeyboardShown(adb: DeviceAdb): boolean {
   return /\bmInputShown=true\b/.test(adb.runSync('shell', 'dumpsys', 'input_method'));
 }
 
+/** A press that gives up sooner than the configured action timeout. */
+export type PressOptions = { timeoutMs: number };
+
 /** The on-screen keyboard covers the lower half of the WebView and swallows clicks aimed beneath it. */
-export async function tap(adb: DeviceAdb, target: Locator): Promise<void> {
+export async function tap(adb: DeviceAdb, target: Locator, options?: PressOptions): Promise<void> {
   if (isKeyboardShown(adb)) {
     // Samsung Keyboard ignores a Back key event here; blurring the focused field closes it.
     await target.page().evaluate(() => {
@@ -55,5 +58,5 @@ export async function tap(adb: DeviceAdb, target: Locator): Promise<void> {
     });
     await expect.poll(() => isKeyboardShown(adb), { timeout: 10000 }).toBe(false);
   }
-  await target.click();
+  await target.click({ timeout: options?.timeoutMs });
 }

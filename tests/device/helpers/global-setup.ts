@@ -44,7 +44,7 @@ async function withPhoneApp(adb: DeviceAdb, work: (phone: Device) => Promise<voi
     await work({
       name: 'phone',
       page: () => page,
-      press: target => tap(adb, target),
+      press: (target, options) => tap(adb, target, options),
       restart: async () => {
         page = await relaunchApp(adb, androidDevice);
       },

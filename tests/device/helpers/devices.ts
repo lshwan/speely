@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { tap } from './app';
+import { tap, type PressOptions } from './app';
 import type { PhoneSession } from './phone-session';
 
 export type DeviceName = 'phone' | 'web';
@@ -8,7 +8,7 @@ export type DeviceName = 'phone' | 'web';
 export type Device = {
   name: DeviceName;
   page: () => Page;
-  press: (target: Locator) => Promise<void>;
+  press: (target: Locator, options?: PressOptions) => Promise<void>;
   /** Start the app again: the phone relaunches the installed app, the web reloads the page. */
   restart: () => Promise<void>;
 };
@@ -17,7 +17,7 @@ export function phoneDevice(phone: PhoneSession): Device {
   return {
     name: 'phone',
     page: () => phone.page(),
-    press: target => tap(phone.adb, target),
+    press: (target, options) => tap(phone.adb, target, options),
     restart: async () => {
       await phone.relaunch();
     },
@@ -28,7 +28,7 @@ export function webDevice(page: Page): Device {
   return {
     name: 'web',
     page: () => page,
-    press: target => target.click(),
+    press: (target, options) => target.click({ timeout: options?.timeoutMs }),
     restart: async () => {
       await page.reload();
     },

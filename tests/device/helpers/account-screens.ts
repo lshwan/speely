@@ -1,4 +1,4 @@
-import { expect, request, test, type Locator, type Page } from '@playwright/test';
+import { errors, expect, request, test, type Locator, type Page } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Device } from './devices';
 import { categoryAgreement } from '../../../domain/jev-category';
@@ -157,6 +157,8 @@ const authModeReadIntervalMs = 250;
 // (the refusal's sign-in form, then the erasure's sign-up form), so one read is not its mode.
 const authModeSteadyReads = 6;
 const authModeReadLimit = startTimeoutMs / authModeReadIntervalMs;
+const authModeSwitchTimeoutMs = 3000;
+const authModeSwitchAttempts = 3;
 
 function authSubmit(page: Page, mode: AuthMode): Locator {
   switch (mode) {
@@ -206,13 +208,28 @@ async function settledAuthMode(device: Device): Promise<AuthMode> {
   );
 }
 
-/** Bring the signed-out form into this mode once it has settled, switching only from the other mode; returns its submit button. */
+/** Bring the signed-out form into this mode, switching only from a settled other mode; returns its submit button. */
 async function showAuthMode(device: Device, mode: AuthMode): Promise<Locator> {
   const page = device.page();
-  if ((await settledAuthMode(device)) !== mode) await device.press(authModeSwitch(page, mode));
-  const submit = authSubmit(page, mode);
-  await expect(submit).toBeVisible();
-  return submit;
+  for (let attempts = 0; ; attempts++) {
+    if ((await settledAuthMode(device)) === mode) return authSubmit(page, mode);
+    if (attempts === authModeSwitchAttempts)
+      throw new Error(
+        `The ${device.name} auth form stayed out of ${mode} mode after ${attempts} switches`,
+      );
+    await pressAuthModeSwitch(device, mode);
+  }
+}
+
+async function pressAuthModeSwitch(device: Device, mode: AuthMode): Promise<void> {
+  try {
+    await device.press(authModeSwitch(device.page(), mode), {
+      timeoutMs: authModeSwitchTimeoutMs,
+    });
+  } catch (error) {
+    // A remount after the settle can take the switch away; the next settle reads the mode it left.
+    if (!(error instanceof errors.TimeoutError)) throw error;
+  }
 }
 
 export async function signUp(device: Device, account: SyntheticAccount): Promise<void> {

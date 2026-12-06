@@ -101,7 +101,7 @@ function phoneScreen(phone: AcceptancePhone): Device {
   return {
     name: 'phone',
     page: () => phone.page(),
-    press: target => tap(phone.adb, target),
+    press: (target, options) => tap(phone.adb, target, options),
     restart: async () => {
       await phone.relaunch();
     },
