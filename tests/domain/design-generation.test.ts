@@ -444,6 +444,15 @@ it.each([
     '제목을 영어로 바꿔 줘',
     '제목을 봄 느낌으로 바꿔 줘',
     '제목을 따뜻한 분위기로 바꿔 줘',
+    '제목을 다른 이름으로 바꿔 줘',
+    '제목을 더 귀여운 이름으로 바꿔 줘',
+    '제목을 원래 제목으로 해 줘',
+    '제목을 영어 제목으로 바꿔 줘',
+    '제목을 큰 글씨로 바꿔 줘',
+    '제목을 한 단어로 해 줘',
+    '제목을 처음 상태로 해 줘',
+    '제목을 우리 가족 이름으로 해 줘',
+    '제목을 다른 다이어리로 바꿔 줘',
   ].map(request => ({ request, modelTitle: request })),
 ])("keeps the model's own title $modelTitle for $request", async ({ request, modelTitle }) => {
   const result = await design({

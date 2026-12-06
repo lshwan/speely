@@ -426,33 +426,61 @@ const quotedTitlePattern =
   /제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
 
 const plainTitlePattern =
-  /제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
+  /제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
 
 /** A word ending in a particle or connective means the capture ran into another clause; a real title rarely has one. */
 const clauseWordEnding = /(?:은|는|을|를|도|만|고|며|서|되|에|채로)$/;
 
-/** Last words that make the capture a way to change the title (원래대로, 귀여운 걸로, 봄 느낌으로), not a title. */
-const instructionLastWord = /^(?:.*대|걸|것|거|느낌|분위기|스타일|버전|말투|톤|식|풍)$/;
+/** "제목을 X로 해 줘" names a title only when X ends in a word that names a diary (봄 소비 다이어리); otherwise X says how to change it. */
+const titleHeadNouns: ReadonlySet<string> = new Set([
+  '다이어리',
+  '가계부',
+  '장부',
+  '기록',
+  '기록장',
+  '일기',
+  '일지',
+  '노트',
+  '수첩',
+  '저널',
+]);
 
-/** An unquoted title of one word is too often a descriptor (영어로, 반말로) to take as typed. */
-const plainTitleMinimumWords = 2;
+/** First words that point at another title rather than name one (다른 다이어리, 새 가계부). */
+const referringFirstWords: ReadonlySet<string> = new Set([
+  '다른',
+  '원래',
+  '예전',
+  '이전',
+  '처음',
+  '새',
+  '새로운',
+  '아무',
+  '더',
+]);
 
-function isPlainTitle(title: string): boolean {
-  const words = title.split(/\s+/);
-  const lastWord = words.at(-1) ?? '';
-
+function isTitleWithHeadNoun(words: readonly string[]): boolean {
   return (
-    words.length >= plainTitleMinimumWords &&
-    !instructionLastWord.test(lastWord) &&
-    !words.some(word => clauseWordEnding.test(word))
+    words.length >= 2 &&
+    titleHeadNouns.has(words.at(-1) ?? '') &&
+    !referringFirstWords.has(words[0])
   );
 }
 
-/** The diary title the request spells out: quoted, or several plain words ("제목을 봄 소비 다이어리로 해 줘"). */
+/** A plain capture is a title when the request quotes it as one (…라고 해 줘), or when it ends in a diary noun. */
+function isPlainTitle(title: string, marker: string): boolean {
+  const words = title.split(/\s+/);
+  if (words.some(word => clauseWordEnding.test(word))) return false;
+
+  return marker.endsWith('라고') || isTitleWithHeadNoun(words);
+}
+
+/** The diary title the request spells out: quoted, quotative, or ending in a diary noun ("제목을 봄 소비 다이어리로 해 줘"). */
 function namedTitle(request: string): string | undefined {
   const quoted = quotedTitlePattern.exec(request)?.[1]?.trim();
-  const plain = plainTitlePattern.exec(request)?.[1]?.trim();
-  const title = quoted ?? (plain && isPlainTitle(plain) ? plain : undefined);
+  const plain = plainTitlePattern.exec(request);
+  const plainTitle = plain?.[1]?.trim();
+  const title =
+    quoted ?? (plainTitle && isPlainTitle(plainTitle, plain?.[2] ?? '') ? plainTitle : undefined);
   if (!title) return undefined;
 
   return dashboardSchema.shape.title.safeParse(title).success ? title : undefined;
