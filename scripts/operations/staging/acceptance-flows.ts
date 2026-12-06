@@ -23,7 +23,7 @@ type LoadBalancerRequest = {
   statusDetails: string | undefined;
 };
 
-type ServerRequest = { method: string; route: string; status: number; latencyMs: number };
+export type ServerRequest = { method: string; route: string; status: number; latencyMs: number };
 
 /** One request rebuilt from the records of its trace. */
 export type RequestFlow = {
@@ -183,7 +183,7 @@ const refusalCheckpoints: ReadonlySet<string> = new Set([
 const serverErrorCheckpoints: ReadonlySet<string> = new Set(['server.error', 'request.refused']);
 
 /** The checkpoint a server request's outcome must have left, or undefined when its request line is enough. */
-function expectedCheckpoint(request: ServerRequest): RequestCheckpoint | undefined {
+export function expectedCheckpoint(request: ServerRequest): RequestCheckpoint | undefined {
   if (!request.route.startsWith('/api/') || categorizationRoutes.has(request.route))
     return undefined;
   if (request.status >= 500) return 'server-error';
@@ -193,7 +193,7 @@ function expectedCheckpoint(request: ServerRequest): RequestCheckpoint | undefin
   return undefined;
 }
 
-type RequestCheckpoint = Extract<FlowGap, { type: 'missing-checkpoint' }>['expected'];
+export type RequestCheckpoint = Extract<FlowGap, { type: 'missing-checkpoint' }>['expected'];
 
 function hasCheckpoint(flow: RequestFlow, expected: RequestCheckpoint): boolean {
   switch (expected) {

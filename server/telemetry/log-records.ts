@@ -55,6 +55,14 @@ export const inviteRefusalReasons = [
 
 export type InviteRefusalReason = (typeof inviteRefusalReasons)[number];
 
+const deviceErasureKeyOutcomes = ['linked', 'already_linked'] as const;
+
+export type DeviceErasureKeyOutcome = (typeof deviceErasureKeyOutcomes)[number];
+
+const recoveryRequestOutcomes = ['mail_queued', 'cooldown', 'not_eligible', 'mail_busy'] as const;
+
+export type RecoveryRequestOutcome = (typeof recoveryRequestOutcomes)[number];
+
 const event = <Name extends string, Shape extends z.ZodRawShape>(name: Name, shape: Shape) =>
   z.object({ event: z.literal(name), ...shape }).strict();
 
@@ -65,12 +73,18 @@ const businessEventSchema = z.discriminatedUnion('event', [
   event('account.sign_in_refused', {
     reason: z.enum(['credentials', 'invalid_input', 'rate_limited']),
   }),
+  event('account.recovery_requested', { outcome: z.enum(recoveryRequestOutcomes) }),
   event('account.password_reset', {}),
   event('account.password_changed', { accountId }),
   event('account.signed_out', { accountId }),
   event('account.deleted', { accountId }),
+  event('account.device_erasure_key_linked', {
+    accountId,
+    outcome: z.enum(deviceErasureKeyOutcomes),
+  }),
   event('consent.withdrawn', { accountId, consentVersion }),
   event('consent.granted', { accountId, consentVersion }),
+  event('consent.already_granted', { accountId, consentVersion }),
   event('ledger.created', { accountId, ledgerId }),
   event('ledger.member_joined', { accountId, ledgerId }),
   event('ledger.join_refused', { accountId, reason: z.enum(inviteRefusalReasons) }),
@@ -81,6 +95,7 @@ const businessEventSchema = z.discriminatedUnion('event', [
   event('ledger.category_updated', { accountId, ledgerId, categoryId: z.uuid() }),
   event('rule.added', { accountId, ledgerId, ruleId: z.uuid() }),
   event('rule.deleted', { accountId, ledgerId, ruleId: z.uuid() }),
+  event('design.reviewed', { accountId, ledgerId }),
   event('dashboard.saved', { accountId, ledgerId, dashboardId: z.uuid(), revision: count }),
   event('transactions.saved', {
     accountId,

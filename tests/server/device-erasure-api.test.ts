@@ -207,8 +207,12 @@ it('bounds stored capabilities per account while allowing an idempotent retry at
   await registerDeviceErasureKey(f.store, f.a.id, first);
   for (let i = 1; i < 100; i++) await registerDeviceErasureKey(f.store, f.a.id, f.token());
   await expect(registerDeviceErasureKey(f.store, f.a.id, f.token())).rejects.toThrow('한도');
-  expect(await registerDeviceErasureKey(f.store, f.a.id, first)).toEqual({ ok: true });
-  expect(await registerDeviceErasureKey(f.store, f.b.id, f.token())).toEqual({ ok: true });
+  expect(await registerDeviceErasureKey(f.store, f.a.id, first)).toEqual({
+    outcome: 'already_linked',
+  });
+  expect(await registerDeviceErasureKey(f.store, f.b.id, f.token())).toEqual({
+    outcome: 'linked',
+  });
   expect(
     (
       await f.store.db

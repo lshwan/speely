@@ -63,16 +63,27 @@ export function registerAccountRoutes(
       if (ownerId !== req.userId)
         throw new ApiError(409, '로그인 계정이 바뀌었습니다. 다시 확인하세요.');
 
-      return registerDeviceErasureKey(store, req.userId, receiptToken, async () => {
-        if (
-          !(await hasLiveSession(store.db, {
-            tokenHash: requestSessionHash(req),
-            userId: req.userId,
-            csrf: String(req.headers['x-csrf-token']),
-          }))
-        )
-          throw new ApiError(401, '로그인이 만료되었습니다. 다시 로그인하세요.');
+      const { outcome } = await registerDeviceErasureKey(
+        store,
+        req.userId,
+        receiptToken,
+        async () => {
+          if (
+            !(await hasLiveSession(store.db, {
+              tokenHash: requestSessionHash(req),
+              userId: req.userId,
+              csrf: String(req.headers['x-csrf-token']),
+            }))
+          )
+            throw new ApiError(401, '로그인이 만료되었습니다. 다시 로그인하세요.');
+        },
+      );
+      logEvent(req.log, {
+        event: 'account.device_erasure_key_linked',
+        accountId: req.userId,
+        outcome,
       });
+      return { ok: true };
     },
   );
 
@@ -167,12 +178,11 @@ export function registerAccountRoutes(
   app.put('/api/consent/categories', async req => {
     const { version } = categoryConsentSchema.parse(req.body);
     const outcome = await agreeToCategories(store, req.userId);
-    if (outcome === 'recorded')
-      logEvent(req.log, {
-        event: 'consent.granted',
-        accountId: req.userId,
-        consentVersion: version,
-      });
+    logEvent(req.log, {
+      event: outcome === 'recorded' ? 'consent.granted' : 'consent.already_granted',
+      accountId: req.userId,
+      consentVersion: version,
+    });
     return { categoriesAgreed: true };
   });
 }
