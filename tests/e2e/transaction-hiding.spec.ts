@@ -18,7 +18,7 @@ import {
 
 const secretMerchant = '깜짝선물가게';
 
-/** The recorder's own purchase row at `merchant`, told apart from its refund by its amount. */
+/** Presses the switch on the recorder's `secretMerchant` row whose amount reads `amountText`. */
 async function toggleVisibility(page: Page, { amountText, action }: ToggleRequest): Promise<void> {
   await openAppPage(page, 'transactions');
   const row = page
@@ -71,9 +71,14 @@ test('a recorder hides a purchase and its refund from a partner, sees them marke
 
     await reloadLedger(page);
     await toggleVisibility(page, { amountText: '50,000원', action: '숨기기' });
+    const hiddenSwitches = page.getByRole('button', {
+      name: `${secretMerchant} 숨김 해제`,
+      exact: true,
+    });
+    await expect(hiddenSwitches).toHaveCount(2);
     await expect(
-      page.getByRole('button', { name: `${secretMerchant} 숨김 해제`, exact: true }),
-    ).toHaveCount(2);
+      page.locator('.transaction').filter({ hasText: '-5,000원' }).locator('.visibility-toggle'),
+    ).toBeDisabled();
     await expect(page.locator('.transaction.is-hidden')).toHaveCount(2);
     const toggle = await page.locator('.visibility-toggle').first().boundingBox();
     expect(Math.min(toggle?.width ?? 0, toggle?.height ?? 0)).toBeGreaterThanOrEqual(44);

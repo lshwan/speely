@@ -737,6 +737,7 @@ function App() {
                     <VisibilityToggle
                       merchant={t.merchant}
                       hidden={t.hidden}
+                      followsPurchase={rows.some(row => row.id === t.refundOf && row.hidden)}
                       disabled={busy}
                       onToggle={() => void run(() => setTransactionHidden(t, !t.hidden))}
                     />
