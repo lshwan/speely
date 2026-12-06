@@ -546,44 +546,50 @@ function namedTitle(request: string): string | undefined {
   return dashboardSchema.shape.title.safeParse(title).success ? title : undefined;
 }
 
-/** Whether a planned text is the named title or a span of the request around it, however the planner spaced it. */
-function isTitleClauseText(
+/** Whether a planned text is a span of the request around the named title, longer than the title, however it was spaced. */
+function isTitleClauseEcho(
   text: string | null | undefined,
   title: string,
   request: string,
 ): boolean {
   if (!text) return false;
+  const compactText = withoutSpacing(text);
+  const compactTitle = withoutSpacing(title);
   return (
-    withoutSpacing(text).includes(withoutSpacing(title)) &&
+    compactText !== compactTitle &&
+    compactText.includes(compactTitle) &&
     requestEchoKind(text, request) !== 'not_in_request'
   );
 }
 
-function carriesTitleClause(action: DesignAction, title: string, request: string): boolean {
+function carriesTitleClauseEcho(action: DesignAction, title: string, request: string): boolean {
   const texts = [
     action.widget?.title,
     action.widget?.content,
     action.widget?.query.merchant,
     action.query?.merchant,
   ];
-  return texts.some(text => isTitleClauseText(text, title, request));
+  return texts.some(text => isTitleClauseEcho(text, title, request));
 }
 
 /**
  * A small planner may copy a span of the request around the title it names, into the diary title or into a widget
- * it adds. The title is then set alone, and a widget carrying that span is dropped: it holds the title, not a request.
+ * it adds. The echoed title becomes the named title, and a widget carrying the echo is dropped for a title set alone.
  */
 export function withNamedTitle(plan: DesignPlan, request: string): DesignPlan {
   const title = namedTitle(request);
   if (!title) return plan;
 
+  const echoed = plan.actions.filter(action =>
+    action.op === 'setTitle'
+      ? typeof action.value === 'string' && isTitleClauseEcho(action.value, title, request)
+      : carriesTitleClauseEcho(action, title, request),
+  );
+  if (!echoed.length) return plan;
+
   const actions = plan.actions.flatMap((action): DesignAction[] => {
-    if (action.op !== 'setTitle') return carriesTitleClause(action, title, request) ? [] : [action];
-    const isEcho =
-      typeof action.value === 'string' &&
-      action.value !== title &&
-      isTitleClauseText(action.value, title, request);
-    return [isEcho ? { ...action, value: title } : action];
+    if (!echoed.includes(action)) return [action];
+    return action.op === 'setTitle' ? [{ ...action, value: title }] : [];
   });
   if (actions.some(action => action.op === 'setTitle')) return { actions };
 

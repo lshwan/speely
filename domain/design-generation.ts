@@ -189,5 +189,7 @@ export async function generateDesign(options: {
     document,
     remainingMs: designTotalTimeoutMs - (options.now() - started),
   });
-  return applyDesignPlan({ document, plan: copied, context, createId: options.createId });
+  // The note-copy completions can echo the request too.
+  const plan = withNamedTitle(copied, request);
+  return applyDesignPlan({ document, plan, context, createId: options.createId });
 }

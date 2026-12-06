@@ -420,7 +420,7 @@ const titleClauseNote = (text: { title: string; content: string }) => ({
 it.each([
   { where: 'note body', note: { title: '봄 메모', content: titleRequest } },
   { where: 'note title', note: { title: titleRequest, content: '' } },
-  { where: 'title alone in a note', note: { title: '봄 소비 다이어리', content: '' } },
+  { where: 'note the copy step fills', note: { title: '봄 소비 다이어리', content: '' } },
   { where: 'clause in a note', note: { title: '제목을 봄 소비 다이어리로 해 줘', content: '' } },
 ])(
   'sets the named title and adds no note when the model puts the request in a $where instead',
@@ -467,12 +467,36 @@ it('copies the named title out of an echo the model respaced', async () => {
   expect(result.title).toBe('봄 소비 다이어리');
 });
 
-it('keeps a note the request names beside the title clause', async () => {
+it.each([
+  {
+    request: '메모를 추가하고 제목을 "외식 줄이기"로 해 줘',
+    note: { title: '외식 줄이기', content: '' },
+  },
+  {
+    request: '봄 메모를 넣어서 제목을 봄 소비 다이어리로 해 줘',
+    note: { title: '봄 소비 다이어리', content: '봄 메모' },
+  },
+])('keeps a planned note that only names the title in $request', async ({ request, note }) => {
+  const document = template('paper');
+  const result = await design({
+    model: scriptedModel({ actions: [titleClauseNote(note)] }, note),
+    request,
+    document,
+  });
+
+  expect(result.title).toBe(document.title);
+  expect(result.widgets.at(-1)).toMatchObject({ kind: 'note', ...note });
+});
+
+it('keeps a note the request names beside a title clause the model echoed', async () => {
   const request = '메모에 "외식 줄이기"라고 쓰고 제목을 봄 소비 다이어리로 해 줘';
   const document = template('paper');
   const result = await design({
     model: scriptedModel({
-      actions: [titleClauseNote({ title: '메모', content: '외식 줄이기' })],
+      actions: [
+        titleClauseNote({ title: '메모', content: '외식 줄이기' }),
+        { op: 'setTitle', index: null, value: request, widget: null },
+      ],
     }),
     request,
     document,
