@@ -36,6 +36,7 @@ const transactionRowSchema = z
     revision: z.number().int().positive(),
     payload: storedJson(storedInputSchema),
     created_at: z.string(),
+    hidden: z.coerce.number(),
   })
   .transform((row): LedgerTransaction => ({
     ...row.payload,
@@ -44,6 +45,7 @@ const transactionRowSchema = z
     groupId: row.group_id,
     revision: row.revision,
     createdAt: row.created_at,
+    hidden: row.hidden !== 0,
   }));
 
 const aliasRowSchema = z
@@ -82,7 +84,7 @@ export async function ledgerTransactions(
   return (
     await database
       .prepare(
-        'SELECT id,group_id,owner_id,revision,payload,created_at FROM transactions WHERE group_id=? ORDER BY created_at DESC',
+        'SELECT id,group_id,owner_id,revision,payload,created_at,hidden FROM transactions WHERE group_id=? ORDER BY created_at DESC',
       )
       .all(ledgerId)
   ).map(parseTransactionRow);
@@ -95,7 +97,7 @@ export async function ownedLedgerTransactions(
   return (
     await database
       .prepare(
-        'SELECT id,group_id,owner_id,revision,payload,created_at FROM transactions WHERE group_id=? AND owner_id=?',
+        'SELECT id,group_id,owner_id,revision,payload,created_at,hidden FROM transactions WHERE group_id=? AND owner_id=?',
       )
       .all(key.ledgerId, key.ownerId)
   ).map(parseTransactionRow);
@@ -107,7 +109,7 @@ export async function findOwnedTransaction(
 ): Promise<LedgerTransaction | undefined> {
   const row = await database
     .prepare(
-      'SELECT id,group_id,owner_id,revision,payload,created_at FROM transactions WHERE id=? AND owner_id=? AND group_id=?',
+      'SELECT id,group_id,owner_id,revision,payload,created_at,hidden FROM transactions WHERE id=? AND owner_id=? AND group_id=?',
     )
     .get(key.transactionId, key.ownerId, key.ledgerId);
   return row ? parseTransactionRow(row) : undefined;
@@ -121,7 +123,7 @@ export async function transactionsSavedByRequest(
   return (
     await database
       .prepare(
-        'SELECT id,group_id,owner_id,revision,payload,created_at FROM transactions WHERE owner_id=? AND (client_id=? OR (group_id=? AND source_key IS NOT NULL AND source_key=?))',
+        'SELECT id,group_id,owner_id,revision,payload,created_at,hidden FROM transactions WHERE owner_id=? AND (client_id=? OR (group_id=? AND source_key IS NOT NULL AND source_key=?))',
       )
       .all(key.ownerId, key.clientId, key.ledgerId, key.sourceKey)
   ).map(parseTransactionRow);
@@ -161,7 +163,9 @@ export async function insertTransaction(
   transaction: LedgerTransaction,
 ): Promise<void> {
   await database
-    .prepare('INSERT INTO transactions VALUES(?,?,?,?,?,?,?,?)')
+    .prepare(
+      'INSERT INTO transactions(id,group_id,owner_id,client_id,source_key,revision,payload,created_at,hidden) VALUES(?,?,?,?,?,?,?,?,?)',
+    )
     .run(
       transaction.id,
       transaction.groupId,
@@ -171,6 +175,7 @@ export async function insertTransaction(
       transaction.revision,
       JSON.stringify(storedPayloadSchema.parse(transaction)),
       transaction.createdAt,
+      transaction.hidden ? 1 : 0,
     );
 }
 
@@ -188,11 +193,24 @@ export async function updateTransaction(
     );
 }
 
+/** Hiding is not an edit: payload and revision stay as they are. */
+export async function setOwnedTransactionHidden(
+  database: Database,
+  key: OwnedTransactionKey & { hidden: boolean },
+): Promise<void> {
+  await database
+    .prepare('UPDATE transactions SET hidden=? WHERE id=? AND owner_id=? AND group_id=?')
+    .run(key.hidden ? 1 : 0, key.transactionId, key.ownerId, key.ledgerId);
+}
+
 // Departure must never be blocked by another member's row: read it loosely, rewrite only its people.
-const departureRowSchema = z.object({
-  id: storedTransactionIdSchema,
-  payload: storedJson(z.record(z.string(), z.unknown())),
-});
+const departureRowSchema = z
+  .object({
+    id: storedTransactionIdSchema,
+    payload: storedJson(z.record(z.string(), z.unknown())),
+    hidden: z.coerce.number(),
+  })
+  .transform(row => ({ id: row.id, payload: row.payload, hidden: row.hidden !== 0 }));
 
 type DepartureRow = z.output<typeof departureRowSchema>;
 
@@ -205,7 +223,7 @@ export async function othersTransactionsMentioning(
   return (
     await database
       .prepare(
-        'SELECT id,payload FROM transactions WHERE owner_id<>?1 AND (CAST(?2 AS TEXT) IS NULL OR group_id=?2) AND payload LIKE ?3',
+        'SELECT id,payload,hidden FROM transactions WHERE owner_id<>?1 AND (CAST(?2 AS TEXT) IS NULL OR group_id=?2) AND payload LIKE ?3',
       )
       .all(memberId, groupId, `%${memberId}%`)
   ).map(row => parseStoredRecord('transactions', departureRowSchema, row));
@@ -230,7 +248,7 @@ export async function othersTransactionsBesideOwner(
   return (
     await database
       .prepare(
-        'SELECT id,payload FROM transactions WHERE owner_id<>?1 AND group_id IN (SELECT group_id FROM transactions WHERE owner_id=?1)',
+        'SELECT id,payload,hidden FROM transactions WHERE owner_id<>?1 AND group_id IN (SELECT group_id FROM transactions WHERE owner_id=?1)',
       )
       .all(ownerId)
   ).map(row => parseStoredRecord('transactions', departureRowSchema, row));

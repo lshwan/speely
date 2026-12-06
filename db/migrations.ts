@@ -161,4 +161,17 @@ export const schemaMigrations: readonly Migration[] = [
     `,
     },
   },
+  {
+    version: 8,
+    name: 'transaction hiding',
+    // Only the recorder sees a hidden row; the server drops it from every other member's reads.
+    sql: {
+      sqlite: `
+      ALTER TABLE transactions ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+    `,
+      postgres: `
+      ALTER TABLE transactions ADD COLUMN hidden BIGINT NOT NULL DEFAULT 0;
+    `,
+    },
+  },
 ];

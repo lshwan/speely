@@ -22,6 +22,7 @@ import {
   confirmTransaction,
   importTransactions,
   listTransactions,
+  setTransactionHidden,
 } from '../../server/ledger/service';
 import { createLedger, newAccountId } from './test-store';
 import {
@@ -154,6 +155,28 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
     ],
   });
 
+  const hidden = (
+    await importTransactions(source, {
+      accountId: a,
+      ledgerId: group,
+      transactions: [
+        {
+          ...row,
+          clientId: randomUUID(),
+          sourceKey: 'd'.repeat(64),
+          amount: 900,
+          classification: 'suggested',
+        },
+      ],
+    })
+  )[0].transaction;
+  await setTransactionHidden(source, {
+    accountId: a,
+    ledgerId: group,
+    transactionId: hidden.id,
+    hidden: true,
+  });
+
   const key = randomBytes(32),
     archive = join(directory, 'backup.speely'),
     restored = join(directory, 'recovered.sqlite');
@@ -183,10 +206,15 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
   expect(await recovered.db.prepare(quarantineColumns).all('recovery_quarantine')).toEqual(
     await created.db.prepare(quarantineColumns).all('recovery_quarantine'),
   );
-  expect(await listTransactions(recovered, b, group)).toHaveLength(1);
+  expect((await listTransactions(recovered, b, group)).map(saved => saved.id)).toEqual([
+    transaction.id,
+  ]);
   expect(await listGroupCategories(recovered, b, group)).toEqual([category]);
   expect(await listDashboards(recovered, a, group)).toEqual([dashboard]);
-  expect((await listTransactions(recovered, a, group))[0]).toEqual(transaction);
+  expect(await listTransactions(recovered, a, group)).toEqual([
+    { ...hidden, hidden: true },
+    transaction,
+  ]);
   await expect(listTransactions(recovered, c, group)).rejects.toThrow();
   await expect(
     confirmTransaction(recovered, {
@@ -211,7 +239,7 @@ it('backs up a live WAL database and restores ledger, aliases and authorization 
   expect(await recovered.db.prepare('SELECT * FROM sessions').all()).toHaveLength(0);
   await expect(joinLedger(recovered, c, invite)).rejects.toThrow();
   expect(await source.db.prepare('SELECT * FROM sessions').all()).toHaveLength(1);
-  expect(await listTransactions(source, a, group)).toHaveLength(2);
+  expect(await listTransactions(source, a, group)).toHaveLength(3);
   expect((await stat(restored)).mode & 0o777).toBe(0o600);
   expect((await readdir(directory)).some(name => name.startsWith('.speely-recovery-'))).toBe(false);
 });

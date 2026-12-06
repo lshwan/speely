@@ -17,7 +17,8 @@ import type { AccountDeletionCounts } from '../../domain/account-contracts';
 /**
  * Read-only counts for the deletion confirmation flow. It neither chooses a retention policy nor
  * authorizes deletion: the caller must have authenticated userId. Others' rows are read as
- * departure reads them, so the preview and the deletion it precedes agree on every stored row.
+ * departure reads them, so the preview and the deletion it precedes agree on every row the
+ * caller may see; others' hidden rows are rewritten but never counted.
  */
 export async function accountDeletionImpact(
   store: Store,
@@ -45,7 +46,8 @@ export async function accountDeletionImpact(
     otherAuthorsLinkedRefunds: await otherAuthorsLinkedRefunds(store, userId),
     otherAuthorsPeopleReferences: (
       await othersTransactionsMentioning(store.db, userId, null)
-    ).filter(transaction => namesMemberAsPerson(transaction.payload, userId)).length,
+    ).filter(transaction => !transaction.hidden && namesMemberAsPerson(transaction.payload, userId))
+      .length,
     personalDashboards: await countAccountDashboards(store.db, userId),
     patternContributions: await countAccountContributions(store.db, userId),
   };
@@ -74,6 +76,6 @@ async function otherAuthorsLinkedRefunds(store: Store, userId: string): Promise<
 
   return (await othersTransactionsBesideOwner(store.db, userId)).filter(transaction => {
     const { refundOf } = transaction.payload;
-    return typeof refundOf === 'string' && ownIds.has(refundOf);
+    return !transaction.hidden && typeof refundOf === 'string' && ownIds.has(refundOf);
   }).length;
 }

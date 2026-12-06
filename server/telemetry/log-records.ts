@@ -96,7 +96,7 @@ const businessEventSchema = z.discriminatedUnion('event', [
     accountId,
     ledgerId,
     transactionId: z.uuid(),
-    change: z.enum(['category', 'people']),
+    change: z.enum(['category', 'people', 'hidden', 'shown']),
     revision: count,
   }),
   event('jev.call', {

@@ -9,6 +9,7 @@ function row(id: string, category: Transaction['category'], revision = 1): Trans
     groupId: 'group',
     revision,
     createdAt: '2026-10-21T00:00:00.000Z',
+    hidden: false,
     clientId: crypto.randomUUID(),
     merchant: `가맹점 ${id}`,
     issuer: '삼성',

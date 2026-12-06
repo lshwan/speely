@@ -23,6 +23,7 @@ const purchase: Transaction = {
   refundOf: null,
   revision: 1,
   createdAt: '2026-10-15T03:00:00Z',
+  hidden: false,
 };
 
 function refundOf(original: Transaction, amountWon: number, date: string): Transaction {
