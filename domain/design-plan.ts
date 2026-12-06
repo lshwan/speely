@@ -423,13 +423,13 @@ export function checkCopiedText(copy: NoteCopy, request: string): void {
 }
 
 const quotedTitlePattern =
-  /제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
+  /제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)(?!\s*주지)/;
 
 const plainTitlePattern =
-  /제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
+  /제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)(?!\s*주지)/;
 
 /** A word ending in a particle or connective means the capture ran into another clause; a real title rarely has one. */
-const clauseWordEnding = /(?:은|는|을|를|도|만|고|며|서|되|에|채로)$/;
+const clauseWordEnding = /(?:은|는|을|를|도|만|고|며|서|되|에|로|랑|채로)$/;
 
 /** Words that name a diary; an unquoted title ending in one is a title, not a description of one. */
 const titleHeadNouns: ReadonlySet<string> = new Set([
@@ -448,7 +448,7 @@ const titleHeadNouns: ReadonlySet<string> = new Set([
 /** One unquoted word is too often a descriptor (영어로, 반말로) to take as a title. */
 const plainTitleMinimumWords = 2;
 
-/** First words that point at another title or hedge the request (다른 다이어리, 그냥 가계부), not part of a title. */
+/** First words that point at another title (다른 다이어리, 이 가계부) or hedge the request (그냥 가계부), not part of a title. */
 const nonTitleFirstWords: ReadonlySet<string> = new Set([
   '다른',
   '원래',
@@ -474,6 +474,13 @@ const nonTitleFirstWords: ReadonlySet<string> = new Set([
   '뭐',
   '무엇',
   '어떤',
+  '이',
+  '그',
+  '저',
+  '이런',
+  '그런',
+  '저런',
+  '지금',
 ]);
 
 function endsInDiaryNoun(words: readonly string[]): boolean {
