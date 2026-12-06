@@ -8,7 +8,7 @@ import { JevClient, jevAccountDailyRequestLimit } from '../../server/model/jev-c
 import { chatClarification } from '../../domain/jev-chat';
 import { chatJevDouble, type SentJevRequest } from './jev-double';
 import { createLedger, newAccountId, openTestStore } from './test-store';
-import { importTransactions } from '../../server/ledger/service';
+import { importTransactions, queryTransactions } from '../../server/ledger/service';
 import type { TransactionInput } from '../../domain/contracts';
 import type { AccountId, LedgerId } from '../../server/ids';
 import {
@@ -111,6 +111,56 @@ it('computes totals from authorized records and never sends the ledger to Jev', 
   expect(sent).not.toContain('비공개가맹점');
   expect(sent).not.toContain('010-1234-5678');
   expect(sent).not.toContain('가족');
+});
+
+it('answers a month total with an installment purchase spread over its months, as the dashboard counts it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-10T03:00:00Z'));
+  const row: TransactionInput = {
+    clientId: randomUUID(),
+    merchant: '할부가구점',
+    issuer: '삼성',
+    amount: 100_000,
+    currency: 'KRW',
+    date: '2026-10-15',
+    time: '12:00',
+    kind: 'purchase',
+    installments: 3,
+    category: '쇼핑',
+    classification: 'confirmed',
+    source: 'manual',
+    sourceKey: null,
+    refundOf: null,
+  };
+  const purchase = (
+    await importTransactions(store, { accountId: a, ledgerId: group, transactions: [row] })
+  )[0].transaction;
+  await importTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    transactions: [
+      {
+        ...row,
+        clientId: randomUUID(),
+        kind: 'refund',
+        amount: 40_000,
+        date: '2026-11-02',
+        installments: 1,
+        refundOf: purchase.id,
+      },
+    ],
+  });
+
+  const result = await chatAi(chatJevDouble({ period: 'this-month' })).chat(a, group, '이번 달');
+  const dashboard = await queryTransactions(store, {
+    accountId: a,
+    ledgerId: group,
+    query: { period: 'this-month', ownerId: null, category: null, merchant: null },
+  });
+
+  expect(result.text).toContain('1건, 취소를 반영한 소비 합계는 20,000원이에요.');
+  expect(dashboard.summary).toMatchObject({ total: 20_000, count: 1 });
+  expect(dashboard.transactions.map(transaction => transaction.id)).toEqual([purchase.id]);
 });
 
 it('answers unclear requests with the fixed clarification', async () => {

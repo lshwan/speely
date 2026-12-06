@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import type { GroupCategory, Transaction, Widget } from '../../domain/contracts';
-import { bounds, selectTransactions, signedWon, summarize, seoulDate } from '../../domain/ledger';
+import { bounds, selectShares, summarize, seoulDate, type LedgerShare } from '../../domain/ledger';
 import { categoryLabel } from '../ledger/CategorySelect';
 
 const won = (amountWon: number) => `${amountWon.toLocaleString('ko-KR')}원`;
@@ -23,7 +23,7 @@ type WidgetBodyProps = {
 
 type KindBodyProps = {
   widget: Widget;
-  selected: Transaction[];
+  shares: LedgerShare[];
   stats: ReturnType<typeof summarize>;
   groupCategories: GroupCategory[];
 };
@@ -53,25 +53,27 @@ function StickerBody({ widget }: KindBodyProps) {
   return <div className="sticker-content">{widget.content || '✿'}</div>;
 }
 
-function ReceiptBody({ selected, stats, groupCategories }: KindBodyProps) {
+function ReceiptBody({ shares, stats, groupCategories }: KindBodyProps) {
   return (
     <div className="receipt">
       <div className="receipt-heading">LITTLE MOMENTS, LITTLE SPENDS</div>
-      {selected.length ? (
-        [...selected]
+      {shares.length ? (
+        [...shares]
           .sort((a, b) => b.date.localeCompare(a.date))
           .slice(0, 8)
-          .map(t => (
-            <div className="receipt-row" key={t.id}>
+          .map(share => (
+            <div className="receipt-row" key={`${share.transaction.id}:${share.date}`}>
               <span>
-                {t.merchant}
+                {share.transaction.merchant}
                 <small>
-                  {t.date.slice(5)} · {categoryLabel(t, groupCategories)}
+                  {share.date.slice(5)} · {categoryLabel(share.transaction, groupCategories)}
+                  {share.installment &&
+                    ` · 할부 ${share.installment.month}/${share.installment.months}`}
                 </small>
               </span>
               <strong>
-                {t.kind === 'refund' ? '-' : ''}
-                {won(t.amount)}
+                {share.amountWon < 0 ? '-' : ''}
+                {won(Math.abs(share.amountWon))}
               </strong>
             </div>
           ))
@@ -88,15 +90,15 @@ function ReceiptBody({ selected, stats, groupCategories }: KindBodyProps) {
   );
 }
 
-function BarsBody({ selected, groupCategories }: KindBodyProps) {
+function BarsBody({ shares, groupCategories }: KindBodyProps) {
   const grouped = new Map<string, { label: string; amount: number }>();
 
-  for (const row of selected) {
-    const key = row.groupCategoryId ?? row.category;
+  for (const { transaction, amountWon } of shares) {
+    const key = transaction.groupCategoryId ?? transaction.category;
 
     grouped.set(key, {
-      label: categoryLabel(row, groupCategories),
-      amount: (grouped.get(key)?.amount ?? 0) + signedWon(row),
+      label: categoryLabel(transaction, groupCategories),
+      amount: (grouped.get(key)?.amount ?? 0) + amountWon,
     });
   }
 
@@ -207,14 +209,14 @@ const widgetBodies: Readonly<Record<Widget['kind'], (props: KindBodyProps) => Re
   });
 
 export function WidgetBody({ widget, rows, groupCategories }: WidgetBodyProps) {
-  const selected = selectTransactions(rows, widget.query);
+  const shares = selectShares(rows, widget.query);
   const KindBody = widgetBodies[widget.kind];
 
   return (
     <KindBody
       widget={widget}
-      selected={selected}
-      stats={summarize(selected)}
+      shares={shares}
+      stats={summarize(shares)}
       groupCategories={groupCategories}
     />
   );

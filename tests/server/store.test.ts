@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { Store } from '../../server/store';
 import { DuplicateReviewError } from '../../server/api-errors';
-import { selectTransactions } from '../../domain/ledger';
+import { selectShares, shareTransactions } from '../../domain/ledger';
 import {
   dashboardSchema,
   type Dashboard,
@@ -915,7 +915,7 @@ it('clears a member who leaves from the others’ dashboards and transactions, s
     revision: departing.revision,
   });
   expect(
-    selectTransactions(rows, dashboardSchema.parse(saved.document).widgets[1].query)
+    shareTransactions(selectShares(rows, dashboardSchema.parse(saved.document).widgets[1].query))
       .map(row => row.amount)
       .sort((left, right) => left - right),
   ).toEqual([3000, 12000]);

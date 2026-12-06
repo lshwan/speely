@@ -7,7 +7,7 @@ import { seoulToday, wonText } from './ledger-screens';
 import { selectLedger } from './sharing-screens';
 
 // Every view that depends on one ledger state, read off the screen and compared with what that state implies.
-// The app's rules this follows (app/App.tsx WidgetBody, domain/ledger.ts summarize and selectTransactions):
+// The app's rules this follows (app/App.tsx WidgetBody, domain/ledger.ts summarize and selectShares, for one-month rows only):
 // the diary widgets cover this Seoul month and count rows still waiting for review; refunds subtract;
 // bars group by the label a row shows; the review inbox holds only the viewer's own unconfirmed rows.
 
