@@ -22,6 +22,10 @@ description: "Selective transaction hiding (MVP M15): who may hide, who sees a h
 - 숨김 변경: `PUT /api/groups/:groupId/transactions/:transactionId/hidden` `{ hidden: boolean }`. 저장은 `transactions.hidden` 열(마이그레이션 8)이며 거래 내용(payload)에는 들어가지 않는다.
 - Jev에는 원래 거래 목록을 보내지 않는다. 채팅은 질문만 보내고, 합계는 서버가 위 목록으로 계산한다. 숨김 변경 로그(`transaction.updated`, `change: hidden|shown`)는 id·수정 번호만 남긴다.
 
+## 앱
+
+소비 내역에서 본인이 기록한 거래 옆의 눈 아이콘이 스위치다(공유 멤버가 있는 가계부, 또는 이미 숨긴 거래에만 보인다). 숨기면 아이콘이 가린 눈과 점선 테두리로 바뀌고 가맹점·금액이 흐려진다. 설명 문장 대신 아이콘의 상태와 툴팁(“나만 보기”, “나만 보는 중 · 눌러서 공유”)으로 알린다. 원 결제를 숨기면 목록을 다시 읽어 연결 환불도 함께 숨김으로 표시한다. 저장하지 않은 분류·사람 수정이 있는 행도 숨김 여부는 서버 값을 따른다.
+
 ## 다른 흐름과의 관계
 
 - **수정 번호와 충돌**: 숨김은 수정이 아니다. 수정 번호를 올리지 않으므로, 숨기기 전에 다른 기기에서 시작한 분류·사람 수정이나 오프라인 보관함의 저장이 그대로 성공한다. 숨김 상태는 다음 목록 새로고침(실시간 새로고침 포함)에서 반영된다.
@@ -34,4 +38,5 @@ description: "Selective transaction hiding (MVP M15): who may hide, who sees a h
 ## 검증
 
 - `npx vitest run tests/server/transaction-hiding.test.ts`: 다른 멤버의 목록·조회·검색·합계·채팅에서 빠짐, 숨김 해제, 쓰기 거절이 없는 거래와 같음, 수정 번호 유지, 할부·연결 환불, 환불만 숨김, Jev 요청과 로그에 가맹점·금액 없음, 삭제 미리보기와 나가기.
+- `npx playwright test tests/e2e/transaction-hiding.spec.ts` (desktop·mobile): 두 브라우저에서 기록자가 결제를 숨기면 연결 환불도 숨김 표시, 기록자의 목록·다이어리·분류 확인은 그대로, 가족의 화면에서는 가맹점이 사라지고 합계에서 빠짐, 다시 공유하면 돌아옴. 스위치는 44px 이상.
 - `tests/db/migrate.test.ts`: 버전 7 가계부의 거래가 마이그레이션 후 숨겨지지 않은 채 남음. `tests/server/backup.test.ts`: 복원 후에도 숨김 유지.

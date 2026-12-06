@@ -60,6 +60,8 @@ type Ledger = {
   clearLoadFailure: () => void;
   editRow: (id: string, patch: Partial<Transaction>) => void;
   saveTransaction: (transaction: Transaction, mode: TransactionSaveMode) => Promise<void>;
+  /** Only the recorder may; hiding a purchase also hides its linked refunds, so the list is re-read. */
+  setTransactionHidden: (transaction: Transaction, hidden: boolean) => Promise<void>;
   readTransactionConflict: (conflict: TransactionConflict) => Promise<void>;
   acceptLatestTransaction: () => void;
   /** Drops the ledger on screen when the account leaves. */
@@ -275,6 +277,26 @@ export function useLedger({
     }
   }
 
+  async function setTransactionHidden(transaction: Transaction, hidden: boolean) {
+    const startedScope = scope.current;
+    ++refreshVersion.current;
+    const result = await apiSend(
+      transactionSchema,
+      `/groups/${groupId}/transactions/${transaction.id}/hidden`,
+      { method: 'PUT', body: { hidden } },
+    );
+    if (scope.current !== startedScope) return;
+
+    ++refreshVersion.current;
+    setRows(current =>
+      current.map(row => (row.id === result.id ? { ...row, hidden: result.hidden } : row)),
+    );
+    setNotice(hidden ? '나만 보도록 숨겼어요.' : '다시 모두에게 보여요.');
+    await refreshAs('keep').catch(() => {
+      /* The change is saved; a failed re-read already marks the list as stale. */
+    });
+  }
+
   function acceptLatestTransaction() {
     if (!transactionConflict?.latest) return;
     applyTransaction(transactionConflict.latest);
@@ -303,6 +325,7 @@ export function useLedger({
     clearLoadFailure: () => setLoadFailure(''),
     editRow,
     saveTransaction,
+    setTransactionHidden,
     readTransactionConflict,
     acceptLatestTransaction,
     clear,
