@@ -407,7 +407,79 @@ it('sets the title the request names, word for word, when the model echoes the w
   });
 
   expect(result).toMatchObject({ theme: 'peach', font: 'hand', title: '봄 소비 다이어리' });
-  expect(newDesignTexts(document, result)).toEqual(['봄 소비 다이어리']);
+  expect(newDesignTexts(document, result)).toEqual([
+    { source: 'diary_title', text: '봄 소비 다이어리' },
+  ]);
+});
+
+const titleClauseNote = (text: { title: string; content: string }) => ({
+  op: 'appendNote',
+  note: { ...text, width: 'half', color: '#FFF2CC', rotation: 0 },
+});
+
+it.each([
+  { where: 'note body', note: { title: '봄 메모', content: titleRequest } },
+  { where: 'note title', note: { title: titleRequest, content: '' } },
+  { where: 'title alone in a note', note: { title: '봄 소비 다이어리', content: '' } },
+  { where: 'clause in a note', note: { title: '제목을 봄 소비 다이어리로 해 줘', content: '' } },
+])(
+  'sets the named title and adds no note when the model puts the request in a $where instead',
+  async ({ note }) => {
+    const document = template('paper');
+    const result = await design({
+      model: scriptedModel(
+        {
+          actions: [
+            { op: 'setTheme', index: null, value: 'peach', widget: null },
+            { op: 'setFont', index: null, value: 'hand', widget: null },
+            titleClauseNote(note),
+          ],
+        },
+        { title: titleRequest, content: titleRequest },
+      ),
+      request: titleRequest,
+      document,
+    });
+
+    expect(result).toMatchObject({ theme: 'peach', font: 'hand', title: '봄 소비 다이어리' });
+    expect(result.widgets).toEqual(document.widgets);
+    expect(newDesignTexts(document, result)).toEqual([
+      { source: 'diary_title', text: '봄 소비 다이어리' },
+    ]);
+  },
+);
+
+it('copies the named title out of an echo the model respaced', async () => {
+  const result = await design({
+    model: scriptedModel({
+      actions: [
+        {
+          op: 'setTitle',
+          index: null,
+          value: '복숭아 테마와 손글씨 글꼴로 바꾸고 제목을 봄 소비 다이어리로 해줘.',
+          widget: null,
+        },
+      ],
+    }),
+    request: titleRequest,
+  });
+
+  expect(result.title).toBe('봄 소비 다이어리');
+});
+
+it('keeps a note the request names beside the title clause', async () => {
+  const request = '메모에 "외식 줄이기"라고 쓰고 제목을 봄 소비 다이어리로 해 줘';
+  const document = template('paper');
+  const result = await design({
+    model: scriptedModel({
+      actions: [titleClauseNote({ title: '메모', content: '외식 줄이기' })],
+    }),
+    request,
+    document,
+  });
+
+  expect(result.title).toBe('봄 소비 다이어리');
+  expect(result.widgets.at(-1)).toMatchObject({ kind: 'note', content: '외식 줄이기' });
 });
 
 it.each([

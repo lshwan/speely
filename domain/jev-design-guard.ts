@@ -8,18 +8,35 @@ export const designDisclosure =
   '디자인은 이 기기의 모델이 만들어요. 다이어리 꾸미기 요청인지 확인하려고, 요청 문장과 새로 만든 제목·메모 문구·조회 가게 이름을 카드·전화번호 등을 가린 뒤 Speely 서버를 거쳐 외부 TypeSafe Jev API로 보내요. 가계부에 기록된 내역과 금액은 보내지 않아요.';
 
 /** The diary title plus each of up to 24 widgets' title, content and merchant filter. */
-const designTextLimit = 73;
+export const designTextLimit = 73;
 
 export const designGuardRequestSchema = z
   .object({ request: z.string().trim().min(1).max(designRequestLimit) })
   .strict();
 
+/** Which part of the generated document a reviewed text sits in. */
+export const designTextSources = [
+  'diary_title',
+  'widget_title',
+  'widget_content',
+  'merchant',
+] as const;
+
+export type DesignTextSource = (typeof designTextSources)[number];
+
+export type DesignText = { readonly source: DesignTextSource; readonly text: string };
+
 export const designReviewRequestSchema = z
   .object({
     request: z.string().trim().min(1).max(designRequestLimit),
     texts: z.array(z.string().max(500)).max(designTextLimit),
+    sources: z.array(z.enum(designTextSources)).max(designTextLimit).optional(),
   })
-  .strict();
+  .strict()
+  .refine(body => !body.sources || body.sources.length === body.texts.length, {
+    path: ['sources'],
+    message: 'One source per text.',
+  });
 
 export const designGuardResponseSchema = z
   .object({ model: z.literal(jevModel), allowed: z.literal(true) })
@@ -54,21 +71,41 @@ export function isDiaryText(answers: JevAnswerReader): boolean {
   return answers.noul('diaryText') >= yesThreshold;
 }
 
-function documentTexts(document: Dashboard): string[] {
+function documentTexts(document: Dashboard): DesignText[] {
   return [
-    document.title,
-    ...document.widgets.flatMap(widget => [
-      widget.title,
-      widget.content,
-      widget.query.merchant ?? '',
+    { source: 'diary_title', text: document.title },
+    ...document.widgets.flatMap((widget): DesignText[] => [
+      { source: 'widget_title', text: widget.title },
+      { source: 'widget_content', text: widget.content },
+      { source: 'merchant', text: widget.query.merchant ?? '' },
     ]),
   ];
 }
 
-/** Titles, note text and merchant filters the generated document adds; text the user already had is not asked about again. */
-export function newDesignTexts(before: Dashboard, after: Dashboard): string[] {
-  const existing = new Set(documentTexts(before));
-  return [...new Set(documentTexts(after).filter(text => text.trim() && !existing.has(text)))];
+/** Titles, note text and merchant filters the generated document adds, each once with where it first appears; text the user already had is not asked about again. */
+export function newDesignTexts(before: Dashboard, after: Dashboard): DesignText[] {
+  const existing = new Set(documentTexts(before).map(({ text }) => text));
+  const added = documentTexts(after).filter(({ text }) => text.trim() && !existing.has(text));
+  return added.filter(
+    (candidate, index) => added.findIndex(({ text }) => text === candidate.text) === index,
+  );
+}
+
+/** Spacing and closing punctuation a small model may change while copying. */
+export function withoutSpacing(text: string): string {
+  return text.replace(/\s+/g, '').replace(/[.!?~]+$/, '');
+}
+
+export const requestEchoKinds = ['whole_request', 'request_span', 'not_in_request'] as const;
+
+export type RequestEchoKind = (typeof requestEchoKinds)[number];
+
+/** How a generated text relates to the request it came from, ignoring spacing: the whole request, a span of it, or neither. */
+export function requestEchoKind(text: string, request: string): RequestEchoKind {
+  const compactText = withoutSpacing(text);
+  const compactRequest = withoutSpacing(request);
+  if (compactText === compactRequest) return 'whole_request';
+  return compactText && compactRequest.includes(compactText) ? 'request_span' : 'not_in_request';
 }
 
 /** Hides household names the request did not contain, so Jev only sees names the user typed. */

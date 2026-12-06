@@ -19,6 +19,7 @@ import {
   jsonString,
   jsonStructure,
 } from './json-grammar';
+import { requestEchoKind, withoutSpacing } from './jev-design-guard';
 import {
   planQuerySchema,
   resolvePlanQuery,
@@ -545,22 +546,48 @@ function namedTitle(request: string): string | undefined {
   return dashboardSchema.shape.title.safeParse(title).success ? title : undefined;
 }
 
-/** A small planner may copy a span of the request around the title it names; that title is then copied alone. */
+/** Whether a planned text is the named title or a span of the request around it, however the planner spaced it. */
+function isTitleClauseText(
+  text: string | null | undefined,
+  title: string,
+  request: string,
+): boolean {
+  if (!text) return false;
+  return (
+    withoutSpacing(text).includes(withoutSpacing(title)) &&
+    requestEchoKind(text, request) !== 'not_in_request'
+  );
+}
+
+function carriesTitleClause(action: DesignAction, title: string, request: string): boolean {
+  const texts = [
+    action.widget?.title,
+    action.widget?.content,
+    action.widget?.query.merchant,
+    action.query?.merchant,
+  ];
+  return texts.some(text => isTitleClauseText(text, title, request));
+}
+
+/**
+ * A small planner may copy a span of the request around the title it names, into the diary title or into a widget
+ * it adds. The title is then set alone, and a widget carrying that span is dropped: it holds the title, not a request.
+ */
 export function withNamedTitle(plan: DesignPlan, request: string): DesignPlan {
   const title = namedTitle(request);
   if (!title) return plan;
 
-  const isEcho = (value: DesignAction['value']) =>
-    typeof value === 'string' &&
-    value !== title &&
-    value.includes(title) &&
-    request.includes(value);
+  const actions = plan.actions.flatMap((action): DesignAction[] => {
+    if (action.op !== 'setTitle') return carriesTitleClause(action, title, request) ? [] : [action];
+    const isEcho =
+      typeof action.value === 'string' &&
+      action.value !== title &&
+      isTitleClauseText(action.value, title, request);
+    return [isEcho ? { ...action, value: title } : action];
+  });
+  if (actions.some(action => action.op === 'setTitle')) return { actions };
 
-  return {
-    actions: plan.actions.map(action =>
-      action.op === 'setTitle' && isEcho(action.value) ? { ...action, value: title } : action,
-    ),
-  };
+  return { actions: [...actions, { op: 'setTitle', index: null, value: title, widget: null }] };
 }
 
 function resolveQuery(plan: PlanQuery, context: DesignContext): LedgerQuery {

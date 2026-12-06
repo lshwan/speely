@@ -838,7 +838,7 @@ it('strips attributes, events and status messages that are not allow-listed befo
   expect(exported.spanContext().traceId).toBe(span.spanContext().traceId);
 });
 
-it('records a refused design review as its outcome and text count, never the text', async () => {
+it("records a refused design review as its outcome, text count and each text's source, size and echo kind, never the text", async () => {
   const generatedText = '합성 다이어리 제목을 봄으로 해 줘';
   const jevFetch = vi.fn<typeof fetch>(
     async () =>
@@ -870,18 +870,36 @@ it('records a refused design review as its outcome and text count, never the tex
     method: 'POST',
     url: `/api/groups/${ledgerId}/design/review`,
     headers,
-    payload: { request: generatedText, texts: [generatedText, generatedText] },
+    payload: {
+      request: generatedText,
+      texts: [generatedText, generatedText, '봄으로', '합성 메모'],
+      sources: ['widget_content', 'diary_title', 'widget_title', 'merchant'],
+    },
+  });
+  const mismatched = await app.inject({
+    method: 'POST',
+    url: `/api/groups/${ledgerId}/design/review`,
+    headers,
+    payload: { request: generatedText, texts: [generatedText], sources: [] },
   });
 
   expect(response.statusCode).toBe(422);
+  expect(mismatched.statusCode).toBe(400);
   expect(lines).toContainEqual(
     expect.objectContaining({
       event: 'design.reviewed',
       accountId: registered.json().user.id,
       ledgerId,
       outcome: 'refused',
-      textCount: 1,
+      textCount: 3,
+      textShapes: [
+        { source: 'widget_content', sizeBytes: 47, requestEcho: 'whole_request' },
+        { source: 'diary_title', sizeBytes: 47, requestEcho: 'whole_request' },
+        { source: 'widget_title', sizeBytes: 9, requestEcho: 'request_span' },
+        { source: 'merchant', sizeBytes: 13, requestEcho: 'not_in_request' },
+      ],
     }),
   );
   expect(raw(lines)).not.toContain(generatedText);
+  expect(raw(lines)).not.toContain('합성 메모');
 });

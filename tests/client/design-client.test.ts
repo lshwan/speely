@@ -90,7 +90,8 @@ it('sends only redacted text to the guard and the review, and returns the design
     'POST',
   ]);
   expect(JSON.stringify(mocks.api.mock.calls)).not.toContain('010-1234-5678');
-  expect(mocks.api.mock.calls[1][2].texts).toContain('연락');
+  expect(mocks.api.mock.calls[1][2].texts).toEqual(['연락', '[전화번호]']);
+  expect(mocks.api.mock.calls[1][2].sources).toEqual(['widget_title', 'widget_content']);
 });
 
 it('withholds the generated design when Jev refuses its text', async () => {
