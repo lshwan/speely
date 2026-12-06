@@ -83,7 +83,7 @@ function privateReport(overrides: Partial<ExtractionReport> = {}): ExtractionRep
     split: 'final',
     sampleSet: 'private',
     fingerprints: { 'samples:private': privateHash, 'domain/contracts.ts': 'b'.repeat(64) },
-    groups: { '신한 × sms × real-sms-v1': { matchedTransactions: 2, refusals: 0 } },
+    realSampleGroups: { '신한 × sms × real-sms-v1': { matchedTransactions: 2, refusals: 0 } },
     ...overrides,
   });
 }
@@ -118,18 +118,38 @@ describe('real issuer cells against eval reports', () => {
     ).toEqual(missing);
   });
 
+  it('prefers the completed report when a stopped run of the same set is also given', () => {
+    expect(
+      checkRealCells(tableWithRealCell(), [privateReport({ status: 'stopped' }), privateReport()]),
+    ).toEqual([]);
+  });
+
+  it('refuses a real cell whose matched rows all came from synthetic samples', () => {
+    const mixedFolderReport = extractionReportSchema.parse({
+      ...privateReport({ realSampleGroups: {} }),
+      groups: { '신한 × sms × synthetic-sms-v1': { matchedTransactions: 4 } },
+    });
+    expect(checkRealCells(tableWithRealCell(), [mixedFolderReport])).toEqual([
+      { issuer: '신한', path: 'sms', problem: 'no-matched-group' },
+    ]);
+  });
+
   it('refuses a real cell whose report stopped or matched none of its rows', () => {
     expect(checkRealCells(tableWithRealCell(), [privateReport({ status: 'stopped' })])).toEqual([
       { issuer: '신한', path: 'sms', problem: 'run-stopped' },
     ]);
     expect(
       checkRealCells(tableWithRealCell(), [
-        privateReport({ groups: { '신한 × sms × real-sms-v1': { matchedTransactions: 0 } } }),
+        privateReport({
+          realSampleGroups: { '신한 × sms × real-sms-v1': { matchedTransactions: 0 } },
+        }),
       ]),
     ).toEqual([{ issuer: '신한', path: 'sms', problem: 'no-matched-group' }]);
     expect(
       checkRealCells(tableWithRealCell(), [
-        privateReport({ groups: { '신한 × notification × real-v1': { matchedTransactions: 3 } } }),
+        privateReport({
+          realSampleGroups: { '신한 × notification × real-v1': { matchedTransactions: 3 } },
+        }),
       ]),
     ).toEqual([{ issuer: '신한', path: 'sms', problem: 'no-matched-group' }]);
   });

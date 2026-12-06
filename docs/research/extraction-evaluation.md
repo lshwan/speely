@@ -24,7 +24,7 @@ description: "The repeatable Jev extraction eval (labelled samples, splits, per 
 - 각 기대 거래를 추출 행과 짝짓는다. 금액·날짜·가맹점 중 라벨에 있는 값이 하나 이상 맞아야 짝이 되며, 맞은 수가 많은 쌍부터, 같으면 승인/취소 구분이 같은 쌍, 그다음 원문 순서대로 고른다. 짝이 없는 기대 거래는 누락, 짝이 없는 추출 행은 허구 거래다.
 - 짝지은 행의 6개 필드(카드사, 가맹점, 금액, 날짜, 구분, 할부)는 `correct`/`wrong`/`missing`(앱이 비워 두어 사람이 채움)/`invented`(원문에 없는 값을 채움) 중 하나다. 금액은 원 단위 정수가 정확히 같아야 하고, 가맹점만 공백을 무시한다.
 - 확인 필요는 앱의 미리보기가 경고를 띄우는 행(`issues`가 비어 있지 않음)의 수다.
-- 보고서(`reports/jev-extraction/<split>-<샘플 폴더 이름, 실제 샘플이면 private>-<모델>-<시각>.json`, 덮어쓰지 않음)는 전체와 카드사 × 입력 경로 × 형식 버전별로 위 개수와 비율, Jev 요청 수와 토큰, 파이프라인 파일별 SHA-256과 샘플 묶음(`samples.json`과 샘플이 가리키는 파일) 전체의 SHA-256 하나를 담는다. 실제 샘플이면 폴더·파일 이름도 남기지 않는다. 정확도 목표는 아직 없으며 첫 실제 샘플 평가 뒤 정한다. 따라서 정확도로 종료 코드를 바꾸지 않는다.
+- 보고서에는 실제 비식별 샘플만 센 같은 분류 `realSampleGroups`도 있다. 보고서(`reports/jev-extraction/<split>-<샘플 폴더 이름, 실제 샘플이면 private>-<모델>-<시각>.json`, 덮어쓰지 않음)는 전체와 카드사 × 입력 경로 × 형식 버전별로 위 개수와 비율, Jev 요청 수와 토큰, 파이프라인 파일별 SHA-256과 샘플 묶음(`samples.json`과 샘플이 가리키는 파일) 전체의 SHA-256 하나를 담는다. 실제 샘플이면 폴더·파일 이름도 남기지 않는다. 정확도 목표는 아직 없으며 첫 실제 샘플 평가 뒤 정한다. 따라서 정확도로 종료 코드를 바꾸지 않는다.
 
 ## 앱의 카드사 확인 상태
 
@@ -38,7 +38,7 @@ description: "The repeatable Jev extraction eval (labelled samples, splits, per 
 
 1. `--samples .orca/<비식별 샘플 폴더> --split <분할>`로 평가를 실행한다(사용자가 실제 샘플을 Jev로 보내도록 정한 뒤에만).
 2. 보고서를 보고 사용자가 결과를 받아들이면 칸을 `real`로 고친다.
-3. `npx tsx experiments/server-model/check-issuer-support.ts --report <보고서>` (분할마다 `--report`)가 0으로 끝나는지 확인한다. 이 검사는 모든 `real` 칸이 같은 분할·같은 해시의 완료된 `private` 보고서와, 그 카드사×경로 묶음의 `matchedTransactions > 0`을 갖는지 본다. 보고서는 Git 무시 대상이므로 CI는 이 검사를 돌리지 못한다. PR 설명에 출력과 보고서 이름을 남긴다.
+3. `npx tsx experiments/server-model/check-issuer-support.ts --report <보고서>` (분할마다 `--report`)가 0으로 끝나는지 확인한다. 이 검사는 모든 `real` 칸이 같은 분할·같은 해시의 완료된 `private` 보고서와, 그 카드사×경로 묶음의 `matchedTransactions > 0`을 실제 비식별 샘플만 센 `realSampleGroups`에서 갖는지 본다(비공개 폴더에 합성 샘플이 섞여도 `groups`는 둘을 합치므로 쓰지 않는다). 보고서는 Git 무시 대상이므로 CI는 이 검사를 돌리지 못한다. PR 설명에 출력과 보고서 이름을 남긴다.
 
 정확도 목표가 아직 없으므로 어떤 결과를 받아들일지는 사용자가 정한다.
 

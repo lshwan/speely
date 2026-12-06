@@ -18,7 +18,10 @@ export const extractionReportSchema = z.object({
   split: z.enum(extractionEvalSplits),
   sampleSet: z.string(),
   fingerprints: z.record(z.string(), z.string()),
-  groups: z.record(z.string(), z.object({ matchedTransactions: z.number().int().nonnegative() })),
+  realSampleGroups: z.record(
+    z.string(),
+    z.object({ matchedTransactions: z.number().int().nonnegative() }),
+  ),
 });
 
 export type ExtractionReport = z.infer<typeof extractionReportSchema>;
@@ -39,7 +42,7 @@ function samplePathsOf(path: IssuerInputPath): string[] {
     .map(([samplePath]) => samplePath);
 }
 
-/** Every `real` cell must name a completed private report of its split that matched one of its rows. */
+/** Every `real` cell must name a completed private report of its split that matched a real sample's row. */
 export function checkRealCells(
   table: IssuerSupportTable,
   reports: readonly ExtractionReport[],
@@ -49,17 +52,19 @@ export function checkRealCells(
       const cell = table[issuer][path];
       if (cell.status !== 'real') return [];
 
-      const report = reports.find(
+      const candidates = reports.filter(
         candidate =>
           candidate.sampleSet === privateSampleSetLabel &&
           candidate.split === cell.split &&
           candidate.fingerprints[privateSampleSetKey] === cell.sampleSetSha256,
       );
+      const report =
+        candidates.find(candidate => candidate.status === 'completed') ?? candidates.at(0);
       if (!report) return [{ issuer, path, problem: 'no-report' }];
       if (report.status !== 'completed') return [{ issuer, path, problem: 'run-stopped' }];
 
       const prefixes = samplePathsOf(path).map(samplePath => groupKeyPrefix(issuer, samplePath));
-      const matched = Object.entries(report.groups).some(
+      const matched = Object.entries(report.realSampleGroups).some(
         ([key, group]) =>
           group.matchedTransactions > 0 && prefixes.some(prefix => key.startsWith(prefix)),
       );

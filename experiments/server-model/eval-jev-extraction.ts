@@ -191,6 +191,10 @@ const { ending, scored } = await replayAll();
 if (ending.status === 'stopped') process.exitCode = 1;
 
 const summary = summarizeScores(scored);
+/** The same breakdown over real de-identified samples alone, so a group never counts synthetic rows as real evidence. */
+const realSampleSummary = summarizeScores(
+  scored.filter(({ sample }) => sample.source === 'real-deidentified'),
+);
 const after = await fingerprints();
 const report = {
   ...ending,
@@ -209,6 +213,9 @@ const report = {
   total: rated(summary.total),
   groups: Object.fromEntries(
     Object.entries(summary.groups).map(([key, tally]) => [key, rated(tally)]),
+  ),
+  realSampleGroups: Object.fromEntries(
+    Object.entries(realSampleSummary.groups).map(([key, tally]) => [key, rated(tally)]),
   ),
   samples: scored.flatMap(({ sample, score }) => sampleDetail(sample, score) ?? []),
 };

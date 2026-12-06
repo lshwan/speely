@@ -22,13 +22,12 @@ touches:
   - tests/e2e/issuer-status.spec.ts
   - experiments/server-model/issuer-evidence.ts
   - experiments/server-model/check-issuer-support.ts
-  - tests/e2e/issuer-status.spec.ts
 ---
 
 ## Decided
 - One table holds each of the nine issuers' status per input path (sms, notification, file, table): real, syntheticSample or unchecked.
 - syntheticSample means only "the eval corpus has a made-up sample with a payment for this cell". It does not mean the eval ran or passed. A test pins these cells to the corpus, so adding or removing a sample means updating the table in the same change. OTP, bill and ad samples alone leave a cell unchecked.
-- real names a split, a date and the report's samples:private hash. check-issuer-support.ts checks it against a completed private report of that split that matched at least one row in the cell's group. Reports are git-ignored, so CI cannot run this check; the PR that promotes a cell carries its output. Which results count as accepted is the user's call, since the eval has no accuracy bar.
+- real names a split, a date and the report's samples:private hash. check-issuer-support.ts checks it against a completed private report of that split that matched at least one row in the cell's group, counting real de-identified samples only (the report's realSampleGroups). A private folder may also hold synthetic samples, and the plain groups pool both. Reports are git-ignored, so CI cannot run this check; the PR that promotes a cell carries its output. Which results count as accepted is the user's call, since the eval has no accuracy bar.
 - The eval's `paste` path is the app's table path. A text file read by Jev is the file path. While table review (column suggestion) is open, which covers spreadsheets and pasted text the user opened as a table, no status is shown: the eval never scores that reading.
 ## Tried and ruled out
 - Calling corpus-backed cells "합성 자료로 확인": nothing proved the eval ran on them, so the claim was stronger than its evidence.
