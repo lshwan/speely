@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerQuery, Transaction } from '../../domain/contracts';
 import { installmentDate, splitIntoMonths } from '../../domain/installments';
 import { ledgerShares, selectShares, summarize } from '../../domain/ledger';
+import { cancelledInstallmentPurchase } from '../../domain/refund-link';
 
 const purchase: Transaction = {
   id: '9a1f0c55-0d1e-4c43-9a51-3f4d2b6a8e01',
@@ -191,5 +192,62 @@ describe('installment statistics', () => {
     const stats = summarize(selectShares([purchase, refund], { ...allTime, merchant: '다른' }));
     expect(stats.total).toBe(0);
     expect(stats.count).toBe(0);
+  });
+});
+
+describe('a cancellation typed by hand', () => {
+  const clue = { merchant: ' 할부 가구점 ', amountWon: 100_000, date: '2026-11-20' };
+
+  /** The refund the 직접 기록 form saves by default: one month, linked to what it suggests. */
+  function handTypedCancellation(rows: readonly Transaction[]): Transaction {
+    return {
+      ...refundOf(purchase, clue.amountWon, clue.date),
+      refundOf: cancelledInstallmentPurchase(rows, clue)?.id ?? null,
+    };
+  }
+
+  function monthTotals(rows: readonly Transaction[]): Record<string, number> {
+    return Object.entries(summarize(ledgerShares(rows)).byDay).reduce<Record<string, number>>(
+      (totals, [date, amountWon]) => {
+        const month = date.slice(0, 7);
+        return { ...totals, [month]: (totals[month] ?? 0) + amountWon };
+      },
+      {},
+    );
+  }
+
+  it('links the instalment purchase it cancels, so every month nets to zero', () => {
+    const rows = [purchase, handTypedCancellation([purchase])];
+    expect(monthTotals(rows)).toEqual({ '2026-10': 0, '2026-11': 0, '2026-12': 0 });
+  });
+
+  it('would leave a negative month and phantom later spending without the link', () => {
+    const unlinked = { ...handTypedCancellation([purchase]), refundOf: null };
+    expect(monthTotals([purchase, unlinked])).toEqual({
+      '2026-10': 33_334,
+      '2026-11': -66_667,
+      '2026-12': 33_333,
+    });
+  });
+
+  it('suggests a purchase only while the refund fits what is left of it', () => {
+    const earlierRefund = refundOf(purchase, 40_000, '2026-10-20');
+    expect(cancelledInstallmentPurchase([purchase, earlierRefund], clue)).toBeUndefined();
+    expect(
+      cancelledInstallmentPurchase([purchase, earlierRefund], { ...clue, amountWon: 60_000 }),
+    ).toBe(purchase);
+    expect(cancelledInstallmentPurchase([purchase], { ...clue, amountWon: 0 })).toBe(purchase);
+  });
+
+  it('suggests nothing for another merchant, a later or one-month purchase, or two candidates', () => {
+    const other = { ...purchase, id: '7d3e1a90-4b2c-4f8e-9a6d-2c1b0e9f8a72' };
+    expect(
+      cancelledInstallmentPurchase([purchase], { ...clue, merchant: '다른 가게' }),
+    ).toBeUndefined();
+    expect(
+      cancelledInstallmentPurchase([purchase], { ...clue, date: '2026-10-14' }),
+    ).toBeUndefined();
+    expect(cancelledInstallmentPurchase([{ ...purchase, installments: 1 }], clue)).toBeUndefined();
+    expect(cancelledInstallmentPurchase([purchase, other], clue)).toBeUndefined();
   });
 });

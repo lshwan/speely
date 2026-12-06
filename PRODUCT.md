@@ -88,7 +88,15 @@ framing of the plan's accuracy rules).
     that much, so a link (원 결제 연결) is what makes it exact.
   - A refund with no instalment count of its own (1 month) counts in full on
     its own day, as before; so do a one-month purchase and a refund linked to
-    a one-month purchase.
+    a one-month purchase. Left unlinked against an N-month purchase, it would
+    show a negative month followed by the purchase's remaining parts as
+    spending that no longer exists.
+  - So a cancellation typed by hand (직접 기록, 취소·환불) is linked for the
+    person: when exactly one of their own instalment purchases has the same
+    merchant, is dated on or before the refund and has enough left, 원 결제
+    연결 starts on it, and the months come out as the linked rule above.
+    Choosing 연결하지 않음 or another purchase keeps that choice; no match, or
+    more than one, leaves the link to the person.
   - Rows a view leaves out (hidden rows, when they exist) are removed before
     spreading, so a hidden refund stops lowering its purchase.
   - Only won are stored, so foreign-currency instalments are out of scope.
