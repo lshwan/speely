@@ -71,13 +71,11 @@ test('a recorder hides a purchase and its refund from a partner, sees them marke
 
     await reloadLedger(page);
     await toggleVisibility(page, { amountText: '50,000원', action: '숨기기' });
-    const hiddenSwitches = page.getByRole('button', {
-      name: `${secretMerchant} 숨김 해제`,
-      exact: true,
-    });
-    await expect(hiddenSwitches).toHaveCount(2);
     await expect(
-      page.locator('.transaction').filter({ hasText: '-5,000원' }).locator('.visibility-toggle'),
+      page.getByRole('button', { name: `${secretMerchant} 숨김 해제`, exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole('button', { name: `${secretMerchant} 원 결제와 함께 숨겨짐`, exact: true }),
     ).toBeDisabled();
     await expect(page.locator('.transaction.is-hidden')).toHaveCount(2);
     const toggle = await page.locator('.visibility-toggle').first().boundingBox();
