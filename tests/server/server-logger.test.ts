@@ -131,6 +131,17 @@ it('warns of a lost database connection with its SQLSTATE and never its message'
   expect(JSON.stringify(lines)).not.toContain(secrets[0]);
 });
 
+it('warns when a recovery mail is dropped because the mail queue is full', () => {
+  const { logger, lines } = capturedLog('info');
+  logEvent(logger, { event: 'account.recovery_requested', outcome: 'mail_busy' });
+  logEvent(logger, { event: 'account.recovery_requested', outcome: 'mail_queued' });
+
+  expect(lines).toMatchObject([
+    { severity: 'WARNING', event: 'account.recovery_requested', outcome: 'mail_busy' },
+    { severity: 'INFO', event: 'account.recovery_requested', outcome: 'mail_queued' },
+  ]);
+});
+
 it('rejects a request line carrying a concrete path instead of a route template', () => {
   const { logger, lines } = capturedLog('info');
   logRequest(logger, {

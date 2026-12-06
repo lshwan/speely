@@ -23,7 +23,7 @@ type LoadBalancerRequest = {
   statusDetails: string | undefined;
 };
 
-export type ServerRequest = { method: string; route: string; status: number; latencyMs: number };
+type ServerRequest = { method: string; route: string; status: number; latencyMs: number };
 
 /** One request rebuilt from the records of its trace. */
 export type RequestFlow = {
@@ -193,7 +193,7 @@ export function expectedCheckpoint(request: ServerRequest): RequestCheckpoint | 
   return undefined;
 }
 
-export type RequestCheckpoint = Extract<FlowGap, { type: 'missing-checkpoint' }>['expected'];
+type RequestCheckpoint = Extract<FlowGap, { type: 'missing-checkpoint' }>['expected'];
 
 function hasCheckpoint(flow: RequestFlow, expected: RequestCheckpoint): boolean {
   switch (expected) {
