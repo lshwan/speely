@@ -31,6 +31,6 @@ touches:
 - Copying the purchase's installment count onto the refund instead of linking: still only exact for same-month cancellations, and needs a form remount to write the uncontrolled field.
 - Suggesting one-month purchases too: out of scope; their unlinked refund already counts correctly as a lump sum.
 ## Watch out
-- The suggestion is derived during render from the typed merchant, amount and date (state updated on the form's change event), never stored until save; a draft saved with a suggested link restores it as an explicit choice.
+- The suggestion is derived during render from the typed merchant, amount and date (state updated on the form's change event), never stored until save. A kept draft records whether the link was suggested or chosen (refundLink in the manual draft), since refundOf null alone cannot tell 연결하지 않음 from no choice; older drafts restore a set link as chosen.
 - The e2e and device view oracles (ledger-views.ts helpers) add each row in full on its own date; seed only one-month rows through them. The hand-typed cancellation e2e reads each month by fixing the page clock and reloading.
 In the code: domain/refund-link.ts cancelledInstallmentPurchase, app/import/useManualEntry.ts RefundChoice, domain/installments.ts, domain/ledger.ts ledgerShares, PRODUCT.md Constraints.

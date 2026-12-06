@@ -53,6 +53,20 @@ function linkedPurchaseId(choice: RefundChoice, suggested: Transaction | undefin
   }
 }
 
+function restoredRefundChoice(saved: ManualDraft): RefundChoice {
+  const chosen: RefundChoice = { type: 'chosen', purchaseId: saved.refundOf };
+  switch (saved.refundLink) {
+    case 'chosen':
+      return chosen;
+    case 'suggested':
+      return suggestedRefund;
+    case undefined:
+      return saved.refundOf ? chosen : suggestedRefund;
+    default:
+      return saved.refundLink satisfies never;
+  }
+}
+
 function formValues(form: HTMLFormElement): FormValues {
   return Object.fromEntries(
     Array.from(new FormData(form), ([name, entry]) => [
@@ -205,9 +219,7 @@ export function useManualEntry({
     clientId.current = saved.clientId;
     setPeople({ payerId: saved.payerId, consumerId: saved.consumerId });
     setKind(saved.kind);
-    setRefundChoice(
-      saved.refundOf ? { type: 'chosen', purchaseId: saved.refundOf } : suggestedRefund,
-    );
+    setRefundChoice(restoredRefundChoice(saved));
     setCategory(saved.category);
     setGroupCategoryId(saved.groupCategoryId);
     setFormVersion(version => version + 1);
@@ -228,6 +240,7 @@ export function useManualEntry({
       category: categoryShown,
       groupCategoryId: groupCategoryIdShown,
       refundOf,
+      refundLink: refundChoice.type,
       payerId: people.payerId ?? null,
       consumerId: people.consumerId ?? null,
     };

@@ -19,6 +19,8 @@ const manualDraftSchema = z
     category: categorySchema,
     groupCategoryId: z.uuid().nullable(),
     refundOf: z.uuid().nullable(),
+    /** Whether the person picked refundOf; drafts kept before the form suggested a link lack it. */
+    refundLink: z.enum(['suggested', 'chosen']).optional(),
     payerId: z.uuid().nullable(),
     consumerId: z.uuid().nullable(),
   })
