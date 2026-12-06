@@ -39,6 +39,15 @@ it('keeps unsaved local edits over newer server rows and takes everything else f
   expect(keepUnsavedRows(server, local, new Set())).toEqual(server);
 });
 
+it('keeps an unsaved edit but takes whether the row is hidden from the server', () => {
+  const local = { ...row('refund', '카페'), payerId: 'local-edit' };
+  const server = { ...row('refund', '식비', 2), hidden: true };
+
+  expect(keepUnsavedRows([server], [local], new Set(['refund']))).toEqual([
+    { ...local, hidden: true },
+  ]);
+});
+
 it('puts a saved transaction in place and carries its category and people to its refunds only', () => {
   const original = row('a', '카페');
   const refund = { ...row('refund', '기타'), kind: 'refund' as const, refundOf: 'a' };

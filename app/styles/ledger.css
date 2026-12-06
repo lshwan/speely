@@ -49,6 +49,19 @@
   min-width: 83px;
   text-align: right;
 }
+.transaction.is-hidden .transaction-detail strong,
+.transaction.is-hidden .transaction-amount {
+  color: var(--ink-muted);
+}
+.visibility-toggle {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+.visibility-toggle[aria-pressed='true'] {
+  color: var(--ink);
+  border-style: dashed;
+}
 .transaction select {
   font-size: var(--text-xs);
   padding: var(--space-sm);

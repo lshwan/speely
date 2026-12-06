@@ -24,6 +24,7 @@ import { CategorySelect, categoryLabel } from './ledger/CategorySelect';
 import { PasswordPanel } from './account/PasswordPanel';
 import { GroupCategoriesPanel } from './ledger/GroupCategoriesPanel';
 import { PeopleFields } from './ledger/PeopleFields';
+import { VisibilityToggle } from './ledger/VisibilityToggle';
 import { useCaptureReader } from './native/useCaptureReader';
 import { useAsyncAction } from './useAsyncAction';
 import { failureMessage } from '../domain/failure-message';
@@ -171,6 +172,7 @@ function App() {
     diary,
     editRow,
     saveTransaction,
+    setTransactionHidden,
     readTransactionConflict,
   } = ledger;
   const choosePatternConsent = usePatternConsent();
@@ -635,7 +637,7 @@ function App() {
             </div>
             <div className="transaction-list">
               {listed.map(t => (
-                <div className="transaction" key={t.id}>
+                <div className={t.hidden ? 'transaction is-hidden' : 'transaction'} key={t.id}>
                   <span className={`category-icon cat-${t.category}`}>
                     {t.kind === 'refund'
                       ? '↩'
@@ -731,6 +733,15 @@ function App() {
                     {t.kind === 'refund' ? '-' : ''}
                     {won(t.amount)}
                   </strong>
+                  {!reviewing && t.ownerId === me.user.id && (members.length > 1 || t.hidden) && (
+                    <VisibilityToggle
+                      merchant={t.merchant}
+                      hidden={t.hidden}
+                      followsPurchase={rows.some(row => row.id === t.refundOf && row.hidden)}
+                      disabled={busy}
+                      onToggle={() => void run(() => setTransactionHidden(t, !t.hidden))}
+                    />
+                  )}
                   {reviewing && (
                     <button
                       aria-label={`${t.merchant} 확인`}
