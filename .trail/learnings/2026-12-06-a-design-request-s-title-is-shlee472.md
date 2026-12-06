@@ -20,7 +20,7 @@ touches:
   - or 2+ words: bare 1–2-syllable Hangul words followed by exactly one diary noun (다이어리, 가계부, 기록 …), before 로/으로/라고/이라고, with no hedge, demonstrative or alternative word and no particle-ended word;
   - 이라고/으로 after a vowel-final syllable fall back (final-consonant reading).
 - `design.reviewed` logs outcome (no_new_text/allowed/refused) and textCount, refusals included.
-- 제목 counts only at the start of the request or a clause, or right after 다이어리/가계부; 메모/위젯/차트 제목 is another element's title.
+- 제목 counts only at the start of the request, after [,.!?], after a 고/며/서 ending, or right after 다이어리/가계부; 메모/위젯/차트 제목 is another element's title.
 - Everything else keeps the planner's value, and the review refuses visibly. P16's '…제목을 봄 소비 다이어리로 해 줘' is the shape that must keep working.
 
 ## Tried and ruled out
@@ -31,7 +31,7 @@ Two PR review rounds and nine of my own each found holes in every list-based rul
 - Restoring a title's 이 before 이라고: it then reads as a particle.
 
 ## Watch out
-- An accepted residual: a made-up or unlisted 1–2 syllable word before the noun (예쁜 다이어리, 노노). It needs a verbatim echo and lands as an unsaved, editable preview.
+- An accepted residual: any unlisted 1–2-syllable word before the noun (예쁜, 제발, 빨리 다이어리), and a non-element noun ending in 고/서 before 제목 (보고서 제목). Each needs a verbatim echo and lands as an unsaved, editable preview.
 - Don't use regex lookbehind in domain code: older iOS WebViews fail to parse it.
 - Agents can't run the 0.6B model. The next real check is the staging phone step.
 
