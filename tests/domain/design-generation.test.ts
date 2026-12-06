@@ -418,13 +418,29 @@ const titleClauseNote = (text: { title: string; content: string }) => ({
 });
 
 it.each([
-  { where: 'note body', note: { title: '봄 메모', content: titleRequest } },
-  { where: 'note title', note: { title: titleRequest, content: '' } },
-  { where: 'note the copy step fills', note: { title: '봄 소비 다이어리', content: '' } },
-  { where: 'clause in a note', note: { title: '제목을 봄 소비 다이어리로 해 줘', content: '' } },
+  {
+    where: 'note body',
+    note: { title: '봄 메모', content: titleRequest },
+    kept: { title: '봄 메모', content: '' },
+  },
+  {
+    where: 'note title',
+    note: { title: titleRequest, content: '' },
+    kept: { title: '봄 소비 다이어리', content: '' },
+  },
+  {
+    where: 'note the copy step fills',
+    note: { title: '봄 소비 다이어리', content: '' },
+    kept: { title: '봄 소비 다이어리', content: '' },
+  },
+  {
+    where: 'clause in a note',
+    note: { title: '제목을 봄 소비 다이어리로 해 줘', content: '' },
+    kept: { title: '봄 소비 다이어리', content: '' },
+  },
 ])(
-  'sets the named title and adds no note when the model puts the request in a $where instead',
-  async ({ note }) => {
+  'sets the named title and keeps the note without the echo when the model puts the request in a $where',
+  async ({ note, kept }) => {
     const document = template('paper');
     const result = await design({
       model: scriptedModel(
@@ -442,12 +458,88 @@ it.each([
     });
 
     expect(result).toMatchObject({ theme: 'peach', font: 'hand', title: '봄 소비 다이어리' });
-    expect(result.widgets).toEqual(document.widgets);
-    expect(newDesignTexts(document, result)).toEqual([
-      { source: 'diary_title', text: '봄 소비 다이어리' },
-    ]);
+    expect(result.widgets).toHaveLength(document.widgets.length + 1);
+    expect(result.widgets.at(-1)).toMatchObject({ kind: 'note', ...kept });
+    expect(newDesignTexts(document, result).map(({ text }) => text)).not.toContain(titleRequest);
   },
 );
+
+it.each([
+  {
+    request: '메모에 "봄 소비 다이어리 시작"이라고 쓰고 제목을 "봄 소비 다이어리"로 해 줘',
+    note: { title: '메모', content: '봄 소비 다이어리 시작' },
+  },
+  {
+    request: '"봄 소비 다이어리 첫날" 메모를 추가하고 제목을 "봄 소비 다이어리"로 해 줘',
+    note: { title: '봄 소비 다이어리 첫날', content: '' },
+  },
+])('keeps a requested note that contains the named title: $request', async ({ request, note }) => {
+  const result = await design({
+    model: scriptedModel({
+      actions: [
+        titleClauseNote(note),
+        { op: 'setTitle', index: null, value: '봄 소비 다이어리', widget: null },
+      ],
+    }),
+    request,
+  });
+
+  expect(result.title).toBe('봄 소비 다이어리');
+  expect(result.widgets.at(-1)).toMatchObject({ kind: 'note', ...note });
+});
+
+it('keeps a requested chart whose planned title echoes the title clause, under the named title', async () => {
+  const document = template('paper');
+  const result = await design({
+    model: scriptedModel({
+      actions: [
+        {
+          op: 'appendWidget',
+          index: null,
+          value: null,
+          widget: {
+            kind: 'bars',
+            title: '카페 소비 기록으로',
+            content: '',
+            width: 'half',
+            color: '#FFFFFF',
+            rotation: 0,
+            budget: null,
+            query: {
+              period: 'this-month',
+              from: null,
+              to: null,
+              recorder: 'all',
+              category: '카페',
+              merchant: null,
+            },
+          },
+        },
+      ],
+    }),
+    request: '카페 차트를 넣어서 제목을 카페 소비 기록으로 해 줘',
+    document,
+  });
+
+  expect(result.title).toBe('카페 소비 기록');
+  expect(result.widgets).toHaveLength(document.widgets.length + 1);
+  expect(result.widgets.at(-1)).toMatchObject({
+    kind: 'bars',
+    title: '카페 소비 기록',
+    query: { category: '카페' },
+  });
+});
+
+it('keeps a requested note whose body echoes the request, without the echo', async () => {
+  const request = '메모를 추가하고 제목을 봄 소비 다이어리로 해 줘';
+  const result = await design({
+    model: scriptedModel({ actions: [titleClauseNote({ title: '메모', content: request })] }),
+    request,
+  });
+
+  expect(result.title).toBe('봄 소비 다이어리');
+  expect(result.widgets.at(-1)).toMatchObject({ kind: 'note', title: '메모', content: '' });
+});
 
 it('copies the named title out of an echo the model respaced', async () => {
   const result = await design({
