@@ -169,6 +169,7 @@ async function driveLedger(sweep: Sweep, headers: Record<string, string>, partne
     await send('POST', '/api/groups', { headers, payload: { name: '가계부' } })
   ).json().id;
   const ledger = `/api/groups/${ledgerId}`;
+
   const category = await send('POST', `${ledger}/categories`, {
     headers,
     payload: { name: '간식', baseCategory: '식비' },
@@ -177,11 +178,13 @@ async function driveLedger(sweep: Sweep, headers: Record<string, string>, partne
     headers,
     payload: { name: '학교 간식', archived: false, revision: 1 },
   });
+
   const revoked = await send('POST', `${ledger}/invites`, { headers });
   await send('POST', `${ledger}/invites/revoke`, {
     headers,
     payload: { inviteId: revoked.json().id },
   });
+
   const rule = await send('POST', `${ledger}/rules`, {
     headers,
     payload: {
@@ -193,6 +196,7 @@ async function driveLedger(sweep: Sweep, headers: Record<string, string>, partne
     },
   });
   await send('DELETE', `${ledger}/rules/${rule.json().id}`, { headers });
+
   const saved = await send('POST', `${ledger}/transactions`, {
     headers,
     payload: { transactions: [syntheticTransaction()] },
@@ -204,10 +208,12 @@ async function driveLedger(sweep: Sweep, headers: Record<string, string>, partne
     payload: { revision: 2, payerId: null, consumerId: null },
   });
   await send('PUT', `${transaction}/hidden`, { headers, payload: { hidden: true } });
+
   await send('PUT', `${ledger}/dashboards/${randomUUID()}`, {
     headers,
     payload: { revision: 0, document: template('paper') },
   });
+
   const invite = await send('POST', `${ledger}/invites`, { headers });
   const partner = await signUp(sweep, partnerEmail);
   await send('POST', '/api/invites/join', {
@@ -215,6 +221,7 @@ async function driveLedger(sweep: Sweep, headers: Record<string, string>, partne
     payload: { token: invite.json().token },
   });
   await send('POST', `${ledger}/leave`, { headers: partner.headers });
+
   return ledger;
 }
 
@@ -251,6 +258,7 @@ async function driveAccount(
     headers,
     payload: { enabled: false, version: 'patterns-v1' },
   });
+
   const receiptToken = 'c'.repeat(64);
   for (let i = 0; i < 2; i++) {
     await send('PUT', '/api/consent/categories', {
@@ -262,6 +270,7 @@ async function driveAccount(
       payload: { ownerId: owner.id, receiptToken },
     });
   }
+
   await send('POST', '/api/account/email-verification/request', {
     headers,
     payload: { currentPassword: password },
@@ -270,11 +279,13 @@ async function driveAccount(
     headers,
     payload: { token: mail.verification },
   });
+
   for (const address of [email, email, 'absent@example.test'])
     await send('POST', '/api/auth/recovery/request', { payload: { email: address } });
   await send('POST', '/api/auth/recovery/confirm', {
     payload: { token: mail.recovery, newPassword },
   });
+
   const signedIn = await send('POST', '/api/auth/login', {
     payload: { email, password: newPassword },
   });
@@ -283,6 +294,7 @@ async function driveAccount(
     payload: { currentPassword: newPassword, newPassword: password },
   });
   await send('POST', '/api/auth/logout', { headers: headersOf(changed) });
+
   const again = await send('POST', '/api/auth/login', { payload: { email, password } });
   await send('POST', '/api/account/delete', {
     headers: headersOf(again),
@@ -311,9 +323,9 @@ it('logs a named checkpoint on every successful state change a full flow passes'
     await driveJev(sweep, owner.headers, ledger);
     await driveAccount(sweep, owner, email);
 
-    const succeeded = answeredRequestsOf(sweep.lines).filter(
-      request => request.status < 400 && isStateChange(request.route),
-    );
+    const answered = answeredRequestsOf(sweep.lines);
+    expect(answered.filter(request => request.status >= 400)).toEqual([]);
+    const succeeded = answered.filter(request => isStateChange(request.route));
     const silent = succeeded.filter(
       request =>
         !request.checkpoints.some(event =>
