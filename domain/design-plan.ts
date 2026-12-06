@@ -422,16 +422,38 @@ export function checkCopiedText(copy: NoteCopy, request: string): void {
       );
 }
 
-const namedTitlePattern =
-  /제목(?:을|를|은|는)\s*["'“‘「]?\s*([^,.!?\n"'“”‘’「」]+?)\s*["'”’」]?\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
+const quotedTitlePattern =
+  /제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
+
+const plainTitlePattern =
+  /제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
 
 /** A word ending in a particle or connective means the capture ran into another clause; a real title rarely has one. */
 const clauseWordEnding = /(?:은|는|을|를|도|만|고|며|서|되|에|채로)$/;
 
-/** The diary title the request spells out ("제목을 봄 소비 다이어리로 해 줘"), as the user typed it. */
+/** Last words that make the capture a way to change the title (원래대로, 귀여운 걸로, 봄 느낌으로), not a title. */
+const instructionLastWord = /^(?:.*대|걸|것|거|느낌|분위기|스타일|버전|말투|톤|식|풍)$/;
+
+/** An unquoted title of one word is too often a descriptor (영어로, 반말로) to take as typed. */
+const plainTitleMinimumWords = 2;
+
+function isPlainTitle(title: string): boolean {
+  const words = title.split(/\s+/);
+  const lastWord = words.at(-1) ?? '';
+
+  return (
+    words.length >= plainTitleMinimumWords &&
+    !instructionLastWord.test(lastWord) &&
+    !words.some(word => clauseWordEnding.test(word))
+  );
+}
+
+/** The diary title the request spells out: quoted, or several plain words ("제목을 봄 소비 다이어리로 해 줘"). */
 function namedTitle(request: string): string | undefined {
-  const title = namedTitlePattern.exec(request)?.[1]?.trim();
-  if (!title || title.split(/\s+/).some(word => clauseWordEnding.test(word))) return undefined;
+  const quoted = quotedTitlePattern.exec(request)?.[1]?.trim();
+  const plain = plainTitlePattern.exec(request)?.[1]?.trim();
+  const title = quoted ?? (plain && isPlainTitle(plain) ? plain : undefined);
+  if (!title) return undefined;
 
   return dashboardSchema.shape.title.safeParse(title).success ? title : undefined;
 }
