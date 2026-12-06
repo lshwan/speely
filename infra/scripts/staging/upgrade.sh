@@ -424,6 +424,31 @@ previous_apps_skipped_note() {
   echo "the previous release's $apps skipped (${android:-$ios} predates the rehearsal's case list)"
 }
 
+# A previous release older than the rehearsal is driven by the candidate's specs, which may stop on its screens
+# before creating anything. One account seeded through the API, with what every release accepts, keeps the check
+# after the switch meaningful whatever those cases manage. A refusal is no screen's doing, so it fails the step.
+seed_previous_release_through_api() {
+  run_tsx scripts/operations/staging/seed-previous-release.ts --accounts "$upgrade_accounts_file" \
+    --email-file "$previous_api_seed_email_file" \
+    || fail "previous: the previous release refused the screen-free API seed (sign-up and purchases), so the upgrade check would have no data it is sure of"
+}
+
+# The snapshot's rule for a kept account the deployment refuses: the previous release's own specs passed, so a
+# refusal fails; the candidate's specs, driving an older release, may have failed before signing it up, but the
+# account seeded through the API must be there.
+snapshot_upgrade_seed() {
+  local api_seed_email
+  if previous_release_has_own_specs; then
+    run_tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts "$upgrade_accounts_file" \
+      --refused-accounts fail
+    return
+  fi
+  api_seed_email="$(cat "$previous_api_seed_email_file" 2>/dev/null)" && [ -n "$api_seed_email" ] \
+    || fail "previous: no account seeded through the API is recorded in $previous_api_seed_email_file"
+  run_tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts "$upgrade_accounts_file" \
+    --refused-accounts skip --required-email "$api_seed_email"
+}
+
 # Seeds staging through the previous release's apps while it still runs that release, then reads back what
 # they stored, for the check after the switch.
 step_previous() {
@@ -432,6 +457,7 @@ step_previous() {
     require_test_phone "The previous release's app seeds staging from the test phone: attach it by USB and set it to its serial. Nothing was seeded."
   fi
   : >"$upgrade_accounts_file"
+  rm -f "$previous_api_seed_email_file"
   rm -f "$previous_android_skipped_file" "$previous_ios_skipped_file"
   prepare_previous_release_tree
   local specs seed_started_at
@@ -439,6 +465,9 @@ step_previous() {
   # The tree's own Playwright may want browsers this checkout's does not have.
   (cd "$specs" && npx playwright install chromium)
   seed_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  if ! previous_release_has_own_specs; then
+    seed_previous_release_through_api
+  fi
   run_seed_cases "$specs" webSeedCases test:acceptance desktop previous-release-seed \
     acceptance-results "$seed_started_at"
 
@@ -464,7 +493,7 @@ step_previous() {
   # Without a kept account the check after the switch would compare nothing and pass.
   [ -s "$upgrade_accounts_file" ] \
     || fail "previous: no seed case kept an account in $upgrade_accounts_file, so nothing would be checked after the switch"
-  run_tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts "$upgrade_accounts_file"
+  snapshot_upgrade_seed
   echo "previous: the previous release's apps seeded staging"
 }
 

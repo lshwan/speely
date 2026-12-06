@@ -1,7 +1,8 @@
 import { categoryConsentVersion } from '../../../domain/jev-category';
 import { z } from 'zod';
-import { accountSummarySchema, type TransactionInput } from '../../../domain/contracts';
+import type { TransactionInput } from '../../../domain/contracts';
 import { categoryResponseSchema } from '../../../domain/jev-category';
+import type { CategoryAgreement } from '../../../tests/device/helpers/account-screens';
 import type { SeededTransaction } from './staging-run';
 
 const requestTimeoutMs = 60000;
@@ -21,6 +22,11 @@ export type StagingSession = {
 };
 
 const signedInSchema = z.looseObject({ csrf: z.string(), user: z.looseObject({ id: z.string() }) });
+
+// Loose: the previous release's summary lacks fields this checkout's contract requires.
+const personalLedgersSchema = z.looseObject({
+  groups: z.array(z.looseObject({ id: z.string(), ownerId: z.string() })),
+});
 
 const storedTransactionSchema = z.looseObject({
   clientId: z.string(),
@@ -103,15 +109,19 @@ async function signedIn(
   return { origin, cookie: sessionCookie(response), csrf: body.csrf, userId: body.user.id };
 }
 
+/** `never-agreed` sends no categorization agreement, which a release older than it refuses. */
 export async function signUp(
   origin: string,
   account: { name: string; email: string; password: string },
+  categoryAgreement: CategoryAgreement = 'agreed-at-sign-up',
 ): Promise<StagingSession & { userId: string }> {
+  const agreement =
+    categoryAgreement === 'agreed-at-sign-up' ? { categoryConsent: categoryConsentVersion } : {};
   return signedIn(
     origin,
     await send(origin, '/api/auth/register', {
       method: 'POST',
-      body: { ...account, categoryConsent: categoryConsentVersion },
+      body: { ...account, ...agreement },
     }),
   );
 }
@@ -131,7 +141,7 @@ export async function signIn(
 
 /** The account's own ledger, which sign-up creates. */
 export async function personalGroupId(session: StagingSession, userId: string): Promise<string> {
-  const summary = accountSummarySchema.parse(
+  const summary = personalLedgersSchema.parse(
     await (await send(session.origin, '/api/me', { method: 'GET', session })).json(),
   );
   const personal = summary.groups.find(group => group.ownerId === userId);

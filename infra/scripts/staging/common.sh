@@ -32,6 +32,8 @@ previous_android_skipped_file="$run_directory/previous-android-skipped"
 # Holds the previous release's commit when the rehearsal skipped its iOS app (upgrade.sh).
 previous_ios_skipped_file="$run_directory/previous-ios-skipped"
 upgrade_accounts_file="$run_directory/upgrade-accounts.jsonl"
+# The account the rehearsal seeded through the previous release's API, which the snapshot must hold (upgrade.sh).
+previous_api_seed_email_file="$run_directory/previous-api-seed-email"
 # Present when the phone step ran its cases on a phone that cannot fold (steps.sh), for the run's last line.
 phone_one_shape_file="$run_directory/phone-one-shape"
 # The previous release's sources and its Android build, outside the run directory down removes.

@@ -2,10 +2,14 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { transactionInputSchema } from '../../domain/contracts';
+import { seedPreviousReleaseThroughApi } from '../../scripts/operations/staging/previous-release-api-seed';
 import { readJson } from '../../scripts/operations/staging/staging-api';
 import {
   readAgainThroughSession,
   readUpgradeSnapshot,
+  snapshotKeptAccounts,
   writeUpgradeSnapshot,
 } from '../../scripts/operations/staging/upgrade-seed';
 import {
@@ -254,5 +258,173 @@ describe('the upgrade snapshot file', () => {
     );
     expect(malformed).not.toContain('No upgrade snapshot');
     expect(malformed).toContain('accounts');
+  });
+});
+
+/** A session cookie with the attributes the staging API insists the load balancer keeps. */
+function signedInAnswer(userId: string): Response {
+  return Response.json(
+    { csrf: `csrf-${userId}`, user: { id: userId } },
+    {
+      headers: {
+        'set-cookie': `speely_session=${userId}; Path=/; Secure; HttpOnly; SameSite=Strict`,
+      },
+    },
+  );
+}
+
+describe('snapshotting the kept accounts before the switch', () => {
+  const origin = 'https://staging.speely.app';
+  const created = { name: '분류 규칙', email: 'rule@resend.dev', passwords: ['newer', 'older'] };
+  const neverCreated = { name: '떠나는 주인', email: 'leaver@resend.dev', passwords: ['p'] };
+
+  /** A deployment that knows only the created account, by its older password. */
+  function deploymentKnowingCreated(): string[] {
+    const signIns: string[] = [];
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      if (url.pathname === '/api/auth/login') {
+        const { email, password } = z
+          .object({ email: z.string(), password: z.string() })
+          .parse(JSON.parse(z.string().parse(init.body)));
+        signIns.push(`${email} ${password}`);
+        return email === created.email && password === 'older'
+          ? signedInAnswer('u-1')
+          : new Response('', { status: 401 });
+      }
+      if (url.pathname === '/api/me')
+        return Response.json({ csrf: 'c', user: { id: 'u-1' }, groups: [{ id: 'g-1' }] });
+      return Response.json([]);
+    });
+    return signIns;
+  }
+
+  it('skips an account its case never signed up, by name and why, and snapshots the rest', async () => {
+    const signIns = deploymentKnowingCreated();
+    const snapshot = await snapshotKeptAccounts({
+      origin,
+      accounts: [neverCreated, created],
+      refusedAccounts: 'skip',
+      requiredEmails: [created.email],
+    });
+    expect(snapshot.skipped).toEqual([
+      {
+        name: '떠나는 주인',
+        reason:
+          "the deployment refused every password its case gave it, as it does an account a case never signed up (one that failed on the previous release's screens first)",
+      },
+    ]);
+    expect(snapshot.accounts.map(account => account.email)).toEqual(['rule@resend.dev']);
+    expect(snapshot.accounts[0].session).toEqual({
+      cookie: 'speely_session=u-1',
+      csrf: 'csrf-u-1',
+    });
+    expect(Object.keys(snapshot.accounts[0].views)).toContain('/api/groups/g-1/transactions');
+    expect(signIns).toEqual([
+      'leaver@resend.dev p',
+      'rule@resend.dev newer',
+      'rule@resend.dev older',
+    ]);
+  });
+
+  it("fails on a refused account when the previous release's own specs kept it", async () => {
+    deploymentKnowingCreated();
+    await expect(
+      snapshotKeptAccounts({
+        origin,
+        accounts: [created, neverCreated],
+        refusedAccounts: 'fail',
+        requiredEmails: [],
+      }),
+    ).rejects.toThrow('떠나는 주인: the deployment refused every password its case gave it');
+  });
+
+  it('fails when the account seeded through the API is refused or missing, even where refused accounts are skipped', async () => {
+    deploymentKnowingCreated();
+    await expect(
+      snapshotKeptAccounts({
+        origin,
+        accounts: [created, neverCreated],
+        refusedAccounts: 'skip',
+        requiredEmails: [neverCreated.email],
+      }),
+    ).rejects.toThrow('떠나는 주인: the deployment refused every password its case gave it');
+    await expect(
+      snapshotKeptAccounts({
+        origin,
+        accounts: [created],
+        refusedAccounts: 'skip',
+        requiredEmails: ['seed@example.com'],
+      }),
+    ).rejects.toThrow('seed@example.com: required but not among the kept accounts');
+  });
+
+  it('fails on an answer that is not a refusal, even where refused accounts are skipped', async () => {
+    vi.stubGlobal('fetch', async () => new Response('', { status: 502 }));
+    await expect(
+      snapshotKeptAccounts({
+        origin,
+        accounts: [created],
+        refusedAccounts: 'skip',
+        requiredEmails: [],
+      }),
+    ).rejects.toThrow('answered 502');
+  });
+});
+
+describe('the screen-free seed of a release older than the case list', () => {
+  const origin = 'https://staging.speely.app';
+
+  /** Answers as the previous release does: its register and save contracts are strict. */
+  function previousRelease(): Array<{ path: string; body: unknown }> {
+    const requests: Array<{ path: string; body: unknown }> = [];
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      const body: unknown =
+        init.body === undefined ? undefined : JSON.parse(z.string().parse(init.body));
+      requests.push({ path: url.pathname, body });
+      if (url.pathname === '/api/auth/register') return signedInAnswer('u-1');
+      if (url.pathname === '/api/me')
+        return Response.json({
+          csrf: 'c',
+          user: { id: 'u-1' },
+          groups: [
+            { id: 'g-shared', ownerId: 'u-2' },
+            { id: 'g-own', ownerId: 'u-1' },
+          ],
+        });
+      return Response.json({ saved: 3 });
+    });
+    return requests;
+  }
+
+  it('signs up without the categorization agreement and saves exact-won purchases in the personal ledger', async () => {
+    const requests = previousRelease();
+    const account = await seedPreviousReleaseThroughApi(origin, new Date('2026-12-06T03:00:00Z'));
+
+    const [register, , save] = requests;
+    expect(register.path).toBe('/api/auth/register');
+    expect(Object.keys(z.record(z.string(), z.unknown()).parse(register.body)).sort()).toEqual([
+      'email',
+      'name',
+      'password',
+    ]);
+    expect(save.path).toBe('/api/groups/g-own/transactions');
+    const saved = z
+      .object({ transactions: z.array(transactionInputSchema) })
+      .strict()
+      .parse(save.body).transactions;
+    expect(saved.map(row => row.amount)).toEqual([4800, 31200, 16500]);
+    expect(new Set(saved.map(row => row.date))).toEqual(new Set(['2026-12-06']));
+    expect(account).toEqual({
+      name: '이전 릴리스 API 시드',
+      email: z.object({ email: z.string() }).parse(register.body).email,
+      passwords: [z.object({ password: z.string() }).parse(register.body).password],
+    });
+  });
+
+  it('fails when the previous release refuses the seed', async () => {
+    vi.stubGlobal('fetch', async () => new Response('', { status: 400 }));
+    await expect(seedPreviousReleaseThroughApi(origin, new Date())).rejects.toThrow(
+      'POST /api/auth/register answered 400',
+    );
   });
 });
