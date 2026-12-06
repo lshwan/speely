@@ -1,4 +1,4 @@
-import { expect, request, test, type Locator, type Page } from '@playwright/test';
+import { errors, expect, request, test, type Locator, type Page } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Device } from './devices';
 import { categoryAgreement } from '../../../domain/jev-category';
@@ -150,12 +150,92 @@ async function submitAuthForm(device: Device, submit: Locator, landing: Locator)
     );
 }
 
+type AuthMode = 'sign-up' | 'sign-in';
+
+const authModeReadIntervalMs = 250;
+// The form picks its mode when it mounts, and a start that ends a dead session can mount it twice
+// (the refusal's sign-in form, then the erasure's sign-up form), so one read is not its mode.
+const authModeSteadyReads = 6;
+const authModeReadLimit = startTimeoutMs / authModeReadIntervalMs;
+const authModeSwitchTimeoutMs = 3000;
+const authModeSwitchAttempts = 3;
+
+function authSubmit(page: Page, mode: AuthMode): Locator {
+  switch (mode) {
+    case 'sign-up':
+      return page.getByRole('button', { name: '내 가계부 만들기', exact: true });
+    case 'sign-in':
+      return authForm(page).getByRole('button', { name: '로그인', exact: true });
+    default: {
+      const unhandled: never = mode;
+      throw new Error(`Unknown auth mode ${String(unhandled)}`);
+    }
+  }
+}
+
+/** The button that switches the form into this mode, shown only while it is in the other one. */
+function authModeSwitch(page: Page, mode: AuthMode): Locator {
+  switch (mode) {
+    case 'sign-up':
+      return page.getByRole('button', { name: '처음인가요? 계정 만들기', exact: true });
+    case 'sign-in':
+      return page.getByRole('button', { name: '이미 계정이 있나요? 로그인', exact: true });
+    default: {
+      const unhandled: never = mode;
+      throw new Error(`Unknown auth mode ${String(unhandled)}`);
+    }
+  }
+}
+
+async function readAuthMode(page: Page): Promise<AuthMode | 'unsettled'> {
+  if (await authSubmit(page, 'sign-up').isVisible()) return 'sign-up';
+  if (await authSubmit(page, 'sign-in').isVisible()) return 'sign-in';
+  return 'unsettled';
+}
+
+/** The mode the auth form keeps over a run of steady reads. */
+async function settledAuthMode(device: Device): Promise<AuthMode> {
+  const page = device.page();
+  let steady = { mode: await readAuthMode(page), reads: 1 };
+  for (let reads = 1; reads < authModeReadLimit; reads++) {
+    if (steady.mode !== 'unsettled' && steady.reads >= authModeSteadyReads) return steady.mode;
+    await page.waitForTimeout(authModeReadIntervalMs);
+    const mode = await readAuthMode(page);
+    steady = { mode, reads: mode === steady.mode ? steady.reads + 1 : 1 };
+  }
+  throw new Error(
+    `The ${device.name} auth form did not keep one mode for ${authModeSteadyReads} reads in ${startTimeoutMs} ms`,
+  );
+}
+
+/** Bring the signed-out form into this mode, switching only from a settled other mode; returns its submit button. */
+async function showAuthMode(device: Device, mode: AuthMode): Promise<Locator> {
+  const page = device.page();
+  for (let attempts = 0; ; attempts++) {
+    if ((await settledAuthMode(device)) === mode) return authSubmit(page, mode);
+    if (attempts === authModeSwitchAttempts)
+      throw new Error(
+        `The ${device.name} auth form stayed out of ${mode} mode after ${attempts} switches`,
+      );
+    await pressAuthModeSwitch(device, mode);
+  }
+}
+
+async function pressAuthModeSwitch(device: Device, mode: AuthMode): Promise<void> {
+  try {
+    await device.press(authModeSwitch(device.page(), mode), {
+      timeoutMs: authModeSwitchTimeoutMs,
+    });
+  } catch (error) {
+    // A remount after the settle can take the switch away; the next settle reads the mode it left.
+    if (!(error instanceof errors.TimeoutError)) throw error;
+  }
+}
+
 export async function signUp(device: Device, account: SyntheticAccount): Promise<void> {
   await ensureSignedOut(device);
   const page = device.page();
-  const create = page.getByRole('button', { name: '내 가계부 만들기', exact: true });
-  if (!(await create.isVisible()))
-    await device.press(page.getByRole('button', { name: '처음인가요? 계정 만들기', exact: true }));
+  const create = await showAuthMode(device, 'sign-up');
 
   await page.getByLabel('이름', { exact: true }).fill(account.name);
   await page.getByLabel('이메일', { exact: true }).fill(account.email);
@@ -172,11 +252,7 @@ async function submitSignIn(
   landing: Locator,
 ): Promise<void> {
   const page = device.page();
-  const submit = authForm(page).getByRole('button', { name: '로그인', exact: true });
-  if (!(await submit.isVisible()))
-    await device.press(
-      page.getByRole('button', { name: '이미 계정이 있나요? 로그인', exact: true }),
-    );
+  const submit = await showAuthMode(device, 'sign-in');
 
   await page.getByLabel('이메일', { exact: true }).fill(email);
   await page.getByLabel('비밀번호', { exact: true }).fill(password);

@@ -1,6 +1,13 @@
-import { test, expect } from '@playwright/test';
-import { authForm, ensureSignedOut } from '../device/helpers/account-screens';
+import { test, expect, type Page } from '@playwright/test';
+import {
+  authForm,
+  ensureSignedOut,
+  signIn,
+  signUp,
+  syntheticAccount,
+} from '../device/helpers/account-screens';
 import { webDevice } from '../device/helpers/devices';
+import { categoryAgreement } from '../../domain/jev-category';
 import { deleteAccount, registerSyntheticAccount } from './helpers/ledger-accounts';
 
 // The device suites start each case with ensureSignedOut from whatever screen the last case left.
@@ -31,4 +38,109 @@ test('a case starting on a live session signs it out', async ({ page }) => {
   await expect(authForm(page)).toBeVisible();
   await page.reload();
   await expect(authForm(page)).toBeVisible();
+});
+
+type AuthMode = 'sign-up' | 'sign-in';
+type Remount = { to: AuthMode; when: 'after-a-while' | 'as-a-switch-is-pressed' };
+
+const remountAfterMs = 400;
+
+/**
+ * A stand-in for the app's auth form that mounts in one mode and remounts in another, as a start that
+ * ends a dead session does (or stays when no remount is given); it counts presses of the mode switches and lands on a ledger on submit.
+ */
+async function showRemountingAuthForm(
+  page: Page,
+  { mountsIn, remount }: { mountsIn: AuthMode; remount?: Remount },
+): Promise<void> {
+  await page.setContent(`
+    <div class="auth-form">
+      <form>
+        <label data-mode="sign-up">이름 <input name="name" /></label>
+        <label>이메일 <input name="email" /></label>
+        <label>비밀번호 <input name="password" type="password" /></label>
+        <label data-mode="sign-up"><input type="checkbox" /> ${categoryAgreement}</label>
+        <button data-mode="sign-up">내 가계부 만들기</button>
+        <button data-mode="sign-in">로그인</button>
+      </form>
+      <button type="button" data-mode="sign-in" data-switch-to="sign-up">처음인가요? 계정 만들기</button>
+      <button type="button" data-mode="sign-up" data-switch-to="sign-in">이미 계정이 있나요? 로그인</button>
+    </div>
+    <button id="ledger" hidden>소비 가져오기</button>
+    <script>
+      document.body.dataset.modeSwitches = '0';
+      const show = mode =>
+        document.querySelectorAll('[data-mode]').forEach(element => {
+          element.hidden = element.dataset.mode !== mode;
+        });
+      show(${JSON.stringify(mountsIn)});
+      const remount = ${JSON.stringify(remount ?? null)};
+      if (remount?.when === 'after-a-while') setTimeout(() => show(remount.to), ${remountAfterMs});
+      if (remount?.when === 'as-a-switch-is-pressed')
+        document.querySelectorAll('[data-switch-to]').forEach(button =>
+          button.addEventListener('mouseover', () => show(remount.to), { once: true }),
+        );
+      document.querySelectorAll('[data-switch-to]').forEach(button =>
+        button.addEventListener('click', () => {
+          document.body.dataset.modeSwitches = String(Number(document.body.dataset.modeSwitches) + 1);
+          show(button.dataset.switchTo);
+        }),
+      );
+      document.querySelector('form').addEventListener('submit', event => {
+        event.preventDefault();
+        document.querySelector('.auth-form').hidden = true;
+        document.getElementById('ledger').hidden = false;
+      });
+    </script>`);
+}
+
+async function modeSwitchPresses(page: Page): Promise<number> {
+  return Number(await page.locator('body').getAttribute('data-mode-switches'));
+}
+
+test('signing up waits out a sign-in form that remounts in sign-up mode instead of switching it', async ({
+  page,
+}) => {
+  await showRemountingAuthForm(page, {
+    mountsIn: 'sign-in',
+    remount: { to: 'sign-up', when: 'after-a-while' },
+  });
+
+  await signUp(webDevice(page), syntheticAccount('다시 그려진 가입'));
+
+  expect(await modeSwitchPresses(page)).toBe(0);
+});
+
+test('signing in waits out a sign-up form that remounts in sign-in mode instead of switching it', async ({
+  page,
+}) => {
+  await showRemountingAuthForm(page, {
+    mountsIn: 'sign-up',
+    remount: { to: 'sign-in', when: 'after-a-while' },
+  });
+
+  await signIn(webDevice(page), syntheticAccount('다시 그려진 로그인'));
+
+  expect(await modeSwitchPresses(page)).toBe(0);
+});
+
+test('signing up switches a form that settles in sign-in mode once', async ({ page }) => {
+  await showRemountingAuthForm(page, { mountsIn: 'sign-in' });
+
+  await signUp(webDevice(page), syntheticAccount('로그인에 머문 가입'));
+
+  expect(await modeSwitchPresses(page)).toBe(1);
+});
+
+test('signing up recovers when the form remounts in sign-up mode as its switch is pressed', async ({
+  page,
+}) => {
+  await showRemountingAuthForm(page, {
+    mountsIn: 'sign-in',
+    remount: { to: 'sign-up', when: 'as-a-switch-is-pressed' },
+  });
+
+  await signUp(webDevice(page), syntheticAccount('누르는 순간 다시 그려진 가입'));
+
+  expect(await modeSwitchPresses(page)).toBe(0);
 });
