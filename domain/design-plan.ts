@@ -489,11 +489,38 @@ function isPlainTitle(title: string, marker: string): boolean {
   return marker.endsWith('라고') || endsInDiaryNoun(words);
 }
 
+const hangulSyllableFirst = 0xac00;
+
+const hangulSyllableLast = 0xd7a3;
+
+const hangulFinalConsonantCount = 28;
+
+function endsInFinalConsonant(text: string): boolean {
+  const code = text.codePointAt(text.length - 1) ?? 0;
+  if (code < hangulSyllableFirst || code > hangulSyllableLast) return false;
+
+  return (code - hangulSyllableFirst) % hangulFinalConsonantCount !== 0;
+}
+
+/**
+ * 이라고 and 으로 follow only a final consonant, so after a vowel the 이 is the title's own (우리 아이라고) and 으로 cannot
+ * follow. After a final consonant 이라고 may still hide a title's 이 (고양이라고), so only a diary noun settles it.
+ */
+function plainTitleBefore(capture: string, marker: string): string | undefined {
+  if (!endsInFinalConsonant(capture)) {
+    if (marker === '이라고') return `${capture}이`;
+    return marker === '으로' ? undefined : capture;
+  }
+  if (marker === '이라고' && !endsInDiaryNoun(capture.split(/\s+/))) return undefined;
+
+  return capture;
+}
+
 /** The diary title the request spells out: quoted, quotative, or ending in a diary noun ("제목을 봄 소비 다이어리로 해 줘"). */
 function namedTitle(request: string): string | undefined {
   const quoted = quotedTitlePattern.exec(request)?.[1]?.trim();
   const plain = plainTitlePattern.exec(request);
-  const plainTitle = plain?.[1]?.trim();
+  const plainTitle = plain ? plainTitleBefore(plain[1].trim(), plain[2]) : undefined;
   const title =
     quoted ?? (plainTitle && isPlainTitle(plainTitle, plain?.[2] ?? '') ? plainTitle : undefined);
   if (!title) return undefined;
