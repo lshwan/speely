@@ -450,7 +450,7 @@ const titleHeadNouns: ReadonlySet<string> = new Set([
 /** One unquoted word is too often a descriptor (영어로, 반말로) to take as a title. */
 const plainTitleMinimumWords = 2;
 
-/** Words that point at another title (다른 다이어리, 이 가계부), hedge (그냥 가계부) or offer an alternative (봄 대신 여름 다이어리): never part of a title. */
+/** Words that point at another title (다른 다이어리, 그 가계부), hedge (그냥 가계부) or offer an alternative (봄 아니 여름 다이어리): never part of a title. */
 const nonTitleWords: ReadonlySet<string> = new Set([
   '다른',
   '원래',
@@ -458,25 +458,19 @@ const nonTitleWords: ReadonlySet<string> = new Set([
   '이전',
   '처음',
   '새',
-  '새로운',
   '아무',
-  '아무거나',
   '더',
   '다시',
   '그냥',
   '걍',
-  '차라리',
   '아예',
   '일단',
   '대신',
   '꼭',
   '좀',
-  '이번엔',
-  '이번에는',
   '뭐',
   '무엇',
   '어떤',
-  '이',
   '그',
   '저',
   '이런',
@@ -488,9 +482,6 @@ const nonTitleWords: ReadonlySet<string> = new Set([
   '해당',
   '아니',
   '아냐',
-  '또는',
-  '혹은',
-  '말고',
 ]);
 
 /** One or two Hangul syllables: a bare noun like 봄 or 소비, too short to carry a description (테마와 비슷한, 엄마가 좋아할). */
@@ -543,7 +534,7 @@ function plainNamedTitle(request: string): string | undefined {
   return title && isPlainTitle(title) ? title : undefined;
 }
 
-/** The diary title the request spells out: quoted, quotative, or ending in a diary noun ("제목을 봄 소비 다이어리로 해 줘"). */
+/** The diary title the request spells out: quoted, or short bare words ending in a diary noun ("제목을 봄 소비 다이어리로 해 줘"). */
 function namedTitle(request: string): string | undefined {
   const title = quotedTitlePattern.exec(request)?.[1]?.trim() ?? plainNamedTitle(request);
   if (!title) return undefined;
