@@ -7,7 +7,6 @@ cost: { minutes: 7, tokens: 53570 }
 id: l-c28768f9
 scope: repo
 status: active
-replaces: l-b44342fa
 src: agent
 touches:
   - domain/design-plan.ts
