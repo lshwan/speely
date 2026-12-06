@@ -466,6 +466,7 @@ it.each([
     '제목을 아무거나라고 해 줘',
     '제목을 뭐라고 해 줘',
     '제목을 우리 집 고양이라고 해 줘',
+    '제목을 우리 집 가계부으로 해 줘',
   ].map(request => ({ request, modelTitle: request })),
 ])("keeps the model's own title $modelTitle for $request", async ({ request, modelTitle }) => {
   const result = await design({

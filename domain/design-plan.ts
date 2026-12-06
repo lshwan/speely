@@ -527,13 +527,18 @@ function plainTitleBefore(capture: string, marker: string): string | undefined {
   }
 }
 
+function plainNamedTitle(request: string): string | undefined {
+  const plain = plainTitlePattern.exec(request);
+  if (!plain) return undefined;
+
+  const [, capture, marker] = plain;
+  const title = plainTitleBefore(capture.trim(), marker);
+  return title && isPlainTitle(title, marker) ? title : undefined;
+}
+
 /** The diary title the request spells out: quoted, quotative, or ending in a diary noun ("제목을 봄 소비 다이어리로 해 줘"). */
 function namedTitle(request: string): string | undefined {
-  const quoted = quotedTitlePattern.exec(request)?.[1]?.trim();
-  const plain = plainTitlePattern.exec(request);
-  const plainTitle = plain ? plainTitleBefore(plain[1].trim(), plain[2]) : undefined;
-  const title =
-    quoted ?? (plainTitle && isPlainTitle(plainTitle, plain?.[2] ?? '') ? plainTitle : undefined);
+  const title = quotedTitlePattern.exec(request)?.[1]?.trim() ?? plainNamedTitle(request);
   if (!title) return undefined;
 
   return dashboardSchema.shape.title.safeParse(title).success ? title : undefined;
