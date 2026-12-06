@@ -13,6 +13,8 @@ import { Store } from '../../server/store';
 import type { Database } from '../../db/database';
 import { openSqliteDatabase } from '../../db/sqlite-database';
 import { openEmptyTestDatabase, testDialects } from './test-databases';
+import { ledgerTransactions } from '../../server/ledger/transactions';
+import { storedLedgerIdSchema } from '../../server/ids';
 
 async function tableNames(database: Database): Promise<string[]> {
   const rows =
@@ -507,6 +509,50 @@ it('adds an empty privacy log outbox to a version-4 ledger with rows', async () 
   await migrateDatabase(database, schemaMigrations);
   expect((await database.prepare('SELECT COUNT(*) AS n FROM privacy_log_outbox').get())?.n).toBe(0);
   expect(await database.prepare('SELECT name FROM users').all()).toEqual([{ name: '기존 사용자' }]);
+});
+
+it('keeps every row of a version-7 ledger visible to its members when hiding arrives', async () => {
+  const database = openSqliteDatabase(':memory:');
+  await migrateDatabase(database, schemaMigrations.slice(0, 7));
+  await database
+    .prepare('INSERT INTO users VALUES(?,?,?,?)')
+    .run('owner', 'owner@example.test', '기존 사용자', 'hash');
+  await database.prepare('INSERT INTO groups VALUES(?,?,?)').run('family', '가족', 'owner');
+  await database.prepare('INSERT INTO transactions VALUES(?,?,?,?,?,?,?,?)').run(
+    'spent',
+    'family',
+    'owner',
+    '00000000-0000-4000-8000-000000000001',
+    null,
+    3,
+    JSON.stringify({
+      clientId: '00000000-0000-4000-8000-000000000001',
+      merchant: '동네마트',
+      issuer: '삼성',
+      amount: 4500,
+      currency: 'KRW',
+      date: '2026-10-01',
+      time: null,
+      kind: 'purchase',
+      installments: 1,
+      category: '식비',
+      classification: 'confirmed',
+      source: 'manual',
+      sourceKey: null,
+      refundOf: null,
+    }),
+    '2026-10-01T00:00:00.000Z',
+  );
+  await migrateDatabase(database, schemaMigrations);
+
+  expect(
+    (await ledgerTransactions(database, storedLedgerIdSchema.parse('family'))).map(row => ({
+      id: row.id,
+      amount: row.amount,
+      revision: row.revision,
+      hidden: row.hidden,
+    })),
+  ).toEqual([{ id: 'spent', amount: 4500, revision: 3, hidden: false }]);
 });
 
 it.runIf(testDialects.includes('postgres'))(

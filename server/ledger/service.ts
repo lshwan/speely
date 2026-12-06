@@ -22,6 +22,7 @@ import {
   insertTransactionAlias,
   ledgerTransactions,
   ownedLedgerTransactions,
+  setOwnedTransactionHidden,
   transactionsSavedByRequest,
   updateTransaction,
   type LedgerTransaction,
@@ -68,6 +69,8 @@ type PeopleUpdate = LedgerScope & {
   people: TransactionPeople;
 };
 
+type VisibilityChange = LedgerScope & { transactionId: TransactionId; hidden: boolean };
+
 type DuplicateCandidate = DuplicateReview['candidates'][number];
 
 type ImportState = LedgerScope & {
@@ -83,6 +86,7 @@ type LinkedInput = Omit<TransactionInput, 'refundOf'> & { refundOf: TransactionI
 /** The import so far: rows earlier in the request that are already saved, in request order. */
 type SavingState = ImportState & { saved: readonly SavedTransaction[] };
 
+/** The ledger as this member may see it: others' hidden rows never leave the server. */
 export async function listTransactions(
   store: Store,
   accountId: AccountId,
@@ -92,8 +96,11 @@ export async function listTransactions(
   const suggestPattern = patternSuggester(store, accountId);
   const transactions: LedgerTransaction[] = [];
 
-  for (const stored of await ledgerTransactions(store.db, ledgerId))
-    transactions.push(await suggestPattern(await withRefundOrigin(store, stored)));
+  for (const stored of await ledgerTransactions(store.db, ledgerId)) {
+    const transaction = await withRefundOrigin(store, stored);
+    if (transaction.hidden && transaction.ownerId !== accountId) continue;
+    transactions.push(await suggestPattern(transaction));
+  }
   return transactions;
 }
 
@@ -112,7 +119,7 @@ export async function queryTransactions(
   return { summary: summarize(shares), transactions: shareTransactions(shares) };
 }
 
-/** A linked refund shows its purchase's people and category, whatever its own payload holds. */
+/** A linked refund shows its purchase's people and category, and is hidden while its purchase is. */
 async function withRefundOrigin(
   store: Store,
   transaction: LedgerTransaction,
@@ -131,6 +138,7 @@ async function withRefundOrigin(
     consumerId: purchase.consumerId ?? null,
     category: purchase.category,
     groupCategoryId: purchase.groupCategoryId ?? null,
+    hidden: transaction.hidden || purchase.hidden,
   };
 }
 
@@ -407,10 +415,11 @@ async function saveTransaction(
     groupId: state.ledgerId,
     revision: 1,
     createdAt: new Date().toISOString(),
+    hidden: false,
   };
   await insertTransaction(store.db, transaction);
   await refreshPatternContribution(store, transaction);
-  return { transaction, duplicate: false };
+  return { transaction: await withRefundOrigin(store, transaction), duplicate: false };
 }
 
 function resolvedTarget(
@@ -572,6 +581,30 @@ export function updateTransactionPeople(
     };
     await updateTransaction(store.db, updated);
     return updated;
+  });
+}
+
+/** Only the recorder may hide or show a row; to anyone else it does not exist. */
+export function setTransactionHidden(
+  store: Store,
+  request: VisibilityChange,
+): Promise<LedgerTransaction> {
+  return store.atomic(async () => {
+    await requireLedgerMember(store, request.accountId, request.ledgerId);
+    const key = {
+      transactionId: request.transactionId,
+      ownerId: request.accountId,
+      ledgerId: request.ledgerId,
+    };
+    const stored = await findOwnedTransaction(store.db, key);
+    if (!stored) throw new ApiError(404, '거래를 찾을 수 없습니다.');
+
+    const shown = await withRefundOrigin(store, { ...stored, hidden: request.hidden });
+    if (shown.hidden !== request.hidden)
+      throw new ApiError(409, '원 결제가 숨겨져 있어요. 원 결제를 먼저 보이게 하세요.');
+
+    await setOwnedTransactionHidden(store.db, { ...key, hidden: request.hidden });
+    return shown;
   });
 }
 

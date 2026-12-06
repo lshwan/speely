@@ -25,13 +25,14 @@ import {
   listRules,
   listTransactions,
   queryTransactions,
+  setTransactionHidden,
   updateTransactionPeople,
 } from './service';
 
 function logTransactionUpdate(
   request: FastifyRequest,
   transaction: Pick<Transaction, 'id' | 'groupId' | 'revision'>,
-  change: 'category' | 'people',
+  change: 'category' | 'people' | 'hidden' | 'shown',
 ): void {
   logEvent(request.log, {
     event: 'transaction.updated',
@@ -154,6 +155,21 @@ export function registerLedgerRoutes(
       });
       logTransactionUpdate(req, updated, 'people');
       return updated;
+    },
+  );
+
+  app.put<{ Params: { groupId: string; transactionId: string } }>(
+    '/api/groups/:groupId/transactions/:transactionId/hidden',
+    async req => {
+      const body = z.object({ hidden: z.boolean() }).strict().parse(req.body);
+      const changed = await setTransactionHidden(store, {
+        accountId: requestAccountId(req),
+        ledgerId: ledgerIdSchema.parse(req.params.groupId),
+        transactionId: transactionIdSchema.parse(req.params.transactionId),
+        hidden: body.hidden,
+      });
+      logTransactionUpdate(req, changed, body.hidden ? 'hidden' : 'shown');
+      return changed;
     },
   );
 

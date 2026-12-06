@@ -34,6 +34,7 @@ const purchase: Transaction = {
   refundOf: null,
   revision: 1,
   createdAt: '2026-09-08T03:00:00Z',
+  hidden: false,
 };
 
 describe('ledger invariants', () => {

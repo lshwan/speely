@@ -6,6 +6,7 @@ import { ledgerMemberIds } from '../groups/memberships';
 import { ownedLedgerIds } from '../groups/ledgers';
 import { countAccountDashboards } from '../diary/dashboards';
 import {
+  othersHiddenTransactionIds,
   othersTransactionsBesideOwner,
   othersTransactionsMentioning,
   ownedTransactionCountsByLedger,
@@ -17,7 +18,8 @@ import type { AccountDeletionCounts } from '../../domain/account-contracts';
 /**
  * Read-only counts for the deletion confirmation flow. It neither chooses a retention policy nor
  * authorizes deletion: the caller must have authenticated userId. Others' rows are read as
- * departure reads them, so the preview and the deletion it precedes agree on every stored row.
+ * departure reads them, so the preview and the deletion it precedes agree on every row the
+ * caller may see; others' hidden rows are rewritten but never counted.
  */
 export async function accountDeletionImpact(
   store: Store,
@@ -34,6 +36,7 @@ export async function accountDeletionImpact(
   );
   const ownedLedgers = await ownedLedgerIds(store.db, userId);
   const ownedShared = await ledgersSharedWithOthers(store, userId, ownedLedgers);
+  const isVisible = visibleToCaller(await othersHiddenTransactionIds(store.db, userId));
 
   return {
     ownedTransactions: sumOf(transactionCounts),
@@ -45,7 +48,9 @@ export async function accountDeletionImpact(
     otherAuthorsLinkedRefunds: await otherAuthorsLinkedRefunds(store, userId),
     otherAuthorsPeopleReferences: (
       await othersTransactionsMentioning(store.db, userId, null)
-    ).filter(transaction => namesMemberAsPerson(transaction.payload, userId)).length,
+    ).filter(
+      transaction => isVisible(transaction) && namesMemberAsPerson(transaction.payload, userId),
+    ).length,
     personalDashboards: await countAccountDashboards(store.db, userId),
     patternContributions: await countAccountContributions(store.db, userId),
   };
@@ -68,7 +73,17 @@ async function ledgersSharedWithOthers(
   return shared;
 }
 
-/** A refund links only to a purchase in its own ledger. */
+type LooseRow = { id: string; payload: Readonly<Record<string, unknown>> };
+
+/** As reads decide it: a row is hidden when it or the purchase it refunds was hidden. */
+function visibleToCaller(hiddenIds: ReadonlySet<string>): (row: LooseRow) => boolean {
+  return row => {
+    const { refundOf } = row.payload;
+    return !hiddenIds.has(row.id) && !(typeof refundOf === 'string' && hiddenIds.has(refundOf));
+  };
+}
+
+/** A refund links only to a purchase in its own ledger. Deletion refuses on this count, hidden or not. */
 async function otherAuthorsLinkedRefunds(store: Store, userId: string): Promise<number> {
   const ownIds = new Set(await ownedTransactionIds(store.db, userId));
 

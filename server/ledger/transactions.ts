@@ -36,6 +36,7 @@ const transactionRowSchema = z
     revision: z.number().int().positive(),
     payload: storedJson(storedInputSchema),
     created_at: z.string(),
+    hidden: z.coerce.number(),
   })
   .transform((row): LedgerTransaction => ({
     ...row.payload,
@@ -44,6 +45,7 @@ const transactionRowSchema = z
     groupId: row.group_id,
     revision: row.revision,
     createdAt: row.created_at,
+    hidden: row.hidden !== 0,
   }));
 
 const aliasRowSchema = z
@@ -82,7 +84,7 @@ export async function ledgerTransactions(
   return (
     await database
       .prepare(
-        'SELECT id,group_id,owner_id,revision,payload,created_at FROM transactions WHERE group_id=? ORDER BY created_at DESC',
+        'SELECT id,group_id,owner_id,revision,payload,created_at,hidden FROM transactions WHERE group_id=? ORDER BY created_at DESC',
       )
       .all(ledgerId)
   ).map(parseTransactionRow);
@@ -95,7 +97,7 @@ export async function ownedLedgerTransactions(
   return (
     await database
       .prepare(
-        'SELECT id,group_id,owner_id,revision,payload,created_at FROM transactions WHERE group_id=? AND owner_id=?',
+        'SELECT id,group_id,owner_id,revision,payload,created_at,hidden FROM transactions WHERE group_id=? AND owner_id=?',
       )
       .all(key.ledgerId, key.ownerId)
   ).map(parseTransactionRow);
@@ -107,7 +109,7 @@ export async function findOwnedTransaction(
 ): Promise<LedgerTransaction | undefined> {
   const row = await database
     .prepare(
-      'SELECT id,group_id,owner_id,revision,payload,created_at FROM transactions WHERE id=? AND owner_id=? AND group_id=?',
+      'SELECT id,group_id,owner_id,revision,payload,created_at,hidden FROM transactions WHERE id=? AND owner_id=? AND group_id=?',
     )
     .get(key.transactionId, key.ownerId, key.ledgerId);
   return row ? parseTransactionRow(row) : undefined;
@@ -121,7 +123,7 @@ export async function transactionsSavedByRequest(
   return (
     await database
       .prepare(
-        'SELECT id,group_id,owner_id,revision,payload,created_at FROM transactions WHERE owner_id=? AND (client_id=? OR (group_id=? AND source_key IS NOT NULL AND source_key=?))',
+        'SELECT id,group_id,owner_id,revision,payload,created_at,hidden FROM transactions WHERE owner_id=? AND (client_id=? OR (group_id=? AND source_key IS NOT NULL AND source_key=?))',
       )
       .all(key.ownerId, key.clientId, key.ledgerId, key.sourceKey)
   ).map(parseTransactionRow);
@@ -161,7 +163,9 @@ export async function insertTransaction(
   transaction: LedgerTransaction,
 ): Promise<void> {
   await database
-    .prepare('INSERT INTO transactions VALUES(?,?,?,?,?,?,?,?)')
+    .prepare(
+      'INSERT INTO transactions(id,group_id,owner_id,client_id,source_key,revision,payload,created_at,hidden) VALUES(?,?,?,?,?,?,?,?,?)',
+    )
     .run(
       transaction.id,
       transaction.groupId,
@@ -171,6 +175,7 @@ export async function insertTransaction(
       transaction.revision,
       JSON.stringify(storedPayloadSchema.parse(transaction)),
       transaction.createdAt,
+      transaction.hidden ? 1 : 0,
     );
 }
 
@@ -186,6 +191,16 @@ export async function updateTransaction(
       transaction.revision,
       transaction.id,
     );
+}
+
+/** Hiding is not an edit: payload and revision stay as they are. */
+export async function setOwnedTransactionHidden(
+  database: Database,
+  key: OwnedTransactionKey & { hidden: boolean },
+): Promise<void> {
+  await database
+    .prepare('UPDATE transactions SET hidden=? WHERE id=? AND owner_id=? AND group_id=?')
+    .run(key.hidden ? 1 : 0, key.transactionId, key.ownerId, key.ledgerId);
 }
 
 // Departure must never be blocked by another member's row: read it loosely, rewrite only its people.
@@ -234,6 +249,20 @@ export async function othersTransactionsBesideOwner(
       )
       .all(ownerId)
   ).map(row => parseStoredRecord('transactions', departureRowSchema, row));
+}
+
+/** Ids of the rows other accounts hid themselves; a refund of one is hidden through it. */
+export async function othersHiddenTransactionIds(
+  database: Database,
+  accountId: string,
+): Promise<Set<string>> {
+  return new Set(
+    (
+      await database
+        .prepare('SELECT id FROM transactions WHERE owner_id<>? AND hidden<>0')
+        .all(accountId)
+    ).map(row => String(row.id)),
+  );
 }
 
 export async function ownedTransactionIds(database: Database, ownerId: string): Promise<string[]> {

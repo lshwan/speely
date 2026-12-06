@@ -106,6 +106,8 @@ export const transactionSchema = z.object({
   revision: z.number().int(),
   createdAt: z.string(),
   patternSuggestion: z.object({ category: categorySchema }).optional(),
+  /** Only its recorder ever receives a hidden row; older servers send no flag. */
+  hidden: z.boolean().default(false),
 });
 
 export type Transaction = z.infer<typeof transactionSchema>;

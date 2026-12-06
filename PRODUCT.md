@@ -93,6 +93,13 @@ framing of the plan's accuracy rules).
     spreading, so a hidden refund stops lowering its purchase.
   - Only won are stored, so foreign-currency instalments are out of scope.
 - First beta: selective transaction hiding only; no ads and no payments.
+  Rules (2026-12-06, `docs/features/transaction-hiding.md`): only the
+  recorder hides or shows a row, including one naming another member as card
+  holder or spender. To every other member it does not exist: not in the
+  list, search, widgets, totals, instalment months or chat, and refused like
+  a missing row on write. The recorder still sees it, marked, and counts it.
+  A refund linked to a hidden purchase is hidden with it. Hiding is not an
+  edit: the revision stays.
 - Undecided (the user's): foreign-currency totals,
   the privacy policy text, the minimum device for the on-device design AI.
 
