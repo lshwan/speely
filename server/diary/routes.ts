@@ -4,12 +4,17 @@ import type { Store } from '../store';
 import { id } from '../route-params';
 import { ledgerIdSchema, requestAccountId } from '../ids';
 import { logEvent } from '../telemetry/server-logger';
+import { ApiError } from '../api-errors';
+import { jevModel } from '../../domain/jev-model';
 import type { AiService } from '../model/ai';
 import type { JevClient } from '../model/jev-client';
 import { checkDesignRequest, listDashboards, reviewDesignTexts, saveDashboard } from './service';
 
 /** A design asks the guard at most twice: the request, then the generated text. */
 const designGuardRequestsPerMinute = 20;
+
+const refusedOutputMessage =
+  '만든 디자인의 문구가 다이어리 꾸미기와 맞지 않아요. 요청을 바꿔 다시 시도하세요.';
 
 export function registerDiaryRoutes(
   app: FastifyInstance,
@@ -69,15 +74,21 @@ export function registerDiaryRoutes(
     { config: { rateLimit: { max: designGuardRequestsPerMinute, timeWindow: '1 minute' } } },
     async request => {
       const ledgerId = id.parse(request.params.groupId);
-      const decision = await reviewDesignTexts({
+      const review = await reviewDesignTexts({
         jev,
         store,
         userId: request.userId,
         groupId: ledgerId,
         input: request.body,
       });
-      logEvent(request.log, { event: 'design.reviewed', accountId: request.userId, ledgerId });
-      return decision;
+      logEvent(request.log, {
+        event: 'design.reviewed',
+        accountId: request.userId,
+        ledgerId,
+        ...review,
+      });
+      if (review.outcome === 'refused') throw new ApiError(422, refusedOutputMessage);
+      return { model: jevModel, allowed: true };
     },
   );
 

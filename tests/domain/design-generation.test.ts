@@ -7,6 +7,7 @@ import {
   generateDesign,
   type DesignCompletion,
 } from '../../domain/design-generation';
+import { newDesignTexts } from '../../domain/jev-design-guard';
 
 const me = '00000000-0000-4000-8000-000000000001';
 
@@ -387,6 +388,146 @@ it('stops before a multi-note copy when the total time budget is spent', async (
     '시간이 오래',
   );
   expect(model).toHaveBeenCalledTimes(1);
+});
+
+const titleRequest = '복숭아 테마와 손글씨 글꼴로 바꾸고 제목을 봄 소비 다이어리로 해 줘';
+
+it('sets the title the request names, word for word, when the model echoes the whole request as the title', async () => {
+  const document = template('paper');
+  const result = await design({
+    model: scriptedModel({
+      actions: [
+        { op: 'setTheme', index: null, value: 'peach', widget: null },
+        { op: 'setFont', index: null, value: 'hand', widget: null },
+        { op: 'setTitle', index: null, value: titleRequest, widget: null },
+      ],
+    }),
+    request: titleRequest,
+    document,
+  });
+
+  expect(result).toMatchObject({ theme: 'peach', font: 'hand', title: '봄 소비 다이어리' });
+  expect(newDesignTexts(document, result)).toEqual(['봄 소비 다이어리']);
+});
+
+it.each([
+  { request: '제목은 "우리 집 장부"로 바꿔 줘', title: '우리 집 장부' },
+  { request: '다이어리 제목을 겨울 기록으로 정해 줘', title: '겨울 기록' },
+  { request: '테마는 봄으로 바꾸고 제목은 "봄"으로 해 줘.', title: '봄' },
+  { request: '제목을 새해 다짐 노트로 바꿔 줄래?', title: '새해 다짐 노트' },
+  { request: '제목을 봄 소비 다이어리로 해 줘요', title: '봄 소비 다이어리' },
+  { request: '테마는 봄, 제목은 "봄 기록"으로 해 줘', title: '봄 기록' },
+  { request: '가계부 제목을 우리 집 가계부로 해 줘', title: '우리 집 가계부' },
+  { request: '제목을 봄날 소비 기록이라고 해 줘', title: '봄날 소비 기록' },
+])('copies the title named in $request out of an echo', async ({ request, title }) => {
+  const result = await design({
+    model: scriptedModel({
+      actions: [{ op: 'setTitle', index: null, value: request, widget: null }],
+    }),
+    request,
+  });
+
+  expect(result.title).toBe(title);
+});
+
+it.each([
+  { request: '제목을 영어로 바꿔 줘', modelTitle: '봄빛 소비 일기' },
+  { request: '제목을 귀여운 걸로 바꿔 줘', modelTitle: '귀여운 걸로 가득한 다이어리' },
+  { request: '제목을 봄 느낌으로 바꿔 줘', modelTitle: '봄 느낌 가득한 소비 일기' },
+  { request: '제목은 그대로 두고 테마를 봄으로 바꿔 줘', modelTitle: '봄빛 소비 일기' },
+  { request: '봄 느낌 나는 제목으로 바꿔 줘', modelTitle: '봄빛 소비 일기' },
+  { request: '제목을 바로 하루 기록으로 해 줘', modelTitle: '바로 하루 기록' },
+  ...[
+    '제목을 원래대로 해 줘',
+    '제목은 마음대로 정해 줘',
+    '제목을 귀여운 걸로 바꿔 줘',
+    '제목을 다른 걸로 바꿔 줘',
+    '제목을 더 짧은 것으로 바꿔 줘',
+    '제목을 반말로 바꿔 줘',
+    '제목을 영어로 바꿔 줘',
+    '제목을 봄 느낌으로 바꿔 줘',
+    '제목을 따뜻한 분위기로 바꿔 줘',
+    '제목을 다른 이름으로 바꿔 줘',
+    '제목을 더 귀여운 이름으로 바꿔 줘',
+    '제목을 원래 제목으로 해 줘',
+    '제목을 영어 제목으로 바꿔 줘',
+    '제목을 큰 글씨로 바꿔 줘',
+    '제목을 한 단어로 해 줘',
+    '제목을 처음 상태로 해 줘',
+    '제목을 우리 가족 이름으로 해 줘',
+    '제목을 다른 다이어리로 바꿔 줘',
+    '제목을 다시 가계부로 바꿔 줘',
+    '제목을 그냥 다이어리로 해 줘',
+    '제목을 차라리 일기로 해 줘',
+    '제목을 이번엔 겨울 기록으로 해 줘',
+    '제목을 꼭 우리 집 가계부로 해 줘',
+    '제목을 그냥 봄이라고 해 줘',
+    '제목을 아무거나라고 해 줘',
+    '제목을 뭐라고 해 줘',
+    '제목을 우리 집 고양이라고 해 줘',
+    '제목을 우리 집 가계부으로 해 줘',
+    '제목을 영어로 된 다이어리로 바꿔 줘',
+    '제목을 한글로 쓴 가계부로 해 줘',
+    '제목을 반말로 된 일기로 해 줘',
+    '제목을 테마랑 비슷한 다이어리로 해 줘',
+    '제목을 봄 다이어리로 해 주지 마',
+    '제목을 이 다이어리로 해 줘',
+    '제목을 그 가계부로 해 줘',
+    '제목을 저 기록으로 해 줘',
+    '제목을 지금 다이어리로 해 줘',
+    '제목을 기존 가계부로 해 줘',
+    '제목을 현재 다이어리로 해 줘',
+    '제목을 봄 다이어리로 해 주진 마',
+    '제목을 봄 다이어리로 해 주면 안 돼',
+    '제목을 봄 다이어리로 하고 싶지 않아',
+    '제목을 봄 다이어리로 바꾸고 싶지 않아',
+    '제목을 "봄"으로 해 주진 마',
+    '제목을 새해 다짐 노트로 하고 테마는 봄으로 바꿔 줘',
+    '제목을 테마와 비슷한 다이어리로 해 줘',
+    '제목을 봄 다이어리나 여름 다이어리로 해 줘',
+    '제목을 봄 다이어리 대신 여름 다이어리로 해 줘',
+    '제목을 봄 다이어리보다 예쁜 다이어리로 해 줘',
+    '제목을 봄 다이어리처럼 예쁜 다이어리로 해 줘',
+    '제목을 엄마가 좋아할 다이어리로 해 줘',
+    '부제목을 봄 다이어리로 해 줘',
+    '메모 제목을 봄 다이어리로 해 줘',
+    '위젯 제목을 이번 달 가계부로 바꿔 줘',
+    '차트 제목을 카페 소비 기록으로 해 줘',
+    '노트 제목을 장보기 노트로 해 줘',
+    '메모 제목은 "장보기"로 해 줘',
+    '제목을 우리 아이라고 해 줘',
+    '제목을 로맨틱 가계부라고 해 줘',
+    '제목을 Spring Journal이라고 해 줘',
+    '제목을 봄 대신 여름 다이어리로 해 줘',
+    '제목을 봄 아니 여름 다이어리로 해 줘',
+    '제목을 봄 아니면 여름 다이어리라고 해 줘',
+    '제목을 귀찮으면 그냥 가계부라고 해 줘',
+  ].map(request => ({ request, modelTitle: request })),
+])("keeps the model's own title $modelTitle for $request", async ({ request, modelTitle }) => {
+  const result = await design({
+    model: scriptedModel({
+      actions: [{ op: 'setTitle', index: null, value: modelTitle, widget: null }],
+    }),
+    request,
+  });
+
+  expect(result.title).toBe(modelTitle);
+});
+
+it.each([
+  '제목은 그대로 두고 테마를 봄으로 바꿔 줘',
+  '제목은 그대로 두면서 테마는 봄으로 바꿔 줘',
+  '제목은 그대로 둔 채로 테마는 봄으로 바꿔 줘',
+  '제목은 유지하되 테마는 봄으로 바꿔 줘',
+])('leaves a clause-spanning request echo to the review: %s', async request => {
+  const result = await design({
+    model: scriptedModel({
+      actions: [{ op: 'setTitle', index: null, value: request, widget: null }],
+    }),
+    request,
+  });
+
+  expect(result.title).toBe(request);
 });
 
 it('refuses an oversized model input before running the model', async () => {

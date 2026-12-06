@@ -29,15 +29,28 @@ export type ShownDesign = { theme: string; font: string; title: string };
 /** Ask the on-device model for a design from the open editor; the first request downloads the model. */
 export async function requestDesign(device: Device, request: string): Promise<void> {
   const page = device.page();
+
+  // A banner left by an earlier failure would read as this request's failure.
+  const closeError = page.getByRole('button', { name: '오류 닫기', exact: true });
+  for (let i = await closeError.count(); i > 0; i--) await device.press(closeError.first());
+  await expect(closeError).toHaveCount(0);
+
   await page.getByRole('textbox', { name: '원하는 다이어리 디자인', exact: true }).fill(request);
   await device.press(page.getByRole('button', { name: '디자인 생성', exact: true }));
 }
 
-/** Wait until the device has applied the design it generated, ready to review and save. */
+/** Wait until the device has applied the design it generated, ready to review and save; an error banner fails at once. */
 export async function expectDesignApplied(device: Device, timeoutMs: number): Promise<void> {
-  await expect(device.page().getByRole('status').filter({ hasText: designApplied })).toBeVisible({
-    timeout: timeoutMs,
-  });
+  const page = device.page();
+  const applied = page.getByRole('status').filter({ hasText: designApplied });
+  const failed = page
+    .getByRole('alert')
+    .filter({ has: page.getByRole('button', { name: '오류 닫기', exact: true }) });
+
+  await expect(applied.or(failed).first()).toBeVisible({ timeout: timeoutMs });
+  expect(await failed.allTextContents(), 'the app showed an error instead of the design').toEqual(
+    [],
+  );
 }
 
 /** The open editor shows this design. */

@@ -16,6 +16,7 @@ import {
   type DesignAction,
   type DesignContext,
   type DesignPlan,
+  withNamedTitle,
 } from './design-plan';
 
 /** One grammar-constrained completion on the device; resolves to the raw JSON text. */
@@ -167,14 +168,17 @@ export async function generateDesign(options: {
   if (user.length > designUserMessageLimit)
     throw new DesignPlanError('요청이 너무 길어요. 요소를 줄여서 다시 시도하세요.');
 
-  const planned = parseDesignPlan(
-    await model({
-      system: designSystemPrompt,
-      user,
-      grammar: designPlanGrammar(context, document.widgets.length),
-      maxTokens: designPlanMaxTokens,
-      timeoutMs: designPlanTimeoutMs,
-    }),
+  const planned = withNamedTitle(
+    parseDesignPlan(
+      await model({
+        system: designSystemPrompt,
+        user,
+        grammar: designPlanGrammar(context, document.widgets.length),
+        maxTokens: designPlanMaxTokens,
+        timeoutMs: designPlanTimeoutMs,
+      }),
+    ),
+    request,
   );
 
   const singleCopied = await copySingleNote({ model, plan: planned, request });

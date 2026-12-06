@@ -422,6 +422,147 @@ export function checkCopiedText(copy: NoteCopy, request: string): void {
       );
 }
 
+/**
+ * 제목 must start the request or a clause, or follow 다이어리/가계부, so a note's or widget's title (메모 제목) never counts.
+ * The title clause must end the request with a plain request to set it; anything after it (해 주진 마) may negate it.
+ */
+const quotedTitlePattern =
+  /(?:^\s*|[,.!?]\s*|(?:고|며|서)\s+|(?:다이어리|가계부)\s*)제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)요?|요)?\s*[.!?~]*\s*$/;
+
+const plainTitlePattern =
+  /(?:^\s*|[,.!?]\s*|(?:고|며|서)\s+|(?:다이어리|가계부)\s*)제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)요?|요)?\s*[.!?~]*\s*$/;
+
+/** A word ending in a particle or connective means the capture ran into another clause; a real title rarely has one. */
+const clauseWordEnding =
+  /(?:은|는|을|를|이|가|의|와|과|나|도|만|고|며|서|되|면|든|에|로|랑|채로|보다|처럼|만큼|같이|한테|에게|까지|부터)$/;
+
+/** Words that name a diary; an unquoted title ending in one is a title, not a description of one. */
+const titleHeadNouns: ReadonlySet<string> = new Set([
+  '다이어리',
+  '가계부',
+  '장부',
+  '기록',
+  '기록장',
+  '일기',
+  '일지',
+  '노트',
+  '수첩',
+  '저널',
+]);
+
+/** One unquoted word is too often a descriptor (영어로, 반말로) to take as a title. */
+const plainTitleMinimumWords = 2;
+
+/** Words that point at another title (다른 다이어리, 그 가계부), hedge (그냥 가계부) or offer an alternative (봄 아니 여름 다이어리): never part of a title. */
+const nonTitleWords: ReadonlySet<string> = new Set([
+  '다른',
+  '원래',
+  '예전',
+  '이전',
+  '처음',
+  '새',
+  '아무',
+  '더',
+  '다시',
+  '그냥',
+  '걍',
+  '아예',
+  '일단',
+  '대신',
+  '꼭',
+  '좀',
+  '뭐',
+  '무엇',
+  '어떤',
+  '그',
+  '저',
+  '이런',
+  '그런',
+  '저런',
+  '지금',
+  '기존',
+  '현재',
+  '해당',
+  '아니',
+  '아냐',
+]);
+
+/** One or two Hangul syllables: a bare noun like 봄 or 소비, too short to carry a description (테마와 비슷한, 엄마가 좋아할). */
+const shortModifierWord = /^[가-힣]{1,2}$/;
+
+/** Short bare words before one diary noun at the end (봄 소비 다이어리); a second diary noun means alternatives (봄 다이어리 대신 …). */
+function isDiaryNounPhrase(words: readonly string[]): boolean {
+  const modifiers = words.slice(0, -1);
+  return (
+    titleHeadNouns.has(words.at(-1) ?? '') &&
+    modifiers.every(word => shortModifierWord.test(word) && !titleHeadNouns.has(word))
+  );
+}
+
+/** An unquoted capture is a title only as two or more short bare words ending in one diary noun, none hedging or a particle. */
+function isPlainTitle(title: string): boolean {
+  const words = title.split(/\s+/);
+  if (words.length < plainTitleMinimumWords || words.some(word => nonTitleWords.has(word)))
+    return false;
+  if (words.some(word => clauseWordEnding.test(word))) return false;
+
+  return isDiaryNounPhrase(words);
+}
+
+const hangulSyllableFirst = 0xac00;
+
+const hangulSyllableLast = 0xd7a3;
+
+const hangulFinalConsonantCount = 28;
+
+function endsInFinalConsonant(text: string): boolean {
+  const code = text.codePointAt(text.length - 1) ?? 0;
+  if (code < hangulSyllableFirst || code > hangulSyllableLast) return false;
+
+  return (code - hangulSyllableFirst) % hangulFinalConsonantCount !== 0;
+}
+
+/** 이라고 and 으로 follow only a final consonant; after a vowel the lazy capture cut the title's own syllable or the request is ungrammatical. */
+function plainTitleBefore(capture: string, marker: string): string | undefined {
+  const needsFinalConsonant = marker === '이라고' || marker === '으로';
+  return needsFinalConsonant && !endsInFinalConsonant(capture) ? undefined : capture;
+}
+
+function plainNamedTitle(request: string): string | undefined {
+  const plain = plainTitlePattern.exec(request);
+  if (!plain) return undefined;
+
+  const [, capture, marker] = plain;
+  const title = plainTitleBefore(capture.trim(), marker);
+  return title && isPlainTitle(title) ? title : undefined;
+}
+
+/** The diary title the request spells out: quoted, or short bare words ending in a diary noun ("제목을 봄 소비 다이어리로 해 줘"). */
+function namedTitle(request: string): string | undefined {
+  const title = quotedTitlePattern.exec(request)?.[1]?.trim() ?? plainNamedTitle(request);
+  if (!title) return undefined;
+
+  return dashboardSchema.shape.title.safeParse(title).success ? title : undefined;
+}
+
+/** A small planner may copy a span of the request around the title it names; that title is then copied alone. */
+export function withNamedTitle(plan: DesignPlan, request: string): DesignPlan {
+  const title = namedTitle(request);
+  if (!title) return plan;
+
+  const isEcho = (value: DesignAction['value']) =>
+    typeof value === 'string' &&
+    value !== title &&
+    value.includes(title) &&
+    request.includes(value);
+
+  return {
+    actions: plan.actions.map(action =>
+      action.op === 'setTitle' && isEcho(action.value) ? { ...action, value: title } : action,
+    ),
+  };
+}
+
 function resolveQuery(plan: PlanQuery, context: DesignContext): LedgerQuery {
   const resolution = resolvePlanQuery(plan, context);
   if (resolution.type === 'refused') throw new DesignPlanError(resolution.message);
