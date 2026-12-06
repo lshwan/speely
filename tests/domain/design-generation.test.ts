@@ -414,7 +414,7 @@ it.each([
   { request: '제목은 "우리 집 장부"로 바꿔 줘', title: '우리 집 장부' },
   { request: '제목을 로맨틱 가계부라고 해 줘', title: '로맨틱 가계부' },
   { request: '다이어리 제목을 가을 기록으로 정해 줘', title: '가을 기록' },
-])('copies a named title from $request', async ({ request, title }) => {
+])('copies the title named in $request out of an echo', async ({ request, title }) => {
   const result = await design({
     model: scriptedModel({
       actions: [{ op: 'setTitle', index: null, value: request, widget: null }],
@@ -425,15 +425,33 @@ it.each([
   expect(result.title).toBe(title);
 });
 
-it("keeps the model's title when the request asks for one without naming it", async () => {
+it.each([
+  '제목을 영어로 바꿔 줘',
+  '제목을 귀여운 걸로 바꿔 줘',
+  '제목을 봄 느낌으로 바꿔 줘',
+  '제목은 그대로 두고 테마를 봄으로 바꿔 줘',
+  '봄 느낌 나는 제목으로 바꿔 줘',
+])("keeps the model's own title for %s", async request => {
   const result = await design({
     model: scriptedModel({
       actions: [{ op: 'setTitle', index: null, value: '봄빛 소비 일기', widget: null }],
     }),
-    request: '봄 느낌 나는 제목으로 바꿔 줘',
+    request,
   });
 
   expect(result.title).toBe('봄빛 소비 일기');
+});
+
+it('leaves a clause-spanning request echo to the review', async () => {
+  const request = '제목은 그대로 두고 테마를 봄으로 바꿔 줘';
+  const result = await design({
+    model: scriptedModel({
+      actions: [{ op: 'setTitle', index: null, value: request, widget: null }],
+    }),
+    request,
+  });
+
+  expect(result.title).toBe(request);
 });
 
 it('refuses an oversized model input before running the model', async () => {

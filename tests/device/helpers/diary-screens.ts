@@ -31,7 +31,8 @@ export async function requestDesign(device: Device, request: string): Promise<vo
   const page = device.page();
   // A banner left by an earlier failure would read as this request's failure.
   const closeError = page.getByRole('button', { name: '오류 닫기', exact: true });
-  while (await closeError.count()) await device.press(closeError.first());
+  for (let i = await closeError.count(); i > 0; i--) await device.press(closeError.first());
+  await expect(closeError).toHaveCount(0);
   await page.getByRole('textbox', { name: '원하는 다이어리 디자인', exact: true }).fill(request);
   await device.press(page.getByRole('button', { name: '디자인 생성', exact: true }));
 }
