@@ -44,19 +44,67 @@ export type SnapshotAccount = z.infer<typeof snapshotAccountSchema>;
 
 export type UpgradeSnapshot = z.infer<typeof upgradeSnapshotSchema>;
 
+/** A kept account signed in with the newest password the deployment accepts, or refused every one. */
+export type KeptAccountSignIn =
+  { type: 'signed-in'; session: StagingSession } | { type: 'refused' };
+
 /** Sign in with the newest password the deployment accepts; a case may have changed it last. */
 export async function signInKeptAccount(
   origin: string,
   account: KeptAccount,
-): Promise<StagingSession> {
+): Promise<KeptAccountSignIn> {
   for (const password of account.passwords) {
     try {
-      return await signIn(origin, { email: account.email, password });
+      return {
+        type: 'signed-in',
+        session: await signIn(origin, { email: account.email, password }),
+      };
     } catch (error) {
       if (!(error instanceof StagingApiError) || error.status !== 401) throw error;
     }
   }
-  throw new Error(`${account.name}: the deployment refused every password its case gave it`);
+  return { type: 'refused' };
+}
+
+/**
+ * What a kept account the deployment refuses means. `fail`: the previous release's own specs passed, so their
+ * accounts exist and a refusal is a defect. `skip`: the candidate's specs drove an older release, and a case that
+ * failed on its screens before sign-up named an account it never created.
+ */
+export type RefusedAccounts = 'fail' | 'skip';
+
+/** A kept account the snapshot leaves out, and why. */
+export type SkippedAccount = { name: string; reason: string };
+
+export type KeptAccountsSnapshot = { accounts: SnapshotAccount[]; skipped: SkippedAccount[] };
+
+const neverSignedUpReason =
+  'the deployment refused every password its case gave it: the case failed before signing it up';
+
+/** Reads every kept account's views through a session kept for the read after the switch. */
+export async function snapshotKeptAccounts(options: {
+  origin: string;
+  accounts: readonly KeptAccount[];
+  refusedAccounts: RefusedAccounts;
+}): Promise<KeptAccountsSnapshot> {
+  const snapshot: KeptAccountsSnapshot = { accounts: [], skipped: [] };
+  for (const account of options.accounts) {
+    const signedIn = await signInKeptAccount(options.origin, account);
+    if (signedIn.type === 'refused') {
+      if (options.refusedAccounts === 'fail')
+        throw new Error(`${account.name}: the deployment refused every password its case gave it`);
+      snapshot.skipped.push({ name: account.name, reason: neverSignedUpReason });
+      continue;
+    }
+    const { session } = signedIn;
+    const { views } = await readAccountViews(session, account.email);
+    snapshot.accounts.push({
+      email: account.email,
+      session: { cookie: session.cookie, csrf: session.csrf },
+      views,
+    });
+  }
+  return snapshot;
 }
 
 /** Everything the API shows the account of what it stores: the summary, then each ledger's records. */

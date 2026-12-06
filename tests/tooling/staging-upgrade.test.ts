@@ -439,8 +439,9 @@ describe('staging upgrade rehearsal: seeding through the previous release', rehe
       output.indexOf('snapshot-upgrade-seed'),
     );
     expect(output).toContain(
-      `CALL tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts ${keptFile}`,
+      `CALL tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts ${keptFile} --refused-accounts fail`,
     );
+    expect(output).not.toContain('seed-previous-release');
     expect(readFileSync(join(runDirectory, 'previous-app-sha256'), 'utf8').trim()).toBe('c0ffee');
     expect(status).toBe(0);
   });
@@ -542,8 +543,8 @@ describe('staging upgrade rehearsal: seeding through the previous release', rehe
     expect(status).toBe(1);
   });
 
-  it("falls back to the candidate's specs and lists for a release older than the case list, and says so", () => {
-    const { run } = rehearsal();
+  it("falls back to the candidate's specs and lists for a release older than the case list, seeds one account through the API first, and says so", () => {
+    const { run, runDirectory } = rehearsal();
     const { status, output } = run(
       [
         recordedRelease(previousImage),
@@ -560,7 +561,34 @@ describe('staging upgrade rehearsal: seeding through the previous release', rehe
       `--grep \\[(W04|W05|W06|W08|W09|W10|W12|W14|W15|W16|W18|W20|W22|W25)\\] KEEP=`,
     );
     expect(output).toContain(`IN=${repositoryDirectory}\n`);
+    const keptFile = join(runDirectory, 'upgrade-accounts.jsonl');
+    const apiSeed = output.indexOf(
+      `CALL tsx scripts/operations/staging/seed-previous-release.ts --accounts ${keptFile}\n`,
+    );
+    expect(apiSeed).toBeGreaterThan(-1);
+    expect(apiSeed).toBeLessThan(output.indexOf('CALL npm run test:acceptance'));
+    expect(output).toContain(
+      `CALL tsx scripts/operations/staging/snapshot-upgrade-seed.ts --accounts ${keptFile} --refused-accounts skip`,
+    );
     expect(status).toBe(0);
+  });
+
+  it('fails before any seed case when a release older than the case list refuses the screen-free API seed', () => {
+    const { run } = rehearsal();
+    const { status, output } = run(
+      [
+        recordedRelease(previousImage),
+        stubbedPhone,
+        preparedTree('none'),
+        'SPEELY_PHYSICAL_SERIAL=R5TEST',
+        'run_tsx() { echo "CALL tsx $*"; case "$1" in *seed-previous-release.ts) return 1 ;; esac; }',
+        'step_previous',
+      ].join('\n'),
+    );
+    expect(output).toContain('the previous release refused the screen-free API seed');
+    expect(output).not.toContain('CALL npm run test:acceptance');
+    expect(output).not.toContain('snapshot-upgrade-seed');
+    expect(status).toBe(1);
   });
 
   it('skips the Android app of a release older than the rehearsal, names the commit and the coverage lost, and records it', () => {
