@@ -79,7 +79,7 @@ export type SkippedAccount = { name: string; reason: string };
 export type KeptAccountsSnapshot = { accounts: SnapshotAccount[]; skipped: SkippedAccount[] };
 
 const neverSignedUpReason =
-  'the deployment refused every password its case gave it: the case failed before signing it up';
+  "the deployment refused every password its case gave it, as it does an account a case never signed up (one that failed on the previous release's screens first)";
 
 /** Reads every kept account's views through a session kept for the read after the switch. */
 export async function snapshotKeptAccounts(options: {

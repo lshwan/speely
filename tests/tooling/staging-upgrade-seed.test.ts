@@ -309,7 +309,7 @@ describe('snapshotting the kept accounts before the switch', () => {
       {
         name: '떠나는 주인',
         reason:
-          'the deployment refused every password its case gave it: the case failed before signing it up',
+          "the deployment refused every password its case gave it, as it does an account a case never signed up (one that failed on the previous release's screens first)",
       },
     ]);
     expect(snapshot.accounts.map(account => account.email)).toEqual(['rule@resend.dev']);
