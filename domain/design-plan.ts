@@ -431,7 +431,7 @@ const plainTitlePattern =
 /** A word ending in a particle or connective means the capture ran into another clause; a real title rarely has one. */
 const clauseWordEnding = /(?:은|는|을|를|도|만|고|며|서|되|에|채로)$/;
 
-/** "제목을 X로 해 줘" names a title only when X ends in a word that names a diary (봄 소비 다이어리); otherwise X says how to change it. */
+/** Words that name a diary; an unquoted title ending in one is a title, not a description of one. */
 const titleHeadNouns: ReadonlySet<string> = new Set([
   '다이어리',
   '가계부',
@@ -445,8 +445,11 @@ const titleHeadNouns: ReadonlySet<string> = new Set([
   '저널',
 ]);
 
-/** First words that point at another title rather than name one (다른 다이어리, 새 가계부). */
-const referringFirstWords: ReadonlySet<string> = new Set([
+/** One unquoted word is too often a descriptor (영어로, 반말로) to take as a title. */
+const plainTitleMinimumWords = 2;
+
+/** First words that point at another title or hedge the request (다른 다이어리, 그냥 가계부), not part of a title. */
+const nonTitleFirstWords: ReadonlySet<string> = new Set([
   '다른',
   '원래',
   '예전',
@@ -455,23 +458,35 @@ const referringFirstWords: ReadonlySet<string> = new Set([
   '새',
   '새로운',
   '아무',
+  '아무거나',
   '더',
+  '다시',
+  '그냥',
+  '걍',
+  '차라리',
+  '아예',
+  '일단',
+  '대신',
+  '꼭',
+  '좀',
+  '이번엔',
+  '이번에는',
+  '뭐',
+  '무엇',
+  '어떤',
 ]);
 
-function isTitleWithHeadNoun(words: readonly string[]): boolean {
-  return (
-    words.length >= 2 &&
-    titleHeadNouns.has(words.at(-1) ?? '') &&
-    !referringFirstWords.has(words[0])
-  );
+function endsInDiaryNoun(words: readonly string[]): boolean {
+  return titleHeadNouns.has(words.at(-1) ?? '');
 }
 
-/** A plain capture is a title when the request quotes it as one (…라고 해 줘), or when it ends in a diary noun. */
+/** An unquoted capture is a title only when it has two or more words, starts with none that hedges, and either the request quotes it (…라고 해 줘) or it ends in a diary noun. */
 function isPlainTitle(title: string, marker: string): boolean {
   const words = title.split(/\s+/);
+  if (words.length < plainTitleMinimumWords || nonTitleFirstWords.has(words[0])) return false;
   if (words.some(word => clauseWordEnding.test(word))) return false;
 
-  return marker.endsWith('라고') || isTitleWithHeadNoun(words);
+  return marker.endsWith('라고') || endsInDiaryNoun(words);
 }
 
 /** The diary title the request spells out: quoted, quotative, or ending in a diary noun ("제목을 봄 소비 다이어리로 해 줘"). */

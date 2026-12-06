@@ -453,6 +453,14 @@ it.each([
     '제목을 처음 상태로 해 줘',
     '제목을 우리 가족 이름으로 해 줘',
     '제목을 다른 다이어리로 바꿔 줘',
+    '제목을 다시 가계부로 바꿔 줘',
+    '제목을 그냥 다이어리로 해 줘',
+    '제목을 차라리 일기로 해 줘',
+    '제목을 이번엔 겨울 기록으로 해 줘',
+    '제목을 꼭 우리 집 가계부로 해 줘',
+    '제목을 그냥 봄이라고 해 줘',
+    '제목을 아무거나라고 해 줘',
+    '제목을 뭐라고 해 줘',
   ].map(request => ({ request, modelTitle: request })),
 ])("keeps the model's own title $modelTitle for $request", async ({ request, modelTitle }) => {
   const result = await design({
