@@ -423,7 +423,7 @@ export function checkCopiedText(copy: NoteCopy, request: string): void {
 }
 
 const namedTitlePattern =
-  /제목(?:을|를|은|는)\s*["'“‘「]?\s*([^,.!?\n"'“”‘’「」]+?)\s*["'”’」]?\s*(?:이라고|라고|으로|로)\s*(?:해|하|바꿔|바꾸|변경|정해|정하|지어|붙여|달아|만들어|써)/;
+  /제목(?:을|를|은|는)\s*["'“‘「]?\s*([^,.!?\n"'“”‘’「」]+?)\s*["'”’」]?\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)/;
 
 /** A capture that runs past a clause or a second object is not one title. */
 const clauseBreakPattern = /(?:고|며|를)\s/;

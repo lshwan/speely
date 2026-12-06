@@ -414,6 +414,7 @@ it.each([
   { request: '제목은 "우리 집 장부"로 바꿔 줘', title: '우리 집 장부' },
   { request: '제목을 로맨틱 가계부라고 해 줘', title: '로맨틱 가계부' },
   { request: '다이어리 제목을 가을 기록으로 정해 줘', title: '가을 기록' },
+  { request: '제목을 바로 하루 기록으로 하고 테마는 봄으로 바꿔 줘', title: '바로 하루 기록' },
 ])('copies the title named in $request out of an echo', async ({ request, title }) => {
   const result = await design({
     model: scriptedModel({
@@ -431,6 +432,7 @@ it.each([
   { request: '제목을 봄 느낌으로 바꿔 줘', modelTitle: '봄 느낌 가득한 소비 일기' },
   { request: '제목은 그대로 두고 테마를 봄으로 바꿔 줘', modelTitle: '봄빛 소비 일기' },
   { request: '봄 느낌 나는 제목으로 바꿔 줘', modelTitle: '봄빛 소비 일기' },
+  { request: '제목을 바로 하루 기록으로 해 줘', modelTitle: '바로 하루 기록' },
 ])("keeps the model's own title $modelTitle for $request", async ({ request, modelTitle }) => {
   const result = await design({
     model: scriptedModel({

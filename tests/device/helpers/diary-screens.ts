@@ -43,7 +43,9 @@ export async function requestDesign(device: Device, request: string): Promise<vo
 export async function expectDesignApplied(device: Device, timeoutMs: number): Promise<void> {
   const page = device.page();
   const applied = page.getByRole('status').filter({ hasText: designApplied });
-  const failed = page.getByRole('alert');
+  const failed = page
+    .getByRole('alert')
+    .filter({ has: page.getByRole('button', { name: '오류 닫기', exact: true }) });
 
   await expect(applied.or(failed).first()).toBeVisible({ timeout: timeoutMs });
   expect(await failed.allTextContents(), 'the app showed an error instead of the design').toEqual(
