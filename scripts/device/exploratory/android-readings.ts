@@ -165,6 +165,14 @@ export function screenElements(uiDumpXml: string, packages: ReadonlySet<string>)
   });
 }
 
+/** The packages that own an element of a `uiautomator dump`, each once, in screen order. */
+export function screenPackages(uiDumpXml: string): string[] {
+  const packages = [...uiDumpXml.matchAll(/<node\b[^>]*>/g)].map(
+    ([tag]) => attributesOf(tag).get('package') ?? '',
+  );
+  return [...new Set(packages.filter(Boolean))];
+}
+
 /** Characters `adb shell input text` can carry through the phone's shell without quoting. */
 const shellSafeText = /^[A-Za-z0-9 .,@_-]+$/;
 

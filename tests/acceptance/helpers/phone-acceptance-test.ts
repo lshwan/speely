@@ -11,6 +11,7 @@ import {
   watchAppErrors,
   type AppError,
 } from './browser-guards';
+import { describePermissionDialog } from './permission-dialog-dump';
 import { phoneNetwork, type PhoneNetwork } from './phone-network';
 import { phoneAdbPath } from './phone-settings';
 import { phoneModelAnnotation } from '../../../scripts/device/run-log-records';
@@ -30,8 +31,20 @@ export type AcceptancePhone = {
 
 const systemButtonWaitMs = 10_000;
 
+/** Attach what uiautomator sees of Android's permission dialog, so a missed button shows its real labels. */
+async function attachPermissionDialogDump(adb: DeviceAdb): Promise<void> {
+  const description = await adb.run('exec-out', 'uiautomator', 'dump', '/dev/tty').then(
+    ({ stdout }) => describePermissionDialog(stdout),
+    (error: unknown) =>
+      `uiautomator dump failed: ${error instanceof Error ? error.message : String(error)}`,
+  );
+  await acceptanceTest
+    .info()
+    .attach('permission-dialog-dump', { body: description, contentType: 'text/plain' });
+}
+
 async function pressFirstSystemButton(
-  device: AndroidDevice,
+  { device, adb }: { device: AndroidDevice; adb: DeviceAdb },
   alternatives: readonly AndroidSelector[],
 ): Promise<void> {
   for (const selector of alternatives) {
@@ -49,6 +62,7 @@ async function pressFirstSystemButton(
       )
       .join(' '),
   );
+  await attachPermissionDialogDump(adb);
   throw new Error(`No system button matched any of: ${tried.join('; ')}`);
 }
 
@@ -69,7 +83,7 @@ async function openAcceptancePhone(
     adb,
     model,
     network: phoneNetwork(adb),
-    pressSystemButton: alternatives => pressFirstSystemButton(device, alternatives),
+    pressSystemButton: alternatives => pressFirstSystemButton({ device, adb }, alternatives),
     page: () => current,
     relaunch: async () => {
       current = await launch();

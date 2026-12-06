@@ -82,7 +82,8 @@ async function deleteRemotely(target: TracedOrigin, tracked: TrackedAccount): Pr
   const signedIn = await signInWithAny(target, tracked);
   if (!signedIn)
     throw new Error(
-      'the deployment refused every password the case gave it, so the account may still be there',
+      'the deployment refused every password the case gave it: the account may still be there, ' +
+        'or the case failed before it signed the account up',
     );
   try {
     const deletion = await respectingRateLimit(() =>
