@@ -416,7 +416,6 @@ it.each([
   { request: '다이어리 제목을 겨울 기록으로 정해 줘', title: '겨울 기록' },
   { request: '테마는 봄으로 바꾸고 제목은 "봄"으로 해 줘.', title: '봄' },
   { request: '제목을 새해 다짐 노트로 바꿔 줄래?', title: '새해 다짐 노트' },
-  { request: '제목을 우리 아이라고 해 줘', title: '우리 아이' },
   { request: '제목을 Spring Journal이라고 해 줘', title: 'Spring Journal' },
   { request: '제목을 우리집 2026이라고 해 줘', title: '우리집 2026' },
   { request: '제목을 봄날 소비 기록이라고 해 줘', title: '봄날 소비 기록' },
@@ -484,6 +483,14 @@ it.each([
     '제목을 봄 다이어리로 바꾸고 싶지 않아',
     '제목을 "봄"으로 해 주진 마',
     '제목을 새해 다짐 노트로 하고 테마는 봄으로 바꿔 줘',
+    '제목을 테마와 비슷한 다이어리로 해 줘',
+    '제목을 봄 다이어리나 여름 다이어리로 해 줘',
+    '제목을 봄 다이어리 대신 여름 다이어리로 해 줘',
+    '제목을 봄 다이어리보다 예쁜 다이어리로 해 줘',
+    '제목을 봄 다이어리처럼 예쁜 다이어리로 해 줘',
+    '제목을 엄마가 좋아할 다이어리로 해 줘',
+    '부제목을 봄 다이어리로 해 줘',
+    '제목을 우리 아이라고 해 줘',
   ].map(request => ({ request, modelTitle: request })),
 ])("keeps the model's own title $modelTitle for $request", async ({ request, modelTitle }) => {
   const result = await design({

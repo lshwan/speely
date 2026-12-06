@@ -424,13 +424,14 @@ export function checkCopiedText(copy: NoteCopy, request: string): void {
 
 /** The title clause must end the request with a plain request to set it; anything after it (하고 싶지 않아, 해 주진 마) may negate it. */
 const quotedTitlePattern =
-  /제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요)?\s*[.!?~]*\s*$/;
+  /(?:^|[^가-힣])제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요)?\s*[.!?~]*\s*$/;
 
 const plainTitlePattern =
-  /제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요)?\s*[.!?~]*\s*$/;
+  /(?:^|[^가-힣])제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요)?\s*[.!?~]*\s*$/;
 
 /** A word ending in a particle or connective means the capture ran into another clause; a real title rarely has one. */
-const clauseWordEnding = /(?:은|는|을|를|도|만|고|며|서|되|에|로|랑|채로)$/;
+const clauseWordEnding =
+  /(?:은|는|을|를|이|가|의|와|과|나|도|만|고|며|서|되|에|로|랑|채로|보다|처럼|만큼|같이|한테|에게|까지|부터)$/;
 
 /** Words that name a diary; an unquoted title ending in one is a title, not a description of one. */
 const titleHeadNouns: ReadonlySet<string> = new Set([
@@ -491,13 +492,25 @@ function endsInDiaryNoun(words: readonly string[]): boolean {
   return titleHeadNouns.has(words.at(-1) ?? '');
 }
 
+/** One or two Hangul syllables: a bare noun like 봄 or 소비, too short to carry a description (테마와 비슷한, 엄마가 좋아할). */
+const shortModifierWord = /^[가-힣]{1,2}$/;
+
+/** Short bare words before one diary noun at the end (봄 소비 다이어리); a second diary noun means alternatives (봄 다이어리 대신 …). */
+function isDiaryNounPhrase(words: readonly string[]): boolean {
+  const modifiers = words.slice(0, -1);
+  return (
+    endsInDiaryNoun(words) &&
+    modifiers.every(word => shortModifierWord.test(word) && !titleHeadNouns.has(word))
+  );
+}
+
 /** An unquoted capture is a title only when it has two or more words, starts with none that hedges, and either the request quotes it (…라고 해 줘) or it ends in a diary noun. */
 function isPlainTitle(title: string, marker: string): boolean {
   const words = title.split(/\s+/);
   if (words.length < plainTitleMinimumWords || nonTitleFirstWords.has(words[0])) return false;
   if (words.some(word => clauseWordEnding.test(word))) return false;
 
-  return marker.endsWith('라고') || endsInDiaryNoun(words);
+  return marker.endsWith('라고') || isDiaryNounPhrase(words);
 }
 
 const hangulSyllableFirst = 0xac00;
@@ -517,8 +530,8 @@ function lastSoundOf(text: string): LastSound {
 }
 
 /**
- * 이라고 and 으로 follow only a final consonant, so after a vowel the 이 is the title's own (우리 아이라고) and 으로 cannot
- * follow. After a final consonant 이라고 may still hide a title's 이 (고양이라고), so only a diary noun settles it.
+ * 이라고 and 으로 follow only a final consonant, so after a vowel the capture lost the title's own 이 (우리 아이라고) or
+ * is ungrammatical. After a final consonant 이라고 may still hide a title's 이 (고양이라고), so only a diary noun settles it.
  */
 function plainTitleBefore(capture: string, marker: string): string | undefined {
   const sound = lastSoundOf(capture);
@@ -526,8 +539,7 @@ function plainTitleBefore(capture: string, marker: string): string | undefined {
     case 'not-hangul':
       return capture;
     case 'vowel':
-      if (marker === '이라고') return `${capture}이`;
-      return marker === '으로' ? undefined : capture;
+      return marker === '이라고' || marker === '으로' ? undefined : capture;
     case 'consonant':
       if (marker === '이라고' && !endsInDiaryNoun(capture.split(/\s+/))) return undefined;
       return capture;
