@@ -267,6 +267,26 @@ it('hides a refund with its purchase, and keeps an instalment plan out of the ot
   });
 });
 
+it('hides a refund saved after its purchase was hidden, in the save reply and for the partner', async () => {
+  const ledger = await sharedLedger();
+  const { recorder, partner } = ledger;
+  const purchase = await ledger.save(recorder, input({ merchant: hiddenMerchant, amount: 20_000 }));
+  await ledger.save(partner, input({ amount: 7000 }));
+  await ledger.setHidden(recorder, purchase.id, true);
+
+  const refund = await ledger.save(
+    recorder,
+    input({ merchant: hiddenMerchant, amount: 5000, kind: 'refund', refundOf: purchase.id }),
+  );
+  expect(refund).toMatchObject({ hidden: true });
+
+  const partnerRows = await ledger.listed(partner);
+  expect(partnerRows.map(row => row.id)).not.toContain(refund.id);
+  expect(JSON.stringify(partnerRows)).not.toContain(hiddenMerchant);
+  expect((await ledger.query(partner)).summary).toMatchObject({ total: 7000, count: 1 });
+  expect((await ledger.query(recorder)).summary.total).toBe(22_000);
+});
+
 it('lets the recorder hide only a refund, so the other member sees the whole purchase', async () => {
   const ledger = await sharedLedger();
   const { recorder, partner } = ledger;
