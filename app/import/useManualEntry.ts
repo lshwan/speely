@@ -7,6 +7,7 @@ import {
 } from '../../domain/contracts';
 import { failureMessage } from '../../domain/failure-message';
 import { seoulDate } from '../../domain/ledger';
+import { cancelledInstallmentPurchase, type RefundClue } from '../../domain/refund-link';
 import type { ManualDraft } from '../offline/manual-drafts';
 import type { People } from '../ledger/PeopleFields';
 import type { SaveTransactions } from './transaction-save';
@@ -17,13 +18,53 @@ type ManualKind = 'purchase' | 'refund';
 
 type Category = TransactionInput['category'];
 
+/** A refund's link to its purchase: the one the form suggests until the person picks one or none. */
+type RefundChoice = { type: 'suggested' } | { type: 'chosen'; purchaseId: string | null };
+
 /** The form's text fields by name; a field that was missing reads as undefined. */
 type FormValues = Partial<Record<string, string>>;
 
 const categoryOptions = categorySchema.options;
 
+const emptyRefundClue: RefundClue = { merchant: '', amountWon: 0, date: '' };
+
+const suggestedRefund: RefundChoice = { type: 'suggested' };
+
 function manualKindFromChoice(choice: string): ManualKind {
   return choice === 'refund' ? 'refund' : 'purchase';
+}
+
+function refundClueFrom(entered: FormValues): RefundClue {
+  return {
+    merchant: entered.merchant ?? '',
+    amountWon: Number(entered.amount ?? ''),
+    date: entered.date ?? '',
+  };
+}
+
+function linkedPurchaseId(choice: RefundChoice, suggested: Transaction | undefined): string | null {
+  switch (choice.type) {
+    case 'suggested':
+      return suggested?.id ?? null;
+    case 'chosen':
+      return choice.purchaseId;
+    default:
+      return choice satisfies never;
+  }
+}
+
+function restoredRefundChoice(saved: ManualDraft): RefundChoice {
+  const chosen: RefundChoice = { type: 'chosen', purchaseId: saved.refundOf };
+  switch (saved.refundLink) {
+    case 'chosen':
+      return chosen;
+    case 'suggested':
+      return suggestedRefund;
+    case undefined:
+      return saved.refundOf ? chosen : suggestedRefund;
+    default:
+      return saved.refundLink satisfies never;
+  }
 }
 
 function formValues(form: HTMLFormElement): FormValues {
@@ -91,14 +132,25 @@ export function useManualEntry({
   const values = useRef<FormValues>({});
   const [groupCategoryId, setGroupCategoryId] = useState<string | null>(null);
   const [kind, setKind] = useState<ManualKind>('purchase');
-  const [refundOf, setRefundOf] = useState<string | null>(null);
+  const [refundChoice, setRefundChoice] = useState<RefundChoice>(suggestedRefund);
+  const [refundClue, setRefundClue] = useState<RefundClue>(emptyRefundClue);
   const [category, setCategory] = useState<Category>(categoryOptions[0]);
   // An untouched date input remounted by a tab switch shows its defaultValue again: never read the clock per render.
   const [startDate, setStartDate] = useState<string | null>(null);
   const clientId = useRef<string>(crypto.randomUUID());
   const { busy, setError, runBusy } = activity;
-  const refundLinked = kind === 'refund' && !!refundOf;
-  const peopleShown = refundLinked ? (ownRows.find(row => row.id === refundOf) ?? people) : people;
+  const suggestedPurchase =
+    kind === 'refund' && refundChoice.type === 'suggested'
+      ? cancelledInstallmentPurchase(ownRows, refundClue)
+      : undefined;
+  const refundOf = kind === 'refund' ? linkedPurchaseId(refundChoice, suggestedPurchase) : null;
+  const linkedPurchase = ownRows.find(row => row.id === refundOf);
+  const refundLinked = !!refundOf;
+  const peopleShown = linkedPurchase ?? people;
+  const categoryShown = linkedPurchase?.category ?? category;
+  const groupCategoryIdShown = linkedPurchase
+    ? (linkedPurchase.groupCategoryId ?? null)
+    : groupCategoryId;
 
   function open() {
     setStartDate(current => current ?? seoulDate(new Date()));
@@ -112,13 +164,15 @@ export function useManualEntry({
 
   function recordValues(form: HTMLFormElement): FormValues {
     values.current = formValues(form);
+    setRefundClue(refundClueFrom(values.current));
     return values.current;
   }
 
   function startNext() {
     clientId.current = crypto.randomUUID();
     values.current = {};
-    setRefundOf(null);
+    setRefundClue(emptyRefundClue);
+    setRefundChoice(suggestedRefund);
     setFormVersion(version => version + 1);
   }
 
@@ -161,10 +215,11 @@ export function useManualEntry({
       time: saved.time,
       installments: saved.installments,
     };
+    setRefundClue(refundClueFrom(values.current));
     clientId.current = saved.clientId;
     setPeople({ payerId: saved.payerId, consumerId: saved.consumerId });
     setKind(saved.kind);
-    setRefundOf(saved.refundOf);
+    setRefundChoice(restoredRefundChoice(saved));
     setCategory(saved.category);
     setGroupCategoryId(saved.groupCategoryId);
     setFormVersion(version => version + 1);
@@ -182,9 +237,10 @@ export function useManualEntry({
       time: entered.time ?? '',
       installments: entered.installments ?? '',
       kind,
-      category,
-      groupCategoryId,
+      category: categoryShown,
+      groupCategoryId: groupCategoryIdShown,
       refundOf,
+      refundLink: refundChoice.type,
       payerId: people.payerId ?? null,
       consumerId: people.consumerId ?? null,
     };
@@ -230,12 +286,12 @@ export function useManualEntry({
           time: entered.time || null,
           kind: entered.kind,
           installments: Number(entered.installments),
-          category,
-          groupCategoryId,
+          category: categoryShown,
+          groupCategoryId: groupCategoryIdShown,
           classification: 'confirmed',
           source: 'manual',
           sourceKey: null,
-          refundOf: kind === 'refund' ? refundOf : null,
+          refundOf,
         });
         await save([row]);
       },
@@ -245,7 +301,7 @@ export function useManualEntry({
 
   function changeKind(choice: string) {
     setKind(manualKindFromChoice(choice));
-    setRefundOf(null);
+    setRefundChoice(suggestedRefund);
   }
 
   function changePeople(changed: Partial<People>) {
@@ -258,7 +314,7 @@ export function useManualEntry({
   }
 
   function linkRefund(id: string | null) {
-    setRefundOf(id);
+    setRefundChoice({ type: 'chosen', purchaseId: id });
     const original = ownRows.find(row => row.id === id);
     if (!original) return;
 
@@ -278,8 +334,8 @@ export function useManualEntry({
     refundLinked,
     kind,
     refundOf,
-    category,
-    groupCategoryId,
+    category: categoryShown,
+    groupCategoryId: groupCategoryIdShown,
     open,
     resetIfUntouched,
     recordValues,

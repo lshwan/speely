@@ -1,11 +1,5 @@
 import type { Transaction } from '../../domain/contracts';
-
-function remainingAmountWon(purchase: Transaction, rows: readonly Transaction[]): number {
-  const refundedWon = rows
-    .filter(refund => refund.kind === 'refund' && refund.refundOf === purchase.id)
-    .reduce((sum, refund) => sum + refund.amount, 0);
-  return purchase.amount - refundedWon;
-}
+import { remainingAmountWon } from '../../domain/refund-link';
 
 /** Links a refund to one of the user's own purchases that still has an amount left to refund. */
 export function RefundLink({

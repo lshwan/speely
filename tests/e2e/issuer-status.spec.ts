@@ -62,19 +62,34 @@ test('the import sheet shows every issuer with its evidence for the input path i
   ).toBeVisible();
   await expect(dialog).not.toContainText('지원');
 
-  const summary = dialog.getByText('카드사 확인 · 파일', { exact: true });
-  await summary.focus();
-  await page.keyboard.press('Escape');
+  await dialog.getByText('카드사 확인 · 파일', { exact: true }).click();
   await expect(fileStatuses).toBeHidden();
-  await expect(dialog).toBeVisible();
-
-  await summary.click();
+  await dialog.getByText('카드사 확인 · 파일', { exact: true }).click();
   await expect(fileStatuses).toBeVisible();
   await dialog.getByLabel('카드 사용 원문', { exact: true }).focus();
   await expect(fileStatuses).toBeHidden();
 
   await dialog.getByRole('button', { name: '표 구조 확인', exact: true }).click();
   await expect(dialog.getByText(/^카드사 확인 · /)).toHaveCount(0);
+});
+
+test('Escape closes the issuer panel back to its summary, and the import sheet on the next press', async ({
+  page,
+}) => {
+  const dialog = await openImportSheet(page);
+  const summary = dialog.locator('.issuer-status summary');
+  const tableStatuses = dialog.getByRole('list', { name: '카드사별 확인 상태 · 표', exact: true });
+
+  await summary.click();
+  await tableStatuses.getByRole('listitem').first().click();
+  await expect(summary).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(tableStatuses).toBeHidden();
+  await expect(summary).toBeFocused();
+  await expect(dialog).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });
 
 for (const viewport of [
