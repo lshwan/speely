@@ -2,6 +2,11 @@ import { z } from 'zod';
 import { transactionSaveLimit } from '../../domain/contracts';
 import { categoryConsentVersion } from '../../domain/jev-category';
 import { patternConsentVersion } from '../../domain/account-contracts';
+import {
+  designTextLimit,
+  designTextSources,
+  requestEchoKinds,
+} from '../../domain/jev-design-guard';
 
 /** Every field a log line may carry. Values are ids, counts, durations and fixed enums only, so no card text, amount, name, email, token or body can match. */
 const accountId = z.uuid();
@@ -59,6 +64,17 @@ const designReviewOutcomes = ['no_new_text', 'allowed', 'refused'] as const;
 
 export type DesignReviewOutcome = (typeof designReviewOutcomes)[number];
 
+/** One text a design review was sent: the document part it came from, its size and whether it copies the request. */
+const designTextShapeSchema = z
+  .object({
+    source: z.enum(designTextSources).optional(),
+    sizeBytes,
+    requestEcho: z.enum(requestEchoKinds),
+  })
+  .strict();
+
+export type DesignTextShape = z.infer<typeof designTextShapeSchema>;
+
 const deviceErasureKeyOutcomes = ['linked', 'already_linked'] as const;
 
 export type DeviceErasureKeyOutcome = (typeof deviceErasureKeyOutcomes)[number];
@@ -105,6 +121,7 @@ const businessEventSchema = z.discriminatedUnion('event', [
     ledgerId,
     outcome: z.enum(designReviewOutcomes),
     textCount: count,
+    textShapes: z.array(designTextShapeSchema).max(designTextLimit),
   }),
   event('dashboard.saved', { accountId, ledgerId, dashboardId: z.uuid(), revision: count }),
   event('transactions.saved', {

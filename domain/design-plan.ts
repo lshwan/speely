@@ -19,6 +19,7 @@ import {
   jsonString,
   jsonStructure,
 } from './json-grammar';
+import { requestEchoKind, withoutSpacing } from './jev-design-guard';
 import {
   planQuerySchema,
   resolvePlanQuery,
@@ -545,21 +546,103 @@ function namedTitle(request: string): string | undefined {
   return dashboardSchema.shape.title.safeParse(title).success ? title : undefined;
 }
 
-/** A small planner may copy a span of the request around the title it names; that title is then copied alone. */
+/** Whether a planned diary title is a span of the request around the named title, longer than it, however spaced. */
+function isTitleEcho(text: string, title: string, request: string): boolean {
+  const compactText = withoutSpacing(text);
+  const compactTitle = withoutSpacing(title);
+  return (
+    compactText !== compactTitle &&
+    compactText.includes(compactTitle) &&
+    requestEchoKind(text, request) !== 'not_in_request'
+  );
+}
+
+/** Every position at which `part` occurs in `whole`. */
+function occurrences(whole: string, part: string): number[] {
+  const positions: number[] = [];
+  for (let at = whole.indexOf(part); at >= 0; at = whole.indexOf(part, at + 1)) positions.push(at);
+  return positions;
+}
+
+/**
+ * Whether a planned widget text copies the title clause: a span of the request, spacing ignored, that covers the
+ * title where the clause names it and reaches past it. The clause ends the request, so that is the title's last
+ * occurrence; a note that quotes the title elsewhere ("봄 소비 다이어리로 아껴 보자") is not an echo.
+ */
+function isTitleClauseEcho(
+  text: string | null | undefined,
+  title: string,
+  request: string,
+): boolean {
+  if (!text) return false;
+  const compactText = withoutSpacing(text);
+  const compactRequest = withoutSpacing(request);
+  const titleStart = compactRequest.lastIndexOf(withoutSpacing(title));
+  const titleEnd = titleStart + withoutSpacing(title).length;
+  if (!compactText || titleStart < 0 || compactText.length <= titleEnd - titleStart) return false;
+
+  return occurrences(compactRequest, compactText).some(
+    start => start <= titleStart && start + compactText.length >= titleEnd,
+  );
+}
+
+/** The widget action with each field that echoes the title clause rewritten: a title to the named title, content blank, a merchant filter cleared. */
+function withoutWidgetEchoes(action: DesignAction, title: string, request: string): DesignAction {
+  const isEcho = (text: string | null | undefined) => isTitleClauseEcho(text, title, request);
+  const { widget, query } = action;
+  return {
+    ...action,
+    ...(widget && {
+      widget: {
+        ...widget,
+        title: isEcho(widget.title) ? title : widget.title,
+        content: isEcho(widget.content) ? '' : widget.content,
+        query: isEcho(widget.query.merchant) ? { ...widget.query, merchant: null } : widget.query,
+      },
+    }),
+    ...(query && { query: isEcho(query.merchant) ? { ...query, merchant: null } : query }),
+  };
+}
+
+function hasTitleClauseEcho(action: DesignAction, title: string, request: string): boolean {
+  if (action.op === 'setTitle')
+    return typeof action.value === 'string' && isTitleEcho(action.value, title, request);
+  return [
+    action.widget?.title,
+    action.widget?.content,
+    action.widget?.query.merchant,
+    action.query?.merchant,
+  ].some(text => isTitleClauseEcho(text, title, request));
+}
+
+/** A plan with the echoes of the named title clause rewritten, and whether there were any. */
+export type TitleEchoRewrite = { readonly plan: DesignPlan; readonly echoed: boolean };
+
+/**
+ * A small planner, or a note-copy completion, may copy a span of the request around the title it names into the diary
+ * title or a widget. An echoed diary title becomes the named title; an echoed widget field is rewritten, the widget kept.
+ */
+export function withoutTitleEchoes(plan: DesignPlan, request: string): TitleEchoRewrite {
+  const title = namedTitle(request);
+  if (!title || !plan.actions.some(action => hasTitleClauseEcho(action, title, request)))
+    return { plan, echoed: false };
+
+  const actions = plan.actions.map((action): DesignAction => {
+    if (!hasTitleClauseEcho(action, title, request)) return action;
+    return action.op === 'setTitle'
+      ? { ...action, value: title }
+      : withoutWidgetEchoes(action, title, request);
+  });
+  return { plan: { actions }, echoed: true };
+}
+
+/** Sets the named title when the plan sets none: for a plan whose title clause the model echoed into a widget. */
 export function withNamedTitle(plan: DesignPlan, request: string): DesignPlan {
   const title = namedTitle(request);
-  if (!title) return plan;
-
-  const isEcho = (value: DesignAction['value']) =>
-    typeof value === 'string' &&
-    value !== title &&
-    value.includes(title) &&
-    request.includes(value);
+  if (!title || plan.actions.some(action => action.op === 'setTitle')) return plan;
 
   return {
-    actions: plan.actions.map(action =>
-      action.op === 'setTitle' && isEcho(action.value) ? { ...action, value: title } : action,
-    ),
+    actions: [...plan.actions, { op: 'setTitle', index: null, value: title, widget: null }],
   };
 }
 

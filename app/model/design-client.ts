@@ -48,10 +48,14 @@ export async function designOnDevice(options: {
   });
 
   signal?.throwIfAborted();
-  const texts = newDesignTexts(document, generated).map(text => redactIdentifiers(text));
+  const added = newDesignTexts(document, generated);
   await apiSend(designGuardResponseSchema, `/groups/${group}/design/review`, {
     method: 'POST',
-    body: { request: redactedRequest, texts },
+    body: {
+      request: redactedRequest,
+      texts: added.map(({ text }) => redactIdentifiers(text)),
+      sources: added.map(({ source }) => source),
+    },
     signal,
   });
   return generated;

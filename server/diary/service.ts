@@ -8,6 +8,7 @@ import {
   isDesignRequest,
   isDiaryText,
   maskUntypedNames,
+  requestEchoKind,
 } from '../../domain/jev-design-guard';
 import { dashboardSchema } from '../../domain/contracts';
 import type { Store } from '../store';
@@ -19,7 +20,7 @@ import {
   listLedgerMembers,
   requireLedgerMember,
 } from '../groups/service';
-import type { DesignReviewOutcome } from '../telemetry/log-records';
+import type { DesignReviewOutcome, DesignTextShape } from '../telemetry/log-records';
 import { findDashboard, memberDashboards, upsertDashboard } from './dashboards';
 
 /** The document is returned as stored; the client parses it. */
@@ -107,8 +108,12 @@ const refusedRequestMessage =
 
 type GuardDecision = { model: string; allowed: true };
 
-/** How many distinct texts Jev was asked about, after masking, and what it decided. */
-type DesignReview = { outcome: DesignReviewOutcome; textCount: number };
+/** How many distinct texts Jev was asked about, after masking, what it decided, and the shape of each text sent. */
+type DesignReview = {
+  outcome: DesignReviewOutcome;
+  textCount: number;
+  textShapes: DesignTextShape[];
+};
 
 /** One Jev request; every failure becomes a fixed message, so design AI fails closed and no upstream body or request text leaves. */
 async function askJev(options: {
@@ -171,6 +176,14 @@ export async function reviewDesignTexts(options: {
 }): Promise<DesignReview> {
   const body = designReviewRequestSchema.parse(options.input);
   const request = redactIdentifiers(body.request);
+  const textShapes = body.texts.map((text, index): DesignTextShape => {
+    const redacted = redactIdentifiers(text);
+    return {
+      ...(body.sources ? { source: body.sources[index] } : {}),
+      sizeBytes: Buffer.byteLength(redacted),
+      requestEcho: requestEchoKind(redacted, request),
+    };
+  });
   const people = (await listLedgerMembers(options.store, options.userId, options.groupId)).map(
     member => member.name,
   );
@@ -186,7 +199,7 @@ export async function reviewDesignTexts(options: {
         .filter(text => text.trim()),
     ),
   ];
-  if (!texts.length) return { outcome: 'no_new_text', textCount: 0 };
+  if (!texts.length) return { outcome: 'no_new_text', textCount: 0, textShapes };
 
   const answers = await askJev({
     jev: options.jev,
@@ -194,5 +207,9 @@ export async function reviewDesignTexts(options: {
     state: { request, texts },
     questions: designOutputQuestions,
   });
-  return { outcome: isDiaryText(answers) ? 'allowed' : 'refused', textCount: texts.length };
+  return {
+    outcome: isDiaryText(answers) ? 'allowed' : 'refused',
+    textCount: texts.length,
+    textShapes,
+  };
 }
