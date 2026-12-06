@@ -422,12 +422,15 @@ export function checkCopiedText(copy: NoteCopy, request: string): void {
       );
 }
 
-/** The title clause must end the request with a plain request to set it; anything after it (하고 싶지 않아, 해 주진 마) may negate it. */
+/**
+ * 제목 must start the request or a clause, or follow 다이어리/가계부, so a note's or widget's title (메모 제목) never counts.
+ * The title clause must end the request with a plain request to set it; anything after it (해 주진 마) may negate it.
+ */
 const quotedTitlePattern =
-  /(?:^|[^가-힣])제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)요?|요)?\s*[.!?~]*\s*$/;
+  /(?:^\s*|[,.!?]\s*|(?:고|며|서)\s+|(?:다이어리|가계부)\s*)제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)요?|요)?\s*[.!?~]*\s*$/;
 
 const plainTitlePattern =
-  /(?:^|[^가-힣])제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)요?|요)?\s*[.!?~]*\s*$/;
+  /(?:^\s*|[,.!?]\s*|(?:고|며|서)\s+|(?:다이어리|가계부)\s*)제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)요?|요)?\s*[.!?~]*\s*$/;
 
 /** A word ending in a particle or connective means the capture ran into another clause; a real title rarely has one. */
 const clauseWordEnding =

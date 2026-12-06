@@ -7,7 +7,6 @@ cost: { minutes: 13, tokens: 58507 }
 id: l-8375c4bc
 scope: repo
 status: active
-replaces: l-3098a58c
 src: agent
 touches:
   - domain/design-plan.ts
@@ -21,6 +20,7 @@ touches:
   - or 2+ words: bare 1–2-syllable Hangul words followed by exactly one diary noun (다이어리, 가계부, 기록 …), before 로/으로/라고/이라고, with no hedge, demonstrative or alternative word and no particle-ended word;
   - 이라고/으로 after a vowel-final syllable fall back (final-consonant reading).
 - `design.reviewed` logs outcome (no_new_text/allowed/refused) and textCount, refusals included.
+- 제목 counts only at the start of the request or a clause, or right after 다이어리/가계부; 메모/위젯/차트 제목 is another element's title.
 - Everything else keeps the planner's value, and the review refuses visibly. P16's '…제목을 봄 소비 다이어리로 해 줘' is the shape that must keep working.
 
 ## Tried and ruled out
