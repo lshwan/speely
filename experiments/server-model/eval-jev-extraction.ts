@@ -14,6 +14,7 @@ import { requireJevKey } from '../../scripts/operations/jev-key';
 import {
   groupKey,
   isPrivateSampleSet,
+  privateSampleSetLabel,
   sampleSplits,
   scoreSample,
   showsDetail,
@@ -75,8 +76,8 @@ if (!samples.length) throw new Error(`no ${split} samples in ${sampleSetFileName
 const holdsPrivateSamples = isPrivateSampleSet(allSamples);
 if (holdsPrivateSamples) await requireIgnoredByGit(samplesDirectory, allSamples);
 
-/** How the report names the sample set; a private folder's own name may identify someone. */
-const sampleSetLabel = holdsPrivateSamples ? 'private' : basename(samplesDirectory);
+/** How the report names the sample set. */
+const sampleSetLabel = holdsPrivateSamples ? privateSampleSetLabel : basename(samplesDirectory);
 
 function countBy(key: (sample: ExtractionSample) => string): Record<string, number> {
   return samples.reduce<Record<string, number>>(
@@ -190,6 +191,10 @@ const { ending, scored } = await replayAll();
 if (ending.status === 'stopped') process.exitCode = 1;
 
 const summary = summarizeScores(scored);
+/** The same breakdown over real de-identified samples alone, so a group never counts synthetic rows as real evidence. */
+const realSampleSummary = summarizeScores(
+  scored.filter(({ sample }) => sample.source === 'real-deidentified'),
+);
 const after = await fingerprints();
 const report = {
   ...ending,
@@ -208,6 +213,9 @@ const report = {
   total: rated(summary.total),
   groups: Object.fromEntries(
     Object.entries(summary.groups).map(([key, tally]) => [key, rated(tally)]),
+  ),
+  realSampleGroups: Object.fromEntries(
+    Object.entries(realSampleSummary.groups).map(([key, tally]) => [key, rated(tally)]),
   ),
   samples: scored.flatMap(({ sample, score }) => sampleDetail(sample, score) ?? []),
 };

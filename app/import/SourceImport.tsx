@@ -4,6 +4,7 @@ import type { GroupCategory, Transaction } from '../../domain/contracts';
 import { CategoryConsent, type CategoryConsentState } from './CategoryConsent';
 import { ImportDraftControls } from './ImportDraftControls';
 import { ImportPreview } from './ImportPreview';
+import { IssuerStatus } from './IssuerStatus';
 import { StatementPartPicker } from './StatementPartPicker';
 import { TableImportReview } from './TableImportReview';
 import type { SaveTransactions } from './transaction-save';
@@ -59,19 +60,22 @@ export function SourceImport({
           onKeep={() => void sourceImport.keepDraft()}
         />
       )}
-      <label>
-        카드 사용 원문
-        <textarea
-          aria-label="카드 사용 원문"
-          value={raw}
-          readOnly={captured}
-          disabled={busy}
-          maxLength={importTextLimit}
-          rows={7}
-          onChange={event => sourceImport.paste(event.target.value)}
-          placeholder="카드사에서 복사한 사용 내역을 붙여넣으세요"
-        />
-      </label>
+      <div className="source-text-field">
+        {sourceImport.issuerPath && <IssuerStatus path={sourceImport.issuerPath} />}
+        <label>
+          카드 사용 원문
+          <textarea
+            aria-label="카드 사용 원문"
+            value={raw}
+            readOnly={captured}
+            disabled={busy}
+            maxLength={importTextLimit}
+            rows={7}
+            onChange={event => sourceImport.paste(event.target.value)}
+            placeholder="카드사에서 복사한 사용 내역을 붙여넣으세요"
+          />
+        </label>
+      </div>
       {!captured && (
         <label>
           내역 파일

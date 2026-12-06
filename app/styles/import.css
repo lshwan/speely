@@ -293,3 +293,81 @@ fieldset.drafts {
   margin: 0 0 var(--space-sm);
   font-size: var(--text-sm);
 }
+
+.source-text-field {
+  position: relative;
+}
+.issuer-status {
+  position: absolute;
+  /* The 44px summary reaches up into the label's top margin and ends above the text box. */
+  top: -21px;
+  right: 0;
+  z-index: 2;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+.issuer-status summary {
+  min-height: 44px;
+  padding-bottom: var(--space-sm);
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  cursor: pointer;
+  list-style: none;
+}
+.issuer-status summary::-webkit-details-marker {
+  display: none;
+}
+.issuer-status[open] .issuer-status-chevron {
+  transform: rotate(180deg);
+}
+.issuer-status-count,
+.issuer-status li,
+.issuer-status-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.issuer-status-panel {
+  position: absolute;
+  outline: none;
+  right: 0;
+  margin-top: var(--space-xs);
+  width: min(320px, calc(100vw - 2 * var(--space-lg)));
+  padding: var(--space-md);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-paper);
+  box-shadow: var(--shadow-raised);
+}
+.issuer-status ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-sm);
+  padding: 0;
+  list-style: none;
+}
+.issuer-status li {
+  padding: 2px var(--space-sm);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+.issuer-status-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin: 0;
+  line-height: 1.4;
+}
+.issuer-status .real {
+  color: var(--primary);
+}
+.issuer-status .syntheticSample {
+  color: var(--ochre-ink);
+}
+.issuer-status li.real {
+  background: var(--sage-badge);
+}
