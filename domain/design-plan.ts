@@ -422,6 +422,26 @@ export function checkCopiedText(copy: NoteCopy, request: string): void {
       );
 }
 
+const namedTitlePattern =
+  /제목(?:을|를|은|는)\s*["'“‘「]?\s*(.+?)\s*["'”’」]?\s*(?:이라고|라고|으로|로)\s*(?:해|하|바꿔|바꾸|변경|정해|정하|지어|붙여|달아|만들어|써)/;
+
+/** The diary title the request spells out ("제목을 봄 소비 다이어리로 해 줘"), as the user typed it. */
+function namedTitle(request: string): string | undefined {
+  const title = namedTitlePattern.exec(request)?.[1]?.trim();
+  return title && title.length <= 60 ? title : undefined;
+}
+
+/** A small planner may echo the whole request as the title; a title the request names is copied from it instead. */
+export function withNamedTitle(plan: DesignPlan, request: string): DesignPlan {
+  const title = namedTitle(request);
+  if (!title) return plan;
+  return {
+    actions: plan.actions.map(action =>
+      action.op === 'setTitle' ? { ...action, value: title } : action,
+    ),
+  };
+}
+
 function resolveQuery(plan: PlanQuery, context: DesignContext): LedgerQuery {
   const resolution = resolvePlanQuery(plan, context);
   if (resolution.type === 'refused') throw new DesignPlanError(resolution.message);
