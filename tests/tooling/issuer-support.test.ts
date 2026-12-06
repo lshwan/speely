@@ -89,10 +89,6 @@ function privateReport(overrides: Partial<ExtractionReport> = {}): ExtractionRep
 }
 
 describe('real issuer cells against eval reports', () => {
-  it('has no real cell in the shipped table that no report backs', () => {
-    expect(checkRealCells(issuerSupportTableSchema.parse(issuerSupport), [])).toEqual([]);
-  });
-
   it('accepts a real cell backed by a completed private report of its split', () => {
     expect(checkRealCells(tableWithRealCell(), [privateReport()])).toEqual([]);
   });

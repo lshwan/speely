@@ -62,6 +62,17 @@ test('the import sheet shows every issuer with its evidence for the input path i
   ).toBeVisible();
   await expect(dialog).not.toContainText('지원');
 
+  const summary = dialog.getByText('카드사 확인 · 파일', { exact: true });
+  await summary.focus();
+  await page.keyboard.press('Escape');
+  await expect(fileStatuses).toBeHidden();
+  await expect(dialog).toBeVisible();
+
+  await summary.click();
+  await expect(fileStatuses).toBeVisible();
+  await dialog.getByLabel('카드 사용 원문', { exact: true }).focus();
+  await expect(fileStatuses).toBeHidden();
+
   await dialog.getByRole('button', { name: '표 구조 확인', exact: true }).click();
   await expect(dialog.getByText(/^카드사 확인 · /)).toHaveCount(0);
 });
@@ -76,6 +87,10 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     const dialog = await openImportSheet(page);
     await expect(dialog.getByText('카드사 확인 · 표', { exact: true })).toBeVisible();
+
+    const summaryBox = await dialog.locator('.issuer-status summary').boundingBox();
+    const textBox = await dialog.getByLabel('카드 사용 원문', { exact: true }).boundingBox();
+    expect(summaryBox && textBox && summaryBox.y + summaryBox.height <= textBox.y).toBe(true);
 
     const closed = await scrollHeights(dialog);
     expect(closed.shown).toBe(closed.removed);

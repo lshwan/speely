@@ -1,3 +1,4 @@
+import { useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import {
   ChevronDown,
   CircleCheck,
@@ -37,14 +38,33 @@ const pathLabels: Readonly<Record<IssuerInputPath, string>> = {
 
 /** Each card issuer's evidence on the input path in use, as counts that open to per-issuer badges. */
 export function IssuerStatus({ path }: { path: IssuerInputPath }) {
+  const [open, setOpen] = useState(false);
   const statuses = cardIssuers.map(issuer => ({
     issuer,
     kind: issuerSupport[issuer][path].status,
   }));
 
+  function handleKeyDown(event: KeyboardEvent<HTMLDetailsElement>) {
+    if (event.key !== 'Escape' || !open) return;
+    // Escape closes only this panel; the import sheet closes on the next one.
+    event.stopPropagation();
+    setOpen(false);
+    event.currentTarget.querySelector('summary')?.focus();
+  }
+
+  function handleSummaryClick(event: MouseEvent<HTMLElement>) {
+    // The native toggle event lands a task later, after a quick focus move would have read stale state.
+    event.preventDefault();
+    setOpen(!open);
+  }
+
+  function handleBlur(event: FocusEvent<HTMLDetailsElement>) {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }
+
   return (
-    <details className="issuer-status">
-      <summary>
+    <details className="issuer-status" open={open} onKeyDown={handleKeyDown} onBlur={handleBlur}>
+      <summary onClick={handleSummaryClick}>
         <span>카드사 확인 · {pathLabels[path]}</span>
         {statusKinds.map(kind => {
           const count = statuses.filter(status => status.kind === kind).length;
@@ -52,7 +72,7 @@ export function IssuerStatus({ path }: { path: IssuerInputPath }) {
         })}
         <ChevronDown aria-hidden="true" size={14} className="issuer-status-chevron" />
       </summary>
-      <div className="issuer-status-panel">
+      <div className="issuer-status-panel" tabIndex={-1}>
         <ul aria-label={`카드사별 확인 상태 · ${pathLabels[path]}`}>
           {statuses.map(({ issuer, kind }) => (
             <li key={issuer} className={kind} aria-label={`${issuer} ${statusLabels[kind]}`}>

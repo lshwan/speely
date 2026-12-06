@@ -34,5 +34,7 @@ touches:
 - Showing the strip as its own row: it added about 52px to the sheet and made it scroll at 1440x900. It now sits on the 카드 사용 원문 label line and opens as an overlay.
 ## Watch out
 - A component may not import app/import/source-input.ts (architecture component-imports), so the hook exposes the input path.
-- touch.css gives every summary a 44px minimum height, so the strip is offset upward to centre that box on the label line. The e2e spec measures that the strip adds no scroll height, open or closed.
+- touch.css gives every summary a 44px minimum height. The strip reaches up into the label's top margin and ends exactly at the text box. The e2e spec checks that it adds no scroll height, open or closed, and that it does not overlap the text box.
+- The open panel floats over the text box, so Escape closes it (the event is stopped before the sheet's own Escape) and so does focus leaving it. The summary click sets the open state itself: the native details toggle event arrives a task later, and a focus move before that left the panel open.
+- The shipped table has no real cell, and no CI test asserts that. A promoting PR runs check-issuer-support.ts against the reports instead.
 In the code: domain/extraction/issuer-support.ts, app/import/IssuerStatus.tsx, experiments/server-model/issuer-evidence.ts, check-issuer-support.ts, tests/tooling/issuer-support.test.ts, tests/e2e/issuer-status.spec.ts, docs/research/extraction-evaluation.md.

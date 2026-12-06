@@ -299,8 +299,8 @@ fieldset.drafts {
 }
 .issuer-status {
   position: absolute;
-  /* Centres the 44px summary on the label's text line, so the strip adds no height. */
-  top: -13px;
+  /* The 44px summary reaches up into the label's top margin and ends above the text box. */
+  top: -21px;
   right: 0;
   z-index: 2;
   font-size: var(--text-sm);
@@ -308,8 +308,9 @@ fieldset.drafts {
 }
 .issuer-status summary {
   min-height: 44px;
+  padding-bottom: var(--space-sm);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: flex-end;
   gap: var(--space-sm);
   cursor: pointer;
@@ -330,6 +331,7 @@ fieldset.drafts {
 }
 .issuer-status-panel {
   position: absolute;
+  outline: none;
   right: 0;
   margin-top: var(--space-xs);
   width: min(320px, calc(100vw - 2 * var(--space-lg)));
