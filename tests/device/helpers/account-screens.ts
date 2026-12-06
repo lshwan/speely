@@ -109,7 +109,14 @@ export async function signOut(device: Device): Promise<void> {
   await expect(authForm(device.page())).toBeVisible();
 }
 
+/**
+ * Leave the device on the sign-in form from whatever screen it shows. A signed-in screen is started again
+ * before signing out: the last case may have deleted the account it holds, and only a fresh start's
+ * session check tells a live session from one that will end mid-way through signing out.
+ */
 export async function ensureSignedOut(device: Device): Promise<void> {
+  if ((await recoverStart(device)) === 'signed-out') return;
+  await device.restart();
   if ((await recoverStart(device)) === 'signed-in') await signOut(device);
 }
 

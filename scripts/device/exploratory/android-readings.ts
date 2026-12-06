@@ -165,6 +165,42 @@ export function screenElements(uiDumpXml: string, packages: ReadonlySet<string>)
   });
 }
 
+/** One element of a `uiautomator dump`: who owns it, what it says and where it is on screen. */
+export type ScreenNode = {
+  packageName: string;
+  resourceId: string;
+  text: string;
+  bounds: { left: number; top: number; right: number; bottom: number } | undefined;
+};
+
+const boundsPattern = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/;
+
+function parseBounds(bounds: string): ScreenNode['bounds'] {
+  const match = boundsPattern.exec(bounds);
+  if (!match) return undefined;
+  const [, left, top, right, bottom] = match.map(Number);
+  return { left, top, right, bottom };
+}
+
+/** Every element of a `uiautomator dump`, in screen order. */
+export function screenNodes(uiDumpXml: string): ScreenNode[] {
+  return [...uiDumpXml.matchAll(/<node\b[^>]*>/g)].map(([tag]) => {
+    const attributes = attributesOf(tag);
+    return {
+      packageName: attributes.get('package') ?? '',
+      resourceId: attributes.get('resource-id') ?? '',
+      text: attributes.get('text') ?? '',
+      bounds: parseBounds(attributes.get('bounds') ?? ''),
+    };
+  });
+}
+
+/** The packages that own an element of a `uiautomator dump`, each once, in screen order. */
+export function screenPackages(uiDumpXml: string): string[] {
+  const packages = screenNodes(uiDumpXml).map(node => node.packageName);
+  return [...new Set(packages.filter(Boolean))];
+}
+
 /** Characters `adb shell input text` can carry through the phone's shell without quoting. */
 const shellSafeText = /^[A-Za-z0-9 .,@_-]+$/;
 

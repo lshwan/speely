@@ -29,6 +29,7 @@ import {
   setCaptureOption,
 } from '../../device/helpers/capture-screens';
 import { registerDrafts } from '../../device/helpers/import-screens';
+import type { SystemButton } from '../helpers/system-buttons';
 import {
   importDialog,
   seoulToday,
@@ -107,9 +108,12 @@ const test = phoneTest.extend<{ phoneCaptureState: void; syntheticNotifications:
 const permissionController = 'permissioncontroller';
 // The button that grants the permission asked for: AOSP's (or Google's) id first, then One UI's label, which
 // the S24's dialog shows without that id. Exactly '허용', never '허용 안함'.
-const permissionAllowButtons = [
-  { res: /^com\.(google\.)?android\.permissioncontroller:id\/permission_allow_button$/ },
-  { pkg: /permissioncontroller$/, text: /^허용$/ },
+const permissionAllowButtons: readonly SystemButton[] = [
+  {
+    by: 'resource-id',
+    resourceId: /^com\.(google\.)?android\.permissioncontroller:id\/permission_allow_button$/,
+  },
+  { by: 'label', packageName: /permissioncontroller$/, text: /^허용$/ },
 ];
 const syntheticSmsSender = '15880000';
 

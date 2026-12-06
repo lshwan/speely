@@ -1,4 +1,4 @@
-import type { AndroidDevice, AndroidSelector, Page, TestInfo } from '@playwright/test';
+import type { AndroidDevice, Page, TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { ensureSignedOut } from '../../device/helpers/account-screens';
 import { admittedDeviceAdb, type DeviceAdb } from '../../device/helpers/adb';
@@ -11,6 +11,13 @@ import {
   watchAppErrors,
   type AppError,
 } from './browser-guards';
+import {
+  describePermissionDialog,
+  describeSystemButton,
+  failedUiDumpOutput,
+  findSystemButton,
+  type SystemButton,
+} from './system-buttons';
 import { phoneNetwork, type PhoneNetwork } from './phone-network';
 import { phoneAdbPath } from './phone-settings';
 import { phoneModelAnnotation } from '../../../scripts/device/run-log-records';
@@ -22,34 +29,45 @@ export type AcceptancePhone = {
   model: string;
   network: PhoneNetwork;
   /** Press a button of Android's own UI the app's page cannot reach, found by the first selector that matches. */
-  pressSystemButton: (alternatives: readonly AndroidSelector[]) => Promise<void>;
+  pressSystemButton: (alternatives: readonly SystemButton[]) => Promise<void>;
   page: () => Page;
   relaunch: () => Promise<Page>;
   takeAppErrors: () => AppError[];
 };
 
 const systemButtonWaitMs = 10_000;
+const systemButtonPollMs = 500;
 
+/** The screen as uiautomator reads it, or its error text: the phone runs no Playwright driver to ask instead. */
+async function readUiDump(adb: DeviceAdb): Promise<string> {
+  return adb
+    .run('exec-out', 'uiautomator', 'dump', '/dev/tty')
+    .then(({ stdout }) => stdout, failedUiDumpOutput);
+}
+
+/** Tap the first alternative the screen shows, polling uiautomator; on none, attach what it last saw. */
 async function pressFirstSystemButton(
-  device: AndroidDevice,
-  alternatives: readonly AndroidSelector[],
+  adb: DeviceAdb,
+  alternatives: readonly SystemButton[],
 ): Promise<void> {
-  for (const selector of alternatives) {
-    const shown = await device.wait(selector, { timeout: systemButtonWaitMs }).then(
-      () => true,
-      () => false,
-    );
-    if (shown) return device.tap(selector);
+  const deadline = Date.now() + systemButtonWaitMs;
+  for (;;) {
+    const dump = await readUiDump(adb);
+    const search = findSystemButton(dump, alternatives);
+    if (search.type === 'found') {
+      await adb.run('shell', 'input', 'tap', String(search.x), String(search.y));
+      return;
+    }
+    if (Date.now() >= deadline) {
+      await acceptanceTest.info().attach('permission-dialog-dump', {
+        body: describePermissionDialog(dump),
+        contentType: 'text/plain',
+      });
+      const tried = alternatives.map(describeSystemButton).join('; ');
+      throw new Error(`No system button matched any of: ${tried}`);
+    }
+    await new Promise(resolve => setTimeout(resolve, systemButtonPollMs));
   }
-  const tried = alternatives.map(selector =>
-    Object.entries(selector)
-      .map(
-        ([key, value]) =>
-          `${key}=${value instanceof RegExp ? String(value) : JSON.stringify(value)}`,
-      )
-      .join(' '),
-  );
-  throw new Error(`No system button matched any of: ${tried.join('; ')}`);
 }
 
 async function openAcceptancePhone(
@@ -69,7 +87,7 @@ async function openAcceptancePhone(
     adb,
     model,
     network: phoneNetwork(adb),
-    pressSystemButton: alternatives => pressFirstSystemButton(device, alternatives),
+    pressSystemButton: alternatives => pressFirstSystemButton(adb, alternatives),
     page: () => current,
     relaunch: async () => {
       current = await launch();
