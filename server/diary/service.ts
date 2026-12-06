@@ -19,6 +19,7 @@ import {
   listLedgerMembers,
   requireLedgerMember,
 } from '../groups/service';
+import type { DesignReviewOutcome } from '../telemetry/log-records';
 import { findDashboard, memberDashboards, upsertDashboard } from './dashboards';
 
 /** The document is returned as stored; the client parses it. */
@@ -104,10 +105,10 @@ const quotaMessage = '오늘의 디자인 AI 사용 한도에 도달했어요. �
 const refusedRequestMessage =
   '다이어리 꾸미기 요청만 만들 수 있어요. 테마, 글꼴, 색, 위젯, 메모나 스티커를 어떻게 바꿀지 적어 주세요.';
 
-const refusedOutputMessage =
-  '만든 디자인의 문구가 다이어리 꾸미기와 맞지 않아요. 요청을 바꿔 다시 시도하세요.';
-
 type GuardDecision = { model: string; allowed: true };
+
+/** How many distinct texts Jev was asked about, after masking, and what it decided. */
+type DesignReview = { outcome: DesignReviewOutcome; textCount: number };
 
 /** One Jev request; every failure becomes a fixed message, so design AI fails closed and no upstream body or request text leaves. */
 async function askJev(options: {
@@ -167,7 +168,7 @@ export async function reviewDesignTexts(options: {
   userId: string;
   groupId: string;
   input: unknown;
-}): Promise<GuardDecision> {
+}): Promise<DesignReview> {
   const body = designReviewRequestSchema.parse(options.input);
   const request = redactIdentifiers(body.request);
   const people = (await listLedgerMembers(options.store, options.userId, options.groupId)).map(
@@ -185,7 +186,7 @@ export async function reviewDesignTexts(options: {
         .filter(text => text.trim()),
     ),
   ];
-  if (!texts.length) return { model: jevModel, allowed: true };
+  if (!texts.length) return { outcome: 'no_new_text', textCount: 0 };
 
   const answers = await askJev({
     jev: options.jev,
@@ -193,6 +194,5 @@ export async function reviewDesignTexts(options: {
     state: { request, texts },
     questions: designOutputQuestions,
   });
-  if (!isDiaryText(answers)) throw new ApiError(422, refusedOutputMessage);
-  return { model: jevModel, allowed: true };
+  return { outcome: isDiaryText(answers) ? 'allowed' : 'refused', textCount: texts.length };
 }

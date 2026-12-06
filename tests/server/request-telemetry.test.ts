@@ -448,7 +448,13 @@ it('records a checkpoint for each repeat of an idempotent change, never its key'
       outcome: 'already_linked',
     }),
     expect.objectContaining({ event: 'consent.already_granted', accountId, consentVersion }),
-    expect.objectContaining({ event: 'design.reviewed', accountId, ledgerId }),
+    expect.objectContaining({
+      event: 'design.reviewed',
+      accountId,
+      ledgerId,
+      outcome: 'no_new_text',
+      textCount: 0,
+    }),
   ]);
   expect(lines.filter(line => line.event === 'http.request').map(line => line.status)).toEqual(
     Array.from({ length: 7 }, () => 200),
@@ -830,4 +836,52 @@ it('strips attributes, events and status messages that are not allow-listed befo
   expect(exported.events).toEqual([]);
   expect(exported.status).toEqual({ code: 2 });
   expect(exported.spanContext().traceId).toBe(span.spanContext().traceId);
+});
+
+it('records a refused design review as its outcome and text count, never the text', async () => {
+  const generatedText = '합성 다이어리 제목을 봄으로 해 줘';
+  const jevFetch = vi.fn<typeof fetch>(
+    async () =>
+      new Response(
+        JSON.stringify({
+          model: jevModel,
+          answers: { diaryText: { type: 'noul', noul: 0.15 } },
+          usage: { input_tokens: 120, output_tokens: 10 },
+        }),
+      ),
+  );
+  const { app, lines } = await start({ jevApiKey: 'synthetic-key-never-logged', jevFetch });
+  const registered = await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    headers: { origin },
+    payload: account,
+  });
+  const headers = {
+    origin,
+    cookie: registered.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '),
+    'x-csrf-token': registered.json().csrf,
+  };
+  const ledgerId = (
+    await app.inject({ method: 'POST', url: '/api/groups', headers, payload: { name: '가계부' } })
+  ).json().id;
+
+  const response = await app.inject({
+    method: 'POST',
+    url: `/api/groups/${ledgerId}/design/review`,
+    headers,
+    payload: { request: generatedText, texts: [generatedText, generatedText] },
+  });
+
+  expect(response.statusCode).toBe(422);
+  expect(lines).toContainEqual(
+    expect.objectContaining({
+      event: 'design.reviewed',
+      accountId: registered.json().user.id,
+      ledgerId,
+      outcome: 'refused',
+      textCount: 1,
+    }),
+  );
+  expect(raw(lines)).not.toContain(generatedText);
 });

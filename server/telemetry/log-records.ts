@@ -55,6 +55,10 @@ export const inviteRefusalReasons = [
 
 export type InviteRefusalReason = (typeof inviteRefusalReasons)[number];
 
+const designReviewOutcomes = ['no_new_text', 'allowed', 'refused'] as const;
+
+export type DesignReviewOutcome = (typeof designReviewOutcomes)[number];
+
 const deviceErasureKeyOutcomes = ['linked', 'already_linked'] as const;
 
 export type DeviceErasureKeyOutcome = (typeof deviceErasureKeyOutcomes)[number];
@@ -96,7 +100,12 @@ const businessEventSchema = z.discriminatedUnion('event', [
   event('ledger.category_updated', { accountId, ledgerId, categoryId: z.uuid() }),
   event('rule.added', { accountId, ledgerId, ruleId: z.uuid() }),
   event('rule.deleted', { accountId, ledgerId, ruleId: z.uuid() }),
-  event('design.reviewed', { accountId, ledgerId }),
+  event('design.reviewed', {
+    accountId,
+    ledgerId,
+    outcome: z.enum(designReviewOutcomes),
+    textCount: count,
+  }),
   event('dashboard.saved', { accountId, ledgerId, dashboardId: z.uuid(), revision: count }),
   event('transactions.saved', {
     accountId,
