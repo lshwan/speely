@@ -47,8 +47,12 @@ export function importSourceOf(input: SourceInput): ImportSource {
   }
 }
 
-/** The input path whose issuer status applies: a capture's channel, a file, or pasted (table) text. */
-export function issuerInputPathOf(input: SourceInput): IssuerInputPath {
+/**
+ * The input path whose issuer status applies: a capture's channel, a file, or pasted (table) text.
+ * Null while table review (column suggestion) is open: the extraction eval never scores it.
+ */
+export function issuerInputPathOf(input: SourceInput): IssuerInputPath | null {
+  if (isTableReviewOpen(input)) return null;
   switch (input.type) {
     case 'capture':
       return input.capture.source;

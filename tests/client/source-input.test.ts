@@ -117,3 +117,10 @@ test('the issuer status follows the input in use: capture channel, file, or past
   expect(issuerInputPathOf(pastedInput('삼성카드\t식당\t9000원'))).toBe('table');
   expect(issuerInputPathOf(readFileInput(parts, false))).toBe('file');
 });
+
+test('table review shows no issuer status, since the eval never scores column suggestion', () => {
+  expect(issuerInputPathOf(readFileInput(parts, true))).toBeNull();
+  expect(
+    issuerInputPathOf(withTableReview(pastedInput('삼성카드\t식당\t9000원'), true)),
+  ).toBeNull();
+});

@@ -42,7 +42,6 @@ export function SourceImport({
           ? '수집된 알림을 Jev로 읽습니다. 읽은 결과는 등록 전에 수정할 수 있어요.'
           : '카드사 표를 복사하거나 엑셀·텍스트 파일을 선택하세요. 원문은 개인 식별 번호를 가린 뒤 Jev로 읽습니다.'}
       </p>
-      <IssuerStatus path={sourceImport.issuerPath} />
       {!captured && (
         <ImportDraftControls
           failed={sourceImport.draft.failed}
@@ -61,19 +60,22 @@ export function SourceImport({
           onKeep={() => void sourceImport.keepDraft()}
         />
       )}
-      <label>
-        카드 사용 원문
-        <textarea
-          aria-label="카드 사용 원문"
-          value={raw}
-          readOnly={captured}
-          disabled={busy}
-          maxLength={importTextLimit}
-          rows={7}
-          onChange={event => sourceImport.paste(event.target.value)}
-          placeholder="카드사에서 복사한 사용 내역을 붙여넣으세요"
-        />
-      </label>
+      <div className="source-text-field">
+        {sourceImport.issuerPath && <IssuerStatus path={sourceImport.issuerPath} />}
+        <label>
+          카드 사용 원문
+          <textarea
+            aria-label="카드 사용 원문"
+            value={raw}
+            readOnly={captured}
+            disabled={busy}
+            maxLength={importTextLimit}
+            rows={7}
+            onChange={event => sourceImport.paste(event.target.value)}
+            placeholder="카드사에서 복사한 사용 내역을 붙여넣으세요"
+          />
+        </label>
+      </div>
       {!captured && (
         <label>
           내역 파일

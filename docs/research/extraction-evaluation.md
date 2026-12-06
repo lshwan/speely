@@ -28,13 +28,19 @@ description: "The repeatable Jev extraction eval (labelled samples, splits, per 
 
 ## 앱의 카드사 확인 상태
 
-가져오기 화면은 쓰는 입력 경로(문자·알림·파일·표)마다 9개 카드사의 상태를 보여 준다. 상태표는 `domain/extraction/issuer-support.ts`의 `issuerSupport` 하나뿐이다.
+가져오기 화면은 쓰는 입력 경로(문자·알림·파일·표)마다 9개 카드사의 상태를 보여 준다. 상태표는 `domain/extraction/issuer-support.ts`의 `issuerSupport` 하나뿐이다. 표 확인(열 제안)이 열려 있는 동안에는 이 평가가 그 경로를 채점하지 않으므로 상태를 보여 주지 않는다.
 
-- `unchecked`(확인 전): 이 평가가 그 카드사×경로를 결제가 든 샘플로 채점한 적이 없다.
-- `synthetic`(합성 자료로만 확인): 기본 코퍼스에 그 카드사×경로의 합성 결제 샘플이 있다. 인증번호·청구 안내처럼 결제가 없는 샘플만 있으면 `unchecked`다. 샘플의 `paste` 경로는 앱의 표 경로다.
-- `real`(실제 자료로 확인): 실제 비식별 샘플로 이 평가를 돌린 결과를 사용자가 받아들인 경우만. 그 실행 날짜(`checkedOn`)와 보고서의 샘플 묶음 SHA-256(`sampleSetSha256`)을 함께 적는다.
+- `unchecked`(확인 전): 그 카드사×경로에 결제가 든 샘플이 코퍼스에 없고, 실제 샘플 보고서도 없다.
+- `syntheticSample`(합성 샘플만 있음): 기본 코퍼스에 그 카드사×경로의 합성 결제 샘플이 있다. 평가를 돌렸거나 맞혔다는 뜻이 아니며, 실제 카드사 형식에 대해서는 아무것도 말하지 않는다. 인증번호·청구 안내처럼 결제가 없는 샘플만 있으면 `unchecked`다. 샘플의 `paste` 경로는 앱의 표 경로다.
+- `real`(실제 자료로 확인): 실제 비식별 샘플 한 분할(`split`)의 보고서가 그 카드사×경로 묶음에서 거래를 하나 이상 짝지었고, 사용자가 그 결과를 받아들인 경우만. 칸에 분할, 실행 날짜(`checkedOn`), 그 보고서의 `fingerprints["samples:private"]`(`sampleSetSha256`)을 적는다. 분할마다 샘플 묶음이 달라 해시도 다르다.
 
-`tests/tooling/issuer-support.test.ts`가 `real`이 아닌 칸을 코퍼스와 대조하므로, 합성 샘플을 더하거나 빼면 상태표도 같은 변경에서 고쳐야 테스트가 통과한다. `real`로 올리는 것은 손으로 하는 변경이다: `--samples .orca/<비식별 샘플 폴더>`로 두 분할을 실행하고, 보고서의 `groups`에서 그 카드사×경로 묶음을 확인한 뒤 위 두 값을 적는다. 정확도 목표가 아직 없으므로 어떤 결과를 받아들일지는 사용자가 정한다.
+`tests/tooling/issuer-support.test.ts`가 `real`이 아닌 칸을 코퍼스와 대조하므로, 합성 샘플을 더하거나 빼면 상태표도 같은 변경에서 고쳐야 한다. `real`로 올리는 순서:
+
+1. `--samples .orca/<비식별 샘플 폴더> --split <분할>`로 평가를 실행한다(사용자가 실제 샘플을 Jev로 보내도록 정한 뒤에만).
+2. 보고서를 보고 사용자가 결과를 받아들이면 칸을 `real`로 고친다.
+3. `npx tsx experiments/server-model/check-issuer-support.ts --report <보고서>` (분할마다 `--report`)가 0으로 끝나는지 확인한다. 이 검사는 모든 `real` 칸이 같은 분할·같은 해시의 완료된 `private` 보고서와, 그 카드사×경로 묶음의 `matchedTransactions > 0`을 갖는지 본다. 보고서는 Git 무시 대상이므로 CI는 이 검사를 돌리지 못한다. PR 설명에 출력과 보고서 이름을 남긴다.
+
+정확도 목표가 아직 없으므로 어떤 결과를 받아들일지는 사용자가 정한다.
 
 ## 명령
 

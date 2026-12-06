@@ -1,4 +1,10 @@
-import { CircleCheck, CircleDashed, FlaskConical, type LucideIcon } from 'lucide-react';
+import {
+  ChevronDown,
+  CircleCheck,
+  CircleDashed,
+  FlaskConical,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   cardIssuers,
   issuerSupport,
@@ -8,17 +14,17 @@ import {
 
 type StatusKind = IssuerPathStatus['status'];
 
-const statusKinds: readonly StatusKind[] = ['real', 'synthetic', 'unchecked'];
+const statusKinds: readonly StatusKind[] = ['real', 'syntheticSample', 'unchecked'];
 
 const statusLabels: Readonly<Record<StatusKind, string>> = {
   real: '실제 자료로 확인',
-  synthetic: '합성 자료로만 확인',
+  syntheticSample: '합성 샘플만 있음',
   unchecked: '확인 전',
 };
 
 const statusIcons: Readonly<Record<StatusKind, LucideIcon>> = {
   real: CircleCheck,
-  synthetic: FlaskConical,
+  syntheticSample: FlaskConical,
   unchecked: CircleDashed,
 };
 
@@ -29,7 +35,7 @@ const pathLabels: Readonly<Record<IssuerInputPath, string>> = {
   table: '표',
 };
 
-/** Each card issuer's checked status on the input path in use, as counts that open to per-issuer badges. */
+/** Each card issuer's evidence on the input path in use, as counts that open to per-issuer badges. */
 export function IssuerStatus({ path }: { path: IssuerInputPath }) {
   const statuses = cardIssuers.map(issuer => ({
     issuer,
@@ -44,23 +50,26 @@ export function IssuerStatus({ path }: { path: IssuerInputPath }) {
           const count = statuses.filter(status => status.kind === kind).length;
           return <StatusCount key={kind} kind={kind} count={count} />;
         })}
+        <ChevronDown aria-hidden="true" size={14} className="issuer-status-chevron" />
       </summary>
-      <ul aria-label={`카드사별 확인 상태 · ${pathLabels[path]}`}>
-        {statuses.map(({ issuer, kind }) => (
-          <li key={issuer} className={kind} aria-label={`${issuer} ${statusLabels[kind]}`}>
-            <StatusIcon kind={kind} />
-            {issuer}
-          </li>
-        ))}
-      </ul>
-      <p className="issuer-status-legend">
-        {statusKinds.map(kind => (
-          <span key={kind} className={kind}>
-            <StatusIcon kind={kind} />
-            {statusLabels[kind]}
-          </span>
-        ))}
-      </p>
+      <div className="issuer-status-panel">
+        <ul aria-label={`카드사별 확인 상태 · ${pathLabels[path]}`}>
+          {statuses.map(({ issuer, kind }) => (
+            <li key={issuer} className={kind} aria-label={`${issuer} ${statusLabels[kind]}`}>
+              <StatusIcon kind={kind} />
+              {issuer}
+            </li>
+          ))}
+        </ul>
+        <p className="issuer-status-legend">
+          {statusKinds.map(kind => (
+            <span key={kind} className={kind}>
+              <StatusIcon kind={kind} />
+              {statusLabels[kind]}
+            </span>
+          ))}
+        </p>
+      </div>
     </details>
   );
 }

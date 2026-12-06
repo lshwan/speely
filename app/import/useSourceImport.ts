@@ -69,7 +69,7 @@ export type SourceImport = {
   input: SourceInput;
   raw: string;
   tableReviewOpen: boolean;
-  issuerPath: IssuerInputPath;
+  issuerPath: IssuerInputPath | null;
   progress: string;
   categorizing: boolean;
   failedSection: FailedSection | null;

@@ -14,6 +14,7 @@ import { requireJevKey } from '../../scripts/operations/jev-key';
 import {
   groupKey,
   isPrivateSampleSet,
+  privateSampleSetLabel,
   sampleSplits,
   scoreSample,
   showsDetail,
@@ -75,8 +76,8 @@ if (!samples.length) throw new Error(`no ${split} samples in ${sampleSetFileName
 const holdsPrivateSamples = isPrivateSampleSet(allSamples);
 if (holdsPrivateSamples) await requireIgnoredByGit(samplesDirectory, allSamples);
 
-/** How the report names the sample set; a private folder's own name may identify someone. */
-const sampleSetLabel = holdsPrivateSamples ? 'private' : basename(samplesDirectory);
+/** How the report names the sample set. */
+const sampleSetLabel = holdsPrivateSamples ? privateSampleSetLabel : basename(samplesDirectory);
 
 function countBy(key: (sample: ExtractionSample) => string): Record<string, number> {
   return samples.reduce<Record<string, number>>(

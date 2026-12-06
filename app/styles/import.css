@@ -294,16 +294,32 @@ fieldset.drafts {
   font-size: var(--text-sm);
 }
 
+.source-text-field {
+  position: relative;
+}
 .issuer-status {
-  margin: var(--space-sm) 0;
+  position: absolute;
+  /* Centres the 44px summary on the label's text line, so the strip adds no height. */
+  top: -13px;
+  right: 0;
+  z-index: 2;
   font-size: var(--text-sm);
   color: var(--ink-muted);
 }
 .issuer-status summary {
+  min-height: 44px;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-sm);
   cursor: pointer;
+  list-style: none;
+}
+.issuer-status summary::-webkit-details-marker {
+  display: none;
+}
+.issuer-status[open] .issuer-status-chevron {
+  transform: rotate(180deg);
 }
 .issuer-status-count,
 .issuer-status li,
@@ -312,11 +328,22 @@ fieldset.drafts {
   align-items: center;
   gap: var(--space-xs);
 }
+.issuer-status-panel {
+  position: absolute;
+  right: 0;
+  margin-top: var(--space-xs);
+  width: min(320px, calc(100vw - 2 * var(--space-lg)));
+  padding: var(--space-md);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-paper);
+  box-shadow: var(--shadow-raised);
+}
 .issuer-status ul {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
-  margin: var(--space-sm) 0;
+  margin: 0 0 var(--space-sm);
   padding: 0;
   list-style: none;
 }
@@ -331,11 +358,12 @@ fieldset.drafts {
   flex-wrap: wrap;
   gap: var(--space-md);
   margin: 0;
+  line-height: 1.4;
 }
 .issuer-status .real {
   color: var(--primary);
 }
-.issuer-status .synthetic {
+.issuer-status .syntheticSample {
   color: var(--ochre-ink);
 }
 .issuer-status li.real {

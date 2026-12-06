@@ -19,16 +19,21 @@ export const issuerInputPaths = ['sms', 'notification', 'file', 'table'] as cons
 
 export type IssuerInputPath = (typeof issuerInputPaths)[number];
 
+/** The extraction eval's sample splits; a report scores one of them. */
+export const extractionEvalSplits = ['development', 'final'] as const;
+
 /**
- * What the extraction eval has shown for one issuer on one input path. Only `real` may be read as
- * working for that issuer, and it names the eval run that showed it.
+ * What backs one issuer on one input path. `syntheticSample`: the eval corpus holds a made-up
+ * sample with a payment, which says nothing about real messages. `real`: an eval report on real
+ * samples of that split scored the cell, named by the report's sample-set hash.
  */
 const issuerPathStatusSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('unchecked') }).strict(),
-  z.object({ status: z.literal('synthetic') }).strict(),
+  z.object({ status: z.literal('syntheticSample') }).strict(),
   z
     .object({
       status: z.literal('real'),
+      split: z.enum(extractionEvalSplits),
       checkedOn: dateSchema,
       sampleSetSha256: z.string().regex(/^[0-9a-f]{64}$/),
     })
@@ -41,25 +46,25 @@ const pathStatusesSchema = z.record(z.enum(issuerInputPaths), issuerPathStatusSc
 
 export const issuerSupportTableSchema = z.record(z.enum(cardIssuers), pathStatusesSchema);
 
-type IssuerSupportTable = z.infer<typeof issuerSupportTableSchema>;
+export type IssuerSupportTable = z.infer<typeof issuerSupportTableSchema>;
 
 const unchecked = Object.freeze({ status: 'unchecked' } as const);
 
-const synthetic = Object.freeze({ status: 'synthetic' } as const);
+const syntheticSample = Object.freeze({ status: 'syntheticSample' } as const);
 
 /**
  * The one record of each issuer's status per input path. `tests/tooling/issuer-support.test.ts`
- * pins it against the extraction eval's corpus; docs/research/extraction-evaluation.md says how a
- * cell moves to `real`.
+ * pins its sample cells to the eval corpus; `experiments/server-model/check-issuer-support.ts`
+ * checks its `real` cells against eval reports (docs/research/extraction-evaluation.md).
  */
 export const issuerSupport = Object.freeze({
-  신한: { sms: synthetic, notification: unchecked, file: unchecked, table: unchecked },
-  삼성: { sms: synthetic, notification: unchecked, file: unchecked, table: synthetic },
-  현대: { sms: unchecked, notification: synthetic, file: unchecked, table: unchecked },
-  KB국민: { sms: synthetic, notification: unchecked, file: unchecked, table: unchecked },
+  신한: { sms: syntheticSample, notification: unchecked, file: unchecked, table: unchecked },
+  삼성: { sms: syntheticSample, notification: unchecked, file: unchecked, table: syntheticSample },
+  현대: { sms: unchecked, notification: syntheticSample, file: unchecked, table: unchecked },
+  KB국민: { sms: syntheticSample, notification: unchecked, file: unchecked, table: unchecked },
   롯데: { sms: unchecked, notification: unchecked, file: unchecked, table: unchecked },
   우리: { sms: unchecked, notification: unchecked, file: unchecked, table: unchecked },
-  하나: { sms: synthetic, notification: unchecked, file: unchecked, table: unchecked },
-  NH농협: { sms: synthetic, notification: unchecked, file: unchecked, table: unchecked },
-  BC: { sms: unchecked, notification: unchecked, file: synthetic, table: unchecked },
+  하나: { sms: syntheticSample, notification: unchecked, file: unchecked, table: unchecked },
+  NH농협: { sms: syntheticSample, notification: unchecked, file: unchecked, table: unchecked },
+  BC: { sms: unchecked, notification: unchecked, file: syntheticSample, table: unchecked },
 } as const satisfies IssuerSupportTable);
