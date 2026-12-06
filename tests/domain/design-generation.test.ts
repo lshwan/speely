@@ -7,6 +7,7 @@ import {
   generateDesign,
   type DesignCompletion,
 } from '../../domain/design-generation';
+import { newDesignTexts } from '../../domain/jev-design-guard';
 
 const me = '00000000-0000-4000-8000-000000000001';
 
@@ -387,6 +388,52 @@ it('stops before a multi-note copy when the total time budget is spent', async (
     '시간이 오래',
   );
   expect(model).toHaveBeenCalledTimes(1);
+});
+
+const titleRequest = '복숭아 테마와 손글씨 글꼴로 바꾸고 제목을 봄 소비 다이어리로 해 줘';
+
+it('sets the title the request names, word for word, when the model echoes the whole request as the title', async () => {
+  const document = template('paper');
+  const result = await design({
+    model: scriptedModel({
+      actions: [
+        { op: 'setTheme', index: null, value: 'peach', widget: null },
+        { op: 'setFont', index: null, value: 'hand', widget: null },
+        { op: 'setTitle', index: null, value: titleRequest, widget: null },
+      ],
+    }),
+    request: titleRequest,
+    document,
+  });
+
+  expect(result).toMatchObject({ theme: 'peach', font: 'hand', title: '봄 소비 다이어리' });
+  expect(newDesignTexts(document, result)).toEqual(['봄 소비 다이어리']);
+});
+
+it.each([
+  { request: '제목은 "우리 집 장부"로 바꿔 줘', title: '우리 집 장부' },
+  { request: '제목을 로맨틱 가계부라고 해 줘', title: '로맨틱 가계부' },
+  { request: '다이어리 제목을 가을 기록으로 정해 줘', title: '가을 기록' },
+])('copies a named title from $request', async ({ request, title }) => {
+  const result = await design({
+    model: scriptedModel({
+      actions: [{ op: 'setTitle', index: null, value: request, widget: null }],
+    }),
+    request,
+  });
+
+  expect(result.title).toBe(title);
+});
+
+it("keeps the model's title when the request asks for one without naming it", async () => {
+  const result = await design({
+    model: scriptedModel({
+      actions: [{ op: 'setTitle', index: null, value: '봄빛 소비 일기', widget: null }],
+    }),
+    request: '봄 느낌 나는 제목으로 바꿔 줘',
+  });
+
+  expect(result.title).toBe('봄빛 소비 일기');
 });
 
 it('refuses an oversized model input before running the model', async () => {
