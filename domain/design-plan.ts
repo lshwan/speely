@@ -495,11 +495,14 @@ const hangulSyllableLast = 0xd7a3;
 
 const hangulFinalConsonantCount = 28;
 
-function endsInFinalConsonant(text: string): boolean {
-  const code = text.codePointAt(text.length - 1) ?? 0;
-  if (code < hangulSyllableFirst || code > hangulSyllableLast) return false;
+/** How a capture's last syllable sounds, which decides the particle form after it; a Latin or digit end has none. */
+type LastSound = 'vowel' | 'consonant' | 'not-hangul';
 
-  return (code - hangulSyllableFirst) % hangulFinalConsonantCount !== 0;
+function lastSoundOf(text: string): LastSound {
+  const code = text.codePointAt(text.length - 1) ?? 0;
+  if (code < hangulSyllableFirst || code > hangulSyllableLast) return 'not-hangul';
+
+  return (code - hangulSyllableFirst) % hangulFinalConsonantCount === 0 ? 'vowel' : 'consonant';
 }
 
 /**
@@ -507,13 +510,21 @@ function endsInFinalConsonant(text: string): boolean {
  * follow. After a final consonant 이라고 may still hide a title's 이 (고양이라고), so only a diary noun settles it.
  */
 function plainTitleBefore(capture: string, marker: string): string | undefined {
-  if (!endsInFinalConsonant(capture)) {
-    if (marker === '이라고') return `${capture}이`;
-    return marker === '으로' ? undefined : capture;
+  const sound = lastSoundOf(capture);
+  switch (sound) {
+    case 'not-hangul':
+      return capture;
+    case 'vowel':
+      if (marker === '이라고') return `${capture}이`;
+      return marker === '으로' ? undefined : capture;
+    case 'consonant':
+      if (marker === '이라고' && !endsInDiaryNoun(capture.split(/\s+/))) return undefined;
+      return capture;
+    default: {
+      const unhandled: never = sound;
+      return unhandled;
+    }
   }
-  if (marker === '이라고' && !endsInDiaryNoun(capture.split(/\s+/))) return undefined;
-
-  return capture;
 }
 
 /** The diary title the request spells out: quoted, quotative, or ending in a diary noun ("제목을 봄 소비 다이어리로 해 줘"). */

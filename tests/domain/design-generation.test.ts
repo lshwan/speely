@@ -415,6 +415,8 @@ it.each([
   { request: '제목을 로맨틱 가계부라고 해 줘', title: '로맨틱 가계부' },
   { request: '다이어리 제목을 겨울 기록으로 정해 줘', title: '겨울 기록' },
   { request: '제목을 우리 아이라고 해 줘', title: '우리 아이' },
+  { request: '제목을 Spring Journal이라고 해 줘', title: 'Spring Journal' },
+  { request: '제목을 우리집 2026이라고 해 줘', title: '우리집 2026' },
   { request: '제목을 봄날 소비 기록이라고 해 줘', title: '봄날 소비 기록' },
   { request: '제목을 "봄"으로 바꿔서 테마도 봄으로 해 줘', title: '봄' },
   { request: '제목을 바로 하루 기록으로 하고 테마는 봄으로 바꿔 줘', title: '바로 하루 기록' },
