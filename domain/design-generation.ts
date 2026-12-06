@@ -17,6 +17,7 @@ import {
   type DesignContext,
   type DesignPlan,
   withNamedTitle,
+  withoutTitleEchoes,
 } from './design-plan';
 
 /** One grammar-constrained completion on the device; resolves to the raw JSON text. */
@@ -168,7 +169,7 @@ export async function generateDesign(options: {
   if (user.length > designUserMessageLimit)
     throw new DesignPlanError('요청이 너무 길어요. 요소를 줄여서 다시 시도하세요.');
 
-  const planned = withNamedTitle(
+  const planned = withoutTitleEchoes(
     parseDesignPlan(
       await model({
         system: designSystemPrompt,
@@ -181,15 +182,18 @@ export async function generateDesign(options: {
     request,
   );
 
-  const singleCopied = await copySingleNote({ model, plan: planned, request });
-  const copied = await copyMultipleNotes({
-    model,
-    plan: singleCopied,
+  // The copy steps skip any plan that sets a title, so the named title is added only after they ran.
+  const singleCopied = await copySingleNote({ model, plan: planned.plan, request });
+  const copied = withoutTitleEchoes(
+    await copyMultipleNotes({
+      model,
+      plan: singleCopied,
+      request,
+      document,
+      remainingMs: designTotalTimeoutMs - (options.now() - started),
+    }),
     request,
-    document,
-    remainingMs: designTotalTimeoutMs - (options.now() - started),
-  });
-  // The note-copy completions can echo the request too.
-  const plan = withNamedTitle(copied, request);
+  );
+  const plan = planned.echoed || copied.echoed ? withNamedTitle(copied.plan, request) : copied.plan;
   return applyDesignPlan({ document, plan, context, createId: options.createId });
 }
