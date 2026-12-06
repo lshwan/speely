@@ -23,7 +23,7 @@ function couldCancel(
   purchase: Transaction,
   { clue, rows }: { clue: RefundClue; rows: readonly Transaction[] },
 ): boolean {
-  if (purchase.kind !== 'purchase' || purchase.installments < 2) return false;
+  if (purchase.kind !== 'purchase') return false;
   if (merchantKey(purchase.merchant) !== merchantKey(clue.merchant)) return false;
   if (clue.date && purchase.date > clue.date) return false;
 
@@ -34,8 +34,9 @@ function couldCancel(
 }
 
 /**
- * The one instalment purchase a refund typed by hand plausibly cancels: same merchant, not after
- * it, with enough left to refund. None when no purchase or more than one fits.
+ * The instalment purchase a refund typed by hand plausibly cancels: the only purchase with the same
+ * merchant, not after it, with enough left to refund. None when no purchase or more than one fits,
+ * or when the one that fits is a one-month purchase.
  */
 export function cancelledInstallmentPurchase(
   rows: readonly Transaction[],
@@ -44,5 +45,6 @@ export function cancelledInstallmentPurchase(
   if (!merchantKey(clue.merchant)) return undefined;
 
   const candidates = rows.filter(row => couldCancel(row, { clue, rows }));
-  return candidates.length === 1 ? candidates[0] : undefined;
+  const [only] = candidates;
+  return candidates.length === 1 && only.installments > 1 ? only : undefined;
 }

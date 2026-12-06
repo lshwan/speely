@@ -250,4 +250,16 @@ describe('a cancellation typed by hand', () => {
     expect(cancelledInstallmentPurchase([{ ...purchase, installments: 1 }], clue)).toBeUndefined();
     expect(cancelledInstallmentPurchase([purchase, other], clue)).toBeUndefined();
   });
+
+  it('suggests nothing when a same-merchant one-month purchase could also take the refund', () => {
+    const oneMonth = {
+      ...purchase,
+      id: '7d3e1a90-4b2c-4f8e-9a6d-2c1b0e9f8a73',
+      amount: 20_000,
+      date: '2026-11-05',
+      installments: 1,
+    };
+    const smallClue = { ...clue, amountWon: 20_000, date: '2026-11-06' };
+    expect(cancelledInstallmentPurchase([purchase, oneMonth], smallClue)).toBeUndefined();
+  });
 });
