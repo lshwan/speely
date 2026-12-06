@@ -422,11 +422,12 @@ export function checkCopiedText(copy: NoteCopy, request: string): void {
       );
 }
 
+/** The title clause must end the request with a plain request to set it; anything after it (하고 싶지 않아, 해 주진 마) may negate it. */
 const quotedTitlePattern =
-  /제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)(?!\s*주지)/;
+  /제목(?:을|를|은|는)\s*["'“‘「]([^"'“”‘’「」\n]+)["'”’」]\s*(?:이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요)?\s*[.!?~]*\s*$/;
 
 const plainTitlePattern =
-  /제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(이라고|라고|으로|로)\s*(?:(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요|서)?|(?:하|바꾸|변경하|정하|붙이|만들)고)(?=[\s.,!?]|$)(?!\s*주지)/;
+  /제목(?:을|를|은|는)\s*([^,.!?\n"'“”‘’「」]+?)\s*(이라고|라고|으로|로)\s*(?:해|바꿔|변경해|정해|지어|붙여|달아|만들어|써)(?:\s*(?:줘|주세요|줄래)|요)?\s*[.!?~]*\s*$/;
 
 /** A word ending in a particle or connective means the capture ran into another clause; a real title rarely has one. */
 const clauseWordEnding = /(?:은|는|을|를|도|만|고|며|서|되|에|로|랑|채로)$/;
@@ -481,6 +482,9 @@ const nonTitleFirstWords: ReadonlySet<string> = new Set([
   '그런',
   '저런',
   '지금',
+  '기존',
+  '현재',
+  '해당',
 ]);
 
 function endsInDiaryNoun(words: readonly string[]): boolean {

@@ -414,12 +414,12 @@ it.each([
   { request: '제목은 "우리 집 장부"로 바꿔 줘', title: '우리 집 장부' },
   { request: '제목을 로맨틱 가계부라고 해 줘', title: '로맨틱 가계부' },
   { request: '다이어리 제목을 겨울 기록으로 정해 줘', title: '겨울 기록' },
+  { request: '테마는 봄으로 바꾸고 제목은 "봄"으로 해 줘.', title: '봄' },
+  { request: '제목을 새해 다짐 노트로 바꿔 줄래?', title: '새해 다짐 노트' },
   { request: '제목을 우리 아이라고 해 줘', title: '우리 아이' },
   { request: '제목을 Spring Journal이라고 해 줘', title: 'Spring Journal' },
   { request: '제목을 우리집 2026이라고 해 줘', title: '우리집 2026' },
   { request: '제목을 봄날 소비 기록이라고 해 줘', title: '봄날 소비 기록' },
-  { request: '제목을 "봄"으로 바꿔서 테마도 봄으로 해 줘', title: '봄' },
-  { request: '제목을 새해 다짐 노트로 하고 테마는 봄으로 바꿔 줘', title: '새해 다짐 노트' },
 ])('copies the title named in $request out of an echo', async ({ request, title }) => {
   const result = await design({
     model: scriptedModel({
@@ -476,6 +476,14 @@ it.each([
     '제목을 그 가계부로 해 줘',
     '제목을 저 기록으로 해 줘',
     '제목을 지금 다이어리로 해 줘',
+    '제목을 기존 가계부로 해 줘',
+    '제목을 현재 다이어리로 해 줘',
+    '제목을 봄 다이어리로 해 주진 마',
+    '제목을 봄 다이어리로 해 주면 안 돼',
+    '제목을 봄 다이어리로 하고 싶지 않아',
+    '제목을 봄 다이어리로 바꾸고 싶지 않아',
+    '제목을 "봄"으로 해 주진 마',
+    '제목을 새해 다짐 노트로 하고 테마는 봄으로 바꿔 줘',
   ].map(request => ({ request, modelTitle: request })),
 ])("keeps the model's own title $modelTitle for $request", async ({ request, modelTitle }) => {
   const result = await design({
