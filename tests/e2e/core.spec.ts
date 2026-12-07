@@ -116,6 +116,7 @@ test('sharing invite joins a second account without exposing the first personal 
 
   await signup(second);
   await second.getByRole('button', { name: '함께 쓰기', exact: true }).click();
+  await second.getByRole('button', { name: '초대 코드로 참여', exact: true }).click();
   await second.getByLabel('초대 코드', { exact: true }).fill(token);
   await second.getByRole('button', { name: '함께 쓰기 시작' }).click();
   await expect(second.getByRole('status')).toContainText('참여했어요');
@@ -145,6 +146,7 @@ test('sharing shows a member list failure instead of an unhandled rejection', as
   await membersFailed;
 
   await expect(page.locator('.banner.error')).toContainText('멤버 목록 시험 실패');
+  await expect(page.getByRole('list', { name: '이번 달 소비한 사람' })).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });
 
@@ -216,6 +218,7 @@ test('shared member, merchant and custom date filters persist with exact totals'
     await signup(second, '공유 테스터');
     const secondId = (await (await second.request.get('/api/me')).json()).user.id;
     await second.getByRole('button', { name: '함께 쓰기', exact: true }).click();
+    await second.getByRole('button', { name: '초대 코드로 참여', exact: true }).click();
     await second.getByLabel('초대 코드', { exact: true }).fill(token);
     await second.getByRole('button', { name: '함께 쓰기 시작' }).click();
     await expect(second.getByRole('status')).toContainText('참여했어요');
@@ -1090,6 +1093,7 @@ test('cancelled sharing code cannot join and a replacement code still works', as
     await signup(guest);
 
     await guest.getByRole('button', { name: '함께 쓰기', exact: true }).click();
+    await guest.getByRole('button', { name: '초대 코드로 참여', exact: true }).click();
     await guest.getByLabel('초대 코드', { exact: true }).fill(old);
     await guest.getByRole('button', { name: '함께 쓰기 시작', exact: true }).click();
     await expect(guest.getByRole('alert')).toContainText('취소된 초대 코드예요.');
@@ -1146,6 +1150,7 @@ test('shared categories rename across accounts and archived filters keep histori
     await second.getByRole('button', { name: settingsName, exact: true }).click();
     await expect(second.locator('.group-category-row')).toHaveCount(0);
     await second.getByRole('button', { name: '함께 쓰기', exact: true }).click();
+    await second.getByRole('button', { name: '초대 코드로 참여', exact: true }).click();
     await second.getByLabel('초대 코드', { exact: true }).fill(token);
     await second.getByRole('button', { name: '함께 쓰기 시작', exact: true }).click();
     await expect(second.getByRole('status')).toContainText('참여했어요');

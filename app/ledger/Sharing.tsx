@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Users } from 'lucide-react';
-import type { AccountSummary as Me, Member, PendingInvite } from '../../domain/contracts';
+import { KeyRound, Users } from 'lucide-react';
+import type {
+  AccountSummary as Me,
+  Member,
+  PendingInvite,
+  Transaction,
+} from '../../domain/contracts';
+import { spendingByMember } from '../../domain/member-spending';
 import { useSharingRequests } from './useSharingRequests';
 import { PendingInvites, type ShownInviteCode } from './PendingInvites';
 import { JoinLedgerForm } from './JoinLedgerForm';
+import { MemberSpendingList } from './MemberSpendingList';
 
 const memberLoadFailedMessage = '함께 쓰는 사람을 불러오지 못했어요. 잠시 후 다시 시도하세요.';
 
@@ -14,6 +21,7 @@ const joinFailedMessage = '참여하지 못했어요. 잠시 후 다시 시도�
 export function Sharing({
   group,
   me,
+  rows,
   busy,
   onChange,
   onError,
@@ -22,6 +30,7 @@ export function Sharing({
 }: {
   group: string;
   me: Me;
+  rows: readonly Transaction[];
   /** Another action of the shell is running, so `run` would refuse this one. */
   busy: boolean;
   onChange: () => Promise<void>;
@@ -30,10 +39,12 @@ export function Sharing({
   setNotice: (s: string) => void;
 }) {
   const { loadMembers, loadInvites, createInvite, revokeInvite, joinInvite } = useSharingRequests();
-  const [members, setMembers] = useState<Member[]>([]);
+  const [members, setMembers] = useState<Member[] | null>(null);
   const [invites, setInvites] = useState<PendingInvite[]>([]);
   const [shownCode, setShownCode] = useState<ShownInviteCode | null>(null);
   const [joinRefusal, setJoinRefusal] = useState<string | null>(null);
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [openedAt] = useState(() => new Date());
 
   const [performing, setPerforming] = useState(false);
   const pending = performing || busy;
@@ -110,46 +121,55 @@ export function Sharing({
     });
   }
 
+  function handleCreateInvite() {
+    void perform(async () => {
+      const created = await createInvite(group);
+      inviteChangeCount.current += 1;
+      setInvites(current => [...current, { id: created.id, expiresAt: created.expiresAt }]);
+      setShownCode({ inviteId: created.id, token: created.token });
+    });
+  }
+
   return (
-    <div className="two-panels">
-      <section className="panel">
-        <h2>함께 쓰는 사람들</h2>
-        <p className="muted">이 가계부의 소비 내역을 서로 볼 수 있어요.</p>
-        {members.map(m => (
-          <div className="member-row" key={m.id}>
-            <span className="avatar">{m.name.slice(0, 1)}</span>
-            <strong>{m.name}</strong>
-            <small>{m.id === me.user.id ? '나' : '함께 기록 중'}</small>
-          </div>
-        ))}
+    <div className="sharing">
+      <div className="sharing-actions">
         <button
-          className="primary"
-          disabled={pending}
-          onClick={() =>
-            void perform(async () => {
-              const created = await createInvite(group);
-              inviteChangeCount.current += 1;
-              setInvites(current => [...current, { id: created.id, expiresAt: created.expiresAt }]);
-              setShownCode({ inviteId: created.id, token: created.token });
-            })
-          }
+          className="secondary"
+          aria-expanded={joinOpen}
+          aria-controls="join-ledger"
+          onClick={() => setJoinOpen(open => !open)}
         >
-          <Users size={17} />
+          <KeyRound size={17} aria-hidden="true" />
+          초대 코드로 참여
+        </button>
+        <button className="primary" disabled={pending} onClick={handleCreateInvite}>
+          <Users size={17} aria-hidden="true" />
           초대 코드 만들기
         </button>
-        <PendingInvites
-          invites={invites}
-          shownCode={shownCode}
-          pending={pending}
-          onCopy={handleCopy}
-          onCancel={handleCancel}
+      </div>
+      {joinOpen && (
+        <section id="join-ledger" className="panel join-ledger" aria-label="초대받은 가계부에 참여">
+          <JoinLedgerForm pending={pending} refusal={joinRefusal} onJoin={handleJoin} />
+        </section>
+      )}
+      <PendingInvites
+        invites={invites}
+        shownCode={shownCode}
+        pending={pending}
+        onCopy={handleCopy}
+        onCancel={handleCancel}
+      />
+      {members && (
+        <MemberSpendingList
+          members={members}
+          signedInAccountId={me.user.id}
+          spending={spendingByMember(
+            rows,
+            members.map(member => member.id),
+            openedAt,
+          )}
         />
-      </section>
-      <section className="panel">
-        <h2>초대받은 가계부에 참여</h2>
-        <p className="muted">상대방이 보내준 초대 코드를 입력하세요.</p>
-        <JoinLedgerForm pending={pending} refusal={joinRefusal} onJoin={handleJoin} />
-      </section>
+      )}
     </div>
   );
 }
