@@ -86,10 +86,6 @@
 .empty-state .secondary {
   margin-top: var(--space-md);
 }
-.page-share .page-body {
-  display: flex;
-  flex-direction: column;
-}
 .sharing {
   flex: 1;
   min-height: 0;

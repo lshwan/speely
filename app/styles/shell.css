@@ -330,7 +330,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.page-chat .page-body {
+.page-chat .page-body,
+.page-share .page-body {
   display: flex;
   flex-direction: column;
 }

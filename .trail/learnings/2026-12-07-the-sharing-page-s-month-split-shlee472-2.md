@@ -7,7 +7,6 @@ cost: { minutes: 37, tokens: 297047 }
 id: l-be4a9821
 scope: repo
 status: active
-replaces: l-b86be602
 src: agent
 touches:
   - DESIGN.md
