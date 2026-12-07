@@ -213,7 +213,10 @@ the user did not type are never sent. Everything sent to Jev goes through
 policy page (`server/policy-pages/privacy.html`) states, per feature, what is
 sent, the redaction, the Speely server and Jev, and that nothing is stored
 there but the categorization log; the screens that send show no Jev or
-mechanism notice. Ledger history is never sent as examples.
+mechanism notice. The one exception is the Android auto-read consent text,
+consented under `AUTO_READ_DISCLOSURE`: it stays word for word, and changing
+it needs the user's go and a new consent version. What stays on screen is
+listed in `design.md`. Ledger history is never sent as examples.
 Transaction-save payloads are strict zod schemas with no raw text, and source
 identity travels only as a SHA-256 `sourceKey`; error responses carry fixed
 messages and zod field paths, never upstream bodies (the duplicate-review 409
