@@ -38,6 +38,7 @@ type KindBodyProps = {
   definition: WidgetDefinition;
   scope: string;
   groupCategories: readonly GroupCategory[];
+  now: Date;
 };
 
 function figureText(figure: number, measure: WidgetMeasure): string {
@@ -168,9 +169,10 @@ function GaugeBody({ widget, shares, scope }: KindBodyProps) {
   );
 }
 
-function CalendarBody({ widget, shares, definition, scope }: KindBodyProps) {
-  const [from] = bounds(widget.query, new Date());
-  const date = widget.query.period === 'all' ? seoulDate(new Date()) : from;
+function CalendarBody({ widget, shares, definition, scope, now }: KindBodyProps) {
+  const today = seoulDate(now);
+  const [from] = bounds(widget.query, now);
+  const date = widget.query.period === 'all' ? today : from;
   const byDay = dailyFigures(shares, definition.measure);
 
   const [year, month] = date.split('-').map(Number);
@@ -199,7 +201,7 @@ function CalendarBody({ widget, shares, definition, scope }: KindBodyProps) {
           const figure = byDay[key];
 
           return (
-            <div className={key === seoulDate(new Date()) ? 'today' : ''} key={key}>
+            <div className={key === today ? 'today' : ''} key={key}>
               <span>{i + 1}</span>
               {figure !== undefined && (
                 <small>
@@ -235,14 +237,16 @@ const widgetBodies: Readonly<Record<Widget['kind'], (props: KindBodyProps) => Re
 /** A widget's figures, read from its own definition: the records its query selects and how it measures them. */
 export function WidgetBody({ widget, rows, names }: WidgetBodyProps) {
   const KindBody = widgetBodies[widget.kind];
+  const now = new Date();
 
   return (
     <KindBody
       widget={widget}
       shares={selectShares(rows, widget.query)}
       definition={widgetDefinition(widget)}
-      scope={widgetScopeLabel(widget.query, names)}
+      scope={widgetScopeLabel(widget.query, names, seoulDate(now))}
       groupCategories={names.groupCategories}
+      now={now}
     />
   );
 }

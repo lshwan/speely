@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import { useState, type Ref } from 'react';
 import { Check, X } from 'lucide-react';
 import {
   periodSchema,
@@ -31,6 +31,43 @@ type WidgetInspectorProps = {
   onClose: () => void;
   onChange: (patch: Partial<Widget>) => void;
 };
+
+function parsedRowLimit(text: string): number | null {
+  const rowLimit = Number(text);
+  return text.trim() && Number.isInteger(rowLimit) && rowLimit >= 1 && rowLimit <= receiptRowMaximum
+    ? rowLimit
+    : null;
+}
+
+/** Keeps what is being typed, so the field can be cleared mid-edit; only a whole 1–20 reaches the widget. */
+function RowLimitField({
+  rowLimit,
+  onChange,
+}: {
+  rowLimit: number;
+  onChange: (rowLimit: number) => void;
+}) {
+  const [typed, setTyped] = useState(String(rowLimit));
+
+  return (
+    <label>
+      보여줄 줄 수
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={receiptRowMaximum}
+        value={typed}
+        onChange={event => {
+          setTyped(event.target.value);
+          const parsed = parsedRowLimit(event.target.value);
+          if (parsed !== null) onChange(parsed);
+        }}
+        onBlur={() => setTyped(String(rowLimit))}
+      />
+    </label>
+  );
+}
 
 /** The sheet that edits the selected widget's look and the spending it shows. */
 export function WidgetInspector({
@@ -201,20 +238,11 @@ export function WidgetInspector({
       )}
       {widget.kind === 'receipt' && (
         <>
-          <label>
-            보여줄 줄 수
-            <input
-              type="number"
-              min={1}
-              max={receiptRowMaximum}
-              value={definition.rowLimit}
-              onChange={event => {
-                const rowLimit = Number(event.target.value);
-                if (Number.isInteger(rowLimit) && rowLimit >= 1 && rowLimit <= receiptRowMaximum)
-                  onChange({ rowLimit });
-              }}
-            />
-          </label>
+          <RowLimitField
+            key={widget.id}
+            rowLimit={definition.rowLimit}
+            onChange={rowLimit => onChange({ rowLimit })}
+          />
           <label>
             아래 합계
             <select

@@ -54,7 +54,7 @@
     "react(set-state-in-effect)": 1
   },
   "app/design/WidgetBody.tsx": {
-    "react(purity)": 3
+    "react(purity)": 1
   },
   "app/ledger/Chat.tsx": {
     "typescript(no-base-to-string)": 1

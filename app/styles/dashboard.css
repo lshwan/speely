@@ -105,11 +105,6 @@
   font-size: var(--text-lg);
   margin-bottom: var(--space-2xl);
 }
-.calendar-month > span {
-  font-family: 'Gowun Dodum', sans-serif;
-  color: var(--ink-muted);
-  font-size: var(--text-sm);
-}
 .calendar {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -224,13 +219,6 @@
     transparent 6px,
     transparent 8px
   );
-}
-.receipt-footer {
-  display: block;
-  text-align: center;
-  font-size: var(--text-xs);
-  letter-spacing: 1px;
-  color: var(--ink-muted);
 }
 .gauge {
   text-align: center;
@@ -407,10 +395,7 @@
     font-size: var(--text-sm);
     gap: var(--space-md);
   }
-  .calendar-month > span {
-    font-size: var(--text-xs);
-  }
-  .calendar {
+    .calendar {
     gap: 1px;
   }
   .calendar > div {

@@ -263,11 +263,10 @@ function dateLabel(date: string): string {
   return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 }
 
-function periodLabel(period: WidgetPeriod): string {
-  if (typeof period === 'object')
-    return period.from.slice(0, 4) === period.to.slice(0, 4)
-      ? `${dateLabel(period.from)}~${dateLabel(period.to)}`
-      : `${period.from}~${period.to}`;
+function periodLabel(period: WidgetPeriod, today: string): string {
+  const rangeEnd = (date: string) =>
+    date.slice(0, 4) === today.slice(0, 4) ? dateLabel(date) : date;
+  if (typeof period === 'object') return `${rangeEnd(period.from)}~${rangeEnd(period.to)}`;
   const labels: Record<typeof period, string> = {
     'this-month': '이번 달',
     'last-month': '지난달',
@@ -278,9 +277,9 @@ function periodLabel(period: WidgetPeriod): string {
 }
 
 /** The records a widget reads, in the words its kicker uses: period, then each filter. */
-function scopeLabel(filter: WidgetFilter): string {
+function scopeLabel(filter: WidgetFilter, today: string): string {
   return [
-    periodLabel(filter.period ?? 'this-month'),
+    periodLabel(filter.period ?? 'this-month', today),
     filter.sharedCategory ?? filter.category,
     filter.merchant && `'${filter.merchant}' 포함`,
     filter.recorder && `${filter.recorder} 기록`,
@@ -327,7 +326,7 @@ function expectedWidget(
   const totalWon = selected.reduce((sum, row) => sum + signedWon(row), 0);
   const measure = widget.measure ?? 'sum';
   const measureName = measure === 'count' ? '건수' : '합계';
-  const scope = scopeLabel(filter);
+  const scope = scopeLabel(filter, today);
   const view = { kind: widget.kind, title: widget.title };
 
   switch (widget.kind) {

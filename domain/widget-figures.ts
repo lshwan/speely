@@ -51,7 +51,11 @@ function shortDate(date: string): string {
   return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 }
 
-function periodLabel(query: LedgerQuery): string {
+function rangeEndLabel(date: string, today: string): string {
+  return date.slice(0, 4) === today.slice(0, 4) ? shortDate(date) : date;
+}
+
+function periodLabel(query: LedgerQuery, today: string): string {
   switch (query.period) {
     case 'this-month':
       return '이번 달';
@@ -62,9 +66,7 @@ function periodLabel(query: LedgerQuery): string {
     case 'all':
       return '전체 기간';
     case 'custom':
-      return query.from.slice(0, 4) === query.to.slice(0, 4)
-        ? `${shortDate(query.from)}~${shortDate(query.to)}`
-        : `${query.from}~${query.to}`;
+      return `${rangeEndLabel(query.from, today)}~${rangeEndLabel(query.to, today)}`;
     default: {
       const unknownPeriod: never = query;
       throw new Error(`Unknown period: ${String(unknownPeriod)}`);
@@ -85,8 +87,8 @@ function categoryFilterLabel(query: LedgerQuery, names: ScopeNames): string | nu
   return query.category;
 }
 
-/** Which records a widget reads, in words: its period and every filter it applies. */
-export function widgetScopeLabel(query: LedgerQuery, names: ScopeNames): string {
+/** Which records a widget reads, in words: its period and every filter it applies; a date outside today's year keeps its year. */
+export function widgetScopeLabel(query: LedgerQuery, names: ScopeNames, today: string): string {
   const filters = [
     categoryFilterLabel(query, names),
     query.merchant ? `'${query.merchant}' 포함` : null,
@@ -94,7 +96,7 @@ export function widgetScopeLabel(query: LedgerQuery, names: ScopeNames): string 
     query.payerId ? `${personName(query.payerId, names.members)} 카드` : null,
     query.consumerId ? `${personName(query.consumerId, names.members)} 소비` : null,
   ];
-  return [periodLabel(query), ...filters.filter(filter => filter !== null)].join(' · ');
+  return [periodLabel(query, today), ...filters.filter(filter => filter !== null)].join(' · ');
 }
 
 function newestFirst(left: LedgerShare, right: LedgerShare): number {

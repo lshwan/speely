@@ -109,7 +109,9 @@ describe('widget definition', () => {
 
 describe('widget scope label', () => {
   it('names the period and every filter the query applies', () => {
-    expect(widgetScopeLabel({ ...filters, period: 'this-month' }, names)).toBe('이번 달');
+    expect(widgetScopeLabel({ ...filters, period: 'this-month' }, names, '2026-12-07')).toBe(
+      '이번 달',
+    );
     expect(
       widgetScopeLabel(
         {
@@ -121,20 +123,30 @@ describe('widget scope label', () => {
           consumerId: wifeId,
         },
         names,
+        '2026-12-07',
       ),
     ).toBe("지난달 · 아이 간식 · '편의점' 포함 · 지은 소비");
     expect(
       widgetScopeLabel(
         { ...filters, period: 'custom', from: '2026-11-03', to: '2026-12-07', ownerId: wifeId },
         names,
+        '2026-12-07',
       ),
     ).toBe('11월 3일~12월 7일 · 지은 기록');
     expect(
       widgetScopeLabel(
+        { ...filters, period: 'custom', from: '2025-11-03', to: '2025-12-07' },
+        names,
+        '2026-12-07',
+      ),
+    ).toBe('2025-11-03~2025-12-07');
+    expect(
+      widgetScopeLabel(
         { ...filters, period: 'custom', from: '2025-12-30', to: '2026-01-02' },
         names,
+        '2026-01-05',
       ),
-    ).toBe('2025-12-30~2026-01-02');
+    ).toBe('2025-12-30~1월 2일');
   });
 });
 
