@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Plus, Sparkles } from 'lucide-react';
 import type { Widget } from '../../domain/contracts';
-import { chatDisclosure, chatDisclosureLine } from '../../domain/jev-chat';
 import { failureMessage } from '../../domain/failure-message';
-import { Disclosure } from '../design/Disclosure';
 import { useLedgerChat } from './useLedgerChat';
 import { useAsyncAction } from '../useAsyncAction';
 
@@ -158,9 +156,6 @@ export function Chat({
           <ArrowRight size={18} />
         </button>
       </form>
-      <Disclosure line={chatDisclosureLine}>
-        <p>{chatDisclosure}</p>
-      </Disclosure>
     </section>
   );
 }

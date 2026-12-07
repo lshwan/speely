@@ -1,4 +1,3 @@
-import { categoryDisclosure, categoryDisclosureLine } from '../../domain/jev-category';
 import { test, expect } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
@@ -46,8 +45,6 @@ test('failed Jev classification retains extracted rows and retry changes categor
   await submitRegistration(page);
 
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
-  await expect(page.getByText(categoryDisclosureLine, { exact: true })).toBeVisible();
-  await expect(page.getByText(categoryDisclosure, { exact: false })).toBeAttached();
 
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(syntheticSource);
   await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();

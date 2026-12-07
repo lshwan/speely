@@ -1,9 +1,4 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
-import {
-  extractionDisclosure,
-  extractionDisclosureLine,
-} from '../../domain/extraction/jev-extraction';
-import { categoryDisclosure, categoryDisclosureLine } from '../../domain/jev-category';
 import { registerSyntheticAccount, type SyntheticAccount } from './helpers/ledger-accounts';
 import { rememberedSessionOwner } from './helpers/remembered-session';
 import { expectDialogFits } from './helpers/import-steps';
@@ -53,26 +48,15 @@ test('the phone dialog takes the whole screen', async ({ page }) => {
   expect(box).toEqual({ x: 0, y: 0, width: 390, height: 844 });
 });
 
-test('disclosures show what leaves the device in one line, the rest one tap away', async ({
+test('the import sheet explains no Jev mechanism; the privacy policy carries it', async ({
   page,
 }) => {
   const dialog = await openImport(page);
-  const extraction = dialog.locator('details', { hasText: extractionDisclosureLine });
-  const category = dialog.locator('details', { hasText: categoryDisclosureLine });
 
-  await expect(extraction.locator('summary')).toHaveText(extractionDisclosureLine);
-  await expect(category.locator('summary')).toHaveText(categoryDisclosureLine);
-  await expect(dialog.getByText(extractionDisclosure)).toBeHidden();
-  await expect(dialog.getByText(categoryDisclosure, { exact: false })).toBeHidden();
-
-  await extraction.locator('summary').click();
-  await expect(dialog.getByText(extractionDisclosure)).toBeVisible();
-  await category.locator('summary').click();
-  await expect(dialog.getByText(categoryDisclosure, { exact: false })).toBeVisible();
-  await expect(category.getByRole('link', { name: '자세히', exact: true })).toHaveAttribute(
-    'href',
-    /\/privacy#categories$/,
-  );
+  await expect(
+    dialog.locator('.disclosure', { hasNotText: '이 기기에 7일간 암호화 보관해요' }),
+  ).toHaveCount(0);
+  await expect(dialog.getByText(/Speely 서버|Jev로 보내|Jev API/)).toHaveCount(0);
 });
 
 test('the read action says why it waits and stays reachable', async ({ page }) => {

@@ -1,4 +1,3 @@
-import { categoryDisclosureLine } from '../../../domain/jev-category';
 import { expect } from '@playwright/test';
 import type { Device } from '../../device/helpers/devices';
 import { pasteSource } from '../../device/helpers/import-screens';
@@ -12,7 +11,6 @@ export const jevReadTimeoutMs = 120000;
 /** Read card text with Jev, as the import dialog does, and wait for every row it holds. */
 export async function readCardText(device: Device, text: string, rowCount: number): Promise<void> {
   const dialog = await openImport(device);
-  await expect(dialog.getByText(categoryDisclosureLine, { exact: true })).toBeVisible();
   await pasteSource(device, text);
   await device.press(dialog.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }));
   await expect(dialog.locator('.draft')).toHaveCount(rowCount, { timeout: jevReadTimeoutMs });

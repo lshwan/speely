@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
-import { designDisclosure } from '../../domain/jev-design-guard';
 import { designModelCalls, routeDesignGuard, stubDesignModel } from './helpers/design-model';
 
 const refusedMessage =
@@ -32,7 +31,7 @@ test('an allowed request runs the device model and applies the design', async ({
   await routeDesignGuard(page, () => ({ status: 200 }));
   await openDesigner(page);
 
-  await expect(page.getByText(designDisclosure, { exact: true })).toBeVisible();
+  await expect(page.getByText(/Speely 서버|Jev API/)).toHaveCount(0);
   await requestDesign(page, '복숭아 테마로 바꿔 줘');
 
   await expect(page.getByRole('status')).toContainText('디자인을 만들었어요');

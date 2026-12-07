@@ -4,9 +4,6 @@ import { jevModel, yesThreshold, type JevAnswerReader, type JevQuestions } from 
 
 export const designRequestLimit = 1200;
 
-export const designDisclosure =
-  '디자인은 이 기기의 모델이 만들어요. 다이어리 꾸미기 요청인지 확인하려고, 요청 문장과 새로 만든 제목·메모 문구·조회 가게 이름을 카드·전화번호 등을 가린 뒤 Speely 서버를 거쳐 외부 TypeSafe Jev API로 보내요. 가계부에 기록된 내역과 금액은 보내지 않아요.';
-
 /** The diary title plus each of up to 24 widgets' title, content and merchant filter. */
 export const designTextLimit = 73;
 

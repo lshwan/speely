@@ -127,7 +127,7 @@ test('sharing shows each member’s spending this month and fits one screen', as
   }
 });
 
-test('chat offers suggestion chips, a one-line disclosure, and keeps its history inside one screen', async ({
+test('chat offers suggestion chips, shows no Jev disclosure, and keeps its history inside one screen', async ({
   page,
 }) => {
   const account = await registerSyntheticAccount(page.request, '이야기시험');
@@ -145,9 +145,8 @@ test('chat offers suggestion chips, a one-line disclosure, and keeps its history
     });
     await expectNoPageScroll(page);
   }
-  const disclosure = page.locator('.chat-panel .disclosure');
-  await expect(disclosure.locator('summary')).toHaveText('질문만 보내요');
-  await expect(disclosure.locator('.disclosure-detail')).toBeHidden();
+  await expect(page.locator('.chat-panel .disclosure')).toHaveCount(0);
+  await expect(page.locator('.chat-panel').getByText(/Speely 서버|Jev/)).toHaveCount(0);
 
   const sent = page.waitForRequest(request => request.url().endsWith('/chat'));
   await page.getByRole('button', { name: '이번 달 카페에 얼마나 썼어?', exact: true }).click();
