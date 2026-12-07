@@ -116,14 +116,6 @@ small {
 a {
   color: inherit;
 }
-.eyebrow {
-  display: block;
-  font-size: var(--text-xs);
-  letter-spacing: 2px;
-  font-weight: 600;
-  color: var(--ink-muted);
-  margin-bottom: var(--space-lg);
-}
 .primary,
 .secondary {
   border-radius: var(--radius-sm);
@@ -223,9 +215,6 @@ button:where(:not([class]):not([aria-label]):hover) {
   font-weight: 400;
 }
 @media (max-width: 700px) {
-  .eyebrow {
-    margin-bottom: var(--space-md);
-  }
   .primary,
   .secondary {
     padding: var(--space-md) var(--space-md);
