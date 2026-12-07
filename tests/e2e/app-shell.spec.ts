@@ -163,7 +163,7 @@ test('the chrome has no Latin eyebrows, and the tab-bar labels meet the text flo
 
 test('the topbar shows an offline chip while the connection is gone', async ({ page }) => {
   await signInWithRows(page);
-  const offlineChip = page.locator('.topbar').getByRole('status').filter({ hasText: '오프라인' });
+  const offlineChip = page.locator('.topbar').getByText('오프라인', { exact: true });
 
   for (const viewport of [phoneViewport, desktopViewport]) {
     await page.setViewportSize(viewport);

@@ -1005,7 +1005,7 @@ function App() {
             </button>
           </div>
           <div className="topbar-status">
-            <span role="status">
+            <span aria-live="polite">
               {!online && (
                 <span className="pill offline-chip">
                   <WifiOff size={14} aria-hidden="true" />
