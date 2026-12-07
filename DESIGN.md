@@ -191,15 +191,15 @@ components:
 
 # Design System: Speely
 
-This file records the incumbent system as it ships today, plus the user's binding rules of 2026-12-05. Lines tagged (inferred) were read from the screens' code, their copy and the brand assets, and still need the user's confirmation. Everything else traces to the file it names, or to the brand files PR #127 added (`app/design/brand/`, `scripts/build/brand-icons.ts`).
+This file records the incumbent system as it ships today, plus the user's binding rules of 2026-12-05. Names and descriptions use the user's own words: PRODUCT.md, `.claude/rules/design.md` ("숫자 너머 우리의 일상을 기록하는 곳", the leaf, dark green and cream) and the app's Korean copy ("우리의 소비 다이어리", "다이어리 꾸미기"); where the user has no word for a colour, its name says what it does. Lines still tagged (inferred) are readings the user has not confirmed. Everything else traces to the file it names, or to the brand files PR #127 added (`app/design/brand/`, `scripts/build/brand-icons.ts`).
 
 **Tokens.** `app/styles/tokens.css` is the one source for every colour, type step, radius, shadow and spacing value; the frontmatter mirrors it, and the prose below names each token's roles. Two sets of colours live outside it: the widget default fills in `domain/templates.ts`, and the gauge ring's inline gradient in `app/design/WidgetBody.tsx`, left for the dashboard unit.
 
 ## Overview
 
-**Creative North Star: "The Shared Paper Diary"** (inferred)
+**North Star: "우리의 소비 다이어리", 숫자 너머 우리의 일상을 기록하는 곳** (the dashboard's own title, and the user's phrase for the product)
 
-Speely looks like a stationery diary that a household keeps together (inferred). Warm cream paper carries muted olive and sage greens. The dashboard is made of paper objects: a taped sticky note in a handwriting face, a receipt with a dashed rule and a CSS barcode, a month calendar, a gauge and stickers. Widgets can tilt up to 8 degrees either way. The chrome around them stays quiet: hairline borders, near-invisible shadows and small type (inferred).
+Speely is the household's spending diary: the numbers, and the everyday life behind them, kept together and decorated the way the household likes (다이어리 꾸미기). Cream carries dark green and lighter greens, as the leaf does on the splash. The dashboard is made of paper objects: a taped sticky note in a handwriting face, a receipt with a dashed rule and a CSS barcode, a month calendar, a gauge and stickers. Widgets can tilt up to 8 degrees either way. The chrome around them stays quiet: hairline borders, near-invisible shadows and small type (inferred).
 
 Density is low on desktop and tight on phones (inferred). The phone layout keeps every section but shrinks the type, down to the 11px floor. The system is light only. All four dashboard themes are light canvases, and the Android window theme requests dark status-bar icons for that reason (`docs/features/native-system-bars.md`).
 
@@ -216,33 +216,33 @@ The user's two rules of 2026-12-05 bind this system above any inferred taste. Vi
 
 ## Colors
 
-A low-chroma palette of olive, moss and sage greens on warm cream paper, with greige text (inferred). The descriptive names below are inferred.
+Dark green and lighter greens on cream, with grey-green text. The user names three things: the leaf, dark green and cream. Every other name below says what the colour does.
 
 **Tokens.** Every colour, type size, radius, shadow and spacing step is a custom property on `:root` in `app/styles/tokens.css`, and the frontmatter mirrors it. The area stylesheets (`app/styles/{base,shell,auth,dashboard,ledger,import,settings,touch}.css`, imported in that order from `app/main.tsx`) read only `var(--…)`. `tests/tooling/design-tokens.test.ts` fails on a colour literal outside the token file, a `font-size` that is not a `--text-*` step, or a step below 11px. A new colour or size is a new token, not a literal.
 
 ### Primary
 
-- **Brand Forest** (`brand-forest`): the wordmark colour and the brand's dark green. PR #127 made it the launcher-icon tile, the favicon tile and the splash mark (`brandColors.ink` in `scripts/build/brand-icons.ts`, `ic_launcher_background` in `brand_colors.xml`). It reaches 7.34:1 on `brand-paper`.
-- **Moss** (`primary`): primary buttons, the 3px focus ring, the app-wide `accent-color` of checkboxes, radios and sliders, the active nav and tab labels, success text and the calendar's today disc. White (`on-primary`) on it reaches 6.87:1. Hover deepens it to **Deep Moss** (`primary-deep`).
-- **Leaf Ink** (`ink-leaf`): green-tinted secondary text for links, the prompt bar, avatar initials and the chat intro. 4.55:1 on `sage-badge`.
+- **Dark Green** (`brand-forest`): the wordmark colour and the brand's dark green. PR #127 made it the launcher-icon tile, the favicon tile and the splash mark (`brandColors.ink` in `scripts/build/brand-icons.ts`, `ic_launcher_background` in `brand_colors.xml`). It reaches 7.34:1 on `brand-paper`.
+- **Button Green** (`primary`): primary buttons, the 3px focus ring, the app-wide `accent-color` of checkboxes, radios and sliders, the active nav and tab labels, success text and the calendar's today disc. White (`on-primary`) on it reaches 6.87:1. Hover deepens it to **Pressed Button Green** (`primary-deep`).
+- **Link Green** (`ink-leaf`): green-tinted secondary text for links, the prompt bar, avatar initials and the chat intro. 4.55:1 on `sage-badge`.
 
 ### Secondary
 
-- **Sage** (`sage`): non-text green accents: bar fill, status dot, selected-widget outline, active-tab underline, the brand mark beside the wordmark and decorative glyphs.
-- **Sage Wash and Sage Badge** (`sage-wash`, `sage-badge`): selected, success, avatar and chat-bubble surfaces, and the nav badge. `sage-badge` is the darkest light surface in the system. `domain/widget-ink.ts` measures widget backgrounds against it.
+- **Light Green** (`sage`): non-text green accents: bar fill, status dot, selected-widget outline, active-tab underline, the brand mark beside the wordmark and decorative glyphs.
+- **Selected Green and Badge Green** (`sage-wash`, `sage-badge`): selected, success, avatar and chat-bubble surfaces, and the nav badge. `sage-badge` is the darkest light surface in the system. `domain/widget-ink.ts` measures widget backgrounds against it.
 
 ### Tertiary
 
-- **Note Yellow, Ledger Beige and Mint Paper** (`widget-note`, `widget-total`, `widget-bars`): the default fills of the generated dashboard's note, total and bar widgets (`domain/templates.ts`). Widgets default to `white`. Users and the on-device design model (its request checked by Jev) can set any `#rrggbb` fill.
-- **Ochre Ink** (`ochre-ink`): the brown handwriting colour on notes and the import draft notice.
+- **Note, Total and Bar fills** (`widget-note`, `widget-total`, `widget-bars`): the default fills of the generated dashboard's note, total and bar widgets (`domain/templates.ts`). Widgets default to `white`. Users and the on-device design model (its request checked by Jev) can set any `#rrggbb` fill.
+- **Handwriting Brown** (`ochre-ink`): the brown handwriting colour on notes and the import draft notice.
 - Stationery accent, decorative only: `ochre-wash` (the note's tape strip).
 
 ### Neutral
 
-- **Brand Paper** (`brand-paper`): the root background, the default `paper` theme canvas, and `<meta name="theme-color">`. PR #127 made it the splash background and the favicon mark (`brandColors.paper`).
+- **Cream** (`brand-paper`): the root background, the default `paper` theme canvas, and `<meta name="theme-color">`. PR #127 made it the splash background and the favicon mark (`brandColors.paper`).
 - **Theme canvases** (`canvas-paper`, `canvas-peach`, `canvas-sage`, `canvas-midnight`): the other three dashboard themes. Themes change `--canvas` and nothing else. `midnight` is a light blue-grey despite its name.
-- **Ink** (`ink`): body text and field text, 10.66:1 on `brand-paper`.
-- **Muted Ink** (`ink-muted`): every secondary text, 4.58:1 on `sage-badge` and 5.44:1 on `brand-paper`. It replaces the 27 one-off greys the October 23 accessibility audit had tuned one by one.
+- **Text** (`ink`): body text and field text, 10.66:1 on `brand-paper`.
+- **Secondary Text** (`ink-muted`): every secondary text, 4.58:1 on `sage-badge` and 5.44:1 on `brand-paper`. It replaces the 27 one-off greys the October 23 accessibility audit had tuned one by one.
 - **Field Border** (`border-field`): input and prompt-bar borders, 4.03:1 on `surface`.
 - **Hairlines** (`hairline`, `hairline-strong`): dividers and panel borders, and the stronger edge of secondary buttons, pills, cards and dashed paper rules.
 - **Surfaces**: `surface` (fields, secondary buttons, widgets), `surface-paper` (panels, modal, inspector, prompt bar), `surface-chrome` (sidebar, design toolbar, paste box; `surface-chrome-glass` for the phone tab bar), `surface-sunken` (hover, chips, chat bubbles, the login mode switch's track) and `surface-warm` (the café category chip). `glass` and `glass-faint` are white overlays on painted widgets; `edge-translucent` is the widget edge on any canvas.
@@ -250,8 +250,8 @@ A low-chroma palette of olive, moss and sage greens on warm cream paper, with gr
 
 ### Status
 
-- **Clay on Blush** (`danger-ink` on `danger-surface`): error banners, inline alerts and destructive actions, 5.42:1.
-- **Moss on Sage** (`primary` on `sage-wash`): success banners.
+- **Error** (`danger-ink` on `danger-surface`): error banners, inline alerts and destructive actions, 5.42:1.
+- **Success** (`primary` on `sage-wash`): success banners.
 
 ### Named Rules
 
@@ -265,7 +265,7 @@ A low-chroma palette of olive, moss and sage greens on warm cream paper, with gr
 **Body Font:** Noto Sans KR (with `sans-serif`)
 **Label/Mono Font:** `monospace` for the receipt widget. Gowun Dodum (with `sans-serif`) for handwriting. Georgia for the serif widget option.
 
-**Character:** A plain Korean sans for all chrome, set small and soft, with a rounded handwriting face kept for diary content (inferred).
+**Character:** A plain Korean sans for the app's frame, with a handwriting face kept for what the household writes and decorates in its diary.
 
 **Known gap.** No font files ship. The stylesheet names Noto Sans KR and Gowun Dodum, but no `@font-face` rule, font package or stylesheet link loads them. Each device renders its own fallback sans unless the face is installed. The handwriting look therefore depends on the device.
 
@@ -351,7 +351,7 @@ There is no component library. Icons come from `lucide-react`: 17px in buttons, 
 
 ### Buttons
 
-Quiet, compact and pill-free (inferred).
+Compact, with no pill shapes.
 
 - **Shape:** gently rounded (`sm`).
 - **Primary:** `button-primary`. Text and an optional trailing or leading icon, 8px apart, never wrapping. `space-md` padding on every side and `text-xs` on phones.
