@@ -14,6 +14,7 @@ touches:
   - app/ledger/Sharing.tsx
   - app/styles/base.css
   - app/styles/ledger.css
+  - app/styles/shell.css
   - tests/e2e/sharing-chat-layout.spec.ts
   - tests/domain/member-spending.test.ts
   - tests/e2e/core.spec.ts
@@ -32,4 +33,4 @@ touches:
 - A scrollable list with no focusable content fails axe's scrollable-region-focusable at 200%/400% zoom; give it tabIndex 0.
 - Default e2e ports may be held by another worktree's run; pick another pair.
 
-In the code: domain/member-spending.ts spendingByMember; app/ledger/Sharing.tsx, MemberSpendingList.tsx, Chat.tsx; app/styles/ledger.css (.page-share .page-body); tests/e2e/sharing-chat-layout.spec.ts; SPEELY_E2E_PORT / SPEELY_E2E_API_PORT env vars.
+In the code: domain/member-spending.ts spendingByMember; app/ledger/Sharing.tsx, MemberSpendingList.tsx, Chat.tsx; app/styles/shell.css (.page-chat/.page-share .page-body); tests/e2e/sharing-chat-layout.spec.ts; SPEELY_E2E_PORT / SPEELY_E2E_API_PORT env vars.
