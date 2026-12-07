@@ -6,6 +6,7 @@ import {
   syntheticPassword,
   type SyntheticAccount,
 } from './helpers/ledger-accounts';
+import { rememberedSessionOwner } from './helpers/remembered-session';
 
 const sessionEndedNotice = '로그인이 끝나 로그아웃됐어요. 다시 로그인해 주세요.';
 
@@ -32,15 +33,6 @@ async function openSignedIn(page: Page, name: string): Promise<SyntheticAccount>
   await page.goto('/');
   await expect(page.locator('.big-money')).toHaveText('0원');
   return account;
-}
-
-/** The ids a relaunch reads to tell an ended session from a device that never signed in. */
-async function rememberedSessionOwner(page: Page): Promise<string | null> {
-  return page.evaluate(async () => {
-    const lastSession = await import('/app/offline/last-session.ts' as string);
-    const stored = await lastSession.readLastSession();
-    return stored?.ownerId ?? null;
-  });
 }
 
 function signInForm(page: Page) {

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { registerSyntheticAccount, type SyntheticAccount } from './helpers/ledger-accounts';
 import { openSettings } from './helpers/ledger-actions';
+import { rememberedSessionOwner } from './helpers/remembered-session';
 
 const apiRequests = '**/api/**';
 
@@ -25,14 +26,6 @@ async function rememberedConfirmationMs(page: Page): Promise<number | null> {
     const lastSession = await import('/app/offline/last-session.ts' as string);
     const stored = await lastSession.readLastSession();
     return stored?.confirmedAt ?? null;
-  });
-}
-
-async function rememberedSessionOwner(page: Page): Promise<string | null> {
-  return page.evaluate(async () => {
-    const lastSession = await import('/app/offline/last-session.ts' as string);
-    const stored = await lastSession.readLastSession();
-    return stored?.ownerId ?? null;
   });
 }
 

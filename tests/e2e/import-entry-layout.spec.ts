@@ -1,10 +1,11 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import {
   extractionDisclosure,
   extractionDisclosureLine,
 } from '../../domain/extraction/jev-extraction';
 import { categoryDisclosure, categoryDisclosureLine } from '../../domain/jev-category';
-import { registerSyntheticAccount } from './helpers/ledger-accounts';
+import { registerSyntheticAccount, type SyntheticAccount } from './helpers/ledger-accounts';
+import { rememberedSessionOwner } from './helpers/remembered-session';
 
 const viewports = [
   { name: 'phone', width: 390, height: 844 },
@@ -30,10 +31,16 @@ async function expectDialogFits(page: Page, dialog: Locator): Promise<void> {
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
 }
 
-test.beforeEach(async ({ page }) => {
-  await registerSyntheticAccount(page.request, '입구시험');
-  await page.goto('/');
-  await expect(page.locator('.app')).toBeVisible();
+const test = base.extend<{ account: SyntheticAccount }>({
+  account: [
+    async ({ page }, use) => {
+      const account = await registerSyntheticAccount(page.request, '입구시험');
+      await page.goto('/');
+      await expect(page.locator('.app')).toBeVisible();
+      await use(account);
+    },
+    { auto: true },
+  ],
 });
 
 for (const viewport of viewports) {
@@ -134,7 +141,9 @@ test('the manual amount is shown in won and saved as the exact integer', async (
 
 test('an offline entry wears an offline chip and says the save waits for the connection', async ({
   page,
+  account,
 }) => {
+  await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
   await page.route('**/api/**', route => route.abort('internetdisconnected'));
   await page.reload();
   await page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }).click();
