@@ -50,6 +50,8 @@ private let statusBarClearance: CGFloat = 60
 private let authFormRevealFraction: CGFloat = 0.55
 private let importModeTaps = 3
 private let importModeSettleTimeout: TimeInterval = 3
+private let switchTaps = 3
+private let switchSettleTimeout: TimeInterval = 3
 /// WebKit labels the open import dialog "<title>, <localized role>"; the title alone is the page's open button.
 private let importDialogLabelPrefix = "소비 가져오기, "
 
@@ -882,11 +884,12 @@ final class SpeelyUITests: XCTestCase {
     let approvalLabel = "선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다."
     let approval = firstElement(in: webView.descendants(matching: .any), labelled: approvalLabel)
     XCTAssertTrue(approval.waitForExistence(timeout: 15))
-    tapVisibleControl(app, approval)
+    turnOn(app, approval)
     if options.selectsRowBatches { selectNextRowBatch(app, webView, approval: approval) }
     if options.cancelsCategorySuggestion {
       cancelCategorySuggestionAndReselect(app, webView, approvalLabel: approvalLabel)
     }
+    waitUntilEnabled(webView.buttons["선택한 행으로 거래 미리보기"].firstMatch, timeout: 15)
     tapTableButton(app, webView, "선택한 행으로 거래 미리보기")
   }
 
@@ -942,7 +945,7 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertEqual(webView.switches["102행 포함"].value as? String, "1")
     XCTAssertEqual(webView.switches["103행 포함"].value as? String, "1")
     XCTAssertFalse(webView.buttons["선택한 행으로 거래 미리보기"].isEnabled)
-    scrollAndTap(approval, in: webView, direction: .up, maximumSwipes: 8)
+    turnOn(app, approval)
   }
 
   private func includedRowCount(_ webView: XCUIElement) -> Int {
@@ -980,7 +983,8 @@ final class SpeelyUITests: XCTestCase {
       scrollAndTap(rowSwitch, in: webView, direction: .up, maximumSwipes: 8)
     }
     let approval = firstElement(in: webView.descendants(matching: .any), labelled: approvalLabel)
-    scrollAndTap(approval, in: webView, direction: .up, maximumSwipes: 12)
+    XCTAssertFalse(webView.buttons["선택한 행으로 거래 미리보기"].isEnabled)
+    turnOn(app, approval)
   }
 
   private func assertFailedSectionShown(
@@ -1292,6 +1296,18 @@ final class SpeelyUITests: XCTestCase {
 
   private func selectCategory(_ app: XCUIApplication, _ webView: XCUIElement, _ category: String) {
     selectChoice(app, webView, "카테고리", category)
+  }
+
+  /// WebKit can drop a tap that lands while a live refresh commits; a checkbox is tapped again only while it stays off.
+  private func turnOn(_ app: XCUIApplication, _ checkbox: XCUIElement) {
+    let isOn = NSPredicate(format: "value == %@", "1")
+    for _ in 0..<switchTaps {
+      if (checkbox.value as? String) == "1" { return }
+      tapVisibleControl(app, checkbox)
+      let tapTaken = XCTNSPredicateExpectation(predicate: isOn, object: checkbox)
+      if XCTWaiter.wait(for: [tapTaken], timeout: switchSettleTimeout) == .completed { return }
+    }
+    XCTFail("\(checkbox.label) never turned on after \(switchTaps) taps")
   }
 
   private func tapVisibleControl(_ app: XCUIApplication, _ control: XCUIElement) {
