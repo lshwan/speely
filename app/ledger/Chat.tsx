@@ -118,10 +118,7 @@ export function Chat({
   }
 
   return (
-    <section className="panel chat-panel" aria-labelledby="chat-heading">
-      <h1 id="chat-heading" className="visually-hidden">
-        소비 이야기
-      </h1>
+    <section className="panel chat-panel">
       <div
         className="messages"
         role="log"

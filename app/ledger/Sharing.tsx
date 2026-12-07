@@ -132,24 +132,21 @@ export function Sharing({
 
   return (
     <div className="sharing">
-      <header className="sharing-header">
-        <h1>함께 쓰기</h1>
-        <div className="sharing-actions">
-          <button
-            className="secondary"
-            aria-expanded={joinOpen}
-            aria-controls="join-ledger"
-            onClick={() => setJoinOpen(open => !open)}
-          >
-            <KeyRound size={17} aria-hidden="true" />
-            초대 코드로 참여
-          </button>
-          <button className="primary" disabled={pending} onClick={handleCreateInvite}>
-            <Users size={17} aria-hidden="true" />
-            초대 코드 만들기
-          </button>
-        </div>
-      </header>
+      <div className="sharing-actions">
+        <button
+          className="secondary"
+          aria-expanded={joinOpen}
+          aria-controls="join-ledger"
+          onClick={() => setJoinOpen(open => !open)}
+        >
+          <KeyRound size={17} aria-hidden="true" />
+          초대 코드로 참여
+        </button>
+        <button className="primary" disabled={pending} onClick={handleCreateInvite}>
+          <Users size={17} aria-hidden="true" />
+          초대 코드 만들기
+        </button>
+      </div>
       {joinOpen && (
         <section id="join-ledger" className="panel join-ledger" aria-label="초대받은 가계부에 참여">
           <JoinLedgerForm pending={pending} refusal={joinRefusal} onJoin={handleJoin} />

@@ -86,17 +86,9 @@
 .empty-state .secondary {
   margin-top: var(--space-md);
 }
-.page-share .main,
-.page-chat .main {
-  height: var(--visible-height, 100dvh);
+.page-share .page-body {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-}
-.page-share .topbar,
-.page-chat .topbar {
-  flex-shrink: 0;
-  margin-bottom: var(--space-2xl);
 }
 .sharing {
   flex: 1;
@@ -109,18 +101,9 @@
   flex-shrink: 0;
   margin: 0;
 }
-.sharing-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  flex-wrap: wrap;
-}
-.sharing-header h1 {
-  margin: 0;
-}
 .sharing-actions {
   display: flex;
+  justify-content: flex-end;
   gap: var(--space-sm);
 }
 .join-ledger {
@@ -359,15 +342,8 @@
   .transaction-detail {
     flex-basis: 38%;
   }
-  .page-share .topbar,
-  .page-chat .topbar {
-    margin-bottom: var(--space-md);
-  }
   .sharing {
     gap: var(--space-md);
-  }
-  .sharing-header h1 {
-    font-size: var(--text-3xl);
   }
   .sharing-actions {
     width: 100%;

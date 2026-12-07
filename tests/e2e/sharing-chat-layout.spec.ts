@@ -10,6 +10,9 @@ import { openAppPage, seoulToday, type AppPage } from './helpers/ledger-views';
 
 type Viewport = { width: number; height: number };
 
+/** About what a phone keeps visible above its on-screen keyboard. */
+const keyboardOpenHeightPx = 450;
+
 /** Phone, tablet landscape and desktop: the sizes the design rules check a page at. */
 const viewportsByProject: Readonly<Record<string, ReadonlyArray<Viewport>>> = Object.freeze({
   desktop: [
@@ -35,6 +38,20 @@ async function screenshotPage(page: Page, name: AppPage, viewport: Viewport): Pr
   await page.screenshot({
     path: `reports/sharing-chat-layout/${name}-${viewport.width}x${viewport.height}.png`,
   });
+}
+
+/** The chat page's keyboard shrinks the visible height; sharing opened afterwards must size to its own viewport. */
+async function expectFrameFollowsViewportAfterChat(page: Page): Promise<void> {
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error('The page has no viewport');
+  await openAppPage(page, 'chat');
+  await page.setViewportSize({ width: viewport.width, height: keyboardOpenHeightPx });
+  await openAppPage(page, 'share');
+  await page.setViewportSize(viewport);
+  await expect
+    .poll(() => page.locator('.main').evaluate(main => main.getBoundingClientRect().height))
+    .toBeCloseTo(viewport.height, 0);
+  await expectNoPageScroll(page);
 }
 
 /** A date in the month before the given Seoul date. */
@@ -99,6 +116,8 @@ test('sharing shows each member’s spending this month and fits one screen', as
       await screenshotPage(page, 'share', viewport);
       await expectNoPageScroll(page);
     }
+
+    await expectFrameFollowsViewportAfterChat(page);
 
     await page.getByRole('button', { name: '초대 코드로 참여', exact: true }).click();
     await expect(page.getByRole('button', { name: '함께 쓰기 시작', exact: true })).toBeVisible();

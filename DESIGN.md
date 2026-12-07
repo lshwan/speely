@@ -306,7 +306,7 @@ Tablets stay on the desktop shell. The iPad Pro 11 is 834px wide in portrait and
 
 Native safe areas apply on phones: `env(safe-area-inset-*)` pads the narrow login layout, the main column, the tab bar and the modal. A fixed strip in the canvas colour covers the status-bar area so scrolled content does not show through it.
 
-The chat and sharing pages fit one screen at every width: the main column is fixed to the visible height, and only the message history or the member list scrolls inside it (Q1).
+Inside the page frame (below), the chat and sharing pages make `.page-body` a flex column, so the message history and the member list are what scroll (Q1).
 
 ### Binding: one screen per plain page (user rule 2, 2026-12-05)
 
@@ -419,8 +419,8 @@ In edit mode the selected widget gets a 2px `sage` outline. The inspector opens 
 
 ### Sharing and chat
 
-- **Sharing** (`app/ledger/Sharing.tsx`): a title row with one primary action, 초대 코드 만들기, and joining as the secondary 초대 코드로 참여, which reveals the code field in place. Below, one panel lists each member's share of this month's spending, counted as the statistics count it (refunds negative, instalments by month), with a `sage` bar scaled to the largest share and the amount in integer won. Spending with no spender set shows as 미확인, so the rows always add up to the 이번 달 합계 beside the heading (`domain/member-spending.ts`).
-- **Chat** (`app/ledger/Chat.tsx`): an empty history shows the sparkle, one question line and four suggestion chips (`pill`, `hairline-strong` outline), one per kind of answer; a chip sends its question. The history is a `role="log"` region that scrolls inside the panel and follows the newest answer. Under the prompt bar, the Jev disclosure is one line, "질문만 보내요", with the full text in the shared `Disclosure` expander. The page title is visually hidden; the active tab names the page.
+- **Sharing** (`app/ledger/Sharing.tsx`): under the frame's title, an action row with one primary action, 초대 코드 만들기, and joining as the secondary 초대 코드로 참여, which reveals the code field in place. Below, one panel lists each member's share of this month's spending, counted as the statistics count it (refunds negative, instalments by month), with a `sage` bar scaled to the largest share and the amount in integer won. Spending with no spender set shows as 미확인, so the rows always add up to the 이번 달 합계 beside the heading (`domain/member-spending.ts`).
+- **Chat** (`app/ledger/Chat.tsx`): an empty history shows the sparkle, one question line and four suggestion chips (`pill`, `hairline-strong` outline), one per kind of answer; a chip sends its question. The history is a `role="log"` region that scrolls inside the panel and follows the newest answer. Under the prompt bar, the Jev disclosure is one line, "질문만 보내요", with the full text in the shared `Disclosure` expander. On phones the frame's page title is visually hidden; the active tab names the page.
 
 ## Do's and Don'ts
 
