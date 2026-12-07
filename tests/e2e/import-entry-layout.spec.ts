@@ -178,3 +178,68 @@ test('an amount past the largest one points at 금액 before anything is sent', 
     )
     .toBe('금액은 1,000,000,000원까지 입력할 수 있어요.');
 });
+
+test('a pasted amount is never rescaled: zeros after a point are dropped, a sign is refused', async ({
+  page,
+}) => {
+  const dialog = await openImport(page);
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  const amount = dialog.getByLabel('금액', { exact: true });
+  const validation = () =>
+    amount.evaluate(input => (input instanceof HTMLInputElement ? input.validationMessage : ''));
+
+  await amount.fill('-5,000');
+  await expect.poll(validation).toContain('빼기 기호');
+  await amount.fill('4,500.50');
+  await expect.poll(validation).toBe('금액은 원 단위 정수로 입력해 주세요.');
+
+  await amount.fill('4,500.00');
+  await expect.poll(validation).toBe('');
+  await dialog.getByLabel('어디에서', { exact: true }).fill('소수점 상점');
+  await dialog.getByLabel('카드·결제 수단', { exact: true }).fill('시험카드');
+  const saved = page.waitForResponse(
+    response => response.request().method() === 'POST' && response.url().endsWith('/transactions'),
+  );
+  await dialog.getByRole('button', { name: '기록 저장', exact: true }).click();
+  expect((await saved).request().postDataJSON().transactions[0].amount).toBe(4500);
+});
+
+test('an invalid field under 더 보기 opens it and takes focus instead of sending', async ({
+  page,
+}) => {
+  const posts: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/transactions'))
+      posts.push(request.url());
+  });
+  const dialog = await openImport(page);
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await dialog.getByLabel('어디에서', { exact: true }).fill('할부 확인 상점');
+  await dialog.getByLabel('카드·결제 수단', { exact: true }).fill('시험카드');
+  await dialog.getByLabel('금액', { exact: true }).fill('3000');
+  const more = dialog.locator('details.more-fields');
+  const installments = dialog.getByLabel('할부 개월 (일시불은 1)', { exact: true });
+  await more.locator('summary').click();
+  await installments.fill('0');
+  await more.locator('summary').click();
+  await expect(installments).toBeHidden();
+
+  await dialog.getByRole('button', { name: '기록 저장', exact: true }).click();
+  await expect(more).toHaveAttribute('open', '');
+  await expect(installments).toBeFocused();
+  expect(posts).toEqual([]);
+});
+
+test('typing inside a grouped amount keeps the caret beside the new digit', async ({ page }) => {
+  const dialog = await openImport(page);
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  const amount = dialog.getByLabel('금액', { exact: true });
+  await amount.fill('123456');
+  await expect(amount).toHaveValue('123,456');
+
+  await amount.evaluate(input => {
+    if (input instanceof HTMLInputElement) input.setSelectionRange(2, 2);
+  });
+  await page.keyboard.type('78');
+  await expect(amount).toHaveValue('12,783,456');
+});

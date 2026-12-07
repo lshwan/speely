@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, CloudOff } from 'lucide-react';
 import {
   maximumAmountWon,
@@ -6,7 +6,13 @@ import {
   type GroupCategory,
   type Transaction,
 } from '../../domain/contracts';
-import { groupedWon, wonDigits } from '../../domain/won-input';
+import {
+  caretAfterDigits,
+  digitCount,
+  readTypedWon,
+  shownTypedWon,
+  type TypedWon,
+} from '../../domain/won-input';
 import { Disclosure } from '../design/Disclosure';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields } from '../ledger/PeopleFields';
@@ -14,6 +20,9 @@ import { ManualDraftControls } from './ManualDraftControls';
 import { RefundLink } from './RefundLink';
 import type { ImportDelivery, SaveTransactions } from './transaction-save';
 import type { ManualEntry } from './useManualEntry';
+
+/** The longest amount text a draft keeps. */
+const amountInputLimit = 32;
 
 type FormDefaults = ReturnType<ManualEntry['enteredValues']>;
 
@@ -48,7 +57,9 @@ export function ManualEntryForm({
   const { draft } = entry;
 
   function handleInvalid(event: FormEvent<HTMLFormElement>) {
-    if (event.target instanceof Element && event.target.closest('.more-fields')) setMoreOpen(true);
+    const more = event.target instanceof Element ? event.target.closest('details') : null;
+    // Opened in the DOM at once, so the browser can still focus the field and show its message; toggle syncs the state.
+    if (more) more.open = true;
   }
 
   return (
@@ -202,17 +213,38 @@ export function ManualEntryForm({
   );
 }
 
-const amountLimitMessage = `금액은 ${maximumAmountWon.toLocaleString('ko-KR')}원까지 입력할 수 있어요.`;
+const amountProblemMessages: Readonly<
+  Record<Extract<TypedWon, { type: 'invalid' }>['problem'], string>
+> = {
+  zero: '금액은 1원 이상이어야 해요.',
+  negative: '취소·환불은 더 보기의 거래 종류에서 골라 주세요. 금액에는 빼기 기호를 쓰지 않아요.',
+  fraction: '금액은 원 단위 정수로 입력해 주세요.',
+  'not-a-number': '금액은 숫자로 입력해 주세요.',
+  'over-limit': `금액은 ${maximumAmountWon.toLocaleString('ko-KR')}원까지 입력할 수 있어요.`,
+};
 
-/** The amount in won, grouped by thousands as it is typed; the hook reads its digits back. */
+function amountValidityMessage(typed: string): string {
+  const read = readTypedWon(typed);
+  return read.type === 'invalid' ? amountProblemMessages[read.problem] : '';
+}
+
+/** The amount in won, grouped by thousands as it is typed, keeping the caret beside the digit it followed. */
 function AmountField({ defaultAmount }: { defaultAmount: string }) {
-  const [shown, setShown] = useState(() => groupedWon(defaultAmount));
+  const [shown, setShown] = useState(() => shownTypedWon(defaultAmount));
   const inputRef = useRef<HTMLInputElement>(null);
+  const caretDigits = useRef<number | null>(null);
 
-  useEffect(() => {
-    inputRef.current?.setCustomValidity(
-      Number(wonDigits(shown)) > maximumAmountWon ? amountLimitMessage : '',
-    );
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+
+    input.setCustomValidity(amountValidityMessage(shown));
+    const digits = caretDigits.current;
+    caretDigits.current = null;
+    if (digits === null || document.activeElement !== input) return;
+
+    const caret = caretAfterDigits(shown, digits);
+    input.setSelectionRange(caret, caret);
   }, [shown]);
 
   return (
@@ -225,10 +257,16 @@ function AmountField({ defaultAmount }: { defaultAmount: string }) {
           inputMode="numeric"
           autoComplete="off"
           required
+          maxLength={amountInputLimit}
           placeholder="0"
           value={shown}
           ref={inputRef}
-          onChange={event => setShown(groupedWon(event.target.value))}
+          onChange={event => {
+            const typed = event.target.value;
+            const caret = event.target.selectionStart ?? typed.length;
+            caretDigits.current = digitCount(typed.slice(0, caret));
+            setShown(shownTypedWon(typed));
+          }}
         />
       </span>
     </label>
