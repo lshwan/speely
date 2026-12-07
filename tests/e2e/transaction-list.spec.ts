@@ -2,7 +2,13 @@ import { test, expect, type Page } from '@playwright/test';
 import { z } from 'zod';
 import { monthOf, shiftMonth } from '../../domain/spend-days';
 import { bulkConfirmUndoWindowMs } from '../../app/ledger/useBulkConfirm';
-import { openLedger, registerSyntheticAccount, seedTransactions } from './helpers/ledger-accounts';
+import {
+  joinLedger,
+  newProjectContext,
+  openLedger,
+  registerSyntheticAccount,
+  seedTransactions,
+} from './helpers/ledger-accounts';
 import { openAppPage, seoulToday } from './helpers/ledger-views';
 
 const pageSizes = [
@@ -138,4 +144,90 @@ test('제안대로 모두 확인 waits for 실행 취소 before saving, and leav
       await (await page.request.get(`/api/groups/${account.personalGroupId}/transactions`)).json(),
     );
   expect(stored.map(row => row.classification)).toEqual(['confirmed', 'confirmed']);
+});
+
+test('소비 내역 opens on the latest month with spending when this month has none', async ({
+  page,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '지난달 기록자');
+  const lastMonth = shiftMonth(monthOf(seoulToday()), -1);
+  await seedTransactions(page.request, {
+    writer: account,
+    groupId: account.personalGroupId,
+    rows: [{ merchant: '지난달만가게', amount: 7000, date: `${lastMonth}-03` }],
+  });
+  await openLedger(page, account.personalGroupId);
+  await openAppPage(page, 'transactions');
+
+  expect(await shownMerchants(page)).toEqual(['지난달만가게']);
+  await expect(page.getByRole('button', { name: '다음 달', exact: true })).toBeEnabled();
+});
+
+test('분류 확인 names the month in its day headings, since the inbox spans months', async ({
+  page,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '여러달 검토자');
+  const today = seoulToday();
+  const lastMonth = shiftMonth(monthOf(today), -1);
+  await seedTransactions(page.request, {
+    writer: account,
+    groupId: account.personalGroupId,
+    rows: [
+      { merchant: '이번달검토', amount: 3000 },
+      { merchant: '지난달검토', amount: 4000, date: `${lastMonth}-07` },
+    ],
+  });
+  await openLedger(page, account.personalGroupId);
+  await openAppPage(page, 'review');
+
+  await expect(page.locator('.day-heading').last()).toContainText(
+    `${Number(lastMonth.slice(5, 7))}월 7일 `,
+  );
+  await expect(page.locator('.day-heading').first()).toContainText(
+    `${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일 `,
+  );
+});
+
+test('switching the ledger during the undo window saves the held confirms first', async ({
+  page,
+  browser,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '가계부전환 기록자');
+  const otherContext = await newProjectContext(browser);
+
+  try {
+    const owner = await registerSyntheticAccount(otherContext.request, '다른 가계부 주인');
+    await joinLedger(
+      { request: otherContext.request, account: owner },
+      { request: page.request, account },
+      owner.personalGroupId,
+    );
+    await seedTransactions(page.request, {
+      writer: account,
+      groupId: account.personalGroupId,
+      rows: [{ merchant: '전환카페', amount: 4500 }],
+    });
+    await openLedger(page, account.personalGroupId);
+    await openAppPage(page, 'review');
+    await page.getByRole('button', { name: '제안대로 모두 확인', exact: true }).click();
+
+    const ledgerSelect = page
+      .getByRole('combobox', { name: /^(모바일 )?가계부 선택$/ })
+      .filter({ visible: true });
+    await ledgerSelect.selectOption(owner.personalGroupId);
+    await expect(ledgerSelect).toHaveValue(owner.personalGroupId, {
+      timeout: bulkConfirmUndoWindowMs / 2,
+    });
+
+    const stored = z
+      .array(z.object({ classification: z.string() }))
+      .parse(
+        await (
+          await page.request.get(`/api/groups/${account.personalGroupId}/transactions`)
+        ).json(),
+      );
+    expect(stored.map(row => row.classification)).toEqual(['confirmed']);
+  } finally {
+    await otherContext.close();
+  }
 });

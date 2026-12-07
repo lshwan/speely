@@ -1,20 +1,19 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { seoulDate } from '../../domain/ledger';
-import { monthOf, shiftMonth, spendDaysInMonth, spendMonthRange } from '../../domain/spend-days';
+import {
+  monthLabel,
+  openingMonth,
+  shiftMonth,
+  spendDaysInMonth,
+  spendMonthRange,
+} from '../../domain/spend-days';
 import { SpendDayList, type SpendDayListProps } from './SpendDayList';
 
-type MonthTransactionListProps = Omit<SpendDayListProps, 'view' | 'days'> & {
+type MonthTransactionListProps = Omit<SpendDayListProps, 'view' | 'days' | 'today'> & {
   /** Shown when the ledger has no spending at all. */
   emptyState: ReactNode;
 };
-
-function monthLabel(month: string, today: string): string {
-  const monthNumber = `${Number(month.slice(5, 7))}월`;
-  return month.slice(0, 4) === today.slice(0, 4)
-    ? monthNumber
-    : `${month.slice(0, 4)}년 ${monthNumber}`;
-}
 
 function clampMonth(month: string, range: { first: string; last: string }): string {
   if (month < range.first) return range.first;
@@ -22,12 +21,12 @@ function clampMonth(month: string, range: { first: string; last: string }): stri
   return month;
 }
 
-/** The ledger one Seoul month at a time, newest spend first under day headings, opening on this month. */
+/** The ledger one Seoul month at a time, newest spend first under day headings; until the user steps, it follows the opening month. */
 export function MonthTransactionList({ emptyState, ...listProps }: MonthTransactionListProps) {
   const [today] = useState(() => seoulDate(new Date()));
-  const [chosenMonth, setChosenMonth] = useState(() => monthOf(today));
+  const [chosenMonth, setChosenMonth] = useState<string | null>(null);
   const range = spendMonthRange(listProps.ledgerRows, today);
-  const month = clampMonth(chosenMonth, range);
+  const month = clampMonth(chosenMonth ?? openingMonth(listProps.ledgerRows, today), range);
   const days = spendDaysInMonth(listProps.ledgerRows, month);
   const count = days.reduce((total, day) => total + day.transactions.length, 0);
   const label = monthLabel(month, today);
@@ -61,7 +60,7 @@ export function MonthTransactionList({ emptyState, ...listProps }: MonthTransact
       {listProps.ledgerRows.length > 0 && count === 0 && (
         <p className="month-empty">이 달에는 기록이 없어요</p>
       )}
-      {count > 0 && <SpendDayList {...listProps} view="transactions" days={days} />}
+      {count > 0 && <SpendDayList {...listProps} view="transactions" days={days} today={today} />}
     </section>
   );
 }

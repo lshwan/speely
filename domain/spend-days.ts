@@ -62,3 +62,34 @@ export function spendMonthRange(
   const months = [monthOf(today), ...rows.map(row => monthOf(row.date))].toSorted();
   return { first: months[0], last: months[months.length - 1] };
 }
+
+/** The month a month list opens on: this month, or the latest earlier month with spending when this month has none. */
+export function openingMonth(rows: readonly Pick<Transaction, 'date'>[], today: string): string {
+  const spentMonths = rows
+    .filter(row => row.date <= today)
+    .map(row => monthOf(row.date))
+    .toSorted();
+  return spentMonths.at(-1) ?? monthOf(today);
+}
+
+const weekdays = ['일', '월', '화', '수', '목', '금', '토'] as const;
+
+function yearPrefix(date: string, today: string): string {
+  return date.slice(0, 4) === today.slice(0, 4) ? '' : `${date.slice(0, 4)}년 `;
+}
+
+/** A month as a heading names it: "12월", or "2025년 12월" in another year. */
+export function monthLabel(month: string, today: string): string {
+  return `${yearPrefix(month, today)}${Number(month.slice(5, 7))}월`;
+}
+
+/** A day under a month heading: "7일 월요일". */
+export function dayLabel(date: string): string {
+  const weekday = weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  return `${Number(date.slice(8, 10))}일 ${weekday}요일`;
+}
+
+/** A day in a list that spans months: "11월 7일 토요일", with the year in another year. */
+export function monthDayLabel(date: string, today: string): string {
+  return `${monthLabel(monthOf(date), today)} ${dayLabel(date)}`;
+}

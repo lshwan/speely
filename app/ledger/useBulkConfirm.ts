@@ -15,8 +15,8 @@ type BulkConfirmOptions = {
   scope: string;
   /** Another user action is running; the save waits for it, since one action runs at a time. */
   busy: boolean;
-  /** Saves the held rows; it reads the ledger as it is when the window closes. */
-  onCommit: (ids: ReadonlySet<string>) => Promise<void>;
+  /** Saves the held rows, reading the ledger as it is when the window closes; true when every row saved. */
+  onCommit: (ids: ReadonlySet<string>) => Promise<boolean>;
 };
 
 export type BulkConfirm = {
@@ -25,8 +25,11 @@ export type BulkConfirm = {
   phase: HeldConfirm['phase'] | null;
   hold: (ids: ReadonlySet<string>) => void;
   undo: () => void;
-  /** Ends the undo window now, as leaving the review page does; while another action runs, the window's own end saves. */
-  commitNow: () => void;
+  /**
+   * Ends the undo window now, as leaving the review page or the ledger does; true once every held
+   * row saved. While another action runs it saves nothing and the window's own end saves.
+   */
+  commitNow: () => Promise<boolean>;
 };
 
 const noHeldIds: ReadonlySet<string> = new Set();
@@ -46,18 +49,23 @@ export function useBulkConfirm({ scope, busy, onCommit }: BulkConfirmOptions): B
 
   const active = activeHold(held, scope);
 
-  function commit() {
+  async function commit(): Promise<boolean> {
     const saving = holdToSave(held, { scope, busy });
-    if (!saving) return;
+    if (!saving) return false;
     setHeld(saving);
-    void onCommit(saving.ids).finally(() => setHeld(current => settleHold(current, saving)));
+
+    try {
+      return await onCommit(saving.ids);
+    } finally {
+      setHeld(current => settleHold(current, saving));
+    }
   }
 
   const commitWhenWindowCloses = useEffectEvent(commit);
 
   useEffect(() => {
     if (active?.phase !== 'waiting' || busy) return;
-    const timer = setTimeout(() => commitWhenWindowCloses(), bulkConfirmUndoWindowMs);
+    const timer = setTimeout(() => void commitWhenWindowCloses(), bulkConfirmUndoWindowMs);
     return () => clearTimeout(timer);
   }, [active, busy]);
 

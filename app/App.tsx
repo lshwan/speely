@@ -171,15 +171,19 @@ function App() {
   const bulkConfirm = useBulkConfirm({
     scope: `${me?.user.id ?? ''}:${group}`,
     busy,
-    onCommit: ids =>
-      run(async () => {
+    onCommit: async ids => {
+      let saved = false;
+      await run(async () => {
         const confirmable = rows.filter(
           row =>
             ids.has(row.id) && row.ownerId === me?.user.id && row.classification === 'suggested',
         );
         for (const row of confirmable) await saveTransaction(row, 'confirm');
         setNotice('분류를 모두 확인했어요.');
-      }),
+        saved = true;
+      });
+      return saved;
+    },
   });
   const choosePatternConsent = usePatternConsent();
   const acknowledgeCapture = useCaptureAcknowledgement();
@@ -262,8 +266,20 @@ function App() {
 
   /** Leaving the review page ends a bulk confirm's undo window, so other pages show it saved. */
   function showPage(next: Page) {
-    if (page === 'review' && next !== 'review') bulkConfirm.commitNow();
+    if (page === 'review' && next !== 'review') void bulkConfirm.commitNow();
     setPage(next);
+  }
+
+  /** A held bulk confirm is saved before the ledger changes; if it fails, the screen stays to show why. */
+  function switchLedger(next: string) {
+    if (bulkConfirm.phase !== 'waiting') {
+      setGroup(next);
+      return;
+    }
+
+    void bulkConfirm.commitNow().then(saved => {
+      if (saved) setGroup(next);
+    });
   }
 
   function clearLedgerScreen() {
@@ -836,7 +852,7 @@ function App() {
             value={group}
             onChange={e => {
               if (!dirty || confirm('저장하지 않은 디자인 변경을 버리고 이동할까요?'))
-                setGroup(e.target.value);
+                switchLedger(e.target.value);
             }}
           >
             {me.groups.map(g => (
@@ -900,7 +916,8 @@ function App() {
               disabled={busy}
               value={group}
               onChange={e => {
-                if (!dirty || confirm('저장하지 않은 변경을 버릴까요?')) setGroup(e.target.value);
+                if (!dirty || confirm('저장하지 않은 변경을 버릴까요?'))
+                  switchLedger(e.target.value);
               }}
             >
               {me.groups.map(g => (

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   compareBySpendDate,
+  dayLabel,
+  monthDayLabel,
+  monthLabel,
+  openingMonth,
   shiftMonth,
   spendDays,
   spendDaysInMonth,
@@ -86,5 +90,25 @@ describe('spend days in a month', () => {
   it('offers months from the earliest spend to this month, or a later spend', () => {
     expect(spendMonthRange(rows, '2026-12-07')).toEqual({ first: '2026-11', last: '2027-01' });
     expect(spendMonthRange([], '2026-12-07')).toEqual({ first: '2026-12', last: '2026-12' });
+  });
+});
+
+describe('opening month and labels', () => {
+  it('opens on this month when it has spending, else on the latest earlier month with spending', () => {
+    expect(openingMonth([{ date: '2026-12-02' }, { date: '2026-10-09' }], '2026-12-07')).toBe(
+      '2026-12',
+    );
+    expect(openingMonth([{ date: '2026-11-30' }, { date: '2026-10-09' }], '2026-12-07')).toBe(
+      '2026-11',
+    );
+    expect(openingMonth([{ date: '2027-01-03' }], '2026-12-07')).toBe('2026-12');
+    expect(openingMonth([], '2026-12-07')).toBe('2026-12');
+  });
+
+  it('names a day with its month in a list that spans months, and the year only in another year', () => {
+    expect(dayLabel('2026-12-07')).toBe('7일 월요일');
+    expect(monthDayLabel('2026-11-07', '2026-12-07')).toBe('11월 7일 토요일');
+    expect(monthDayLabel('2025-12-07', '2026-12-07')).toBe('2025년 12월 7일 일요일');
+    expect(monthLabel('2025-12', '2026-12-07')).toBe('2025년 12월');
   });
 });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GroupCategory, Member, Transaction } from '../../domain/contracts';
-import type { SpendDay } from '../../domain/spend-days';
+import { dayLabel, monthDayLabel, type SpendDay } from '../../domain/spend-days';
 import { TransactionRow, type TransactionListView } from './TransactionRow';
 
 /** What a list does with a row; each saves through the ledger. */
@@ -20,13 +20,12 @@ export type SpendDayListProps = RowActions & {
   members: readonly Member[];
   groupCategories: GroupCategory[];
   busy: boolean;
+  /** The Seoul date the list opened on; a heading names another year only when it differs. */
+  today: string;
 };
 
-const weekdays = ['일', '월', '화', '수', '목', '금', '토'] as const;
-
-function dayLabel(date: string): string {
-  const weekday = weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()];
-  return `${Number(date.slice(8, 10))}일 ${weekday}요일`;
+function headingLabel(date: string, { view, today }: Pick<SpendDayListProps, 'view' | 'today'>) {
+  return view === 'review' ? monthDayLabel(date, today) : dayLabel(date);
 }
 
 /** Rows under a sticky heading per spend date; one row's people popover is open at a time. */
@@ -41,7 +40,7 @@ export function SpendDayList(props: SpendDayListProps) {
       {days.map(day => (
         <section className="transaction-day" data-date={day.date} key={day.date}>
           <h3 className="day-heading">
-            <time dateTime={day.date}>{dayLabel(day.date)}</time>
+            <time dateTime={day.date}>{headingLabel(day.date, props)}</time>
           </h3>
           {day.transactions.map(transaction => (
             <TransactionRow
