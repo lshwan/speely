@@ -187,6 +187,7 @@
   .sidebar {
     overflow-y: auto;
     overscroll-behavior: contain;
+    scroll-padding-block: var(--space-sm);
   }
 }
 /* Landscape phones: the five page tabs fit in the frame; settings and logout are a sidebar scroll away. */
