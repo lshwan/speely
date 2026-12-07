@@ -2,6 +2,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { seoulDate } from '../../../domain/ledger';
 import type { Device } from './devices';
 import { openTab } from './account-screens';
+import { bulkConfirmUndoWindowMs } from '../../../app/ledger/useBulkConfirm';
+
+const bulkConfirmSaveTimeoutMs = 15000;
 
 /** A manual record as a person types it; amounts are integer won. */
 export type ManualRecord = {
@@ -87,4 +90,16 @@ export async function recordManually(device: Device, record: ManualRecord): Prom
 /** One row of the 소비 내역 or 분류 확인 list. */
 export function transactionRow(page: Page, merchant: string): Locator {
   return page.locator('.transaction').filter({ has: page.getByText(merchant, { exact: true }) });
+}
+
+/** Presses 제안대로 모두 확인 on 분류 확인 and waits out the undo window until the server has the confirms. */
+export async function confirmAllSuggested(device: Device): Promise<void> {
+  const page = device.page();
+  await device.press(page.getByRole('button', { name: '제안대로 모두 확인', exact: true }));
+  await expect(page.getByRole('heading', { name: '모두 확인했어요', exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '분류를 모두 확인했어요.' })).toBeVisible(
+    {
+      timeout: bulkConfirmUndoWindowMs + bulkConfirmSaveTimeoutMs,
+    },
+  );
 }

@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { utils, write } from 'xlsx';
 import { z } from 'zod';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
-import { confirmReview } from './helpers/ledger-actions';
+import { confirmAllSuggested, confirmReview } from './helpers/ledger-actions';
 import {
   joinLedger,
   multiContextTimeoutMs,
@@ -148,8 +148,7 @@ test('a Jev text import counts as pending everywhere, a repeat import adds nothi
     await expectLedgerViews(page, { state: { rows }, viewer: owner.name });
 
     await openAppPage(page, 'review');
-    await page.getByRole('button', { name: '제안대로 모두 확인', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '모두 확인했어요', exact: true })).toBeVisible();
+    await confirmAllSuggested(page);
     rows = rows.map(row => ({ ...row, status: 'confirmed' }));
     await expectLedgerViews(page, { state: { rows }, viewer: owner.name });
 

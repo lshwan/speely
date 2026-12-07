@@ -1016,7 +1016,7 @@ test('card holder and spender can differ from recorder and their dashboard filte
     });
 
     await page.getByRole('button', { name: '소비 내역', exact: true }).click();
-    await page.getByText('사람 정보 수정', { exact: true }).click();
+    await page.getByLabel('소비자구분카페 사람 정보 수정', { exact: true }).click();
     await page
       .getByRole('combobox', { name: '소비자구분카페 실제 소비자', exact: true })
       .selectOption(me.user.id);

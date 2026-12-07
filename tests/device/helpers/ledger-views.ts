@@ -46,7 +46,7 @@ type DiaryView = {
   budget: string | null;
 };
 
-type ListView = { heading: string; rows: string[] };
+type ListView = { count: number; rows: string[] };
 
 type ReviewView = { heading: string; badge: string; merchants: string[] };
 
@@ -172,23 +172,49 @@ async function readWidgets(device: Device): Promise<string[]> {
   return kinds.toSorted();
 }
 
-async function readList(device: Device): Promise<ListView> {
+/** The rows of the month 소비 내역 shows, with the count its heading states. */
+async function readListMonth(device: Device): Promise<ListView> {
   return device.page().evaluate(() => {
     const text = (element: Element | null) =>
       element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const heading = text(document.querySelector('.month-heading h2'));
     return {
-      heading: text(document.querySelector('.panel-heading h2')),
-      rows: [...document.querySelectorAll('.transaction')]
-        .map(row => {
-          const detail = text(row.querySelector('.transaction-detail small'));
-          const people =
-            / · ([^·]+?) 기록 · 카드: (.+) · 소비: (.+)$/.exec(detail)?.slice(1).join('|') ??
-            detail;
-          return `${text(row.querySelector('.transaction-detail strong'))}|${detail.slice(0, 10)}|${people}|${text(row.querySelector('.category-tag'))}|${text(row.querySelector('.transaction-amount'))}`;
-        })
-        .toSorted(),
+      count: Number(/(\d+)건$/.exec(heading)?.[1] ?? Number.NaN),
+      rows: [...document.querySelectorAll('.transaction')].map(row => {
+        const summary = text(row.querySelector('.people-summary'));
+        const people =
+          /^(.+?) 기록 · 카드: (.+) · 소비: (.+)$/.exec(summary)?.slice(1).join('|') ?? summary;
+        const date = row.closest('.transaction-day')?.getAttribute('data-date') ?? '';
+        return `${text(row.querySelector('.transaction-detail strong'))}|${date}|${people}|${text(row.querySelector('.category-tag'))}|${text(row.querySelector('.transaction-amount'))}`;
+      }),
     };
   });
+}
+
+/** Steps 소비 내역 one month and waits until its heading names the new month. */
+async function stepMonth(device: Device, step: '이전 달' | '다음 달'): Promise<void> {
+  const heading = device.page().locator('.month-heading h2');
+  const before = (await heading.textContent()) ?? '';
+  await device.press(device.page().getByRole('button', { name: step, exact: true }));
+  await expect(heading).not.toHaveText(before);
+}
+
+/** Every month 소비 내역 offers, from the earliest to the latest: the summed heading counts and all rows. */
+async function readList(device: Device): Promise<ListView> {
+  const earlier = device.page().getByRole('button', { name: '이전 달', exact: true });
+  const later = device.page().getByRole('button', { name: '다음 달', exact: true });
+  while (await earlier.isEnabled()) await stepMonth(device, '이전 달');
+
+  const months = [await readListMonth(device)];
+  while (await later.isEnabled()) {
+    await stepMonth(device, '다음 달');
+    months.push(await readListMonth(device));
+  }
+
+  return {
+    count: months.reduce((total, month) => total + month.count, 0),
+    rows: months.flatMap(month => month.rows).toSorted(),
+  };
 }
 
 async function readReview(device: Device): Promise<ReviewView> {
@@ -272,7 +298,7 @@ export async function expectLedgerViews(
   await expect
     .poll(() => readList(device), { message: `${device.name} 소비 내역`, timeout: viewTimeoutMs })
     .toEqual({
-      heading: `모든 소비 ${state.rows.length}건`,
+      count: state.rows.length,
       rows: state.rows.map(row => listRow(row, viewer)).toSorted(),
     });
 

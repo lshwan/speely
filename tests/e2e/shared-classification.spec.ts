@@ -3,6 +3,7 @@ import { registerWithRetry } from './helpers/registration';
 import { seoulDate } from '../../domain/ledger';
 import { e2eOrigin } from './helpers/e2e-servers';
 import { expectLedgerViews, importedRow, refundRow } from './helpers/ledger-views';
+import { confirmAllSuggested } from './helpers/ledger-actions';
 
 const origin = e2eOrigin();
 
@@ -146,8 +147,7 @@ test('family sees confirmed purchase and linked refund without gaining edit auth
     await page
       .getByRole('combobox', { name: '공유식당 실제 소비자', exact: true })
       .selectOption(familyAccount.user.id);
-    await page.getByRole('button', { name: '제안대로 모두 확인', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '모두 확인했어요', exact: true })).toBeVisible();
+    await confirmAllSuggested(page);
 
     await family.reload();
     await family.getByRole('button', { name: '소비 내역', exact: true }).click();
@@ -156,9 +156,9 @@ test('family sees confirmed purchase and linked refund without gaining edit auth
     await expect(family.locator('.category-tag')).toHaveText(['식비', '식비']);
 
     for (const row of await family.locator('.transaction').all())
-      await expect(row.locator('small')).toContainText('소비: 함께 보는 가족');
+      await expect(row.locator('.people-summary')).toContainText('소비: 함께 보는 가족');
 
-    await expect(family.getByText('사람 정보 수정', { exact: true })).toHaveCount(0);
+    await expect(family.getByLabel(/사람 정보 수정$/)).toHaveCount(0);
 
     await family.getByRole('button', { name: '나의 다이어리', exact: true }).click();
     await expect(family.locator('.big-money')).toContainText('7,000');

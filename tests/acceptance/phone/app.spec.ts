@@ -7,7 +7,11 @@ import {
   signUp,
 } from '../../device/helpers/account-screens';
 import { registerDrafts } from '../../device/helpers/import-screens';
-import { recordManually, seoulToday } from '../../device/helpers/ledger-screens';
+import {
+  confirmAllSuggested,
+  recordManually,
+  seoulToday,
+} from '../../device/helpers/ledger-screens';
 import {
   expectLedgerViews,
   expectLedgerViewsOnBoth,
@@ -114,10 +118,7 @@ test('[P02] the phone reads synthetic card text through Jev with exact amounts, 
   await expectLedgerViewsOnBoth(devices, { state: { rows: pending }, viewer: account.name });
 
   await openTab(onWeb, '분류 확인');
-  await onWeb.press(onWeb.page().getByRole('button', { name: '제안대로 모두 확인', exact: true }));
-  await expect(
-    onWeb.page().getByRole('status').filter({ hasText: '분류를 모두 확인했어요.' }),
-  ).toBeVisible();
+  await confirmAllSuggested(onWeb);
   const confirmed: LedgerRow[] = pending.map(row => ({ ...row, status: 'confirmed' }));
   await expectLedgerViewsOnBoth(
     { actor: onWeb, observer: onPhone },

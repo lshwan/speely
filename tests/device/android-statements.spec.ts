@@ -312,6 +312,6 @@ test('keeps the session and the imported spending after the app restarts', async
   const { adb } = phone;
   await expect(page.getByText('이번 달 합계')).toBeVisible({ timeout: 30000 });
   await tap(adb, page.getByRole('button', { name: '소비 내역', exact: true }).first());
-  await expect(page.getByText('모든 소비')).toBeVisible();
+  await expect(page.locator('.month-heading h2')).toBeVisible();
   await expect(page.getByText('아직 비어 있는 첫 페이지')).toHaveCount(0);
 });

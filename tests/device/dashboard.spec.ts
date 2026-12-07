@@ -3,7 +3,7 @@ import { openTab, sharedAccount } from './helpers/account-screens';
 import { devicesFor, startingDevices, type Device } from './helpers/devices';
 import { addBudget } from './helpers/diary-screens';
 import { importTableByHand } from './helpers/import-screens';
-import { recordManually, seoulToday } from './helpers/ledger-screens';
+import { confirmAllSuggested, recordManually, seoulToday } from './helpers/ledger-screens';
 import {
   expectLedgerViews,
   expectLedgerViewsOnBoth,
@@ -57,12 +57,7 @@ for (const startedOn of startingDevices) {
     await expectLedgerViewsOnBoth(devices, { state: { rows: waiting }, viewer: account.name });
 
     await openTab(devices.actor, '분류 확인');
-    await devices.actor.press(
-      devices.actor.page().getByRole('button', { name: '제안대로 모두 확인', exact: true }),
-    );
-    await expect(
-      devices.actor.page().getByRole('status').filter({ hasText: '분류를 모두 확인했어요.' }),
-    ).toBeVisible();
+    await confirmAllSuggested(devices.actor);
     await expectLedgerViewsOnBoth(devices, {
       state: { rows: waiting.map(row => ({ ...row, status: 'confirmed' })) },
       viewer: account.name,

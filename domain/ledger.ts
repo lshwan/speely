@@ -55,7 +55,8 @@ function weekBounds(today: string): [string, string] {
   ];
 }
 
-function monthBounds(today: string, monthOffset: number): [string, string] {
+/** The first and last dates of the month `monthOffset` months from the one holding `today`. */
+export function monthBounds(today: string, monthOffset: number): [string, string] {
   const [year, month] = today.split('-').map(Number);
 
   return [
