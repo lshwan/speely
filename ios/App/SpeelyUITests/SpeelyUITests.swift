@@ -1481,6 +1481,7 @@ final class SpeelyUITests: XCTestCase {
 
   /// Taps one of the diary toolbar's theme swatches or font specimens, named by its Korean label.
   /// A radio is idempotent, so a tap the live refresh dropped is simply tapped again.
+  /// A revert of an unsaved choice looks the same as a dropped tap here; the web live-refresh specs cover reverts.
   private func chooseOption(_ webView: XCUIElement, _ name: String) {
     let option = webView.radioButtons[name].firstMatch
     guard option.waitForExistence(timeout: 15) else {
