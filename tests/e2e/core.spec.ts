@@ -225,6 +225,7 @@ test('shared member, merchant and custom date filters persist with exact totals'
         exact: true,
       })
       .selectOption(sharedGroup);
+    await second.getByRole('button', { name: '나의 다이어리', exact: true }).click();
     await expect(
       second.getByRole('button', { name: '소비 가져오기', exact: true }).first(),
     ).toBeVisible();
@@ -1156,6 +1157,7 @@ test('shared categories rename across accounts and archived filters keep histori
       .selectOption(group);
     await second.getByRole('button', { name: settingsName, exact: true }).click();
     await expect(second.getByLabel('아이 간식 이름', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '나의 다이어리', exact: true }).click();
     await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
     await page.getByRole('button', { name: '직접 기록', exact: true }).click();
     await page.getByLabel('어디에서', { exact: true }).fill('학교앞 가게');

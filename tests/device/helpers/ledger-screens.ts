@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { seoulDate } from '../../../domain/ledger';
 import type { Device } from './devices';
+import { openTab } from './account-screens';
 
 /** A manual record as a person types it; amounts are integer won. */
 export type ManualRecord = {
@@ -35,11 +36,12 @@ export async function dismissNotice(device: Device): Promise<void> {
   if (await close.isVisible()) await device.press(close);
 }
 
+/** Opens the import sheet from the page the device is on, or from 나의 다이어리 when that page has no import action. */
 export async function openImport(device: Device): Promise<Locator> {
   await dismissNotice(device);
-  await device.press(
-    device.page().getByRole('button', { name: '소비 가져오기', exact: true }).first(),
-  );
+  const importAction = device.page().getByRole('button', { name: '소비 가져오기', exact: true });
+  if ((await importAction.count()) === 0) await openTab(device, '나의 다이어리');
+  await device.press(importAction.first());
   const dialog = importDialog(device.page());
   await expect(dialog).toBeVisible();
   return dialog;

@@ -266,17 +266,6 @@
 .font-hand .widget {
   font-family: 'Gowun Dodum', sans-serif;
 }
-.page-footnote {
-  text-align: center;
-  font-size: var(--text-xs);
-  letter-spacing: 2px;
-  color: var(--ink-muted);
-  margin: var(--space-4xl) 0 var(--space-md);
-}
-.page-footnote span {
-  margin-left: var(--space-lg);
-  font-size: var(--text-lg);
-}
 .design-toolbar {
   display: flex;
   gap: var(--space-xl);

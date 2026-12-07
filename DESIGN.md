@@ -278,7 +278,7 @@ Dark green and lighter greens on cream, with grey-green text. The user names thr
 - **Title** (`title`): panel and section headings. The login form heading is 24px.
 - **Widget title** (`widget-title`): widget headings, in Secondary Text. 11px on phones.
 - **Body** (`body`): the root size. Most running text overrides it to `body-small` (`text-sm`); captions, kickers and pills use `text-xs`, the floor.
-- **Label** (`label`): Latin uppercase eyebrows such as "MY SPENDING DIARY". The workspace label, widget kickers and the receipt heading use the same tracked style.
+- **Label** (`label`): tracked uppercase labels, left only inside diary widgets (the widget kickers and the receipt heading) until the dashboard unit. The app chrome (sidebar, topbar, page headings) carries none (Q4).
 - **Hand** (`hand`): note widgets, the calendar's month caption and the sidebar tagline (12 and 13px there). The dashboard's `hand` font option sets every widget in it, and the `serif` option sets them in Georgia.
 
 **The type scale** (`--text-*`): 11 (`xs`), 12 (`sm`), 13 (`md`), 14 (`base`, the root), 16 (`lg`, also the phone field size), 18 (`xl`), 20 (`2xl`), 24 (`3xl`), 30 (`4xl`), 38 (`5xl`), 43 (`display`, the amount) and 80px (`glyph`, decorative stickers only). The audit's proposed 15 and 17 became 16 and 18 so phone fields keep exactly 16px.
@@ -293,7 +293,7 @@ Dark green and lighter greens on cream, with grey-green text. The user names thr
 
 ## Layout
 
-The desktop shell is a fixed left sidebar beside a scrolling main column. The main column holds a topbar, a page heading row and the page body. Breakpoints:
+The desktop shell is a fixed left sidebar beside the main column. The main column holds a topbar, a page heading row (the title, and the page's actions) and the page body. Breakpoints:
 
 - **1350px and wider:** the diary grid goes from 2 to 4 columns. Total, note and bar widgets span 2, and the receipt spans 2 by 2.
 - **Default desktop:** a 236px sidebar, main column up to 1550px, a `space-5xl` (48px) gutter and an 83px topbar with a hairline. The diary grid has 2 columns, a 24px gap (`2xl`) and a maximum width of 1120px, centred.
@@ -312,7 +312,9 @@ On phones the chat page already works without page scroll. The main column is fi
 
 > Minimise scrolling: only the main dashboard (with its generated components) may scroll. The login page and the other plain pages fit one screen without scrolling on phone and desktop. The "숫자 너머 우리의 일상을 기록하는 곳" frame leaves the login page; on wide (web/tablet landscape) screens the left half becomes a splash-like brand panel matching the app's splash (brand: the new leaf icon, dark green and cream, from PR #127 / app/design/brand/), the login form on the right; on phones the login is a single screen.
 
-**Known gap.** No page except the phone chat page caps its height, so content longer than the viewport scrolls the whole page. The settings page stacks the account, account-deletion, email, password, capture, group-category, rules and consent panels. The transactions, review and sharing pages grow with the ledger. How a list that grows with data fits one screen (paging, or an inner scroll region like the phone chat page) is open for the redesign.
+**The page frame (Q1).** Every page except the dashboard is framed: the main column is fixed to the visible height (`--visible-height`, which follows the on-screen keyboard), and the topbar, banners and page heading stay put while `.page-body` scrolls inside it. The document itself never scrolls. A list that grows with the ledger scrolls inside `.page-body` (or a child it makes the scroller, such as a month's rows under sticky day headers). The dashboard alone scrolls the page. `tests/e2e/app-shell.spec.ts` checks this at 390x844, 1024x768 and 1440x900.
+
+**Known gap.** The settings page still stacks every panel in one inner scroll (the settings unit makes it an index), and the transactions and review lists are not yet one month at a time.
 
 ### Named Rules
 
@@ -362,7 +364,7 @@ Compact, with no pill shapes.
 
 ### Chips
 
-- **Style:** `chip-category` labels a transaction's category, and phones hide it. Status pills ("우리만의 가계부") are `text-xs` tracked text in a `pill`-radius `hairline-strong` outline, sometimes led by a 5px sage dot.
+- **Style:** `chip-category` labels a transaction's category, and phones hide it. Status pills (the topbar's ledger and offline chips) are `text-xs` tracked text in a `pill`-radius `hairline-strong` outline, led by a 14px icon.
 - **State:** chips do not toggle. The sidebar's pending-review count is a `sage-badge` capsule.
 
 ### Cards / Containers
@@ -383,9 +385,11 @@ Compact, with no pill shapes.
 
 ### Navigation
 
-- **Sidebar:** `nav-sidebar` holds the wordmark, an "OUR LITTLE SPACE" label, a ledger select, five page buttons, a handwriting tagline, settings, logout and the user's initial in a `round` `sage-wash` disc. Page buttons are `text-sm` `ink-muted` with a 19px icon. The active one is `nav-item-active` at weight 600.
+- **Sidebar:** `nav-sidebar` holds the wordmark, the ledger select, five page buttons, a handwriting tagline, settings, logout and the user's initial in a `round` `sage-wash` disc beside their name. No Latin label. Page buttons are `text-sm` `ink-muted` with a 19px icon. The active one is `nav-item-active` at weight 600.
 - **Tab bar (phones):** `nav-tab-bar`, five equal tabs with the icon over an 11px label. The active tab drops the fill and keeps the `primary` colour and weight 600.
 - **Import entry tiles:** the import dialog's two entry modes (붙여넣기 · 파일, 직접 기록), icon-led `md` tiles; the active one takes `sage-wash` with a `primary` edge. A source import shows numbered steps (1 입력, 2 확인) under them, the review steps of which the review unit extends. On phones the dialog is full-screen and its primary action is pinned to the bottom; elsewhere it fits 90% of the viewport.
+- **Topbar:** the date, then on the right the ledger chip: the ledger's own name (the server's group name, "나의 가계부" by default) behind a person icon, or a people icon and the member count ("2명") once someone else writes in it. "나의" names what belongs to one account (나의 다이어리, 나의 분류 규칙); the ledger is called only by its own name. Phones drop the chip, since their ledger select already names it. An amber "오프라인" chip (`warning-*`) joins it whenever the browser has no connection.
+- **Page heading:** the title alone, with the page's actions on the right. No eyebrow, no subtitle. "소비 가져오기" appears only on the pages a new record changes (나의 다이어리, 소비 내역, 분류 확인). On phones it becomes a 56px round `primary` button fixed above the tab bar at the right, in thumb reach, hidden while the widget inspector sheet is open.
 
 ### Diary widgets (signature component)
 
@@ -429,7 +433,7 @@ The first two rules are the user's own (2026-12-05) and override any inferred ta
 
 ### Don't:
 
-- **Don't** explain a screen in paragraphs. **Known gap:** the incumbent does this widely. The capture settings (`app/native/CapturePanel.tsx`, 13 `<p>` elements), the import dialog (10), the table-import review (9) and the email-verification panel (8) explain each step in full sentences. Every page heading has a subtitle sentence, and the generated-design review explains itself in three sentences.
+- **Don't** explain a screen in paragraphs. **Known gap:** the incumbent does this widely. The capture settings (`app/native/CapturePanel.tsx`, 13 `<p>` elements), the import dialog (10), the table-import review (9) and the email-verification panel (8) explain each step in full sentences. The generated-design review explains itself in three sentences.
 - **Don't** let a plain page scroll. Only the dashboard may (rule 2; see the Layout gap).
 - **Don't** bring back the "숫자 너머, 우리의 일상을 기록하는 곳" frame or the story panel on the login page (rule 2).
 - **Don't** drop a privacy or legal disclosure the code requires: the Jev disclosure on each screen that sends text, `categoryDisclosure`, and the Android auto-read consent (`AUTO_READ_DISCLOSURE`). Shorten it and put the detail behind an expander (rule 1).
