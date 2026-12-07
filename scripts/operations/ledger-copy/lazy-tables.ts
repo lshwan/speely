@@ -1,7 +1,7 @@
 import type { Database } from '../../../db/database';
 import { createEmailVerificationTables } from '../../../server/account/email-verification';
 import { createPasswordResetGrantTable } from '../../../server/account/password-reset-grants';
-import { createRecoveryMailCooldownTable } from '../../../server/account/password-recovery-api';
+import { createRecoveryMailCooldownTable } from '../../../server/account/recovery-mail-cooldowns';
 import { createRecoveryQuarantineTable } from '../../../server/backup/backup';
 import { createMailBudgetTable } from '../../../server/mail/mail-budget';
 import { createModelDownloadUsageTables } from '../../../server/model/model-downloads';

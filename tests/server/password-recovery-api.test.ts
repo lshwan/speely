@@ -1,7 +1,7 @@
 import { it, expect, afterEach, vi } from 'vitest';
 import { createApp } from '../../server/app';
 import { EmailVerification } from '../../server/account/email-verification';
-import type { RecoveryMailDelivery } from '../../server/account/password-recovery-api';
+import type { RecoveryMailDelivery } from '../../server/account/service';
 import type * as Passwords from '../../server/account/passwords';
 import { openTestStore } from './test-store';
 

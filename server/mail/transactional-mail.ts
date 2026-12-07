@@ -3,7 +3,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { logEvent, silentLogger } from '../telemetry/server-logger';
 import { tracedFetch } from '../telemetry/tracing';
 import type { VerificationMailDelivery } from '../account/email-verification-api';
-import type { RecoveryMailDelivery } from '../account/password-recovery-api';
+import type { RecoveryMailDelivery } from '../account/service';
 
 const namedSenderPattern = /^([^<>"\\\p{Cc}]+) <([^<>\s]+)>$/u;
 

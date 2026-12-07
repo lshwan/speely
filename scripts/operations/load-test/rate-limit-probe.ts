@@ -1,4 +1,4 @@
-import { recoveryRequestPath } from '../../../server/account/password-recovery-api';
+import { recoveryRequestPath } from '../../../server/account/routes';
 import { createSessionClient, type LoadTarget } from './load-client';
 
 /** Above every per-address limit on the probed route (3 a minute), so a bucket that holds must refuse one of these. */

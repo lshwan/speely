@@ -22,7 +22,7 @@ import { categoryConsentVersion } from '../../domain/jev-category';
 import { template } from '../../domain/templates';
 import { openTestStore } from './test-store';
 import { EmailVerification } from '../../server/account/email-verification';
-import type { RecoveryMailDelivery } from '../../server/account/password-recovery-api';
+import type { RecoveryMailDelivery } from '../../server/account/service';
 
 const origin = 'http://127.0.0.1:5173';
 
