@@ -85,6 +85,20 @@ test('every page except the dashboard fits one screen and scrolls only inside it
   }
 });
 
+test('printing a framed page prints its whole body, not the visible slice', async ({ page }) => {
+  await signInWithRows(page);
+  await page.setViewportSize(desktopViewport);
+  await openAppPage(page, 'settings');
+  await page.emulateMedia({ media: 'print' });
+
+  const body = page.locator('.page-body');
+  expect(await body.evaluate(element => element.scrollHeight <= element.clientHeight + 1)).toBe(
+    true,
+  );
+  await openAppPage(page, 'transactions');
+  await expect(importAction(page).first()).toBeHidden();
+});
+
 test('switching ledgers opens the other ledger at the top of the page body', async ({ page }) => {
   const account = await signInWithRows(page);
   await page.setViewportSize(desktopViewport);
