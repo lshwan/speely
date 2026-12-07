@@ -395,7 +395,7 @@
     font-size: var(--text-sm);
     gap: var(--space-md);
   }
-    .calendar {
+  .calendar {
     gap: 1px;
   }
   .calendar > div {
