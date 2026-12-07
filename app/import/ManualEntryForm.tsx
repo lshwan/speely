@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, CloudOff } from 'lucide-react';
 import {
   maximumAmountWon,
@@ -207,6 +207,13 @@ const amountLimitMessage = `금액은 ${maximumAmountWon.toLocaleString('ko-KR')
 /** The amount in won, grouped by thousands as it is typed; the hook reads its digits back. */
 function AmountField({ defaultAmount }: { defaultAmount: string }) {
   const [shown, setShown] = useState(() => groupedWon(defaultAmount));
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.setCustomValidity(
+      Number(wonDigits(shown)) > maximumAmountWon ? amountLimitMessage : '',
+    );
+  }, [shown]);
 
   return (
     <label>
@@ -220,13 +227,8 @@ function AmountField({ defaultAmount }: { defaultAmount: string }) {
           required
           placeholder="0"
           value={shown}
-          onChange={event => {
-            const typed = event.target.value;
-            event.target.setCustomValidity(
-              Number(wonDigits(typed)) > maximumAmountWon ? amountLimitMessage : '',
-            );
-            setShown(groupedWon(typed));
-          }}
+          ref={inputRef}
+          onChange={event => setShown(groupedWon(event.target.value))}
         />
       </span>
     </label>

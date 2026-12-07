@@ -168,4 +168,13 @@ test('an amount past the largest one points at 금액 before anything is sent', 
     input instanceof HTMLInputElement ? input.validationMessage : '',
   );
   expect(message).toBe('금액은 1,000,000,000원까지 입력할 수 있어요.');
+
+  await dialog.getByRole('button', { name: '붙여넣기 · 파일', exact: true }).click();
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await expect(amount).toHaveValue('1,500,000,000');
+  await expect
+    .poll(() =>
+      amount.evaluate(input => (input instanceof HTMLInputElement ? input.validationMessage : '')),
+    )
+    .toBe('금액은 1,000,000,000원까지 입력할 수 있어요.');
 });
