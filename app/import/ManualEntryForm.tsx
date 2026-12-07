@@ -8,9 +8,10 @@ import {
 } from '../../domain/contracts';
 import {
   caretAfterDigits,
-  digitCount,
+  editTypedWon,
   readTypedWon,
   shownTypedWon,
+  type EditKind,
   type TypedWon,
 } from '../../domain/won-input';
 import { Disclosure } from '../design/Disclosure';
@@ -219,7 +220,7 @@ const amountProblemMessages: Readonly<
   zero: '금액은 1원 이상이어야 해요.',
   negative: '취소·환불은 더 보기의 거래 종류에서 골라 주세요. 금액에는 빼기 기호를 쓰지 않아요.',
   fraction: '금액은 원 단위 정수로 입력해 주세요.',
-  'not-a-number': '금액은 숫자로 입력해 주세요.',
+  'not-a-number': '금액은 12,345 또는 12345처럼 원 단위 숫자로 입력해 주세요.',
   'over-limit': `금액은 ${maximumAmountWon.toLocaleString('ko-KR')}원까지 입력할 수 있어요.`,
 };
 
@@ -230,22 +231,23 @@ function amountValidityMessage(typed: string): string {
 
 /** The amount in won, grouped by thousands as it is typed, keeping the caret beside the digit it followed. */
 function AmountField({ defaultAmount }: { defaultAmount: string }) {
-  const [shown, setShown] = useState(() => shownTypedWon(defaultAmount));
+  // A new object per edit re-renders even when the regrouped text is unchanged, so the caret is always placed.
+  const [field, setField] = useState<{ shown: string; caretDigits: number | null }>(() => ({
+    shown: shownTypedWon(defaultAmount),
+    caretDigits: null,
+  }));
   const inputRef = useRef<HTMLInputElement>(null);
-  const caretDigits = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const input = inputRef.current;
     if (!input) return;
 
-    input.setCustomValidity(amountValidityMessage(shown));
-    const digits = caretDigits.current;
-    caretDigits.current = null;
-    if (digits === null || document.activeElement !== input) return;
+    input.setCustomValidity(amountValidityMessage(field.shown));
+    if (field.caretDigits === null || document.activeElement !== input) return;
 
-    const caret = caretAfterDigits(shown, digits);
+    const caret = caretAfterDigits(field.shown, field.caretDigits);
     input.setSelectionRange(caret, caret);
-  }, [shown]);
+  }, [field]);
 
   return (
     <label>
@@ -259,16 +261,35 @@ function AmountField({ defaultAmount }: { defaultAmount: string }) {
           required
           maxLength={amountInputLimit}
           placeholder="0"
-          value={shown}
+          value={field.shown}
           ref={inputRef}
           onChange={event => {
             const typed = event.target.value;
-            const caret = event.target.selectionStart ?? typed.length;
-            caretDigits.current = digitCount(typed.slice(0, caret));
-            setShown(shownTypedWon(typed));
+            setField(
+              editTypedWon({
+                previous: field.shown,
+                typed,
+                caret: event.target.selectionStart ?? typed.length,
+                kind: editKind(event.nativeEvent),
+              }),
+            );
           }}
         />
       </span>
     </label>
   );
+}
+
+function editKind(event: Event): EditKind {
+  if (!(event instanceof InputEvent)) return 'replace';
+  switch (event.inputType) {
+    case 'insertText':
+      return 'insert';
+    case 'deleteContentBackward':
+      return 'backward';
+    case 'deleteContentForward':
+      return 'forward';
+    default:
+      return 'replace';
+  }
 }

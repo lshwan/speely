@@ -243,3 +243,43 @@ test('typing inside a grouped amount keeps the caret beside the new digit', asyn
   await page.keyboard.type('78');
   await expect(amount).toHaveValue('12,783,456');
 });
+
+test('Backspace and Delete next to a comma remove the digit beyond it', async ({ page }) => {
+  const dialog = await openImport(page);
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  const amount = dialog.getByLabel('금액', { exact: true });
+  const caretAt = (position: number) =>
+    amount.evaluate((input, at) => {
+      if (input instanceof HTMLInputElement) input.setSelectionRange(at, at);
+    }, position);
+  const caret = () =>
+    amount.evaluate(input => (input instanceof HTMLInputElement ? input.selectionStart : null));
+
+  await amount.fill('123456');
+  await caretAt(4);
+  await page.keyboard.press('Backspace');
+  await expect(amount).toHaveValue('12,456');
+  await expect.poll(caret).toBe(2);
+
+  await amount.fill('123456');
+  await caretAt(3);
+  await page.keyboard.press('Delete');
+  await expect(amount).toHaveValue('12,356');
+  await expect.poll(caret).toBe(4);
+});
+
+test('a European-style amount is refused, not read at another scale', async ({ page }) => {
+  const dialog = await openImport(page);
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  const amount = dialog.getByLabel('금액', { exact: true });
+  const validation = () =>
+    amount.evaluate(input => (input instanceof HTMLInputElement ? input.validationMessage : ''));
+
+  for (const typed of ['5.000', '4 500,00', '12,34']) {
+    await amount.fill(typed);
+    await expect(amount).toHaveValue(typed);
+    await expect
+      .poll(validation)
+      .toBe('금액은 12,345 또는 12345처럼 원 단위 숫자로 입력해 주세요.');
+  }
+});
