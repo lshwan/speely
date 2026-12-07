@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { categoryPolicySection } from '../../domain/policy-pages';
 import { submitRegistration } from './helpers/registration';
+import { axeViolations } from './helpers/axe-violations';
 import { currentE2eSlot, e2eSlotApiPort } from './helpers/e2e-servers';
 
 const privacyPolicyUrl = '/privacy';
@@ -15,7 +16,9 @@ const readingViewports = [
 
 const policyTypeFloorPx = 13;
 
-const axeRuleTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+function policyPageUrl(path: string): string {
+  return `http://127.0.0.1:${e2eSlotApiPort(currentE2eSlot())}${path}`;
+}
 
 test('sign-up and settings link to the public privacy policy', async ({ page }, info) => {
   await page.goto('/');
@@ -62,11 +65,9 @@ function rowsWithSideBySideCells(page: Page): Promise<number> {
 
 for (const path of policyPagePaths) {
   test(`${path} reads without sideways scroll and links back to the app`, async ({ page }) => {
-    const apiOrigin = `http://127.0.0.1:${e2eSlotApiPort(currentE2eSlot())}`;
-
     for (const viewport of readingViewports) {
       await page.setViewportSize(viewport);
-      await page.goto(`${apiOrigin}${path}`);
+      await page.goto(policyPageUrl(path));
 
       const backLink = page.getByRole('link', { name: 'Speely 홈으로 돌아가기', exact: true });
       await expect(backLink).toBeVisible();
@@ -81,10 +82,18 @@ for (const path of policyPagePaths) {
 
       if (viewport.width < 640) expect(await rowsWithSideBySideCells(page)).toBe(0);
 
-      const results = await new AxeBuilder({ page }).withTags(axeRuleTags).analyze();
-      expect(results.violations.map(violation => `${viewport.width}px ${violation.id}`)).toEqual(
-        [],
-      );
+      expect(await axeViolations(page, `${path} at ${viewport.width}px`)).toEqual([]);
     }
   });
 }
+
+test('a linked policy section opens with its heading below the sticky header', async ({ page }) => {
+  await page.setViewportSize(readingViewports[0]);
+  await page.goto(policyPageUrl(`/privacy#${categoryPolicySection}`));
+
+  const headerBox = await page.locator('.policy-bar').boundingBox();
+  const headingBox = await page.locator(`#${categoryPolicySection}`).boundingBox();
+  expect(headerBox).not.toBeNull();
+  expect(headingBox).not.toBeNull();
+  expect(headingBox?.y ?? 0).toBeGreaterThanOrEqual((headerBox?.y ?? 0) + (headerBox?.height ?? 0));
+});
