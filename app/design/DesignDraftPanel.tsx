@@ -1,6 +1,5 @@
 import { sameDesignContent } from '../../domain/design-equality';
 import { useEffect, useRef, useState } from 'react';
-import { LockKeyhole } from 'lucide-react';
 import type { Dashboard } from '../../domain/contracts';
 import {
   loadDesignDraft,
@@ -9,6 +8,7 @@ import {
   type DesignDraft,
 } from '../offline/design-drafts';
 import type { EncryptedDraftState } from '../offline/encrypted-drafts';
+import { Disclosure } from './Disclosure';
 import { useAsyncAction } from '../useAsyncAction';
 
 export function DesignDraftPanel({
@@ -150,10 +150,13 @@ export function DesignDraftPanel({
 
   return (
     <section className="panel draft-status" aria-label="디자인 초안 보관">
-      <p className="draft-line">
-        <LockKeyhole size={15} aria-hidden="true" />이 기기에 7일간 암호화 보관해요
-        {draft && <strong>보관한 디자인: {draft.document.title}</strong>}
-      </p>
+      <Disclosure line="이 기기에 7일간 암호화 보관해요">
+        <p>
+          현재 디자인을 이 기기에 7일 동안 보관해요. 같은 계정·가계부에서만 복원할 수 있어요. 서버의
+          디자인은 저장하기 전까지 그대로예요.
+        </p>
+      </Disclosure>
+      {draft && <p>보관한 디자인: {draft.document.title}</p>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {readFailed && confirmDiscard && (

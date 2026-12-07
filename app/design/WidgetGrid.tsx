@@ -1,11 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { ArrowLeft, ArrowRight, Palette, Trash2, Undo2 } from 'lucide-react';
-import {
-  dashboardWidgetLimit,
-  type Dashboard,
-  type Transaction,
-  type Widget,
-} from '../../domain/contracts';
+import type { Dashboard, Transaction, Widget } from '../../domain/contracts';
 import { widgetInk } from '../../domain/widget-ink';
 import type { ScopeNames } from '../../domain/widget-figures';
 import { WidgetBody } from './WidgetBody';
@@ -33,9 +28,9 @@ function widgetIds(design: Dashboard): string {
     .join(',');
 }
 
-/** Undo applies only to the diary the widget left, unchanged since apart from moves, while it has room. */
+/** Undo applies only to the diary the widget left, unchanged since apart from moves. */
 function canRestore(design: Dashboard, removed: RemovedWidget): boolean {
-  return widgetIds(design) === removed.remainingIds && design.widgets.length < dashboardWidgetLimit;
+  return widgetIds(design) === removed.remainingIds;
 }
 
 /** The diary with `removed` back where it was, or unchanged when undo no longer applies. */

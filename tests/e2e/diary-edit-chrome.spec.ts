@@ -98,3 +98,20 @@ test('undo is withdrawn once the diary changes some other way than a move', asyn
   await expect(page.getByRole('button', { name: '되돌리기', exact: true })).toHaveCount(0);
   expect(await widgetTitles(page)).not.toContain('하루하루 쌓이는 기록');
 });
+
+test('the draft card is one line, with where a kept design restores one tap away', async ({
+  page,
+}) => {
+  const owner = await registerSyntheticAccount(page.request, '초안 안내 사용자');
+  await openLedger(page, owner.personalGroupId);
+  await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
+  const card = page.getByRole('region', { name: '디자인 초안 보관', exact: true });
+
+  await expect(
+    card.getByText('같은 계정·가계부에서만 복원할 수 있어요', { exact: false }),
+  ).toBeHidden();
+  await card.getByText('이 기기에 7일간 암호화 보관해요', { exact: true }).click();
+  await expect(
+    card.getByText('서버의 디자인은 저장하기 전까지 그대로예요', { exact: false }),
+  ).toBeVisible();
+});

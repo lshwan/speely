@@ -375,20 +375,6 @@
 .draft-status {
   padding: var(--space-lg) var(--space-xl);
 }
-.draft-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--ink-muted);
-}
-.draft-line > strong {
-  margin-left: auto;
-  font-weight: 500;
-  color: var(--ink);
-}
 .draft-actions {
   display: flex;
   flex-wrap: wrap;
@@ -397,7 +383,7 @@
 .draft-actions:not(:empty) {
   margin-top: var(--space-md);
 }
-.draft-status > p:not(.draft-line) {
+.draft-status > p {
   margin: var(--space-sm) 0 0;
   font-size: var(--text-sm);
 }
