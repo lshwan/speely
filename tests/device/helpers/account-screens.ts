@@ -227,7 +227,8 @@ async function pressAuthModeSwitch(device: Device, mode: AuthMode): Promise<void
       timeoutMs: authModeSwitchTimeoutMs,
     });
   } catch (error) {
-    // A remount after the settle can take the switch away; the next settle reads the mode it left.
+    // A remount through the erasure screen, which has no tabs, can take the switch away mid-press;
+    // the next settle reads the mode it left.
     if (!(error instanceof errors.TimeoutError)) throw error;
   }
 }

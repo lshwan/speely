@@ -207,7 +207,7 @@ The user's two rules of 2026-12-05 bind this system above any inferred taste. Vi
 
 **Key Characteristics:**
 
-- Cream canvas (`brand-paper`) with forest and moss greens for actions and the brand.
+- A Cream canvas (`brand-paper`), with Dark Green for the brand and Button Green for actions.
 - Paper and stationery metaphors on the dashboard: tape, notes, receipts, rotation.
 - One sans family for chrome, with handwriting and serif faces only inside widgets and the sidebar tagline.
 - Flat surfaces with hairline borders. Visible shadows only on floating layers.
@@ -276,7 +276,7 @@ Dark green and lighter greens on cream, with grey-green text. The user names thr
 - **Headline** (`headline`): every page title. 24px on phones.
 - **Amount** (`amount`): the total widget's won amount, with the "원" unit at 18px weight 400. 30px at 1050px and below, 24px on phones.
 - **Title** (`title`): panel and section headings. The login form heading is 24px.
-- **Widget title** (`widget-title`): widget headings, in muted ink. 11px on phones.
+- **Widget title** (`widget-title`): widget headings, in Secondary Text. 11px on phones.
 - **Body** (`body`): the root size. Most running text overrides it to `body-small` (`text-sm`); captions, kickers and pills use `text-xs`, the floor.
 - **Label** (`label`): Latin uppercase eyebrows such as "MY SPENDING DIARY". The workspace label, widget kickers and the receipt heading use the same tracked style.
 - **Hand** (`hand`): note widgets, the calendar's month caption and the sidebar tagline (12 and 13px there). The dashboard's `hand` font option sets every widget in it, and the `serif` option sets them in Georgia.

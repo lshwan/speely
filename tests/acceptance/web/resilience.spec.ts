@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { openSettings, openTab, signUp } from '../../device/helpers/account-screens';
+import { authForm, openSettings, openTab, signUp } from '../../device/helpers/account-screens';
 import type { Device } from '../../device/helpers/devices';
 import { recordManually } from '../../device/helpers/ledger-screens';
 import { expect, test } from '../helpers/acceptance-test';
@@ -39,11 +39,16 @@ test('[W23] keeps a record saved while the browser is offline and sends it exact
   });
 });
 
-test('[W24] the sign-up screen and every signed-in screen pass the WCAG 2.2 AA checks as deployed', async ({
+test('[W24] the sign-in and sign-up screens and every signed-in screen pass the WCAG 2.2 AA checks as deployed', async ({
   onWeb,
   accounts,
 }) => {
-  const violations = await axeViolations(onWeb, '가입');
+  const page = onWeb.page();
+  await expect(authForm(page)).toBeVisible();
+  const violations = await axeViolations(onWeb, '로그인');
+  await onWeb.press(page.getByRole('tab', { name: '가입', exact: true }));
+  await expect(page.getByRole('button', { name: '내 가계부 만들기', exact: true })).toBeVisible();
+  violations.push(...(await axeViolations(onWeb, '가입')));
   const account = accounts.create('접근성 확인');
   await signUp(onWeb, account);
   await recordManually(onWeb, {
