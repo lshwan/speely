@@ -472,7 +472,6 @@ function BulkTools({
   );
 }
 
-/** The exact won sum of the rows that have an amount. */
 /** The rows' net in won, as the ledger counts it: refunds subtract. */
 function readTotalWon(rows: readonly PreviewRow[]): number {
   return rows.reduce(
