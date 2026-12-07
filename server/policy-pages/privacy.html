@@ -14,12 +14,13 @@
         --paper: #fffefb;
         --canvas: #f7f4ee;
         --accent: #4c6041;
+        --forest: #48543b;
       }
       body {
         margin: 0;
         background: var(--canvas);
         color: var(--ink);
-        font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+        font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
         font-size: 15px;
         line-height: 1.75;
         word-break: keep-all;
@@ -28,7 +29,7 @@
       main {
         max-width: 760px;
         margin: 0 auto;
-        padding: 32px 16px 64px;
+        padding: 24px 16px 64px;
       }
       article {
         background: var(--paper);
@@ -88,9 +89,141 @@
         color: var(--ink);
         padding: 0 3px;
       }
+      .policy-bar {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--canvas);
+        border-bottom: 1px solid var(--line);
+      }
+      .policy-home {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 760px;
+        min-height: 52px;
+        margin: 0 auto;
+        padding: 0 16px;
+        box-sizing: border-box;
+        color: var(--forest);
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: -0.3px;
+        text-decoration: none;
+      }
+      .policy-home svg {
+        flex: none;
+      }
+      .policy-home .back {
+        width: 20px;
+        height: 20px;
+        margin-left: -4px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2.2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .policy-home .leaf {
+        width: 24px;
+        height: 24px;
+      }
+      .leaf .blade {
+        fill: currentColor;
+      }
+      .leaf .midrib,
+      .leaf .stem {
+        fill: none;
+        stroke-linecap: round;
+      }
+      .leaf .midrib {
+        stroke: var(--canvas);
+        stroke-width: 6;
+      }
+      .leaf .stem {
+        stroke: currentColor;
+        stroke-width: 8;
+      }
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-radius: 4px;
+      }
+      @media (max-width: 640px) {
+        main {
+          padding: 16px 12px 48px;
+        }
+        article {
+          padding: 22px 16px;
+        }
+        h1 {
+          font-size: 24px;
+        }
+        .table-scroll {
+          overflow-x: visible;
+        }
+        table,
+        tbody,
+        tr,
+        td {
+          display: block;
+        }
+        thead {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+        tr {
+          border: 1px solid var(--line);
+          border-radius: 12px;
+          padding: 4px 14px 8px;
+          margin-bottom: 10px;
+        }
+        td {
+          border: 0;
+          padding: 6px 0;
+        }
+        td:first-child {
+          font-weight: 700;
+          border-bottom: 1px solid var(--line);
+          padding: 8px 0;
+          margin-bottom: 2px;
+        }
+        td[data-label]::before {
+          content: attr(data-label);
+          display: block;
+          color: var(--muted);
+          font-size: 13px;
+          font-weight: 600;
+        }
+      }
     </style>
   </head>
   <body>
+    <header class="policy-bar">
+      <a class="policy-home" href="/">
+        <svg class="back" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M15 5l-7 7 7 7" />
+        </svg>
+        <svg class="leaf" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+          <path class="blade" d="M24 76C24 42 44 24 78 22C76 56 58 76 24 76Z" />
+          <path class="midrib" d="M33 67L66 34" />
+          <path class="stem" d="M26 74L19 81" />
+        </svg>
+        <span>Speely</span><span class="visually-hidden"> 홈으로 돌아가기</span>
+      </a>
+    </header>
     <main>
       <article>
         <h1>개인정보 처리방침</h1>
@@ -115,78 +248,78 @@
             <tbody>
               <tr>
                 <td>계정</td>
-                <td>
+                <td data-label="항목">
                   이메일, 가계부에서 쓰는 이름, 비밀번호(복원할 수 없는 해시로만 저장), 이메일
                   인증 여부
                 </td>
-                <td>가입, 로그인, 이메일 인증·비밀번호 재설정</td>
-                <td>계정 삭제 시까지</td>
+                <td data-label="목적">가입, 로그인, 이메일 인증·비밀번호 재설정</td>
+                <td data-label="보유 기간">계정 삭제 시까지</td>
               </tr>
               <tr>
                 <td>가계부</td>
-                <td>
+                <td data-label="항목">
                   사용자가 확인해 등록한 거래(가맹점, 금액, 날짜·시간, 카드사, 할부, 분류), 분류
                   규칙, 다이어리 디자인, 함께 쓰는 가계부의 참여자와 초대, 동의 기록
                 </td>
-                <td>가계부 기능 제공</td>
-                <td>계정 삭제 시까지(사용자가 거래를 지우면 그때 삭제)</td>
+                <td data-label="목적">가계부 기능 제공</td>
+                <td data-label="보유 기간">계정 삭제 시까지(사용자가 거래를 지우면 그때 삭제)</td>
               </tr>
               <tr>
                 <td>공통 소비 패턴 참여(선택)</td>
-                <td>참여에 동의한 뒤 확정한 거래의 분류, 금액 구간(1만 원 단위), 시간대(4시간 단위)</td>
-                <td>다른 가계부의 분류 제안</td>
-                <td>동의 철회, 해당 거래 삭제 또는 계정 삭제 시 즉시 삭제</td>
+                <td data-label="항목">참여에 동의한 뒤 확정한 거래의 분류, 금액 구간(1만 원 단위), 시간대(4시간 단위)</td>
+                <td data-label="목적">다른 가계부의 분류 제안</td>
+                <td data-label="보유 기간">동의 철회, 해당 거래 삭제 또는 계정 삭제 시 즉시 삭제</td>
               </tr>
               <tr>
                 <td>로그인 상태</td>
-                <td>로그인 쿠키(<code>speely_session</code>)와 서버의 세션 기록</td>
-                <td>로그인 유지</td>
-                <td>최대 7일, 로그아웃·비밀번호 변경·계정 삭제 시 종료</td>
+                <td data-label="항목">로그인 쿠키(<code>speely_session</code>)와 서버의 세션 기록</td>
+                <td data-label="목적">로그인 유지</td>
+                <td data-label="보유 기간">최대 7일, 로그아웃·비밀번호 변경·계정 삭제 시 종료</td>
               </tr>
               <tr>
                 <td>모델 내려받기 사용량</td>
-                <td>월별 내려받기 바이트 수와 횟수</td>
-                <td>기기용 AI 모델 내려받기 한도 관리</td>
-                <td>계정 삭제 시까지</td>
+                <td data-label="항목">월별 내려받기 바이트 수와 횟수</td>
+                <td data-label="목적">기기용 AI 모델 내려받기 한도 관리</td>
+                <td data-label="보유 기간">계정 삭제 시까지</td>
               </tr>
               <tr>
                 <td>Jev 사용 횟수</td>
-                <td>일별 Jev 요청 횟수</td>
-                <td>사용 한도 관리</td>
-                <td>당일 한도 관리에만 쓰고, 다음 날 첫 Jev 요청 때 지움(그날 계정을 삭제하면 계정과 분리된 합계로 남았다가 함께 지움)</td>
+                <td data-label="항목">일별 Jev 요청 횟수</td>
+                <td data-label="목적">사용 한도 관리</td>
+                <td data-label="보유 기간">당일 한도 관리에만 쓰고, 다음 날 첫 Jev 요청 때 지움(그날 계정을 삭제하면 계정과 분리된 합계로 남았다가 함께 지움)</td>
               </tr>
               <tr>
                 <td>분류 익명 기록</td>
-                <td>
+                <td data-label="항목">
                   Jev 분류에 보낸 가맹점 이름(식별자를 가린 값), Jev의 제안, 사용자의 최종 분류,
                   날짜(일 단위)
                 </td>
-                <td>분류 품질 분석</td>
-                <td>최대 90일. 계정·가계부·기기와 연결하지 않음</td>
+                <td data-label="목적">분류 품질 분석</td>
+                <td data-label="보유 기간">최대 90일. 계정·가계부·기기와 연결하지 않음</td>
               </tr>
               <tr>
                 <td>서버 운영 기록</td>
-                <td>
+                <td data-label="항목">
                   계정 ID·가계부 ID(무작위 값), 요청 경로·결과·처리 시간, 오류 종류, 앱 종류·버전. 카드
                   원문, 금액, 가맹점 이름, 이름, 이메일은 기록하지 않음
                 </td>
-                <td>장애 대응, 서비스 운영</td>
-                <td>30일</td>
+                <td data-label="목적">장애 대응, 서비스 운영</td>
+                <td data-label="보유 기간">30일</td>
               </tr>
               <tr>
                 <td>서버 추적 기록</td>
-                <td>
+                <td data-label="항목">
                   추적 ID, 계정 ID·가계부 ID(무작위 값), 요청 경로·결과·처리 시간. 본문과 개인정보는
                   넣지 않음
                 </td>
-                <td>느린 요청과 오류 원인 추적</td>
-                <td>30일</td>
+                <td data-label="목적">느린 요청과 오류 원인 추적</td>
+                <td data-label="보유 기간">30일</td>
               </tr>
               <tr>
                 <td>접속 기록</td>
-                <td>IP 주소, 요청 주소, 브라우저·앱 정보(User-Agent), 접속 시각</td>
-                <td>보안, 부정 이용 방지</td>
-                <td>30일</td>
+                <td data-label="항목">IP 주소, 요청 주소, 브라우저·앱 정보(User-Agent), 접속 시각</td>
+                <td data-label="목적">보안, 부정 이용 방지</td>
+                <td data-label="보유 기간">30일</td>
               </tr>
             </tbody>
           </table>
@@ -257,13 +390,13 @@
                   TypeSafe(Jev API, <code>api.typesafe.ai</code>)
                   <br /><mark>[확인 필요: 법인명]</mark>
                 </td>
-                <td>
+                <td data-label="보내는 정보">
                   카드 원문(문자·알림·붙여넣기), 표의 열 머리글(행은 보내지 않음), 분류할 가맹점
                   이름, 가계부 질문, 다이어리 꾸미기 요청과 새로 만든 문구. 가계부에 기록된 내역과
                   금액, 다른 사람의 이름은 보내지 않음
                 </td>
-                <td>원문 읽기, 열 제안, 분류, 질문 해석, 꾸미기 요청 확인</td>
-                <td>
+                <td data-label="목적">원문 읽기, 열 제안, 분류, 질문 해석, 꾸미기 요청 확인</td>
+                <td data-label="위치·보관">
                   <mark>[확인 필요: 이전 국가]</mark>. 사용할 때마다 인터넷으로 전송. 서비스는
                   보낸 내용을 저장하지 않음
                 </td>
@@ -273,15 +406,15 @@
                   Resend
                   <br /><mark>[확인 필요: 법인명과 소재국]</mark>
                 </td>
-                <td>받는 사람 이메일 주소와 인증·재설정 링크</td>
-                <td>이메일 인증, 비밀번호 재설정 메일 발송</td>
-                <td>일본(도쿄) 리전에서 발송</td>
+                <td data-label="보내는 정보">받는 사람 이메일 주소와 인증·재설정 링크</td>
+                <td data-label="목적">이메일 인증, 비밀번호 재설정 메일 발송</td>
+                <td data-label="위치·보관">일본(도쿄) 리전에서 발송</td>
               </tr>
               <tr>
                 <td>Google Cloud</td>
-                <td>서비스의 모든 서버 데이터</td>
-                <td>서버, 데이터베이스, 백업, 운영 기록 보관</td>
-                <td>
+                <td data-label="보내는 정보">서비스의 모든 서버 데이터</td>
+                <td data-label="목적">서버, 데이터베이스, 백업, 운영 기록 보관</td>
+                <td data-label="위치·보관">
                   서버·데이터베이스·백업·분류 익명 기록은 대한민국(서울) 리전. 운영·접속 기록은
                   <mark>[확인 필요: Cloud Logging 기본 버킷의 보관 위치]</mark>, 추적 기록(Cloud
                   Trace)은 <mark>[확인 필요: Cloud Trace의 보관 위치]</mark>
