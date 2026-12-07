@@ -16,7 +16,7 @@ const formatToolsDirectory = '.cache/format-tools';
 
 const defaultRuffBinary = `${formatToolsDirectory}/bin/ruff`;
 
-const swiftFormatConfiguration =   ".swift-format";
+const swiftFormatConfiguration = '.swift-format';
 
 // swift-format ships with Xcode, so the Xcode version pins its output.
 const pinnedXcodeVersion = '16.2';

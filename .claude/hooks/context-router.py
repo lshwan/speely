@@ -390,5 +390,3 @@ def route(hook_input: dict) -> Optional[str]:
 
 if __name__ == '__main__':
     sys.exit(main())
-
-x=1
