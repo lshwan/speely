@@ -36,6 +36,7 @@ const report: Record<string, unknown> = {
 
 async function signup(page: Page, name: string) {
   await page.goto(target!);
+  await page.getByRole('tab', { name: '가입', exact: true }).click();
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page
     .getByLabel('이메일', { exact: true })

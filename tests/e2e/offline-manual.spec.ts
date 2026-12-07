@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { expectLedgerViews, recordedRow } from './helpers/ledger-views';
 
 test('offline manual input is encrypted, survives reconnect reload and commits once', async ({
@@ -7,6 +7,7 @@ test('offline manual input is encrypted, survives reconnect reload and commits o
   context,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('오프라인시험');
   await page
     .getByLabel('이메일', { exact: true })

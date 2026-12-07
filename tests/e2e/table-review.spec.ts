@@ -1,12 +1,13 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 test('confirmed table columns preserve original amount, exclude summary and persist once', async ({
   page,
 }, testInfo) => {
   test.setTimeout(240000);
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('표 확인 시험');
 
   await page

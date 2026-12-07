@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 // The server's refusal once the account's daily Jev budget is spent (server/model/jev-client.ts).
 const jevQuotaMessage = '오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.';
@@ -55,6 +55,7 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
       });
 
     await page.goto('/');
+    await showSignUp(page);
     await page.getByLabel('이름', { exact: true }).fill('표 분류 시험');
     await page
       .getByLabel('이메일', { exact: true })

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { expectLedgerViews, recordedRow } from './helpers/ledger-views';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { e2eOrigin } from './helpers/e2e-servers';
 
 // Real registration/import/storage; only transport faults are injected.
@@ -12,6 +12,7 @@ for (const committed of [false, true])
       password = 'test-password-123!';
 
     const signup = async (address: string) => {
+      await showSignUp(page);
       await page.getByLabel('이름', { exact: true }).fill('복구 시험');
       await page.getByLabel('이메일', { exact: true }).fill(address);
       await page.getByLabel('비밀번호', { exact: true }).fill(password);
@@ -75,7 +76,6 @@ for (const committed of [false, true])
     await expect(
       page.getByRole('status').filter({ hasText: '이 기기에 보관했어요' }),
     ).toBeVisible();
-    await page.getByRole('button', { name: '처음인가요? 계정 만들기', exact: true }).click();
     await signup(`other-${crypto.randomUUID()}@example.test`);
     await open();
     await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toHaveCount(0);
@@ -90,7 +90,6 @@ for (const committed of [false, true])
       })
       .click();
     await page.getByRole('button', { name: '이 계정에서 로그아웃', exact: true }).click();
-    await page.getByRole('button', { name: '이미 계정이 있나요? 로그인', exact: true }).click();
     await page.getByLabel('이메일', { exact: true }).fill(email);
     await page.getByLabel('비밀번호', { exact: true }).fill(password);
     await page.getByRole('button', { name: '로그인', exact: true }).click();

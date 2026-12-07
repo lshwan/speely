@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 test.beforeEach(async ({ request }, info) => {
   const health = await request.get('/api/health'),
@@ -16,6 +16,7 @@ test.beforeEach(async ({ request }, info) => {
 
 test('retry rejection 401 retains an uncertain design save across reload', async ({ page }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('저장대기유지');
   await page
     .getByLabel('이메일', { exact: true })

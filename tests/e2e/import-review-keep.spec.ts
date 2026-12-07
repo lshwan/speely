@@ -1,11 +1,12 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect, type Page } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 const raw = '가맹점,이용금액,이용일\n합성카페,3000,2026-08-01\n합성식당,11000,2026-08-02';
 
 async function previewTableRows(page: Page) {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('확인 내역 보관 시험');
   await page
     .getByLabel('이메일', { exact: true })

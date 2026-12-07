@@ -1,7 +1,7 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
 import { utils, write } from 'xlsx';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 test('Excel worker preserves all amount columns locally and a rejected file keeps the source', async ({
   page,
@@ -13,6 +13,7 @@ test('Excel worker preserves all amount columns locally and a rejected file keep
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   }
 
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('엑셀 시험');
   await page.getByLabel('이메일', { exact: true }).fill(`xlsx-${crypto.randomUUID()}@example.test`);
 
@@ -74,6 +75,7 @@ test('statement workbook draft restores table review and never restores unchecke
   page,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('명세서 초안');
 
   await page
@@ -144,6 +146,7 @@ test('statement workbook draft restores table review and never restores unchecke
 for (const selection of ['manual', 'last-batch'] as const)
   test(`large workbook selection ${selection} preserves exact preview rows`, async ({ page }) => {
     await page.goto('/');
+    await showSignUp(page);
     await page.getByLabel('이름', { exact: true }).fill('대량 표 확인');
 
     await page

@@ -4,6 +4,7 @@ import { accountNameSchema } from '../../domain/contracts';
 import { passwordInput } from '../account/passwords';
 import { ApiError } from '../api-errors';
 import { categoryConsentVersion } from '../../domain/jev-category';
+import { emailMaxLength } from '../../domain/auth-fields';
 import { logEvent } from '../telemetry/server-logger';
 import type { AuthService } from './service';
 import { addressRateLimit } from '../rate-limit-keys';
@@ -14,7 +15,7 @@ const credentialsSchema = z
   .object({
     email: z
       .email()
-      .max(254)
+      .max(emailMaxLength)
       .transform(email => email.toLowerCase()),
     password: passwordInput,
   })

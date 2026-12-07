@@ -7,6 +7,7 @@ import { hash } from '../hashing';
 import { EmailVerification } from './email-verification';
 import { PasswordResetGrants } from './password-reset-grants';
 import { passwordInput } from './passwords';
+import { emailMaxLength } from '../../domain/auth-fields';
 import { MailTasks } from '../mail/mail-tasks';
 import { logEvent } from '../telemetry/server-logger';
 import type { RecoveryRequestOutcome } from '../telemetry/log-records';
@@ -97,7 +98,7 @@ export async function registerPasswordRecoveryApi(
       .object({
         email: z
           .email()
-          .max(254)
+          .max(emailMaxLength)
           .transform(s => s.toLowerCase()),
       })
       .strict()

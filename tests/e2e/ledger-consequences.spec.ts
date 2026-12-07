@@ -872,7 +872,7 @@ test('a restored backup shows the same ledger and diary as when it was taken', a
     );
 
     // Restoring revokes every session, so the owner signs in again.
-    await page.goto('/?login=1');
+    await page.goto('/');
     await page.getByLabel('이메일', { exact: true }).fill(owner.email);
     await page.getByLabel('비밀번호', { exact: true }).fill(syntheticPassword);
     await page.getByRole('button', { name: '로그인', exact: true }).click();

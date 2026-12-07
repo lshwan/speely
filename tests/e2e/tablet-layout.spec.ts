@@ -90,7 +90,6 @@ for (const orientation of orientations) {
     await setOrientation(page, orientation);
     await page.goto('/');
 
-    await page.getByRole('button', { name: '이미 계정이 있나요? 로그인', exact: true }).click();
     await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
     await expectNoSidewaysScroll(page);
     await expectInsideViewport(page, page.getByRole('button', { name: '로그인', exact: true }));

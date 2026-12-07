@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 test('stored native model output is checked before review', async ({ page }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('기기 결과 시험');
   await page
     .getByLabel('이메일', { exact: true })
@@ -103,6 +104,7 @@ test('stored native model output is checked before review', async ({ page }) => 
 for (const complete of [false, true])
   test(`section envelope review requires all results (complete=${complete})`, async ({ page }) => {
     await page.goto('/');
+    await showSignUp(page);
     await page.getByLabel('이름', { exact: true }).fill('구간 결과 시험');
     await page
       .getByLabel('이메일', { exact: true })

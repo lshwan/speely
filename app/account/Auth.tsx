@@ -1,13 +1,32 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { usePrivacyPolicyUrl } from './usePrivacyPolicyUrl';
-import { BrandMark } from '../design/BrandMark';
 import { RecoveryPanel } from './RecoveryPanel';
+import { AuthLayout } from './AuthLayout';
+import { AuthField } from './AuthField';
+import { AuthModeSwitch } from './AuthModeSwitch';
 import { useCredentialAuth } from './useCredentialAuth';
 import { useAsyncAction } from '../useAsyncAction';
 import { categoryAgreement, categoryConsentVersion } from '../../domain/jev-category';
 import { categoryPolicySection } from '../../domain/policy-pages';
-import { accountNameMaxLength, accountNameSchema } from '../../domain/contracts';
+import { accountNameMaxLength } from '../../domain/contracts';
+import {
+  authFieldErrors,
+  emailMaxLength,
+  firstInvalidAuthField,
+  passwordMaxLength,
+  type AuthFieldErrors,
+  type AuthFieldName,
+  type AuthMode,
+} from '../../domain/auth-fields';
+
+const authPanelId = 'auth-panel';
+
+const authModeTabIdPrefix = 'auth-mode';
+
+function fieldText(value: FormDataEntryValue | null): string {
+  return typeof value === 'string' ? value : '';
+}
 
 export function Auth({
   onLogin,
@@ -21,28 +40,46 @@ export function Auth({
   const { authenticate, mayHaveRegistered } = useCredentialAuth();
   const privacyPolicyUrl = usePrivacyPolicyUrl();
   const categoryPolicyUrl = `${privacyPolicyUrl}#${categoryPolicySection}`;
-  const [signup, setSignup] = useState(
-    () => !verifyEmail && !notice && new URLSearchParams(location.search).get('login') !== '1',
-  );
+  const [signup, setSignup] = useState(false);
   const credentials = useAsyncAction();
-  const [nameMissing, setNameMissing] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const busy = credentials.running;
+  const mode: AuthMode = signup ? 'sign-up' : 'sign-in';
 
   const [registrationUncertain, setRegistrationUncertain] = useState(false);
   const [recover, setRecover] = useState(false);
+
+  function handleModeChange(nextMode: AuthMode) {
+    setSignup(nextMode === 'sign-up');
+    setFieldErrors({});
+    credentials.clear();
+    setRegistrationUncertain(false);
+  }
+
+  function clearFieldError(field: AuthFieldName) {
+    setFieldErrors(errors => ({ ...errors, [field]: undefined }));
+  }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     credentials.clear();
     setRegistrationUncertain(false);
-    const data = Object.fromEntries(new FormData(e.currentTarget));
-
-    if (signup && !accountNameSchema.safeParse(data.name).success) {
-      setNameMissing(true);
-      e.currentTarget.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+    const errors = authFieldErrors(mode, {
+      name: fieldText(formData.get('name')),
+      email: fieldText(formData.get('email')),
+      password: fieldText(formData.get('password')),
+      categoryConsent: formData.has('categoryConsent'),
+    });
+    setFieldErrors(errors);
+    const firstInvalid = firstInvalidAuthField(errors);
+    if (firstInvalid !== undefined) {
+      form.querySelector<HTMLInputElement>(`input[name="${firstInvalid}"]`)?.focus();
       return;
     }
 
+    const data = Object.fromEntries(formData);
     await credentials.run(async () => {
       try {
         await authenticate(signup ? 'register' : 'login', data);
@@ -59,97 +96,61 @@ export function Auth({
       <RecoveryPanel
         onClose={() => {
           setRecover(false);
-          setSignup(false);
+          handleModeChange('sign-in');
         }}
       />
     );
 
   return (
-    <main className="auth-layout">
-      <section className="auth-story">
-        <div className="brand">
-          speely
-          <BrandMark />
-        </div>
-        <span className="eyebrow">SPEND WELL. REMEMBER MORE.</span>
-        <h1>
-          숫자 너머,
-          <br />
-          우리의 일상을
-          <br />
-          <em>기록하는 곳.</em>
-        </h1>
-        <p>
-          같이 모으는 소비 기록, 나답게 꾸미는 가계부.
-          <br />
-          오늘부터 가벼운 마음으로 시작해요.
-        </p>
-        <div className="paper-sample" aria-hidden="true">
-          <span>DEAR DIARY</span>
-          <h3>
-            작은 소비에도
-            <br />
-            우리의 이야기가 있어요.
-          </h3>
-          <span className="sample-sticker">✿</span>
-          <div className="tape" />
-        </div>
-      </section>
-      <section className="auth-form">
-        <span className="pill">PRIVATE BETA</span>
+    <AuthLayout>
+      <AuthModeSwitch
+        mode={mode}
+        tabIdPrefix={authModeTabIdPrefix}
+        panelId={authPanelId}
+        disabled={busy}
+        onModeChange={handleModeChange}
+      />
+      <div id={authPanelId} role="tabpanel" aria-labelledby={`${authModeTabIdPrefix}-${mode}`}>
         {verifyEmail && (
           <p role="status">이메일 인증을 계속하려면 해당 계정으로 로그인해 주세요.</p>
         )}
         {notice && <p role="status">{notice}</p>}
-        <h2>{signup ? '우리의 첫 페이지' : '다시 만나 반가워요'}</h2>
-        <p>
-          {signup
-            ? '나만의 계정으로 만들고, 함께 쓸 사람을 초대하세요.'
-            : '기록하던 일상으로 돌아가 볼까요?'}
-        </p>
-        <form onSubmit={submit}>
+        <h1>{signup ? '우리의 첫 페이지' : '다시 만나 반가워요'}</h1>
+        <form onSubmit={submit} noValidate>
           {signup && (
-            <label>
-              이름
-              <input
-                name="name"
-                autoComplete="nickname"
-                required
-                maxLength={accountNameMaxLength}
-                placeholder="가계부에서 사용할 이름"
-                aria-invalid={nameMissing}
-                aria-describedby={nameMissing ? 'signup-name-error' : undefined}
-                onInput={() => setNameMissing(false)}
-              />
-            </label>
-          )}
-          {signup && nameMissing && (
-            <p id="signup-name-error" className="field-error">
-              이름을 입력하세요.
-            </p>
-          )}
-          <label>
-            이메일
-            <input
-              type="email"
-              name="email"
-              autoComplete="email"
+            <AuthField
+              label="이름"
+              name="name"
+              autoComplete="nickname"
               required
-              placeholder="hello@example.com"
+              maxLength={accountNameMaxLength}
+              placeholder="가계부에서 사용할 이름"
+              error={fieldErrors.name}
+              onEdit={() => clearFieldError('name')}
             />
-          </label>
-          <label>
-            비밀번호
-            <input
-              type="password"
-              name="password"
-              autoComplete={signup ? 'new-password' : 'current-password'}
-              minLength={12}
-              maxLength={128}
-              required
-              placeholder="12자 이상 입력하세요"
-            />
-          </label>
+          )}
+          <AuthField
+            label="이메일"
+            type="email"
+            name="email"
+            autoComplete="email"
+            required
+            maxLength={emailMaxLength}
+            placeholder="hello@example.com"
+            error={fieldErrors.email}
+            onEdit={() => clearFieldError('email')}
+          />
+          <AuthField
+            label="비밀번호"
+            type="password"
+            name="password"
+            autoComplete={signup ? 'new-password' : 'current-password'}
+            required
+            maxLength={passwordMaxLength}
+            placeholder="12자 이상"
+            error={fieldErrors.password}
+            onEdit={() => clearFieldError('password')}
+          />
           {signup && (
             <div className="agreement">
               <label>
@@ -158,6 +159,11 @@ export function Auth({
                   name="categoryConsent"
                   value={categoryConsentVersion}
                   required
+                  aria-invalid={fieldErrors.categoryConsent !== undefined}
+                  aria-describedby={
+                    fieldErrors.categoryConsent === undefined ? undefined : 'category-consent-error'
+                  }
+                  onInput={() => clearFieldError('categoryConsent')}
                 />
                 {categoryAgreement}
               </label>
@@ -165,6 +171,11 @@ export function Auth({
                 자세히
               </a>
             </div>
+          )}
+          {signup && fieldErrors.categoryConsent !== undefined && (
+            <p id="category-consent-error" className="field-error">
+              {fieldErrors.categoryConsent}
+            </p>
           )}
           {credentials.failure && (
             <p role="alert" className="error">
@@ -182,39 +193,26 @@ export function Auth({
             <button
               className="secondary"
               disabled={busy}
-              onClick={() => {
-                setSignup(false);
-                credentials.clear();
-                setRegistrationUncertain(false);
-              }}
+              onClick={() => handleModeChange('sign-in')}
             >
               입력한 계정으로 로그인하기
             </button>
           </div>
         )}
-        <button
-          className="text-button"
-          disabled={busy}
-          onClick={() => {
-            setSignup(!signup);
-            setNameMissing(false);
-            credentials.clear();
-            setRegistrationUncertain(false);
-          }}
-        >
-          {signup ? '이미 계정이 있나요? 로그인' : '처음인가요? 계정 만들기'}
-        </button>
-        <button className="text-button" disabled={busy} onClick={() => setRecover(true)}>
-          비밀번호를 잊으셨나요?
-        </button>
-        <div className="privacy-note">
-          <ShieldCheck size={17} />
-          소비 패턴 개선 참여는 가입 후 직접 선택할 수 있어요.
-        </div>
-        <a className="policy-link" href={privacyPolicyUrl}>
-          개인정보 처리방침
-        </a>
-      </section>
-    </main>
+        {signup ? (
+          <p className="privacy-note">
+            <ShieldCheck size={17} aria-hidden="true" />
+            소비 패턴 개선 참여는 가입 후 직접 선택할 수 있어요.
+          </p>
+        ) : (
+          <button className="text-button" disabled={busy} onClick={() => setRecover(true)}>
+            비밀번호를 잊으셨나요?
+          </button>
+        )}
+      </div>
+      <a className="policy-link" href={privacyPolicyUrl}>
+        개인정보 처리방침
+      </a>
+    </AuthLayout>
   );
 }

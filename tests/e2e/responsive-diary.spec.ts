@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openLedger, registerSyntheticAccount, seedTransactions } from './helpers/ledger-accounts';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 const phoneWidthsPx = [360, 390] as const;
 
@@ -9,6 +9,7 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('화면크기시험');
   await page
     .getByLabel('이메일', { exact: true })

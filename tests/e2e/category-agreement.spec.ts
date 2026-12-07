@@ -3,7 +3,7 @@ import { categoryAgreement } from '../../domain/jev-category';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 import { openLedger, registerSyntheticAccount } from './helpers/ledger-accounts';
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 const source = '[Web발신] 삼성카드 승인 12,500원 2026-12-04 12:34 행복식당';
 
@@ -38,6 +38,7 @@ async function closeImport(page: Page): Promise<void> {
 
 test('sign-up asks for the categorization agreement and records it', async ({ page }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('동의 시험');
   await page
     .getByLabel('이메일', { exact: true })

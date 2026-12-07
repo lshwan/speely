@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { showSignUp } from './helpers/registration';
+
 const exec = promisify(execFile);
 
 test('source secret scan does not reload the development page or discard signup input', async ({
@@ -14,6 +16,7 @@ test('source secret scan does not reload the development page or discard signup 
   test.setTimeout(120000);
 
   await page.goto('/');
+  await showSignUp(page);
 
   const name = page.getByLabel('이름', { exact: true });
   await name.fill('스캐너 격리 시험');

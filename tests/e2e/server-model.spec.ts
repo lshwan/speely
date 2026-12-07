@@ -1,4 +1,4 @@
-import { agreeToCategorySuggestions } from './helpers/registration';
+import { agreeToCategorySuggestions, showSignUp } from './helpers/registration';
 import { test, expect } from '@playwright/test';
 import { e2eDatabasePath } from './helpers/e2e-servers';
 import {
@@ -18,6 +18,7 @@ test('real on-device design behind the Jev guard edits a diary and Jev answers a
   );
   test.setTimeout(600000);
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('실모델테스터');
   await page
     .getByLabel('이메일', { exact: true })

@@ -281,7 +281,7 @@ function App() {
       <RecoveryPanel
         key={recoveryToken}
         token={recoveryToken}
-        onClose={() => location.replace(location.pathname + '?login=1')}
+        onClose={() => location.replace(location.pathname)}
       />
     );
 

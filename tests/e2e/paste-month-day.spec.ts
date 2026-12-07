@@ -1,6 +1,6 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 
 const repeated = '[Web발신] 삼성카드 승인 홍*동 12,500원 일시불 12/04 12:34 행복식당';
@@ -43,6 +43,7 @@ test('a pasted card notification with a month and day gets this year, and every 
   }));
 
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('월일 붙여넣기');
   await page.getByLabel('이메일', { exact: true }).fill(`md-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');

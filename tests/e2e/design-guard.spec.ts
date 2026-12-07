@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { designDisclosure } from '../../domain/jev-design-guard';
 import { designModelCalls, routeDesignGuard, stubDesignModel } from './helpers/design-model';
 
@@ -12,6 +12,7 @@ const peachPlan = { actions: [{ op: 'setTheme', index: null, value: 'peach', wid
 
 async function openDesigner(page: Page): Promise<void> {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('디자인가드시험');
   await page
     .getByLabel('이메일', { exact: true })

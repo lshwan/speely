@@ -295,10 +295,12 @@ test('sign-in, registration and account-link screens meet WCAG 2.2 AA and 44px t
   const problems: string[] = [];
 
   await page.goto('/');
+  await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
+  problems.push(...(await auditScreen(page, 'sign-in')));
+  await page.getByRole('tab', { name: '가입', exact: true }).click();
   await expect(page.getByRole('button', { name: '내 가계부 만들기' })).toBeVisible();
   problems.push(...(await auditScreen(page, 'registration')));
-  await page.getByRole('button', { name: '이미 계정이 있나요? 로그인' }).click();
-  problems.push(...(await auditScreen(page, 'sign-in')));
+  await page.getByRole('tab', { name: '로그인', exact: true }).click();
   await page.getByRole('button', { name: '비밀번호를 잊으셨나요?' }).click();
   problems.push(...(await auditScreen(page, 'password-recovery')));
   await page.goto('about:blank');

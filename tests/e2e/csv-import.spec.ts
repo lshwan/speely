@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 test('malformed CSV stays editable and makes no model download or transaction write', async ({
   page,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('CSV 구조 시험');
   await page.getByLabel('이메일', { exact: true }).fill(`csv-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
@@ -42,6 +43,7 @@ test('a CSV longer than one import is offered in parts that each start with the 
   page,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('CSV 묶음 시험');
   await page
     .getByLabel('이메일', { exact: true })

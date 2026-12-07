@@ -2,6 +2,7 @@ import {
   agreeToCategorySuggestions,
   waitForRegistrationRetry,
   submitRegistration,
+  showSignUp,
 } from './helpers/registration';
 import { test, expect } from '@playwright/test';
 
@@ -15,6 +16,7 @@ for (const committed of [true, false])
     const email = `signup-loss-${crypto.randomUUID()}@example.test`,
       password = 'test-password-123!';
 
+    await showSignUp(page);
     await page.getByLabel('이름', { exact: true }).fill('가입 응답 시험');
     await page.getByLabel('이메일', { exact: true }).fill(email);
     await page.getByLabel('비밀번호', { exact: true }).fill(password);
@@ -97,7 +99,7 @@ for (const committed of [true, false])
       expect(me.groups).toHaveLength(1);
     } else {
       await expect(page.getByRole('alert')).toContainText('이메일 또는 비밀번호');
-      await page.getByRole('button', { name: '처음인가요? 계정 만들기' }).click();
+      await showSignUp(page);
       await page.getByLabel('이름', { exact: true }).fill('가입 응답 시험');
       await page.unroute('**/api/auth/register');
       await submitRegistration(page);

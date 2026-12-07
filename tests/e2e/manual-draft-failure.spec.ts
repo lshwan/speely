@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 for (const recover of [true, false])
   test(
@@ -8,6 +8,7 @@ for (const recover of [true, false])
       : 'manual import still commits while draft storage stays unavailable',
     async ({ page }) => {
       await page.goto('/');
+      await showSignUp(page);
       await page.getByLabel('이름', { exact: true }).fill('초안장애시험');
       await page
         .getByLabel('이메일', { exact: true })

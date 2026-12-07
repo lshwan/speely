@@ -9,7 +9,6 @@
   --ink-muted: #5f6654;
   --ink-leaf: #5c684b;
   --sage: #8c9f73;
-  --sage-pale: #c5cba6;
   --sage-wash: #e9efdf;
   --sage-badge: #dbe5cd;
   --border-field: #7e8163;
@@ -33,7 +32,6 @@
   --warning-edge: #9a7a45;
   --ochre-ink: #6e633a;
   --ochre-wash: #fbf4d588;
-  --ochre-tape: #e5c79488;
   --canvas-paper: var(--brand-paper);
   --canvas-peach: #fff1ed;
   --canvas-sage: #edf1e8;
@@ -43,7 +41,6 @@
 
   /* Elevation */
   --shadow-soft: 0 3px 6px #3b453607;
-  --shadow-paper: 0 10px 25px #4553390d;
   --shadow-raised: 0 12px 35px #37402d22;
   --shadow-modal: 0 25px 80px #14251122;
 

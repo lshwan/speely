@@ -1,10 +1,11 @@
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import { passwordMaxLength, passwordMinLength } from '../../domain/auth-fields';
 
 const scrypt = promisify(scryptCallback);
 
-export const passwordInput = z.string().min(12).max(128);
+export const passwordInput = z.string().min(passwordMinLength).max(passwordMaxLength);
 
 export async function passwordHash(password: string) {
   const salt = randomBytes(16).toString('hex');

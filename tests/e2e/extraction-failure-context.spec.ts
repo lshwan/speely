@@ -1,6 +1,6 @@
 import { test, expect, type Request } from '@playwright/test';
 import { expectOnlyErasureMetadata } from './helpers/local-only-requests';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 
 test('failed section keeps its source on the device, renders as text, and clears when source changes', async ({
@@ -30,6 +30,7 @@ test('failed section keeps its source on the device, renders as text, and clears
   );
 
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('읽기 실패 시험');
 
   await page

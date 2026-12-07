@@ -1,6 +1,6 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 
 test('decimal fragment cannot be saved until corrected', async ({ page }) => {
@@ -23,6 +23,7 @@ test('decimal fragment cannot be saved until corrected', async ({ page }) => {
   }));
 
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('금액 확인 시험');
   await page
     .getByLabel('이메일', { exact: true })

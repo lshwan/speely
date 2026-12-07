@@ -1,6 +1,6 @@
 import { categoryDisclosure } from '../../domain/jev-category';
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 
 const syntheticSource = '합성카드 승인 9,000원 2026-09-09 12:30 합성택시';
@@ -38,6 +38,7 @@ test('failed Jev classification retains extracted rows and retry changes categor
   });
 
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('Jev 재시도');
   await page.getByLabel('이메일', { exact: true }).fill(`jev-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
@@ -103,6 +104,7 @@ test('cancelled preview classification preserves edits and permits a clean retry
   });
 
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('분류 중지 시험');
   await page
     .getByLabel('이메일', { exact: true })

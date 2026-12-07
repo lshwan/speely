@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 test('settings show real mail availability without claiming verification', async ({
   page,
   isMobile,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('인증테스터');
   await page
     .getByLabel('이메일', { exact: true })
@@ -38,6 +39,7 @@ test('failed verification status stops loading and retries the actual API', asyn
   isMobile,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('재연결시험');
   await page
     .getByLabel('이메일', { exact: true })

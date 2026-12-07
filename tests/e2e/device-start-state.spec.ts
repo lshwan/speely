@@ -45,9 +45,12 @@ type Remount = { to: AuthMode; when: 'after-a-while' | 'as-a-switch-is-pressed' 
 
 const remountAfterMs = 400;
 
+// Longer than the helper's 3 s switch press, so a press that starts as the erasure screen appears times out.
+const erasureScreenMs = 3500;
+
 /**
- * A stand-in for the app's auth form that mounts in one mode and remounts in another, as a start that
- * ends a dead session does (or stays when no remount is given); it counts presses of the mode switches and lands on a ledger on submit.
+ * A stand-in for the app's auth form that mounts in one mode and remounts, possibly in another or after an
+ * erasure screen without the form, as a start that ends a dead session does (or stays when no remount is given); it counts presses of the mode switches and lands on a ledger on submit.
  */
 async function showRemountingAuthForm(
   page: Page,
@@ -63,8 +66,10 @@ async function showRemountingAuthForm(
         <button data-mode="sign-up">내 가계부 만들기</button>
         <button data-mode="sign-in">로그인</button>
       </form>
-      <button type="button" data-mode="sign-in" data-switch-to="sign-up">처음인가요? 계정 만들기</button>
-      <button type="button" data-mode="sign-up" data-switch-to="sign-in">이미 계정이 있나요? 로그인</button>
+      <div role="tablist">
+        <button type="button" role="tab" data-switch-to="sign-in">로그인</button>
+        <button type="button" role="tab" data-switch-to="sign-up">가입</button>
+      </div>
     </div>
     <button id="ledger" hidden>소비 가져오기</button>
     <script>
@@ -78,7 +83,18 @@ async function showRemountingAuthForm(
       if (remount?.when === 'after-a-while') setTimeout(() => show(remount.to), ${remountAfterMs});
       if (remount?.when === 'as-a-switch-is-pressed')
         document.querySelectorAll('[data-switch-to]').forEach(button =>
-          button.addEventListener('mouseover', () => show(remount.to), { once: true }),
+          button.addEventListener(
+            'mouseover',
+            () => {
+              const form = document.querySelector('.auth-form');
+              form.hidden = true;
+              setTimeout(() => {
+                show(remount.to);
+                form.hidden = false;
+              }, ${erasureScreenMs});
+            },
+            { once: true },
+          ),
         );
       document.querySelectorAll('[data-switch-to]').forEach(button =>
         button.addEventListener('click', () => {
@@ -132,15 +148,15 @@ test('signing up switches a form that settles in sign-in mode once', async ({ pa
   expect(await modeSwitchPresses(page)).toBe(1);
 });
 
-test('signing up recovers when the form remounts in sign-up mode as its switch is pressed', async ({
+test('signing up presses the switch again when the erasure screen takes the form away mid-press', async ({
   page,
 }) => {
   await showRemountingAuthForm(page, {
     mountsIn: 'sign-in',
-    remount: { to: 'sign-up', when: 'as-a-switch-is-pressed' },
+    remount: { to: 'sign-in', when: 'as-a-switch-is-pressed' },
   });
 
-  await signUp(webDevice(page), syntheticAccount('누르는 순간 다시 그려진 가입'));
+  await signUp(webDevice(page), syntheticAccount('누르는 순간 사라진 가입 전환'));
 
-  expect(await modeSwitchPresses(page)).toBe(0);
+  expect(await modeSwitchPresses(page)).toBe(1);
 });

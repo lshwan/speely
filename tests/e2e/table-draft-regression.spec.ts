@@ -1,6 +1,6 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 for (const scenario of ['reviewed', 'raw-only', 'lost-response', 'newer-unrelated'] as const)
   test(`table draft beyond row 100: ${scenario}`, async ({ page }) => {
@@ -15,6 +15,7 @@ for (const scenario of ['reviewed', 'raw-only', 'lost-response', 'newer-unrelate
     });
 
     await page.goto('/');
+    await showSignUp(page);
     await page.getByLabel('이름', { exact: true }).fill('표 초안 시험');
 
     await page

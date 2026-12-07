@@ -1,4 +1,4 @@
-import { agreeToCategorySuggestions } from './helpers/registration';
+import { agreeToCategorySuggestions, showSignUp } from './helpers/registration';
 import { test, expect, type Page } from '@playwright/test';
 import { e2eDatabasePath, e2eOrigin } from './helpers/e2e-servers';
 import { routeDesignGuard, stubDesignModel } from './helpers/design-model';
@@ -36,6 +36,7 @@ test.beforeEach(async ({ request }, info) => {
 
 async function signup(page: Page, name = '테스터') {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByLabel('이메일', { exact: true }).fill(`test-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
@@ -1287,7 +1288,7 @@ test('password settings retain current access, revoke a second session and accep
     await page.getByRole('button', { name: '공통 카테고리 추가', exact: true }).click();
     await expect(page.getByLabel('비밀번호 변경 후 이름', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '이 계정에서 로그아웃', exact: true }).click();
-    await expect(page.getByRole('button', { name: '내 가계부 만들기', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
     expect((await page.request.get('/api/me')).status()).toBe(401);
     expect(
       (
@@ -1364,12 +1365,12 @@ test('startup connection failure preserves login and offers retry instead of sig
 
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
-  await expect(page.getByRole('button', { name: '내 가계부 만들기' })).toHaveCount(0);
+  await expect(page.locator('.auth-form form')).toHaveCount(0);
   await page.screenshot({ path: `reports/startup-unavailable-${test.info().project.name}.png` });
   unavailable = 'server';
   await page.getByRole('button', { name: '연결 다시 시도' }).click();
   await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
-  await expect(page.getByRole('button', { name: '내 가계부 만들기' })).toHaveCount(0);
+  await expect(page.locator('.auth-form form')).toHaveCount(0);
   unavailable = null;
   await page.getByRole('button', { name: '연결 다시 시도' }).click();
   await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();
@@ -1389,7 +1390,7 @@ test('unresponsive startup request times out and same-account retry succeeds', a
   await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요', {
     timeout: 20000,
   });
-  await expect(page.getByRole('button', { name: '내 가계부 만들기' })).toHaveCount(0);
+  await expect(page.locator('.auth-form form')).toHaveCount(0);
   await page.unroute('**/api/me');
   await page.getByRole('button', { name: '연결 다시 시도' }).click();
   await expect(page.getByRole('heading', { name: '우리의 소비 다이어리' })).toBeVisible();

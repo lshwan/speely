@@ -68,7 +68,7 @@ try {
         (await caches.keys()).filter(name => name.startsWith('speely-shell-')),
       ),
     ).toEqual([]);
-    await expect(page.getByRole('button', { name: '내 가계부 만들기', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '가입', exact: true })).toBeVisible();
     await context.unroute('**/assets/*.css');
     await page.evaluate(() =>
       navigator.serviceWorker.register('/speely-sw.js', { updateViaCache: 'none' }),
@@ -80,6 +80,7 @@ try {
 
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, {}, { timeout: 20000 });
   report.workerControlled = true;
+  await page.getByRole('tab', { name: '가입', exact: true }).click();
   await page.getByLabel('이름', { exact: true }).fill('오프라인 화면 시험');
   await page
     .getByLabel('이메일', { exact: true })

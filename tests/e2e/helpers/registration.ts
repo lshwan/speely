@@ -25,6 +25,11 @@ export async function registerWithRetry<SignupResponse extends RegistrationRespo
   throw new Error('Synthetic registration rate limit did not clear');
 }
 
+/** Switches the signed-out form to 가입; a visitor lands on 로그인. */
+export async function showSignUp(page: Page): Promise<void> {
+  await page.getByRole('tab', { name: '가입', exact: true }).click();
+}
+
 /** Ticks the sign-up form's required categorization agreement. */
 export async function agreeToCategorySuggestions(page: Page): Promise<void> {
   await page.getByRole('checkbox', { name: categoryAgreement, exact: true }).check();

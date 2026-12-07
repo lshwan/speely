@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { categoryPolicySection } from '../../domain/policy-pages';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { axeViolations } from './helpers/axe-violations';
 import { currentE2eSlot, e2eSlotApiPort } from './helpers/e2e-servers';
 
@@ -25,6 +25,7 @@ test('sign-up and settings link to the public privacy policy', async ({ page }, 
   const policyLink = page.getByRole('link', { name: '개인정보 처리방침', exact: true });
   await expect(policyLink).toHaveAttribute('href', privacyPolicyUrl);
 
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('방침 시험');
   await page
     .getByLabel('이메일', { exact: true })
