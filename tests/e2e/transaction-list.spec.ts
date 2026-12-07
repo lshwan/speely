@@ -261,3 +261,44 @@ test('a live refresh that brings this month its first row leaves 소비 내역 o
 
   expect(await shownMerchants(page)).toEqual(['지난달고정가게']);
 });
+
+test('switching the ledger on 소비 내역 opens the other ledger on its own latest month', async ({
+  page,
+  browser,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '월전환 기록자');
+  const otherContext = await newProjectContext(browser);
+  const lastMonth = shiftMonth(monthOf(seoulToday()), -1);
+
+  try {
+    const owner = await registerSyntheticAccount(otherContext.request, '지난달 가계부 주인');
+    await joinLedger(
+      { request: otherContext.request, account: owner },
+      { request: page.request, account },
+      owner.personalGroupId,
+    );
+    await seedTransactions(page.request, {
+      writer: account,
+      groupId: account.personalGroupId,
+      rows: [{ merchant: '이번달내가게', amount: 4000 }],
+    });
+    await seedTransactions(otherContext.request, {
+      writer: owner,
+      groupId: owner.personalGroupId,
+      rows: [{ merchant: '지난달남의가게', amount: 8000, date: `${lastMonth}-05` }],
+    });
+    await openLedger(page, account.personalGroupId);
+    await openAppPage(page, 'transactions');
+    expect(await shownMerchants(page)).toEqual(['이번달내가게']);
+
+    await page
+      .getByRole('combobox', { name: /^(모바일 )?가계부 선택$/ })
+      .filter({ visible: true })
+      .selectOption(owner.personalGroupId);
+    await expect(page.locator('.transaction-list .transaction-detail strong')).toHaveText([
+      '지난달남의가게',
+    ]);
+  } finally {
+    await otherContext.close();
+  }
+});
