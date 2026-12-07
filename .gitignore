@@ -9,6 +9,7 @@ dist/
 coverage/
 test-results/
 playwright-report/
+blob-report/
 *.log
 .DS_Store
 public/wasm/

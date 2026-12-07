@@ -195,12 +195,18 @@ jobs:
         with:
           name: account-recovery-browser
           path: reports/account-recovery-browser.json
-  browser-e2e:
-    timeout-minutes: 30
+  browser-e2e-shard:
+    name: browser-e2e (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+    timeout-minutes: 20
     runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
+    strategy:
+      # Every shard runs to the end, so one failure does not hide another shard's results.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
-      # The run's server slot count; the cleanup step below sweeps the same slots. Hosted private-repo Linux runners have 2 vCPUs.
-      SPEELY_E2E_WORKERS: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && '4' || '2' }}
+      # The shard's server slot count; the cleanup step below sweeps the same slots. Public-repo hosted Linux runners have 4 vCPUs.
+      SPEELY_E2E_WORKERS: '4'
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
@@ -212,11 +218,11 @@ jobs:
       - run: npm ci
       - run: npx tsx scripts/build/prepare-assets.ts
       - uses: ./.github/actions/playwright-chromium
-      - name: Run browser tests (one API and dev server per worker)
+      - name: Run this shard's browser tests (one API and dev server per worker)
         # A non-production Typesafe key, on this step only: the browser suite asks the real Jev and refuses to start without one.
         env:
           TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Stop browser-suite servers left on the CI ports
         if: always() && runner.environment != 'github-hosted'
         run: |
@@ -228,6 +234,45 @@ jobs:
               fi
             done
           done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-test-results-shard-${{ matrix.shard }}
+          path: |
+            reports/browser-results.json
+            test-results/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-blob-report-shard-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 7
+  # The one browser check a PR waits on: it fails unless every shard passed, and merges their reports.
+  browser-e2e:
+    needs: browser-e2e-shard
+    if: always()
+    timeout-minutes: 10
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/self-hosted-isolation
+        if: runner.environment != 'github-hosted'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.SPEELY_NODE_VERSION }}
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: browser-blob-report-shard-*
+          path: blob-reports
+          merge-multiple: true
+      - name: Merge the shards' reports
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: reports/browser-results.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: reports/browser-report
+          PLAYWRIGHT_HTML_OPEN: never
+        run: npx playwright merge-reports --reporter json,html blob-reports
       - name: Summarize executed and skipped browser tests
         if: always() && hashFiles('reports/browser-results.json') != ''
         run: npx tsx scripts/regression/summarize-browser-results.ts
@@ -237,7 +282,16 @@ jobs:
           name: browser-test-results
           path: |
             reports/browser-results.json
-            test-results/
+            reports/browser-report/
+      - name: Require every shard to pass
+        if: always()
+        env:
+          SHARD_RESULT: ${{ needs.browser-e2e-shard.result }}
+        run: |
+          if [ "$SHARD_RESULT" != success ]; then
+            echo "::error::Browser test shards finished with result '$SHARD_RESULT'; see the failing shard's job."
+            exit 1
+          fi
   offline-shell:
     timeout-minutes: 15
     runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}

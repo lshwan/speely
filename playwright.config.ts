@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type ReporterDescription } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import {
   currentE2eSlot,
@@ -49,8 +49,11 @@ function webServer(slot: number) {
   };
 }
 
+// CI shards the suite across jobs; each shard's blob report is merged into one report afterwards.
+const shardReporters: ReporterDescription[] = process.env.CI ? [['blob']] : [];
+
 export default defineConfig({
-  reporter: [['list'], ['json', { outputFile: 'reports/browser-results.json' }]],
+  reporter: [['list'], ['json', { outputFile: 'reports/browser-results.json' }], ...shardReporters],
   testDir: './tests/e2e',
   fullyParallel: true,
   workers: workerCount,
