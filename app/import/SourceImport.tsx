@@ -1,9 +1,16 @@
-import { extractionDisclosure } from '../../domain/extraction/jev-extraction';
+import { useId } from 'react';
+import { FileUp } from 'lucide-react';
+import {
+  extractionDisclosure,
+  extractionDisclosureLine,
+} from '../../domain/extraction/jev-extraction';
 import { importTextLimit } from '../../domain/extraction/import-limits';
 import type { GroupCategory, Transaction } from '../../domain/contracts';
+import { Disclosure } from '../design/Disclosure';
 import { CategoryConsent, type CategoryConsentState } from './CategoryConsent';
 import { ImportDraftControls } from './ImportDraftControls';
 import { ImportPreview } from './ImportPreview';
+import { ImportSteps, type SourceStep } from './ImportSteps';
 import { IssuerStatus } from './IssuerStatus';
 import { StatementPartPicker } from './StatementPartPicker';
 import { TableImportReview } from './TableImportReview';
@@ -34,14 +41,11 @@ export function SourceImport({
   const captured = input.type === 'capture';
   const categoriesAgreed = categoryConsent.status === 'agreed';
   const fileParts = input.type === 'file' ? input.fileParts : null;
+  const step: SourceStep = tableReviewOpen || previewRows.length > 0 ? 'review' : 'input';
 
   return (
     <>
-      <p className="muted">
-        {captured
-          ? '수집된 알림을 Jev로 읽습니다. 읽은 결과는 등록 전에 수정할 수 있어요.'
-          : '카드사 표를 복사하거나 엑셀·텍스트 파일을 선택하세요. 원문은 개인 식별 번호를 가린 뒤 Jev로 읽습니다.'}
-      </p>
+      <ImportSteps current={step} />
       {!captured && (
         <ImportDraftControls
           failed={sourceImport.draft.failed}
@@ -70,22 +74,14 @@ export function SourceImport({
             readOnly={captured}
             disabled={busy}
             maxLength={importTextLimit}
-            rows={7}
+            rows={5}
             onChange={event => sourceImport.paste(event.target.value)}
             placeholder="카드사에서 복사한 사용 내역을 붙여넣으세요"
           />
         </label>
       </div>
       {!captured && (
-        <label>
-          내역 파일
-          <input
-            type="file"
-            accept=".txt,.csv,.tsv,.xls,.xlsx"
-            disabled={busy}
-            onChange={event => void sourceImport.readFile(event.target.files?.[0])}
-          />
-        </label>
+        <StatementFileDrop disabled={busy} onFile={file => void sourceImport.readFile(file)} />
       )}
       {fileParts && (
         <StatementPartPicker
@@ -114,16 +110,19 @@ export function SourceImport({
           onApply={sourceImport.applyTable}
         />
       )}
-      {!tableReviewOpen && <p className="muted">{extractionDisclosure}</p>}
+      {!tableReviewOpen && (
+        <Disclosure line={extractionDisclosureLine}>
+          <p>{extractionDisclosure}</p>
+        </Disclosure>
+      )}
       <CategoryConsent consent={categoryConsent} disabled={busy} />
       {!tableReviewOpen && (
-        <button
-          className="primary"
-          disabled={busy || fileReading || !raw.trim()}
-          onClick={() => void sourceImport.extract()}
-        >
-          {busy ? '처리 중…' : 'Jev로 내역 읽기'}
-        </button>
+        <ReadAction
+          busy={busy}
+          blockedReason={readBlockedReason(raw, fileReading)}
+          pinned={step === 'input'}
+          onRead={() => void sourceImport.extract()}
+        />
       )}
       {previewRows.length > 0 && (
         <ImportPreview
@@ -146,6 +145,77 @@ export function SourceImport({
         />
       )}
     </>
+  );
+}
+
+const statementFileTypes = '.txt,.csv,.tsv,.xls,.xlsx';
+
+/** A statement file picked or dropped: the transparent input covers the zone, so a drop lands on it. */
+function StatementFileDrop({
+  disabled,
+  onFile,
+}: {
+  disabled: boolean;
+  onFile: (file: File | undefined) => void;
+}) {
+  return (
+    <div className="file-drop">
+      <FileUp size={20} aria-hidden="true" />
+      <span>
+        <strong>파일 선택</strong> 또는 끌어다 놓기
+      </span>
+      <small>xlsx · xls · csv · tsv · txt</small>
+      <input
+        type="file"
+        aria-label="내역 파일"
+        accept={statementFileTypes}
+        disabled={disabled}
+        onChange={event => onFile(event.target.files?.[0])}
+      />
+    </div>
+  );
+}
+
+/** Why the source cannot be read yet, or null when it can. */
+function readBlockedReason(raw: string, fileReading: boolean): string | null {
+  if (fileReading) return '파일을 읽는 중이에요';
+  if (!raw.trim()) return '원문을 붙여넣거나 파일을 고르세요';
+  return null;
+}
+
+/** The read action; while the source is not ready it stays focusable and says why. */
+function ReadAction({
+  busy,
+  blockedReason,
+  pinned,
+  onRead,
+}: {
+  busy: boolean;
+  blockedReason: string | null;
+  pinned: boolean;
+  onRead: () => void;
+}) {
+  const reasonId = useId();
+
+  return (
+    <div className={pinned ? 'import-actions pinned' : 'import-actions'}>
+      {blockedReason && (
+        <p id={reasonId} className="action-reason">
+          {blockedReason}
+        </p>
+      )}
+      <button
+        className="primary"
+        disabled={busy}
+        aria-disabled={blockedReason ? true : undefined}
+        aria-describedby={blockedReason ? reasonId : undefined}
+        onClick={() => {
+          if (!blockedReason) onRead();
+        }}
+      >
+        {busy ? '처리 중…' : 'Jev로 내역 읽기'}
+      </button>
+    </div>
   );
 }
 

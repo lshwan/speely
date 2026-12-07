@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 'react';
-import { X } from 'lucide-react';
+import { ClipboardPaste, CloudOff, PenLine, X } from 'lucide-react';
 import type { DuplicateResolution } from '../../domain/duplicates';
 import type { GroupCategory, Transaction, TransactionInput } from '../../domain/contracts';
 import type { CapturedRecord } from '../native/capture';
@@ -10,16 +10,18 @@ import { ManualEntryForm } from './ManualEntryForm';
 import { PendingImportRecovery, type PendingImportAction } from './PendingImportRecovery';
 import { ReadFailureNotice, SourceImport, SourceImportProgress } from './SourceImport';
 import { UnkeptReviewPrompt } from './UnkeptReviewPrompt';
-import { duplicateReviewsIn, isRejectedSave, postTransactions } from './transaction-save';
+import {
+  duplicateReviewsIn,
+  isRejectedSave,
+  postTransactions,
+  type ImportDelivery,
+} from './transaction-save';
 import { useCategorySuggestions } from './useCategorySuggestions';
 import { useDialogActivity } from './useDialogActivity';
 import { useDialogFocusTrap } from './useDialogFocusTrap';
 import { useImportOutbox } from './useImportOutbox';
 import { useManualEntry } from './useManualEntry';
 import { useSourceImport } from './useSourceImport';
-
-/** Whether a staged import is sent at once, or held on the device until the server confirms the session. */
-type ImportDelivery = 'send' | 'hold-until-session-check';
 
 type ImportResult = { inserted: number; duplicates: number; captureId: string | null };
 
@@ -309,6 +311,7 @@ export function ImportDialog({
             members={members}
             groupCategories={groupCategories}
             ownRows={ownRows}
+            delivery={delivery}
             onSave={persist}
           />
         );
@@ -354,10 +357,13 @@ export function ImportDialog({
         onKeyDown={handleDialogKeyDown}
       >
         <div className="panel-heading">
-          <div>
-            <span className="eyebrow">ADD YOUR LITTLE MOMENTS</span>
-            <h2 id="import-title">소비 가져오기</h2>
-          </div>
+          <h2 id="import-title">소비 가져오기</h2>
+          {delivery === 'hold-until-session-check' && (
+            <span className="offline-chip">
+              <CloudOff size={14} aria-hidden="true" />
+              오프라인
+            </span>
+          )}
           <button aria-label="가져오기 닫기" disabled={busy} onClick={requestClose}>
             <X size={21} />
           </button>
@@ -375,13 +381,14 @@ export function ImportDialog({
           />
         )}
         {view.type === 'entry' && !initialCapture && (
-          <div className="tabs">
+          <div className="entry-modes">
             <button
               disabled={busy}
               className={entryMode === 'source' ? 'active' : ''}
               aria-pressed={entryMode === 'source'}
               onClick={() => setEntryMode('source')}
             >
+              <ClipboardPaste size={18} aria-hidden="true" />
               붙여넣기 · 파일
             </button>
             <button
@@ -390,6 +397,7 @@ export function ImportDialog({
               aria-pressed={entryMode === 'manual'}
               onClick={openManualEntry}
             >
+              <PenLine size={18} aria-hidden="true" />
               직접 기록
             </button>
           </div>

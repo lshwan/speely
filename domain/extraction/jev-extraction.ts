@@ -41,6 +41,9 @@ export const extractionReadResponseSchema = z
 export const extractionDisclosure =
   '원문을 읽을 때 전화번호·주민등록번호·카드번호·이메일을 가린 원문을 Speely 서버와 외부 TypeSafe Jev API로 보냅니다. 읽은 결과는 등록 전에 직접 확인하고 고칠 수 있어요. 원문에 다른 개인정보가 있다면 먼저 지워 주세요.';
 
+/** The one line of `extractionDisclosure` that stays visible: what leaves the device. */
+export const extractionDisclosureLine = '식별 번호·이메일을 가린 원문을 Speely 서버와 Jev로 보내요';
+
 export type ExtractedReview = z.infer<typeof extractedReviewSchema>;
 
 /**

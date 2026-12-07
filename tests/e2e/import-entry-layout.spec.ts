@@ -1,0 +1,145 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import {
+  extractionDisclosure,
+  extractionDisclosureLine,
+} from '../../domain/extraction/jev-extraction';
+import { categoryDisclosure, categoryDisclosureLine } from '../../domain/jev-category';
+import { registerSyntheticAccount } from './helpers/ledger-accounts';
+
+const viewports = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'tablet landscape', width: 1024, height: 768 },
+  { name: 'desktop', width: 1440, height: 900 },
+] as const;
+
+async function openImport(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('카드 사용 원문', { exact: true })).toBeVisible();
+  return dialog;
+}
+
+async function expectDialogFits(page: Page, dialog: Locator): Promise<void> {
+  const overflow = await dialog.evaluate(element => element.scrollHeight - element.clientHeight);
+  expect(overflow).toBeLessThanOrEqual(1);
+  const box = await dialog.boundingBox();
+  if (!box) throw new Error('The import dialog has no box.');
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error('The page has no viewport.');
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+}
+
+test.beforeEach(async ({ page }) => {
+  await registerSyntheticAccount(page.request, '입구시험');
+  await page.goto('/');
+  await expect(page.locator('.app')).toBeVisible();
+});
+
+for (const viewport of viewports) {
+  test(`the import entry fits without scrolling on ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const dialog = await openImport(page);
+    await expectDialogFits(page, dialog);
+
+    await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+    await expect(dialog.getByLabel('어디에서', { exact: true })).toBeVisible();
+    await expectDialogFits(page, dialog);
+    await expect(dialog.getByRole('button', { name: '기록 저장', exact: true })).toBeInViewport();
+  });
+}
+
+test('the phone dialog takes the whole screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dialog = await openImport(page);
+  const box = await dialog.boundingBox();
+  expect(box).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+});
+
+test('disclosures show what leaves the device in one line, the rest one tap away', async ({
+  page,
+}) => {
+  const dialog = await openImport(page);
+  const extraction = dialog.locator('details', { hasText: extractionDisclosureLine });
+  const category = dialog.locator('details', { hasText: categoryDisclosureLine });
+
+  await expect(extraction.locator('summary')).toHaveText(extractionDisclosureLine);
+  await expect(category.locator('summary')).toHaveText(categoryDisclosureLine);
+  await expect(dialog.getByText(extractionDisclosure)).toBeHidden();
+  await expect(dialog.getByText(categoryDisclosure, { exact: false })).toBeHidden();
+
+  await extraction.locator('summary').click();
+  await expect(dialog.getByText(extractionDisclosure)).toBeVisible();
+  await category.locator('summary').click();
+  await expect(dialog.getByText(categoryDisclosure, { exact: false })).toBeVisible();
+  await expect(category.getByRole('link', { name: '자세히', exact: true })).toHaveAttribute(
+    'href',
+    /\/privacy#categories$/,
+  );
+});
+
+test('the read action says why it waits and stays reachable', async ({ page }) => {
+  const dialog = await openImport(page);
+  const read = dialog.getByRole('button', { name: 'Jev로 내역 읽기', exact: true });
+
+  await expect(read).toHaveAttribute('aria-disabled', 'true');
+  await expect(read).toHaveAccessibleDescription('원문을 붙여넣거나 파일을 고르세요');
+  await read.focus();
+  await expect(read).toBeFocused();
+
+  await dialog
+    .getByLabel('카드 사용 원문', { exact: true })
+    .fill('시험카드 승인 4,500원 시험 카페');
+  await expect(read).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(dialog.getByText('원문을 붙여넣거나 파일을 고르세요')).toHaveCount(0);
+});
+
+test('manual entry asks for the required fields first, the rest under 더 보기', async ({
+  page,
+}) => {
+  const dialog = await openImport(page);
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+
+  for (const label of ['어디에서', '금액', '날짜', '카드·결제 수단'])
+    await expect(dialog.getByLabel(label, { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: '카테고리', exact: true })).toBeVisible();
+  const kind = dialog.getByRole('combobox', { name: '거래 종류', exact: true });
+  for (const label of ['시간', '할부 개월 (일시불은 1)'])
+    await expect(dialog.getByLabel(label, { exact: true })).toBeHidden();
+  await expect(kind).toBeHidden();
+
+  await dialog.getByText('더 보기', { exact: true }).click();
+  await expect(kind).toBeVisible();
+});
+
+test('the manual amount is shown in won and saved as the exact integer', async ({ page }) => {
+  const dialog = await openImport(page);
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  const amount = dialog.getByLabel('금액', { exact: true });
+
+  await amount.fill('1234567');
+  await expect(amount).toHaveValue('1,234,567');
+  await dialog.getByLabel('어디에서', { exact: true }).fill('원 단위 상점');
+  await dialog.getByLabel('카드·결제 수단', { exact: true }).fill('시험카드');
+  const saved = page.waitForResponse(
+    response => response.request().method() === 'POST' && response.url().endsWith('/transactions'),
+  );
+  await dialog.getByRole('button', { name: '기록 저장', exact: true }).click();
+  const request = (await saved).request();
+  expect(request.postDataJSON().transactions[0].amount).toBe(1_234_567);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('an offline entry wears an offline chip and says the save waits for the connection', async ({
+  page,
+}) => {
+  await page.route('**/api/**', route => route.abort('internetdisconnected'));
+  await page.reload();
+  await page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+
+  await expect(dialog.getByText('오프라인', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await expect(dialog.getByText('기기에 보관했다가 연결되면 보내요')).toBeVisible();
+  await expectDialogFits(page, dialog);
+});

@@ -8,6 +8,7 @@ import {
 import { failureMessage } from '../../domain/failure-message';
 import { seoulDate } from '../../domain/ledger';
 import { cancelledInstallmentPurchase, type RefundClue } from '../../domain/refund-link';
+import { wonDigits } from '../../domain/won-input';
 import type { ManualDraft } from '../offline/manual-drafts';
 import type { People } from '../ledger/PeopleFields';
 import type { SaveTransactions } from './transaction-save';
@@ -37,7 +38,7 @@ function manualKindFromChoice(choice: string): ManualKind {
 function refundClueFrom(entered: FormValues): RefundClue {
   return {
     merchant: entered.merchant ?? '',
-    amountWon: Number(entered.amount ?? ''),
+    amountWon: Number(wonDigits(entered.amount ?? '')),
     date: entered.date ?? '',
   };
 }
@@ -232,7 +233,7 @@ export function useManualEntry({
       clientId: clientId.current,
       merchant: entered.merchant ?? '',
       issuer: entered.issuer ?? '',
-      amount: entered.amount ?? '',
+      amount: wonDigits(entered.amount ?? ''),
       date: entered.date ?? '',
       time: entered.time ?? '',
       installments: entered.installments ?? '',
@@ -280,7 +281,7 @@ export function useManualEntry({
           clientId: clientId.current,
           merchant: entered.merchant,
           issuer: entered.issuer,
-          amount: Number(entered.amount),
+          amount: Number(wonDigits(entered.amount ?? '')),
           currency: 'KRW',
           date: entered.date,
           time: entered.time || null,
