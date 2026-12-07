@@ -25,7 +25,7 @@ test('retry rejection 401 retains an uncertain design save across reload', async
   await submitRegistration(page);
 
   await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('peach');
+  await page.getByRole('radio', { name: '복숭아 다이어리', exact: true }).check();
 
   let attempt = 0;
 

@@ -588,7 +588,7 @@ test('manual diary design edits add, retitle and remove widgets and the budget g
   await editWidget(page, '새로운 기록', { title: '이번 달 예산', budgetWon: 120000 });
   await page.getByRole('button', { name: '요소 편집 닫기', exact: true }).click();
   await removeWidget(page, '이번 달의 작은 약속');
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('sage');
+  await page.getByRole('radio', { name: '초록의 여유', exact: true }).check();
   await saveDiary(page);
 
   const widgets: DiaryWidget[] = [
@@ -890,7 +890,7 @@ test('a restored backup shows the same ledger and diary as when it was taken', a
 
   await addWidget(page, '예산');
   await editWidget(page, '새로운 기록', { budgetWon: 50000 });
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('midnight');
+  await page.getByRole('radio', { name: '조용한 밤', exact: true }).check();
   await saveDiary(page);
 
   const purchase = confirmed(

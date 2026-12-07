@@ -41,7 +41,7 @@ for (const startedOn of startingDevices) {
 
     await startEditing(actor);
     await chooseTheme(actor, 'peach');
-    await actor.page().getByRole('combobox', { name: '글꼴', exact: true }).selectOption('hand');
+    await actor.page().getByRole('radio', { name: '손글씨 느낌', exact: true }).check();
     await addWidget(actor, {
       kind: '메모',
       title: '여행 메모',
@@ -157,7 +157,7 @@ test('settles design saves that conflict between the phone and the web either wa
   ).toBeVisible();
   await expect(themeOf(onWeb)).toHaveClass(/theme-peach/);
   await startEditing(onWeb);
-  await onWeb.page().getByRole('combobox', { name: '글꼴', exact: true }).selectOption('serif');
+  await onWeb.page().getByRole('radio', { name: '책처럼', exact: true }).check();
   await saveDiary(onWeb);
 
   // Now the phone is stale; it keeps its own edit and replaces the web's.

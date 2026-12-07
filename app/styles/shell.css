@@ -100,7 +100,6 @@
 }
 .sidebar-bottom > p {
   color: var(--ink-muted);
-  font-family: 'Gowun Dodum', sans-serif;
   font-size: var(--text-md);
   padding: 0 var(--space-lg);
   margin-bottom: var(--space-3xl);

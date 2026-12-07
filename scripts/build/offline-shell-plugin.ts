@@ -9,6 +9,14 @@ export type ShellFile = { name: string; bytes: Uint8Array };
 // Past this the shell document comes from the cache, so a stalled network cannot hold the app.
 const shellDocumentNetworkTimeoutMs = 3000;
 
+/** The build files the web worker precaches; fonts are left to load only on the screens that use them. */
+export function shellFileNames(bundleNames: readonly string[]): string[] {
+  return bundleNames
+    .filter(name => name === 'index.html' || name.startsWith('assets/'))
+    .filter(name => !name.endsWith('.woff2'))
+    .sort();
+}
+
 // Only build output is eligible: never runtime URLs, API responses or models.
 export function offlineShellPlugin(): Plugin {
   let nativeShell = false;
@@ -28,9 +36,7 @@ export function offlineShellPlugin(): Plugin {
         return;
       }
 
-      const names = Object.keys(bundle)
-        .filter(name => name === 'index.html' || name.startsWith('assets/'))
-        .sort();
+      const names = shellFileNames(Object.keys(bundle));
 
       // Vite can finalize import references after generateBundle.
       const files = await Promise.all(

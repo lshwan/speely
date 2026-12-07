@@ -17,6 +17,11 @@
   --surface: var(--white);
   --surface-paper: #fffdf8;
   --surface-chrome: #fbfcf6;
+  --font-body:
+    system-ui, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --font-serif: 'AppleMyungjo', 'Nanum Myeongjo', Batang, Georgia, serif;
+  --font-hand: 'Gowun Dodum', var(--font-body);
+  --font-receipt: ui-monospace, Menlo, Consolas, monospace;
   --surface-chrome-glass: #fbfcf6f5;
   --surface-sunken: #f0f2e9;
   --surface-warm: #ede5d9;

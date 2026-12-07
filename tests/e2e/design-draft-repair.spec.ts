@@ -59,8 +59,8 @@ for (const newer of [false, true])
       await expect(panel.getByRole('alert')).toContainText('디자인 초안을 읽지 못했어요');
 
       await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-      await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('peach');
-      await page.getByRole('combobox', { name: '글꼴', exact: true }).selectOption('hand');
+      await page.getByRole('radio', { name: '복숭아 다이어리', exact: true }).check();
+      await page.getByRole('radio', { name: '손글씨 느낌', exact: true }).check();
       await panel
         .getByRole('button', { name: '읽을 수 없는 디자인 초안 삭제', exact: true })
         .click();
@@ -108,8 +108,8 @@ for (const newer of [false, true])
         await expect(panel.getByRole('status')).toContainText('암호화');
       }
 
-      await expect(page.getByRole('combobox', { name: '테마', exact: true })).toHaveValue('peach');
-      await expect(page.getByRole('combobox', { name: '글꼴', exact: true })).toHaveValue('hand');
+      await expect(page.getByRole('radio', { name: '복숭아 다이어리', exact: true })).toBeChecked();
+      await expect(page.getByRole('radio', { name: '손글씨 느낌', exact: true })).toBeChecked();
       const value = await page.evaluate(
         async ({ owner, group }) =>
           (

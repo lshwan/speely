@@ -89,7 +89,7 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
 
   await page.setViewportSize({ width: 320, height: 800 });
   await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('peach');
+  await page.getByRole('radio', { name: '복숭아 다이어리', exact: true }).check();
   await page.getByRole('button', { name: '변경 저장', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('저장');
   await page.reload();

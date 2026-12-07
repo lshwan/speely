@@ -36,8 +36,8 @@ for (const choice of ['server', 'local'] as const)
     await second.goto('/');
 
     await second.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-    await second.getByRole('combobox', { name: '테마', exact: true }).selectOption('sage');
-    await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('peach');
+    await second.getByRole('radio', { name: '초록의 여유', exact: true }).check();
+    await page.getByRole('radio', { name: '복숭아 다이어리', exact: true }).check();
     await page.getByRole('button', { name: '변경 저장', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('저장했어요');
     await second.getByRole('button', { name: '변경 저장', exact: true }).click();
@@ -59,7 +59,7 @@ for (const choice of ['server', 'local'] as const)
       await expect(second.locator('.app')).toHaveClass(/theme-peach/);
     } else {
       // Another edit after the preview must cause a second conflict, not overwrite it.
-      await page.getByRole('combobox', { name: '글꼴', exact: true }).selectOption('hand');
+      await page.getByRole('radio', { name: '손글씨 느낌', exact: true }).check();
       await page.getByRole('button', { name: '변경 저장', exact: true }).click();
       await expect(page.getByRole('status')).toContainText('저장했어요');
       const failed = second.waitForResponse(

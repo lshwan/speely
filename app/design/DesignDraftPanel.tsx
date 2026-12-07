@@ -1,5 +1,6 @@
 import { sameDesignContent } from '../../domain/design-equality';
 import { useEffect, useRef, useState } from 'react';
+import { LockKeyhole } from 'lucide-react';
 import type { Dashboard } from '../../domain/contracts';
 import {
   loadDesignDraft,
@@ -145,60 +146,53 @@ export function DesignDraftPanel({
   }
 
   if (!editing && !state?.payload && !error && !notice) return null;
+  const draft = state?.payload;
 
   return (
-    <section className="panel" aria-label="디자인 초안 보관">
-      <h2>꾸미던 다이어리 이어 쓰기</h2>
-      <p>
-        현재 디자인을 이 기기에 7일 동안 보관합니다. 같은 계정·가계부에서 복원할 수 있으며 서버
-        저장은 별도로 해야 해요.
+    <section className="panel draft-status" aria-label="디자인 초안 보관">
+      <p className="draft-line">
+        <LockKeyhole size={15} aria-hidden="true" />이 기기에 7일간 암호화 보관해요
+        {draft && <strong>보관한 디자인: {draft.document.title}</strong>}
       </p>
-      {error && (
-        <>
-          <p role="alert">{error}</p>
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {readFailed && confirmDiscard && (
+        <p>읽을 수 없는 초안을 지워요. 되돌릴 수 없고, 현재 편집과 서버 디자인은 그대로예요.</p>
+      )}
+      {draft && confirmRestore && <p>현재 편집이 보관한 디자인으로 바뀌어요.</p>}
+      <div className="draft-actions">
+        {error && (
           <button disabled={busy || working} onClick={() => void reload()}>
             디자인 초안 다시 확인
           </button>
-        </>
-      )}
-      {readFailed &&
-        (confirmDiscard ? (
-          <div>
-            <p>
-              이 계정·가계부의 읽을 수 없는 디자인 초안을 삭제합니다. 복구할 수 없으며 현재 편집과
-              서버에 저장된 디자인은 유지됩니다.
-            </p>
-            <button disabled={busy || working} onClick={() => void repair()}>
-              손상된 디자인 초안 삭제 확인
-            </button>
-            <button disabled={busy || working} onClick={() => setConfirmDiscard(false)}>
-              디자인 초안 삭제 취소
-            </button>
-          </div>
-        ) : (
-          <button disabled={busy || working} onClick={() => setConfirmDiscard(true)}>
-            읽을 수 없는 디자인 초안 삭제
-          </button>
-        ))}
-      {notice && <p role="status">{notice}</p>}
-      {editing && (
-        <button disabled={busy || working || !state} onClick={() => void keep()}>
-          디자인 기기에 보관
-        </button>
-      )}
-      {state?.payload && (
-        <>
-          <p>보관한 디자인: {state.payload.document.title}</p>
-          {confirmRestore ? (
+        )}
+        {readFailed &&
+          (confirmDiscard ? (
             <>
-              <p>
-                현재 편집을 보관된 디자인으로 바꿉니다. 서버의 디자인은 저장 버튼을 누르기 전까지
-                유지됩니다.
-              </p>
+              <button disabled={busy || working} onClick={() => void repair()}>
+                손상된 디자인 초안 삭제 확인
+              </button>
+              <button disabled={busy || working} onClick={() => setConfirmDiscard(false)}>
+                디자인 초안 삭제 취소
+              </button>
+            </>
+          ) : (
+            <button disabled={busy || working} onClick={() => setConfirmDiscard(true)}>
+              읽을 수 없는 디자인 초안 삭제
+            </button>
+          ))}
+        {editing && (
+          <button disabled={busy || working || !state} onClick={() => void keep()}>
+            디자인 기기에 보관
+          </button>
+        )}
+        {draft &&
+          (confirmRestore ? (
+            <>
               <button
                 disabled={busy || working}
                 onClick={() => {
-                  onRestore(state.payload!);
+                  onRestore(draft);
                   setConfirmRestore(false);
                   setNotice('디자인 초안을 불러왔어요. 확인하고 서버에 저장하세요.');
                 }}
@@ -213,12 +207,13 @@ export function DesignDraftPanel({
             <button disabled={busy || working} onClick={() => setConfirmRestore(true)}>
               디자인 초안 이어 쓰기
             </button>
-          )}
+          ))}
+        {draft && (
           <button disabled={busy || working} onClick={() => void keep(true)}>
             디자인 초안 삭제
           </button>
-        </>
-      )}
+        )}
+      </div>
     </section>
   );
 }

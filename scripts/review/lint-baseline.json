@@ -47,8 +47,7 @@
     "typescript(no-non-null-assertion)": 7
   },
   "app/design/DesignDraftPanel.tsx": {
-    "react-hooks(exhaustive-deps)": 1,
-    "typescript(no-non-null-assertion)": 1
+    "react-hooks(exhaustive-deps)": 1
   },
   "app/design/DesignSaveRecovery.tsx": {
     "react(set-state-in-effect)": 1

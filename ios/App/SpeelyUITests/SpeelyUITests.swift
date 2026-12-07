@@ -100,8 +100,8 @@ final class SpeelyUITests: XCTestCase {
     var webView = app.webViews.firstMatch
     startSignedIn(webView, email: designConflictAccountEmail, password: testPassword)
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
-    selectChoice(app, webView, "테마", "초록의 여유")
-    selectChoice(app, webView, "글꼴", "손글씨 느낌")
+    chooseOption(webView, "초록의 여유")
+    chooseOption(webView, "손글씨 느낌")
     tapRevealed(webView.buttons["변경 저장"], in: webView)
 
     let latestDesignPreview = openLatestDesignPreview(webView)
@@ -120,8 +120,8 @@ final class SpeelyUITests: XCTestCase {
 
     webView = relaunch(app)
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
-    XCTAssertEqual(choiceValue(webView, "테마"), "초록의 여유")
-    XCTAssertEqual(choiceValue(webView, "글꼴"), "손글씨 느낌")
+    XCTAssertTrue(isChosen(webView, "초록의 여유"))
+    XCTAssertTrue(isChosen(webView, "손글씨 느낌"))
     attachScreenshot(of: app, named: "Restored design after two native conflicts")
   }
 
@@ -130,8 +130,8 @@ final class SpeelyUITests: XCTestCase {
     var webView = app.webViews.firstMatch
     startSignedIn(webView, email: designConflictAccountEmail, password: testPassword)
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
-    selectChoice(app, webView, "테마", "초록의 여유")
-    selectChoice(app, webView, "글꼴", "손글씨 느낌")
+    chooseOption(webView, "초록의 여유")
+    chooseOption(webView, "손글씨 느낌")
     tapRevealed(webView.buttons["변경 저장"], in: webView)
 
     _ = openLatestDesignPreview(webView)
@@ -141,8 +141,8 @@ final class SpeelyUITests: XCTestCase {
 
     webView = relaunch(app)
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
-    XCTAssertEqual(choiceValue(webView, "테마"), "복숭아 다이어리")
-    XCTAssertEqual(choiceValue(webView, "글꼴"), "단정하게")
+    XCTAssertTrue(isChosen(webView, "복숭아 다이어리"))
+    XCTAssertTrue(isChosen(webView, "단정하게"))
     attachScreenshot(of: app, named: "Restored latest server design after native conflict")
   }
 
@@ -254,8 +254,8 @@ final class SpeelyUITests: XCTestCase {
       email: accountEmail(orLocal: "ios-design-save-\(UUID().uuidString.lowercased())@example.test")
     )
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
-    selectChoice(app, webView, "테마", "복숭아 다이어리")
-    selectChoice(app, webView, "글꼴", "손글씨 느낌")
+    chooseOption(webView, "복숭아 다이어리")
+    chooseOption(webView, "손글씨 느낌")
     tapRevealed(webView.buttons["변경 저장"], in: webView)
     waitUntilEnabled(webView.buttons["저장 요청 이어서 확인"], timeout: 60)
 
@@ -275,8 +275,8 @@ final class SpeelyUITests: XCTestCase {
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
     waitUntilEnabled(webView.buttons["디자인 기기에 보관"], timeout: 20)
     XCTAssertFalse(webView.buttons["저장 요청 이어서 확인"].exists)
-    XCTAssertEqual(choiceValue(webView, "테마"), "복숭아 다이어리")
-    XCTAssertEqual(choiceValue(webView, "글꼴"), "손글씨 느낌")
+    XCTAssertTrue(isChosen(webView, "복숭아 다이어리"))
+    XCTAssertTrue(isChosen(webView, "손글씨 느낌"))
     tapRevealed(webView.buttons["편집 닫기"], in: webView)
     attachScreenshot(of: app, named: "Persisted design after lost response and two restarts")
   }
@@ -289,8 +289,8 @@ final class SpeelyUITests: XCTestCase {
       email: accountEmail(
         orLocal: "ios-design-draft-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
-    selectChoice(app, webView, "테마", "복숭아 다이어리")
-    selectChoice(app, webView, "글꼴", "손글씨 느낌")
+    chooseOption(webView, "복숭아 다이어리")
+    chooseOption(webView, "손글씨 느낌")
     tapRevealed(webView.buttons["디자인 기기에 보관"], in: webView)
     XCTAssertTrue(
       webView.staticTexts["디자인을 이 기기에 암호화해 보관했어요."].waitForExistence(timeout: 20))
@@ -298,10 +298,8 @@ final class SpeelyUITests: XCTestCase {
     webView = relaunch(app)
     tapAfterAppearing(webView.buttons["디자인 초안 이어 쓰기"], timeout: 30)
     tapRevealed(webView.buttons["보관한 디자인으로 바꾸기"], in: webView)
-    let themeChoice = firstElement(in: webView.otherElements, labelled: "테마")
-    XCTAssertTrue(themeChoice.waitForExistence(timeout: 15))
-    XCTAssertEqual(themeChoice.value as? String, "복숭아 다이어리")
-    XCTAssertEqual(choiceValue(webView, "글꼴"), "손글씨 느낌")
+    XCTAssertTrue(isChosen(webView, "복숭아 다이어리"))
+    XCTAssertTrue(isChosen(webView, "손글씨 느낌"))
     tapRevealed(webView.buttons["변경 저장"], in: webView)
     XCTAssertTrue(webView.staticTexts["다이어리를 저장했어요."].waitForExistence(timeout: 20))
     XCTAssertTrue(
@@ -311,8 +309,8 @@ final class SpeelyUITests: XCTestCase {
     tapAfterAppearing(webView.buttons["다이어리 꾸미기"], timeout: 30)
     waitUntilEnabled(webView.buttons["디자인 기기에 보관"], timeout: 20)
     XCTAssertFalse(webView.buttons["디자인 초안 이어 쓰기"].exists)
-    XCTAssertEqual(choiceValue(webView, "테마"), "복숭아 다이어리")
-    XCTAssertEqual(choiceValue(webView, "글꼴"), "손글씨 느낌")
+    XCTAssertTrue(isChosen(webView, "복숭아 다이어리"))
+    XCTAssertTrue(isChosen(webView, "손글씨 느낌"))
     tapRevealed(webView.buttons["편집 닫기"], in: webView)
     attachScreenshot(of: app, named: "Persisted design after draft restart and server save")
   }
@@ -557,8 +555,8 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertFalse(reloadLedger.exists)
 
     tapRevealed(webView.buttons["다이어리 꾸미기"], in: webView)
-    selectChoice(app, webView, "테마", "초록의 여유")
-    selectChoice(app, webView, "글꼴", "손글씨 느낌")
+    chooseOption(webView, "초록의 여유")
+    chooseOption(webView, "손글씨 느낌")
     tapRevealed(webView.buttons["변경 저장"], in: webView)
     XCTAssertTrue(webView.staticTexts["다이어리를 저장했어요."].waitForExistence(timeout: 20))
 
@@ -574,8 +572,8 @@ final class SpeelyUITests: XCTestCase {
     startupReload.tap()
     XCTAssertTrue(restarted.staticTexts["7,300"].firstMatch.waitForExistence(timeout: 30))
     tapRevealed(restarted.buttons["다이어리 꾸미기"], in: restarted)
-    XCTAssertEqual(choiceValue(restarted, "테마"), "초록의 여유")
-    XCTAssertEqual(choiceValue(restarted, "글꼴"), "손글씨 느낌")
+    XCTAssertTrue(isChosen(restarted, "초록의 여유"))
+    XCTAssertTrue(isChosen(restarted, "손글씨 느낌"))
     attachScreenshot(of: app, named: "Read-only recovery after committed import")
   }
 
@@ -1479,6 +1477,22 @@ final class SpeelyUITests: XCTestCase {
     let yearMonthDay = shown.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
     guard yearMonthDay.count == 3 else { return nil }
     return String(format: "%04d-%02d-%02d", yearMonthDay[0], yearMonthDay[1], yearMonthDay[2])
+  }
+
+  /// Taps one of the diary toolbar's theme swatches or font specimens, named by its Korean label.
+  private func chooseOption(_ webView: XCUIElement, _ name: String) {
+    let option = webView.radioButtons[name].firstMatch
+    XCTAssertTrue(option.waitForExistence(timeout: 15))
+    tapRevealed(option, in: webView)
+  }
+
+  /// Whether that swatch or specimen is the chosen one; WebKit reports a radio's state as 1 or 0.
+  private func isChosen(_ webView: XCUIElement, _ name: String) -> Bool {
+    let option = webView.radioButtons[name].firstMatch
+    guard option.waitForExistence(timeout: 15) else { return false }
+    if let state = option.value as? NSNumber { return state.boolValue }
+    if let state = option.value as? String { return state == "1" }
+    return option.isSelected
   }
 
   private func choiceValue(_ webView: XCUIElement, _ label: String) -> String? {

@@ -32,6 +32,8 @@ type WidgetInspectorProps = {
   onChange: (patch: Partial<Widget>) => void;
 };
 
+const decorativeKinds: ReadonlySet<Widget['kind']> = new Set(['note', 'sticker']);
+
 function parsedRowLimit(text: string): number | null {
   const rowLimit = Number(text);
   return text.trim() && Number.isInteger(rowLimit) && rowLimit >= 1 && rowLimit <= receiptRowMaximum
@@ -83,6 +85,7 @@ export function WidgetInspector({
 }: WidgetInspectorProps) {
   const { query } = widget;
   const definition = widgetDefinition(widget);
+  const hasSpending = !decorativeKinds.has(widget.kind);
 
   return (
     <aside ref={ref} className="inspector" aria-label="위젯 편집">
@@ -101,177 +104,190 @@ export function WidgetInspector({
           <X size={18} />
         </button>
       </div>
-      <label>
-        제목
-        <input
-          value={widget.title}
-          maxLength={60}
-          onChange={event => onChange({ title: event.target.value })}
-        />
-      </label>
-      <label>
-        색감
-        <input
-          type="color"
-          value={widget.color}
-          onChange={event => onChange({ color: event.target.value })}
-        />
-      </label>
-      <label>
-        크기
-        <select
-          value={widget.width}
-          onChange={event => {
-            const width = widgetWidthSchema.safeParse(event.target.value);
-            if (width.success) onChange({ width: width.data });
-          }}
-        >
-          <option value="half">반 칸</option>
-          <option value="full">한 칸 가득</option>
-        </select>
-      </label>
-      <label>
-        기울기
-        <input
-          type="range"
-          min={-8}
-          max={8}
-          value={widget.rotation}
-          onChange={event => onChange({ rotation: Number(event.target.value) })}
-        />
-      </label>
-      {['note', 'sticker'].includes(widget.kind) && (
+      <fieldset className="inspector-group">
+        <legend>모양</legend>
         <label>
-          내용
-          <textarea
-            value={widget.content}
-            maxLength={500}
-            onChange={event => onChange({ content: event.target.value })}
+          제목
+          <input
+            value={widget.title}
+            maxLength={60}
+            onChange={event => onChange({ title: event.target.value })}
           />
         </label>
-      )}
-      <label>
-        소비 기간
-        <select
-          value={query.period}
-          onChange={event =>
-            onChange({
-              query: withPeriod(
-                query,
-                periodSchema.parse(event.target.value),
-                seoulDate(new Date()),
-              ),
-            })
-          }
-        >
-          <option value="this-month">이번 달</option>
-          <option value="last-month">지난달</option>
-          <option value="this-week">이번 주</option>
-          <option value="all">전체</option>
-          <option value="custom">직접 지정</option>
-        </select>
-      </label>
-      {query.period === 'custom' && (
-        <CustomRangeInputs query={query} onChange={custom => onChange({ query: custom })} />
-      )}
-      <label>
-        가맹점에 포함된 말
-        <input
-          maxLength={120}
-          value={query.merchant ?? ''}
-          onChange={event =>
-            onChange({ query: { ...query, merchant: event.target.value || null } })
-          }
-        />
-      </label>
-      <label>
-        기록한 사람
-        <select
-          value={query.ownerId ?? ''}
-          onChange={event => onChange({ query: { ...query, ownerId: event.target.value || null } })}
-        >
-          <option value="">모두</option>
-          {members.map(member => (
-            <option key={member.id} value={member.id}>
-              {member.id === signedInAccountId ? '나' : member.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <PeopleFields
-        members={members}
-        emptyLabel="전체"
-        prefix="조회할 "
-        value={query}
-        onChange={people => onChange({ query: { ...query, ...people } })}
-      />
-      <label>
-        카테고리
-        <CategorySelect
-          label="카테고리"
-          groups={groupCategories}
-          category={query.category}
-          groupCategoryId={query.groupCategoryId}
-          allowAll
-          onChange={(category, groupCategoryId) =>
-            onChange({ query: { ...query, category, groupCategoryId } })
-          }
-        />
-      </label>
-      {['total', 'bars', 'calendar'].includes(widget.kind) && (
         <label>
-          보여줄 값
+          색감
+          <input
+            type="color"
+            value={widget.color}
+            onChange={event => onChange({ color: event.target.value })}
+          />
+        </label>
+        <label>
+          크기
           <select
-            value={definition.measure}
+            value={widget.width}
             onChange={event => {
-              const measure = widgetMeasureSchema.safeParse(event.target.value);
-              if (measure.success) onChange({ measure: measure.data });
+              const width = widgetWidthSchema.safeParse(event.target.value);
+              if (width.success) onChange({ width: width.data });
             }}
           >
-            {widgetMeasureSchema.options.map(measure => (
-              <option key={measure} value={measure}>
-                {measureLabels[measure]}
-              </option>
-            ))}
+            <option value="half">반 칸</option>
+            <option value="full">한 칸 가득</option>
           </select>
         </label>
-      )}
-      {widget.kind === 'receipt' && (
-        <>
-          <RowLimitField
-            key={widget.id}
-            rowLimit={definition.rowLimit}
-            onChange={rowLimit => onChange({ rowLimit })}
+        <label>
+          <span className="field-heading">
+            기울기 <output aria-hidden="true">{widget.rotation}°</output>
+          </span>
+          <input
+            type="range"
+            min={-8}
+            max={8}
+            value={widget.rotation}
+            aria-valuetext={`${widget.rotation}도`}
+            onChange={event => onChange({ rotation: Number(event.target.value) })}
           />
+        </label>
+        {decorativeKinds.has(widget.kind) && (
           <label>
-            아래 합계
+            내용
+            <textarea
+              value={widget.content}
+              maxLength={500}
+              onChange={event => onChange({ content: event.target.value })}
+            />
+          </label>
+        )}
+      </fieldset>
+      {hasSpending && (
+        <fieldset className="inspector-group">
+          <legend>보여줄 소비</legend>
+          <label>
+            소비 기간
             <select
-              value={definition.totalScope}
-              onChange={event => {
-                const totalScope = receiptTotalScopeSchema.safeParse(event.target.value);
-                if (totalScope.success) onChange({ totalScope: totalScope.data });
-              }}
+              value={query.period}
+              onChange={event =>
+                onChange({
+                  query: withPeriod(
+                    query,
+                    periodSchema.parse(event.target.value),
+                    seoulDate(new Date()),
+                  ),
+                })
+              }
             >
-              {receiptTotalScopeSchema.options.map(scope => (
-                <option key={scope} value={scope}>
-                  {receiptTotalScopeLabels[scope]}
+              <option value="this-month">이번 달</option>
+              <option value="last-month">지난달</option>
+              <option value="this-week">이번 주</option>
+              <option value="all">전체</option>
+              <option value="custom">직접 지정</option>
+            </select>
+          </label>
+          {query.period === 'custom' && (
+            <CustomRangeInputs query={query} onChange={custom => onChange({ query: custom })} />
+          )}
+          <label>
+            가맹점에 포함된 말
+            <input
+              maxLength={120}
+              value={query.merchant ?? ''}
+              onChange={event =>
+                onChange({ query: { ...query, merchant: event.target.value || null } })
+              }
+            />
+          </label>
+          <label>
+            기록한 사람
+            <select
+              value={query.ownerId ?? ''}
+              onChange={event =>
+                onChange({ query: { ...query, ownerId: event.target.value || null } })
+              }
+            >
+              <option value="">모두</option>
+              {members.map(member => (
+                <option key={member.id} value={member.id}>
+                  {member.id === signedInAccountId ? '나' : member.name}
                 </option>
               ))}
             </select>
           </label>
-        </>
-      )}
-      {widget.kind === 'gauge' && (
-        <label>
-          예산
-          <input
-            type="number"
-            min={1}
-            max={1000000000}
-            value={widget.budget ?? 1000000}
-            onChange={event => onChange({ budget: Number(event.target.value) })}
+          <PeopleFields
+            members={members}
+            emptyLabel="전체"
+            prefix="조회할 "
+            value={query}
+            onChange={people => onChange({ query: { ...query, ...people } })}
           />
-        </label>
+          <label>
+            카테고리
+            <CategorySelect
+              label="카테고리"
+              groups={groupCategories}
+              category={query.category}
+              groupCategoryId={query.groupCategoryId}
+              allowAll
+              onChange={(category, groupCategoryId) =>
+                onChange({ query: { ...query, category, groupCategoryId } })
+              }
+            />
+          </label>
+          {['total', 'bars', 'calendar'].includes(widget.kind) && (
+            <label>
+              보여줄 값
+              <select
+                value={definition.measure}
+                onChange={event => {
+                  const measure = widgetMeasureSchema.safeParse(event.target.value);
+                  if (measure.success) onChange({ measure: measure.data });
+                }}
+              >
+                {widgetMeasureSchema.options.map(measure => (
+                  <option key={measure} value={measure}>
+                    {measureLabels[measure]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {widget.kind === 'receipt' && (
+            <>
+              <RowLimitField
+                key={widget.id}
+                rowLimit={definition.rowLimit}
+                onChange={rowLimit => onChange({ rowLimit })}
+              />
+              <label>
+                아래 합계
+                <select
+                  value={definition.totalScope}
+                  onChange={event => {
+                    const totalScope = receiptTotalScopeSchema.safeParse(event.target.value);
+                    if (totalScope.success) onChange({ totalScope: totalScope.data });
+                  }}
+                >
+                  {receiptTotalScopeSchema.options.map(scope => (
+                    <option key={scope} value={scope}>
+                      {receiptTotalScopeLabels[scope]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+          {widget.kind === 'gauge' && (
+            <label>
+              예산
+              <input
+                type="number"
+                min={1}
+                max={1000000000}
+                value={widget.budget ?? 1000000}
+                onChange={event => onChange({ budget: Number(event.target.value) })}
+              />
+            </label>
+          )}
+        </fieldset>
       )}
     </aside>
   );

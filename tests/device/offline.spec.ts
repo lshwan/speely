@@ -269,7 +269,7 @@ for (const startedOn of startingDevices) {
     await openTab(offlineDevice, '나의 다이어리');
     await dismissNotice(offlineDevice);
     await offlineDevice.press(page.getByRole('button', { name: '다이어리 꾸미기', exact: true }));
-    await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('sage');
+    await page.getByRole('radio', { name: '초록의 여유', exact: true }).check();
 
     const recovery = () =>
       offlineDevice.page().getByRole('region', { name: '디자인 저장 요청 복구' });
