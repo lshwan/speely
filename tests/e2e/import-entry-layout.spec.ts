@@ -118,6 +118,8 @@ test('the manual amount is shown in won and saved as the exact integer', async (
   const amount = dialog.getByLabel('금액', { exact: true });
 
   await amount.fill('1234567');
+  await expect(amount).toHaveValue('1234567');
+  await amount.blur();
   await expect(amount).toHaveValue('1,234,567');
   await dialog.getByLabel('어디에서', { exact: true }).fill('원 단위 상점');
   await dialog.getByLabel('카드·결제 수단', { exact: true }).fill('시험카드');
@@ -162,6 +164,7 @@ test('an amount past the largest one points at 금액 before anything is sent', 
   await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
   const amount = dialog.getByLabel('금액', { exact: true });
   await amount.fill('1500000000');
+  await amount.blur();
   await expect(amount).toHaveValue('1,500,000,000');
 
   const message = await amount.evaluate(input =>
@@ -230,42 +233,65 @@ test('an invalid field under 더 보기 opens it and takes focus instead of send
   expect(posts).toEqual([]);
 });
 
-test('typing inside a grouped amount keeps the caret beside the new digit', async ({ page }) => {
+test('the amount keeps what was typed while focused and groups it once focus leaves', async ({
+  page,
+}) => {
   const dialog = await openImport(page);
   await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
   const amount = dialog.getByLabel('금액', { exact: true });
-  await amount.fill('123456');
-  await expect(amount).toHaveValue('123,456');
 
-  await amount.evaluate(input => {
-    if (input instanceof HTMLInputElement) input.setSelectionRange(2, 2);
-  });
-  await page.keyboard.type('78');
-  await expect(amount).toHaveValue('12,783,456');
+  await amount.pressSequentially('1234567');
+  await expect(amount).toHaveValue('1234567');
+  await amount.blur();
+  await expect(amount).toHaveValue('1,234,567');
+  await amount.focus();
+  await expect(amount).toHaveValue('1,234,567');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  await expect(amount).toHaveValue('1,234,56');
+  await expect
+    .poll(() =>
+      amount.evaluate(input => (input instanceof HTMLInputElement ? input.validationMessage : '')),
+    )
+    .toBe('금액은 12,345 또는 12345처럼 원 단위 숫자로 입력해 주세요.');
+  await amount.blur();
+  await expect(amount).toHaveValue('1,234,56');
 });
 
-test('Backspace and Delete next to a comma remove the digit beyond it', async ({ page }) => {
+test('a pasted amount saves as pasted; a wholesale replace that reads ambiguously is refused', async ({
+  page,
+}) => {
+  const posts: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/transactions'))
+      posts.push(request.url());
+  });
   const dialog = await openImport(page);
   await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
   const amount = dialog.getByLabel('금액', { exact: true });
-  const caretAt = (position: number) =>
-    amount.evaluate((input, at) => {
-      if (input instanceof HTMLInputElement) input.setSelectionRange(at, at);
-    }, position);
-  const caret = () =>
-    amount.evaluate(input => (input instanceof HTMLInputElement ? input.selectionStart : null));
+  const validation = () =>
+    amount.evaluate(input => (input instanceof HTMLInputElement ? input.validationMessage : ''));
+  await dialog.getByLabel('어디에서', { exact: true }).fill('붙여넣기 상점');
+  await dialog.getByLabel('카드·결제 수단', { exact: true }).fill('시험카드');
 
-  await amount.fill('123456');
-  await caretAt(4);
-  await page.keyboard.press('Backspace');
-  await expect(amount).toHaveValue('12,456');
-  await expect.poll(caret).toBe(2);
+  await amount.fill('1,234');
+  await amount.blur();
+  await amount.fill('123,45');
+  await expect(amount).toHaveValue('123,45');
+  await expect.poll(validation).toBe('금액은 12,345 또는 12345처럼 원 단위 숫자로 입력해 주세요.');
+  await dialog.getByRole('button', { name: '기록 저장', exact: true }).click();
+  await expect(amount).toBeFocused();
+  await expect(amount).toHaveValue('123,45');
+  expect(posts).toEqual([]);
 
-  await amount.fill('123456');
-  await caretAt(3);
-  await page.keyboard.press('Delete');
-  await expect(amount).toHaveValue('12,356');
-  await expect.poll(caret).toBe(4);
+  await amount.fill('');
+  await page.keyboard.insertText('8,800');
+  await expect(amount).toHaveValue('8,800');
+  const saved = page.waitForResponse(
+    response => response.request().method() === 'POST' && response.url().endsWith('/transactions'),
+  );
+  await dialog.getByRole('button', { name: '기록 저장', exact: true }).click();
+  expect((await saved).request().postDataJSON().transactions[0].amount).toBe(8800);
 });
 
 test('a European-style amount is refused, not read at another scale', async ({ page }) => {

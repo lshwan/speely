@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  caretAfterDigits,
-  digitCount,
-  editTypedWon,
-  readTypedWon,
-  shownTypedWon,
-} from '../../domain/won-input';
+import { readTypedWon, shownTypedWon } from '../../domain/won-input';
 
 const refused = (problem: string) => ({ type: 'invalid', problem });
 
@@ -55,68 +49,5 @@ describe('typed won amounts', () => {
     expect(shownTypedWon('1500000000')).toBe('1,500,000,000');
     expect(shownTypedWon('9'.repeat(25))).toBe('9'.repeat(25));
     expect(shownTypedWon('')).toBe('');
-  });
-
-  it('puts the caret back after the same digit once the amount is regrouped', () => {
-    expect(digitCount('123,4')).toBe(4);
-    expect(digitCount('１2')).toBe(2);
-    expect(caretAfterDigits('1,234,567', 4)).toBe(5);
-    expect(caretAfterDigits('1,234,567', 0)).toBe(0);
-    expect(caretAfterDigits('1,234', 9)).toBe(5);
-    expect(caretAfterDigits('４,５００.５', 2)).toBe(3);
-  });
-});
-
-describe('editing the shown amount', () => {
-  it('regroups a digit typed inside the grouped amount', () => {
-    expect(
-      editTypedWon({ previous: '123,456', typed: '1273,456', caret: 3, kind: 'insert' }),
-    ).toEqual({ shown: '1,273,456', caretDigits: 3 });
-  });
-
-  it('reads a typed comma, a paste or a replacement strictly', () => {
-    expect(editTypedWon({ previous: '12', typed: '12,', caret: 3, kind: 'insert' }).shown).toBe(
-      '12,',
-    );
-    expect(
-      editTypedWon({ previous: '1,234,567', typed: '12,34', caret: 5, kind: 'replace' }).shown,
-    ).toBe('12,34');
-    expect(
-      editTypedWon({ previous: '1,234,567', typed: '12,34', caret: 5, kind: 'insert' }).shown,
-    ).toBe('12,34');
-  });
-
-  it('deletes the digit before a comma that Backspace removed', () => {
-    expect(
-      editTypedWon({ previous: '123,456', typed: '123456', caret: 3, kind: 'backward' }),
-    ).toEqual({ shown: '12,456', caretDigits: 2 });
-  });
-
-  it('deletes the digit after a comma that Delete removed', () => {
-    expect(
-      editTypedWon({ previous: '123,456', typed: '123456', caret: 3, kind: 'forward' }),
-    ).toEqual({ shown: '12,356', caretDigits: 3 });
-  });
-
-  it('takes a deleted point, sign or won mark literally, never as a lost digit', () => {
-    expect(
-      editTypedWon({ previous: '1,234.00', typed: '1,23400', caret: 5, kind: 'backward' }),
-    ).toEqual({ shown: '1,23400', caretDigits: 4 });
-    expect(
-      editTypedWon({ previous: '1,234.00', typed: '1,23400', caret: 5, kind: 'forward' }).shown,
-    ).toBe('1,23400');
-    expect(readTypedWon('1,23400')).toEqual(refused('not-a-number'));
-    expect(
-      editTypedWon({ previous: '-5,000', typed: '5,000', caret: 0, kind: 'forward' }).shown,
-    ).toBe('5,000');
-    expect(
-      editTypedWon({ previous: '4,500.00원', typed: '4,500.00', caret: 8, kind: 'backward' }).shown,
-    ).toBe('4,500.00');
-  });
-
-  it('regroups an ordinary deletion of a digit', () => {
-    expect(
-      editTypedWon({ previous: '1,234,567', typed: '1,23,567', caret: 4, kind: 'backward' }),
-    ).toEqual({ shown: '123,567', caretDigits: 3 });
   });
 });

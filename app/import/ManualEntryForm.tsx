@@ -6,14 +6,7 @@ import {
   type GroupCategory,
   type Transaction,
 } from '../../domain/contracts';
-import {
-  caretAfterDigits,
-  editTypedWon,
-  readTypedWon,
-  shownTypedWon,
-  type EditKind,
-  type TypedWon,
-} from '../../domain/won-input';
+import { readTypedWon, shownTypedWon, type TypedWon } from '../../domain/won-input';
 import { Disclosure } from '../design/Disclosure';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields } from '../ledger/PeopleFields';
@@ -229,25 +222,14 @@ function amountValidityMessage(typed: string): string {
   return read.type === 'invalid' ? amountProblemMessages[read.problem] : '';
 }
 
-/** The amount in won, grouped by thousands as it is typed, keeping the caret beside the digit it followed. */
+/** The amount in won: never changed while focused, so the caret and selection stay the browser's; grouped by thousands on blur. */
 function AmountField({ defaultAmount }: { defaultAmount: string }) {
-  // A new object per edit re-renders even when the regrouped text is unchanged, so the caret is always placed.
-  const [field, setField] = useState<{ shown: string; caretDigits: number | null }>(() => ({
-    shown: shownTypedWon(defaultAmount),
-    caretDigits: null,
-  }));
+  const [typed, setTyped] = useState(() => shownTypedWon(defaultAmount));
   const inputRef = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-
-    input.setCustomValidity(amountValidityMessage(field.shown));
-    if (field.caretDigits === null || document.activeElement !== input) return;
-
-    const caret = caretAfterDigits(field.shown, field.caretDigits);
-    input.setSelectionRange(caret, caret);
-  }, [field]);
+    inputRef.current?.setCustomValidity(amountValidityMessage(typed));
+  }, [typed]);
 
   return (
     <label>
@@ -261,35 +243,12 @@ function AmountField({ defaultAmount }: { defaultAmount: string }) {
           required
           maxLength={amountInputLimit}
           placeholder="0"
-          value={field.shown}
+          value={typed}
           ref={inputRef}
-          onChange={event => {
-            const typed = event.target.value;
-            setField(
-              editTypedWon({
-                previous: field.shown,
-                typed,
-                caret: event.target.selectionStart ?? typed.length,
-                kind: editKind(event.nativeEvent),
-              }),
-            );
-          }}
+          onChange={event => setTyped(event.target.value)}
+          onBlur={event => setTyped(shownTypedWon(event.target.value))}
         />
       </span>
     </label>
   );
-}
-
-function editKind(event: Event): EditKind {
-  if (!(event instanceof InputEvent)) return 'replace';
-  switch (event.inputType) {
-    case 'insertText':
-      return 'insert';
-    case 'deleteContentBackward':
-      return 'backward';
-    case 'deleteContentForward':
-      return 'forward';
-    default:
-      return 'replace';
-  }
 }
