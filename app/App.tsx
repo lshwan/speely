@@ -35,6 +35,7 @@ import { usePatternConsent } from './account/usePatternConsent';
 import { useCaptureAcknowledgement } from './native/useCaptureAcknowledgement';
 import { useCaptureSupported } from './native/useCaptureSupported';
 import { SettingsIndex } from './account/SettingsIndex';
+import { useEmailVerificationOffered } from './account/useEmailVerificationOffered';
 import { SettingsBackHeading } from './account/SettingsBackHeading';
 import { useSettingsSection, type SettingsSection } from './account/useSettingsSection';
 import { Disclosure } from './design/Disclosure';
@@ -141,6 +142,10 @@ function App() {
     },
   });
   const me = session.account;
+  const emailVerificationOffered = useEmailVerificationOffered({
+    userId: me?.user.id,
+    settingsOpen: page === 'settings',
+  });
   const { erasingOwner } = session;
 
   const deviceErasureMessage = useDeviceErasure(
@@ -806,11 +811,11 @@ function App() {
         <>
           {deviceErasureMessage && <p role="status">{deviceErasureMessage}</p>}
           <SettingsIndex
-            userId={me.user.id}
             userName={me.user.name}
             busy={busy}
             privacyPolicyUrl={privacyPolicyUrl}
             showCapture={captureSupported}
+            showEmailVerification={emailVerificationOffered}
             onOpen={settingsScreen.open}
             onLogout={() => void run(session.logout)}
           />

@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import type { SettingsSection } from './useSettingsSection';
-import { useEmailVerificationOffered } from './useEmailVerificationOffered';
 
 type SettingsRow = { section: SettingsSection; label: string; icon: LucideIcon };
 
@@ -80,24 +79,22 @@ function SettingsGroupList({
 
 /** The settings index: grouped rows that each open one sub-screen, with account deletion last. */
 export function SettingsIndex({
-  userId,
   userName,
   busy,
   privacyPolicyUrl,
   showCapture,
+  showEmailVerification,
   onOpen,
   onLogout,
 }: {
-  userId: string;
   userName: string;
   busy: boolean;
   privacyPolicyUrl: string;
   showCapture: boolean;
+  showEmailVerification: boolean;
   onOpen: (section: SettingsSection) => void;
   onLogout: () => void;
 }) {
-  const emailVerificationOffered = useEmailVerificationOffered(userId);
-
   return (
     <div className="settings-index">
       <div className="settings-account">
@@ -108,7 +105,7 @@ export function SettingsIndex({
       </div>
       <SettingsGroupList
         title="계정"
-        rows={accountRows.filter(row => row.section !== 'email' || emailVerificationOffered)}
+        rows={accountRows.filter(row => row.section !== 'email' || showEmailVerification)}
         onOpen={onOpen}
       />
       <SettingsGroupList

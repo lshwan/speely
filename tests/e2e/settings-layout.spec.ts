@@ -151,15 +151,33 @@ test('the browser back from a settings sub-screen returns to the index, and leav
   await expect(page.getByRole('button', { name: '나의 분류 규칙', exact: true })).toBeVisible();
 });
 
-test('settings show email verification only when the server can send mail', async ({ page }) => {
+test('settings show email verification when the server can send mail, and keep the row steady on return', async ({
+  page,
+}) => {
   const account = await registerSyntheticAccount(page.request, '메일시험');
-  await page.route('**/api/account/email-verification', route =>
-    route.fulfill({ json: { available: true, verified: false } }),
-  );
+  let statusChecks = 0;
+  await page.route('**/api/account/email-verification', route => {
+    statusChecks++;
+    return route.fulfill({ json: { available: true, verified: false } });
+  });
   await openLedger(page, account.personalGroupId);
 
   await openSettingsSection(page, '이메일 인증');
   await expect(page.getByRole('button', { name: '인증 메일 요청', exact: true })).toBeVisible();
+  const checksBeforeReturn = statusChecks;
+
+  await page.getByRole('button', { name: '설정 목록으로 돌아가기', exact: true }).click();
+  const rowTop = await page
+    .getByRole('button', { name: '이메일 인증', exact: true })
+    .evaluate(row => row.getBoundingClientRect().top);
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('button', { name: '이메일 인증', exact: true })).toBeVisible();
+  expect(
+    await page
+      .getByRole('button', { name: '이메일 인증', exact: true })
+      .evaluate(row => row.getBoundingClientRect().top),
+  ).toBe(rowTop);
+  expect(statusChecks).toBe(checksBeforeReturn);
 });
 
 test('consent and deletion show one line, with the full text one tap away', async ({ page }) => {
