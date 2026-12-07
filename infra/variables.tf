@@ -206,6 +206,6 @@ variable "jev_categorization_retention_days" {
 
   validation {
     condition     = var.jev_categorization_retention_days >= 1 && var.jev_categorization_retention_days <= 90
-    error_message = "jev_categorization_retention_days must be between 1 and 90: the categorization disclosure promises at most 90 days."
+    error_message = "jev_categorization_retention_days must be between 1 and 90: the category agreement promises at most 90 days."
   }
 }
