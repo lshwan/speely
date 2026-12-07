@@ -21,6 +21,12 @@ const swiftFormatConfiguration = '.swift-format';
 // swift-format ships with Xcode, so the Xcode version pins its output.
 const pinnedXcodeVersion = '16.2';
 
+// Off macOS: the Swift 6.0.3 toolchain Xcode 16.2 ships, whose swift-format output is byte-identical.
+const pinnedSwiftFormatImage =
+  'swift:6.0.3-noble@sha256:646507d024af87c2539365aefdcf55ec045ea8b3dc53d05d468fe1908fe7f7c3';
+
+type SwiftFormatCommand = { command: string; leadingArguments: readonly string[] };
+
 function runCommand(command: string, commandArguments: readonly string[]): boolean {
   const run = spawnSync(command, commandArguments, { stdio: 'inherit' });
   if (run.error) throw run.error;
@@ -86,9 +92,40 @@ function requirePinnedXcode(): void {
   }
 }
 
-async function swiftFileNeedsFormat(file: string): Promise<boolean> {
-  const formatted = commandOutput('xcrun', [
-    'swift-format',
+/** Xcode's swift-format on macOS, elsewhere the pinned toolchain image's through Docker. */
+function resolveSwiftFormat(): SwiftFormatCommand {
+  if (process.platform === 'darwin') {
+    requirePinnedXcode();
+    return { command: 'xcrun', leadingArguments: ['swift-format'] };
+  }
+
+  const workingDirectory = process.cwd();
+  const userArguments =
+    process.getuid && process.getgid
+      ? ['--user', `${String(process.getuid())}:${String(process.getgid())}`]
+      : [];
+  return {
+    command: 'docker',
+    leadingArguments: [
+      'run',
+      '--rm',
+      ...userArguments,
+      '--volume',
+      `${workingDirectory}:${workingDirectory}`,
+      '--workdir',
+      workingDirectory,
+      pinnedSwiftFormatImage,
+      'swift-format',
+    ],
+  };
+}
+
+async function swiftFileNeedsFormat(
+  swiftFormat: SwiftFormatCommand,
+  file: string,
+): Promise<boolean> {
+  const formatted = commandOutput(swiftFormat.command, [
+    ...swiftFormat.leadingArguments,
     'format',
     '--configuration',
     swiftFormatConfiguration,
@@ -98,10 +135,10 @@ async function swiftFileNeedsFormat(file: string): Promise<boolean> {
 }
 
 async function runSwiftFormat(mode: FormatMode, files: readonly string[]): Promise<boolean> {
-  requirePinnedXcode();
+  const swiftFormat = resolveSwiftFormat();
   if (mode === 'write') {
-    return runCommand('xcrun', [
-      'swift-format',
+    return runCommand(swiftFormat.command, [
+      ...swiftFormat.leadingArguments,
       'format',
       '--in-place',
       '--configuration',
@@ -112,7 +149,7 @@ async function runSwiftFormat(mode: FormatMode, files: readonly string[]): Promi
 
   const unformattedFiles: string[] = [];
   for (const file of files) {
-    if (await swiftFileNeedsFormat(file)) unformattedFiles.push(file);
+    if (await swiftFileNeedsFormat(swiftFormat, file)) unformattedFiles.push(file);
   }
   for (const file of unformattedFiles) {
     console.error(`[warn] ${file} is not formatted (swift-format)`);
