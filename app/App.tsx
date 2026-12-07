@@ -405,6 +405,8 @@ function App() {
   );
 
   const renderDashboard = (): PageView => {
+    const scopeNames = { members, groupCategories };
+
     return {
       heading: renderPageHeading(
         doc.title,
@@ -444,7 +446,7 @@ function App() {
             <DesignConflictPanel
               conflict={designConflict}
               rows={rows}
-              groupCategories={groupCategories}
+              names={scopeNames}
               busy={busy}
               hasUnconfirmedSave={diary.hasUnconfirmedSave}
               onAcceptLatest={() => void run(diary.acceptLatest)}
@@ -456,7 +458,7 @@ function App() {
             <GeneratedDesignReview
               design={pendingDesign}
               rows={rows}
-              groupCategories={groupCategories}
+              names={scopeNames}
               busy={busy}
               onKeepEdits={diary.keepEdits}
               onApply={diary.applyGenerated}
@@ -481,7 +483,7 @@ function App() {
           <WidgetGrid
             design={doc}
             rows={rows}
-            groupCategories={groupCategories}
+            names={scopeNames}
             editing={editing}
             selectedId={selected}
             onSelect={setSelected}

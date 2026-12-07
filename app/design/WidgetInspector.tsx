@@ -1,13 +1,21 @@
-import type { Ref } from 'react';
+import { useState, type Ref } from 'react';
 import { Check, X } from 'lucide-react';
 import {
   periodSchema,
+  receiptRowMaximum,
+  receiptTotalScopeSchema,
+  widgetMeasureSchema,
   widgetWidthSchema,
   type GroupCategory,
   type Member,
   type Widget,
 } from '../../domain/contracts';
 import { seoulDate, withPeriod } from '../../domain/ledger';
+import {
+  measureLabels,
+  receiptTotalScopeLabels,
+  widgetDefinition,
+} from '../../domain/widget-figures';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields } from '../ledger/PeopleFields';
 import { CustomRangeInputs } from './CustomRangeInputs';
@@ -24,6 +32,43 @@ type WidgetInspectorProps = {
   onChange: (patch: Partial<Widget>) => void;
 };
 
+function parsedRowLimit(text: string): number | null {
+  const rowLimit = Number(text);
+  return text.trim() && Number.isInteger(rowLimit) && rowLimit >= 1 && rowLimit <= receiptRowMaximum
+    ? rowLimit
+    : null;
+}
+
+/** Keeps what is being typed, so the field can be cleared mid-edit; only a whole 1–20 reaches the widget. */
+function RowLimitField({
+  rowLimit,
+  onChange,
+}: {
+  rowLimit: number;
+  onChange: (rowLimit: number) => void;
+}) {
+  const [typed, setTyped] = useState(String(rowLimit));
+
+  return (
+    <label>
+      보여줄 줄 수
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={receiptRowMaximum}
+        value={typed}
+        onChange={event => {
+          setTyped(event.target.value);
+          const parsed = parsedRowLimit(event.target.value);
+          if (parsed !== null) onChange(parsed);
+        }}
+        onBlur={() => setTyped(String(rowLimit))}
+      />
+    </label>
+  );
+}
+
 /** The sheet that edits the selected widget's look and the spending it shows. */
 export function WidgetInspector({
   ref,
@@ -37,6 +82,7 @@ export function WidgetInspector({
   onChange,
 }: WidgetInspectorProps) {
   const { query } = widget;
+  const definition = widgetDefinition(widget);
 
   return (
     <aside ref={ref} className="inspector" aria-label="위젯 편집">
@@ -172,6 +218,49 @@ export function WidgetInspector({
           }
         />
       </label>
+      {['total', 'bars', 'calendar'].includes(widget.kind) && (
+        <label>
+          보여줄 값
+          <select
+            value={definition.measure}
+            onChange={event => {
+              const measure = widgetMeasureSchema.safeParse(event.target.value);
+              if (measure.success) onChange({ measure: measure.data });
+            }}
+          >
+            {widgetMeasureSchema.options.map(measure => (
+              <option key={measure} value={measure}>
+                {measureLabels[measure]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {widget.kind === 'receipt' && (
+        <>
+          <RowLimitField
+            key={widget.id}
+            rowLimit={definition.rowLimit}
+            onChange={rowLimit => onChange({ rowLimit })}
+          />
+          <label>
+            아래 합계
+            <select
+              value={definition.totalScope}
+              onChange={event => {
+                const totalScope = receiptTotalScopeSchema.safeParse(event.target.value);
+                if (totalScope.success) onChange({ totalScope: totalScope.data });
+              }}
+            >
+              {receiptTotalScopeSchema.options.map(scope => (
+                <option key={scope} value={scope}>
+                  {receiptTotalScopeLabels[scope]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
       {widget.kind === 'gauge' && (
         <label>
           예산

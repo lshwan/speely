@@ -1,14 +1,15 @@
-import type { GroupCategory, SavedDashboard, Transaction } from '../../domain/contracts';
+import type { SavedDashboard, Transaction } from '../../domain/contracts';
 import { themeNames } from '../../domain/design-labels';
 import { widgetInk } from '../../domain/widget-ink';
 import { ConflictPanel } from '../ledger/ConflictPanel';
 import type { DesignConflict } from './useDiaryDesign';
+import type { ScopeNames } from '../../domain/widget-figures';
 import { WidgetBody } from './WidgetBody';
 
 type DesignConflictPanelProps = {
   conflict: DesignConflict;
   rows: Transaction[];
-  groupCategories: GroupCategory[];
+  names: ScopeNames;
   busy: boolean;
   hasUnconfirmedSave: boolean;
   onAcceptLatest: () => void;
@@ -19,7 +20,7 @@ type DesignConflictPanelProps = {
 export function DesignConflictPanel({
   conflict,
   rows,
-  groupCategories,
+  names,
   busy,
   hasUnconfirmedSave,
   onAcceptLatest,
@@ -49,7 +50,7 @@ export function DesignConflictPanel({
                   }}
                 >
                   <h2>{widget.title}</h2>
-                  <WidgetBody widget={widget} rows={rows} groupCategories={groupCategories} />
+                  <WidgetBody widget={widget} rows={rows} names={names} />
                 </article>
               ))}
             </div>

@@ -89,8 +89,7 @@ typography:
   label:
     fontFamily: "'Noto Sans KR', sans-serif"
     fontSize: 11px
-    fontWeight: 600
-    letterSpacing: 2px
+    fontWeight: 400
   hand:
     fontFamily: "'Gowun Dodum', sans-serif"
     fontSize: 20px
@@ -278,7 +277,7 @@ Dark green and lighter greens on cream, with grey-green text. The user names thr
 - **Title** (`title`): panel and section headings. The login form heading is 24px.
 - **Widget title** (`widget-title`): widget headings, in Secondary Text. 11px on phones.
 - **Body** (`body`): the root size. Most running text overrides it to `body-small` (`text-sm`); captions, kickers and pills use `text-xs`, the floor.
-- **Label** (`label`): tracked uppercase labels, left only inside diary widgets (the widget kickers and the receipt heading) until the dashboard unit. The app chrome (sidebar, topbar, page headings) carries none (Q4).
+- **Label** (`label`): the scope line inside a data widget (the widget kicker, and the receipt heading). It is untracked Korean text in `text-xs` `ink-muted`, built from the widget's own query and measure ("이번 달 · 식비 합계"), never a fixed string (Q9). The app chrome (sidebar, topbar, page headings) carries no labels (Q4).
 - **Hand** (`hand`): note widgets, the calendar's month caption and the sidebar tagline (12 and 13px there). The dashboard's `hand` font option sets every widget in it, and the `serif` option sets them in Georgia.
 
 **The type scale** (`--text-*`): 11 (`xs`), 12 (`sm`), 13 (`md`), 14 (`base`, the root), 16 (`lg`, also the phone field size), 18 (`xl`), 20 (`2xl`), 24 (`3xl`), 30 (`4xl`), 38 (`5xl`), 43 (`display`, the amount) and 80px (`glyph`, decorative stickers only). The audit's proposed 15 and 17 became 16 and 18 so phone fields keep exactly 16px.
@@ -394,13 +393,13 @@ Compact, with no pill shapes.
 
 ### Diary widgets (signature component)
 
-The dashboard is a grid of up to 24 widgets that the user or the on-device design model (its request checked by Jev) arranges. Each widget stores its kind, its width (half or full), its fill, its rotation and its query. The dashboard picks one of four themes and one of three fonts (`sans`, `serif`, `hand`).
+The dashboard is a grid of up to 24 widgets that the user or the on-device design model (its request checked by Jev) arranges. Each widget stores its kind, its width (half or full), its fill, its rotation and its query. Optionally it also stores its measure (won sum or record count), a receipt's row count, and what the receipt's bottom line sums. Every figure's label comes from that definition (Q9). The dashboard picks one of four themes and one of three fonts (`sans`, `serif`, `hand`).
 
-- **Total:** a tracked "TOTAL SPENT" kicker, then the sum in `amount`.
+- **Total:** the scope kicker ("이번 달 합계"), then the figure in `amount`.
 - **Note:** handwriting in `hand` on `widget-note`, with a tape strip and `paper` corners.
 - **Calendar:** a 7-column month. Today sits in a 22px `primary` disc.
 - **Bars:** 7px rounded tracks on translucent white, filled in `sage`.
-- **Receipt:** `receipt` type, dashed rules, a centred CSS barcode and an 11px footer.
+- **Receipt:** `receipt` type, the scope line as its heading, dashed rules, a bottom line that names what it sums ("기간 전체 N건 합계" or "위 N줄 합계") and a centred, decorative CSS barcode.
 - **Gauge:** a 145px conic ring, `#78896d` on `#e6e4dc` (inline in `app/design/WidgetBody.tsx`), around a white disc that holds the figure.
 - **Sticker:** one 80px glyph, centred.
 

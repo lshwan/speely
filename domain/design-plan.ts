@@ -180,31 +180,57 @@ function aliasOf(context: DesignContext, userId: string | null): string {
   return [...context.people].find(([, id]) => id === userId)?.[0] ?? 'all';
 }
 
+/** A same-kind replacement keeps the measure and receipt fields the planner cannot write. */
+function withDefinitionKept(replacement: Widget, original: Widget): Widget {
+  if (replacement.kind !== original.kind) return replacement;
+  return {
+    ...replacement,
+    ...(original.measure !== undefined ? { measure: original.measure } : {}),
+    ...(original.rowLimit !== undefined ? { rowLimit: original.rowLimit } : {}),
+    ...(original.totalScope !== undefined ? { totalScope: original.totalScope } : {}),
+  };
+}
+
 /** The current document with aliases in place of ids and an explicit index per widget. */
 function currentDesign(document: Dashboard, context: DesignContext) {
   return {
     ...document,
-    widgets: document.widgets.map(({ id: _id, query, ...widget }, index) => ({
-      index,
-      ...widget,
-      query: {
-        ...query,
-        ownerId: undefined,
-        payerId: undefined,
-        consumerId: undefined,
-        groupCategoryId: undefined,
-        groupCategory: query.groupCategoryId
-          ? ([...context.categories].find(
-              ([, category]) => category.id === query.groupCategoryId,
-            )?.[0] ?? null)
-          : null,
-        recorder: aliasOf(context, query.ownerId),
-        ...(query.payerId !== undefined ? { cardHolder: aliasOf(context, query.payerId) } : {}),
-        ...(query.consumerId !== undefined ? { spender: aliasOf(context, query.consumerId) } : {}),
-        from: query.from ?? null,
-        to: query.to ?? null,
-      },
-    })),
+    // The planner's grammar cannot write a widget's measure or receipt fields, so its prompt leaves them out.
+    widgets: document.widgets.map(
+      (
+        {
+          id: _id,
+          query,
+          measure: _measure,
+          rowLimit: _rowLimit,
+          totalScope: _totalScope,
+          ...widget
+        },
+        index,
+      ) => ({
+        index,
+        ...widget,
+        query: {
+          ...query,
+          ownerId: undefined,
+          payerId: undefined,
+          consumerId: undefined,
+          groupCategoryId: undefined,
+          groupCategory: query.groupCategoryId
+            ? ([...context.categories].find(
+                ([, category]) => category.id === query.groupCategoryId,
+              )?.[0] ?? null)
+            : null,
+          recorder: aliasOf(context, query.ownerId),
+          ...(query.payerId !== undefined ? { cardHolder: aliasOf(context, query.payerId) } : {}),
+          ...(query.consumerId !== undefined
+            ? { spender: aliasOf(context, query.consumerId) }
+            : {}),
+          from: query.from ?? null,
+          to: query.to ?? null,
+        },
+      }),
+    ),
   };
 }
 
@@ -776,7 +802,10 @@ export function applyDesignPlan(options: {
       }
       case 'replaceWidget': {
         const index = targetIndex(action, document);
-        const replacement = { ...plannedWidget(action, context), id: document.widgets[index].id };
+        const replacement = withDefinitionKept(
+          { ...plannedWidget(action, context), id: document.widgets[index].id },
+          document.widgets[index],
+        );
         result = {
           ...result,
           widgets: result.widgets.map((widget, position) =>

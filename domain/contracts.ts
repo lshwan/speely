@@ -176,6 +176,14 @@ export const widgetKindSchema = z.enum([
 
 export const widgetWidthSchema = z.enum(['half', 'full']);
 
+/** What each number a total, bars or calendar widget shows is: a sum of won or a count of records. */
+export const widgetMeasureSchema = z.enum(['sum', 'count']);
+
+/** What a receipt's bottom line sums: every record in its period, or only the rows it lists. */
+export const receiptTotalScopeSchema = z.enum(['period', 'listed']);
+
+export const receiptRowMaximum = 20;
+
 function widgetFields<Query extends z.ZodType>(query: Query) {
   return {
     id: z.uuid(),
@@ -187,6 +195,10 @@ function widgetFields<Query extends z.ZodType>(query: Query) {
     rotation: z.number().min(-8).max(8),
     content: z.string().max(500),
     budget: moneySchema.nullable(),
+    // Optional so documents saved before them, and by older apps, keep their exact shape; domain/widget-figures.ts resolves the defaults.
+    measure: widgetMeasureSchema.optional(),
+    rowLimit: z.number().int().min(1).max(receiptRowMaximum).optional(),
+    totalScope: receiptTotalScopeSchema.optional(),
   };
 }
 

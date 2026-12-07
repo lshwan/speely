@@ -512,6 +512,70 @@ test('widget filters for merchant, recorder, category and period keep exact tota
   }
 });
 
+test("a widget's own definition picks what it counts and what its receipt sums, and every label says which", async ({
+  page,
+}) => {
+  const owner = await registerSyntheticAccount(page.request, '정의 작성자');
+  const group = owner.personalGroupId;
+  const daysAgo = (days: number) =>
+    new Date(Date.parse(`${today}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+  const seeded = [
+    { merchant: '첫째 날 빵집', amount: 4000, category: '식비' as const, date: daysAgo(3) },
+    { merchant: '둘째 날 카페', amount: 5500, category: '카페' as const, date: daysAgo(2) },
+    { merchant: '셋째 날 카페', amount: 6100, category: '카페' as const, date: daysAgo(1) },
+    { merchant: '오늘 마트', amount: 23000, category: '장보기' as const, date: today },
+  ];
+  await seedTransactions(page.request, {
+    writer: owner,
+    groupId: group,
+    rows: seeded.map(row => ({ ...row, classification: 'confirmed' as const })),
+  });
+  const rows = seeded.map(row =>
+    confirmed(
+      importedRow(owner.name, {
+        merchant: row.merchant,
+        amountWon: row.amount,
+        category: row.category,
+        date: row.date,
+      }),
+    ),
+  );
+
+  await openLedger(page, group);
+  await editWidget(page, '이번 달, 우리의 소비', { period: 'all', measure: '건수' });
+  await page.getByRole('button', { name: '요소 편집 닫기', exact: true }).click();
+  await editWidget(page, '어디에 썼을까?', { period: 'all', measure: '건수' });
+  await page.getByRole('button', { name: '요소 편집 닫기', exact: true }).click();
+  await editWidget(page, '하루하루 쌓이는 기록', { measure: '건수' });
+  await page.getByRole('button', { name: '요소 편집 닫기', exact: true }).click();
+  await editWidget(page, '최근 소비 영수증', {
+    period: 'all',
+    receiptRows: 2,
+    receiptTotal: '보이는 줄만',
+  });
+  await saveDiary(page);
+
+  const widgets: DiaryWidget[] = [
+    { kind: 'total', title: '이번 달, 우리의 소비', filter: { period: 'all' }, measure: 'count' },
+    { kind: 'note', title: '이번 달의 작은 약속' },
+    { kind: 'calendar', title: '하루하루 쌓이는 기록', measure: 'count' },
+    { kind: 'bars', title: '어디에 썼을까?', filter: { period: 'all' }, measure: 'count' },
+    {
+      kind: 'receipt',
+      title: '최근 소비 영수증',
+      filter: { period: 'all' },
+      receiptRows: 2,
+      receiptTotal: 'listed',
+    },
+  ];
+  await expectLedgerViews(page, { state: { rows, widgets }, viewer: owner.name });
+  await expect(page.locator('.receipt-total')).toContainText('위 2줄 합계');
+  await expect(page.locator('.receipt-total strong')).toHaveText('29,100원');
+
+  await reloadLedger(page);
+  await expectLedgerViews(page, { state: { rows, widgets }, viewer: owner.name });
+});
+
 test('manual diary design edits add, retitle and remove widgets and the budget gauge tracks the ledger', async ({
   page,
 }) => {

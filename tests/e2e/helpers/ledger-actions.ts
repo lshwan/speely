@@ -144,6 +144,9 @@ export type WidgetEdit = {
   spender?: string;
   category?: Category | { shared: string };
   budgetWon?: number;
+  measure?: '합계' | '건수';
+  receiptRows?: number;
+  receiptTotal?: '기간 전체' | '보이는 줄만';
 };
 
 async function selectPeriod(inspector: Locator, period: WidgetPeriod): Promise<void> {
@@ -190,6 +193,16 @@ export async function editWidget(page: Page, title: string, edit: WidgetEdit): P
       .selectOption(categoryOption(edit.category));
   if (edit.budgetWon !== undefined)
     await inspector.getByLabel('예산', { exact: true }).fill(String(edit.budgetWon));
+  if (edit.measure !== undefined)
+    await inspector
+      .getByRole('combobox', { name: '보여줄 값', exact: true })
+      .selectOption({ label: edit.measure });
+  if (edit.receiptRows !== undefined)
+    await inspector.getByLabel('보여줄 줄 수', { exact: true }).fill(String(edit.receiptRows));
+  if (edit.receiptTotal !== undefined)
+    await inspector
+      .getByRole('combobox', { name: '아래 합계', exact: true })
+      .selectOption({ label: edit.receiptTotal });
 }
 
 /** Adds a widget of `kind` (the editor's Korean name) at the end of the diary, titled 새로운 기록. */

@@ -818,3 +818,77 @@ it("keeps the plan within the Android plugin's 1400-token cap", () => {
   const androidMaxTokens = 1400;
   expect(designPlanMaxTokens).toBeLessThanOrEqual(androidMaxTokens);
 });
+
+function withListedReceipt(document: ReturnType<typeof template>) {
+  return {
+    ...document,
+    widgets: document.widgets.map(widget =>
+      widget.kind === 'receipt'
+        ? { ...widget, measure: 'sum' as const, rowLimit: 3, totalScope: 'listed' as const }
+        : widget,
+    ),
+  };
+}
+
+function receiptReplacement(index: number, kind: 'receipt' | 'note') {
+  return {
+    actions: [
+      {
+        op: 'replaceWidget',
+        index,
+        value: null,
+        widget: { ...notePlan().actions[0].widget, kind, title: '카페 영수증', content: '' },
+      },
+    ],
+  };
+}
+
+it('keeps a receipt’s rows and total when the planner replaces it with another receipt', async () => {
+  const document = withListedReceipt(template('paper'));
+  const index = document.widgets.findIndex(widget => widget.kind === 'receipt');
+
+  const same = await design({
+    model: scriptedModel(receiptReplacement(index, 'receipt'), {
+      title: '카페 영수증',
+      content: '',
+    }),
+    request: '영수증 제목을 카페 영수증으로 바꿔줘',
+    document,
+  });
+  expect(same.widgets[index]).toMatchObject({
+    kind: 'receipt',
+    title: '카페 영수증',
+    measure: 'sum',
+    rowLimit: 3,
+    totalScope: 'listed',
+  });
+
+  const other = await design({
+    model: scriptedModel(receiptReplacement(index, 'note'), { title: '카페 영수증', content: '' }),
+    request: '영수증 자리에 카페 영수증 메모를 넣어줘',
+    document,
+  });
+  expect(other.widgets[index].kind).toBe('note');
+  expect(other.widgets[index]).not.toHaveProperty('measure');
+  expect(other.widgets[index]).not.toHaveProperty('rowLimit');
+  expect(other.widgets[index]).not.toHaveProperty('totalScope');
+});
+
+it('shows the planner the same document whether or not widgets carry measure and receipt fields', async () => {
+  const plain = scriptedModel({
+    actions: [{ op: 'setTheme', index: null, value: 'peach', widget: null }],
+  });
+  const defined = scriptedModel({
+    actions: [{ op: 'setTheme', index: null, value: 'peach', widget: null }],
+  });
+
+  await design({ model: plain, request: '복숭아 테마', document: template('paper') });
+  await design({
+    model: defined,
+    request: '복숭아 테마',
+    document: withListedReceipt(template('paper')),
+  });
+
+  expect(defined.mock.calls[0][0].user).toBe(plain.mock.calls[0][0].user);
+  expect(defined.mock.calls[0][0].user).not.toContain('rowLimit');
+});

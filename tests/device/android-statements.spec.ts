@@ -111,7 +111,7 @@ test('opens every tab', async ({ phone }) => {
     ['소비 내역', '아직 비어 있는 첫 페이지'],
     ['분류 확인', '모두 확인했어요'],
     ['소비 이야기', '우리의 소비, 궁금한 게 있나요?'],
-    ['나의 다이어리', 'TOTAL SPENT'],
+    ['나의 다이어리', '이번 달 합계'],
   ];
   for (const [tab, content] of tabs) {
     await tap(adb, page.getByRole('button', { name: tab, exact: true }).first());
@@ -310,7 +310,7 @@ test('imports every purchase of each real card statement exactly', async ({
 test('keeps the session and the imported spending after the app restarts', async ({ phone }) => {
   const page = await phone.relaunch();
   const { adb } = phone;
-  await expect(page.getByText('TOTAL SPENT')).toBeVisible({ timeout: 30000 });
+  await expect(page.getByText('이번 달 합계')).toBeVisible({ timeout: 30000 });
   await tap(adb, page.getByRole('button', { name: '소비 내역', exact: true }).first());
   await expect(page.getByText('모든 소비')).toBeVisible();
   await expect(page.getByText('아직 비어 있는 첫 페이지')).toHaveCount(0);
