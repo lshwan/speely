@@ -22,7 +22,14 @@ import {
 } from '../../domain/account-contracts';
 import { categoryConsentSchema } from '../../domain/jev-category';
 import { hasCategoryConsent } from './category-consents';
-import { agreeToCategories, readPatternConsent, setPatternConsent } from './service';
+import {
+  agreeToCategories,
+  readPatternConsent,
+  setPatternConsent,
+  type PasswordRecoveryService,
+} from './service';
+import { addressRateLimit } from '../rate-limit-keys';
+import { emailMaxLength } from '../../domain/auth-fields';
 import type { PrivacyLogDelivery } from '../backup/privacy-log';
 import { logEvent } from '../telemetry/server-logger';
 import { listLedgerMembers, listLedgers } from '../groups/service';
@@ -184,5 +191,50 @@ export function registerAccountRoutes(
       consentVersion: version,
     });
     return { categoriesAgreed: true };
+  });
+}
+
+export const recoveryRequestPath = '/api/auth/recovery/request';
+
+export const recoveryConfirmPath = '/api/auth/recovery/confirm';
+
+const recoveryRequestSchema = z
+  .object({
+    email: z
+      .email()
+      .max(emailMaxLength)
+      .transform(email => email.toLowerCase()),
+  })
+  .strict();
+
+const recoveryConfirmSchema = z
+  .object({ token: z.string().regex(/^[a-f0-9]{64}$/), newPassword: passwordInput })
+  .strict();
+
+export function registerPasswordRecoveryRoutes(
+  app: FastifyInstance,
+  recovery: PasswordRecoveryService,
+): void {
+  app.addHook('onClose', () => recovery.close());
+
+  app.post(recoveryRequestPath, { config: { rateLimit: addressRateLimit(3) } }, async request => {
+    recovery.assertConfigured();
+    const { email } = recoveryRequestSchema.parse(request.body);
+    // Absent, unverified and deliverable accounts get one response, or it reveals who is registered.
+    const outcome = await recovery.requestRecovery(email);
+    logEvent(request.log, { event: 'account.recovery_requested', outcome });
+    return {
+      ok: true,
+      message:
+        '인증된 계정이면 복구 안내를 보내드립니다. 메일이 오지 않으면 잠시 후 다시 시도하세요.',
+    };
+  });
+
+  app.post(recoveryConfirmPath, { config: { rateLimit: addressRateLimit(10) } }, async request => {
+    recovery.assertConfigured();
+    const { token, newPassword } = recoveryConfirmSchema.parse(request.body);
+    const reset = await recovery.resetPassword(token, newPassword);
+    logEvent(request.log, { event: 'account.password_reset' });
+    return reset;
   });
 }

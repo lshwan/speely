@@ -5,12 +5,6 @@ import {
   registerEmailVerificationApi,
   type VerificationMailDelivery,
 } from './account/email-verification-api';
-import {
-  registerPasswordRecoveryApi,
-  recoveryRequestPath,
-  recoveryConfirmPath,
-  type RecoveryMailDelivery,
-} from './account/password-recovery-api';
 import Fastify, { LogController, type FastifyBaseLogger } from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
@@ -19,7 +13,13 @@ import cors from '@fastify/cors';
 import { createAuthService } from './auth/service';
 import { registerAuthRoutes } from './auth/routes';
 import { findActiveSession, sessionCookieName, sessionTokenHash } from './auth/sessions';
-import { registerAccountRoutes } from './account/routes';
+import {
+  recoveryConfirmPath,
+  recoveryRequestPath,
+  registerAccountRoutes,
+  registerPasswordRecoveryRoutes,
+} from './account/routes';
+import { createPasswordRecoveryService, type RecoveryMailDelivery } from './account/service';
 import { registerGroupRoutes } from './groups/routes';
 import { registerLedgerRoutes } from './ledger/routes';
 import { registerDiaryRoutes } from './diary/routes';
@@ -217,7 +217,10 @@ export async function createApp(
   registerGroupRoutes(app, store);
   registerDiaryRoutes(app, store, { ai, jev });
   await registerEmailVerificationApi(app, store, options.verificationMail);
-  await registerPasswordRecoveryApi(app, store, options.recoveryMail);
+  registerPasswordRecoveryRoutes(
+    app,
+    await createPasswordRecoveryService(store, options.recoveryMail),
+  );
   if (options.appLinks) registerAppLinkRoutes(app, options.appLinks);
   await registerPolicyPageRoutes(app);
 

@@ -279,9 +279,6 @@
   "server/account/deletion-receipts.ts": {
     "eslint(max-params)": 1
   },
-  "server/account/password-recovery-api.ts": {
-    "eslint(id-length)": 1
-  },
   "server/auth/credentials.ts": {
     "eslint(max-params)": 1
   },

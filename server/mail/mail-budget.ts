@@ -1,7 +1,7 @@
 import { isRecoveryQuarantined } from '../backup/backup';
 import type { Store } from '../store';
 import type { VerificationMailDelivery } from '../account/email-verification-api';
-import type { RecoveryMailDelivery } from '../account/password-recovery-api';
+import type { RecoveryMailDelivery } from '../account/service';
 import type { Database } from '../../db/database';
 
 type Delivery = VerificationMailDelivery & RecoveryMailDelivery;

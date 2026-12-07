@@ -114,3 +114,12 @@ export async function createPasswordResetGrantTable(database: Database): Promise
    token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
    credential_binding TEXT NOT NULL,expires BIGINT NOT NULL)`);
 }
+
+export async function deletePasswordResetGrant(
+  database: Database,
+  grant: { token: string; userId: string },
+): Promise<void> {
+  await database
+    .prepare('DELETE FROM password_reset_grants WHERE token_hash=? AND user_id=?')
+    .run(hash(grant.token), grant.userId);
+}

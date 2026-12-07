@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app';
 import { accountSummarySchema, memberSchema, transactionSaveLimit } from '../../domain/contracts';
-import { recoveryRequestPath } from '../../server/account/password-recovery-api';
+import { recoveryRequestPath } from '../../server/account/routes';
 import { openTestStore } from './test-store';
 import { addRule, importTransactions, listTransactions } from '../../server/ledger/service';
 import { ledgerIdSchema } from '../../server/ids';
