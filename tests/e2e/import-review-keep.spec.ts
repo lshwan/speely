@@ -1,6 +1,12 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect, type Page } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
+import {
+  approveTableRows,
+  nextTableStep,
+  openPreviewRow,
+  openPreviewRows,
+} from './helpers/import-steps';
 
 const raw = '가맹점,이용금액,이용일\n합성카페,3000,2026-08-01\n합성식당,11000,2026-08-02';
 
@@ -21,16 +27,10 @@ async function previewTableRows(page: Page) {
   await page.getByRole('combobox', { name: '가맹점 열', exact: true }).selectOption('1');
   await page.getByRole('combobox', { name: '이용금액 열', exact: true }).selectOption('2');
   await page.getByRole('combobox', { name: '거래 날짜 열', exact: true }).selectOption('3');
-  await page.getByLabel('이 표의 카드사', { exact: true }).fill('합성카드');
-  await page
-    .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
-    .selectOption('purchase');
+  await nextTableStep(page);
   await page.getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true }).click();
-  await page
-    .getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.', {
-      exact: true,
-    })
-    .check();
+  await nextTableStep(page);
+  await approveTableRows(page, { issuer: '합성카드' });
   await page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
   await expect(page.locator('.draft')).toHaveCount(2);
 }
@@ -38,6 +38,7 @@ async function previewTableRows(page: Page) {
 test('a failed save marks each draft to fix beside the register button', async ({ page }) => {
   await previewTableRows(page);
   const drafts = page.locator('.draft');
+  await openPreviewRows(page);
   await drafts.nth(0).getByLabel('카드사', { exact: true }).fill('');
   await drafts.nth(1).getByLabel('날짜', { exact: true }).fill('');
 
@@ -96,6 +97,7 @@ test('closing over read drafts that are not kept asks first, and keeping survive
   await expect(dialog).toBeHidden();
 
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+  await openPreviewRow(page.locator('.draft').nth(0));
   await page.locator('.draft').nth(0).getByLabel('카드사', { exact: true }).fill('수정카드');
   await expect(page.locator('.kept-badge')).toHaveCount(0);
   await close.click();

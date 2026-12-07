@@ -66,7 +66,8 @@ test('a pasted card notification with a month and day gets this year, and every 
   await drafts.nth(2).getByLabel('날짜', { exact: true }).fill('2026-12-03');
   await expect(drafts.nth(2).getByText('연도 추정', { exact: false })).toHaveCount(0);
 
-  const unread = page.getByRole('group', { name: '읽지 않은 줄 2' });
+  const unread = page.locator('details.unread-lines');
+  await unread.getByText('읽지 않은 줄 2', { exact: true }).click();
   await expect(unread.getByRole('listitem')).toHaveText([
     `결제로 읽지 않음 ${pasted[3]}`,
     `결제로 읽지 않음 ${pasted[4]}`,

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
+import { approveTableRows, nextTableStep, openPreviewRows } from './helpers/import-steps';
 
 // The server's refusal once the account's daily Jev budget is spent (server/model/jev-client.ts).
 const jevQuotaMessage = '오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.';
@@ -9,16 +10,10 @@ async function mapAndApproveTable(page: Page): Promise<void> {
   await page.getByRole('combobox', { name: '가맹점 열', exact: true }).selectOption('1');
   await page.getByRole('combobox', { name: '거래 날짜 열', exact: true }).selectOption('2');
   await page.getByRole('combobox', { name: '이용금액 열', exact: true }).selectOption('3');
-  await page.getByRole('textbox', { name: '이 표의 카드사', exact: true }).fill('시험카드');
-  await page
-    .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
-    .selectOption('purchase');
+  await nextTableStep(page);
   await page.getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true }).click();
-  await page
-    .getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.', {
-      exact: true,
-    })
-    .check();
+  await nextTableStep(page);
+  await approveTableRows(page, { issuer: '시험카드' });
 }
 
 for (const scenario of ['success', 'cancel', 'quota'] as const)
@@ -119,6 +114,7 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
         await (await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json(),
       ).toHaveLength(0);
 
+      await page.getByRole('button', { name: '이전', exact: true }).click();
       await mapAndApproveTable(page);
       await page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
       await expect(page.getByLabel('카테고리', { exact: true }).last()).toHaveValue('식비');
@@ -148,6 +144,7 @@ for (const scenario of ['success', 'cancel', 'quota'] as const)
     ]);
 
     const drafts = page.locator('.draft');
+    await openPreviewRows(page);
     await expect(
       drafts.nth(0).getByRole('combobox', { name: '카테고리', exact: true }),
     ).toHaveValue('카페');

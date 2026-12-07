@@ -36,10 +36,7 @@ export function RefundLink({
             })}
         </select>
       </label>
-      <p className="muted">
-        본인 결제만 연결할 수 있어요. 연결하면 원 결제의 분류를 먼저 적용하며, 남은 결제액을
-        초과하는 환불은 저장되지 않습니다.
-      </p>
+      <p className="muted hint">본인 결제만 · 원 결제의 분류를 따라요 · 남은 금액까지 환불돼요</p>
     </div>
   );
 }

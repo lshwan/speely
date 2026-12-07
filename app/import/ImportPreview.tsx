@@ -1,5 +1,4 @@
 import {
-  maximumAmountWon,
   maximumInstallmentMonths,
   type GroupCategory,
   type Transaction,
@@ -10,9 +9,11 @@ import {
   yearInferredIssue,
 } from '../../domain/extraction/review-notes';
 import type { UnreadLine } from '../../domain/extraction/unread-lines';
-import { useEffect, useRef, type ReactNode } from 'react';
-import { CircleAlert } from 'lucide-react';
-import { CategorySelect } from '../ledger/CategorySelect';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, CircleAlert, Undo2 } from 'lucide-react';
+import { CategorySelect, categoryLabel } from '../ledger/CategorySelect';
+import { AmountInput } from './AmountInput';
+import { StepActions } from './ImportSteps';
 import { PeopleFields, type People } from '../ledger/PeopleFields';
 import { RefundLink } from './RefundLink';
 import type { PreviewField, PreviewProblems, ReviewedRow } from '../../domain/import-review';
@@ -124,17 +125,7 @@ function PreviewRowFields({
   const invalid = (field: PreviewField) => problems?.includes(field) || undefined;
 
   return (
-    <div
-      id={draftElementId(row.clientId)}
-      className={problems ? 'draft needs-fix' : 'draft'}
-      tabIndex={problems ? -1 : undefined}
-    >
-      {problems && (
-        <p className="draft-problem">
-          <CircleAlert size={16} aria-hidden="true" />
-          {problems.length > 0 ? `확인 필요 · ${fieldList(problems)}` : '확인 필요'}
-        </p>
-      )}
+    <>
       <details>
         <summary>
           원문 {row.sectionIndex}/{row.sectionCount}묶음과 비교
@@ -151,17 +142,16 @@ function PreviewRowFields({
             onChange={event => onPatch({ merchant: event.target.value })}
           />
         </label>
-        <label>
-          금액
-          <input
-            type="number"
-            min={1}
-            max={maximumAmountWon}
-            value={row.amount ?? ''}
-            aria-invalid={invalid('amount')}
-            onChange={event => onPatch({ amount: numberOrNull(event.target.value) })}
+        <div className="amount-cell">
+          <AmountInput
+            label="금액"
+            kindFieldLabel="거래 종류"
+            initialTyped={row.amount === null ? '' : String(row.amount)}
+            invalid={invalid('amount')}
+            showProblem
+            onAmount={amountWon => onPatch({ amount: amountWon })}
           />
-        </label>
+        </div>
         <label>
           날짜
           <input
@@ -263,6 +253,130 @@ function PreviewRowFields({
       <button className="text-button" onClick={onExclude}>
         이 내역 제외
       </button>
+    </>
+  );
+}
+
+/** Whether a row carries a note the user should look at: no date, a guessed year, a repeated line or thin evidence. */
+function needsLook(row: PreviewRow): boolean {
+  return (
+    row.date === null ||
+    row.issues.includes(yearInferredIssue) ||
+    row.issues.includes(repeatedIssue) ||
+    row.issues.some(issue => !reviewNoteIssues.has(issue))
+  );
+}
+
+/** The row as one compact line: what it is, how much, when, and whether it needs a fix. */
+function PreviewRowSummary({
+  row,
+  position,
+  needsFix,
+  open,
+  editorId,
+  groupCategories,
+  onToggle,
+}: {
+  row: PreviewRow;
+  position: number;
+  needsFix: boolean;
+  open: boolean;
+  editorId: string;
+  groupCategories: GroupCategory[];
+  onToggle: () => void;
+}) {
+  const merchant = row.merchant?.trim() || '가맹점 없음';
+  const amount = row.amount === null ? '금액 없음' : `${row.amount.toLocaleString('ko-KR')}원`;
+  const date = row.date ?? '날짜 없음';
+  const category = row.category
+    ? categoryLabel({ ...row, category: row.category }, groupCategories)
+    : '';
+
+  return (
+    <button
+      type="button"
+      className="draft-summary"
+      aria-expanded={open}
+      aria-controls={editorId}
+      onClick={onToggle}
+    >
+      <span className="draft-index" aria-hidden="true">
+        {position}
+      </span>
+      <span className="draft-what">
+        <span className="draft-merchant">{merchant}</span>
+        <span className="draft-meta">
+          {date}
+          {category && ` · ${category}`}
+          {row.issuer && ` · ${row.issuer}`}
+        </span>
+      </span>
+      {row.kind === 'refund' && <Undo2 className="draft-refund" size={15} aria-label="취소·환불" />}
+      <span className="draft-amount money">{amount}</span>
+      {needsFix && <CircleAlert className="draft-flag" size={16} aria-hidden="true" />}
+      <ChevronDown className="draft-chevron" size={16} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** One read row: compact and read-only until tapped, then its fields to correct. */
+function PreviewRowItem({
+  row,
+  position,
+  problems,
+  open,
+  onToggle,
+  ...editor
+}: {
+  row: PreviewRow;
+  position: number;
+  problems: readonly PreviewField[] | undefined;
+  open: boolean;
+  onToggle: () => void;
+  members: Member[];
+  groupCategories: GroupCategory[];
+  ownRows: Transaction[];
+  busy: boolean;
+  onPatch: (changes: Partial<PreviewRow>) => void;
+  onExclude: () => void;
+}) {
+  const editorId = useId();
+  const expanded = open;
+  const classNames = ['draft', problems ? 'needs-fix' : '', expanded ? 'open' : '']
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <div
+      id={draftElementId(row.clientId)}
+      className={classNames}
+      tabIndex={problems ? -1 : undefined}
+    >
+      <PreviewRowSummary
+        row={row}
+        position={position}
+        needsFix={problems !== undefined}
+        open={expanded}
+        editorId={editorId}
+        groupCategories={editor.groupCategories}
+        onToggle={onToggle}
+      />
+      {problems && (
+        <p className="draft-problem">
+          <CircleAlert size={16} aria-hidden="true" />
+          {problems.length > 0 ? `확인 필요 · ${fieldList(problems)}` : '확인 필요'}
+        </p>
+      )}
+      {/* Collapsed editors stay mounted, so a typed amount survives folding the row. */}
+      <div
+        id={editorId}
+        className="draft-editor"
+        role="group"
+        aria-label={`${position}번 내역 수정`}
+        hidden={!expanded}
+      >
+        <PreviewRowFields row={row} position={position} problems={problems} {...editor} />
+      </div>
     </div>
   );
 }
@@ -272,8 +386,8 @@ function UnreadLines({ lines }: { lines: readonly UnreadLine[] }) {
   if (!lines.length) return null;
 
   return (
-    <fieldset>
-      <legend>읽지 않은 줄 {lines.length}</legend>
+    <details className="unread-lines">
+      <summary>읽지 않은 줄 {lines.length}</summary>
       <ul>
         {lines.map(line => (
           <li key={`${line.sectionIndex}:${line.lineNumber}`}>
@@ -282,8 +396,83 @@ function UnreadLines({ lines }: { lines: readonly UnreadLine[] }) {
         ))}
       </ul>
       <small>필요하면 직접 기록하세요.</small>
-    </fieldset>
+    </details>
   );
+}
+
+/** People and card issuer set on every row at once. */
+function BulkTools({
+  rowCount,
+  bulkPeople,
+  onBulkPeopleChange,
+  bulkIssuer,
+  onBulkIssuerChange,
+  members,
+  busy,
+  onRowsChange,
+}: {
+  rowCount: number;
+  bulkPeople: People;
+  onBulkPeopleChange: (people: People) => void;
+  bulkIssuer: string;
+  onBulkIssuerChange: (issuer: string) => void;
+  members: Member[];
+  busy: boolean;
+  onRowsChange: (update: PreviewRowsUpdate) => void;
+}) {
+  return (
+    <details className="bulk-tools">
+      <summary>
+        한 번에 바꾸기
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      <div className="bulk-tools-body">
+        <fieldset>
+          <legend>사람 정보를 한 번에 지정</legend>
+          <div className="form-grid">
+            <PeopleFields
+              members={members}
+              prefix="일괄 "
+              value={bulkPeople}
+              onChange={onBulkPeopleChange}
+            />
+          </div>
+          <button
+            disabled={busy}
+            onClick={() => onRowsChange(current => current.map(row => ({ ...row, ...bulkPeople })))}
+          >
+            전체 내역에 적용
+          </button>
+        </fieldset>
+        <fieldset>
+          <legend>카드사 한 번에 수정</legend>
+          <div className="bulk-issuer">
+            <label>
+              적용할 카드사
+              <input
+                maxLength={40}
+                value={bulkIssuer}
+                onChange={event => onBulkIssuerChange(event.target.value)}
+              />
+            </label>
+            <button
+              disabled={busy || !bulkIssuer.trim()}
+              onClick={() =>
+                onRowsChange(current => current.map(row => ({ ...row, issuer: bulkIssuer.trim() })))
+              }
+            >
+              미리보기 {rowCount}건의 카드사 변경
+            </button>
+          </div>
+        </fieldset>
+      </div>
+    </details>
+  );
+}
+
+/** The exact won sum of the rows that have an amount. */
+function readTotalWon(rows: readonly PreviewRow[]): number {
+  return rows.reduce((total, row) => total + (row.amount ?? 0), 0);
 }
 
 /** The read rows, with bulk corrections, for the user to check before importing them. */
@@ -303,6 +492,7 @@ export function ImportPreview({
   problems,
   saveError,
   onClassify,
+  onBack,
   onSubmit,
 }: {
   rows: PreviewRow[];
@@ -320,11 +510,21 @@ export function ImportPreview({
   problems: PreviewProblems;
   saveError: string;
   onClassify?: () => void;
+  onBack: () => void;
   onSubmit: () => void;
 }) {
-  function patchRow(index: number, changes: Partial<PreviewRow>) {
+  // The user's own open or folded choice per row; a row with no choice opens while it needs a fix or a look.
+  const [openChoices, setOpenChoices] = useState<ReadonlyMap<string, boolean>>(new Map());
+
+  function chooseOpen(clientId: string, open: boolean) {
+    setOpenChoices(current => new Map(current).set(clientId, open));
+  }
+
+  function patchRow(clientId: string, changes: Partial<PreviewRow>) {
+    // An edit keeps its row open, even once the fix clears the problem that opened it.
+    chooseOpen(clientId, true);
     onRowsChange(current =>
-      current.map((row, rowIndex) => (rowIndex === index ? { ...row, ...changes } : row)),
+      current.map(row => (row.clientId === clientId ? { ...row, ...changes } : row)),
     );
   }
 
@@ -335,97 +535,84 @@ export function ImportPreview({
     const draft = document.getElementById(draftElementId(firstRow.clientId));
     if (!draft) return;
 
-    draft.scrollIntoView({ block: 'start' });
     const firstInvalid = draft.querySelector<HTMLElement>('[aria-invalid="true"]') ?? draft;
+    firstInvalid.scrollIntoView({ block: 'center' });
     firstInvalid.focus({ preventScroll: true });
   }
 
   return (
-    <fieldset className="drafts" disabled={disabled} aria-label="가져온 내역 확인">
-      <h3>가져오기 전에 확인하세요</h3>
-      {onClassify && (
-        <button type="button" onClick={onClassify}>
-          Jev로 분류 다시 제안
-        </button>
-      )}
-      <p className="muted">
-        읽은 건수가 원문과 같은지 확인하고, 원문과 다른 값은 수정하세요. 줄바꿈 경계에서 정보가
-        빠졌을 수 있어요. 애매한 카테고리는 등록 후 분류 확인함에서 확정할 수 있어요.
-      </p>
-      <fieldset>
-        <legend>사람 정보를 한 번에 지정</legend>
-        <div className="form-grid">
-          <PeopleFields
-            members={members}
-            prefix="일괄 "
-            value={bulkPeople}
-            onChange={onBulkPeopleChange}
-          />
+    <section className="drafts import-step" aria-label="가져온 내역 확인">
+      <fieldset className="import-step-body" disabled={disabled}>
+        <div className="drafts-heading">
+          <h3>
+            {rows.length}건{' '}
+            <span className="money">{readTotalWon(rows).toLocaleString('ko-KR')}원</span>
+          </h3>
+          {onClassify && (
+            <button type="button" className="secondary" onClick={onClassify}>
+              Jev로 분류 다시 제안
+            </button>
+          )}
         </div>
-        <button
-          disabled={busy}
-          onClick={() => onRowsChange(current => current.map(row => ({ ...row, ...bulkPeople })))}
-        >
-          전체 내역에 적용
-        </button>
-      </fieldset>
-      <fieldset>
-        <legend>카드사 한 번에 수정</legend>
-        <label>
-          적용할 카드사
-          <input
-            maxLength={40}
-            value={bulkIssuer}
-            onChange={event => onBulkIssuerChange(event.target.value)}
-          />
-        </label>
-        <p className="muted">
-          아래 모든 내역의 카드사를 바꿉니다. 여러 카드사 내역이 섞여 있다면 각 내역에서 따로
-          수정하세요.
-        </p>
-        <button
-          disabled={busy || !bulkIssuer.trim()}
-          onClick={() =>
-            onRowsChange(current => current.map(row => ({ ...row, issuer: bulkIssuer.trim() })))
-          }
-        >
-          미리보기 {rows.length}건의 카드사 변경
-        </button>
-      </fieldset>
-      <UnreadLines lines={unreadLines} />
-      {rows.map((row, index) => (
-        <PreviewRowFields
-          key={row.clientId}
-          row={row}
-          position={index + 1}
-          problems={problems.get(row.clientId)}
+        <BulkTools
+          rowCount={rows.length}
+          bulkPeople={bulkPeople}
+          onBulkPeopleChange={onBulkPeopleChange}
+          bulkIssuer={bulkIssuer}
+          onBulkIssuerChange={onBulkIssuerChange}
           members={members}
-          groupCategories={groupCategories}
-          ownRows={ownRows}
           busy={busy}
-          onPatch={changes => patchRow(index, changes)}
-          onExclude={() =>
-            onRowsChange(current => current.filter(other => other.clientId !== row.clientId))
-          }
+          onRowsChange={onRowsChange}
         />
-      ))}
-      {problems.size > 0 && (
-        <RevealedAlert className="save-problems">
-          <CircleAlert size={16} aria-hidden="true" />
-          <span>{problemSummary(problems)}</span>
-          <button type="button" className="secondary" onClick={showFirstProblem}>
-            첫 내역으로 이동
+        <UnreadLines lines={unreadLines} />
+        <div className="step-scroll draft-list">
+          {rows.map((row, index) => {
+            const rowProblems = problems.get(row.clientId);
+            const open =
+              openChoices.get(row.clientId) ?? (rowProblems !== undefined || needsLook(row));
+            return (
+              <PreviewRowItem
+                key={row.clientId}
+                row={row}
+                position={index + 1}
+                problems={rowProblems}
+                open={open}
+                onToggle={() => chooseOpen(row.clientId, !open)}
+                members={members}
+                groupCategories={groupCategories}
+                ownRows={ownRows}
+                busy={busy}
+                onPatch={changes => patchRow(row.clientId, changes)}
+                onExclude={() =>
+                  onRowsChange(current => current.filter(other => other.clientId !== row.clientId))
+                }
+              />
+            );
+          })}
+        </div>
+        <StepActions>
+          {problems.size > 0 && (
+            <RevealedAlert className="save-problems">
+              <CircleAlert size={16} aria-hidden="true" />
+              <span>{problemSummary(problems)}</span>
+              <button type="button" className="secondary" onClick={showFirstProblem}>
+                첫 내역으로 이동
+              </button>
+            </RevealedAlert>
+          )}
+          {saveError && (
+            <RevealedAlert key={saveError} className="error">
+              {saveError}
+            </RevealedAlert>
+          )}
+          <button type="button" className="secondary" onClick={onBack}>
+            이전
           </button>
-        </RevealedAlert>
-      )}
-      {saveError && (
-        <RevealedAlert key={saveError} className="error">
-          {saveError}
-        </RevealedAlert>
-      )}
-      <button className="primary" disabled={busy} onClick={onSubmit}>
-        확인한 내역 {rows.length}건 등록
-      </button>
-    </fieldset>
+          <button className="primary" disabled={busy} onClick={onSubmit}>
+            확인한 내역 {rows.length}건 등록
+          </button>
+        </StepActions>
+      </fieldset>
+    </section>
   );
 }

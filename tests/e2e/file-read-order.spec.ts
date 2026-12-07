@@ -2,6 +2,7 @@ import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { submitRegistration, showSignUp } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 import { test, expect, type Page } from '@playwright/test';
+import { openPreviewRow } from './helpers/import-steps';
 
 async function setup(page: Page) {
   // Only schedule real File.arrayBuffer() reads. No model, API or financial result is replaced.
@@ -194,20 +195,22 @@ test('a failed replacement preserves edited review drafts (explicit extraction s
   await page.getByRole('textbox', { name: '카드 사용 원문', exact: true }).fill(reviewSource);
   await suggestEveryCategoryAsOther(page);
   await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await openPreviewRow(page.locator('.draft'));
   const merchant = page.locator('.draft').getByRole('textbox', { name: '가맹점', exact: true });
   await merchant.fill('MY REVIEWED CAFE');
+  await page.getByRole('button', { name: '이전', exact: true }).click();
   await pendingFile(page, 'slow-failed-review.txt', 'FAILED REPLACEMENT');
+  await expect(page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
 
-  await expect(merchant).toHaveValue('MY REVIEWED CAFE');
-  await expect(merchant).toBeDisabled();
-
-  await expect(
-    page.getByRole('button', { name: '확인한 내역 1건 등록', exact: true }),
-  ).toBeDisabled();
   await finishRead(page, 'slow-failed-review.txt');
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(
     'Synthetic delayed file read failure',
   );
+  await page.getByRole('button', { name: '읽은 내역 1건 보기', exact: true }).click();
+  await openPreviewRow(page.locator('.draft'));
 
   await expect(merchant).toHaveValue('MY REVIEWED CAFE');
   await expect(merchant).toBeEnabled();

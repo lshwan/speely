@@ -1,22 +1,18 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ChevronDown, CloudOff } from 'lucide-react';
 import {
-  maximumAmountWon,
   maximumInstallmentMonths,
   type GroupCategory,
   type Transaction,
 } from '../../domain/contracts';
-import { readTypedWon, shownTypedWon, type TypedWon } from '../../domain/won-input';
 import { Disclosure } from '../design/Disclosure';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields } from '../ledger/PeopleFields';
 import { ManualDraftControls } from './ManualDraftControls';
+import { AmountInput } from './AmountInput';
 import { RefundLink } from './RefundLink';
 import type { ImportDelivery, SaveTransactions } from './transaction-save';
 import type { ManualEntry } from './useManualEntry';
-
-/** The longest amount text a draft keeps. */
-const amountInputLimit = 32;
 
 type FormDefaults = ReturnType<ManualEntry['enteredValues']>;
 
@@ -89,7 +85,13 @@ export function ManualEntryForm({
             placeholder="가맹점 이름"
           />
         </label>
-        <AmountField defaultAmount={defaults.amount ?? ''} />
+        <AmountInput
+          label="금액"
+          name="amount"
+          required
+          kindFieldLabel="더 보기의 거래 종류"
+          initialTyped={defaults.amount ?? ''}
+        />
         <label>
           날짜
           <input
@@ -204,51 +206,5 @@ export function ManualEntryForm({
         </div>
       </div>
     </form>
-  );
-}
-
-const amountProblemMessages: Readonly<
-  Record<Extract<TypedWon, { type: 'invalid' }>['problem'], string>
-> = {
-  zero: '금액은 1원 이상이어야 해요.',
-  negative: '취소·환불은 더 보기의 거래 종류에서 골라 주세요. 금액에는 빼기 기호를 쓰지 않아요.',
-  fraction: '금액은 원 단위 정수로 입력해 주세요.',
-  'not-a-number': '금액은 12,345 또는 12345처럼 원 단위 숫자로 입력해 주세요.',
-  'over-limit': `금액은 ${maximumAmountWon.toLocaleString('ko-KR')}원까지 입력할 수 있어요.`,
-};
-
-function amountValidityMessage(typed: string): string {
-  const read = readTypedWon(typed);
-  return read.type === 'invalid' ? amountProblemMessages[read.problem] : '';
-}
-
-/** The amount in won: never changed while focused, so the caret and selection stay the browser's; grouped by thousands on blur. */
-function AmountField({ defaultAmount }: { defaultAmount: string }) {
-  const [typed, setTyped] = useState(() => shownTypedWon(defaultAmount));
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useLayoutEffect(() => {
-    inputRef.current?.setCustomValidity(amountValidityMessage(typed));
-  }, [typed]);
-
-  return (
-    <label>
-      금액
-      <span className="amount-field">
-        <input
-          name="amount"
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          required
-          maxLength={amountInputLimit}
-          placeholder="0"
-          value={typed}
-          ref={inputRef}
-          onChange={event => setTyped(event.target.value)}
-          onBlur={event => setTyped(shownTypedWon(event.target.value))}
-        />
-      </span>
-    </label>
   );
 }

@@ -4,6 +4,7 @@ import {
   csvTable,
   importTableByHand,
   pasteSource,
+  openPreviewRow,
   previewTable,
   registerDrafts,
 } from '../../device/helpers/import-screens';
@@ -136,6 +137,7 @@ test('[W17] suggests the category consenting accounts confirmed for the same amo
     csvTable([{ merchant: purchase.merchant, amountWon: purchase.amountWon, date: purchase.date }]),
   );
   await previewTable(actor, { columns: csvColumns, issuer: '패턴 카드' });
+  await openPreviewRow(actor, dialog.locator('.draft'));
   await dialog.locator('.draft').getByLabel('시간', { exact: true }).fill(purchase.time);
   expect(await registerDrafts(actor)).toBe('saved');
   const waiting = importedRow(account.name, purchase);

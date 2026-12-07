@@ -18,6 +18,7 @@ import {
   type Category,
   type LedgerRow,
 } from './helpers/ledger-views';
+import { approveTableRows, nextTableStep } from './helpers/import-steps';
 
 const today = seoulToday();
 
@@ -234,22 +235,16 @@ for (const { format, categoryAgreement } of [
     // A workbook opens the table review by itself; a CSV is plain text until the user asks for the table.
     if (format === 'csv')
       await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '표를 한 번 확인하고 가져오기' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: '가맹점 열', exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Jev로 열 제안', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '이용금액 열', exact: true })).toHaveValue('3');
-    await page.getByLabel('이 표의 카드사', { exact: true }).fill('시험카드');
-    await page
-      .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
-      .selectOption('purchase');
+    await nextTableStep(page);
     await page
       .getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true })
       .click();
-    await page
-      .getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.', {
-        exact: true,
-      })
-      .check();
+    await nextTableStep(page);
+    await approveTableRows(page, { issuer: '시험카드' });
     await page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
     await expect(page.locator('.draft')).toHaveCount(tableRows.length);
     await expect(page.getByRole('status').filter({ hasText: '분류 제안' })).toHaveCount(0);

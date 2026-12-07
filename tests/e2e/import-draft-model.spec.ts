@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
+import { openPreviewRows } from './helpers/import-steps';
 
 const encoding = process.env.SPEELY_CSV_ENCODING ?? 'utf8';
 
@@ -49,9 +50,10 @@ test(`real Jev import draft preserves source and corrected review after reload`,
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.draft')).toHaveCount(2);
 
+  await openPreviewRows(page);
   for (const [index, amount, kind] of [
-    [0, '5000', 'purchase'],
-    [1, '2000', 'refund'],
+    [0, '5,000', 'purchase'],
+    [1, '2,000', 'refund'],
   ] as const) {
     const row = page.locator('.draft').nth(index);
     await expect(row.getByLabel('가맹점', { exact: true })).toHaveValue('다정카페');
@@ -65,16 +67,18 @@ test(`real Jev import draft preserves source and corrected review after reload`,
   await page.reload();
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await page.getByRole('button', { name: '가져오기 초안 이어 쓰기', exact: true }).click();
+  await expect(page.locator('.draft')).toHaveCount(2);
+  await expect(page.locator('.draft').nth(0).getByLabel('금액', { exact: true })).toHaveValue(
+    '5,100',
+  );
+  await expect(page.locator('.draft').nth(1).getByLabel('금액', { exact: true })).toHaveValue(
+    '2,000',
+  );
+  await page.getByRole('button', { name: '이전', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '카드 사용 원문', exact: true })).toHaveValue(
     raw.replaceAll('\r\n', '\n'),
   );
-  await expect(page.locator('.draft')).toHaveCount(2);
-  await expect(page.locator('.draft').nth(0).getByLabel('금액', { exact: true })).toHaveValue(
-    '5100',
-  );
-  await expect(page.locator('.draft').nth(1).getByLabel('금액', { exact: true })).toHaveValue(
-    '2000',
-  );
+  await page.getByRole('button', { name: '읽은 내역 2건 보기', exact: true }).click();
   await page.getByRole('button', { name: '확인한 내역 2건 등록', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const me = await (await page.request.get('/api/me')).json();

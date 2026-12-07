@@ -6,6 +6,7 @@ import {
 import { categoryDisclosure, categoryDisclosureLine } from '../../domain/jev-category';
 import { registerSyntheticAccount, type SyntheticAccount } from './helpers/ledger-accounts';
 import { rememberedSessionOwner } from './helpers/remembered-session';
+import { expectDialogFits } from './helpers/import-steps';
 
 const viewports = [
   { name: 'phone', width: 390, height: 844 },
@@ -18,17 +19,6 @@ async function openImport(page: Page): Promise<Locator> {
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('카드 사용 원문', { exact: true })).toBeVisible();
   return dialog;
-}
-
-async function expectDialogFits(page: Page, dialog: Locator): Promise<void> {
-  const overflow = await dialog.evaluate(element => element.scrollHeight - element.clientHeight);
-  expect(overflow).toBeLessThanOrEqual(1);
-  const box = await dialog.boundingBox();
-  if (!box) throw new Error('The import dialog has no box.');
-  const viewport = page.viewportSize();
-  if (!viewport) throw new Error('The page has no viewport.');
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
 }
 
 const test = base.extend<{ account: SyntheticAccount }>({

@@ -2,6 +2,7 @@ import { categoryDisclosure, categoryDisclosureLine } from '../../domain/jev-cat
 import { test, expect } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
+import { openPreviewRow } from './helpers/import-steps';
 
 const syntheticSource = '합성카드 승인 9,000원 2026-09-09 12:30 합성택시';
 
@@ -55,12 +56,14 @@ test('failed Jev classification retains extracted rows and retry changes categor
 
   const row = page.locator('.draft');
   await expect(row).toHaveCount(1);
+  await openPreviewRow(row);
 
   await expect(row.getByRole('combobox', { name: '카테고리', exact: true })).toHaveValue('기타');
   await page.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }).click();
   await expect(row.getByRole('combobox', { name: '카테고리', exact: true })).toHaveValue('교통');
 
-  await expect(row.getByLabel('금액', { exact: true })).toHaveValue('9000');
+  await expect(row.getByLabel('금액', { exact: true })).toHaveValue('9,000');
+  await page.getByRole('button', { name: '이전', exact: true }).click();
   await expect(page.getByLabel('카드 사용 원문', { exact: true })).toHaveValue(syntheticSource);
 
   const me = await (await page.request.get('/api/me')).json();
@@ -120,6 +123,7 @@ test('cancelled preview classification preserves edits and permits a clean retry
 
   const row = page.locator('.draft');
   await expect(row).toHaveCount(1);
+  await openPreviewRow(row);
 
   await row.getByLabel('금액', { exact: true }).fill('9100');
   await row.getByLabel('카테고리', { exact: true }).selectOption('쇼핑');
@@ -146,13 +150,13 @@ test('cancelled preview classification preserves edits and permits a clean retry
 
   await expect(row.getByLabel('금액', { exact: true })).toBeEnabled();
 
-  await expect(row.getByLabel('금액', { exact: true })).toHaveValue('9100');
+  await expect(row.getByLabel('금액', { exact: true })).toHaveValue('9,100');
   await expect(row.getByLabel('카테고리', { exact: true })).toHaveValue('쇼핑');
 
   await page.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }).click();
 
   await expect(row.getByLabel('카테고리', { exact: true })).toHaveValue('교통');
-  await expect(row.getByLabel('금액', { exact: true })).toHaveValue('9100');
+  await expect(row.getByLabel('금액', { exact: true })).toHaveValue('9,100');
 
   await expect(page.getByRole('button', { name: '분류 제안 중지', exact: true })).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: 'Jev 분류 제안 중' })).toHaveCount(0);

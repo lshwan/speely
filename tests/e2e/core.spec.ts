@@ -641,15 +641,18 @@ test('duplicate review preserves input and distinguishes same from separate paym
   await expect(page.getByLabel('어디에서', { exact: true })).toHaveValue('중복확인카페');
   await expect(page.getByLabel('금액', { exact: true })).toHaveValue('5,100');
   await page.getByRole('button', { name: '기록 저장', exact: true }).click();
-  const choice = page.getByRole('combobox', { name: '중복 처리', exact: true });
-  const target = await choice.locator('option').nth(2).getAttribute('value');
-  if (target === null) throw new Error('The duplicate choice has no third option.');
-  await choice.selectOption(target);
+  const choices = page.getByRole('radiogroup', { name: '중복 처리', exact: true });
+  await choices
+    .getByRole('radio', { name: '같은 결제 · 중복확인카페 (기존 기록)', exact: true })
+    .check();
   await page.getByRole('button', { name: '중복 확인 후 저장' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.big-money')).toContainText('5,100');
   await record();
-  await page.getByRole('combobox', { name: '중복 처리', exact: true }).selectOption('separate');
+  await page
+    .getByRole('radiogroup', { name: '중복 처리', exact: true })
+    .getByRole('radio', { name: '별도 결제 · 새로 기록', exact: true })
+    .check();
   await page.getByRole('button', { name: '중복 확인 후 저장' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.big-money')).toContainText('10,200');

@@ -3,6 +3,7 @@ import { submitRegistration, showSignUp } from './helpers/registration';
 import { test, expect } from '@playwright/test';
 import { e2eOrigin } from './helpers/e2e-servers';
 import { routeJevExtraction } from './helpers/jev-extraction';
+import { openBulkTools } from './helpers/import-steps';
 
 test('draft source survives reopening but is discarded across group and account changes', async ({
   page,
@@ -79,14 +80,16 @@ test('draft source survives reopening but is discarded across group and account 
   await open();
   await raw().fill('PRIVATE FIRST GROUP SOURCE');
   await read();
+  await openBulkTools(page);
   await bulk().fill('첫 가계부 카드');
   await close();
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await open();
-  await expect(raw()).toHaveValue('PRIVATE FIRST GROUP SOURCE');
   await expect(bulk()).toHaveValue('첫 가계부 카드');
+  await page.getByRole('button', { name: '이전', exact: true }).click();
+  await expect(raw()).toHaveValue('PRIVATE FIRST GROUP SOURCE');
 
   await page.keyboard.press('Escape');
   await discardReview();
@@ -106,6 +109,7 @@ test('draft source survives reopening but is discarded across group and account 
   await raw().fill('PRIVATE ACCOUNT SOURCE');
   await read();
   await expect(bulk()).toHaveValue('');
+  await openBulkTools(page);
   await bulk().fill('첫 계정 카드');
   await close();
 
