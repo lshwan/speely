@@ -47,6 +47,8 @@ export type ScopeNames = {
 
 const unknownPersonName = '알 수 없는 사람';
 
+const unloadedSharedCategoryName = '공유 분류';
+
 function shortDate(date: string): string {
   return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 }
@@ -82,7 +84,7 @@ function categoryFilterLabel(query: LedgerQuery, names: ScopeNames): string | nu
   if (query.groupCategoryId)
     return (
       names.groupCategories.find(category => category.id === query.groupCategoryId)?.name ??
-      query.category
+      unloadedSharedCategoryName
     );
   return query.category;
 }

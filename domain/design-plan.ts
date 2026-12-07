@@ -180,6 +180,17 @@ function aliasOf(context: DesignContext, userId: string | null): string {
   return [...context.people].find(([, id]) => id === userId)?.[0] ?? 'all';
 }
 
+/** A same-kind replacement keeps the measure and receipt fields the planner cannot write. */
+function withDefinitionKept(replacement: Widget, original: Widget): Widget {
+  if (replacement.kind !== original.kind) return replacement;
+  return {
+    ...replacement,
+    ...(original.measure !== undefined ? { measure: original.measure } : {}),
+    ...(original.rowLimit !== undefined ? { rowLimit: original.rowLimit } : {}),
+    ...(original.totalScope !== undefined ? { totalScope: original.totalScope } : {}),
+  };
+}
+
 /** The current document with aliases in place of ids and an explicit index per widget. */
 function currentDesign(document: Dashboard, context: DesignContext) {
   return {
@@ -791,7 +802,10 @@ export function applyDesignPlan(options: {
       }
       case 'replaceWidget': {
         const index = targetIndex(action, document);
-        const replacement = { ...plannedWidget(action, context), id: document.widgets[index].id };
+        const replacement = withDefinitionKept(
+          { ...plannedWidget(action, context), id: document.widgets[index].id },
+          document.widgets[index],
+        );
         result = {
           ...result,
           widgets: result.widgets.map((widget, position) =>

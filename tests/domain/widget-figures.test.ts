@@ -128,6 +128,13 @@ describe('widget scope label', () => {
     ).toBe("지난달 · 아이 간식 · '편의점' 포함 · 지은 소비");
     expect(
       widgetScopeLabel(
+        { ...filters, period: 'this-month', category: '식비', groupCategoryId: wifeId },
+        names,
+        '2026-12-07',
+      ),
+    ).toBe('이번 달 · 공유 분류');
+    expect(
+      widgetScopeLabel(
         { ...filters, period: 'custom', from: '2026-11-03', to: '2026-12-07', ownerId: wifeId },
         names,
         '2026-12-07',
