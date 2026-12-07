@@ -250,7 +250,8 @@ jobs:
   # The one browser check a PR waits on: it fails unless every shard passed, and merges their reports.
   browser-e2e:
     needs: browser-e2e-shard
-    if: always()
+    # Runs after a failed, timed-out or skipped shard so the check fails; a cancelled run needs no verdict.
+    if: ${{ !cancelled() }}
     timeout-minutes: 10
     runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     steps:
