@@ -1,4 +1,5 @@
 import type { ChangeEvent } from 'react';
+import { X } from 'lucide-react';
 import {
   dashboardFontSchema,
   dashboardThemeSchema,
@@ -20,7 +21,9 @@ const widgetKindLabels: Readonly<Record<Widget['kind'], string>> = Object.freeze
   sticker: '스티커',
 });
 
-/** Theme, font and new-widget controls shown while the diary is being edited. */
+const fontSpecimen = '가나다';
+
+/** Theme swatches, font specimens and new-widget controls shown while the diary is being edited. */
 export function DesignToolbar({
   design,
   onChange,
@@ -30,16 +33,6 @@ export function DesignToolbar({
   onChange: (next: Dashboard) => void;
   onClose: () => void;
 }) {
-  function handleThemeChange(event: ChangeEvent<HTMLSelectElement>) {
-    const theme = dashboardThemeSchema.safeParse(event.target.value);
-    if (theme.success) onChange({ ...design, theme: theme.data });
-  }
-
-  function handleFontChange(event: ChangeEvent<HTMLSelectElement>) {
-    const font = dashboardFontSchema.safeParse(event.target.value);
-    if (font.success) onChange({ ...design, font: font.data });
-  }
-
   function handleWidgetAdd(event: ChangeEvent<HTMLSelectElement>) {
     const kind = widgetKindSchema.safeParse(event.target.value);
     if (!kind.success || design.widgets.length >= dashboardWidgetLimit) return;
@@ -49,26 +42,38 @@ export function DesignToolbar({
 
   return (
     <div className="design-toolbar">
-      <label>
-        테마
-        <select value={design.theme} onChange={handleThemeChange}>
-          {Object.entries(themeNames).map(([theme, label]) => (
-            <option key={theme} value={theme}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        글꼴
-        <select value={design.font} onChange={handleFontChange}>
-          {Object.entries(fontNames).map(([font, label]) => (
-            <option key={font} value={font}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="choice-row" role="radiogroup" aria-label="테마">
+        {dashboardThemeSchema.options.map(theme => (
+          <label key={theme} className="choice theme-choice" title={themeNames[theme]}>
+            <input
+              type="radio"
+              name="diary-theme"
+              value={theme}
+              aria-label={themeNames[theme]}
+              checked={design.theme === theme}
+              onChange={() => onChange({ ...design, theme })}
+            />
+            <span className={`swatch swatch-${theme}`} aria-hidden="true" />
+          </label>
+        ))}
+      </div>
+      <div className="choice-row" role="radiogroup" aria-label="글꼴">
+        {dashboardFontSchema.options.map(font => (
+          <label key={font} className="choice font-choice" title={fontNames[font]}>
+            <input
+              type="radio"
+              name="diary-font"
+              value={font}
+              aria-label={fontNames[font]}
+              checked={design.font === font}
+              onChange={() => onChange({ ...design, font })}
+            />
+            <span className={`specimen font-${font}`} aria-hidden="true">
+              {fontSpecimen}
+            </span>
+          </label>
+        ))}
+      </div>
       <label>
         요소 추가
         <select value="" onChange={handleWidgetAdd}>
@@ -80,7 +85,9 @@ export function DesignToolbar({
           ))}
         </select>
       </label>
-      <button onClick={onClose}>편집 닫기</button>
+      <button aria-label="편집 닫기" onClick={onClose}>
+        <X size={17} />
+      </button>
     </div>
   );
 }

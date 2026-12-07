@@ -46,7 +46,7 @@ test('[W18] widgets show exact totals, and a decorated diary saves and looks the
 
   await startEditing(actor);
   await chooseTheme(actor, 'peach');
-  await actor.page().getByRole('combobox', { name: '글꼴', exact: true }).selectOption('hand');
+  await actor.page().getByRole('radio', { name: '손글씨 느낌', exact: true }).check();
   await addWidget(actor, {
     kind: '메모',
     title: '여행 메모',

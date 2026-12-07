@@ -56,7 +56,7 @@ test('the other device shows new spending when visible again and while open, kee
     await expect(other.locator('.big-money')).toHaveText('0원');
 
     await other.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-    await other.getByRole('combobox', { name: '테마', exact: true }).selectOption('sage');
+    await other.getByRole('radio', { name: '초록의 여유', exact: true }).check();
     await showAs(other, 'hidden');
 
     await record(page, 'LIVE SYNC CAFE', '4000');
@@ -107,7 +107,7 @@ test("a poll brings the other device's saved diary design and new rows without d
     await expect(other.locator('.big-money')).toHaveText('1,200원');
 
     await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-    await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('peach');
+    await page.getByRole('radio', { name: '복숭아 다이어리', exact: true }).check();
     await page.getByRole('button', { name: '변경 저장', exact: true }).click();
     await expect(page.getByText('다이어리를 저장했어요.')).toBeVisible();
 

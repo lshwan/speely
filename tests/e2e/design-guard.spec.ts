@@ -64,7 +64,7 @@ test('when Jev is unavailable design AI fails closed and manual editing still sa
   await expect(page.getByRole('alert')).toContainText(unavailableMessage);
   expect(await designModelCalls(page)).toBe(0);
 
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('sage');
+  await page.getByRole('radio', { name: '초록의 여유', exact: true }).check();
   await page.getByRole('button', { name: '변경 저장', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('저장');
 

@@ -1,5 +1,5 @@
 :root {
-  font-family: 'Noto Sans KR', sans-serif;
+  font-family: var(--font-body);
   color: var(--ink);
   background: var(--brand-paper);
   font-synthesis: none;

@@ -45,58 +45,58 @@ colors:
   black: '#000000'
 typography:
   brand-wordmark:
-    fontFamily: "'Noto Sans KR', sans-serif"
+    fontFamily: "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     fontSize: 38px
     fontWeight: 800
     letterSpacing: -2px
   display:
-    fontFamily: "'Noto Sans KR', sans-serif"
+    fontFamily: "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     fontSize: 43px
     fontWeight: 500
     lineHeight: 1.5
   headline:
-    fontFamily: "'Noto Sans KR', sans-serif"
+    fontFamily: "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     fontSize: 30px
     fontWeight: 700
     letterSpacing: -1.2px
   amount:
-    fontFamily: "'Noto Sans KR', sans-serif"
+    fontFamily: "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     fontSize: 43px
     fontWeight: 600
     letterSpacing: -1.7px
   title:
-    fontFamily: "'Noto Sans KR', sans-serif"
+    fontFamily: "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     fontSize: 18px
     fontWeight: 700
     letterSpacing: -0.5px
   widget-title:
-    fontFamily: "'Noto Sans KR', sans-serif"
+    fontFamily: "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     fontSize: 13px
     fontWeight: 600
   body:
-    fontFamily: "'Noto Sans KR', sans-serif"
+    fontFamily: "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     fontSize: 14px
     fontWeight: 400
     lineHeight: 1.8
   body-small:
-    fontFamily: "'Noto Sans KR', sans-serif"
+    fontFamily: "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     fontSize: 12px
     fontWeight: 400
   button:
-    fontFamily: "'Noto Sans KR', sans-serif"
+    fontFamily: "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     fontSize: 12px
     fontWeight: 600
   label:
-    fontFamily: "'Noto Sans KR', sans-serif"
+    fontFamily: "system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
     fontSize: 11px
     fontWeight: 400
   hand:
-    fontFamily: "'Gowun Dodum', sans-serif"
+    fontFamily: "'Gowun Dodum', system-ui, sans-serif"
     fontSize: 20px
     fontWeight: 400
     lineHeight: 1.9
   receipt:
-    fontFamily: "monospace, 'Noto Sans KR', sans-serif"
+    fontFamily: "ui-monospace, Menlo, Consolas, monospace"
     fontSize: 12px
     fontWeight: 400
 rounded:
@@ -260,13 +260,12 @@ Dark green and lighter greens on cream, with grey-green text. The user names thr
 
 ## Typography
 
-**Display Font:** Noto Sans KR (with `sans-serif`)
-**Body Font:** Noto Sans KR (with `sans-serif`)
-**Label/Mono Font:** `monospace` for the receipt widget. Gowun Dodum (with `sans-serif`) for handwriting. Georgia for the serif widget option.
+**Display and Body Font:** the system Korean stack (`--font-body`: `system-ui`, Apple SD Gothic Neo, Malgun Gothic, `sans-serif`). No download, no third-party request, native metrics (Q5).
+**Label/Mono Font:** `--font-receipt` (`ui-monospace`) for the receipt widget. `--font-hand` is Gowun Dodum for handwriting. `--font-serif` (AppleMyungjo, Nanum Myeongjo, Batang) is the serif widget option.
 
 **Character:** A plain Korean sans for the app's frame, with a handwriting face kept for what the household writes and decorates in its diary.
 
-**Known gap.** No font files ship. The stylesheet names Noto Sans KR and Gowun Dodum, but no `@font-face` rule, font package or stylesheet link loads them. Each device renders its own fallback sans unless the face is installed. The handwriting look therefore depends on the device.
+**Gowun Dodum ships as one self-hosted file.** `app/styles/fonts/gowun-dodum-subset.woff2` is a 160 KB subset: KS X 1001's 2,350 Hangul syllables, compatibility jamo, Basic Latin, Latin-1 and common punctuation. Its SIL OFL 1.1 licence sits beside it (`GowunDodum-OFL.txt`); the licence names no Reserved Font Name, so the subset keeps the family name. `app/styles/fonts.css` declares it with `font-display: swap`. A browser fetches it only when text in `--font-hand` renders: a note widget, or a diary set to the `hand` font. The web worker does not precache it (`shellFileNames`), so offline it falls back to the system stack.
 
 ### Hierarchy
 
@@ -278,7 +277,7 @@ Dark green and lighter greens on cream, with grey-green text. The user names thr
 - **Widget title** (`widget-title`): widget headings, in Secondary Text. 11px on phones.
 - **Body** (`body`): the root size. Most running text overrides it to `body-small` (`text-sm`); captions, kickers and pills use `text-xs`, the floor.
 - **Label** (`label`): the scope line inside a data widget (the widget kicker, and the receipt heading). It is untracked Korean text in `text-xs` `ink-muted`, built from the widget's own query and measure ("이번 달 · 식비 합계"), never a fixed string (Q9). The app chrome (sidebar, topbar, page headings) carries no labels (Q4).
-- **Hand** (`hand`): note widgets, the calendar's month caption and the sidebar tagline (12 and 13px there). The dashboard's `hand` font option sets every widget in it, and the `serif` option sets them in Georgia.
+- **Hand** (`hand`): note widgets. The dashboard's `hand` font option sets every widget in it, and the `serif` option sets them in `--font-serif`. The sidebar tagline uses the body stack.
 
 **The type scale** (`--text-*`): 11 (`xs`), 12 (`sm`), 13 (`md`), 14 (`base`, the root), 16 (`lg`, also the phone field size), 18 (`xl`), 20 (`2xl`), 24 (`3xl`), 30 (`4xl`), 38 (`5xl`), 43 (`display`, the amount) and 80px (`glyph`, decorative stickers only). The audit's proposed 15 and 17 became 16 and 18 so phone fields keep exactly 16px.
 
@@ -286,7 +285,7 @@ Dark green and lighter greens on cream, with grey-green text. The user names thr
 
 **The 11px Floor.** No text renders below 11px. Every former 7 to 10px caption, kicker, pill, tab label and calendar amount now uses `--text-xs`.
 
-**The One Family Rule.** Chrome uses only the Noto Sans KR stack. Handwriting and serif faces appear only inside dashboard widgets and the sidebar tagline.
+**The One Family Rule.** Chrome uses only the system Korean stack. Handwriting and serif faces appear only inside dashboard widgets and the toolbar's font specimens.
 
 **The 16px Field Rule.** Fields render at 16px on phones and coarse-pointer devices, iPad included, so iOS does not zoom on focus. `tests/e2e/tablet-layout.spec.ts` checks it on the tablet.
 
@@ -403,7 +402,11 @@ The dashboard is a grid of up to 24 widgets that the user or the on-device desig
 - **Gauge:** a 145px conic ring, `#78896d` on `#e6e4dc` (inline in `app/design/WidgetBody.tsx`), around a white disc that holds the figure.
 - **Sticker:** one 80px glyph, centred.
 
-In edit mode the selected widget gets a 2px `sage` outline. The inspector opens as a 265px floating panel on the right, or as a bottom sheet on phones.
+In edit mode the selected widget gets a 2px `sage` outline. The inspector opens as a 265px floating panel on the right, or as a bottom sheet on phones. It holds two groups: **모양** (title, colour, width, tilt, and the text of a note or sticker) and **보여줄 소비** (period, filters, measure, receipt rows and total, budget). The tilt shows its value in degrees as it moves. Notes and stickers have no 보여줄 소비 group.
+
+- **Edit toolbar:** theme swatches (22px discs in each theme's canvas) and font specimens ("가나다" set in each font). Both are radio groups named 테마 and 글꼴, and each option is named by its Korean name, so a screen reader announces the name. The chosen option gets a `primary` border. Then the 요소 추가 select and an icon-only close (편집 닫기).
+- **Widget delete:** a trash icon in the widget tools. The widget leaves at once, and a sticky bar ("‘제목’ 삭제됨" with 되돌리기) offers it back in its old place for 8 seconds. Nothing saves until 저장.
+- **Draft card:** a compact status. One line reads "이 기기에 7일간 암호화 보관해요", plus the kept draft's title. The actions follow on one row, and a confirmation adds one short line.
 
 ### Login
 

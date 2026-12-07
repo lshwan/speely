@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { runInNewContext } from 'node:vm';
-import { nativeShellWorker, renderShellWorker } from '../../scripts/build/offline-shell-plugin';
+import {
+  nativeShellWorker,
+  renderShellWorker,
+  shellFileNames,
+} from '../../scripts/build/offline-shell-plugin';
 
 const origin = 'https://speely.test';
 
@@ -168,4 +172,17 @@ it('the native worker takes over at once, clears shell caches, unregisters and r
   expect(worker.registration.unregister).toHaveBeenCalled();
   expect(worker.windowClients[0]?.navigate).toHaveBeenCalledWith(origin + '/');
   expect(worker.request('/')).toBeUndefined();
+});
+
+it('precaches the shell and its scripts and styles, but not the handwriting font', () => {
+  expect(
+    shellFileNames([
+      'sw.js',
+      'assets/index-a1.js',
+      'index.html',
+      'assets/gowun-dodum-subset-b2.woff2',
+      'assets/index-c3.css',
+      'models/manifest.json',
+    ]),
+  ).toEqual(['assets/index-a1.js', 'assets/index-c3.css', 'index.html']);
 });

@@ -80,8 +80,8 @@ test('manual purchase persists, totals match, and dashboard style round-trips', 
   ];
   await expectLedgerViews(page, { state: { rows: cafe }, viewer: '테스터' });
   await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('peach');
-  await page.getByRole('combobox', { name: '글꼴', exact: true }).selectOption('hand');
+  await page.getByRole('radio', { name: '복숭아 다이어리', exact: true }).check();
+  await page.getByRole('radio', { name: '손글씨 느낌', exact: true }).check();
   await page.getByRole('button', { name: '변경 저장', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('저장');
   await page.reload();
@@ -105,7 +105,7 @@ test('sharing invite joins a second account without exposing the first personal 
 }) => {
   await signup(page);
   await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('sage');
+  await page.getByRole('radio', { name: '초록의 여유', exact: true }).check();
   await page.getByRole('button', { name: '변경 저장', exact: true }).click();
   await page.getByRole('button', { name: '함께 쓰기', exact: true }).click();
   await page.getByRole('button', { name: '초대 코드 만들기' }).click();
@@ -153,7 +153,7 @@ test('sharing shows a member list failure instead of an unhandled rejection', as
 test('importing a purchase preserves unsaved diary edits', async ({ page }) => {
   await signup(page);
   await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('sage');
+  await page.getByRole('radio', { name: '초록의 여유', exact: true }).check();
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await page.getByRole('button', { name: '직접 기록', exact: true }).click();
   await page.getByLabel('어디에서', { exact: true }).fill('편집중카페');
@@ -328,7 +328,7 @@ test('lost dashboard response retries one document and preserves edits made whil
 }) => {
   await signup(page);
   await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('peach');
+  await page.getByRole('radio', { name: '복숭아 다이어리', exact: true }).check();
 
   let committed!: () => void;
   const serverCommitted = new Promise<void>(resolve => {
@@ -357,7 +357,7 @@ test('lost dashboard response retries one document and preserves edits made whil
   try {
     await page.getByRole('button', { name: '변경 저장', exact: true }).click();
     await serverCommitted;
-    await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('sage');
+    await page.getByRole('radio', { name: '초록의 여유', exact: true }).check();
     release();
     await expect(page.getByRole('alert')).toBeVisible();
     await page.getByRole('button', { name: '변경 저장', exact: true }).click();
@@ -593,7 +593,7 @@ test('late generated design preserves manual edits until the user reviews and ap
     await page.getByRole('button', { name: '디자인 생성', exact: true }).click();
     await started;
 
-    await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('sage');
+    await page.getByRole('radio', { name: '초록의 여유', exact: true }).check();
     release();
 
     const review = page.getByRole('region', { name: '생성 디자인 검토', exact: true });
@@ -1414,7 +1414,7 @@ test('committed import with failed refresh offers read-only recovery without dup
 }) => {
   await signup(page);
   await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('sage');
+  await page.getByRole('radio', { name: '초록의 여유', exact: true }).check();
 
   let unavailable = true,
     writes = 0;
@@ -1465,7 +1465,7 @@ test('initial ledger categories failure hides unknown totals and restores saved 
   await page.getByRole('button', { name: '기록 저장', exact: true }).click();
   await expect(page.locator('.big-money')).toHaveText('9,000원');
   await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
-  await page.getByRole('combobox', { name: '테마', exact: true }).selectOption('peach');
+  await page.getByRole('radio', { name: '복숭아 다이어리', exact: true }).check();
   await page.getByRole('button', { name: '변경 저장', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('저장');
   let retryWrites = 0;

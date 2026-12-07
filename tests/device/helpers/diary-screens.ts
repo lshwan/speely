@@ -1,9 +1,11 @@
 import { expect, type Locator } from '@playwright/test';
 import { openTab } from './account-screens';
 import type { Device } from './devices';
+import type { Dashboard } from '../../../domain/contracts';
+import { fontNames, themeNames } from '../../../domain/design-labels';
 import { dismissNotice } from './ledger-screens';
 
-export type Theme = 'paper' | 'peach' | 'sage' | 'midnight';
+export type Theme = Dashboard['theme'];
 
 export async function startEditing(device: Device): Promise<void> {
   await openTab(device, '나의 다이어리');
@@ -16,7 +18,7 @@ export async function startEditing(device: Device): Promise<void> {
 }
 
 export async function chooseTheme(device: Device, theme: Theme): Promise<void> {
-  await device.page().getByRole('combobox', { name: '테마', exact: true }).selectOption(theme);
+  await device.page().getByRole('radio', { name: themeNames[theme], exact: true }).check();
 }
 
 /** A request the on-device model turns into a design: a theme, a font and a title. */
@@ -24,7 +26,7 @@ export const designRequest = '복숭아 테마와 손글씨 글꼴로 바꾸고 
 const designApplied = '디자인을 만들었어요. 확인하고 저장하세요.';
 
 /** What the open editor shows of a design. */
-export type ShownDesign = { theme: string; font: string; title: string };
+export type ShownDesign = { theme: Dashboard['theme']; font: Dashboard['font']; title: string };
 
 /** Ask the on-device model for a design from the open editor; the first request downloads the model. */
 export async function requestDesign(device: Device, request: string): Promise<void> {
@@ -56,8 +58,12 @@ export async function expectDesignApplied(device: Device, timeoutMs: number): Pr
 /** The open editor shows this design. */
 export async function expectDesignShown(device: Device, design: ShownDesign): Promise<void> {
   const page = device.page();
-  await expect(page.getByRole('combobox', { name: '테마', exact: true })).toHaveValue(design.theme);
-  await expect(page.getByRole('combobox', { name: '글꼴', exact: true })).toHaveValue(design.font);
+  await expect(
+    page.getByRole('radio', { name: themeNames[design.theme], exact: true }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole('radio', { name: fontNames[design.font], exact: true }),
+  ).toBeChecked();
   await expect(page.getByRole('heading', { level: 1, name: design.title })).toBeVisible();
 }
 
