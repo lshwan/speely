@@ -96,7 +96,8 @@ jobs:
         run: npm run check:architecture
   format:
     timeout-minutes: 10
-    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'macos-15' }}
+    # Linux, not macOS: hosted macOS capacity can leave the job unacquired until GitHub cancels it. Off macOS, format.ts runs swift-format from its pinned Docker image.
+    runs-on: ${{ vars.SPEELY_CI_RUNNER == 'self-hosted' && fromJSON('["self-hosted","speely"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/self-hosted-isolation
@@ -116,22 +117,12 @@ jobs:
       - name: Require Python 3.12 on the self-hosted runner
         if: runner.environment != 'github-hosted'
         run: python3 -c 'import sys; assert sys.version_info[:2]==(3,12), sys.version'
-      # format.ts pins swift-format to Xcode 16.2 and refuses any other.
-      - name: Select Xcode 16.2 on the hosted Mac
-        if: runner.environment == 'github-hosted'
-        run: |
-          xcode=/Applications/Xcode_16.2.app
-          if [ ! -d "$xcode" ]; then
-            echo "::error::$xcode is not on this runner image; pick a macOS image that has it."
-            exit 1
-          fi
-          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >>"$GITHUB_ENV"
       - name: Install pinned ruff into a job-local virtual environment
         run: |
           python3 -m venv "$RUNNER_TEMP/ruff"
           "$RUNNER_TEMP/ruff/bin/python" -m pip install -r scripts/review/format-requirements.txt
           echo "SPEELY_RUFF_BIN=$RUNNER_TEMP/ruff/bin/ruff" >>"$GITHUB_ENV"
-      - name: Check formatting (Prettier, ruff, Xcode swift-format) of every TS/JS, Python and Swift file
+      - name: Check formatting (Prettier, ruff, swift-format) of every TS/JS, Python and Swift file
         run: npm run format:check
   terraform:
     timeout-minutes: 10
