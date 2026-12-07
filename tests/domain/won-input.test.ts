@@ -98,6 +98,22 @@ describe('editing the shown amount', () => {
     ).toEqual({ shown: '12,356', caretDigits: 3 });
   });
 
+  it('takes a deleted point, sign or won mark literally, never as a lost digit', () => {
+    expect(
+      editTypedWon({ previous: '1,234.00', typed: '1,23400', caret: 5, kind: 'backward' }),
+    ).toEqual({ shown: '1,23400', caretDigits: 4 });
+    expect(
+      editTypedWon({ previous: '1,234.00', typed: '1,23400', caret: 5, kind: 'forward' }).shown,
+    ).toBe('1,23400');
+    expect(readTypedWon('1,23400')).toEqual(refused('not-a-number'));
+    expect(
+      editTypedWon({ previous: '-5,000', typed: '5,000', caret: 0, kind: 'forward' }).shown,
+    ).toBe('5,000');
+    expect(
+      editTypedWon({ previous: '4,500.00원', typed: '4,500.00', caret: 8, kind: 'backward' }).shown,
+    ).toBe('4,500.00');
+  });
+
   it('regroups an ordinary deletion of a digit', () => {
     expect(
       editTypedWon({ previous: '1,234,567', typed: '1,23,567', caret: 4, kind: 'backward' }),

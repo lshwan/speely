@@ -79,6 +79,9 @@ export function caretAfterDigits(shown: string, digits: number): number {
   return shown.length;
 }
 
+/** A whole amount exactly as the field groups it; only these commas are the field's own. */
+const fieldGrouping = /^\d{1,3}(?:,\d{3})*$/;
+
 /** What an edit did, from the input event: typing, deleting either way, or replacing the text (a paste or fill). */
 export type EditKind = 'insert' | 'backward' | 'forward' | 'replace';
 
@@ -89,7 +92,8 @@ export type AmountEdit = { shown: string; caretDigits: number };
  * Applies an edit to the shown amount. Typing one character or deleting inside a grouped amount
  * regroups it, since its commas are the field's own; any other text, or an edit that adds a comma,
  * is read strictly.
- * Deleting only a separator deletes the digit on the far side of it, as the text would not change.
+ * Deleting only one of those commas deletes the digit on the far side of it, as the text would not
+ * change; any other deleted character is taken literally.
  */
 export function editTypedWon({
   previous,
@@ -103,17 +107,19 @@ export function editTypedWon({
   kind: EditKind;
 }): AmountEdit {
   const deletes = kind === 'backward' || kind === 'forward';
-  const onlySeparatorDeleted =
-    deletes && typed.length < previous.length && digitsOf(typed) === digitsOf(previous);
-  const digitIndex = onlySeparatorDeleted ? digitBeside(typed, caret, kind) : -1;
+  const ownGrouping = fieldGrouping.test(previous);
+  const onlyCommaDeleted =
+    deletes &&
+    ownGrouping &&
+    typed.length === previous.length - 1 &&
+    commaCount(typed) === commaCount(previous) - 1 &&
+    digitsOf(typed) === digitsOf(previous);
+  const digitIndex = onlyCommaDeleted ? digitBeside(typed, caret, kind) : -1;
   const edited = digitIndex < 0 ? typed : typed.slice(0, digitIndex) + typed.slice(digitIndex + 1);
   const editedCaret = digitIndex < 0 ? caret : Math.min(caret, digitIndex);
 
   const singleKeyEdit = deletes || (kind === 'insert' && typed.length === previous.length + 1);
-  const ownCommas =
-    singleKeyEdit &&
-    readTypedWon(previous).type === 'amount' &&
-    commaCount(edited) <= commaCount(previous);
+  const ownCommas = singleKeyEdit && ownGrouping && commaCount(edited) <= commaCount(previous);
   return {
     shown: shownTypedWon(ownCommas ? edited.replace(/,/g, '') : edited),
     caretDigits: digitCount(edited.slice(0, editedCaret)),
