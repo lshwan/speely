@@ -19,6 +19,8 @@ const pageSizes = [
 
 const crowdedDayRows = 24;
 
+const livePollIntervalMs = 30_000;
+
 function shownMerchants(page: Page): Promise<string[]> {
   return page.locator('.transaction-list .transaction-detail strong').allTextContents();
 }
@@ -230,4 +232,32 @@ test('switching the ledger during the undo window saves the held confirms first'
   } finally {
     await otherContext.close();
   }
+});
+
+test('a live refresh that brings this month its first row leaves 소비 내역 on the month it opened', async ({
+  page,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '실시간 기록자');
+  const lastMonth = shiftMonth(monthOf(seoulToday()), -1);
+  await seedTransactions(page.request, {
+    writer: account,
+    groupId: account.personalGroupId,
+    rows: [{ merchant: '지난달고정가게', amount: 5000, date: `${lastMonth}-03` }],
+  });
+  await page.clock.install();
+  await openLedger(page, account.personalGroupId);
+  await openAppPage(page, 'transactions');
+  expect(await shownMerchants(page)).toEqual(['지난달고정가게']);
+
+  await seedTransactions(page.request, {
+    writer: account,
+    groupId: account.personalGroupId,
+    rows: [{ merchant: '이번달새가게', amount: 6000 }],
+  });
+  await page.clock.fastForward(livePollIntervalMs);
+  await expect(
+    page.getByRole('button', { name: /^분류 확인 ?2$/ }).filter({ visible: true }),
+  ).toBeVisible();
+
+  expect(await shownMerchants(page)).toEqual(['지난달고정가게']);
 });

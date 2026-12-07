@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { seoulDate } from '../../domain/ledger';
 import {
   monthLabel,
+  monthOf,
   openingMonth,
   shiftMonth,
   spendDaysInMonth,
@@ -21,12 +22,17 @@ function clampMonth(month: string, range: { first: string; last: string }): stri
   return month;
 }
 
-/** The ledger one Seoul month at a time, newest spend first under day headings; until the user steps, it follows the opening month. */
+/** The ledger one Seoul month at a time, newest spend first under day headings, opening on the month `openingMonth` picks. */
 export function MonthTransactionList({ emptyState, ...listProps }: MonthTransactionListProps) {
   const [today] = useState(() => seoulDate(new Date()));
   const [chosenMonth, setChosenMonth] = useState<string | null>(null);
+  const hasRows = listProps.ledgerRows.length > 0;
+
+  // Settled once, when the list first has rows, so a live refresh never moves the view.
+  if (chosenMonth === null && hasRows) setChosenMonth(openingMonth(listProps.ledgerRows, today));
+
   const range = spendMonthRange(listProps.ledgerRows, today);
-  const month = clampMonth(chosenMonth ?? openingMonth(listProps.ledgerRows, today), range);
+  const month = clampMonth(chosenMonth ?? monthOf(today), range);
   const days = spendDaysInMonth(listProps.ledgerRows, month);
   const count = days.reduce((total, day) => total + day.transactions.length, 0);
   const label = monthLabel(month, today);
@@ -56,10 +62,8 @@ export function MonthTransactionList({ emptyState, ...listProps }: MonthTransact
           <ChevronRight size={20} />
         </button>
       </div>
-      {listProps.ledgerRows.length === 0 && emptyState}
-      {listProps.ledgerRows.length > 0 && count === 0 && (
-        <p className="month-empty">이 달에는 기록이 없어요</p>
-      )}
+      {!hasRows && emptyState}
+      {hasRows && count === 0 && <p className="month-empty">이 달에는 기록이 없어요</p>}
       {count > 0 && <SpendDayList {...listProps} view="transactions" days={days} today={today} />}
     </section>
   );
