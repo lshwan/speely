@@ -41,15 +41,19 @@ function projectViewports(): ReadonlyArray<Viewport> {
 async function expectFitsOneScreen(page: Page): Promise<void> {
   const heights = await page.evaluate(() => {
     const body = document.querySelector('.page-body');
+    const column = document.querySelector('.main');
     return {
       page: document.documentElement.scrollHeight,
       viewport: innerHeight,
+      columnContent: column?.scrollHeight ?? 0,
+      columnBox: column?.clientHeight ?? 0,
       bodyContent: body?.scrollHeight ?? 0,
       bodyBox: body?.clientHeight ?? 0,
     };
   });
   expect(heights.page).toBeLessThanOrEqual(heights.viewport + 1);
   expect(heights.bodyContent).toBeLessThanOrEqual(heights.bodyBox + 1);
+  expect(heights.columnContent).toBeLessThanOrEqual(heights.columnBox + 1);
 }
 
 async function screenshotSettings(page: Page, name: string, viewport: Viewport): Promise<void> {

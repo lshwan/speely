@@ -59,12 +59,19 @@ function importAction(page: Page): Locator {
   return page.getByRole('button', { name: '소비 가져오기', exact: true });
 }
 
+/** Neither the document nor a framed page's column scrolls; only content inside the body may. */
 async function expectNoPageScroll(page: Page): Promise<void> {
-  const heights = await page.evaluate(() => ({
-    page: document.documentElement.scrollHeight,
-    viewport: innerHeight,
-  }));
+  const heights = await page.evaluate(() => {
+    const framedColumn = document.querySelector('.app:not(.page-dashboard) .main');
+    return {
+      page: document.documentElement.scrollHeight,
+      viewport: innerHeight,
+      columnContent: framedColumn?.scrollHeight ?? 0,
+      columnBox: framedColumn?.clientHeight ?? 0,
+    };
+  });
   expect(heights.page).toBeLessThanOrEqual(heights.viewport + 1);
+  expect(heights.columnContent).toBeLessThanOrEqual(heights.columnBox + 1);
 }
 
 test('every page except the dashboard fits one screen and scrolls only inside its body', async ({
