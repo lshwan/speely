@@ -207,6 +207,8 @@
 }
 .amount-field::after {
   content: '원';
+  /* Empty alt text keeps the unit out of the field's accessible name, which stays 금액. */
+  content: '원' / '';
   position: absolute;
   right: var(--space-md);
   top: 50%;

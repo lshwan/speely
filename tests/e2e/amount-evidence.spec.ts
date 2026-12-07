@@ -36,7 +36,7 @@ test('decimal fragment cannot be saved until corrected', async ({ page }) => {
   await suggestEveryCategoryAsOther(page);
   await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
 
-  const amount = page.getByRole('spinbutton', { name: '금액', exact: true });
+  const amount = page.getByRole('textbox', { name: '금액', exact: true });
   await expect(amount).toHaveValue('');
 
   let writes = 0;

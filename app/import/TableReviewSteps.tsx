@@ -414,51 +414,55 @@ export function TableApproveStep({
 
   return (
     <>
-      <p className="table-summary">
-        <strong>{selected.length}건</strong>
-        <span className="money">{selectedTotalWon(rows, selected).toLocaleString('ko-KR')}원</span>
-        <span className="muted">원화 · {rows.length - selected.length}개 행 제외</span>
-      </p>
-      <div className="approve-grid">
-        <label>
-          이 표의 카드사
-          <input maxLength={40} value={issuer} onChange={event => onIssuer(event.target.value)} />
-        </label>
-        <label>
-          선택한 행의 거래 종류
-          <select
-            value={kind}
-            onChange={event => {
-              const choice = tableRowKindChoiceSchema.safeParse(event.target.value);
-              if (choice.success) onKind(choice.data);
-            }}
-          >
-            <option value="">확인 필요</option>
-            <option value="purchase">소비</option>
-            <option value="refund">취소·환불</option>
-          </select>
-        </label>
-        <label>
-          선택한 행의 할부개월
+      <div className="step-scroll approve-step">
+        <p className="table-summary">
+          <strong>{selected.length}건</strong>
+          <span className="money">
+            {selectedTotalWon(rows, selected).toLocaleString('ko-KR')}원
+          </span>
+          <span className="muted">원화 · {rows.length - selected.length}개 행 제외</span>
+        </p>
+        <div className="approve-grid">
+          <label>
+            이 표의 카드사
+            <input maxLength={40} value={issuer} onChange={event => onIssuer(event.target.value)} />
+          </label>
+          <label>
+            선택한 행의 거래 종류
+            <select
+              value={kind}
+              onChange={event => {
+                const choice = tableRowKindChoiceSchema.safeParse(event.target.value);
+                if (choice.success) onKind(choice.data);
+              }}
+            >
+              <option value="">확인 필요</option>
+              <option value="purchase">소비</option>
+              <option value="refund">취소·환불</option>
+            </select>
+          </label>
+          <label>
+            선택한 행의 할부개월
+            <input
+              type="number"
+              min={1}
+              max={60}
+              value={installments}
+              onChange={event => onInstallments(Number(event.target.value))}
+            />
+          </label>
+        </div>
+        <p className="muted hint">1개월은 일시불 · 종류나 할부가 다른 행은 따로 가져오세요</p>
+        {notice && <p role="status">{notice}</p>}
+        <label className="table-choice approval">
           <input
-            type="number"
-            min={1}
-            max={60}
-            value={installments}
-            onChange={event => onInstallments(Number(event.target.value))}
+            type="checkbox"
+            checked={confirmed}
+            onChange={event => onConfirmed(event.target.checked)}
           />
+          선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.
         </label>
       </div>
-      <p className="muted hint">1개월은 일시불 · 종류나 할부가 다른 행은 따로 가져오세요</p>
-      {notice && <p role="status">{notice}</p>}
-      <label className="table-choice approval">
-        <input
-          type="checkbox"
-          checked={confirmed}
-          onChange={event => onConfirmed(event.target.checked)}
-        />
-        선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.
-      </label>
       <StepActions>
         {blockedReason && (
           <p id={reasonId} className="action-reason">

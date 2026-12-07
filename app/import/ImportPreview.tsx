@@ -263,6 +263,7 @@ function PreviewRowFields({
 function needsLook(row: PreviewRow): boolean {
   return (
     row.date === null ||
+    row.amount === null ||
     row.issues.includes(yearInferredIssue) ||
     row.issues.includes(repeatedIssue) ||
     row.issues.some(issue => !reviewNoteIssues.has(issue))
