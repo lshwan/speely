@@ -35,6 +35,7 @@ describe('typed won amounts', () => {
     expect(shownTypedWon('4,500.00')).toBe('4,500.00');
     expect(shownTypedWon('-5,000')).toBe('-5,000');
     expect(shownTypedWon('1500000000')).toBe('1,500,000,000');
+    expect(shownTypedWon('9'.repeat(25))).toBe('9'.repeat(25));
     expect(shownTypedWon('')).toBe('');
   });
 
@@ -45,5 +46,6 @@ describe('typed won amounts', () => {
     expect(caretAfterDigits('1,234,567', 1)).toBe(1);
     expect(caretAfterDigits('1,234,567', 0)).toBe(0);
     expect(caretAfterDigits('1,234', 9)).toBe(5);
+    expect(caretAfterDigits('４,５００.５', 2)).toBe(3);
   });
 });

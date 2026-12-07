@@ -48,13 +48,13 @@ export function shownTypedWon(typed: string): string {
   }
 }
 
-/** The digits of `typed` grouped by thousands, for a whole number too large to read as an amount. */
+const groupedDigitLimit = String(maximumAmountWon).length + 1;
+
+/** A whole number just past the largest amount, grouped by thousands; anything longer stays as typed. */
 function groupedDigits(typed: string): string {
-  return typed
-    .normalize('NFKC')
-    .replace(/\D/g, '')
-    .replace(/^0+/, '')
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const digits = typed.normalize('NFKC').replace(/\D/g, '').replace(/^0+/, '');
+  if (digits.length > groupedDigitLimit) return typed;
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 /** The number of digits in `text`, full-width ones included. */
@@ -68,7 +68,7 @@ export function caretAfterDigits(shown: string, digits: number): number {
 
   let seen = 0;
   for (let i = 0; i < shown.length; i++) {
-    if (/\d/.test(shown.charAt(i))) seen++;
+    if (/\d/.test(shown.charAt(i).normalize('NFKC'))) seen++;
     if (seen === digits) return i + 1;
   }
   return shown.length;
