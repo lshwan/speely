@@ -39,7 +39,7 @@ export function Sharing({
   setNotice: (s: string) => void;
 }) {
   const { loadMembers, loadInvites, createInvite, revokeInvite, joinInvite } = useSharingRequests();
-  const [members, setMembers] = useState<Member[]>([]);
+  const [members, setMembers] = useState<Member[] | null>(null);
   const [invites, setInvites] = useState<PendingInvite[]>([]);
   const [shownCode, setShownCode] = useState<ShownInviteCode | null>(null);
   const [joinRefusal, setJoinRefusal] = useState<string | null>(null);
@@ -130,12 +130,6 @@ export function Sharing({
     });
   }
 
-  const spending = spendingByMember(
-    rows,
-    members.map(member => member.id),
-    openedAt,
-  );
-
   return (
     <div className="sharing">
       <header className="sharing-header">
@@ -168,7 +162,17 @@ export function Sharing({
         onCopy={handleCopy}
         onCancel={handleCancel}
       />
-      <MemberSpendingList members={members} signedInAccountId={me.user.id} spending={spending} />
+      {members && (
+        <MemberSpendingList
+          members={members}
+          signedInAccountId={me.user.id}
+          spending={spendingByMember(
+            rows,
+            members.map(member => member.id),
+            openedAt,
+          )}
+        />
+      )}
     </div>
   );
 }

@@ -67,11 +67,11 @@ it('counts only this month’s instalment of a purchase spread over months', () 
     now,
   );
 
-  const partnerWon = spending.members.find(member => member.memberId === partnerId)?.amountWon;
-  expect(partnerWon).toBe(spending.totalWon);
-  expect(spending.totalWon).toBeGreaterThan(0);
-  expect(spending.totalWon).toBeLessThan(100_000);
-  expect(Number.isInteger(spending.totalWon)).toBe(true);
+  expect(spending.members).toEqual([
+    { memberId: ownerId, amountWon: 0 },
+    { memberId: partnerId, amountWon: 33_333 },
+  ]);
+  expect(spending.totalWon).toBe(33_333);
 });
 
 it('lists every member, with nothing spent as zero', () => {

@@ -146,6 +146,7 @@ test('sharing shows a member list failure instead of an unhandled rejection', as
   await membersFailed;
 
   await expect(page.locator('.banner.error')).toContainText('멤버 목록 시험 실패');
+  await expect(page.getByRole('list', { name: '이번 달 소비한 사람' })).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });
 
