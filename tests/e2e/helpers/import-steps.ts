@@ -27,9 +27,11 @@ export async function openPreviewRow(row: Locator): Promise<void> {
   await expect(summary).toHaveAttribute('aria-expanded', 'true');
 }
 
-/** Opens every preview row's fields. */
+/** Opens every preview row's fields, once the preview has rendered its rows. */
 export async function openPreviewRows(page: Page): Promise<void> {
-  for (const row of await page.locator('.draft').all()) await openPreviewRow(row);
+  const rows = page.locator('.draft');
+  await expect(rows.first()).toBeVisible();
+  for (const row of await rows.all()) await openPreviewRow(row);
 }
 
 /** Opens the preview's tools that change every row at once. */
