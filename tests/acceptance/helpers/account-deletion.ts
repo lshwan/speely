@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import { openSettings, type SyntheticAccount } from '../../device/helpers/account-screens';
+import { openSettingsSection, type SyntheticAccount } from '../../device/helpers/account-screens';
 import type { Device } from '../../device/helpers/devices';
 
 /** An open app checks for a deletion made elsewhere every 30 seconds. */
@@ -10,7 +10,7 @@ function deletionPanel(device: Device): Locator {
 }
 
 export async function previewDeletion(device: Device): Promise<Locator> {
-  await openSettings(device);
+  await openSettingsSection(device, '계정 탈퇴');
   const panel = deletionPanel(device);
   await device.press(panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인', exact: true }));
   return panel;

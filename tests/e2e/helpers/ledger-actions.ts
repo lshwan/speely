@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { Category, WidgetPeriod } from './ledger-views';
 import { openAppPage } from './ledger-views';
+import { openSettingsSection } from './settings';
 import { bulkConfirmUndoWindowMs } from '../../../app/ledger/useBulkConfirm';
 
 const bulkConfirmSaveTimeoutMs = 10000;
@@ -123,7 +124,7 @@ function sharedCategoryRow(page: Page, name: string): Locator {
 }
 
 export async function renameSharedCategory(page: Page, from: string, to: string): Promise<void> {
-  await openSettings(page);
+  await openSettingsSection(page, '함께 쓰는 카테고리');
   const row = sharedCategoryRow(page, from);
   await row.getByLabel(`${from} 이름`, { exact: true }).fill(to);
   await row.getByRole('button', { name: '이름 저장', exact: true }).click();
@@ -135,7 +136,7 @@ async function toggleSharedCategory(
   name: string,
   { press, then }: { press: '보관' | '다시 사용'; then: '보관' | '다시 사용' },
 ): Promise<void> {
-  await openSettings(page);
+  await openSettingsSection(page, '함께 쓰는 카테고리');
   const row = sharedCategoryRow(page, name);
   await row.getByRole('button', { name: press, exact: true }).click();
   await expect(row.getByRole('button', { name: then, exact: true })).toBeVisible();

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { openSettings, openTab, sharedAccount } from './helpers/account-screens';
+import { openSettingsSection, openTab, sharedAccount } from './helpers/account-screens';
 import { devicesFor, startingDevices, type Device } from './helpers/devices';
 import {
   csvColumns,
@@ -40,7 +40,7 @@ for (const startedOn of startingDevices) {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
     const { actor } = devices;
     const account = await sharedAccount(devices, '공통 카테고리');
-    await openSettings(actor);
+    await openSettingsSection(actor, '함께 쓰는 카테고리');
     const panel = settingsPanel(actor, '함께 쓰는 카테고리');
     await panel.getByLabel('카테고리 이름', { exact: true }).fill('아이 간식');
     await panel.getByRole('combobox', { name: '기본 분류', exact: true }).selectOption('식비');
@@ -72,7 +72,7 @@ for (const startedOn of startingDevices) {
       viewer: account.name,
     });
 
-    await openSettings(actor);
+    await openSettingsSection(actor, '함께 쓰는 카테고리');
     await panel.getByRole('textbox', { name: '아이 간식 이름', exact: true }).fill('아이 간식비');
     await actor.press(panel.getByRole('button', { name: '이름 저장', exact: true }));
     await expect(
@@ -84,7 +84,7 @@ for (const startedOn of startingDevices) {
     });
 
     // Archiving hides the category from new records; past records keep its name and their own bar.
-    await openSettings(actor);
+    await openSettingsSection(actor, '함께 쓰는 카테고리');
     await actor.press(panel.getByRole('button', { name: '보관', exact: true }));
     await expect(panel.locator('.group-category-row')).toContainText('식비 · 보관됨');
     const dialog = await openImport(actor);
@@ -100,7 +100,7 @@ for (const startedOn of startingDevices) {
       viewer: account.name,
     });
 
-    await openSettings(actor);
+    await openSettingsSection(actor, '함께 쓰는 카테고리');
     await actor.press(panel.getByRole('button', { name: '다시 사용', exact: true }));
     await expect(panel.locator('.group-category-row')).not.toContainText('보관됨');
     await expectLedgerViewsOnBoth(devices, {
@@ -116,16 +116,17 @@ for (const startedOn of startingDevices) {
     const devices = devicesFor(startedOn, { onPhone, onWeb });
     const { actor, observer } = devices;
     const account = await sharedAccount(devices, '분류 규칙', 'never-agreed');
-    await openSettings(actor);
+    await openSettingsSection(actor, '나의 분류 규칙');
     const panel = settingsPanel(actor, '나의 분류 규칙');
     await panel.getByLabel('가맹점에 포함된 말', { exact: true }).fill('규칙카페');
     await panel.getByRole('combobox', { name: '분류', exact: true }).selectOption('카페');
+    await actor.press(panel.locator('summary', { hasText: '더 보기' }));
     await panel.getByLabel('최대 금액 (선택)', { exact: true }).fill('10000');
     await actor.press(panel.getByRole('button', { name: '분류 규칙 추가', exact: true }));
     await expect(panel.locator('.rule-row')).toContainText('규칙카페 → 카페');
     await expect(panel.locator('.rule-row')).toContainText('10,000원 이하');
     await observer.restart();
-    await openSettings(observer);
+    await openSettingsSection(observer, '나의 분류 규칙');
     await expect(settingsPanel(observer, '나의 분류 규칙').locator('.rule-row')).toContainText(
       '규칙카페 → 카페',
     );
@@ -144,7 +145,7 @@ for (const startedOn of startingDevices) {
     const rows: LedgerRow[] = [{ ...ruled, category: '카페', status: 'confirmed' }, large, plain];
     await expectLedgerViewsOnBoth(devices, { state: { rows }, viewer: account.name });
 
-    await openSettings(actor);
+    await openSettingsSection(actor, '나의 분류 규칙');
     await actor.press(
       panel.locator('.rule-row').getByRole('button', { name: '삭제', exact: true }),
     );
@@ -167,7 +168,7 @@ for (const startedOn of startingDevices) {
       settingsPanel(device, '소비 패턴 개선 참여').getByLabel('선택적으로 참여하기', {
         exact: true,
       });
-    await openSettings(actor);
+    await openSettingsSection(actor, '소비 패턴 개선 참여');
     await expect(consent(actor)).not.toBeChecked();
     await actor.press(consent(actor));
     await expect(
@@ -178,10 +179,10 @@ for (const startedOn of startingDevices) {
     ).toBeVisible();
 
     await actor.restart();
-    await openSettings(actor);
+    await openSettingsSection(actor, '소비 패턴 개선 참여');
     await expect(consent(actor)).toBeChecked();
     await observer.restart();
-    await openSettings(observer);
+    await openSettingsSection(observer, '소비 패턴 개선 참여');
     await expect(consent(observer)).toBeChecked();
 
     await actor.press(consent(actor));
@@ -193,7 +194,7 @@ for (const startedOn of startingDevices) {
     ).toBeVisible();
     await expect(consent(actor)).not.toBeChecked();
     await observer.restart();
-    await openSettings(observer);
+    await openSettingsSection(observer, '소비 패턴 개선 참여');
     await expect(consent(observer)).not.toBeChecked();
   });
 

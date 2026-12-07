@@ -1,5 +1,6 @@
 import { CategorySelect, categoryLabel } from './CategorySelect';
 import { useEffect, useState, type FormEvent } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { apiGet, apiSend } from '../api';
 import { useAsyncAction } from '../useAsyncAction';
 import {
@@ -81,6 +82,12 @@ export function RulesPanel({
     });
   }
 
+  function openInvalidField(event: FormEvent<HTMLFormElement>) {
+    const more = event.target instanceof Element ? event.target.closest('details') : null;
+    // Opened in the DOM at once, so the browser can still focus the field and show its message.
+    if (more) more.open = true;
+  }
+
   return (
     <section className="panel settings-panel">
       <h2>나의 분류 규칙</h2>
@@ -93,38 +100,40 @@ export function RulesPanel({
           {ruleAction.failure}
         </p>
       )}
-      {rules
-        .filter(r => r.ownerId === userId)
-        .map(({ id, rule }) => (
-          <div className="rule-row" key={id}>
-            <span>
-              <strong>{rule.merchantContains}</strong> → {categoryLabel(rule, groupCategories)}
-              {groupCategories.find(c => c.id === rule.groupCategoryId)?.archived
-                ? ' (보관됨 · 적용 중지)'
-                : ''}
-              <small>
-                {rule.maxAmount !== null
-                  ? `${rule.maxAmount.toLocaleString('ko-KR')}원 이하`
-                  : '금액 제한 없음'}
-                {rule.startHour !== null ? ` · ${rule.startHour}시~${rule.endHour}시` : ''}
-              </small>
-            </span>
-            <button
-              disabled={busy}
-              onClick={() =>
-                void ruleAction.run(async () => {
-                  await apiSend(acknowledgementSchema, `/groups/${group}/rules/${id}`, {
-                    method: 'DELETE',
-                  });
-                  setRules(rows => rows.filter(r => r.id !== id));
-                })
-              }
-            >
-              삭제
-            </button>
-          </div>
-        ))}
-      <form onSubmit={submit}>
+      <div className="settings-list">
+        {rules
+          .filter(r => r.ownerId === userId)
+          .map(({ id, rule }) => (
+            <div className="rule-row" key={id}>
+              <span>
+                <strong>{rule.merchantContains}</strong> → {categoryLabel(rule, groupCategories)}
+                {groupCategories.find(c => c.id === rule.groupCategoryId)?.archived
+                  ? ' (보관됨 · 적용 중지)'
+                  : ''}
+                <small>
+                  {rule.maxAmount !== null
+                    ? `${rule.maxAmount.toLocaleString('ko-KR')}원 이하`
+                    : '금액 제한 없음'}
+                  {rule.startHour !== null ? ` · ${rule.startHour}시~${rule.endHour}시` : ''}
+                </small>
+              </span>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void ruleAction.run(async () => {
+                    await apiSend(acknowledgementSchema, `/groups/${group}/rules/${id}`, {
+                      method: 'DELETE',
+                    });
+                    setRules(rows => rows.filter(r => r.id !== id));
+                  })
+                }
+              >
+                삭제
+              </button>
+            </div>
+          ))}
+      </div>
+      <form onSubmit={submit} onInvalidCapture={openInvalidField}>
         <div className="form-grid">
           <label>
             가맹점에 포함된 말
@@ -143,19 +152,27 @@ export function RulesPanel({
               }}
             />
           </label>
-          <label>
-            최대 금액 (선택)
-            <input name="maxAmount" type="number" min={1} max={1000000000} />
-          </label>
-          <label>
-            시작 시간 (선택)
-            <input name="startHour" type="number" min={0} max={23} />
-          </label>
-          <label>
-            종료 시간 (선택)
-            <input name="endHour" type="number" min={0} max={23} />
-          </label>
         </div>
+        <details className="more-fields">
+          <summary>
+            더 보기
+            <ChevronDown size={15} aria-hidden="true" />
+          </summary>
+          <div className="form-grid">
+            <label>
+              최대 금액 (선택)
+              <input name="maxAmount" type="number" min={1} max={1000000000} />
+            </label>
+            <label>
+              시작 시간 (선택)
+              <input name="startHour" type="number" min={0} max={23} />
+            </label>
+            <label>
+              종료 시간 (선택)
+              <input name="endHour" type="number" min={0} max={23} />
+            </label>
+          </div>
+        </details>
         <button className="primary" disabled={busy}>
           분류 규칙 추가
         </button>

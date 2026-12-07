@@ -2,12 +2,12 @@ import { test, expect, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { e2eDatabasePath, e2eOrigin } from './helpers/e2e-servers';
+import { openSettingsSection } from './helpers/settings';
 import {
   addWidget,
   confirmReview,
   editPeople,
   editWidget,
-  openSettings,
   recordManually,
   recordRefund,
   removeWidget,
@@ -328,7 +328,7 @@ test('a personal rule confirms only matching imports and deleting it sends new o
   const owner = await registerSyntheticAccount(page.request, '규칙 작성자');
   const group = owner.personalGroupId;
   await openLedger(page, group);
-  await openSettings(page);
+  await openSettingsSection(page, '나의 분류 규칙');
   await page.getByRole('textbox', { name: '가맹점에 포함된 말', exact: true }).fill('정기주차');
   await page.getByRole('combobox', { name: '분류', exact: true }).selectOption('교통');
   await page.getByRole('button', { name: '분류 규칙 추가', exact: true }).click();
@@ -353,7 +353,7 @@ test('a personal rule confirms only matching imports and deleting it sends new o
 
   await expectLedgerViews(page, { state: { rows }, viewer: owner.name });
 
-  await openSettings(page);
+  await openSettingsSection(page, '나의 분류 규칙');
   await page.locator('.rule-row').getByRole('button', { name: '삭제', exact: true }).click();
   await expect(page.locator('.rule-row')).toHaveCount(0);
   await seedTransactions(page.request, {

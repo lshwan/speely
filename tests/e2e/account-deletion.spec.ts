@@ -87,6 +87,7 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
       .getByRole('button', { name: /^설정( 열기)?$/ })
       .filter({ visible: true })
       .click();
+    await page.getByRole('button', { name: '계정 탈퇴', exact: true }).click();
     const panel = page.getByRole('region', { name: '계정 탈퇴' });
     await panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인' }).click();
     await panel.getByLabel('나의 가계부의 다음 관리자').selectOption(familyMember.user.id);
@@ -337,6 +338,7 @@ test('recovers actual committed deletion when its HTTP response is lost and resu
     .getByRole('button', { name: /^설정( 열기)?$/ })
     .filter({ visible: true })
     .click();
+  await page.getByRole('button', { name: '계정 탈퇴', exact: true }).click();
   const panel = page.getByRole('region', { name: '계정 탈퇴' });
   await panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인' }).click();
 
@@ -415,6 +417,7 @@ test('keeps local drafts when the deletion never reached the server and allows a
     .getByRole('button', { name: /^설정( 열기)?$/ })
     .filter({ visible: true })
     .click();
+  await page.getByRole('button', { name: '계정 탈퇴', exact: true }).click();
   const panel = page.getByRole('region', { name: '계정 탈퇴' });
   await panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인' }).click();
 
@@ -497,6 +500,7 @@ test('a refusal that lands while the deletion response is on its way leaves no e
     .getByRole('button', { name: /^설정( 열기)?$/ })
     .filter({ visible: true })
     .click();
+  await page.getByRole('button', { name: '계정 탈퇴', exact: true }).click();
   const panel = page.getByRole('region', { name: '계정 탈퇴' });
   await panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인' }).click();
   await panel.getByLabel('탈퇴 확인 비밀번호').fill(password);

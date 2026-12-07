@@ -77,6 +77,7 @@ try {
         (await store.db.prepare('SELECT id FROM users WHERE email=?').get(email))!.id,
       );
       await page.getByRole('button', { name: mobile ? '설정 열기' : '설정', exact: true }).click();
+      await page.getByRole('button', { name: '이메일 인증', exact: true }).click();
 
       await page.getByLabel('인증 요청용 현재 비밀번호').fill(password);
       await page.getByRole('button', { name: '인증 메일 요청', exact: true }).click();
@@ -87,6 +88,7 @@ try {
       expect(mail).toHaveLength(1);
       expect(mail[0].to).toBe(email);
 
+      await page.getByRole('button', { name: '설정 목록으로 돌아가기', exact: true }).click();
       await page.getByRole('button', { name: '이 계정에서 로그아웃', exact: true }).click();
       await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
 

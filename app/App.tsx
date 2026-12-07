@@ -33,6 +33,11 @@ import { failureMessage } from '../domain/failure-message';
 import { useLedger, type DesignRefresh } from './ledger/useLedger';
 import { usePatternConsent } from './account/usePatternConsent';
 import { useCaptureAcknowledgement } from './native/useCaptureAcknowledgement';
+import { useCaptureSupported } from './native/useCaptureSupported';
+import { SettingsIndex } from './account/SettingsIndex';
+import { SettingsBackHeading } from './account/SettingsBackHeading';
+import { useSettingsSection, type SettingsSection } from './account/useSettingsSection';
+import { Disclosure } from './design/Disclosure';
 import React, {
   useEffect,
   useEffectEvent,
@@ -102,6 +107,8 @@ function App() {
 
   const agreeToCategories = useCategoryAgreement();
   const [page, setPage] = useState<Page>('dashboard');
+  const settingsScreen = useSettingsSection();
+  const captureSupported = useCaptureSupported();
 
   const [group, setGroup] = useState('');
 
@@ -267,6 +274,7 @@ function App() {
   /** Leaving the review page ends a bulk confirm's undo window, so other pages show it saved. */
   function showPage(next: Page) {
     if (page === 'review' && next !== 'review') void bulkConfirm.commitNow();
+    settingsScreen.close();
     setPage(next);
   }
 
@@ -285,6 +293,7 @@ function App() {
   function clearLedgerScreen() {
     ledger.clear();
     setGroup('');
+    settingsScreen.close();
     setPage('dashboard');
   }
 
@@ -692,22 +701,38 @@ function App() {
     };
   };
 
-  const renderSettings = (): PageView => {
-    return {
-      heading: renderPageHeading(),
-      main: (
-        <>
-          <section className="panel settings-panel">
-            <h2>내 계정</h2>
-            <p>{me.user.name}님으로 로그인했어요.</p>
-            <button className="secondary" disabled={busy} onClick={() => void run(session.logout)}>
-              <LogOut size={17} />이 계정에서 로그아웃
-            </button>
-            <a className="policy-link" href={privacyPolicyUrl}>
-              개인정보 처리방침
-            </a>
-          </section>
-          {deviceErasureMessage && <p role="status">{deviceErasureMessage}</p>}
+  const renderSettingsSection = (section: SettingsSection): ReactNode => {
+    switch (section) {
+      case 'password':
+        return (
+          <PasswordPanel onBusyChange={setPanelBusy} onSessionRefresh={session.confirmSession} />
+        );
+      case 'email':
+        return <EmailVerificationPanel key={'email-' + me.user.id} />;
+      case 'capture':
+        return <CapturePanel key={me.user.id} userId={me.user.id} onReview={importDialog.open} />;
+      case 'categories':
+        return (
+          <GroupCategoriesPanel
+            key={`categories:${group}`}
+            group={group}
+            categories={groupCategories}
+            onChange={ledger.refresh}
+          />
+        );
+      case 'rules':
+        return (
+          <RulesPanel
+            key={group}
+            group={group}
+            userId={me.user.id}
+            groupCategories={groupCategories}
+          />
+        );
+      case 'patterns':
+        return renderPatternConsent();
+      case 'deletion':
+        return (
           <AccountDeletionPanel
             ownerId={me.user.id}
             onBusyChange={setPanelBusy}
@@ -716,54 +741,79 @@ function App() {
               session.handOffToErasure();
             }}
           />
-          <EmailVerificationPanel key={'email-' + me.user.id} />
-          <PasswordPanel onBusyChange={setPanelBusy} onSessionRefresh={session.confirmSession} />
-          <CapturePanel key={me.user.id} userId={me.user.id} onReview={importDialog.open} />
-          <GroupCategoriesPanel
-            key={`categories:${group}`}
-            group={group}
-            categories={groupCategories}
-            onChange={ledger.refresh}
-          />
-          <RulesPanel
-            key={group}
-            group={group}
-            userId={me.user.id}
-            groupCategories={groupCategories}
-          />
-          <section className="panel settings-panel">
-            <h2>소비 패턴 개선 참여</h2>
-            <p>
-              확정한 분류의 금액 구간과 시간대 등을 사용해 모호한 소비의 분류를 개선합니다. 이름,
-              정확한 거래 시각과 가맹점은 공통 패턴에 포함하지 않아요. 참여하지 않아도 가계부를
-              사용할 수 있어요.
-            </p>
-            <label className="toggle-row">
-              <span>선택적으로 참여하기</span>
-              <input
-                type="checkbox"
-                checked={me.consent.enabled}
-                disabled={busy}
-                onChange={e => {
-                  const enabled = e.target.checked;
+        );
+      default: {
+        const unhandled: never = section;
+        return unhandled;
+      }
+    }
+  };
 
-                  void run(async () => {
-                    await choosePatternConsent(enabled);
-                    session.updateAccount(current => ({
-                      ...current,
-                      consent: { ...current.consent, enabled },
-                    }));
-                    setNotice(
-                      enabled
-                        ? '지금부터 확인하는 분류가 개선에 기여해요.'
-                        : '참여를 철회하고 기존 기여 데이터를 삭제했어요.',
-                    );
-                  });
-                }}
-              />
-            </label>
-            <small>다른 사업 활용이나 외부 판매는 이 동의에 포함되지 않습니다.</small>
-          </section>
+  const renderPatternConsent = () => (
+    <section className="panel settings-panel">
+      <h2>소비 패턴 개선 참여</h2>
+      <Disclosure line="이름과 가맹점은 공통 패턴에 포함하지 않아요">
+        <p>
+          확정한 분류의 금액 구간과 시간대 등을 사용해 모호한 소비의 분류를 개선합니다. 이름, 정확한
+          거래 시각과 가맹점은 공통 패턴에 포함하지 않아요. 참여하지 않아도 가계부를 사용할 수
+          있어요.
+        </p>
+        <p>다른 사업 활용이나 외부 판매는 이 동의에 포함되지 않습니다.</p>
+      </Disclosure>
+      <label className="toggle-row">
+        <span>선택적으로 참여하기</span>
+        <input
+          type="checkbox"
+          checked={me.consent.enabled}
+          disabled={busy}
+          onChange={e => {
+            const enabled = e.target.checked;
+
+            void run(async () => {
+              await choosePatternConsent(enabled);
+              session.updateAccount(current => ({
+                ...current,
+                consent: { ...current.consent, enabled },
+              }));
+              setNotice(
+                enabled
+                  ? '지금부터 확인하는 분류가 개선에 기여해요.'
+                  : '참여를 철회하고 기존 기여 데이터를 삭제했어요.',
+              );
+            });
+          }}
+        />
+      </label>
+    </section>
+  );
+
+  const renderSettings = (): PageView => {
+    const { section } = settingsScreen;
+
+    if (section !== null)
+      return {
+        heading: <SettingsBackHeading title={pageTitles.settings} onBack={settingsScreen.close} />,
+        main: (
+          <div className={`settings-screen settings-${section}`}>
+            {renderSettingsSection(section)}
+          </div>
+        ),
+      };
+
+    return {
+      heading: renderPageHeading(),
+      main: (
+        <>
+          {deviceErasureMessage && <p role="status">{deviceErasureMessage}</p>}
+          <SettingsIndex
+            userId={me.user.id}
+            userName={me.user.name}
+            busy={busy}
+            privacyPolicyUrl={privacyPolicyUrl}
+            showCapture={captureSupported}
+            onOpen={settingsScreen.open}
+            onLogout={() => void run(session.logout)}
+          />
         </>
       ),
     };

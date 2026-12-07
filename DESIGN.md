@@ -312,7 +312,7 @@ Inside the page frame (below), the chat and sharing pages make `.page-body` a fl
 
 **The page frame (Q1).** Every page except the dashboard is framed: the main column is fixed to the visible height (`--visible-height`, which follows the on-screen keyboard), and the topbar, banners and page heading stay put while `.page-body` scrolls inside it. The document itself never scrolls. A list that grows with the ledger scrolls inside `.page-body` (or a child it makes the scroller, such as a month's rows under sticky day headers). The dashboard alone scrolls the page. `tests/e2e/app-shell.spec.ts` checks this at 390x844, 1024x768 and 1440x900.
 
-**Known gap.** The settings page still stacks every panel in one inner scroll (the settings unit makes it an index).
+**Settings (Q7).** 설정 is an index of grouped rows (계정, 가계부, 개인정보; `app/account/SettingsIndex.tsx`), each opening one sub-screen; 계정 탈퇴 sits last in its own `danger-edge` row. Email verification is listed only when the server can send mail, and 문자·앱 알림 가져오기 only in the Android app. A sub-screen's heading is a back chevron ("설정 목록으로 돌아가기") before 설정; each sub-screen is a history entry, so the browser's and Android's back return to the index too. A long list (categories, rules) scrolls inside its panel. The pattern consent and the deletion notice are one `Disclosure` line each. `tests/e2e/settings-layout.spec.ts` checks the index and every web sub-screen at 390x844 and 1440x900. **Known gap:** the Android-only capture sub-screen still scrolls inside the page body.
 
 ### Named Rules
 

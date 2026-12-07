@@ -83,7 +83,28 @@ export async function openSettings(device: Device): Promise<void> {
     .or(page.getByRole('button', { name: '설정', exact: true }))
     .filter({ visible: true });
   await device.press(settings);
-  await expect(page.getByRole('heading', { name: '내 계정', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '계정 탈퇴', exact: true })).toBeVisible();
+}
+
+/** The settings index rows, each named as the sub-screen it opens. */
+export type SettingsSectionName =
+  | '비밀번호 변경'
+  | '이메일 인증'
+  | '문자·앱 알림 가져오기'
+  | '함께 쓰는 카테고리'
+  | '나의 분류 규칙'
+  | '소비 패턴 개선 참여'
+  | '계정 탈퇴';
+
+/** Open settings, then the sub-screen behind one of its rows. */
+export async function openSettingsSection(
+  device: Device,
+  name: SettingsSectionName,
+): Promise<void> {
+  await openSettings(device);
+  const page = device.page();
+  await device.press(page.getByRole('button', { name, exact: true }));
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 }
 
 // The review tab's name carries its pending count when there is one ("분류 확인 3").

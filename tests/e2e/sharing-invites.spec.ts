@@ -141,6 +141,7 @@ test('invite actions wait while another action of the app is running', async ({
   const account = await registerSyntheticAccount(page.request, '초대한 사람');
   await openLedger(page, account.personalGroupId);
   await page.getByRole('button', { name: isMobile ? '설정 열기' : '설정', exact: true }).click();
+  await page.getByRole('button', { name: '소비 패턴 개선 참여', exact: true }).click();
 
   const heldConsent: Array<() => void> = [];
   await page.route('**/api/consent', async route => {

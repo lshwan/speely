@@ -1,4 +1,4 @@
-import { openSettings, openTab } from '../../device/helpers/account-screens';
+import { openSettingsSection, openTab } from '../../device/helpers/account-screens';
 import {
   csvColumns,
   csvTable,
@@ -52,16 +52,17 @@ test('[W15] a personal rule confirms matching imported rows without review, and 
   );
   const { actor, observer } = devices;
   const today = seoulToday();
-  await openSettings(actor);
+  await openSettingsSection(actor, '나의 분류 규칙');
   const panel = settingsPanel(actor, '나의 분류 규칙');
   await panel.getByLabel('가맹점에 포함된 말', { exact: true }).fill('규칙카페');
   await panel.getByRole('combobox', { name: '분류', exact: true }).selectOption('카페');
+  await actor.press(panel.locator('summary', { hasText: '더 보기' }));
   await panel.getByLabel('최대 금액 (선택)', { exact: true }).fill('10000');
   await actor.press(panel.getByRole('button', { name: '분류 규칙 추가', exact: true }));
   await expect(panel.locator('.rule-row')).toContainText('규칙카페 → 카페');
   await expect(panel.locator('.rule-row')).toContainText('10,000원 이하');
   await observer.restart();
-  await openSettings(observer);
+  await openSettingsSection(observer, '나의 분류 규칙');
   await expect(settingsPanel(observer, '나의 분류 규칙').locator('.rule-row')).toContainText(
     '규칙카페 → 카페',
   );
@@ -80,7 +81,7 @@ test('[W15] a personal rule confirms matching imported rows without review, and 
   const rows: LedgerRow[] = [{ ...ruled, category: '카페', status: 'confirmed' }, large, plain];
   await expectLedgerViewsOnBoth(devices, { state: { rows }, viewer: account.name });
 
-  await openSettings(actor);
+  await openSettingsSection(actor, '나의 분류 규칙');
   await actor.press(panel.locator('.rule-row').getByRole('button', { name: '삭제', exact: true }));
   await expect(panel.locator('.rule-row')).toHaveCount(0);
   const later = { merchant: '규칙카페 역삼', amountWon: 5000 };

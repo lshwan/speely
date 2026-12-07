@@ -1,5 +1,5 @@
 import { expect, type Locator } from '@playwright/test';
-import { openSettings, type SyntheticAccount } from '../../device/helpers/account-screens';
+import { openSettingsSection, type SyntheticAccount } from '../../device/helpers/account-screens';
 import type { Device } from '../../device/helpers/devices';
 import { openImport, recordManually } from '../../device/helpers/ledger-screens';
 import {
@@ -24,7 +24,7 @@ export async function relabelSharedCategory(
   account: SyntheticAccount,
 ): Promise<void> {
   const { actor } = devices;
-  await openSettings(actor);
+  await openSettingsSection(actor, '함께 쓰는 카테고리');
   const panel = settingsPanel(actor, '함께 쓰는 카테고리');
   await panel.getByLabel('카테고리 이름', { exact: true }).fill('아이 간식');
   await panel.getByRole('combobox', { name: '기본 분류', exact: true }).selectOption('식비');
@@ -56,7 +56,7 @@ export async function relabelSharedCategory(
     viewer: account.name,
   });
 
-  await openSettings(actor);
+  await openSettingsSection(actor, '함께 쓰는 카테고리');
   await panel.getByRole('textbox', { name: '아이 간식 이름', exact: true }).fill('아이 간식비');
   await actor.press(panel.getByRole('button', { name: '이름 저장', exact: true }));
   await expect(panel.getByRole('textbox', { name: '아이 간식비 이름', exact: true })).toBeVisible();
@@ -66,7 +66,7 @@ export async function relabelSharedCategory(
   });
 
   // Archiving hides the category from new records; past records keep its name and their own bar.
-  await openSettings(actor);
+  await openSettingsSection(actor, '함께 쓰는 카테고리');
   await actor.press(panel.getByRole('button', { name: '보관', exact: true }));
   await expect(panel.locator('.group-category-row')).toContainText('식비 · 보관됨');
   const dialog = await openImport(actor);
@@ -82,7 +82,7 @@ export async function relabelSharedCategory(
     viewer: account.name,
   });
 
-  await openSettings(actor);
+  await openSettingsSection(actor, '함께 쓰는 카테고리');
   await actor.press(panel.getByRole('button', { name: '다시 사용', exact: true }));
   await expect(panel.locator('.group-category-row')).not.toContainText('보관됨');
   await expectLedgerViewsOnBoth(devices, {
@@ -98,7 +98,7 @@ export async function togglePatternConsent({ actor, observer }: DevicePair): Pro
     settingsPanel(device, '소비 패턴 개선 참여').getByLabel('선택적으로 참여하기', {
       exact: true,
     });
-  await openSettings(actor);
+  await openSettingsSection(actor, '소비 패턴 개선 참여');
   await expect(consent(actor)).not.toBeChecked();
   await actor.press(consent(actor));
   await expect(
@@ -109,10 +109,10 @@ export async function togglePatternConsent({ actor, observer }: DevicePair): Pro
   ).toBeVisible();
 
   await actor.restart();
-  await openSettings(actor);
+  await openSettingsSection(actor, '소비 패턴 개선 참여');
   await expect(consent(actor)).toBeChecked();
   await observer.restart();
-  await openSettings(observer);
+  await openSettingsSection(observer, '소비 패턴 개선 참여');
   await expect(consent(observer)).toBeChecked();
 
   await actor.press(consent(actor));
@@ -124,6 +124,6 @@ export async function togglePatternConsent({ actor, observer }: DevicePair): Pro
   ).toBeVisible();
   await expect(consent(actor)).not.toBeChecked();
   await observer.restart();
-  await openSettings(observer);
+  await openSettingsSection(observer, '소비 패턴 개선 참여');
   await expect(consent(observer)).not.toBeChecked();
 }

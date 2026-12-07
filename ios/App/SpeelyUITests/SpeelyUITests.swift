@@ -462,6 +462,7 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertEqual(webView.textFields["가맹점 이름"].value as? String, "IOS DELETE DRAFT")
     tapRevealed(webView.buttons["가져오기 닫기"], in: webView)
     tapAfterAppearing(webView.buttons["설정 열기"], timeout: 15)
+    tapAfterAppearing(webView.buttons["계정 탈퇴"], timeout: 15)
     let deletionPreview = webView.buttons["탈퇴 전 삭제 내용 확인"]
     XCTAssertTrue(deletionPreview.waitForExistence(timeout: 15))
     tapVisibleControl(app, deletionPreview)
@@ -613,6 +614,7 @@ final class SpeelyUITests: XCTestCase {
       webView, name: "iOS Category Tester",
       email: accountEmail(orLocal: "ios-category-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["설정 열기"], timeout: 30)
+    tapAfterAppearing(webView.buttons["함께 쓰는 카테고리"], timeout: 15)
     let newCategoryName = webView.textFields["예: 아이 간식"]
     XCTAssertTrue(newCategoryName.waitForExistence(timeout: 15))
     typeText("IOS SNACK", into: newCategoryName)
@@ -633,6 +635,7 @@ final class SpeelyUITests: XCTestCase {
     selectCategory(app, webView, "IOS SCHOOL")
     tapRevealed(webView.buttons["기록 저장"], in: webView)
     tapRevealed(webView.buttons["설정 열기"], in: webView)
+    tapAfterAppearing(webView.buttons["함께 쓰는 카테고리"], timeout: 15)
     let archiveCategory = webView.buttons["보관"]
     scrollUntilHittable(archiveCategory, in: webView, direction: .up, maximumSwipes: 10)
     XCTAssertTrue(archiveCategory.isHittable)
@@ -650,6 +653,7 @@ final class SpeelyUITests: XCTestCase {
     let restored = relaunchAndWaitForTotal(app, "6,500")
     attachScreenshot(of: app, named: "Shared category diary after restart")
     tapRevealed(restored.buttons["설정 열기"], in: restored)
+    tapAfterAppearing(restored.buttons["함께 쓰는 카테고리"], timeout: 15)
     XCTAssertTrue(restored.textFields["IOS SCHOOL 이름"].waitForExistence(timeout: 15))
     XCTAssertTrue(restored.buttons["다시 사용"].exists)
   }
@@ -660,6 +664,7 @@ final class SpeelyUITests: XCTestCase {
     let email = accountEmail(orLocal: "ios-password-\(UUID().uuidString.lowercased())@example.test")
     registerAccount(webView, name: "iOS Password Tester", email: email)
     tapAfterAppearing(webView.buttons["설정 열기"], timeout: 30)
+    tapAfterAppearing(webView.buttons["비밀번호 변경"], timeout: 15)
     let currentPassword = webView.secureTextFields["현재 비밀번호"]
     XCTAssertTrue(currentPassword.waitForExistence(timeout: 15))
     typeText(testPassword, into: currentPassword)
@@ -670,7 +675,8 @@ final class SpeelyUITests: XCTestCase {
       firstElement(in: webView.staticTexts, labelContaining: "비밀번호를 변경했어요")
         .waitForExistence(timeout: 20))
 
-    webView.swipeUp()
+    tapRevealed(webView.buttons["설정 목록으로 돌아가기"], in: webView)
+    tapAfterAppearing(webView.buttons["함께 쓰는 카테고리"], timeout: 15)
     let newCategoryName = webView.textFields["예: 아이 간식"]
     XCTAssertTrue(newCategoryName.waitForExistence(timeout: 15))
     typeText("PASSWORD SESSION", into: newCategoryName)
