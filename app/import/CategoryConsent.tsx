@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { categoryDisclosure } from '../../domain/jev-category';
+import { categoryDisclosure, categoryDisclosureLine } from '../../domain/jev-category';
 import { failureMessage } from '../../domain/failure-message';
 import { categoryPolicySection } from '../../domain/policy-pages';
 import { usePrivacyPolicyUrl } from '../account/usePrivacyPolicyUrl';
+import { Disclosure } from '../design/Disclosure';
 import { useAsyncAction } from '../useAsyncAction';
 
 /** Whether categorization suggestions may be requested; `offline` has no confirmed account to agree for. */
@@ -27,9 +28,11 @@ export function CategoryConsent({
   switch (consent.status) {
     case 'agreed':
       return (
-        <p className="muted">
-          {categoryDisclosure} {details}
-        </p>
+        <Disclosure line={categoryDisclosureLine}>
+          <p>
+            {categoryDisclosure} {details}
+          </p>
+        </Disclosure>
       );
     case 'asking':
       return (

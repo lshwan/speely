@@ -184,7 +184,7 @@ for (const startedOn of startingDevices) {
     const draft = resumed.getByRole('region', { name: '보관한 수동 초안' });
     await expect(draft).toContainText(`${stew.merchant} · 8800`);
     await actor.press(draft.getByRole('button', { name: '보관한 초안 이어 쓰기', exact: true }));
-    await expect(resumed.getByLabel('금액', { exact: true })).toHaveValue('8800');
+    await expect(resumed.getByLabel('금액', { exact: true })).toHaveValue('8,800');
     await actor.press(resumed.getByRole('button', { name: '기록 저장', exact: true }));
     await expect(resumed).toBeHidden();
     await expectLedgerViewsOnBoth(devices, {

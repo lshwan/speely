@@ -1,5 +1,6 @@
 /** Keeping the source and its review on the device, and recovering or deleting what was kept. */
 import { CircleCheck } from 'lucide-react';
+import { Disclosure } from '../design/Disclosure';
 
 export function ImportDraftControls({
   failed,
@@ -82,11 +83,13 @@ export function ImportDraftControls({
             보관됨
           </span>
         )}
+        <Disclosure line="이 기기에 7일간 암호화 보관해요">
+          <p>
+            선택하면 원문과 수정 내역을 이 기기에 암호화해 7일간 보관합니다. 서버로 보내지 않으며,
+            만료 후 다음 확인 때 삭제됩니다.
+          </p>
+        </Disclosure>
       </div>
-      <p className="muted">
-        선택하면 원문과 수정 내역을 이 기기에 암호화해 7일간 보관합니다. 서버로 보내지 않으며, 만료
-        후 다음 확인 때 삭제됩니다.
-      </p>
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { e2eDatabasePath, e2eOrigin } from './helpers/e2e-servers';
 import { routeDesignGuard, stubDesignModel } from './helpers/design-model';
 import { recordUnavailableLedgerScreens } from './helpers/ledger-accounts';
+import { showMoreFields } from './helpers/ledger-actions';
 import {
   expectLedgerViews,
   newDiaryWidgets,
@@ -505,6 +506,7 @@ test('linked partial refunds use the purchase category and reject excess without
     await page.getByLabel('어디에서', { exact: true }).fill('환불시험카페');
     await page.getByLabel('카드·결제 수단', { exact: true }).fill('삼성');
     await page.getByLabel('금액', { exact: true }).fill(amount);
+    await showMoreFields(page);
     await page.getByRole('combobox', { name: '거래 종류', exact: true }).selectOption('refund');
     await page
       .getByRole('combobox', { name: '원 결제 연결', exact: true })
@@ -633,7 +635,7 @@ test('duplicate review preserves input and distinguishes same from separate paym
   await expect(page.getByRole('heading', { name: '같은 결제인지 확인하세요' })).toBeVisible();
   await page.getByRole('button', { name: '입력으로 돌아가기' }).click();
   await expect(page.getByLabel('어디에서', { exact: true })).toHaveValue('중복확인카페');
-  await expect(page.getByLabel('금액', { exact: true })).toHaveValue('5100');
+  await expect(page.getByLabel('금액', { exact: true })).toHaveValue('5,100');
   await page.getByRole('button', { name: '기록 저장', exact: true }).click();
   const choice = page.getByRole('combobox', { name: '중복 처리', exact: true });
   const target = await choice.locator('option').nth(2).getAttribute('value');
@@ -983,6 +985,7 @@ test('card holder and spender can differ from recorder and their dashboard filte
     await page.getByLabel('어디에서', { exact: true }).fill('소비자구분카페');
     await page.getByLabel('카드·결제 수단', { exact: true }).fill('삼성');
     await page.getByLabel('금액', { exact: true }).fill('9000');
+    await showMoreFields(page);
     await page.getByRole('combobox', { name: '카드 소유자', exact: true }).selectOption(me.user.id);
     await page.getByRole('combobox', { name: '실제 소비자', exact: true }).selectOption(spouse);
     await page.getByRole('button', { name: '기록 저장', exact: true }).click();

@@ -8,6 +8,7 @@ import {
 import { failureMessage } from '../../domain/failure-message';
 import { seoulDate } from '../../domain/ledger';
 import { cancelledInstallmentPurchase, type RefundClue } from '../../domain/refund-link';
+import { readTypedWon } from '../../domain/won-input';
 import type { ManualDraft } from '../offline/manual-drafts';
 import type { People } from '../ledger/PeopleFields';
 import type { SaveTransactions } from './transaction-save';
@@ -34,10 +35,22 @@ function manualKindFromChoice(choice: string): ManualKind {
   return choice === 'refund' ? 'refund' : 'purchase';
 }
 
+/** The typed amount in won, or null when it does not read as one; the form refuses to submit it. */
+function typedAmountWon(typed: string | undefined): number | null {
+  const read = readTypedWon(typed ?? '');
+  return read.type === 'amount' ? read.amountWon : null;
+}
+
+/** A draft keeps a readable amount as plain digits, and anything else as the user typed it. */
+function draftAmount(typed: string): string {
+  const amountWon = typedAmountWon(typed);
+  return amountWon === null ? typed : String(amountWon);
+}
+
 function refundClueFrom(entered: FormValues): RefundClue {
   return {
     merchant: entered.merchant ?? '',
-    amountWon: Number(entered.amount ?? ''),
+    amountWon: typedAmountWon(entered.amount) ?? 0,
     date: entered.date ?? '',
   };
 }
@@ -88,6 +101,8 @@ export type ManualEntry = {
   discardPromptOpen: boolean;
   setDiscardPromptOpen: (open: boolean) => void;
   peopleShown: People;
+  /** Whether the card owner or consumer differs from the default, the person recording. */
+  peopleChosen: boolean;
   refundLinked: boolean;
   kind: ManualKind;
   refundOf: string | null;
@@ -232,7 +247,7 @@ export function useManualEntry({
       clientId: clientId.current,
       merchant: entered.merchant ?? '',
       issuer: entered.issuer ?? '',
-      amount: entered.amount ?? '',
+      amount: draftAmount(entered.amount ?? ''),
       date: entered.date ?? '',
       time: entered.time ?? '',
       installments: entered.installments ?? '',
@@ -280,7 +295,7 @@ export function useManualEntry({
           clientId: clientId.current,
           merchant: entered.merchant,
           issuer: entered.issuer,
-          amount: Number(entered.amount),
+          amount: typedAmountWon(entered.amount) ?? Number.NaN,
           currency: 'KRW',
           date: entered.date,
           time: entered.time || null,
@@ -331,6 +346,7 @@ export function useManualEntry({
     discardPromptOpen,
     setDiscardPromptOpen,
     peopleShown,
+    peopleChosen: people.payerId !== userId || people.consumerId !== userId,
     refundLinked,
     kind,
     refundOf,

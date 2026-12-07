@@ -9,6 +9,9 @@ import { transactionSaveResultsSchema, type TransactionInput } from '../../domai
 /** Saves the given rows from the dialog, staging them on the device first. */
 export type SaveTransactions = (transactions: TransactionInput[]) => Promise<void>;
 
+/** Whether a staged import is sent at once, or held on the device until the server confirms the session. */
+export type ImportDelivery = 'send' | 'hold-until-session-check';
+
 export async function postTransactions(
   groupId: string,
   transactions: TransactionInput[],

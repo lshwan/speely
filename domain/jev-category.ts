@@ -57,3 +57,6 @@ export const categoryAgreement =
 
 export const categoryDisclosure =
   '가맹점 이름만 Jev로 보내 분류를 제안받아요. 익명 기록으로 최대 90일 보관해요.';
+
+/** The one line of `categoryDisclosure` that stays visible: what leaves the device. */
+export const categoryDisclosureLine = '가맹점 이름만 Jev로 보내요';
