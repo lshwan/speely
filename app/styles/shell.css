@@ -318,18 +318,25 @@
   height: var(--visible-height, 100dvh);
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
 }
 .app:not(.page-dashboard) .main > * {
   flex-shrink: 0;
 }
-/* When banners and the heading fill a very short frame (400% zoom), the body keeps a floor and the column scrolls to it. */
 .app:not(.page-dashboard) .page-body {
   flex: 1 1 auto;
-  min-height: min(160px, 45vh);
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* Only zoom-sized frames (400% zoom is 256px high): the body keeps a floor and the column scrolls to it. */
+@media (max-height: 300px) {
+  .app:not(.page-dashboard) .main {
+    overflow-y: auto;
+  }
+  .app:not(.page-dashboard) .page-body {
+    min-height: 120px;
+  }
 }
 .page-chat .page-body,
 .page-share .page-body {

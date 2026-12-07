@@ -106,6 +106,30 @@ test('every page except the dashboard fits one screen and scrolls only inside it
   }
 });
 
+/** A landscape phone, and a portrait phone whose keyboard leaves a short frame: no zoom floor applies. */
+const shortViewports = [
+  { name: 'landscape phone', width: 844, height: 390 },
+  { name: 'portrait phone with keyboard', width: 390, height: 380 },
+] as const;
+
+test('short frames that are not zoom keep the column fixed and scroll only inside the body', async ({
+  page,
+}) => {
+  await signInWithRows(page);
+
+  for (const viewport of shortViewports) {
+    for (const target of framedPages) {
+      // The sidebar's last tab sits below a 390px-high frame, so each page opens at full size first.
+      await page.setViewportSize(desktopViewport);
+      await openAppPage(page, target);
+      await page.setViewportSize(viewport);
+      // The frame follows the new visible height on the next resize event.
+      await test.step(`${target} at ${viewport.name}`, () =>
+        expect(() => expectNoPageScroll(page)).toPass({ timeout: 5000 }));
+    }
+  }
+});
+
 test('printing a framed page prints its whole body, not the visible slice', async ({ page }) => {
   await signInWithRows(page);
   await page.setViewportSize(desktopViewport);
