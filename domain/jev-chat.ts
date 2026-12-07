@@ -50,6 +50,9 @@ export const chatClarification = '기간과 보고 싶은 소비를 조금 더 �
 export const chatDisclosure =
   '질문은 카드·전화번호 등을 가린 뒤 Speely 서버를 거쳐 외부 TypeSafe Jev API로 보내요. 가계부 내역과 금액은 보내지 않아요.';
 
+/** The visible line of `chatDisclosure`: what leaves the device. */
+export const chatDisclosureLine = '질문만 보내요';
+
 const merchantCandidateLimit = 20;
 const merchantCharacterLimit = 120;
 const noneOption = 'none';

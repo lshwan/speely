@@ -852,46 +852,43 @@ function App() {
         return {
           heading: renderPageHeading(),
           main: (
-            <>
-              <Sharing
-                key={group}
-                group={group}
-                me={me}
-                busy={busy}
-                onChange={session.confirmSession}
-                onError={ledgerAction.fail}
-                run={run}
-                setNotice={setNotice}
-              />
-            </>
+            <Sharing
+              key={group}
+              group={group}
+              me={me}
+              rows={rows}
+              busy={busy}
+              onChange={session.confirmSession}
+              onError={ledgerAction.fail}
+              run={run}
+              setNotice={setNotice}
+            />
           ),
         };
       case 'chat':
         return {
           heading: renderPageHeading(),
           main: (
-            <>
-              <Chat
-                key={group}
-                group={group}
-                canAdd={doc.widgets.length < dashboardWidgetLimit}
-                onWidget={w => {
-                  if (doc.widgets.length >= dashboardWidgetLimit) {
-                    ledgerAction.fail('다이어리에는 요소를 24개까지 담을 수 있어요.');
-                    return;
-                  }
+            <Chat
+              key={group}
+              group={group}
+              canAdd={doc.widgets.length < dashboardWidgetLimit}
+              onWidget={w => {
+                if (doc.widgets.length >= dashboardWidgetLimit) {
+                  ledgerAction.fail('다이어리에는 요소를 24개까지 담을 수 있어요.');
+                  return;
+                }
 
-                  const widget = { ...widgetSchema.parse(w), id: crypto.randomUUID() };
-                  update({ ...doc, widgets: [...doc.widgets, widget] });
-                  setPage('dashboard');
-                  setEditing(true);
-                  setSelected(widget.id);
-                  setNotice(
-                    '질문의 조회 조건을 다이어리에 담았어요. 확인하고 변경 저장을 눌러 주세요.',
-                  );
-                }}
-              />
-            </>
+                const widget = { ...widgetSchema.parse(w), id: crypto.randomUUID() };
+                update({ ...doc, widgets: [...doc.widgets, widget] });
+                setPage('dashboard');
+                setEditing(true);
+                setSelected(widget.id);
+                setNotice(
+                  '질문의 조회 조건을 다이어리에 담았어요. 확인하고 변경 저장을 눌러 주세요.',
+                );
+              }}
+            />
           ),
         };
       case 'settings':

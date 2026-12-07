@@ -86,27 +86,145 @@
 .empty-state .secondary {
   margin-top: var(--space-md);
 }
-.two-panels {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2xl);
+.page-share .main,
+.page-chat .main {
+  height: var(--visible-height, 100dvh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
-.two-panels .primary {
-  margin-top: var(--space-xl);
+.page-share .topbar,
+.page-chat .topbar {
+  flex-shrink: 0;
+  margin-bottom: var(--space-2xl);
 }
-.member-row {
+.sharing {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+.sharing > * {
+  flex-shrink: 0;
+  margin: 0;
+}
+.sharing-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  flex-wrap: wrap;
+}
+.sharing-header h1 {
+  margin: 0;
+}
+.sharing-actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+.join-ledger {
+  padding: var(--space-xl) var(--space-2xl);
+}
+.join-ledger form {
+  display: flex;
+  align-items: flex-end;
   gap: var(--space-md);
-  padding: var(--space-lg) 0;
+  flex-wrap: wrap;
+}
+.join-ledger label {
+  flex: 1;
+  min-width: 200px;
+  margin: 0;
+}
+.join-ledger .join-refusal {
+  flex-basis: 100%;
+  margin: 0;
+}
+.sharing > .member-spending {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.member-spending-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--hairline);
+}
+.member-spending-head h2 {
+  margin: 0;
+}
+.member-spending-total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+.member-spending-total strong {
+  font-size: var(--text-2xl);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.member-shares {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.member-row,
+.member-share-unassigned {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 9rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md) 0;
   border-bottom: 1px solid var(--hairline);
   font-size: var(--text-md);
 }
-.member-row small {
-  margin-left: auto;
+.member-share-unassigned .avatar {
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+}
+.member-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.member-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member-name small {
+  color: var(--ink-muted);
+}
+.member-bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+.member-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sage);
+}
+.member-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 .invite-code {
-  margin-top: var(--space-xl);
   display: flex;
   gap: var(--space-sm);
   align-items: center;
@@ -115,6 +233,8 @@
   list-style: none;
   margin: 0;
   padding: 0;
+  display: grid;
+  gap: var(--space-sm);
 }
 .invite-code input,
 .invite-masked {
@@ -133,37 +253,66 @@
   color: var(--ink-muted);
   white-space: nowrap;
 }
-.join-refusal {
-  margin-top: var(--space-md);
-}
 .invite-code button {
   font-size: var(--text-xs);
   padding: var(--space-md);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-sm);
 }
-.chat-panel {
+.page-chat .chat-panel {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  min-height: 550px;
-  max-width: 860px;
-  margin: auto;
+  overflow: hidden;
+}
+.chat-panel > * {
+  flex-shrink: 0;
+}
+.chat-panel .messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .chat-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
   text-align: center;
-  padding: var(--space-2xl) 0;
   color: var(--ink-leaf);
 }
 .chat-intro h2 {
-  margin: var(--space-lg) 0 var(--space-md);
+  margin: var(--space-md) 0 var(--space-xl);
   color: var(--ink-leaf);
 }
-.chat-intro p {
-  color: var(--ink-muted);
+.chat-suggestions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+.suggestion-chip {
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-leaf);
+  padding: var(--space-sm) var(--space-lg);
   font-size: var(--text-sm);
 }
-.messages {
-  flex: 1;
+.suggestion-chip:hover:not(:disabled) {
+  background: var(--sage-wash);
+}
+.chat-panel .prompt-bar {
+  margin: var(--space-lg) 0 var(--space-xs);
 }
 .message {
   background: var(--surface-sunken);
@@ -186,11 +335,6 @@
 .message button {
   font-size: var(--text-xs);
   margin-top: var(--space-md);
-}
-@media (max-width: 1050px) {
-  .two-panels {
-    grid-template-columns: 1fr;
-  }
 }
 @media (max-width: 700px) {
   .transaction {
@@ -215,31 +359,41 @@
   .transaction-detail {
     flex-basis: 38%;
   }
-  .chat-panel {
-    min-height: 60vh;
+  .page-share .topbar,
+  .page-chat .topbar {
+    margin-bottom: var(--space-md);
   }
-  .page-chat .chat-panel {
-    flex: 1;
-    min-height: 0;
+  .sharing {
+    gap: var(--space-md);
+  }
+  .sharing-header h1 {
+    font-size: var(--text-3xl);
+  }
+  .sharing-actions {
     width: 100%;
-    margin: 0;
-    overflow: hidden;
   }
-  .page-chat .chat-intro {
-    padding: var(--space-xs) 0;
-    flex-shrink: 0;
+  .sharing-actions button {
+    flex: 1;
+    justify-content: center;
   }
-  .page-chat .chat-intro h2 {
-    margin: var(--space-sm) 0;
-    font-size: var(--text-lg);
+  .member-row,
+  .member-share-unassigned {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
   }
-  .page-chat .chat-intro p {
-    margin-bottom: var(--space-sm);
+  .member-row > .avatar,
+  .member-share-unassigned > .avatar {
+    grid-row: 1 / 3;
   }
-  .page-chat .messages {
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+  .member-amount {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .member-bar {
+    grid-column: 2 / 4;
+    grid-row: 2;
+  }
+  .invite-code {
+    flex-wrap: wrap;
   }
 }
 

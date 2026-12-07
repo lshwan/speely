@@ -98,6 +98,7 @@ try {
 
   const second = await signup(b, '공유 시험 B');
   await b.getByRole('button', { name: '함께 쓰기', exact: true }).click();
+  await b.getByRole('button', { name: '초대 코드로 참여', exact: true }).click();
   await b.getByLabel('초대 코드', { exact: true }).fill(token);
   await b.getByRole('button', { name: '함께 쓰기 시작' }).click();
   await expect(b.getByRole('status')).toContainText('참여했어요');

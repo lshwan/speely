@@ -43,6 +43,7 @@ test('joining with your own code says so beside the join button on every attempt
 }) => {
   await openSharing(page);
   const token = await createInviteCode(page);
+  await page.getByRole('button', { name: '초대 코드로 참여', exact: true }).click();
   const joinForm = page
     .locator('form')
     .filter({ has: page.getByRole('button', { name: '함께 쓰기 시작' }) });
@@ -153,6 +154,7 @@ test('invite actions wait while another action of the app is running', async ({
   await page.getByRole('button', { name: '함께 쓰기', exact: true }).click();
   const createInvite = page.getByRole('button', { name: '초대 코드 만들기', exact: true });
   await expect(createInvite).toBeDisabled();
+  await page.getByRole('button', { name: '초대 코드로 참여', exact: true }).click();
   await expect(page.getByRole('button', { name: '함께 쓰기 시작' })).toBeDisabled();
 
   for (const release of heldConsent) release();

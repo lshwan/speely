@@ -29,6 +29,7 @@ export async function createInvite(device: Device): Promise<string> {
 export async function submitInvite(device: Device, token: string): Promise<void> {
   await openTab(device, '함께 쓰기');
   const page = device.page();
+  await device.press(page.getByRole('button', { name: '초대 코드로 참여', exact: true }));
   await page.locator('input[name=token]').fill(token);
   await device.press(page.getByRole('button', { name: '함께 쓰기 시작', exact: true }));
 }
