@@ -20,11 +20,13 @@ import { DesignPromptBar } from './design/DesignPromptBar';
 import { DesignToolbar } from './design/DesignToolbar';
 import { WidgetGrid } from './design/WidgetGrid';
 import { WidgetInspector } from './design/WidgetInspector';
-import { CategorySelect, categoryLabel } from './ledger/CategorySelect';
+import { categoryLabel } from './ledger/CategorySelect';
 import { PasswordPanel } from './account/PasswordPanel';
 import { GroupCategoriesPanel } from './ledger/GroupCategoriesPanel';
-import { PeopleFields } from './ledger/PeopleFields';
-import { VisibilityToggle } from './ledger/VisibilityToggle';
+import { MonthTransactionList } from './ledger/MonthTransactionList';
+import { ReviewList } from './ledger/ReviewList';
+import type { RowActions } from './ledger/SpendDayList';
+import { useBulkConfirm } from './ledger/useBulkConfirm';
 import { useCaptureReader } from './native/useCaptureReader';
 import { useAsyncAction } from './useAsyncAction';
 import { failureMessage } from '../domain/failure-message';
@@ -91,8 +93,6 @@ const navIcons: Readonly<Record<(typeof navPages)[number], LucideIcon>> = Object
   share: Users,
   chat: MessageCircle,
 });
-
-const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 
 const inspectorClearancePx = 16;
 
@@ -168,6 +168,23 @@ function App() {
     setTransactionHidden,
     readTransactionConflict,
   } = ledger;
+  const bulkConfirm = useBulkConfirm({
+    scope: `${me?.user.id ?? ''}:${group}`,
+    busy,
+    onCommit: async ids => {
+      let saved = false;
+      await run(async () => {
+        const confirmable = rows.filter(
+          row =>
+            ids.has(row.id) && row.ownerId === me?.user.id && row.classification === 'suggested',
+        );
+        for (const row of confirmable) await saveTransaction(row, 'confirm');
+        setNotice('분류를 모두 확인했어요.');
+        saved = true;
+      });
+      return saved;
+    },
+  });
   const choosePatternConsent = usePatternConsent();
   const acknowledgeCapture = useCaptureAcknowledgement();
   const {
@@ -245,6 +262,24 @@ function App() {
     ledger.clearLoadFailure();
     setNotice('');
     await ledgerAction.run(() => ledger.reload(design));
+  }
+
+  /** Leaving the review page ends a bulk confirm's undo window, so other pages show it saved. */
+  function showPage(next: Page) {
+    if (page === 'review' && next !== 'review') void bulkConfirm.commitNow();
+    setPage(next);
+  }
+
+  /** A held bulk confirm is saved before the ledger changes; if it fails, the screen stays to show why. */
+  function switchLedger(next: string) {
+    if (bulkConfirm.phase !== 'waiting') {
+      setGroup(next);
+      return;
+    }
+
+    void bulkConfirm.commitNow().then(saved => {
+      if (saved) setGroup(next);
+    });
   }
 
   function clearLedgerScreen() {
@@ -384,7 +419,12 @@ function App() {
       </main>
     );
 
-  const pending = rows.filter(t => t.classification === 'suggested' && t.ownerId === me.user.id);
+  const pending = rows.filter(
+    t =>
+      t.classification === 'suggested' &&
+      t.ownerId === me.user.id &&
+      !bulkConfirm.heldIds.has(t.id),
+  );
   const active = doc.widgets.find(w => w.id === selected);
 
   const renderPageHeading = (title: string = pageTitles[page], actions?: ReactNode) => (
@@ -508,9 +548,35 @@ function App() {
     };
   };
 
+  const rowActions: RowActions = {
+    onEdit: (transaction, patch) => editRow(transaction.id, patch),
+    onSavePeople: transaction => void run(() => saveTransaction(transaction, 'people')),
+    onConfirm: transaction => void run(() => saveTransaction(transaction, 'confirm')),
+    onToggleHidden: transaction =>
+      void run(() => setTransactionHidden(transaction, !transaction.hidden)),
+  };
+
+  const renderEmptyList = (title: string, text: string) => (
+    <div className="empty-state">
+      <span>✳</span>
+      <h3>{title}</h3>
+      <p>{text}</p>
+      <button className="secondary" onClick={() => importDialog.open()}>
+        소비 가져오기
+      </button>
+    </div>
+  );
+
   const renderTransactionList = (view: 'transactions' | 'review'): PageView => {
     const reviewing = view === 'review';
-    const listed = reviewing ? pending : rows;
+    const listProps = {
+      ...rowActions,
+      ledgerRows: rows,
+      signedInAccountId: me.user.id,
+      members,
+      groupCategories,
+      busy,
+    };
 
     return {
       heading: renderPageHeading(),
@@ -602,165 +668,25 @@ function App() {
               )}
             </ConflictPanel>
           )}
-          <section className="panel">
-            <div className="panel-heading">
-              <h2>
-                {reviewing ? `확인할 내역 ${pending.length}건` : `모든 소비 ${rows.length}건`}
-              </h2>
-              {reviewing && pending.length > 0 && (
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      for (const t of pending) await saveTransaction(t, 'confirm');
-                      setNotice('분류를 모두 확인했어요.');
-                    })
-                  }
-                >
-                  <CheckCheck size={16} />
-                  제안대로 모두 확인
-                </button>
+          {reviewing ? (
+            <ReviewList
+              {...listProps}
+              inbox={pending}
+              bulkConfirm={bulkConfirm}
+              emptyState={renderEmptyList(
+                '모두 확인했어요',
+                '새로운 소비가 도착하면 여기에서 만나요.',
               )}
-            </div>
-            <div className="transaction-list">
-              {listed.map(t => (
-                <div className={t.hidden ? 'transaction is-hidden' : 'transaction'} key={t.id}>
-                  <span className={`category-icon cat-${t.category}`}>
-                    {t.kind === 'refund'
-                      ? '↩'
-                      : t.category === '카페'
-                        ? '☕'
-                        : t.category === '식비'
-                          ? '◒'
-                          : '✦'}
-                  </span>
-                  <div className="transaction-detail">
-                    <strong>{t.merchant}</strong>
-                    <small>
-                      {t.date} {t.time} · {t.issuer} ·{' '}
-                      {t.ownerId === me.user.id
-                        ? '나'
-                        : (members.find(m => m.id === t.ownerId)?.name ?? '공유 멤버')}{' '}
-                      기록 · 카드: {members.find(m => m.id === t.payerId)?.name ?? '미확인'} · 소비:{' '}
-                      {members.find(m => m.id === t.consumerId)?.name ?? '미확인'}
-                    </small>
-                    {t.ownerId === me.user.id && !t.refundOf && (
-                      <details
-                        onToggle={event => {
-                          if (
-                            event.currentTarget.open &&
-                            window.matchMedia('(max-width:700px)').matches
-                          )
-                            event.currentTarget.scrollIntoView({ block: 'center' });
-                        }}
-                      >
-                        <summary aria-label={`${t.merchant} 사람 정보 수정`}>
-                          사람 정보 수정
-                        </summary>
-                        <PeopleFields
-                          members={members}
-                          disabled={busy}
-                          prefix={`${t.merchant} `}
-                          value={t}
-                          onChange={people => editRow(t.id, people)}
-                        />
-                        {!reviewing && (
-                          <button
-                            className="secondary people-save"
-                            disabled={busy}
-                            onClick={() =>
-                              void run(async () => {
-                                await saveTransaction(t, 'people');
-                              })
-                            }
-                          >
-                            사람 정보 저장
-                          </button>
-                        )}
-                      </details>
-                    )}
-                    {reviewing && t.patternSuggestion && (
-                      <>
-                        <small>
-                          비슷한 금액·시간대의 공통 패턴 제안: {t.patternSuggestion.category}.
-                          가맹점·구매 품목을 확인한 결과는 아니에요.
-                        </small>
-                        <button
-                          className="text-button"
-                          onClick={() =>
-                            editRow(t.id, {
-                              category: t.patternSuggestion!.category,
-                              patternSuggestion: undefined,
-                            })
-                          }
-                        >
-                          {t.patternSuggestion.category} 제안 선택
-                        </button>
-                      </>
-                    )}
-                  </div>
-                  {reviewing ? (
-                    <CategorySelect
-                      label={`${t.merchant} 분류`}
-                      groups={groupCategories}
-                      category={t.category}
-                      groupCategoryId={t.groupCategoryId}
-                      disabled={busy || !!t.refundOf}
-                      onChange={(category, id) => {
-                        if (category) editRow(t.id, { category, groupCategoryId: id });
-                      }}
-                    />
-                  ) : (
-                    <span className="category-tag">
-                      {categoryLabel(t, groupCategories)}
-                      {t.classification === 'suggested' ? ' · 확인 전' : ''}
-                    </span>
-                  )}
-                  <strong className="transaction-amount">
-                    {t.kind === 'refund' ? '-' : ''}
-                    {won(t.amount)}
-                  </strong>
-                  {!reviewing && t.ownerId === me.user.id && (members.length > 1 || t.hidden) && (
-                    <VisibilityToggle
-                      merchant={t.merchant}
-                      hidden={t.hidden}
-                      followsPurchase={rows.some(row => row.id === t.refundOf && row.hidden)}
-                      disabled={busy}
-                      onToggle={() => void run(() => setTransactionHidden(t, !t.hidden))}
-                    />
-                  )}
-                  {reviewing && (
-                    <button
-                      aria-label={`${t.merchant} 확인`}
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          await saveTransaction(t, 'confirm');
-                        })
-                      }
-                    >
-                      <Check size={18} />
-                    </button>
-                  )}
-                </div>
-              ))}
-              {listed.length === 0 && (
-                <div className="empty-state">
-                  <span>✳</span>
-                  <h3>{reviewing ? '모두 확인했어요' : '아직 비어 있는 첫 페이지'}</h3>
-                  <p>
-                    {reviewing
-                      ? '새로운 소비가 도착하면 여기에서 만나요.'
-                      : '카드 내역을 가져와 우리의 이야기를 시작해요.'}
-                  </p>
-                  <button className="secondary" onClick={() => importDialog.open()}>
-                    소비 가져오기
-                  </button>
-                </div>
+            />
+          ) : (
+            <MonthTransactionList
+              {...listProps}
+              emptyState={renderEmptyList(
+                '아직 비어 있는 첫 페이지',
+                '카드 내역을 가져와 우리의 이야기를 시작해요.',
               )}
-            </div>
-          </section>
+            />
+          )}
         </>
       ),
     };
@@ -912,7 +838,7 @@ function App() {
           href="#"
           onClick={e => {
             e.preventDefault();
-            setPage('dashboard');
+            showPage('dashboard');
           }}
         >
           speely
@@ -926,7 +852,7 @@ function App() {
             value={group}
             onChange={e => {
               if (!dirty || confirm('저장하지 않은 디자인 변경을 버리고 이동할까요?'))
-                setGroup(e.target.value);
+                switchLedger(e.target.value);
             }}
           >
             {me.groups.map(g => (
@@ -944,7 +870,7 @@ function App() {
             return (
               <button
                 key={key}
-                onClick={() => setPage(key)}
+                onClick={() => showPage(key)}
                 className={page === key ? 'active' : ''}
                 aria-current={page === key ? 'page' : undefined}
               >
@@ -961,7 +887,7 @@ function App() {
             <br />
             일상은 다정하게.
           </p>
-          <button onClick={() => setPage('settings')}>
+          <button onClick={() => showPage('settings')}>
             <Settings size={17} />
             설정
           </button>
@@ -990,7 +916,8 @@ function App() {
               disabled={busy}
               value={group}
               onChange={e => {
-                if (!dirty || confirm('저장하지 않은 변경을 버릴까요?')) setGroup(e.target.value);
+                if (!dirty || confirm('저장하지 않은 변경을 버릴까요?'))
+                  switchLedger(e.target.value);
               }}
             >
               {me.groups.map(g => (
@@ -999,7 +926,7 @@ function App() {
                 </option>
               ))}
             </select>
-            <button aria-label="설정 열기" onClick={() => setPage('settings')}>
+            <button aria-label="설정 열기" onClick={() => showPage('settings')}>
               <Settings size={17} />
             </button>
           </div>

@@ -312,7 +312,7 @@ Inside the page frame (below), the chat and sharing pages make `.page-body` a fl
 
 **The page frame (Q1).** Every page except the dashboard is framed: the main column is fixed to the visible height (`--visible-height`, which follows the on-screen keyboard), and the topbar, banners and page heading stay put while `.page-body` scrolls inside it. The document itself never scrolls. A list that grows with the ledger scrolls inside `.page-body` (or a child it makes the scroller, such as a month's rows under sticky day headers). The dashboard alone scrolls the page. `tests/e2e/app-shell.spec.ts` checks this at 390x844, 1024x768 and 1440x900.
 
-**Known gap.** The settings page still stacks every panel in one inner scroll (the settings unit makes it an index), and the transactions and review lists are not yet one month at a time.
+**Known gap.** The settings page still stacks every panel in one inner scroll (the settings unit makes it an index).
 
 ### Named Rules
 
@@ -362,7 +362,7 @@ Compact, with no pill shapes.
 
 ### Chips
 
-- **Style:** `chip-category` labels a transaction's category, and phones hide it. Status pills (the topbar's ledger and offline chips) are `text-xs` tracked text in a `pill`-radius `hairline-strong` outline, led by a 14px icon.
+- **Style:** `chip-category` labels a transaction's category; phones keep it for screen readers only, since the category icon carries it. Status pills (the topbar's ledger and offline chips) are `text-xs` tracked text in a `pill`-radius `hairline-strong` outline, led by a 14px icon.
 - **State:** chips do not toggle. The sidebar's pending-review count is a `sage-badge` capsule.
 
 ### Cards / Containers
@@ -388,6 +388,7 @@ Compact, with no pill shapes.
 - **Import entry tiles:** the import dialog's two entry modes (붙여넣기 · 파일, 직접 기록), icon-led `md` tiles; the active one takes `sage-wash` with a `primary` edge. A source import shows numbered steps under them: 입력 then 확인 for a read, and 입력, 열, 행, 점검, 확인 for a table. On phones the dialog is full-screen and its primary action is pinned to the bottom; elsewhere it fits 90% of the viewport.
 - **Import review steps:** one step per view, with 이전 and the primary action pinned in the step's footer. A blocked 다음 stays focusable and names its reason under it. Only a long list (the table's rows, the read drafts, the duplicates) scrolls, inside its own region; the frame never does. Table columns show three sample rows as the chosen columns read them. Read drafts are compact read-only rows (merchant, date · category · issuer, amount) that open in place to edit; a row with a problem or something to look at (no date, an inferred year, a repeated line) starts open. Duplicate review compares the two records in a table, a dot marking each difference, and the choice is two cards. Amounts are typed freely and grouped by thousands when the field loses focus.
 - **Topbar:** the date, then on the right the ledger chip: the ledger's own name (the server's group name, "나의 가계부" by default) behind a person icon, or a people icon and the member count ("2명") once someone else writes in it. "나의" names what belongs to one account (나의 다이어리, 나의 분류 규칙); the ledger is called only by its own name. Phones drop the chip, since their ledger select already names it. An amber "오프라인" chip (`warning-*`) joins it whenever the browser has no connection.
+- **Transaction lists:** 소비 내역 shows one Seoul month at a time: a sticky `‹ 12월 3건 ›` switcher (earlier years add the year) over sticky day headings (`7일 월요일`), newest spend first, ties by the newest record. It opens on this month, or on the latest month with spending when this month has none. 분류 확인 lists every waiting row with no month switch, under day headings that name the month (`11월 7일 토요일`). A row is a grid with fixed columns: category icon (a lucide glyph per base category in a `md` `surface-sunken` tile, a return arrow for a refund, an amber dot while unconfirmed), merchant over time · card, the people as 28px avatars (one when the card holder spent it, a dashed `?` for nobody), the category, the amount, and the row's own action (the hide switch, or 분류 확인's ✓) in a 44px last column. The avatars open a small people sheet (a bottom sheet on phones): who recorded it, and the card holder and spender, editable by the recorder. 제안대로 모두 확인 holds the rows for five seconds with 실행 취소 before anything is saved; leaving 분류 확인 or the ledger saves them at once.
 - **Page heading:** the title alone, with the page's actions on the right. No eyebrow, no subtitle. "소비 가져오기" appears only on the pages a new record changes (나의 다이어리, 소비 내역, 분류 확인). On phones it becomes a 56px round `primary` button fixed above the tab bar at the right, in thumb reach, hidden while the widget inspector sheet is open.
 
 ### Diary widgets (signature component)

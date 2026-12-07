@@ -12,7 +12,12 @@ import {
   registerDrafts,
   type DraftRow,
 } from './helpers/import-screens';
-import { importDialog, openImport, seoulToday } from './helpers/ledger-screens';
+import {
+  confirmAllSuggested,
+  importDialog,
+  openImport,
+  seoulToday,
+} from './helpers/ledger-screens';
 import { expectLedgerViewsOnBoth, importedRow, type LedgerRow } from './helpers/ledger-views';
 import { test } from './helpers/phone-session';
 
@@ -183,11 +188,7 @@ for (const startedOn of startingDevices) {
     });
 
     await openTab(actor, '분류 확인');
-    await actor.press(page.getByRole('button', { name: '제안대로 모두 확인', exact: true }));
-    await expect(
-      page.getByRole('status').filter({ hasText: '분류를 모두 확인했어요.' }),
-    ).toBeVisible();
-    await expect(page.getByRole('heading', { name: '모두 확인했어요', exact: true })).toBeVisible();
+    await confirmAllSuggested(actor);
     await expectLedgerViewsOnBoth(devices, {
       state: {
         rows: [{ ...cafe, status: 'confirmed' }, { ...mart, status: 'confirmed' }, confirmedTaxi],

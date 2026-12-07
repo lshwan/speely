@@ -493,24 +493,48 @@ function listRow(row: LedgerRow, viewer: string): string {
   return `${row.merchant}|${row.date}|${recorder}|${row.cardHolder}|${row.spender}|${label(row)}${row.status === 'suggested' ? ' · 확인 전' : ''}|${amountText(row)}`;
 }
 
-function readList(page: Page): Promise<{ heading: string; rows: string[] }> {
+/** The rows of the month 소비 내역 shows, with the count its heading states. */
+function readListMonth(page: Page): Promise<{ count: number; rows: string[] }> {
   return page.evaluate(() => {
     const text = (element: Element | null) =>
       element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const heading = text(document.querySelector('.month-heading h2'));
 
     return {
-      heading: text(document.querySelector('.panel-heading h2')),
-      rows: [...document.querySelectorAll('.transaction-list .transaction')]
-        .map(row => {
-          const detail = text(row.querySelector('.transaction-detail small'));
-          const people =
-            / · ([^·]+?) 기록 · 카드: (.+) · 소비: (.+)$/.exec(detail)?.slice(1).join('|') ??
-            detail;
-          return `${text(row.querySelector('.transaction-detail strong'))}|${detail.slice(0, 10)}|${people}|${text(row.querySelector('.category-tag'))}|${text(row.querySelector('.transaction-amount'))}`;
-        })
-        .sort(),
+      count: Number(/(\d+)건$/.exec(heading)?.[1] ?? Number.NaN),
+      rows: [...document.querySelectorAll('.transaction-list .transaction')].map(row => {
+        const summary = text(row.querySelector('.people-summary'));
+        const people =
+          /^(.+?) 기록 · 카드: (.+) · 소비: (.+)$/.exec(summary)?.slice(1).join('|') ?? summary;
+        const date = row.closest('.transaction-day')?.getAttribute('data-date') ?? '';
+        return `${text(row.querySelector('.transaction-detail strong'))}|${date}|${people}|${text(row.querySelector('.category-tag'))}|${text(row.querySelector('.transaction-amount'))}`;
+      }),
     };
   });
+}
+
+/** Every month 소비 내역 offers, from the earliest to the latest: the summed heading counts and all rows. */
+async function readList(page: Page): Promise<{ count: number; rows: string[] }> {
+  const earlier = page.getByRole('button', { name: '이전 달', exact: true });
+  const later = page.getByRole('button', { name: '다음 달', exact: true });
+  while (await earlier.isEnabled()) await earlier.click();
+
+  const months = [await readListMonth(page)];
+  while (await later.isEnabled()) {
+    await later.click();
+    months.push(await readListMonth(page));
+  }
+
+  return {
+    count: months.reduce((total, month) => total + month.count, 0),
+    rows: months.flatMap(month => month.rows).sort(),
+  };
+}
+
+/** The merchants of every month 소비 내역 offers, sorted. */
+export async function listedMerchants(page: Page): Promise<string[]> {
+  const { rows } = await readList(page);
+  return rows.map(row => row.split('|')[0]).sort();
 }
 
 function reviewRow(row: LedgerRow, archived: ReadonlySet<string>): string {
@@ -534,7 +558,6 @@ function readReview(page: Page): Promise<{ heading: string; badge: string; rows:
       badge: text(reviewButton?.querySelector('b')),
       rows: [...document.querySelectorAll('.transaction-list .transaction')]
         .map(row => {
-          // The first select is the people editor's; the category one is labelled by merchant.
           const category = row.querySelector<HTMLSelectElement>('select[aria-label$=" 분류"]')
             ?.selectedOptions[0];
           return `${text(row.querySelector('.transaction-detail strong'))}|${text(category)}|${text(row.querySelector('.transaction-amount'))}`;
@@ -589,7 +612,7 @@ export async function expectLedgerViews(
     await expect
       .poll(() => readList(page), { message: '소비 내역 rows', timeout: viewTimeoutMs })
       .toEqual({
-        heading: `모든 소비 ${state.rows.length}건`,
+        count: state.rows.length,
         rows: sorted(state.rows.map(row => listRow(row, viewer))),
       });
 

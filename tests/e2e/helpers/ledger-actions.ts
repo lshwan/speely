@@ -1,6 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { Category, WidgetPeriod } from './ledger-views';
 import { openAppPage } from './ledger-views';
+import { bulkConfirmUndoWindowMs } from '../../../app/ledger/useBulkConfirm';
+
+const bulkConfirmSaveTimeoutMs = 10000;
 
 export type ManualRecord = {
   merchant: string;
@@ -79,6 +82,17 @@ export async function confirmReview(
       .selectOption(categoryOption(category));
   await page.getByRole('button', { name: `${merchant} 확인`, exact: true }).click();
   await expect(page.getByRole('button', { name: `${merchant} 확인`, exact: true })).toHaveCount(0);
+}
+
+/** Presses 제안대로 모두 확인 on 분류 확인 and waits out the undo window until the server has the confirms. */
+export async function confirmAllSuggested(page: Page): Promise<void> {
+  await page.getByRole('button', { name: '제안대로 모두 확인', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '모두 확인했어요', exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '분류를 모두 확인했어요.' })).toBeVisible(
+    {
+      timeout: bulkConfirmUndoWindowMs + bulkConfirmSaveTimeoutMs,
+    },
+  );
 }
 
 /** Sets the card holder and spender on the viewer's own row from 소비 내역; null clears to 미확인. */

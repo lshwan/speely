@@ -8,7 +8,12 @@ import {
   previewedDrafts,
   registerDrafts,
 } from '../../device/helpers/import-screens';
-import { importDialog, openImport, seoulToday } from '../../device/helpers/ledger-screens';
+import {
+  confirmAllSuggested,
+  importDialog,
+  openImport,
+  seoulToday,
+} from '../../device/helpers/ledger-screens';
 import {
   expectLedgerViewsOnBoth,
   importedRow,
@@ -71,10 +76,7 @@ test('[W09] Jev reads synthetic card text in sections with exact amounts and sug
 
   await openTab(actor, '분류 확인');
   const page = actor.page();
-  await actor.press(page.getByRole('button', { name: '제안대로 모두 확인', exact: true }));
-  await expect(
-    page.getByRole('status').filter({ hasText: '분류를 모두 확인했어요.' }),
-  ).toBeVisible();
+  await confirmAllSuggested(actor);
   const confirmed: LedgerRow[] = pending.map(row => ({ ...row, status: 'confirmed' }));
   await expectLedgerViewsOnBoth(devices, { state: { rows: confirmed }, viewer: account.name });
 
@@ -126,8 +128,7 @@ test('[W10] suggests categories for a pasted table through Jev, and review confi
   });
 
   await openTab(actor, '분류 확인');
-  await actor.press(page.getByRole('button', { name: '제안대로 모두 확인', exact: true }));
-  await expect(page.getByRole('heading', { name: '모두 확인했어요', exact: true })).toBeVisible();
+  await confirmAllSuggested(actor);
   await expectLedgerViewsOnBoth(devices, {
     state: { rows: [changed, ...rest.map(row => ({ ...row, status: 'confirmed' as const }))] },
     viewer: account.name,

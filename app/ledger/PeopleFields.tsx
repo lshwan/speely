@@ -3,7 +3,7 @@ import type { TransactionInput } from '../../domain/contracts';
 export type People = Pick<TransactionInput, 'payerId' | 'consumerId'>;
 
 type PeopleFieldsProps = {
-  members: { id: string; name: string }[];
+  members: readonly { id: string; name: string }[];
   value: People;
   onChange: (value: People) => void;
   prefix?: string;

@@ -108,17 +108,10 @@ for (const mode of ['confirm', 'people'] as const)
           .selectOption('쇼핑');
       else {
         await page.getByRole('button', { name: '소비 내역', exact: true }).click();
-        await page.getByText('사람 정보 수정', { exact: true }).first().click();
+        await page.getByLabel('충돌카페 사람 정보 수정', { exact: true }).click();
         const details = page
           .locator('.transaction')
           .filter({ has: page.locator('.transaction-detail strong', { hasText: '충돌카페' }) });
-
-        if (
-          !(await details
-            .getByRole('combobox', { name: '충돌카페 카드 소유자', exact: true })
-            .isVisible())
-        )
-          await details.locator('summary').click();
 
         await details
           .getByRole('combobox', { name: '충돌카페 카드 소유자', exact: true })

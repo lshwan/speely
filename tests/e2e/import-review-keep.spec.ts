@@ -7,6 +7,7 @@ import {
   openPreviewRow,
   openPreviewRows,
 } from './helpers/import-steps';
+import { listedMerchants } from './helpers/ledger-views';
 
 const raw = '가맹점,이용금액,이용일\n합성카페,3000,2026-08-01\n합성식당,11000,2026-08-02';
 
@@ -177,10 +178,7 @@ test('a manual save beside unkept read drafts asks before the sheet closes', asy
 async function expectLedgerShows(page: Page, merchants: readonly string[]) {
   await expect(page.getByText('소비를 가져왔어요. 분류 확인함에서 확인하세요.')).toBeVisible();
   await page.getByRole('button', { name: '소비 내역', exact: true }).click();
-  const shown = page.locator('.transaction-detail strong');
-  await expect(shown).toHaveCount(merchants.length);
-  for (const merchant of merchants)
-    await expect(shown.filter({ hasText: merchant })).toHaveCount(1);
+  await expect.poll(() => listedMerchants(page)).toEqual(merchants.toSorted());
 }
 
 test('manual saves held behind the prompt all reach the ledger once the preview registers', async ({

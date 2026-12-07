@@ -72,7 +72,8 @@ for (const mode of ['confirm', 'people'] as const)
       })
       .click();
 
-    if (mode === 'people') await page.getByText('사람 정보 수정', { exact: true }).click();
+    if (mode === 'people')
+      await page.getByLabel('응답유실카페 사람 정보 수정', { exact: true }).click();
     const field = page.getByRole('combobox', {
       name: mode === 'confirm' ? '응답유실카페 분류' : '응답유실카페 실제 소비자',
       exact: true,
