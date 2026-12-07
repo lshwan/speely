@@ -1015,6 +1015,17 @@ it('budgets unauthenticated traffic per real client behind the production load b
   }
 });
 
+/** Rewrites one field in every stored transaction payload, in SQL both ledger dialects accept. */
+async function overwriteStoredTransactionField(field: string, replacement: string) {
+  const rows = await server.store.db.prepare('SELECT id,payload FROM transactions').all();
+  for (const row of rows) {
+    const payload = { ...JSON.parse(String(row.payload)), [field]: replacement };
+    await server.store.db
+      .prepare('UPDATE transactions SET payload=? WHERE id=?')
+      .run(JSON.stringify(payload), row.id);
+  }
+}
+
 it('answers a stored ledger row that no longer matches its schema with a server error, not a field error', async () => {
   const owner = await register('stored-row@example.test');
   const ledgerId = (await listLedgers(server.store, owner.userId))[0].id;
@@ -1042,9 +1053,7 @@ it('answers a stored ledger row that no longer matches its schema with a server 
   expect(
     (await server.app.inject({ method: 'POST', url, headers: owner.headers, payload })).statusCode,
   ).toBe(200);
-  await server.store.db
-    .prepare("UPDATE transactions SET payload=json_set(payload,'$.amount','5000원')")
-    .run();
+  await overwriteStoredTransactionField('amount', '5000원');
   await server.store.db
     .prepare('INSERT INTO rules VALUES(?,?,?,?)')
     .run('00000000-0000-4000-8000-000000000002', ledgerId, owner.userId, '{"merchantContains":1}');
@@ -1133,9 +1142,7 @@ async function leaveAndReadTransaction(
 
 it("lets a member leave even when another member's stored transaction no longer matches its schema, clearing them from it", async () => {
   const { owner, member, ledgerId } = await memberConsumedOwnerTransaction('departure');
-  await server.store.db
-    .prepare("UPDATE transactions SET payload=json_set(payload,'$.amount','5000원')")
-    .run();
+  await overwriteStoredTransactionField('amount', '5000원');
 
   const departure = await leaveAndReadTransaction(member, ledgerId);
 
@@ -1192,9 +1199,7 @@ it("lets a member leave when another member's transaction id is not a uuid", asy
 
 it('lets a member leave when a remaining person field on the transaction is not an account id', async () => {
   const { owner, member, ledgerId } = await memberConsumedOwnerTransaction('legacy-person');
-  await server.store.db
-    .prepare("UPDATE transactions SET payload=json_set(payload,'$.payerId','legacy-person')")
-    .run();
+  await overwriteStoredTransactionField('payerId', 'legacy-person');
 
   const departure = await leaveAndReadTransaction(member, ledgerId);
 
