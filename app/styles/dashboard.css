@@ -336,10 +336,12 @@
 .specimen.font-hand {
   font-family: var(--font-hand);
 }
-.undo-bar {
+.undo-region {
   position: sticky;
   top: var(--space-md);
   z-index: 2;
+}
+.undo-bar {
   display: flex;
   align-items: center;
   gap: var(--space-md);

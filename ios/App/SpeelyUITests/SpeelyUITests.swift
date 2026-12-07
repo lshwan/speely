@@ -1480,19 +1480,28 @@ final class SpeelyUITests: XCTestCase {
   }
 
   /// Taps one of the diary toolbar's theme swatches or font specimens, named by its Korean label.
+  /// A radio is idempotent, so a tap the live refresh dropped is simply tapped again.
   private func chooseOption(_ webView: XCUIElement, _ name: String) {
     let option = webView.radioButtons[name].firstMatch
-    XCTAssertTrue(option.waitForExistence(timeout: 15))
-    tapRevealed(option, in: webView)
+    guard option.waitForExistence(timeout: 15) else {
+      attachText(webView.debugDescription, named: "Toolbar accessibility: \(name) missing")
+      XCTFail("\(name): no such theme or font option")
+      return
+    }
+    for _ in 0..<choiceAttempts {
+      tapRevealed(option, in: webView)
+      if isChosen(webView, name) { return }
+    }
+    attachText(webView.debugDescription, named: "Toolbar accessibility: \(name) not chosen")
+    XCTFail("\(name): still not chosen after \(choiceAttempts) taps")
   }
 
-  /// Whether that swatch or specimen is the chosen one; WebKit reports a radio's state as 1 or 0.
+  /// Waits for that swatch or specimen to read as chosen; WebKit reports a checked radio's value as 1.
   private func isChosen(_ webView: XCUIElement, _ name: String) -> Bool {
     let option = webView.radioButtons[name].firstMatch
-    guard option.waitForExistence(timeout: 15) else { return false }
-    if let state = option.value as? NSNumber { return state.boolValue }
-    if let state = option.value as? String { return state == "1" }
-    return option.isSelected
+    let chosen = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "value == %@ OR value == 1", "1"), object: option)
+    return XCTWaiter.wait(for: [chosen], timeout: choiceValueTimeout) == .completed
   }
 
   private func choiceValue(_ webView: XCUIElement, _ label: String) -> String? {

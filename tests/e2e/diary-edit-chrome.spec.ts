@@ -85,3 +85,16 @@ test('the handwriting face loads from our own origin, and only where handwriting
   expect(new Set(fontRequests)).toEqual(new Set([new URL(page.url()).origin]));
   expect(foreignOrigins).toEqual([]);
 });
+
+test('undo is withdrawn once the diary changes some other way than a move', async ({ page }) => {
+  const owner = await registerSyntheticAccount(page.request, '되돌리기 철회 사용자');
+  await openLedger(page, owner.personalGroupId);
+  await page.getByRole('button', { name: '다이어리 꾸미기', exact: true }).click();
+
+  await page.getByRole('button', { name: '하루하루 쌓이는 기록 삭제', exact: true }).click();
+  await expect(page.locator('.undo-bar')).toBeVisible();
+  await page.getByRole('combobox', { name: '요소 추가', exact: true }).selectOption('note');
+  await expect(page.locator('.undo-bar')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '되돌리기', exact: true })).toHaveCount(0);
+  expect(await widgetTitles(page)).not.toContain('하루하루 쌓이는 기록');
+});

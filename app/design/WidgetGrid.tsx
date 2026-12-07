@@ -23,15 +23,24 @@ type WidgetGridProps = {
 
 const undoWindowMs = 8000;
 
-type RemovedWidget = { widget: Widget; index: number };
+/** A deleted widget, and the diary's widget ids right after it left. */
+type RemovedWidget = { widget: Widget; index: number; remainingIds: string };
 
-/** The diary with `removed` back where it was, unless it is already there or the diary is full. */
+function widgetIds(design: Dashboard): string {
+  return design.widgets
+    .map(widget => widget.id)
+    .sort()
+    .join(',');
+}
+
+/** Undo applies only to the diary the widget left, unchanged since apart from moves, while it has room. */
+function canRestore(design: Dashboard, removed: RemovedWidget): boolean {
+  return widgetIds(design) === removed.remainingIds && design.widgets.length < dashboardWidgetLimit;
+}
+
+/** The diary with `removed` back where it was, or unchanged when undo no longer applies. */
 function withWidgetRestored(design: Dashboard, removed: RemovedWidget): Dashboard {
-  if (
-    design.widgets.some(widget => widget.id === removed.widget.id) ||
-    design.widgets.length >= dashboardWidgetLimit
-  )
-    return design;
+  if (!canRestore(design, removed)) return design;
   const index = Math.min(removed.index, design.widgets.length);
   return {
     ...design,
@@ -42,7 +51,7 @@ function withWidgetRestored(design: Dashboard, removed: RemovedWidget): Dashboar
 /** Offers the last deleted widget back for a few seconds. */
 function UndoRemoval({ removed, onUndo }: { removed: RemovedWidget; onUndo: () => void }) {
   return (
-    <div className="undo-bar" aria-live="polite">
+    <div className="undo-bar">
       <Trash2 size={15} aria-hidden="true" />
       <span>‘{removed.widget.title}’ 삭제됨</span>
       <button className="secondary" onClick={onUndo}>
@@ -79,8 +88,12 @@ export function WidgetGrid({
   }, [removed]);
 
   function removeWidget(widget: Widget, index: number) {
-    onChange({ ...design, widgets: design.widgets.filter(other => other.id !== widget.id) });
-    setRemoved({ widget, index });
+    const remaining = {
+      ...design,
+      widgets: design.widgets.filter(other => other.id !== widget.id),
+    };
+    onChange(remaining);
+    setRemoved({ widget, index, remainingIds: widgetIds(remaining) });
   }
 
   function undoRemoval(last: RemovedWidget) {
@@ -90,7 +103,14 @@ export function WidgetGrid({
 
   return (
     <>
-      {editing && removed && <UndoRemoval removed={removed} onUndo={() => undoRemoval(removed)} />}
+      {editing && (
+        // Mounted before its text so screen readers announce the deletion and its undo.
+        <div className="undo-region" aria-live="polite">
+          {removed && canRestore(design, removed) && (
+            <UndoRemoval removed={removed} onUndo={() => undoRemoval(removed)} />
+          )}
+        </div>
+      )}
       <div
         className={`diary-grid font-${design.font}`}
         onFocus={event => onFocusWithin(event.target)}
