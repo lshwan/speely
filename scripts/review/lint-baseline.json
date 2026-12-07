@@ -54,7 +54,6 @@
     "react(set-state-in-effect)": 1
   },
   "app/design/WidgetBody.tsx": {
-    "eslint(id-length)": 5,
     "react(purity)": 3
   },
   "app/ledger/Chat.tsx": {

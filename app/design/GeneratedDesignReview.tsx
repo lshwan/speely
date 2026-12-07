@@ -1,12 +1,13 @@
-import type { Dashboard, GroupCategory, Transaction } from '../../domain/contracts';
+import type { Dashboard, Transaction } from '../../domain/contracts';
 import { fontNames, themeNames } from '../../domain/design-labels';
 import { widgetInk } from '../../domain/widget-ink';
+import type { ScopeNames } from '../../domain/widget-figures';
 import { WidgetBody } from './WidgetBody';
 
 type GeneratedDesignReviewProps = {
   design: Dashboard;
   rows: Transaction[];
-  groupCategories: GroupCategory[];
+  names: ScopeNames;
   busy: boolean;
   onKeepEdits: () => void;
   onApply: () => void;
@@ -16,7 +17,7 @@ type GeneratedDesignReviewProps = {
 export function GeneratedDesignReview({
   design,
   rows,
-  groupCategories,
+  names,
   busy,
   onKeepEdits,
   onApply,
@@ -45,7 +46,7 @@ export function GeneratedDesignReview({
               }}
             >
               <h2>{widget.title}</h2>
-              <WidgetBody widget={widget} rows={rows} groupCategories={groupCategories} />
+              <WidgetBody widget={widget} rows={rows} names={names} />
             </article>
           ))}
         </div>

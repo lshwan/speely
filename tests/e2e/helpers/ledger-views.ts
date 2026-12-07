@@ -44,6 +44,12 @@ export type DiaryWidget = {
   title: string;
   filter?: WidgetFilter;
   budgetWon?: number;
+  /** What each figure is; a won sum unless set. */
+  measure?: 'sum' | 'count';
+  /** How many rows a receipt lists; 8 unless set. */
+  receiptRows?: number;
+  /** What a receipt's bottom line sums; the whole period unless set. */
+  receiptTotal?: 'period' | 'listed';
 };
 
 export type LedgerState = {
@@ -70,7 +76,7 @@ export const newDiaryWidgets: ReadonlyArray<DiaryWidget> = Object.freeze([
   { kind: 'receipt', title: '최근 소비 영수증' },
 ]);
 
-const receiptRowLimit = 8;
+const defaultReceiptRows = 8;
 const newGaugeBudgetWon = 1000000;
 const dayMs = 86400000;
 const seoulCalendar = new Intl.DateTimeFormat('en-CA', {
@@ -230,15 +236,6 @@ function selectRows(
   );
 }
 
-function sumBy(
-  rows: ReadonlyArray<LedgerRow>,
-  key: (row: LedgerRow) => string,
-): Map<string, number> {
-  const sums = new Map<string, number>();
-  for (const row of rows) sums.set(key(row), (sums.get(key(row)) ?? 0) + signedWon(row));
-  return sums;
-}
-
 function sorted(values: ReadonlyArray<string>): string[] {
   return [...values].sort();
 }
@@ -254,11 +251,71 @@ type WidgetView = {
   receiptRows?: string[] | number;
   receiptNewestFirst?: boolean;
   receiptTotal?: string;
+  receiptTotalLabel?: string;
+  scope?: string;
   month?: string;
   days?: string[];
   gauge?: string;
   gaugePercent?: string;
 };
+
+function dateLabel(date: string): string {
+  return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
+}
+
+function periodLabel(period: WidgetPeriod): string {
+  if (typeof period === 'object')
+    return period.from.slice(0, 4) === period.to.slice(0, 4)
+      ? `${dateLabel(period.from)}~${dateLabel(period.to)}`
+      : `${period.from}~${period.to}`;
+  const labels: Record<typeof period, string> = {
+    'this-month': '이번 달',
+    'last-month': '지난달',
+    'this-week': '이번 주',
+    all: '전체 기간',
+  };
+  return labels[period];
+}
+
+/** The records a widget reads, in the words its kicker uses: period, then each filter. */
+function scopeLabel(filter: WidgetFilter): string {
+  return [
+    periodLabel(filter.period ?? 'this-month'),
+    filter.sharedCategory ?? filter.category,
+    filter.merchant && `'${filter.merchant}' 포함`,
+    filter.recorder && `${filter.recorder} 기록`,
+    filter.cardHolder && `${filter.cardHolder} 카드`,
+    filter.spender && `${filter.spender} 소비`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function figureText(rows: ReadonlyArray<LedgerRow>, measure: 'sum' | 'count'): string {
+  return measure === 'count'
+    ? `${rows.length}건`
+    : wonText(rows.reduce((sum, row) => sum + signedWon(row), 0));
+}
+
+function groupRows(
+  rows: ReadonlyArray<LedgerRow>,
+  key: (row: LedgerRow) => string,
+): Map<string, LedgerRow[]> {
+  const groups = new Map<string, LedgerRow[]>();
+  for (const row of rows) groups.set(key(row), [...(groups.get(key(row)) ?? []), row]);
+  return groups;
+}
+
+/** The newest rows a receipt lists; rows sharing the cut-off date would make the oracle guess, so they fail it. */
+function listedReceiptRows(rows: ReadonlyArray<LedgerRow>, limit: number): LedgerRow[] {
+  const newest = [...rows].sort((left, right) => right.date.localeCompare(left.date));
+  const cutOff = newest[limit - 1]?.date;
+  if (newest.length > limit && newest[limit]?.date === cutOff)
+    throw new Error(
+      `Receipt rows tie on ${cutOff} at the ${limit}-row cut-off; give them distinct dates`,
+    );
+  return newest.slice(0, limit);
+}
 
 function expectedWidget(
   widget: DiaryWidget,
@@ -268,13 +325,17 @@ function expectedWidget(
   const filter = widget.filter ?? {};
   const selected = selectRows(rows, filter, today);
   const totalWon = selected.reduce((sum, row) => sum + signedWon(row), 0);
+  const measure = widget.measure ?? 'sum';
+  const measureName = measure === 'count' ? '건수' : '합계';
+  const scope = scopeLabel(filter);
   const view = { kind: widget.kind, title: widget.title };
 
   switch (widget.kind) {
     case 'total':
       return {
         ...view,
-        total: wonText(totalWon),
+        scope: `${scope} ${measureName}`,
+        total: figureText(selected, measure),
         summary: selected.length
           ? `${selected.length}건의 기록 · 분류 확인 ${selected.filter(row => row.status === 'suggested').length}건`
           : '첫 소비 기록을 기다리고 있어요',
@@ -282,27 +343,41 @@ function expectedWidget(
     case 'bars':
       return {
         ...view,
-        bars: sorted([...sumBy(selected, label)].map(([name, sum]) => `${name}|${wonText(sum)}`)),
+        scope: `${scope} · 분류별 ${measureName}`,
+        bars: sorted(
+          [...groupRows(selected, label)].map(
+            ([name, groupRowsOfName]) => `${name}|${figureText(groupRowsOfName, measure)}`,
+          ),
+        ),
         barsLargestFirst: true,
       };
-    case 'receipt':
+    case 'receipt': {
+      const limit = widget.receiptRows ?? defaultReceiptRows;
+      const listed = listedReceiptRows(selected, limit);
+      const sumsListed = widget.receiptTotal === 'listed';
       return {
         ...view,
+        scope,
         receiptRows:
-          selected.length >= receiptRowLimit
-            ? receiptRowLimit
+          selected.length >= limit
+            ? limit
             : sorted(
                 selected.map(
                   row => `${row.merchant}|${row.date.slice(5)} · ${label(row)}|${amountText(row)}`,
                 ),
               ),
         receiptNewestFirst: true,
-        receiptTotal: wonText(totalWon),
+        receiptTotal: figureText(sumsListed ? listed : selected, 'sum'),
+        receiptTotalLabel: sumsListed
+          ? `위 ${listed.length}줄 합계`
+          : `기간 전체 ${selected.length}건 합계`,
       };
+    }
     case 'gauge': {
       const budgetWon = widget.budgetWon ?? newGaugeBudgetWon;
       return {
         ...view,
+        scope: `${scope} 합계 / 예산`,
         gauge: `${wonText(totalWon)} / ${wonText(budgetWon)}`,
         gaugePercent: `${Math.round(Math.max(0, Math.min(100, (totalWon / budgetWon) * 100)))}%`,
       };
@@ -312,15 +387,18 @@ function expectedWidget(
         filter.period === 'all' ? today : periodRange(filter.period ?? 'this-month', today).from
       ).slice(0, 7);
       const days = [
-        ...sumBy(
+        ...groupRows(
           selected.filter(row => row.date.startsWith(shownMonth)),
           row => String(Number(row.date.slice(8))),
         ),
       ];
       return {
         ...view,
+        scope: `${scope} · 하루 ${measureName}`,
         month: `${Number(shownMonth.slice(0, 4))}년 ${Number(shownMonth.slice(5))}월`,
-        days: sorted(days.map(([day, sum]) => `${day}|${sum.toLocaleString('ko-KR')}`)),
+        days: sorted(
+          days.map(([day, dayRows]) => `${day}|${figureText(dayRows, measure).replace(/원$/, '')}`),
+        ),
       };
     }
     case 'note':
@@ -333,19 +411,26 @@ function expectedWidget(
   }
 }
 
-function readDiary(page: Page): Promise<WidgetView[]> {
-  return page.evaluate(limit => {
+/** Reads each widget; `receiptRowLimits` holds each article's row limit, by position. */
+function readDiary(page: Page, receiptRowLimits: ReadonlyArray<number>): Promise<WidgetView[]> {
+  return page.evaluate(limits => {
     const text = (element: Element | null | undefined) =>
       element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
     const isOrdered = (values: number[] | string[]) =>
       values.every((value, index) => index === 0 || values[index - 1] >= value);
-    const amount = (value: string) => Number(value.replace(/[,원\s]/g, ''));
+    const amount = (value: string) => Number(value.replace(/[,원건\s]/g, ''));
 
-    return [...document.querySelectorAll('.diary-grid > article.widget')].map(article => {
+    return [...document.querySelectorAll('.diary-grid > article.widget')].map((article, index) => {
+      const limit = limits[index] ?? 0;
       const kind =
         [...article.classList].find(name => name.startsWith('widget-'))?.slice('widget-'.length) ??
         '';
-      const view = { kind, title: text(article.querySelector('h2')) };
+      const scope = article.querySelector('.widget-kicker, .receipt-heading');
+      const view = {
+        kind,
+        title: text(article.querySelector('h2')),
+        ...(scope ? { scope: text(scope) } : {}),
+      };
 
       switch (kind) {
         case 'total':
@@ -379,6 +464,7 @@ function readDiary(page: Page): Promise<WidgetView[]> {
                 : rows.map(row => `${row.merchant}|${row.detail}|${row.amount}`).sort(),
             receiptNewestFirst: isOrdered(rows.map(row => row.detail.slice(0, 5))),
             receiptTotal: text(article.querySelector('.receipt-total strong')),
+            receiptTotalLabel: text(article.querySelector('.receipt-total span')),
           };
         }
         case 'gauge':
@@ -390,7 +476,7 @@ function readDiary(page: Page): Promise<WidgetView[]> {
         case 'calendar':
           return {
             ...view,
-            month: text(article.querySelector('.calendar-month')).replace(/ 작은 날들의 기록$/, ''),
+            month: text(article.querySelector('.calendar-month')),
             days: [...article.querySelectorAll('.calendar > div')]
               .filter(day => day.querySelector('small'))
               .map(day => `${text(day.querySelector('span'))}|${text(day.querySelector('small'))}`)
@@ -400,7 +486,7 @@ function readDiary(page: Page): Promise<WidgetView[]> {
           return view;
       }
     });
-  }, receiptRowLimit);
+  }, receiptRowLimits);
 }
 
 function listRow(row: LedgerRow, viewer: string): string {
@@ -491,11 +577,14 @@ export async function expectLedgerViews(
     const startingPage = await currentAppPage(page);
 
     await openAppPage(page, 'dashboard');
+    const widgets = state.widgets ?? newDiaryWidgets;
+    const receiptRowLimits = widgets.map(widget => widget.receiptRows ?? defaultReceiptRows);
     await expect
-      .poll(() => readDiary(page), { message: '나의 다이어리 widgets', timeout: viewTimeoutMs })
-      .toEqual(
-        (state.widgets ?? newDiaryWidgets).map(widget => expectedWidget(widget, state.rows, today)),
-      );
+      .poll(() => readDiary(page, receiptRowLimits), {
+        message: '나의 다이어리 widgets',
+        timeout: viewTimeoutMs,
+      })
+      .toEqual(widgets.map(widget => expectedWidget(widget, state.rows, today)));
 
     await openAppPage(page, 'transactions');
     await expect

@@ -184,27 +184,42 @@ function aliasOf(context: DesignContext, userId: string | null): string {
 function currentDesign(document: Dashboard, context: DesignContext) {
   return {
     ...document,
-    widgets: document.widgets.map(({ id: _id, query, ...widget }, index) => ({
-      index,
-      ...widget,
-      query: {
-        ...query,
-        ownerId: undefined,
-        payerId: undefined,
-        consumerId: undefined,
-        groupCategoryId: undefined,
-        groupCategory: query.groupCategoryId
-          ? ([...context.categories].find(
-              ([, category]) => category.id === query.groupCategoryId,
-            )?.[0] ?? null)
-          : null,
-        recorder: aliasOf(context, query.ownerId),
-        ...(query.payerId !== undefined ? { cardHolder: aliasOf(context, query.payerId) } : {}),
-        ...(query.consumerId !== undefined ? { spender: aliasOf(context, query.consumerId) } : {}),
-        from: query.from ?? null,
-        to: query.to ?? null,
-      },
-    })),
+    // The planner's grammar cannot write a widget's measure or receipt fields, so its prompt leaves them out.
+    widgets: document.widgets.map(
+      (
+        {
+          id: _id,
+          query,
+          measure: _measure,
+          rowLimit: _rowLimit,
+          totalScope: _totalScope,
+          ...widget
+        },
+        index,
+      ) => ({
+        index,
+        ...widget,
+        query: {
+          ...query,
+          ownerId: undefined,
+          payerId: undefined,
+          consumerId: undefined,
+          groupCategoryId: undefined,
+          groupCategory: query.groupCategoryId
+            ? ([...context.categories].find(
+                ([, category]) => category.id === query.groupCategoryId,
+              )?.[0] ?? null)
+            : null,
+          recorder: aliasOf(context, query.ownerId),
+          ...(query.payerId !== undefined ? { cardHolder: aliasOf(context, query.payerId) } : {}),
+          ...(query.consumerId !== undefined
+            ? { spender: aliasOf(context, query.consumerId) }
+            : {}),
+          from: query.from ?? null,
+          to: query.to ?? null,
+        },
+      }),
+    ),
   };
 }
 

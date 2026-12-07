@@ -1,13 +1,14 @@
 import type { MouseEvent } from 'react';
 import { ArrowLeft, ArrowRight, Palette, X } from 'lucide-react';
-import type { Dashboard, GroupCategory, Transaction, Widget } from '../../domain/contracts';
+import type { Dashboard, Transaction, Widget } from '../../domain/contracts';
 import { widgetInk } from '../../domain/widget-ink';
+import type { ScopeNames } from '../../domain/widget-figures';
 import { WidgetBody } from './WidgetBody';
 
 type WidgetGridProps = {
   design: Dashboard;
   rows: Transaction[];
-  groupCategories: GroupCategory[];
+  names: ScopeNames;
   editing: boolean;
   selectedId: string | null;
   onSelect: (widgetId: string) => void;
@@ -19,7 +20,7 @@ type WidgetGridProps = {
 export function WidgetGrid({
   design,
   rows,
-  groupCategories,
+  names,
   editing,
   selectedId,
   onSelect,
@@ -61,7 +62,7 @@ export function WidgetGrid({
             />
           )}
           <h2>{widget.title}</h2>
-          <WidgetBody widget={widget} rows={rows} groupCategories={groupCategories} />
+          <WidgetBody widget={widget} rows={rows} names={names} />
         </article>
       ))}
     </div>

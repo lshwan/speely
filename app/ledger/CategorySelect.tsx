@@ -17,7 +17,7 @@ const groupOptionPrefix = 'group:';
 
 export function categoryLabel(
   transaction: { category: Category; groupCategoryId?: string | null },
-  groupCategories: GroupCategory[],
+  groupCategories: readonly GroupCategory[],
 ): string {
   const groupCategory = groupCategories.find(
     candidate => candidate.id === transaction.groupCategoryId,
