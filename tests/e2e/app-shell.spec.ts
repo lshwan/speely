@@ -3,10 +3,15 @@ import {
   joinLedger,
   registerSyntheticAccount,
   seedTransactions,
+  selectLedger,
   waitForLedger,
   type SyntheticAccount,
 } from './helpers/ledger-accounts';
 import { openAppPage, type AppPage } from './helpers/ledger-views';
+import { e2eOrigin } from './helpers/e2e-servers';
+import { z } from 'zod';
+
+const otherLedgerSchema = z.object({ id: z.string() });
 
 const shellViewports = [
   { name: 'phone', width: 390, height: 844 },
@@ -78,6 +83,27 @@ test('every page except the dashboard fits one screen and scrolls only inside it
     await expect(lastPanel).toBeInViewport();
     await expectNoPageScroll(page);
   }
+});
+
+test('switching ledgers opens the other ledger at the top of the page body', async ({ page }) => {
+  const account = await signInWithRows(page);
+  await page.setViewportSize(desktopViewport);
+  const created = await page.request.post(`${e2eOrigin()}/api/groups`, {
+    headers: { origin: e2eOrigin(), 'x-csrf-token': account.csrf },
+    data: { name: '틀 시험 두 번째 가계부' },
+  });
+  expect(created.status()).toBe(200);
+  const otherLedgerId = otherLedgerSchema.parse(await created.json()).id;
+  await page.reload();
+  await waitForLedger(page);
+
+  await openAppPage(page, 'transactions');
+  const body = page.locator('.page-body');
+  await body.evaluate(element => element.scrollTo(0, element.scrollHeight));
+  expect(await body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await selectLedger(page, otherLedgerId);
+  await expect(page.locator('.app.page-transactions')).toHaveCount(1);
+  expect(await page.locator('.page-body').evaluate(element => element.scrollTop)).toBe(0);
 });
 
 test('the import action shows only on the pages a new record changes, within thumb reach on phones', async ({

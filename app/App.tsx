@@ -1005,12 +1005,14 @@ function App() {
             </button>
           </div>
           <div className="topbar-status">
-            {!online && (
-              <span className="pill offline-chip" role="status">
-                <WifiOff size={14} aria-hidden="true" />
-                오프라인
-              </span>
-            )}
+            <span role="status">
+              {!online && (
+                <span className="pill offline-chip">
+                  <WifiOff size={14} aria-hidden="true" />
+                  오프라인
+                </span>
+              )}
+            </span>
             <LedgerChip
               name={me.groups.find(ledger => ledger.id === group)?.name ?? ''}
               memberCount={members.length}
