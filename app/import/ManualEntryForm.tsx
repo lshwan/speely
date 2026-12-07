@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { ChevronDown, CloudOff } from 'lucide-react';
 import {
+  maximumAmountWon,
   maximumInstallmentMonths,
   type GroupCategory,
   type Transaction,
 } from '../../domain/contracts';
-import { groupedWon } from '../../domain/won-input';
+import { groupedWon, wonDigits } from '../../domain/won-input';
 import { Disclosure } from '../design/Disclosure';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields } from '../ledger/PeopleFields';
@@ -19,7 +20,9 @@ type FormDefaults = ReturnType<ManualEntry['enteredValues']>;
 /** Whether a restored entry set any field kept under 더 보기, so it opens showing them. */
 function setsMoreFields(defaults: FormDefaults, entry: ManualEntry): boolean {
   const installments = defaults.installments ?? '1';
-  return Boolean(defaults.time) || installments !== '1' || entry.kind === 'refund';
+  return (
+    Boolean(defaults.time) || installments !== '1' || entry.kind === 'refund' || entry.peopleChosen
+  );
 }
 
 /** The 직접 기록 form: one transaction typed by hand, with its device draft; remount it to show new values. */
@@ -199,6 +202,8 @@ export function ManualEntryForm({
   );
 }
 
+const amountLimitMessage = `금액은 ${maximumAmountWon.toLocaleString('ko-KR')}원까지 입력할 수 있어요.`;
+
 /** The amount in won, grouped by thousands as it is typed; the hook reads its digits back. */
 function AmountField({ defaultAmount }: { defaultAmount: string }) {
   const [shown, setShown] = useState(() => groupedWon(defaultAmount));
@@ -215,7 +220,13 @@ function AmountField({ defaultAmount }: { defaultAmount: string }) {
           required
           placeholder="0"
           value={shown}
-          onChange={event => setShown(groupedWon(event.target.value))}
+          onChange={event => {
+            const typed = event.target.value;
+            event.target.setCustomValidity(
+              Number(wonDigits(typed)) > maximumAmountWon ? amountLimitMessage : '',
+            );
+            setShown(groupedWon(typed));
+          }}
         />
       </span>
     </label>

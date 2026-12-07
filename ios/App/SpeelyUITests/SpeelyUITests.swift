@@ -788,7 +788,7 @@ final class SpeelyUITests: XCTestCase {
       webView, name: "iOS File Tester",
       email: accountEmail(orLocal: "ios-file-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["소비 가져오기"].firstMatch, timeout: 30)
-    tapAfterAppearing(webView.staticTexts["내역 파일"], timeout: 15)
+    tapAfterAppearing(webView.staticTexts["파일 선택"], timeout: 15)
     pickSyntheticCardFile(app)
 
     let cardText = webView.textViews["카드 사용 원문"]

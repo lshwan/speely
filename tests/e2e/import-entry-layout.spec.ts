@@ -143,3 +143,29 @@ test('an offline entry wears an offline chip and says the save waits for the con
   await expect(dialog.getByText('기기에 보관했다가 연결되면 보내요')).toBeVisible();
   await expectDialogFits(page, dialog);
 });
+
+test('더 보기 reopens itself when the form returns with another card owner chosen', async ({
+  page,
+}) => {
+  const dialog = await openImport(page);
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await dialog.getByText('더 보기', { exact: true }).click();
+  await dialog.getByRole('combobox', { name: '카드 소유자', exact: true }).selectOption('');
+
+  await dialog.getByRole('button', { name: '붙여넣기 · 파일', exact: true }).click();
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await expect(dialog.getByRole('combobox', { name: '카드 소유자', exact: true })).toBeVisible();
+});
+
+test('an amount past the largest one points at 금액 before anything is sent', async ({ page }) => {
+  const dialog = await openImport(page);
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  const amount = dialog.getByLabel('금액', { exact: true });
+  await amount.fill('1500000000');
+  await expect(amount).toHaveValue('1,500,000,000');
+
+  const message = await amount.evaluate(input =>
+    input instanceof HTMLInputElement ? input.validationMessage : '',
+  );
+  expect(message).toBe('금액은 1,000,000,000원까지 입력할 수 있어요.');
+});

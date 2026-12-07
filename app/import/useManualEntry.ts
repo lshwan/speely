@@ -89,6 +89,8 @@ export type ManualEntry = {
   discardPromptOpen: boolean;
   setDiscardPromptOpen: (open: boolean) => void;
   peopleShown: People;
+  /** Whether the card owner or consumer differs from the default, the person recording. */
+  peopleChosen: boolean;
   refundLinked: boolean;
   kind: ManualKind;
   refundOf: string | null;
@@ -332,6 +334,7 @@ export function useManualEntry({
     discardPromptOpen,
     setDiscardPromptOpen,
     peopleShown,
+    peopleChosen: people.payerId !== userId || people.consumerId !== userId,
     refundLinked,
     kind,
     refundOf,
