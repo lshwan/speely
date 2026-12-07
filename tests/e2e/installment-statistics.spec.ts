@@ -6,6 +6,7 @@ import {
   seedTransactions,
 } from './helpers/ledger-accounts';
 import { seoulToday } from './helpers/ledger-views';
+import { showMoreFields } from './helpers/ledger-actions';
 
 /** The first day of the Seoul month `monthsBack` months before today's. */
 function firstOfSeoulMonth(monthsBack: number): string {
@@ -87,6 +88,7 @@ async function typeCancellation(page: Page): Promise<void> {
   await page.getByLabel('어디에서', { exact: true }).fill('할부 가전점');
   await page.getByLabel('카드·결제 수단', { exact: true }).fill('시험카드');
   await page.getByLabel('금액', { exact: true }).fill('300000');
+  await showMoreFields(page);
   await page.getByRole('combobox', { name: '거래 종류', exact: true }).selectOption('refund');
 }
 
@@ -131,7 +133,7 @@ test('choosing no link for a hand-typed cancellation holds through edits and a k
   await reloadLedger(page);
   await openManualRecord(page);
   await page.getByRole('button', { name: '보관한 초안 이어 쓰기', exact: true }).click();
-  await expect(page.getByLabel('금액', { exact: true })).toHaveValue('100000');
+  await expect(page.getByLabel('금액', { exact: true })).toHaveValue('100,000');
   await expect(refundLink(page).locator('option:checked')).toHaveText(
     '연결하지 않음 · 원 결제 미확인',
   );

@@ -691,6 +691,7 @@ final class SpeelyUITests: XCTestCase {
 
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS PEOPLE CAFE", amount: "9000")
+    revealMoreManualFields(webView)
     selectChoice(app, webView, "카드 소유자", "iOS People Tester")
     selectChoice(app, webView, "실제 소비자", "iOS Partner")
     let cafeDate = try XCTUnwrap(
@@ -700,6 +701,7 @@ final class SpeelyUITests: XCTestCase {
 
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS OTHER CARD", amount: "6000")
+    revealMoreManualFields(webView)
     selectChoice(app, webView, "카드 소유자", "iOS Partner")
     selectChoice(app, webView, "실제 소비자", "iOS People Tester")
     tapRevealed(webView.buttons["기록 저장"], in: webView)
@@ -707,6 +709,7 @@ final class SpeelyUITests: XCTestCase {
 
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS PEOPLE REFUND", amount: "1000")
+    revealMoreManualFields(webView)
     selectChoice(app, webView, "거래 종류", "취소·환불")
     selectChoice(
       app, webView, "원 결제 연결", "\(cafeDate) · IOS PEOPLE CAFE · Samsung · 남은 9,000원")
@@ -1197,6 +1200,14 @@ final class SpeelyUITests: XCTestCase {
       if XCTWaiter.wait(for: [modeTaken], timeout: importModeSettleTimeout) == .completed { return }
     }
     XCTFail("\(label) mode never took the tap")
+  }
+
+  /// Each saved entry closes the sheet, so a new manual form starts with 더 보기 folded.
+  private func revealMoreManualFields(_ webView: XCUIElement) {
+    let more = firstElement(in: webView.descendants(matching: .any), labelled: "더 보기")
+    tapRevealed(more, in: webView)
+    XCTAssertTrue(
+      firstElement(in: webView.otherElements, labelled: "카드 소유자").waitForExistence(timeout: 15))
   }
 
   private func fillManualEntry(_ webView: XCUIElement, merchant: String, amount: String) {

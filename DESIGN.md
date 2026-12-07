@@ -385,7 +385,7 @@ Compact, with no pill shapes.
 
 - **Sidebar:** `nav-sidebar` holds the wordmark, an "OUR LITTLE SPACE" label, a ledger select, five page buttons, a handwriting tagline, settings, logout and the user's initial in a `round` `sage-wash` disc. Page buttons are `text-sm` `ink-muted` with a 19px icon. The active one is `nav-item-active` at weight 600.
 - **Tab bar (phones):** `nav-tab-bar`, five equal tabs with the icon over an 11px label. The active tab drops the fill and keeps the `primary` colour and weight 600.
-- **Tabs:** the import dialog's source tabs. `text-sm` over a 2px underline that turns `sage` when active.
+- **Import entry tiles:** the import dialog's two entry modes (붙여넣기 · 파일, 직접 기록), icon-led `md` tiles; the active one takes `sage-wash` with a `primary` edge. A source import shows numbered steps (1 입력, 2 확인) under them, the review steps of which the review unit extends. On phones the dialog is full-screen and its primary action is pinned to the bottom; elsewhere it fits 90% of the viewport.
 
 ### Diary widgets (signature component)
 
@@ -421,7 +421,7 @@ The first two rules are the user's own (2026-12-05) and override any inferred ta
 
 - **Do** follow rule 1, verbatim: "Visuals over sentences: the app over-explains with text, which is a UX anti-pattern; prefer visual cues (icons, state, layout, progressive disclosure) over explanatory paragraphs. Legal/privacy disclosures the code requires stay, but as short text with details behind a link or expander."
 - **Do** follow rule 2, verbatim: "Minimise scrolling: only the main dashboard (with its generated components) may scroll. The login page and the other plain pages fit one screen without scrolling on phone and desktop. The "숫자 너머 우리의 일상을 기록하는 곳" frame leaves the login page; on wide (web/tablet landscape) screens the left half becomes a splash-like brand panel matching the app's splash (brand: the new leaf icon, dark green and cream, from PR #127 / app/design/brand/), the login form on the right; on phones the login is a single screen."
-- **Do** show a required disclosure as one short line with the detail behind a `<details>` expander or a link. The generated-design review and the import preview already use `<details>`.
+- **Do** show a required disclosure as one short line with the detail behind a `<details>` expander or a link. `app/design/Disclosure.tsx` is the shared form: a shield icon, the visible line (what leaves the device), the full text one tap away; the import sheet uses it for the extraction, categorization and on-device draft notices.
 - **Do** keep text at 4.5:1 or better on every light surface, the four theme canvases included, and keep field borders at 3:1 or better (The Tuned Ink Rule).
 - **Do** keep 44px targets on a coarse pointer or at 700px and narrower, and 16px fields there (The 44 Rule, The 16px Field Rule).
 - **Do** use `brand-forest` and `brand-paper` for every brand placement, and the leaf mark from `app/design/brand/` (The Brand Pair Rule).

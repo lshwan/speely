@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CloudOff } from 'lucide-react';
+import { ChevronDown, CloudOff } from 'lucide-react';
 import {
   maximumInstallmentMonths,
   type GroupCategory,
@@ -118,7 +118,10 @@ export function ManualEntryForm({
         open={moreOpen}
         onToggle={event => setMoreOpen(event.currentTarget.open)}
       >
-        <summary>더 보기</summary>
+        <summary>
+          더 보기
+          <ChevronDown size={15} aria-hidden="true" />
+        </summary>
         <div className="form-grid">
           <label>
             시간

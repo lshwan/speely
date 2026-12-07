@@ -55,6 +55,8 @@ export async function fillManualRecord(device: Device, record: ManualRecord): Pr
   if (record.date) await dialog.getByLabel('날짜', { exact: true }).fill(record.date);
 
   if (record.refundOfMerchant) {
+    const more = dialog.locator('details.more-fields');
+    if ((await more.getAttribute('open')) === null) await device.press(more.locator('summary'));
     await dialog.getByRole('combobox', { name: '거래 종류', exact: true }).selectOption('refund');
     const original = dialog.getByRole('combobox', { name: '원 결제 연결', exact: true });
     const value = await original

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { categoryAgreement } from '../../domain/jev-category';
+import { categoryAgreement, categoryDisclosureLine } from '../../domain/jev-category';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 import { openLedger, registerSyntheticAccount } from './helpers/ledger-accounts';
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
@@ -81,7 +81,7 @@ test('an account that never agreed sends nothing until it agrees once in the imp
 
   await prompt.getByRole('button', { name: '동의하고 분류 제안 받기', exact: true }).click();
   await expect(prompt).toHaveCount(0);
-  await expect(page.getByText('가맹점 이름만 Jev로 보내 분류를 제안받아요.')).toBeVisible();
+  await expect(page.getByText(categoryDisclosureLine, { exact: true })).toBeVisible();
   await closeImport(page);
 
   await page.reload();

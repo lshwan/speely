@@ -25,7 +25,7 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
   for (const width of [744, 980, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(page.getByLabel('어디에서', { exact: true })).toHaveValue('화면전환 테스트');
-    await expect(page.getByLabel('금액', { exact: true })).toHaveValue('1234567');
+    await expect(page.getByLabel('금액', { exact: true })).toHaveValue('1,234,567');
     const bounds = await page
       .getByRole('dialog')
       .evaluate(dialog => ({ width: dialog.clientWidth, scroll: dialog.scrollWidth }));
@@ -53,7 +53,7 @@ test('narrow-to-wide viewport changes preserve input and keep a large total read
     'Large text must not push import controls outside the dialog',
   ).toBeLessThanOrEqual(enlargedForm.width + 1);
   await expect(page.getByLabel('어디에서', { exact: true })).toHaveValue('화면전환 테스트');
-  await expect(page.getByLabel('금액', { exact: true })).toHaveValue('1234567');
+  await expect(page.getByLabel('금액', { exact: true })).toHaveValue('1,234,567');
   await page.screenshot({
     path: `reports/responsive-import-large-text-${test.info().project.name}.png`,
   });

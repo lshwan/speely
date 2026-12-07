@@ -18,6 +18,12 @@ async function openManualRecord(page: Page): Promise<void> {
   await page.getByRole('button', { name: '직접 기록', exact: true }).click();
 }
 
+/** Opens the manual form's 더 보기 fields unless they already show. */
+export async function showMoreFields(page: Page): Promise<void> {
+  const more = page.getByRole('dialog').locator('details.more-fields');
+  if ((await more.getAttribute('open')) === null) await more.locator('summary').click();
+}
+
 async function fillRecord(
   page: Page,
   { merchant, amountWon, date }: Omit<ManualRecord, 'category'>,
@@ -49,6 +55,7 @@ export async function recordRefund(
 ): Promise<void> {
   await openManualRecord(page);
   await fillRecord(page, { merchant, amountWon });
+  await showMoreFields(page);
   await page.getByRole('combobox', { name: '거래 종류', exact: true }).selectOption('refund');
   const link = page.getByRole('combobox', { name: '원 결제 연결', exact: true });
   const original = link.locator('option', { hasText: merchant }).first();
