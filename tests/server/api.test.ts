@@ -717,9 +717,8 @@ it('refuses a join with the true reason, next to a code that stays usable when t
     error: '취소된 초대 코드예요.',
   });
 
-  const now = Date.now();
   const expiring = await createInvite(server.store, owner.userId, group);
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 24 * 60 * 60 * 1000 + 1);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(expiring.expiresAt);
   try {
     expect(await refusal(stranger.headers, expiring.token)).toEqual({
       status: 400,
