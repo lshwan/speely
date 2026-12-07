@@ -757,7 +757,7 @@ function App() {
   const renderPatternConsent = () => (
     <section className="panel settings-panel">
       <h2>소비 패턴 개선 참여</h2>
-      <Disclosure line="이름과 가맹점은 공통 패턴에 포함하지 않아요">
+      <Disclosure line="이름, 정확한 시각과 가맹점은 공통 패턴에 포함하지 않아요">
         <p>
           확정한 분류의 금액 구간과 시간대 등을 사용해 모호한 소비의 분류를 개선합니다. 이름, 정확한
           거래 시각과 가맹점은 공통 패턴에 포함하지 않아요. 참여하지 않아도 가계부를 사용할 수

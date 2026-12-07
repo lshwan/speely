@@ -187,7 +187,9 @@ test('consent and deletion show one line, with the full text one tap away', asyn
   await openSettingsSection(page, '소비 패턴 개선 참여');
   const consentDetail = page.getByText('다른 사업 활용이나 외부 판매는', { exact: false });
   await expect(consentDetail).toBeHidden();
-  await page.getByText('이름과 가맹점은 공통 패턴에 포함하지 않아요', { exact: true }).click();
+  await page
+    .getByText('이름, 정확한 시각과 가맹점은 공통 패턴에 포함하지 않아요', { exact: true })
+    .click();
   await expect(consentDetail).toBeVisible();
   await backToSettingsIndex(page);
 

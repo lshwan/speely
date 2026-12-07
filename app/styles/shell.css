@@ -318,14 +318,16 @@
   height: var(--visible-height, 100dvh);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .app:not(.page-dashboard) .main > * {
   flex-shrink: 0;
 }
+/* When banners and the heading fill a very short frame (400% zoom), the body keeps a floor and the column scrolls to it. */
 .app:not(.page-dashboard) .page-body {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: min(160px, 45vh);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
