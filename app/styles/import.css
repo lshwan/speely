@@ -180,9 +180,16 @@
   width: 100%;
 }
 .import-action-row {
-  display: grid;
-  grid-template-columns: auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
+}
+.import-action-row > button {
+  max-width: 100%;
+  white-space: normal;
+}
+.import-action-row > .primary {
+  flex: 1 1 auto;
 }
 .action-reason {
   display: flex;
