@@ -78,18 +78,26 @@ export default async function startPostgresTestCluster(
     onLog: () => {},
   });
 
+  const stopClusterOnExit = () => {
+    // A hard exit skips the teardown; stop() sends postgres its SIGINT before its first await.
+    void cluster.stop();
+  };
+  process.once('exit', stopClusterOnExit);
+
   try {
     await cluster.initialise();
     await cluster.start();
     const adminUrl = `postgres://speely:${password}@127.0.0.1:${port}/postgres`;
     project.provide('postgresTestUrl', await createTestDatabase(adminUrl));
   } catch (error) {
+    process.removeListener('exit', stopClusterOnExit);
     await cluster.stop();
     await rm(directory, { recursive: true, force: true });
     throw error;
   }
 
   return async () => {
+    process.removeListener('exit', stopClusterOnExit);
     await cluster.stop();
     await rm(directory, { recursive: true, force: true });
   };
