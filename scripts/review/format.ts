@@ -109,6 +109,8 @@ function resolveSwiftFormat(): SwiftFormatCommand {
     leadingArguments: [
       'run',
       '--rm',
+      '--network',
+      'none',
       ...userArguments,
       '--volume',
       `${workingDirectory}:${workingDirectory}`,
