@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { z } from 'zod';
 import { monthOf, shiftMonth } from '../../domain/spend-days';
+import { bulkConfirmUndoWindowMs } from '../../app/ledger/useBulkConfirm';
 import { openLedger, registerSyntheticAccount, seedTransactions } from './helpers/ledger-accounts';
 import { openAppPage, seoulToday } from './helpers/ledger-views';
 
@@ -124,7 +125,10 @@ test('제안대로 모두 확인 waits for 실행 취소 before saving, and leav
 
   await confirmAll.click();
   await openAppPage(page, 'transactions');
-  await expect(page.getByRole('status')).toContainText('분류를 모두 확인했어요.');
+  // Well inside the undo window, so only leaving the page can have saved it.
+  await expect(page.getByRole('status')).toContainText('분류를 모두 확인했어요.', {
+    timeout: bulkConfirmUndoWindowMs / 2,
+  });
   expect(confirmRequests).toHaveLength(2);
   await expect(page.locator('.category-tag')).toHaveText(['기타', '기타']);
 

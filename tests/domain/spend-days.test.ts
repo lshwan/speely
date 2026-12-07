@@ -9,13 +9,12 @@ import {
 
 type Row = { id: string; date: string; time: string | null; createdAt: string };
 
-function row(
-  id: string,
-  date: string,
-  time: string | null,
-  createdAt = '2026-12-01T00:00:00Z',
-): Row {
-  return { id, date, time, createdAt };
+function row(id: string, date: string, time: string | null): Row {
+  return { id, date, time, createdAt: '2026-12-01T00:00:00Z' };
+}
+
+function recordedAt(base: Row, createdAt: string): Row {
+  return { ...base, createdAt };
 }
 
 const ids = (rows: readonly Row[]) => rows.map(each => each.id);
@@ -39,9 +38,9 @@ describe('spend-date order', () => {
 
   it('breaks a tie by the newest record, then by id, whatever order the server sent', () => {
     const rows = [
-      row('b', '2026-12-07', '12:00', '2026-12-07T03:00:00Z'),
-      row('newer', '2026-12-07', '12:00', '2026-12-07T05:00:00Z'),
-      row('a', '2026-12-07', '12:00', '2026-12-07T03:00:00Z'),
+      recordedAt(row('b', '2026-12-07', '12:00'), '2026-12-07T03:00:00Z'),
+      recordedAt(row('newer', '2026-12-07', '12:00'), '2026-12-07T05:00:00Z'),
+      recordedAt(row('a', '2026-12-07', '12:00'), '2026-12-07T03:00:00Z'),
     ];
 
     expect(ids(rows.toSorted(compareBySpendDate))).toEqual(['newer', 'a', 'b']);

@@ -1,14 +1,15 @@
 import { useEffect, useEffectEvent, useState } from 'react';
+import {
+  activeHold,
+  holdRows,
+  holdToSave,
+  settleHold,
+  undoHold,
+  type HeldConfirm,
+} from './bulk-confirm-hold';
 
 /** How long 제안대로 모두 확인 waits for 실행 취소 before it saves. */
 export const bulkConfirmUndoWindowMs = 5000;
-
-type HeldConfirm = {
-  /** The account and ledger the rows belong to; another scope drops the hold unsaved. */
-  scope: string;
-  ids: ReadonlySet<string>;
-  phase: 'waiting' | 'saving';
-};
 
 type BulkConfirmOptions = {
   scope: string;
@@ -43,15 +44,13 @@ export function useBulkConfirm({ scope, busy, onCommit }: BulkConfirmOptions): B
     setHeld(null);
   }
 
-  const active = held?.scope === scope ? held : null;
+  const active = activeHold(held, scope);
 
   function commit() {
-    if (active?.phase !== 'waiting' || busy) return;
-    const saving: HeldConfirm = { ...active, phase: 'saving' };
+    const saving = holdToSave(held, { scope, busy });
+    if (!saving) return;
     setHeld(saving);
-    void onCommit(active.ids).finally(() =>
-      setHeld(current => (current === saving ? null : current)),
-    );
+    void onCommit(saving.ids).finally(() => setHeld(current => settleHold(current, saving)));
   }
 
   const commitWhenWindowCloses = useEffectEvent(commit);
@@ -65,13 +64,8 @@ export function useBulkConfirm({ scope, busy, onCommit }: BulkConfirmOptions): B
   return {
     heldIds: active?.ids ?? noHeldIds,
     phase: active?.phase ?? null,
-    hold: ids =>
-      setHeld(current => ({
-        scope,
-        ids: new Set([...(current?.phase === 'waiting' ? current.ids : []), ...ids]),
-        phase: 'waiting',
-      })),
-    undo: () => setHeld(current => (current?.phase === 'waiting' ? null : current)),
+    hold: ids => setHeld(current => holdRows(current, { scope, ids })),
+    undo: () => setHeld(undoHold),
     commitNow: commit,
   };
 }
