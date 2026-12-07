@@ -159,18 +159,26 @@ test('every destination stays reachable by tap and keyboard in short frames', as
     for (const start of everyPage) {
       await test.step(`${start} at ${viewport.name}`, async () => {
         await openAppPage(page, start);
-        await page.locator('.sidebar nav button').last().click();
+        await page.locator('.sidebar').evaluate(element => element.scrollTo(0, 0));
+        const lastTab = page.locator('.sidebar nav button').last();
+        await expect(lastTab).toBeInViewport();
+        await lastTab.click();
         await expect(page.locator('.app.page-chat')).toHaveCount(1);
 
         await openAppPage(page, start);
-        const lastTab = await tabToLastNavigationItem(page);
-        await expect(lastTab).toHaveAccessibleName(lastNavigationName);
-        await expect(lastTab).toBeInViewport();
+        const focusedTab = await tabToLastNavigationItem(page);
+        await expect(focusedTab).toHaveAccessibleName(lastNavigationName);
+        await expect(focusedTab).toBeInViewport();
         await page.keyboard.press('Enter');
         await expect(page.locator('.app.page-chat')).toHaveCount(1);
       });
     }
   }
+
+  await page.setViewportSize(shortViewports[0]);
+  const logout = page.locator('.sidebar').getByRole('button', { name: '로그아웃', exact: true });
+  await logout.scrollIntoViewIfNeeded();
+  await expect(logout).toBeInViewport();
 });
 
 test('printing a framed page prints its whole body, not the visible slice', async ({ page }) => {
