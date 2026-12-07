@@ -54,6 +54,10 @@ private let switchTaps = 3
 private let tableApprovalLabel = "선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다."
 private let switchSettleTimeout: TimeInterval = 3
 private let stepSettleTimeout: TimeInterval = 5
+private let syntheticCardFileName = "speely-synthetic-card"
+private let filePickAttempts = 3
+private let fileTextWaitRounds = 3
+private let fileTextRoundTimeout: TimeInterval = 10
 /// WebKit labels the open import dialog "<title>, <localized role>"; the title alone is the page's open button.
 private let importDialogLabelPrefix = "소비 가져오기, "
 
@@ -793,16 +797,8 @@ final class SpeelyUITests: XCTestCase {
       webView, name: "iOS File Tester",
       email: accountEmail(orLocal: "ios-file-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["소비 가져오기"].firstMatch, timeout: 30)
-    tapAfterAppearing(webView.staticTexts["파일 선택"], timeout: 15)
-    pickSyntheticCardFile(app)
-
-    let cardText = webView.textViews["카드 사용 원문"]
-    let fileLoaded = XCTNSPredicateExpectation(
-      predicate: NSPredicate(
-        format: "value CONTAINS %@ AND value CONTAINS %@", "테스트식당", "다정카페"),
-      object: cardText)
-    XCTAssertEqual(XCTWaiter.wait(for: [fileLoaded], timeout: 20), .completed)
-    let originalCardText = cardText.value as? String ?? ""
+    importSyntheticCardFile(app, webView)
+    let originalCardText = webView.textViews["카드 사용 원문"].value as? String ?? ""
 
     if options.reviewsTable {
       reviewTable(app, webView, options: options, originalCardText: originalCardText)
@@ -850,6 +846,36 @@ final class SpeelyUITests: XCTestCase {
     attachScreenshot(of: app, named: "Actual native file import after restart")
   }
 
+  /// Picks the synthetic card file until its text fills the dialog; only a pick that never landed is retried.
+  private func importSyntheticCardFile(_ app: XCUIApplication, _ webView: XCUIElement) {
+    let documentPicker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+    for attempt in 1...filePickAttempts {
+      if !documentPicker.exists { tapAfterAppearing(webView.staticTexts["파일 선택"], timeout: 15) }
+      pickSyntheticCardFile(app)
+      if waitForSyntheticCardText(webView) { return }
+
+      let chosenFile = webView.buttons["내역 파일"].value as? String ?? ""
+      if chosenFile.contains(syntheticCardFileName) {
+        XCTFail("File picked (\(chosenFile)) but 카드 사용 원문 never filled with its merchants")
+        return
+      }
+      attachText(app.debugDescription, named: "Native file pick \(attempt) did not land")
+    }
+    XCTFail("Native file pick never landed after \(filePickAttempts) tries")
+  }
+
+  /// A read right after the picker's remote view dismisses can stall a whole wait, so each round reads afresh.
+  private func waitForSyntheticCardText(_ webView: XCUIElement) -> Bool {
+    let cardText = webView.textViews["카드 사용 원문"]
+    let hasMerchants = NSPredicate(
+      format: "value CONTAINS %@ AND value CONTAINS %@", "테스트식당", "다정카페")
+    for _ in 0..<fileTextWaitRounds {
+      let filled = XCTNSPredicateExpectation(predicate: hasMerchants, object: cardText)
+      if XCTWaiter.wait(for: [filled], timeout: fileTextRoundTimeout) == .completed { return true }
+    }
+    return false
+  }
+
   private func pickSyntheticCardFile(_ app: XCUIApplication) {
     attachText(app.debugDescription, named: "Native document picker initial tree")
     let browse = app.buttons.matching(
@@ -866,7 +892,7 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertTrue(syntheticFolder.waitForExistence(timeout: 15))
     tapAfterAppearing(syntheticFolder.images.firstMatch, timeout: 10)
 
-    let syntheticFile = firstElement(in: app.cells, labelContaining: "speely-synthetic-card")
+    let syntheticFile = firstElement(in: app.cells, labelContaining: syntheticCardFileName)
     XCTAssertTrue(syntheticFile.waitForExistence(timeout: 15))
     attachText(app.debugDescription, named: "Native synthetic file cell")
     if syntheticFile.images.firstMatch.exists {
