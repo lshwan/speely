@@ -1,4 +1,5 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
+import { approveTableRows, nextTableStep } from './helpers/import-steps';
 import { test, expect } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
 
@@ -83,21 +84,13 @@ for (const scenario of ['reviewed', 'raw-only', 'lost-response', 'newer-unrelate
     await page.getByRole('combobox', { name: '거래 날짜 열', exact: true }).selectOption('2');
     await page.getByRole('combobox', { name: '이용금액 열', exact: true }).selectOption('3');
 
-    await page.getByRole('textbox', { name: '이 표의 카드사', exact: true }).fill('시험카드');
-    await page
-      .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
-      .selectOption('purchase');
-
+    await nextTableStep(page);
     await page
       .getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true })
       .click();
     await expect(page.getByLabel('102행 포함', { exact: true })).toBeChecked();
-
-    await page
-      .getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.', {
-        exact: true,
-      })
-      .check();
+    await nextTableStep(page);
+    await approveTableRows(page, { issuer: '시험카드' });
 
     await page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
     await expect(page.locator('.draft')).toHaveCount(1);
@@ -115,7 +108,7 @@ for (const scenario of ['reviewed', 'raw-only', 'lost-response', 'newer-unrelate
       await page.reload();
       await open();
       await page.getByRole('button', { name: '가져오기 초안 이어 쓰기', exact: true }).click();
-      await expect(page.getByRole('spinbutton', { name: '금액', exact: true })).toHaveValue('3000');
+      await expect(page.getByLabel('금액', { exact: true })).toHaveValue('3,000');
     }
 
     const lost = scenario === 'lost-response' || scenario === 'newer-unrelated';

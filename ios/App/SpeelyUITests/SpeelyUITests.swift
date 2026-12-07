@@ -51,7 +51,9 @@ private let authFormRevealFraction: CGFloat = 0.55
 private let importModeTaps = 3
 private let importModeSettleTimeout: TimeInterval = 3
 private let switchTaps = 3
+private let tableApprovalLabel = "선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다."
 private let switchSettleTimeout: TimeInterval = 3
+private let stepSettleTimeout: TimeInterval = 5
 /// WebKit labels the open import dialog "<title>, <localized role>"; the title alone is the page's open button.
 private let importDialogLabelPrefix = "소비 가져오기, "
 
@@ -334,7 +336,7 @@ final class SpeelyUITests: XCTestCase {
     let submit = webView.buttons["확인한 내역 1건 등록"]
     XCTAssertTrue(submit.waitForExistence(timeout: 240))
     XCTAssertEqual(webView.textFields["가맹점"].value as? String, "카페테스트")
-    XCTAssertEqual(webView.textFields["금액"].value as? String, "5000")
+    XCTAssertEqual(webView.textFields["금액"].value as? String, "5,000")
     attachText(app.debugDescription, named: "Missing year review accessibility")
 
     let dateChoice = firstElement(in: webView.otherElements, labelled: "날짜")
@@ -379,8 +381,9 @@ final class SpeelyUITests: XCTestCase {
 
     let importButton = restarted.buttons["확인한 내역 1건 등록"]
     XCTAssertTrue(importButton.waitForExistence(timeout: 240))
+    openPreviewRow(app, restarted, position: 1, merchant: "IOSMODELCAFE")
     XCTAssertEqual(restarted.textFields["가맹점"].value as? String, "IOSMODELCAFE")
-    XCTAssertEqual(restarted.textFields["금액"].value as? String, "9000")
+    XCTAssertEqual(restarted.textFields["금액"].value as? String, "9,000")
     importButton.tap()
     XCTAssertTrue(restarted.staticTexts["15,500"].waitForExistence(timeout: 30))
   }
@@ -399,10 +402,10 @@ final class SpeelyUITests: XCTestCase {
 
     saveDuplicate(
       app, webView, merchant: "IOS DUP KIMBAP SHOP",
-      resolution: "같은 거래: IOS DUP KIMBAP · 시간 미확인 · \(manualEntryIssuer) (기존 기록)")
+      resolution: "같은 결제 · IOS DUP KIMBAP (기존 기록)")
     XCTAssertTrue(webView.staticTexts["6,000"].firstMatch.waitForExistence(timeout: 30))
 
-    saveDuplicate(app, webView, merchant: "IOS DUP KIMBAP TWO", resolution: "별도 결제입니다 · 새로 기록")
+    saveDuplicate(app, webView, merchant: "IOS DUP KIMBAP TWO", resolution: "별도 결제 · 새로 기록")
     XCTAssertTrue(webView.staticTexts["12,000"].firstMatch.waitForExistence(timeout: 30))
 
     relaunchAndWaitForTotal(app, "12,000")
@@ -417,7 +420,7 @@ final class SpeelyUITests: XCTestCase {
     fillManualEntry(webView, merchant: merchant, amount: "6000")
     tapRevealed(webView.buttons["기록 저장"], in: webView)
     XCTAssertTrue(webView.staticTexts["같은 결제인지 확인하세요"].waitForExistence(timeout: 30))
-    selectChoice(app, webView, "중복 처리", resolution)
+    turnOn(app, webView.radioButtons[resolution].firstMatch)
     tapVisibleControl(app, webView.buttons["중복 확인 후 저장"])
     waitForDisappearance(of: webView.staticTexts["같은 결제인지 확인하세요"], timeout: 30)
   }
@@ -813,6 +816,8 @@ final class SpeelyUITests: XCTestCase {
     }
 
     XCTAssertTrue(webView.buttons["확인한 내역 2건 등록"].waitForExistence(timeout: 300))
+    openPreviewRow(app, webView, position: 1, merchant: "테스트식당")
+    openPreviewRow(app, webView, position: 2, merchant: "다정카페")
     let merchants = webView.textFields.matching(identifier: "가맹점")
     XCTAssertEqual(merchants.element(boundBy: 0).value as? String, "테스트식당")
     XCTAssertEqual(merchants.element(boundBy: 1).value as? String, "다정카페")
@@ -885,15 +890,12 @@ final class SpeelyUITests: XCTestCase {
     mapTableColumns(app, webView)
     let rowSelection =
       options.selectsRowBatches ? "날짜·금액을 읽을 수 있는 앞의 100개 행 선택" : "날짜·금액을 읽을 수 있는 행 선택"
+    tapStep(app, webView.buttons["다음"].firstMatch, shows: webView.buttons[rowSelection])
     tapTableButton(app, webView, rowSelection)
-    let approvalLabel = "선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다."
-    let approval = firstElement(in: webView.descendants(matching: .any), labelled: approvalLabel)
-    XCTAssertTrue(approval.waitForExistence(timeout: 15))
-    turnOn(app, approval)
-    if options.selectsRowBatches { selectNextRowBatch(app, webView, approval: approval) }
-    if options.cancelsCategorySuggestion {
-      cancelCategorySuggestionAndReselect(app, webView, approvalLabel: approvalLabel)
-    }
+    if options.selectsRowBatches { selectNextRowBatch(app, webView) }
+    tapStep(app, webView.buttons["다음"].firstMatch, shows: webView.textFields["이 표의 카드사"])
+    approveTableRows(app, webView)
+    if options.cancelsCategorySuggestion { cancelCategorySuggestionAndReselect(app, webView) }
     waitUntilEnabled(webView.buttons["선택한 행으로 거래 미리보기"].firstMatch, timeout: 15)
     tapTableButton(app, webView, "선택한 행으로 거래 미리보기")
   }
@@ -909,8 +911,9 @@ final class SpeelyUITests: XCTestCase {
     tapAfterAppearing(restarted.buttons["소비 가져오기"].firstMatch, timeout: 30)
     tapTableButton(app, restarted, "가져오기 초안 이어 쓰기")
     XCTAssertTrue(restarted.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
+    tapStep(app, restarted.buttons["표 확인 닫기"], shows: restarted.textViews["카드 사용 원문"])
     XCTAssertEqual(restarted.textViews["카드 사용 원문"].value as? String, originalCardText)
-    XCTAssertFalse(restarted.buttons["선택한 행으로 거래 미리보기"].isEnabled)
+    tapStep(app, restarted.buttons["표 구조 확인"], shows: restarted.buttons["표 확인 닫기"])
   }
 
   private func requestColumnSuggestion(_ app: XCUIApplication, _ webView: XCUIElement) {
@@ -929,17 +932,24 @@ final class SpeelyUITests: XCTestCase {
     selectChoice(app, webView, "가맹점 열", "1열 · 가맹점")
     selectChoice(app, webView, "이용금액 열", "4열 · 이용금액")
     selectChoice(app, webView, "거래 날짜 열", "3열 · 거래일자")
+  }
+
+  /// On the table review's last step: names the card issuer and kind, then ticks the approval.
+  private func approveTableRows(_ app: XCUIApplication, _ webView: XCUIElement) {
     let tableIssuer = webView.textFields["이 표의 카드사"]
+    XCTAssertTrue(tableIssuer.waitForExistence(timeout: 15))
     focusVisibleField(app, tableIssuer)
     tableIssuer.typeText("시험카드")
     dismissKeyboard()
     XCTAssertEqual(tableIssuer.value as? String, "시험카드")
     selectChoice(app, webView, "선택한 행의 거래 종류", "소비")
+    let approval = firstElement(
+      in: webView.descendants(matching: .any), labelled: tableApprovalLabel)
+    XCTAssertTrue(approval.waitForExistence(timeout: 15))
+    turnOn(app, approval)
   }
 
-  private func selectNextRowBatch(
-    _ app: XCUIApplication, _ webView: XCUIElement, approval: XCUIElement
-  ) {
+  private func selectNextRowBatch(_ app: XCUIApplication, _ webView: XCUIElement) {
     XCTAssertEqual(includedRowCount(webView), 100)
     XCTAssertEqual(webView.switches["2행 포함"].value as? String, "1")
     selectChoice(
@@ -949,8 +959,6 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertEqual(webView.switches["2행 포함"].value as? String, "0")
     XCTAssertEqual(webView.switches["102행 포함"].value as? String, "1")
     XCTAssertEqual(webView.switches["103행 포함"].value as? String, "1")
-    XCTAssertFalse(webView.buttons["선택한 행으로 거래 미리보기"].isEnabled)
-    turnOn(app, approval)
   }
 
   private func includedRowCount(_ webView: XCUIElement) -> Int {
@@ -959,9 +967,7 @@ final class SpeelyUITests: XCTestCase {
     ).count
   }
 
-  private func cancelCategorySuggestionAndReselect(
-    _ app: XCUIApplication, _ webView: XCUIElement, approvalLabel: String
-  ) {
+  private func cancelCategorySuggestionAndReselect(_ app: XCUIApplication, _ webView: XCUIElement) {
     tapTableButton(app, webView, "선택한 행으로 거래 미리보기")
     XCTAssertTrue(
       firstElement(in: webView.staticTexts, labelContaining: "Jev 분류 제안 중")
@@ -969,16 +975,20 @@ final class SpeelyUITests: XCTestCase {
     tapTableButton(app, webView, "분류 제안 중지")
     let stopped = webView.staticTexts["분류 제안을 중지했어요. 선택한 내역은 유지됩니다."]
     XCTAssertTrue(stopped.waitForExistence(timeout: 30))
-    XCTAssertTrue(webView.buttons["표 구조 확인"].waitForExistence(timeout: 15))
+    XCTAssertTrue(webView.buttons["이전"].waitForExistence(timeout: 15))
+    openPreviewRow(app, webView, position: 1, merchant: "테스트식당")
+    openPreviewRow(app, webView, position: 2, merchant: "다정카페")
     let categories = webView.otherElements.matching(NSPredicate(format: "label == %@", "카테고리"))
     XCTAssertGreaterThan(categories.count, 0)
     XCTAssertEqual(categories.matching(NSPredicate(format: "value != %@", "기타")).count, 0)
     attachText(app.debugDescription, named: "Native category stop leaves the rows in 기타")
     attachScreenshot(of: app, named: "Native category stop leaves the rows in 기타")
 
-    tapTableButton(app, webView, "표 구조 확인")
-    XCTAssertTrue(webView.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
+    tapStep(app, webView.buttons["이전"], shows: webView.buttons["표 구조 확인"])
+    tapStep(app, webView.buttons["표 구조 확인"], shows: webView.buttons["표 확인 닫기"])
     mapTableColumns(app, webView)
+    let rowSelection = webView.buttons["날짜·금액을 읽을 수 있는 행 선택"]
+    tapStep(app, webView.buttons["다음"].firstMatch, shows: rowSelection)
     tapTableButton(app, webView, "날짜·금액을 읽을 수 있는 행 선택")
     scrollAndTap(
       webView.buttons["행 선택 해제"].firstMatch, in: webView, direction: .down, maximumSwipes: 12)
@@ -987,9 +997,8 @@ final class SpeelyUITests: XCTestCase {
         .firstMatch
       scrollAndTap(rowSwitch, in: webView, direction: .up, maximumSwipes: 8)
     }
-    let approval = firstElement(in: webView.descendants(matching: .any), labelled: approvalLabel)
-    XCTAssertFalse(webView.buttons["선택한 행으로 거래 미리보기"].isEnabled)
-    turnOn(app, approval)
+    tapStep(app, webView.buttons["다음"].firstMatch, shows: webView.textFields["이 표의 카드사"])
+    approveTableRows(app, webView)
   }
 
   private func assertFailedSectionShown(
@@ -1034,6 +1043,9 @@ final class SpeelyUITests: XCTestCase {
     _ app: XCUIApplication, _ webView: XCUIElement, originalCardText: String
   ) {
     let bulkIssuer = webView.textFields["적용할 카드사"]
+    tapStep(
+      app, firstElement(in: webView.descendants(matching: .any), labelled: "한 번에 바꾸기"),
+      shows: bulkIssuer)
     let applyBulkIssuer = webView.buttons["미리보기 2건의 카드사 변경"]
     XCTAssertTrue(bulkIssuer.waitForExistence(timeout: 15))
     XCTAssertFalse(applyBulkIssuer.isEnabled)
@@ -1060,7 +1072,7 @@ final class SpeelyUITests: XCTestCase {
     dismissKeyboard()
     XCTAssertEqual(secondIssuer.value as? String, "우리카드")
     XCTAssertEqual(issuers.element(boundBy: 0).value as? String, "하나카드")
-    XCTAssertEqual(webView.textViews["카드 사용 원문"].value as? String, originalCardText)
+    assertCardTextKept(app, webView, originalCardText: originalCardText)
     attachText(app.debugDescription, named: "Native bulk issuer edit and individual override")
   }
 
@@ -1068,12 +1080,12 @@ final class SpeelyUITests: XCTestCase {
     _ app: XCUIApplication, _ webView: XCUIElement, originalCardText: String
   ) -> XCUIElement {
     let firstAmount = webView.textFields.matching(identifier: "금액").element(boundBy: 0)
-    XCTAssertEqual(firstAmount.value as? String, "9000")
+    XCTAssertEqual(firstAmount.value as? String, "9,000")
     tapToFocus(firstAmount)
     selectAllText(in: firstAmount, app: app)
     firstAmount.typeText("9100")
     dismissKeyboard()
-    XCTAssertEqual(firstAmount.value as? String, "9100")
+    XCTAssertEqual(firstAmount.value as? String, "9,100")
     tapRevealed(webView.buttons["원문과 확인 내역 보관"], in: webView)
     XCTAssertTrue(
       webView.staticTexts["원문과 확인 내역을 이 기기에 암호화해 보관했어요."].waitForExistence(timeout: 20))
@@ -1081,11 +1093,49 @@ final class SpeelyUITests: XCTestCase {
     let restarted = relaunch(app)
     tapAfterAppearing(restarted.buttons["소비 가져오기"].firstMatch, timeout: 30)
     tapAfterAppearing(restarted.buttons["가져오기 초안 이어 쓰기"], timeout: 20)
+    openPreviewRow(app, restarted, position: 1, merchant: "테스트식당")
+    openPreviewRow(app, restarted, position: 2, merchant: "다정카페")
     let amounts = restarted.textFields.matching(identifier: "금액")
-    XCTAssertEqual(amounts.element(boundBy: 0).value as? String, "9100")
-    XCTAssertEqual(amounts.element(boundBy: 1).value as? String, "5000")
-    XCTAssertEqual(restarted.textViews["카드 사용 원문"].value as? String, originalCardText)
+    XCTAssertEqual(amounts.element(boundBy: 0).value as? String, "9,100")
+    XCTAssertEqual(amounts.element(boundBy: 1).value as? String, "5,000")
+    assertCardTextKept(app, restarted, originalCardText: originalCardText)
     return restarted
+  }
+
+  /// The source text stays behind the review: back to the input step, compare, then forward again.
+  private func assertCardTextKept(
+    _ app: XCUIApplication, _ webView: XCUIElement, originalCardText: String
+  ) {
+    let cardText = webView.textViews["카드 사용 원문"]
+    tapStep(app, webView.buttons["이전"], shows: cardText)
+    XCTAssertEqual(cardText.value as? String, originalCardText)
+    tapStep(app, webView.buttons["읽은 내역 2건 보기"], shows: webView.buttons["확인한 내역 2건 등록"])
+  }
+
+  /// WebKit can drop a tap that lands while a live refresh commits. A step control is tapped again
+  /// only while what it shows has not appeared: a blind retry would skip a step or fold a section.
+  private func tapStep(_ app: XCUIApplication, _ control: XCUIElement, shows next: XCUIElement) {
+    XCTAssertTrue(control.waitForExistence(timeout: 15))
+    for _ in 0..<switchTaps {
+      tapVisibleControl(app, control)
+      if next.waitForExistence(timeout: stepSettleTimeout) { return }
+    }
+    XCTFail("\(control.label) never showed \(next.label) after \(switchTaps) taps")
+  }
+
+  /// Opens a compact preview row; a collapsed row keeps its fields out of the accessibility tree.
+  private func openPreviewRow(
+    _ app: XCUIApplication, _ webView: XCUIElement, position: Int, merchant: String
+  ) {
+    let editor = firstElement(in: webView.otherElements, labelled: "\(position)번 내역 수정")
+    if editor.exists { return }
+    let summary = firstElement(in: webView.buttons, labelContaining: merchant)
+    XCTAssertTrue(summary.waitForExistence(timeout: 15))
+    for _ in 0..<switchTaps {
+      tapVisibleControl(app, summary)
+      if editor.waitForExistence(timeout: switchSettleTimeout) { return }
+    }
+    XCTFail("Preview row \(position) never opened after \(switchTaps) taps")
   }
 
   private func launchApp() -> XCUIApplication {

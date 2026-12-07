@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
+import { openPreviewRows } from './helpers/import-steps';
 
 test('stored native model output is checked before review', async ({ page }) => {
   await page.goto('/');
@@ -83,9 +84,10 @@ test('stored native model output is checked before review', async ({ page }) => 
   });
 
   const dialog = page.getByRole('dialog');
+  await openPreviewRows(page);
   await expect(dialog.getByRole('textbox', { name: '가맹점', exact: true })).toHaveValue('카페');
 
-  await expect(dialog.getByRole('spinbutton', { name: '금액', exact: true })).toHaveValue('5000');
+  await expect(dialog.getByRole('textbox', { name: '금액', exact: true })).toHaveValue('5,000');
   expect(writes).toBe(0);
 
   await dialog.getByRole('button', { name: '확인한 내역 1건 등록', exact: true }).click();
@@ -210,13 +212,15 @@ for (const complete of [false, true])
       return;
     }
 
-    await expect(dialog.getByRole('spinbutton', { name: '금액', exact: true })).toHaveCount(4);
+    await expect(dialog.locator('.draft')).toHaveCount(4);
+    await openPreviewRows(page);
+    await expect(dialog.getByRole('textbox', { name: '금액', exact: true })).toHaveCount(4);
     expect(writes).toBe(0);
 
     for (let i = 0; i < 4; i++)
-      await expect(
-        dialog.getByRole('spinbutton', { name: '금액', exact: true }).nth(i),
-      ).toHaveValue(String((i + 5) * 1000));
+      await expect(dialog.getByRole('textbox', { name: '금액', exact: true }).nth(i)).toHaveValue(
+        `${i + 5},000`,
+      );
 
     await dialog.getByRole('button', { name: '확인한 내역 4건 등록', exact: true }).click();
     await expect(dialog).toHaveCount(0);

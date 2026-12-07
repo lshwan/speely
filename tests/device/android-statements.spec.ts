@@ -186,7 +186,7 @@ async function importOpenPart(
     await dialog
       .getByLabel('연도가 없는 날짜에 적용할 연도', { exact: true })
       .fill(String(shortDateYear));
-  await dialog.getByLabel('이 표의 카드사', { exact: true }).fill(issuer);
+  await tap(adb, dialog.getByRole('button', { name: '다음', exact: true }));
   const signSelection = dialog.getByLabel('금액 부호별 행 선택', { exact: true });
   if (await signSelection.count()) await signSelection.selectOption('positive');
   else
@@ -198,6 +198,8 @@ async function importOpenPart(
     dialog.getByText('한 번에 100건까지 가져올 수 있어요.', { exact: false }),
     'more rows in one part than one preview takes',
   ).toHaveCount(0);
+  await tap(adb, dialog.getByRole('button', { name: '다음', exact: true }));
+  await dialog.getByLabel('이 표의 카드사', { exact: true }).fill(issuer);
   await dialog
     .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
     .selectOption('purchase');
@@ -215,12 +217,16 @@ async function importOpenPart(
   const previewed = await drafts.evaluateAll(rows =>
     rows.map(row => ({
       merchant: row.querySelector<HTMLInputElement>('label input:not([type])')?.value ?? '',
-      amountWon: Number(row.querySelector<HTMLInputElement>('input[type=number]')?.value),
+      amountWon: Number(
+        row.querySelector<HTMLInputElement>('.amount-field input')?.value.replace(/,/g, ''),
+      ),
       date: row.querySelector<HTMLInputElement>('input[type=date]')?.value ?? '',
     })),
   );
 
-  for (const select of await dialog.locator('select').filter({ hasText: account.name }).all())
+  await tap(adb, dialog.getByText('한 번에 바꾸기', { exact: true }));
+  const bulkTools = dialog.locator('.bulk-tools');
+  for (const select of await bulkTools.locator('select').filter({ hasText: account.name }).all())
     await select.selectOption({ label: account.name });
   await tap(adb, dialog.getByRole('button', { name: '전체 내역에 적용' }));
   await tap(adb, dialog.getByRole('button', { name: `확인한 내역 ${previewed.length}건 등록` }));
@@ -231,10 +237,10 @@ async function importOpenPart(
   }).toPass({ timeout: 60000 });
   if (await duplicateReview.isVisible()) {
     // Every line of a statement is its own charge, even when two share a date and amount.
-    for (const choice of await dialog
-      .getByRole('combobox', { name: '중복 처리', exact: true })
+    for (const choices of await dialog
+      .getByRole('radiogroup', { name: '중복 처리', exact: true })
       .all())
-      await choice.selectOption('separate');
+      await tap(adb, choices.getByRole('radio', { name: '별도 결제 · 새로 기록', exact: true }));
     await tap(adb, dialog.getByRole('button', { name: '중복 확인 후 저장', exact: true }));
     await expect(dialog).toBeHidden({ timeout: 60000 });
   }

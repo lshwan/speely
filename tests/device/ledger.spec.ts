@@ -137,16 +137,18 @@ for (const startedOn of startingDevices) {
         dialog.getByRole('heading', { name: '같은 결제인지 확인하세요', exact: true }),
       ).toBeVisible();
 
-      const resolution = dialog.getByRole('combobox', { name: '중복 처리', exact: true });
+      const resolution = dialog.getByRole('radiogroup', { name: '중복 처리', exact: true });
       if (choice === 'same') {
-        const sameValue = await resolution
-          .locator('option')
-          .filter({ hasText: `같은 거래: ${original.merchant} · ` })
-          .getAttribute('value');
-        if (!sameValue) throw new Error('the duplicate review offers no existing record');
-        await resolution.selectOption(sameValue);
+        await actor.press(
+          resolution.getByRole('radio', {
+            name: `같은 결제 · ${original.merchant} (기존 기록)`,
+            exact: true,
+          }),
+        );
       } else {
-        await resolution.selectOption('separate');
+        await actor.press(
+          resolution.getByRole('radio', { name: '별도 결제 · 새로 기록', exact: true }),
+        );
         rows.push(recordedRow(account.name, { merchant, amountWon: 6000, category: '식비' }));
       }
       await actor.press(dialog.getByRole('button', { name: '중복 확인 후 저장', exact: true }));

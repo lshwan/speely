@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
+import { openPreviewRows } from './helpers/import-steps';
 
 const encoding = process.env.SPEELY_CSV_ENCODING ?? 'utf8';
 
@@ -49,9 +50,10 @@ test(`real Jev reads ${encoding} CSV purchase and refund then persists exact net
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.draft')).toHaveCount(2);
 
+  await openPreviewRows(page);
   for (const [index, amount, kind] of [
-    [0, '5000', 'purchase'],
-    [1, '2000', 'refund'],
+    [0, '5,000', 'purchase'],
+    [1, '2,000', 'refund'],
   ] as const) {
     const row = page.locator('.draft').nth(index);
     await expect(row.getByLabel('가맹점', { exact: true })).toHaveValue('다정카페');

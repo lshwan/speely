@@ -57,11 +57,6 @@
     "eslint(id-length)": 5,
     "react(purity)": 3
   },
-  "app/import/TableImportReview.tsx": {
-    "eslint(id-length)": 10,
-    "eslint(no-nested-ternary)": 2,
-    "react(no-array-index-key)": 2
-  },
   "app/ledger/Chat.tsx": {
     "typescript(no-base-to-string)": 1
   },

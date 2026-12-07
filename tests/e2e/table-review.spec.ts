@@ -1,6 +1,7 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
+import { approveTableRows, nextTableStep } from './helpers/import-steps';
 
 test('confirmed table columns preserve original amount, exclude summary and persist once', async ({
   page,
@@ -43,31 +44,30 @@ test('confirmed table columns preserve original amount, exclude summary and pers
   await page.getByRole('combobox', { name: '이용금액 열', exact: true }).selectOption('4');
   await page.getByRole('combobox', { name: '거래 날짜 열', exact: true }).selectOption('3');
 
-  await expect(page.getByLabel('2행 포함', { exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '다음', exact: true })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   await page.getByLabel('연도가 없는 날짜에 적용할 연도', { exact: true }).fill('2026');
-  await page.getByLabel('이 표의 카드사', { exact: true }).fill('시험카드');
-  await page
-    .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
-    .selectOption('purchase');
+  await expect(page.getByRole('table', { name: '읽은 모습' })).toContainText('3,000원');
+  await nextTableStep(page);
+  await expect(page.getByLabel('3행 포함', { exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true }).click();
 
   await expect(page.getByLabel('2행 포함', { exact: true })).toBeChecked();
   await expect(page.getByLabel('3행 포함', { exact: true })).toBeDisabled();
+  await nextTableStep(page);
 
   await expect(
     page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }),
   ).toBeDisabled();
-  await page
-    .getByLabel('선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.', {
-      exact: true,
-    })
-    .check();
+  await approveTableRows(page, { issuer: '시험카드' });
   if (testInfo.config.metadata.compiled)
     await page.screenshot({ path: `reports/table-review-${testInfo.project.name}.png` });
   await page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
 
   await expect(page.locator('.draft')).toHaveCount(1);
-  await expect(page.getByLabel('금액', { exact: true })).toHaveValue('3000');
+  await expect(page.getByLabel('금액', { exact: true })).toHaveValue('3,000');
 
   await page.getByRole('button', { name: '확인한 내역 1건 등록', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

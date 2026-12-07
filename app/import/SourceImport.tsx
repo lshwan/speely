@@ -10,7 +10,7 @@ import { Disclosure } from '../design/Disclosure';
 import { CategoryConsent, type CategoryConsentState } from './CategoryConsent';
 import { ImportDraftControls } from './ImportDraftControls';
 import { ImportPreview } from './ImportPreview';
-import { ImportSteps, type SourceStep } from './ImportSteps';
+import { ImportSteps } from './ImportSteps';
 import { IssuerStatus } from './IssuerStatus';
 import { StatementPartPicker } from './StatementPartPicker';
 import { TableImportReview } from './TableImportReview';
@@ -41,29 +41,86 @@ export function SourceImport({
   const captured = input.type === 'capture';
   const categoriesAgreed = categoryConsent.status === 'agreed';
   const fileParts = input.type === 'file' ? input.fileParts : null;
-  const step: SourceStep = tableReviewOpen || previewRows.length > 0 ? 'review' : 'input';
+  const { reviewing } = sourceImport;
+
+  const draftControls = !captured && (
+    <ImportDraftControls
+      failed={sourceImport.draft.failed}
+      discardPromptOpen={sourceImport.discardPromptOpen}
+      hasSavedDraft={sourceImport.draft.savedDraft !== null}
+      reviewKept={sourceImport.reviewKept && previewRows.length > 0}
+      notice={sourceImport.notice}
+      busy={busy}
+      fileReading={fileReading}
+      canKeep={sourceImport.canKeepDraft}
+      onReload={() => void sourceImport.reloadDraft()}
+      onDiscardPromptChange={sourceImport.setDiscardPromptOpen}
+      onConfirmDiscard={() => void sourceImport.repairDraft()}
+      onRestore={sourceImport.restoreDraft}
+      onDelete={() => void sourceImport.deleteDraft()}
+      onKeep={() => void sourceImport.keepDraft()}
+    />
+  );
+  const consent = <CategoryConsent consent={categoryConsent} disabled={busy} />;
+  const partPicker = fileParts && (
+    <StatementPartPicker
+      parts={fileParts.parts}
+      selectedIndex={fileParts.selectedIndex}
+      disabled={busy || fileReading}
+      onSelect={sourceImport.selectFilePart}
+    />
+  );
+
+  if (tableReviewOpen)
+    return (
+      <TableImportReview
+        key={raw}
+        raw={raw}
+        busy={busy || fileReading}
+        onBusy={onBusy}
+        categorySuggestions={sourceImport.categorySuggestions}
+        categoriesAgreed={categoriesAgreed}
+        onClose={sourceImport.toggleTableReview}
+        onApply={sourceImport.applyTable}
+      >
+        {draftControls}
+        {partPicker}
+        {consent}
+      </TableImportReview>
+    );
+
+  if (reviewing)
+    return (
+      <>
+        <ImportSteps current="review" path={sourceImport.reviewPath} />
+        {draftControls}
+        {consent}
+        <ImportPreview
+          rows={previewRows}
+          unreadLines={sourceImport.unreadLines}
+          onRowsChange={sourceImport.setPreviewRows}
+          bulkPeople={sourceImport.bulkPeople}
+          onBulkPeopleChange={sourceImport.changeBulkPeople}
+          bulkIssuer={sourceImport.bulkIssuer}
+          onBulkIssuerChange={sourceImport.setBulkIssuer}
+          members={members}
+          groupCategories={groupCategories}
+          ownRows={ownRows}
+          busy={busy}
+          disabled={busy || fileReading}
+          problems={sourceImport.problems}
+          saveError={sourceImport.previewSaveError}
+          onClassify={categoriesAgreed ? () => void sourceImport.classify() : undefined}
+          onBack={sourceImport.revisitInput}
+          onSubmit={() => void sourceImport.submit(onSave)}
+        />
+      </>
+    );
 
   return (
     <>
-      <ImportSteps current={step} />
-      {!captured && (
-        <ImportDraftControls
-          failed={sourceImport.draft.failed}
-          discardPromptOpen={sourceImport.discardPromptOpen}
-          hasSavedDraft={sourceImport.draft.savedDraft !== null}
-          reviewKept={sourceImport.reviewKept && previewRows.length > 0}
-          notice={sourceImport.notice}
-          busy={busy}
-          fileReading={fileReading}
-          canKeep={sourceImport.canKeepDraft}
-          onReload={() => void sourceImport.reloadDraft()}
-          onDiscardPromptChange={sourceImport.setDiscardPromptOpen}
-          onConfirmDiscard={() => void sourceImport.repairDraft()}
-          onRestore={sourceImport.restoreDraft}
-          onDelete={() => void sourceImport.deleteDraft()}
-          onKeep={() => void sourceImport.keepDraft()}
-        />
-      )}
+      <ImportSteps current="input" path="read" />
+      {draftControls}
       <div className="source-text-field">
         {sourceImport.issuerPath && <IssuerStatus path={sourceImport.issuerPath} />}
         <label>
@@ -83,67 +140,26 @@ export function SourceImport({
       {!captured && (
         <StatementFileDrop disabled={busy} onFile={file => void sourceImport.readFile(file)} />
       )}
-      {fileParts && (
-        <StatementPartPicker
-          parts={fileParts.parts}
-          selectedIndex={fileParts.selectedIndex}
-          disabled={busy || fileReading}
-          onSelect={sourceImport.selectFilePart}
-        />
-      )}
+      {partPicker}
       {!captured && (
         <button
           disabled={busy || fileReading || !raw.trim()}
           onClick={sourceImport.toggleTableReview}
         >
-          {tableReviewOpen ? '표 확인 닫기' : '표 구조 확인'}
+          표 구조 확인
         </button>
       )}
-      {tableReviewOpen && (
-        <TableImportReview
-          key={raw}
-          raw={raw}
-          busy={busy || fileReading}
-          onBusy={onBusy}
-          categorySuggestions={sourceImport.categorySuggestions}
-          categoriesAgreed={categoriesAgreed}
-          onApply={sourceImport.applyTable}
-        />
-      )}
-      {!tableReviewOpen && (
-        <Disclosure line={extractionDisclosureLine}>
-          <p>{extractionDisclosure}</p>
-        </Disclosure>
-      )}
-      <CategoryConsent consent={categoryConsent} disabled={busy} />
-      {!tableReviewOpen && (
-        <ReadAction
-          busy={busy}
-          blockedReason={readBlockedReason(raw, fileReading)}
-          pinned={step === 'input'}
-          onRead={() => void sourceImport.extract()}
-        />
-      )}
-      {previewRows.length > 0 && (
-        <ImportPreview
-          rows={previewRows}
-          unreadLines={sourceImport.unreadLines}
-          onRowsChange={sourceImport.setPreviewRows}
-          bulkPeople={sourceImport.bulkPeople}
-          onBulkPeopleChange={sourceImport.changeBulkPeople}
-          bulkIssuer={sourceImport.bulkIssuer}
-          onBulkIssuerChange={sourceImport.setBulkIssuer}
-          members={members}
-          groupCategories={groupCategories}
-          ownRows={ownRows}
-          busy={busy}
-          disabled={busy || fileReading}
-          problems={sourceImport.problems}
-          saveError={sourceImport.previewSaveError}
-          onClassify={categoriesAgreed ? () => void sourceImport.classify() : undefined}
-          onSubmit={() => void sourceImport.submit(onSave)}
-        />
-      )}
+      <Disclosure line={extractionDisclosureLine}>
+        <p>{extractionDisclosure}</p>
+      </Disclosure>
+      {consent}
+      <ReadAction
+        busy={busy}
+        blockedReason={readBlockedReason(raw, fileReading)}
+        readRowCount={previewRows.length}
+        onShowRead={sourceImport.showReview}
+        onRead={() => void sourceImport.extract()}
+      />
     </>
   );
 }
@@ -187,18 +203,26 @@ function readBlockedReason(raw: string, fileReading: boolean): string | null {
 function ReadAction({
   busy,
   blockedReason,
-  pinned,
+  readRowCount,
+  onShowRead,
   onRead,
 }: {
   busy: boolean;
   blockedReason: string | null;
-  pinned: boolean;
+  /** Rows already read from this text, which the user stepped back from. */
+  readRowCount: number;
+  onShowRead: () => void;
   onRead: () => void;
 }) {
   const reasonId = useId();
 
   return (
-    <div className={pinned ? 'import-actions pinned' : 'import-actions'}>
+    <div className="import-actions pinned">
+      {readRowCount > 0 && (
+        <button className="secondary" disabled={busy} onClick={onShowRead}>
+          읽은 내역 {readRowCount}건 보기
+        </button>
+      )}
       {blockedReason && (
         <p id={reasonId} className="action-reason">
           {blockedReason}

@@ -73,13 +73,15 @@ export async function requestTablePreview(
     await device.press(dialog.getByRole('button', { name: '표 구조 확인', exact: true }));
 
   await chooseColumns(review, columns);
+  await device.press(review.getByRole('button', { name: '다음', exact: true }));
+  await device.press(
+    review.getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true }),
+  );
+  await device.press(review.getByRole('button', { name: '다음', exact: true }));
   await review.getByLabel('이 표의 카드사', { exact: true }).fill(issuer);
   await review
     .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
     .selectOption('purchase');
-  await device.press(
-    review.getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true }),
-  );
   await setCheckbox(device, {
     checkbox: review.getByLabel(
       '선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.',
@@ -99,14 +101,16 @@ export async function previewTable(device: Device, request: TablePreviewRequest)
   });
 }
 
-/** The preview rows as the phone shows them, read from their fields. */
+/** The preview rows as the phone shows them, read from their fields, folded or open; the amount field groups by thousands. */
 export async function previewedDrafts(device: Device): Promise<DraftRow[]> {
   return importDialog(device.page())
     .locator('.draft')
     .evaluateAll(rows =>
       rows.map(row => ({
         merchant: row.querySelector<HTMLInputElement>('label input:not([type])')?.value ?? '',
-        amountWon: Number(row.querySelector<HTMLInputElement>('input[type=number]')?.value),
+        amountWon: Number(
+          row.querySelector<HTMLInputElement>('.amount-field input')?.value.replace(/,/g, ''),
+        ),
         date: row.querySelector<HTMLInputElement>('input[type=date]')?.value ?? '',
       })),
     );
@@ -169,4 +173,11 @@ export async function importTableByHand(
     left.merchant.localeCompare(right.merchant);
   expect((await previewedDrafts(device)).toSorted(byMerchant)).toEqual(rows.toSorted(byMerchant));
   expect(await registerDrafts(device)).toBe('saved');
+}
+
+/** Opens a compact preview row's fields, unless they are already open. */
+export async function openPreviewRow(device: Device, row: Locator): Promise<void> {
+  const summary = row.locator('.draft-summary');
+  if ((await summary.getAttribute('aria-expanded')) !== 'true') await device.press(summary);
+  await expect(summary).toHaveAttribute('aria-expanded', 'true');
 }
