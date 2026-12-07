@@ -85,7 +85,7 @@ export class JevCategories {
           );
         return { ...suggestion, position, merchant };
       });
-      // Only a client that sends batchId shows the disclosure that announces this log.
+      // Only a client that asks for the category agreement announcing this log sends batchId.
       if (batchId)
         this.categorizationLog.recordSuggestions({ batchId, model: jevModel, suggestions });
       return {
