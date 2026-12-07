@@ -174,7 +174,7 @@ export async function generateDesign(options: {
       await model({
         system: designSystemPrompt,
         user,
-        grammar: designPlanGrammar(context, document.widgets.length),
+        grammar: designPlanGrammar(context, document.widgets),
         maxTokens: designPlanMaxTokens,
         timeoutMs: designPlanTimeoutMs,
       }),

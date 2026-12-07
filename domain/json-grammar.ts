@@ -45,14 +45,18 @@ export function jsonString(bounds: { minLength: number; maxLength: number }): st
   return `"\\"" ${stringCharacterRule}{${bounds.minLength},${bounds.maxLength}} "\\""`;
 }
 
+/** Exactly these integers, written out. */
+export function jsonIntegers(values: readonly number[]): string {
+  if (!values.every(Number.isInteger)) throw new RangeError('Invalid integer choice');
+  return jsonOneOf(values.map(integer => gbnfLiteral(String(integer))));
+}
+
 /** Every integer in the range, written out: the ranges used here are small. */
 export function jsonIntegerRange(minimum: number, maximum: number): string {
   if (!Number.isInteger(minimum) || !Number.isInteger(maximum) || minimum > maximum)
     throw new RangeError('Invalid integer range');
-  return jsonOneOf(
-    Array.from({ length: maximum - minimum + 1 }, (_, offset) =>
-      gbnfLiteral(String(minimum + offset)),
-    ),
+  return jsonIntegers(
+    Array.from({ length: maximum - minimum + 1 }, (_, offset) => minimum + offset),
   );
 }
 
