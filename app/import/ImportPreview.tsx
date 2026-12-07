@@ -12,6 +12,7 @@ import type { UnreadLine } from '../../domain/extraction/unread-lines';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, CircleAlert, Undo2 } from 'lucide-react';
 import { CategorySelect, categoryLabel } from '../ledger/CategorySelect';
+import { signedWon } from '../../domain/ledger';
 import { AmountInput } from './AmountInput';
 import { StepActions } from './ImportSteps';
 import { PeopleFields, type People } from '../ledger/PeopleFields';
@@ -147,6 +148,7 @@ function PreviewRowFields({
             label="금액"
             kindFieldLabel="거래 종류"
             initialTyped={row.amount === null ? '' : String(row.amount)}
+            amountWon={row.amount}
             invalid={invalid('amount')}
             showProblem
             onAmount={amountWon => onPatch({ amount: amountWon })}
@@ -471,8 +473,12 @@ function BulkTools({
 }
 
 /** The exact won sum of the rows that have an amount. */
+/** The rows' net in won, as the ledger counts it: refunds subtract. */
 function readTotalWon(rows: readonly PreviewRow[]): number {
-  return rows.reduce((total, row) => total + (row.amount ?? 0), 0);
+  return rows.reduce(
+    (total, row) => total + signedWon({ kind: row.kind ?? 'purchase', amount: row.amount ?? 0 }),
+    0,
+  );
 }
 
 /** The read rows, with bulk corrections, for the user to check before importing them. */
@@ -515,6 +521,18 @@ export function ImportPreview({
 }) {
   // The user's own open or folded choice per row; a row with no choice opens while it needs a fix or a look.
   const [openChoices, setOpenChoices] = useState<ReadonlyMap<string, boolean>>(new Map());
+  // The jump waits a render: the row's editor is still hidden when the row is opened.
+  const pendingProblemFocus = useRef<string | null>(null);
+
+  useEffect(() => {
+    const clientId = pendingProblemFocus.current;
+    if (!clientId) return;
+    pendingProblemFocus.current = null;
+    const draft = document.getElementById(draftElementId(clientId));
+    const firstInvalid = draft?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? draft;
+    firstInvalid?.scrollIntoView({ block: 'center' });
+    firstInvalid?.focus({ preventScroll: true });
+  });
 
   function chooseOpen(clientId: string, open: boolean) {
     setOpenChoices(current => new Map(current).set(clientId, open));
@@ -532,12 +550,8 @@ export function ImportPreview({
     const firstRow = rows.find(row => problems.has(row.clientId));
     if (!firstRow) return;
 
-    const draft = document.getElementById(draftElementId(firstRow.clientId));
-    if (!draft) return;
-
-    const firstInvalid = draft.querySelector<HTMLElement>('[aria-invalid="true"]') ?? draft;
-    firstInvalid.scrollIntoView({ block: 'center' });
-    firstInvalid.focus({ preventScroll: true });
+    chooseOpen(firstRow.clientId, true);
+    pendingProblemFocus.current = firstRow.clientId;
   }
 
   return (

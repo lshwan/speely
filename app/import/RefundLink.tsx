@@ -36,7 +36,9 @@ export function RefundLink({
             })}
         </select>
       </label>
-      <p className="muted hint">본인 결제만 · 원 결제의 분류를 따라요 · 남은 금액까지 환불돼요</p>
+      <p className="muted hint">
+        본인 결제만 · 원 결제의 분류를 따라요 · 남은 금액을 넘는 환불은 저장되지 않아요
+      </p>
     </div>
   );
 }

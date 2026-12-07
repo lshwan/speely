@@ -56,7 +56,9 @@ async function expectScrollsInside(region: Locator): Promise<void> {
 }
 
 for (const viewport of viewports)
-  test(`every table step and the preview fit the sheet on ${viewport.name}`, async ({ page }) => {
+  test(`every table step and the preview fit the sheet on ${viewport.name}`, async ({
+    page,
+  }, testInfo) => {
     test.slow();
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     const dialog = await openTableReview(page);
@@ -90,7 +92,7 @@ for (const viewport of viewports)
       exact: true,
     });
     await expect(preview).toBeInViewport();
-    await page.screenshot({ path: `reports/unit6-approve-${viewport.width}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`approve-${viewport.width}.png`) });
 
     await preview.click();
     await expect(dialog.locator('.draft')).toHaveCount(tableRowCount);
@@ -105,7 +107,7 @@ for (const viewport of viewports)
     await openPreviewRow(dialog.locator('.draft').first());
     await expectDialogFits(page, dialog);
     await expect(register).toBeInViewport();
-    await page.screenshot({ path: `reports/unit6-preview-${viewport.width}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`preview-${viewport.width}.png`) });
   });
 
 test('a preview row reads its amount strictly in won and saves the exact integer', async ({
@@ -148,11 +150,60 @@ test('a preview row reads its amount strictly in won and saves the exact integer
   expect((await saved).request().postDataJSON().transactions[0].amount).toBe(1_234_567);
 });
 
+test('the review keeps its place across steps and tabs, nets refunds and restores kept amounts', async ({
+  page,
+}) => {
+  const dialog = await openTableReview(page);
+  await dialog.getByRole('combobox', { name: '가맹점 열', exact: true }).selectOption('1');
+  await dialog.getByRole('combobox', { name: '이용금액 열', exact: true }).selectOption('2');
+  await dialog.getByRole('combobox', { name: '거래 날짜 열', exact: true }).selectOption('3');
+  await nextTableStep(page);
+  await dialog.getByLabel('2행 포함', { exact: true }).check();
+  await dialog.getByLabel('3행 포함', { exact: true }).check();
+  await nextTableStep(page);
+  await approveTableRows(page, { issuer: '시험카드' });
+  await dialog.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }).click();
+
+  const currentStep = dialog
+    .getByRole('list', { name: '가져오기 단계' })
+    .locator('[aria-current=step]');
+  await expect(currentStep).toHaveText('5확인');
+  const heading = dialog.getByRole('heading', { level: 3 }).first();
+  await expect(heading).toHaveText('2건 2,001원');
+  const rows = dialog.locator('.draft');
+  await openPreviewRow(rows.nth(0));
+  await rows
+    .nth(0)
+    .getByRole('combobox', { name: '거래 종류', exact: true })
+    .selectOption('refund');
+  await expect(heading).toHaveText('2건 1원');
+
+  await dialog.getByRole('button', { name: '원문과 확인 내역 보관', exact: true }).click();
+  await openPreviewRow(rows.nth(1));
+  const secondAmount = rows.nth(1).getByLabel('금액', { exact: true });
+  await secondAmount.fill('9100');
+  await secondAmount.blur();
+  await expect(secondAmount).toHaveValue('9,100');
+  page.once('dialog', prompt => void prompt.accept());
+  await dialog.getByRole('button', { name: '가져오기 초안 이어 쓰기', exact: true }).click();
+  await openPreviewRow(rows.nth(1));
+  await expect(rows.nth(1).getByLabel('금액', { exact: true })).toHaveValue('1,001');
+
+  await dialog.getByRole('button', { name: '이전', exact: true }).click();
+  const cardText = dialog.getByLabel('카드 사용 원문', { exact: true });
+  await expect(cardText).toBeVisible();
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  await dialog.getByRole('button', { name: '붙여넣기 · 파일', exact: true }).click();
+  await expect(cardText).toBeVisible();
+  await dialog.getByRole('button', { name: '읽은 내역 2건 보기', exact: true }).click();
+  await expect(dialog.locator('.draft')).toHaveCount(2);
+});
+
 for (const viewport of viewports)
   test(`duplicate review compares the two records and fits on ${viewport.name}`, async ({
     page,
     account,
-  }) => {
+  }, testInfo) => {
     await seedTransactions(page.request, {
       writer: account,
       groupId: account.personalGroupId,
@@ -178,7 +229,7 @@ for (const viewport of viewports)
     await expect(save).toBeDisabled();
     await expectDialogFits(page, dialog);
     await expect(save).toBeInViewport();
-    await page.screenshot({ path: `reports/unit6-duplicate-${viewport.width}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`duplicate-${viewport.width}.png`) });
 
     await choices.getByRole('radio', { name: '별도 결제 · 새로 기록', exact: true }).check();
     await save.click();

@@ -54,6 +54,9 @@ test('a failed save marks each draft to fix beside the register button', async (
     'true',
   );
 
+  const firstSummary = drafts.nth(0).locator('.draft-summary');
+  await firstSummary.click();
+  await expect(firstSummary).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('button', { name: '첫 내역으로 이동', exact: true }).click();
   await expect(drafts.nth(0).getByLabel('카드사', { exact: true })).toBeFocused();
   await expect(drafts.nth(0).getByLabel('카드사', { exact: true })).toBeInViewport();

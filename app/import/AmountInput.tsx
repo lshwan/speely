@@ -26,6 +26,11 @@ function amountProblemMessage(problem: AmountProblem, kindFieldLabel: string): s
   }
 }
 
+function typedAmountWon(typed: string): number | null {
+  const read = readTypedWon(typed);
+  return read.type === 'amount' ? read.amountWon : null;
+}
+
 /**
  * An amount in won, read strictly: never changed while focused, so the caret and selection stay
  * the browser's; grouped by thousands on blur. `onAmount` gets whole won, or null while the text
@@ -34,6 +39,7 @@ function amountProblemMessage(problem: AmountProblem, kindFieldLabel: string): s
 export function AmountInput({
   label,
   initialTyped,
+  amountWon,
   kindFieldLabel,
   name,
   required = false,
@@ -43,6 +49,8 @@ export function AmountInput({
 }: {
   label: string;
   initialTyped: string;
+  /** The amount the field stands for, when its owner can change it from outside (a restored draft). */
+  amountWon?: number | null;
   /** Where the user picks a refund instead, named in the minus-sign message. */
   kindFieldLabel: string;
   name?: string;
@@ -54,6 +62,11 @@ export function AmountInput({
 }) {
   const [typed, setTyped] = useState(() => shownTypedWon(initialTyped));
   const inputRef = useRef<HTMLInputElement>(null);
+  const [shownAmountWon, setShownAmountWon] = useState(amountWon);
+  if (amountWon !== undefined && amountWon !== shownAmountWon) {
+    setShownAmountWon(amountWon);
+    if (amountWon !== typedAmountWon(typed)) setTyped(shownTypedWon(String(amountWon ?? '')));
+  }
   const read = readTypedWon(typed);
   const problem = read.type === 'invalid' ? amountProblemMessage(read.problem, kindFieldLabel) : '';
 
@@ -63,8 +76,7 @@ export function AmountInput({
 
   function handleChange(nextTyped: string) {
     setTyped(nextTyped);
-    const nextRead = readTypedWon(nextTyped);
-    onAmount?.(nextRead.type === 'amount' ? nextRead.amountWon : null);
+    onAmount?.(typedAmountWon(nextTyped));
   }
 
   return (

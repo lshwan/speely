@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { CircleAlert } from 'lucide-react';
 import {
   amountSignFilterSchema,
@@ -9,6 +10,7 @@ import {
 } from '../../domain/extraction/table-import';
 import type { TableMapping } from '../../domain/extraction/table-mapping';
 import { previewRowLimit } from '../../domain/extraction/import-limits';
+import { Disclosure } from '../design/Disclosure';
 import { StepActions, StepNext } from './ImportSteps';
 
 type ImportTable = ReturnType<typeof readImportTable>;
@@ -91,6 +93,9 @@ export function TableColumnsStep({
             Jev로 열 제안
           </button>
         </div>
+        <Disclosure line="열 제안은 열 제목만 보내요">
+          <p>열 제안은 표의 열 제목만 Speely 서버와 외부 TypeSafe Jev API로 보냅니다.</p>
+        </Disclosure>
         {notice && <p role="status">{notice}</p>}
         <div className="column-grid">
           {columnChoices.map(([key, label]) => (
@@ -399,6 +404,7 @@ export function TableApproveStep({
   onBack: () => void;
   onApply: () => void;
 }) {
+  const reasonId = useId();
   const blockedReason = approveBlockedReason({
     selectedCount: selected.length,
     issuer,
@@ -454,11 +460,20 @@ export function TableApproveStep({
         선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다.
       </label>
       <StepActions>
-        {blockedReason && <p className="action-reason">{blockedReason}</p>}
+        {blockedReason && (
+          <p id={reasonId} className="action-reason">
+            {blockedReason}
+          </p>
+        )}
         <button className="secondary" onClick={onBack}>
           이전
         </button>
-        <button className="primary" disabled={blockedReason !== null} onClick={onApply}>
+        <button
+          className="primary"
+          disabled={blockedReason !== null}
+          aria-describedby={blockedReason ? reasonId : undefined}
+          onClick={onApply}
+        >
           선택한 행으로 거래 미리보기
         </button>
       </StepActions>

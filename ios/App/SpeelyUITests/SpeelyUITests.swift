@@ -53,6 +53,7 @@ private let importModeSettleTimeout: TimeInterval = 3
 private let switchTaps = 3
 private let tableApprovalLabel = "선택·제외한 행, 이용금액, 날짜, 원화 및 거래 종류·할부개월을 확인했습니다."
 private let switchSettleTimeout: TimeInterval = 3
+private let stepSettleTimeout: TimeInterval = 5
 /// WebKit labels the open import dialog "<title>, <localized role>"; the title alone is the page's open button.
 private let importDialogLabelPrefix = "소비 가져오기, "
 
@@ -887,12 +888,12 @@ final class SpeelyUITests: XCTestCase {
     if !options.checksJevCategoriesWithoutColumnSuggestion { requestColumnSuggestion(app, webView) }
 
     mapTableColumns(app, webView)
-    tapTableButton(app, webView, "다음")
     let rowSelection =
       options.selectsRowBatches ? "날짜·금액을 읽을 수 있는 앞의 100개 행 선택" : "날짜·금액을 읽을 수 있는 행 선택"
+    tapStep(app, webView.buttons["다음"].firstMatch, shows: webView.buttons[rowSelection])
     tapTableButton(app, webView, rowSelection)
     if options.selectsRowBatches { selectNextRowBatch(app, webView) }
-    tapTableButton(app, webView, "다음")
+    tapStep(app, webView.buttons["다음"].firstMatch, shows: webView.textFields["이 표의 카드사"])
     approveTableRows(app, webView)
     if options.cancelsCategorySuggestion { cancelCategorySuggestionAndReselect(app, webView) }
     waitUntilEnabled(webView.buttons["선택한 행으로 거래 미리보기"].firstMatch, timeout: 15)
@@ -910,11 +911,9 @@ final class SpeelyUITests: XCTestCase {
     tapAfterAppearing(restarted.buttons["소비 가져오기"].firstMatch, timeout: 30)
     tapTableButton(app, restarted, "가져오기 초안 이어 쓰기")
     XCTAssertTrue(restarted.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
-    tapTableButton(app, restarted, "표 확인 닫기")
-    XCTAssertTrue(restarted.textViews["카드 사용 원문"].waitForExistence(timeout: 15))
+    tapStep(app, restarted.buttons["표 확인 닫기"], shows: restarted.textViews["카드 사용 원문"])
     XCTAssertEqual(restarted.textViews["카드 사용 원문"].value as? String, originalCardText)
-    tapTableButton(app, restarted, "표 구조 확인")
-    XCTAssertTrue(restarted.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
+    tapStep(app, restarted.buttons["표 구조 확인"], shows: restarted.buttons["표 확인 닫기"])
   }
 
   private func requestColumnSuggestion(_ app: XCUIApplication, _ webView: XCUIElement) {
@@ -985,11 +984,11 @@ final class SpeelyUITests: XCTestCase {
     attachText(app.debugDescription, named: "Native category stop leaves the rows in 기타")
     attachScreenshot(of: app, named: "Native category stop leaves the rows in 기타")
 
-    tapTableButton(app, webView, "이전")
-    tapTableButton(app, webView, "표 구조 확인")
-    XCTAssertTrue(webView.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
+    tapStep(app, webView.buttons["이전"], shows: webView.buttons["표 구조 확인"])
+    tapStep(app, webView.buttons["표 구조 확인"], shows: webView.buttons["표 확인 닫기"])
     mapTableColumns(app, webView)
-    tapTableButton(app, webView, "다음")
+    let rowSelection = webView.buttons["날짜·금액을 읽을 수 있는 행 선택"]
+    tapStep(app, webView.buttons["다음"].firstMatch, shows: rowSelection)
     tapTableButton(app, webView, "날짜·금액을 읽을 수 있는 행 선택")
     scrollAndTap(
       webView.buttons["행 선택 해제"].firstMatch, in: webView, direction: .down, maximumSwipes: 12)
@@ -998,7 +997,7 @@ final class SpeelyUITests: XCTestCase {
         .firstMatch
       scrollAndTap(rowSwitch, in: webView, direction: .up, maximumSwipes: 8)
     }
-    tapTableButton(app, webView, "다음")
+    tapStep(app, webView.buttons["다음"].firstMatch, shows: webView.textFields["이 표의 카드사"])
     approveTableRows(app, webView)
   }
 
@@ -1043,9 +1042,10 @@ final class SpeelyUITests: XCTestCase {
   private func editIssuersInBulk(
     _ app: XCUIApplication, _ webView: XCUIElement, originalCardText: String
   ) {
-    tapVisibleControl(
-      app, firstElement(in: webView.descendants(matching: .any), labelled: "한 번에 바꾸기"))
     let bulkIssuer = webView.textFields["적용할 카드사"]
+    tapStep(
+      app, firstElement(in: webView.descendants(matching: .any), labelled: "한 번에 바꾸기"),
+      shows: bulkIssuer)
     let applyBulkIssuer = webView.buttons["미리보기 2건의 카드사 변경"]
     XCTAssertTrue(bulkIssuer.waitForExistence(timeout: 15))
     XCTAssertFalse(applyBulkIssuer.isEnabled)
@@ -1106,12 +1106,21 @@ final class SpeelyUITests: XCTestCase {
   private func assertCardTextKept(
     _ app: XCUIApplication, _ webView: XCUIElement, originalCardText: String
   ) {
-    tapTableButton(app, webView, "이전")
     let cardText = webView.textViews["카드 사용 원문"]
-    XCTAssertTrue(cardText.waitForExistence(timeout: 15))
+    tapStep(app, webView.buttons["이전"], shows: cardText)
     XCTAssertEqual(cardText.value as? String, originalCardText)
-    tapTableButton(app, webView, "읽은 내역 2건 보기")
-    XCTAssertTrue(webView.buttons["확인한 내역 2건 등록"].waitForExistence(timeout: 15))
+    tapStep(app, webView.buttons["읽은 내역 2건 보기"], shows: webView.buttons["확인한 내역 2건 등록"])
+  }
+
+  /// WebKit can drop a tap that lands while a live refresh commits. A step control is tapped again
+  /// only while what it shows has not appeared: a blind retry would skip a step or fold a section.
+  private func tapStep(_ app: XCUIApplication, _ control: XCUIElement, shows next: XCUIElement) {
+    XCTAssertTrue(control.waitForExistence(timeout: 15))
+    for _ in 0..<switchTaps {
+      tapVisibleControl(app, control)
+      if next.waitForExistence(timeout: stepSettleTimeout) { return }
+    }
+    XCTFail("\(control.label) never showed \(next.label) after \(switchTaps) taps")
   }
 
   /// Opens a compact preview row; a collapsed row keeps its fields out of the accessibility tree.

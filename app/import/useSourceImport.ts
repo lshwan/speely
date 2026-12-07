@@ -6,6 +6,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
+import type { SourcePath } from './ImportSteps';
 import { ExtractionSectionError, extractionInputs } from '../../domain/extraction/extraction-batch';
 import {
   storedCaptureExtraction,
@@ -76,6 +77,12 @@ export type SourceImport = {
   fileReading: boolean;
   previewRows: PreviewRow[];
   setPreviewRows: Dispatch<SetStateAction<PreviewRow[]>>;
+  /** Whether the read rows are on screen, rather than the input the user stepped back to. */
+  reviewing: boolean;
+  /** How the rows under review were made, for the step indicator. */
+  reviewPath: SourcePath;
+  revisitInput: () => void;
+  showReview: () => void;
   unreadLines: UnreadLine[];
   /** The rows' problems, once a save was tried. */
   problems: PreviewProblems;
@@ -148,6 +155,8 @@ export function useSourceImport({
   const fileReadVersion = useRef(0);
   const [fileReading, setFileReading] = useState(false);
   const [previewRows, setPreviewRows] = useState<PreviewRow[]>([]);
+  const [reviewPath, setReviewPath] = useState<SourcePath>('read');
+  const [revisitingInput, setRevisitingInput] = useState(false);
   const [unreadLines, setUnreadLines] = useState<UnreadLine[]>([]);
   const [keptReview, setKeptReview] = useState<KeptReview | null>(null);
   const [saveAttempted, setSaveAttempted] = useState(false);
@@ -188,6 +197,7 @@ export function useSourceImport({
     setFileReading(false);
     setInput(next);
     setPreviewRows([]);
+    setRevisitingInput(false);
     setUnreadLines([]);
     setSaveAttempted(false);
     setPreviewSaveError('');
@@ -218,6 +228,8 @@ export function useSourceImport({
       })),
     );
     setPreviewRows(keyedRows);
+    setReviewPath(keyBasis === 'table-row' ? 'table' : 'read');
+    setRevisitingInput(false);
     setUnreadLines(keyBasis === 'position' ? unreadSourceLines(extraction) : []);
     setSaveAttempted(false);
     setPreviewSaveError('');
@@ -423,6 +435,8 @@ export function useSourceImport({
 
     changeInput(restoredDraftInput(saved));
     setPreviewRows(saved.drafts);
+    // A kept draft does not record how its rows were made.
+    setReviewPath('read');
     setKeptReview({ raw: saved.raw, drafts: saved.drafts });
     setNotice('보관한 원문과 확인 내역을 불러왔어요. 등록 전에 확인하세요.');
   }
@@ -511,6 +525,10 @@ export function useSourceImport({
     fileReading,
     previewRows,
     setPreviewRows,
+    reviewing: previewRows.length > 0 && !revisitingInput,
+    reviewPath,
+    revisitInput: () => setRevisitingInput(true),
+    showReview: () => setRevisitingInput(false),
     unreadLines,
     problems,
     previewSaveError,

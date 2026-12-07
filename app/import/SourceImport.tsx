@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { FileUp } from 'lucide-react';
 import {
   extractionDisclosure,
@@ -9,8 +9,8 @@ import type { GroupCategory, Transaction } from '../../domain/contracts';
 import { Disclosure } from '../design/Disclosure';
 import { CategoryConsent, type CategoryConsentState } from './CategoryConsent';
 import { ImportDraftControls } from './ImportDraftControls';
-import { ImportPreview, type PreviewRow } from './ImportPreview';
-import { ImportSteps, type SourcePath } from './ImportSteps';
+import { ImportPreview } from './ImportPreview';
+import { ImportSteps } from './ImportSteps';
 import { IssuerStatus } from './IssuerStatus';
 import { StatementPartPicker } from './StatementPartPicker';
 import { TableImportReview } from './TableImportReview';
@@ -41,10 +41,7 @@ export function SourceImport({
   const captured = input.type === 'capture';
   const categoriesAgreed = categoryConsent.status === 'agreed';
   const fileParts = input.type === 'file' ? input.fileParts : null;
-  const [reviewPath, setReviewPath] = useState<SourcePath>('read');
-  // The rows the user stepped back from; new rows are a new array, so they open the review again.
-  const [revisitedRows, setRevisitedRows] = useState<readonly PreviewRow[] | null>(null);
-  const reviewing = previewRows.length > 0 && revisitedRows !== previewRows;
+  const { reviewing } = sourceImport;
 
   const draftControls = !captured && (
     <ImportDraftControls
@@ -84,10 +81,7 @@ export function SourceImport({
         categorySuggestions={sourceImport.categorySuggestions}
         categoriesAgreed={categoriesAgreed}
         onClose={sourceImport.toggleTableReview}
-        onApply={async (rows, categoryFailure) => {
-          setReviewPath('table');
-          await sourceImport.applyTable(rows, categoryFailure);
-        }}
+        onApply={sourceImport.applyTable}
       >
         {draftControls}
         {partPicker}
@@ -98,7 +92,7 @@ export function SourceImport({
   if (reviewing)
     return (
       <>
-        <ImportSteps current="review" path={reviewPath} />
+        <ImportSteps current="review" path={sourceImport.reviewPath} />
         {draftControls}
         {consent}
         <ImportPreview
@@ -117,7 +111,7 @@ export function SourceImport({
           problems={sourceImport.problems}
           saveError={sourceImport.previewSaveError}
           onClassify={categoriesAgreed ? () => void sourceImport.classify() : undefined}
-          onBack={() => setRevisitedRows(previewRows)}
+          onBack={sourceImport.revisitInput}
           onSubmit={() => void sourceImport.submit(onSave)}
         />
       </>
@@ -163,7 +157,7 @@ export function SourceImport({
         busy={busy}
         blockedReason={readBlockedReason(raw, fileReading)}
         readRowCount={previewRows.length}
-        onShowRead={() => setRevisitedRows(null)}
+        onShowRead={sourceImport.showReview}
         onRead={() => void sourceImport.extract()}
       />
     </>
