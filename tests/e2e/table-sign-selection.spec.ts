@@ -1,11 +1,12 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 test('mixed-sign table selection preserves source, requires confirmation and pages the chosen sign', async ({
   page,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('부호 선택 시험');
 
   await page.getByLabel('이메일', { exact: true }).fill(`sign-${crypto.randomUUID()}@example.test`);

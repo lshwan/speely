@@ -1,10 +1,11 @@
 import { test, expect, type Request } from '@playwright/test';
 import { expectOnlyErasureMetadata } from './helpers/local-only-requests';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 for (const source of ['file', 'paste'] as const)
   test(`${source} raw draft restores without extraction and can be deleted`, async ({ page }) => {
     await page.goto('/');
+    await showSignUp(page);
     await page.getByLabel('이름', { exact: true }).fill('가져오기초안시험');
 
     await page

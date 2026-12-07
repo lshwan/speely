@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { e2eOrigin } from './helpers/e2e-servers';
 import { expectLedgerViews } from './helpers/ledger-views';
 
@@ -8,6 +8,7 @@ for (const revoked of [false, true])
     page,
   }) => {
     await page.goto('/');
+    await showSignUp(page);
     await page.getByLabel('이름', { exact: true }).fill('연결 복구 시험');
     await page
       .getByLabel('이메일', { exact: true })

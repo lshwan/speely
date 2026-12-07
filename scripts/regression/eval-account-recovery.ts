@@ -65,6 +65,7 @@ try {
         next = 'replacement-password-456!';
 
       await page.goto(target);
+      await page.getByRole('tab', { name: '가입', exact: true }).click();
       await page.getByLabel('이름', { exact: true }).fill('복구 시험');
       await page.getByLabel('이메일', { exact: true }).fill(email);
       await page.getByLabel('비밀번호', { exact: true }).fill(password);
@@ -87,7 +88,7 @@ try {
       expect(mail[0].to).toBe(email);
 
       await page.getByRole('button', { name: '이 계정에서 로그아웃', exact: true }).click();
-      await expect(page.getByRole('button', { name: '내 가계부 만들기' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
 
       await page.goto(target + '/#verify=' + mail[0].token);
       await page.getByLabel('이메일', { exact: true }).fill(email);

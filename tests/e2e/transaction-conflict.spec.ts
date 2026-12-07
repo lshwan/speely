@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { seoulDate } from '../../domain/ledger';
 import { expectLedgerViews, importedRow, type LedgerRow } from './helpers/ledger-views';
 
@@ -22,6 +22,7 @@ for (const mode of ['confirm', 'people'] as const)
   for (const choice of ['server', 'local'] as const)
     test(`${mode} conflict keeps unrelated edits and resolves ${choice}`, async ({ page }) => {
       await page.goto('/');
+      await showSignUp(page);
       await page.getByLabel('이름', { exact: true }).fill('내역충돌시험');
 
       await page

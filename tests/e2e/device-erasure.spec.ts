@@ -144,7 +144,7 @@ test('another device deletion clears linked local drafts after unavailable proof
     await page.reload();
 
     await expect.poll(() => erasedDraftState(page, account.owner)).toEqual(erased);
-    await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
     expect(
       await page.evaluate(() =>
         Object.keys(localStorage).filter(key => key.startsWith('speely-device-erasure:')),
@@ -157,10 +157,12 @@ test('another device deletion clears linked local drafts after unavailable proof
 
 const sessionEndedNotice = '로그인이 끝나 로그아웃됐어요. 다시 로그인해 주세요.';
 
-async function expectErasedToSignUp(page: Page, owner: string) {
+async function expectErasedToSignIn(page: Page, owner: string) {
   await expect.poll(() => erasedDraftState(page, owner)).toEqual(erased);
-  await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '내 가계부 만들기' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
+  await expect(
+    page.locator('.auth-form form').getByRole('button', { name: '로그인', exact: true }),
+  ).toBeVisible();
   await expect(page.getByText(sessionEndedNotice)).toHaveCount(0);
 }
 
@@ -178,7 +180,7 @@ test('another device deletion found by the check while signed in erases and open
     await removeRemotely(await remote.newPage(), account.email);
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
 
-    await expectErasedToSignUp(page, account.owner);
+    await expectErasedToSignIn(page, account.owner);
   } finally {
     await remote.close();
   }
@@ -214,7 +216,7 @@ test('another device deletion first seen as a refused request still erases and o
     await page.unroute('**/api/account/deletion-result');
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
 
-    await expectErasedToSignUp(page, account.owner);
+    await expectErasedToSignIn(page, account.owner);
   } finally {
     await remote.close();
   }

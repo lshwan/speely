@@ -1,5 +1,5 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { test, expect } from '@playwright/test';
 import { e2eOrigin } from './helpers/e2e-servers';
 import { routeJevExtraction } from './helpers/jev-extraction';
@@ -33,6 +33,7 @@ test('draft source survives reopening but is discarded across group and account 
   const bulk = () => page.getByLabel('적용할 카드사', { exact: true });
 
   const signup = async () => {
+    await showSignUp(page);
     await page.getByLabel('이름', { exact: true }).fill('초안격리시험');
     await page
       .getByLabel('이메일', { exact: true })
@@ -115,7 +116,7 @@ test('draft source survives reopening but is discarded across group and account 
     })
     .click();
   await page.getByRole('button', { name: '이 계정에서 로그아웃', exact: true }).click();
-  await expect(page.getByRole('button', { name: '내 가계부 만들기', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
   expect(await page.locator('body').textContent()).not.toContain('PRIVATE ACCOUNT SOURCE');
 
   await signup();

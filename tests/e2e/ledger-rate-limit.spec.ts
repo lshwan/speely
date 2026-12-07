@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 test('rate limited initial ledger reports delay and explicit retry restores real data', async ({
   page,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('요청 제한 시험');
 
   await page

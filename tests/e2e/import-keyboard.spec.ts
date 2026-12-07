@@ -1,6 +1,6 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { routeJevExtraction } from './helpers/jev-extraction';
 
 test('import dialog contains keyboard focus while inference disables every control and restores its opener', async ({
@@ -18,6 +18,7 @@ test('import dialog contains keyboard focus while inference disables every contr
   });
 
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('키보드 시험');
   await page
     .getByLabel('이메일', { exact: true })

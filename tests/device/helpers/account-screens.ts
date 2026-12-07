@@ -153,8 +153,8 @@ async function submitAuthForm(device: Device, submit: Locator, landing: Locator)
 type AuthMode = 'sign-up' | 'sign-in';
 
 const authModeReadIntervalMs = 250;
-// The form picks its mode when it mounts, and a start that ends a dead session can mount it twice
-// (the refusal's sign-in form, then the erasure's sign-up form), so one read is not its mode.
+// A start that ends a dead session can mount the form twice (the refusal's, then the erasure's),
+// so one read is not its mode.
 const authModeSteadyReads = 6;
 const authModeReadLimit = startTimeoutMs / authModeReadIntervalMs;
 const authModeSwitchTimeoutMs = 3000;
@@ -173,13 +173,13 @@ function authSubmit(page: Page, mode: AuthMode): Locator {
   }
 }
 
-/** The button that switches the form into this mode, shown only while it is in the other one. */
+/** The 로그인/가입 tab that switches the form into this mode; both tabs show in either mode. */
 function authModeSwitch(page: Page, mode: AuthMode): Locator {
   switch (mode) {
     case 'sign-up':
-      return page.getByRole('button', { name: '처음인가요? 계정 만들기', exact: true });
+      return page.getByRole('tab', { name: '가입', exact: true });
     case 'sign-in':
-      return page.getByRole('button', { name: '이미 계정이 있나요? 로그인', exact: true });
+      return page.getByRole('tab', { name: '로그인', exact: true });
     default: {
       const unhandled: never = mode;
       throw new Error(`Unknown auth mode ${String(unhandled)}`);

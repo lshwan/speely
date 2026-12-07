@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { e2eOrigin } from './helpers/e2e-servers';
 import { expectLedgerViews, recordedRow } from './helpers/ledger-views';
 
@@ -7,6 +7,7 @@ test('failed new ledger hides prior totals and allows switching back without mut
   page,
 }, info) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('가계부 연결 시험');
   await page
     .getByLabel('이메일', { exact: true })
@@ -96,6 +97,7 @@ test('a ledger that fails to load shows its own error reference over an older un
   page,
 }, info) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('가계부 오류 시험');
   await page
     .getByLabel('이메일', { exact: true })

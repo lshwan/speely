@@ -110,6 +110,7 @@ try {
 
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   expect(await page.locator('script[type=module]').getAttribute('src')).toMatch(/^\/assets\//);
+  await page.getByRole('tab', { name: '가입', exact: true }).click();
   await page.getByLabel('이름', { exact: true }).fill('Local Beta Tester');
   const email = `local-beta-${crypto.randomUUID()}@example.test`;
   await page.getByLabel('이메일', { exact: true }).fill(email);

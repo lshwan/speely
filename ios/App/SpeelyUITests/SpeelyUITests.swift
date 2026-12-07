@@ -351,8 +351,8 @@ final class SpeelyUITests: XCTestCase {
     let webView = app.webViews.firstMatch
     XCTAssertTrue(webView.waitForExistence(timeout: 30))
     attachText(app.debugDescription, named: "Synthetic simulator initial accessibility tree")
-    XCTAssertTrue(webView.buttons["내 가계부 만들기"].waitForExistence(timeout: 30))
-    XCTAssertEqual(webView.textFields.count, 2)
+    XCTAssertTrue(authModeTab("가입", in: webView).waitForExistence(timeout: 30))
+    XCTAssertEqual(webView.textFields.count, 1)
     registerAccount(
       webView, name: "iOS Tester",
       email: accountEmail(orLocal: "ios-\(UUID().uuidString.lowercased())@example.test"))
@@ -469,7 +469,7 @@ final class SpeelyUITests: XCTestCase {
     case .remote:
       signedOutTimeout = 75
     }
-    XCTAssertTrue(webView.buttons["내 가계부 만들기"].waitForExistence(timeout: signedOutTimeout))
+    XCTAssertTrue(authModeTab("가입", in: webView).waitForExistence(timeout: signedOutTimeout))
 
     webView = relaunch(app)
     logIn(webView, email: email, password: testPassword)
@@ -1142,6 +1142,7 @@ final class SpeelyUITests: XCTestCase {
     _ webView: XCUIElement, name: String, email: String,
     fieldLookup: RegistrationFieldLookup = .position
   ) {
+    tapAfterAppearing(authModeTab("가입", in: webView), timeout: 30)
     let createLedger = webView.buttons["내 가계부 만들기"]
     XCTAssertTrue(createLedger.waitForExistence(timeout: 30))
     raiseAuthForm(in: webView)
@@ -1158,14 +1159,21 @@ final class SpeelyUITests: XCTestCase {
     createLedger.tap()
   }
 
+  /// The signed-out form's 로그인/가입 tab. It precedes the same-named submit button, and the query
+  /// leaves WebKit's element type for role="tab" open; logIn taps the last 로그인 button for that reason.
+  private func authModeTab(_ label: String, in webView: XCUIElement) -> XCUIElement {
+    webView.descendants(matching: .any)[label].firstMatch
+  }
+
   private func logIn(
     _ webView: XCUIElement, email: String, password: String, appearanceTimeout: TimeInterval = 30
   ) {
-    tapAfterAppearing(webView.buttons["이미 계정이 있나요? 로그인"], timeout: appearanceTimeout)
+    tapAfterAppearing(authModeTab("로그인", in: webView), timeout: appearanceTimeout)
     raiseAuthForm(in: webView)
     typeText(email, into: webView.textFields["hello@example.com"])
     typeText(password, into: authPasswordField(in: webView))
-    tapRevealed(webView.buttons["로그인"], in: webView)
+    let signInButtons = webView.buttons.matching(identifier: "로그인")
+    tapRevealed(signInButtons.element(boundBy: signInButtons.count - 1), in: webView)
   }
 
   /// The import dialog's mode buttons carry aria-pressed, which WebKit exposes to XCUITest as switches.

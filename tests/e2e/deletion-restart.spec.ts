@@ -138,7 +138,7 @@ test('recovers a committed deletion after reload and closing the original tab be
   await notice.getByRole('button', { name: '이전 탈퇴 결과 확인' }).click();
 
   await expect(notice).toHaveCount(0);
-  await expect(resumed.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+  await expect(resumed.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
 
   expect(
     await resumed.evaluate(async scope => {

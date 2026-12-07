@@ -80,6 +80,7 @@ try {
   await page.goto(target);
 
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, {}, { timeout: 20000 });
+  await page.getByRole('tab', { name: '가입', exact: true }).click();
   await page.getByLabel('이름', { exact: true }).fill('WebKit 복구 시험');
   await page
     .getByLabel('이메일', { exact: true })
@@ -106,7 +107,7 @@ try {
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
   await expect(page.locator('.big-money')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '내 가계부 만들기', exact: true })).toHaveCount(0);
+  await expect(page.locator('.auth-form form')).toHaveCount(0);
 
   const cached = await page.evaluate(async () => {
     const paths: string[] = [];

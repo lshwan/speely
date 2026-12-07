@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { expectLedgerViews, recordedRow } from './helpers/ledger-views';
 
 async function record(page: Page, merchant: string, amount: string) {
@@ -17,6 +17,7 @@ for (const staleFails of [false, true])
     page,
   }) => {
     await page.goto('/');
+    await showSignUp(page);
     await page.getByLabel('이름', { exact: true }).fill('조회 순서 시험');
     await page
       .getByLabel('이메일', { exact: true })

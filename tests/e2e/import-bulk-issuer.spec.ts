@@ -1,12 +1,13 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 test('bulk issuer edits preserve individual corrections, local draft and original source', async ({
   page,
 }, testInfo) => {
   // Explicit column confirmation, no model execution or extraction-quality claim.
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('카드사 일괄 수정 시험');
   await page
     .getByLabel('이메일', { exact: true })

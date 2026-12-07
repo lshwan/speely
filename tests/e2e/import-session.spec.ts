@@ -1,10 +1,11 @@
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { test, expect } from '@playwright/test';
 
 test('same-session close and reopen preserves manual fields then successful save clears them', async ({
   page,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('입력보존시험');
   await page
     .getByLabel('이메일', { exact: true })

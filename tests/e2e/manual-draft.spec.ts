@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 test('explicit encrypted manual draft survives reload and is cleared after exact committed import', async ({
   page,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('초안복구시험');
   await page
     .getByLabel('이메일', { exact: true })

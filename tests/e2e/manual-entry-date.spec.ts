@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 const beforeMidnight = new Date('2026-11-30T23:59:00+09:00');
 const afterMidnight = new Date('2026-12-01T00:00:05+09:00');
@@ -14,6 +14,7 @@ test('an untouched manual date keeps the day the entry started across midnight',
   page,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('자정시험');
   await page
     .getByLabel('이메일', { exact: true })

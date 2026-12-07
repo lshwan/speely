@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { cardIssuers, issuerSupport } from '../../domain/extraction/issuer-support';
 
 const statusLabels = {
@@ -10,6 +10,7 @@ const statusLabels = {
 
 async function openImportSheet(page: Page): Promise<Locator> {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('카드사 상태 시험');
   await page
     .getByLabel('이메일', { exact: true })

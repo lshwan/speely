@@ -63,8 +63,10 @@ async function showRemountingAuthForm(
         <button data-mode="sign-up">내 가계부 만들기</button>
         <button data-mode="sign-in">로그인</button>
       </form>
-      <button type="button" data-mode="sign-in" data-switch-to="sign-up">처음인가요? 계정 만들기</button>
-      <button type="button" data-mode="sign-up" data-switch-to="sign-in">이미 계정이 있나요? 로그인</button>
+      <div role="tablist">
+        <button type="button" role="tab" data-switch-to="sign-in">로그인</button>
+        <button type="button" role="tab" data-switch-to="sign-up">가입</button>
+      </div>
     </div>
     <button id="ledger" hidden>소비 가져오기</button>
     <script>
@@ -142,5 +144,5 @@ test('signing up recovers when the form remounts in sign-up mode as its switch i
 
   await signUp(webDevice(page), syntheticAccount('누르는 순간 다시 그려진 가입'));
 
-  expect(await modeSwitchPresses(page)).toBe(0);
+  expect(await modeSwitchPresses(page)).toBe(1);
 });

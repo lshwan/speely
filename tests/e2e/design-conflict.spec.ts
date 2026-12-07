@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { multiContextTimeoutMs } from './helpers/ledger-accounts';
 
 // UI suites share one loopback address. Honor the production rate limit instead
@@ -21,6 +21,7 @@ for (const choice of ['server', 'local'] as const)
   test(`two-tab design conflict resolves with ${choice} choice`, async ({ page, context }) => {
     test.setTimeout(multiContextTimeoutMs);
     await page.goto('/');
+    await showSignUp(page);
     await page.getByLabel('이름', { exact: true }).fill('디자인충돌시험');
     await page
       .getByLabel('이메일', { exact: true })

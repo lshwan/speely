@@ -96,7 +96,7 @@ test('deletes from settings, removes local drafts and leaves the family ledger a
       path: `reports/account-deletion-confirm-${test.info().project.name}.png`,
     });
     await panel.getByRole('button', { name: '계정과 데이터 삭제', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
     // The user ended this session themselves: nothing tells them it ended.
     await expect(page.getByText('로그인이 끝나 로그아웃됐어요', { exact: false })).toHaveCount(0);
     expect((await page.request.get('/api/me')).status()).toBe(401);
@@ -274,7 +274,7 @@ test('resumes pending device erasure after reload before allowing another login'
   });
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
 
   expect(
     await page.evaluate(async ({ owner, group }) => {
@@ -358,7 +358,7 @@ test('recovers actual committed deletion when its HTTP response is lost and resu
   ).toBe('응답 유실 합성 초안');
 
   await panel.getByRole('button', { name: '삭제 결과 다시 확인' }).click();
-  await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
   expect((await page.request.get('/api/me')).status()).toBe(401);
 
   expect(
@@ -462,7 +462,7 @@ test('keeps local drafts when the deletion never reached the server and allows a
     await new Promise(resolve => setTimeout(resolve, (seconds + 1) * 1000));
   }
 
-  await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
 
   expect(sends).toBe(2 + throttled);
   expect((await page.request.get('/api/me')).status()).toBe(401);
@@ -514,6 +514,6 @@ test('a refusal that lands while the deletion response is on its way leaves no e
   await expect(page.getByRole('status')).toContainText('로그인이 끝나 로그아웃됐어요');
   releaseDeletion();
 
-  await expect(page.getByRole('heading', { name: '우리의 첫 페이지' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
   await expect(page.getByText('로그인이 끝나 로그아웃됐어요', { exact: false })).toHaveCount(0);
 });

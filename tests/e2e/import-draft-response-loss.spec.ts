@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { seoulDate } from '../../domain/ledger';
 import { expectLedgerViews, importedRow } from './helpers/ledger-views';
 
@@ -10,6 +10,7 @@ for (const newer of [false, true])
       : 'lost import response retry clears its matching draft once',
     async ({ page }) => {
       await page.goto('/');
+      await showSignUp(page);
       await page.getByLabel('이름', { exact: true }).fill('가져오기응답시험');
 
       await page

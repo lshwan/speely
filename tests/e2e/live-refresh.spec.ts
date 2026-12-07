@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Request, type Route } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { e2eOrigin } from './helpers/e2e-servers';
 import { recordUnavailableLedgerScreens } from './helpers/ledger-accounts';
 
@@ -36,6 +36,7 @@ test('the other device shows new spending when visible again and while open, kee
   browser,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('실시간 동기화 시험');
   await page.getByLabel('이메일', { exact: true }).fill(`live-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
@@ -84,6 +85,7 @@ test("a poll brings the other device's saved diary design and new rows without d
   browser,
 }) => {
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('동기화 편집 시험');
   await page
     .getByLabel('이메일', { exact: true })
@@ -135,6 +137,7 @@ test('a poll the server refuses signs out without loading the ledger, and signin
   await page.clock.install();
   const email = `relogin-${crypto.randomUUID()}@example.test`;
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('재로그인 시험');
   await page.getByLabel('이메일', { exact: true }).fill(email);
   await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');

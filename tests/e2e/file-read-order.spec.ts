@@ -1,5 +1,5 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 import { test, expect, type Page } from '@playwright/test';
 
@@ -38,6 +38,7 @@ async function setup(page: Page) {
   });
 
   await page.goto('/');
+  await showSignUp(page);
   await page.getByLabel('이름', { exact: true }).fill('파일 순서 시험');
   await page
     .getByLabel('이메일', { exact: true })

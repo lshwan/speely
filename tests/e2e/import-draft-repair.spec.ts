@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { submitRegistration } from './helpers/registration';
+import { submitRegistration, showSignUp } from './helpers/registration';
 
 for (const newer of [false, true])
   test(
@@ -8,6 +8,7 @@ for (const newer of [false, true])
       : 'corrupted import draft repair preserves current raw input',
     async ({ page }) => {
       await page.goto('/');
+      await showSignUp(page);
       await page.getByLabel('이름', { exact: true }).fill('가져오기복구시험');
 
       await page

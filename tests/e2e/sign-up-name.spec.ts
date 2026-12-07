@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { agreeToCategorySuggestions } from './helpers/registration';
+import { agreeToCategorySuggestions, showSignUp } from './helpers/registration';
 
 test('sign-up marks a blank name next to the name field without sending it', async ({ page }) => {
   let registrations = 0;
@@ -9,6 +9,7 @@ test('sign-up marks a blank name next to the name field without sending it', asy
   });
 
   await page.goto('/');
+  await showSignUp(page);
   const name = page.getByLabel('이름', { exact: true });
   await name.fill('   ');
   await page
