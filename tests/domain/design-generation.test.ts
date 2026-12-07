@@ -1111,3 +1111,22 @@ it('lets a same-kind replacement change a receipt’s rows, and keeps the stored
   });
   expect(changed.widgets[index]).toMatchObject({ rowLimit: 5, totalScope: 'listed' });
 });
+
+it('keeps rows an earlier action set when a later replacement of the same receipt leaves them out', async () => {
+  const document = template('paper');
+  const index = receiptIndex(document);
+  const plan = receiptReplacement(index, 'receipt');
+
+  const result = await design({
+    model: scriptedModel(
+      {
+        actions: [{ op: 'setWidgetRowLimit', index, value: 5, widget: null }, ...plan.actions],
+      },
+      { title: '카페 영수증', content: '' },
+    ),
+    request: '영수증 제목을 카페 영수증으로 바꾸고 5줄만 보여줘',
+    document,
+  });
+
+  expect(result.widgets[index]).toMatchObject({ title: '카페 영수증', rowLimit: 5 });
+});

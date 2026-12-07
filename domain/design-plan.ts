@@ -924,9 +924,11 @@ export function applyDesignPlan(options: {
       }
       case 'replaceWidget': {
         const index = targetIndex(action, document);
+        // Earlier actions in this plan may already have set this widget's fields; keep those.
+        const planned = result.widgets[index];
         const replacement = withDefinitionKept(
-          { ...plannedWidget(action, context), id: document.widgets[index].id },
-          document.widgets[index],
+          { ...plannedWidget(action, context), id: planned.id },
+          planned,
         );
         result = {
           ...result,
