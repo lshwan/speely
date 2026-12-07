@@ -12,6 +12,22 @@ const policyPages = [
   { path: '/account-deletion', heading: '계정 삭제' },
 ] as const;
 
+/** What a reader of the page reads: the article's text, one block per line, markup folded away. */
+function legalText(html: string): string {
+  const article = /<article>([\s\S]*)<\/article>/.exec(html);
+  expect(article).not.toBeNull();
+  return (article?.[1] ?? '')
+    .split(/<\/(?:h[1-6]|p|li|th|td)>/)
+    .map(block =>
+      block
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(block => block.length > 0)
+    .join('\n');
+}
+
 async function withApp(
   check: (app: Awaited<ReturnType<typeof createApp>>['app']) => Promise<void>,
 ) {
@@ -36,6 +52,22 @@ it('serves each policy page as Korean HTML to a visitor without a session', asyn
       expect(response.body).toContain(`<h1>${page.heading}`);
       expect(response.body).toContain('mailto:support@speely.app');
     }
+  });
+});
+
+it('keeps the legal wording of each page word for word', async () => {
+  await withApp(async app => {
+    for (const page of policyPages)
+      await expect(legalText((await app.inject(page.path)).body)).toMatchFileSnapshot(
+        `./__snapshots__/policy-pages${page.path}.txt`,
+      );
+  });
+});
+
+it('links each policy page back to the app', async () => {
+  await withApp(async app => {
+    for (const page of policyPages)
+      expect((await app.inject(page.path)).body).toContain('<a class="policy-home" href="/">');
   });
 });
 

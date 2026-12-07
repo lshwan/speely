@@ -411,6 +411,10 @@ Today, `app/account/Auth.tsx` splits the screen 1.15 to 1. The left `auth-story`
 
 **Known gap.** The story panel, its headline, the paper sample and the greeting sentence are what rule 2 removes. The in-app wordmark glyph (`app/design/BrandMark.tsx`) now draws the same leaf as the icons.
 
+### Policy pages
+
+`server/policy-pages/privacy.html` and `account-deletion.html` are static documents with no scripts or outside resources, so each carries its own inline styles in the app's colours. They are exempt from the one-screen rule (user, Q2): they scroll and are not collapsed. A slim sticky header holds a back chevron, the leaf (inline SVG, `brand-forest` with a canvas-coloured midrib) and "Speely", linking to `/` with the accessible name "Speely 홈으로 돌아가기". `scroll-padding-top` keeps a linked section (`/privacy#categories`) below that header. At 640px and narrower the privacy tables stack: each row becomes a card titled by its first cell, and every other cell is labelled with its column header (`data-label`); explicit ARIA table roles keep the row and cell semantics once the cells are blocks. Body text uses the system Korean stack without the never-loading "Noto Sans KR" name (Q5). The wording is pinned word for word by `tests/server/__snapshots__/policy-pages/`; a wording change updates that snapshot in the same PR.
+
 ## Do's and Don'ts
 
 The first two rules are the user's own (2026-12-05) and override any inferred taste in this file.
