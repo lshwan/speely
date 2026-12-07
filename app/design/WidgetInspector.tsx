@@ -15,6 +15,7 @@ import {
   measureLabels,
   receiptTotalScopeLabels,
   widgetDefinition,
+  widgetDefinitionKinds,
 } from '../../domain/widget-figures';
 import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields } from '../ledger/PeopleFields';
@@ -232,7 +233,7 @@ export function WidgetInspector({
               }
             />
           </label>
-          {['total', 'bars', 'calendar'].includes(widget.kind) && (
+          {widgetDefinitionKinds.measure.has(widget.kind) && (
             <label>
               보여줄 값
               <select
@@ -250,7 +251,7 @@ export function WidgetInspector({
               </select>
             </label>
           )}
-          {widget.kind === 'receipt' && (
+          {widgetDefinitionKinds.rowLimit.has(widget.kind) && (
             <>
               <RowLimitField
                 key={widget.id}

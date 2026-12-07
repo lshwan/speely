@@ -19,6 +19,15 @@ export const widgetDefinitionDefaults: WidgetDefinition = Object.freeze({
   totalScope: 'period',
 });
 
+/** The widget kinds that read each definition field; any other kind ignores it. */
+export const widgetDefinitionKinds: Readonly<
+  Record<keyof WidgetDefinition, ReadonlySet<Widget['kind']>>
+> = Object.freeze({
+  measure: new Set<Widget['kind']>(['total', 'bars', 'calendar']),
+  rowLimit: new Set<Widget['kind']>(['receipt']),
+  totalScope: new Set<Widget['kind']>(['receipt']),
+});
+
 export function widgetDefinition(
   widget: Pick<Widget, 'measure' | 'rowLimit' | 'totalScope'>,
 ): WidgetDefinition {

@@ -63,8 +63,17 @@ const widget = {
   query,
 };
 
+/** A total, a receipt, a note, a bar chart and a gauge at indexes 0 to 4. */
+const fiveWidgets = [
+  { kind: 'total' },
+  { kind: 'receipt' },
+  { kind: 'note' },
+  { kind: 'bars' },
+  { kind: 'gauge' },
+] as const;
+
 it('accepts every kind of design action for this household', async () => {
-  const test = await accepts(designPlanGrammar(context, 5));
+  const test = await accepts(designPlanGrammar(context, fiveWidgets));
 
   expect(
     test({
@@ -114,7 +123,7 @@ it.each([
   ['an unknown group category', { ...query, groupCategory: 'group1' }],
   ['a malformed date', { ...query, from: '2026/10/01' }],
 ])('refuses %s', async (_case, refused) => {
-  const test = await accepts(designPlanGrammar(context, 5));
+  const test = await accepts(designPlanGrammar(context, fiveWidgets));
   expect(
     test({
       actions: [{ op: 'setWidgetQuery', index: 1, value: null, widget: null, query: refused }],
@@ -140,12 +149,77 @@ it.each([
     { op: 'setTitle', index: null, value: '가'.repeat(61), widget: null },
   ],
 ])('refuses %s', async (_case, action) => {
-  const test = await accepts(designPlanGrammar(context, 5));
+  const test = await accepts(designPlanGrammar(context, fiveWidgets));
   expect(test({ actions: [action] })).toBe(false);
 });
 
+it('accepts a measure on a total or chart and receipt fields on a receipt', async () => {
+  const test = await accepts(designPlanGrammar(context, fiveWidgets));
+
+  expect(
+    test({
+      actions: [
+        { op: 'setWidgetMeasure', index: 0, value: 'count', widget: null },
+        { op: 'setWidgetMeasure', index: 3, value: 'sum', widget: null },
+        { op: 'setWidgetRowLimit', index: 1, value: 15, widget: null },
+        { op: 'setWidgetTotalScope', index: 1, value: 'listed', widget: null },
+      ],
+    }),
+  ).toBe(true);
+});
+
+it('lets a new widget carry its measure and receipt fields, in range only', async () => {
+  const test = await accepts(designPlanGrammar(context, fiveWidgets));
+  const { query: _query, ...appearance } = widget;
+  const append = (fields: Record<string, unknown>) => ({
+    actions: [
+      {
+        op: 'appendWidget',
+        index: null,
+        value: null,
+        widget: { ...appearance, kind: 'receipt', budget: null, ...fields, query },
+      },
+    ],
+  });
+
+  expect(test(append({ rowLimit: 5, totalScope: 'listed' }))).toBe(true);
+  expect(test(append({ measure: 'count' }))).toBe(true);
+  expect(test(append({ rowLimit: 0 }))).toBe(false);
+  expect(test(append({ rowLimit: 21 }))).toBe(false);
+  expect(test(append({ totalScope: 'month' }))).toBe(false);
+});
+
+it.each([
+  {
+    case: 'a row limit on a widget that is not a receipt',
+    op: 'setWidgetRowLimit',
+    index: 0,
+    value: 5,
+  },
+  { case: 'a receipt total on a note', op: 'setWidgetTotalScope', index: 2, value: 'listed' },
+  { case: 'a measure on a receipt', op: 'setWidgetMeasure', index: 1, value: 'count' },
+  { case: 'a row limit of 0', op: 'setWidgetRowLimit', index: 1, value: 0 },
+  { case: 'a row limit above 20', op: 'setWidgetRowLimit', index: 1, value: 21 },
+  { case: 'a fractional row limit', op: 'setWidgetRowLimit', index: 1, value: 2.5 },
+  { case: 'an unknown measure', op: 'setWidgetMeasure', index: 0, value: 'average' },
+  { case: 'an unknown receipt total', op: 'setWidgetTotalScope', index: 1, value: 'month' },
+])('refuses $case', async ({ op, index, value }) => {
+  const test = await accepts(designPlanGrammar(context, fiveWidgets));
+  expect(test({ actions: [{ op, index, value, widget: null }] })).toBe(false);
+});
+
+it('offers no receipt operation to a document without a receipt', async () => {
+  const test = await accepts(designPlanGrammar(context, [{ kind: 'total' }]));
+  expect(
+    test({ actions: [{ op: 'setWidgetMeasure', index: 0, value: 'count', widget: null }] }),
+  ).toBe(true);
+  expect(test({ actions: [{ op: 'setWidgetRowLimit', index: 0, value: 5, widget: null }] })).toBe(
+    false,
+  );
+});
+
 it('refuses an empty plan, more than 12 actions and trailing text', async () => {
-  const test = await accepts(designPlanGrammar(context, 5));
+  const test = await accepts(designPlanGrammar(context, fiveWidgets));
   const theme = { op: 'setTheme', index: null, value: 'sage', widget: null };
 
   expect(test({ actions: [] })).toBe(false);
@@ -155,7 +229,9 @@ it('refuses an empty plan, more than 12 actions and trailing text', async () => 
 });
 
 it('omits group-category aliases for a household without shared categories', async () => {
-  const test = await accepts(designPlanGrammar({ ...context, categories: new Map() }, 1));
+  const test = await accepts(
+    designPlanGrammar({ ...context, categories: new Map() }, fiveWidgets.slice(0, 1)),
+  );
   const action = { op: 'setWidgetQuery', index: 0, value: null, widget: null };
 
   expect(test({ actions: [{ ...action, query: { ...query, groupCategory: null } }] })).toBe(true);

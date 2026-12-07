@@ -1,5 +1,6 @@
 // Planning and applying diary designs with a scripted model double; real-model quality is evaluated separately.
 import { expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { template } from '../../domain/templates';
 import { designContext, type DesignContext } from '../../domain/design-plan';
 import {
@@ -874,21 +875,239 @@ it('keeps a receipt’s rows and total when the planner replaces it with another
   expect(other.widgets[index]).not.toHaveProperty('totalScope');
 });
 
-it('shows the planner the same document whether or not widgets carry measure and receipt fields', async () => {
-  const plain = scriptedModel({
-    actions: [{ op: 'setTheme', index: null, value: 'peach', widget: null }],
-  });
-  const defined = scriptedModel({
-    actions: [{ op: 'setTheme', index: null, value: 'peach', widget: null }],
-  });
+function receiptIndex(document: ReturnType<typeof template>): number {
+  return document.widgets.findIndex(widget => widget.kind === 'receipt');
+}
+
+const plannerInputSchema = z.object({
+  current: z.object({ widgets: z.array(z.record(z.string(), z.unknown())) }),
+});
+
+function plannedInput(model: ReturnType<typeof scriptedModel>) {
+  return plannerInputSchema.parse(JSON.parse(model.mock.calls[0][0].user));
+}
+
+it('shows the planner each widget’s measure and receipt fields, resolved, only on kinds that read them', async () => {
+  const theme = { actions: [{ op: 'setTheme', index: null, value: 'peach', widget: null }] };
+  const plain = scriptedModel(theme);
+  const listed = scriptedModel(theme);
 
   await design({ model: plain, request: '복숭아 테마', document: template('paper') });
   await design({
-    model: defined,
+    model: listed,
     request: '복숭아 테마',
     document: withListedReceipt(template('paper')),
   });
 
-  expect(defined.mock.calls[0][0].user).toBe(plain.mock.calls[0][0].user);
-  expect(defined.mock.calls[0][0].user).not.toContain('rowLimit');
+  const fields = (widget: Record<string, unknown>) => ({
+    kind: widget.kind,
+    measure: widget.measure,
+    rowLimit: widget.rowLimit,
+    totalScope: widget.totalScope,
+  });
+  expect(plannedInput(plain).current.widgets.map(fields)).toEqual([
+    { kind: 'total', measure: 'sum' },
+    { kind: 'note' },
+    { kind: 'calendar', measure: 'sum' },
+    { kind: 'bars', measure: 'sum' },
+    { kind: 'receipt', rowLimit: 8, totalScope: 'period' },
+  ]);
+  expect(plannedInput(listed).current.widgets.map(fields).at(-1)).toEqual({
+    kind: 'receipt',
+    measure: undefined,
+    rowLimit: 3,
+    totalScope: 'listed',
+  });
+});
+
+it('sets a receipt’s rows and total and a total’s measure, keeping every other field', async () => {
+  const document = template('paper');
+  const index = receiptIndex(document);
+  const result = await design({
+    model: scriptedModel({
+      actions: [
+        { op: 'setWidgetRowLimit', index, value: 5, widget: null },
+        { op: 'setWidgetTotalScope', index, value: 'listed', widget: null },
+        { op: 'setWidgetMeasure', index: 0, value: 'count', widget: null },
+      ],
+    }),
+    request: '영수증에 5줄만 보여주고 그 5줄 합계를 보여줘, 합계는 건수로',
+    document,
+  });
+
+  expect(result.widgets[index]).toEqual({
+    ...document.widgets[index],
+    rowLimit: 5,
+    totalScope: 'listed',
+  });
+  expect(result.widgets[0]).toEqual({ ...document.widgets[0], measure: 'count' });
+});
+
+it('adds rows to what the receipt shows now', async () => {
+  const document = withListedReceipt(template('paper'));
+  const index = receiptIndex(document);
+  const model = scriptedModel({
+    actions: [{ op: 'setWidgetRowLimit', index, value: 6, widget: null }],
+  });
+
+  const result = await design({ model, request: '영수증에 3줄 더 보여줘', document });
+
+  expect(plannedInput(model).current.widgets[index]).toMatchObject({ rowLimit: 3 });
+  expect(result.widgets[index]).toMatchObject({ rowLimit: 6, totalScope: 'listed' });
+});
+
+it.each([
+  {
+    case: 'a row limit above 20',
+    op: 'setWidgetRowLimit',
+    kind: 'receipt',
+    value: 21,
+    message: '영수증 줄 수를 확인해 주세요.',
+  },
+  {
+    case: 'a row limit of 0',
+    op: 'setWidgetRowLimit',
+    kind: 'receipt',
+    value: 0,
+    message: '영수증 줄 수를 확인해 주세요.',
+  },
+  {
+    case: 'a fractional row limit',
+    op: 'setWidgetRowLimit',
+    kind: 'receipt',
+    value: 2.5,
+    message: '영수증 줄 수를 확인해 주세요.',
+  },
+  {
+    case: 'a row limit as text',
+    op: 'setWidgetRowLimit',
+    kind: 'receipt',
+    value: '5',
+    message: '영수증 줄 수를 확인해 주세요.',
+  },
+  {
+    case: 'an unknown measure',
+    op: 'setWidgetMeasure',
+    kind: 'total',
+    value: 'average',
+    message: '보여줄 값을 확인해 주세요.',
+  },
+  {
+    case: 'an unknown receipt total',
+    op: 'setWidgetTotalScope',
+    kind: 'receipt',
+    value: 'month',
+    message: '영수증 합계 범위를 확인해 주세요.',
+  },
+  {
+    case: 'a row limit on a total',
+    op: 'setWidgetRowLimit',
+    kind: 'total',
+    value: 5,
+    message: '이 다이어리 요소에는 없는 설정이에요.',
+  },
+  {
+    case: 'a measure on a receipt',
+    op: 'setWidgetMeasure',
+    kind: 'receipt',
+    value: 'count',
+    message: '이 다이어리 요소에는 없는 설정이에요.',
+  },
+  {
+    case: 'a receipt total on a note',
+    op: 'setWidgetTotalScope',
+    kind: 'note',
+    value: 'listed',
+    message: '이 다이어리 요소에는 없는 설정이에요.',
+  },
+])('refuses $case', async ({ op, kind, value, message }) => {
+  const document = template('paper');
+  const index = document.widgets.findIndex(widget => widget.kind === kind);
+
+  await expect(
+    design({
+      model: scriptedModel({ actions: [{ op, index, value, widget: null }] }),
+      request: '영수증 설정 바꿔줘',
+      document,
+    }),
+  ).rejects.toThrow(message);
+});
+
+function appendedReceipt(kind: 'receipt' | 'note', fields: Record<string, unknown>) {
+  return {
+    actions: [
+      {
+        op: 'appendWidget',
+        index: null,
+        value: null,
+        widget: {
+          ...notePlan().actions[0].widget,
+          kind,
+          title: '카페 영수증',
+          content: '',
+          ...fields,
+        },
+      },
+    ],
+  };
+}
+
+it('creates a receipt with its own rows and total, and drops fields a kind never reads', async () => {
+  const receipt = await design({
+    model: scriptedModel(appendedReceipt('receipt', { rowLimit: 5, totalScope: 'listed' })),
+    request: '5줄짜리 카페 영수증을 추가하고 그 5줄 합계를 보여줘',
+  });
+  expect(receipt.widgets.at(-1)).toMatchObject({
+    kind: 'receipt',
+    rowLimit: 5,
+    totalScope: 'listed',
+  });
+  expect(receipt.widgets.at(-1)).not.toHaveProperty('measure');
+
+  const note = await design({
+    model: scriptedModel(appendedReceipt('note', { rowLimit: 5, measure: 'count' }), {
+      title: '카페 영수증',
+      content: '',
+    }),
+    request: '카페 영수증 메모를 추가해줘',
+  });
+  expect(note.widgets.at(-1)?.kind).toBe('note');
+  expect(note.widgets.at(-1)).not.toHaveProperty('rowLimit');
+  expect(note.widgets.at(-1)).not.toHaveProperty('measure');
+});
+
+it('refuses a new receipt whose row limit is out of range', async () => {
+  await expect(
+    design({
+      model: scriptedModel(appendedReceipt('receipt', { rowLimit: 21 })),
+      request: '카페 영수증 추가해줘',
+    }),
+  ).rejects.toThrow('만든 디자인을 확인하지 못했어요.');
+});
+
+it('lets a same-kind replacement change a receipt’s rows, and keeps the stored shape when it only restates them', async () => {
+  const plainDocument = template('paper');
+  const index = receiptIndex(plainDocument);
+  const replacement = (fields: Record<string, unknown>) => {
+    const plan = receiptReplacement(index, 'receipt');
+    return {
+      actions: [{ ...plan.actions[0], widget: { ...plan.actions[0].widget, ...fields } }],
+    };
+  };
+  const copy = { title: '카페 영수증', content: '' };
+
+  const restated = await design({
+    model: scriptedModel(replacement({ rowLimit: 8, totalScope: 'period' }), copy),
+    request: '영수증 제목을 카페 영수증으로 바꿔줘',
+    document: plainDocument,
+  });
+  expect(restated.widgets[index]).not.toHaveProperty('rowLimit');
+  expect(restated.widgets[index]).not.toHaveProperty('totalScope');
+
+  const changed = await design({
+    model: scriptedModel(replacement({ rowLimit: 5 }), copy),
+    request: '영수증 제목을 카페 영수증으로 바꾸고 5줄만 보여줘',
+    document: withListedReceipt(plainDocument),
+  });
+  expect(changed.widgets[index]).toMatchObject({ rowLimit: 5, totalScope: 'listed' });
 });
