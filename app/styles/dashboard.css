@@ -53,9 +53,10 @@
   min-height: 219px;
 }
 .widget-kicker {
+  display: block;
   font-size: var(--text-xs);
-  letter-spacing: 2px;
   color: var(--ink-muted);
+  margin-bottom: var(--space-md);
 }
 .big-money {
   font-size: var(--text-display);
@@ -174,7 +175,6 @@
 }
 .receipt-heading {
   font-size: var(--text-xs);
-  letter-spacing: 2px;
   text-align: center;
   color: var(--ink-muted);
   border-bottom: 1px dashed var(--hairline-strong);
