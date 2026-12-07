@@ -7,7 +7,6 @@ cost: { minutes: 1, tokens: 3176 }
 id: l-b211427d
 scope: repo
 status: active
-replaces: l-f30262f0
 src: agent
 touches:
   - domain/contracts.ts
