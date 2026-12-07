@@ -202,9 +202,7 @@ export async function selectLedger(page: Page, groupId: string): Promise<void> {
     .first();
   if ((await selector.inputValue()) !== groupId) await selector.selectOption(groupId);
   await expect(selector).toHaveValue(groupId);
-  await expect(
-    page.getByRole('button', { name: '소비 가져오기', exact: true }).first(),
-  ).toBeVisible();
+  await expect(page.getByRole('complementary', { name: '가계부 메뉴', exact: true })).toBeVisible();
 }
 
 const sharedCategorySchema = z.object({ id: z.string() });

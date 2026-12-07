@@ -51,6 +51,7 @@ import {
   Plus,
   Settings,
   Users,
+  WifiOff,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -61,34 +62,25 @@ import { useImportDialog } from './import/useImportDialog';
 import { RulesPanel } from './ledger/RulesPanel';
 import { CapturePanel } from './native/CapturePanel';
 import { usePrivacyPolicyUrl } from './account/usePrivacyPolicyUrl';
+import { useOnlineStatus } from './offline/useOnlineStatus';
+import { LedgerChip } from './ledger/LedgerChip';
 
 type Page = 'dashboard' | 'transactions' | 'review' | 'share' | 'chat' | 'settings';
 
-/** What a page puts in the main column, and the sheet it shows beside it. */
-type PageView = { main: ReactNode; aside?: ReactNode };
+/** What a page puts in the main column: its heading, its body, and the sheet it shows beside it. */
+type PageView = { heading: ReactNode; main: ReactNode; aside?: ReactNode };
 
-const everydayRecordsHeading = {
-  eyebrow: 'OUR EVERYDAY RECORDS',
-  lead: '작은 기록이 모여 우리의 소비를 보여줘요.',
-} as const;
+const pageTitles: Readonly<Record<Page, string>> = Object.freeze({
+  dashboard: '나의 다이어리',
+  transactions: '소비 내역',
+  review: '분류 확인',
+  share: '함께 쓰기',
+  chat: '소비 이야기',
+  settings: '설정',
+});
 
-const pageHeadings: Readonly<Record<Page, { eyebrow: string; title: string; lead: string }>> =
-  Object.freeze({
-    dashboard: {
-      eyebrow: 'MY SPENDING DIARY',
-      title: '나의 다이어리',
-      lead: '취향을 담아 꾸미고, 우리의 일상을 차곡차곡.',
-    },
-    transactions: { ...everydayRecordsHeading, title: '소비 내역' },
-    review: {
-      ...everydayRecordsHeading,
-      title: '분류 확인',
-      lead: 'AI가 제안한 분류를 확인하면 다음 기록이 더 편해져요.',
-    },
-    share: { ...everydayRecordsHeading, title: '함께 쓰기' },
-    chat: { ...everydayRecordsHeading, title: '소비 이야기' },
-    settings: { ...everydayRecordsHeading, title: '설정' },
-  });
+/** The pages whose content a new record changes, so they carry the import action. */
+const importPages: ReadonlySet<Page> = new Set(['dashboard', 'transactions', 'review']);
 
 const navPages = ['dashboard', 'transactions', 'review', 'share', 'chat'] as const;
 
@@ -106,6 +98,7 @@ const inspectorClearancePx = 16;
 
 function App() {
   const privacyPolicyUrl = usePrivacyPolicyUrl();
+  const online = useOnlineStatus();
 
   const agreeToCategories = useCategoryAgreement();
   const [page, setPage] = useState<Page>('dashboard');
@@ -215,7 +208,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (page !== 'chat') return;
+    if (page === 'dashboard') return;
     const viewport = window.visualViewport;
 
     const resize = () => {
@@ -394,29 +387,36 @@ function App() {
   const pending = rows.filter(t => t.classification === 'suggested' && t.ownerId === me.user.id);
   const active = doc.widgets.find(w => w.id === selected);
 
-  const renderPageHeading = (title: string = pageHeadings[page].title, actions?: ReactNode) => {
-    const heading = pageHeadings[page];
-
-    return (
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">{heading.eyebrow}</span>
-          <h1>{title}</h1>
-          <p>{heading.lead}</p>
-        </div>
+  const renderPageHeading = (title: string = pageTitles[page], actions?: ReactNode) => (
+    <div className="page-heading">
+      <h1>{title}</h1>
+      {(importPages.has(page) || actions) && (
         <div className="heading-actions">
-          <button className="secondary" onClick={() => importDialog.open()}>
-            <Plus size={17} />
-            소비 가져오기
-          </button>
+          {importPages.has(page) && (
+            <button className="secondary import-action" onClick={() => importDialog.open()}>
+              <Plus size={17} />
+              <span>소비 가져오기</span>
+            </button>
+          )}
           {actions}
         </div>
-      </div>
-    );
-  };
+      )}
+    </div>
+  );
 
   const renderDashboard = (): PageView => {
     return {
+      heading: renderPageHeading(
+        doc.title,
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() => (editing ? void run(diary.save) : setEditing(true))}
+        >
+          {editing ? <Check size={17} /> : <Palette size={17} />}{' '}
+          {editing ? (dirty ? '변경 저장' : '저장하기') : '다이어리 꾸미기'}
+        </button>,
+      ),
       main: (
         <>
           <DesignSaveRecovery
@@ -451,17 +451,6 @@ function App() {
               onSaveOver={latest => void run(() => diary.saveOver(latest))}
               onRecheck={conflictId => void run(() => diary.readConflict(conflictId))}
             />
-          )}
-          {renderPageHeading(
-            doc.title,
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => (editing ? void run(diary.save) : setEditing(true))}
-            >
-              {editing ? <Check size={17} /> : <Palette size={17} />}{' '}
-              {editing ? (dirty ? '변경 저장' : '저장하기') : '다이어리 꾸미기'}
-            </button>,
           )}
           {pendingDesign && (
             <GeneratedDesignReview
@@ -499,9 +488,6 @@ function App() {
             onChange={update}
             onFocusWithin={revealFromUnderInspector}
           />
-          <p className="page-footnote">
-            MADE OF SMALL, EVERYDAY MOMENTS <BrandMark />
-          </p>
         </>
       ),
       aside: editing && active && (
@@ -525,6 +511,7 @@ function App() {
     const listed = reviewing ? pending : rows;
 
     return {
+      heading: renderPageHeading(),
       main: (
         <>
           {transactionConflict && (
@@ -613,7 +600,6 @@ function App() {
               )}
             </ConflictPanel>
           )}
-          {renderPageHeading()}
           <section className="panel">
             <div className="panel-heading">
               <h2>
@@ -780,9 +766,9 @@ function App() {
 
   const renderSettings = (): PageView => {
     return {
+      heading: renderPageHeading(),
       main: (
         <>
-          {renderPageHeading()}
           <section className="panel settings-panel">
             <h2>내 계정</h2>
             <p>{me.user.name}님으로 로그인했어요.</p>
@@ -864,9 +850,9 @@ function App() {
         return renderTransactionList(page);
       case 'share':
         return {
+          heading: renderPageHeading(),
           main: (
             <>
-              {renderPageHeading()}
               <Sharing
                 key={group}
                 group={group}
@@ -882,9 +868,9 @@ function App() {
         };
       case 'chat':
         return {
+          heading: renderPageHeading(),
           main: (
             <>
-              {renderPageHeading()}
               <Chat
                 key={group}
                 group={group}
@@ -933,7 +919,6 @@ function App() {
           speely
           <BrandMark />
         </a>
-        <div className="workspace-label">OUR LITTLE SPACE</div>
         <label className="group-select">
           <Users size={16} />
           <select
@@ -965,7 +950,7 @@ function App() {
                 aria-current={page === key ? 'page' : undefined}
               >
                 <NavIcon size={19} />
-                <span>{pageHeadings[key].title}</span>
+                <span>{pageTitles[key]}</span>
                 {key === 'review' && pending.length > 0 && <b>{pending.length}</b>}
               </button>
             );
@@ -987,10 +972,7 @@ function App() {
           </button>
           <div className="user">
             <span>{me.user.name.slice(0, 1)}</span>
-            <div>
-              {me.user.name}
-              <small>나만의 기록 공간</small>
-            </div>
+            {me.user.name}
           </div>
         </div>
       </aside>
@@ -1022,10 +1004,18 @@ function App() {
               <Settings size={17} />
             </button>
           </div>
-          <span className="pill desktop-status">
-            <span className="green-dot" />
-            우리만의 가계부
-          </span>
+          <div className="topbar-status">
+            {!online && (
+              <span className="pill offline-chip" role="status">
+                <WifiOff size={14} aria-hidden="true" />
+                오프라인
+              </span>
+            )}
+            <LedgerChip
+              name={me.groups.find(ledger => ledger.id === group)?.name ?? ''}
+              memberCount={members.length}
+            />
+          </div>
         </header>
         {error && (
           <div className="banner error" role="alert">
@@ -1072,7 +1062,10 @@ function App() {
             {captureMessage}
           </p>
         )}
-        {pageView.main}
+        {pageView.heading}
+        <div className="page-body" key={page}>
+          {pageView.main}
+        </div>
       </main>
       {pageView.aside}
       {importDialog.mounted && (

@@ -1,0 +1,177 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import {
+  joinLedger,
+  registerSyntheticAccount,
+  seedTransactions,
+  waitForLedger,
+  type SyntheticAccount,
+} from './helpers/ledger-accounts';
+import { openAppPage, type AppPage } from './helpers/ledger-views';
+
+const shellViewports = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'tablet', width: 1024, height: 768 },
+  { name: 'desktop', width: 1440, height: 900 },
+] as const;
+
+const phoneViewport = shellViewports[0];
+
+const desktopViewport = shellViewports[2];
+
+const framedPages: ReadonlyArray<AppPage> = ['transactions', 'review', 'share', 'chat', 'settings'];
+
+const pagesWithImport: ReadonlyArray<AppPage> = ['dashboard', 'transactions', 'review'];
+
+const pagesWithoutImport: ReadonlyArray<AppPage> = ['share', 'chat', 'settings'];
+
+const seededRowCount = 14;
+
+const textFloorPx = 11;
+
+/** The lower part of a phone screen a thumb reaches without shifting grip. */
+const thumbReachShare = 0.25;
+
+async function signInWithRows(page: Page): Promise<SyntheticAccount> {
+  const account = await registerSyntheticAccount(page.request, '틀 시험');
+  await seedTransactions(page.request, {
+    writer: account,
+    groupId: account.personalGroupId,
+    rows: Array.from({ length: seededRowCount }, (_, index) => ({
+      merchant: `틀 시험 가게 ${index + 1}`,
+      amount: 1_000 * (index + 1),
+    })),
+  });
+  await page.goto('/');
+  await waitForLedger(page);
+  return account;
+}
+
+function importAction(page: Page): Locator {
+  return page.getByRole('button', { name: '소비 가져오기', exact: true });
+}
+
+async function expectNoPageScroll(page: Page): Promise<void> {
+  const heights = await page.evaluate(() => ({
+    page: document.documentElement.scrollHeight,
+    viewport: innerHeight,
+  }));
+  expect(heights.page).toBeLessThanOrEqual(heights.viewport + 1);
+}
+
+test('every page except the dashboard fits one screen and scrolls only inside its body', async ({
+  page,
+}) => {
+  await signInWithRows(page);
+
+  for (const viewport of shellViewports) {
+    await page.setViewportSize(viewport);
+    for (const target of framedPages) {
+      await openAppPage(page, target);
+      await test.step(`${target} at ${viewport.name}`, () => expectNoPageScroll(page));
+    }
+
+    await openAppPage(page, 'settings');
+    const body = page.locator('.page-body');
+    const lastPanel = page.locator('.page-body > section').last();
+    expect(await body.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+    await lastPanel.scrollIntoViewIfNeeded();
+    await expect(lastPanel).toBeInViewport();
+    await expectNoPageScroll(page);
+  }
+});
+
+test('the import action shows only on the pages a new record changes, within thumb reach on phones', async ({
+  page,
+}) => {
+  await signInWithRows(page);
+
+  await page.setViewportSize(desktopViewport);
+  for (const target of pagesWithImport) {
+    await openAppPage(page, target);
+    await expect(importAction(page).first()).toBeVisible();
+  }
+  for (const target of pagesWithoutImport) {
+    await openAppPage(page, target);
+    await expect(importAction(page)).toHaveCount(0);
+  }
+
+  await page.setViewportSize(phoneViewport);
+  for (const target of pagesWithImport) {
+    await openAppPage(page, target);
+    const action = await importAction(page).first().boundingBox();
+    const tabBar = await page.locator('.sidebar').boundingBox();
+    if (!action || !tabBar) throw new Error('The import action or the tab bar has no box');
+    expect(action.y).toBeGreaterThanOrEqual(
+      phoneViewport.height * (1 - thumbReachShare) - tabBar.height,
+    );
+    expect(action.y + action.height).toBeLessThanOrEqual(tabBar.y);
+    expect(action.x + action.width).toBeGreaterThan(phoneViewport.width / 2);
+  }
+  await importAction(page).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('the chrome has no Latin eyebrows, and the tab-bar labels meet the text floor', async ({
+  page,
+}) => {
+  await signInWithRows(page);
+
+  for (const viewport of [phoneViewport, desktopViewport]) {
+    await page.setViewportSize(viewport);
+    for (const target of [...pagesWithImport, ...pagesWithoutImport]) {
+      await openAppPage(page, target);
+      const chrome = await page
+        .locator('.sidebar, .topbar, .page-heading')
+        .evaluateAll(elements => elements.map(element => element.textContent ?? '').join(' '));
+      expect(chrome).not.toMatch(/[A-Z]{2,}/);
+    }
+  }
+
+  await page.setViewportSize(phoneViewport);
+  const labelSizes = await page
+    .locator('.sidebar nav button > span')
+    .evaluateAll(labels => labels.map(label => parseFloat(getComputedStyle(label).fontSize)));
+  expect(labelSizes).toHaveLength(5);
+  for (const size of labelSizes) expect(size).toBeGreaterThanOrEqual(textFloorPx);
+});
+
+test('the topbar shows an offline chip while the connection is gone', async ({ page }) => {
+  await signInWithRows(page);
+  const offlineChip = page.locator('.topbar').getByRole('status').filter({ hasText: '오프라인' });
+
+  for (const viewport of [phoneViewport, desktopViewport]) {
+    await page.setViewportSize(viewport);
+    await expect(offlineChip).toHaveCount(0);
+    await page.context().setOffline(true);
+    await expect(offlineChip).toBeVisible();
+    await page.context().setOffline(false);
+    await expect(offlineChip).toHaveCount(0);
+  }
+});
+
+test('the topbar names the ledger by its own name and counts its members once shared', async ({
+  page,
+  request,
+}) => {
+  const owner = await signInWithRows(page);
+  await page.setViewportSize(desktopViewport);
+  const ledgerChip = page.locator('.topbar .ledger-chip');
+  const ledgerName = await page
+    .getByRole('combobox', { name: '가계부 선택', exact: true })
+    .evaluate(select =>
+      select instanceof HTMLSelectElement ? (select.selectedOptions.item(0)?.text ?? '') : '',
+    );
+
+  await expect(ledgerChip).toHaveText(ledgerName);
+
+  const member = await registerSyntheticAccount(request, '틀 시험 구성원');
+  await joinLedger(
+    { request: page.request, account: owner },
+    { request, account: member },
+    owner.personalGroupId,
+  );
+  await page.reload();
+  await waitForLedger(page);
+  await expect(ledgerChip).toHaveText(`${ledgerName}2명`);
+  await expect(page.locator('.app')).not.toContainText('우리만의 가계부');
+});

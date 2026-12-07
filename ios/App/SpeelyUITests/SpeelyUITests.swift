@@ -622,10 +622,12 @@ final class SpeelyUITests: XCTestCase {
     tapRevealed(webView.buttons["이름 저장"], in: webView)
     XCTAssertTrue(webView.textFields["IOS SCHOOL 이름"].waitForExistence(timeout: 15))
 
+    tapRevealed(webView.buttons["나의 다이어리"], in: webView)
     openManualEntry(webView)
     fillManualEntry(webView, merchant: "IOS CATEGORY SHOP", amount: "6500")
     selectCategory(app, webView, "IOS SCHOOL")
     tapRevealed(webView.buttons["기록 저장"], in: webView)
+    tapRevealed(webView.buttons["설정 열기"], in: webView)
     let archiveCategory = webView.buttons["보관"]
     scrollUntilHittable(archiveCategory, in: webView, direction: .up, maximumSwipes: 10)
     XCTAssertTrue(archiveCategory.isHittable)
