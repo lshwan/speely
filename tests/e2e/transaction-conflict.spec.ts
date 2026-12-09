@@ -33,7 +33,8 @@ test.beforeEach(async ({ request }, info) => {
 for (const mode of ['confirm', 'people'] as const)
   for (const choice of ['server', 'local'] as const)
     test(`${mode} conflict keeps unrelated edits and resolves ${choice}`, async ({ page }) => {
-      if (mode === 'people') await page.setViewportSize(phoneViewport);
+      if (mode === 'people' && test.info().project.name === 'mobile')
+        await page.setViewportSize(phoneViewport);
       await page.goto('/');
       await showSignUp(page);
       await page.getByLabel('이름', { exact: true }).fill('내역충돌시험');
@@ -167,13 +168,27 @@ for (const mode of ['confirm', 'people'] as const)
       await expect(panel.getByText('서버 최신 내역', { exact: true })).toBeVisible();
 
       if (mode === 'people') {
-        await expect(
-          page.getByRole('group', { name: '충돌카페 사람 정보', exact: true }),
-        ).toHaveCount(0);
-        for (const name of ['최신 내역 사용', '요청 값으로 다시 저장'])
-          await expect
-            .poll(() => takesTapInPlace(panel.getByRole('button', { name, exact: true })))
-            .toBe(true);
+        const expectChoicesUncovered = async () => {
+          await expect(
+            page.getByRole('group', { name: '충돌카페 사람 정보', exact: true }),
+          ).toHaveCount(0);
+          for (const name of ['최신 내역 사용', '요청 값으로 다시 저장'])
+            await expect
+              .poll(() => takesTapInPlace(panel.getByRole('button', { name, exact: true })))
+              .toBe(true);
+        };
+        await expectChoicesUncovered();
+
+        // Saving again from the reopened sheet conflicts again on the same row.
+        await page.getByLabel('충돌카페 사람 정보 수정', { exact: true }).click();
+        const repeatedConflict = page.waitForResponse(
+          response =>
+            response.request().method() === 'PUT' &&
+            response.url().includes(`/transactions/${original.id}/people`),
+        );
+        await page.getByRole('button', { name: '사람 정보 저장', exact: true }).click();
+        expect((await repeatedConflict).status()).toBe(409);
+        await expectChoicesUncovered();
       }
 
       if (choice === 'server')

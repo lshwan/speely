@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { GroupCategory, Member, Transaction } from '../../domain/contracts';
 import { dayLabel, monthDayLabel, type SpendDay } from '../../domain/spend-days';
 import { TransactionRow, type TransactionListView } from './TransactionRow';
+import type { TransactionConflict } from './useLedger';
 
 /** What a list does with a row; each saves through the ledger. */
 export type RowActions = {
@@ -20,8 +21,8 @@ export type SpendDayListProps = RowActions & {
   members: readonly Member[];
   groupCategories: GroupCategory[];
   busy: boolean;
-  /** The row a save conflict holds, if any; an open people sheet would cover the conflict's choices. */
-  conflictTransactionId: string | null;
+  /** The save conflict on screen, if any; each new one closes the people sheet that would cover its choices. */
+  transactionConflict: TransactionConflict | null;
   /** The Seoul date the list opened on; a heading names another year only when it differs. */
   today: string;
 };
@@ -34,10 +35,10 @@ function headingLabel(date: string, { view, today }: Pick<SpendDayListProps, 'vi
 export function SpendDayList(props: SpendDayListProps) {
   const { days, ledgerRows } = props;
   const [openPeopleId, setOpenPeopleId] = useState<string | null>(null);
-  const [shownConflictId, setShownConflictId] = useState(props.conflictTransactionId);
-  if (props.conflictTransactionId !== shownConflictId) {
-    setShownConflictId(props.conflictTransactionId);
-    if (props.conflictTransactionId) setOpenPeopleId(null);
+  const [shownConflict, setShownConflict] = useState(props.transactionConflict);
+  if (props.transactionConflict !== shownConflict) {
+    setShownConflict(props.transactionConflict);
+    if (props.transactionConflict) setOpenPeopleId(null);
   }
 
   return (

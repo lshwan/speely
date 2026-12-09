@@ -17,7 +17,7 @@ import { useLiveRefresh } from './useLiveRefresh';
 
 type TransactionSaveMode = 'confirm' | 'people';
 
-type TransactionConflict = {
+export type TransactionConflict = {
   local: Transaction;
   latest: Transaction | null;
   mode: TransactionSaveMode;
