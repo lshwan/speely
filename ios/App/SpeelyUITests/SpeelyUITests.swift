@@ -637,9 +637,8 @@ final class SpeelyUITests: XCTestCase {
     tapRevealed(webView.buttons["설정 열기"], in: webView)
     tapAfterAppearing(webView.buttons["함께 쓰는 카테고리"], timeout: 15)
     let archiveCategory = webView.buttons["보관"]
-    scrollUntilHittable(archiveCategory, in: webView, direction: .up, maximumSwipes: 10)
-    XCTAssertTrue(archiveCategory.isHittable)
-    archiveCategory.tap()
+    XCTAssertTrue(archiveCategory.waitForExistence(timeout: 15))
+    tapVisibleControl(app, archiveCategory)
     XCTAssertTrue(webView.buttons["다시 사용"].waitForExistence(timeout: 15))
     tapRevealed(webView.buttons["나의 다이어리"], in: webView)
     XCTAssertTrue(webView.staticTexts["6,500"].firstMatch.waitForExistence(timeout: 20))
@@ -801,8 +800,7 @@ final class SpeelyUITests: XCTestCase {
       webView, name: "iOS File Tester",
       email: accountEmail(orLocal: "ios-file-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["소비 가져오기"].firstMatch, timeout: 30)
-    importSyntheticCardFile(app, webView)
-    let originalCardText = webView.textViews["카드 사용 원문"].value as? String ?? ""
+    let originalCardText = importSyntheticCardFile(app, webView)
 
     if options.reviewsTable {
       reviewTable(app, webView, options: options, originalCardText: originalCardText)
@@ -850,34 +848,57 @@ final class SpeelyUITests: XCTestCase {
     attachScreenshot(of: app, named: "Actual native file import after restart")
   }
 
-  /// Picks the synthetic card file until its text fills the dialog; only a pick that never landed is retried.
-  private func importSyntheticCardFile(_ app: XCUIApplication, _ webView: XCUIElement) {
+  /// Picks the synthetic card file until the dialog reads it, and returns the card text it holds;
+  /// only a pick that never landed is retried.
+  private func importSyntheticCardFile(_ app: XCUIApplication, _ webView: XCUIElement) -> String {
     let documentPicker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+    let fileInput = webView.buttons["내역 파일"]
     for attempt in 1...filePickAttempts {
-      if !documentPicker.exists { tapAfterAppearing(webView.buttons["내역 파일"], timeout: 15) }
+      if !documentPicker.exists { tapAfterAppearing(fileInput, timeout: 15) }
       pickSyntheticCardFile(app)
-      if waitForSyntheticCardText(webView) { return }
+      if waitForSyntheticCardRead(webView) { return syntheticCardText(app, webView) }
 
-      let chosenFile = webView.buttons["내역 파일"].value as? String ?? ""
+      let chosenFile = fileInput.exists ? fileInput.value as? String ?? "" : ""
       if chosenFile.contains(syntheticCardFileName) {
         XCTFail("File picked (\(chosenFile)) but 카드 사용 원문 never filled with its merchants")
-        return
+        return ""
       }
       attachText(app.debugDescription, named: "Native file pick \(attempt) did not land")
     }
     XCTFail("Native file pick never landed after \(filePickAttempts) tries")
+    return ""
   }
 
-  /// A read right after the picker's remote view dismisses can stall a whole wait, so each round reads afresh.
-  private func waitForSyntheticCardText(_ webView: XCUIElement) -> Bool {
+  /// A read right after the picker's remote view dismisses can stall a whole wait, so each round reads
+  /// afresh. A workbook opens the table check at once, which unmounts the card text and the file input.
+  private func waitForSyntheticCardRead(_ webView: XCUIElement) -> Bool {
     let cardText = webView.textViews["카드 사용 원문"]
-    let hasMerchants = NSPredicate(
-      format: "value CONTAINS %@ AND value CONTAINS %@", "테스트식당", "다정카페")
+    let tableCheck = webView.buttons["표 확인 닫기"]
+    let isRead = NSPredicate { _, _ in
+      if tableCheck.exists { return true }
+      guard cardText.exists, let text = cardText.value as? String else { return false }
+      return text.contains("테스트식당") && text.contains("다정카페")
+    }
     for _ in 0..<fileTextWaitRounds {
-      let filled = XCTNSPredicateExpectation(predicate: hasMerchants, object: cardText)
-      if XCTWaiter.wait(for: [filled], timeout: fileTextRoundTimeout) == .completed { return true }
+      let read = XCTNSPredicateExpectation(predicate: isRead, object: nil)
+      if XCTWaiter.wait(for: [read], timeout: fileTextRoundTimeout) == .completed { return true }
     }
     return false
+  }
+
+  /// Reads the card text; from an open table check, steps back to it and returns to the check.
+  private func syntheticCardText(_ app: XCUIApplication, _ webView: XCUIElement) -> String {
+    let cardText = webView.textViews["카드 사용 원문"]
+    let tableCheck = webView.buttons["표 확인 닫기"]
+    guard tableCheck.exists else { return cardText.value as? String ?? "" }
+
+    tapStep(app, tableCheck, shows: cardText)
+    let text = cardText.value as? String ?? ""
+    XCTAssertTrue(
+      text.contains("테스트식당") && text.contains("다정카페"),
+      "The workbook's card text lacks a merchant")
+    tapStep(app, webView.buttons["표 구조 확인"], shows: tableCheck)
+    return text
   }
 
   private func pickSyntheticCardFile(_ app: XCUIApplication) {
@@ -1073,9 +1094,8 @@ final class SpeelyUITests: XCTestCase {
     _ app: XCUIApplication, _ webView: XCUIElement, originalCardText: String
   ) {
     let bulkIssuer = webView.textFields["적용할 카드사"]
-    tapStep(
-      app, firstElement(in: webView.descendants(matching: .any), labelled: "한 번에 바꾸기"),
-      shows: bulkIssuer)
+    let bulkTools = firstElement(in: webView.descendants(matching: .any), labelled: "한 번에 바꾸기")
+    tapStep(app, bulkTools, shows: bulkIssuer)
     let applyBulkIssuer = webView.buttons["미리보기 2건의 카드사 변경"]
     XCTAssertTrue(bulkIssuer.waitForExistence(timeout: 15))
     XCTAssertFalse(applyBulkIssuer.isEnabled)
@@ -1090,8 +1110,11 @@ final class SpeelyUITests: XCTestCase {
       XCTAssertEqual(issuers.element(boundBy: issuerIndex).value as? String, "하나카드")
     }
 
+    // On a phone the open bulk tools leave the list a strip too short to scroll a row into.
+    tapVisibleControl(app, bulkTools)
+    waitForDisappearance(of: bulkIssuer, timeout: 10)
     let secondIssuer = issuers.element(boundBy: 1)
-    focusVisibleField(app, secondIssuer)
+    focusVisibleField(app, secondIssuer, within: reviewList(webView))
     // Put the caret beyond the short existing value, then use actual
     // keyboard deletion rather than a transient selection menu.
     secondIssuer.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
@@ -1162,10 +1185,15 @@ final class SpeelyUITests: XCTestCase {
     let summary = firstElement(in: webView.buttons, labelContaining: merchant)
     XCTAssertTrue(summary.waitForExistence(timeout: 15))
     for _ in 0..<switchTaps {
-      tapVisibleControl(app, summary)
+      tapVisibleControl(app, summary, within: reviewList(webView))
       if editor.waitForExistence(timeout: switchSettleTimeout) { return }
     }
     XCTFail("Preview row \(position) never opened after \(switchTaps) taps")
+  }
+
+  /// The review step's rows scroll inside this group, between the pinned header and actions.
+  private func reviewList(_ webView: XCUIElement) -> XCUIElement {
+    firstElement(in: webView.otherElements, labelled: "가져온 내역")
   }
 
   private func launchApp() -> XCUIApplication {
@@ -1411,14 +1439,18 @@ final class SpeelyUITests: XCTestCase {
     XCTFail("\(checkbox.label) never turned on after \(switchTaps) taps")
   }
 
-  private func tapVisibleControl(_ app: XCUIApplication, _ control: XCUIElement) {
-    revealVisibleControl(app, control)
+  private func tapVisibleControl(
+    _ app: XCUIApplication, _ control: XCUIElement, within region: XCUIElement? = nil
+  ) {
+    revealVisibleControl(app, control, within: region)
     tapCenter(of: control, in: app)
   }
 
   /// Focuses a field the dialog may have scrolled away, through its center as tapVisibleControl taps.
-  private func focusVisibleField(_ app: XCUIApplication, _ field: XCUIElement) {
-    revealVisibleControl(app, field)
+  private func focusVisibleField(
+    _ app: XCUIApplication, _ field: XCUIElement, within region: XCUIElement? = nil
+  ) {
+    revealVisibleControl(app, field, within: region)
     let fieldTopBeforeTap = field.frame.minY
     XCTContext.runActivity(named: "Focus field: \(field.label)") { _ in
       focusTappedAt = Date()
@@ -1427,29 +1459,80 @@ final class SpeelyUITests: XCTestCase {
     recordKeyboard(at: .focus, fieldShift: field.frame.minY - fieldTopBeforeTap)
   }
 
-  private func revealVisibleControl(_ app: XCUIApplication, _ control: XCUIElement) {
+  /// WebKit reports a control clipped by its scroller, or under a pinned footer, as hittable, so
+  /// neither isHittable nor the screen edge proves it can take a tap. A control in a labelled
+  /// scrolling region is brought inside that region's box; any other, to the screen's middle band.
+  private func revealVisibleControl(
+    _ app: XCUIApplication, _ control: XCUIElement, within region: XCUIElement?
+  ) {
+    if let region {
+      revealInside(region, control, app)
+    } else {
+      revealInMiddleBand(app, control)
+    }
+    XCTAssertTrue(control.isHittable, "\(control.label) is not hittable")
+  }
+
+  /// Drags the screen's middle until the control's center reaches the middle band or stops moving.
+  private func revealInMiddleBand(_ app: XCUIApplication, _ control: XCUIElement) {
     let visibleArea = app.frame.insetBy(dx: 20, dy: 50)
+    let middleBand = (top: app.frame.height * 0.2, bottom: app.frame.height * 0.7)
     let maximumDrags = 12
-    let gutterX = 0.96
+    let stillMovement: CGFloat = 1
     // The diary editor is wider than a phone screen, so only the control's center must be on screen.
     let isOnScreen = { visibleArea.contains(CGPoint(x: control.frame.midX, y: control.frame.midY)) }
     for _ in 0..<maximumDrags {
-      let controlFrame = control.frame
-      if control.isHittable && isOnScreen() { break }
+      let centerY = control.frame.midY
+      let isInMiddleBand = centerY >= middleBand.top && centerY <= middleBand.bottom
+      if control.isHittable && isOnScreen() && isInMiddleBand { break }
 
-      // Drag the dialog gutter, outside the separately scrolling table rows.
-      let isAboveVisibleArea = controlFrame.minY < visibleArea.minY
+      let isAboveMiddleBand = centerY < middleBand.top
       let dragStart = app.coordinate(
-        withNormalizedOffset: CGVector(dx: gutterX, dy: isAboveVisibleArea ? 0.3 : 0.75))
+        withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveMiddleBand ? 0.5 : 0.7))
       let dragEnd = app.coordinate(
-        withNormalizedOffset: CGVector(dx: gutterX, dy: isAboveVisibleArea ? 0.75 : 0.3))
+        withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveMiddleBand ? 0.8 : 0.4))
       dragStart.press(
         forDuration: 0.05, thenDragTo: dragEnd, withVelocity: .default,
         thenHoldForDuration: dragSettleSeconds)
+      if abs(control.frame.midY - centerY) < stillMovement { break }
     }
 
-    XCTAssertTrue(control.isHittable)
-    XCTAssertTrue(isOnScreen(), "The control's center must be on the visible screen")
+    XCTAssertTrue(isOnScreen(), "\(control.label): its center must be on the visible screen")
+  }
+
+  /// Drags inside the region's visible box, never longer than the control's distance from its
+  /// middle: a drag outside the region scrolls nothing, and a longer one overshoots past its edge.
+  private func revealInside(_ region: XCUIElement, _ control: XCUIElement, _ app: XCUIApplication) {
+    let maximumDrags = 12
+    let longestDragShare: CGFloat = 0.4
+    let shortestDrag: CGFloat = 24
+    let stillMovement: CGFloat = 1
+    let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+    let isInside = {
+      let visibleBox = region.frame.intersection(app.frame)
+      let margin = min(control.frame.height, visibleBox.height) / 2
+      return control.frame.midY >= visibleBox.minY + margin
+        && control.frame.midY <= visibleBox.maxY - margin
+    }
+    XCTAssertTrue(region.waitForExistence(timeout: 15), "\(region.label) never appeared")
+    for _ in 0..<maximumDrags {
+      if isInside() { break }
+
+      let visibleBox = region.frame.intersection(app.frame)
+      let centerY = control.frame.midY
+      let offset = centerY - visibleBox.midY
+      let dragLength = min(max(abs(offset), shortestDrag), visibleBox.height * longestDragShare)
+      let contentShift: CGFloat = offset > 0 ? -dragLength : dragLength
+      let dragStart = origin.withOffset(
+        CGVector(dx: visibleBox.midX, dy: visibleBox.midY - contentShift / 2))
+      let dragEnd = origin.withOffset(
+        CGVector(dx: visibleBox.midX, dy: visibleBox.midY + contentShift / 2))
+      dragStart.press(
+        forDuration: 0.05, thenDragTo: dragEnd, withVelocity: .default,
+        thenHoldForDuration: dragSettleSeconds)
+      if abs(control.frame.midY - centerY) < stillMovement { break }
+    }
+    XCTAssertTrue(isInside(), "\(control.label) is not inside the visible \(region.label)")
   }
 
   private func tapCenter(of control: XCUIElement, in app: XCUIApplication) {

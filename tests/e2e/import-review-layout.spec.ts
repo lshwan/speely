@@ -97,7 +97,7 @@ for (const viewport of viewports)
     await preview.click();
     await expect(dialog.locator('.draft')).toHaveCount(tableRowCount);
     await expectDialogFits(page, dialog);
-    await expectScrollsInside(dialog.locator('.draft-list'));
+    await expectScrollsInside(dialog.getByRole('group', { name: '가져온 내역', exact: true }));
     const register = dialog.getByRole('button', {
       name: `확인한 내역 ${tableRowCount}건 등록`,
       exact: true,
