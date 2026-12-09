@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { SyntheticAccount } from '../../device/helpers/account-screens';
 import type { TracedOrigin } from './case-traces';
+import { survivingDroppedConnections } from './dropped-connections';
 import { appendKeptAccounts } from './kept-accounts';
 import type { Mailbox } from './mailbox';
 
@@ -24,10 +25,13 @@ export function newPassword(): string {
   return randomBytes(12).toString('base64url');
 }
 
-/** Send, waiting out the server's per-minute limit when it answers 429; the limit is production's and stays on. */
+/**
+ * Send, waiting out the server's per-minute limit when it answers 429 (production's, and it stays on) and
+ * resending a request whose connection dropped before any answer.
+ */
 export async function respectingRateLimit(send: () => Promise<APIResponse>): Promise<APIResponse> {
   for (let attempt = 1; ; attempt++) {
-    const response = await send();
+    const response = await survivingDroppedConnections(send);
     if (response.status() !== 429 || attempt === rateLimitedAttempts) return response;
 
     const seconds = Number(response.headers()['retry-after']);
