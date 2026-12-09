@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
 
-test('settings show real mail availability without claiming verification', async ({
+test('settings hide email verification while the server cannot send mail', async ({
   page,
   isMobile,
 }) => {
@@ -14,10 +14,14 @@ test('settings show real mail availability without claiming verification', async
   await page.getByLabel('비밀번호', { exact: true }).fill('verification-password-123!');
   await submitRegistration(page);
 
+  const statusChecked = page.waitForResponse(response =>
+    response.url().endsWith('/api/account/email-verification'),
+  );
   await page.getByRole('button', { name: isMobile ? '설정 열기' : '설정', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '이메일 인증', exact: true })).toBeVisible();
-  await expect(page.getByText('이메일 인증 발송을 준비 중이에요.', { exact: false })).toBeVisible();
-  await expect(page.getByRole('button', { name: '인증 메일 요청', exact: true })).toHaveCount(0);
+  expect(await (await statusChecked).json()).toMatchObject({ available: false });
+  await expect(page.getByRole('button', { name: '비밀번호 변경', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '이메일 인증', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '이메일 인증', exact: true })).toHaveCount(0);
 });
 
 test('verification link requires account login and removes its token before login', async ({
@@ -49,6 +53,7 @@ test('failed verification status stops loading and retries the actual API', asyn
 
   await page.route('**/api/account/email-verification', route => route.abort());
   await page.getByRole('button', { name: isMobile ? '설정 열기' : '설정', exact: true }).click();
+  await page.getByRole('button', { name: '이메일 인증', exact: true }).click();
   const panel = page
     .locator('section')
     .filter({ has: page.getByRole('heading', { name: '이메일 인증', exact: true }) });

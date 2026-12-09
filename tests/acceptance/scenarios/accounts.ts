@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import {
   expectSignInRefused,
-  openSettings,
+  openSettingsSection,
   signIn,
   signOut,
   waitForStart,
@@ -19,7 +19,7 @@ async function changePassword(
   device: Device,
   { from, to }: { from: string; to: string },
 ): Promise<void> {
-  await openSettings(device);
+  await openSettingsSection(device, '비밀번호 변경');
   const page = device.page();
   const panel = page
     .locator('section')

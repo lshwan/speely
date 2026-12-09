@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import {
+  createSharedCategory,
   joinLedger,
   registerSyntheticAccount,
   seedTransactions,
@@ -36,6 +37,9 @@ const textFloorPx = 11;
 /** The lower part of a phone screen a thumb reaches without shifting grip. */
 const thumbReachShare = 0.25;
 
+/** Enough shared categories that their list outgrows the settings panel at every size. */
+const seededCategoryCount = 20;
+
 async function signInWithRows(page: Page): Promise<SyntheticAccount> {
   const account = await registerSyntheticAccount(page.request, '틀 시험');
   await seedTransactions(page.request, {
@@ -55,18 +59,34 @@ function importAction(page: Page): Locator {
   return page.getByRole('button', { name: '소비 가져오기', exact: true });
 }
 
+/** Neither the document nor a framed page's column scrolls; only content inside the body may. */
 async function expectNoPageScroll(page: Page): Promise<void> {
-  const heights = await page.evaluate(() => ({
-    page: document.documentElement.scrollHeight,
-    viewport: innerHeight,
-  }));
+  const heights = await page.evaluate(() => {
+    const framedColumn = document.querySelector('.app:not(.page-dashboard) .main');
+    return {
+      page: document.documentElement.scrollHeight,
+      viewport: innerHeight,
+      columnContent: framedColumn?.scrollHeight ?? 0,
+      columnBox: framedColumn?.clientHeight ?? 0,
+    };
+  });
   expect(heights.page).toBeLessThanOrEqual(heights.viewport + 1);
+  expect(heights.columnContent).toBeLessThanOrEqual(heights.columnBox + 1);
 }
 
 test('every page except the dashboard fits one screen and scrolls only inside its body', async ({
   page,
 }) => {
-  await signInWithRows(page);
+  const account = await signInWithRows(page);
+  for (let i = 0; i < seededCategoryCount; i++)
+    await createSharedCategory(page.request, {
+      writer: account,
+      groupId: account.personalGroupId,
+      name: `틀 카테고리 ${i + 1}`,
+      baseCategory: '식비',
+    });
+  await page.reload();
+  await waitForLedger(page);
 
   for (const viewport of shellViewports) {
     await page.setViewportSize(viewport);
@@ -76,12 +96,37 @@ test('every page except the dashboard fits one screen and scrolls only inside it
     }
 
     await openAppPage(page, 'settings');
-    const body = page.locator('.page-body');
-    const lastPanel = page.locator('.page-body > section').last();
-    expect(await body.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
-    await lastPanel.scrollIntoViewIfNeeded();
-    await expect(lastPanel).toBeInViewport();
+    await page.getByRole('button', { name: '함께 쓰는 카테고리', exact: true }).click();
+    const list = page.locator('.settings-list');
+    const lastRow = list.locator('.group-category-row').last();
+    expect(await list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+    await lastRow.scrollIntoViewIfNeeded();
+    await expect(lastRow).toBeInViewport();
     await expectNoPageScroll(page);
+  }
+});
+
+/** A landscape phone, and a portrait phone whose keyboard leaves a short frame: no zoom floor applies. */
+const shortViewports = [
+  { name: 'landscape phone', width: 844, height: 390 },
+  { name: 'portrait phone with keyboard', width: 390, height: 380 },
+] as const;
+
+test('short frames that are not zoom keep the column fixed and scroll only inside the body', async ({
+  page,
+}) => {
+  await signInWithRows(page);
+
+  for (const viewport of shortViewports) {
+    for (const target of framedPages) {
+      // The sidebar's last tab sits below a 390px-high frame, so each page opens at full size first.
+      await page.setViewportSize(desktopViewport);
+      await openAppPage(page, target);
+      await page.setViewportSize(viewport);
+      // The frame follows the new visible height on the next resize event.
+      await test.step(`${target} at ${viewport.name}`, () =>
+        expect(() => expectNoPageScroll(page)).toPass({ timeout: 5000 }));
+    }
   }
 });
 

@@ -4,6 +4,7 @@ import { e2eDatabasePath, e2eOrigin } from './helpers/e2e-servers';
 import { routeDesignGuard, stubDesignModel } from './helpers/design-model';
 import { recordUnavailableLedgerScreens } from './helpers/ledger-accounts';
 import { showMoreFields } from './helpers/ledger-actions';
+import { backToSettingsIndex } from './helpers/settings';
 import {
   expectLedgerViews,
   newDiaryWidgets,
@@ -182,6 +183,7 @@ test('personal category rules can be created and deleted', async ({ page }, info
       exact: true,
     })
     .click();
+  await page.getByRole('button', { name: '나의 분류 규칙', exact: true }).click();
   await page.getByRole('textbox', { name: '가맹점에 포함된 말', exact: true }).fill('테스트카페');
   await page.getByRole('combobox', { name: '분류', exact: true }).selectOption('카페');
   await page.getByRole('button', { name: '분류 규칙 추가', exact: true }).click();
@@ -1130,6 +1132,7 @@ test('shared categories rename across accounts and archived filters keep histori
 
   const settingsName = info.project.name === 'mobile' ? '설정 열기' : '설정';
   await page.getByRole('button', { name: settingsName, exact: true }).click();
+  await page.getByRole('button', { name: '함께 쓰는 카테고리', exact: true }).click();
   await page.getByLabel('카테고리 이름', { exact: true }).fill('아이 간식');
   await page.getByRole('combobox', { name: '기본 분류', exact: true }).selectOption('식비');
   const created = page.waitForResponse(
@@ -1151,6 +1154,7 @@ test('shared categories rename across accounts and archived filters keep histori
     await signup(second, '공유 테스터');
 
     await second.getByRole('button', { name: settingsName, exact: true }).click();
+    await second.getByRole('button', { name: '함께 쓰는 카테고리', exact: true }).click();
     await expect(second.locator('.group-category-row')).toHaveCount(0);
     await second.getByRole('button', { name: '함께 쓰기', exact: true }).click();
     await second.getByRole('button', { name: '초대 코드로 참여', exact: true }).click();
@@ -1164,6 +1168,7 @@ test('shared categories rename across accounts and archived filters keep histori
       })
       .selectOption(group);
     await second.getByRole('button', { name: settingsName, exact: true }).click();
+    await second.getByRole('button', { name: '함께 쓰는 카테고리', exact: true }).click();
     await expect(second.getByLabel('아이 간식 이름', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '나의 다이어리', exact: true }).click();
     await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
@@ -1280,6 +1285,7 @@ test('password settings retain current access, revoke a second session and accep
         exact: true,
       })
       .click();
+    await page.getByRole('button', { name: '비밀번호 변경', exact: true }).click();
     await page.getByLabel('현재 비밀번호', { exact: true }).fill('test-password-123!');
     await page.getByLabel('새 비밀번호', { exact: true }).fill('new-ui-password-456!');
     await page.getByLabel('새 비밀번호 확인', { exact: true }).fill('different-password!');
@@ -1297,9 +1303,12 @@ test('password settings retain current access, revoke a second session and accep
     await expect(page.getByLabel('현재 비밀번호', { exact: true })).toHaveValue('');
     expect((await context.request.get('/api/me')).status()).toBe(401);
     // Exercise a CSRF-protected write using the freshly rotated token.
+    await backToSettingsIndex(page);
+    await page.getByRole('button', { name: '함께 쓰는 카테고리', exact: true }).click();
     await page.getByLabel('카테고리 이름', { exact: true }).fill('비밀번호 변경 후');
     await page.getByRole('button', { name: '공통 카테고리 추가', exact: true }).click();
     await expect(page.getByLabel('비밀번호 변경 후 이름', { exact: true })).toBeVisible();
+    await backToSettingsIndex(page);
     await page.getByRole('button', { name: '이 계정에서 로그아웃', exact: true }).click();
     await expect(page.getByRole('heading', { name: '다시 만나 반가워요' })).toBeVisible();
     expect((await page.request.get('/api/me')).status()).toBe(401);
@@ -1346,6 +1355,7 @@ for (const loss of ['body', 'connection'] as const)
         exact: true,
       })
       .click();
+    await page.getByRole('button', { name: '비밀번호 변경', exact: true }).click();
     await page.getByLabel('현재 비밀번호', { exact: true }).fill('test-password-123!');
     await page.getByLabel('새 비밀번호', { exact: true }).fill('response-loss-password!');
     await page.getByLabel('새 비밀번호 확인', { exact: true }).fill('response-loss-password!');
@@ -1353,6 +1363,8 @@ for (const loss of ['body', 'connection'] as const)
     await expect(page.getByRole('alert')).toContainText('변경되었을 수 있어요');
     expect(commits).toBe(1);
     await expect(page.getByLabel('현재 비밀번호', { exact: true })).toHaveValue('');
+    await backToSettingsIndex(page);
+    await page.getByRole('button', { name: '함께 쓰는 카테고리', exact: true }).click();
     await page.getByLabel('카테고리 이름', { exact: true }).fill('응답 유실 후');
     await page.getByRole('button', { name: '공통 카테고리 추가', exact: true }).click();
     await expect(page.getByLabel('응답 유실 후 이름', { exact: true })).toBeVisible();

@@ -127,3 +127,129 @@
   justify-content: flex-start;
   margin-top: var(--space-md);
 }
+
+/* The settings index: grouped rows, each opening one sub-screen; account deletion last. */
+.settings-index {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  max-width: 680px;
+}
+.settings-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+}
+.settings-account p {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--ink-muted);
+}
+.settings-group h2 {
+  margin: 0 0 var(--space-xs) var(--space-xs);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-muted);
+}
+.settings-rows {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-paper);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-md);
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--space-lg);
+  border-top: 1px solid var(--hairline);
+  font-size: var(--text-base);
+  text-align: left;
+  text-decoration: none;
+  color: var(--ink);
+}
+.settings-row:first-child {
+  border-top: 0;
+}
+.settings-row:hover {
+  background: var(--surface-sunken);
+}
+.settings-row > svg:first-child {
+  color: var(--ink-leaf);
+  flex-shrink: 0;
+}
+.settings-row > span {
+  flex: 1;
+}
+.settings-row > svg:last-child {
+  color: var(--ink-muted);
+}
+.settings-danger {
+  border-color: var(--danger-edge);
+}
+.settings-danger .settings-row,
+.settings-danger .settings-row > svg {
+  color: var(--danger-ink);
+}
+.settings-danger .settings-row:hover {
+  background: var(--danger-surface);
+}
+
+/* A sub-screen: back to the index, one panel, and any long list scrolls inside it. */
+.settings-heading {
+  justify-content: flex-start;
+  gap: var(--space-sm);
+}
+.settings-back {
+  width: 44px;
+  height: 44px;
+  margin-left: calc(-1 * var(--space-md));
+  border-radius: var(--radius-round);
+  color: var(--ink);
+}
+.settings-back:hover {
+  background: var(--surface-sunken);
+}
+.settings-screen {
+  height: 100%;
+}
+.settings-screen > .panel {
+  margin-bottom: 0;
+}
+.settings-screen > .panel:has(.settings-list) {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+}
+.settings-screen > .panel:has(.settings-list) > * {
+  flex-shrink: 0;
+}
+/* At least two rows stay visible; below that the frame's body scrolls instead. */
+.settings-screen > .panel > .settings-list {
+  flex: 0 1 auto;
+  min-height: 136px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.settings-screen .disclosure {
+  margin-bottom: var(--space-md);
+}
+@media (max-width: 1050px) {
+  .settings-heading {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+@media (max-width: 700px) {
+  .settings-screen > .panel {
+    padding: var(--space-xl);
+  }
+}

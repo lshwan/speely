@@ -329,6 +329,15 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* Only zoom-sized frames (400% zoom is 256px high): the body keeps a floor and the column scrolls to it. */
+@media (max-height: 300px) {
+  .app:not(.page-dashboard) .main {
+    overflow-y: auto;
+  }
+  .app:not(.page-dashboard) .page-body {
+    min-height: 120px;
+  }
+}
 .page-chat .page-body,
 .page-share .page-body {
   display: flex;

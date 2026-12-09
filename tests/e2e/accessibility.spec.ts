@@ -1,4 +1,5 @@
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
+import { openSettingsSection, type SettingsSectionName } from './helpers/settings';
 import { expect, test, type Page } from '@playwright/test';
 import { dashboardSchema } from '../../domain/contracts';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
@@ -22,6 +23,14 @@ const ledgerPages: ReadonlyArray<AppPage> = [
   'share',
   'chat',
   'settings',
+];
+/** The settings sub-screens a web account reaches; mail is off on the test server. */
+const settingsSections: ReadonlyArray<SettingsSectionName> = [
+  '비밀번호 변경',
+  '함께 쓰는 카테고리',
+  '나의 분류 규칙',
+  '소비 패턴 개선 참여',
+  '계정 탈퇴',
 ];
 const diaryThemes = dashboardSchema.shape.theme.options;
 const widgetKindsMissingFromTemplate = ['예산', '스티커'] as const;
@@ -166,6 +175,10 @@ async function auditLedgerPages(page: Page, prefix: string): Promise<string[]> {
     await openAppPage(page, target);
     problems.push(...(await auditScreen(page, `${prefix}${target}`)));
   }
+  for (const section of settingsSections) {
+    await openSettingsSection(page, section);
+    problems.push(...(await auditScreen(page, `${prefix}settings ${section}`)));
+  }
   return problems;
 }
 
@@ -253,6 +266,7 @@ async function auditImport(page: Page): Promise<string[]> {
 
 async function auditAccountDeletion(page: Page): Promise<string[]> {
   await openAppPage(page, 'settings');
+  await page.getByRole('button', { name: '계정 탈퇴', exact: true }).click();
   const panel = page.getByRole('region', { name: '계정 탈퇴' });
   await panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인' }).click();
   await expect(panel.getByLabel('탈퇴 확인 비밀번호')).toBeVisible();
@@ -327,6 +341,7 @@ test('ledger, diary, import and deletion screens meet WCAG 2.2 AA, 44px targets 
   await page.reload();
   await openLedger(page, account.personalGroupId);
   await openAppPage(page, 'settings');
+  await page.getByRole('button', { name: '함께 쓰는 카테고리', exact: true }).click();
   await expect(page.locator('.group-category-row')).toHaveCount(1);
   problems.push(...(await auditLedgerPages(page, '')));
   problems.push(...(await auditDiaryDesign(page)));

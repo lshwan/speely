@@ -3,7 +3,7 @@ import {
   authForm,
   ensureSignedOut,
   expectSignInRefused,
-  openSettings,
+  openSettingsSection,
   openTab,
   signIn,
   signUp,
@@ -50,7 +50,7 @@ function deletionPanel(device: Device): Locator {
 
 /** Open the deletion form in settings and return its impact summary. */
 async function previewDeletion(device: Device): Promise<Locator> {
-  await openSettings(device);
+  await openSettingsSection(device, '계정 탈퇴');
   const panel = deletionPanel(device);
   await device.press(panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인', exact: true }));
   return panel;

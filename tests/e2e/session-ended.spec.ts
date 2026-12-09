@@ -51,7 +51,7 @@ test('a request the server refuses after a password change elsewhere leads the o
 
   await expect(signInForm(page)).toBeVisible();
   await expect(page.getByRole('status')).toHaveText(sessionEndedNotice);
-  await expect(page.getByRole('heading', { name: '내 계정', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '계정 탈퇴', exact: true })).toHaveCount(0);
 });
 
 test('a relaunch after the session ended elsewhere opens the sign-in form and says why', async ({

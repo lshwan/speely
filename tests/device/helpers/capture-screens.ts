@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { openSettings } from './account-screens';
+import { openSettingsSection } from './account-screens';
 import type { Device } from './devices';
 import { importDialog, wonText } from './ledger-screens';
 import { previewedDrafts, type DraftRow } from './import-screens';
@@ -17,7 +17,7 @@ export function capturePanel(page: Page): Locator {
 }
 
 export async function openCapturePanel(device: Device): Promise<Locator> {
-  await openSettings(device);
+  await openSettingsSection(device, '문자·앱 알림 가져오기');
   const panel = capturePanel(device.page());
   await expect(panel).toBeVisible();
   return panel;

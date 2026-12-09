@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { openSettings, openTab, signUp, syntheticAccount } from './helpers/account-screens';
+import { openSettingsSection, openTab, signUp, syntheticAccount } from './helpers/account-screens';
 import { devicesFor, startingDevices, type Device } from './helpers/devices';
 import { recordManually, transactionRow, wonText } from './helpers/ledger-screens';
 import {
@@ -97,7 +97,7 @@ for (const startedOn of startingDevices) {
       },
     );
 
-    await openSettings(ownerDevice);
+    await openSettingsSection(ownerDevice, '함께 쓰는 카테고리');
     const categories = ownerDevice
       .page()
       .locator('section')

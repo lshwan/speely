@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { openSettings, openTab, signUp } from '../../device/helpers/account-screens';
+import { openSettingsSection, openTab, signUp } from '../../device/helpers/account-screens';
 import { recordManually, seoulToday, transactionRow } from '../../device/helpers/ledger-screens';
 import { expectLedgerViews, recordedRow, type LedgerRow } from '../../device/helpers/ledger-views';
 import {
@@ -75,7 +75,7 @@ test('[W12] shares a ledger with another account: exact shared totals, names, pe
   await chooseLedger(partnerWeb, sharedId);
   await expectLedgerViews(partnerWeb, { state: { rows }, viewer: partner.name });
 
-  await openSettings(onWeb);
+  await openSettingsSection(onWeb, '함께 쓰는 카테고리');
   const categories = onWeb
     .page()
     .locator('section')

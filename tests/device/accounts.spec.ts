@@ -4,7 +4,7 @@ import {
   authForm,
   ensureSignedOut,
   expectSignInRefused,
-  openSettings,
+  openSettingsSection,
   sharedAccount,
   signIn,
   signInToVerifyEmail,
@@ -31,7 +31,7 @@ async function changePassword(
   device: Device,
   { from, to }: { from: string; to: string },
 ): Promise<void> {
-  await openSettings(device);
+  await openSettingsSection(device, '비밀번호 변경');
   const panel = device
     .page()
     .locator('section')
@@ -219,7 +219,7 @@ for (const startedOn of startingDevices) {
     const { actor, observer } = devices;
     const account = await sharedAccount(devices, '메일 인증');
 
-    await openSettings(actor);
+    await openSettingsSection(actor, '이메일 인증');
     const page = actor.page();
     const verification = page
       .locator('section')
@@ -244,7 +244,7 @@ for (const startedOn of startingDevices) {
 
     for (const device of [actor, observer]) {
       await device.restart();
-      await openSettings(device);
+      await openSettingsSection(device, '이메일 인증');
       await expect(
         device.page().getByRole('status').filter({ hasText: '이메일 인증 완료' }),
       ).toBeVisible();

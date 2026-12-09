@@ -80,14 +80,16 @@ export function GroupCategoriesPanel({
           기본 분류는 만든 뒤 바꾸지 않아요. 보관한 것을 포함해 {categories.length}/40개
         </small>
       </form>
-      {categories.map(category => (
-        <CategoryRow
-          key={`${category.id}:${category.revision}`}
-          category={category}
-          busy={busy}
-          change={change}
-        />
-      ))}
+      <div className="settings-list">
+        {categories.map(category => (
+          <CategoryRow
+            key={`${category.id}:${category.revision}`}
+            category={category}
+            busy={busy}
+            change={change}
+          />
+        ))}
+      </div>
     </section>
   );
 }

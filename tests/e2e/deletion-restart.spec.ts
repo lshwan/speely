@@ -63,6 +63,7 @@ async function lostDelete(page: Page) {
     .getByRole('button', { name: /^설정( 열기)?$/ })
     .filter({ visible: true })
     .click();
+  await page.getByRole('button', { name: '계정 탈퇴', exact: true }).click();
   const panel = page.getByRole('region', { name: '계정 탈퇴' });
   await panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인' }).click();
   let deleted = false;
@@ -221,6 +222,7 @@ test('does not send a deletion when the recovery record cannot be persisted', as
     .getByRole('button', { name: /^설정( 열기)?$/ })
     .filter({ visible: true })
     .click();
+  await page.getByRole('button', { name: '계정 탈퇴', exact: true }).click();
   const panel = page.getByRole('region', { name: '계정 탈퇴' });
 
   await panel.getByRole('button', { name: '탈퇴 전 삭제 내용 확인' }).click();

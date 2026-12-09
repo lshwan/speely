@@ -9,6 +9,7 @@ import {
 } from '../../domain/account-contracts';
 import { acknowledgementSchema } from '../../domain/contracts';
 import { failureMessage } from '../../domain/failure-message';
+import { Disclosure } from '../design/Disclosure';
 import { useAsyncAction } from '../useAsyncAction';
 
 export function AccountDeletionPanel({
@@ -121,10 +122,12 @@ export function AccountDeletionPanel({
   return (
     <section className="panel settings-panel account-deletion-panel" aria-label="계정 탈퇴">
       <h2>계정 탈퇴</h2>
-      <p>
-        내가 작성한 거래가 공유 가계부에서도 삭제되어 다른 참여자의 과거 합계가 바뀝니다. 다른
-        사람이 작성한 거래는 삭제하지 않습니다.
-      </p>
+      <Disclosure line="공유 가계부의 내 거래도 삭제돼요">
+        <p>
+          내가 작성한 거래가 공유 가계부에서도 삭제되어 다른 참여자의 과거 합계가 바뀝니다. 다른
+          사람이 작성한 거래는 삭제하지 않습니다.
+        </p>
+      </Disclosure>
       {deletion.failure && (
         <p role="alert" className="error">
           {deletion.failure}

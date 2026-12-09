@@ -1,7 +1,7 @@
 import {
   ensureSignedOut,
   expectSignInRefused,
-  openSettings,
+  openSettingsSection,
   signIn,
   signInToVerifyEmail,
   signOut,
@@ -84,7 +84,7 @@ test('[W04] verifies the email from a really mailed link, then recovers a forgot
   const account = accounts.create('메일 인증');
   await signUp(onWeb, account);
 
-  await openSettings(onWeb);
+  await openSettingsSection(onWeb, '이메일 인증');
   const page = onWeb.page();
   const verification = page
     .locator('section')
@@ -106,7 +106,7 @@ test('[W04] verifies the email from a really mailed link, then recovers a forgot
     linkBrowser.page().getByRole('status').filter({ hasText: '이메일 인증을 완료했어요.' }),
   ).toBeVisible();
   await onWeb.restart();
-  await openSettings(onWeb);
+  await openSettingsSection(onWeb, '이메일 인증');
   await expect(page.getByRole('status').filter({ hasText: '이메일 인증 완료' })).toBeVisible();
 
   await ensureSignedOut(onWeb);

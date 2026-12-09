@@ -136,7 +136,7 @@ Play는 SMS 권한 그룹을 제한하며 Play Console의 **권한 신고서(Per
 
 2026-12-04까지 `https://speely.app/privacy`, `/account-deletion`은 404였다. 2026-12-05 서버가 두 정적 페이지를 내보낸다(`server/policy-pages/`, 스크립트·외부 자원 없음, 앱 CSP 그대로). 운영 서버에는 아직 배포하지 않았다.
 
-- 처리방침 `https://speely.app/privacy`: 운영 주체(개인 개발자), 지원·삭제 연락처 `support@speely.app`, 항목별 보관 기간, Jev·Resend·Google Cloud 처리와 국외 이전. 앱은 가입 화면, 설정 › 내 계정, Android 문자·알림 가져오기 안내에서 이 주소로 연결한다.
+- 처리방침 `https://speely.app/privacy`: 운영 주체(개인 개발자), 지원·삭제 연락처 `support@speely.app`, 항목별 보관 기간, Jev·Resend·Google Cloud 처리와 국외 이전. 앱은 가입 화면, 설정 › 개인정보, Android 문자·알림 가져오기 안내에서 이 주소로 연결한다.
 - 계정 삭제 안내 `https://speely.app/account-deletion`: 앱·웹의 설정 › 계정 탈퇴 절차, 로그인할 수 없을 때 이메일 요청, 삭제·잔존 데이터와 기간.
 - 앱 내 삭제: **저장소에서 완료.** 설정 › 계정 탈퇴(재인증, 공유 가계부 승계 선택, 본인 거래 삭제). [탈퇴 검토](../reviews/account-deletion-review.md)
 - 사용자 필요(배포 전): 처리방침의 표시된 자리 — TypeSafe 법인명·이전 국가, Resend 법인명·소재국, 개인정보 보호책임자 성명, Cloud Logging `_Default` 버킷의 위치(Terraform이 정하지 않아 기본값 global; 서울로 고정하거나 그대로 적는다), Cloud Trace의 보관 위치(계정·가계부 ID가 담긴 span, 30일) — 를 채운다. 자리표시가 남아 있으면 `infra/scripts/deploy.sh`가 배포를 멈추고, `main`으로 가는 PR·푸시의 Vitest(`tests/server/policy-pages.test.ts`)가 실패한다. `support@speely.app` 받은편지함을 만든다(현재 `noreply@` 발신만 있음). 출시 전 한국 개인정보 법률 검토를 권장한다.
