@@ -7,7 +7,7 @@ import { hasTable } from '../../db/table-presence';
 
 const magic = Buffer.from('SPEELYB1');
 
-/** Plaintext snapshots live in directories with this prefix beside their destination. */
+/** Scratch beside a published file (snapshots, pending receipts) uses this prefix. */
 export const recoveryScratchPrefix = '.speely-recovery-';
 
 const maxBytes = 256 * 1024 * 1024;
