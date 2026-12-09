@@ -579,7 +579,7 @@ export function ImportPreview({
           onRowsChange={onRowsChange}
         />
         <UnreadLines lines={unreadLines} />
-        <div className="step-scroll draft-list">
+        <div className="step-scroll draft-list" role="group" aria-label="가져온 내역">
           {rows.map((row, index) => {
             const rowProblems = problems.get(row.clientId);
             const open =
