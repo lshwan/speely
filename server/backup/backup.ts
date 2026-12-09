@@ -7,7 +7,7 @@ import { hasTable } from '../../db/table-presence';
 
 const magic = Buffer.from('SPEELYB1');
 
-/** Plaintext snapshots live in directories with this prefix beside their destination. */
+/** Scratch beside a published file (snapshots, pending receipts) uses this prefix. */
 export const recoveryScratchPrefix = '.speely-recovery-';
 
 const maxBytes = 256 * 1024 * 1024;
@@ -72,6 +72,20 @@ async function scratchFor(destination: string) {
 
   await chmod(directory, 0o700);
   return directory;
+}
+
+/** Publishes a new file whose name appears only with its full contents, both fsynced. */
+export async function publishNewFileDurably(destination: string, contents: string): Promise<void> {
+  const target = resolve(destination);
+  const scratch = await scratchFor(target);
+
+  try {
+    const temporary = join(scratch, 'pending');
+    await writeFile(temporary, contents, { mode: 0o600, flag: 'wx' });
+    await publish(temporary, target);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
 }
 
 export async function createEncryptedBackup(source: string, destination: string, key: Buffer) {

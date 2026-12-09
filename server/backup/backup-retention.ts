@@ -1,7 +1,7 @@
 import { createHmac, createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { mkdir, readdir, lstat, readFile, writeFile, unlink, rm } from 'node:fs/promises';
+import { mkdir, readdir, lstat, readFile, unlink, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { createEncryptedBackup, recoveryScratchPrefix } from './backup';
+import { createEncryptedBackup, publishNewFileDurably, recoveryScratchPrefix } from './backup';
 
 export const backupRetentionMs = 7 * 24 * 60 * 60_000;
 
@@ -83,10 +83,10 @@ export async function createManagedBackup(
     .update(await readFile(file))
     .digest('hex');
   const body = JSON.stringify({ version: 1, name, createdAt: now, sha256 });
-  await writeFile(
+  // A receipt lost to a power loss leaves its archive unjudgeable, failing every later rotation.
+  await publishNewFileDurably(
     file + '.json',
     JSON.stringify({ body, signature: signature(body, key) }) + '\n',
-    { mode: 0o600, flag: 'wx' },
   );
   return { ...result, name, createdAt: now };
 }
