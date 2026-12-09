@@ -128,6 +128,38 @@ test('short frames that are not zoom keep the column fixed and scroll only insid
   }
 });
 
+/** An iPhone keyboard with its accessory bar, which shrinks only the visual viewport. */
+const phoneKeyboardHeightPx = 336;
+
+test('a keyboard that shrinks only the visual viewport leaves the framed page filling the screen behind it', async ({
+  page,
+}) => {
+  await signInWithRows(page);
+  await page.setViewportSize(phoneViewport);
+  await openAppPage(page, 'settings');
+
+  await page.evaluate(keyboardHeightPx => {
+    const viewport = window.visualViewport;
+    if (!viewport) throw new Error('This browser has no visualViewport to shrink');
+    const shownHeight = viewport.height - keyboardHeightPx;
+    Object.defineProperty(viewport, 'height', { configurable: true, get: () => shownHeight });
+    viewport.dispatchEvent(new Event('resize'));
+    window.dispatchEvent(new Event('resize'));
+  }, phoneKeyboardHeightPx);
+
+  // The keyboard pans the visual viewport down the layout viewport; the frame must still be there.
+  await expect
+    .poll(() =>
+      page
+        .locator('.app .main')
+        .evaluate(
+          frame => frame.getBoundingClientRect().bottom - document.documentElement.clientHeight,
+        ),
+    )
+    .toBeGreaterThanOrEqual(-1);
+  await expectNoPageScroll(page);
+});
+
 /** Short frames where the sidebar or tab bar must still reach every destination, and the 400% zoom frame. */
 const navigationViewports = [
   ...shortViewports,
