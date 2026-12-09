@@ -587,6 +587,7 @@ function App() {
       members,
       groupCategories,
       busy,
+      conflictTransactionId: transactionConflict?.local.id ?? null,
     };
 
     return {

@@ -20,6 +20,8 @@ export type SpendDayListProps = RowActions & {
   members: readonly Member[];
   groupCategories: GroupCategory[];
   busy: boolean;
+  /** The row a save conflict holds, if any; an open people sheet would cover the conflict's choices. */
+  conflictTransactionId: string | null;
   /** The Seoul date the list opened on; a heading names another year only when it differs. */
   today: string;
 };
@@ -32,6 +34,11 @@ function headingLabel(date: string, { view, today }: Pick<SpendDayListProps, 'vi
 export function SpendDayList(props: SpendDayListProps) {
   const { days, ledgerRows } = props;
   const [openPeopleId, setOpenPeopleId] = useState<string | null>(null);
+  const [shownConflictId, setShownConflictId] = useState(props.conflictTransactionId);
+  if (props.conflictTransactionId !== shownConflictId) {
+    setShownConflictId(props.conflictTransactionId);
+    if (props.conflictTransactionId) setOpenPeopleId(null);
+  }
 
   return (
     <div

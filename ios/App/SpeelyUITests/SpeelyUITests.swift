@@ -203,7 +203,6 @@ final class SpeelyUITests: XCTestCase {
     editPeople(
       app, webView, merchant: "IOS CONFLICT CAFE", choiceLabel: "IOS CONFLICT CAFE 카드 소유자",
       choiceValue: "iOS Conflict Tester")
-    closePeopleSheet(webView, merchant: "IOS CONFLICT CAFE")
 
     let retrySave = assertTransactionConflictShown(app, webView)
     retrySave.tap()
@@ -225,7 +224,6 @@ final class SpeelyUITests: XCTestCase {
     editPeople(
       app, webView, merchant: "IOS CONFLICT CAFE", choiceLabel: "IOS CONFLICT CAFE 카드 소유자",
       choiceValue: "iOS Conflict Tester")
-    closePeopleSheet(webView, merchant: "IOS CONFLICT CAFE")
 
     let retrySave = assertTransactionConflictShown(app, webView)
     tapRevealed(webView.buttons["최신 내역 사용"], in: webView)
@@ -1351,17 +1349,6 @@ final class SpeelyUITests: XCTestCase {
     tapAfterAppearing(editButton, timeout: 15)
     selectChoice(app, webView, choiceLabel, choiceValue)
     scrollAndTap(webView.buttons["사람 정보 저장"], in: webView, direction: .up, maximumSwipes: 3)
-  }
-
-  /// The people sheet stays open after its save and covers the conflict panel's choices; a tap
-  /// outside it, on the conflict heading, closes it as a user would.
-  private func closePeopleSheet(_ webView: XCUIElement, merchant: String) {
-    let sheet = firstElement(in: webView.otherElements, labelled: "\(merchant) 사람 정보")
-    let conflictHeading = firstElement(
-      in: webView.otherElements, labelled: "\(merchant) 내역이 다른 기기에서 바뀌었어요")
-    XCTAssertTrue(conflictHeading.waitForExistence(timeout: 20))
-    conflictHeading.tap()
-    waitForDisappearance(of: sheet, timeout: 10)
   }
 
   /// Opens the server's latest design from the design conflict panel; returns its preview disclosure.
