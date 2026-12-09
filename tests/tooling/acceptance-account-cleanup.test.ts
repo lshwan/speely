@@ -41,26 +41,30 @@ async function fakeDeployment({
   const accounts = new Map<string, string>();
   const sessions = new Map<string, string>();
   let loginRequests = 0;
+
+  const answerRequest = async (request: IncomingMessage, response: ServerResponse) => {
+    const body = await readBody(request);
+    if (request.url === '/api/auth/login') {
+      loginRequests++;
+      if (loginStatus !== undefined) return answer(response, loginStatus, {});
+      const { email, password } = credentialsSchema.parse(body);
+      if (accounts.get(email) !== password) return answer(response, 401, {});
+      const csrf = randomUUID();
+      sessions.set(csrf, email);
+      return answer(response, 200, { csrf, user: { id: randomUUID() } });
+    }
+    const email = sessions.get(String(request.headers['x-csrf-token']));
+    if (request.url === '/api/account/delete' && email !== undefined) {
+      accounts.delete(email);
+      return answer(response, 200, {});
+    }
+    answer(response, 401, {});
+  };
   const http = createHttpServer((request, response) => {
-    void (async () => {
-      const body = await readBody(request);
-      if (request.url === '/api/auth/login') {
-        loginRequests++;
-        if (loginStatus !== undefined) return answer(response, loginStatus, {});
-        const { email, password } = credentialsSchema.parse(body);
-        if (accounts.get(email) !== password) return answer(response, 401, {});
-        const csrf = randomUUID();
-        sessions.set(csrf, email);
-        return answer(response, 200, { csrf, user: { id: randomUUID() } });
-      }
-      const email = sessions.get(String(request.headers['x-csrf-token']));
-      if (request.url === '/api/account/delete' && email !== undefined) {
-        accounts.delete(email);
-        return answer(response, 200, {});
-      }
-      answer(response, 401, {});
-    })();
+    // A request the fake cannot parse answers 500, so the case under test fails on the status.
+    void answerRequest(request, response).catch(() => answer(response, 500, {}));
   });
+
   let connectionsLeftToDrop = droppedConnections;
   const tcp: Server = createNetServer(socket => {
     if (connectionsLeftToDrop > 0) {
@@ -70,11 +74,13 @@ async function fakeDeployment({
     }
     http.emit('connection', socket);
   });
+
   await new Promise<void>(resolve => tcp.listen(0, '127.0.0.1', resolve));
   const address = tcp.address();
   if (address === null || typeof address === 'string')
     throw new Error('fake deployment has no port');
   const { port } = address;
+
   return {
     origin: `http://127.0.0.1:${port}`,
     accounts,
