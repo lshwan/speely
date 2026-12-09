@@ -2,11 +2,13 @@ import { test, expect, type Page } from '@playwright/test';
 import {
   authForm,
   ensureSignedOut,
+  openSettingsSection,
+  openTab,
   signIn,
   signUp,
   syntheticAccount,
 } from '../device/helpers/account-screens';
-import { webDevice } from '../device/helpers/devices';
+import { webDevice, type Device } from '../device/helpers/devices';
 import { categoryAgreement } from '../../domain/jev-category';
 import { deleteAccount, registerSyntheticAccount } from './helpers/ledger-accounts';
 
@@ -40,6 +42,31 @@ test('a case starting on a live session signs it out', async ({ page }) => {
   await expect(authForm(page)).toBeVisible();
 });
 
+// The last case may leave a signed-in device on a page without the import action.
+const pagesLeftByTheLastCase = [
+  { name: '함께 쓰기', open: (device: Device) => openTab(device, '함께 쓰기') },
+  {
+    name: 'a settings sub-screen',
+    open: (device: Device) => openSettingsSection(device, '비밀번호 변경'),
+  },
+] as const;
+
+for (const startPage of pagesLeftByTheLastCase) {
+  test(`a case starting signed in on ${startPage.name} signs it out`, async ({ page }) => {
+    await registerSyntheticAccount(page.request, '다른 화면의 세션');
+    await page.goto('/');
+    const device = webDevice(page);
+    await startPage.open(device);
+    await expect(
+      page.getByRole('button', { name: '소비 가져오기', exact: true }).filter({ visible: true }),
+    ).toHaveCount(0);
+
+    await ensureSignedOut(device);
+
+    await expect(authForm(page)).toBeVisible();
+  });
+}
+
 type AuthMode = 'sign-up' | 'sign-in';
 type Remount = { to: AuthMode; when: 'after-a-while' | 'as-a-switch-is-pressed' };
 
@@ -71,7 +98,7 @@ async function showRemountingAuthForm(
         <button type="button" role="tab" data-switch-to="sign-up">가입</button>
       </div>
     </div>
-    <button id="ledger" hidden>소비 가져오기</button>
+    <aside id="ledger" aria-label="가계부 메뉴" hidden><nav><button>나의 다이어리</button></nav></aside>
     <script>
       document.body.dataset.modeSwitches = '0';
       const show = mode =>

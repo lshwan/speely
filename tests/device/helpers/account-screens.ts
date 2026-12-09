@@ -23,9 +23,9 @@ export function syntheticAccount(name: string): SyntheticAccount {
   };
 }
 
-/** The ledger screen's import button: visible once a signed-in ledger has loaded. */
+/** The signed-in shell's menu: shown on every page once a signed-in ledger has loaded. */
 function ledgerReady(page: Page): Locator {
-  return page.getByRole('button', { name: '소비 가져오기', exact: true }).first();
+  return page.getByRole('complementary', { name: '가계부 메뉴', exact: true });
 }
 
 export function authForm(page: Page): Locator {
