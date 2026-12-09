@@ -1,7 +1,19 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
 import { seoulDate } from '../../domain/ledger';
 import { expectLedgerViews, importedRow, type LedgerRow } from './helpers/ledger-views';
+
+/** A phone whose people sheet sits fixed over the lower screen. */
+const phoneViewport = { width: 390, height: 844 };
+
+/** Whether a tap at the control's centre, without scrolling, lands on it. */
+async function takesTapInPlace(control: Locator): Promise<boolean> {
+  return await control.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return hit !== null && element.contains(hit);
+  });
+}
 
 // UI suites share one loopback address. Honor the production rate limit instead
 // of disabling it for tests; each scenario starts with a bounded request budget.
@@ -21,6 +33,8 @@ test.beforeEach(async ({ request }, info) => {
 for (const mode of ['confirm', 'people'] as const)
   for (const choice of ['server', 'local'] as const)
     test(`${mode} conflict keeps unrelated edits and resolves ${choice}`, async ({ page }) => {
+      if (mode === 'people' && test.info().project.name === 'mobile')
+        await page.setViewportSize(phoneViewport);
       await page.goto('/');
       await showSignUp(page);
       await page.getByLabel('이름', { exact: true }).fill('내역충돌시험');
@@ -152,6 +166,30 @@ for (const mode of ['confirm', 'people'] as const)
       await expect(panel.getByRole('heading').first()).toBeInViewport();
 
       await expect(panel.getByText('서버 최신 내역', { exact: true })).toBeVisible();
+
+      if (mode === 'people') {
+        const expectChoicesUncovered = async () => {
+          await expect(
+            page.getByRole('group', { name: '충돌카페 사람 정보', exact: true }),
+          ).toHaveCount(0);
+          for (const name of ['최신 내역 사용', '요청 값으로 다시 저장'])
+            await expect
+              .poll(() => takesTapInPlace(panel.getByRole('button', { name, exact: true })))
+              .toBe(true);
+        };
+        await expectChoicesUncovered();
+
+        // Saving again from the reopened sheet conflicts again on the same row.
+        await page.getByLabel('충돌카페 사람 정보 수정', { exact: true }).click();
+        const repeatedConflict = page.waitForResponse(
+          response =>
+            response.request().method() === 'PUT' &&
+            response.url().includes(`/transactions/${original.id}/people`),
+        );
+        await page.getByRole('button', { name: '사람 정보 저장', exact: true }).click();
+        expect((await repeatedConflict).status()).toBe(409);
+        await expectChoicesUncovered();
+      }
 
       if (choice === 'server')
         await panel.getByRole('button', { name: '최신 내역 사용', exact: true }).click();

@@ -238,23 +238,20 @@ function App() {
 
   useEffect(() => {
     if (page === 'dashboard') return;
-    const viewport = window.visualViewport;
 
+    // The layout viewport, not the visual one: an iOS keyboard pans the visual viewport down the
+    // layout viewport, and a frame cut to the visual height leaves that panned-to area blank.
     const resize = () => {
-      const height = `${Math.round(viewport?.height ?? window.innerHeight)}px`;
+      const height = `${document.documentElement.clientHeight}px`;
 
       if (document.documentElement.style.getPropertyValue('--visible-height') !== height)
         document.documentElement.style.setProperty('--visible-height', height);
     };
 
     resize();
-    viewport?.addEventListener('resize', resize);
     window.addEventListener('resize', resize);
 
-    return () => {
-      viewport?.removeEventListener('resize', resize);
-      window.removeEventListener('resize', resize);
-    };
+    return () => window.removeEventListener('resize', resize);
   }, [page]);
 
   const leaveLedgerView = useEffectEvent(() => {
@@ -590,6 +587,7 @@ function App() {
       members,
       groupCategories,
       busy,
+      transactionConflict,
     };
 
     return {

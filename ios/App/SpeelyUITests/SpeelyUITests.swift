@@ -422,7 +422,7 @@ final class SpeelyUITests: XCTestCase {
     fillManualEntry(webView, merchant: merchant, amount: "6000")
     tapRevealed(webView.buttons["기록 저장"], in: webView)
     XCTAssertTrue(webView.staticTexts["같은 결제인지 확인하세요"].waitForExistence(timeout: 30))
-    turnOn(app, webView.radioButtons[resolution].firstMatch)
+    turnOn(app, radioOption(webView, resolution))
     tapVisibleControl(app, webView.buttons["중복 확인 후 저장"])
     waitForDisappearance(of: webView.staticTexts["같은 결제인지 확인하세요"], timeout: 30)
   }
@@ -549,7 +549,7 @@ final class SpeelyUITests: XCTestCase {
     XCTAssertTrue(webView.buttons["기록 저장"].waitForExistence(timeout: 15))
     XCTAssertEqual(webView.textFields["가맹점 이름"].value as? String, "IOS REFRESH CAFE")
     XCTAssertEqual(webView.textFields["삼성 / 현금"].value as? String, manualEntryIssuer)
-    XCTAssertEqual(webView.textFields["0"].value as? String, "7300")
+    XCTAssertEqual(webView.textFields["0"].value as? String, "7,300")
     tapRevealed(webView.buttons["기록 저장"], in: webView)
     let reloadLedger = webView.buttons["소비 내역 다시 불러오기"]
     XCTAssertTrue(reloadLedger.waitForExistence(timeout: 30))
@@ -854,7 +854,7 @@ final class SpeelyUITests: XCTestCase {
   private func importSyntheticCardFile(_ app: XCUIApplication, _ webView: XCUIElement) {
     let documentPicker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
     for attempt in 1...filePickAttempts {
-      if !documentPicker.exists { tapAfterAppearing(webView.staticTexts["파일 선택"], timeout: 15) }
+      if !documentPicker.exists { tapAfterAppearing(webView.buttons["내역 파일"], timeout: 15) }
       pickSyntheticCardFile(app)
       if waitForSyntheticCardText(webView) { return }
 
@@ -1515,7 +1515,7 @@ final class SpeelyUITests: XCTestCase {
   /// A radio is idempotent, so a tap the live refresh dropped is simply tapped again.
   /// A revert of an unsaved choice looks the same as a dropped tap here; the web live-refresh specs cover reverts.
   private func chooseOption(_ webView: XCUIElement, _ name: String) {
-    let option = webView.radioButtons[name].firstMatch
+    let option = radioOption(webView, name)
     guard option.waitForExistence(timeout: 15) else {
       attachText(webView.debugDescription, named: "Toolbar accessibility: \(name) missing")
       XCTFail("\(name): no such theme or font option")
@@ -1531,10 +1531,20 @@ final class SpeelyUITests: XCTestCase {
 
   /// Waits for that swatch or specimen to read as chosen; WebKit reports a checked radio's value as 1.
   private func isChosen(_ webView: XCUIElement, _ name: String) -> Bool {
-    let option = webView.radioButtons[name].firstMatch
+    let option = radioOption(webView, name)
     let chosen = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "value == %@ OR value == 1", "1"), object: option)
     return XCTWaiter.wait(for: [chosen], timeout: choiceValueTimeout) == .completed
+  }
+
+  /// WebKit exposes a native radio as a plain element, not a RadioButton; its value is 0 or 1, which
+  /// tells it from the wrapping label of the same name.
+  private func radioOption(_ webView: XCUIElement, _ name: String) -> XCUIElement {
+    webView.descendants(matching: .any).matching(
+      NSPredicate(
+        format: "label == %@ AND (value == %@ OR value == %@ OR value == 0 OR value == 1)", name,
+        "0", "1")
+    ).firstMatch
   }
 
   private func choiceValue(_ webView: XCUIElement, _ label: String) -> String? {
