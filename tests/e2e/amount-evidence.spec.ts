@@ -34,7 +34,7 @@ test('decimal fragment cannot be saved until corrected', async ({ page }) => {
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await page.getByLabel('카드 사용 원문').fill('삼성카드 승인 12.50원 카페 2026-09-08 12:00');
   await suggestEveryCategoryAsOther(page);
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
 
   const amount = page.getByRole('textbox', { name: '금액', exact: true });
   await expect(amount).toHaveValue('');

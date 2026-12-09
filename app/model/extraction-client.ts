@@ -42,7 +42,7 @@ export async function extractWithJev(
           withMonthDayYear(prepareExtractionReview(row, section), { raw: section, today }),
         );
     },
-    (index, total) => onProgress?.(`원문 ${index}/${total}묶음을 Jev로 읽고 있어요.`),
+    (index, total) => onProgress?.(`원문 ${index}/${total}묶음을 읽고 있어요.`),
   );
 
   return captureExtractionSchema.parse(markRepeatedRows(rows));

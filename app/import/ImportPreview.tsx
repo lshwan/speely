@@ -564,7 +564,7 @@ export function ImportPreview({
           </h3>
           {onClassify && (
             <button type="button" className="secondary" onClick={onClassify}>
-              Jev로 분류 다시 제안
+              분류 다시 제안받기
             </button>
           )}
         </div>

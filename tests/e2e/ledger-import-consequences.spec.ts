@@ -83,9 +83,9 @@ async function routeCategorySuggestions(
 async function importText(page: Page, text: string, expectedDrafts: number): Promise<void> {
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(text);
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
   await expect(page.locator('.draft')).toHaveCount(expectedDrafts);
-  await expect(page.getByRole('status').filter({ hasText: 'Jev 분류 제안 중' })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: '분류 제안받는 중' })).toHaveCount(0);
   await page
     .getByRole('button', { name: `확인한 내역 ${expectedDrafts}건 등록`, exact: true })
     .click();
@@ -236,7 +236,7 @@ for (const { format, categoryAgreement } of [
       await page.getByRole('button', { name: '표 구조 확인', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '가맹점 열', exact: true })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Jev로 열 제안', exact: true }).click();
+    await page.getByRole('button', { name: '열 제안받기', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '이용금액 열', exact: true })).toHaveValue('3');
     await nextTableStep(page);
     await page

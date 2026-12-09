@@ -381,7 +381,7 @@ describe('replaySample', () => {
       directory: corpusDirectory,
       sample: textSample(),
       readSection: async () => {
-        throw new ApiError(503, 'Jev로 내역을 읽지 못했어요.');
+        throw new ApiError(503, '내역을 읽지 못했어요.');
       },
     });
 

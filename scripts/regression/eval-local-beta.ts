@@ -120,7 +120,7 @@ try {
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await page.getByRole('textbox', { name: '카드 사용 원문', exact: true }).fill(raw);
   console.log('Compiled app: starting actual Jev extraction');
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible(
     { timeout: 300000 },
   );

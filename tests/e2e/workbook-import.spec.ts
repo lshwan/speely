@@ -50,7 +50,7 @@ test('Excel worker preserves all amount columns locally and a rejected file keep
     });
 
     await expect(page.getByRole('combobox', { name: '가맹점 열', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Jev로 열 제안', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: '열 제안받기', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: '표 확인 닫기', exact: true }).click();
     await expect(source).toHaveValue(
       '"가맹점","이용금액","결제원금"\n"PRIVATE_SYNTHETIC_MERCHANT","30000","10000"',
@@ -143,7 +143,7 @@ test('statement workbook draft restores table review and never restores unchecke
   await page.getByRole('button', { name: '표 확인 닫기', exact: true }).click();
   await expect(page.getByLabel('카드 사용 원문', { exact: true })).toHaveValue(source);
   await page.getByLabel('카드 사용 원문', { exact: true }).fill('새로운 문자 원문');
-  await expect(page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '내역 읽기', exact: true })).toBeVisible();
   const me = await (await page.request.get('/api/me')).json();
   expect(
     await (await page.request.get(`/api/groups/${me.groups[0].id}/transactions`)).json(),

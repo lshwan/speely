@@ -86,11 +86,11 @@ for (const startedOn of startingDevices) {
     await previewTable(actor, { columns: csvColumns, issuer: 'Jev 카드' });
     expect(Object.values(await previewCategories(actor))).toEqual(knownMerchants.map(() => '기타'));
     await expect(
-      dialog.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }),
+      dialog.getByRole('button', { name: '분류 다시 제안받기', exact: true }),
     ).toHaveCount(0);
 
     await actor.press(dialog.getByRole('button', { name: '동의하고 분류 제안 받기', exact: true }));
-    await actor.press(dialog.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }));
+    await actor.press(dialog.getByRole('button', { name: '분류 다시 제안받기', exact: true }));
     await expect
       .poll(() => previewCategories(actor), { timeout: 60000 })
       .toEqual(expectedCategories);
@@ -155,7 +155,7 @@ for (const startedOn of startingDevices) {
     });
     const dialog = importDialog(actor.page());
     await expect(dialog.getByRole('alert')).toHaveText(
-      '오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.',
+      '오늘의 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.',
       { timeout: 60000 },
     );
     expect(jevMerchantsToday(phone.settings.databasePath, account.email)).toBe(

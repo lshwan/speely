@@ -322,7 +322,7 @@ export class JevClient {
       )
         throw new ApiError(
           429,
-          '오늘의 Jev 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.',
+          '오늘의 사용 한도에 도달했어요. 직접 입력하거나 내일 다시 시도하세요.',
         );
 
       await this.store.db

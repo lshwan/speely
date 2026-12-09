@@ -27,7 +27,7 @@ test('malformed CSV stays editable and makes no model download or transaction wr
     buffer: Buffer.from(raw),
   });
   await expect(page.getByLabel('카드 사용 원문')).toHaveValue(raw);
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('CSV의 닫히지 않은 따옴표');
   await expect(page.getByLabel('카드 사용 원문')).toHaveValue(raw);
   await expect(page.getByLabel('카드 사용 원문')).toBeEditable();

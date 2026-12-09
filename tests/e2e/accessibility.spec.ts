@@ -254,7 +254,7 @@ async function auditImport(page: Page): Promise<string[]> {
   await page.getByRole('button', { name: '붙여넣기 · 파일' }).click();
   await page.getByLabel('카드 사용 원문').fill(`시험카드 승인 6,800원 시험 빵집 ${today} 09:30`);
   await suggestEveryCategoryAsOther(page);
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
   const register = page.getByRole('button', { name: '확인한 내역 1건 등록' });
   await expect(register).toBeVisible();
   problems.push(...(await auditScreen(page, 'import-preview')));

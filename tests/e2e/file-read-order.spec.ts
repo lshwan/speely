@@ -116,7 +116,7 @@ test('old text cannot be sent to the model while a replacement file is reading',
 }) => {
   await setup(page);
   const source = page.getByRole('textbox', { name: '카드 사용 원문', exact: true });
-  const read = page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true });
+  const read = page.getByRole('button', { name: '내역 읽기', exact: true });
 
   await source.fill('PREVIOUS SOURCE');
   await expect(read).toBeEnabled();
@@ -135,7 +135,7 @@ test('current read failures preserve the original and a later valid file recover
 }) => {
   await setup(page);
   const source = page.getByRole('textbox', { name: '카드 사용 원문', exact: true });
-  const read = page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true });
+  const read = page.getByRole('button', { name: '내역 읽기', exact: true });
   await source.fill('PRESERVE THIS SOURCE');
   await pendingFile(page, 'slow-failed-current.txt', 'FAILED REPLACEMENT');
   await finishRead(page, 'slow-failed-current.txt');
@@ -194,13 +194,13 @@ test('a failed replacement preserves edited review drafts (explicit extraction s
   await setup(page);
   await page.getByRole('textbox', { name: '카드 사용 원문', exact: true }).fill(reviewSource);
   await suggestEveryCategoryAsOther(page);
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
   await openPreviewRow(page.locator('.draft'));
   const merchant = page.locator('.draft').getByRole('textbox', { name: '가맹점', exact: true });
   await merchant.fill('MY REVIEWED CAFE');
   await page.getByRole('button', { name: '이전', exact: true }).click();
   await pendingFile(page, 'slow-failed-review.txt', 'FAILED REPLACEMENT');
-  await expect(page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: '내역 읽기', exact: true })).toHaveAttribute(
     'aria-disabled',
     'true',
   );
@@ -230,5 +230,5 @@ test('closing a pending file read keeps the prior source and discards the late r
   await finishRead(page, 'slow-close.txt');
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await expect(page.getByLabel('카드 사용 원문', { exact: true })).toHaveValue('KEEP PRIOR SOURCE');
-  await expect(page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '내역 읽기', exact: true })).toBeEnabled();
 });

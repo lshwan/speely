@@ -333,7 +333,7 @@ final class SpeelyUITests: XCTestCase {
     tapToFocus(cardText)
     cardText.typeText("신한카드 승인 5,000원 KRW 카페테스트 02/30 12:00 일시불")
     dismissKeyboard()
-    tapRevealed(webView.buttons["Jev로 내역 읽기"], in: webView)
+    tapRevealed(webView.buttons["내역 읽기"], in: webView)
 
     let submit = webView.buttons["확인한 내역 1건 등록"]
     XCTAssertTrue(submit.waitForExistence(timeout: 240))
@@ -379,7 +379,7 @@ final class SpeelyUITests: XCTestCase {
     let today = dateFormatter.string(from: Date())
     cardText.typeText("삼성카드 승인 9,000원 KRW IOSMODELCAFE \(today) 12:30 일시불")
     dismissKeyboard()
-    tapRevealed(restarted.buttons["Jev로 내역 읽기"], in: restarted)
+    tapRevealed(restarted.buttons["내역 읽기"], in: restarted)
 
     let importButton = restarted.buttons["확인한 내역 1건 등록"]
     XCTAssertTrue(importButton.waitForExistence(timeout: 240))
@@ -807,7 +807,7 @@ final class SpeelyUITests: XCTestCase {
     if options.reviewsTable {
       reviewTable(app, webView, options: options, originalCardText: originalCardText)
     } else {
-      tapRevealed(webView.buttons["Jev로 내역 읽기"], in: webView)
+      tapRevealed(webView.buttons["내역 읽기"], in: webView)
     }
 
     if options.expectsExtractionFailure {
@@ -947,7 +947,7 @@ final class SpeelyUITests: XCTestCase {
   }
 
   private func requestColumnSuggestion(_ app: XCUIApplication, _ webView: XCUIElement) {
-    tapTableButton(app, webView, "Jev로 열 제안")
+    tapTableButton(app, webView, "열 제안받기")
     let suggestionFinished = webView.staticTexts.matching(
       NSPredicate(
         format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "열을 제안했어요",
@@ -1000,7 +1000,7 @@ final class SpeelyUITests: XCTestCase {
   private func cancelCategorySuggestionAndReselect(_ app: XCUIApplication, _ webView: XCUIElement) {
     tapTableButton(app, webView, "선택한 행으로 거래 미리보기")
     XCTAssertTrue(
-      firstElement(in: webView.staticTexts, labelContaining: "Jev 분류 제안 중")
+      firstElement(in: webView.staticTexts, labelContaining: "분류 제안받는 중")
         .waitForExistence(timeout: 30))
     tapTableButton(app, webView, "분류 제안 중지")
     let stopped = webView.staticTexts["분류 제안을 중지했어요. 선택한 내역은 유지됩니다."]

@@ -229,7 +229,7 @@ function ReadAction({
           if (!blockedReason) onRead();
         }}
       >
-        {busy ? '처리 중…' : 'Jev로 내역 읽기'}
+        {busy ? '처리 중…' : '내역 읽기'}
       </button>
     </div>
   );

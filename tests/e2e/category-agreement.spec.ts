@@ -26,7 +26,7 @@ function countSuggestionRequests(page: Page): () => number {
 
 async function readSource(page: Page): Promise<void> {
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(source);
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
   await expect(page.locator('.draft')).toHaveCount(1);
 }
 
@@ -76,7 +76,7 @@ test('an account that never agreed sends nothing until it agrees once in the imp
   await expect(prompt).not.toContainText('Jev');
   await readSource(page);
   await expect(page.getByLabel('카테고리', { exact: true })).toHaveValue('기타');
-  await expect(page.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true })).toHaveCount(
+  await expect(page.getByRole('button', { name: '분류 다시 제안받기', exact: true })).toHaveCount(
     0,
   );
   expect(suggestionRequests()).toBe(0);

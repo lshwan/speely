@@ -56,7 +56,7 @@ export function useCaptureReader(ownerId: string | undefined, paused: boolean) {
 
         try {
           readController = new AbortController();
-          setMessage('수집한 결제 알림을 Jev로 읽고 있어요.');
+          setMessage('수집한 결제 알림을 읽고 있어요.');
 
           const saved = await readCapturedRecord({
             ownerId: ownerId!,

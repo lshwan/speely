@@ -434,7 +434,7 @@ it('uses scoped category aliases in Jev plans without leaking IDs or accepting i
   expect(JSON.stringify(request.mock.calls)).not.toContain(cat.id);
   await expect(
     chatAi(chatJevDouble({ groupCategory: 'unknown' })).chat(a, group, '아이 간식'),
-  ).rejects.toThrow('Jev 조회를 완료하지');
+  ).rejects.toThrow('조회를 완료하지');
 });
 
 it('keeps the original category identity and uses its latest name after changes during the Jev request', async () => {

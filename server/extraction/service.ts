@@ -36,9 +36,9 @@ import {
 } from '../model/jev-client';
 
 const unavailableMessage =
-  'Jev 읽기 서버를 준비 중이에요. 원문은 유지됩니다. 직접 입력하거나 나중에 다시 시도하세요.';
+  '내역 읽기 서버를 준비 중이에요. 원문은 유지됩니다. 직접 입력하거나 나중에 다시 시도하세요.';
 const failedMessage =
-  'Jev로 내역을 읽지 못했어요. 원문은 유지됩니다. 잠시 후 다시 시도하거나 직접 입력하세요.';
+  '내역을 읽지 못했어요. 원문은 유지됩니다. 잠시 후 다시 시도하거나 직접 입력하세요.';
 
 type Section = { text: string; segments: readonly Segment[] };
 
@@ -235,7 +235,7 @@ export async function suggestTableColumns(options: {
     .parse(options.input)
     .headers.map(header => redactIdentifiers(header));
   if (!options.jev.configured())
-    throw new ApiError(503, 'Jev 열 제안 서버를 준비 중이에요. 원문을 보고 열을 선택해 주세요.');
+    throw new ApiError(503, '열 제안 서버를 준비 중이에요. 원문을 보고 열을 선택해 주세요.');
   const budget = await options.jev.reserve(options.userId, 1, 'columns');
 
   try {
@@ -247,7 +247,7 @@ export async function suggestTableColumns(options: {
     return { model: jevModel, mapping: readMapping(headers, answers) };
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(503, 'Jev 열 제안을 완료하지 못했어요. 원문을 보고 열을 선택해 주세요.');
+    throw new ApiError(503, '열 제안을 완료하지 못했어요. 원문을 보고 열을 선택해 주세요.');
   } finally {
     await budget.finish();
   }

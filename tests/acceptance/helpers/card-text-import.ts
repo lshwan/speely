@@ -12,7 +12,7 @@ export const jevReadTimeoutMs = 120000;
 export async function readCardText(device: Device, text: string, rowCount: number): Promise<void> {
   const dialog = await openImport(device);
   await pasteSource(device, text);
-  await device.press(dialog.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }));
+  await device.press(dialog.getByRole('button', { name: '내역 읽기', exact: true }));
   await expect(dialog.locator('.draft')).toHaveCount(rowCount, { timeout: jevReadTimeoutMs });
 }
 
