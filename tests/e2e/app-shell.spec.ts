@@ -118,16 +118,67 @@ test('short frames that are not zoom keep the column fixed and scroll only insid
   await signInWithRows(page);
 
   for (const viewport of shortViewports) {
+    await page.setViewportSize(viewport);
     for (const target of framedPages) {
-      // The sidebar's last tab sits below a 390px-high frame, so each page opens at full size first.
-      await page.setViewportSize(desktopViewport);
       await openAppPage(page, target);
-      await page.setViewportSize(viewport);
       // The frame follows the new visible height on the next resize event.
       await test.step(`${target} at ${viewport.name}`, () =>
         expect(() => expectNoPageScroll(page)).toPass({ timeout: 5000 }));
     }
   }
+});
+
+/** Short frames where the sidebar or tab bar must still reach every destination, and the 400% zoom frame. */
+const navigationViewports = [
+  ...shortViewports,
+  { name: 'small landscape phone', width: 667, height: 375 },
+  { name: '400% zoom', width: 320, height: 256 },
+] as const;
+
+const everyPage: ReadonlyArray<AppPage> = ['dashboard', ...framedPages];
+
+const lastNavigationName = '소비 이야기';
+
+/** Tabs forward from the first page tab until the last one holds focus. */
+async function tabToLastNavigationItem(page: Page): Promise<Locator> {
+  const pageTabs = page.locator('.sidebar nav button');
+  const lastTab = pageTabs.last();
+  await pageTabs.first().focus();
+  for (let i = 0; i < everyPage.length; i++) {
+    if (await lastTab.evaluate(element => element === document.activeElement)) return lastTab;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error('Tab never reached the last page tab');
+}
+
+test('every destination stays reachable by tap and keyboard in short frames', async ({ page }) => {
+  await signInWithRows(page);
+
+  for (const viewport of navigationViewports) {
+    await page.setViewportSize(viewport);
+    for (const start of everyPage) {
+      await test.step(`${start} at ${viewport.name}`, async () => {
+        await openAppPage(page, start);
+        await page.locator('.sidebar').evaluate(element => element.scrollTo(0, 0));
+        const lastTab = page.locator('.sidebar nav button').last();
+        await expect(lastTab).toBeInViewport();
+        await lastTab.click();
+        await expect(page.locator('.app.page-chat')).toHaveCount(1);
+
+        await openAppPage(page, start);
+        const focusedTab = await tabToLastNavigationItem(page);
+        await expect(focusedTab).toHaveAccessibleName(lastNavigationName);
+        await expect(focusedTab).toBeInViewport();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.app.page-chat')).toHaveCount(1);
+      });
+    }
+  }
+
+  await page.setViewportSize(shortViewports[0]);
+  const logout = page.locator('.sidebar').getByRole('button', { name: '로그아웃', exact: true });
+  await logout.scrollIntoViewIfNeeded();
+  await expect(logout).toBeInViewport();
 });
 
 test('printing a framed page prints its whole body, not the visible slice', async ({ page }) => {
