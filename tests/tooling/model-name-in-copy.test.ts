@@ -30,7 +30,7 @@ function findModelNameLines(source: string): string[] {
     .filter(line => modelNameWord.test(line) && !consentTextNamingModel.includes(line));
 }
 
-it('keeps the internal model name out of the app text people see', async () => {
+it('keeps the internal model name out of the app, domain and server text people see', async () => {
   const offending: string[] = [];
   for (const root of copyRoots) {
     for (const file of await listSourceFiles(join(repoRoot, root))) {
