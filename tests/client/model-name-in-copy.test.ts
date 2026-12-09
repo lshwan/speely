@@ -5,8 +5,8 @@ import { blankComments } from '../../scripts/review/source-comments';
 
 const repoRoot = join(import.meta.dirname, '../..');
 
-/** The app renders copy from both: its own screens and the domain's consent and notice text. */
-const copyRoots: ReadonlyArray<string> = ['app', 'domain'];
+/** Copy people see comes from the app's screens, the domain's consent text and the server's error messages. */
+const copyRoots: ReadonlyArray<string> = ['app', 'domain', 'server'];
 
 const modelNameWord = /\bJev\b/;
 
