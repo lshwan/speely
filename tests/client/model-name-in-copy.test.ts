@@ -3,7 +3,10 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { blankComments } from '../../scripts/review/source-comments';
 
-const appRoot = join(import.meta.dirname, '../../app');
+const repoRoot = join(import.meta.dirname, '../..');
+
+/** The app renders copy from both: its own screens and the domain's consent and notice text. */
+const copyRoots: ReadonlyArray<string> = ['app', 'domain'];
 
 const modelNameWord = /\bJev\b/;
 
@@ -29,9 +32,11 @@ function findModelNameLines(source: string): string[] {
 
 it('keeps the internal model name out of the app text people see', async () => {
   const offending: string[] = [];
-  for (const file of await listSourceFiles(appRoot)) {
-    const lines = findModelNameLines(await readFile(file, 'utf8'));
-    offending.push(...lines.map(line => `${file.slice(appRoot.length + 1)}: ${line}`));
+  for (const root of copyRoots) {
+    for (const file of await listSourceFiles(join(repoRoot, root))) {
+      const lines = findModelNameLines(await readFile(file, 'utf8'));
+      offending.push(...lines.map(line => `${file.slice(repoRoot.length + 1)}: ${line}`));
+    }
   }
   expect(offending).toEqual([]);
 });

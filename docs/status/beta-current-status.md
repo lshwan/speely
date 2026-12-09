@@ -135,7 +135,7 @@ S24에서 기존60건을 UI로 암호화 보관→덮어쓰기 설치→초안 �
 
 실물 S24의 설치된 앱에서 실제 Capacitor HTTP →4183 API→Jev1.13.0 호출을 실행했다. 합성 이름 ‘시내버스 운임’과 ‘산책 커피숍’이 교통·카페로 반환됐고917ms가 걸렸다. 서버 거래 테이블 및60건 미리보기 지문은 호출 전후 불변이다. **이는 실제 네이티브 전송 검증이며, 실제60건을 UI 버튼으로 재분류한 시험은 아니다.** PC/모바일 viewport의 실제 Jev UI 흐름2개 및 오류/중지/초안 보존 브라우저20개, 단위·통합309개 통과는 [Jev 평가](../research/jev-evaluation.md)에 기록했다. iPhone 실물과 전체 카드사 검증은 여전히 미완료다.
 
-사용성 확인: USB 연결과4183 서버를 유지한 상태에서 S24의 복원된 미리보기에서 외부 전송 안내를 확인한다. 가맹점 이름에 개인정보가 있으면 먼저 수정한 뒤 ‘분류 다시 제안받기’을 누른다. 분류와 원문·금액을 비교하고 잘못된 분류를 수정한다. ‘확인한 내역60건 등록’은 실제 원장에 저장하는 동작이므로 확인 후 누른다. 앱을 닫기 전 수정 내용을 보관할 수 있다.
+사용성 확인: USB 연결과4183 서버를 유지한 상태에서 S24의 복원된 미리보기에서 외부 전송 안내를 확인한다. 가맹점 이름에 개인정보가 있으면 먼저 수정한 뒤 ‘분류 다시 제안받기’를 누른다. 분류와 원문·금액을 비교하고 잘못된 분류를 수정한다. ‘확인한 내역60건 등록’은 실제 원장에 저장하는 동작이므로 확인 후 누른다. 앱을 닫기 전 수정 내용을 보관할 수 있다.
 
 근거(비공개·Git 제외): `reports/s24-jev-{apk-verified,update-before,update-after,native-api,installed-identity}.json`. 실제 통신 재현은 설치 앱이 로그인되어 있고 CDP9227이 현재 WebView PID에 연결된 상태에서 `npx tsx scripts/device/android/verify-physical-jev.ts`를 사용한다. 이 스크립트는 합성 이름2개만 전송하며 거래를 쓰지 않는다. Android 빌드 재현: `SPEELY_NATIVE_PLATFORM=android SPEELY_API_ORIGIN=http://127.0.0.1:4183 npx tsx scripts/build/native-debug.ts`, 이어서 Android 디렉터리에서 올바른 JAVA_HOME으로 `./gradlew assembleDebug`. 설치 전 `scripts/build/verify-android-beta-artifact.py`로 현재 웹/JNI/API주소를 확인한다.
 
