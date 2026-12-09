@@ -24,8 +24,18 @@ Applying them:
 - Audits, critiques, redesigns and design-system changes run through
   `/impeccable`, bound by `.claude/skills/impeccable/reference/speely.md`. Its
   edits are product code under `code-generation-loop.md`.
-- A disclosure keeps its full meaning: one short line, the rest one tap away.
-  What it says, and consent versions such as `AUTO_READ_DISCLOSURE`, change
-  only with the user's go.
+- The user's decision (2026-12-07) on rule 1's disclosures: screens explain
+  no Jev or internal mechanism (redaction, the Speely server, the external
+  API); the privacy policy carries that. What stays on screen: the drafts
+  line "이 기기에 7일간 암호화 보관해요" (shared `Disclosure` expander), the
+  category agreement as consent in plain words (what is kept, anonymously,
+  for how long), the Android capture panel's facts about the user's own data
+  (raw text kept encrypted on the device for 7 days, up to 500 items;
+  confirmed entries saved on the server and visible to the shared ledger's
+  members), and the Android auto-read consent text, word for word, since it
+  is consented under `AUTO_READ_DISCLOSURE`. A disclosure that stays
+  keeps its full meaning: one short line, the rest one tap away. What it
+  says, and consent versions such as `AUTO_READ_DISCLOSURE`, change only with
+  the user's go.
 - A page rebuilt to fit one screen gets a Playwright check that it does not
   scroll at phone (390x844) and desktop (1440x900) size.

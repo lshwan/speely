@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { categoryAgreement, categoryDisclosureLine } from '../../domain/jev-category';
+import { categoryAgreement, categoryRetentionNotice } from '../../domain/jev-category';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 import { openLedger, registerSyntheticAccount } from './helpers/ledger-accounts';
 import { suggestEveryCategoryAsOther } from './helpers/category-suggestions';
@@ -72,6 +72,8 @@ test('an account that never agreed sends nothing until it agrees once in the imp
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   const prompt = page.getByRole('region', { name: '분류 제안 동의', exact: true });
   await expect(prompt).toBeVisible();
+  await expect(prompt).toContainText(categoryRetentionNotice);
+  await expect(prompt).not.toContainText('Jev');
   await readSource(page);
   await expect(page.getByLabel('카테고리', { exact: true })).toHaveValue('기타');
   await expect(page.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true })).toHaveCount(
@@ -81,7 +83,7 @@ test('an account that never agreed sends nothing until it agrees once in the imp
 
   await prompt.getByRole('button', { name: '동의하고 분류 제안 받기', exact: true }).click();
   await expect(prompt).toHaveCount(0);
-  await expect(page.getByText(categoryDisclosureLine, { exact: true })).toBeVisible();
+  await expect(page.getByText(categoryRetentionNotice, { exact: false })).toHaveCount(0);
   await closeImport(page);
 
   await page.reload();

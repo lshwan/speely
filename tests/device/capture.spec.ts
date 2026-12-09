@@ -185,9 +185,9 @@ test('asks for notification access in the phone settings, then a posted card not
   await signUp(onPhone, account);
   await selectShellSource(phone, onPhone, account);
   const panel = capturePanel(onPhone.page());
-  await expect(panel).toContainText(
-    '가린 원문을 Speely 서버를 거쳐 외부 TypeSafe Jev API로 보내며',
-  );
+  const collectionSummary = panel.getByText('최대 500건 보관해요', { exact: false });
+  await expect(collectionSummary).toBeVisible();
+  await expect(collectionSummary).not.toContainText('Jev');
   await expect(panel).toContainText(
     '가린 알림 원문을 Speely 서버와 외부 TypeSafe Jev API로 보내며',
   );

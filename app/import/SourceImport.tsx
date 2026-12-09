@@ -1,12 +1,7 @@
 import { useId } from 'react';
 import { FileUp } from 'lucide-react';
-import {
-  extractionDisclosure,
-  extractionDisclosureLine,
-} from '../../domain/extraction/jev-extraction';
 import { importTextLimit } from '../../domain/extraction/import-limits';
 import type { GroupCategory, Transaction } from '../../domain/contracts';
-import { Disclosure } from '../design/Disclosure';
 import { CategoryConsent, type CategoryConsentState } from './CategoryConsent';
 import { ImportDraftControls } from './ImportDraftControls';
 import { ImportPreview } from './ImportPreview';
@@ -149,9 +144,6 @@ export function SourceImport({
           표 구조 확인
         </button>
       )}
-      <Disclosure line={extractionDisclosureLine}>
-        <p>{extractionDisclosure}</p>
-      </Disclosure>
       {consent}
       <ReadAction
         busy={busy}

@@ -1,16 +1,14 @@
-import type { ReactNode } from 'react';
-import { categoryDisclosure, categoryDisclosureLine } from '../../domain/jev-category';
+import { categoryRetentionNotice } from '../../domain/jev-category';
 import { failureMessage } from '../../domain/failure-message';
 import { categoryPolicySection } from '../../domain/policy-pages';
 import { usePrivacyPolicyUrl } from '../account/usePrivacyPolicyUrl';
-import { Disclosure } from '../design/Disclosure';
 import { useAsyncAction } from '../useAsyncAction';
 
 /** Whether categorization suggestions may be requested; `offline` has no confirmed account to agree for. */
 export type CategoryConsentState =
   { status: 'agreed' } | { status: 'asking'; onAgree: () => Promise<void> } | { status: 'offline' };
 
-/** The categorization disclosure; an account that never agreed is asked here, once, before anything is sent. */
+/** An account that never agreed is asked here, once, before anything is sent; otherwise nothing shows. */
 export function CategoryConsent({
   consent,
   disabled,
@@ -18,26 +16,10 @@ export function CategoryConsent({
   consent: CategoryConsentState;
   disabled: boolean;
 }) {
-  const policyUrl = `${usePrivacyPolicyUrl()}#${categoryPolicySection}`;
-  const details = (
-    <a className="detail-link" href={policyUrl}>
-      자세히
-    </a>
-  );
-
   switch (consent.status) {
-    case 'agreed':
-      return (
-        <Disclosure line={categoryDisclosureLine}>
-          <p>
-            {categoryDisclosure} {details}
-          </p>
-        </Disclosure>
-      );
     case 'asking':
-      return (
-        <CategoryAgreementPrompt details={details} disabled={disabled} onAgree={consent.onAgree} />
-      );
+      return <CategoryAgreementPrompt disabled={disabled} onAgree={consent.onAgree} />;
+    case 'agreed':
     case 'offline':
       return null;
     default: {
@@ -48,14 +30,13 @@ export function CategoryConsent({
 }
 
 function CategoryAgreementPrompt({
-  details,
   disabled,
   onAgree,
 }: {
-  details: ReactNode;
   disabled: boolean;
   onAgree: () => Promise<void>;
 }) {
+  const policyUrl = `${usePrivacyPolicyUrl()}#${categoryPolicySection}`;
   const agreement = useAsyncAction();
 
   async function handleAgree() {
@@ -71,7 +52,10 @@ function CategoryAgreementPrompt({
   return (
     <section className="category-consent" aria-label="분류 제안 동의">
       <p>
-        {categoryDisclosure} 동의 전에는 기타로 시작해요. {details}
+        {categoryRetentionNotice} 동의 전에는 기타로 시작해요.{' '}
+        <a className="detail-link" href={policyUrl}>
+          자세히
+        </a>
       </p>
       <button
         type="button"

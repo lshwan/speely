@@ -10,7 +10,6 @@ import {
 } from '../../domain/extraction/table-import';
 import type { TableMapping } from '../../domain/extraction/table-mapping';
 import { previewRowLimit } from '../../domain/extraction/import-limits';
-import { Disclosure } from '../design/Disclosure';
 import { StepActions, StepNext } from './ImportSteps';
 
 type ImportTable = ReturnType<typeof readImportTable>;
@@ -93,9 +92,6 @@ export function TableColumnsStep({
             Jev로 열 제안
           </button>
         </div>
-        <Disclosure line="열 제안은 열 제목만 보내요">
-          <p>열 제안은 표의 열 제목만 Speely 서버와 외부 TypeSafe Jev API로 보냅니다.</p>
-        </Disclosure>
         {notice && <p role="status">{notice}</p>}
         <div className="column-grid">
           {columnChoices.map(([key, label]) => (

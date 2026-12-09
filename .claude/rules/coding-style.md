@@ -209,8 +209,14 @@ the Speely server and never stored there (one exception, below): card text for e
 column headers (no rows) for column suggestion, merchant names for categories,
 the user's question for ledger chat. Ledger rows, amounts and household names
 the user did not type are never sent. Everything sent to Jev goes through
-`redactIdentifiers` first, on the client and again at the server, and the screen
-that sends it shows the disclosure. Ledger history is never sent as examples.
+`redactIdentifiers` first, on the client and again at the server. The privacy
+policy page (`server/policy-pages/privacy.html`) states, per feature, what is
+sent, the redaction, the Speely server and Jev, and that nothing is stored
+there but the categorization log; the screens that send show no Jev or
+mechanism notice. The one exception is the Android auto-read consent text,
+consented under `AUTO_READ_DISCLOSURE`: it stays word for word, and changing
+it needs the user's go and a new consent version. What stays on screen is
+listed in `design.md`. Ledger history is never sent as examples.
 Transaction-save payloads are strict zod schemas with no raw text, and source
 identity travels only as a SHA-256 `sourceKey`; error responses carry fixed
 messages and zod field paths, never upstream bodies (the duplicate-review 409
@@ -271,11 +277,11 @@ Server logs and spans are operational telemetry, and they follow one rule:
   categories (as sent to Jev, after `redactIdentifiers`) are kept with Jev's
   suggestion and the user's final category, in the `jev-categorization` stream
   only (`server/telemetry/categorization-log.ts`, its own bucket and retention,
-  disclosed by `categoryDisclosure`). Its entries carry no account, ledger,
+  agreed to through `categoryAgreement`). Its entries carry no account, ledger,
   member, trace or span id, address, client or version, and no time finer than
   the Seoul day; a client-minted batch id that exists nowhere else links
   suggestion and outcome, and a request without one (an older client that never
-  showed the disclosure) is not recorded. Merchant strings that may name a
+  asked for the agreement) is not recorded. Merchant strings that may name a
   private person (`isPersonIdentifying`) are dropped and only counted. The
   request logs keep no sizes or token counts for categorization calls, since
   those re-derive from merchant lengths and would re-link an entry. Extraction text, column

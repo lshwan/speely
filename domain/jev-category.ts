@@ -51,12 +51,9 @@ export const categoryConsentSchema = z
   .object({ version: z.literal(categoryConsentVersion) })
   .strict();
 
-/** What the account agrees to: the sign-up checkbox and the one-time prompt say the same thing. */
+/** What the account agrees to at sign-up; the one-time prompt says the same in `categoryRetentionNotice`. */
 export const categoryAgreement =
-  '가맹점 이름을 Jev로 보내 분류 제안을 받고, 익명 기록으로 90일 보관하는 데 동의해요';
+  '분류 제안을 받고, 가맹점 이름을 익명으로 최대 90일 보관하는 데 동의해요';
 
-export const categoryDisclosure =
-  '가맹점 이름만 Jev로 보내 분류를 제안받아요. 익명 기록으로 최대 90일 보관해요.';
-
-/** The one line of `categoryDisclosure` that stays visible: what leaves the device. */
-export const categoryDisclosureLine = '가맹점 이름만 Jev로 보내요';
+/** What the one-time agreement prompt tells the user is kept; the mechanism lives in the privacy policy. */
+export const categoryRetentionNotice = '가맹점 이름을 익명으로 최대 90일 보관해요.';

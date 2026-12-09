@@ -60,9 +60,10 @@ framing of the plan's accuracy rules).
 - Card text is read by TypeSafe Jev through the Speely server, never stored
   there, after `redactIdentifiers` on the client and again at the server. The
   design AI runs on the device (Qwen3-0.6B). The server runs no model.
-- Every screen that sends text to Jev shows a disclosure, and Android
-  auto-read uploads only under the consent version its disclosure was saved
-  with. Optional consents can be refused without losing the core ledger.
+- The privacy policy, not the screens, explains what is sent to Jev and
+  how (user decision 2026-12-07); screens keep only the drafts line and the
+  consents. Android auto-read uploads only under the consent version its
+  disclosure was saved with. Optional consents can be refused without losing the core ledger.
 - Observed facts, model estimates and user confirmations stay distinct.
   Duplicate, cancellation, refund and instalment handling is deterministic.
 - Instalments in statistics (user decision 2026-12-04; rule in
