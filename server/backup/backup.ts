@@ -74,6 +74,20 @@ async function scratchFor(destination: string) {
   return directory;
 }
 
+/** Publishes a new file whose name appears only with its full contents, both fsynced. */
+export async function publishNewFileDurably(destination: string, contents: string): Promise<void> {
+  const target = resolve(destination);
+  const scratch = await scratchFor(target);
+
+  try {
+    const temporary = join(scratch, 'pending');
+    await writeFile(temporary, contents, { mode: 0o600, flag: 'wx' });
+    await publish(temporary, target);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
 export async function createEncryptedBackup(source: string, destination: string, key: Buffer) {
   if (key.length !== 32) throw new Error('A 32-byte backup key is required.');
 
