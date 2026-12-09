@@ -637,9 +637,8 @@ final class SpeelyUITests: XCTestCase {
     tapRevealed(webView.buttons["설정 열기"], in: webView)
     tapAfterAppearing(webView.buttons["함께 쓰는 카테고리"], timeout: 15)
     let archiveCategory = webView.buttons["보관"]
-    scrollUntilHittable(archiveCategory, in: webView, direction: .up, maximumSwipes: 10)
-    XCTAssertTrue(archiveCategory.isHittable)
-    archiveCategory.tap()
+    XCTAssertTrue(archiveCategory.waitForExistence(timeout: 15))
+    tapVisibleControl(app, archiveCategory)
     XCTAssertTrue(webView.buttons["다시 사용"].waitForExistence(timeout: 15))
     tapRevealed(webView.buttons["나의 다이어리"], in: webView)
     XCTAssertTrue(webView.staticTexts["6,500"].firstMatch.waitForExistence(timeout: 20))
@@ -801,8 +800,7 @@ final class SpeelyUITests: XCTestCase {
       webView, name: "iOS File Tester",
       email: accountEmail(orLocal: "ios-file-\(UUID().uuidString.lowercased())@example.test"))
     tapAfterAppearing(webView.buttons["소비 가져오기"].firstMatch, timeout: 30)
-    importSyntheticCardFile(app, webView)
-    let originalCardText = webView.textViews["카드 사용 원문"].value as? String ?? ""
+    let originalCardText = importSyntheticCardFile(app, webView)
 
     if options.reviewsTable {
       reviewTable(app, webView, options: options, originalCardText: originalCardText)
@@ -850,34 +848,57 @@ final class SpeelyUITests: XCTestCase {
     attachScreenshot(of: app, named: "Actual native file import after restart")
   }
 
-  /// Picks the synthetic card file until its text fills the dialog; only a pick that never landed is retried.
-  private func importSyntheticCardFile(_ app: XCUIApplication, _ webView: XCUIElement) {
+  /// Picks the synthetic card file until the dialog reads it, and returns the card text it holds;
+  /// only a pick that never landed is retried.
+  private func importSyntheticCardFile(_ app: XCUIApplication, _ webView: XCUIElement) -> String {
     let documentPicker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+    let fileInput = webView.buttons["내역 파일"]
     for attempt in 1...filePickAttempts {
-      if !documentPicker.exists { tapAfterAppearing(webView.buttons["내역 파일"], timeout: 15) }
+      if !documentPicker.exists { tapAfterAppearing(fileInput, timeout: 15) }
       pickSyntheticCardFile(app)
-      if waitForSyntheticCardText(webView) { return }
+      if waitForSyntheticCardRead(webView) { return syntheticCardText(app, webView) }
 
-      let chosenFile = webView.buttons["내역 파일"].value as? String ?? ""
+      let chosenFile = fileInput.exists ? fileInput.value as? String ?? "" : ""
       if chosenFile.contains(syntheticCardFileName) {
         XCTFail("File picked (\(chosenFile)) but 카드 사용 원문 never filled with its merchants")
-        return
+        return ""
       }
       attachText(app.debugDescription, named: "Native file pick \(attempt) did not land")
     }
     XCTFail("Native file pick never landed after \(filePickAttempts) tries")
+    return ""
   }
 
-  /// A read right after the picker's remote view dismisses can stall a whole wait, so each round reads afresh.
-  private func waitForSyntheticCardText(_ webView: XCUIElement) -> Bool {
+  /// A read right after the picker's remote view dismisses can stall a whole wait, so each round reads
+  /// afresh. A workbook opens the table check at once, which unmounts the card text and the file input.
+  private func waitForSyntheticCardRead(_ webView: XCUIElement) -> Bool {
     let cardText = webView.textViews["카드 사용 원문"]
-    let hasMerchants = NSPredicate(
-      format: "value CONTAINS %@ AND value CONTAINS %@", "테스트식당", "다정카페")
+    let tableCheck = webView.buttons["표 확인 닫기"]
+    let isRead = NSPredicate { _, _ in
+      if tableCheck.exists { return true }
+      guard cardText.exists, let text = cardText.value as? String else { return false }
+      return text.contains("테스트식당") && text.contains("다정카페")
+    }
     for _ in 0..<fileTextWaitRounds {
-      let filled = XCTNSPredicateExpectation(predicate: hasMerchants, object: cardText)
-      if XCTWaiter.wait(for: [filled], timeout: fileTextRoundTimeout) == .completed { return true }
+      let read = XCTNSPredicateExpectation(predicate: isRead, object: nil)
+      if XCTWaiter.wait(for: [read], timeout: fileTextRoundTimeout) == .completed { return true }
     }
     return false
+  }
+
+  /// Reads the card text; from an open table check, steps back to it and returns to the check.
+  private func syntheticCardText(_ app: XCUIApplication, _ webView: XCUIElement) -> String {
+    let cardText = webView.textViews["카드 사용 원문"]
+    let tableCheck = webView.buttons["표 확인 닫기"]
+    guard tableCheck.exists else { return cardText.value as? String ?? "" }
+
+    tapStep(app, tableCheck, shows: cardText)
+    let text = cardText.value as? String ?? ""
+    XCTAssertTrue(
+      text.contains("테스트식당") && text.contains("다정카페"),
+      "The workbook's card text lacks a merchant")
+    tapStep(app, webView.buttons["표 구조 확인"], shows: tableCheck)
+    return text
   }
 
   private func pickSyntheticCardFile(_ app: XCUIApplication) {
@@ -1427,25 +1448,30 @@ final class SpeelyUITests: XCTestCase {
     recordKeyboard(at: .focus, fieldShift: field.frame.minY - fieldTopBeforeTap)
   }
 
+  /// Drags the screen's middle, inside the region that scrolls, until the control's center reaches the
+  /// middle band or stops moving. WebKit reports a control clipped by its scroller, or under a pinned
+  /// footer, as hittable, so neither isHittable nor the screen edge proves it can take a tap.
   private func revealVisibleControl(_ app: XCUIApplication, _ control: XCUIElement) {
     let visibleArea = app.frame.insetBy(dx: 20, dy: 50)
+    let middleBand = (top: app.frame.height * 0.2, bottom: app.frame.height * 0.7)
     let maximumDrags = 12
-    let gutterX = 0.96
+    let stillMovement: CGFloat = 1
     // The diary editor is wider than a phone screen, so only the control's center must be on screen.
     let isOnScreen = { visibleArea.contains(CGPoint(x: control.frame.midX, y: control.frame.midY)) }
     for _ in 0..<maximumDrags {
-      let controlFrame = control.frame
-      if control.isHittable && isOnScreen() { break }
+      let centerY = control.frame.midY
+      let isInMiddleBand = centerY >= middleBand.top && centerY <= middleBand.bottom
+      if control.isHittable && isOnScreen() && isInMiddleBand { break }
 
-      // Drag the dialog gutter, outside the separately scrolling table rows.
-      let isAboveVisibleArea = controlFrame.minY < visibleArea.minY
+      let isAboveMiddleBand = centerY < middleBand.top
       let dragStart = app.coordinate(
-        withNormalizedOffset: CGVector(dx: gutterX, dy: isAboveVisibleArea ? 0.3 : 0.75))
+        withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveMiddleBand ? 0.5 : 0.7))
       let dragEnd = app.coordinate(
-        withNormalizedOffset: CGVector(dx: gutterX, dy: isAboveVisibleArea ? 0.75 : 0.3))
+        withNormalizedOffset: CGVector(dx: 0.5, dy: isAboveMiddleBand ? 0.8 : 0.4))
       dragStart.press(
         forDuration: 0.05, thenDragTo: dragEnd, withVelocity: .default,
         thenHoldForDuration: dragSettleSeconds)
+      if abs(control.frame.midY - centerY) < stillMovement { break }
     }
 
     XCTAssertTrue(control.isHittable)
