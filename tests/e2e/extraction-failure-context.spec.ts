@@ -25,7 +25,7 @@ test('failed section keeps its source on the device, renders as text, and clears
       : {
           status: 503,
           error:
-            'Jev로 내역을 읽지 못했어요. 원문은 유지됩니다. 잠시 후 다시 시도하거나 직접 입력하세요.',
+            '내역을 읽지 못했어요. 원문은 유지됩니다. 잠시 후 다시 시도하거나 직접 입력하세요.',
         },
   );
 
@@ -49,7 +49,7 @@ test('failed section keeps its source on the device, renders as text, and clears
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   const raw = '첫 원문 5000원\n\n<img src=x onerror=alert(1)> 비공개 두 번째 원문';
   await page.getByLabel('카드 사용 원문').fill(raw);
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('2/2번째');
   await expect(page.getByRole('alert')).toContainText('원문은 유지됩니다');
   const context = page.getByRole('region', { name: '읽지 못한 원문 확인' });

@@ -27,7 +27,7 @@ test('draft source survives reopening but is discarded across group and account 
   await suggestEveryCategoryAsOther(page);
 
   const read = async () => {
-    await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+    await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
     await expect(page.locator('.draft')).toHaveCount(1);
   };
 

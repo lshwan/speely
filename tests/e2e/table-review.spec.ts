@@ -36,7 +36,7 @@ test('confirmed table columns preserve original amount, exclude summary and pers
 
   // The real Jev's pick is not asserted: 결제원금 is a decoy, and the review below sets every column by hand.
   const columnSuggestion = page.waitForResponse('**/api/extraction/columns', { timeout: 120000 });
-  await page.getByRole('button', { name: 'Jev로 열 제안', exact: true }).click();
+  await page.getByRole('button', { name: '열 제안받기', exact: true }).click();
   await columnSuggestion;
   await expect(page.getByRole('combobox', { name: '이용금액 열', exact: true })).toBeEnabled();
 

@@ -61,7 +61,7 @@ test('the import sheet explains no Jev mechanism; the privacy policy carries it'
 
 test('the read action says why it waits and stays reachable', async ({ page }) => {
   const dialog = await openImport(page);
-  const read = dialog.getByRole('button', { name: 'Jev로 내역 읽기', exact: true });
+  const read = dialog.getByRole('button', { name: '내역 읽기', exact: true });
 
   await expect(read).toHaveAttribute('aria-disabled', 'true');
   await expect(read).toHaveAccessibleDescription('원문을 붙여넣거나 파일을 고르세요');

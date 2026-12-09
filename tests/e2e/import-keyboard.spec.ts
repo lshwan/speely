@@ -31,7 +31,7 @@ test('import dialog contains keyboard focus while inference disables every contr
   await expect(page.getByRole('button', { name: '가져오기 닫기' })).toBeFocused();
   await page.getByLabel('카드 사용 원문').fill('SYNTHETIC KEYBOARD INPUT');
   await suggestEveryCategoryAsOther(page);
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
   await expect(page.getByRole('button', { name: '가져오기 닫기' })).toBeDisabled();
 
   for (const key of ['Tab', 'Shift+Tab', 'Tab']) {
@@ -48,7 +48,7 @@ test('import dialog contains keyboard focus while inference disables every contr
   await expect(page.getByRole('alert')).toContainText('시험 읽기 종료');
   await page.getByRole('button', { name: '가져오기 닫기' }).focus();
   await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: '내역 읽기', exact: true })).toBeFocused();
 
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: '가져오기 닫기' })).toBeFocused();

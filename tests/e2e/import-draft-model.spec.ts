@@ -42,7 +42,7 @@ test(`real Jev import draft preserves source and corrected review after reload`,
         : Buffer.from(raw),
   });
 
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
   await expect(page.locator('.drafts').or(page.getByRole('dialog').getByRole('alert'))).toBeVisible(
     { timeout: 360000 },
   );

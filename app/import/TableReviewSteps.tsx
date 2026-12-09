@@ -89,7 +89,7 @@ export function TableColumnsStep({
             </select>
           </label>
           <button className="secondary" onClick={onSuggest}>
-            Jev로 열 제안
+            열 제안받기
           </button>
         </div>
         {notice && <p role="status">{notice}</p>}

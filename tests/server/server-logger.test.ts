@@ -181,8 +181,8 @@ it('reports errors in the Error Reporting shape with identifiers redacted from t
 
 it('keeps an ApiError fixed message on its stack', () => {
   const { logger, lines } = capturedLog('info');
-  logError(logger, new ApiError(503, 'Jev 분류 서버를 준비 중이에요.'));
-  expect(String(lines[0].message)).toMatch(/^ApiError: Jev 분류 서버를 준비 중이에요\.\n\s+at /);
+  logError(logger, new ApiError(503, '분류 서버를 준비 중이에요.'));
+  expect(String(lines[0].message)).toMatch(/^ApiError: 분류 서버를 준비 중이에요\.\n\s+at /);
 });
 
 it('stamps every line inside a span with its trace and span ids', () => {

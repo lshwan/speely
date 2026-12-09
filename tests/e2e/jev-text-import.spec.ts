@@ -47,7 +47,7 @@ test('failed Jev classification retains extracted rows and retry changes categor
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
 
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(syntheticSource);
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
 
   await expect(page.getByRole('alert')).toHaveText('시험 Jev 연결 실패');
 
@@ -56,7 +56,7 @@ test('failed Jev classification retains extracted rows and retry changes categor
   await openPreviewRow(row);
 
   await expect(row.getByRole('combobox', { name: '카테고리', exact: true })).toHaveValue('기타');
-  await page.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }).click();
+  await page.getByRole('button', { name: '분류 다시 제안받기', exact: true }).click();
   await expect(row.getByRole('combobox', { name: '카테고리', exact: true })).toHaveValue('교통');
 
   await expect(row.getByLabel('금액', { exact: true })).toHaveValue('9,000');
@@ -116,7 +116,7 @@ test('cancelled preview classification preserves edits and permits a clean retry
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
 
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(syntheticSource);
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
 
   const row = page.locator('.draft');
   await expect(row).toHaveCount(1);
@@ -125,7 +125,7 @@ test('cancelled preview classification preserves edits and permits a clean retry
   await row.getByLabel('금액', { exact: true }).fill('9100');
   await row.getByLabel('카테고리', { exact: true }).selectOption('쇼핑');
 
-  await page.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }).click();
+  await page.getByRole('button', { name: '분류 다시 제안받기', exact: true }).click();
 
   try {
     await expect.poll(() => calls).toBe(suggestionAfterRead + 1);
@@ -150,13 +150,13 @@ test('cancelled preview classification preserves edits and permits a clean retry
   await expect(row.getByLabel('금액', { exact: true })).toHaveValue('9,100');
   await expect(row.getByLabel('카테고리', { exact: true })).toHaveValue('쇼핑');
 
-  await page.getByRole('button', { name: 'Jev로 분류 다시 제안', exact: true }).click();
+  await page.getByRole('button', { name: '분류 다시 제안받기', exact: true }).click();
 
   await expect(row.getByLabel('카테고리', { exact: true })).toHaveValue('교통');
   await expect(row.getByLabel('금액', { exact: true })).toHaveValue('9,100');
 
   await expect(page.getByRole('button', { name: '분류 제안 중지', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('status').filter({ hasText: 'Jev 분류 제안 중' })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: '분류 제안받는 중' })).toHaveCount(0);
 
   const me = await (await page.request.get('/api/me')).json();
   expect(

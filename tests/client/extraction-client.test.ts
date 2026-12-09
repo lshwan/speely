@@ -59,14 +59,11 @@ test('sends each section redacted, in order, and re-checks rows against the orig
     ['사과택시', null, 2],
   ]);
   expect(rows[1].issues).toContain('amount:unsupported');
-  expect(progress).toEqual([
-    '원문 1/2묶음을 Jev로 읽고 있어요.',
-    '원문 2/2묶음을 Jev로 읽고 있어요.',
-  ]);
+  expect(progress).toEqual(['원문 1/2묶음을 읽고 있어요.', '원문 2/2묶음을 읽고 있어요.']);
 });
 
 test('a failed or empty section names its position and keeps nothing', async () => {
-  mock.api.mockRejectedValueOnce(new Error('Jev로 내역을 읽지 못했어요. 원문은 유지됩니다.'));
+  mock.api.mockRejectedValueOnce(new Error('내역을 읽지 못했어요. 원문은 유지됩니다.'));
   await expect(extractWithJev('승인 6,800원 가나다커피')).rejects.toBeInstanceOf(
     ExtractionSectionError,
   );

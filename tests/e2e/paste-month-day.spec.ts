@@ -52,7 +52,7 @@ test('a pasted card notification with a month and day gets this year, and every 
   await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
   await suggestEveryCategoryAsOther(page);
   await page.getByLabel('카드 사용 원문', { exact: true }).fill(pasted.join('\n'));
-  await page.getByRole('button', { name: 'Jev로 내역 읽기', exact: true }).click();
+  await page.getByRole('button', { name: '내역 읽기', exact: true }).click();
 
   const drafts = page.locator('.draft');
   await expect(drafts).toHaveCount(3);

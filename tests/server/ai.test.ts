@@ -68,7 +68,7 @@ it('authorizes before asking Jev and refuses a person it was not offered', async
   await expect(ai.chat(outsider, group, '모든 소비')).rejects.toThrow();
   expect(request).not.toHaveBeenCalled();
 
-  await expect(ai.chat(a, group, '모든 소비')).rejects.toThrow('Jev 조회를 완료하지');
+  await expect(ai.chat(a, group, '모든 소비')).rejects.toThrow('조회를 완료하지');
   expect(Object.keys(sentRequests(request)[0].questions.person.criteria ?? {})).toEqual([
     'all',
     'me',

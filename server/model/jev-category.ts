@@ -34,10 +34,7 @@ export class JevCategories {
     if (!(await access.hasAgreed()))
       throw new ApiError(403, '분류 제안에 동의한 뒤 사용할 수 있어요.');
     if (!this.jev.configured())
-      throw new ApiError(
-        503,
-        'Jev 분류 서버를 준비 중이에요. 직접 분류하거나 나중에 다시 시도하세요.',
-      );
+      throw new ApiError(503, '분류 서버를 준비 중이에요. 직접 분류하거나 나중에 다시 시도하세요.');
 
     // Dedupe by what is actually sent: two names that redact alike are one upstream request.
     const redacted = merchants.map(merchant => redactIdentifiers(merchant)),
@@ -81,7 +78,7 @@ export class JevCategories {
         if (!suggestion)
           throw new ApiError(
             503,
-            'Jev 분류를 완료하지 못했어요. 내역은 유지됩니다. 잠시 후 다시 시도하거나 직접 분류하세요.',
+            '분류를 완료하지 못했어요. 내역은 유지됩니다. 잠시 후 다시 시도하거나 직접 분류하세요.',
           );
         return { ...suggestion, position, merchant };
       });
@@ -97,7 +94,7 @@ export class JevCategories {
       // Never expose upstream response bodies, merchant values or credentials.
       throw new ApiError(
         503,
-        'Jev 분류를 완료하지 못했어요. 내역은 유지됩니다. 잠시 후 다시 시도하거나 직접 분류하세요.',
+        '분류를 완료하지 못했어요. 내역은 유지됩니다. 잠시 후 다시 시도하거나 직접 분류하세요.',
       );
     } finally {
       await budget.finish();

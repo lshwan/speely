@@ -116,7 +116,7 @@ export async function suggestMerchantCategories(
 
     for (let start = 0; start < unique.length; start += 10) {
       signal?.throwIfAborted();
-      onProgress?.(`Jev 분류 제안 중 · ${start}/${unique.length}`);
+      onProgress?.(`분류 제안받는 중 · ${start}/${unique.length}`);
 
       const batch = unique.slice(start, start + 10);
       const batchId = crypto.randomUUID();
