@@ -441,4 +441,21 @@ describe('staging planned outages', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(window);
   });
+
+  it('excuses the logs step wait for a server still coming back before it categorizes', () => {
+    const { status, lines } = recordedOutages(
+      [
+        `source "${stagingScripts}/steps.sh"`,
+        'poll_interval_seconds=0',
+        'health_polled="$planned_outages_file.polled"',
+        'staging_health_answers() { [ -e "$health_polled" ] || { touch "$health_polled"; return 1; }; }',
+        // Stops at categorizing without the EXIT trap, so only windows the step itself closed count.
+        'run_tsx() { [ "$1" = scripts/operations/staging/categorize-staging-merchants.ts ] && { trap - EXIT; exit 0; }; }',
+        'step_logs',
+      ].join('\n'),
+    );
+    expect(status).toBe(0);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(window);
+  });
 });
