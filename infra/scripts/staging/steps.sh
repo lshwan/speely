@@ -249,6 +249,8 @@ privacy_log_grew() {
 # Staging Cloud Logging since the run started. A graceful restart first flushes the categorization
 # log, which the server otherwise writes once a day.
 step_logs() {
+  # Cutover has just restarted the server, and a resume may start here: its requests need it up first.
+  wait_until "$server_unit_timeout_seconds" "health before categorizing" staging_health_answers
   # The reboot step's reset drops categorization entries not yet flushed, so make fresh ones first.
   run_tsx scripts/operations/staging/categorize-staging-merchants.ts
   begin_planned_outage

@@ -2,13 +2,18 @@ import { categoryConsentVersion } from '../../../domain/jev-category';
 import { z } from 'zod';
 import type { TransactionInput } from '../../../domain/contracts';
 import { categoryResponseSchema } from '../../../domain/jev-category';
+import { traceIdHeader } from '../../../server/telemetry/request-telemetry';
 import type { CategoryAgreement } from '../../../tests/device/helpers/account-screens';
 import type { SeededTransaction } from './staging-run';
 
 const requestTimeoutMs = 60000;
 
-// The server's per-minute limits are production's and stay on; a script waits them out.
-const rateLimitedAttempts = 3;
+// The server's per-minute limits are production's and stay on; a script waits them out, as it
+// waits out a load balancer that has not yet seen a restarted server come back.
+const sendAttempts = 6;
+
+// One load-balancer health check (infra/edge.tf); the send bound must outlast its healthy threshold.
+const loadBalancerResendSeconds = 10;
 
 const retryAfterLimitSeconds = 60;
 
@@ -43,7 +48,7 @@ export class StagingApiError extends Error {
   }
 }
 
-/** Seconds a 429 asks the caller to wait; undefined when it names no usable wait. */
+/** Seconds a 429 or 503 asks the caller to wait; undefined when it names no usable wait. */
 function retryAfterSeconds(response: Response): number | undefined {
   const header = response.headers.get('retry-after');
   if (header === null || header.trim() === '') return undefined;
@@ -51,6 +56,23 @@ function retryAfterSeconds(response: Response): number | undefined {
   if (!Number.isFinite(seconds) || seconds < 0 || seconds > retryAfterLimitSeconds)
     return undefined;
   return seconds;
+}
+
+/** Why an answer is worth sending the same request again, and how long to wait first. */
+type Resend = { readonly reason: string; readonly waitSeconds: number };
+
+function resendAfter(response: Response): Resend | undefined {
+  if (response.status !== 429 && response.status !== 503) return undefined;
+  const waitSeconds = retryAfterSeconds(response);
+  if (waitSeconds !== undefined)
+    return { reason: `Retry-After ${waitSeconds}`, waitSeconds: waitSeconds + 1 };
+  // The server stamps the trace header on every request it receives, so this 503 never reached it.
+  if (response.status === 503 && !response.headers.has(traceIdHeader))
+    return {
+      reason: 'no trace: the load balancer answered',
+      waitSeconds: loadBalancerResendSeconds,
+    };
+  return undefined;
 }
 
 async function send(
@@ -73,14 +95,18 @@ async function send(
       redirect: 'error',
       signal: AbortSignal.timeout(requestTimeoutMs),
     });
-    const waitSeconds = response.status === 429 ? retryAfterSeconds(response) : undefined;
-    if (waitSeconds !== undefined && attempt < rateLimitedAttempts) {
-      await new Promise(resolve => setTimeout(resolve, (waitSeconds + 1) * 1000));
+    const resend = attempt < sendAttempts ? resendAfter(response) : undefined;
+    if (resend) {
+      await response.body?.cancel();
+      console.warn(
+        `${init.method} ${path} answered ${response.status} (${resend.reason}); sending again in ${resend.waitSeconds}s, attempt ${attempt + 1} of ${sendAttempts}`,
+      );
+      await new Promise(resolve => setTimeout(resolve, resend.waitSeconds * 1000));
       continue;
     }
     if (!response.ok)
       throw new StagingApiError(
-        `${init.method} ${path} answered ${response.status} (trace ${response.headers.get('x-trace-id') ?? 'none'})`,
+        `${init.method} ${path} answered ${response.status} (trace ${response.headers.get(traceIdHeader) ?? 'none'})`,
         response.status,
       );
     return response;
