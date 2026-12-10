@@ -175,10 +175,10 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npm run typecheck
+      - uses: ./.github/actions/playwright-chromium
       - run: npm test
       - run: npm audit --audit-level=high
       - run: npm run build
-      - uses: ./.github/actions/playwright-chromium
       - name: Verify compiled account recovery through the mail adapter and budget (HTTP stub)
         run: npx tsx scripts/regression/eval-account-recovery.ts
       - uses: actions/upload-artifact@v4

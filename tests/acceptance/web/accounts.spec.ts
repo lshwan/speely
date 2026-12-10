@@ -1,4 +1,5 @@
 import {
+  annotateRunningTest,
   ensureSignedOut,
   expectSignInRefused,
   openSettingsSection,
@@ -109,7 +110,7 @@ test('[W04] verifies the email from a really mailed link, then recovers a forgot
   await openSettingsSection(onWeb, '이메일 인증');
   await expect(page.getByRole('status').filter({ hasText: '이메일 인증 완료' })).toBeVisible();
 
-  await ensureSignedOut(onWeb);
+  await ensureSignedOut(onWeb, annotateRunningTest);
   await onWeb.press(page.getByRole('button', { name: '비밀번호를 잊으셨나요?', exact: true }));
   await page.getByLabel('가입 이메일', { exact: true }).fill(account.email);
   await onWeb.press(page.getByRole('button', { name: '복구 안내 요청', exact: true }));

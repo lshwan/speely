@@ -10,7 +10,7 @@ import {
 import { assertInstalledAppTargets } from '../../../scripts/device/android/installed-app-origin';
 import { deviceAdb, listAdbDevices, type DeviceAdb } from './adb';
 import { connectDevice, relaunchApp, tap } from './app';
-import { ensureSignedOut } from './account-screens';
+import { ensureSignedOut, printOutsideTest } from './account-screens';
 import type { Device } from './devices';
 import { assertShellNotificationRoom } from './capture-device';
 import {
@@ -65,7 +65,7 @@ function runErasureRegistrations(databasePath: string): RunErasureRegistrations 
 /** Leave no saved erasure key for the run's accounts, whose server is gone once the run ends. */
 async function forgetRunAccounts(phone: Device, databasePath: string): Promise<void> {
   // Signed in, the app saves a fresh key for its account at the next tick.
-  await ensureSignedOut(phone);
+  await ensureSignedOut(phone, printOutsideTest);
   // A deletion case whose fixture teardown failed left keys aside, the owner's and the run's alike.
   await restoreErasureKeys(phone.page());
   await forgetRunErasureKeys(phone.page(), runErasureRegistrations(databasePath));

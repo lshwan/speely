@@ -1,6 +1,6 @@
 import type { AndroidDevice, Page, TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
-import { ensureSignedOut } from '../../device/helpers/account-screens';
+import { ensureSignedOut, printOutsideTest } from '../../device/helpers/account-screens';
 import { admittedDeviceAdb, type DeviceAdb } from '../../device/helpers/adb';
 import { connectDevice, relaunchApp, tap } from '../../device/helpers/app';
 import type { Device } from '../../device/helpers/devices';
@@ -134,7 +134,7 @@ export const test = acceptanceTest.extend<PhoneFixtures, PhoneWorkerFixtures>({
         await phone.network.restore();
         // The cases' accounts are gone by now; the app is left on the sign-in screen, holding no session.
         await phone.relaunch();
-        await ensureSignedOut(phoneScreen(phone));
+        await ensureSignedOut(phoneScreen(phone), printOutsideTest);
       } finally {
         await device.close();
       }

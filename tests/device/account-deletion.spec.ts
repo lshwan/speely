@@ -1,6 +1,7 @@
 import { expect, type Locator } from '@playwright/test';
 import {
   authForm,
+  annotateRunningTest,
   ensureSignedOut,
   expectSignInRefused,
   openSettingsSection,
@@ -33,7 +34,7 @@ const test = phoneTest.extend<{ phoneErasureKeys: void }>({
   phoneErasureKeys: [
     async ({ onPhone }, provideKeys) => {
       // Signed in, the app would save a fresh key for that account as soon as its own was set aside.
-      await ensureSignedOut(onPhone);
+      await ensureSignedOut(onPhone, annotateRunningTest);
       // Earlier runs' saved accounts, one checked per tick, would delay this test's turn.
       await restoreErasureKeys(onPhone.page());
       await setAsideErasureKeys(onPhone.page());
