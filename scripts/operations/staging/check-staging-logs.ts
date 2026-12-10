@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { parseArgs, promisify } from 'node:util';
-import { z } from 'zod';
 import { readLogEntries, type LogEntry } from './cloud-logging';
 import { isTraceId } from './cloud-logging-filter';
+import { classifyGcloudFailure, retryTransientAnswers } from './google-api-retry';
+import { countMetricPoints } from './monitoring-metric';
 import {
   parsePlannedOutages,
   serverErrorResponseFilter,
@@ -68,13 +69,15 @@ function describeEntry(entry: LogEntry): string {
   ].join(' ');
 }
 
+/** Reads until done or past the deadline; a rate limit or 5xx answer is "not yet", retried within it. */
 async function pollUntil<Found>(
+  label: string,
   read: () => Promise<Found>,
   isDone: (found: Found) => boolean,
 ): Promise<Found> {
   const deadline = Date.now() + ingestionTimeoutMs;
   for (;;) {
-    const found = await read();
+    const found = await retryTransientAnswers(read, { label, deadlineMs: deadline });
     if (isDone(found) || Date.now() > deadline) return found;
     await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
   }
@@ -117,8 +120,8 @@ async function traceJoined(context: LogCheckContext): Promise<CheckResult> {
       limit: 5,
     });
   const [loadBalancer, server] = await Promise.all([
-    pollUntil(byTrace('load-balancer'), entries => entries.length > 0),
-    pollUntil(byTrace('server'), entries => entries.length > 0),
+    pollUntil('trace join: load balancer', byTrace('load-balancer'), entries => entries.length > 0),
+    pollUntil('trace join: server', byTrace('server'), entries => entries.length > 0),
   ]);
   return {
     check: 'load balancer and server records share one trace',
@@ -171,40 +174,10 @@ async function noServerErrorResponses(context: LogCheckContext): Promise<CheckRe
 }
 
 async function accessToken(): Promise<string> {
-  const { stdout } = await execFileAsync('gcloud', ['auth', 'print-access-token'], {
-    timeout: requestTimeoutMs,
-  });
-  return stdout.trim();
-}
-
-const timeSeriesSchema = z.looseObject({
-  timeSeries: z
-    .array(
-      z.looseObject({
-        points: z.array(z.looseObject({ value: z.looseObject({ int64Value: z.string() }) })),
-      }),
-    )
-    .optional(),
-});
-
-async function metricCount(context: LogCheckContext, startTime: string): Promise<number> {
-  const query = new URLSearchParams({
-    filter: `metric.type="${serverErrorMetric}"`,
-    'interval.startTime': startTime,
-    'interval.endTime': new Date().toISOString(),
-  });
-  const response = await fetch(
-    `https://monitoring.googleapis.com/v3/projects/${context.settings.project}/timeSeries?${query.toString()}`,
-    {
-      headers: { authorization: `Bearer ${await accessToken()}` },
-      signal: AbortSignal.timeout(requestTimeoutMs),
-    },
+  const { stdout } = await classifyGcloudFailure('gcloud auth', () =>
+    execFileAsync('gcloud', ['auth', 'print-access-token'], { timeout: requestTimeoutMs }),
   );
-  if (!response.ok) throw new Error(`Monitoring answered ${String(response.status)}`);
-  const { timeSeries = [] } = timeSeriesSchema.parse(await response.json());
-  return timeSeries
-    .flatMap(series => series.points)
-    .reduce((sum, point) => sum + Number(point.value.int64Value), 0);
+  return stdout.trim();
 }
 
 /** Writes one ERROR line shaped like the server's, then waits for the error metric to count it. */
@@ -224,7 +197,14 @@ async function errorMetricCounts(context: LogCheckContext): Promise<CheckResult>
     { timeout: requestTimeoutMs },
   );
   const counted = await pollUntil(
-    () => metricCount(context, startTime),
+    'error metric',
+    () =>
+      countMetricPoints({
+        project: context.settings.project,
+        metricType: serverErrorMetric,
+        startTime,
+        accessToken,
+      }),
     count => count > 0,
   );
   return {
@@ -238,6 +218,7 @@ async function errorMetricCounts(context: LogCheckContext): Promise<CheckResult>
 async function categorizationKeptApart(context: LogCheckContext): Promise<CheckResult> {
   const filter = categorizationEntriesFilter(runScope(context));
   const inOwnBucket = await pollUntil(
+    'categorization bucket',
     () =>
       readLogEntries({
         project: context.settings.project,

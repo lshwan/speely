@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { assertCaptureIdle, speelyPackage } from '../android/physical-device';
+import {
+  classifyGcloudFailure,
+  retryTransientAnswers,
+  transientReadBoundMs,
+} from '../../operations/staging/google-api-retry';
 import { parseCloudLogEntries, parseServerLogLines } from '../run-log-records';
 import type { SessionAdb } from './android-phone-setup';
 import {
@@ -275,19 +280,26 @@ export type CloudLogReader = (filter: string) => Promise<unknown[]>;
 /** Reads one project's Cloud Logging, whatever project gcloud's own configuration names. */
 export function cloudLogReader(project: string): CloudLogReader {
   return async filter => {
-    const { stdout } = await execFileAsync(
-      'gcloud',
-      [
-        'logging',
-        'read',
-        filter,
-        `--project=${project}`,
-        '--format=json',
-        '--order=asc',
-        `--limit=${cloudEntryLimit}`,
-      ],
-      { maxBuffer: cloudBufferBytes },
-    );
+    const readOnce = () =>
+      classifyGcloudFailure('Cloud Logging', () =>
+        execFileAsync(
+          'gcloud',
+          [
+            'logging',
+            'read',
+            filter,
+            `--project=${project}`,
+            '--format=json',
+            '--order=asc',
+            `--limit=${cloudEntryLimit}`,
+          ],
+          { maxBuffer: cloudBufferBytes },
+        ),
+      );
+    const { stdout } = await retryTransientAnswers(readOnce, {
+      label: `Cloud Logging read in ${project}`,
+      deadlineMs: Date.now() + transientReadBoundMs,
+    });
     return z.array(z.unknown()).parse(JSON.parse(stdout || '[]'));
   };
 }
