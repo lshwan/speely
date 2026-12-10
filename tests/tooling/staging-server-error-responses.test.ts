@@ -61,11 +61,11 @@ describe('staging 5xx log check', () => {
 
   it('asks Cloud Logging for both sources since the run started, leaving out the planned outages', () => {
     const filter = serverErrorResponseFilter('2026-10-24T00:00:00Z', reboot);
-    expect(filter).toContain('timestamp>="2026-10-24T00:00:00Z"');
-    expect(filter).toContain('httpRequest.status>=500');
-    expect(filter).toContain('jsonPayload.event="http.request" AND jsonPayload.status>=500');
+    expect(filter).toContain('(timestamp>="2026-10-24T00:00:00Z")');
+    expect(filter).toContain('(httpRequest.status>=500)');
+    expect(filter).toContain('(jsonPayload.event="http.request") AND (jsonPayload.status>=500)');
     expect(filter).toContain(
-      'NOT (timestamp>="2026-10-24T01:59:00.000Z" AND timestamp<="2026-10-24T02:06:00.000Z")',
+      'NOT ((timestamp>="2026-10-24T01:59:00.000Z") AND (timestamp<="2026-10-24T02:06:00.000Z"))',
     );
   });
 
