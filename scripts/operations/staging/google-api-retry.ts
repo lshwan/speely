@@ -25,6 +25,9 @@ const firstBackoffMs = 5000;
 
 const longestBackoffMs = 60000;
 
+// A Retry-After of 0 would otherwise resend at once into the same limit until the deadline.
+const shortestRetryAfterSeconds = 1;
+
 /** How long a one-shot read keeps retrying transient answers before it fails. */
 export const transientReadBoundMs = 3 * 60 * 1000;
 
@@ -73,7 +76,8 @@ export async function classifyGcloudFailure<Found>(
 }
 
 function backoffMs(error: GoogleApiAnswerError, attempt: number): number {
-  if (error.retryAfterSeconds !== undefined) return error.retryAfterSeconds * 1000;
+  if (error.retryAfterSeconds !== undefined)
+    return Math.max(error.retryAfterSeconds, shortestRetryAfterSeconds) * 1000;
   return Math.min(firstBackoffMs * 2 ** (attempt - 1), longestBackoffMs);
 }
 

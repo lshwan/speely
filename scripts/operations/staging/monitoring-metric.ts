@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { GoogleApiAnswerError, retryAfterSeconds } from './google-api-retry';
 
-const requestTimeoutMs = 30000;
+const monitoringReadTimeoutMs = 30000;
 
 const timeSeriesSchema = z.looseObject({
   timeSeries: z
@@ -33,7 +33,7 @@ export async function countMetricPoints(options: {
         authorization: `Bearer ${await options.accessToken()}`,
         'x-goog-user-project': options.project,
       },
-      signal: AbortSignal.timeout(requestTimeoutMs),
+      signal: AbortSignal.timeout(monitoringReadTimeoutMs),
     },
   );
   if (!response.ok)

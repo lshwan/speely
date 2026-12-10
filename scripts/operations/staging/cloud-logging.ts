@@ -35,8 +35,14 @@ export type LogQuery = {
   readonly bucket?: { readonly name: string; readonly location: string };
 };
 
-/** Reads a query's entries, retrying Cloud Logging's rate limits and 5xx answers for a bounded time. */
-export async function readLogEntries(query: LogQuery): Promise<LogEntry[]> {
+/**
+ * Reads a query's entries, retrying Cloud Logging's rate limits and 5xx answers until `retryUntilMs`,
+ * by default a bounded time from now.
+ */
+export async function readLogEntries(
+  query: LogQuery,
+  retryUntilMs: number = Date.now() + transientReadBoundMs,
+): Promise<LogEntry[]> {
   const bucketArguments = query.bucket
     ? [`--bucket=${query.bucket.name}`, `--location=${query.bucket.location}`, '--view=_AllLogs']
     : [];
@@ -58,7 +64,7 @@ export async function readLogEntries(query: LogQuery): Promise<LogEntry[]> {
     );
   const { stdout } = await retryTransientAnswers(readOnce, {
     label: 'Cloud Logging read',
-    deadlineMs: Date.now() + transientReadBoundMs,
+    deadlineMs: retryUntilMs,
   });
   return z.array(logEntrySchema).parse(JSON.parse(stdout));
 }

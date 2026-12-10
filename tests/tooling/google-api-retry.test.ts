@@ -91,6 +91,18 @@ describe('Monitoring metric reads under rate limits', () => {
     );
   });
 
+  it('waits at least a second on a Retry-After of 0', async () => {
+    stubFetch(
+      () => rateLimited({ 'Retry-After': '0' }),
+      () => counted(1),
+    );
+    const clock = fakeClock();
+
+    await retryTransientAnswers(readMetric, { label: 'error metric', deadlineMs: 300000, clock });
+
+    expect(clock.waitsMs).toEqual([1000]);
+  });
+
   it('backs off doubling on a 429 without Retry-After and on a 5xx', async () => {
     stubFetch(rateLimited, answeredStatus(503), answeredStatus(500), () => counted(1));
     const clock = fakeClock();

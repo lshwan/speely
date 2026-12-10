@@ -69,15 +69,14 @@ function describeEntry(entry: LogEntry): string {
   ].join(' ');
 }
 
-/** Reads until done or past the deadline; a rate limit or 5xx answer is "not yet", retried within it. */
+/** Reads until done or past the deadline, which each read's retries of transient answers also keep to. */
 async function pollUntil<Found>(
-  label: string,
-  read: () => Promise<Found>,
+  read: (deadlineMs: number) => Promise<Found>,
   isDone: (found: Found) => boolean,
 ): Promise<Found> {
   const deadline = Date.now() + ingestionTimeoutMs;
   for (;;) {
-    const found = await retryTransientAnswers(read, { label, deadlineMs: deadline });
+    const found = await read(deadline);
     if (isDone(found) || Date.now() > deadline) return found;
     await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
   }
@@ -113,15 +112,18 @@ async function traceJoined(context: LogCheckContext): Promise<CheckResult> {
   if (!isTraceId(traceId))
     return { check: 'trace join', passed: false, detail: 'x-trace-id is not 32 hex digits' };
 
-  const byTrace = (source: 'load-balancer' | 'server') => () =>
-    readLogEntries({
-      project: context.settings.project,
-      filter: tracedRecordsFilter(runScope(context), { source, traceId }),
-      limit: 5,
-    });
+  const byTrace = (source: 'load-balancer' | 'server') => (deadlineMs: number) =>
+    readLogEntries(
+      {
+        project: context.settings.project,
+        filter: tracedRecordsFilter(runScope(context), { source, traceId }),
+        limit: 5,
+      },
+      deadlineMs,
+    );
   const [loadBalancer, server] = await Promise.all([
-    pollUntil('trace join: load balancer', byTrace('load-balancer'), entries => entries.length > 0),
-    pollUntil('trace join: server', byTrace('server'), entries => entries.length > 0),
+    pollUntil(byTrace('load-balancer'), entries => entries.length > 0),
+    pollUntil(byTrace('server'), entries => entries.length > 0),
   ]);
   return {
     check: 'load balancer and server records share one trace',
@@ -197,14 +199,17 @@ async function errorMetricCounts(context: LogCheckContext): Promise<CheckResult>
     { timeout: requestTimeoutMs },
   );
   const counted = await pollUntil(
-    'error metric',
-    () =>
-      countMetricPoints({
-        project: context.settings.project,
-        metricType: serverErrorMetric,
-        startTime,
-        accessToken,
-      }),
+    deadlineMs =>
+      retryTransientAnswers(
+        () =>
+          countMetricPoints({
+            project: context.settings.project,
+            metricType: serverErrorMetric,
+            startTime,
+            accessToken,
+          }),
+        { label: 'error metric', deadlineMs },
+      ),
     count => count > 0,
   );
   return {
@@ -218,14 +223,16 @@ async function errorMetricCounts(context: LogCheckContext): Promise<CheckResult>
 async function categorizationKeptApart(context: LogCheckContext): Promise<CheckResult> {
   const filter = categorizationEntriesFilter(runScope(context));
   const inOwnBucket = await pollUntil(
-    'categorization bucket',
-    () =>
-      readLogEntries({
-        project: context.settings.project,
-        filter,
-        limit: 1,
-        bucket: { name: categorizationStream, location: context.region },
-      }),
+    deadlineMs =>
+      readLogEntries(
+        {
+          project: context.settings.project,
+          filter,
+          limit: 1,
+          bucket: { name: categorizationStream, location: context.region },
+        },
+        deadlineMs,
+      ),
     entries => entries.length > 0,
   );
   const [inDefault, categorizationRequests] = await Promise.all([
