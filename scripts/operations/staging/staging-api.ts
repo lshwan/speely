@@ -48,7 +48,7 @@ export class StagingApiError extends Error {
   }
 }
 
-/** Seconds a 429 or 503 asks the caller to wait; undefined when it names no usable wait. */
+/** Seconds a 429 asks the caller to wait; undefined when it names no usable wait. */
 function retryAfterSeconds(response: Response): number | undefined {
   const header = response.headers.get('retry-after');
   if (header === null || header.trim() === '') return undefined;
@@ -62,14 +62,17 @@ function retryAfterSeconds(response: Response): number | undefined {
 type Resend = { readonly reason: string; readonly waitSeconds: number };
 
 function resendAfter(response: Response): Resend | undefined {
-  if (response.status !== 429 && response.status !== 503) return undefined;
-  const waitSeconds = retryAfterSeconds(response);
-  if (waitSeconds !== undefined)
-    return { reason: `Retry-After ${waitSeconds}`, waitSeconds: waitSeconds + 1 };
-  // The server stamps the trace header on every request it receives, so this 503 never reached it.
+  if (response.status === 429) {
+    const waitSeconds = retryAfterSeconds(response);
+    return waitSeconds === undefined
+      ? undefined
+      : { reason: `Retry-After ${waitSeconds}`, waitSeconds: waitSeconds + 1 };
+  }
+  // A 503 the server's handler answered may have done its work: resending it could repeat a write.
+  // Without the trace header no handler ran: the load balancer, or Fastify refusing while it closes.
   if (response.status === 503 && !response.headers.has(traceIdHeader))
     return {
-      reason: 'no trace: the load balancer answered',
+      reason: 'no trace: no handler ran',
       waitSeconds: loadBalancerResendSeconds,
     };
   return undefined;

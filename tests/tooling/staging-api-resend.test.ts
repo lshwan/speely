@@ -78,23 +78,22 @@ describe('staging API answers worth sending again', () => {
     expect(suggestBodies).toHaveLength(3);
     expect(new Set(suggestBodies).size).toBe(1);
     expect(warnings.mock.calls.map(([line]) => line)).toEqual([
-      'POST /api/categories/suggest answered 503 (no trace: the load balancer answered); sending again in 10s, attempt 2 of 6',
-      'POST /api/categories/suggest answered 503 (no trace: the load balancer answered); sending again in 10s, attempt 3 of 6',
+      'POST /api/categories/suggest answered 503 (no trace: no handler ran); sending again in 10s, attempt 2 of 6',
+      'POST /api/categories/suggest answered 503 (no trace: no handler ran); sending again in 10s, attempt 3 of 6',
     ]);
   });
 
-  it('waits out a server 503 that names its Retry-After, then succeeds', async () => {
+  it('never resends a 503 the server answered, even one naming a Retry-After: its handler may have run', async () => {
     capturedWarnings();
-    stubFetch(
+    const fetchStub = stubFetch(
       () => categoryServiceUnavailable({ 'retry-after': '4' }),
-      () => answered({ ok: 1 }),
+      suggested,
     );
-    const started = Date.now();
 
-    const outcome = await settle(readJson(session, '/api/me'));
+    const outcome = await settle(categorizeMerchants(session, ['합성상점']));
 
-    expect(outcome).toEqual({ status: 'fulfilled', value: { ok: 1 } });
-    expect(Date.now() - started).toBe(5000);
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+    expect(outcome.status).toBe('rejected');
   });
 
   it('fails at once when the server itself answers 503 with no wait: categorization is broken', async () => {
