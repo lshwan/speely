@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
   authForm,
+  annotateRunningTest,
   ensureSignedOut,
   openSettingsSection,
   openTab,
@@ -23,7 +24,7 @@ test('a case starting on a ledger whose account the last case deleted reaches th
   ).toBeVisible();
   await deleteAccount(page.request, account);
 
-  await ensureSignedOut(webDevice(page));
+  await ensureSignedOut(webDevice(page), annotateRunningTest);
 
   await expect(authForm(page)).toBeVisible();
 });
@@ -35,7 +36,7 @@ test('a case starting on a live session signs it out', async ({ page }) => {
     page.getByRole('button', { name: '소비 가져오기', exact: true }).first(),
   ).toBeVisible();
 
-  await ensureSignedOut(webDevice(page));
+  await ensureSignedOut(webDevice(page), annotateRunningTest);
 
   await expect(authForm(page)).toBeVisible();
   await page.reload();
@@ -55,7 +56,7 @@ test('a case starting on the connection-error screen restarts the app and record
     },
   };
 
-  await ensureSignedOut(device);
+  await ensureSignedOut(device, annotateRunningTest);
 
   await expect(authForm(page)).toBeVisible();
   expect(testInfo.annotations).toContainEqual({
@@ -83,7 +84,7 @@ for (const startPage of pagesLeftByTheLastCase) {
       page.getByRole('button', { name: '소비 가져오기', exact: true }).filter({ visible: true }),
     ).toHaveCount(0);
 
-    await ensureSignedOut(device);
+    await ensureSignedOut(device, annotateRunningTest);
 
     await expect(authForm(page)).toBeVisible();
   });

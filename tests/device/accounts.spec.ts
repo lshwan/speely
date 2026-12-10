@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import {
   authForm,
+  annotateRunningTest,
   ensureSignedOut,
   expectSignInRefused,
   openSettingsSection,
@@ -235,7 +236,7 @@ for (const startedOn of startingDevices) {
     // The Android app registers no link handler, so a mail link opens the website: the web device plays that part.
     const verify = await mailFor(phone, { kind: 'verify', to: account.email });
     const web = onWeb.page();
-    await ensureSignedOut(onWeb);
+    await ensureSignedOut(onWeb, annotateRunningTest);
     await web.goto(`/#verify=${verify.token}`);
     await onWeb.press(await signInToVerifyEmail(onWeb, account));
     await expect(
@@ -250,7 +251,7 @@ for (const startedOn of startingDevices) {
       ).toBeVisible();
     }
 
-    await ensureSignedOut(actor);
+    await ensureSignedOut(actor, annotateRunningTest);
     await actor.press(
       actor.page().getByRole('button', { name: '비밀번호를 잊으셨나요?', exact: true }),
     );
@@ -266,7 +267,7 @@ for (const startedOn of startingDevices) {
     const recover = await mailFor(phone, { kind: 'recover', to: account.email });
     const recovered: SyntheticAccount = { ...account, password: newPassword() };
     // When the web requested the recovery it is still on that form, already signed out.
-    if (observer === onWeb) await ensureSignedOut(onWeb);
+    if (observer === onWeb) await ensureSignedOut(onWeb, annotateRunningTest);
     await web.goto(`/#recover=${recover.token}`);
     await web.getByLabel('새 비밀번호', { exact: true }).fill(recovered.password);
     await web.getByLabel('새 비밀번호 확인', { exact: true }).fill(recovered.password);

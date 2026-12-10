@@ -44,8 +44,14 @@ export type HelperStep = { type: string; description: string };
 
 type RecordStep = (step: HelperStep) => void;
 
-function annotateRunningTest(step: HelperStep): void {
+/** Inside a test: the step becomes the test's annotation. */
+export function annotateRunningTest(step: HelperStep): void {
   test.info().annotations.push(step);
+}
+
+/** Outside any test (a worker fixture, global teardown), where test.info() throws: the step goes to the run's output. */
+export function printOutsideTest({ type, description }: HelperStep): void {
+  console.warn(`${type}: ${description}`);
 }
 
 async function waitForStartScreen(page: Page): Promise<StartScreen> {
@@ -146,13 +152,9 @@ export async function signOut(device: Device): Promise<void> {
  * Leave the device on the sign-in form from whatever screen it shows. A signed-in screen is started again
  * before signing out: the last case may have deleted the account it holds, and only a fresh start's
  * session check tells a live session from one that will end mid-way through signing out. Each restart past
- * a failed session check is recorded as the running test's annotation; a caller outside any test, such as a
- * worker fixture, passes where to record it instead.
+ * a failed session check is recorded through recordRestart.
  */
-export async function ensureSignedOut(
-  device: Device,
-  recordRestart: RecordStep = annotateRunningTest,
-): Promise<void> {
+export async function ensureSignedOut(device: Device, recordRestart: RecordStep): Promise<void> {
   if ((await recoverStart(device, recordRestart)) === 'signed-out') return;
   await device.restart();
   if ((await recoverStart(device, recordRestart)) === 'signed-in') await signOut(device);
@@ -272,7 +274,7 @@ async function pressAuthModeSwitch(device: Device, mode: AuthMode): Promise<void
 }
 
 export async function signUp(device: Device, account: SyntheticAccount): Promise<void> {
-  await ensureSignedOut(device);
+  await ensureSignedOut(device, annotateRunningTest);
   const page = device.page();
   const create = await showAuthMode(device, 'sign-up');
 
@@ -302,7 +304,7 @@ export async function signIn(
   device: Device,
   account: Pick<SyntheticAccount, 'email' | 'password'>,
 ): Promise<void> {
-  await ensureSignedOut(device);
+  await ensureSignedOut(device, annotateRunningTest);
   const landing = ledgerReady(device.page());
   await submitSignIn(device, account, landing);
   await expect(landing).toBeVisible({ timeout: startTimeoutMs });
@@ -381,7 +383,7 @@ export async function expectSignInRefused(
   device: Device,
   account: Pick<SyntheticAccount, 'email' | 'password'>,
 ): Promise<void> {
-  await ensureSignedOut(device);
+  await ensureSignedOut(device, annotateRunningTest);
   await submitSignIn(device, account, ledgerReady(device.page()));
   await expect(authForm(device.page()).getByRole('alert')).toHaveText(
     '이메일 또는 비밀번호를 확인하세요.',
