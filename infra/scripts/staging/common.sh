@@ -56,6 +56,9 @@ previous_release_build_timeout_seconds=2700
 # The candidate's pull on the app VM before the switch restarts the server.
 image_pull_timeout_seconds=900
 destroy_retry_delay_seconds=30
+# IAP at times fails to open a tunnel to a running VM (4047 'Failed to lookup instance'); it clears within a minute.
+iap_connect_attempts=4
+iap_connect_retry_delay_seconds=20
 # A deletion Terraform reported complete can still show in a listing for a while; the leftover
 # check lists a kind again up to this many times in all, this far apart, before it counts as left.
 leftover_relist_limit=4
@@ -142,20 +145,57 @@ staging_delegation_record() {
     --name "${staging_domain}." --type NS --format='value(name)'
 }
 
+# gcloud logs this only when the IAP tunnel failed to open, before it forwarded any byte from ssh, so the
+# remote command never started (RunReceiveLocalData in gcloud's iap_tunnel.py). A tunnel lost mid-session
+# logs "while reconnecting" instead, and its command may have run.
+iap_never_connected_pattern='Error during local connection to \[stdin\]: (Error while|Unexpected error while) connecting'
+
+# Runs gcloud compute ssh or scp through IAP with stdin from the input file. Sent again only when the tunnel
+# never connected: a command that started may have run, and backups, restores and migrations must not run twice.
+staging_gcloud_over_iap() {
+  local input_file="$1"
+  shift
+  local stderr_file status attempt=1
+  stderr_file="$(mktemp)"
+  while true; do
+    status=0
+    (
+      set -o pipefail
+      { gcloud compute "$@" <"$input_file" 2>&1 1>&3 | tee "$stderr_file" >&2; } 3>&1
+    ) || status=$?
+    if [ "$status" -ne 255 ] || [ "$attempt" -ge "$iap_connect_attempts" ] \
+      || ! grep -qE "$iap_never_connected_pattern" "$stderr_file"; then
+      rm -f "$stderr_file"
+      return "$status"
+    fi
+    echo "staging: the IAP tunnel never connected, so gcloud compute $1 never started (attempt $attempt of" \
+      "$iap_connect_attempts); sending it again in ${iap_connect_retry_delay_seconds}s" >&2
+    attempt=$((attempt + 1))
+    sleep "$iap_connect_retry_delay_seconds"
+  done
+}
+
 staging_ssh() {
-  gcloud compute ssh "$(staging_output instance_name)" --zone "$(staging_output instance_zone)" \
+  staging_gcloud_over_iap /dev/null ssh "$(staging_output instance_name)" --zone "$(staging_output instance_zone)" \
     --tunnel-through-iap --quiet --command "$1"
 }
 
-# Runs a script from stdin as root on the app VM, so nothing is re-quoted through ssh.
+# Runs a script from stdin as root on the app VM, so nothing is re-quoted through ssh. The script is kept in a
+# file so a resend reads it whole.
 staging_ssh_script() {
-  gcloud compute ssh "$(staging_output instance_name)" --zone "$(staging_output instance_zone)" \
-    --tunnel-through-iap --quiet --command "sudo bash -s -- $*"
+  local script_file status=0
+  script_file="$(mktemp)"
+  cat >"$script_file"
+  staging_gcloud_over_iap "$script_file" ssh "$(staging_output instance_name)" \
+    --zone "$(staging_output instance_zone)" --tunnel-through-iap --quiet --command "sudo bash -s -- $*" \
+    || status=$?
+  rm -f "$script_file"
+  return "$status"
 }
 
 staging_database_ssh() {
-  gcloud compute ssh "$(staging_output database_instance_name)" --zone "$(staging_output instance_zone)" \
-    --tunnel-through-iap --quiet --command "$1"
+  staging_gcloud_over_iap /dev/null ssh "$(staging_output database_instance_name)" \
+    --zone "$(staging_output instance_zone)" --tunnel-through-iap --quiet --command "$1"
 }
 
 # Polls until the command succeeds, or fails with the description after the timeout.
