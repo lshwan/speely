@@ -2,13 +2,18 @@ import { categoryConsentVersion } from '../../../domain/jev-category';
 import { z } from 'zod';
 import type { TransactionInput } from '../../../domain/contracts';
 import { categoryResponseSchema } from '../../../domain/jev-category';
+import { traceIdHeader } from '../../../server/telemetry/request-telemetry';
 import type { CategoryAgreement } from '../../../tests/device/helpers/account-screens';
 import type { SeededTransaction } from './staging-run';
 
 const requestTimeoutMs = 60000;
 
-// The server's per-minute limits are production's and stay on; a script waits them out.
-const rateLimitedAttempts = 3;
+// The server's per-minute limits are production's and stay on; a script waits them out, as it
+// waits out a load balancer that has not yet seen a restarted server come back.
+const sendAttempts = 6;
+
+// One load-balancer health check (infra/edge.tf); the send bound must outlast its healthy threshold.
+const loadBalancerResendSeconds = 10;
 
 const retryAfterLimitSeconds = 60;
 
@@ -53,6 +58,26 @@ function retryAfterSeconds(response: Response): number | undefined {
   return seconds;
 }
 
+/** Why an answer is worth sending the same request again, and how long to wait first. */
+type Resend = { readonly reason: string; readonly waitSeconds: number };
+
+function resendAfter(response: Response): Resend | undefined {
+  if (response.status === 429) {
+    const waitSeconds = retryAfterSeconds(response);
+    return waitSeconds === undefined
+      ? undefined
+      : { reason: `Retry-After ${waitSeconds}`, waitSeconds: waitSeconds + 1 };
+  }
+  // A 503 the server's handler answered may have done its work: resending it could repeat a write.
+  // Without the trace header no handler ran: the load balancer, or Fastify refusing while it closes.
+  if (response.status === 503 && !response.headers.has(traceIdHeader))
+    return {
+      reason: 'no trace: no handler ran',
+      waitSeconds: loadBalancerResendSeconds,
+    };
+  return undefined;
+}
+
 async function send(
   origin: string,
   path: string,
@@ -73,14 +98,18 @@ async function send(
       redirect: 'error',
       signal: AbortSignal.timeout(requestTimeoutMs),
     });
-    const waitSeconds = response.status === 429 ? retryAfterSeconds(response) : undefined;
-    if (waitSeconds !== undefined && attempt < rateLimitedAttempts) {
-      await new Promise(resolve => setTimeout(resolve, (waitSeconds + 1) * 1000));
+    const resend = attempt < sendAttempts ? resendAfter(response) : undefined;
+    if (resend) {
+      await response.body?.cancel();
+      console.warn(
+        `${init.method} ${path} answered ${response.status} (${resend.reason}); sending again in ${resend.waitSeconds}s, attempt ${attempt + 1} of ${sendAttempts}`,
+      );
+      await new Promise(resolve => setTimeout(resolve, resend.waitSeconds * 1000));
       continue;
     }
     if (!response.ok)
       throw new StagingApiError(
-        `${init.method} ${path} answered ${response.status} (trace ${response.headers.get('x-trace-id') ?? 'none'})`,
+        `${init.method} ${path} answered ${response.status} (trace ${response.headers.get(traceIdHeader) ?? 'none'})`,
         response.status,
       );
     return response;
