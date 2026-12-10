@@ -1,0 +1,32 @@
+---
+title: "Staging resends an SSH or scp only when the IAP tunnel never opened, never a command that may have run"
+author: Shlee472
+date: 2026-12-10
+branch: lshwan/staging-ssh
+cost: { minutes: 7, tokens: 134653 }
+id: l-ccb87360
+scope: repo
+status: active
+src: agent
+touches:
+  - infra/scripts/staging/common.sh
+  - infra/scripts/staging/up.sh
+  - tests/tooling/staging-iap-ssh.test.ts
+  - infra/scripts/deploy.sh
+---
+
+## Decided
+A staging run on dev a62556c lost its cutover (and five hours) to one IAP failure: `gcloud compute ssh --tunnel-through-iap` printed `Error while connecting [4047: 'Failed to lookup instance']` on a VM that existed and was reachable a step before. The staging ssh, ssh-script, database-ssh and scp helpers now resend up to 4 attempts, 20s apart, printing each retry — but only when gcloud exited 255 AND its stderr holds `Error during local connection to [stdin]: Error while connecting` (or `Unexpected error while connecting`).
+
+Why that line proves the remote command never started (inferred from the gcloud SDK source on the operator's machine, not measured against IAP): `RunReceiveLocalData` in command_lib/compute/iap_tunnel.py logs it only when `_InitiateConnection` raises, before its loop forwards any byte from ssh, so ssh never finished its handshake. A tunnel lost mid-session raises `Unexpected error while reconnecting` instead, which the pattern does not match. Same rule as the acceptance helpers: resend only when the far side provably never saw the request.
+
+## Tried and ruled out
+Resending on exit status 255 alone: ssh also exits 255 when a session drops mid-command, and a backup, restore or migration must never run twice.
+
+## Watch out
+- A stdin script (staging_ssh_script) is buffered to a temp file and re-read per attempt; the other helpers run gcloud with stdin from /dev/null.
+- gcloud's stderr is split off with `2>&1 1>&3 | tee` inside a `set -o pipefail` subshell so `$(staging_ssh …)` captures stdout only and the status is gcloud's, not tee's. The subshell does not fire the planned-outage EXIT trap.
+- Legacy `scp -O` exits 1 on a proxy failure, so it would never be resent: the safe direction.
+- infra/scripts/deploy.sh (production) does not use these helpers and has no retry.
+
+In the code: `staging_gcloud_over_iap`, `iap_never_connected_pattern`, `iap_connect_attempts`, `iap_connect_retry_delay_seconds` in infra/scripts/staging/common.sh; tests/tooling/staging-iap-ssh.test.ts.

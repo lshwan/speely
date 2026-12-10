@@ -89,7 +89,7 @@ describe('staging SSH over IAP', () => {
       'staging: the IAP tunnel never connected, so gcloud compute ssh never started (attempt 1 of 4); sending it again in 0s',
     );
     expect(output).toContain('(attempt 2 of 4)');
-    expect(output).toContain('captured: remote answer\n');
+    expect(output).toMatch(/^captured: remote answer$/m);
   });
 
   it('never resends a command that ran and failed', () => {
