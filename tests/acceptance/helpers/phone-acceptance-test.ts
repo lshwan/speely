@@ -1,6 +1,6 @@
 import type { AndroidDevice, Page, TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
-import { ensureSignedOut } from '../../device/helpers/account-screens';
+import { ensureSignedOut, type HelperStep } from '../../device/helpers/account-screens';
 import { admittedDeviceAdb, type DeviceAdb } from '../../device/helpers/adb';
 import { connectDevice, relaunchApp, tap } from '../../device/helpers/app';
 import type { Device } from '../../device/helpers/devices';
@@ -119,6 +119,11 @@ export async function attachPhoneScreen(
   await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
+/** A worker fixture runs outside any test, so its steps go to the worker's output, which the reporter prints. */
+function printWorkerStep({ type, description }: HelperStep): void {
+  console.warn(`phone worker: ${type}: ${description}`);
+}
+
 type PhoneFixtures = { onPhone: Device };
 type PhoneWorkerFixtures = { phone: AcceptancePhone };
 
@@ -134,7 +139,7 @@ export const test = acceptanceTest.extend<PhoneFixtures, PhoneWorkerFixtures>({
         await phone.network.restore();
         // The cases' accounts are gone by now; the app is left on the sign-in screen, holding no session.
         await phone.relaunch();
-        await ensureSignedOut(phoneScreen(phone));
+        await ensureSignedOut(phoneScreen(phone), printWorkerStep);
       } finally {
         await device.close();
       }

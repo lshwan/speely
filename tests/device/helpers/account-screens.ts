@@ -39,6 +39,15 @@ function connectionError(page: Page): Locator {
 
 type StartScreen = 'signed-in' | 'signed-out' | 'connection-error';
 
+/** A step a helper took that a reader of the run must see, shaped as a Playwright annotation. */
+export type HelperStep = { type: string; description: string };
+
+type RecordStep = (step: HelperStep) => void;
+
+function annotateRunningTest(step: HelperStep): void {
+  test.info().annotations.push(step);
+}
+
 async function waitForStartScreen(page: Page): Promise<StartScreen> {
   await expect(ledgerReady(page).or(authForm(page)).or(connectionError(page))).toBeVisible({
     timeout: startTimeoutMs,
@@ -61,13 +70,16 @@ export async function waitForStart(device: Device): Promise<'signed-in' | 'signe
 }
 
 /** Like waitForStart, for the state a spec starts in: restart the app past a failed session check, recording each restart. */
-async function recoverStart(device: Device): Promise<'signed-in' | 'signed-out'> {
+async function recoverStart(
+  device: Device,
+  recordRestart: RecordStep,
+): Promise<'signed-in' | 'signed-out'> {
   for (let restarts = 0; ; restarts++) {
     const screen = await waitForStartScreen(device.page());
     if (screen !== 'connection-error') return screen;
     if (restarts === connectionErrorRestartLimit)
       throw new Error(`The ${device.name} app, after ${restarts} restarts, ${sessionCheckFailure}`);
-    test.info().annotations.push({
+    recordRestart({
       type: 'connection-error-restart',
       description: `${device.name} restart ${restarts + 1}`,
     });
@@ -133,12 +145,17 @@ export async function signOut(device: Device): Promise<void> {
 /**
  * Leave the device on the sign-in form from whatever screen it shows. A signed-in screen is started again
  * before signing out: the last case may have deleted the account it holds, and only a fresh start's
- * session check tells a live session from one that will end mid-way through signing out.
+ * session check tells a live session from one that will end mid-way through signing out. Each restart past
+ * a failed session check is recorded as the running test's annotation; a caller outside any test, such as a
+ * worker fixture, passes where to record it instead.
  */
-export async function ensureSignedOut(device: Device): Promise<void> {
-  if ((await recoverStart(device)) === 'signed-out') return;
+export async function ensureSignedOut(
+  device: Device,
+  recordRestart: RecordStep = annotateRunningTest,
+): Promise<void> {
+  if ((await recoverStart(device, recordRestart)) === 'signed-out') return;
   await device.restart();
-  if ((await recoverStart(device)) === 'signed-in') await signOut(device);
+  if ((await recoverStart(device, recordRestart)) === 'signed-in') await signOut(device);
 }
 
 function rateLimitWaitMs([, seconds, minutes]: RegExpExecArray): number {

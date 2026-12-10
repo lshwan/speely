@@ -42,6 +42,28 @@ test('a case starting on a live session signs it out', async ({ page }) => {
   await expect(authForm(page)).toBeVisible();
 });
 
+test('a case starting on the connection-error screen restarts the app and records the restart on the test', async ({
+  page,
+}, testInfo) => {
+  await page.setContent('<button>연결 다시 시도</button>');
+  const device: Device = {
+    ...webDevice(page),
+    restart: async () => {
+      await page.setContent(
+        '<div class="auth-form"><form><input aria-label="이메일" /></form></div>',
+      );
+    },
+  };
+
+  await ensureSignedOut(device);
+
+  await expect(authForm(page)).toBeVisible();
+  expect(testInfo.annotations).toContainEqual({
+    type: 'connection-error-restart',
+    description: 'web restart 1',
+  });
+});
+
 // The last case may leave a signed-in device on a page without the import action.
 const pagesLeftByTheLastCase = [
   { name: '함께 쓰기', open: (device: Device) => openTab(device, '함께 쓰기') },
