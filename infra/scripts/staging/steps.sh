@@ -261,9 +261,17 @@ step_logs() {
   wait_until "$server_unit_timeout_seconds" "health after the restart" staging_health_answers
   end_planned_outage
   expect_release_candidate_after_restart "logs"
+  # The previous release's own log.rejected records are reported apart; the candidate's still fail.
+  local previous_release="" candidate_release=""
+  if [ -s "$previous_release_commit_file" ] && [ -s "$release_candidate_file" ]; then
+    previous_release="$(cat "$previous_release_commit_file")"
+    candidate_release="$(release_commit_of "$(cat "$release_candidate_file")" "the release candidate" "The logs were not checked.")"
+    [ "$previous_release" != "$candidate_release" ] || previous_release=""
+  fi
   run_tsx scripts/operations/staging/check-staging-logs.ts \
     --since "$(cat "$started_at_file")" --region "$(staging_value var.region)" \
-    --planned-outages "$planned_outages_file"
+    --planned-outages "$planned_outages_file" \
+    ${previous_release:+--previous-release "$previous_release" --candidate-release "$candidate_release"}
 }
 
 # Each acceptance case's records and whether its flow can be rebuilt from them (tests/acceptance/README.md).

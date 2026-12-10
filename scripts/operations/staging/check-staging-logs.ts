@@ -11,10 +11,12 @@ import {
   serverErrorResponses,
   type PlannedOutage,
 } from './server-error-responses';
+import { releaseOfEntry, splitRejectedRecords } from './rejected-records';
 import {
   categorizationEntriesFilter,
   categorizationRequestsFilter,
   categorizationStream,
+  excludedGuestAgentErrorsFilter,
   metricProbeEvent,
   rejectedRecordsFilter,
   serverLinesFilter,
@@ -43,6 +45,11 @@ const ingestionMarginMs = 2 * 60 * 1000;
 
 const listedEntryLimit = 50;
 
+// Every log.rejected record is read and sorted by release; a full page could hide the candidate's behind the old release's.
+const rejectedListingLimit = 500;
+
+const commitPattern = /^[0-9a-f]{40}$/;
+
 const serverErrorMetric = 'logging.googleapis.com/user/speely_server_errors';
 
 type CheckResult = { readonly check: string; readonly passed: boolean; readonly detail: string };
@@ -52,6 +59,8 @@ type LogCheckContext = {
   readonly since: string;
   readonly region: string;
   readonly plannedOutages: readonly PlannedOutage[];
+  /** The commit of the release the run upgraded from, when the candidate was built from another one. */
+  readonly previousReleaseCommit: string | undefined;
 };
 
 function runScope(context: LogCheckContext): RunLogScope {
@@ -136,25 +145,42 @@ async function noRejectedRecords(context: LogCheckContext): Promise<CheckResult>
   const rejected = await readLogEntries({
     project: context.settings.project,
     filter: rejectedRecordsFilter(runScope(context)),
-    limit: listedEntryLimit,
+    limit: rejectedListingLimit,
   });
+  const { failing, previousRelease } = splitRejectedRecords(
+    rejected,
+    context.previousReleaseCommit,
+  );
+  const fullPage = rejected.length >= rejectedListingLimit;
+  const previousReleases = [...new Set(previousRelease.map(releaseOfEntry))].join(', ');
   return {
-    check: 'no log.rejected',
-    passed: rejected.length === 0,
-    detail: rejected.map(describeEntry).join('; ') || 'none',
+    check: 'no log.rejected from the candidate',
+    passed: failing.length === 0 && !fullPage,
+    detail: [
+      failing.map(describeEntry).join('; ') || 'none',
+      `${String(previousRelease.length)} from the previous release ${previousReleases || '(none)'}, not the candidate's`,
+      ...(fullPage ? [`a full page of ${String(rejectedListingLimit)}: more may be unread`] : []),
+    ].join('; '),
   };
 }
 
 async function noUnexpectedErrors(context: LogCheckContext): Promise<CheckResult> {
-  const errors = await readLogEntries({
-    project: context.settings.project,
-    filter: unexpectedErrorsFilter(runScope(context)),
-    limit: listedEntryLimit,
-  });
+  const [errors, guestAgentErrors] = await Promise.all([
+    readLogEntries({
+      project: context.settings.project,
+      filter: unexpectedErrorsFilter(runScope(context)),
+      limit: listedEntryLimit,
+    }),
+    readLogEntries({
+      project: context.settings.project,
+      filter: excludedGuestAgentErrorsFilter(runScope(context)),
+      limit: rejectedListingLimit,
+    }),
+  ]);
   return {
     check: 'no unexpected ERROR records',
     passed: errors.length === 0,
-    detail: errors.map(describeEntry).join('; ') || 'none',
+    detail: `${errors.map(describeEntry).join('; ') || 'none'}; excluded ${String(guestAgentErrors.length)} guest agent 'context canceled' lines`,
   };
 }
 
@@ -255,13 +281,32 @@ const { values } = parseArgs({
     since: { type: 'string' },
     region: { type: 'string' },
     'planned-outages': { type: 'string' },
+    'previous-release': { type: 'string' },
+    'candidate-release': { type: 'string' },
   },
   strict: true,
 });
 
-if (!values.since || !values.region || !values['planned-outages'])
+const previousReleaseCommit = values['previous-release'];
+const candidateReleaseCommit = values['candidate-release'];
+
+if (
+  !values.since ||
+  !values.region ||
+  !values['planned-outages'] ||
+  (previousReleaseCommit !== undefined && !commitPattern.test(previousReleaseCommit)) ||
+  (candidateReleaseCommit !== undefined && !commitPattern.test(candidateReleaseCommit))
+)
   throw new Error(
-    'Usage: check-staging-logs.ts --since ISO_TIMESTAMP --region REGION --planned-outages FILE',
+    'Usage: check-staging-logs.ts --since ISO_TIMESTAMP --region REGION --planned-outages FILE [--previous-release COMMIT --candidate-release COMMIT]',
+  );
+
+if (
+  previousReleaseCommit !== undefined &&
+  (candidateReleaseCommit === undefined || candidateReleaseCommit === previousReleaseCommit)
+)
+  throw new Error(
+    "--previous-release needs --candidate-release naming another commit: the candidate's server logs its own commit as its release, so its records would be set apart too",
   );
 
 const context: LogCheckContext = {
@@ -269,6 +314,7 @@ const context: LogCheckContext = {
   since: values.since,
   region: values.region,
   plannedOutages: parsePlannedOutages(await readFile(values['planned-outages'], 'utf8')),
+  previousReleaseCommit,
 };
 
 const presenceResults = await Promise.all([

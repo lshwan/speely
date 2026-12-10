@@ -398,10 +398,22 @@ export function startCloudLogWatch(options: {
     await appendFile(logPath, hits.map(hit => `${JSON.stringify(hit)}\n`).join(''));
   }
 
-  const poll = serializedPoll(state, readOnce, error =>
+  const serialized = serializedPoll(state, readOnce, error =>
     sink([watchFailedHit(source, errorDetail(error))]),
   );
-  const timer = setInterval(() => void poll(), cloudPollMs);
+  const inFlight = { count: 0 };
+  const poll = async (): Promise<PollOutcome> => {
+    inFlight.count += 1;
+    try {
+      return await serialized();
+    } finally {
+      inFlight.count -= 1;
+    }
+  };
+  // A read retrying a rate limit outlasts the interval: queueing a tick behind it would pile up reads.
+  const timer = setInterval(() => {
+    if (inFlight.count === 0) void poll();
+  }, cloudPollMs);
 
   return {
     poll,

@@ -31,6 +31,7 @@ import {
 import { prepareStagingAccounts } from '../../scripts/device/exploratory/session-targets';
 import { createTeardown, type Teardown } from '../../scripts/device/exploratory/session-teardown';
 import { startProductionWatch } from '../../scripts/device/exploratory/session-watches';
+import { transientReadBoundMs } from '../../scripts/operations/staging/google-api-retry';
 import type { OracleHit } from '../../scripts/device/exploratory/log-oracles';
 
 // The blind session against staging, with staging's API and Resend faked behind fetch and gcloud and adb
@@ -585,6 +586,39 @@ it('checks the invariants that survive on staging through the API, and ends a vi
     expect(hits.at(-1)).toMatchObject({ source: 'ledger', kind: 'watch-failed' });
   } finally {
     await watch.stop();
+  }
+});
+
+it('queues no poll behind a read that is still retrying, so stopping waits for at most two reads', async () => {
+  vi.useFakeTimers();
+  try {
+    const directory = await scratchDirectory('speely-staging-slow-watch-');
+    const reads = { started: 0 };
+    const watch = startStagingLogWatch({
+      project: 'speely-staging',
+      sinceMs: Date.now(),
+      logPath: join(directory, 'staging-watch.jsonl'),
+      sink: collectingSink([]),
+      // Every read spends its whole retry bound on a rate limit before Cloud Logging answers.
+      readEntries: () => {
+        reads.started += 1;
+        return new Promise(resolve => setTimeout(() => resolve([]), transientReadBoundMs));
+      },
+    });
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    const startedBeforeStop = reads.started;
+
+    const stopped = { done: false };
+    const stopping = watch.stop().then(() => {
+      stopped.done = true;
+    });
+    await vi.advanceTimersByTimeAsync(2 * transientReadBoundMs);
+
+    expect(startedBeforeStop).toBeLessThanOrEqual(60 / 3 + 1);
+    expect(stopped.done).toBe(true);
+    await stopping;
+  } finally {
+    vi.useRealTimers();
   }
 });
 

@@ -1119,9 +1119,46 @@ describe('staging upgrade rehearsal: every restart after the switch checks the c
     expect(status).toBe(1);
   });
 
+  it("names the previous release's commit and the candidate's to the logs check, so the old server's log.rejected records are listed apart", () => {
+    const candidateCommit = 'd'.repeat(40);
+    const { status, output } = rehearsal().run(
+      [
+        recordedRelease(candidateImage),
+        restarting,
+        `release_commit_of() { echo ${candidateCommit}; }`,
+        'step_logs',
+      ].join('\n'),
+    );
+    expect(output).toMatch(
+      new RegExp(
+        `CALL tsx scripts/operations/staging/check-staging-logs\\.ts .* --previous-release ${headCommit} --candidate-release ${candidateCommit}\n`,
+      ),
+    );
+    expect(status).toBe(0);
+  });
+
+  it("names no previous release to the logs check for a candidate built from the previous release's commit", () => {
+    const { status, output } = rehearsal().run(
+      [
+        recordedRelease(candidateImage),
+        restarting,
+        `release_commit_of() { echo ${headCommit}; }`,
+        'step_logs',
+      ].join('\n'),
+    );
+    expect(output).toContain('CALL tsx scripts/operations/staging/check-staging-logs.ts');
+    expect(output).not.toContain('--previous-release');
+    expect(status).toBe(0);
+  });
+
   it('reads the logs once the restarted server runs the candidate', () => {
     const { status, output } = rehearsal().run(
-      [recordedRelease(candidateImage), restarting, 'step_logs'].join('\n'),
+      [
+        recordedRelease(candidateImage),
+        restarting,
+        `release_commit_of() { echo ${'d'.repeat(40)}; }`,
+        'step_logs',
+      ].join('\n'),
     );
     expect(output).toContain('CALL tsx scripts/operations/staging/check-staging-logs.ts');
     expect(status).toBe(0);

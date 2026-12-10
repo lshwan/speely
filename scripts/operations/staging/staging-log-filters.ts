@@ -36,12 +36,26 @@ export function rejectedRecordsFilter(scope: RunLogScope): string {
   return allOf(['jsonPayload.event="log.rejected"', loggedSince(scope.since)]);
 }
 
+/** The VM guest agent's line when a reboot or shutdown cancels its metadata watch: the VM's, not the app's. */
+function guestAgentCancelled(scope: RunLogScope): string {
+  return allOf([
+    `logName="projects/${scope.project}/logs/GCEGuestAgent"`,
+    'jsonPayload.message="Error watching metadata: context canceled"',
+  ]);
+}
+
 export function unexpectedErrorsFilter(scope: RunLogScope): string {
   return allOf([
     'severity>=ERROR',
     negated(`jsonPayload.event="${metricProbeEvent}"`),
+    negated(guestAgentCancelled(scope)),
     loggedSince(scope.since),
   ]);
+}
+
+/** The ERROR records unexpectedErrorsFilter leaves out as the guest agent's, so the check can count them. */
+export function excludedGuestAgentErrorsFilter(scope: RunLogScope): string {
+  return allOf(['severity>=ERROR', guestAgentCancelled(scope), loggedSince(scope.since)]);
 }
 
 export function categorizationEntriesFilter(scope: RunLogScope): string {
