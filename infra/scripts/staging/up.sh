@@ -155,7 +155,7 @@ install_design_model() {
 set -euo pipefail
 install -d -m 0700 -o "$SUDO_USER" "$1"
 REMOTE
-  gcloud compute scp --zone "$(staging_output instance_zone)" --tunnel-through-iap --quiet \
+  staging_gcloud_over_iap /dev/null scp --zone "$(staging_output instance_zone)" --tunnel-through-iap --quiet \
     "$model_path" "$(staging_output instance_name):$upload_directory/$name"
   staging_ssh_script "$upload_directory" "$name" "$checksum" <<'REMOTE'
 set -euo pipefail
