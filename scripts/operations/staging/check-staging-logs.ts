@@ -3,12 +3,23 @@ import { readFile } from 'node:fs/promises';
 import { parseArgs, promisify } from 'node:util';
 import { z } from 'zod';
 import { readLogEntries, type LogEntry } from './cloud-logging';
+import { isTraceId } from './cloud-logging-filter';
 import {
   parsePlannedOutages,
   serverErrorResponseFilter,
   serverErrorResponses,
   type PlannedOutage,
 } from './server-error-responses';
+import {
+  categorizationEntriesFilter,
+  categorizationRequestsFilter,
+  metricProbeEvent,
+  rejectedRecordsFilter,
+  serverLinesFilter,
+  type RunLogScope,
+  tracedRecordsFilter,
+  unexpectedErrorsFilter,
+} from './staging-log-filters';
 import { stagingSettings, type StagingSettings } from './staging-run';
 
 // The logging checks of a staging run, on staging's own Cloud Logging since the run started.
@@ -34,9 +45,6 @@ const serverErrorMetric = 'logging.googleapis.com/user/speely_server_errors';
 
 const categorizationBucket = 'jev-categorization';
 
-// Marks the one ERROR record this check writes itself, so the unexpected-ERROR check can tell it apart.
-const metricProbeEvent = 'staging.metric_probe';
-
 type CheckResult = { readonly check: string; readonly passed: boolean; readonly detail: string };
 
 type LogCheckContext = {
@@ -46,12 +54,8 @@ type LogCheckContext = {
   readonly plannedOutages: readonly PlannedOutage[];
 };
 
-function sinceFilter(context: LogCheckContext): string {
-  return `timestamp>="${context.since}"`;
-}
-
-function serverLines(context: LogCheckContext): string {
-  return `logName="projects/${context.settings.project}/logs/cos_containers" AND jsonPayload.runtime.instance:* AND ${sinceFilter(context)}`;
+function runScope(context: LogCheckContext): RunLogScope {
+  return { project: context.settings.project, since: context.since };
 }
 
 function describeEntry(entry: LogEntry): string {
@@ -81,12 +85,12 @@ async function severityParsed(context: LogCheckContext): Promise<CheckResult> {
   const [unparsed, parsed] = await Promise.all([
     readLogEntries({
       project: context.settings.project,
-      filter: `${serverLines(context)} AND severity=DEFAULT`,
+      filter: serverLinesFilter(runScope(context), 'DEFAULT'),
       limit: listedEntryLimit,
     }),
     readLogEntries({
       project: context.settings.project,
-      filter: `${serverLines(context)} AND severity=INFO`,
+      filter: serverLinesFilter(runScope(context), 'INFO'),
       limit: 1,
     }),
   ]);
@@ -104,16 +108,18 @@ async function traceJoined(context: LogCheckContext): Promise<CheckResult> {
   });
   const traceId = response.headers.get('x-trace-id');
   if (!traceId) return { check: 'trace join', passed: false, detail: 'no x-trace-id header' };
+  if (!isTraceId(traceId))
+    return { check: 'trace join', passed: false, detail: 'x-trace-id is not 32 hex digits' };
 
-  const byTrace = (filter: string) => () =>
+  const byTrace = (source: 'load-balancer' | 'server') => () =>
     readLogEntries({
       project: context.settings.project,
-      filter: `${filter} AND trace:"${traceId}" AND ${sinceFilter(context)}`,
+      filter: tracedRecordsFilter(runScope(context), { source, traceId }),
       limit: 5,
     });
   const [loadBalancer, server] = await Promise.all([
-    pollUntil(byTrace('resource.type="http_load_balancer"'), entries => entries.length > 0),
-    pollUntil(byTrace('jsonPayload.runtime.instance:*'), entries => entries.length > 0),
+    pollUntil(byTrace('load-balancer'), entries => entries.length > 0),
+    pollUntil(byTrace('server'), entries => entries.length > 0),
   ]);
   return {
     check: 'load balancer and server records share one trace',
@@ -125,7 +131,7 @@ async function traceJoined(context: LogCheckContext): Promise<CheckResult> {
 async function noRejectedRecords(context: LogCheckContext): Promise<CheckResult> {
   const rejected = await readLogEntries({
     project: context.settings.project,
-    filter: `jsonPayload.event="log.rejected" AND ${sinceFilter(context)}`,
+    filter: rejectedRecordsFilter(runScope(context)),
     limit: listedEntryLimit,
   });
   return {
@@ -138,7 +144,7 @@ async function noRejectedRecords(context: LogCheckContext): Promise<CheckResult>
 async function noUnexpectedErrors(context: LogCheckContext): Promise<CheckResult> {
   const errors = await readLogEntries({
     project: context.settings.project,
-    filter: `severity>=ERROR AND NOT jsonPayload.event="${metricProbeEvent}" AND ${sinceFilter(context)}`,
+    filter: unexpectedErrorsFilter(runScope(context)),
     limit: listedEntryLimit,
   });
   return {
@@ -231,7 +237,7 @@ async function errorMetricCounts(context: LogCheckContext): Promise<CheckResult>
 
 /** The server flushes these on a graceful stop, which staging.sh triggers before this check. */
 async function categorizationKeptApart(context: LogCheckContext): Promise<CheckResult> {
-  const filter = `jsonPayload.logStream="${categorizationBucket}" AND ${sinceFilter(context)}`;
+  const filter = categorizationEntriesFilter(runScope(context));
   const inOwnBucket = await pollUntil(
     () =>
       readLogEntries({
@@ -246,7 +252,7 @@ async function categorizationKeptApart(context: LogCheckContext): Promise<CheckR
     readLogEntries({ project: context.settings.project, filter, limit: 1 }),
     readLogEntries({
       project: context.settings.project,
-      filter: `resource.type="http_load_balancer" AND httpRequest.requestUrl:"/api/categories/" AND ${sinceFilter(context)}`,
+      filter: categorizationRequestsFilter(runScope(context)),
       limit: 1,
     }),
   ]);

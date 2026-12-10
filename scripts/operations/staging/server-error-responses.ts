@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { LogEntry } from './cloud-logging';
+import { allOf, anyOf, loggedSince, loggedWithin, negated } from './cloud-logging-filter';
 
 // A 5xx fails a staging run whatever its severity: the server logs a handled one (an ApiError 503) as a WARNING
 // request.refused next to its http.request record, and the load balancer answers its own 502/503 without the
@@ -36,25 +37,24 @@ function widened(outage: PlannedOutage): { from: string; to: string } {
   };
 }
 
-/** Excluded in the query as well, so a long outage's 502s cannot fill the listing and hide a real 5xx. */
-function outsidePlannedOutagesFilter(plannedOutages: readonly PlannedOutage[]): string {
-  return plannedOutages
-    .map(widened)
-    .map(({ from, to }) => ` AND NOT (timestamp>="${from}" AND timestamp<="${to}")`)
-    .join('');
-}
-
 /** Cloud Logging's filter for load-balancer answers and server requests with a 5xx status since the run started. */
 export function serverErrorResponseFilter(
   since: string,
   plannedOutages: readonly PlannedOutage[],
 ): string {
   const status = String(serverErrorStatus);
-  return [
-    `timestamp>="${since}"`,
-    `((resource.type="http_load_balancer" AND httpRequest.status>=${status}${outsidePlannedOutagesFilter(plannedOutages)})`,
-    `OR (jsonPayload.runtime.instance:* AND jsonPayload.event="http.request" AND jsonPayload.status>=${status}))`,
-  ].join(' AND ');
+  const loadBalancerErrors = [
+    'resource.type="http_load_balancer"',
+    `httpRequest.status>=${status}`,
+    // Excluded in the query as well, so a long outage's 502s cannot fill the listing and hide a real 5xx.
+    ...plannedOutages.map(widened).map(window => negated(loggedWithin(window))),
+  ];
+  const serverErrors = [
+    'jsonPayload.runtime.instance:*',
+    'jsonPayload.event="http.request"',
+    `jsonPayload.status>=${status}`,
+  ];
+  return allOf([loggedSince(since), anyOf([allOf(loadBalancerErrors), allOf(serverErrors)])]);
 }
 
 const loadBalancerStatusSchema = z.object({ httpRequest: z.object({ status: z.number() }) });
