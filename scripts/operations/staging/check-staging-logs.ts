@@ -48,6 +48,9 @@ const listedEntryLimit = 50;
 // Every log.rejected record is read and sorted by release; a full page could hide the candidate's behind the old release's.
 const rejectedListingLimit = 500;
 
+// The guest agent lines the ERROR check leaves out are only counted; a full page says the count is a floor.
+const excludedListingLimit = 500;
+
 const commitPattern = /^[0-9a-f]{40}$/;
 
 const serverErrorMetric = 'logging.googleapis.com/user/speely_server_errors';
@@ -174,13 +177,13 @@ async function noUnexpectedErrors(context: LogCheckContext): Promise<CheckResult
     readLogEntries({
       project: context.settings.project,
       filter: excludedGuestAgentErrorsFilter(runScope(context)),
-      limit: rejectedListingLimit,
+      limit: excludedListingLimit,
     }),
   ]);
   return {
     check: 'no unexpected ERROR records',
     passed: errors.length === 0,
-    detail: `${errors.map(describeEntry).join('; ') || 'none'}; excluded ${String(guestAgentErrors.length)} guest agent 'context canceled' lines`,
+    detail: `${errors.map(describeEntry).join('; ') || 'none'}; excluded ${guestAgentErrors.length >= excludedListingLimit ? 'at least ' : ''}${String(guestAgentErrors.length)} guest agent 'context canceled' lines`,
   };
 }
 
