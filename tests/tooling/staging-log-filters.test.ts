@@ -18,6 +18,7 @@ import {
 import {
   categorizationEntriesFilter,
   categorizationRequestsFilter,
+  excludedGuestAgentErrorsFilter,
   rejectedRecordsFilter,
   serverLinesFilter,
   tracedRecordsFilter,
@@ -115,6 +116,7 @@ describe('the other filters of the staging logs step and the blind session', () 
     ['server by trace', tracedRecordsFilter(scope, { source: 'server', traceId })],
     ['log.rejected', rejectedRecordsFilter(scope)],
     ['unexpected ERROR records', unexpectedErrorsFilter(scope)],
+    ['excluded guest agent ERROR records', excludedGuestAgentErrorsFilter(scope)],
     ['categorization entries', categorizationEntriesFilter(scope)],
     ['categorization requests', categorizationRequestsFilter(scope)],
     ['the blind session’s staging watch', stagingWatchFilter('2026-12-10T15:40:00.000Z')],
@@ -126,9 +128,17 @@ describe('the other filters of the staging logs step and the blind session', () 
     expect(filterSyntaxError(filter)).toBeUndefined();
   });
 
-  it('keeps the metric probe out of the unexpected ERROR records', () => {
+  const guestAgentCancelled = `(logName="projects/${scope.project}/logs/GCEGuestAgent") AND (jsonPayload.message="Error watching metadata: context canceled")`;
+
+  it("keeps the metric probe and only the guest agent's cancelled metadata watch out of the unexpected ERROR records", () => {
     expect(unexpectedErrorsFilter(scope)).toBe(
-      `(severity>=ERROR) AND (NOT (jsonPayload.event="staging.metric_probe")) AND (timestamp>="${runStartedAt}")`,
+      `(severity>=ERROR) AND (NOT (jsonPayload.event="staging.metric_probe")) AND (NOT (${guestAgentCancelled})) AND (timestamp>="${runStartedAt}")`,
+    );
+  });
+
+  it('counts the guest agent lines it leaves out with the same clause', () => {
+    expect(excludedGuestAgentErrorsFilter(scope)).toBe(
+      `(severity>=ERROR) AND (${guestAgentCancelled}) AND (timestamp>="${runStartedAt}")`,
     );
   });
 

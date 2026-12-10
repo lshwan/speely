@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { assertCaptureIdle, speelyPackage } from '../android/physical-device';
+import {
+  classifyGcloudFailure,
+  retryTransientAnswers,
+  transientReadBoundMs,
+} from '../../operations/staging/google-api-retry';
 import { parseCloudLogEntries, parseServerLogLines } from '../run-log-records';
 import type { SessionAdb } from './android-phone-setup';
 import {
@@ -275,19 +280,26 @@ export type CloudLogReader = (filter: string) => Promise<unknown[]>;
 /** Reads one project's Cloud Logging, whatever project gcloud's own configuration names. */
 export function cloudLogReader(project: string): CloudLogReader {
   return async filter => {
-    const { stdout } = await execFileAsync(
-      'gcloud',
-      [
-        'logging',
-        'read',
-        filter,
-        `--project=${project}`,
-        '--format=json',
-        '--order=asc',
-        `--limit=${cloudEntryLimit}`,
-      ],
-      { maxBuffer: cloudBufferBytes },
-    );
+    const readOnce = () =>
+      classifyGcloudFailure('Cloud Logging', () =>
+        execFileAsync(
+          'gcloud',
+          [
+            'logging',
+            'read',
+            filter,
+            `--project=${project}`,
+            '--format=json',
+            '--order=asc',
+            `--limit=${cloudEntryLimit}`,
+          ],
+          { maxBuffer: cloudBufferBytes },
+        ),
+      );
+    const { stdout } = await retryTransientAnswers(readOnce, {
+      label: `Cloud Logging read in ${project}`,
+      deadlineMs: Date.now() + transientReadBoundMs,
+    });
     return z.array(z.unknown()).parse(JSON.parse(stdout || '[]'));
   };
 }
@@ -386,10 +398,22 @@ export function startCloudLogWatch(options: {
     await appendFile(logPath, hits.map(hit => `${JSON.stringify(hit)}\n`).join(''));
   }
 
-  const poll = serializedPoll(state, readOnce, error =>
+  const serialized = serializedPoll(state, readOnce, error =>
     sink([watchFailedHit(source, errorDetail(error))]),
   );
-  const timer = setInterval(() => void poll(), cloudPollMs);
+  const inFlight = { count: 0 };
+  const poll = async (): Promise<PollOutcome> => {
+    inFlight.count += 1;
+    try {
+      return await serialized();
+    } finally {
+      inFlight.count -= 1;
+    }
+  };
+  // A read retrying a rate limit outlasts the interval: queueing a tick behind it would pile up reads.
+  const timer = setInterval(() => {
+    if (inFlight.count === 0) void poll();
+  }, cloudPollMs);
 
   return {
     poll,

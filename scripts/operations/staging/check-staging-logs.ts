@@ -1,19 +1,22 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { parseArgs, promisify } from 'node:util';
-import { z } from 'zod';
 import { readLogEntries, type LogEntry } from './cloud-logging';
 import { isTraceId } from './cloud-logging-filter';
+import { classifyGcloudFailure, retryTransientAnswers } from './google-api-retry';
+import { countMetricPoints } from './monitoring-metric';
 import {
   parsePlannedOutages,
   serverErrorResponseFilter,
   serverErrorResponses,
   type PlannedOutage,
 } from './server-error-responses';
+import { releaseOfEntry, splitRejectedRecords } from './rejected-records';
 import {
   categorizationEntriesFilter,
   categorizationRequestsFilter,
   categorizationStream,
+  excludedGuestAgentErrorsFilter,
   metricProbeEvent,
   rejectedRecordsFilter,
   serverLinesFilter,
@@ -42,6 +45,14 @@ const ingestionMarginMs = 2 * 60 * 1000;
 
 const listedEntryLimit = 50;
 
+// Every log.rejected record is read and sorted by release; a full page could hide the candidate's behind the old release's.
+const rejectedListingLimit = 500;
+
+// The guest agent lines the ERROR check leaves out are only counted; a full page says the count is a floor.
+const excludedListingLimit = 500;
+
+const commitPattern = /^[0-9a-f]{40}$/;
+
 const serverErrorMetric = 'logging.googleapis.com/user/speely_server_errors';
 
 type CheckResult = { readonly check: string; readonly passed: boolean; readonly detail: string };
@@ -51,6 +62,8 @@ type LogCheckContext = {
   readonly since: string;
   readonly region: string;
   readonly plannedOutages: readonly PlannedOutage[];
+  /** The commit of the release the run upgraded from, when the candidate was built from another one. */
+  readonly previousReleaseCommit: string | undefined;
 };
 
 function runScope(context: LogCheckContext): RunLogScope {
@@ -68,13 +81,14 @@ function describeEntry(entry: LogEntry): string {
   ].join(' ');
 }
 
+/** Reads until done or past the deadline, which each read's retries of transient answers also keep to. */
 async function pollUntil<Found>(
-  read: () => Promise<Found>,
+  read: (deadlineMs: number) => Promise<Found>,
   isDone: (found: Found) => boolean,
 ): Promise<Found> {
   const deadline = Date.now() + ingestionTimeoutMs;
   for (;;) {
-    const found = await read();
+    const found = await read(deadline);
     if (isDone(found) || Date.now() > deadline) return found;
     await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
   }
@@ -110,12 +124,15 @@ async function traceJoined(context: LogCheckContext): Promise<CheckResult> {
   if (!isTraceId(traceId))
     return { check: 'trace join', passed: false, detail: 'x-trace-id is not 32 hex digits' };
 
-  const byTrace = (source: 'load-balancer' | 'server') => () =>
-    readLogEntries({
-      project: context.settings.project,
-      filter: tracedRecordsFilter(runScope(context), { source, traceId }),
-      limit: 5,
-    });
+  const byTrace = (source: 'load-balancer' | 'server') => (deadlineMs: number) =>
+    readLogEntries(
+      {
+        project: context.settings.project,
+        filter: tracedRecordsFilter(runScope(context), { source, traceId }),
+        limit: 5,
+      },
+      deadlineMs,
+    );
   const [loadBalancer, server] = await Promise.all([
     pollUntil(byTrace('load-balancer'), entries => entries.length > 0),
     pollUntil(byTrace('server'), entries => entries.length > 0),
@@ -131,25 +148,42 @@ async function noRejectedRecords(context: LogCheckContext): Promise<CheckResult>
   const rejected = await readLogEntries({
     project: context.settings.project,
     filter: rejectedRecordsFilter(runScope(context)),
-    limit: listedEntryLimit,
+    limit: rejectedListingLimit,
   });
+  const { failing, previousRelease } = splitRejectedRecords(
+    rejected,
+    context.previousReleaseCommit,
+  );
+  const fullPage = rejected.length >= rejectedListingLimit;
+  const previousReleases = [...new Set(previousRelease.map(releaseOfEntry))].join(', ');
   return {
-    check: 'no log.rejected',
-    passed: rejected.length === 0,
-    detail: rejected.map(describeEntry).join('; ') || 'none',
+    check: 'no log.rejected from the candidate',
+    passed: failing.length === 0 && !fullPage,
+    detail: [
+      failing.map(describeEntry).join('; ') || 'none',
+      `${String(previousRelease.length)} from the previous release ${previousReleases || '(none)'}, not the candidate's`,
+      ...(fullPage ? [`a full page of ${String(rejectedListingLimit)}: more may be unread`] : []),
+    ].join('; '),
   };
 }
 
 async function noUnexpectedErrors(context: LogCheckContext): Promise<CheckResult> {
-  const errors = await readLogEntries({
-    project: context.settings.project,
-    filter: unexpectedErrorsFilter(runScope(context)),
-    limit: listedEntryLimit,
-  });
+  const [errors, guestAgentErrors] = await Promise.all([
+    readLogEntries({
+      project: context.settings.project,
+      filter: unexpectedErrorsFilter(runScope(context)),
+      limit: listedEntryLimit,
+    }),
+    readLogEntries({
+      project: context.settings.project,
+      filter: excludedGuestAgentErrorsFilter(runScope(context)),
+      limit: excludedListingLimit,
+    }),
+  ]);
   return {
     check: 'no unexpected ERROR records',
     passed: errors.length === 0,
-    detail: errors.map(describeEntry).join('; ') || 'none',
+    detail: `${errors.map(describeEntry).join('; ') || 'none'}; excluded ${guestAgentErrors.length >= excludedListingLimit ? 'at least ' : ''}${String(guestAgentErrors.length)} guest agent 'context canceled' lines`,
   };
 }
 
@@ -171,40 +205,10 @@ async function noServerErrorResponses(context: LogCheckContext): Promise<CheckRe
 }
 
 async function accessToken(): Promise<string> {
-  const { stdout } = await execFileAsync('gcloud', ['auth', 'print-access-token'], {
-    timeout: requestTimeoutMs,
-  });
-  return stdout.trim();
-}
-
-const timeSeriesSchema = z.looseObject({
-  timeSeries: z
-    .array(
-      z.looseObject({
-        points: z.array(z.looseObject({ value: z.looseObject({ int64Value: z.string() }) })),
-      }),
-    )
-    .optional(),
-});
-
-async function metricCount(context: LogCheckContext, startTime: string): Promise<number> {
-  const query = new URLSearchParams({
-    filter: `metric.type="${serverErrorMetric}"`,
-    'interval.startTime': startTime,
-    'interval.endTime': new Date().toISOString(),
-  });
-  const response = await fetch(
-    `https://monitoring.googleapis.com/v3/projects/${context.settings.project}/timeSeries?${query.toString()}`,
-    {
-      headers: { authorization: `Bearer ${await accessToken()}` },
-      signal: AbortSignal.timeout(requestTimeoutMs),
-    },
+  const { stdout } = await classifyGcloudFailure('gcloud auth', () =>
+    execFileAsync('gcloud', ['auth', 'print-access-token'], { timeout: requestTimeoutMs }),
   );
-  if (!response.ok) throw new Error(`Monitoring answered ${String(response.status)}`);
-  const { timeSeries = [] } = timeSeriesSchema.parse(await response.json());
-  return timeSeries
-    .flatMap(series => series.points)
-    .reduce((sum, point) => sum + Number(point.value.int64Value), 0);
+  return stdout.trim();
 }
 
 /** Writes one ERROR line shaped like the server's, then waits for the error metric to count it. */
@@ -224,7 +228,17 @@ async function errorMetricCounts(context: LogCheckContext): Promise<CheckResult>
     { timeout: requestTimeoutMs },
   );
   const counted = await pollUntil(
-    () => metricCount(context, startTime),
+    deadlineMs =>
+      retryTransientAnswers(
+        () =>
+          countMetricPoints({
+            project: context.settings.project,
+            metricType: serverErrorMetric,
+            startTime,
+            accessToken,
+          }),
+        { label: 'error metric', deadlineMs },
+      ),
     count => count > 0,
   );
   return {
@@ -238,13 +252,16 @@ async function errorMetricCounts(context: LogCheckContext): Promise<CheckResult>
 async function categorizationKeptApart(context: LogCheckContext): Promise<CheckResult> {
   const filter = categorizationEntriesFilter(runScope(context));
   const inOwnBucket = await pollUntil(
-    () =>
-      readLogEntries({
-        project: context.settings.project,
-        filter,
-        limit: 1,
-        bucket: { name: categorizationStream, location: context.region },
-      }),
+    deadlineMs =>
+      readLogEntries(
+        {
+          project: context.settings.project,
+          filter,
+          limit: 1,
+          bucket: { name: categorizationStream, location: context.region },
+        },
+        deadlineMs,
+      ),
     entries => entries.length > 0,
   );
   const [inDefault, categorizationRequests] = await Promise.all([
@@ -267,13 +284,32 @@ const { values } = parseArgs({
     since: { type: 'string' },
     region: { type: 'string' },
     'planned-outages': { type: 'string' },
+    'previous-release': { type: 'string' },
+    'candidate-release': { type: 'string' },
   },
   strict: true,
 });
 
-if (!values.since || !values.region || !values['planned-outages'])
+const previousReleaseCommit = values['previous-release'];
+const candidateReleaseCommit = values['candidate-release'];
+
+if (
+  !values.since ||
+  !values.region ||
+  !values['planned-outages'] ||
+  (previousReleaseCommit !== undefined && !commitPattern.test(previousReleaseCommit)) ||
+  (candidateReleaseCommit !== undefined && !commitPattern.test(candidateReleaseCommit))
+)
   throw new Error(
-    'Usage: check-staging-logs.ts --since ISO_TIMESTAMP --region REGION --planned-outages FILE',
+    'Usage: check-staging-logs.ts --since ISO_TIMESTAMP --region REGION --planned-outages FILE [--previous-release COMMIT --candidate-release COMMIT]',
+  );
+
+if (
+  previousReleaseCommit !== undefined &&
+  (candidateReleaseCommit === undefined || candidateReleaseCommit === previousReleaseCommit)
+)
+  throw new Error(
+    "--previous-release needs --candidate-release naming another commit: the candidate's server logs its own commit as its release, so its records would be set apart too",
   );
 
 const context: LogCheckContext = {
@@ -281,6 +317,7 @@ const context: LogCheckContext = {
   since: values.since,
   region: values.region,
   plannedOutages: parsePlannedOutages(await readFile(values['planned-outages'], 'utf8')),
+  previousReleaseCommit,
 };
 
 const presenceResults = await Promise.all([

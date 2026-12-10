@@ -261,7 +261,7 @@ export type JudgedGaps = { defects: FlowGap[]; previousReleaseGaps: FlowGap[] };
 const shortestRevisionLength = 7;
 
 /** Whether a server's `runtime.release`, a prefix of its commit, names this commit. */
-function isReleaseOf(release: string | undefined, commit: string): boolean {
+export function isReleaseOf(release: string | undefined, commit: string): boolean {
   return (
     release !== undefined && release.length >= shortestRevisionLength && commit.startsWith(release)
   );

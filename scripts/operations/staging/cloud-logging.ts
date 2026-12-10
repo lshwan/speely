@@ -1,6 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import {
+  classifyGcloudFailure,
+  retryTransientAnswers,
+  transientReadBoundMs,
+} from './google-api-retry';
 
 const execFileAsync = promisify(execFile);
 
@@ -30,22 +35,36 @@ export type LogQuery = {
   readonly bucket?: { readonly name: string; readonly location: string };
 };
 
-export async function readLogEntries(query: LogQuery): Promise<LogEntry[]> {
+/**
+ * Reads a query's entries, retrying Cloud Logging's rate limits and 5xx answers until `retryUntilMs`,
+ * by default a bounded time from now.
+ */
+export async function readLogEntries(
+  query: LogQuery,
+  retryUntilMs: number = Date.now() + transientReadBoundMs,
+): Promise<LogEntry[]> {
   const bucketArguments = query.bucket
     ? [`--bucket=${query.bucket.name}`, `--location=${query.bucket.location}`, '--view=_AllLogs']
     : [];
-  const { stdout } = await execFileAsync(
-    'gcloud',
-    [
-      'logging',
-      'read',
-      query.filter,
-      `--project=${query.project}`,
-      `--limit=${String(query.limit)}`,
-      '--format=json',
-      ...bucketArguments,
-    ],
-    { timeout: readTimeoutMs, maxBuffer: listingByteLimit },
-  );
+  const readOnce = () =>
+    classifyGcloudFailure('Cloud Logging', () =>
+      execFileAsync(
+        'gcloud',
+        [
+          'logging',
+          'read',
+          query.filter,
+          `--project=${query.project}`,
+          `--limit=${String(query.limit)}`,
+          '--format=json',
+          ...bucketArguments,
+        ],
+        { timeout: readTimeoutMs, maxBuffer: listingByteLimit },
+      ),
+    );
+  const { stdout } = await retryTransientAnswers(readOnce, {
+    label: 'Cloud Logging read',
+    deadlineMs: retryUntilMs,
+  });
   return z.array(logEntrySchema).parse(JSON.parse(stdout));
 }
