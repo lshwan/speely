@@ -13,6 +13,7 @@ import {
 import {
   categorizationEntriesFilter,
   categorizationRequestsFilter,
+  categorizationStream,
   metricProbeEvent,
   rejectedRecordsFilter,
   serverLinesFilter,
@@ -42,8 +43,6 @@ const ingestionMarginMs = 2 * 60 * 1000;
 const listedEntryLimit = 50;
 
 const serverErrorMetric = 'logging.googleapis.com/user/speely_server_errors';
-
-const categorizationBucket = 'jev-categorization';
 
 type CheckResult = { readonly check: string; readonly passed: boolean; readonly detail: string };
 
@@ -244,7 +243,7 @@ async function categorizationKeptApart(context: LogCheckContext): Promise<CheckR
         project: context.settings.project,
         filter,
         limit: 1,
-        bucket: { name: categorizationBucket, location: context.region },
+        bucket: { name: categorizationStream, location: context.region },
       }),
     entries => entries.length > 0,
   );

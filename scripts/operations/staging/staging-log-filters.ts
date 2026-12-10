@@ -5,7 +5,7 @@ import { allOf, loggedSince, negated, tracedAs } from './cloud-logging-filter';
 /** What every filter of one run's logs check shares: the project and the run's start. */
 export type RunLogScope = { readonly project: string; readonly since: string };
 
-/** The log stream the server writes its categorization entries to, kept in a bucket of its own. */
+/** The log stream the server writes its categorization entries to, and the name of the bucket that keeps them. */
 export const categorizationStream = 'jev-categorization';
 
 /** Marks the one ERROR record the logs check writes itself, so the unexpected-ERROR check can tell it apart. */
