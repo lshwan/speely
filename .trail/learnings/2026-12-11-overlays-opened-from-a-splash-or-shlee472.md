@@ -31,8 +31,7 @@ Treating the missed notice as a product bug: with no record, the device cannot k
 - Before fixing, the offline start still worked in Playwright: only the type and scrolling were wrong. Only a computed-style check catches it (status text font size and weight equal to body's).
 - Another worktree's Playwright may hold the default e2e ports 4273/8888. Run a single spec on free ports with SPEELY_E2E_PORT and SPEELY_E2E_API_PORT instead of stopping theirs.
 
-In the code: app/offline/OfflineEntry.tsx, app/import/PendingImportRecovery.tsx, app/styles/base.css (.loading), tests/e2e/offline-cold-start.spec.ts ("held request sheet" test).
 - The plain connection screen and the offline start screen show the same alert text ("로그인 상태를 확인할 수 없어요"). Waiting for that alert does not prove the offline start engaged.
 - The race is there by construction (the write is not awaited, and the reload follows the first ledger render; learning l-d6c19a15 notes the unawaited write). It was seen once, on CI run 48824854367, and never locally. To reproduce it, forget the last session just before the reload.
 
-In the code: tests/e2e/helpers/remembered-session.ts (rememberedSessionOwner), used by tests/e2e/startup-reconnect.spec.ts and offline-cold-start.spec.ts; app/offline/useLastSession.ts (remember, refuseSession).
+In the code: app/offline/OfflineEntry.tsx, app/import/PendingImportRecovery.tsx, app/styles/base.css (.loading), tests/e2e/offline-cold-start.spec.ts ("held request sheet" test); tests/e2e/helpers/remembered-session.ts (rememberedSessionOwner), used by tests/e2e/startup-reconnect.spec.ts and offline-cold-start.spec.ts; app/offline/useLastSession.ts (remember, refuseSession).
