@@ -45,6 +45,7 @@ export function AmountInput({
   required = false,
   invalid,
   showProblem = false,
+  placeholder = '0',
   onAmount,
 }: {
   label: string;
@@ -58,6 +59,8 @@ export function AmountInput({
   invalid?: boolean;
   /** Whether the reading problem is also shown under the field, not only as the field's validity. */
   showProblem?: boolean;
+  /** What the empty field shows; a field whose amount could not be read asks for one instead of showing 0. */
+  placeholder?: string;
   onAmount?: (amountWon: number | null) => void;
 }) {
   const [typed, setTyped] = useState(() => shownTypedWon(initialTyped));
@@ -91,7 +94,7 @@ export function AmountInput({
             autoComplete="off"
             required={required}
             maxLength={amountInputLimit}
-            placeholder="0"
+            placeholder={placeholder}
             value={typed}
             ref={inputRef}
             aria-invalid={invalid || (problem ? true : undefined)}

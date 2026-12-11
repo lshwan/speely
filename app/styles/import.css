@@ -126,6 +126,21 @@
   opacity: 0;
   cursor: pointer;
 }
+.source-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.source-tools > .file-drop {
+  flex: 1 1 320px;
+}
+.source-tools > div:not(.file-drop) {
+  flex: 1 1 100%;
+}
+.source-tools > button {
+  flex: 1 0 auto;
+}
 .file-drop:hover {
   border-color: var(--sage);
 }
@@ -716,6 +731,14 @@
 .drafts-heading .money {
   margin-left: var(--space-xs);
 }
+.total-incomplete {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  margin-left: var(--space-sm);
+  font-size: var(--text-sm);
+  color: var(--ochre-ink);
+}
 .bulk-tools > summary,
 .unread-lines > summary {
   display: inline-flex;
@@ -805,6 +828,13 @@
 }
 .draft-chevron {
   color: var(--ink-muted);
+}
+.draft.open > .draft-summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: inherit;
+  border-radius: inherit;
 }
 .draft.open .draft-chevron {
   transform: rotate(180deg);
@@ -911,5 +941,62 @@
   }
   .approve-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Phone landscape: the sheet takes the screen, the paste box gives up height first, actions sit in one row. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .modal-backdrop {
+    padding: 0;
+  }
+  .modal {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding: max(var(--space-sm), env(safe-area-inset-top))
+      max(var(--space-2xl), env(safe-area-inset-right)) 0
+      max(var(--space-2xl), env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+  }
+  .modal > * {
+    flex: none;
+  }
+  .entry-modes {
+    margin: var(--space-xs) 0;
+  }
+  .entry-modes button {
+    padding: var(--space-xs) var(--space-lg);
+  }
+  .modal > .source-text-field {
+    flex: 1 1 auto;
+    min-height: 64px;
+    display: flex;
+    flex-direction: column;
+  }
+  .source-text-field > label {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin-bottom: var(--space-xs);
+  }
+  .source-text-field textarea {
+    flex: 1 1 auto;
+    min-height: 0;
+    resize: none;
+  }
+  .modal .import-actions {
+    flex-direction: row;
+    align-items: center;
+    margin-top: auto;
+    padding-top: var(--space-sm);
+    padding-bottom: max(var(--space-sm), env(safe-area-inset-bottom));
+  }
+  .import-actions > .primary {
+    flex: 1 1 auto;
+    width: auto;
   }
 }

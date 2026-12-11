@@ -89,9 +89,9 @@ export function SourceImport({
       <>
         <ImportSteps current="review" path={sourceImport.reviewPath} />
         {draftControls}
-        {consent}
         <ImportPreview
           rows={previewRows}
+          categoryConsent={consent}
           unreadLines={sourceImport.unreadLines}
           onRowsChange={sourceImport.setPreviewRows}
           bulkPeople={sourceImport.bulkPeople}
@@ -133,16 +133,16 @@ export function SourceImport({
         </label>
       </div>
       {!captured && (
-        <StatementFileDrop disabled={busy} onFile={file => void sourceImport.readFile(file)} />
-      )}
-      {partPicker}
-      {!captured && (
-        <button
-          disabled={busy || fileReading || !raw.trim()}
-          onClick={sourceImport.toggleTableReview}
-        >
-          표 구조 확인
-        </button>
+        <div className="source-tools">
+          <StatementFileDrop disabled={busy} onFile={file => void sourceImport.readFile(file)} />
+          {partPicker}
+          <button
+            disabled={busy || fileReading || !raw.trim()}
+            onClick={sourceImport.toggleTableReview}
+          >
+            표 구조 확인
+          </button>
+        </div>
       )}
       {consent}
       <ReadAction

@@ -12,12 +12,16 @@ import type { UnreadLine } from '../../domain/extraction/unread-lines';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, CircleAlert, Undo2 } from 'lucide-react';
 import { CategorySelect, categoryLabel } from '../ledger/CategorySelect';
-import { signedWon } from '../../domain/ledger';
 import { AmountInput } from './AmountInput';
 import { StepActions } from './ImportSteps';
 import { PeopleFields, type People } from '../ledger/PeopleFields';
 import { RefundLink } from './RefundLink';
-import type { PreviewField, PreviewProblems, ReviewedRow } from '../../domain/import-review';
+import {
+  sumReviewedRows,
+  type PreviewField,
+  type PreviewProblems,
+  type ReviewedRow,
+} from '../../domain/import-review';
 
 /** One read row the user reviews and corrects before it is imported. */
 export type PreviewRow = ReviewedRow &
@@ -149,7 +153,8 @@ function PreviewRowFields({
             kindFieldLabel="거래 종류"
             initialTyped={row.amount === null ? '' : String(row.amount)}
             amountWon={row.amount}
-            invalid={invalid('amount')}
+            placeholder="입력 필요"
+            invalid={invalid('amount') || row.amount === null || undefined}
             showProblem
             onAmount={amountWon => onPatch({ amount: amountWon })}
           />
@@ -473,17 +478,30 @@ function BulkTools({
   );
 }
 
-/** The rows' net in won, as the ledger counts it: refunds subtract. */
-function readTotalWon(rows: readonly PreviewRow[]): number {
-  return rows.reduce(
-    (total, row) => total + signedWon({ kind: row.kind ?? 'purchase', amount: row.amount ?? 0 }),
-    0,
+/** The rows' count and exact net; rows left out of the net for want of an amount are flagged beside it. */
+function DraftsTotal({ rows }: { rows: readonly PreviewRow[] }) {
+  const { netWon, rowsWithoutAmount } = sumReviewedRows(rows);
+
+  return (
+    <h3>
+      {rows.length}건 <span className="money">{netWon.toLocaleString('ko-KR')}원</span>
+      {rowsWithoutAmount > 0 && (
+        <>
+          {' '}
+          <span className="total-incomplete">
+            <CircleAlert size={14} aria-hidden="true" />
+            금액 없음 {rowsWithoutAmount}건
+          </span>
+        </>
+      )}
+    </h3>
   );
 }
 
 /** The read rows, with bulk corrections, for the user to check before importing them. */
 export function ImportPreview({
   rows,
+  categoryConsent,
   unreadLines,
   onRowsChange,
   bulkPeople,
@@ -502,6 +520,7 @@ export function ImportPreview({
   onSubmit,
 }: {
   rows: PreviewRow[];
+  categoryConsent: ReactNode;
   unreadLines: readonly UnreadLine[];
   onRowsChange: (update: PreviewRowsUpdate) => void;
   bulkPeople: People;
@@ -558,28 +577,26 @@ export function ImportPreview({
     <section className="drafts import-step" aria-label="가져온 내역 확인">
       <fieldset className="import-step-body" disabled={disabled}>
         <div className="drafts-heading">
-          <h3>
-            {rows.length}건{' '}
-            <span className="money">{readTotalWon(rows).toLocaleString('ko-KR')}원</span>
-          </h3>
+          <DraftsTotal rows={rows} />
           {onClassify && (
             <button type="button" className="secondary" onClick={onClassify}>
               분류 다시 제안받기
             </button>
           )}
         </div>
-        <BulkTools
-          rowCount={rows.length}
-          bulkPeople={bulkPeople}
-          onBulkPeopleChange={onBulkPeopleChange}
-          bulkIssuer={bulkIssuer}
-          onBulkIssuerChange={onBulkIssuerChange}
-          members={members}
-          busy={busy}
-          onRowsChange={onRowsChange}
-        />
-        <UnreadLines lines={unreadLines} />
         <div className="step-scroll draft-list" role="group" aria-label="가져온 내역">
+          {categoryConsent}
+          <BulkTools
+            rowCount={rows.length}
+            bulkPeople={bulkPeople}
+            onBulkPeopleChange={onBulkPeopleChange}
+            bulkIssuer={bulkIssuer}
+            onBulkIssuerChange={onBulkIssuerChange}
+            members={members}
+            busy={busy}
+            onRowsChange={onRowsChange}
+          />
+          <UnreadLines lines={unreadLines} />
           {rows.map((row, index) => {
             const rowProblems = problems.get(row.clientId);
             const open =
