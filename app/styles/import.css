@@ -785,8 +785,9 @@
   margin: var(--space-xs) 0 0;
 }
 .draft-list {
+  --draft-summary-height: 60px;
   padding-top: var(--space-sm);
-  scroll-padding-top: 56px;
+  scroll-padding-top: var(--draft-summary-height);
 }
 .draft-summary {
   display: grid;
@@ -795,7 +796,7 @@
   justify-content: stretch;
   gap: var(--space-sm);
   width: 100%;
-  min-height: 48px;
+  min-height: var(--draft-summary-height);
   padding: var(--space-sm) var(--space-md);
   text-align: left;
 }

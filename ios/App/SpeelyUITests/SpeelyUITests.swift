@@ -1095,26 +1095,26 @@ final class SpeelyUITests: XCTestCase {
   ) {
     let bulkIssuer = webView.textFields["적용할 카드사"]
     let bulkTools = firstElement(in: webView.descendants(matching: .any), labelled: "한 번에 바꾸기")
-    tapStep(app, bulkTools, shows: bulkIssuer)
+    let reviewRows = reviewList(webView)
+    tapStep(app, bulkTools, shows: bulkIssuer, within: reviewRows)
     let applyBulkIssuer = webView.buttons["미리보기 2건의 카드사 변경"]
     XCTAssertTrue(bulkIssuer.waitForExistence(timeout: 15))
     XCTAssertFalse(applyBulkIssuer.isEnabled)
-    focusVisibleField(app, bulkIssuer)
+    focusVisibleField(app, bulkIssuer, within: reviewRows)
     bulkIssuer.typeText("하나카드")
     dismissKeyboard()
     let issuers = webView.textFields.matching(identifier: "카드사")
     XCTAssertEqual(issuers.count, 2)
     XCTAssertEqual(issuers.element(boundBy: 0).value as? String, "시험카드")
-    tapVisibleControl(app, applyBulkIssuer)
+    tapVisibleControl(app, applyBulkIssuer, within: reviewRows)
     for issuerIndex in 0..<2 {
       XCTAssertEqual(issuers.element(boundBy: issuerIndex).value as? String, "하나카드")
     }
 
-    // On a phone the open bulk tools leave the list a strip too short to scroll a row into.
-    tapVisibleControl(app, bulkTools)
+    tapVisibleControl(app, bulkTools, within: reviewRows)
     waitForDisappearance(of: bulkIssuer, timeout: 10)
     let secondIssuer = issuers.element(boundBy: 1)
-    focusVisibleField(app, secondIssuer, within: reviewList(webView))
+    focusVisibleField(app, secondIssuer, within: reviewRows)
     // Put the caret beyond the short existing value, then use actual
     // keyboard deletion rather than a transient selection menu.
     secondIssuer.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
@@ -1167,10 +1167,13 @@ final class SpeelyUITests: XCTestCase {
 
   /// WebKit can drop a tap that lands while a live refresh commits. A step control is tapped again
   /// only while what it shows has not appeared: a blind retry would skip a step or fold a section.
-  private func tapStep(_ app: XCUIApplication, _ control: XCUIElement, shows next: XCUIElement) {
+  private func tapStep(
+    _ app: XCUIApplication, _ control: XCUIElement, shows next: XCUIElement,
+    within region: XCUIElement? = nil
+  ) {
     XCTAssertTrue(control.waitForExistence(timeout: 15))
     for _ in 0..<switchTaps {
-      tapVisibleControl(app, control)
+      tapVisibleControl(app, control, within: region)
       if next.waitForExistence(timeout: stepSettleTimeout) { return }
     }
     XCTFail("\(control.label) never showed \(next.label) after \(switchTaps) taps")
@@ -1191,7 +1194,7 @@ final class SpeelyUITests: XCTestCase {
     XCTFail("Preview row \(position) never opened after \(switchTaps) taps")
   }
 
-  /// The review step's rows scroll inside this group, between the pinned header and actions.
+  /// The review step's tools and rows scroll inside this group, between the pinned header and actions.
   private func reviewList(_ webView: XCUIElement) -> XCUIElement {
     firstElement(in: webView.otherElements, labelled: "가져온 내역")
   }

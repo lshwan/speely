@@ -103,22 +103,25 @@ export function previewRowProblems(
   return problems;
 }
 
-/** The reviewed rows' exact net in integer won, and how many rows it leaves out for want of an amount. */
-export type ReviewedRowsTotal = { netWon: number; rowsWithoutAmount: number };
+/** The reviewed rows' exact net in integer won, and how many rows it leaves out. */
+export type ReviewedRowsTotal = { netWon: number; rowsLeftOut: number };
 
 /**
  * What the reviewed rows move the ledger by, as saved (refunds subtract; an unset kind counts as a
- * purchase). A row whose amount is missing or would not save is left out and counted, never read as 0.
+ * purchase). A row whose amount or currency would not save (missing, invalid, not won) is left out and
+ * counted, never read as 0 or added as won.
  */
 export function sumReviewedRows(rows: readonly ReviewedRow[]): ReviewedRowsTotal {
   return rows.reduce<ReviewedRowsTotal>(
     (total, row) => {
       const amount = transactionInputSchema.shape.amount.safeParse(row.amount);
-      if (!amount.success) return { ...total, rowsWithoutAmount: total.rowsWithoutAmount + 1 };
+      const currency = transactionInputSchema.shape.currency.safeParse(row.currency);
+      if (!amount.success || !currency.success)
+        return { ...total, rowsLeftOut: total.rowsLeftOut + 1 };
       const rowWon = signedWon({ kind: row.kind ?? 'purchase', amount: amount.data });
       return { ...total, netWon: total.netWon + rowWon };
     },
-    { netWon: 0, rowsWithoutAmount: 0 },
+    { netWon: 0, rowsLeftOut: 0 },
   );
 }
 

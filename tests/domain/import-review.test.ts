@@ -72,7 +72,7 @@ it('asks before Back closes the import sheet over unkept read rows, and never cl
   expect(sheetBackStep({ busy: true, askingToKeep: false, leavesUnkeptRows: true })).toBe('wait');
 });
 
-it('nets the reviewed rows in exact won and counts, never zeroes, the rows without a saveable amount', () => {
+it('nets the reviewed rows in exact won and counts, never zeroes or adds, rows without a saveable won amount', () => {
   const rows = [
     reviewedRow({ amount: 12_500 }),
     reviewedRow({ amount: 4_800, kind: 'refund' }),
@@ -81,8 +81,11 @@ it('nets the reviewed rows in exact won and counts, never zeroes, the rows witho
     reviewedRow({ amount: 1_000_000_001 }),
     reviewedRow({ amount: 0 }),
     reviewedRow({ amount: 12.5 }),
+    reviewedRow({ amount: 1_500, currency: 'JPY' }),
+    reviewedRow({ amount: 13, currency: 'USD' }),
+    reviewedRow({ amount: 2_000, currency: null }),
   ];
 
-  expect(sumReviewedRows(rows)).toEqual({ netWon: 10_700, rowsWithoutAmount: 4 });
-  expect(sumReviewedRows([])).toEqual({ netWon: 0, rowsWithoutAmount: 0 });
+  expect(sumReviewedRows(rows)).toEqual({ netWon: 10_700, rowsLeftOut: 7 });
+  expect(sumReviewedRows([])).toEqual({ netWon: 0, rowsLeftOut: 0 });
 });

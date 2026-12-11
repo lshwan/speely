@@ -1,7 +1,7 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { registerSyntheticAccount, type SyntheticAccount } from './helpers/ledger-accounts';
 import { rememberedSessionOwner } from './helpers/remembered-session';
-import { expectDialogFits } from './helpers/import-steps';
+import { expectDialogFits, expectUncovered } from './helpers/import-steps';
 import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 
 const viewports = [
@@ -15,17 +15,6 @@ async function openImport(page: Page): Promise<Locator> {
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('카드 사용 원문', { exact: true })).toBeVisible();
   return dialog;
-}
-
-/** The control is on screen and a tap at its middle reaches it, not something drawn over it. */
-async function expectUncovered(control: Locator): Promise<void> {
-  await expect(control).toBeInViewport({ ratio: 1 });
-  const reached = await control.evaluate(element => {
-    const box = element.getBoundingClientRect();
-    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-    return hit !== null && element.contains(hit);
-  });
-  expect(reached).toBe(true);
 }
 
 const test = base.extend<{ account: SyntheticAccount }>({

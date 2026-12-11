@@ -7,6 +7,7 @@ import {
 import {
   approveTableRows,
   expectDialogFits,
+  expectUncovered,
   nextTableStep,
   openBulkTools,
   openPreviewRow,
@@ -205,6 +206,15 @@ for (const viewport of reviewViewports)
     const listBox = await list.boundingBox();
     if (!summary || !listBox) throw new Error('The open draft or its list has no box.');
     expect(summary.y).toBeGreaterThanOrEqual(listBox.y - 1);
+
+    const merchant = foreign.getByLabel('가맹점', { exact: true });
+    await foreign
+      .getByRole('button', { name: '이 내역 제외', exact: true })
+      .evaluate(exclude => exclude.scrollIntoView({ block: 'start' }));
+    await expect(merchant).not.toBeInViewport();
+    // WebKit brings a focused field only to the list's nearest edge (Chromium centres it).
+    await merchant.evaluate(field => field.scrollIntoView({ block: 'nearest' }));
+    await expectUncovered(merchant);
     await page.screenshot({ path: testInfo.outputPath(`paste-review-${viewport.width}.png`) });
   });
 
@@ -219,7 +229,7 @@ test('a draft without a readable amount is shown empty and left out of the total
   const foreignAmount = foreign.getByLabel('금액', { exact: true });
 
   await expect(heading).toHaveText(
-    `${pastedRowCount + 1}건 ${pastedTotalWon.toLocaleString('ko-KR')}원 금액 없음 1건`,
+    `${pastedRowCount + 1}건 ${pastedTotalWon.toLocaleString('ko-KR')}원 합계 제외 1건`,
   );
   await openPreviewRow(foreign);
   await expect(foreignAmount).toHaveValue('');
@@ -227,6 +237,10 @@ test('a draft without a readable amount is shown empty and left out of the total
   await expect(foreignAmount).toHaveAttribute('aria-invalid', 'true');
 
   await foreignAmount.fill('5000');
+  await expect(heading).toHaveText(
+    `${pastedRowCount + 1}건 ${pastedTotalWon.toLocaleString('ko-KR')}원 합계 제외 1건`,
+  );
+  await foreign.getByRole('combobox', { name: '통화', exact: true }).selectOption('KRW');
   await expect(heading).toHaveText(
     `${pastedRowCount + 1}건 ${(pastedTotalWon + 5000).toLocaleString('ko-KR')}원`,
   );
@@ -236,7 +250,7 @@ test('a draft without a readable amount is shown empty and left out of the total
   await first.getByLabel('금액', { exact: true }).fill('99999999999999999999');
   await expect(first.getByText('금액은 1,000,000,000원까지 입력할 수 있어요.')).toBeVisible();
   await expect(heading).toHaveText(
-    `${pastedRowCount + 1}건 ${(pastedTotalWon + 5000 - pastedAmountWon(0)).toLocaleString('ko-KR')}원 금액 없음 1건`,
+    `${pastedRowCount + 1}건 ${(pastedTotalWon + 5000 - pastedAmountWon(0)).toLocaleString('ko-KR')}원 합계 제외 1건`,
   );
 });
 

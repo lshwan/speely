@@ -478,19 +478,19 @@ function BulkTools({
   );
 }
 
-/** The rows' count and exact net; rows left out of the net for want of an amount are flagged beside it. */
+/** The rows' count and exact net; rows left out of the net (no won amount) are flagged beside it. */
 function DraftsTotal({ rows }: { rows: readonly PreviewRow[] }) {
-  const { netWon, rowsWithoutAmount } = sumReviewedRows(rows);
+  const { netWon, rowsLeftOut } = sumReviewedRows(rows);
 
   return (
     <h3>
       {rows.length}건 <span className="money">{netWon.toLocaleString('ko-KR')}원</span>
-      {rowsWithoutAmount > 0 && (
+      {rowsLeftOut > 0 && (
         <>
           {' '}
           <span className="total-incomplete">
             <CircleAlert size={14} aria-hidden="true" />
-            금액 없음 {rowsWithoutAmount}건
+            합계 제외 {rowsLeftOut}건
           </span>
         </>
       )}
