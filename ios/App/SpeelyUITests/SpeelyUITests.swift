@@ -954,14 +954,11 @@ final class SpeelyUITests: XCTestCase {
   private func resumeTableDraftAfterRestart(
     _ app: XCUIApplication, _ webView: XCUIElement, originalCardText: String
   ) {
-    tapTableButton(app, webView, "원문과 확인 내역 보관")
-    XCTAssertTrue(
-      webView.staticTexts["원문과 확인 내역을 이 기기에 암호화해 보관했어요."].waitForExistence(timeout: 15))
+    tapStep(app, webView.buttons["원문과 확인 내역 보관"], shows: importDraftKeptNotice(webView))
 
     let restarted = relaunch(app)
     tapAfterAppearing(restarted.buttons["소비 가져오기"].firstMatch, timeout: 30)
-    tapTableButton(app, restarted, "가져오기 초안 이어 쓰기")
-    XCTAssertTrue(restarted.buttons["표 확인 닫기"].waitForExistence(timeout: 15))
+    tapStep(app, restarted.buttons["가져오기 초안 이어 쓰기"], shows: restarted.buttons["표 확인 닫기"])
     tapStep(app, restarted.buttons["표 확인 닫기"], shows: restarted.textViews["카드 사용 원문"])
     XCTAssertEqual(restarted.textViews["카드 사용 원문"].value as? String, originalCardText)
     tapStep(app, restarted.buttons["표 구조 확인"], shows: restarted.buttons["표 확인 닫기"])
@@ -1139,13 +1136,14 @@ final class SpeelyUITests: XCTestCase {
     firstAmount.typeText("9100")
     dismissKeyboard()
     XCTAssertEqual(firstAmount.value as? String, "9,100")
-    tapRevealed(webView.buttons["원문과 확인 내역 보관"], in: webView)
-    XCTAssertTrue(
-      webView.staticTexts["원문과 확인 내역을 이 기기에 암호화해 보관했어요."].waitForExistence(timeout: 20))
+    let keep = webView.buttons["원문과 확인 내역 보관"]
+    tapUntilShown(importDraftKeptNotice(webView), by: keep) { tapRevealed(keep, in: webView) }
 
     let restarted = relaunch(app)
     tapAfterAppearing(restarted.buttons["소비 가져오기"].firstMatch, timeout: 30)
-    tapAfterAppearing(restarted.buttons["가져오기 초안 이어 쓰기"], timeout: 20)
+    let resume = restarted.buttons["가져오기 초안 이어 쓰기"]
+    XCTAssertTrue(resume.waitForExistence(timeout: 20))
+    tapUntilShown(reviewList(restarted), by: resume) { resume.tap() }
     openPreviewRow(app, restarted, position: 1, merchant: "테스트식당")
     openPreviewRow(app, restarted, position: 2, merchant: "다정카페")
     let amounts = restarted.textFields.matching(identifier: "금액")
@@ -1172,8 +1170,14 @@ final class SpeelyUITests: XCTestCase {
     within region: XCUIElement? = nil
   ) {
     XCTAssertTrue(control.waitForExistence(timeout: 15))
+    tapUntilShown(next, by: control) { tapVisibleControl(app, control, within: region) }
+  }
+
+  /// Repeats a tap WebKit may have dropped while what it shows has not appeared. Only for a tap
+  /// that is harmless to land twice, such as a step, a keep or a resume.
+  private func tapUntilShown(_ next: XCUIElement, by control: XCUIElement, tap: () -> Void) {
     for _ in 0..<switchTaps {
-      tapVisibleControl(app, control, within: region)
+      tap()
       if next.waitForExistence(timeout: stepSettleTimeout) { return }
     }
     XCTFail("\(control.label) never showed \(next.label) after \(switchTaps) taps")
@@ -1192,6 +1196,10 @@ final class SpeelyUITests: XCTestCase {
       if editor.waitForExistence(timeout: switchSettleTimeout) { return }
     }
     XCTFail("Preview row \(position) never opened after \(switchTaps) taps")
+  }
+
+  private func importDraftKeptNotice(_ webView: XCUIElement) -> XCUIElement {
+    webView.staticTexts["원문과 확인 내역을 이 기기에 암호화해 보관했어요."]
   }
 
   /// The review step's tools and rows scroll inside this group, between the pinned header and actions.
