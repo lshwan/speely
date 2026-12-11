@@ -10,15 +10,11 @@ status: active
 src: agent
 touches:
   - app/import/TableReviewSteps.tsx
+  - app/import/TableImportReview.tsx
   - domain/extraction/table-import.ts
   - tests/domain/table-import.test.ts
   - tests/e2e/table-sign-selection.spec.ts
-  - app/import/TableImportReview.tsx
   - tests/e2e/table-review.spec.ts
-  - app/account/useSettingsSection.ts
-  - app/import/ImportDialog.tsx
-  - app/import/IssuerStatus.tsx
-  - app/ledger/PeoplePopover.tsx
 ---
 
 ## Decided
