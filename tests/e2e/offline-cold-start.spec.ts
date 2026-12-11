@@ -400,3 +400,43 @@ test('a held offline request that is full says so in Korean and keeps what it ho
   await expect(held).toContainText('HELD ROW 99');
   await expect(held).not.toContainText('ONE TOO MANY');
 });
+
+const sheetViewports = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'desktop', width: 1440, height: 900 },
+] as const;
+
+test('the held request sheet on an offline start keeps the import sheet type and fits the screen', async ({
+  page,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '오프라인 시트');
+  await page.goto('/');
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
+
+  await startOffline(page);
+  await recordOffline(page, 'SHEET CAFE', 5000);
+  const held = page.getByRole('region', { name: '보관된 등록 요청' });
+  await expect(held).not.toContainText('요청 ID');
+
+  for (const viewport of sheetViewports) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const typeMatchesBody = await held.getByRole('status').evaluate(status => {
+      const statusStyle = getComputedStyle(status);
+      const bodyStyle = getComputedStyle(document.body);
+      return (
+        statusStyle.fontSize === bodyStyle.fontSize &&
+        statusStyle.fontWeight === bodyStyle.fontWeight
+      );
+    });
+    expect(typeMatchesBody, viewport.name).toBe(true);
+    const sheetOverflows = await page
+      .getByRole('dialog')
+      .evaluate(sheet => sheet.scrollHeight > sheet.clientHeight);
+    expect(sheetOverflows, viewport.name).toBe(false);
+    for (const name of ['소비 더 기록하기', '기기의 보관 요청 삭제'])
+      await expect(held.getByRole('button', { name, exact: true }), viewport.name).toBeInViewport({
+        ratio: 1,
+      });
+  }
+});

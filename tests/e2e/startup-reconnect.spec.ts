@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { submitRegistration, showSignUp } from './helpers/registration';
 import { e2eOrigin } from './helpers/e2e-servers';
 import { expectLedgerViews } from './helpers/ledger-views';
+import { rememberedSessionOwner } from './helpers/remembered-session';
 
 for (const revoked of [false, true])
   test(`startup reconnect revalidates the actual session (revoked=${revoked})`, async ({
@@ -17,6 +18,8 @@ for (const revoked of [false, true])
     await submitRegistration(page);
     await expect(page.locator('.big-money')).toHaveText('0원');
     const me = await (await page.request.get('/api/me')).json();
+    // The sign-out notice needs the device to remember this session before the offline restart.
+    await expect.poll(() => rememberedSessionOwner(page)).toBe(me.user.id);
 
     let offline = true,
       recoveryRequests = 0;
