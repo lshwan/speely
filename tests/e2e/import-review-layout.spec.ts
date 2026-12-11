@@ -7,9 +7,12 @@ import {
 import {
   approveTableRows,
   expectDialogFits,
+  expectUncovered,
   nextTableStep,
+  openBulkTools,
   openPreviewRow,
 } from './helpers/import-steps';
+import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 
 const viewports = [
   { name: 'phone', width: 390, height: 844 },
@@ -47,6 +50,70 @@ async function openTableReview(page: Page): Promise<Locator> {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('카드 사용 원문', { exact: true }).fill(longTable);
   await dialog.getByRole('button', { name: '표 구조 확인', exact: true }).click();
+  return dialog;
+}
+
+const pastedRowCount = 12;
+
+/** Five-digit amounts and two-digit names, so no line's amount or merchant is part of another's. */
+function pastedAmountWon(row: number): number {
+  return 10_000 + row * 1000;
+}
+
+function pastedMerchant(row: number): string {
+  return `합성식당${String(row + 1).padStart(2, '0')}`;
+}
+
+/** Card notifications the read turns into drafts, one the app cannot read an amount from and one it skips. */
+const pastedLines = [
+  ...Array.from(
+    { length: pastedRowCount },
+    (_, row) => `시험카드 승인 ${pastedAmountWon(row)}원 2026-12-04 12:00 ${pastedMerchant(row)}`,
+  ),
+  '시험카드 승인 USD 12.99 2026-12-04 09:00 해외가게',
+  '시험카드 승인 0원 2026-12-03 11:00 공짜가게',
+];
+
+/** The drafts' net when every amount reads: 10,000 + 11,000 + … + 21,000 won. */
+const pastedTotalWon = 186_000;
+
+async function openPasteReview(page: Page): Promise<Locator> {
+  const readable = Array.from({ length: pastedRowCount }, (_, row) =>
+    extractedRow({
+      issuer: '시험카드',
+      merchant: pastedMerchant(row),
+      amount: pastedAmountWon(row),
+      amountText: `${pastedAmountWon(row)}원`,
+      date: '2026-12-04',
+      time: '12:00',
+    }),
+  );
+  const foreign = extractedRow({
+    issuer: '시험카드',
+    merchant: '해외가게',
+    amount: 1,
+    amountText: '',
+    date: '2026-12-04',
+    time: '09:00',
+  });
+  await routeJevExtraction(page, () => ({
+    status: 200,
+    transactions: [
+      ...readable,
+      {
+        ...foreign,
+        amount: null,
+        currency: null,
+        evidence: { ...foreign.evidence, amount: null },
+        issues: ['amount:missing', 'currency:review'],
+      },
+    ],
+  }));
+  await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('카드 사용 원문', { exact: true }).fill(pastedLines.join('\n'));
+  await dialog.getByRole('button', { name: '내역 읽기', exact: true }).click();
+  await expect(dialog.locator('.draft')).toHaveCount(pastedRowCount + 1);
   return dialog;
 }
 
@@ -109,6 +176,83 @@ for (const viewport of viewports)
     await expect(register).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath(`preview-${viewport.width}.png`) });
   });
+
+const reviewViewports = viewports.filter(viewport => viewport.name !== 'tablet landscape');
+
+for (const viewport of reviewViewports)
+  test(`the read drafts keep most of the sheet with every block above them open on ${viewport.name}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const dialog = await openPasteReview(page);
+    await openBulkTools(page);
+    await dialog.getByText('읽지 않은 줄 1', { exact: true }).click();
+    await dialog.getByRole('button', { name: `확인한 내역 ${pastedRowCount + 1}건 등록` }).click();
+    await expect(dialog.getByRole('alert').filter({ hasText: '확인이 필요한 내역' })).toBeVisible();
+    await expectDialogFits(page, dialog);
+
+    const list = dialog.getByRole('group', { name: '가져온 내역', exact: true });
+    const listHeight = await list.evaluate(element => element.clientHeight);
+    const sheetHeight = await dialog.evaluate(element => element.clientHeight);
+    expect(listHeight / sheetHeight).toBeGreaterThanOrEqual(0.5);
+
+    const foreign = dialog
+      .locator('.draft')
+      .filter({ has: page.locator('.draft-merchant', { hasText: '해외가게' }) });
+    const category = foreign.getByRole('combobox', { name: '카테고리', exact: true });
+    await category.scrollIntoViewIfNeeded();
+    await expect(category).toBeInViewport();
+    const summary = await foreign.locator('.draft-summary').boundingBox();
+    const listBox = await list.boundingBox();
+    if (!summary || !listBox) throw new Error('The open draft or its list has no box.');
+    expect(summary.y).toBeGreaterThanOrEqual(listBox.y - 1);
+
+    const merchant = foreign.getByLabel('가맹점', { exact: true });
+    await foreign
+      .getByRole('button', { name: '이 내역 제외', exact: true })
+      .evaluate(exclude => exclude.scrollIntoView({ block: 'start' }));
+    await expect(merchant).not.toBeInViewport();
+    // WebKit brings a focused field only to the list's nearest edge (Chromium centres it).
+    await merchant.evaluate(field => field.scrollIntoView({ block: 'nearest' }));
+    await expectUncovered(merchant);
+    await page.screenshot({ path: testInfo.outputPath(`paste-review-${viewport.width}.png`) });
+  });
+
+test('a draft without a readable amount is shown empty and left out of the total, which says so', async ({
+  page,
+}) => {
+  const dialog = await openPasteReview(page);
+  const heading = dialog.getByRole('heading', { level: 3 }).first();
+  const foreign = dialog
+    .locator('.draft')
+    .filter({ has: page.locator('.draft-merchant', { hasText: '해외가게' }) });
+  const foreignAmount = foreign.getByLabel('금액', { exact: true });
+
+  await expect(heading).toHaveText(
+    `${pastedRowCount + 1}건 ${pastedTotalWon.toLocaleString('ko-KR')}원 합계 제외 1건`,
+  );
+  await openPreviewRow(foreign);
+  await expect(foreignAmount).toHaveValue('');
+  await expect(foreignAmount).not.toHaveAttribute('placeholder', '0');
+  await expect(foreignAmount).toHaveAttribute('aria-invalid', 'true');
+
+  await foreignAmount.fill('5000');
+  await expect(heading).toHaveText(
+    `${pastedRowCount + 1}건 ${pastedTotalWon.toLocaleString('ko-KR')}원 합계 제외 1건`,
+  );
+  await foreign.getByRole('combobox', { name: '통화', exact: true }).selectOption('KRW');
+  await expect(heading).toHaveText(
+    `${pastedRowCount + 1}건 ${(pastedTotalWon + 5000).toLocaleString('ko-KR')}원`,
+  );
+
+  const first = dialog.locator('.draft').first();
+  await openPreviewRow(first);
+  await first.getByLabel('금액', { exact: true }).fill('99999999999999999999');
+  await expect(first.getByText('금액은 1,000,000,000원까지 입력할 수 있어요.')).toBeVisible();
+  await expect(heading).toHaveText(
+    `${pastedRowCount + 1}건 ${(pastedTotalWon + 5000 - pastedAmountWon(0)).toLocaleString('ko-KR')}원 합계 제외 1건`,
+  );
+});
 
 test('a preview row reads its amount strictly in won and saves the exact integer', async ({
   page,

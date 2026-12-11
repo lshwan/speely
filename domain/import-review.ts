@@ -3,6 +3,7 @@ import {
   type ExtractedTransaction,
   type TransactionInput,
 } from './contracts';
+import { signedWon } from './ledger';
 
 /** A read row as the user has corrected it on the review screen. */
 export type ReviewedRow = ExtractedTransaction &
@@ -100,6 +101,28 @@ export function previewRowProblems(
     if (fields) problems.set(row.clientId, fields);
   }
   return problems;
+}
+
+/** The reviewed rows' exact net in integer won, and how many rows it leaves out. */
+export type ReviewedRowsTotal = { netWon: number; rowsLeftOut: number };
+
+/**
+ * What the reviewed rows move the ledger by, as saved (refunds subtract; an unset kind counts as a
+ * purchase). A row whose amount or currency would not save (missing, invalid, not won) is left out and
+ * counted, never read as 0 or added as won.
+ */
+export function sumReviewedRows(rows: readonly ReviewedRow[]): ReviewedRowsTotal {
+  return rows.reduce<ReviewedRowsTotal>(
+    (total, row) => {
+      const amount = transactionInputSchema.shape.amount.safeParse(row.amount);
+      const currency = transactionInputSchema.shape.currency.safeParse(row.currency);
+      if (!amount.success || !currency.success)
+        return { ...total, rowsLeftOut: total.rowsLeftOut + 1 };
+      const rowWon = signedWon({ kind: row.kind ?? 'purchase', amount: amount.data });
+      return { ...total, netWon: total.netWon + rowWon };
+    },
+    { netWon: 0, rowsLeftOut: 0 },
+  );
 }
 
 /** What Back or Escape does on the import sheet: it never drops read rows without asking. */

@@ -51,3 +51,14 @@ export async function expectDialogFits(page: Page, dialog: Locator): Promise<voi
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
 }
+
+/** The control is on screen and a tap at its middle reaches it, not something drawn over it. */
+export async function expectUncovered(control: Locator): Promise<void> {
+  await expect(control).toBeInViewport({ ratio: 1 });
+  const reached = await control.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return hit !== null && element.contains(hit);
+  });
+  expect(reached).toBe(true);
+}
