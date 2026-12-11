@@ -5,6 +5,10 @@ import {
   stagingWatchFilter,
 } from '../../scripts/device/exploratory/log-oracles';
 import {
+  describeLogSource,
+  logReadArguments,
+} from '../../scripts/operations/staging/cloud-logging';
+import {
   allOf,
   anyOf,
   loggedSince,
@@ -17,6 +21,7 @@ import {
 } from '../../scripts/operations/staging/server-error-responses';
 import {
   categorizationEntriesFilter,
+  categorizationReads,
   categorizationRequestsFilter,
   excludedGuestAgentErrorsFilter,
   rejectedRecordsFilter,
@@ -146,6 +151,40 @@ describe('the other filters of the staging logs step and the blind session', () 
     expect(() =>
       tracedRecordsFilter(scope, { source: 'server', traceId: `${traceId}" OR "` }),
     ).toThrow('32 hex digits');
+  });
+});
+
+describe('where the categorization check reads', () => {
+  const reads = categorizationReads(scope, 'asia-northeast3');
+
+  it('reads _Default through its own view, since a project-scope read also returns the categorization bucket', () => {
+    expect(logReadArguments(reads.defaultBucket).slice(3)).toEqual([
+      '--project=speely-staging',
+      '--limit=1',
+      '--format=json',
+      '--bucket=_Default',
+      '--location=global',
+      '--view=_AllLogs',
+    ]);
+    expect(describeLogSource(reads.defaultBucket)).toBe('_Default bucket (global, _AllLogs view)');
+  });
+
+  it('reads its own bucket in the run’s region, with the same filter', () => {
+    expect(logReadArguments(reads.ownBucket).slice(6)).toEqual([
+      '--bucket=jev-categorization',
+      '--location=asia-northeast3',
+      '--view=_AllLogs',
+    ]);
+    expect(describeLogSource(reads.ownBucket)).toBe(
+      'jev-categorization bucket (asia-northeast3, _AllLogs view)',
+    );
+    expect(reads.ownBucket.filter).toBe(reads.defaultBucket.filter);
+  });
+
+  it('names a read without a bucket as the project scope', () => {
+    expect(describeLogSource({ project: 'speely-staging', filter: 'a', limit: 1 })).toBe(
+      'project scope',
+    );
   });
 });
 

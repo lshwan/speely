@@ -1,3 +1,4 @@
+import { defaultLogBucket, type LogQuery } from './cloud-logging';
 import { allOf, loggedSince, negated, tracedAs } from './cloud-logging-filter';
 
 // The Cloud Logging filters the staging logs step reads with, besides the 5xx one in server-error-responses.ts.
@@ -60,6 +61,23 @@ export function excludedGuestAgentErrorsFilter(scope: RunLogScope): string {
 
 export function categorizationEntriesFilter(scope: RunLogScope): string {
   return allOf([`jsonPayload.logStream="${categorizationStream}"`, loggedSince(scope.since)]);
+}
+
+/** The reads that show the categorization log in its own bucket and nowhere in _Default. */
+export function categorizationReads(
+  scope: RunLogScope,
+  region: string,
+): { readonly ownBucket: LogQuery; readonly defaultBucket: LogQuery } {
+  const filter = categorizationEntriesFilter(scope);
+  return {
+    ownBucket: {
+      project: scope.project,
+      filter,
+      limit: 1,
+      bucket: { name: categorizationStream, location: region },
+    },
+    defaultBucket: { project: scope.project, filter, limit: 1, bucket: defaultLogBucket },
+  };
 }
 
 export function categorizationRequestsFilter(scope: RunLogScope): string {
