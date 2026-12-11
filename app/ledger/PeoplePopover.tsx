@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useId, useRef, type KeyboardEvent } from 'react';
 import type { Member } from '../../domain/contracts';
+import { useBackHandler } from '../native/useBackHandler';
 import { PeopleFields, type People } from './PeopleFields';
 import { PersonAvatar } from './PersonAvatar';
 
@@ -67,6 +68,7 @@ export function PeoplePopover({
   const editable = access !== 'read';
 
   const close = useEffectEvent(() => onOpenChange(false));
+  useBackHandler(open ? () => onOpenChange(false) : null);
 
   useEffect(() => {
     if (!open) return;

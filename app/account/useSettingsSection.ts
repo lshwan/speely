@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { useBackHandler } from '../native/useBackHandler';
 
 export const settingsSections = [
   'password',
@@ -22,7 +23,7 @@ function sectionOfEntry(entry: unknown): SettingsSection | null {
 
 /**
  * Which settings sub-screen is open. Each one is a history entry, so the browser's back
- * and Android's hardware back (the WebView goes back in history) return to the index.
+ * returns to the index; Android's Back does too, through close.
  */
 export function useSettingsSection(): {
   section: SettingsSection | null;
@@ -30,6 +31,7 @@ export function useSettingsSection(): {
   close: () => void;
 } {
   const [section, setSection] = useState<SettingsSection | null>(null);
+  useBackHandler(section === null ? null : close);
 
   useEffect(() => {
     const followHistory = (event: PopStateEvent) => setSection(sectionOfEntry(event.state));
