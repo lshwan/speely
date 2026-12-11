@@ -20,6 +20,8 @@ touches:
   - tests/e2e/import-entry-layout.spec.ts
   - tests/e2e/import-review-layout.spec.ts
   - app/import/AmountInput.tsx
+  - app/import/SourceImport.tsx
+  - playwright.config.ts
 ---
 
 ## Decided
@@ -34,6 +36,7 @@ touches:
   - the sheet goes full-screen and the paste box is the part that shrinks;
   - the two actions share a row.
   The file picker and 표 구조 확인 share a wrapping row at every size.
+- Start a Playwright run in a worktree only when no other run, yours or a reviewer subagent's, is active there. Every run shares `test-results/`, and a run that starts clears it under the other run.
 
 ## Tried and ruled out
 - Capping the open disclosures' height above the list: still too little room on a phone.
@@ -44,5 +47,7 @@ touches:
 - Chromium centres a field when it focuses it, but WebKit only scrolls it to the nearest edge. To test the sticky-header case, use `scrollIntoView({ block: 'nearest' })`, not `focus()`.
 - In the landscape flex sheet, the paste box's label needs `min-height: 0`, or the textarea paints over the file picker.
 - iOS UI tests: reveal bulk-tools controls inside `reviewList(webView)` (`tapStep` takes the region).
+- If the only failures are `browserContext.close: ENOENT` on `.playwright-artifacts-N/traces/*.trace`, the cause is a collision between two runs, not the change; the tests themselves passed. Rerun those specs alone.
+- A reviewer brief says whether a Playwright run is active in the worktree.
 
-In the code: domain/import-review.ts (sumReviewedRows), app/import/ImportPreview.tsx (DraftsTotal), app/import/AmountInput.tsx (placeholder), app/import/SourceImport.tsx (.source-tools), app/styles/import.css (--draft-summary-height, landscape block, .step-actions:has(> .save-problems)), tests/e2e/helpers/import-steps.ts (expectUncovered), ios/App/SpeelyUITests/SpeelyUITests.swift (editIssuersInBulk).
+In the code: domain/import-review.ts (sumReviewedRows), app/import/ImportPreview.tsx (DraftsTotal), app/import/AmountInput.tsx (placeholder), app/import/SourceImport.tsx (.source-tools), app/styles/import.css (--draft-summary-height, landscape block, .step-actions:has(> .save-problems)), tests/e2e/helpers/import-steps.ts (expectUncovered), ios/App/SpeelyUITests/SpeelyUITests.swift (editIssuersInBulk), playwright.config.ts (outputDir test-results).
