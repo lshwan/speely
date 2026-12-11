@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 
 import { ClipboardPaste, CloudOff, PenLine, X } from 'lucide-react';
 import type { DuplicateResolution } from '../../domain/duplicates';
 import type { GroupCategory, Transaction, TransactionInput } from '../../domain/contracts';
+import { sheetBackStep } from '../../domain/import-review';
 import type { CapturedRecord } from '../native/capture';
 import type { PendingImport } from '../offline/import-outbox';
 import type { CategoryConsentState } from './CategoryConsent';
@@ -16,6 +17,7 @@ import {
   postTransactions,
   type ImportDelivery,
 } from './transaction-save';
+import { BackStackContext, useBackLayer } from '../native/useBackHandler';
 import { useCategorySuggestions } from './useCategorySuggestions';
 import { useDialogActivity } from './useDialogActivity';
 import { useDialogFocusTrap } from './useDialogFocusTrap';
@@ -92,6 +94,7 @@ export function ImportDialog({
   const [unkeptClosePrompt, setUnkeptClosePrompt] = useState(false);
   const [heldCompletion, setHeldCompletion] = useState<ImportResult | null>(null);
   const { dialogRef, keepTabInDialog } = useDialogFocusTrap(open);
+  const innerBackStack = useBackLayer(open ? stepBack : null);
 
   async function persist(
     transactions: TransactionInput[],
@@ -216,8 +219,12 @@ export function ImportDialog({
     setUnkeptClosePrompt(true);
   }
 
+  function leavesUnkeptRowsOnClose(): boolean {
+    return sourceImport.hasUnkeptReview && !previewStagedOnDevice();
+  }
+
   function requestClose() {
-    if (sourceImport.hasUnkeptReview && !previewStagedOnDevice()) {
+    if (leavesUnkeptRowsOnClose()) {
       setUnkeptClosePrompt(true);
       return;
     }
@@ -234,10 +241,35 @@ export function ImportDialog({
   function handleDialogKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'Escape' && !busy) {
       event.preventDefault();
-      if (unkeptClosePrompt) setUnkeptClosePrompt(false);
-      else requestClose();
+      stepBack();
     }
     keepTabInDialog(event);
+  }
+
+  /** Escape and Android's Back: answer the keep prompt with 계속 확인, else close as the X does. */
+  function stepBack() {
+    const step = sheetBackStep({
+      busy,
+      askingToKeep: unkeptClosePrompt,
+      leavesUnkeptRows: leavesUnkeptRowsOnClose(),
+    });
+    switch (step) {
+      case 'wait':
+        return;
+      case 'stay':
+        setUnkeptClosePrompt(false);
+        return;
+      case 'ask-before-closing':
+        setUnkeptClosePrompt(true);
+        return;
+      case 'close':
+        closeDialog();
+        return;
+      default: {
+        const unhandled: never = step;
+        return unhandled;
+      }
+    }
   }
 
   function pendingAction(pending: PendingImport): PendingImportAction {
@@ -356,60 +388,62 @@ export function ImportDialog({
         aria-labelledby="import-title"
         onKeyDown={handleDialogKeyDown}
       >
-        <div className="panel-heading">
-          <h2 id="import-title">소비 가져오기</h2>
-          {delivery === 'hold-until-session-check' && (
-            <span className="offline-chip">
-              <CloudOff size={14} aria-hidden="true" />
-              오프라인
-            </span>
-          )}
-          <button aria-label="가져오기 닫기" disabled={busy} onClick={requestClose}>
-            <X size={21} />
-          </button>
-        </div>
-        {unkeptClosePrompt && (
-          <UnkeptReviewPrompt
-            busy={busy}
-            canKeep={sourceImport.canKeepDraft}
-            onKeepAndClose={() => void sourceImport.keepDraftAndClose(closeDialog)}
-            onClose={closeDialog}
-            onStay={() => {
-              setUnkeptClosePrompt(false);
-              dialogRef.current?.focus();
-            }}
-          />
-        )}
-        {view.type === 'entry' && !initialCapture && (
-          <div className="entry-modes">
-            <button
-              disabled={busy}
-              className={entryMode === 'source' ? 'active' : ''}
-              aria-pressed={entryMode === 'source'}
-              onClick={() => setEntryMode('source')}
-            >
-              <ClipboardPaste size={18} aria-hidden="true" />
-              붙여넣기 · 파일
-            </button>
-            <button
-              disabled={busy}
-              className={entryMode === 'manual' ? 'active' : ''}
-              aria-pressed={entryMode === 'manual'}
-              onClick={openManualEntry}
-            >
-              <PenLine size={18} aria-hidden="true" />
-              직접 기록
+        <BackStackContext value={innerBackStack}>
+          <div className="panel-heading">
+            <h2 id="import-title">소비 가져오기</h2>
+            {delivery === 'hold-until-session-check' && (
+              <span className="offline-chip">
+                <CloudOff size={14} aria-hidden="true" />
+                오프라인
+              </span>
+            )}
+            <button aria-label="가져오기 닫기" disabled={busy} onClick={requestClose}>
+              <X size={21} />
             </button>
           </div>
-        )}
-        {visibleError && (
-          <p role="alert" className="error">
-            {visibleError}
-          </p>
-        )}
-        {entryMode === 'source' && <ReadFailureNotice sourceImport={sourceImport} />}
-        <SourceImportProgress sourceImport={sourceImport} busy={busy} />
-        {renderView(view)}
+          {unkeptClosePrompt && (
+            <UnkeptReviewPrompt
+              busy={busy}
+              canKeep={sourceImport.canKeepDraft}
+              onKeepAndClose={() => void sourceImport.keepDraftAndClose(closeDialog)}
+              onClose={closeDialog}
+              onStay={() => {
+                setUnkeptClosePrompt(false);
+                dialogRef.current?.focus();
+              }}
+            />
+          )}
+          {view.type === 'entry' && !initialCapture && (
+            <div className="entry-modes">
+              <button
+                disabled={busy}
+                className={entryMode === 'source' ? 'active' : ''}
+                aria-pressed={entryMode === 'source'}
+                onClick={() => setEntryMode('source')}
+              >
+                <ClipboardPaste size={18} aria-hidden="true" />
+                붙여넣기 · 파일
+              </button>
+              <button
+                disabled={busy}
+                className={entryMode === 'manual' ? 'active' : ''}
+                aria-pressed={entryMode === 'manual'}
+                onClick={openManualEntry}
+              >
+                <PenLine size={18} aria-hidden="true" />
+                직접 기록
+              </button>
+            </div>
+          )}
+          {visibleError && (
+            <p role="alert" className="error">
+              {visibleError}
+            </p>
+          )}
+          {entryMode === 'source' && <ReadFailureNotice sourceImport={sourceImport} />}
+          <SourceImportProgress sourceImport={sourceImport} busy={busy} />
+          {renderView(view)}
+        </BackStackContext>
       </section>
     </div>
   );

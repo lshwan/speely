@@ -3,6 +3,7 @@ import { transactionInputSchema } from '../../domain/contracts';
 import {
   previewRowProblems,
   previewTransactionCandidate,
+  sheetBackStep,
   type ReviewedRow,
 } from '../../domain/import-review';
 
@@ -60,4 +61,12 @@ it('builds the same payload the save request parses for a row without problems',
     source: 'paste',
     refundOf: null,
   });
+});
+
+it('asks before Back closes the import sheet over unkept read rows, and never closes it silently', () => {
+  const idle = { busy: false, askingToKeep: false };
+  expect(sheetBackStep({ ...idle, leavesUnkeptRows: true })).toBe('ask-before-closing');
+  expect(sheetBackStep({ ...idle, leavesUnkeptRows: false })).toBe('close');
+  expect(sheetBackStep({ busy: false, askingToKeep: true, leavesUnkeptRows: true })).toBe('stay');
+  expect(sheetBackStep({ busy: true, askingToKeep: false, leavesUnkeptRows: true })).toBe('wait');
 });

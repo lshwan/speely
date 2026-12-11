@@ -6,6 +6,7 @@ import {
   FlaskConical,
   type LucideIcon,
 } from 'lucide-react';
+import { useBackHandler } from '../native/useBackHandler';
 import {
   cardIssuers,
   issuerSupport,
@@ -39,6 +40,7 @@ const pathLabels: Readonly<Record<IssuerInputPath, string>> = {
 /** Each card issuer's evidence on the input path in use, as counts that open to per-issuer badges. */
 export function IssuerStatus({ path }: { path: IssuerInputPath }) {
   const [open, setOpen] = useState(false);
+  useBackHandler(open ? () => setOpen(false) : null);
   const statuses = cardIssuers.map(issuer => ({
     issuer,
     kind: issuerSupport[issuer][path].status,

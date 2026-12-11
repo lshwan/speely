@@ -5,8 +5,5 @@
   "server": {
     "androidScheme": "https"
   },
-  "loggingBehavior": "none",
-  "plugins": {
-    "App": {"disableBackButtonHandler": true}
-  }
+  "loggingBehavior": "none"
 }

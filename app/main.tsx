@@ -2,6 +2,7 @@ import { DeletionRecoveryNotice } from './account/DeletionRecoveryNotice';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { BackButtonRoot } from './native/BackButtonRoot';
 import { startOfflineShell } from './offline/offline-shell';
 import './styles/tokens.css';
 import './styles/fonts.css';
@@ -16,8 +17,10 @@ import './styles/touch.css';
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <DeletionRecoveryNotice />
-    <App />
+    <BackButtonRoot>
+      <DeletionRecoveryNotice />
+      <App />
+    </BackButtonRoot>
   </React.StrictMode>,
 );
 

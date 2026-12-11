@@ -101,3 +101,16 @@ export function previewRowProblems(
   }
   return problems;
 }
+
+/** What Back or Escape does on the import sheet: it never drops read rows without asking. */
+export type SheetBackStep = 'wait' | 'stay' | 'ask-before-closing' | 'close';
+
+export function sheetBackStep(sheet: {
+  busy: boolean;
+  askingToKeep: boolean;
+  leavesUnkeptRows: boolean;
+}): SheetBackStep {
+  if (sheet.busy) return 'wait';
+  if (sheet.askingToKeep) return 'stay';
+  return sheet.leavesUnkeptRows ? 'ask-before-closing' : 'close';
+}
