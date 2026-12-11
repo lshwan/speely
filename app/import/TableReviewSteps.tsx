@@ -190,7 +190,7 @@ function eligibleRows(choice: TableRowChoice): readonly TablePreviewRow[] {
 }
 
 /** How many readable rows are left out, on the base the sign choice counts, then the unreadable ones. */
-function exclusionCount(rows: readonly TablePreviewRow[], selectedCount: number): string {
+function exclusionLabel(rows: readonly TablePreviewRow[], selectedCount: number): string {
   const readableCount = rows.filter(row => !row.reason).length;
   const unreadableCount = rows.length - readableCount;
   const excluded = `${String(readableCount - selectedCount)}개 제외`;
@@ -235,7 +235,7 @@ export function TableRowsStep({
         {overLimit && <RowBatchChoice eligible={eligible} onSelect={choice.onSelect} />}
       </div>
       <p className="row-count">
-        {selected.length}개 선택 · {exclusionCount(rows, selected.length)}
+        {selected.length}개 선택 · {exclusionLabel(rows, selected.length)}
       </p>
       {overLimit && <p role="status">한 번에 100건까지 가져올 수 있어요.</p>}
       <div className="step-scroll table-rows" role="group" aria-label="표의 행">
@@ -418,9 +418,9 @@ export function TableApproveStep({
         <p className="table-summary">
           <strong>{selected.length}건</strong>
           <span className="money">
-            {tableSelectionTotalWon(rows, selected).toLocaleString('ko-KR')}원
+            {tableSelectionTotalWon(rows, selected, kind).toLocaleString('ko-KR')}원
           </span>
-          <span className="muted">원화 · {exclusionCount(rows, selected.length)}</span>
+          <span className="muted">원화 · {exclusionLabel(rows, selected.length)}</span>
         </p>
         <div className="approve-grid">
           <label>

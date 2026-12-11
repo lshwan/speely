@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { records } from './csv-framing';
 import { importTextLimit } from './import-limits';
 import { dateSchema } from '../contracts';
+import { signedWon } from '../ledger';
 import { captureExtractionSchema } from './capture-reader';
 import { validateTableMapping, type TableMapping } from './table-mapping';
 
@@ -144,16 +145,33 @@ export function previewTableRows(
   });
 }
 
-/** The selected rows' exact signed sum in integer won. */
+/**
+ * The selected rows' exact total in integer won: the source rows' signed sum until a kind is
+ * chosen, then what saving them as that kind moves the ledger by (refunds count negative).
+ */
 export function tableSelectionTotalWon(
   rows: readonly TablePreviewRow[],
   selected: readonly number[],
+  kind: TableRowKindChoice,
 ): number {
   const chosen = new Set(selected);
-  return rows.reduce(
-    (total, row) => (chosen.has(row.rowIndex) && row.amount !== null ? total + row.amount : total),
-    0,
+  const amounts = rows.flatMap(row =>
+    chosen.has(row.rowIndex) && row.amount !== null ? [row.amount] : [],
   );
+  switch (kind) {
+    case '':
+      return amounts.reduce((total, amount) => total + amount, 0);
+    case 'purchase':
+    case 'refund':
+      return amounts.reduce(
+        (total, amount) => total + signedWon({ kind, amount: Math.abs(amount) }),
+        0,
+      );
+    default: {
+      const unhandled: never = kind;
+      return unhandled;
+    }
+  }
 }
 
 /** Row numbers as the rows step shows them, the first few then how many more. */

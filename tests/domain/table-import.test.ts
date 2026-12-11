@@ -116,14 +116,23 @@ describe('signed amounts', () => {
   it('keeps each row sign and totals the selection as an exact signed sum', () => {
     const rows = previewTableRows(mixed, 0, columns, '');
     expect(rows.map(row => row.amount)).toEqual([12_300, -45_000, 35_000, 0]);
-    expect(tableSelectionTotalWon(rows, [1, 2, 3])).toBe(2_300);
-    expect(tableSelectionTotalWon(rows, [2])).toBe(-45_000);
-    expect(tableSelectionTotalWon(previewTableRows(allNegative, 0, columns, ''), [1, 2])).toBe(
+    expect(tableSelectionTotalWon(rows, [1, 2, 3], '')).toBe(2_300);
+    expect(tableSelectionTotalWon(rows, [2], '')).toBe(-45_000);
+    expect(tableSelectionTotalWon(previewTableRows(allNegative, 0, columns, ''), [1, 2], '')).toBe(
       -4_250,
     );
-    expect(tableSelectionTotalWon(previewTableRows(allPositive, 0, columns, ''), [1, 2])).toBe(
+    expect(tableSelectionTotalWon(previewTableRows(allPositive, 0, columns, ''), [1, 2], '')).toBe(
       4_250,
     );
+  });
+
+  it('totals the selection as its ledger effect once a kind is chosen, refunds negative', () => {
+    const positiveRows = previewTableRows(allPositive, 0, columns, '');
+    const negativeRows = previewTableRows(allNegative, 0, columns, '');
+    expect(tableSelectionTotalWon(positiveRows, [1, 2], 'purchase')).toBe(4_250);
+    expect(tableSelectionTotalWon(positiveRows, [1, 2], 'refund')).toBe(-4_250);
+    expect(tableSelectionTotalWon(negativeRows, [1, 2], 'refund')).toBe(-4_250);
+    expect(tableSelectionTotalWon(negativeRows, [1], 'refund')).toBe(-3_000);
   });
 
   it('refuses a selection that mixes plus and minus amounts whichever kind is chosen', () => {

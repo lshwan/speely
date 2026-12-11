@@ -58,6 +58,10 @@ test('mixed-sign table selection keeps signs, refuses mixed amounts and pages th
   await expect(page.locator('.table-summary')).toContainText('9,000원');
   await approveTableRows(page, { issuer: '시험카드' });
   await expect(apply).toBeEnabled();
+  await kind.selectOption('refund');
+  await expect(page.locator('.table-summary')).toContainText('-9,000원');
+  await kind.selectOption('purchase');
+  await expect(page.locator('.table-summary')).toContainText('9,000원');
   await page.getByRole('button', { name: '이전', exact: true }).click();
 
   await sign.selectOption('all');
@@ -69,13 +73,14 @@ test('mixed-sign table selection keeps signs, refuses mixed amounts and pages th
 
   await nextTableStep(page);
   await expect(page.locator('.table-summary')).toHaveText(
-    '100건4,050원원화 · 3개 제외 · 읽지 못한 행 1개',
+    '100건13,950원원화 · 3개 제외 · 읽지 못한 행 1개',
   );
   await expect(blockedReason).toHaveText(
     '양수·음수 금액은 함께 가져올 수 없어요 · 선택 해제할 행: 3, 4, 5, 6, 7 외 94개',
   );
   await expect(apply).toBeDisabled();
   await kind.selectOption('refund');
+  await expect(page.locator('.table-summary')).toContainText('-13,950원');
   await expect(blockedReason).toHaveText(
     '양수·음수 금액은 함께 가져올 수 없어요 · 선택 해제할 행: 2',
   );
