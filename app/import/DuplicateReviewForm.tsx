@@ -44,8 +44,21 @@ const comparedFields: readonly { field: keyof ComparedRecord; label: string }[] 
   { field: 'issuer', label: '카드사' },
 ];
 
-function targetLabel(candidate: Candidate): string {
-  return candidate.target.type === 'existing' ? '기존 기록' : '이번에 가져오는 기록';
+/** Names a row of this import by its place in the batch, so two identical rows stay apart. */
+function batchRowLabel(transactions: readonly TransactionInput[], clientId: string): string {
+  const index = transactions.findIndex(row => row.clientId === clientId);
+  return index < 0 ? '이번에 가져오는 기록' : `${index + 1}번째 내역`;
+}
+
+function targetLabel(candidate: Candidate, transactions: readonly TransactionInput[]): string {
+  return candidate.target.type === 'existing'
+    ? '기존 기록'
+    : batchRowLabel(transactions, candidate.target.id);
+}
+
+function incomingLabel(review: DuplicateReview, transactions: readonly TransactionInput[]): string {
+  const matchesBatchRow = review.candidates.some(candidate => candidate.target.type === 'incoming');
+  return matchesBatchRow ? batchRowLabel(transactions, review.clientId) : '새 기록';
 }
 
 function shownValue(record: ComparedRecord, field: keyof ComparedRecord): string {
@@ -55,20 +68,24 @@ function shownValue(record: ComparedRecord, field: keyof ComparedRecord): string
 /** The incoming row beside each candidate, with the fields that differ marked. */
 function DuplicateComparison({
   incoming,
+  incomingHeading,
   candidates,
+  candidateHeading,
 }: {
   incoming: TransactionInput;
+  incomingHeading: string;
   candidates: readonly Candidate[];
+  candidateHeading: (candidate: Candidate) => string;
 }) {
   return (
     <table className="duplicate-compare">
       <thead>
         <tr>
           <td />
-          <th scope="col">새 기록</th>
+          <th scope="col">{incomingHeading}</th>
           {candidates.map(candidate => (
             <th key={`${candidate.target.type}:${candidate.target.id}`} scope="col">
-              {targetLabel(candidate)}
+              {candidateHeading(candidate)}
             </th>
           ))}
         </tr>
@@ -101,18 +118,21 @@ function DuplicateComparison({
 function DuplicateChoice({
   review,
   incoming,
+  transactions,
   resolution,
   busy,
   onChoose,
 }: {
   review: DuplicateReview;
   incoming: TransactionInput;
+  transactions: readonly TransactionInput[];
   resolution: DuplicateResolution | undefined;
   busy: boolean;
   onChoose: (choice: string) => void;
 }) {
   const chosen = choiceValue(resolution);
   const groupName = useId();
+  const candidateHeading = (candidate: Candidate) => targetLabel(candidate, transactions);
 
   return (
     <section className="duplicate-choice" aria-label={`${incoming.merchant} 중복 확인`}>
@@ -120,7 +140,12 @@ function DuplicateChoice({
         <span>{incoming.date}</span>
         <strong className="money">{incoming.amount.toLocaleString('ko-KR')}원</strong>
       </p>
-      <DuplicateComparison incoming={incoming} candidates={review.candidates} />
+      <DuplicateComparison
+        incoming={incoming}
+        incomingHeading={incomingLabel(review, transactions)}
+        candidates={review.candidates}
+        candidateHeading={candidateHeading}
+      />
       <div className="choice-cards" role="radiogroup" aria-label="중복 처리">
         {review.candidates.map(candidate => {
           const value = `${candidate.target.type}:${candidate.target.id}`;
@@ -133,12 +158,12 @@ function DuplicateChoice({
                 required
                 disabled={busy}
                 checked={chosen === value}
-                aria-label={`같은 결제 · ${candidate.transaction.merchant} (${targetLabel(candidate)})`}
+                aria-label={`같은 결제 · ${candidate.transaction.merchant} (${candidateHeading(candidate)})`}
                 onChange={() => onChoose(value)}
               />
               <Link2 size={18} aria-hidden="true" />
               <strong>같은 결제</strong>
-              <small>{targetLabel(candidate)}만 남겨요</small>
+              <small>{candidateHeading(candidate)}만 남겨요</small>
             </label>
           );
         })}
@@ -207,6 +232,7 @@ export function DuplicateReviewForm({
               key={review.clientId}
               review={review}
               incoming={incoming}
+              transactions={state.transactions}
               resolution={state.resolutions.find(row => row.clientId === review.clientId)}
               busy={busy}
               onChoose={choice => choose(review.clientId, choice)}

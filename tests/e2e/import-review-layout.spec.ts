@@ -417,3 +417,44 @@ for (const viewport of viewports)
     ).json();
     expect(rows.map((row: { amount: number }) => row.amount)).toEqual([6000, 6000]);
   });
+
+test('duplicate review names each side by its place when one paste repeats a line', async ({
+  page,
+  account,
+}) => {
+  const repeatedLine = '시험카드 승인 12,500원 2026-12-04 12:34 합성반복식당';
+  const repeatedRow = extractedRow({
+    issuer: '시험카드',
+    merchant: '합성반복식당',
+    amount: 12_500,
+    amountText: '12,500원',
+    date: '2026-12-04',
+    time: '12:34',
+  });
+  await routeJevExtraction(page, () => ({
+    status: 200,
+    transactions: [repeatedRow, repeatedRow],
+  }));
+  await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog
+    .getByLabel('카드 사용 원문', { exact: true })
+    .fill([repeatedLine, repeatedLine].join('\n'));
+  await dialog.getByRole('button', { name: '내역 읽기', exact: true }).click();
+  await expect(dialog.locator('.draft')).toHaveCount(2);
+  await dialog.getByRole('button', { name: '확인한 내역 2건 등록', exact: true }).click();
+
+  await expect(dialog.getByRole('heading', { name: '같은 결제인지 확인하세요' })).toBeVisible();
+  const compare = dialog.locator('.duplicate-compare');
+  await expect(compare.getByRole('columnheader')).toHaveText(['2번째 내역', '1번째 내역']);
+  const choices = dialog.getByRole('radiogroup', { name: '중복 처리' });
+  await choices
+    .getByRole('radio', { name: '같은 결제 · 합성반복식당 (1번째 내역)', exact: true })
+    .check();
+  await dialog.getByRole('button', { name: '중복 확인 후 저장', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const rows = await (
+    await page.request.get(`/api/groups/${account.personalGroupId}/transactions`)
+  ).json();
+  expect(rows.map((row: { amount: number }) => row.amount)).toEqual([12_500]);
+});
