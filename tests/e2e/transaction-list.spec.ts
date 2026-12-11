@@ -21,6 +21,9 @@ const crowdedDayRows = 24;
 
 const livePollIntervalMs = 30_000;
 
+/** Longer than the row's text column beside a ten-digit amount at phone width. */
+const longIssuer = '시험은행 법인 체크 KB국민카드';
+
 function shownMerchants(page: Page): Promise<string[]> {
   return page.locator('.transaction-list .transaction-detail strong').allTextContents();
 }
@@ -100,6 +103,32 @@ test('a crowded month scrolls inside the list with its month and day headings pi
       await expectNoPageScroll(page);
     }
   }
+});
+
+test('a row keeps its time and card on one line beside a ten-digit amount, cut short at phone width', async ({
+  page,
+}) => {
+  const account = await registerSyntheticAccount(page.request, '큰금액 기록자');
+  await seedTransactions(page.request, {
+    writer: account,
+    groupId: account.personalGroupId,
+    rows: [{ merchant: '큰가게', amount: 1_000_000_000, time: '23:59', issuer: longIssuer }],
+  });
+  await openLedger(page, account.personalGroupId);
+  await page.setViewportSize(pageSizes[0]);
+  await openAppPage(page, 'transactions');
+
+  const meta = page.locator('.transaction-list .transaction-meta');
+  await expect(meta).toHaveText(`23:59 · ${longIssuer}`);
+  const lineCount = await meta.evaluate(element => {
+    const metaRange = document.createRange();
+    metaRange.selectNodeContents(element);
+    return new Set([...metaRange.getClientRects()].map(line => Math.round(line.top))).size;
+  });
+  expect(lineCount).toBe(1);
+  await expect(meta).toHaveCSS('text-overflow', 'ellipsis');
+  expect(await meta.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+  await expect(page.locator('.transaction-amount')).toHaveText('1,000,000,000원');
 });
 
 test('제안대로 모두 확인 waits for 실행 취소 before saving, and leaving 분류 확인 saves it at once', async ({

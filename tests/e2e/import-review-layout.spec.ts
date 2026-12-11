@@ -254,6 +254,40 @@ test('a draft without a readable amount is shown empty and left out of the total
   );
 });
 
+test('a draft with a guessed year and thin evidence shows each note on its own line', async ({
+  page,
+}) => {
+  const read = extractedRow({
+    issuer: '시험카드',
+    merchant: '큰가게',
+    amount: 9_999,
+    amountText: '9,999원',
+    date: '12/09',
+    time: '23:59',
+  });
+  await routeJevExtraction(page, () => ({
+    status: 200,
+    transactions: [{ ...read, date: null }],
+  }));
+  await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog
+    .getByLabel('카드 사용 원문', { exact: true })
+    .fill('시험카드 9,999원 12/09 23:59 큰가게');
+  await dialog.getByRole('button', { name: '내역 읽기', exact: true }).click();
+  const draft = dialog.locator('.draft');
+  await openPreviewRow(draft);
+
+  const yearNote = draft.getByText('연도 추정 · 원문 12/09', { exact: true });
+  const evidenceNote = draft.getByText(/^원문 근거가 부족한 값이 있어요/);
+  await evidenceNote.scrollIntoViewIfNeeded();
+  const yearBox = await yearNote.boundingBox();
+  const evidenceBox = await evidenceNote.boundingBox();
+  expect(yearBox).not.toBeNull();
+  expect(evidenceBox).not.toBeNull();
+  expect(evidenceBox?.y ?? 0).toBeGreaterThanOrEqual((yearBox?.y ?? 0) + (yearBox?.height ?? 0));
+});
+
 test('a preview row reads its amount strictly in won and saves the exact integer', async ({
   page,
 }) => {

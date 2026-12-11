@@ -112,6 +112,11 @@
   font-size: var(--text-xs);
   color: var(--ink-muted);
 }
+.transaction-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .category-tag,
 .transaction-category {
   grid-area: category;

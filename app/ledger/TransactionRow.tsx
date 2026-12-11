@@ -85,7 +85,9 @@ export function TransactionRow(props: TransactionRowProps) {
       <CategoryIcon transaction={transaction} />
       <div className="transaction-detail">
         <strong>{transaction.merchant}</strong>
-        <small>{[transaction.time, transaction.issuer].filter(Boolean).join(' · ')}</small>
+        <small className="transaction-meta">
+          {[transaction.time, transaction.issuer].filter(Boolean).join(' · ')}
+        </small>
         {reviewing && <PatternSuggestion transaction={transaction} onEdit={onEdit} />}
       </div>
       <PeoplePopover
