@@ -68,7 +68,9 @@ test('mixed-sign table selection keeps signs, refuses mixed amounts and pages th
   ).toBeVisible();
 
   await nextTableStep(page);
-  await expect(page.locator('.table-summary')).toContainText('4,050원');
+  await expect(page.locator('.table-summary')).toHaveText(
+    '100건4,050원원화 · 3개 제외 · 읽지 못한 행 1개',
+  );
   await expect(blockedReason).toHaveText(
     '양수·음수 금액은 함께 가져올 수 없어요 · 선택 해제할 행: 3, 4, 5, 6, 7 외 94개',
   );

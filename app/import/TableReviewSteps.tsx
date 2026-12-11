@@ -189,12 +189,12 @@ function eligibleRows(choice: TableRowChoice): readonly TablePreviewRow[] {
   }
 }
 
-/** How many readable rows are selected and left out, on the base the sign choice counts. */
-function selectionCount(rows: readonly TablePreviewRow[], selectedCount: number): string {
+/** How many readable rows are left out, on the base the sign choice counts, then the unreadable ones. */
+function exclusionCount(rows: readonly TablePreviewRow[], selectedCount: number): string {
   const readableCount = rows.filter(row => !row.reason).length;
   const unreadableCount = rows.length - readableCount;
-  const counts = `${String(selectedCount)}개 선택 · ${String(readableCount - selectedCount)}개 제외`;
-  return unreadableCount ? `${counts} · 읽지 못한 행 ${String(unreadableCount)}개` : counts;
+  const excluded = `${String(readableCount - selectedCount)}개 제외`;
+  return unreadableCount ? `${excluded} · 읽지 못한 행 ${String(unreadableCount)}개` : excluded;
 }
 
 function firstRowIndexes(rows: readonly TablePreviewRow[], start: number): number[] {
@@ -234,7 +234,9 @@ export function TableRowsStep({
         <AmountSignChoice choice={choice} readable={readable} />
         {overLimit && <RowBatchChoice eligible={eligible} onSelect={choice.onSelect} />}
       </div>
-      <p className="row-count">{selectionCount(rows, selected.length)}</p>
+      <p className="row-count">
+        {selected.length}개 선택 · {exclusionCount(rows, selected.length)}
+      </p>
       {overLimit && <p role="status">한 번에 100건까지 가져올 수 있어요.</p>}
       <div className="step-scroll table-rows" role="group" aria-label="표의 행">
         {rows.map(row => (
@@ -418,7 +420,7 @@ export function TableApproveStep({
           <span className="money">
             {tableSelectionTotalWon(rows, selected).toLocaleString('ko-KR')}원
           </span>
-          <span className="muted">원화 · {selectionCount(rows, selected.length)}</span>
+          <span className="muted">원화 · {exclusionCount(rows, selected.length)}</span>
         </p>
         <div className="approve-grid">
           <label>
