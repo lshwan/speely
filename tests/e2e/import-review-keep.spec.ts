@@ -172,11 +172,11 @@ test('a manual save beside unkept read drafts asks before the sheet closes', asy
   await page.getByRole('button', { name: '가져오기 닫기', exact: true }).click();
   await page.getByRole('button', { name: '보관하지 않고 닫기', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expectLedgerShows(page, ['합성 직접 기록']);
+  await expectLedgerShows(page, '소비를 장부에 기록했어요.', ['합성 직접 기록']);
 });
 
-async function expectLedgerShows(page: Page, merchants: readonly string[]) {
-  await expect(page.getByText('소비를 가져왔어요. 분류 확인함에서 확인하세요.')).toBeVisible();
+async function expectLedgerShows(page: Page, notice: string, merchants: readonly string[]) {
+  await expect(page.getByText(notice, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '소비 내역', exact: true }).click();
   await expect.poll(() => listedMerchants(page)).toEqual(merchants.toSorted());
 }
@@ -194,7 +194,12 @@ test('manual saves held behind the prompt all reach the ledger once the preview 
   await page.getByRole('button', { name: '확인한 내역 2건 등록', exact: true }).click();
 
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expectLedgerShows(page, ['합성 첫 기록', '합성 둘째 기록', '합성카페', '합성식당']);
+  await expectLedgerShows(page, '소비를 가져왔어요. 분류 확인함에서 확인하세요.', [
+    '합성 첫 기록',
+    '합성 둘째 기록',
+    '합성카페',
+    '합성식당',
+  ]);
 });
 
 test('a failed manual save still asks before closing over read drafts it does not hold', async ({

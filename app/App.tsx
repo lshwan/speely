@@ -30,6 +30,7 @@ import { useBulkConfirm } from './ledger/useBulkConfirm';
 import { useCaptureReader } from './native/useCaptureReader';
 import { useAsyncAction } from './useAsyncAction';
 import { failureMessage } from '../domain/failure-message';
+import { importOutcomeNotice } from '../domain/import-outcome';
 import { useLedger, type DesignRefresh } from './ledger/useLedger';
 import { usePatternConsent } from './account/usePatternConsent';
 import { useCaptureAcknowledgement } from './native/useCaptureAcknowledgement';
@@ -1080,11 +1081,7 @@ function App() {
               );
 
             void ledger.refresh().catch(() => {});
-            setNotice(
-              result.duplicates
-                ? `새 소비 ${result.inserted}건을 등록하고 중복 ${result.duplicates}건은 기존 기록에 연결했어요.`
-                : '소비를 가져왔어요. 분류 확인함에서 확인하세요.',
-            );
+            setNotice(importOutcomeNotice(result));
           }}
         />
       )}

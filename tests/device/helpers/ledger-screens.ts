@@ -83,7 +83,7 @@ export async function recordManually(device: Device, record: ManualRecord): Prom
   await device.press(dialog.getByRole('button', { name: '기록 저장', exact: true }));
   await expect(dialog).toBeHidden({ timeout: saveTimeoutMs });
   await expect(
-    device.page().getByRole('status').filter({ hasText: '소비를 가져왔어요.' }),
+    device.page().getByRole('status').filter({ hasText: '소비를 장부에 기록했어요.' }),
   ).toBeVisible();
 }
 

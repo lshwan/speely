@@ -24,6 +24,11 @@ function setsMoreFields(defaults: FormDefaults, entry: ManualEntry): boolean {
   );
 }
 
+/** A refused field's reason, under its input in the form's error style. */
+function FieldProblem({ reason }: { reason: string | undefined }) {
+  return reason ? <small className="field-problem">{reason}</small> : null;
+}
+
 /** The 직접 기록 form: one transaction typed by hand, with its device draft; remount it to show new values. */
 export function ManualEntryForm({
   entry,
@@ -44,7 +49,7 @@ export function ManualEntryForm({
 }) {
   const [defaults] = useState(entry.enteredValues);
   const [moreOpen, setMoreOpen] = useState(() => setsMoreFields(defaults, entry));
-  const { draft } = entry;
+  const { draft, fieldProblems } = entry;
 
   function handleInvalid(event: FormEvent<HTMLFormElement>) {
     const more = event.target instanceof Element ? event.target.closest('details') : null;
@@ -83,15 +88,21 @@ export function ManualEntryForm({
             required
             maxLength={120}
             placeholder="가맹점 이름"
+            aria-invalid={fieldProblems.merchant !== undefined || undefined}
           />
+          <FieldProblem reason={fieldProblems.merchant} />
         </label>
-        <AmountInput
-          label="금액"
-          name="amount"
-          required
-          kindFieldLabel="더 보기의 거래 종류"
-          initialTyped={defaults.amount ?? ''}
-        />
+        <div className="amount-cell">
+          <AmountInput
+            label="금액"
+            name="amount"
+            required
+            kindFieldLabel="더 보기의 거래 종류"
+            initialTyped={defaults.amount ?? ''}
+            invalid={fieldProblems.amount !== undefined || undefined}
+          />
+          <FieldProblem reason={fieldProblems.amount} />
+        </div>
         <label>
           날짜
           <input
@@ -99,7 +110,9 @@ export function ManualEntryForm({
             type="date"
             required
             defaultValue={defaults.date ?? entry.startDate ?? undefined}
+            aria-invalid={fieldProblems.date !== undefined || undefined}
           />
+          <FieldProblem reason={fieldProblems.date} />
         </label>
         <label>
           카드·결제 수단
@@ -109,7 +122,9 @@ export function ManualEntryForm({
             required
             maxLength={40}
             placeholder="삼성 / 현금"
+            aria-invalid={fieldProblems.issuer !== undefined || undefined}
           />
+          <FieldProblem reason={fieldProblems.issuer} />
         </label>
         <label className="full">
           카테고리
@@ -135,7 +150,13 @@ export function ManualEntryForm({
         <div className="form-grid">
           <label>
             시간
-            <input defaultValue={defaults.time ?? ''} name="time" type="time" />
+            <input
+              defaultValue={defaults.time ?? ''}
+              name="time"
+              type="time"
+              aria-invalid={fieldProblems.time !== undefined || undefined}
+            />
+            <FieldProblem reason={fieldProblems.time} />
           </label>
           <label>
             거래 종류
@@ -163,7 +184,9 @@ export function ManualEntryForm({
               max={maximumInstallmentMonths}
               required
               defaultValue={defaults.installments ?? '1'}
+              aria-invalid={fieldProblems.installments !== undefined || undefined}
             />
+            <FieldProblem reason={fieldProblems.installments} />
           </label>
         </div>
         {entry.kind === 'refund' && (

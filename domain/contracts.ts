@@ -112,8 +112,15 @@ export const transactionSchema = z.object({
 
 export type Transaction = z.infer<typeof transactionSchema>;
 
-/** One entry per submitted transaction, in order: whether it matched one already saved. */
-export const transactionSaveResultsSchema = z.array(z.object({ duplicate: z.boolean() }));
+/** One entry per submitted transaction, in order: whether it matched one already saved, and how the saved one is classified. */
+export const transactionSaveResultsSchema = z.array(
+  z.object({
+    duplicate: z.boolean(),
+    transaction: transactionSchema.pick({ classification: true }),
+  }),
+);
+
+export type TransactionSaveResult = z.infer<typeof transactionSaveResultsSchema>[number];
 
 export const periodSchema = z.enum(['this-month', 'last-month', 'this-week', 'all', 'custom']);
 

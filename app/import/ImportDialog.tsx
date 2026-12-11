@@ -3,6 +3,7 @@ import { ClipboardPaste, CloudOff, PenLine, X } from 'lucide-react';
 import type { DuplicateResolution } from '../../domain/duplicates';
 import type { GroupCategory, Transaction, TransactionInput } from '../../domain/contracts';
 import { sheetBackStep } from '../../domain/import-review';
+import { awaitingReviewCount, type ImportOutcome } from '../../domain/import-outcome';
 import type { CapturedRecord } from '../native/capture';
 import type { PendingImport } from '../offline/import-outbox';
 import type { CategoryConsentState } from './CategoryConsent';
@@ -25,7 +26,7 @@ import { useImportOutbox } from './useImportOutbox';
 import { useManualEntry } from './useManualEntry';
 import { useSourceImport } from './useSourceImport';
 
-type ImportResult = { inserted: number; duplicates: number; captureId: string | null };
+type ImportResult = ImportOutcome & { captureId: string | null };
 
 type EntryMode = 'source' | 'manual';
 
@@ -44,6 +45,7 @@ function combinedResult(earlier: ImportResult, later: ImportResult): ImportResul
     captureId: later.captureId ?? earlier.captureId,
     inserted: earlier.inserted + later.inserted,
     duplicates: earlier.duplicates + later.duplicates,
+    awaitingReview: earlier.awaitingReview + later.awaitingReview,
   };
 }
 
@@ -124,6 +126,7 @@ export function ImportDialog({
         captureId: staged.payload.captureId,
         inserted: results.filter(row => !row.duplicate).length,
         duplicates: results.filter(row => row.duplicate).length,
+        awaitingReview: awaitingReviewCount(results),
       });
     } catch (caught) {
       const reviews = duplicateReviewsIn(caught);
