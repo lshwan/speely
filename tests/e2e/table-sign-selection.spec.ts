@@ -8,7 +8,7 @@ import {
   tableApprovalLabel,
 } from './helpers/import-steps';
 
-test('mixed-sign table selection preserves source, requires confirmation and pages the chosen sign', async ({
+test('mixed-sign table selection keeps signs, refuses mixed amounts and pages the chosen sign', async ({
   page,
 }) => {
   await page.goto('/');
@@ -42,16 +42,42 @@ test('mixed-sign table selection preserves source, requires confirmation and pag
 
   await nextTableStep(page);
   const sign = page.getByRole('combobox', { name: '금액 부호별 행 선택', exact: true });
+  const kind = page.getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true });
   const confirm = page.getByLabel(tableApprovalLabel, { exact: true });
   const apply = page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true });
+  const blockedReason = page.locator('.action-reason');
 
   await sign.selectOption('positive');
   await expect(page.getByLabel('2행 포함', { exact: true })).toBeChecked();
   await expect(page.getByLabel('3행 포함', { exact: true })).not.toBeChecked();
+  await expect(
+    page.getByText('1개 선택 · 102개 제외 · 읽지 못한 행 1개', { exact: true }),
+  ).toBeVisible();
 
   await nextTableStep(page);
+  await expect(page.locator('.table-summary')).toContainText('9,000원');
   await approveTableRows(page, { issuer: '시험카드' });
   await expect(apply).toBeEnabled();
+  await page.getByRole('button', { name: '이전', exact: true }).click();
+
+  await sign.selectOption('all');
+  await expect(page.getByLabel('2행 포함', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('3행 포함', { exact: true })).toBeChecked();
+  await expect(
+    page.getByText('100개 선택 · 3개 제외 · 읽지 못한 행 1개', { exact: true }),
+  ).toBeVisible();
+
+  await nextTableStep(page);
+  await expect(page.locator('.table-summary')).toContainText('4,050원');
+  await expect(blockedReason).toHaveText(
+    '양수·음수 금액은 함께 가져올 수 없어요 · 선택 해제할 행: 3, 4, 5, 6, 7 외 94개',
+  );
+  await expect(apply).toBeDisabled();
+  await kind.selectOption('refund');
+  await expect(blockedReason).toHaveText(
+    '양수·음수 금액은 함께 가져올 수 없어요 · 선택 해제할 행: 2',
+  );
+  await expect(apply).toBeDisabled();
   await page.getByRole('button', { name: '이전', exact: true }).click();
 
   await sign.selectOption('negative');
@@ -68,18 +94,17 @@ test('mixed-sign table selection preserves source, requires confirmation and pag
   await expect(page.getByLabel('105행 포함', { exact: true })).toBeDisabled();
 
   await nextTableStep(page);
+  await expect(page.locator('.table-summary')).toContainText('-203원');
+  await kind.selectOption('purchase');
+  await confirm.check();
+  await expect(blockedReason).toHaveText(
+    '음수 금액은 취소·환불 여부를 확인하고 별도로 가져오세요.',
+  );
+  await expect(apply).toBeDisabled();
+
+  await kind.selectOption('refund');
   await expect(confirm).not.toBeChecked();
   await expect(apply).toBeDisabled();
-  await confirm.check();
-  await apply.click();
-  await expect(
-    page.getByText('음수 금액은 취소·환불 여부를 확인하고 별도로 가져오세요.', { exact: true }),
-  ).toBeVisible();
-
-  await page
-    .getByRole('combobox', { name: '선택한 행의 거래 종류', exact: true })
-    .selectOption('refund');
-  await expect(confirm).not.toBeChecked();
   await confirm.check();
 
   await page.screenshot({ path: `reports/table-sign-${test.info().project.name}.png` });

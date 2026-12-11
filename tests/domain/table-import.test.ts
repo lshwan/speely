@@ -118,27 +118,27 @@ describe('signed amounts', () => {
     expect(rows.map(row => row.amount)).toEqual([12_300, -45_000, 35_000, 0]);
     expect(tableSelectionTotalWon(rows, [1, 2, 3])).toBe(2_300);
     expect(tableSelectionTotalWon(rows, [2])).toBe(-45_000);
-    expect(
-      tableSelectionTotalWon(previewTableRows(allNegative, 0, columns, ''), [1, 2]),
-    ).toBe(-4_250);
-    expect(
-      tableSelectionTotalWon(previewTableRows(allPositive, 0, columns, ''), [1, 2]),
-    ).toBe(4_250);
+    expect(tableSelectionTotalWon(previewTableRows(allNegative, 0, columns, ''), [1, 2])).toBe(
+      -4_250,
+    );
+    expect(tableSelectionTotalWon(previewTableRows(allPositive, 0, columns, ''), [1, 2])).toBe(
+      4_250,
+    );
   });
 
   it('refuses a selection that mixes plus and minus amounts whichever kind is chosen', () => {
-    for (const [kind, rowsToDeselect] of [
-      ['purchase', '3행'],
-      ['refund', '2, 4행'],
+    for (const [kind, refusal] of [
+      ['purchase', '양수·음수 금액은 함께 가져올 수 없어요 · 선택 해제할 행: 3'],
+      ['refund', '양수·음수 금액은 함께 가져올 수 없어요 · 선택 해제할 행: 2, 4'],
     ] as const) {
       const selection = [1, 2, 3];
       const selectedRows = previewTableRows(mixed, 0, columns, '').filter(row =>
         selection.includes(row.rowIndex),
       );
-      expect(tableSelectionSignProblem(selectedRows, kind)).toContain(rowsToDeselect);
+      expect(tableSelectionSignProblem(selectedRows, kind)).toBe(refusal);
       expect(() =>
         confirmedTableExtraction(mixed, 0, columns, '', selection, { ...settings, kind }),
-      ).toThrow(`${rowsToDeselect}을 선택 해제해 주세요`);
+      ).toThrow(refusal);
     }
   });
 

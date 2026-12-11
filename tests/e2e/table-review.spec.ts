@@ -50,6 +50,8 @@ test('confirmed table columns preserve original amount, exclude summary and pers
   );
   await page.getByLabel('연도가 없는 날짜에 적용할 연도', { exact: true }).fill('2026');
   await expect(page.getByRole('table', { name: '읽은 모습' })).toContainText('3,000원');
+  const suggestionNotice = page.getByText(/열을 제안했어요|거래 열을 제안하지 못했어요/);
+  await expect(suggestionNotice).toBeVisible();
   await nextTableStep(page);
   await expect(page.getByLabel('3행 포함', { exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '날짜·금액을 읽을 수 있는 행 선택', exact: true }).click();
@@ -57,6 +59,7 @@ test('confirmed table columns preserve original amount, exclude summary and pers
   await expect(page.getByLabel('2행 포함', { exact: true })).toBeChecked();
   await expect(page.getByLabel('3행 포함', { exact: true })).toBeDisabled();
   await nextTableStep(page);
+  await expect(suggestionNotice).toHaveCount(0);
 
   await expect(
     page.getByRole('button', { name: '선택한 행으로 거래 미리보기', exact: true }),

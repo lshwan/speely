@@ -2,10 +2,13 @@ import { useId } from 'react';
 import { CircleAlert } from 'lucide-react';
 import {
   amountSignFilterSchema,
+  isNegativeAmount,
   tableRowKindChoiceSchema,
+  tableSelectionSignProblem,
+  tableSelectionTotalWon,
   type AmountSignFilter,
-  type previewTableRows,
   type readImportTable,
+  type TablePreviewRow,
   type TableRowKindChoice,
 } from '../../domain/extraction/table-import';
 import type { TableMapping } from '../../domain/extraction/table-mapping';
@@ -13,7 +16,6 @@ import { previewRowLimit } from '../../domain/extraction/import-limits';
 import { StepActions, StepNext } from './ImportSteps';
 
 type ImportTable = ReturnType<typeof readImportTable>;
-type TablePreviewRow = ReturnType<typeof previewTableRows>[number];
 
 /** The rows the table offers and which of them the user picked. */
 export type TableRowChoice = {
@@ -175,9 +177,9 @@ function eligibleRows(choice: TableRowChoice): readonly TablePreviewRow[] {
   const readable = choice.rows.filter(row => !row.reason);
   switch (choice.amountSign) {
     case 'positive':
-      return readable.filter(row => !row.negative);
+      return readable.filter(row => !isNegativeAmount(row));
     case 'negative':
-      return readable.filter(row => row.negative);
+      return readable.filter(isNegativeAmount);
     case 'all':
       return readable;
     default: {
@@ -185,6 +187,14 @@ function eligibleRows(choice: TableRowChoice): readonly TablePreviewRow[] {
       return unhandled;
     }
   }
+}
+
+/** How many readable rows are selected and left out, on the base the sign choice counts. */
+function selectionCount(rows: readonly TablePreviewRow[], selectedCount: number): string {
+  const readableCount = rows.filter(row => !row.reason).length;
+  const unreadableCount = rows.length - readableCount;
+  const counts = `${String(selectedCount)}개 선택 · ${String(readableCount - selectedCount)}개 제외`;
+  return unreadableCount ? `${counts} · 읽지 못한 행 ${String(unreadableCount)}개` : counts;
 }
 
 function firstRowIndexes(rows: readonly TablePreviewRow[], start: number): number[] {
@@ -224,9 +234,7 @@ export function TableRowsStep({
         <AmountSignChoice choice={choice} readable={readable} />
         {overLimit && <RowBatchChoice eligible={eligible} onSelect={choice.onSelect} />}
       </div>
-      <p className="row-count">
-        {selected.length}개 선택 · {rows.length - selected.length}개 제외
-      </p>
+      <p className="row-count">{selectionCount(rows, selected.length)}</p>
       {overLimit && <p role="status">한 번에 100건까지 가져올 수 있어요.</p>}
       <div className="step-scroll table-rows" role="group" aria-label="표의 행">
         {rows.map(row => (
@@ -288,7 +296,7 @@ function AmountSignChoice({
   choice: TableRowChoice;
   readable: readonly TablePreviewRow[];
 }) {
-  const positiveCount = readable.filter(row => !row.negative).length;
+  const positiveCount = readable.filter(row => !isNegativeAmount(row)).length;
   const negativeCount = readable.length - positiveCount;
   if (!positiveCount || !negativeCount) return null;
 
@@ -343,29 +351,22 @@ function RowBatchChoice({
   );
 }
 
-/** The selected rows' exact sum in won; amounts are whole won, so the sum stays exact. */
-function selectedTotalWon(rows: readonly TablePreviewRow[], selected: readonly number[]): number {
-  const chosen = new Set(selected);
-  return rows.reduce(
-    (total, row) => (chosen.has(row.rowIndex) && row.amount !== null ? total + row.amount : total),
-    0,
-  );
-}
-
 function approveBlockedReason({
-  selectedCount,
+  selectedRows,
   issuer,
   kind,
   confirmed,
 }: {
-  selectedCount: number;
+  selectedRows: readonly TablePreviewRow[];
   issuer: string;
   kind: TableRowKindChoice;
   confirmed: boolean;
 }): string | null {
-  if (!selectedCount) return '가져올 행을 골라 주세요';
+  if (!selectedRows.length) return '가져올 행을 골라 주세요';
   if (!issuer.trim()) return '카드사를 적어 주세요';
   if (!kind) return '거래 종류를 골라 주세요';
+  const signProblem = tableSelectionSignProblem(selectedRows, kind);
+  if (signProblem) return signProblem;
   if (!confirmed) return '확인란을 체크해 주세요';
   return null;
 }
@@ -401,8 +402,9 @@ export function TableApproveStep({
   onApply: () => void;
 }) {
   const reasonId = useId();
+  const selectedRows = rows.filter(row => selected.includes(row.rowIndex));
   const blockedReason = approveBlockedReason({
-    selectedCount: selected.length,
+    selectedRows,
     issuer,
     kind,
     confirmed,
@@ -414,9 +416,9 @@ export function TableApproveStep({
         <p className="table-summary">
           <strong>{selected.length}건</strong>
           <span className="money">
-            {selectedTotalWon(rows, selected).toLocaleString('ko-KR')}원
+            {tableSelectionTotalWon(rows, selected).toLocaleString('ko-KR')}원
           </span>
-          <span className="muted">원화 · {rows.length - selected.length}개 행 제외</span>
+          <span className="muted">원화 · {selectionCount(rows, selected.length)}</span>
         </p>
         <div className="approve-grid">
           <label>
