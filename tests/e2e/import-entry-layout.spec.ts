@@ -86,6 +86,20 @@ test('in phone landscape the paste box, file picker and read action fit the shee
   await page.screenshot({ path: testInfo.outputPath('entry-landscape.png') });
 });
 
+test('phone landscape leaves the manual form as it was: its save button fills the footer', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const dialog = await openImport(page);
+  await dialog.getByRole('button', { name: '직접 기록', exact: true }).click();
+  const save = dialog.getByRole('button', { name: '기록 저장', exact: true });
+  await save.scrollIntoViewIfNeeded();
+  const saveBox = await save.boundingBox();
+  const footerBox = await dialog.locator('.import-actions').boundingBox();
+  if (!saveBox || !footerBox) throw new Error('The manual footer or its save button has no box.');
+  expect(saveBox.width).toBeGreaterThan(footerBox.width / 2);
+});
+
 test('the phone dialog takes the whole screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const dialog = await openImport(page);

@@ -777,6 +777,7 @@
 }
 .draft-list {
   padding-top: var(--space-sm);
+  scroll-padding-top: 56px;
 }
 .draft-summary {
   display: grid;
@@ -944,12 +945,12 @@
   }
 }
 
-/* Phone landscape: the sheet takes the screen, the paste box gives up height first, actions sit in one row. */
+/* Phone landscape, paste input: the sheet takes the screen, the paste box gives up height first, actions sit in one row. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .modal-backdrop {
+  .modal-backdrop:has(> .modal > .source-text-field) {
     padding: 0;
   }
-  .modal {
+  .modal:has(> .source-text-field) {
     width: 100%;
     height: 100%;
     max-height: none;
@@ -961,13 +962,13 @@
     display: flex;
     flex-direction: column;
   }
-  .modal > * {
+  .modal:has(> .source-text-field) > * {
     flex: none;
   }
-  .entry-modes {
+  .modal:has(> .source-text-field) > .entry-modes {
     margin: var(--space-xs) 0;
   }
-  .entry-modes button {
+  .modal:has(> .source-text-field) > .entry-modes button {
     padding: var(--space-xs) var(--space-lg);
   }
   .modal > .source-text-field {
@@ -988,14 +989,14 @@
     min-height: 0;
     resize: none;
   }
-  .modal .import-actions {
+  .modal:has(> .source-text-field) > .import-actions {
     flex-direction: row;
     align-items: center;
     margin-top: auto;
     padding-top: var(--space-sm);
     padding-bottom: max(var(--space-sm), env(safe-area-inset-bottom));
   }
-  .import-actions > .primary {
+  .modal:has(> .source-text-field) > .import-actions > .primary {
     flex: 1 1 auto;
     width: auto;
   }
