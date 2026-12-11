@@ -400,7 +400,8 @@
   color: var(--danger-ink);
 }
 .draft input[aria-invalid='true'],
-.draft select[aria-invalid='true'] {
+.draft select[aria-invalid='true'],
+.manual-entry input[aria-invalid='true'] {
   border: 2px solid var(--danger-edge);
 }
 .save-problems {

@@ -4,7 +4,11 @@ import {
   type DuplicateReview,
   type DuplicateResolution,
 } from '../../domain/duplicates';
-import { transactionSaveResultsSchema, type TransactionInput } from '../../domain/contracts';
+import {
+  transactionSaveResultsSchema,
+  type TransactionInput,
+  type TransactionSaveResult,
+} from '../../domain/contracts';
 
 /** Saves the given rows from the dialog, staging them on the device first. */
 export type SaveTransactions = (transactions: TransactionInput[]) => Promise<void>;
@@ -16,7 +20,7 @@ export async function postTransactions(
   groupId: string,
   transactions: TransactionInput[],
   resolutions: DuplicateResolution[],
-): Promise<{ duplicate: boolean }[]> {
+): Promise<TransactionSaveResult[]> {
   const results = await apiSend(transactionSaveResultsSchema, `/groups/${groupId}/transactions`, {
     method: 'POST',
     body: { transactions, resolutions },

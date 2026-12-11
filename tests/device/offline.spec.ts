@@ -232,7 +232,9 @@ for (const startedOn of startingDevices) {
     const page = offlineDevice.page();
     await offlineDevice.press(page.getByRole('button', { name: '가져오기 닫기', exact: true }));
     await offlineDevice.press(page.getByRole('button', { name: '연결 다시 시도', exact: true }));
-    await expect(page.getByRole('status').filter({ hasText: '소비를 가져왔어요.' })).toBeVisible({
+    await expect(
+      page.getByRole('status').filter({ hasText: '소비를 장부에 기록했어요.' }),
+    ).toBeVisible({
       timeout: 30000,
     });
     await expect(importDialog(page)).toBeHidden();

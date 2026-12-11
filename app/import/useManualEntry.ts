@@ -7,6 +7,12 @@ import {
 } from '../../domain/contracts';
 import { failureMessage } from '../../domain/failure-message';
 import { seoulDate } from '../../domain/ledger';
+import {
+  manualFieldProblems,
+  manualFields,
+  type ManualField,
+  type ManualFieldProblems,
+} from '../../domain/manual-entry';
 import { cancelledInstallmentPurchase, type RefundClue } from '../../domain/refund-link';
 import { readTypedWon } from '../../domain/won-input';
 import type { ManualDraft } from '../offline/manual-drafts';
@@ -80,6 +86,16 @@ function restoredRefundChoice(saved: ManualDraft): RefundChoice {
   }
 }
 
+/** Opens 더 보기 if the field sits there, then focuses it. */
+function revealField(form: HTMLFormElement, field: ManualField) {
+  const element = form.elements.namedItem(field);
+  if (!(element instanceof HTMLElement)) return;
+
+  const more = element.closest('details');
+  if (more) more.open = true;
+  element.focus();
+}
+
 function formValues(form: HTMLFormElement): FormValues {
   return Object.fromEntries(
     Array.from(new FormData(form), ([name, entry]) => [
@@ -98,6 +114,8 @@ export type ManualEntry = {
   /** The Seoul day held since 직접 기록 first opened, until a save or an untouched close. */
   startDate: string | null;
   notice: string;
+  /** The fields the last refused save marked, rechecked as the user edits. */
+  fieldProblems: ManualFieldProblems;
   discardPromptOpen: boolean;
   setDiscardPromptOpen: (open: boolean) => void;
   peopleShown: People;
@@ -142,6 +160,7 @@ export function useManualEntry({
   const draft = useManualDraft(userId, group);
   const [formVersion, setFormVersion] = useState(0);
   const [notice, setNotice] = useState('');
+  const [fieldProblems, setFieldProblems] = useState<ManualFieldProblems>({});
   const [discardPromptOpen, setDiscardPromptOpen] = useState(false);
   const [people, setPeople] = useState<People>({ payerId: userId, consumerId: userId });
   const values = useRef<FormValues>({});
@@ -180,12 +199,19 @@ export function useManualEntry({
   function recordValues(form: HTMLFormElement): FormValues {
     values.current = formValues(form);
     setRefundClue(refundClueFrom(values.current));
+    if (Object.keys(fieldProblems).length > 0) recheckProblems(values.current);
     return values.current;
+  }
+
+  function recheckProblems(entered: FormValues) {
+    const parsed = transactionInputSchema.safeParse(candidateFrom(entered));
+    setFieldProblems(parsed.success ? {} : manualFieldProblems(parsed.error.issues));
   }
 
   function startNext() {
     clientId.current = crypto.randomUUID();
     values.current = {};
+    setFieldProblems({});
     setRefundClue(emptyRefundClue);
     setRefundChoice(suggestedRefund);
     setFormVersion(version => version + 1);
@@ -237,6 +263,7 @@ export function useManualEntry({
     setRefundChoice(restoredRefundChoice(saved));
     setCategory(saved.category);
     setGroupCategoryId(saved.groupCategoryId);
+    setFieldProblems({});
     setFormVersion(version => version + 1);
     draft.dismissSaved();
     setNotice('보관한 초안을 불러왔어요. 확인하고 기록을 저장하세요.');
@@ -287,31 +314,46 @@ export function useManualEntry({
     if (busy) return;
 
     setError('');
-    const entered = recordValues(form);
+    const parsed = transactionInputSchema.safeParse(candidateFrom(recordValues(form)));
+    if (!parsed.success) {
+      refuse(form, manualFieldProblems(parsed.error.issues));
+      return;
+    }
+
+    setFieldProblems({});
     await runBusy(
-      async () => {
-        const row = transactionInputSchema.parse({
-          ...people,
-          clientId: clientId.current,
-          merchant: entered.merchant,
-          issuer: entered.issuer,
-          amount: typedAmountWon(entered.amount) ?? Number.NaN,
-          currency: 'KRW',
-          date: entered.date,
-          time: entered.time || null,
-          kind: entered.kind,
-          installments: Number(entered.installments),
-          category: categoryShown,
-          groupCategoryId: groupCategoryIdShown,
-          classification: 'confirmed',
-          source: 'manual',
-          sourceKey: null,
-          refundOf,
-        });
-        await save([row]);
-      },
+      () => save([parsed.data]),
       caught => failureMessage(caught, '입력을 확인하세요.'),
     );
+  }
+
+  /** The save payload the typed values would send, not yet validated. */
+  function candidateFrom(entered: FormValues): unknown {
+    return {
+      ...people,
+      clientId: clientId.current,
+      merchant: entered.merchant,
+      issuer: entered.issuer,
+      amount: typedAmountWon(entered.amount) ?? Number.NaN,
+      currency: 'KRW',
+      date: entered.date,
+      time: entered.time || null,
+      kind: entered.kind,
+      installments: Number(entered.installments),
+      category: categoryShown,
+      groupCategoryId: groupCategoryIdShown,
+      classification: 'confirmed',
+      source: 'manual',
+      sourceKey: null,
+      refundOf,
+    };
+  }
+
+  function refuse(form: HTMLFormElement, problems: ManualFieldProblems) {
+    setFieldProblems(problems);
+    const firstField = manualFields.find(field => problems[field] !== undefined);
+    if (firstField) revealField(form, firstField);
+    else setError('입력을 확인하세요.');
   }
 
   function changeKind(choice: string) {
@@ -343,6 +385,7 @@ export function useManualEntry({
     enteredValues: () => values.current,
     startDate,
     notice,
+    fieldProblems,
     discardPromptOpen,
     setDiscardPromptOpen,
     peopleShown,

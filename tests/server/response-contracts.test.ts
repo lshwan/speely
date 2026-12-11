@@ -103,7 +103,7 @@ it('answers every ledger read and write the client makes in the shape domain/ de
       },
       headers,
     );
-    expect(saved).toEqual([{ duplicate: false }]);
+    expect(saved).toEqual([{ duplicate: false, transaction: { classification: 'suggested' } }]);
     const [transaction] = await replyOf(
       z.array(transactionSchema),
       { method: 'GET', url: `${ledger}/transactions` },
