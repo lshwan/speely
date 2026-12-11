@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { records } from './csv-framing';
 import { importTextLimit } from './import-limits';
 import { dateSchema } from '../contracts';
+import { signedWon } from '../ledger';
 import { captureExtractionSchema } from './capture-reader';
 import { validateTableMapping, type TableMapping } from './table-mapping';
 
@@ -81,12 +82,32 @@ function cellDate(value: string, year: string) {
   return parsed.success ? parsed.data : null;
 }
 
+/** One source row as the chosen columns read it; `amount` is signed integer won, or null when unreadable. */
+export type TablePreviewRow = {
+  rowIndex: number;
+  merchant: string;
+  amount: number | null;
+  date: string | null;
+  reason: string | null;
+  sourceExcerpt: string;
+  amountText: string;
+  dateText: string;
+};
+
+const tableAmountLimitWon = 1_000_000_000;
+
+const listedRowLimit = 5;
+
+export function isNegativeAmount(row: Pick<TablePreviewRow, 'amount'>): boolean {
+  return row.amount !== null && row.amount < 0;
+}
+
 export function previewTableRows(
   raw: string,
   headerIndex: number,
   mapping: TableMapping,
   year: string,
-) {
+): TablePreviewRow[] {
   const table = readImportTable(raw),
     header = table[headerIndex];
 
@@ -99,13 +120,13 @@ export function previewTableRows(
     const dateText = record.cells[mapping.dateColumn - 1]?.trim() ?? '';
     const numeric = amountText.replace(/,/g, '').replace(/\s*원$/, '');
     const amount = /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\s*원)?$/.test(amountText)
-      ? Math.abs(Number(numeric))
+      ? Number(numeric)
       : null;
     const date = cellDate(dateText, year);
     const reason =
       !merchant || merchant.length > 120
         ? '가맹점 확인 필요'
-        : !amount || amount > 1_000_000_000
+        : !amount || Math.abs(amount) > tableAmountLimitWon
           ? '이용금액 확인 필요'
           : !date
             ? '날짜·연도 확인 필요'
@@ -117,12 +138,65 @@ export function previewTableRows(
       amount,
       date,
       reason,
-      negative: numeric.startsWith('-'),
       sourceExcerpt: header.raw + '\n' + record.raw,
       amountText,
       dateText,
     };
   });
+}
+
+/**
+ * The selected rows' exact total in integer won: the source rows' signed sum until a kind is
+ * chosen, then what saving them as that kind moves the ledger by (refunds count negative).
+ */
+export function tableSelectionTotalWon(
+  rows: readonly TablePreviewRow[],
+  selected: readonly number[],
+  kind: TableRowKindChoice,
+): number {
+  const chosen = new Set(selected);
+  const amounts = rows.flatMap(row =>
+    chosen.has(row.rowIndex) && row.amount !== null ? [row.amount] : [],
+  );
+  switch (kind) {
+    case '':
+      return amounts.reduce((total, amount) => total + amount, 0);
+    case 'purchase':
+    case 'refund':
+      return amounts.reduce(
+        (total, amount) => total + signedWon({ kind, amount: Math.abs(amount) }),
+        0,
+      );
+    default: {
+      const unhandled: never = kind;
+      return unhandled;
+    }
+  }
+}
+
+/** Row numbers as the rows step shows them, the first few then how many more. */
+function listedRowNumbers(rows: readonly TablePreviewRow[]): string {
+  const numbers = rows.slice(0, listedRowLimit).map(row => String(row.rowIndex + 1));
+  const more = rows.length - numbers.length;
+  return more ? `${numbers.join(', ')} 외 ${String(more)}개` : numbers.join(', ');
+}
+
+/**
+ * Why the selected rows cannot be saved as one kind: plus and minus amounts never go together,
+ * and minus amounts are never purchases. Null when they can.
+ */
+export function tableSelectionSignProblem(
+  selectedRows: readonly TablePreviewRow[],
+  kind: 'purchase' | 'refund',
+): string | null {
+  const negativeRows = selectedRows.filter(isNegativeAmount);
+  const positiveRows = selectedRows.filter(row => !isNegativeAmount(row));
+  if (!negativeRows.length) return null;
+  if (!positiveRows.length)
+    return kind === 'purchase' ? '음수 금액은 취소·환불 여부를 확인하고 별도로 가져오세요.' : null;
+
+  const rowsToDeselect = kind === 'purchase' ? negativeRows : positiveRows;
+  return `양수·음수 금액은 함께 가져올 수 없어요 · 선택 해제할 행: ${listedRowNumbers(rowsToDeselect)}`;
 }
 
 export function confirmedTableExtraction(
@@ -143,14 +217,14 @@ export function confirmedTableExtraction(
   const rows = preview.filter(row => chosen.has(row.rowIndex));
   if (rows.length !== chosen.size || rows.some(row => row.reason))
     throw new Error('선택한 행의 가맹점·이용금액·날짜를 확인하세요.');
-  if (settings.kind === 'purchase' && rows.some(row => row.negative))
-    throw new Error('음수 금액은 취소·환불 여부를 확인하고 별도로 가져오세요.');
+  const signProblem = tableSelectionSignProblem(rows, settings.kind);
+  if (signProblem) throw new Error(signProblem);
 
   return captureExtractionSchema.parse(
     rows.map(row => ({
       issuer: settings.issuer.trim(),
       merchant: row.merchant,
-      amount: row.amount,
+      amount: row.amount === null ? null : Math.abs(row.amount),
       currency: 'KRW',
       date: row.date,
       time: null,

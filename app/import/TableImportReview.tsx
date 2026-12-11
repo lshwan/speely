@@ -78,6 +78,16 @@ export function TableImportReview({
     }
   }, [raw, header, mapping, year]);
 
+  function goToStep(next: TableStep) {
+    setNotice('');
+    setStep(next);
+  }
+
+  function invalidateApproval() {
+    setConfirmed(false);
+    setNotice('');
+  }
+
   function resetSelection() {
     setSelected([]);
     setConfirmed(false);
@@ -160,7 +170,7 @@ export function TableImportReview({
     amountSign,
     onSelect: rowIndexes => {
       setSelected(rowIndexes);
-      setConfirmed(false);
+      invalidateApproval();
     },
     onAmountSign: setAmountSign,
     onClear: resetSelection,
@@ -192,15 +202,15 @@ export function TableImportReview({
             }}
             onSuggest={() => void suggest()}
             onBack={onClose}
-            onNext={() => setStep('rows')}
+            onNext={() => goToStep('rows')}
           />
         );
       case 'rows':
         return (
           <TableRowsStep
             choice={rowChoice}
-            onBack={() => setStep('columns')}
-            onNext={() => setStep('approve')}
+            onBack={() => goToStep('columns')}
+            onNext={() => goToStep('approve')}
           />
         );
       case 'approve':
@@ -215,18 +225,18 @@ export function TableImportReview({
             notice={categorizing ? '' : notice}
             onIssuer={nextIssuer => {
               setIssuer(nextIssuer);
-              setConfirmed(false);
+              invalidateApproval();
             }}
             onKind={nextKind => {
               setKind(nextKind);
-              setConfirmed(false);
+              invalidateApproval();
             }}
             onInstallments={nextInstallments => {
               setInstallments(nextInstallments);
-              setConfirmed(false);
+              invalidateApproval();
             }}
             onConfirmed={setConfirmed}
-            onBack={() => setStep('rows')}
+            onBack={() => goToStep('rows')}
             onApply={() => void apply()}
           />
         );

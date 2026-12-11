@@ -1,9 +1,11 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   previewTableRows,
   confirmedTableExtraction,
   readImportTable,
   suggestTableHeader,
+  tableSelectionSignProblem,
+  tableSelectionTotalWon,
 } from '../../domain/extraction/table-import';
 
 it('suggests the detailed header after blank and billing summary rows without removing any source', () => {
@@ -90,4 +92,95 @@ it('rejects repeated selections, invalid dates and rows outside the source', () 
   expect(previewTableRows(raw.replace('08.01', '02.30'), 0, mapping, '2026')[0].reason).toContain(
     '날짜',
   );
+});
+
+describe('signed amounts', () => {
+  const columns = { merchantColumn: 1, amountColumn: 2, dateColumn: 3 };
+  const settings = { issuer: '시험카드', installments: 1 };
+  const mixed = [
+    '가맹점,금액,날짜',
+    '첫가게,"12,300",2026-08-01',
+    '환불가게,-45000,2026-08-02',
+    '둘째가게,"35,000원",2026-08-03',
+    '셋째가게,0,2026-08-04',
+  ].join('\n');
+  const allNegative = '가맹점,금액,날짜\n환불가게,-3000,2026-08-01\n환불둘,"-1,250",2026-08-02';
+  const allPositive = '가맹점,금액,날짜\n가게,3000,2026-08-01\n가게둘,"1,250원",2026-08-02';
+
+  function selectedRowIndexes(raw: string): number[] {
+    return previewTableRows(raw, 0, columns, '')
+      .filter(row => !row.reason)
+      .map(row => row.rowIndex);
+  }
+
+  it('keeps each row sign and totals the selection as an exact signed sum', () => {
+    const rows = previewTableRows(mixed, 0, columns, '');
+    expect(rows.map(row => row.amount)).toEqual([12_300, -45_000, 35_000, 0]);
+    expect(tableSelectionTotalWon(rows, [1, 2, 3], '')).toBe(2_300);
+    expect(tableSelectionTotalWon(rows, [2], '')).toBe(-45_000);
+    expect(tableSelectionTotalWon(previewTableRows(allNegative, 0, columns, ''), [1, 2], '')).toBe(
+      -4_250,
+    );
+    expect(tableSelectionTotalWon(previewTableRows(allPositive, 0, columns, ''), [1, 2], '')).toBe(
+      4_250,
+    );
+  });
+
+  it('totals the selection as its ledger effect once a kind is chosen, refunds negative', () => {
+    const positiveRows = previewTableRows(allPositive, 0, columns, '');
+    const negativeRows = previewTableRows(allNegative, 0, columns, '');
+    expect(tableSelectionTotalWon(positiveRows, [1, 2], 'purchase')).toBe(4_250);
+    expect(tableSelectionTotalWon(positiveRows, [1, 2], 'refund')).toBe(-4_250);
+    expect(tableSelectionTotalWon(negativeRows, [1, 2], 'refund')).toBe(-4_250);
+    expect(tableSelectionTotalWon(negativeRows, [1], 'refund')).toBe(-3_000);
+  });
+
+  it('refuses a selection that mixes plus and minus amounts whichever kind is chosen', () => {
+    for (const [kind, refusal] of [
+      ['purchase', '양수·음수 금액은 함께 가져올 수 없어요 · 선택 해제할 행: 3'],
+      ['refund', '양수·음수 금액은 함께 가져올 수 없어요 · 선택 해제할 행: 2, 4'],
+    ] as const) {
+      const selection = [1, 2, 3];
+      const selectedRows = previewTableRows(mixed, 0, columns, '').filter(row =>
+        selection.includes(row.rowIndex),
+      );
+      expect(tableSelectionSignProblem(selectedRows, kind)).toBe(refusal);
+      expect(() =>
+        confirmedTableExtraction(mixed, 0, columns, '', selection, { ...settings, kind }),
+      ).toThrow(refusal);
+    }
+  });
+
+  it('saves an all-negative table only as refunds, with the amounts made positive', () => {
+    const selection = selectedRowIndexes(allNegative);
+    expect(() =>
+      confirmedTableExtraction(allNegative, 0, columns, '', selection, {
+        ...settings,
+        kind: 'purchase',
+      }),
+    ).toThrow('취소');
+    const refunds = confirmedTableExtraction(allNegative, 0, columns, '', selection, {
+      ...settings,
+      kind: 'refund',
+    });
+    expect(refunds.map(row => [row.kind, row.amount])).toEqual([
+      ['refund', 3_000],
+      ['refund', 1_250],
+    ]);
+  });
+
+  it('saves an all-positive table as purchases with the exact amounts', () => {
+    const purchases = confirmedTableExtraction(
+      allPositive,
+      0,
+      columns,
+      '',
+      selectedRowIndexes(allPositive),
+      { ...settings, kind: 'purchase' },
+    );
+    expect(purchases.map(row => [row.kind, row.amount])).toEqual([
+      ['purchase', 3_000],
+      ['purchase', 1_250],
+    ]);
+  });
 });
