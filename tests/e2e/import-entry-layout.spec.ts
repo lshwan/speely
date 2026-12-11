@@ -2,6 +2,7 @@ import { test as base, expect, type Locator, type Page } from '@playwright/test'
 import { registerSyntheticAccount, type SyntheticAccount } from './helpers/ledger-accounts';
 import { rememberedSessionOwner } from './helpers/remembered-session';
 import { expectDialogFits } from './helpers/import-steps';
+import { extractedRow, routeJevExtraction } from './helpers/jev-extraction';
 
 const viewports = [
   { name: 'phone', width: 390, height: 844 },
@@ -14,6 +15,17 @@ async function openImport(page: Page): Promise<Locator> {
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('카드 사용 원문', { exact: true })).toBeVisible();
   return dialog;
+}
+
+/** The control is on screen and a tap at its middle reaches it, not something drawn over it. */
+async function expectUncovered(control: Locator): Promise<void> {
+  await expect(control).toBeInViewport({ ratio: 1 });
+  const reached = await control.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return hit !== null && element.contains(hit);
+  });
+  expect(reached).toBe(true);
 }
 
 const test = base.extend<{ account: SyntheticAccount }>({
@@ -40,6 +52,39 @@ for (const viewport of viewports) {
     await expect(dialog.getByRole('button', { name: '기록 저장', exact: true })).toBeInViewport();
   });
 }
+
+test('in phone landscape the paste box, file picker and read action fit the sheet', async ({
+  page,
+}, testInfo) => {
+  await routeJevExtraction(page, () => ({
+    status: 200,
+    transactions: [
+      extractedRow({
+        issuer: '시험카드',
+        merchant: '가로 카페',
+        amount: 4500,
+        amountText: '4,500원',
+        date: '2026-12-04',
+        time: '08:05',
+      }),
+    ],
+  }));
+  await page.setViewportSize({ width: 844, height: 390 });
+  const dialog = await openImport(page);
+  await dialog
+    .getByLabel('카드 사용 원문', { exact: true })
+    .fill('시험카드 승인 4,500원 2026-12-04 08:05 가로 카페');
+  await dialog.getByRole('button', { name: '내역 읽기', exact: true }).click();
+  await expect(dialog.locator('.draft')).toHaveCount(1);
+  await dialog.getByRole('button', { name: '이전', exact: true }).click();
+
+  await expectDialogFits(page, dialog);
+  await expectUncovered(dialog.getByLabel('카드 사용 원문', { exact: true }));
+  await expectUncovered(dialog.getByLabel('내역 파일', { exact: true }));
+  for (const action of ['표 구조 확인', '읽은 내역 1건 보기', '내역 읽기'])
+    await expectUncovered(dialog.getByRole('button', { name: action, exact: true }));
+  await page.screenshot({ path: testInfo.outputPath('entry-landscape.png') });
+});
 
 test('the phone dialog takes the whole screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
