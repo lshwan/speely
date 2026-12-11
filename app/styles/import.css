@@ -573,6 +573,15 @@
 .step-actions > .primary {
   width: 100%;
 }
+@media (min-width: 701px) {
+  .step-actions:has(> .save-problems) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-auto-flow: row dense;
+  }
+  .step-actions > .save-problems {
+    grid-column: 1;
+  }
+}
 .hint {
   margin: 0 0 var(--space-sm);
   line-height: 1.5;
