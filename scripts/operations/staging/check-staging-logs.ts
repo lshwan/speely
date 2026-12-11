@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { parseArgs, promisify } from 'node:util';
-import { readLogEntries, type LogEntry } from './cloud-logging';
+import { describeLogSource, readLogEntries, type LogEntry } from './cloud-logging';
 import { isTraceId } from './cloud-logging-filter';
 import { classifyGcloudFailure, retryTransientAnswers } from './google-api-retry';
 import { countMetricPoints } from './monitoring-metric';
@@ -13,9 +13,8 @@ import {
 } from './server-error-responses';
 import { releaseOfEntry, splitRejectedRecords } from './rejected-records';
 import {
-  categorizationEntriesFilter,
+  categorizationReads,
   categorizationRequestsFilter,
-  categorizationStream,
   excludedGuestAgentErrorsFilter,
   metricProbeEvent,
   rejectedRecordsFilter,
@@ -250,32 +249,28 @@ async function errorMetricCounts(context: LogCheckContext): Promise<CheckResult>
 
 /** The server flushes these on a graceful stop, which staging.sh triggers before this check. */
 async function categorizationKeptApart(context: LogCheckContext): Promise<CheckResult> {
-  const filter = categorizationEntriesFilter(runScope(context));
+  const reads = categorizationReads(runScope(context), context.region);
+  const requestsRead = {
+    project: context.settings.project,
+    filter: categorizationRequestsFilter(runScope(context)),
+    limit: 1,
+  };
   const inOwnBucket = await pollUntil(
-    deadlineMs =>
-      readLogEntries(
-        {
-          project: context.settings.project,
-          filter,
-          limit: 1,
-          bucket: { name: categorizationStream, location: context.region },
-        },
-        deadlineMs,
-      ),
+    deadlineMs => readLogEntries(reads.ownBucket, deadlineMs),
     entries => entries.length > 0,
   );
   const [inDefault, categorizationRequests] = await Promise.all([
-    readLogEntries({ project: context.settings.project, filter, limit: 1 }),
-    readLogEntries({
-      project: context.settings.project,
-      filter: categorizationRequestsFilter(runScope(context)),
-      limit: 1,
-    }),
+    readLogEntries(reads.defaultBucket),
+    readLogEntries(requestsRead),
   ]);
   return {
     check: 'the categorization log reaches its own bucket only',
     passed: inOwnBucket.length > 0 && inDefault.length === 0 && categorizationRequests.length === 0,
-    detail: `own bucket ${inOwnBucket.length ? 'has entries' : 'empty'}, _Default ${inDefault.length ? 'has entries' : 'clear'}, load balancer categorization requests ${categorizationRequests.length ? 'logged' : 'excluded'}`,
+    detail: [
+      `${describeLogSource(reads.ownBucket)} ${inOwnBucket.length ? 'has entries' : 'empty'}`,
+      `${describeLogSource(reads.defaultBucket)} ${inDefault.length ? 'has entries' : 'clear'}`,
+      `load balancer categorization requests ${categorizationRequests.length ? 'logged' : 'excluded'} (${describeLogSource(requestsRead)})`,
+    ].join(', '),
   };
 }
 

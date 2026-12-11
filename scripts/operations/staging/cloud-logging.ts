@@ -27,13 +27,41 @@ const logEntrySchema = z.looseObject({
 
 export type LogEntry = z.infer<typeof logEntrySchema>;
 
-/** A Cloud Logging query in one project; `bucket` reads a log bucket's own view instead of _Default. */
+export type LogBucket = { readonly name: string; readonly location: string };
+
+export const defaultLogBucket: LogBucket = Object.freeze({ name: '_Default', location: 'global' });
+
+/**
+ * A Cloud Logging query in one project. With `bucket` it reads only that bucket's _AllLogs view;
+ * without, the project scope, which fans out to every bucket a sink routed the project's logs to.
+ */
 export type LogQuery = {
   readonly project: string;
   readonly filter: string;
   readonly limit: number;
-  readonly bucket?: { readonly name: string; readonly location: string };
+  readonly bucket?: LogBucket;
 };
+
+export function logReadArguments(query: LogQuery): string[] {
+  const bucketArguments = query.bucket
+    ? [`--bucket=${query.bucket.name}`, `--location=${query.bucket.location}`, '--view=_AllLogs']
+    : [];
+  return [
+    'logging',
+    'read',
+    query.filter,
+    `--project=${query.project}`,
+    `--limit=${String(query.limit)}`,
+    '--format=json',
+    ...bucketArguments,
+  ];
+}
+
+/** Where a query reads, for reports: a bucket's view, or the project scope. */
+export function describeLogSource(query: LogQuery): string {
+  if (!query.bucket) return 'project scope';
+  return `${query.bucket.name} bucket (${query.bucket.location}, _AllLogs view)`;
+}
 
 /**
  * Reads a query's entries, retrying Cloud Logging's rate limits and 5xx answers until `retryUntilMs`,
@@ -43,24 +71,12 @@ export async function readLogEntries(
   query: LogQuery,
   retryUntilMs: number = Date.now() + transientReadBoundMs,
 ): Promise<LogEntry[]> {
-  const bucketArguments = query.bucket
-    ? [`--bucket=${query.bucket.name}`, `--location=${query.bucket.location}`, '--view=_AllLogs']
-    : [];
   const readOnce = () =>
     classifyGcloudFailure('Cloud Logging', () =>
-      execFileAsync(
-        'gcloud',
-        [
-          'logging',
-          'read',
-          query.filter,
-          `--project=${query.project}`,
-          `--limit=${String(query.limit)}`,
-          '--format=json',
-          ...bucketArguments,
-        ],
-        { timeout: readTimeoutMs, maxBuffer: listingByteLimit },
-      ),
+      execFileAsync('gcloud', logReadArguments(query), {
+        timeout: readTimeoutMs,
+        maxBuffer: listingByteLimit,
+      }),
     );
   const { stdout } = await retryTransientAnswers(readOnce, {
     label: 'Cloud Logging read',
