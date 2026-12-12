@@ -102,7 +102,6 @@ export function useAccountSession({
   const [session, setSession] = useState<SessionState>(firstSessionState);
   const { account } = session;
   const requestPending = useRef(false);
-  const automaticRechecks = useRef(0);
 
   const { erasingOwner, setErasingOwner } = useErasingOwner(ownerId => {
     if (ownerId !== account?.user.id) return;
@@ -131,9 +130,19 @@ export function useAccountSession({
 
   async function confirmSession() {
     if (requestPending.current) return;
+    setSession(current => ({ ...current, check: answeredUnlessChecking(current.check) }));
+    await askServerForSession();
+  }
+
+  /** Checks the session again while the connection error stays on screen. */
+  async function recheckSession() {
+    if (requestPending.current) return;
+    await askServerForSession();
+  }
+
+  async function askServerForSession() {
     requestPending.current = true;
     let reachedServer = true;
-    setSession(current => ({ ...current, check: answeredUnlessChecking(current.check) }));
 
     try {
       const confirmed = await apiGet(accountSummarySchema, '/me');
@@ -168,19 +177,14 @@ export function useAccountSession({
       const settledCheck: SessionCheck = reachedServer ? 'answered' : 'unreachable';
       setSession(current => ({
         ...current,
-        check: current.check === 'checking' ? settledCheck : current.check,
+        check: current.check === 'answered' ? current.check : settledCheck,
       }));
     }
   }
 
-  function checkAgain() {
+  function retry() {
     setSession(current => ({ ...current, check: 'checking' }));
     void confirmSession();
-  }
-
-  function retry() {
-    automaticRechecks.current = 0;
-    checkAgain();
   }
 
   // A refusal can be a late answer to a request of a session already left; the check asks about the current one.
@@ -192,43 +196,56 @@ export function useAccountSession({
     if (!erasingOwner) void confirmSession();
   });
 
-  const reconnect = useEffectEvent(retry);
-
-  const recheckAutomatically = useEffectEvent(() => {
-    automaticRechecks.current++;
-    checkAgain();
-  });
+  const recheckInBackground = useEffectEvent(recheckSession);
 
   useEffect(() => startSession(), []);
 
-  const awaitsSession = !account && session.check !== 'answered' && !erasingOwner;
-  const waitsForConnection = awaitsSession && session.check === 'unreachable';
+  const waitsForConnection = !account && session.check === 'unreachable' && !erasingOwner;
 
   useEffect(() => {
-    if (!awaitsSession) return;
+    if (!waitsForConnection) return;
 
-    let wasVisible = true;
-    const stopWatchingVisibility = watchAppVisibility(visible => {
-      if (visible && !wasVisible) reconnect();
-      wasVisible = visible;
-    });
-    const handleOnline = () => reconnect();
-    window.addEventListener('online', handleOnline);
-    return () => {
-      stopWatchingVisibility();
-      window.removeEventListener('online', handleOnline);
+    let waiting = true;
+    let rechecksMade = 0;
+    let asking = false;
+    let timer: number | undefined;
+    let foreground: AppForeground = 'unknown';
+
+    const scheduleRecheck = () => {
+      window.clearTimeout(timer);
+      if (!navigator.onLine || rechecksMade >= sessionRecheckDelaysMs.length) return;
+      timer = window.setTimeout(() => {
+        rechecksMade++;
+        recheckNow();
+      }, sessionRecheckDelaysMs[rechecksMade]);
     };
-  }, [awaitsSession]);
+    const recheckNow = () => {
+      if (asking) return;
+      asking = true;
+      window.clearTimeout(timer);
+      void recheckInBackground().then(() => {
+        asking = false;
+        if (waiting) scheduleRecheck();
+      });
+    };
+    const restartRechecks = () => {
+      rechecksMade = 0;
+      recheckNow();
+    };
 
-  useEffect(() => {
-    if (!waitsForConnection || !navigator.onLine) return;
-    if (automaticRechecks.current >= sessionRecheckDelaysMs.length) return;
+    const stopWatchingVisibility = watchAppVisibility(visible => {
+      if (visible && foreground === 'left') restartRechecks();
+      foreground = nextForeground(foreground, visible);
+    });
+    window.addEventListener('online', restartRechecks);
+    scheduleRecheck();
 
-    const timer = window.setTimeout(
-      recheckAutomatically,
-      sessionRecheckDelaysMs[automaticRechecks.current],
-    );
-    return () => window.clearTimeout(timer);
+    return () => {
+      waiting = false;
+      window.clearTimeout(timer);
+      stopWatchingVisibility();
+      window.removeEventListener('online', restartRechecks);
+    };
   }, [waitsForConnection]);
 
   const rememberConfirmedSession = useEffectEvent(lastSession.remember);
@@ -295,6 +312,14 @@ export function useAccountSession({
     finishErasure,
     updateAccount,
   };
+}
+
+/** Whether the app has been seen in the foreground, and has left it since; the native shell first reports itself hidden. */
+type AppForeground = 'unknown' | 'shown' | 'left';
+
+function nextForeground(current: AppForeground, visible: boolean): AppForeground {
+  if (visible) return 'shown';
+  return current === 'unknown' ? 'unknown' : 'left';
 }
 
 function resumeFrom(offlineCheck: OfflineStartCheck): OfflineResume {

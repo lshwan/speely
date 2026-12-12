@@ -2,6 +2,7 @@ import { test, expect, type Page, type Request, type Route } from '@playwright/t
 import { submitRegistration, showSignUp } from './helpers/registration';
 import { e2eOrigin } from './helpers/e2e-servers';
 import { recordUnavailableLedgerScreens } from './helpers/ledger-accounts';
+import { showAs } from './helpers/app-visibility';
 
 const pollIntervalMs = 30_000;
 
@@ -19,17 +20,6 @@ async function record(page: Page, merchant: string, amount: string) {
 
 const isTransactionsRead = (request: Request) =>
   request.method() === 'GET' && /\/api\/groups\/[^/]+\/transactions$/.test(request.url());
-
-/** Headless tabs never hide; report the state the way a backgrounded tab or app would. */
-async function showAs(page: Page, state: 'visible' | 'hidden') {
-  await page.evaluate(visibility => {
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => visibility,
-    });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, state);
-}
 
 test('the other device shows new spending when visible again and while open, keeping its unsaved diary edits', async ({
   page,

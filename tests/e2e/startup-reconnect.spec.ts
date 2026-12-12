@@ -3,19 +3,9 @@ import { sessionRecheckDelaysMs } from '../../app/account/session-recheck';
 import { submitRegistration, showSignUp } from './helpers/registration';
 import { e2eOrigin } from './helpers/e2e-servers';
 import { expectLedgerViews } from './helpers/ledger-views';
-import { rememberedSessionOwner } from './helpers/remembered-session';
+import { forgetRememberedSession, rememberedSessionOwner } from './helpers/remembered-session';
+import { showAs } from './helpers/app-visibility';
 import { registerSyntheticAccount } from './helpers/ledger-accounts';
-
-/** Headless tabs never hide; report the state the way a backgrounded tab or app would. */
-async function showAs(page: Page, state: 'visible' | 'hidden'): Promise<void> {
-  await page.evaluate(visibility => {
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => visibility,
-    });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, state);
-}
 
 for (const revoked of [false, true])
   test(`startup reconnect revalidates the actual session (revoked=${revoked})`, async ({
@@ -92,20 +82,34 @@ const pauseMarginMs = 250;
 
 const shortestRecheckWaitMs = Math.min(...sessionRecheckDelaysMs);
 
-type UnreachableServer = { reachable: boolean; sessionChecks: number };
+/** What the restarted app shows while it cannot reach the server: the offline start, or only the error. */
+type UnreachableScreen = 'offline-start' | 'connection-error';
+
+type UnreachableServer = {
+  reachable: boolean;
+  sessionChecks: number;
+  /** While set, a failing session check waits for it before it fails. */
+  stall: Promise<void> | null;
+};
 
 /** Signs in, then restarts the app with the session check failing until `reachable` is set; the page clock is paused. */
-async function restartWithServerUnreachable(page: Page): Promise<UnreachableServer> {
+async function restartWithServerUnreachable(
+  page: Page,
+  screen: UnreachableScreen,
+): Promise<UnreachableServer> {
   await page.clock.install();
   const account = await registerSyntheticAccount(page.request, '저절로 복구');
   await page.goto('/');
   await expect(page.locator('.big-money')).toHaveText('0원');
   await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
+  if (screen === 'connection-error') await forgetRememberedSession(page);
 
-  const server = { reachable: false, sessionChecks: 0 };
-  await page.route('**/api/me', route => {
+  const server: UnreachableServer = { reachable: false, sessionChecks: 0, stall: null };
+  await page.route('**/api/me', async route => {
     server.sessionChecks++;
-    return server.reachable ? route.continue() : route.abort('internetdisconnected');
+    if (server.reachable) return route.continue();
+    if (server.stall) await server.stall;
+    return route.abort('internetdisconnected');
   });
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
@@ -113,23 +117,43 @@ async function restartWithServerUnreachable(page: Page): Promise<UnreachableServ
   return server;
 }
 
-test('the session is checked again on its own when the connection is already back', async ({
-  page,
-}) => {
-  const server = await restartWithServerUnreachable(page);
-
-  server.reachable = true;
-
-  // Small steps: a jump past the request timeout would abort the check it just started.
+/** Steps the paused clock until `reached` holds; a jump past the request timeout would abort the check it just started. */
+async function stepClockUntil(page: Page, reached: () => Promise<void>): Promise<void> {
   await expect(async () => {
     await page.clock.fastForward(shortestRecheckWaitMs);
-    await expect(page.locator('.big-money')).toHaveText('0원', { timeout: 1000 });
+    await reached();
   }).toPass();
-  await expect(page.getByRole('alert')).toHaveCount(0);
-});
+}
+
+for (const screen of ['offline-start', 'connection-error'] as const)
+  test(`the session is checked again on its own when the connection is already back (${screen})`, async ({
+    page,
+  }) => {
+    const server = await restartWithServerUnreachable(page, screen);
+
+    let failStalledCheck = () => {};
+    server.stall = new Promise(resolve => {
+      failStalledCheck = resolve;
+    });
+    const checksBeforeStall = server.sessionChecks;
+    await stepClockUntil(page, async () => {
+      expect(server.sessionChecks).toBeGreaterThan(checksBeforeStall);
+    });
+    // A check running on its own leaves the screen and its retry button in place.
+    await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
+    await expect(page.getByRole('button', { name: '연결 다시 시도', exact: true })).toBeVisible();
+
+    server.reachable = true;
+    server.stall = null;
+    failStalledCheck();
+    await stepClockUntil(page, () =>
+      expect(page.locator('.big-money')).toHaveText('0원', { timeout: 1000 }),
+    );
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
 
 test('returning to the foreground checks the session again', async ({ page }) => {
-  const server = await restartWithServerUnreachable(page);
+  const server = await restartWithServerUnreachable(page, 'offline-start');
   const checksBeforeForeground = server.sessionChecks;
 
   server.reachable = true;
