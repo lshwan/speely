@@ -421,20 +421,21 @@
   border: 2px solid var(--danger-edge);
 }
 .save-problems {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-sm);
-  flex-wrap: wrap;
   background: var(--danger-surface);
   color: var(--danger-ink);
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
   border-radius: var(--radius-sm);
   font-size: var(--text-md);
   font-weight: 600;
+  line-height: 1.35;
   margin: var(--space-md) 0;
 }
 .save-problems .secondary {
-  margin-left: auto;
+  padding-inline: var(--space-md);
 }
 .category-consent {
   padding: var(--space-md);

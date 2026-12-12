@@ -218,6 +218,44 @@ for (const viewport of reviewViewports)
     await page.screenshot({ path: testInfo.outputPath(`paste-review-${viewport.width}.png`) });
   });
 
+/** The least share of a phone sheet the draft list keeps while a refused save's alert shows. */
+const refusedSaveListShare = 0.54;
+
+test('a refused save keeps the alert to one row on a phone, its action beside the message', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dialog = await openPasteReview(page);
+  const first = dialog.locator('.draft').first();
+  await openPreviewRow(first);
+  await first.getByLabel('가맹점', { exact: true }).fill('');
+  await first.getByLabel('카드사', { exact: true }).fill('');
+  await dialog.getByRole('button', { name: `확인한 내역 ${pastedRowCount + 1}건 등록` }).click();
+
+  const alert = dialog.getByRole('alert').filter({ hasText: '확인이 필요한 내역' });
+  await expect(alert).toHaveText(
+    '확인이 필요한 내역 2건 · 가맹점, 카드사, 금액, 통화첫 내역으로 이동',
+  );
+  await expectDialogFits(page, dialog);
+  const list = dialog.getByRole('group', { name: '가져온 내역', exact: true });
+  const listHeight = await list.evaluate(element => element.clientHeight);
+  const sheetHeight = await dialog.evaluate(element => element.clientHeight);
+  expect(listHeight / sheetHeight).toBeGreaterThanOrEqual(refusedSaveListShare);
+
+  const showFirst = alert.getByRole('button', { name: '첫 내역으로 이동', exact: true });
+  const message = await alert.locator('span').boundingBox();
+  const action = await showFirst.boundingBox();
+  if (!message || !action) throw new Error('The alert message or its action has no box.');
+  expect(action.y).toBeLessThan(message.y + message.height);
+  expect(action.y + action.height).toBeGreaterThan(message.y);
+
+  await expectUncovered(showFirst);
+  await first.locator('.draft-summary').click();
+  await showFirst.click();
+  await expect(first.getByLabel('가맹점', { exact: true })).toBeFocused();
+  await expect(first.getByLabel('가맹점', { exact: true })).toBeInViewport();
+});
+
 test('a draft without a readable amount is shown empty and left out of the total, which says so', async ({
   page,
 }) => {
