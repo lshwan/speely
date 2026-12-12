@@ -14,7 +14,7 @@ async function registerAccount(page: Page): Promise<string> {
   return me.groups[0].id;
 }
 
-test('a refused manual record marks each blank field, and a saved one does not point at 분류 확인함', async ({
+test('a refused manual record marks each blank field by its name and description, and a saved one does not point at 분류 확인함', async ({
   page,
 }) => {
   const groupId = await registerAccount(page);
@@ -35,12 +35,17 @@ test('a refused manual record marks each blank field, and a saved one does not p
   await expect(dialog.getByText('가맹점을 입력하세요.')).toBeVisible();
   await expect(dialog.getByText('결제 수단을 입력하세요.')).toBeVisible();
   await expect(dialog.getByText('입력을 확인하세요.')).toHaveCount(0);
+  const namedMerchant = dialog.getByRole('textbox', { name: '어디에서', exact: true });
+  const namedIssuer = dialog.getByRole('textbox', { name: '카드·결제 수단', exact: true });
+  await expect(namedMerchant).toHaveAccessibleDescription('가맹점을 입력하세요.');
+  await expect(namedIssuer).toHaveAccessibleDescription('결제 수단을 입력하세요.');
   const unsaved = await (await page.request.get(`/api/groups/${groupId}/transactions`)).json();
   expect(unsaved).toHaveLength(0);
 
   await merchant.fill('FEEDBACK CAFE');
   await expect(merchant).not.toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.getByText('가맹점을 입력하세요.')).toHaveCount(0);
+  await expect(namedMerchant).toHaveAccessibleDescription('');
   await expect(issuer).toHaveAttribute('aria-invalid', 'true');
 
   await issuer.fill('삼성');

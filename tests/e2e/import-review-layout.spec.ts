@@ -313,6 +313,9 @@ test('a preview row reads its amount strictly in won and saves the exact integer
   await expect(
     row.getByText('금액은 12,345 또는 12345처럼 원 단위 숫자로 입력해 주세요.'),
   ).toBeVisible();
+  await expect(amount).toHaveAccessibleDescription(
+    '금액은 12,345 또는 12345처럼 원 단위 숫자로 입력해 주세요.',
+  );
   await expect(row.locator('.draft-summary')).toContainText('금액 없음');
 
   await amount.fill('1234567');

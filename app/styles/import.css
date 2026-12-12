@@ -864,6 +864,16 @@
 .field-problem {
   color: var(--danger-ink);
 }
+.field-cell {
+  min-width: 0;
+}
+.field-cell > label:not(:last-child) {
+  margin-bottom: var(--space-sm);
+}
+.field-cell > .field-problem {
+  display: block;
+  margin-bottom: var(--space-md);
+}
 
 /* Duplicate review */
 .duplicate-choice {
