@@ -1,3 +1,6 @@
+/** How long 제안대로 모두 확인 waits for 실행 취소 before it saves. */
+export const bulkConfirmUndoWindowMs = 5000;
+
 /** Rows 제안대로 모두 확인 holds: shown as confirmed, sent only when the undo window ends. */
 export type HeldConfirm = {
   /** The account and ledger the rows belong to; another scope drops the hold unsent. */

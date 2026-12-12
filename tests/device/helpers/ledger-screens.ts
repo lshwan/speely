@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { seoulDate } from '../../../domain/ledger';
 import type { Device } from './devices';
 import { openTab } from './account-screens';
-import { bulkConfirmUndoWindowMs } from '../../../app/ledger/useBulkConfirm';
+import { bulkConfirmUndoWindowMs } from '../../../app/ledger/bulk-confirm-hold';
 
 const bulkConfirmSaveTimeoutMs = 15000;
 

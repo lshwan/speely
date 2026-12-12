@@ -151,7 +151,9 @@ refactored as a drive-by — name it as a refactor candidate instead.
   (`PascalCase.tsx`) renders and holds UI state; it imports components, hooks,
   `domain/` and `react`/`lucide-react` only. A hook (`useName.ts`) connects
   components to the outside world: it calls app modules and must not import a
-  component. An app module (`kebab-case.ts`: `api.ts`, `offline/`, model
+  component, and it exports only hooks (and types) — a constant, helper or
+  context it holds stays private to the file or moves to an app module named
+  for what it holds. An app module (`kebab-case.ts`: `api.ts`, `offline/`, model
   clients, native adapters) does the I/O and never imports a component or hook.
   Native platform SDKs (`@capacitor/*`, `@cantoo/*`, `@wllama/*`) load only in
   app modules. Type-only imports are exempt from all of these.
@@ -395,7 +397,7 @@ mistake can no longer be written.
 | `import type` for type-only imports | lint `typescript(consistent-type-imports)` |
 | One-way layer dependencies; `domain/` imports no other layer | arch `architecture(layer-direction)`, `architecture(domain-purity)` |
 | Shared contracts defined once in `domain/`, never a hand-copied interface on each side | judgment only |
-| App file roles (component, hook, module); native SDKs only in modules | arch `architecture(component-imports)`, `architecture(component-packages)`, `architecture(hook-imports)`, `architecture(module-imports)` |
+| App file roles (component, hook, module); a hook file exports only hooks; native SDKs only in modules | arch `architecture(component-imports)`, `architecture(component-packages)`, `architecture(hook-imports)`, `architecture(hook-exports)`, `architecture(module-imports)` |
 | Server features as routes, service, repository | arch `architecture(routes-boundary)`, `architecture(service-http-free)`, `architecture(routes-registered-by-app)`, `architecture(sql-in-repository)` |
 | No circular imports | lint `import(no-cycle)` |
 | At most three parameters | lint `eslint(max-params)` |

@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { Category, WidgetPeriod } from './ledger-views';
 import { openAppPage } from './ledger-views';
 import { openSettingsSection } from './settings';
-import { bulkConfirmUndoWindowMs } from '../../../app/ledger/useBulkConfirm';
+import { bulkConfirmUndoWindowMs } from '../../../app/ledger/bulk-confirm-hold';
 
 const bulkConfirmSaveTimeoutMs = 10000;
 

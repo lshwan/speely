@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { BackStackContext, useBackStackRoot } from './useBackHandler';
+import { BackScope } from './BackScope';
+import { useBackStackRoot } from './useBackHandler';
 
 export function BackButtonRoot({ children }: { children: ReactNode }) {
-  const stack = useBackStackRoot();
-  return <BackStackContext value={stack}>{children}</BackStackContext>;
+  const provideRootScope = useBackStackRoot();
+  return <BackScope provide={provideRootScope}>{children}</BackScope>;
 }

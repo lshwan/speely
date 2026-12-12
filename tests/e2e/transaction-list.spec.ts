@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { z } from 'zod';
 import { monthOf, shiftMonth } from '../../domain/spend-days';
-import { bulkConfirmUndoWindowMs } from '../../app/ledger/useBulkConfirm';
+import { bulkConfirmUndoWindowMs } from '../../app/ledger/bulk-confirm-hold';
 import {
   joinLedger,
   newProjectContext,
