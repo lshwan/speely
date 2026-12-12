@@ -12,6 +12,7 @@ const rateLimitedAnswer =
 const rateLimitWindowMs = 61000;
 const retryMarginMs = 1000;
 const startTimeoutMs = 30000;
+const startScreenReadIntervalMs = 100;
 // A spec's start state may follow a failed first session check; one that keeps failing still fails the test.
 const connectionErrorRestartLimit = 2;
 
@@ -37,7 +38,14 @@ function connectionError(page: Page): Locator {
   return page.getByRole('button', { name: '연결 다시 시도', exact: true });
 }
 
+/** The account erasure screen a start passes through after the server ends a deleted account's session. */
+function accountErasure(page: Page): Locator {
+  return page.getByRole('heading', { name: '계정을 삭제했습니다', exact: true });
+}
+
 type StartScreen = 'signed-in' | 'signed-out' | 'connection-error';
+
+type ShownScreen = StartScreen | 'account-erasure' | 'unrecognised';
 
 /** A step a helper took that a reader of the run must see, shaped as a Playwright annotation. */
 export type HelperStep = { type: string; description: string };
@@ -54,13 +62,40 @@ export function printOutsideTest({ type, description }: HelperStep): void {
   console.warn(`${type}: ${description}`);
 }
 
-async function waitForStartScreen(page: Page): Promise<StartScreen> {
-  await expect(ledgerReady(page).or(authForm(page)).or(connectionError(page))).toBeVisible({
-    timeout: startTimeoutMs,
-  });
+/** What the app shows at one read: a start screen, or a screen it passes through on the way to one. */
+async function readShownScreen(page: Page): Promise<ShownScreen> {
   if (await ledgerReady(page).isVisible()) return 'signed-in';
   if (await authForm(page).isVisible()) return 'signed-out';
-  return 'connection-error';
+  if (await connectionError(page).isVisible()) return 'connection-error';
+  if (await accountErasure(page).isVisible()) return 'account-erasure';
+  return 'unrecognised';
+}
+
+function isStartScreen(shown: ShownScreen): shown is StartScreen {
+  return shown === 'signed-in' || shown === 'signed-out' || shown === 'connection-error';
+}
+
+const shownScreenDescriptions: Readonly<Record<ShownScreen, string>> = Object.freeze({
+  'signed-in': 'the ledger',
+  'signed-out': 'the sign-in form',
+  'connection-error': 'the connection-error screen',
+  'account-erasure': 'the account erasure screen ("계정을 삭제했습니다")',
+  unrecognised: 'none of the ledger, the sign-in form, the connection-error or erasure screen',
+});
+
+/** Read the screen until one start screen is itself visible, waiting through erasure, remount and loading. */
+async function waitForStartScreen(device: Device): Promise<StartScreen> {
+  const deadline = Date.now() + startTimeoutMs;
+  for (;;) {
+    const shown = await readShownScreen(device.page());
+    if (isStartScreen(shown)) return shown;
+    if (Date.now() >= deadline)
+      throw new Error(
+        `The ${device.name} app reached no start screen in ${startTimeoutMs} ms; ` +
+          `it last showed ${shownScreenDescriptions[shown]}`,
+      );
+    await device.page().waitForTimeout(startScreenReadIntervalMs);
+  }
 }
 
 const sessionCheckFailure =
@@ -69,7 +104,7 @@ const sessionCheckFailure =
 
 /** Wait until the app shows a loaded ledger or the sign-in form, and say which; a failed session check fails the test. */
 export async function waitForStart(device: Device): Promise<'signed-in' | 'signed-out'> {
-  const screen = await waitForStartScreen(device.page());
+  const screen = await waitForStartScreen(device);
   if (screen === 'connection-error')
     throw new Error(`The ${device.name} app ${sessionCheckFailure}`);
   return screen;
@@ -81,7 +116,7 @@ async function recoverStart(
   recordRestart: RecordStep,
 ): Promise<'signed-in' | 'signed-out'> {
   for (let restarts = 0; ; restarts++) {
-    const screen = await waitForStartScreen(device.page());
+    const screen = await waitForStartScreen(device);
     if (screen !== 'connection-error') return screen;
     if (restarts === connectionErrorRestartLimit)
       throw new Error(`The ${device.name} app, after ${restarts} restarts, ${sessionCheckFailure}`);
