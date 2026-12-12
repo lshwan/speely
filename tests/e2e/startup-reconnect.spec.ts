@@ -82,8 +82,16 @@ const pauseMarginMs = 250;
 
 const shortestRecheckWaitMs = Math.min(...sessionRecheckDelaysMs);
 
+const longestRecheckWaitMs = Math.max(...sessionRecheckDelaysMs);
+
 /** What the restarted app shows while it cannot reach the server: the offline start, or only the error. */
 type UnreachableScreen = 'offline-start' | 'connection-error';
+
+type UnreachableRestart = {
+  screen: UnreachableScreen;
+  /** Whether the app restarts shown, or hidden as when the user switched away while it started. */
+  shown: 'foreground' | 'background';
+};
 
 type UnreachableServer = {
   reachable: boolean;
@@ -92,10 +100,14 @@ type UnreachableServer = {
   stall: Promise<void> | null;
 };
 
+function hideDocument(): void {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+}
+
 /** Signs in, then restarts the app with the session check failing until `reachable` is set; the page clock is paused. */
 async function restartWithServerUnreachable(
   page: Page,
-  screen: UnreachableScreen,
+  { screen, shown }: UnreachableRestart,
 ): Promise<UnreachableServer> {
   await page.clock.install();
   const account = await registerSyntheticAccount(page.request, '저절로 복구');
@@ -111,6 +123,7 @@ async function restartWithServerUnreachable(
     if (server.stall) await server.stall;
     return route.abort('internetdisconnected');
   });
+  if (shown === 'background') await page.addInitScript(hideDocument);
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
   await page.clock.pauseAt(await page.evaluate(marginMs => Date.now() + marginMs, pauseMarginMs));
@@ -129,7 +142,7 @@ for (const screen of ['offline-start', 'connection-error'] as const)
   test(`the session is checked again on its own when the connection is already back (${screen})`, async ({
     page,
   }) => {
-    const server = await restartWithServerUnreachable(page, screen);
+    const server = await restartWithServerUnreachable(page, { screen, shown: 'foreground' });
 
     let failStalledCheck = () => {};
     server.stall = new Promise(resolve => {
@@ -152,14 +165,54 @@ for (const screen of ['offline-start', 'connection-error'] as const)
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
-test('returning to the foreground checks the session again', async ({ page }) => {
-  const server = await restartWithServerUnreachable(page, 'offline-start');
-  const checksBeforeForeground = server.sessionChecks;
+for (const shown of ['foreground', 'background'] as const)
+  test(`returning to the foreground checks the session again (wait began in the ${shown})`, async ({
+    page,
+  }) => {
+    const server = await restartWithServerUnreachable(page, { screen: 'offline-start', shown });
+    const checksBeforeForeground = server.sessionChecks;
 
+    server.reachable = true;
+    if (shown === 'foreground') await showAs(page, 'hidden');
+    await showAs(page, 'visible');
+
+    await expect(page.locator('.big-money')).toHaveText('0원');
+    expect(server.sessionChecks - checksBeforeForeground).toBe(1);
+  });
+
+// Bounds how surely a check that should not happen is caught; with the bound in place it passes at any speed.
+const quietSettleMs = 500;
+
+test('automatic checks stop after the last wait, and a reconnect or a tap starts them again', async ({
+  page,
+}) => {
+  const server = await restartWithServerUnreachable(page, {
+    screen: 'connection-error',
+    shown: 'foreground',
+  });
+  const checksAfterStart = server.sessionChecks;
+  const automaticChecks = sessionRecheckDelaysMs.length;
+
+  for (const [index, delayMs] of sessionRecheckDelaysMs.entries())
+    await expect(async () => {
+      await page.clock.fastForward(delayMs);
+      expect(server.sessionChecks).toBeGreaterThan(checksAfterStart + index);
+    }).toPass();
+  for (let i = 0; i < 4; i++) await page.clock.fastForward(longestRecheckWaitMs);
+  await page.waitForTimeout(quietSettleMs);
+  expect(server.sessionChecks).toBe(checksAfterStart + automaticChecks);
+
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => server.sessionChecks).toBe(checksAfterStart + automaticChecks + 1);
+  await stepClockUntil(page, async () => {
+    expect(server.sessionChecks).toBe(checksAfterStart + automaticChecks + 2);
+  });
+
+  await page.getByRole('button', { name: '연결 다시 시도', exact: true }).click();
+  await expect.poll(() => server.sessionChecks).toBe(checksAfterStart + automaticChecks + 3);
+  await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
   server.reachable = true;
-  await showAs(page, 'hidden');
-  await showAs(page, 'visible');
-
-  await expect(page.locator('.big-money')).toHaveText('0원');
-  expect(server.sessionChecks - checksBeforeForeground).toBe(1);
+  await stepClockUntil(page, () =>
+    expect(page.locator('.big-money')).toHaveText('0원', { timeout: 1000 }),
+  );
 });

@@ -209,7 +209,7 @@ export function useAccountSession({
     let rechecksMade = 0;
     let asking = false;
     let timer: number | undefined;
-    let foreground: AppForeground = 'unknown';
+    let wasHidden = false;
 
     const scheduleRecheck = () => {
       window.clearTimeout(timer);
@@ -234,8 +234,9 @@ export function useAccountSession({
     };
 
     const stopWatchingVisibility = watchAppVisibility(visible => {
-      if (visible && foreground === 'left') restartRechecks();
-      foreground = nextForeground(foreground, visible);
+      // The native shell first reports itself hidden, so each wait may start with one early check.
+      if (visible && wasHidden) restartRechecks();
+      wasHidden = !visible;
     });
     window.addEventListener('online', restartRechecks);
     scheduleRecheck();
@@ -312,14 +313,6 @@ export function useAccountSession({
     finishErasure,
     updateAccount,
   };
-}
-
-/** Whether the app has been seen in the foreground, and has left it since; the native shell first reports itself hidden. */
-type AppForeground = 'unknown' | 'shown' | 'left';
-
-function nextForeground(current: AppForeground, visible: boolean): AppForeground {
-  if (visible) return 'shown';
-  return current === 'unknown' ? 'unknown' : 'left';
 }
 
 function resumeFrom(offlineCheck: OfflineStartCheck): OfflineResume {
