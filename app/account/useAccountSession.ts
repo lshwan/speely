@@ -7,6 +7,7 @@ import {
 } from '../../domain/contracts';
 import { failureMessage } from '../../domain/failure-message';
 import { capture, isAndroid } from '../native/capture';
+import { watchAppVisibility } from '../native/app-visibility';
 import type { LastSession } from '../offline/last-session';
 import {
   useLastSession,
@@ -14,6 +15,7 @@ import {
   type SessionRefusal,
 } from '../offline/useLastSession';
 import { forgetSelectedGroup, rememberSelectedGroup, selectedGroup } from '../selected-group';
+import { sessionRecheckDelaysMs } from './session-recheck';
 import { useErasingOwner } from './useErasingOwner';
 import { useSessionRefusal } from './useSessionRefusal';
 
@@ -128,9 +130,19 @@ export function useAccountSession({
 
   async function confirmSession() {
     if (requestPending.current) return;
+    setSession(current => ({ ...current, check: answeredUnlessChecking(current.check) }));
+    await askServerForSession();
+  }
+
+  /** Checks the session again while the connection error stays on screen. */
+  async function recheckSession() {
+    if (requestPending.current) return;
+    await askServerForSession();
+  }
+
+  async function askServerForSession() {
     requestPending.current = true;
     let reachedServer = true;
-    setSession(current => ({ ...current, check: answeredUnlessChecking(current.check) }));
 
     try {
       const confirmed = await apiGet(accountSummarySchema, '/me');
@@ -165,7 +177,7 @@ export function useAccountSession({
       const settledCheck: SessionCheck = reachedServer ? 'answered' : 'unreachable';
       setSession(current => ({
         ...current,
-        check: current.check === 'checking' ? settledCheck : current.check,
+        check: current.check === 'answered' ? current.check : settledCheck,
       }));
     }
   }
@@ -184,7 +196,7 @@ export function useAccountSession({
     if (!erasingOwner) void confirmSession();
   });
 
-  const reconnect = useEffectEvent(retry);
+  const recheckInBackground = useEffectEvent(recheckSession);
 
   useEffect(() => startSession(), []);
 
@@ -193,9 +205,48 @@ export function useAccountSession({
   useEffect(() => {
     if (!waitsForConnection) return;
 
-    const handleOnline = () => reconnect();
-    window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
+    let waiting = true;
+    let rechecksMade = 0;
+    let asking = false;
+    let timer: number | undefined;
+    let wasHidden = false;
+
+    const scheduleRecheck = () => {
+      window.clearTimeout(timer);
+      if (!navigator.onLine || rechecksMade >= sessionRecheckDelaysMs.length) return;
+      timer = window.setTimeout(() => {
+        rechecksMade++;
+        recheckNow();
+      }, sessionRecheckDelaysMs[rechecksMade]);
+    };
+    const recheckNow = () => {
+      if (asking) return;
+      asking = true;
+      window.clearTimeout(timer);
+      void recheckInBackground().then(() => {
+        asking = false;
+        if (waiting) scheduleRecheck();
+      });
+    };
+    const restartRechecks = () => {
+      rechecksMade = 0;
+      recheckNow();
+    };
+
+    const stopWatchingVisibility = watchAppVisibility(visible => {
+      // The native shell first reports itself hidden, so each wait may start with one early check.
+      if (visible && wasHidden) restartRechecks();
+      wasHidden = !visible;
+    });
+    window.addEventListener('online', restartRechecks);
+    scheduleRecheck();
+
+    return () => {
+      waiting = false;
+      window.clearTimeout(timer);
+      stopWatchingVisibility();
+      window.removeEventListener('online', restartRechecks);
+    };
   }, [waitsForConnection]);
 
   const rememberConfirmedSession = useEffectEvent(lastSession.remember);

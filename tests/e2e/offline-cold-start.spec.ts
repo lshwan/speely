@@ -2,16 +2,22 @@ import { test, expect, type Page } from '@playwright/test';
 import { registerSyntheticAccount, type SyntheticAccount } from './helpers/ledger-accounts';
 import { openSettings } from './helpers/ledger-actions';
 import { rememberedSessionOwner } from './helpers/remembered-session';
+import { sessionRecheckDelaysMs } from '../../app/account/session-recheck';
 
 const apiRequests = '**/api/**';
 
 type ApiTraffic = { sessionChecks: number; transactionPosts: number };
 
+/** Counts the app's requests in every page of its browser context, so a restarted app is counted too. */
 function countApiTraffic(page: Page, account: SyntheticAccount): ApiTraffic {
   const traffic = { sessionChecks: 0, transactionPosts: 0 };
-  page.on('request', request => {
+  const context = page.context();
+  // Only checks that reached the server count: automatic checks keep failing while it is unreachable.
+  context.on('response', response => {
+    if (new URL(response.url()).pathname === '/api/me') traffic.sessionChecks++;
+  });
+  context.on('request', request => {
     const path = new URL(request.url()).pathname;
-    if (path === '/api/me') traffic.sessionChecks++;
     if (
       request.method() === 'POST' &&
       path === `/api/groups/${account.personalGroupId}/transactions`
@@ -58,17 +64,28 @@ const reconnections = ['while-open', 'after-restart'] as const;
 
 type Reconnection = (typeof reconnections)[number];
 
-async function reconnect(page: Page, reconnection: Reconnection): Promise<void> {
-  await page.unroute(apiRequests);
+/** Closes the app and returns a blank page in the same browser context to start it again in. */
+async function closeApp(page: Page): Promise<Page> {
+  // Closed, not reloaded: a reloading document's automatic checks can still reach the server.
+  const restarted = await page.context().newPage();
+  await page.close();
+  return restarted;
+}
+
+/** Brings the network back and returns the page the app then runs in. */
+async function reconnect(page: Page, reconnection: Reconnection): Promise<Page> {
   if (reconnection === 'after-restart') {
-    await page.reload();
-    return;
+    const restarted = await closeApp(page);
+    await restarted.goto('/');
+    return restarted;
   }
 
+  await page.unroute(apiRequests);
   // Repeated network events must not check the session, or send, more than once.
   await page.evaluate(() => {
     for (let i = 0; i < 3; i++) window.dispatchEvent(new Event('online'));
   });
+  return page;
 }
 
 async function storedTransactionCount(page: Page, account: SyntheticAccount): Promise<number> {
@@ -126,20 +143,60 @@ for (const reconnection of reconnections)
     expect(traffic.transactionPosts).toBe(0);
 
     const checksBeforeReconnect = traffic.sessionChecks;
-    await reconnect(page, reconnection);
+    const app = await reconnect(page, reconnection);
 
-    await expect(page.locator('.big-money')).toContainText('11,300');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(app.locator('.big-money')).toContainText('11,300');
+    await expect(app.getByRole('dialog')).toHaveCount(0);
     expect(traffic.sessionChecks - checksBeforeReconnect).toBe(1);
     expect(traffic.transactionPosts).toBe(1);
-    expect(await storedTransactionCount(page, account)).toBe(2);
+    expect(await storedTransactionCount(app, account)).toBe(2);
 
-    await page.reload();
-    await expect(page.locator('.big-money')).toContainText('11,300');
-    await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
-    await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toHaveCount(0);
+    await app.reload();
+    await expect(app.locator('.big-money')).toContainText('11,300');
+    await app.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+    await expect(app.getByRole('region', { name: '보관된 등록 요청' })).toHaveCount(0);
     expect(traffic.transactionPosts).toBe(1);
   });
+
+// The page's clock runs on while the pause is requested; pausing a moment ahead never lands in its past.
+const pauseMarginMs = 250;
+
+test('a held record is sent with no tap when the first session check after reconnecting fails', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const account = await registerSyntheticAccount(page.request, '재확인 전송');
+  await page.goto('/');
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
+  const traffic = countApiTraffic(page, account);
+
+  await startOffline(page);
+  await recordOffline(page, 'RETRIED CAFE', 6100);
+  await page.clock.pauseAt(await page.evaluate(marginMs => Date.now() + marginMs, pauseMarginMs));
+
+  let firstCheckFails = true;
+  await page.route('**/api/me', route => {
+    if (!firstCheckFails) return route.continue();
+    firstCheckFails = false;
+    return route.abort('internetdisconnected');
+  });
+  await page.unroute(apiRequests);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  // A check still in flight at the reconnect is followed by one a moment later on the paused clock.
+  await expect(async () => {
+    await page.clock.fastForward(Math.min(...sessionRecheckDelaysMs));
+    expect(firstCheckFails).toBe(false);
+  }).toPass();
+
+  // Small steps: a jump past the request timeout would abort the requests it just started.
+  await expect(async () => {
+    await page.clock.fastForward(Math.min(...sessionRecheckDelaysMs));
+    await expect(page.locator('.big-money')).toContainText('6,100', { timeout: 1000 });
+  }).toPass();
+  expect(traffic.transactionPosts).toBe(1);
+  expect(await storedTransactionCount(page, account)).toBe(1);
+});
 
 for (const reconnection of reconnections)
   for (const ending of ['signed-out', 'another-account'] as const)
@@ -165,23 +222,23 @@ for (const reconnection of reconnections)
         ).toBe(200);
       else await registerSyntheticAccount(page.request, '다른 계정');
 
-      await reconnect(page, reconnection);
+      const app = await reconnect(page, reconnection);
 
-      const held = page.getByRole('status').filter({ hasText: '이 기기에 보관했어요' });
+      const held = app.getByRole('status').filter({ hasText: '이 기기에 보관했어요' });
       await expect(held).toBeVisible();
       expect(traffic.transactionPosts).toBe(0);
 
       if (ending === 'another-account') return;
 
-      await page.getByLabel('이메일', { exact: true }).fill(account.email);
-      await page.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
-      await page.getByRole('button', { name: '로그인', exact: true }).click();
-      await page.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
-      await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toContainText(
+      await app.getByLabel('이메일', { exact: true }).fill(account.email);
+      await app.getByLabel('비밀번호', { exact: true }).fill('test-password-123!');
+      await app.getByRole('button', { name: '로그인', exact: true }).click();
+      await app.getByRole('button', { name: '소비 가져오기', exact: true }).first().click();
+      await expect(app.getByRole('region', { name: '보관된 등록 요청' })).toContainText(
         'HELD OFFLINE CAFE',
       );
       expect(traffic.transactionPosts).toBe(0);
-      expect(await storedTransactionCount(page, account)).toBe(0);
+      expect(await storedTransactionCount(app, account)).toBe(0);
     });
 
 test('signing out removes the offline start', async ({ page }) => {
@@ -274,25 +331,29 @@ for (const restartedWith of ['network', 'no-network'] as const)
     await startOffline(page);
     await recordOffline(page, 'EXPIRING CAFE', 5100);
 
-    await page.clock.setFixedTime(nowMs);
+    // The app is closed before the days pass, so only the restart sees the expired ids.
+    const app = await closeApp(page);
+    if (restartedWith === 'no-network')
+      await app.route(apiRequests, route => route.abort('internetdisconnected'));
+    await app.clock.setFixedTime(nowMs);
+    await app.goto('/');
+
     if (restartedWith === 'no-network') {
-      await page.reload();
-      await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
+      await expect(app.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
       await expect(
-        page.getByRole('status').filter({ hasText: '이 기기에 보관했어요' }),
+        app.getByRole('status').filter({ hasText: '이 기기에 보관했어요' }),
       ).toBeVisible();
       await expect(
-        page.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }),
+        app.getByRole('button', { name: '오프라인으로 소비 기록', exact: true }),
       ).toHaveCount(0);
-      expect(await rememberedSessionOwner(page)).toBeNull();
+      expect(await rememberedSessionOwner(app)).toBeNull();
       expect(traffic.transactionPosts).toBe(0);
       return;
     }
 
-    await reconnect(page, 'after-restart');
-    await expect(page.locator('.big-money')).toContainText('5,100');
+    await expect(app.locator('.big-money')).toContainText('5,100');
     expect(traffic.transactionPosts).toBe(1);
-    expect(await storedTransactionCount(page, account)).toBe(1);
+    expect(await storedTransactionCount(app, account)).toBe(1);
   });
 
 test('an offline record kept as a draft first is held once, and its draft is not offered again', async ({

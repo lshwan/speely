@@ -34,9 +34,6 @@
     "react-hooks(exhaustive-deps)": 1,
     "react(immutability)": 2
   },
-  "app/account/useAccountSession.ts": {
-    "react(set-state-in-effect)": 1
-  },
   "app/api.ts": {
     "eslint(no-nested-ternary)": 2,
     "module-state(no-module-let)": 1
