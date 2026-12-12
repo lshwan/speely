@@ -183,6 +183,22 @@ for (const shown of ['foreground', 'background'] as const)
 // Bounds how surely a check that should not happen is caught; with the bound in place it passes at any speed.
 const quietSettleMs = 500;
 
+/** Steps through every automatic wait after `checksBefore`, then checks nothing more reaches the server. */
+async function runOutAutomaticChecks(
+  page: Page,
+  server: UnreachableServer,
+  checksBefore: number,
+): Promise<void> {
+  for (const [index, delayMs] of sessionRecheckDelaysMs.entries())
+    await expect(async () => {
+      await page.clock.fastForward(delayMs);
+      expect(server.sessionChecks).toBeGreaterThan(checksBefore + index);
+    }).toPass();
+  for (let i = 0; i < 4; i++) await page.clock.fastForward(longestRecheckWaitMs);
+  await page.waitForTimeout(quietSettleMs);
+  expect(server.sessionChecks).toBe(checksBefore + sessionRecheckDelaysMs.length);
+}
+
 test('automatic checks stop after the last wait, and a reconnect or a tap starts them again', async ({
   page,
 }) => {
@@ -190,26 +206,20 @@ test('automatic checks stop after the last wait, and a reconnect or a tap starts
     screen: 'connection-error',
     shown: 'foreground',
   });
-  const checksAfterStart = server.sessionChecks;
-  const automaticChecks = sessionRecheckDelaysMs.length;
+  await runOutAutomaticChecks(page, server, server.sessionChecks);
 
-  for (const [index, delayMs] of sessionRecheckDelaysMs.entries())
-    await expect(async () => {
-      await page.clock.fastForward(delayMs);
-      expect(server.sessionChecks).toBeGreaterThan(checksAfterStart + index);
-    }).toPass();
-  for (let i = 0; i < 4; i++) await page.clock.fastForward(longestRecheckWaitMs);
-  await page.waitForTimeout(quietSettleMs);
-  expect(server.sessionChecks).toBe(checksAfterStart + automaticChecks);
-
+  const checksBeforeReconnect = server.sessionChecks;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect.poll(() => server.sessionChecks).toBe(checksAfterStart + automaticChecks + 1);
   await stepClockUntil(page, async () => {
-    expect(server.sessionChecks).toBe(checksAfterStart + automaticChecks + 2);
+    expect(server.sessionChecks).toBeGreaterThan(checksBeforeReconnect);
   });
+  await runOutAutomaticChecks(page, server, checksBeforeReconnect + 1);
 
+  const checksBeforeTap = server.sessionChecks;
   await page.getByRole('button', { name: '연결 다시 시도', exact: true }).click();
-  await expect.poll(() => server.sessionChecks).toBe(checksAfterStart + automaticChecks + 3);
+  await stepClockUntil(page, async () => {
+    expect(server.sessionChecks).toBeGreaterThan(checksBeforeTap);
+  });
   await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
   server.reachable = true;
   await stepClockUntil(page, () =>
