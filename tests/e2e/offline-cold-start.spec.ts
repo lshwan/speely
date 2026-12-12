@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { registerSyntheticAccount, type SyntheticAccount } from './helpers/ledger-accounts';
 import { openSettings } from './helpers/ledger-actions';
 import { rememberedSessionOwner } from './helpers/remembered-session';
+import { sessionRecheckDelaysMs } from '../../app/account/session-recheck';
 
 const apiRequests = '**/api/**';
 
@@ -9,9 +10,12 @@ type ApiTraffic = { sessionChecks: number; transactionPosts: number };
 
 function countApiTraffic(page: Page, account: SyntheticAccount): ApiTraffic {
   const traffic = { sessionChecks: 0, transactionPosts: 0 };
+  // Only checks that reached the server count: automatic checks keep failing while it is unreachable.
+  page.on('response', response => {
+    if (new URL(response.url()).pathname === '/api/me') traffic.sessionChecks++;
+  });
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
-    if (path === '/api/me') traffic.sessionChecks++;
     if (
       request.method() === 'POST' &&
       path === `/api/groups/${account.personalGroupId}/transactions`
@@ -140,6 +144,39 @@ for (const reconnection of reconnections)
     await expect(page.getByRole('region', { name: '보관된 등록 요청' })).toHaveCount(0);
     expect(traffic.transactionPosts).toBe(1);
   });
+
+test('a held record is sent with no tap when the first session check after reconnecting fails', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const account = await registerSyntheticAccount(page.request, '재확인 전송');
+  await page.goto('/');
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
+  const traffic = countApiTraffic(page, account);
+
+  await startOffline(page);
+  await recordOffline(page, 'RETRIED CAFE', 6100);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1));
+
+  let firstCheckFails = true;
+  await page.unroute(apiRequests);
+  await page.route('**/api/me', route => {
+    if (!firstCheckFails) return route.continue();
+    firstCheckFails = false;
+    return route.abort('internetdisconnected');
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => firstCheckFails).toBe(false);
+
+  // Small steps: a jump past the request timeout would abort the requests it just started.
+  await expect(async () => {
+    await page.clock.fastForward(Math.min(...sessionRecheckDelaysMs));
+    await expect(page.locator('.big-money')).toContainText('6,100', { timeout: 1000 });
+  }).toPass();
+  expect(traffic.transactionPosts).toBe(1);
+  expect(await storedTransactionCount(page, account)).toBe(1);
+});
 
 for (const reconnection of reconnections)
   for (const ending of ['signed-out', 'another-account'] as const)

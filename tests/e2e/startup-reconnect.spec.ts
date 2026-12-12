@@ -1,8 +1,21 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import { sessionRecheckDelaysMs } from '../../app/account/session-recheck';
 import { submitRegistration, showSignUp } from './helpers/registration';
 import { e2eOrigin } from './helpers/e2e-servers';
 import { expectLedgerViews } from './helpers/ledger-views';
 import { rememberedSessionOwner } from './helpers/remembered-session';
+import { registerSyntheticAccount } from './helpers/ledger-accounts';
+
+/** Headless tabs never hide; report the state the way a backgrounded tab or app would. */
+async function showAs(page: Page, state: 'visible' | 'hidden'): Promise<void> {
+  await page.evaluate(visibility => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+}
 
 for (const revoked of [false, true])
   test(`startup reconnect revalidates the actual session (revoked=${revoked})`, async ({
@@ -73,3 +86,53 @@ for (const revoked of [false, true])
 
     expect(recoveryRequests).toBe(1);
   });
+
+const shortestRecheckWaitMs = Math.min(...sessionRecheckDelaysMs);
+
+type UnreachableServer = { reachable: boolean; sessionChecks: number };
+
+/** Signs in, then restarts the app with the session check failing until `reachable` is set; the page clock is paused. */
+async function restartWithServerUnreachable(page: Page): Promise<UnreachableServer> {
+  await page.clock.install();
+  const account = await registerSyntheticAccount(page.request, '저절로 복구');
+  await page.goto('/');
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  await expect.poll(() => rememberedSessionOwner(page)).toBe(account.userId);
+
+  const server = { reachable: false, sessionChecks: 0 };
+  await page.route('**/api/me', route => {
+    server.sessionChecks++;
+    return server.reachable ? route.continue() : route.abort('internetdisconnected');
+  });
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1));
+  return server;
+}
+
+test('the session is checked again on its own when the connection is already back', async ({
+  page,
+}) => {
+  const server = await restartWithServerUnreachable(page);
+
+  server.reachable = true;
+
+  // Small steps: a jump past the request timeout would abort the check it just started.
+  await expect(async () => {
+    await page.clock.fastForward(shortestRecheckWaitMs);
+    await expect(page.locator('.big-money')).toHaveText('0원', { timeout: 1000 });
+  }).toPass();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('returning to the foreground checks the session again', async ({ page }) => {
+  const server = await restartWithServerUnreachable(page);
+  const checksBeforeForeground = server.sessionChecks;
+
+  server.reachable = true;
+  await showAs(page, 'hidden');
+  await showAs(page, 'visible');
+
+  await expect(page.locator('.big-money')).toHaveText('0원');
+  expect(server.sessionChecks - checksBeforeForeground).toBe(1);
+});
