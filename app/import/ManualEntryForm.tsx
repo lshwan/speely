@@ -10,6 +10,7 @@ import { CategorySelect } from '../ledger/CategorySelect';
 import { PeopleFields } from '../ledger/PeopleFields';
 import { ManualDraftControls } from './ManualDraftControls';
 import { AmountInput } from './AmountInput';
+import { LabelledInput } from './LabelledInput';
 import { RefundLink } from './RefundLink';
 import type { ImportDelivery, SaveTransactions } from './transaction-save';
 import type { ManualEntry } from './useManualEntry';
@@ -22,11 +23,6 @@ function setsMoreFields(defaults: FormDefaults, entry: ManualEntry): boolean {
   return (
     Boolean(defaults.time) || installments !== '1' || entry.kind === 'refund' || entry.peopleChosen
   );
-}
-
-/** A refused field's reason, under its input in the form's error style. */
-function FieldProblem({ reason }: { reason: string | undefined }) {
-  return reason ? <small className="field-problem">{reason}</small> : null;
 }
 
 /** The 직접 기록 form: one transaction typed by hand, with its device draft; remount it to show new values. */
@@ -80,18 +76,15 @@ export function ManualEntryForm({
         onDelete={() => void entry.deleteDraft()}
       />
       <div className="form-grid">
-        <label>
-          어디에서
-          <input
-            defaultValue={defaults.merchant ?? ''}
-            name="merchant"
-            required
-            maxLength={120}
-            placeholder="가맹점 이름"
-            aria-invalid={fieldProblems.merchant !== undefined || undefined}
-          />
-          <FieldProblem reason={fieldProblems.merchant} />
-        </label>
+        <LabelledInput
+          label="어디에서"
+          problem={fieldProblems.merchant}
+          defaultValue={defaults.merchant ?? ''}
+          name="merchant"
+          required
+          maxLength={120}
+          placeholder="가맹점 이름"
+        />
         <div className="amount-cell">
           <AmountInput
             label="금액"
@@ -99,33 +92,26 @@ export function ManualEntryForm({
             required
             kindFieldLabel="더 보기의 거래 종류"
             initialTyped={defaults.amount ?? ''}
-            invalid={fieldProblems.amount !== undefined || undefined}
+            refusedReason={fieldProblems.amount}
           />
-          <FieldProblem reason={fieldProblems.amount} />
         </div>
-        <label>
-          날짜
-          <input
-            name="date"
-            type="date"
-            required
-            defaultValue={defaults.date ?? entry.startDate ?? undefined}
-            aria-invalid={fieldProblems.date !== undefined || undefined}
-          />
-          <FieldProblem reason={fieldProblems.date} />
-        </label>
-        <label>
-          카드·결제 수단
-          <input
-            defaultValue={defaults.issuer ?? ''}
-            name="issuer"
-            required
-            maxLength={40}
-            placeholder="삼성 / 현금"
-            aria-invalid={fieldProblems.issuer !== undefined || undefined}
-          />
-          <FieldProblem reason={fieldProblems.issuer} />
-        </label>
+        <LabelledInput
+          label="날짜"
+          problem={fieldProblems.date}
+          name="date"
+          type="date"
+          required
+          defaultValue={defaults.date ?? entry.startDate ?? undefined}
+        />
+        <LabelledInput
+          label="카드·결제 수단"
+          problem={fieldProblems.issuer}
+          defaultValue={defaults.issuer ?? ''}
+          name="issuer"
+          required
+          maxLength={40}
+          placeholder="삼성 / 현금"
+        />
         <label className="full">
           카테고리
           <CategorySelect
@@ -148,16 +134,13 @@ export function ManualEntryForm({
           <ChevronDown size={15} aria-hidden="true" />
         </summary>
         <div className="form-grid">
-          <label>
-            시간
-            <input
-              defaultValue={defaults.time ?? ''}
-              name="time"
-              type="time"
-              aria-invalid={fieldProblems.time !== undefined || undefined}
-            />
-            <FieldProblem reason={fieldProblems.time} />
-          </label>
+          <LabelledInput
+            label="시간"
+            problem={fieldProblems.time}
+            defaultValue={defaults.time ?? ''}
+            name="time"
+            type="time"
+          />
           <label>
             거래 종류
             <select
@@ -175,19 +158,16 @@ export function ManualEntryForm({
             value={entry.peopleShown}
             onChange={entry.changePeople}
           />
-          <label>
-            할부 개월 (일시불은 1)
-            <input
-              name="installments"
-              type="number"
-              min={1}
-              max={maximumInstallmentMonths}
-              required
-              defaultValue={defaults.installments ?? '1'}
-              aria-invalid={fieldProblems.installments !== undefined || undefined}
-            />
-            <FieldProblem reason={fieldProblems.installments} />
-          </label>
+          <LabelledInput
+            label="할부 개월 (일시불은 1)"
+            problem={fieldProblems.installments}
+            name="installments"
+            type="number"
+            min={1}
+            max={maximumInstallmentMonths}
+            required
+            defaultValue={defaults.installments ?? '1'}
+          />
         </div>
         {entry.kind === 'refund' && (
           <RefundLink

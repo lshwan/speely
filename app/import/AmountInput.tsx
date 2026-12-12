@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { maximumAmountWon } from '../../domain/contracts';
 import { readTypedWon, shownTypedWon, type TypedWon } from '../../domain/won-input';
 
@@ -44,6 +44,7 @@ export function AmountInput({
   name,
   required = false,
   invalid,
+  refusedReason,
   showProblem = false,
   placeholder = '0',
   onAmount,
@@ -57,6 +58,8 @@ export function AmountInput({
   name?: string;
   required?: boolean;
   invalid?: boolean;
+  /** The form's reason for refusing the amount, shown under the field as its description. */
+  refusedReason?: string;
   /** Whether the reading problem is also shown under the field, not only as the field's validity. */
   showProblem?: boolean;
   /** What the empty field shows; a field whose amount could not be read asks for one instead of showing 0. */
@@ -65,6 +68,7 @@ export function AmountInput({
 }) {
   const [typed, setTyped] = useState(() => shownTypedWon(initialTyped));
   const inputRef = useRef<HTMLInputElement>(null);
+  const problemId = useId();
   const [shownAmountWon, setShownAmountWon] = useState(amountWon);
   if (amountWon !== undefined && amountWon !== shownAmountWon) {
     setShownAmountWon(amountWon);
@@ -72,6 +76,7 @@ export function AmountInput({
   }
   const read = readTypedWon(typed);
   const problem = read.type === 'invalid' ? amountProblemMessage(read.problem, kindFieldLabel) : '';
+  const shownProblem = refusedReason ?? (showProblem && problem ? problem : undefined);
 
   useLayoutEffect(() => {
     inputRef.current?.setCustomValidity(problem);
@@ -97,13 +102,18 @@ export function AmountInput({
             placeholder={placeholder}
             value={typed}
             ref={inputRef}
-            aria-invalid={invalid || (problem ? true : undefined)}
+            aria-invalid={invalid || (problem || refusedReason ? true : undefined)}
+            aria-describedby={shownProblem === undefined ? undefined : problemId}
             onChange={event => handleChange(event.target.value)}
             onBlur={event => setTyped(shownTypedWon(event.target.value))}
           />
         </span>
       </label>
-      {showProblem && problem && <small className="field-problem">{problem}</small>}
+      {shownProblem !== undefined && (
+        <small id={problemId} className="field-problem">
+          {shownProblem}
+        </small>
+      )}
     </>
   );
 }
