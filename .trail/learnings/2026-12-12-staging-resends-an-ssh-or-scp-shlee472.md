@@ -19,7 +19,7 @@ touches:
 ---
 
 ## Decided
-Takes over from the 2026-12-10 learning of the same title: corrects its scp exit-code line and states the OS Login assumption; the rest is unchanged.
+Takes over from the 2026-12-10 learning of the same title: corrects its scp exit-code line and notes that gcloud's key setup is idempotent; the rest is unchanged.
 
 A staging run on dev a62556c lost its cutover (and five hours) to one IAP failure: `gcloud compute ssh --tunnel-through-iap` printed `Error while connecting [4047: 'Failed to lookup instance']` on a VM that existed and was reachable a step before. The staging ssh, ssh-script, database-ssh and scp helpers now resend up to 4 attempts, 20s apart, printing each retry — but only when gcloud exited 255 AND its stderr holds `Error during local connection to [stdin]: Error while connecting` (or `Unexpected error while connecting`).
 
@@ -29,7 +29,7 @@ Why that line proves the remote command never started (inferred from the gcloud 
 Resending on exit status 255 alone: ssh also exits 255 when a session drops mid-command, and a backup, restore or migration must never run twice.
 
 ## Watch out
-- A resend is free of side effects only because both staging VMs set `enable-oslogin = "TRUE"` (with `block-project-ssh-keys`). Without OS Login, gcloud writes SSH keys into the VM's metadata before each tunnel opens, so every attempt changes the VM before the never-connected check can say "nothing happened". Turning OS Login off means revisiting the retry.
+- gcloud's SSH key setup runs before the tunnel opens and is idempotent: with OS Login on (both staging VMs set `enable-oslogin = "TRUE"`), `GetOsloginState` (command_lib/util/ssh/ssh.py) imports the key to the OS Login profile only when it is missing; without OS Login, `EnsureSSHKeyExists` (command_lib/compute/ssh_utils.py) adds it to the VM's metadata only when it is missing. A never-connected resend therefore repeats no remote work with OS Login on or off; the first attempt may be the one that adds the key.
 - gcloud compute scp (no `-O`, as up.sh calls it) runs ssh's SFTP mode over the same ProxyCommand, so a tunnel that never opened exits 255 and is resent like ssh. Only legacy `scp -O` would exit 1 and never be resent; nothing here uses it.
 - A stdin script (staging_ssh_script) is buffered to a temp file and re-read per attempt; the other helpers run gcloud with stdin from /dev/null.
 - gcloud's stderr is split off with `2>&1 1>&3 | tee` inside a `set -o pipefail` subshell so `$(staging_ssh …)` captures stdout only and the status is gcloud's, not tee's. The subshell does not fire the planned-outage EXIT trap.
