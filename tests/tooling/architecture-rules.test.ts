@@ -102,6 +102,50 @@ it('lets components import components, hooks and domain, and sends everything el
   ]);
 });
 
+it('lets a hook file export only hooks and types, judging a default export by its own name', () => {
+  const violating = [
+    'export const rulesLimit = 5;',
+    'export function useRules() {}',
+    'export async function loadRules() {}',
+    'export class RuleCache {}',
+    'const ruleLabel = 1;',
+    'export { ruleLabel, useRules as useRuleList, type Rule };',
+    'export default function () {}',
+    "export * from './rule-store';",
+    'export default rulesLimit;',
+  ].join('\n');
+  const clean = [
+    "import { useState } from 'react';",
+    'const rulesLimit = 5;',
+    'export type Rule = { name: string };',
+    'export interface RuleSet { rules: Rule[] }',
+    "export type { RuleStore } from './rule-store';",
+    'export const useRuleCount = () => rulesLimit;',
+    'function useRulesState() { return useState(rulesLimit); }',
+    'export { useRulesState as default };',
+  ].join('\n');
+  expect(
+    rulesBroken([
+      { path: 'app/ledger/useRules.ts', source: violating },
+      { path: 'app/ledger/useRuleCount.tsx', source: clean },
+      { path: 'app/ledger/useRulesState.ts', source: 'export default function useRulesState() {}' },
+      {
+        path: 'app/ledger/useRuleTotal.ts',
+        source: 'const useRuleTotal = () => 0;\nexport default useRuleTotal;',
+      },
+      { path: 'app/ledger/rule-store.ts', source: 'export const ruleStore = {};' },
+    ]),
+  ).toEqual([
+    'app/ledger/useRules.ts:1 architecture(hook-exports)',
+    'app/ledger/useRules.ts:3 architecture(hook-exports)',
+    'app/ledger/useRules.ts:4 architecture(hook-exports)',
+    'app/ledger/useRules.ts:6 architecture(hook-exports)',
+    'app/ledger/useRules.ts:7 architecture(hook-exports)',
+    'app/ledger/useRules.ts:8 architecture(hook-exports)',
+    'app/ledger/useRules.ts:9 architecture(hook-exports)',
+  ]);
+});
+
 it('keeps native platform packages behind app modules', () => {
   expect(
     rulesBroken([

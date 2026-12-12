@@ -5,11 +5,9 @@ import {
   holdToSave,
   settleHold,
   undoHold,
+  bulkConfirmUndoWindowMs,
   type HeldConfirm,
 } from './bulk-confirm-hold';
-
-/** How long 제안대로 모두 확인 waits for 실행 취소 before it saves. */
-export const bulkConfirmUndoWindowMs = 5000;
 
 type BulkConfirmOptions = {
   scope: string;

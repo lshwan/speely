@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { useBackHandler } from '../native/useBackHandler';
 
-export const settingsSections = [
+const settingsSections = [
   'password',
   'email',
   'capture',

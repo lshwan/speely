@@ -59,6 +59,20 @@ const pascalCaseComponentFile = /^[A-Z][A-Za-z0-9]*\.tsx$/;
 
 const hookFile = /^use[A-Z][A-Za-z0-9]*\.tsx?$/;
 
+const hookName = /^use[A-Z][A-Za-z0-9$]*$/;
+
+/** A runtime declaration a module exports; `default` may follow with or without a name. */
+const exportedDeclaration =
+  /(?<![\w$.'"/-])export\s+(default\s+)?(?:abstract\s+)?(?:async\s+)?(function\s*\*?|class|const|let|var|enum)\s*([\w$]*)/g;
+
+/** `export default <expression>`, other than a function or class declaration. */
+const exportedDefaultExpression =
+  /(?<![\w$.'"/-])export\s+default\s+(?!(?:abstract\s+)?(?:async\s+)?(?:function|class)\b)([\w$]*)/g;
+
+/** `export {…}` with or without `from`, and `export *`. */
+const exportedList =
+  /(?<![\w$.'"/-])export\s+(type\s+)?(?:\{([\w\s,$]*)\}|\*(?:\s+as\s+([\w$]+))?\s*from)/g;
+
 const sqlCall = /\b(db|database)\s*\.\s*(prepare|exec)\s*\(/g;
 
 // The clause allows only what an import or export clause can hold, so a match cannot run on into the next statement.
@@ -426,8 +440,54 @@ function forbiddenPatternViolations(file: SourceFile, code: string): Violation[]
   });
 }
 
+type ExportedValue = { name: string; offset: number };
+
+/**
+ * The runtime values a module exports, each by the name it is judged under: a default export by
+ * its declared or local name, `*` for an anonymous default or a whole module passed through.
+ */
+function exportedValues(code: string): ExportedValue[] {
+  const declared = [...code.matchAll(exportedDeclaration)].map(match => ({
+    name: match[3] || (match[1] ? '*' : ''),
+    offset: match.index,
+  }));
+  const defaultExpressions = [...code.matchAll(exportedDefaultExpression)].map(match => ({
+    name: match[1] || '*',
+    offset: match.index,
+  }));
+  const listed = [...code.matchAll(exportedList)].flatMap(match => {
+    const [, typeKeyword, names, namespace] = match;
+    if (typeKeyword) return [];
+    if (names === undefined) return [{ name: namespace ?? '*', offset: match.index }];
+    return names
+      .split(',')
+      .map(name => name.trim())
+      .filter(name => name && !name.startsWith('type '))
+      .map(name => {
+        const [local, exported = local] = name.split(/\s+as\s+/);
+        return { name: exported === 'default' ? local : exported, offset: match.index };
+      });
+  });
+  return [...declared, ...defaultExpressions, ...listed].sort(
+    (left, right) => left.offset - right.offset,
+  );
+}
+
+/** A hook file exports hooks; anything else there reaches components past component-imports. */
+function hookExportViolations(file: SourceFile, code: string): Violation[] {
+  return exportedValues(code)
+    .filter(exported => !hookName.test(exported.name))
+    .map(exported => ({
+      file: file.path,
+      rule: 'architecture(hook-exports)',
+      line: lineAt(file.source, exported.offset),
+      message: `a hook file exports only hooks and types; keep ${exported.name === '*' ? 'this value' : exported.name} private to the file or move it to an app module named for what it holds`,
+    }));
+}
+
 function sourceViolations(file: SourceFile, role: FileRole, code: string): Violation[] {
   const violations: Violation[] = forbiddenPatternViolations(file, code);
+  if (role === 'app-hook') violations.push(...hookExportViolations(file, code));
   if (role === 'server-routes' || role === 'server-service') {
     for (const match of code.matchAll(sqlCall)) {
       violations.push({

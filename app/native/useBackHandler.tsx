@@ -1,4 +1,4 @@
-import { createContext, use, useEffect, useEffectEvent, useState } from 'react';
+import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import {
   closeInnerLayersFirst,
   createBackStack,
@@ -6,13 +6,20 @@ import {
   type BackStack,
 } from './back-button';
 
-export const BackStackContext = createContext<BackStack | null>(null);
+const BackStackContext = createContext<BackStack | null>(null);
+
+/** Renders children inside a Back scope, so the handlers they register go on its stack. */
+export type ProvideBackScope = (children: ReactNode) => ReactNode;
+
+function backScopeOf(stack: BackStack | null): ProvideBackScope {
+  return children => <BackStackContext value={stack}>{children}</BackStackContext>;
+}
 
 /** The app's one Back stack, answering Android's Back while the root is mounted. */
-export function useBackStackRoot(): BackStack {
+export function useBackStackRoot(): ProvideBackScope {
   const [stack] = useState(createBackStack);
   useEffect(() => watchAndroidBackButton(stack), [stack]);
-  return stack;
+  return backScopeOf(stack);
 }
 
 /** While onBack is set, Android's Back calls it before any layer opened earlier. */
@@ -29,10 +36,10 @@ export function useBackHandler(onBack: (() => void) | null): void {
 
 /**
  * A layer whose children open layers of their own: Back closes those first, then calls onBack.
- * Returns the stack the children register in, or none while the layer is closed.
+ * Returns the scope its children register in, which holds no stack while the layer is closed.
  */
-export function useBackLayer(onBack: (() => void) | null): BackStack | null {
+export function useBackLayer(onBack: (() => void) | null): ProvideBackScope {
   const [innerStack] = useState(createBackStack);
   useBackHandler(onBack === null ? null : closeInnerLayersFirst(innerStack, onBack));
-  return onBack === null ? null : innerStack;
+  return backScopeOf(onBack === null ? null : innerStack);
 }

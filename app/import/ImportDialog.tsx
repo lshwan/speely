@@ -18,7 +18,8 @@ import {
   postTransactions,
   type ImportDelivery,
 } from './transaction-save';
-import { BackStackContext, useBackLayer } from '../native/useBackHandler';
+import { BackScope } from '../native/BackScope';
+import { useBackLayer } from '../native/useBackHandler';
 import { useCategorySuggestions } from './useCategorySuggestions';
 import { useDialogActivity } from './useDialogActivity';
 import { useDialogFocusTrap } from './useDialogFocusTrap';
@@ -96,7 +97,7 @@ export function ImportDialog({
   const [unkeptClosePrompt, setUnkeptClosePrompt] = useState(false);
   const [heldCompletion, setHeldCompletion] = useState<ImportResult | null>(null);
   const { dialogRef, keepTabInDialog } = useDialogFocusTrap(open);
-  const innerBackStack = useBackLayer(open ? stepBack : null);
+  const provideInnerBackScope = useBackLayer(open ? stepBack : null);
 
   async function persist(
     transactions: TransactionInput[],
@@ -391,7 +392,7 @@ export function ImportDialog({
         aria-labelledby="import-title"
         onKeyDown={handleDialogKeyDown}
       >
-        <BackStackContext value={innerBackStack}>
+        <BackScope provide={provideInnerBackScope}>
           <div className="panel-heading">
             <h2 id="import-title">소비 가져오기</h2>
             {delivery === 'hold-until-session-check' && (
@@ -446,7 +447,7 @@ export function ImportDialog({
           {entryMode === 'source' && <ReadFailureNotice sourceImport={sourceImport} />}
           <SourceImportProgress sourceImport={sourceImport} busy={busy} />
           {renderView(view)}
-        </BackStackContext>
+        </BackScope>
       </section>
     </div>
   );
