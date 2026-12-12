@@ -218,7 +218,7 @@ for (const viewport of reviewViewports)
     await page.screenshot({ path: testInfo.outputPath(`paste-review-${viewport.width}.png`) });
   });
 
-/** The draft list's share of a phone sheet once a refused save shows its alert; the stacked alert left 0.52. */
+/** The least share of a phone sheet the draft list keeps while a refused save's alert shows. */
 const refusedSaveListShare = 0.54;
 
 test('a refused save keeps the alert to one row on a phone, its action beside the message', async ({
