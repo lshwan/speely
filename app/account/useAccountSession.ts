@@ -7,6 +7,7 @@ import {
 } from '../../domain/contracts';
 import { failureMessage } from '../../domain/failure-message';
 import { capture, isAndroid } from '../native/capture';
+import { watchAppVisibility } from '../native/app-visibility';
 import type { LastSession } from '../offline/last-session';
 import {
   useLastSession,
@@ -14,6 +15,7 @@ import {
   type SessionRefusal,
 } from '../offline/useLastSession';
 import { forgetSelectedGroup, rememberSelectedGroup, selectedGroup } from '../selected-group';
+import { sessionRecheckDelaysMs } from './session-recheck';
 import { useErasingOwner } from './useErasingOwner';
 import { useSessionRefusal } from './useSessionRefusal';
 
@@ -100,6 +102,7 @@ export function useAccountSession({
   const [session, setSession] = useState<SessionState>(firstSessionState);
   const { account } = session;
   const requestPending = useRef(false);
+  const automaticRechecks = useRef(0);
 
   const { erasingOwner, setErasingOwner } = useErasingOwner(ownerId => {
     if (ownerId !== account?.user.id) return;
@@ -170,9 +173,14 @@ export function useAccountSession({
     }
   }
 
-  function retry() {
+  function checkAgain() {
     setSession(current => ({ ...current, check: 'checking' }));
     void confirmSession();
+  }
+
+  function retry() {
+    automaticRechecks.current = 0;
+    checkAgain();
   }
 
   // A refusal can be a late answer to a request of a session already left; the check asks about the current one.
@@ -186,16 +194,41 @@ export function useAccountSession({
 
   const reconnect = useEffectEvent(retry);
 
+  const recheckAutomatically = useEffectEvent(() => {
+    automaticRechecks.current++;
+    checkAgain();
+  });
+
   useEffect(() => startSession(), []);
 
-  const waitsForConnection = !account && session.check === 'unreachable' && !erasingOwner;
+  const awaitsSession = !account && session.check !== 'answered' && !erasingOwner;
+  const waitsForConnection = awaitsSession && session.check === 'unreachable';
 
   useEffect(() => {
-    if (!waitsForConnection) return;
+    if (!awaitsSession) return;
 
+    let wasVisible = true;
+    const stopWatchingVisibility = watchAppVisibility(visible => {
+      if (visible && !wasVisible) reconnect();
+      wasVisible = visible;
+    });
     const handleOnline = () => reconnect();
     window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
+    return () => {
+      stopWatchingVisibility();
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [awaitsSession]);
+
+  useEffect(() => {
+    if (!waitsForConnection || !navigator.onLine) return;
+    if (automaticRechecks.current >= sessionRecheckDelaysMs.length) return;
+
+    const timer = window.setTimeout(
+      recheckAutomatically,
+      sessionRecheckDelaysMs[automaticRechecks.current],
+    );
+    return () => window.clearTimeout(timer);
   }, [waitsForConnection]);
 
   const rememberConfirmedSession = useEffectEvent(lastSession.remember);
