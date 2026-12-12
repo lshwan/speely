@@ -170,7 +170,11 @@ test('a held record is sent with no tap when the first session check after recon
   });
   await page.unroute(apiRequests);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expect.poll(() => firstCheckFails).toBe(false);
+  // A check still in flight at the reconnect is followed by one a moment later on the paused clock.
+  await expect(async () => {
+    await page.clock.fastForward(Math.min(...sessionRecheckDelaysMs));
+    expect(firstCheckFails).toBe(false);
+  }).toPass();
 
   // Small steps: a jump past the request timeout would abort the requests it just started.
   await expect(async () => {
