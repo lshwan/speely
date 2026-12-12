@@ -145,6 +145,9 @@ for (const reconnection of reconnections)
     expect(traffic.transactionPosts).toBe(1);
   });
 
+// The page's clock runs on while the pause is requested; pausing a moment ahead never lands in its past.
+const pauseMarginMs = 250;
+
 test('a held record is sent with no tap when the first session check after reconnecting fails', async ({
   page,
 }) => {
@@ -157,15 +160,15 @@ test('a held record is sent with no tap when the first session check after recon
 
   await startOffline(page);
   await recordOffline(page, 'RETRIED CAFE', 6100);
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1));
+  await page.clock.pauseAt(await page.evaluate(marginMs => Date.now() + marginMs, pauseMarginMs));
 
   let firstCheckFails = true;
-  await page.unroute(apiRequests);
   await page.route('**/api/me', route => {
     if (!firstCheckFails) return route.continue();
     firstCheckFails = false;
     return route.abort('internetdisconnected');
   });
+  await page.unroute(apiRequests);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => firstCheckFails).toBe(false);
 

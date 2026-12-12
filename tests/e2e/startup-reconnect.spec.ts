@@ -87,6 +87,9 @@ for (const revoked of [false, true])
     expect(recoveryRequests).toBe(1);
   });
 
+// The page's clock runs on while the pause is requested; pausing a moment ahead never lands in its past.
+const pauseMarginMs = 250;
+
 const shortestRecheckWaitMs = Math.min(...sessionRecheckDelaysMs);
 
 type UnreachableServer = { reachable: boolean; sessionChecks: number };
@@ -106,7 +109,7 @@ async function restartWithServerUnreachable(page: Page): Promise<UnreachableServ
   });
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('로그인 상태를 확인할 수 없어요');
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1));
+  await page.clock.pauseAt(await page.evaluate(marginMs => Date.now() + marginMs, pauseMarginMs));
   return server;
 }
 
