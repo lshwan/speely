@@ -148,6 +148,9 @@ staging_delegation_record() {
 # gcloud logs this only when the IAP tunnel failed to open, before it forwarded any byte from ssh, so the
 # remote command never started (RunReceiveLocalData in gcloud's iap_tunnel.py). A tunnel lost mid-session
 # logs "while reconnecting" instead, and its command may have run.
+# gcloud's SSH key setup runs before the tunnel and only adds a missing key (to the OS Login profile here,
+# enable-oslogin=TRUE in infra/compute.tf and database.tf; to VM metadata without it), so a never-connected
+# resend repeats no remote work.
 iap_never_connected_pattern='Error during local connection to \[stdin\]: (Error while|Unexpected error while) connecting'
 
 # Runs gcloud compute ssh or scp through IAP with stdin from the input file. Sent again only when the tunnel
